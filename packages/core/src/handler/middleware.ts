@@ -64,6 +64,11 @@ export interface MiddlewareSpec<O> {
   readonly validate?: (options: O) => void;
   /** A callback built into the definition (e.g. `@Timeout`); others are set with `setCallback`. */
   readonly callback?: unknown;
+  /**
+   * A default callback that `setCallback` may replace once, e.g. the comparison of
+   * `@HasPermission`; a middleware with only a default is ready to run.
+   */
+  readonly defaultCallback?: unknown;
 }
 
 /**
@@ -80,6 +85,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
   readonly after: readonly DecoratorFactory<unknown>[];
   readonly #owner: Registry;
   #callback: MiddlewareCallback<K, O> | undefined;
+  #isDefault: boolean;
 
   /**
    * Created by `defineEnricher`, `defineCheck` and `defineInterceptor`.
@@ -94,6 +100,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
       readonly failure?: CheckFailure;
       readonly after?: readonly DecoratorFactory<unknown>[];
       readonly callback?: MiddlewareCallback<K, O>;
+      readonly defaultCallback?: MiddlewareCallback<K, O>;
     },
   ) {
     super(owner, spec);
@@ -102,7 +109,8 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
     this.stage = extra.stage;
     this.failure = extra.failure;
     this.after = Object.freeze([...(extra.after ?? [])]);
-    this.#callback = extra.callback;
+    this.#callback = extra.callback ?? extra.defaultCallback;
+    this.#isDefault = extra.callback === undefined && extra.defaultCallback !== undefined;
     Object.freeze(this);
   }
 
@@ -114,7 +122,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
   /**
    * Sets the behaviour of the middleware, once, before the lock.
    * @throws {DeveloperError} `leyyo.core.middleware.locked` after the lock;
-   * `leyyo.core.middleware.callback-set` when it already has one.
+   * `leyyo.core.middleware.callback-set` when it already has one (a default may be replaced).
    */
   setCallback(callback: MiddlewareCallback<K, O>): void {
     if (this.#owner.isLocked) {
@@ -124,7 +132,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
         { middleware: this.fqn },
       );
     }
-    if (this.#callback !== undefined) {
+    if (this.#callback !== undefined && !this.#isDefault) {
       throw new DeveloperError(
         'leyyo.core.middleware.callback-set',
         `@${this.fqn} already has a callback`,
@@ -132,6 +140,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
       );
     }
     this.#callback = callback;
+    this.#isDefault = false;
   }
 
   /**
@@ -187,6 +196,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
   /** Replaces the callback in a test, also after the lock. Only for tests. */
   $testSetCallback(callback: MiddlewareCallback<K, O> | undefined): void {
     this.#callback = callback;
+    this.#isDefault = false;
   }
 }
 
@@ -231,6 +241,9 @@ function define<O, K extends MiddlewareKind>(
         ...(spec.callback === undefined
           ? {}
           : { callback: spec.callback as MiddlewareCallback<K, O> }),
+        ...(spec.defaultCallback === undefined
+          ? {}
+          : { defaultCallback: spec.defaultCallback as MiddlewareCallback<K, O> }),
       }),
   );
 }

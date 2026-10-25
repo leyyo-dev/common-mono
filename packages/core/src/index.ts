@@ -234,3 +234,19 @@ export {
   type AppMiddleware,
   type PipelineConfig,
 } from './handler/pipeline.ts';
+export {
+  ApiKey,
+  AUTH_CLAIMS,
+  Authenticate,
+  CheckAudience,
+  CheckIssuer,
+  DenyGroup,
+  DenyPermission,
+  GROUPS,
+  HasGroup,
+  HasPermission,
+  LoadPermissions,
+  PERMISSIONS,
+  Public,
+  RequireScope,
+} from './security/security.ts';

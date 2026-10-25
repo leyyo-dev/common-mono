@@ -150,6 +150,16 @@ container })` checks everything once (method, endpoint decorator, host, matching
   `pipeline.configure({ durationLimits, onDuration })`; every call is measured end to end and
   `invoke` returns `durationMs` and `durationKind`.
 
+- **Phase 2c-2a step 4, security** (`packages/core/src/security`): checks only, in a fixed
+  order through `after`: `@Authenticate` and `@ApiKey` (401; callbacks set by the app;
+  `@Authenticate` writes `AUTH_CLAIMS`), `@CheckIssuer` / `@CheckAudience` (401) and
+  `@RequireScope` (403; `scope` or `scp`) with default callbacks on the claims,
+  `@LoadPermissions` (writes `PERMISSIONS` and `GROUPS`; callback set by the app),
+  `@HasPermission` / `@DenyPermission` / `@HasGroup` / `@DenyGroup` (403; values or-ed, stacked
+  decorators and-ed, deny wins). Contexts: http, graphql, ws, event. Default callbacks can be
+  replaced once (`setCallback`). `@Public` drops the app's and the class's security middleware
+  (on a method) or the app's (on a class). Empty value lists fail at definition.
+
 ## Left for later (noted while porting)
 
 - Error: per-class counters, emit-on-raise event, shortening known package paths in stacks,

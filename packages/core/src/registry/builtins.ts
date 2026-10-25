@@ -1,13 +1,13 @@
 import { setFqn } from './fqn.ts';
-import { registry, type DecoratorDef, type DecoratorRef } from './registry.ts';
+import { registry, type DecoratorRef } from './registry.ts';
 
 /**
  * Returns the built-in definition with the FQN, creating it on first use. When a second copy of
  * the same version shares the registry, definitions are not made again.
  * @internal
  */
-export function builtin<O>(fqn: string, create: () => DecoratorDef<O>): DecoratorDef<O> {
-  return (registry.getDefinition(fqn) as DecoratorDef<O> | undefined) ?? create();
+export function builtin<D extends DecoratorRef>(fqn: string, create: () => D): D {
+  return (registry.getDefinition(fqn) as D | undefined) ?? create();
 }
 
 /** Options of `@ClearProto`; without options every inherited decorator is cleared. */
