@@ -1,4 +1,4 @@
-# leyyo/common-mono: TypeScript rules
+# Contributing
 
 Leyyo monorepo. New code lives under `packages/*` (libraries) and `apps/*` (applications).
 `components/`, `look/` and `projects/` hold legacy Leyyo code: reference only, excluded from tooling, never modified.

@@ -1,8 +1,8 @@
-# Handoff
+# Status
 
-State of the Leyyo platform rewrite, for a new session picking up the work. Read `CLAUDE.md` first;
-it holds the rules. The decisions and the full roadmap (in Turkish) live in the Leyyo planning
-document: https://claude.ai/artifact/J8hVqtWBEGqhkqDewLeJ3y
+Where the Leyyo platform rewrite stands: what is done, what is left and what comes next. Coding
+rules are in `CONTRIBUTING.md`; decisions and the full roadmap (in Turkish) are in the planning
+document.
 
 ## Goal
 
