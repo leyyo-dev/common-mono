@@ -96,7 +96,7 @@ const fieldDef = builtin('leyyo.core.Field', () =>
   registry.define<FieldOptions>({
     fqn: 'leyyo.core.Field',
     targets: ['field'],
-    groups: ['field'],
+    category: 'field',
     onDecorate(_options, context) {
       if (context.kind === 'field' && (context.private || context.static)) {
         throw new DeveloperError(
@@ -118,14 +118,10 @@ const dtoDef = builtin('leyyo.core.Dto', () =>
  * `@Field(AddressDto) address!: AddressDto`. The type is required: there is no runtime type
  * information in standard decorators.
  */
-export function Field(type: FieldType) {
-  return fieldDef.decorate({ type });
-}
+export const Field = fieldDef.factory((type: FieldType) => fieldDef.decorate({ type }));
 
 /** Options of a DTO class; a class with `@Field`s is a DTO also without it. */
-export function Dto(options?: DtoOptions) {
-  return dtoDef.decorate(options);
-}
+export const Dto = dtoDef.factory((options?: DtoOptions) => dtoDef.decorate(options));
 
 const validators = new Map<DecoratorDef<unknown>, ValidatorSpec<unknown>>();
 const pipes = new Map<DecoratorDef<unknown>, PipeSpec<unknown>>();
@@ -136,19 +132,23 @@ const pipes = new Map<DecoratorDef<unknown>, PipeSpec<unknown>>();
  */
 export function defineValidator<O = undefined>(spec: ValidatorSpec<O>) {
   const def = builtin(spec.fqn, () =>
-    registry.define<O>({ fqn: spec.fqn, targets: ['field'], groups: ['validator'] }),
+    registry.define<O>({ fqn: spec.fqn, targets: ['field'], category: 'validator' }),
   );
   validators.set(def as DecoratorDef<unknown>, spec as ValidatorSpec<unknown>);
-  return (...args: undefined extends O ? [options?: O] : [options: O]) => def.decorate(...args);
+  return def.factory((...args: undefined extends O ? [options?: O] : [options: O]) =>
+    def.decorate(...args),
+  );
 }
 
 /** Defines a pipe decorator for DTO fields; it runs in the mode of its definition. */
 export function definePipe<O = undefined>(spec: PipeSpec<O>) {
   const def = builtin(spec.fqn, () =>
-    registry.define<O>({ fqn: spec.fqn, targets: ['field'], groups: ['pipe'] }),
+    registry.define<O>({ fqn: spec.fqn, targets: ['field'], category: 'pipe' }),
   );
   pipes.set(def as DecoratorDef<unknown>, spec as PipeSpec<unknown>);
-  return (...args: undefined extends O ? [options?: O] : [options: O]) => def.decorate(...args);
+  return def.factory((...args: undefined extends O ? [options?: O] : [options: O]) =>
+    def.decorate(...args),
+  );
 }
 
 const fieldCache = new WeakMap<AnyClass, readonly FieldSpec[]>();

@@ -113,6 +113,16 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
   of unions by their type). Without `@Pii` nothing is masked. `transform(value, 'response' |
 'log')` copies values running that mode's pipes; `redact(value)` is the log copy.
 
+- **Phase 2c-2a step 1, registry axes and lookup:** every definition has one `category`
+  (`BUILTIN_CATEGORIES`; `marker` by default; `defineCategory` adds more; `system` is reserved:
+  `registry.defineSystem`, used by `@Fqn`, `@ClearProto`, `@ClosedForAssign`; system decorators
+  cannot be aliased), free `tags` (replaces `groups`, also in `ClearProto({ tags })` and
+  `membersBy`) and optional `contexts` (`BUILTIN_CONTEXTS`, `defineContext`; required for
+  middleware; aliases can only narrow them). `def.factory(fn)` links a decorator function to its
+  definition; `registry.get(fn | fqn)` / `registry.find(...)` / `registry.definitions({ category,
+tags, context })`. Every built-in decorator is linked. `registry.assign` refuses decorators
+  that do work while the class is defined (`onDecorate` / `replace`).
+
 ## Left for later (noted while porting)
 
 - Error: per-class counters, emit-on-raise event, shortening known package paths in stacks,
@@ -132,6 +142,8 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
   assigned later are not seen); FQNs with `-` cannot be used in type expressions (the parser
   takes identifiers only), so type FQNs avoid dashes; `redact` is not wired into error params
   and logs yet (log interface); pipes are fixed to the mode of their definition.
+- Registry: system decorators are meant to apply before the others on the same class; TC39
+  fixes the order (bottom-up), so this is not enforced yet.
 - Types: legacy `json`/`delimited` types,
   dev-mode warning when a type tag is lost.
 

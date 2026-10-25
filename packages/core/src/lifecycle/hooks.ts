@@ -33,7 +33,7 @@ function hookDef(stage: HookStage): DecoratorDef<HookOptions | undefined> {
     registry.define<HookOptions | undefined>({
       fqn,
       targets: ['method'],
-      groups: ['lifecycle'],
+      category: 'lifecycle',
       requiresClass: [injectableDef],
       validate(options) {
         const timeoutMs = options?.timeoutMs;
@@ -66,24 +66,24 @@ const HOOK_DEFS: Readonly<Record<HookStage, DecoratorDef<HookOptions | undefined
 };
 
 /** Runs the method at bootstrap, after the async providers are resolved, before the lock. */
-export function OnBootstrap(options?: HookOptions) {
-  return HOOK_DEFS.bootstrap.decorate(options);
-}
+export const OnBootstrap = HOOK_DEFS.bootstrap.factory((options?: HookOptions) =>
+  HOOK_DEFS.bootstrap.decorate(options),
+);
 
 /** Runs the method once the application is locked and about to start running. */
-export function OnReady(options?: HookOptions) {
-  return HOOK_DEFS.ready.decorate(options);
-}
+export const OnReady = HOOK_DEFS.ready.factory((options?: HookOptions) =>
+  HOOK_DEFS.ready.decorate(options),
+);
 
 /** Runs the method when shutdown starts: stop taking new work and let running work finish. */
-export function OnDrain(options?: HookOptions) {
-  return HOOK_DEFS.drain.decorate(options);
-}
+export const OnDrain = HOOK_DEFS.drain.factory((options?: HookOptions) =>
+  HOOK_DEFS.drain.decorate(options),
+);
 
 /** Runs the method at shutdown, in reverse dependency order: close connections and resources. */
-export function OnShutdown(options?: HookOptions) {
-  return HOOK_DEFS.shutdown.decorate(options);
-}
+export const OnShutdown = HOOK_DEFS.shutdown.factory((options?: HookOptions) =>
+  HOOK_DEFS.shutdown.decorate(options),
+);
 
 /**
  * Definition of a stage's hook decorator.

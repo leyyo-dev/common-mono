@@ -123,9 +123,9 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
  * }
  * ```
  */
-export function ErrorDef(options: ErrorDefOptions = {}) {
-  return errorDef.decorate(options);
-}
+export const ErrorDef = errorDef.factory((options: ErrorDefOptions = {}) =>
+  errorDef.decorate(options),
+);
 
 /**
  * Revives an error from its public JSON (`toPublicJSON`), e.g. one returned by another service.

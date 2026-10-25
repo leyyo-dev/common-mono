@@ -27,6 +27,8 @@ export { ensureName, findByFqn, getFqn, isValidFqn, nameOf, setFqn } from './reg
 export { linkReplacement, resolveForward, resolveOriginal } from './registry/forward.ts';
 export { stableTopologicalSort, type OrderConstraint } from './registry/order.ts';
 export {
+  BUILTIN_CATEGORIES,
+  BUILTIN_CONTEXTS,
   CORE_VERSION,
   DecoratorDef,
   Registry,
@@ -35,7 +37,9 @@ export {
   type AnyClass,
   type ApplyEvent,
   type DecoratorEntry,
+  type DecoratorFactory,
   type DecoratorFilter,
+  type DefinitionFilter,
   type DecoratorInherit,
   type DecoratorRef,
   type DecoratorRepeat,

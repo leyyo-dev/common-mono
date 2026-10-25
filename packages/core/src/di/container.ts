@@ -108,14 +108,15 @@ export const injectableDef = builtin('leyyo.core.Injectable', () =>
     fqn: 'leyyo.core.Injectable',
     targets: ['class'],
     inherit: 'none',
-    groups: ['provider'],
+    category: 'di',
+    tags: ['provider'],
   }),
 );
 
 /** Marks a class as injectable; it is created by the container, lazily unless `eager` is set. */
-export function Injectable(options?: InjectableOptions) {
-  return injectableDef.decorate(options);
-}
+export const Injectable = injectableDef.factory((options?: InjectableOptions) =>
+  injectableDef.decorate(options),
+);
 
 interface InjectionPoint {
   readonly member: string;

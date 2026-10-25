@@ -14,12 +14,12 @@ export function builtin<O>(fqn: string, create: () => DecoratorDef<O>): Decorato
 export interface ClearProtoOptions {
   /** Decorators to clear (their aliases included). */
   readonly decorators?: readonly DecoratorRef[];
-  /** Groups to clear. */
-  readonly groups?: readonly string[];
+  /** Decorators with any of these tags to clear. */
+  readonly tags?: readonly string[];
 }
 
 const clearProto = builtin('leyyo.core.ClearProto', () =>
-  registry.define<ClearProtoOptions | undefined>({
+  registry.defineSystem<ClearProtoOptions | undefined>({
     fqn: 'leyyo.core.ClearProto',
     targets: ['class'],
     repeat: 'multiple',
@@ -27,8 +27,8 @@ const clearProto = builtin('leyyo.core.ClearProto', () =>
     onDecorate(options, context) {
       registry.addClearRule(context.metadata, {
         defs: options?.decorators ?? [],
-        groups: options?.groups ?? [],
-        all: options?.decorators === undefined && options?.groups === undefined,
+        tags: options?.tags ?? [],
+        all: options?.decorators === undefined && options?.tags === undefined,
       });
     },
   }),
@@ -36,14 +36,14 @@ const clearProto = builtin('leyyo.core.ClearProto', () =>
 
 /**
  * Clears decorators inherited from parent classes: all of them without options, otherwise only
- * the given decorators or groups.
+ * the given decorators or the decorators with the given tags.
  */
-export function ClearProto(options?: ClearProtoOptions) {
-  return clearProto.decorate(options);
-}
+export const ClearProto = clearProto.factory((options?: ClearProtoOptions) =>
+  clearProto.decorate(options),
+);
 
 const closedForAssign = builtin('leyyo.core.ClosedForAssign', () =>
-  registry.define({
+  registry.defineSystem({
     fqn: 'leyyo.core.ClosedForAssign',
     targets: ['class'],
     inherit: 'none',
@@ -54,12 +54,10 @@ const closedForAssign = builtin('leyyo.core.ClosedForAssign', () =>
 );
 
 /** Closes the class to external decorator assignment (`registry.assign` throws). */
-export function ClosedForAssign() {
-  return closedForAssign.decorate();
-}
+export const ClosedForAssign = closedForAssign.factory(() => closedForAssign.decorate());
 
 const fqnDecorator = builtin('leyyo.core.Fqn', () =>
-  registry.define<string>({
+  registry.defineSystem<string>({
     fqn: 'leyyo.core.Fqn',
     targets: ['class'],
     inherit: 'none',
@@ -77,6 +75,4 @@ const fqnDecorator = builtin('leyyo.core.Fqn', () =>
 );
 
 /** Gives the class a Java-style fully qualified name, e.g. `@Fqn('com.samet.sales.OrderService')`. */
-export function Fqn(fqn: string) {
-  return fqnDecorator.decorate(fqn);
-}
+export const Fqn = fqnDecorator.factory((fqn: string) => fqnDecorator.decorate(fqn));

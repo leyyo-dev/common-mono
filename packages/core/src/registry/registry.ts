@@ -19,6 +19,48 @@ export type DecoratorInherit = 'override' | 'inherit' | 'none';
 /** Any class, abstract ones included. */
 export type AnyClass = abstract new (...args: never[]) => unknown;
 
+/**
+ * What a decorator is for; one per definition. `system` is reserved for the core (it changes how
+ * the language behaves: FQN, final classes...); packages add their own with `defineCategory`.
+ */
+export const BUILTIN_CATEGORIES: readonly string[] = Object.freeze([
+  'system',
+  'marker',
+  'di',
+  'lifecycle',
+  'host',
+  'endpoint',
+  'field',
+  'pipe',
+  'validator',
+  'middleware',
+  'policy',
+  'doc',
+]);
+
+/**
+ * Where a decorator takes part when handlers run: incoming (`http`, `graphql`, `ws`, `event`,
+ * `cron`, `cli`) or outgoing (`http-client`, `event-publisher`) work. Transport packages add
+ * theirs with `defineContext`.
+ */
+export const BUILTIN_CONTEXTS: readonly string[] = Object.freeze([
+  'http',
+  'graphql',
+  'ws',
+  'event',
+  'cron',
+  'cli',
+  'http-client',
+  'event-publisher',
+]);
+
+const FACTORY_DEF: unique symbol = Symbol.for('leyyo.core.decorator.def');
+
+/** A decorator function linked to its definition with `def.factory`; `registry.get` finds it. */
+export interface DecoratorFactory<D> {
+  readonly [FACTORY_DEF]: D;
+}
+
 /** Specification of a new decorator, passed to `Registry.define`. */
 export interface DecoratorSpec<O> {
   /** Fully qualified name of the decorator, e.g. `leyyo.core.Component`. */
@@ -26,8 +68,15 @@ export interface DecoratorSpec<O> {
   readonly targets: readonly DecoratorTarget[];
   readonly repeat?: DecoratorRepeat;
   readonly inherit?: DecoratorInherit;
-  /** Groups for queries, e.g. `validator`, `pipe`. */
-  readonly groups?: readonly string[];
+  /** What the decorator is for, e.g. `validator`; `marker` by default. See `BUILTIN_CATEGORIES`. */
+  readonly category?: string;
+  /** Free labels for queries, e.g. `http-client`, `security`. */
+  readonly tags?: readonly string[];
+  /**
+   * Where it takes part when handlers run (see `BUILTIN_CONTEXTS`); every context when left out.
+   * Required for middleware.
+   */
+  readonly contexts?: readonly string[];
   /** The class (including inherited decorators) must carry one of these, e.g. only in `@Controller` classes. */
   readonly requiresClass?: readonly DecoratorRef[];
   /** Validates the options; throws when they are invalid. */
@@ -49,7 +98,10 @@ export interface AliasSpec<O> {
   readonly targets?: readonly DecoratorTarget[];
   /** `once` is allowed when the original is `multiple`; the reverse is not. */
   readonly repeat?: DecoratorRepeat;
-  readonly groups?: readonly string[];
+  /** Added to the original's tags. */
+  readonly tags?: readonly string[];
+  /** Can only narrow: must be a subset of the original's contexts. */
+  readonly contexts?: readonly string[];
   readonly requiresClass?: readonly DecoratorRef[];
   /** Defaults for options not given at the usage site. */
   readonly defaults?: Partial<O>;
@@ -79,7 +131,7 @@ type Listener = (event: ApplyEvent) => void;
 
 interface ClearRule {
   readonly defs: readonly DecoratorRef[];
-  readonly groups: readonly string[];
+  readonly tags: readonly string[];
   readonly all: boolean;
 }
 
@@ -97,7 +149,10 @@ export interface DecoratorRef {
   readonly targets: readonly DecoratorTarget[];
   readonly repeat: DecoratorRepeat;
   readonly inherit: DecoratorInherit;
-  readonly groups: readonly string[];
+  readonly category: string;
+  readonly tags: readonly string[];
+  /** `undefined`: every context. */
+  readonly contexts: readonly string[] | undefined;
   readonly requiresClass: readonly DecoratorRef[];
   readonly parent: DecoratorRef | undefined;
   readonly root: DecoratorRef;
@@ -110,7 +165,9 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
   readonly targets: readonly DecoratorTarget[];
   readonly repeat: DecoratorRepeat;
   readonly inherit: DecoratorInherit;
-  readonly groups: readonly string[];
+  readonly category: string;
+  readonly tags: readonly string[];
+  readonly contexts: readonly string[] | undefined;
   readonly requiresClass: readonly DecoratorRef[];
   readonly parent: DecoratorDef<O> | undefined;
   readonly #registry: Registry;
@@ -135,7 +192,10 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
     this.targets = Object.freeze([...spec.targets]);
     this.repeat = spec.repeat ?? 'once';
     this.inherit = spec.inherit ?? 'override';
-    this.groups = Object.freeze([...new Set([...(parent?.groups ?? []), ...(spec.groups ?? [])])]);
+    this.category = parent?.category ?? spec.category ?? 'marker';
+    this.tags = Object.freeze([...new Set([...(parent?.tags ?? []), ...(spec.tags ?? [])])]);
+    const contexts = spec.contexts ?? parent?.contexts;
+    this.contexts = contexts === undefined ? undefined : Object.freeze([...contexts]);
     this.requiresClass = Object.freeze([
       ...(parent?.requiresClass ?? []),
       ...(spec.requiresClass ?? []),
@@ -159,10 +219,51 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
   }
 
   /**
+   * Whether the decorator does work of its own when applied (`onDecorate` or `replace`), which
+   * needs the TC39 decorator context: such decorators cannot be assigned from outside.
+   * @internal
+   */
+  get hasOwnWork(): boolean {
+    return (
+      this.#onDecorate !== undefined ||
+      this.#replace !== undefined ||
+      (this.parent?.hasOwnWork ?? false)
+    );
+  }
+
+  /**
+   * Links a decorator function to this definition and returns it, so that `registry.get(fn)`
+   * finds the definition, e.g.
+   * `export const Trim = trimDef.factory(() => trimDef.decorate())`.
+   */
+  factory<F extends (...args: never[]) => unknown>(fn: F): F & DecoratorFactory<this> {
+    Object.defineProperty(fn, FACTORY_DEF, { value: this });
+    return fn as F & DecoratorFactory<this>;
+  }
+
+  /**
    * Alias: extends a definition under a new name without changing it. An alias behaves like a
    * subtype: queries on the original also find usages of the alias. Constraints can only narrow.
    */
   alias(spec: AliasSpec<O>): DecoratorDef<O> {
+    if (this.category === 'system') {
+      throw new DeveloperError(
+        'leyyo.core.decorator.system-alias',
+        `"${this.fqn}" is a system decorator and cannot be aliased`,
+        { alias: spec.fqn, decorator: this.fqn },
+      );
+    }
+    const narrowedContexts =
+      spec.contexts === undefined || this.contexts === undefined
+        ? []
+        : spec.contexts.filter((c) => !(this.contexts ?? []).includes(c));
+    if (narrowedContexts.length > 0) {
+      throw new DeveloperError(
+        'leyyo.core.decorator.alias-widens',
+        `Alias "${spec.fqn}" cannot add contexts not allowed by "${this.fqn}": ${narrowedContexts.join(', ')}`,
+        { alias: spec.fqn, decorator: this.fqn, contexts: narrowedContexts },
+      );
+    }
     const targets = spec.targets ?? this.targets;
     const widened = targets.filter((t) => !this.targets.includes(t));
     if (widened.length > 0) {
@@ -186,7 +287,8 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
         targets,
         repeat: spec.repeat ?? this.repeat,
         inherit: this.inherit,
-        ...(spec.groups === undefined ? {} : { groups: spec.groups }),
+        ...(spec.tags === undefined ? {} : { tags: spec.tags }),
+        ...(spec.contexts === undefined ? {} : { contexts: spec.contexts }),
         ...(spec.requiresClass === undefined ? {} : { requiresClass: spec.requiresClass }),
       },
       this,
@@ -255,10 +357,17 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
 /** Filter for registry queries; every given field must match. */
 export interface DecoratorFilter {
   readonly def?: DecoratorRef;
-  readonly group?: string;
+  readonly category?: string;
+  /** Matches when the definition carries any of these tags. */
+  readonly tags?: readonly string[];
+  /** Matches definitions that take part in this context (those without contexts take part in all). */
+  readonly context?: string;
   readonly member?: string;
   readonly kind?: DecoratorTarget;
 }
+
+/** Filter of `Registry.definitions`. */
+export type DefinitionFilter = Pick<DecoratorFilter, 'category' | 'tags' | 'context'>;
 
 /**
  * Central decorator registry: every decorator, whichever package it comes from, lives here
@@ -270,10 +379,102 @@ export class Registry {
   readonly #assigned = new Map<AnyClass, DecoratorEntry[]>();
   readonly #listeners = new Map<DecoratorRef, Listener[]>();
   readonly #events: ApplyEvent[] = [];
+  readonly #categories = new Set(BUILTIN_CATEGORIES);
+  readonly #contexts = new Set(BUILTIN_CONTEXTS);
   #locked = false;
 
-  /** Defines a new decorator. */
+  /**
+   * Defines a new decorator.
+   * @throws {DeveloperError} `leyyo.core.decorator.unknown-category`,
+   * `leyyo.core.decorator.reserved-category` (`system` is for the core),
+   * `leyyo.core.decorator.unknown-context`, `leyyo.core.decorator.no-context` (middleware).
+   */
   define<O = undefined>(spec: DecoratorSpec<O>): DecoratorDef<O> {
+    if (spec.category === 'system') {
+      throw new DeveloperError(
+        'leyyo.core.decorator.reserved-category',
+        `Category "system" is reserved for the core: ${spec.fqn}`,
+        { decorator: spec.fqn },
+      );
+    }
+    return this.#define(spec);
+  }
+
+  /**
+   * Defines a system decorator; only the core does.
+   * @internal
+   */
+  defineSystem<O = undefined>(spec: Omit<DecoratorSpec<O>, 'category'>): DecoratorDef<O> {
+    return this.#define({ ...spec, category: 'system' });
+  }
+
+  /** Adds a category, e.g. `entity` of an ORM wrapper. */
+  defineCategory(name: string): void {
+    this.#categories.add(name);
+  }
+
+  /** Adds a context, e.g. `grpc` of a transport package. */
+  defineContext(name: string): void {
+    this.#contexts.add(name);
+  }
+
+  /**
+   * The definition of a decorator function (linked with `def.factory`) or of an FQN.
+   * @throws {DeveloperError} `leyyo.core.decorator.unknown` when there is none.
+   */
+  get<D>(target: DecoratorFactory<D>): D;
+  get(target: string): DecoratorRef;
+  get(target: DecoratorFactory<unknown> | string): unknown {
+    const def = this.find(target as string);
+    if (def === undefined) {
+      const name =
+        typeof target === 'string' ? target : String((target as { name?: unknown }).name);
+      throw new DeveloperError('leyyo.core.decorator.unknown', `Unknown decorator ${name}`, {
+        decorator: name,
+      });
+    }
+    return def;
+  }
+
+  /** Like `get`, but returns `undefined` when there is no definition. */
+  find<D>(target: DecoratorFactory<D>): D | undefined;
+  find(target: string): DecoratorRef | undefined;
+  find(target: DecoratorFactory<unknown> | string): unknown {
+    if (typeof target === 'string') {
+      return this.#definitions.get(target);
+    }
+    return Object.hasOwn(target, FACTORY_DEF) ? target[FACTORY_DEF] : undefined;
+  }
+
+  /** Every definition (aliases included) matching the filter, in definition order. */
+  definitions(filter: DefinitionFilter = {}): readonly DecoratorRef[] {
+    return [...this.#definitions.values()].filter((def) => matchesDef(def, filter));
+  }
+
+  #define<O>(spec: DecoratorSpec<O>): DecoratorDef<O> {
+    const category = spec.category ?? 'marker';
+    if (!this.#categories.has(category)) {
+      throw new DeveloperError(
+        'leyyo.core.decorator.unknown-category',
+        `Unknown category "${category}" of ${spec.fqn}; add it with defineCategory first`,
+        { decorator: spec.fqn, category },
+      );
+    }
+    const unknown = (spec.contexts ?? []).filter((c) => !this.#contexts.has(c));
+    if (unknown.length > 0) {
+      throw new DeveloperError(
+        'leyyo.core.decorator.unknown-context',
+        `Unknown context(s) of ${spec.fqn}: ${unknown.join(', ')}`,
+        { decorator: spec.fqn, contexts: unknown },
+      );
+    }
+    if (category === 'middleware' && (spec.contexts === undefined || spec.contexts.length === 0)) {
+      throw new DeveloperError(
+        'leyyo.core.decorator.no-context',
+        `Middleware ${spec.fqn} must list the contexts it takes part in`,
+        { decorator: spec.fqn },
+      );
+    }
     const def = new DecoratorDef<O>(this, spec);
     this.adopt(def);
     return def;
@@ -406,6 +607,13 @@ export class Registry {
         { decorator: def.fqn, target: where },
       );
     }
+    if (def.hasOwnWork) {
+      throw new DeveloperError(
+        'leyyo.core.decorator.not-assignable',
+        `@${def.fqn} does its work while the class is defined, so it cannot be assigned from outside: ${where}`,
+        { decorator: def.fqn, target: where },
+      );
+    }
     if (this.#isClosed(owner)) {
       throw new DeveloperError(
         'leyyo.core.decorator.closed',
@@ -483,9 +691,9 @@ export class Registry {
     return [...this.#classes].filter((cls) => this.decoratorsOf(cls, { def: def }).length > 0);
   }
 
-  /** Names of members that carry a decorator of the group. */
-  membersBy(cls: AnyClass, group: string): readonly string[] {
-    const names = this.decoratorsOf(cls, { group })
+  /** Names of members that carry a decorator with the tag. */
+  membersBy(cls: AnyClass, tag: string): readonly string[] {
+    const names = this.decoratorsOf(cls, { tags: [tag] })
       .map((e) => e.member)
       .filter((m): m is string => m !== undefined);
     return [...new Set(names)];
@@ -648,9 +856,19 @@ function location(cls: AnyClass, member: string | undefined): string {
 function matches(entry: DecoratorEntry, filter: DecoratorFilter): boolean {
   return (
     (filter.def === undefined || entry.def.isA(filter.def)) &&
-    (filter.group === undefined || entry.def.groups.includes(filter.group)) &&
+    matchesDef(entry.def, filter) &&
     (filter.member === undefined || entry.member === filter.member) &&
     (filter.kind === undefined || entry.kind === filter.kind)
+  );
+}
+
+function matchesDef(def: DecoratorRef, filter: DefinitionFilter): boolean {
+  return (
+    (filter.category === undefined || def.category === filter.category) &&
+    (filter.tags === undefined || filter.tags.some((t) => def.tags.includes(t))) &&
+    (filter.context === undefined ||
+      def.contexts === undefined ||
+      def.contexts.includes(filter.context))
   );
 }
 
@@ -658,7 +876,7 @@ function clears(rule: ClearRule, entry: DecoratorEntry): boolean {
   return (
     rule.all ||
     rule.defs.some((d) => entry.def.isA(d)) ||
-    rule.groups.some((g) => entry.def.groups.includes(g))
+    rule.tags.some((t) => entry.def.tags.includes(t))
   );
 }
 

@@ -15,7 +15,8 @@ const injectDef = builtin('leyyo.core.Inject', () =>
   registry.define<KeyRef>({
     fqn: 'leyyo.core.Inject',
     targets: ['accessor'],
-    groups: ['injection'],
+    category: 'di',
+    tags: ['injection'],
     validate(key) {
       if (!isLazyRef(key) && typeof key !== 'function' && !(key instanceof Token)) {
         throw new DeveloperError(
@@ -58,12 +59,13 @@ const injectDef = builtin('leyyo.core.Inject', () =>
  * }
  * ```
  */
-export function Inject<T>(key: KeyRef<T>) {
-  return injectDef.decorate(key) as unknown as <This>(
-    target: ClassAccessorDecoratorTarget<This, T>,
-    context: ClassAccessorDecoratorContext<This, T>,
-  ) => ClassAccessorDecoratorResult<This, T>;
-}
+export const Inject = injectDef.factory(
+  <T>(key: KeyRef<T>) =>
+    injectDef.decorate(key) as unknown as <This>(
+      target: ClassAccessorDecoratorTarget<This, T>,
+      context: ClassAccessorDecoratorContext<This, T>,
+    ) => ClassAccessorDecoratorResult<This, T>,
+);
 
 /**
  * Creates a separate injectable subclass of `base` with its own FQN and its own instance, e.g. a

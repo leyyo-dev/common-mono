@@ -26,13 +26,13 @@ function setup() {
   const Get = reg.define<string>({
     fqn: 'test.Get',
     targets: ['method'],
-    groups: ['route'],
+    tags: ['route'],
     requiresClass: [Controller],
   });
   const Required = reg.define({
     fqn: 'test.Required',
     targets: ['field', 'accessor'],
-    groups: ['validator'],
+    tags: ['validator'],
   });
   const Tag = reg.define<string>({
     fqn: 'test.Tag',
@@ -331,7 +331,7 @@ describe('[1.5] inheritance', () => {
     @ClearProto({ decorators: [Tag] })
     class ClearTag extends Base {}
 
-    @ClearProto({ groups: ['validator'] })
+    @ClearProto({ tags: ['validator'] })
     class ClearValidators extends Base {}
 
     expect(reg.decoratorsOf(ClearAll).map((e) => e.def.fqn)).toEqual(['leyyo.core.ClearProto']);
@@ -352,7 +352,7 @@ describe('[1.6] alias + extend', () => {
     const Audit = Log.alias({
       fqn: 'test.Audit',
       targets: ['method'],
-      groups: ['audit'],
+      tags: ['audit'],
       defaults: { channel: 'audit' },
     });
 
@@ -562,5 +562,101 @@ describe('[1.10] single copy', () => {
   it('[1.10.2] built-in decorators live in the global registry', () => {
     expect(registry.getDefinition('leyyo.core.ClearProto')).toBeDefined();
     expect(registry.getDefinition('leyyo.core.Fqn')).toBeDefined();
+  });
+});
+
+describe('[1.11] categories, tags, contexts and lookup', () => {
+  it('[1.11.1] a definition has one category, any tags and optional contexts', () => {
+    const reg = new Registry();
+    const Plain = reg.define({ fqn: 'test.lookup.Plain', targets: ['class'] });
+    const Check = reg.define({
+      fqn: 'test.lookup.Check',
+      targets: ['method'],
+      category: 'middleware',
+      tags: ['security'],
+      contexts: ['http', 'ws'],
+    });
+    expect(Plain.category).toBe('marker');
+    expect(Plain.contexts).toBeUndefined();
+    expect(Check.category).toBe('middleware');
+    expect(Check.tags).toEqual(['security']);
+    expect(reg.definitions({ tags: ['security'] })).toEqual([Check]);
+    expect(reg.definitions({ category: 'middleware' })).toEqual([Check]);
+    expect(reg.definitions({ context: 'http-client' })).toEqual([Plain]);
+    expect(reg.definitions({ context: 'ws' })).toEqual([Plain, Check]);
+  });
+
+  it('[1.11.2] rejects unknown and reserved categories, unknown contexts, middleware without contexts', () => {
+    const reg = new Registry();
+    const codeOfDefine = (spec: Parameters<Registry['define']>[0]) =>
+      codeOf(() => reg.define(spec));
+    expect(codeOfDefine({ fqn: 'test.x.A', targets: ['class'], category: 'entity' })).toBe(
+      'leyyo.core.decorator.unknown-category',
+    );
+    expect(codeOfDefine({ fqn: 'test.x.B', targets: ['class'], category: 'system' })).toBe(
+      'leyyo.core.decorator.reserved-category',
+    );
+    expect(codeOfDefine({ fqn: 'test.x.C', targets: ['class'], contexts: ['grpc'] })).toBe(
+      'leyyo.core.decorator.unknown-context',
+    );
+    expect(codeOfDefine({ fqn: 'test.x.D', targets: ['class'], category: 'middleware' })).toBe(
+      'leyyo.core.decorator.no-context',
+    );
+    reg.defineCategory('entity');
+    reg.defineContext('grpc');
+    expect(
+      reg.define({ fqn: 'test.x.E', targets: ['class'], category: 'entity', contexts: ['grpc'] })
+        .category,
+    ).toBe('entity');
+  });
+
+  it('[1.11.3] finds a definition by its decorator function or its FQN', () => {
+    const reg = new Registry();
+    const def = reg.define<string>({ fqn: 'test.lookup.Named', targets: ['class'] });
+    const Named = def.factory((name: string) => def.decorate(name));
+    expect(reg.get(Named)).toBe(def);
+    expect(reg.get('test.lookup.Named')).toBe(def);
+    expect(reg.find('test.lookup.Missing')).toBeUndefined();
+    expect(reg.find((() => undefined) as unknown as typeof Named)).toBeUndefined();
+    expect(codeOf(() => reg.get('test.lookup.Missing'))).toBe('leyyo.core.decorator.unknown');
+    expect(registry.get(Fqn).category).toBe('system');
+    expect(registry.get(ClearProto).fqn).toBe('leyyo.core.ClearProto');
+  });
+
+  it('[1.11.4] system decorators cannot be aliased; decorators with own work cannot be assigned', () => {
+    expect(codeOf(() => registry.get(Fqn).alias({ fqn: 'test.lookup.MyFqn' }))).toBe(
+      'leyyo.core.decorator.system-alias',
+    );
+    const reg = new Registry();
+    const Working = reg.define({
+      fqn: 'test.lookup.Working',
+      targets: ['class'],
+      onDecorate: () => undefined,
+    });
+    class Target {
+      id = 1;
+    }
+    expect(
+      codeOf(() => {
+        reg.assign(Target, Working, undefined);
+      }),
+    ).toBe('leyyo.core.decorator.not-assignable');
+  });
+
+  it('[1.11.5] an alias keeps the category and can only narrow contexts', () => {
+    const reg = new Registry();
+    const Base = reg.define({
+      fqn: 'test.lookup.Base',
+      targets: ['method'],
+      category: 'middleware',
+      contexts: ['http', 'ws'],
+    });
+    const HttpOnly = Base.alias({ fqn: 'test.lookup.HttpOnly', contexts: ['http'], tags: ['x'] });
+    expect(HttpOnly.category).toBe('middleware');
+    expect(HttpOnly.contexts).toEqual(['http']);
+    expect(HttpOnly.tags).toEqual(['x']);
+    expect(codeOf(() => Base.alias({ fqn: 'test.lookup.Wider', contexts: ['cron'] }))).toBe(
+      'leyyo.core.decorator.alias-widens',
+    );
   });
 });
