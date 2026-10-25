@@ -295,3 +295,4 @@ export {
   Public,
   RequireScope,
 } from './security/security.ts';
+export { callScope, runInScope, setCallScope, type CallScope } from './handler/scope.ts';

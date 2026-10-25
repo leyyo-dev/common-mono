@@ -67,6 +67,27 @@ export default defineConfig(
     },
   },
   {
+    // leyyo/core runs in Node and in browsers; Node-only code goes to leyyo/node.
+    files: ['packages/core/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['node:*'], message: 'leyyo/core also runs in browsers; use leyyo/node.' },
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        ...['process', 'Buffer', 'require', '__dirname', '__filename'].map((name) => ({
+          name,
+          message: 'leyyo/core also runs in browsers; use leyyo/node.',
+        })),
+      ],
+    },
+  },
+  {
     files: ['**/test/**/*.ts'],
     ...vitest.configs.recommended,
   },

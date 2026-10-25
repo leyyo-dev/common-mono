@@ -1,0 +1,40 @@
+import type { Token } from '../di/token.ts';
+
+/**
+ * Where the values of a call live and how a call runs in them. The core works without one (each
+ * handler call keeps its values in its own `HandlerContext`); `@leyyo/node` plugs in async local
+ * storage, so the values of a call can be read anywhere below it without passing them along.
+ */
+export interface CallScope {
+  /** Whether a context is active right now. */
+  readonly isActive: boolean;
+  /** The correlation id of the active context, if any. */
+  readonly correlationId: string | undefined;
+  /** Runs `fn` in a new context of the kind (`http`, `event`, `app`...). */
+  run<R>(kind: string, fn: () => R): R;
+  /** Stores a value in the active context. */
+  set<T>(key: Token<T>, value: T): void;
+  /** The value of the active context, or `undefined`. */
+  find<T>(key: Token<T>): T | undefined;
+  /** Whether the active context holds the key. */
+  has(key: Token<unknown>): boolean;
+}
+
+const SCOPE_KEY = Symbol.for('leyyo.core.call-scope');
+const slot = globalThis as Record<symbol, CallScope | undefined>;
+
+/** Plugs in the call scope; `@leyyo/node` does it when it is imported. */
+export function setCallScope(scope: CallScope | undefined): void {
+  slot[SCOPE_KEY] = scope;
+}
+
+/** The plugged-in call scope, if any. */
+export function callScope(): CallScope | undefined {
+  return slot[SCOPE_KEY];
+}
+
+/** Runs `fn` in a new context when a call scope is plugged in, else as it is. */
+export function runInScope<R>(kind: string, fn: () => R): R {
+  const scope = callScope();
+  return scope === undefined ? fn() : scope.run(kind, fn);
+}

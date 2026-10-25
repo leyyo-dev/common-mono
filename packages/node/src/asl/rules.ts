@@ -1,0 +1,139 @@
+import {
+  cast,
+  DeveloperError,
+  isValidFqn,
+  setFqn,
+  token,
+  type Token,
+  type TypeInput,
+} from '@leyyo/core';
+import { asl, type AslKind } from './asl.ts';
+
+/** Rules of one context field. */
+export interface AslFieldRule {
+  /** Type of the value; `set` casts to it (e.g. `"5"` from a header to `integer`). */
+  readonly type: TypeInput;
+  /** Value read when the field is not set. */
+  readonly default?: unknown;
+  /** Can be set once per context (identity, tenant): a later `set` throws. */
+  readonly setOnce?: boolean;
+  /** Personal data: masked wherever context values leave (logs, error params). */
+  readonly pii?: boolean;
+  /** Carried to remote calls (clients write it into their requests). */
+  readonly propagate?: boolean;
+  /** Context kinds it may be set in, e.g. `['event']` for a topic; every kind when left out. */
+  readonly kinds?: readonly AslKind[];
+}
+
+/** The rules of every field of `T`; a type alone is short for `{ type }`. */
+export type AslSchema<T> = { readonly [K in keyof T]-?: TypeInput | AslFieldRule };
+
+/** A field of a rule set with its token and normalized rules. */
+export interface AslField {
+  readonly name: string;
+  readonly token: Token<unknown>;
+  readonly rule: AslFieldRule;
+}
+
+/** Methods of a rule set; its fields are read as properties (`ctx.tenantId`). */
+export interface AslRuleSetBase<T> {
+  /** FQN of the rule set, e.g. `com.samet.sales.Ctx`. */
+  readonly fqn: string;
+  /** Tokens of the fields, for direct access (`asl.find(ctx.tokens.userId)`). */
+  readonly tokens: { readonly [K in keyof T]-?: Token<T[K]> };
+  /** The fields with their rules. */
+  readonly fields: readonly AslField[];
+  /**
+   * Sets a field in the active context: cast to its type, checked against its rules.
+   * @throws {DeveloperError} `leyyo.core.asl.no-context`, `leyyo.core.asl.set-once`,
+   * `leyyo.core.asl.wrong-kind`, `leyyo.core.asl.invalid-value`.
+   */
+  set<K extends keyof T & string>(name: K, value: T[K]): void;
+}
+
+/** A rule set: its methods and a typed getter per field (the value, its default or `undefined`). */
+export type AslRuleSet<T> = AslRuleSetBase<T> & { readonly [K in keyof T]: T[K] | undefined };
+
+/** Every rule set of the process. */
+const ruleSets: AslRuleSetBase<unknown>[] = [];
+
+/**
+ * Fields of every rule set marked `pii` or `propagate`, e.g. for a logger or an HTTP client.
+ * @internal
+ */
+export function aslFieldsWhere(flag: 'pii' | 'propagate'): readonly AslField[] {
+  return ruleSets.flatMap((set) => set.fields.filter((f) => f.rule[flag] === true));
+}
+
+/**
+ * Defines context fields with a type and rules, under an FQN; each field gets its own token
+ * (`com.samet.sales.Ctx.tenantId`), so rule sets of different packages never collide:
+ *
+ * ```ts
+ * export const ctx = defineAslRules<SalesCtx>(FQN.of('Ctx'), {
+ *   tenantId: { type: 'text', setOnce: true },
+ *   locale: { type: 'text', default: 'tr', propagate: true },
+ *   roles: 'List<text>',
+ * });
+ * ctx.set('tenantId', 't1');
+ * ctx.tenantId; // 't1'
+ * ```
+ * @throws {DeveloperError} `leyyo.core.fqn.invalid` for a malformed FQN or field name.
+ */
+export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet<T> {
+  if (!isValidFqn(fqn)) {
+    throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN "${fqn}"`, { fqn });
+  }
+  const fields: AslField[] = Object.entries(schema as Record<string, TypeInput | AslFieldRule>).map(
+    ([name, given]) => {
+      const rule: AslFieldRule =
+        typeof given === 'object' && 'type' in given ? given : { type: given };
+      return { name, token: token<unknown>(`${fqn}.${name}`), rule };
+    },
+  );
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  const set: AslRuleSetBase<T> = {
+    fqn,
+    tokens: Object.freeze(Object.fromEntries(fields.map((f) => [f.name, f.token]))) as never,
+    fields: Object.freeze(fields),
+    set(name, value) {
+      const where = `${fqn}.${name}`;
+      const field = byName.get(name);
+      if (field === undefined) {
+        throw new DeveloperError('leyyo.core.asl.unknown-field', `${where} is not defined`, {
+          key: where,
+        });
+      }
+      const kinds = field.rule.kinds;
+      if (kinds !== undefined && !kinds.includes(asl.kind ?? '')) {
+        throw new DeveloperError(
+          'leyyo.core.asl.wrong-kind',
+          `${where} can be set only in ${kinds.join(', ')} contexts, not in ${String(asl.kind)}`,
+          { key: where, kind: asl.kind, kinds },
+        );
+      }
+      let checked: unknown;
+      try {
+        checked = value === undefined ? undefined : cast(value, field.rule.type);
+      } catch (e) {
+        throw DeveloperError.from(e, `${where} got a value that does not fit its type`, {
+          $code: 'leyyo.core.asl.invalid-value',
+          key: where,
+        });
+      }
+      asl.set(field.token, checked);
+      if (field.rule.setOnce === true) {
+        asl.freeze(field.token);
+      }
+    },
+  };
+  for (const field of fields) {
+    Object.defineProperty(set, field.name, {
+      enumerable: true,
+      get: () => (asl.has(field.token) ? asl.find(field.token) : field.rule.default),
+    });
+  }
+  setFqn(set, fqn);
+  ruleSets.push(set);
+  return Object.freeze(set) as AslRuleSet<T>;
+}

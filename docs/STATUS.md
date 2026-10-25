@@ -26,7 +26,8 @@ Decisions that shape everything:
 
 ## Repository
 
-- npm workspaces: `packages/*` (leyyo/core) and `apps/*` (leyyo/playground).
+- npm workspaces: `packages/*` (leyyo/core for Node and browsers, leyyo/node for Node only) and
+  `apps/*` (leyyo/playground).
 - `components/` and `look/`: the legacy code, used as inspiration only (not built, not linted).
   When something is ported (or consciously dropped), its legacy files are deleted, so what
   remains there is what has not been handled yet. `components/cli` is a separate git repo with
@@ -179,6 +180,21 @@ container })` checks everything once (method, endpoint decorator, host, matching
   exported (rule in `CONTRIBUTING.md`). The core's own `'leyyo.core.…'` strings are not moved to
   a scope yet.
 
+- **Phase 2d, ASL** (`packages/node/src/asl`, new package leyyo/node): `asl.run(kind, fn,
+{ correlationId, values })`, `fork` (copies values and the correlation id; its own id; the
+  parent's path), `bind`, `kind` / `is(kind)`, `contextId` (counter 1, 2, 3... by default;
+  `setContextIdGenerator`, `setContextId` inside), `parentIds`, `contextPath`, `correlationId`
+  (UUID by default; `setCorrelationIdGenerator(() => string)`, `setCorrelationId` inside),
+  `set` / `find` / `get` / `has` by token, `memo` (once per context, promises shared),
+  `snapshot`, `$test(options, fn)` (a `test` context with values). `defineAslRules<T>(fqn,
+schema)`: a typed getter per field, `set` casts to the field's type, rules `default`,
+  `setOnce` (also in forks), `pii`, `propagate` (`aslFieldsWhere`), `kinds`; each field is a
+  token `<fqn>.<name>`. Core: `CallScope` / `setCallScope` / `runInScope`; importing leyyo/node
+  plugs ASL in, so every handler call runs in its own context, `HandlerContext.set/find/get` go
+  to ASL, lifecycle start and stop run in an `app` context, and error bodies carry
+  `correlationId`. leyyo/core is checked to stay browser-safe (`unref` guarded; ESLint forbids
+  `node:*`, `process`, `Buffer`).
+
 ## Left for later (noted while porting)
 
 - Error: per-class counters, emit-on-raise event, shortening known package paths in stacks,
@@ -207,7 +223,8 @@ container })` checks everything once (method, endpoint decorator, host, matching
 
 ## Next
 
-Phase 2d: ASL (per-call context for every transport) with the test context; then the config
-engine with OTA. Planned and noted in the planning document: Policy (record-level
-authorization, after ASL), a decorator's `invoke` for validators/pipes. Propose the design first and wait for approval before writing code, as in earlier
-phases.
+Phase 2e: the config engine (environment extension, async providers for remote sources) with
+OTA; then the log interface (with `fromContext`), Policy (record-level authorization, now that
+ASL exists). The leyyo org rules still name the old packages (`@leyyo/asl-common`,
+`@leyyo/error-common`...); each is to be replaced by its new counterpart, shown to the user
+first. Propose the design first and wait for approval before writing code, as in earlier phases.

@@ -18,6 +18,7 @@ import { ruleSets, type RuleSet } from '../pipeline/rule-set.ts';
 import { MiddlewareDef, requireCallback, type MiddlewareKind } from './middleware.ts';
 import { pipeline as globalPipeline, type PipelineSettings } from './pipeline.ts';
 import { serialize, toErrorResult, type HandlerResult } from './result.ts';
+import { callScope, runInScope } from './scope.ts';
 
 /** Options of `compileHandler`. */
 export interface CompileOptions {
@@ -167,19 +168,22 @@ export function compileHandler(
     output: outputNode,
     middleware,
     durationLimits: limits,
-    async invoke(raw, prepare) {
-      const ctx = new HandlerContext({ context, host: cls, member, raw });
-      let result: HandlerResult;
-      try {
-        prepare?.(ctx);
-        result = await run(ctx);
-      } catch (e) {
-        result = toErrorResult(e);
-      }
-      const durationMs = ctx.elapsedMs;
-      const durationKind = durationTool.classify(durationMs, limits);
-      settings.onDuration?.({ context, target: where, durationMs, kind: durationKind, limits });
-      return { ...result, durationMs, durationKind };
+    invoke(raw, prepare) {
+      // With a call scope (async local storage), the whole call runs in its own context.
+      return runInScope(context, async () => {
+        const ctx = new HandlerContext({ context, host: cls, member, raw });
+        let result: HandlerResult;
+        try {
+          prepare?.(ctx);
+          result = await run(ctx);
+        } catch (e) {
+          result = toErrorResult(e, callScope()?.correlationId);
+        }
+        const durationMs = ctx.elapsedMs;
+        const durationKind = durationTool.classify(durationMs, limits);
+        settings.onDuration?.({ context, target: where, durationMs, kind: durationKind, limits });
+        return { ...result, durationMs, durationKind };
+      });
     },
   };
 }

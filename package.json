@@ -11,7 +11,7 @@
   },
   "scripts": {
     "dev": "npm run dev -w @leyyo/playground",
-    "build": "npm run build -w @leyyo/core && npm run build -w @leyyo/playground",
+    "build": "npm run build -w @leyyo/core && npm run build -w @leyyo/node && npm run build -w @leyyo/playground",
     "start": "npm run start -w @leyyo/playground",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",

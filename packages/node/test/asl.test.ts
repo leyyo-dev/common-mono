@@ -1,0 +1,261 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { HandlerContext } from '@leyyo/core';
+import {
+  BaseError,
+  compileHandler,
+  Container,
+  defineEndpoint,
+  defineHost,
+  DeveloperError,
+  Injectable,
+  Lifecycle,
+  OnBootstrap,
+  PipelineSettings,
+  Registry,
+  token,
+} from '@leyyo/core';
+import { asl, defineAslRules, aslFieldsWhere } from '@leyyo/node';
+
+const codeOf = (fn: () => unknown): string | undefined => {
+  try {
+    fn();
+  } catch (e) {
+    return e instanceof DeveloperError ? e.code : `not-developer-error: ${String(e)}`;
+  }
+  return undefined;
+};
+
+const TENANT = token<string>('node-test.Tenant');
+const COUNTER = token<Promise<number>>('node-test.Counter');
+
+afterEach(() => {
+  asl.$testReset();
+});
+
+describe('[1.1] contexts', () => {
+  it('[1.1.1] runs work in a context and reads it anywhere below, also after awaits', async () => {
+    expect(asl.isActive).toBe(false);
+    expect(asl.find(TENANT)).toBeUndefined();
+    const deep = async (): Promise<string | undefined> => {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      return asl.find(TENANT);
+    };
+    const result = await asl.run('http', async () => {
+      asl.set(TENANT, 't1');
+      expect(asl.kind).toBe('http');
+      expect(asl.is('http')).toBe(true);
+      return deep();
+    });
+    expect(result).toBe('t1');
+    expect(asl.isActive).toBe(false);
+  });
+
+  it('[1.1.2] gives each context an id and forks the path of parents', () => {
+    asl.run('http', () => {
+      expect(asl.contextId).toBe(1);
+      expect(asl.parentIds).toBeUndefined();
+      expect(asl.contextPath).toEqual([1]);
+      asl.set(TENANT, 't1');
+      asl.fork('ws', () => {
+        expect(asl.contextId).toBe(2);
+        expect(asl.parentIds).toEqual([1]);
+        asl.fork('event', () => {
+          expect(asl.contextPath).toEqual([1, 2, 3]);
+          expect(asl.find(TENANT)).toBe('t1');
+          asl.set(TENANT, 'inner');
+        });
+        expect(asl.find(TENANT)).toBe('t1');
+      });
+    });
+    asl.fork('cli', () => {
+      expect(asl.parentIds).toBeUndefined();
+    });
+  });
+
+  it('[1.1.3] makes correlation and context ids, and lets both be replaced', () => {
+    asl.run('http', () => {
+      expect(asl.correlationId).toMatch(/^[0-9a-f-]{36}$/);
+      asl.setCorrelationId('from-header');
+      asl.setContextId('thread-7');
+      expect(asl.correlationId).toBe('from-header');
+      asl.fork('event', () => {
+        expect(asl.correlationId).toBe('from-header');
+        expect(asl.parentIds).toEqual(['thread-7']);
+      });
+    });
+    asl.setCorrelationIdGenerator(() => 'fixed');
+    asl.setContextIdGenerator(() => 'ctx-1');
+    asl.run('cron', () => {
+      expect(asl.correlationId).toBe('fixed');
+      expect(asl.contextId).toBe('ctx-1');
+    });
+    expect(asl.run('event', () => asl.correlationId, { correlationId: 'given' })).toBe('given');
+  });
+
+  it('[1.1.4] needs a context to write, binds callbacks, memoizes per context', async () => {
+    expect(
+      codeOf(() => {
+        asl.set(TENANT, 'x');
+      }),
+    ).toBe('leyyo.core.asl.no-context');
+    expect(codeOf(() => asl.get(TENANT))).toBe('leyyo.core.asl.no-context');
+    const bound = asl.run('http', () => {
+      asl.set(TENANT, 'bound');
+      return asl.bind(() => asl.find(TENANT));
+    });
+    expect(bound()).toBe('bound');
+    let calls = 0;
+    const counted = (): Promise<number> => {
+      calls += 1;
+      return Promise.resolve(calls);
+    };
+    await asl.run('http', async () => {
+      const [a, b] = await Promise.all([asl.memo(COUNTER, counted), asl.memo(COUNTER, counted)]);
+      expect([a, b]).toEqual([1, 1]);
+      expect(codeOf(() => asl.get(token('node-test.Missing')))).toBe(
+        'leyyo.core.asl.missing-value',
+      );
+      expect(asl.snapshot()).toMatchObject({ kind: 'http', contextPath: [2] });
+    });
+    expect(calls).toBe(1);
+    expect(asl.snapshot()).toEqual({});
+  });
+});
+
+interface SalesCtx {
+  tenantId: string;
+  userId: string;
+  quota: number;
+  locale: string;
+  topic: string;
+}
+
+const ctx = defineAslRules<SalesCtx>('node-test.Ctx', {
+  tenantId: { type: 'text', setOnce: true },
+  userId: { type: 'text', setOnce: true, pii: true },
+  quota: 'integer',
+  locale: { type: 'text', default: 'tr', propagate: true },
+  topic: { type: 'text', kinds: ['event'] },
+});
+
+describe('[1.2] rule sets', () => {
+  it('[1.2.1] reads typed fields with defaults and casts what is set', () => {
+    asl.run('http', () => {
+      expect(ctx.locale).toBe('tr');
+      expect(ctx.tenantId).toBeUndefined();
+      ctx.set('quota', '5' as unknown as number);
+      expect(ctx.quota).toBe(5);
+      expect(asl.find(ctx.tokens.quota)).toBe(5);
+      expect(ctx.tokens.tenantId.fqn).toBe('node-test.Ctx.tenantId');
+      expect(
+        codeOf(() => {
+          ctx.set('quota', 'many' as unknown as number);
+        }),
+      ).toBe('leyyo.core.asl.invalid-value');
+    });
+  });
+
+  it('[1.2.2] keeps setOnce fields and kinds', () => {
+    asl.run('http', () => {
+      ctx.set('tenantId', 't1');
+      expect(
+        codeOf(() => {
+          ctx.set('tenantId', 't2');
+        }),
+      ).toBe('leyyo.core.asl.set-once');
+      asl.fork('ws', () => {
+        expect(
+          codeOf(() => {
+            ctx.set('tenantId', 't3');
+          }),
+        ).toBe('leyyo.core.asl.set-once');
+      });
+      expect(
+        codeOf(() => {
+          ctx.set('topic', 'orders.created');
+        }),
+      ).toBe('leyyo.core.asl.wrong-kind');
+    });
+    asl.run('event', () => {
+      ctx.set('topic', 'orders.created');
+      expect(ctx.topic).toBe('orders.created');
+    });
+  });
+
+  it('[1.2.3] lists pii and propagated fields', () => {
+    expect(aslFieldsWhere('pii').map((f) => f.token.fqn)).toContain('node-test.Ctx.userId');
+    expect(aslFieldsWhere('propagate').map((f) => f.token.fqn)).toContain('node-test.Ctx.locale');
+  });
+});
+
+describe('[1.3] with handlers and the lifecycle', () => {
+  const hostDef = defineHost({ fqn: 'node-test.Api', context: 'http' });
+  const Api = hostDef.factory(() => hostDef.decorate());
+  const postDef = defineEndpoint({ fqn: 'node-test.Post', context: 'http' });
+  const Post = postDef.factory(() => postDef.decorate());
+
+  @Injectable()
+  class TenantService {
+    current(): string | undefined {
+      return asl.find(TENANT);
+    }
+  }
+
+  @Api()
+  class TenantApi {
+    @Post() read(_input: unknown, handler: HandlerContext): unknown {
+      handler.set(TENANT, 'from-handler');
+      return { tenant: new TenantService().current(), kind: asl.kind };
+    }
+    @Post() fail(): never {
+      throw new BaseError('Locked', { $status: 409 });
+    }
+  }
+
+  function plan(member: string) {
+    return compileHandler(TenantApi, member, {
+      container: new Container({ classes: [TenantApi] }),
+      pipeline: new PipelineSettings(),
+    });
+  }
+
+  it('[1.3.1] runs every handler call in its own context', async () => {
+    expect(await plan('read').invoke(undefined)).toMatchObject({
+      ok: true,
+      body: { tenant: 'from-handler', kind: 'http' },
+    });
+  });
+
+  it('[1.3.2] puts the correlation id into error bodies', async () => {
+    asl.setCorrelationIdGenerator(() => 'corr-1');
+    expect(await plan('fail').invoke(undefined)).toMatchObject({
+      status: 409,
+      body: { correlationId: 'corr-1' },
+    });
+  });
+
+  it('[1.3.3] runs lifecycle hooks in an app context', async () => {
+    const seen: (string | undefined)[] = [];
+    @Injectable()
+    class Warmup {
+      @OnBootstrap() start(): void {
+        seen.push(asl.kind);
+      }
+    }
+    const lifecycle = new Lifecycle({
+      container: new Container({ classes: [Warmup] }),
+      registry: new Registry(),
+    });
+    await lifecycle.start();
+    expect(seen).toEqual(['app']);
+  });
+
+  it('[1.3.4] tests run handlers in a test context with given values', () => {
+    const result = asl.$test({ values: [[TENANT, 'given']], correlationId: 't-1' }, () => {
+      expect(asl.kind).toBe('test');
+      expect(asl.correlationId).toBe('t-1');
+      return new TenantService().current();
+    });
+    expect(result).toBe('given');
+  });
+});

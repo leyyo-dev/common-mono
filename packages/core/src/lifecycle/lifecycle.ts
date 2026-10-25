@@ -6,6 +6,7 @@ import { resolveForward } from '../registry/forward.ts';
 import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
 import { registry as globalRegistry, type AnyClass, type Registry } from '../registry/registry.ts';
 import { hookDefOf, hooksOf, type HookStage } from './hooks.ts';
+import { runInScope } from '../handler/scope.ts';
 
 /**
  * Stages of the application, in order. `config` is reserved for the config engine.
@@ -116,7 +117,12 @@ export class Lifecycle {
    * @throws {DeveloperError} `leyyo.core.lifecycle.invalid-transition` unless the state is `define`.
    * @throws {BaseError} The first error of the start (a `MultipleError` of providers, a hook error...).
    */
-  async start(): Promise<void> {
+  start(): Promise<void> {
+    // With a call scope, the start and its hooks run in an `app` context.
+    return runInScope('app', () => this.#start());
+  }
+
+  async #start(): Promise<void> {
     this.#moveTo('config');
     try {
       this.#moveTo('bootstrap');
@@ -157,7 +163,7 @@ export class Lifecycle {
           ),
         );
       }
-      this.#stopping = this.#stop();
+      this.#stopping = runInScope('app', () => this.#stop());
     }
     return this.#stopping;
   }
@@ -319,7 +325,8 @@ export class Lifecycle {
         timer = setTimeout(() => {
           reject(new LifecycleTimeoutError({ ...params, timeoutMs: Math.round(timeoutMs) }));
         }, timeoutMs);
-        timer.unref();
+        // Node keeps the process alive for a pending timer; browsers have no unref.
+        (timer as { unref?: () => void } | undefined)?.unref?.();
       });
       await Promise.race([Promise.resolve().then(() => method.call(instance) as unknown), timeout]);
     } catch (e) {

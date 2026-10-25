@@ -63,7 +63,8 @@ export type HandlerResult =
       readonly ok: false;
       /** HTTP-like status: `$status` of the error, else 500. */
       readonly status: number;
-      readonly body: PublicError;
+      /** The public error, with the correlation id of the call when there is one. */
+      readonly body: PublicError & { readonly correlationId?: string };
       /** The error itself, for logging; never sent. */
       readonly error: BaseError;
     };
@@ -73,17 +74,23 @@ export type HandlerResult =
  * sensitive values). Errors without a status, and 5xx ones, are hidden behind a generic message
  * with their code only, so internal details never leave the process.
  */
-export function toErrorResult(thrown: unknown): HandlerResult {
+export function toErrorResult(thrown: unknown, correlationId?: string): HandlerResult {
   const error = BaseError.cast(thrown);
+  const trace = correlationId === undefined ? {} : { correlationId };
   const declared = error.params['$status'];
   const status = typeof declared === 'number' ? declared : 500;
   if (status >= 500) {
     return {
       ok: false,
       status,
-      body: { name: 'InternalError', message: 'Internal error', params: { $code: error.code } },
+      body: {
+        name: 'InternalError',
+        message: 'Internal error',
+        params: { $code: error.code },
+        ...trace,
+      },
       error,
     };
   }
-  return { ok: false, status, body: error.toPublicJSON(), error };
+  return { ok: false, status, body: { ...error.toPublicJSON(), ...trace }, error };
 }

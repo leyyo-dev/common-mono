@@ -1,6 +1,7 @@
 # Contributing
 
 Leyyo monorepo. New code lives under `packages/*` (libraries) and `apps/*` (applications).
+`packages/core` (`@leyyo/core`) runs in Node and in browsers: no `node:*` imports, no `process`/`Buffer` (ESLint enforces it). Node-only code goes to `packages/node` (`@leyyo/node`), which has `@leyyo/core` as a peer dependency.
 `components/`, `look/` and `projects/` hold legacy Leyyo code: reference only, excluded from tooling, never modified.
 
 ## Language

@@ -124,7 +124,8 @@ const timeoutDef = builtin('leyyo.core.Timeout', () =>
             }),
           );
         }, ms);
-        timer.unref();
+        // Node keeps the process alive for a pending timer; browsers have no unref.
+        (timer as { unref?: () => void } | undefined)?.unref?.();
       });
       try {
         return await Promise.race([call(), timeout]);

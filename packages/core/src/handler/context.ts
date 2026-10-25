@@ -1,6 +1,12 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import type { Token } from '../di/token.ts';
 import type { AnyClass } from '../registry/registry.ts';
+import { callScope, type CallScope } from './scope.ts';
+
+function activeScope(): CallScope | undefined {
+  const scope = callScope();
+  return scope?.isActive === true ? scope : undefined;
+}
 
 /** Where a handler call comes from: its context, host class, method and raw input. */
 export interface HandlerCall {
@@ -37,14 +43,24 @@ export class HandlerContext implements HandlerCall {
     this.startedAt = performance.now();
   }
 
-  /** Stores a value under a token, e.g. `ctx.set(LOCALE, 'tr')`. */
+  /**
+   * Stores a value under a token, e.g. `ctx.set(LOCALE, 'tr')`. With a call scope (async local
+   * storage of `@leyyo/node`) the value goes into the active context, so code below the handler
+   * reads it too.
+   */
   set<T>(key: Token<T>, value: T): void {
-    this.#values.set(key, value);
+    const scope = activeScope();
+    if (scope === undefined) {
+      this.#values.set(key, value);
+    } else {
+      scope.set(key, value);
+    }
   }
 
   /** The value under a token, or `undefined`. */
   find<T>(key: Token<T>): T | undefined {
-    return this.#values.get(key) as T | undefined;
+    const scope = activeScope();
+    return scope === undefined ? (this.#values.get(key) as T | undefined) : scope.find(key);
   }
 
   /**
@@ -52,14 +68,15 @@ export class HandlerContext implements HandlerCall {
    * @throws {DeveloperError} `leyyo.core.handler.missing-value` when it was not set.
    */
   get<T>(key: Token<T>): T {
-    if (!this.#values.has(key)) {
+    const scope = activeScope();
+    if (!(scope === undefined ? this.#values.has(key) : scope.has(key))) {
       throw new DeveloperError(
         'leyyo.core.handler.missing-value',
         `${key.toString()} is not set in the handler context`,
         { key: key.fqn },
       );
     }
-    return this.#values.get(key) as T;
+    return this.find(key) as T;
   }
 
   /**
