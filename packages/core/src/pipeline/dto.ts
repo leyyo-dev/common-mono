@@ -1,0 +1,59 @@
+import { DeveloperError } from '../errors/base.error.ts';
+import type { AnyClass } from '../registry/registry.ts';
+import { setClassTypeProvider } from '../types/type-registry.ts';
+import { FAILED, type TypeDef } from '../types/walk.ts';
+import { dtoOptionsOf, fieldsOf, isDto } from './rules.ts';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Type of a DTO class: cast builds a new instance from a plain object (or another instance) and
+ * walks every `@Field` with its type; check verifies an instance and its fields. Field initializers
+ * are the defaults of missing fields.
+ */
+function dtoType(cls: AnyClass, name: string): TypeDef {
+  const create = (): Record<string, unknown> => {
+    if (cls.length > 0) {
+      throw new DeveloperError(
+        'leyyo.core.dto.constructor-params',
+        `${name} is created by cast, so its constructor cannot take parameters`,
+        { type: name },
+      );
+    }
+    return new (cls as unknown as new () => Record<string, unknown>)();
+  };
+  return {
+    name,
+    apply(value, _args, ctx) {
+      if (ctx.mode === 'check' ? !(value instanceof cls) : !isRecord(value)) {
+        return ctx.fail(name, value);
+      }
+      const input = value as Record<string, unknown>;
+      const output = ctx.mode === 'check' ? input : create();
+      const fields = fieldsOf(cls);
+      let failed = false;
+      for (const field of fields) {
+        const given = Object.hasOwn(input, field.name) ? input[field.name] : undefined;
+        const raw = given === undefined && ctx.mode === 'cast' ? output[field.name] : given;
+        const result = ctx.visitField(raw, { owner: cls, name: field.name, node: field.node });
+        if (result === FAILED) {
+          failed = true;
+        } else if (ctx.mode === 'cast') {
+          output[field.name] = result;
+        }
+      }
+      if (ctx.mode === 'cast' && dtoOptionsOf(cls).extra === 'reject') {
+        const known = new Set(fields.map((f) => f.name));
+        for (const key of Object.keys(input).filter((k) => !known.has(k))) {
+          ctx.at(key, () => ctx.fail('nothing', input[key], 'unknown field'));
+          failed = true;
+        }
+      }
+      return failed ? FAILED : output;
+    },
+  };
+}
+
+setClassTypeProvider((cls, name) => (isDto(cls) ? dtoType(cls, name) : undefined));

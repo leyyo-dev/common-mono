@@ -1,4 +1,4 @@
-import { DeveloperError } from '../errors/base.error.ts';
+import { DeveloperError, type BaseError } from '../errors/base.error.ts';
 import { TypeMismatchError } from './errors.ts';
 import {
   formatType,
@@ -33,10 +33,29 @@ export interface TypeDef {
   readonly params?: number;
   /** Checks or converts `value`; returns the result or `FAILED` (via `ctx.fail`). */
   apply(value: unknown, args: readonly TypeNode[], ctx: WalkContext): Visited;
+  /**
+   * How a value of this type is masked when its field is marked `@Pii`, e.g. `j***@x.com` for
+   * an email or `*******1234` for a phone. Without it, `@Pii` masks the whole value.
+   */
+  readonly mask?: (value: unknown) => unknown;
 }
 
 /** Called for every value that matched its node; the hook point of validators, pipes and PII. */
 export type TypeVisitor = (value: unknown, node: TypeNode, ctx: WalkContext) => void;
+
+/** A field of a DTO class, as the walk sees it. */
+export interface FieldInfo {
+  /** The DTO class. */
+  readonly owner: abstract new (...args: never[]) => unknown;
+  readonly name: string;
+  readonly node: TypeNode;
+}
+
+/**
+ * Walks one DTO field: by default only its type is visited; the pipeline puts pipes and
+ * validators around the visit. Returns the field's value or `FAILED`.
+ */
+export type FieldRunner = (raw: unknown, field: FieldInfo, ctx: WalkContext) => Visited;
 
 /** Finds the definition of a named type. */
 export type TypeResolver = (name: string) => TypeDef;
@@ -49,6 +68,8 @@ export interface WalkOptions {
   readonly maxDepth?: number;
   /** Called for every matched value, in the order they are left. */
   readonly visitors?: readonly TypeVisitor[];
+  /** Walks DTO fields; see `FieldRunner`. */
+  readonly fieldRunner?: FieldRunner;
 }
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
@@ -101,8 +122,10 @@ export class WalkContext {
   readonly #maxDepth: number;
   readonly #resolve: TypeResolver;
   readonly #visitors: readonly TypeVisitor[];
+  readonly #fieldRunner: FieldRunner | undefined;
   readonly #path: PathSegment[];
   #issues: TypeMismatchError[] = [];
+  #violations: BaseError[] = [];
   /** Results by source object and node; shared and circular references are walked once. */
   readonly #seen: WeakMap<object, Map<TypeNode, unknown>>;
 
@@ -113,6 +136,7 @@ export class WalkContext {
     this.#maxDepth = options.maxDepth ?? 64;
     this.#resolve = resolve;
     this.#visitors = options.visitors ?? [];
+    this.#fieldRunner = options.fieldRunner;
     this.#path = [];
     this.#seen = new WeakMap();
   }
@@ -130,6 +154,33 @@ export class WalkContext {
   /** Problems found so far. */
   get issues(): readonly TypeMismatchError[] {
     return this.#issues;
+  }
+
+  /** Rule violations found so far (validators); type problems are in `issues`. */
+  get violations(): readonly BaseError[] {
+    return this.#violations;
+  }
+
+  /** Records a rule violation (a failed validator). */
+  violation(error: BaseError): void {
+    this.#violations.push(error);
+  }
+
+  /** Runs `fn` with `segment` added to the path, e.g. to report a field's rule violations. */
+  at<R>(segment: PathSegment, fn: () => R): R {
+    this.#path.push(segment);
+    try {
+      return fn();
+    } finally {
+      this.#path.pop();
+    }
+  }
+
+  /** Walks a DTO field: through the field runner when there is one, else only its type. */
+  visitField(raw: unknown, field: FieldInfo): Visited {
+    return this.#fieldRunner === undefined
+      ? this.visit(raw, field.node, field.name)
+      : this.#fieldRunner(raw, field, this);
   }
 
   /** Records a problem at the current path and returns `FAILED`. */
@@ -195,13 +246,19 @@ export class WalkContext {
    */
   trial(fn: () => Visited): { readonly ok: boolean; readonly value: Visited } {
     const saved = this.#issues;
+    const savedViolations = this.#violations;
     this.#issues = [];
+    this.#violations = [];
     try {
       const value = fn();
-      const ok = value !== FAILED && this.#issues.length === 0;
+      const ok = value !== FAILED && this.#issues.length === 0 && this.#violations.length === 0;
+      if (ok) {
+        savedViolations.push(...this.#violations);
+      }
       return { ok, value };
     } finally {
       this.#issues = saved;
+      this.#violations = savedViolations;
     }
   }
 
@@ -213,10 +270,12 @@ export class WalkContext {
     const other = new WalkContext(mode, this.#resolve, {
       strict: this.strict,
       maxDepth: this.#maxDepth,
+      ...(this.#fieldRunner === undefined ? {} : { fieldRunner: this.#fieldRunner }),
     });
     other.#path.push(...this.#path);
     const result = fn(other);
     this.#issues.push(...other.#issues);
+    this.#violations.push(...other.#violations);
     return result;
   }
 

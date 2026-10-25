@@ -1,0 +1,122 @@
+import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { ErrorDef } from '../errors/error-def.ts';
+import { MultipleError } from '../errors/multiple.error.ts';
+import type { ErrorParams } from '../errors/types.ts';
+import { toNode, type CastOptions, type TypeInput } from '../types/cast.ts';
+import { formatType } from '../types/node.ts';
+import { resolveType } from '../types/type-registry.ts';
+import { FAILED, WalkContext, type FieldInfo, type Visited } from '../types/walk.ts';
+import './dto.ts';
+import { fieldsOf, REMOVE, type FieldPipe, type FieldSpec, type PipeMode } from './rules.ts';
+
+/** A value breaks a validator. Its code is the validator's FQN, also the i18n key of its text. */
+@ErrorDef({ status: 400, fqn: 'leyyo.core.RuleViolationError' })
+export class RuleViolationError extends BaseError {
+  /** Where the value is, e.g. `$.user.name`. */
+  get path(): string {
+    return this.params['path'] as string;
+  }
+}
+
+/**
+ * Input does not pass the pipeline: `items` holds one `TypeMismatchError` per value of a wrong
+ * type and one `RuleViolationError` per broken validator, each with its path.
+ */
+@ErrorDef({
+  code: 'leyyo.core.validation.failed',
+  status: 400,
+  message: 'Input is not valid',
+  fqn: 'leyyo.core.ValidationError',
+})
+export class ValidationError extends MultipleError {}
+
+/**
+ * Runs pipes of one mode on a value; a pipe that throws is a mistake in its code.
+ * @internal
+ */
+export function runPipes(
+  value: unknown,
+  list: readonly FieldPipe[] | undefined,
+  mode: PipeMode,
+  field: FieldInfo,
+): unknown {
+  let current = value;
+  const ctx = { mode, owner: field.owner, field: field.name, node: field.node };
+  for (const pipe of list ?? []) {
+    if (current === REMOVE) {
+      break;
+    }
+    try {
+      current = pipe.spec.transform(current, pipe.options, ctx);
+    } catch (e) {
+      throw DeveloperError.from(
+        e,
+        `Pipe ${pipe.spec.fqn} threw on ${field.name}; pipes never throw`,
+        { $code: 'leyyo.core.pipe.failed', pipe: pipe.spec.fqn, field: field.name },
+      );
+    }
+  }
+  return current;
+}
+
+function specOf(field: FieldInfo): FieldSpec | undefined {
+  return fieldsOf(field.owner).find((f) => f.name === field.name);
+}
+
+/** The pipeline around one field: pipes, cast, pipes, validators, pipes. Cast mode only. */
+function runField(raw: unknown, field: FieldInfo, ctx: WalkContext): Visited {
+  const spec = specOf(field);
+  if (spec === undefined || ctx.mode !== 'cast') {
+    return ctx.visit(raw, field.node, field.name);
+  }
+  const { name } = field;
+  const input = runPipes(raw, spec.pipes.get('beforeCast'), 'beforeCast', field);
+  const cast = ctx.visit(input, field.node, name);
+  if (cast === FAILED) {
+    return FAILED;
+  }
+  const value = runPipes(cast, spec.pipes.get('beforeValidate'), 'beforeValidate', field);
+  const violationsBefore = ctx.violations.length;
+  ctx.at(name, () => {
+    for (const validator of spec.validators) {
+      if ((value === undefined || value === null) && validator.spec.runOnEmpty !== true) {
+        continue;
+      }
+      const params = validator.spec.check(value, validator.options, ctx);
+      if (params !== undefined) {
+        ctx.violation(violationOf(validator.spec.fqn, validator.spec.message, ctx.path, params));
+      }
+    }
+  });
+  if (ctx.violations.length > violationsBefore) {
+    return FAILED;
+  }
+  return runPipes(value, spec.pipes.get('afterValidate'), 'afterValidate', field);
+}
+
+function violationOf(
+  code: string,
+  message: string,
+  path: string,
+  params: ErrorParams,
+): RuleViolationError {
+  return new RuleViolationError(message, { ...params, path, rule: code, $code: code });
+}
+
+/**
+ * Takes input into a type through the whole input pipeline: for each DTO field `beforeCast`
+ * pipes, cast, `beforeValidate` pipes, validators, `afterValidate` pipes; nested DTOs, lists and
+ * maps in the same pass. Every problem is collected.
+ * @throws {ValidationError} with one item per wrong value or broken rule.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- T is the caller's expected type
+export function parseInput<T = unknown>(value: unknown, type: TypeInput, options?: CastOptions): T {
+  const node = toNode(type);
+  const ctx = new WalkContext('cast', resolveType, { ...options, fieldRunner: runField });
+  const result = ctx.visit(value, node);
+  const problems = [...ctx.issues, ...ctx.violations];
+  if (result === FAILED || problems.length > 0) {
+    throw ValidationError.of(problems, { type: formatType(node) });
+  }
+  return result as T;
+}

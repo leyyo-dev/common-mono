@@ -96,6 +96,23 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
   error wrapped in `UnitLoadError`; the next `load()` retries. Container `classes` may now be a
   predicate.
 
+- **Phase 2c-1, DTOs, rules and PII** (`packages/core/src/pipeline`): `@Field(type)` on public
+  instance fields (type required: an expression, a class or a `lazyRef`), `@Dto({ extra:
+'strip' | 'reject' })`; `cast(value, DtoClass)` builds a new instance (parameterless
+  constructor, field initializers are defaults), `TypeInput` accepts classes (FQN or a synthetic
+  name, `classNode`). `defineValidator({ fqn, message, check, runOnEmpty })` and
+  `definePipe({ fqn, mode, transform })` make field decorators (registry groups `validator` /
+  `pipe`); pipe modes `beforeCast`, `beforeValidate`, `afterValidate`, `response`, `log`.
+  `parseInput(value, type)` runs, per field, beforeCast pipes → cast → beforeValidate pipes →
+  validators → afterValidate pipes in one walk (`FieldRunner` hook of `WalkContext`) and throws
+  one `ValidationError` (400, `leyyo.core.validation.failed`) holding `TypeMismatchError`s and
+  `RuleViolationError`s (code = validator FQN = i18n key, path). A throwing pipe is a
+  `DeveloperError` (`leyyo.core.pipe.failed`). `TypeDef.mask` tells how a type's values are
+  masked; `@Pii({ mask: 'type' | 'full' | 'partial' | 'remove' })` masks a field in `log` mode
+  (default: its type's mask, else `***`; items of collections, records and the non-empty member
+  of unions by their type). Without `@Pii` nothing is masked. `transform(value, 'response' |
+'log')` copies values running that mode's pipes; `redact(value)` is the log copy.
+
 ## Left for later (noted while porting)
 
 - Error: per-class counters, emit-on-raise event, shortening known package paths in stacks,
@@ -110,11 +127,18 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
 - Types (review of 25 Oct), open choices: `{ id }` → id for strings, `true` → 1 for numbers,
   `new List(3)`, `List.delete(NaN)`. (Fixed: `__proto__` keys in `Record` cast and error params,
   stack overflow of `List.of`/`List.from` on large arrays.)
-- Types: DTO class fields (with validators and the manifest), legacy `json`/`delimited` types,
+- Pipeline: a field's rules run in written order, but when a subclass adds rules to an inherited
+  field, its rules come before the parent's; field specs are cached at first use (rules
+  assigned later are not seen); FQNs with `-` cannot be used in type expressions (the parser
+  takes identifiers only), so type FQNs avoid dashes; `redact` is not wired into error params
+  and logs yet (log interface); pipes are fixed to the mode of their definition.
+- Types: legacy `json`/`delimited` types,
   dev-mode warning when a type tag is lost.
 
 ## Next
 
-Phase 2c: pipeline engine (pipe modes, validator, PII through the walk engine, scopes and
-order); then ASL with the test context, then the config engine with OTA.
+Phase 2c-2: handler pipeline: `Middleware` (`(ctx, next)`, guards included), scopes app →
+parent class → class → method (`@Use`, `pipeline.use`, ClearProto), `@Input`/`@Output`,
+`compileHandler` at startup, response pipes and serialization. Then ASL with the test context,
+then the config engine with OTA.
 Propose the design first and wait for approval before writing code, as in earlier phases.

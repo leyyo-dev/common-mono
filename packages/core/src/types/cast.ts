@@ -2,11 +2,11 @@ import './builtins.ts';
 import { TypeCheckError } from './errors.ts';
 import { formatType, type TypeNode } from './node.ts';
 import { parseType } from './parser.ts';
-import { resolveType } from './type-registry.ts';
+import { classNode, resolveType } from './type-registry.ts';
 import { FAILED, WalkContext, type WalkMode, type WalkOptions } from './walk.ts';
 
-/** A type given as an expression (`'Map<string, integer>'`) or as a parsed tree. */
-export type TypeInput = string | TypeNode;
+/** A type given as an expression (`'Map<string, integer>'`), a parsed tree or a class. */
+export type TypeInput = string | TypeNode | (abstract new (...args: never[]) => unknown);
 
 /** Options of `cast`. */
 export type CastOptions = WalkOptions;
@@ -15,8 +15,15 @@ export type CastOptions = WalkOptions;
 export type CastResult<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: TypeCheckError };
 
-function toNode(type: TypeInput): TypeNode {
-  return typeof type === 'string' ? parseType(type) : type;
+/**
+ * The tree of a type input.
+ * @internal
+ */
+export function toNode(type: TypeInput): TypeNode {
+  if (typeof type === 'string') {
+    return parseType(type);
+  }
+  return typeof type === 'function' ? classNode(type) : type;
 }
 
 function walk(

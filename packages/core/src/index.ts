@@ -120,6 +120,8 @@ export {
   WalkContext,
   type PathSegment,
   type TypeDef,
+  type FieldInfo,
+  type FieldRunner,
   type TypeVisitor,
   type Visited,
   type WalkMode,
@@ -148,6 +150,7 @@ export {
   type CastResult,
   type TypeInput,
 } from './types/cast.ts';
+export { classNode } from './types/type-registry.ts';
 export {
   Catalog,
   catalog,
@@ -159,3 +162,24 @@ export {
   type UnitSpec,
   type UnitState,
 } from './catalog/unit.ts';
+export {
+  defineValidator,
+  definePipe,
+  Dto,
+  Field,
+  fieldsOf,
+  isDto,
+  REMOVE,
+  type DtoOptions,
+  type FieldOptions,
+  type FieldPipe,
+  type FieldSpec,
+  type FieldType,
+  type FieldValidator,
+  type PipeMode,
+  type PipeSpec,
+  type RuleContext,
+  type ValidatorSpec,
+} from './pipeline/rules.ts';
+export { parseInput, RuleViolationError, ValidationError } from './pipeline/input.ts';
+export { Pii, redact, transform, type PiiMask, type PiiOptions } from './pipeline/output.ts';

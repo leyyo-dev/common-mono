@@ -1,5 +1,6 @@
 import { DeveloperError } from '../errors/base.error.ts';
-import { findByFqn, isValidFqn, setFqn } from '../registry/fqn.ts';
+import { findByFqn, isValidFqn, peekFqn, setFqn } from '../registry/fqn.ts';
+import { refType, type RefNode } from './node.ts';
 import type { TypeDef, WalkContext } from './walk.ts';
 
 /** Options of `defineEnum` and `defineLiteral`. */
@@ -12,6 +13,44 @@ const builtins = new Map<string, TypeDef>();
 const byFqn = new Map<string, TypeDef>();
 const byShortName = new Map<string, TypeDef[]>();
 const classDefs = new WeakMap<object, TypeDef>();
+/** Classes without an FQN, by the synthetic name their nodes carry. */
+const unnamedClasses = new Map<string, object>();
+const classNames = new WeakMap<object, string>();
+let unnamedCounter = 0;
+
+/** Builds the type of a class with a richer behaviour than `instanceof` (e.g. a DTO). */
+export type ClassTypeProvider = (
+  cls: abstract new (...args: never[]) => unknown,
+  name: string,
+) => TypeDef | undefined;
+let classTypeProvider: ClassTypeProvider | undefined;
+
+/**
+ * Sets who builds class types (the pipeline does, for DTO classes).
+ * @internal
+ */
+export function setClassTypeProvider(provider: ClassTypeProvider): void {
+  classTypeProvider = provider;
+}
+
+/**
+ * The type node of a class: its FQN when it has one, otherwise a synthetic name such as
+ * `AddressDto$1`, known only to this registry.
+ */
+export function classNode(cls: abstract new (...args: never[]) => unknown): RefNode {
+  const fqn = peekFqn(cls);
+  if (fqn !== undefined) {
+    return refType(fqn);
+  }
+  let name = classNames.get(cls);
+  if (name === undefined) {
+    unnamedCounter += 1;
+    name = `${cls.name === '' ? 'Anonymous' : cls.name}$${String(unnamedCounter)}`;
+    classNames.set(cls, name);
+    unnamedClasses.set(name, cls);
+  }
+  return refType(name);
+}
 
 /**
  * Registers a built-in type (`string`, `Map`...).
@@ -48,7 +87,7 @@ export function defineType(def: TypeDef): void {
  * the short name of a registered type when it is unique.
  */
 export function resolveType(name: string): TypeDef {
-  const def = builtins.get(name) ?? byFqn.get(name) ?? classType(name);
+  const def = builtins.get(name) ?? byFqn.get(name) ?? classType(name, unnamedClasses.get(name));
   if (def !== undefined) {
     return def;
   }
@@ -66,16 +105,16 @@ export function resolveType(name: string): TypeDef {
   throw new DeveloperError('leyyo.core.type.unknown', `Unknown type "${name}"`, { type: name });
 }
 
-/** A class with the FQN `name`, checked with `instanceof`. */
-function classType(name: string): TypeDef | undefined {
-  const target = findByFqn(name);
+/** A class with the FQN `name` (or the synthetic name of a class without one). */
+function classType(name: string, unnamed: object | undefined): TypeDef | undefined {
+  const target = unnamed ?? findByFqn(name);
   if (typeof target !== 'function') {
     return undefined;
   }
   let def = classDefs.get(target);
   if (def === undefined) {
     const cls = target as abstract new (...args: never[]) => unknown;
-    def = {
+    def = classTypeProvider?.(cls, name) ?? {
       name,
       apply: (value, _args, ctx) => (value instanceof cls ? value : ctx.fail(name, value)),
     };
