@@ -30,7 +30,8 @@ Decisions that shape everything:
 - `components/` and `look/`: the legacy code, used as inspiration only (not built, not linted).
   When something is ported (or consciously dropped), its legacy files are deleted, so what
   remains there is what has not been handled yet. `components/cli` is a separate git repo with
-  unpushed commits: do not delete it.
+  unpushed commits: do not delete it. Both folders are in `.gitignore` (never committed; a few
+  older packages are still tracked from before); remove those lines once the folders are gone.
 - The repo is `leyyo/common-mono` (renamed from common-bundle on 25 Oct). It is exempt from the
   org's `mon` rules (`.claude/rules/monorepo.md`, local only): packages stay `@leyyo/{name}`.
 - `npm run check` = typecheck + lint + format + knip + tests. `npm run build` then
