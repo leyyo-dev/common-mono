@@ -312,6 +312,14 @@ http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_L
   the single list of fields; `buildTemplate()` gives the Elasticsearch component template (`ctx`
   never mapped dynamically).
 
+- **Phase 2f-4, pino log writer** (`workspaces/log-pino`, `@leyyo/log-pino`, a package of its
+  own; pino is its dependency and is re-exported with its types): `PinoWriterProvider` uses
+  pino's writing machinery, not pino's logger: a line is exactly the schema's JSON, written to
+  `pino.transport(...)` (several targets, worker threads) or `pino.destination` (stdout by
+  default, a file path or descriptor, asynchronous unless `sync`), or to a given stream;
+  `flush()` waits for it. JSON only. (pino's logger was tried first: with its own level field
+  turned off it writes broken JSON, `{,"x":1}`.)
+
 ## Left for later (noted while porting)
 
 - Error: per-class counters, emit-on-raise event.
@@ -340,8 +348,7 @@ http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_L
 
 ## Next
 
-Phase 2f-4, `@leyyo/log-pino` (`workspaces/log-pino`): `PinoWriterProvider`, pino as its
-dependency and re-exported. The full design is in the planning document.
+The leyyo `log` rule is rewritten for the new log interface (reviewed first).
 Then Policy (record-level authorization); then Phase 3, the first vertical slice
 (`@leyyo/http` with Express and Fastify providers, a controller, OpenAPI).
 leyyo/playground stays until then and becomes the app of that slice: its environment moves from

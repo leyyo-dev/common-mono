@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/node",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "Leyyo for Node.js: the parts that need Node (async local storage...)",
   "keywords": [
     "leyyo",

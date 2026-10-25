@@ -32,6 +32,7 @@ Monorepo of the Leyyo platform. The components are published to npm on their own
 | core       | `workspaces/core`       | `@leyyo/core`       | Node.js and browsers (`x-js-component`)            |
 | node       | `workspaces/node`       | `@leyyo/node`       | Node.js only (`x-be-component`)                    |
 | log-ecs    | `workspaces/log-ecs`    | `@leyyo/log-ecs`    | the Elastic log schema, Node.js (`x-be-component`) |
+| log-pino   | `workspaces/log-pino`   | `@leyyo/log-pino`   | the pino log writer, Node.js (`x-be-component`)    |
 | playground | `workspaces/playground` | `@leyyo/playground` | a private demo application (`x-bare-app`)          |
 
 ## Commands
