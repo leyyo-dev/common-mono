@@ -11,16 +11,22 @@ export class List<T = unknown> extends Array<T> {
     return Array;
   }
 
-  /** Creates a list holding `items`. Unlike `new Array(3)`, a single number is an item. */
+  /**
+   * Creates a list holding `items`. Unlike `new Array(3)`, a single number is an item. For large
+   * arrays use `List.from`: spreading them into arguments overflows the call stack.
+   */
   static override of<T>(...items: T[]): List<T> {
-    const list = new List<T>();
-    list.push(...items);
-    return list;
+    return List.from(items);
   }
 
-  /** Creates a list from any iterable. */
+  /** Creates a list from any iterable or array-like value, of any size. */
   static override from<T>(items: Iterable<T> | ArrayLike<T>): List<T> {
-    return List.of(...Array.from(items));
+    const list = new List<T>();
+    // One push per item: `push(...items)` passes every item as an argument and overflows the stack.
+    for (const item of Array.from(items)) {
+      list.push(item);
+    }
+    return list;
   }
 
   /** Removes every item; returns how many were removed. */

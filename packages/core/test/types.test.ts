@@ -408,3 +408,21 @@ describe('[5.7] logical type tag', () => {
     expect(getTypeTag(5)).toBeUndefined();
   });
 });
+
+describe('[5.8] untrusted and large input', () => {
+  it('[5.8.1] a __proto__ key stays a field of a cast Record', () => {
+    const input = JSON.parse('{"__proto__":{"polluted":1},"a":1}') as unknown;
+    const record = cast<Record<string, unknown>>(input, 'Record<string, unknown>');
+    expect(Object.getPrototypeOf(record)).toBe(Object.prototype);
+    expect(Object.hasOwn(record, '__proto__')).toBe(true);
+    expect((record as { polluted?: unknown }).polluted).toBeUndefined();
+    expect(record['a']).toBe(1);
+  });
+
+  it('[5.8.2] List.from and cast to List handle large arrays', () => {
+    const items = new Array<number>(200_000).fill(1);
+    expect(List.from(items)).toHaveLength(200_000);
+    expect(cast<List<number>>(items, 'List<number>')).toHaveLength(200_000);
+    expect(List.of(1, 2)).toEqual([1, 2]);
+  });
+});

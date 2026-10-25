@@ -323,7 +323,7 @@ const BUILTINS: readonly TypeDef[] = [
   collection(
     'List',
     (value) => value instanceof List,
-    (items) => List.of(...items),
+    (items) => List.from(items),
   ),
   collection(
     'Set',
@@ -335,13 +335,11 @@ const BUILTINS: readonly TypeDef[] = [
     (value) => value instanceof Map,
     (entries) => new Map(entries),
   ),
-  keyed('Record', isPlainObject, (entries) => {
-    const record: Record<string, unknown> = {};
-    for (const [key, item] of entries) {
-      record[String(key)] = item;
-    }
-    return record;
-  }),
+  // `Object.fromEntries` defines own properties; assigning `record[key]` would turn a `__proto__`
+  // key of untrusted input into the record's prototype.
+  keyed('Record', isPlainObject, (entries) =>
+    Object.fromEntries(entries.map(([key, item]) => [String(key), item])),
+  ),
 ];
 
 for (const def of BUILTINS) {

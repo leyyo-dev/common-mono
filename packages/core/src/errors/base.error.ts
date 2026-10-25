@@ -1,7 +1,7 @@
 import { MAX_CAUSE_DEPTH, MAX_CAUSE_SCAN } from './constants.ts';
 import { formatErrorText } from './i18n.ts';
 import { kindTool, type ErrorClass } from './kind.ts';
-import { paramTool } from './params.ts';
+import { paramTool, setOwn } from './params.ts';
 import { stackTool, type StackBoundary } from './stack.ts';
 import type { ErrorParams, PublicError, SerializedError } from './types.ts';
 
@@ -230,7 +230,7 @@ function wrapError<T extends BaseError>(
     if (key === 'params' && kindTool.isBase(error)) {
       continue;
     }
-    fields[key] = (error as unknown as ErrorParams)[key];
+    setOwn(fields, key, (error as unknown as ErrorParams)[key]);
   }
 
   const causes = collectCauses(error);

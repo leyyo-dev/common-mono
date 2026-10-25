@@ -621,3 +621,24 @@ describe('[2.8] sensitive', () => {
     assert.deepEqual(err.sensitive, { ip: 'x' });
   });
 });
+
+describe('[2.9] untrusted keys', () => {
+  test('[2.9.1] a __proto__ key in params stays a field', () => {
+    const params = JSON.parse(
+      '{"__proto__":{"polluted":1},"params":{"__proto__":{"x":1}}}',
+    ) as ErrorParams;
+    const err = new BaseError('bad', params);
+    assert.equal(Object.getPrototypeOf(err.params), Object.prototype);
+    assert.equal((err.params as { polluted?: unknown }).polluted, undefined);
+    assert.ok(Object.hasOwn(err.params, '__proto__'));
+  });
+
+  test('[2.9.2] a __proto__ field of a wrapped error stays a sensitive field', () => {
+    const cause = new Error('x');
+    Object.defineProperty(cause, '__proto__', { value: { polluted: 1 }, enumerable: true });
+    const err = BaseError.from(cause);
+    assert.equal((err.sensitive as { polluted?: unknown }).polluted, undefined);
+    assert.equal(Object.getPrototypeOf(err.sensitive), Object.prototype);
+    assert.ok(Object.hasOwn(err.sensitive, '__proto__'));
+  });
+});

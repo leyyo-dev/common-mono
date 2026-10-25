@@ -1,6 +1,20 @@
 import type { ErrorClass } from './kind.ts';
 import type { ErrorParams } from './types.ts';
 
+/**
+ * Sets an own, enumerable property. Unlike `target[key] = value`, a `__proto__` key (e.g. from
+ * parsed JSON) stays a plain field instead of replacing the prototype of `target`.
+ * @internal
+ */
+export function setOwn(target: object, key: PropertyKey, value: unknown): void {
+  Object.defineProperty(target, key, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+
 /** Builds, flattens and merges the params and sensitive values of errors. */
 class ParamTool {
   /** Resolves the `(message?, params?)` / `(params?)` overloads. */
@@ -22,7 +36,7 @@ class ParamTool {
       for (const key of Reflect.ownKeys(defParams)) {
         // Only a value passed explicitly when creating the error overrides the default.
         if (params === undefined || !Object.hasOwn(params, key)) {
-          flatParams[key] = defParams[key];
+          setOwn(flatParams, key, defParams[key]);
         }
       }
     }
@@ -50,7 +64,10 @@ class ParamTool {
     const result: ErrorParams = {};
     const nestedParams = input['params'];
     if (this.isPlainObject(nestedParams)) {
-      Object.assign(result, this.flatten(nestedParams, seenParams));
+      const nested = this.flatten(nestedParams, seenParams);
+      for (const key of Reflect.ownKeys(nested)) {
+        setOwn(result, key, nested[key]);
+      }
     } else if (nestedParams !== undefined) {
       result['$params'] = nestedParams;
     }
@@ -60,9 +77,9 @@ class ParamTool {
       }
       const value = input[key];
       if (Object.hasOwn(result, key) && !this.#isReservedKey(key)) {
-        result[key] = this.#mergeValues(value, result[key]);
+        setOwn(result, key, this.#mergeValues(value, result[key]));
       } else {
-        result[key] = value;
+        setOwn(result, key, value);
       }
     }
     return result;
