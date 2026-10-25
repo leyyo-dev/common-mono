@@ -13,7 +13,8 @@ import {
   type DurationKind,
   type DurationLimits,
 } from './duration.ts';
-import { contextOf, endpointOf } from './endpoint.ts';
+import { contextOf, endpointOf, VIEW, type IoOptions } from './endpoint.ts';
+import { ruleSets, type RuleSet } from '../pipeline/rule-set.ts';
 import { MiddlewareDef, requireCallback, type MiddlewareKind } from './middleware.ts';
 import { pipeline as globalPipeline, type PipelineSettings } from './pipeline.ts';
 import { serialize, toErrorResult, type HandlerResult } from './result.ts';
@@ -103,8 +104,16 @@ export function compileHandler(
   const settings = options.pipeline ?? globalPipeline;
   const middleware = planMiddleware(cls, member, context, settings, where);
   const limits = planLimits(cls, member, settings);
-  const inputNode = input === undefined ? undefined : toNode(input);
-  const outputNode = output === undefined ? undefined : toNode(output);
+  const inputNode = input === undefined ? undefined : toNode(input.type);
+  const outputNode = output === undefined ? undefined : toNode(output.type);
+  const groups = input?.groups;
+  if (groups !== undefined) {
+    ruleSets.resolve('group', input?.groupSet ?? true, where)?.check(groups, where);
+  }
+  const viewSet = output === undefined ? undefined : resolveViewSet(output, where);
+  if (output?.view !== undefined) {
+    viewSet?.check([output.view], where);
+  }
   const container = options.container ?? globalContainer;
   const ofKind = (kind: MiddlewareKind, stage?: string): PlannedMiddleware[] =>
     middleware.filter(
@@ -122,7 +131,11 @@ export function compileHandler(
     for (const m of requestChecks) {
       await m.def.enforce(ctx, m.options);
     }
-    ctx.setInput(inputNode === undefined ? ctx.raw : parseInput(ctx.raw, inputNode));
+    ctx.setInput(
+      inputNode === undefined
+        ? ctx.raw
+        : parseInput(ctx.raw, inputNode, groups === undefined ? {} : { groups }),
+    );
     for (const m of inputChecks) {
       await m.def.enforce(ctx, m.options);
     }
@@ -134,7 +147,15 @@ export function compileHandler(
     );
     const result = await call();
     const shaped = outputNode === undefined ? result : shapeOutput(result, outputNode, where);
-    return { ok: true, body: serialize(transform(shaped, 'response')) };
+    const view = ctx.find(VIEW) ?? output?.view;
+    if (view !== undefined) {
+      viewSet?.check([view], where);
+    }
+    const viewOptions = {
+      ...(view === undefined ? {} : { view }),
+      ...(viewSet === undefined ? {} : { viewSet }),
+    };
+    return { ok: true, body: serialize(transform(shaped, 'response', viewOptions)) };
   };
 
   return {
@@ -239,6 +260,21 @@ function planLimits(cls: AnyClass, member: string, settings: PipelineSettings): 
   const of = (m: string | undefined): DurationLimits | undefined =>
     entries.findLast((e) => e.member === m)?.options as DurationLimits | undefined;
   return durationTool.merge(settings.durationLimits, of(undefined), of(member));
+}
+
+/**
+ * The view set of an output: the given one, the default when a view is named, else the default
+ * if there is one (so a view picked at run time can be checked), else none.
+ */
+function resolveViewSet(output: IoOptions, where: string): RuleSet | undefined {
+  if (output.viewSet !== undefined || output.view !== undefined) {
+    return ruleSets.resolve('view', output.viewSet ?? true, where);
+  }
+  try {
+    return ruleSets.resolve('view', true, where);
+  } catch {
+    return undefined;
+  }
 }
 
 /** Casts the result to the declared output type; a mismatch is a bug of the handler (500). */

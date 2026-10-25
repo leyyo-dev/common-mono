@@ -4,6 +4,7 @@ import { List } from '../types/list.ts';
 import type { TypeNode } from '../types/node.ts';
 import { resolveType } from '../types/type-registry.ts';
 import { runPipes } from './input.ts';
+import type { RuleSet } from './rule-set.ts';
 import { definePipe, fieldsOf, isDto, REMOVE, type FieldSpec } from './rules.ts';
 
 /** How `@Pii` masks a value: by its type's mask (default), entirely, partly, or not at all. */
@@ -111,13 +112,40 @@ export const Pii = definePipe<PiiOptions | undefined>({
   },
 });
 
+/** The output view of a `transform` in `response` mode. */
+export interface ViewOptions {
+  /** The view; fields with `@Expose` are sent only in their views, so none without a view. */
+  readonly view?: string;
+  /** The view's set; an `@Expose` of another set does not match. */
+  readonly viewSet?: RuleSet;
+}
+
 /**
  * Copies a value for the way out, running the field pipes of `mode` on every DTO instance it
  * contains: `response` before a value is sent, `log` before it is logged or put into an error.
+ * `@Exclude` fields never leave; in `response` mode `@Expose` fields leave only in their views.
  * The input is never changed; shared and circular references are copied once.
  */
-export function transform(value: unknown, mode: 'response' | 'log'): unknown {
-  return copy(value, mode, new WeakMap());
+export function transform(
+  value: unknown,
+  mode: 'response' | 'log',
+  options: ViewOptions = {},
+): unknown {
+  return copy(value, mode, new WeakMap(), options);
+}
+
+/** Whether a field leaves in this mode and view: never when excluded, by its views in responses. */
+function isSent(field: FieldSpec, mode: 'response' | 'log', options: ViewOptions): boolean {
+  if (field.exclude) {
+    return false;
+  }
+  const expose = field.expose;
+  if (mode === 'log' || expose === undefined) {
+    return true;
+  }
+  const isSameSet =
+    expose.set === undefined || options.viewSet === undefined || expose.set === options.viewSet;
+  return options.view !== undefined && isSameSet && expose.keys.includes(options.view);
 }
 
 /** The copy of a value for logs and error params: `@Pii` fields masked. */
@@ -125,7 +153,12 @@ export function redact(value: unknown): unknown {
   return transform(value, 'log');
 }
 
-function copy(value: unknown, mode: 'response' | 'log', seen: WeakMap<object, unknown>): unknown {
+function copy(
+  value: unknown,
+  mode: 'response' | 'log',
+  seen: WeakMap<object, unknown>,
+  options: ViewOptions,
+): unknown {
   if (typeof value !== 'object' || value === null) {
     return value;
   }
@@ -137,7 +170,7 @@ function copy(value: unknown, mode: 'response' | 'log', seen: WeakMap<object, un
     const out: unknown[] = value instanceof List ? new List() : [];
     seen.set(value, out);
     for (const item of value as unknown[]) {
-      out.push(copy(item, mode, seen));
+      out.push(copy(item, mode, seen, options));
     }
     return out;
   }
@@ -145,7 +178,7 @@ function copy(value: unknown, mode: 'response' | 'log', seen: WeakMap<object, un
     const out = new Set<unknown>();
     seen.set(value, out);
     for (const item of value) {
-      out.add(copy(item, mode, seen));
+      out.add(copy(item, mode, seen, options));
     }
     return out;
   }
@@ -153,7 +186,7 @@ function copy(value: unknown, mode: 'response' | 'log', seen: WeakMap<object, un
     const out = new Map<unknown, unknown>();
     seen.set(value, out);
     for (const [key, item] of value) {
-      out.set(key, copy(item, mode, seen));
+      out.set(key, copy(item, mode, seen, options));
     }
     return out;
   }
@@ -169,8 +202,11 @@ function copy(value: unknown, mode: 'response' | 'log', seen: WeakMap<object, un
   seen.set(value, out);
   const fields = dto ? new Map(fieldsOf(cls as AnyClass).map((f) => [f.name, f])) : undefined;
   for (const key of Object.keys(value)) {
-    const item = copy((value as Record<string, unknown>)[key], mode, seen);
+    const item = copy((value as Record<string, unknown>)[key], mode, seen, options);
     const field: FieldSpec | undefined = fields?.get(key);
+    if (field !== undefined && !isSent(field, mode, options)) {
+      continue;
+    }
     const result =
       field === undefined
         ? item

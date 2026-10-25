@@ -160,6 +160,20 @@ container })` checks everything once (method, endpoint decorator, host, matching
   replaced once (`setCallback`). `@Public` drops the app's and the class's security middleware
   (on a method) or the app's (on a class). Empty value lists fail at definition.
 
+- **Phase 2c-2b, DTO extensions** (`packages/core/src/pipeline`): rule sets
+  `defineView(isDefault?, fqn, ...keys)` / `defineGroup(...)` (`RuleSet` with its FQN and one per
+  key, `ruleSets.resolve`; one explicit default per kind, a single set counts as default; a
+  reference is a set, its FQN, `true` for the default or `false` for unchecked keys, listed in
+  `ruleSets.unboundUses`). `@Expose(ref, ...keys)` (sent only in those views), `@Exclude()`
+  (never sent, also not in logs), `@Groups(ref, ...keys)` (validators run only in those groups;
+  without groups they do not run), `@ValidateIf(fn)` (sees the whole input object).
+  `parseInput(value, type, { groups })`; `@Input(type, { groups, groupSet })` and
+  `@Output(type, { view, viewSet })` are checked at `compileHandler`; a middleware can pick the
+  view with `ctx.set(VIEW, ...)`. Mapped types: `PartialType` (every field `T | undefined`,
+  `runOnEmpty` validators dropped, no defaults), `PickType`, `OmitType`, `IntersectionType`
+  (shared names refused); rules, pipes, `@Pii`, views and groups come along; classes made by
+  them carry no decorators, `fieldsOf` / `isDto` see their fields.
+
 ## Left for later (noted while porting)
 
 - Error: per-class counters, emit-on-raise event, shortening known package paths in stacks,
@@ -188,11 +202,8 @@ container })` checks everything once (method, endpoint decorator, host, matching
 
 ## Next
 
-Phase 2c-2: handler pipeline: `Middleware` (`(ctx, next)`, guards included), scopes app →
-parent class → class → method (`@Use`, `pipeline.use`, ClearProto), `@Input`/`@Output`,
-`compileHandler` at startup, response pipes and serialization. Also planned for 2c-2a: interceptors,
-error mapping, `HandlerContext`, `@Timeout`, duration limits (`expectedMs`/`warnMs`/`errorMs`),
-`registry.get(decorator)`, `defineMiddleware` with callbacks and the security decorators
-(details and rules in the planning document). Then ASL with the test context,
-then the config engine with OTA.
-Propose the design first and wait for approval before writing code, as in earlier phases.
+Phase 2d: ASL (per-call context for every transport) with the test context; then the config
+engine with OTA. Planned and noted in the planning document: Policy (record-level
+authorization, after ASL), a decorator's `invoke` for validators/pipes, project FQN prefix
+helper. Propose the design first and wait for approval before writing code, as in earlier
+phases.

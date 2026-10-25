@@ -49,6 +49,8 @@ export interface FieldInfo {
   readonly owner: abstract new (...args: never[]) => unknown;
   readonly name: string;
   readonly node: TypeNode;
+  /** The input object the field is read from. */
+  readonly parent?: Readonly<Record<string, unknown>>;
 }
 
 /**

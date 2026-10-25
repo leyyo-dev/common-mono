@@ -37,7 +37,12 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
       for (const field of fields) {
         const given = Object.hasOwn(input, field.name) ? input[field.name] : undefined;
         const raw = given === undefined && ctx.mode === 'cast' ? output[field.name] : given;
-        const result = ctx.visitField(raw, { owner: cls, name: field.name, node: field.node });
+        const result = ctx.visitField(raw, {
+          owner: cls,
+          name: field.name,
+          node: field.node,
+          parent: input,
+        });
         if (result === FAILED) {
           failed = true;
         } else if (ctx.mode === 'cast') {

@@ -6,6 +6,8 @@ import {
   type DecoratorDef,
   type DecoratorEntry,
 } from '../registry/registry.ts';
+import { token } from '../di/token.ts';
+import type { RuleSetRef } from '../pipeline/rule-set.ts';
 import type { TypeInput } from '../types/cast.ts';
 
 /** Specification of a host decorator (`@Controller`, `@EventHandler`...), for transport packages. */
@@ -52,10 +54,29 @@ export function defineEndpoint<O = undefined>(spec: EndpointSpec<O>): DecoratorD
   });
 }
 
-/** Options of `@Input` and `@Output`. */
-export interface IoOptions {
+/** Options of `@Input`. */
+export interface InputOptions {
+  /** Validation groups of this input; see `parseInput`. */
+  readonly groups?: readonly string[];
+  /** The group set the groups belong to: a set, its FQN, the default (`true`, default) or none. */
+  readonly groupSet?: RuleSetRef;
+}
+
+/** Options of `@Output`. */
+export interface OutputOptions {
+  /** The view sent when no middleware picks one (`ctx.set(VIEW, ...)`). */
+  readonly view?: string;
+  /** The view set: a set, its FQN, the default (`true`, default) or none (`false`). */
+  readonly viewSet?: RuleSetRef;
+}
+
+/** Options of `@Input` and `@Output` as stored. */
+export interface IoOptions extends InputOptions, OutputOptions {
   readonly type: TypeInput;
 }
+
+/** The view a middleware picked for this call, e.g. `admin` for administrators. */
+export const VIEW = token<string>('leyyo.core.View');
 
 const inputDef = builtin('leyyo.core.Input', () =>
   registry.define<IoOptions>({ fqn: 'leyyo.core.Input', targets: ['method'], tags: ['io'] }),
@@ -69,10 +90,17 @@ const outputDef = builtin('leyyo.core.Output', () =>
  * The type of a handler's input: it goes through the input pipeline (pipes, cast, validators)
  * before the handler gets it. Without it, the handler gets the raw input.
  */
-export const Input = inputDef.factory((type: TypeInput) => inputDef.decorate({ type }));
+export const Input = inputDef.factory((type: TypeInput, options: InputOptions = {}) =>
+  inputDef.decorate({ ...options, type }),
+);
 
-/** The type of a handler's result; its response pipes run before it is serialized. */
-export const Output = outputDef.factory((type: TypeInput) => outputDef.decorate({ type }));
+/**
+ * The type of a handler's result, a whitelist of what is sent; its views and response pipes
+ * run before it is serialized.
+ */
+export const Output = outputDef.factory((type: TypeInput, options: OutputOptions = {}) =>
+  outputDef.decorate({ ...options, type }),
+);
 
 /** The host entry of a class, if it has one. */
 export function hostOf(cls: AnyClass): DecoratorEntry | undefined {
@@ -88,16 +116,16 @@ export function endpointOf(
   member: string,
 ): {
   readonly endpoints: readonly DecoratorEntry[];
-  readonly input: TypeInput | undefined;
-  readonly output: TypeInput | undefined;
+  readonly input: IoOptions | undefined;
+  readonly output: IoOptions | undefined;
 } {
   const entries = registry.decoratorsOf(cls, { member });
-  const typeOf = (def: DecoratorDef<IoOptions>): TypeInput | undefined =>
-    (entries.find((e) => e.def.isA(def))?.options as IoOptions | undefined)?.type;
+  const optionsOf = (def: DecoratorDef<IoOptions>): IoOptions | undefined =>
+    entries.find((e) => e.def.isA(def))?.options as IoOptions | undefined;
   return {
     endpoints: entries.filter((e) => e.def.category === 'endpoint'),
-    input: typeOf(inputDef),
-    output: typeOf(outputDef),
+    input: optionsOf(inputDef),
+    output: optionsOf(outputDef),
   };
 }
 

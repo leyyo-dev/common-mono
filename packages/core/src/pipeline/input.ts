@@ -63,8 +63,34 @@ function specOf(field: FieldInfo): FieldSpec | undefined {
   return fieldsOf(field.owner).find((f) => f.name === field.name);
 }
 
+/** Options of `parseInput`. */
+export interface ParseOptions extends CastOptions {
+  /**
+   * Validation groups of this input, e.g. `['create']`: validators of fields with `@Groups` run
+   * only when one of their groups is asked for; without groups they do not run.
+   */
+  readonly groups?: readonly string[];
+}
+
+/** Whether the field's validators run: its groups and its `@ValidateIf`. */
+function shouldValidate(
+  spec: FieldSpec,
+  field: FieldInfo,
+  groups: readonly string[] | undefined,
+): boolean {
+  if (spec.groups !== undefined && !spec.groups.keys.some((k) => groups?.includes(k) === true)) {
+    return false;
+  }
+  return spec.validateIf === undefined || spec.validateIf(field.parent ?? {});
+}
+
 /** The pipeline around one field: pipes, cast, pipes, validators, pipes. Cast mode only. */
-function runField(raw: unknown, field: FieldInfo, ctx: WalkContext): Visited {
+function runField(
+  raw: unknown,
+  field: FieldInfo,
+  ctx: WalkContext,
+  groups: readonly string[] | undefined,
+): Visited {
   const spec = specOf(field);
   if (spec === undefined || ctx.mode !== 'cast') {
     return ctx.visit(raw, field.node, field.name);
@@ -77,8 +103,9 @@ function runField(raw: unknown, field: FieldInfo, ctx: WalkContext): Visited {
   }
   const value = runPipes(cast, spec.pipes.get('beforeValidate'), 'beforeValidate', field);
   const violationsBefore = ctx.violations.length;
+  const validatorsToRun = shouldValidate(spec, field, groups) ? spec.validators : [];
   ctx.at(name, () => {
-    for (const validator of spec.validators) {
+    for (const validator of validatorsToRun) {
       if ((value === undefined || value === null) && validator.spec.runOnEmpty !== true) {
         continue;
       }
@@ -110,9 +137,17 @@ function violationOf(
  * @throws {ValidationError} with one item per wrong value or broken rule.
  */
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- T is the caller's expected type
-export function parseInput<T = unknown>(value: unknown, type: TypeInput, options?: CastOptions): T {
+export function parseInput<T = unknown>(
+  value: unknown,
+  type: TypeInput,
+  options: ParseOptions = {},
+): T {
   const node = toNode(type);
-  const ctx = new WalkContext('cast', resolveType, { ...options, fieldRunner: runField });
+  const { groups, ...walkOptions } = options;
+  const ctx = new WalkContext('cast', resolveType, {
+    ...walkOptions,
+    fieldRunner: (raw, field, walk) => runField(raw, field, walk, groups),
+  });
   const result = ctx.visit(value, node);
   const problems = [...ctx.issues, ...ctx.violations];
   if (result === FAILED || problems.length > 0) {

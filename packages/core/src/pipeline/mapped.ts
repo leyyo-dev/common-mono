@@ -1,0 +1,153 @@
+import { DeveloperError } from '../errors/base.error.ts';
+import { refType, unionType, type TypeNode } from '../types/node.ts';
+import { fieldsOf, setMappedFields, type FieldSpec } from './rules.ts';
+
+/** A DTO class: created by cast without arguments. */
+export type DtoClass<T = unknown> = new () => T;
+
+/** A field with another type and validators, the rest kept (lazy type included). */
+function withType(
+  field: FieldSpec,
+  node: () => TypeNode,
+  validators: FieldSpec['validators'],
+): FieldSpec {
+  return {
+    name: field.name,
+    get node(): TypeNode {
+      return node();
+    },
+    validators,
+    pipes: field.pipes,
+    expose: field.expose,
+    exclude: field.exclude,
+    groups: field.groups,
+    validateIf: field.validateIf,
+  };
+}
+
+function isOptional(node: TypeNode): boolean {
+  return (
+    node.kind === 'union' && node.items.some((i) => i.kind === 'ref' && i.name === 'undefined')
+  );
+}
+
+/**
+ * Makes a DTO class holding `fields` (resolved on first use). Field initializers of `bases` are
+ * the defaults of the new class too, unless `hasDefaults` is false.
+ */
+function mapped<T>(
+  name: string,
+  fields: () => readonly FieldSpec[],
+  bases: readonly DtoClass[],
+  hasDefaults: boolean,
+): DtoClass<T> {
+  let resolved: readonly FieldSpec[] | undefined;
+  const fieldsOnce = (): readonly FieldSpec[] => (resolved ??= fields());
+  // eslint-disable-next-line @typescript-eslint/no-extraneous-class -- its fields come from the mapped type, not from members
+  const Mapped = class {
+    constructor() {
+      if (!hasDefaults) {
+        return;
+      }
+      const names = new Set(fieldsOnce().map((f) => f.name));
+      for (const base of bases) {
+        const defaults = new base() as Record<string, unknown>;
+        for (const key of Object.keys(defaults)) {
+          if (names.has(key) && defaults[key] !== undefined) {
+            (this as Record<string, unknown>)[key] = defaults[key];
+          }
+        }
+      }
+    }
+  };
+  Object.defineProperty(Mapped, 'name', { value: name, configurable: true });
+  setMappedFields(Mapped, fieldsOnce);
+  return Mapped as unknown as DtoClass<T>;
+}
+
+/** Fails for names the class has no field of. */
+function checkNames(base: DtoClass, keys: readonly string[], helper: string): void {
+  const known = new Set(fieldsOf(base).map((f) => f.name));
+  const unknown = keys.filter((k) => !known.has(k));
+  if (unknown.length > 0) {
+    throw new DeveloperError(
+      'leyyo.core.dto.unknown-field',
+      `${helper}(${base.name}) names fields it does not have: ${unknown.join(', ')}`,
+      { dto: base.name, fields: unknown },
+    );
+  }
+}
+
+/**
+ * A DTO with every field of `base` optional (`T | undefined`), e.g. for updates: rules, pipes
+ * and `@Pii` come along; validators that also check empty values (`runOnEmpty`, such as a
+ * required rule) are dropped. Field initializers are not used as defaults, so a missing field
+ * stays missing.
+ */
+export function PartialType<T>(base: DtoClass<T>): DtoClass<Partial<T>> {
+  return mapped(
+    `Partial${base.name}`,
+    () =>
+      fieldsOf(base).map((f) =>
+        withType(
+          f,
+          () => (isOptional(f.node) ? f.node : unionType(f.node, refType('undefined'))),
+          f.validators.filter((v) => v.spec.runOnEmpty !== true),
+        ),
+      ),
+    [],
+    false,
+  );
+}
+
+/** A DTO with only the given fields of `base`, with their rules and defaults. */
+export function PickType<T, K extends keyof T & string>(
+  base: DtoClass<T>,
+  keys: readonly K[],
+): DtoClass<Pick<T, K>> {
+  checkNames(base, keys, 'PickType');
+  return mapped(
+    `Pick${base.name}`,
+    () => fieldsOf(base).filter((f) => (keys as readonly string[]).includes(f.name)),
+    [base],
+    true,
+  );
+}
+
+/** A DTO with every field of `base` but the given ones, with their rules and defaults. */
+export function OmitType<T, K extends keyof T & string>(
+  base: DtoClass<T>,
+  keys: readonly K[],
+): DtoClass<Omit<T, K>> {
+  checkNames(base, keys, 'OmitType');
+  return mapped(
+    `Omit${base.name}`,
+    () => fieldsOf(base).filter((f) => !(keys as readonly string[]).includes(f.name)),
+    [base],
+    true,
+  );
+}
+
+/**
+ * A DTO with the fields of both classes, with their rules and defaults.
+ * @throws {DeveloperError} `leyyo.core.dto.field-conflict` when both have a field of the same name.
+ */
+export function IntersectionType<A, B>(first: DtoClass<A>, second: DtoClass<B>): DtoClass<A & B> {
+  const firstNames = new Set(fieldsOf(first).map((f) => f.name));
+  const shared = fieldsOf(second)
+    .map((f) => f.name)
+    .filter((n) => firstNames.has(n));
+  if (shared.length > 0) {
+    throw new DeveloperError(
+      'leyyo.core.dto.field-conflict',
+      `IntersectionType(${first.name}, ${second.name}): both have ${shared.join(', ')}`,
+      { dtos: [first.name, second.name], fields: shared },
+    );
+  }
+  return mapped(
+    `${first.name}And${second.name}`,
+    () => [...fieldsOf(first), ...fieldsOf(second)],
+    [first, second],
+    true,
+  );
+}

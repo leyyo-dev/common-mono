@@ -8,8 +8,10 @@ import {
   type AnyClass,
   type DecoratorDef,
   type DecoratorEntry,
+  type UniversalDecorator,
 } from '../registry/registry.ts';
 import { toNode, type TypeInput } from '../types/cast.ts';
+import { ruleSets, type RuleSet, type RuleSetKind, type RuleSetRef } from './rule-set.ts';
 import type { TypeNode } from '../types/node.ts';
 import type { WalkContext } from '../types/walk.ts';
 
@@ -84,12 +86,28 @@ export interface FieldPipe {
   readonly options: unknown;
 }
 
+/** Keys of a rule set given to a field (`@Expose`, `@Groups`); `set` is undefined for unbound keys. */
+export interface FieldKeys {
+  readonly set: RuleSet | undefined;
+  readonly keys: readonly string[];
+}
+
+/** Decides from the whole input object whether a field's validators run. */
+export type ValidateIfFn = (input: Readonly<Record<string, unknown>>) => boolean;
+
 /** Everything known about one field of a DTO class. */
 export interface FieldSpec {
   readonly name: string;
   readonly node: TypeNode;
   readonly validators: readonly FieldValidator[];
   readonly pipes: ReadonlyMap<PipeMode, readonly FieldPipe[]>;
+  /** Views the field is sent in; `undefined`: every view. */
+  readonly expose: FieldKeys | undefined;
+  /** Never sent out (responses and logs); still read from input. */
+  readonly exclude: boolean;
+  /** Validation groups its validators run in; `undefined`: always. */
+  readonly groups: FieldKeys | undefined;
+  readonly validateIf: ValidateIfFn | undefined;
 }
 
 const fieldDef = builtin('leyyo.core.Field', () =>
@@ -123,6 +141,67 @@ export const Field = fieldDef.factory((type: FieldType) => fieldDef.decorate({ t
 /** Options of a DTO class; a class with `@Field`s is a DTO also without it. */
 export const Dto = dtoDef.factory((options?: DtoOptions) => dtoDef.decorate(options));
 
+interface KeysOptions {
+  readonly ref: RuleSetRef;
+  readonly keys: readonly string[];
+}
+
+const exposeDef = builtin('leyyo.core.Expose', () =>
+  registry.define<KeysOptions>({ fqn: 'leyyo.core.Expose', targets: ['field'], tags: ['view'] }),
+);
+const excludeDef = builtin('leyyo.core.Exclude', () =>
+  registry.define({ fqn: 'leyyo.core.Exclude', targets: ['field'], tags: ['view'] }),
+);
+const groupsDef = builtin('leyyo.core.Groups', () =>
+  registry.define<KeysOptions>({ fqn: 'leyyo.core.Groups', targets: ['field'], tags: ['group'] }),
+);
+const validateIfDef = builtin('leyyo.core.ValidateIf', () =>
+  registry.define<ValidateIfFn>({
+    fqn: 'leyyo.core.ValidateIf',
+    targets: ['field'],
+    tags: ['group'],
+  }),
+);
+
+function keysDecorator(def: typeof exposeDef) {
+  function decorator<T extends string>(set: RuleSet<T>, ...keys: T[]): UniversalDecorator;
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- optional generic narrows the keys of a set named by FQN
+  function decorator<T extends string = string>(fqn: string, ...keys: T[]): UniversalDecorator;
+  function decorator(isDefault: true, ...keys: string[]): UniversalDecorator;
+  function decorator(isBound: false, ...keys: string[]): UniversalDecorator;
+  function decorator(ref: RuleSetRef, ...keys: string[]): UniversalDecorator {
+    if (keys.length === 0) {
+      throw new DeveloperError(
+        'leyyo.core.rule-set.no-keys',
+        `@${def.fqn} needs at least one key`,
+        {
+          decorator: def.fqn,
+        },
+      );
+    }
+    return def.decorate({ ref, keys });
+  }
+  return decorator;
+}
+
+/**
+ * Sends the field only in the given views: `@Expose(UserView, 'admin')`, by the set's FQN, the
+ * default set (`true`) or unchecked keys (`false`). Fields without it are sent in every view.
+ */
+export const Expose = exposeDef.factory(keysDecorator(exposeDef));
+
+/** Never sends the field out (responses and logs); it is still read from input. */
+export const Exclude = excludeDef.factory(() => excludeDef.decorate());
+
+/**
+ * Runs the field's validators only in the given validation groups: `@Groups(Step, 'create')`,
+ * by FQN, the default set (`true`) or unchecked keys (`false`). The cast always runs.
+ */
+export const Groups = groupsDef.factory(keysDecorator(groupsDef));
+
+/** Runs the field's validators only when `fn` returns true for the whole input object. */
+export const ValidateIf = validateIfDef.factory((fn: ValidateIfFn) => validateIfDef.decorate(fn));
+
 const validators = new Map<DecoratorDef<unknown>, ValidatorSpec<unknown>>();
 const pipes = new Map<DecoratorDef<unknown>, PipeSpec<unknown>>();
 
@@ -152,6 +231,31 @@ export function definePipe<O = undefined>(spec: PipeSpec<O>) {
 }
 
 const fieldCache = new WeakMap<AnyClass, readonly FieldSpec[]>();
+/** Fields of classes made by mapped types (`PartialType`...), which carry no decorators. */
+const mappedFields = new WeakMap<AnyClass, () => readonly FieldSpec[]>();
+
+/**
+ * Gives a class made by a mapped type its fields.
+ * @internal
+ */
+export function setMappedFields(cls: AnyClass, fields: () => readonly FieldSpec[]): void {
+  mappedFields.set(cls, fields);
+}
+
+/** The mapped fields of the class or of its nearest mapped ancestor. */
+function inheritedMappedFields(cls: AnyClass): readonly FieldSpec[] {
+  for (
+    let c: unknown = cls;
+    typeof c === 'function' && c !== Function.prototype;
+    c = Object.getPrototypeOf(c)
+  ) {
+    const fields = mappedFields.get(c as AnyClass);
+    if (fields !== undefined) {
+      return fields();
+    }
+  }
+  return [];
+}
 
 /** Options of `@Dto` of the class (inherited ones included). */
 export function dtoOptionsOf(cls: AnyClass): DtoOptions {
@@ -159,9 +263,9 @@ export function dtoOptionsOf(cls: AnyClass): DtoOptions {
   return (entry?.options as DtoOptions | undefined) ?? {};
 }
 
-/** Whether the class declares (or inherits) `@Field`s. */
+/** Whether the class declares (or inherits, also from a mapped type) `@Field`s. */
 export function isDto(cls: AnyClass): boolean {
-  return registry.decoratorsOf(cls, { def: fieldDef }).length > 0;
+  return fieldsOf(cls).length > 0;
 }
 
 /**
@@ -172,19 +276,23 @@ export function fieldsOf(cls: AnyClass): readonly FieldSpec[] {
   let fields = fieldCache.get(cls);
   if (fields === undefined) {
     const entries = registry.decoratorsOf(cls);
-    fields = entries.flatMap((e) =>
-      e.def.isA(fieldDef) && e.member !== undefined ? [buildField(e.member, e, entries)] : [],
+    const own = entries.flatMap((e) =>
+      e.def.isA(fieldDef) && e.member !== undefined ? [buildField(cls, e.member, e, entries)] : [],
     );
+    const ownNames = new Set(own.map((f) => f.name));
+    fields = [...inheritedMappedFields(cls).filter((f) => !ownNames.has(f.name)), ...own];
     fieldCache.set(cls, fields);
   }
   return fields;
 }
 
 function buildField(
+  cls: AnyClass,
   name: string,
   field: DecoratorEntry,
   entries: readonly DecoratorEntry[],
 ): FieldSpec {
+  const where = `${cls.name}.${name}`;
   // TC39 applies the decorators of a member bottom-up; reversing gives the written order.
   const own = entries.filter((e) => e.member === name && e.kind === 'field').reverse();
   const fieldValidators: FieldValidator[] = [];
@@ -203,6 +311,21 @@ function buildField(
     }
   }
   const type = (field.options as FieldOptions).type;
+  const optionOf = <O>(def: DecoratorDef<O>): O | undefined =>
+    own.find((e) => e.def.isA(def))?.options as O | undefined;
+  const keysOf = (def: DecoratorDef<KeysOptions>, kind: RuleSetKind): FieldKeys | undefined => {
+    const options = optionOf(def);
+    if (options === undefined) {
+      return undefined;
+    }
+    const set = ruleSets.resolve(kind, options.ref, where);
+    if (set === undefined) {
+      ruleSets.noteUnbound(where);
+    } else {
+      set.check(options.keys, where);
+    }
+    return { set, keys: options.keys };
+  };
   return {
     name,
     get node(): TypeNode {
@@ -210,6 +333,10 @@ function buildField(
     },
     validators: fieldValidators,
     pipes: fieldPipes,
+    expose: keysOf(exposeDef, 'view'),
+    exclude: own.some((e) => e.def.isA(excludeDef)),
+    groups: keysOf(groupsDef, 'group'),
+    validateIf: optionOf(validateIfDef),
   };
 }
 

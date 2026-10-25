@@ -170,11 +170,16 @@ export {
   defineValidator,
   definePipe,
   Dto,
+  Exclude,
+  Expose,
   Field,
+  Groups,
+  ValidateIf,
   fieldsOf,
   isDto,
   REMOVE,
   type DtoOptions,
+  type FieldKeys,
   type FieldOptions,
   type FieldPipe,
   type FieldSpec,
@@ -183,10 +188,38 @@ export {
   type PipeMode,
   type PipeSpec,
   type RuleContext,
+  type ValidateIfFn,
   type ValidatorSpec,
 } from './pipeline/rules.ts';
-export { parseInput, RuleViolationError, ValidationError } from './pipeline/input.ts';
-export { Pii, redact, transform, type PiiMask, type PiiOptions } from './pipeline/output.ts';
+export {
+  defineGroup,
+  defineView,
+  RuleSet,
+  ruleSets,
+  type RuleSetKind,
+  type RuleSetRef,
+} from './pipeline/rule-set.ts';
+export {
+  IntersectionType,
+  OmitType,
+  PartialType,
+  PickType,
+  type DtoClass,
+} from './pipeline/mapped.ts';
+export {
+  parseInput,
+  RuleViolationError,
+  ValidationError,
+  type ParseOptions,
+} from './pipeline/input.ts';
+export {
+  Pii,
+  redact,
+  transform,
+  type PiiMask,
+  type PiiOptions,
+  type ViewOptions,
+} from './pipeline/output.ts';
 export { HandlerContext, type HandlerCall } from './handler/context.ts';
 export {
   defineEndpoint,
@@ -194,9 +227,12 @@ export {
   hostOf,
   Input,
   Output,
+  VIEW,
   type EndpointSpec,
   type HostSpec,
+  type InputOptions,
   type IoOptions,
+  type OutputOptions,
 } from './handler/endpoint.ts';
 export { serialize, toErrorResult, type HandlerResult } from './handler/result.ts';
 export {
