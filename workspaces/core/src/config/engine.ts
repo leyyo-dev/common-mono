@@ -11,6 +11,7 @@ import { resolveForward } from '../registry/forward.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import type { TypeNode } from '../types/node.ts';
 import { classOfNode } from '../types/type-registry.ts';
+import { logger } from '../log/logger.ts';
 import {
   changeHooksOf,
   configClasses,
@@ -87,6 +88,8 @@ export type ConfigListener = (next: unknown, previous: unknown) => void | Promis
   code: 'leyyo.core.config.load-failed',
   message: 'Config could not be loaded',
   fqn: 'leyyo.core.ConfigLoadError',
+  // A configuration mistake: the deployment has to be fixed.
+  group: 'developer',
 })
 export class ConfigLoadError extends MultipleError {}
 
@@ -95,6 +98,7 @@ export class ConfigLoadError extends MultipleError {}
   code: 'leyyo.core.config.invalid-value',
   message: '{{key}}: {{problem}}',
   fqn: 'leyyo.core.ConfigValueError',
+  group: 'developer',
 })
 export class ConfigValueError extends BaseError {}
 
@@ -755,6 +759,17 @@ export class ConfigEngine {
           outcome,
           correlationId: callScope()?.correlationId,
         });
+        const fields = {
+          section: a.section.fqn,
+          actor: options.actor,
+          reason: options.reason,
+          changes: a.diff,
+        };
+        if (outcome === 'applied') {
+          logger.named('leyyo.core.Config').info('config changed', fields);
+        } else {
+          logger.named('leyyo.core.Config').warn('config change rolled back', fields);
+        }
       }
     };
     const notified: (() => Promise<void>)[] = [];

@@ -2,6 +2,7 @@
 import './polyfill.ts';
 
 export { createError, DeveloperError, InvalidValueError, BaseError } from './errors/base.error.ts';
+export { BUILTIN_ERROR_GROUPS, defineErrorGroup, isErrorGroup } from './errors/group.ts';
 export { MultipleError } from './errors/multiple.error.ts';
 export {
   checkRevivable,
@@ -326,3 +327,20 @@ export {
 } from './config/engine.ts';
 export { InjectConfig } from './config/inject.ts';
 export { CommonConfig, EnvironmentItems, type Environment } from './config/common.ts';
+export { LogConfig } from './log/config.ts';
+export { LogLevelItems, type LineLevel, type LogLevel } from './log/level.ts';
+export {
+  consoleSink,
+  logger,
+  Logger,
+  RootLogger,
+  type ConsoleSinkOptions,
+  type ContextReader,
+  type FromContext,
+  type LogContext,
+  type LogFields,
+  type LoggerTarget,
+  type LogRecord,
+  type LogSink,
+} from './log/logger.ts';
+export { REDACTED, type LoggedError } from './log/value.ts';

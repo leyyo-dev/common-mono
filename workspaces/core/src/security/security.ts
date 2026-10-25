@@ -27,11 +27,13 @@ const UNAUTHENTICATED: CheckFailure = {
   status: 401,
   code: 'leyyo.core.auth.unauthenticated',
   message: 'Authentication required',
+  group: 'security',
 };
 const FORBIDDEN: CheckFailure = {
   status: 403,
   code: 'leyyo.core.auth.forbidden',
   message: 'Forbidden',
+  group: 'security',
 };
 
 /** Refuses an empty value list: `@HasPermission()` means nothing. */

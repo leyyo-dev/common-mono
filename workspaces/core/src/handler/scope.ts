@@ -10,6 +10,14 @@ export interface CallScope {
   readonly isActive: boolean;
   /** The correlation id of the active context, if any. */
   readonly correlationId: string | undefined;
+  /** The kind of the active context (`http`, `event`, `app`...), if the scope tracks it. */
+  readonly kind?: string | undefined;
+  /** The id of the active context, like a thread id, if the scope tracks it. */
+  readonly contextId?: string | number | undefined;
+  /** The ids of the enclosing contexts followed by the active one, if the scope tracks them. */
+  readonly contextPath?: readonly (string | number)[] | undefined;
+  /** Whether a key holds personal data, which is masked wherever context values leave (logs). */
+  isPii?(key: Token<unknown>): boolean;
   /** Runs `fn` in a new context of the kind (`http`, `event`, `app`...). */
   run<R>(kind: string, fn: () => R): R;
   /** Stores a value in the active context. */

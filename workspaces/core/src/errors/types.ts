@@ -7,6 +7,8 @@ export interface SerializedError {
   name: string;
   /** Stable, machine-readable code; also the i18n key. */
   code: string;
+  /** Group of the error (`developer`, `validation`...), when it has one. */
+  group?: string;
   /** Message of the error. */
   message: string;
   /** Structured data of the error; safe to log. */

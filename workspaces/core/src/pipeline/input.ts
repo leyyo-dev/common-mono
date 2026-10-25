@@ -10,7 +10,7 @@ import './dto.ts';
 import { fieldsOf, REMOVE, type FieldPipe, type FieldSpec, type PipeMode } from './rules.ts';
 
 /** A value breaks a validator. Its code is the validator's FQN, also the i18n key of its text. */
-@ErrorDef({ status: 400, fqn: 'leyyo.core.RuleViolationError' })
+@ErrorDef({ status: 400, fqn: 'leyyo.core.RuleViolationError', group: 'validation' })
 export class RuleViolationError extends BaseError {
   /** Where the value is, e.g. `$.user.name`. */
   get path(): string {
@@ -27,6 +27,7 @@ export class RuleViolationError extends BaseError {
   status: 400,
   message: 'Input is not valid',
   fqn: 'leyyo.core.ValidationError',
+  group: 'validation',
 })
 export class ValidationError extends MultipleError {}
 

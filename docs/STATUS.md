@@ -224,10 +224,33 @@ schema)`: a typed getter per field, `set` casts to the field's type, rules `defa
   `config/<env>.json`, nested keys, arrays as lists, `${VAR}`), `systemInfo`; importing it
   installs files + environment as the default sources.
 
+- **Error groups:** `BaseError.defGroup` (`developer`, `validation`, `security`, `connection`,
+  more with `defineErrorGroup`), inherited like `defMessage` and overridden by a subclass or by
+  `@ErrorDef({ group })`; one error can give its own with `$group` (security checks do, through
+  `CheckFailure.group`). `err.group`, also in `toJSON()`. Set on `DeveloperError`, the config
+  errors (`developer`), `InvalidValueError` and the validation and type errors (`validation`).
+
+- **Phase 2f-1, log interface** (`workspaces/core/src/log`): `logger` (one per process),
+  `named(target)` (an FQN, a class or a name, read when it writes), `child(fields)`,
+  `isEnabled`, `trace`...`fatal` as `(message, fields?)` or `(message, error, fields?)`,
+  `duration(message, ms, kind)`. Lines become `LogRecord`s: fields masked (DTO log pipes, so
+  `@Pii`, `@Secret`, `@Exclude`; sensitive keys such as `authorization`, `password`, `token`;
+  Bearer, Basic and JWT values; cycles), errors serialized without `$` params and sensitive
+  values, with their group; the context from the call scope (kind, context id and path,
+  correlation id) and `logger.setFromContext((read) => ({ ... }))` (personal data masked; a
+  throwing callback is noted on the line). Sinks (`LogSink`, `useSinks`; `consoleSink` by
+  default, also in browsers); a failing sink never stops the others. Levels from `LogConfig`
+  (`LOG_LEVEL`, `LOG_LEVELS` per name or FQN prefix, longest match; both `@Ota`). The core logs:
+  a 5xx handler call at error, a 4xx one at debug, every call's duration at the level of its
+  kind (unless `onDuration` is set), the lifecycle's start and stop, failing stop hooks, the
+  config load (warnings and counts) and OTA changes. `CallScope` gives `kind`, `contextId`,
+  `contextPath` and `isPii` (leyyo/node's `asl` gives the first three; `isPii` comes in 2f-2).
+
 ## Left for later (noted while porting)
 
-- Error: per-class counters, emit-on-raise event, shortening known package paths in stacks,
-  `err.log()` (with the log interface).
+- Error: per-class counters, emit-on-raise event, shortening known package paths in stacks.
+  No `err.log()`: errors are logged with `logger.error(message, err)`, so errors do not depend
+  on the logger. A `retryable` flag, apart from the group, when clients need it.
 - Decorators: static vs instance target distinction (`notStatic`/`notInstance`).
 - DI/lifecycle: hooks of one stage run one after another (no parallel groups yet). An async
   `reviveError` that loads units from the catalog comes with `@leyyo/client` (Phase 4); the
@@ -240,8 +263,8 @@ schema)`: a typed getter per field, `set` casts to the field's type, rules `defa
 - Pipeline: a field's rules run in written order, but when a subclass adds rules to an inherited
   field, its rules come before the parent's; field specs are cached at first use (rules
   assigned later are not seen); FQNs with `-` cannot be used in type expressions (the parser
-  takes identifiers only), so type FQNs avoid dashes; `redact` is not wired into error params
-  and logs yet (log interface); pipes are fixed to the mode of their definition.
+  takes identifiers only), so type FQNs avoid dashes; `redact` runs on log fields and error params
+  in logs, not on error params elsewhere; pipes are fixed to the mode of their definition.
 - Middleware: an alias of a middleware has no `setCallback` (the original's callback is used);
   `@Timeout` does not stop the work itself; the security decorators (step 4) are next.
 - Registry: system decorators are meant to apply before the others on the same class; TC39
@@ -251,8 +274,16 @@ schema)`: a typed getter per field, `set` casts to the field's type, rules `defa
 
 ## Next
 
-The log interface (with the optional `fromContext` callback); Policy (record-level
-authorization); then Phase 3, the first vertical slice (Express adapter, a controller, OpenAPI).
+Phase 2f-2, the Node side of logging (leyyo/node): `jsonSink` (ECS fields on stdout, the group
+as `error.group` and mapped to `event.category`), `prettySink` (colored lines with `IS_LOCAL`,
+`NO_COLOR`/`FORCE_COLOR`), installed on import; service fields from `systemInfo` and
+`CommonConfig`; `asl.isPii`; `.TODO.md` for developer errors on a developer machine. Phase 2f-3,
+`@leyyo/log-pino` (`workspaces/log-pino`): a sink that writes through pino (an addition, like
+the HTTP and database adapters to come); the org rule `mon.11.1` gets the new workspace first.
+Then Policy (record-level authorization); then Phase 3, the first vertical slice (Express adapter, a controller, OpenAPI).
+leyyo/playground stays until then and becomes the app of that slice: its environment moves from
+zod to `@Config` sections and `CommonConfig`, its output to the log interface, and it uses
+leyyo/node. Until then it only shows DI and the lifecycle.
 Org rules still naming old packages (`err`, `one`, `tst`, `sty`, `env`, `log`, `htp`, `inf`,
 `zod`) are to be moved to their new counterparts as those exist, shown to the user first (`env`
 now has one: the config engine). Propose the design first and wait for approval before writing

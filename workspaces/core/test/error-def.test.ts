@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkRevivable,
+  defineErrorGroup,
+  isErrorGroup,
   createError,
   DeveloperError,
   ErrorDef,
@@ -226,5 +228,37 @@ describe('[3.4] i18n', () => {
     expect(localizeError(new ConflictError(), 'de', source)).toBe('Konflikt');
     source.clear('de');
     expect(localizeError(new ConflictError(), 'de', source)).toBe('');
+  });
+});
+
+describe('[3.5] error groups', () => {
+  it('[3.5.1] a group is inherited and a subclass overrides it', () => {
+    @ErrorDef({ code: 'test.group.parent', group: 'connection' })
+    class ParentError extends BaseError {}
+    class ChildError extends ParentError {}
+    class OtherError extends ParentError {
+      static override readonly defGroup: string = 'security';
+    }
+    expect(new ParentError().group).toBe('connection');
+    expect(new ChildError().group).toBe('connection');
+    expect(new OtherError().group).toBe('security');
+    expect(new BaseError('plain').group).toBeUndefined();
+    expect(new DeveloperError('test.dev', 'mistake').group).toBe('developer');
+    expect(new InvalidValueError().group).toBe('validation');
+    expect(new ChildError().toJSON().group).toBe('connection');
+  });
+
+  it('[3.5.2] `$group` of an error overrides its class; unknown groups are refused', () => {
+    expect(new BaseError('denied', { $group: 'security' }).group).toBe('security');
+    expect(() => {
+      @ErrorDef({ group: 'nope' })
+      class NopeError extends BaseError {}
+      return NopeError;
+    }).toThrow('Error group "nope" is not defined');
+    defineErrorGroup('billing');
+    expect(isErrorGroup('billing')).toBe(true);
+    expect(() => {
+      defineErrorGroup('Billing');
+    }).toThrow('kebab-case');
   });
 });

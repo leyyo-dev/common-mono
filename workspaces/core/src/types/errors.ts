@@ -10,6 +10,7 @@ import { MultipleError } from '../errors/multiple.error.ts';
   code: 'leyyo.core.type.mismatch',
   status: 400,
   message: 'Expected {{expected}} at {{path}}, got {{actual}}',
+  group: 'validation',
 })
 export class TypeMismatchError extends BaseError {
   /**
@@ -41,6 +42,7 @@ export class TypeMismatchError extends BaseError {
   code: 'leyyo.core.type.invalid',
   status: 400,
   message: 'Value does not match {{type}}',
+  group: 'validation',
 })
 export class TypeCheckError extends MultipleError {
   /** The mismatches, one per wrong field. */

@@ -1,3 +1,4 @@
+import { assertErrorGroup } from '../errors/group.ts';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import {
   DecoratorDef,
@@ -46,6 +47,8 @@ export interface CheckFailure {
   /** Stable code, e.g. `leyyo.core.auth.forbidden`. */
   readonly code: string;
   readonly message: string;
+  /** Group of the error the check throws, e.g. `security`; see `defineErrorGroup`. */
+  readonly group?: string;
 }
 
 /** Specification shared by every kind of middleware. */
@@ -188,6 +191,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
       throw new BaseError(failure.message, {
         $code: failure.code,
         $status: failure.status,
+        ...(failure.group === undefined ? {} : { $group: failure.group }),
         middleware: this.fqn,
       });
     }
@@ -262,6 +266,9 @@ export function defineEnricher<O = undefined>(
 export function defineCheck<O = undefined>(
   spec: MiddlewareSpec<O> & { readonly failure: CheckFailure; readonly stage?: CheckStage },
 ): MiddlewareDef<O, 'check'> {
+  if (spec.failure.group !== undefined) {
+    assertErrorGroup(spec.failure.group);
+  }
   return define(spec, 'check', { failure: spec.failure, stage: spec.stage ?? 'request' });
 }
 

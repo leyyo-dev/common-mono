@@ -12,7 +12,10 @@ export interface AppMiddleware {
 export interface PipelineConfig {
   /** Default time limits of every handler; classes and methods override them with `@Duration`. */
   readonly durationLimits?: DurationLimits;
-  /** Called after every handler call with its duration; logging goes here until the log interface. */
+  /**
+   * Called after every handler call with its duration, instead of the default: a log line at the
+   * level of the duration's kind (`expected` at `debug`).
+   */
   readonly onDuration?: (report: DurationReport) => void;
 }
 

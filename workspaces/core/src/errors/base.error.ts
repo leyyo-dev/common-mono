@@ -73,6 +73,11 @@ export class BaseError extends Error {
   static readonly defMessage?: string;
   /** Default params; params given when creating the error override them key by key. */
   static readonly defParams?: ErrorParams;
+  /**
+   * Group of the error (`developer`, `validation`, `security`, `connection` or one added with
+   * `defineErrorGroup`); inherited like `defMessage`, a subclass overrides it.
+   */
+  static readonly defGroup?: string;
 
   /** Structured data of the error; safe to log. */
   declare params: ErrorParams;
@@ -94,6 +99,12 @@ export class BaseError extends Error {
   get code(): string {
     const code = this.params['$code'];
     return typeof code === 'string' && code !== '' ? code : this.name;
+  }
+
+  /** Group of the error: `$group` of its params when given, otherwise its class's `defGroup`. */
+  get group(): string | undefined {
+    const own = this.params['$group'];
+    return typeof own === 'string' && own !== '' ? own : (this.constructor as ErrorClass).defGroup;
   }
 
   /**
@@ -143,6 +154,7 @@ export class BaseError extends Error {
     return {
       name: this.name,
       code: this.code,
+      ...(this.group === undefined ? {} : { group: this.group }),
       message: this.message,
       params: this.params,
       stack: this.stack,
@@ -339,6 +351,8 @@ export class DeveloperError extends BaseError {
    * @param message Developer-facing explanation.
    * @param params Structured data of the case.
    */
+  static override readonly defGroup: string = 'developer';
+
   constructor(code: string, message: string, params: ErrorParams = {}) {
     super(message, { ...params, $code: code });
   }
@@ -346,5 +360,6 @@ export class DeveloperError extends BaseError {
 
 /** A value that does not fit what is expected (wrong type, out of range, unknown option...). */
 export class InvalidValueError extends BaseError {
+  static override readonly defGroup: string = 'validation';
   static override readonly defMessage: string = 'Invalid value';
 }

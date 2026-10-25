@@ -19,6 +19,7 @@ import { MiddlewareDef, requireCallback, type MiddlewareKind } from './middlewar
 import { pipeline as globalPipeline, type PipelineSettings } from './pipeline.ts';
 import { serialize, toErrorResult, type HandlerResult } from './result.ts';
 import { callScope, runInScope } from './scope.ts';
+import { logger } from '../log/logger.ts';
 
 /** Options of `compileHandler`. */
 export interface CompileOptions {
@@ -181,7 +182,22 @@ export function compileHandler(
         }
         const durationMs = ctx.elapsedMs;
         const durationKind = durationTool.classify(durationMs, limits);
-        settings.onDuration?.({ context, target: where, durationMs, kind: durationKind, limits });
+        const log = logger.named(cls);
+        if (!result.ok) {
+          // Logged once, here where the call ends; client errors (4xx) only at debug.
+          const fields = { context, target: where, status: result.status };
+          if (result.status >= 500) {
+            log.error('handler failed', result.error, fields);
+          } else {
+            log.debug('handler refused the call', result.error, fields);
+          }
+        }
+        const report = { context, target: where, durationMs, kind: durationKind, limits };
+        if (settings.onDuration === undefined) {
+          log.duration('handler finished', durationMs, durationKind, { context, target: where });
+        } else {
+          settings.onDuration(report);
+        }
         return { ...result, durationMs, durationKind };
       });
     },

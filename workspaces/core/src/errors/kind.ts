@@ -8,6 +8,8 @@ export type ErrorClass<T extends BaseError = BaseError> = (abstract new (...args
   readonly defMessage?: string;
   /** Default params; params given when creating the error override them key by key. */
   readonly defParams?: ErrorParams;
+  /** Default group (`developer`, `validation`...); inherited, a subclass overrides it. */
+  readonly defGroup?: string;
 };
 
 /**

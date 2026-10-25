@@ -2,6 +2,7 @@ import { findByFqn, setFqn } from '../registry/fqn.ts';
 import { registry, type DecoratorDef } from '../registry/registry.ts';
 import { kindTool, type ErrorClass } from './kind.ts';
 import { createError, defineHidden, DeveloperError, BaseError } from './base.error.ts';
+import { assertErrorGroup } from './group.ts';
 import { MultipleError } from './multiple.error.ts';
 import type { ErrorParams, PublicError } from './types.ts';
 
@@ -17,6 +18,8 @@ export interface ErrorDefOptions {
   readonly params?: ErrorParams;
   /** Java-style fully qualified name of the error class, e.g. `com.samet.sales.OrderLockedError`. */
   readonly fqn?: string;
+  /** Group of the class (see `BaseError.defGroup`); subclasses inherit it unless they set their own. */
+  readonly group?: string;
 }
 
 /**
@@ -72,6 +75,9 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
     if (options.status !== undefined && !Number.isInteger(options.status)) {
       throw new TypeError('@ErrorDef status must be an integer');
     }
+    if (options.group !== undefined) {
+      assertErrorGroup(options.group);
+    }
   },
   onDecorate(options, context) {
     context.addInitializer(function (this: unknown) {
@@ -98,6 +104,9 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
       });
       if (options.message !== undefined) {
         Object.defineProperty(cls, 'defMessage', { value: options.message, configurable: true });
+      }
+      if (options.group !== undefined) {
+        Object.defineProperty(cls, 'defGroup', { value: options.group, configurable: true });
       }
       if (options.fqn !== undefined) {
         setFqn(cls, options.fqn);

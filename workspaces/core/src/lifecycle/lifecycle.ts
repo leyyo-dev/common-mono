@@ -7,6 +7,7 @@ import { stableTopologicalSort, type OrderConstraint } from '../registry/order.t
 import { registry as globalRegistry, type AnyClass, type Registry } from '../registry/registry.ts';
 import { hookDefOf, hooksOf, type HookStage } from './hooks.ts';
 import { runInScope } from '../handler/scope.ts';
+import { logger, type Logger } from '../log/logger.ts';
 import { config as globalConfig, type ConfigEngine } from '../config/engine.ts';
 
 /**
@@ -128,10 +129,12 @@ export class Lifecycle {
   }
 
   async #start(): Promise<void> {
+    const started = performance.now();
     this.#moveTo('config');
     try {
       if (!this.#config.isLoaded) {
         this.#config.load();
+        this.#logConfig();
       }
       this.#moveTo('bootstrap');
       await this.#config.loadRemote();
@@ -148,6 +151,7 @@ export class Lifecycle {
       this.#moveTo('ready');
       await this.#runStage('ready', targets, false, Number.POSITIVE_INFINITY);
       this.#moveTo('running');
+      log().info('application started', { durationMs: Math.round(performance.now() - started) });
     } catch (e) {
       await this.#shutdownCreated();
       this.#state = 'failed';
@@ -242,7 +246,24 @@ export class Lifecycle {
     await this.#runStage('drain', targets, true, deadline);
     await this.#runStage('shutdown', targets, true, deadline);
     this.#moveTo('shutdown');
-    return this.#reports.slice(from);
+    const reports = this.#reports.slice(from);
+    log().info('application stopped', {
+      hooks: reports.length,
+      failed: reports.filter((r) => r.error !== undefined).length,
+    });
+    return reports;
+  }
+
+  /** Logs the warnings and a summary of the config report once, after the load. */
+  #logConfig(): void {
+    for (const warning of this.#config.warnings) {
+      log().warn('config key matches no field', { warning });
+    }
+    const counts: Record<string, number> = {};
+    for (const line of this.#config.report()) {
+      counts[line.status] = (counts[line.status] ?? 0) + 1;
+    }
+    log().info('config loaded', counts);
   }
 
   /** After a failed start: shuts down the instances created so far, never throws. */
@@ -302,8 +323,17 @@ export class Lifecycle {
         );
         const report = await this.#invoke(stage, cls, hook.member, timeoutMs);
         this.#reports.push(report);
-        if (report.error !== undefined && !isStopping) {
-          throw report.error;
+        if (report.error !== undefined) {
+          if (!isStopping) {
+            // Thrown to the caller of `start`, which handles (and logs) it.
+            throw report.error;
+          }
+          // Stopping goes on after a failed hook, so its error is logged here.
+          log().error('lifecycle hook failed', report.error, {
+            stage: report.stage,
+            target: report.target,
+            member: report.member,
+          });
         }
       }
     }
@@ -354,6 +384,11 @@ export class Lifecycle {
       ...(error === undefined ? {} : { error }),
     };
   }
+}
+
+/** The logger of the lifecycle; read when it writes, so its name is never cached. */
+function log(): Logger {
+  return logger.named('leyyo.core.Lifecycle');
 }
 
 const LIFECYCLE_KEY = Symbol.for('leyyo.core.lifecycle');
