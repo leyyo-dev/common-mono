@@ -1,0 +1,108 @@
+import type { ErrorClass } from './kind.ts';
+import type { ErrorParams } from './types.ts';
+
+/** Builds, flattens and merges the params and sensitive values of errors. */
+class ParamTool {
+  /** Resolves the `(message?, params?)` / `(params?)` overloads. */
+  splitArgs(
+    messageOrParams?: string | ErrorParams,
+    params?: ErrorParams,
+  ): [message: string | undefined, params: ErrorParams | undefined] {
+    if (typeof messageOrParams === 'object') {
+      return [undefined, messageOrParams];
+    }
+    return [messageOrParams, params];
+  }
+
+  /** Builds the params with the class defaults and splits off `$sensitive`. */
+  build(ctor: ErrorClass, params?: ErrorParams): [params: ErrorParams, sensitive: ErrorParams] {
+    const flatParams = this.flatten(params ?? {});
+    const defParams = ctor.defParams;
+    if (defParams !== undefined) {
+      for (const key of Reflect.ownKeys(defParams)) {
+        // Only a value passed explicitly when creating the error overrides the default.
+        if (params === undefined || !Object.hasOwn(params, key)) {
+          flatParams[key] = defParams[key];
+        }
+      }
+    }
+    const sensitive = this.#toSensitive(flatParams['$sensitive']);
+    delete flatParams['$sensitive'];
+    return [flatParams, sensitive];
+  }
+
+  /** Explicit `$sensitive` values are the outer layer, the ones taken from the wrapped error the inner one. */
+  mergeSensitive(explicitParams: ErrorParams, innerSensitive: ErrorParams): ErrorParams {
+    return { ...this.#toSensitive(explicitParams['$sensitive']), params: innerSensitive };
+  }
+
+  /**
+   * Flattens nested `params` fields into a single level.
+   * - A `params` value that is not a plain object is moved under `$params`.
+   * - Conflicting fields are combined into a deduplicated array, ordered from outer to inner.
+   * - For `$`-prefixed fields, the outer level wins.
+   */
+  flatten(input: ErrorParams, seenParams = new Set<object>()): ErrorParams {
+    if (seenParams.has(input)) {
+      return {};
+    }
+    seenParams.add(input);
+    const result: ErrorParams = {};
+    const nestedParams = input['params'];
+    if (this.isPlainObject(nestedParams)) {
+      Object.assign(result, this.flatten(nestedParams, seenParams));
+    } else if (nestedParams !== undefined) {
+      result['$params'] = nestedParams;
+    }
+    for (const key of Reflect.ownKeys(input)) {
+      if (key === 'params') {
+        continue;
+      }
+      const value = input[key];
+      if (Object.hasOwn(result, key) && !this.#isReservedKey(key)) {
+        result[key] = this.#mergeValues(value, result[key]);
+      } else {
+        result[key] = value;
+      }
+    }
+    return result;
+  }
+
+  /** Whether the value is a plain object (created by `{}` or `Object.create(null)`). */
+  isPlainObject(value: unknown): value is ErrorParams {
+    if (typeof value !== 'object' || value === null) {
+      return false;
+    }
+    const proto: unknown = Object.getPrototypeOf(value);
+    return proto === Object.prototype || proto === null;
+  }
+
+  /** Flattens a `$sensitive` value; one that is not a plain object is moved under `$value`. */
+  #toSensitive(value: unknown): ErrorParams {
+    if (value === undefined) {
+      return {};
+    }
+    return this.isPlainObject(value) ? this.flatten(value) : { $value: value };
+  }
+
+  /** Keys starting with `$` are reserved system fields: never merged, the outer level wins. */
+  #isReservedKey(key: PropertyKey): boolean {
+    return typeof key === 'string' && key.startsWith('$');
+  }
+
+  /** Combines two values of the same key into a deduplicated array, ordered from outer to inner. */
+  #mergeValues(outerValue: unknown, innerValue: unknown): unknown {
+    const uniqueValues = [...new Set([...this.#toArray(outerValue), ...this.#toArray(innerValue)])];
+    if (uniqueValues.length === 1 && !Array.isArray(outerValue) && !Array.isArray(innerValue)) {
+      return uniqueValues[0];
+    }
+    return uniqueValues;
+  }
+
+  #toArray(value: unknown): unknown[] {
+    return Array.isArray(value) ? (value as unknown[]) : [value];
+  }
+}
+
+/** Shared instance of the param tool. */
+export const paramTool = new ParamTool();

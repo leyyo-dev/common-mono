@@ -1,0 +1,352 @@
+import { List } from './list.ts';
+import type { TypeNode } from './node.ts';
+import { defineBuiltinType } from './type-registry.ts';
+import { FAILED, type TypeDef, type WalkContext } from './walk.ts';
+
+/** Strings cast to `true` (trimmed, case-insensitive). */
+export const TRUE_WORDS: readonly string[] = Object.freeze(['1', 'true', 't', 'yes', 'y', 'on']);
+/** Strings cast to `false` (trimmed, case-insensitive). */
+export const FALSE_WORDS: readonly string[] = Object.freeze([
+  '0',
+  '-1',
+  'false',
+  'f',
+  'no',
+  'n',
+  'off',
+]);
+
+/**
+ * Reads a boolean the way cast does: `true`/`false`; the numbers 1, 0 and -1 (also as bigint); the
+ * strings in `TRUE_WORDS`/`FALSE_WORDS`, trimmed and case-insensitive (`'TRUE'`, `' yes '`,
+ * `'Off'`). Anything else, including `''`, `'2'` and `'null'`, gives `undefined`, never a guess.
+ */
+export function parseBoolean(value: unknown): boolean | undefined {
+  switch (typeof value) {
+    case 'boolean':
+      return value;
+    case 'number':
+    case 'bigint':
+      return value === 1 || value === 1n
+        ? true
+        : value === 0 || value === 0n || value === -1 || value === -1n
+          ? false
+          : undefined;
+    case 'string': {
+      const word = value.trim().toLowerCase();
+      return TRUE_WORDS.includes(word) ? true : FALSE_WORDS.includes(word) ? false : undefined;
+    }
+    case 'function':
+    case 'object':
+    case 'symbol':
+    case 'undefined':
+      return undefined;
+  }
+}
+
+/** Reads a finite number from a number, numeric string, bigint or boolean; `undefined` otherwise. */
+export function parseNumber(value: unknown): number | undefined {
+  switch (typeof value) {
+    case 'number':
+      return Number.isFinite(value) ? value : undefined;
+    case 'bigint': {
+      const number = Number(value);
+      return Number.isSafeInteger(number) ? number : undefined;
+    }
+    case 'boolean':
+      return value ? 1 : 0;
+    case 'string': {
+      const text = value.trim();
+      // `Number('')` is 0 and `Number('0x10')` is 16; only plain decimal notation is accepted.
+      if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(text)) {
+        return undefined;
+      }
+      const number = Number(text);
+      return Number.isFinite(number) ? number : undefined;
+    }
+    case 'function':
+    case 'object':
+    case 'symbol':
+    case 'undefined':
+      return undefined;
+  }
+}
+
+/** In lenient mode a one-item array stands for its item (`?id=1` parsed as `['1']`). */
+function unwrapSingle(value: unknown, ctx: WalkContext): unknown {
+  return ctx.lenient && Array.isArray(value) && value.length === 1 ? (value[0] as unknown) : value;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === null || proto === Object.prototype;
+}
+
+/** A scalar type: `is` for exact values, `convert` for lenient ones (returns `undefined` if not possible). */
+function scalar(
+  name: string,
+  is: (value: unknown) => boolean,
+  convert: (value: unknown) => unknown,
+  reason?: (value: unknown) => string | undefined,
+): TypeDef {
+  return {
+    name,
+    apply(value, _args, ctx) {
+      if (is(value)) {
+        return value;
+      }
+      if (ctx.lenient) {
+        const converted = convert(unwrapSingle(value, ctx));
+        if (converted !== undefined && is(converted)) {
+          return converted;
+        }
+      }
+      return ctx.fail(name, value, reason?.(value));
+    },
+  };
+}
+
+function toStringValue(value: unknown): string | undefined {
+  switch (typeof value) {
+    case 'string':
+      return value;
+    case 'number':
+      return Number.isFinite(value) ? String(value) : undefined;
+    case 'bigint':
+    case 'boolean':
+      return String(value);
+    case 'function':
+    case 'object':
+    case 'symbol':
+    case 'undefined':
+      // An entity reference such as `{ id: 5 }` stands for its id.
+      return isPlainObject(value) && Object.hasOwn(value, 'id')
+        ? toStringValue(value['id'])
+        : undefined;
+  }
+}
+
+const isText = (value: unknown): boolean =>
+  typeof value === 'string' && value !== '' && value === value.trim();
+
+/** Items of a value that can stand for a collection; `undefined` if it cannot. */
+function itemsOf(
+  value: unknown,
+  ctx: WalkContext,
+  exact: (value: unknown) => boolean,
+): unknown[] | undefined {
+  if (exact(value)) {
+    return [...(value as Iterable<unknown>)];
+  }
+  if (!ctx.lenient) {
+    return undefined;
+  }
+  if (Array.isArray(value) || value instanceof Set) {
+    return [...(value as Iterable<unknown>)];
+  }
+  // A single value stands for a one-item collection (`?tag=a` instead of `?tag=a&tag=b`).
+  return value === undefined || value === null || typeof value === 'function' ? undefined : [value];
+}
+
+/** An `Array`, `List` or `Set` of `T`. */
+function collection(
+  name: string,
+  exact: (value: unknown) => boolean,
+  create: (items: unknown[]) => object,
+): TypeDef {
+  return {
+    name,
+    params: 1,
+    apply(value, args, ctx) {
+      const items = itemsOf(value, ctx, exact);
+      const [itemType] = args as [TypeNode];
+      if (items === undefined) {
+        return ctx.fail(`${name}<…>`, value);
+      }
+      const results: unknown[] = [];
+      let failed = false;
+      for (const [index, item] of items.entries()) {
+        const result = ctx.visit(item, itemType, index);
+        failed ||= result === FAILED;
+        results.push(result);
+      }
+      if (failed) {
+        return FAILED;
+      }
+      if (ctx.mode === 'check') {
+        return value;
+      }
+      const output = create(results);
+      ctx.tag(output, { kind: 'ref', name, args });
+      return output;
+    },
+  };
+}
+
+/** Entries of a value that can stand for a map or record; `undefined` if it cannot. */
+function entriesOf(
+  value: unknown,
+  ctx: WalkContext,
+  exact: (value: unknown) => boolean,
+): [unknown, unknown][] | undefined {
+  if (exact(value)) {
+    return value instanceof Map
+      ? [...(value as Map<unknown, unknown>)]
+      : Object.entries(value as object);
+  }
+  if (!ctx.lenient) {
+    return undefined;
+  }
+  if (value instanceof Map) {
+    return [...(value as Map<unknown, unknown>)];
+  }
+  return isPlainObject(value) ? Object.entries(value) : undefined;
+}
+
+/** A `Map` or `Record` with keys `K` and values `V`. */
+function keyed(
+  name: string,
+  exact: (value: unknown) => boolean,
+  create: (entries: [unknown, unknown][]) => object,
+): TypeDef {
+  return {
+    name,
+    params: 2,
+    apply(value, args, ctx) {
+      const entries = entriesOf(value, ctx, exact);
+      const [keyType, valueType] = args as [TypeNode, TypeNode];
+      if (entries === undefined) {
+        return ctx.fail(`${name}<…>`, value);
+      }
+      const results: [unknown, unknown][] = [];
+      let failed = false;
+      for (const [index, [key, item]] of entries.entries()) {
+        // Record keys are always strings in JS; they are read leniently (`"1"` for `number`).
+        const keyResult =
+          name === 'Record'
+            ? ctx.withMode('cast', (keyCtx) => keyCtx.visit(key, keyType, { key: index }))
+            : ctx.visit(key, keyType, { key: index });
+        const itemResult = ctx.visit(
+          item,
+          valueType,
+          typeof key === 'string' || typeof key === 'number' ? key : index,
+        );
+        failed ||= keyResult === FAILED || itemResult === FAILED;
+        results.push([keyResult, itemResult]);
+      }
+      if (failed) {
+        return FAILED;
+      }
+      if (ctx.mode === 'check') {
+        return value;
+      }
+      const output = create(results);
+      ctx.tag(output, { kind: 'ref', name, args });
+      return output;
+    },
+  };
+}
+
+const BUILTINS: readonly TypeDef[] = [
+  { name: 'unknown', apply: (value) => value },
+  { name: 'any', apply: (value) => value },
+  {
+    name: 'undefined',
+    apply(value, _args, ctx) {
+      // An empty query parameter or form field, or null, means "not given".
+      const isEmpty =
+        value === null || (typeof value === 'string' && value.trim() === '') || value === undefined;
+      return value === undefined || (ctx.lenient && isEmpty)
+        ? undefined
+        : ctx.fail('undefined', value);
+    },
+  },
+  scalar('string', (value) => typeof value === 'string', toStringValue),
+  scalar(
+    'text',
+    isText,
+    (value) => toStringValue(value)?.trim(),
+    (value) => (typeof value === 'string' && value.trim() === '' ? 'empty' : undefined),
+  ),
+  scalar('number', (value) => typeof value === 'number' && Number.isFinite(value), parseNumber),
+  scalar(
+    'integer',
+    (value) => Number.isSafeInteger(value),
+    parseNumber,
+    (value) => (typeof value === 'number' && Number.isFinite(value) ? 'not an integer' : undefined),
+  ),
+  scalar('boolean', (value) => typeof value === 'boolean', parseBoolean),
+  scalar(
+    'bigint',
+    (value) => typeof value === 'bigint',
+    (value) => {
+      if (typeof value === 'number' && Number.isSafeInteger(value)) {
+        return BigInt(value);
+      }
+      return typeof value === 'string' && /^\s*[+-]?\d+\s*$/.test(value)
+        ? BigInt(value.trim())
+        : undefined;
+    },
+  ),
+  scalar(
+    'date',
+    (value) => value instanceof Date && !Number.isNaN(value.getTime()),
+    (value) => {
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        return new Date(value);
+      }
+      // ISO 8601 only; `Date.parse('12')` would happily return a date in 2001.
+      return typeof value === 'string' &&
+        /^\d{4}-\d{2}-\d{2}([T ][\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(value.trim())
+        ? new Date(value.trim())
+        : undefined;
+    },
+  ),
+  scalar(
+    'symbol',
+    (value) => typeof value === 'symbol',
+    () => undefined,
+  ),
+  scalar(
+    'object',
+    (value) => typeof value === 'object' && value !== null && !Array.isArray(value),
+    () => undefined,
+  ),
+  collection(
+    'Array',
+    (value) => Array.isArray(value),
+    (items) => items,
+  ),
+  collection(
+    'List',
+    (value) => value instanceof List,
+    (items) => List.of(...items),
+  ),
+  collection(
+    'Set',
+    (value) => value instanceof Set,
+    (items) => new Set(items),
+  ),
+  keyed(
+    'Map',
+    (value) => value instanceof Map,
+    (entries) => new Map(entries),
+  ),
+  keyed('Record', isPlainObject, (entries) => {
+    const record: Record<string, unknown> = {};
+    for (const [key, item] of entries) {
+      record[String(key)] = item;
+    }
+    return record;
+  }),
+];
+
+for (const def of BUILTINS) {
+  defineBuiltinType(def);
+}
+
+/** Names of the built-in types. */
+export const BUILTIN_TYPES: readonly string[] = Object.freeze(BUILTINS.map((def) => def.name));

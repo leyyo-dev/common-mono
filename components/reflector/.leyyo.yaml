@@ -1,0 +1,6 @@
+ignore: true
+rules:
+  - none
+config:
+  leyyo.reflection:
+    foo: bar

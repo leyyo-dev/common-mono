@@ -1,0 +1,350 @@
+import { MAX_CAUSE_DEPTH, MAX_CAUSE_SCAN } from './constants.ts';
+import { formatErrorText } from './i18n.ts';
+import { kindTool, type ErrorClass } from './kind.ts';
+import { paramTool } from './params.ts';
+import { stackTool, type StackBoundary } from './stack.ts';
+import type { ErrorParams, PublicError, SerializedError } from './types.ts';
+
+/** Defines `key` on `target` as a writable, non-enumerable property. */
+export function defineHidden(target: object, key: PropertyKey, value: unknown): void {
+  Object.defineProperty(target, key, {
+    value,
+    writable: true,
+    enumerable: false,
+    configurable: true,
+  });
+}
+
+/**
+ * Fills in an error instance: name, params with the class defaults, sensitive values and a lazy
+ * stack. Shared by the constructor and by `createError`, so both paths produce the same object.
+ */
+function initializeError(
+  err: BaseError,
+  ctor: ErrorClass,
+  params: ErrorParams | undefined,
+  boundary: StackBoundary,
+): void {
+  defineHidden(err, 'name', ctor.name);
+  defineHidden(err, '$causes', []);
+  const [builtParams, sensitive] = paramTool.build(ctor, params);
+  err.params = builtParams;
+  // Messages may refer to params, e.g. `Order {{orderId}} is locked`.
+  if (err.message.includes('{{')) {
+    err.message = formatErrorText(err.message, builtParams);
+  }
+  defineHidden(err, '_sensitive', sensitive);
+  // A MultipleError always has items, also when it is hydrated without its constructor.
+  if (kindTool.isMultipleClass(ctor)) {
+    defineHidden(err, 'items', []);
+  }
+  stackTool.defineLazy(err, boundary);
+}
+
+/**
+ * Creates an error of `ctor` without running its constructor (the "hydration" path used by `from`,
+ * `cast`, `of` and by reviving errors received from other services). The result is a real `Error`
+ * whose prototype is `ctor.prototype`; it is filled in exactly like the constructor does.
+ *
+ * That is why an error class's constructor may have any signature, but must only turn its
+ * arguments into a message and params and call `super`; any extra field must be a getter over
+ * `params`. Field initializers in error classes are not allowed, because this path skips them.
+ */
+export function createError<T extends BaseError>(
+  ctor: ErrorClass<T>,
+  message: string | undefined,
+  params?: ErrorParams,
+  boundary: StackBoundary = createError,
+): T {
+  const err = Reflect.construct(Error, [message ?? ctor.defMessage ?? ''], ctor) as T;
+  initializeError(err, ctor, params, boundary);
+  return err;
+}
+
+/**
+ * Base class of every error: it can be chained, carries structured params, keeps sensitive
+ * values apart and produces clean stack traces.
+ *
+ * Subclasses may declare `defMessage` and `defParams` (or use `@ErrorDef`) and may define a
+ * constructor with any signature, as long as the constructor only builds the message and params.
+ */
+export class BaseError extends Error {
+  /** Default message; a message given when creating the error overrides it. */
+  static readonly defMessage?: string;
+  /** Default params; params given when creating the error override them key by key. */
+  static readonly defParams?: ErrorParams;
+
+  /** Structured data of the error; safe to log. */
+  declare params: ErrorParams;
+  /** Wrapped errors, nearest first. Non-enumerable. */
+  declare $causes: Error[];
+  declare private readonly _sensitive: ErrorParams;
+
+  /** Creates the error with an optional message and params. */
+  constructor(message?: string, params?: ErrorParams);
+  /** Creates the error with params only; the message comes from `defMessage`. */
+  constructor(params?: ErrorParams);
+  constructor(messageOrParams?: string | ErrorParams, params?: ErrorParams) {
+    const [message, ownParams] = paramTool.splitArgs(messageOrParams, params);
+    super(message ?? new.target.defMessage ?? '');
+    initializeError(this, new.target, ownParams, new.target);
+  }
+
+  /** Stable, machine-readable code: `$code` when given, otherwise the error name. Also the i18n key. */
+  get code(): string {
+    const code = this.params['$code'];
+    return typeof code === 'string' && code !== '' ? code : this.name;
+  }
+
+  /**
+   * Values that must not be logged: fields of wrapped errors and values given as `$sensitive`.
+   * Never shown by `console.log`, spreading or `JSON.stringify`.
+   */
+  get sensitive(): ErrorParams {
+    return this._sensitive;
+  }
+
+  /**
+   * Returns `error` as is when it is any BaseError; otherwise wraps it with this class.
+   * Useful where a meaningful error from a lower layer must not be overridden.
+   */
+  static cast<T extends BaseError>(
+    this: ErrorClass<T>,
+    error: unknown,
+    messageOrParams?: string | ErrorParams,
+    params?: ErrorParams,
+  ): T | BaseError {
+    if (kindTool.isBase(error)) {
+      return error;
+    }
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- only a stack boundary, never called
+    return wrapError(this, error, BaseError.cast, ...paramTool.splitArgs(messageOrParams, params));
+  }
+
+  /**
+   * Returns `error` as is when it is already of this class; otherwise wraps it: its own fields
+   * move to `sensitive`, its causes to `$causes` and its stack becomes a "Caused by" section.
+   */
+  static from<T extends BaseError>(
+    this: ErrorClass<T>,
+    error: unknown,
+    messageOrParams?: string | ErrorParams,
+    params?: ErrorParams,
+  ): T {
+    if (error instanceof this) {
+      return error;
+    }
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- only a stack boundary, never called
+    return wrapError(this, error, BaseError.from, ...paramTool.splitArgs(messageOrParams, params));
+  }
+
+  /** JSON for logs: includes the stack and the causes. Never send it to clients. */
+  toJSON(): SerializedError {
+    return {
+      name: this.name,
+      code: this.code,
+      message: this.message,
+      params: this.params,
+      stack: this.stack,
+      $causes: this.$causes.map((cause) => ({
+        name: kindTool.getName(cause),
+        message: cause.message,
+      })),
+    };
+  }
+
+  /** JSON for clients and other services: name, message and params only. */
+  toPublicJSON(): PublicError {
+    return { name: this.name, message: this.message, params: { ...this.params } };
+  }
+}
+
+kindTool.registerBase(BaseError);
+
+/** Own properties of a wrapped error that are not copied into sensitive. */
+const EXCLUDED_KEYS = new Set<PropertyKey>([
+  'message',
+  'stack',
+  'cause',
+  'name',
+  '$causes',
+  '_sensitive',
+]);
+
+/** Wraps `error` with `ctor`; see `BaseError.from`. */
+function wrapError<T extends BaseError>(
+  ctor: ErrorClass<T>,
+  error: unknown,
+  boundary: StackBoundary,
+  message?: string,
+  params?: ErrorParams,
+): T {
+  // Explicit params are the outer layer, the wrapped error's fields the inner one:
+  // explicit → class defParams → wrapped error.
+  const explicitParams = paramTool.flatten(params ?? {});
+
+  // Non-Error values, e.g. `throw 'boom'`. Their content is unknown, so they are sensitive.
+  if (!(error instanceof Error)) {
+    return createError(
+      ctor,
+      message ?? ctor.defMessage ?? String(error),
+      {
+        ...explicitParams,
+        $sensitive: paramTool.mergeSensitive(explicitParams, { originalValue: error }),
+      },
+      boundary,
+    );
+  }
+
+  // A native AggregateError becomes a MultipleError first, so that its errors show up as items.
+  const multipleErrorClass = kindTool.multipleErrorClass;
+  if (
+    error instanceof AggregateError &&
+    multipleErrorClass !== undefined &&
+    !kindTool.isMultipleClass(ctor)
+  ) {
+    return wrapError(
+      ctor,
+      wrapError(multipleErrorClass, error, boundary),
+      boundary,
+      message,
+      params,
+    );
+  }
+
+  // Own fields of the wrapped error may hold connection info, queries, headers or tokens;
+  // nobody chose them to be logged, so they are sensitive.
+  const fields: ErrorParams = {};
+  for (const key of Reflect.ownKeys(error)) {
+    if (EXCLUDED_KEYS.has(key)) {
+      continue;
+    }
+    // These hold errors, not data.
+    if (key === 'errors' && error instanceof AggregateError) {
+      continue;
+    }
+    if (key === 'items' && kindTool.isMultiple(error)) {
+      continue;
+    }
+    // A BaseError's params are taken from the inner error below.
+    if (key === 'params' && kindTool.isBase(error)) {
+      continue;
+    }
+    fields[key] = (error as unknown as ErrorParams)[key];
+  }
+
+  const causes = collectCauses(error);
+  // The nearest BaseError in the chain contributes its params and sensitive values as the
+  // innermost layer, so that e.g. its $status survives a library wrapping it in a plain Error.
+  const innerError = causes.find((cause): cause is BaseError => kindTool.isBase(cause));
+
+  // The wrapped error's message stays visible in the stack; pass it explicitly to reuse it.
+  const err = createError(
+    ctor,
+    message ?? ctor.defMessage ?? error.message,
+    {
+      ...explicitParams,
+      params: innerError?.params ?? {},
+      $sensitive: paramTool.mergeSensitive(explicitParams, {
+        ...paramTool.flatten(fields),
+        params: innerError?.sensitive ?? {},
+      }),
+    },
+    boundary,
+  );
+  if (error instanceof AggregateError && kindTool.isMultiple(err)) {
+    assignItems(err, error.errors, boundary, explicitParams);
+  }
+  err.$causes = limitCauses(causes);
+  stackTool.defineLazy(err, boundary, error);
+  return err;
+}
+
+/**
+ * Sets the items of a MultipleError and derives its `$status` from them. Items that are not
+ * BaseErrors are wrapped. Precedence: explicit params → class defParams → derived.
+ */
+export function assignItems(
+  err: BaseError & { readonly items: BaseError[] },
+  items: readonly unknown[],
+  boundary: StackBoundary,
+  explicitParams?: ErrorParams,
+): void {
+  const errors = items.map((item) =>
+    kindTool.isBase(item) ? item : wrapError(kindTool.baseErrorClass, item, boundary),
+  );
+  defineHidden(err, 'items', errors);
+  const defParams = (err.constructor as ErrorClass).defParams;
+  const isStatusGiven =
+    Object.hasOwn(explicitParams ?? {}, '$status') || Object.hasOwn(defParams ?? {}, '$status');
+  const status = deriveStatus(errors);
+  if (!isStatusGiven && status !== undefined) {
+    err.params['$status'] = status;
+  }
+}
+
+/** The common status of the errors; otherwise 500 if any is 5xx, else 400. No status counts as 500. */
+function deriveStatus(errors: readonly BaseError[]): number | undefined {
+  if (errors.length === 0) {
+    return undefined;
+  }
+  const statuses = errors.map((error) => {
+    const status = error.params['$status'];
+    return typeof status === 'number' ? status : 500;
+  });
+  if (statuses.every((status) => status === statuses[0])) {
+    return statuses[0];
+  }
+  return statuses.some((status) => status >= 500) ? 500 : 400;
+}
+
+function limitCauses(causes: Error[]): Error[] {
+  if (causes.length <= MAX_CAUSE_DEPTH) {
+    return causes;
+  }
+  // Keep the nearest ones and the root cause, drop the ones in between.
+  return [...causes.slice(0, MAX_CAUSE_DEPTH - 1), ...causes.slice(-1)];
+}
+
+/** Walks the native `cause` chain, nearest first. A BaseError already holds the rest of its chain. */
+function collectCauses(error: Error): Error[] {
+  const causes: Error[] = [];
+  const seenErrors = new Set<unknown>();
+  let currentError: unknown = error;
+  while (
+    currentError instanceof Error &&
+    !seenErrors.has(currentError) &&
+    causes.length < MAX_CAUSE_SCAN
+  ) {
+    if (kindTool.isBase(currentError)) {
+      causes.push(currentError, ...currentError.$causes);
+      break;
+    }
+    seenErrors.add(currentError);
+    causes.push(currentError);
+    currentError = currentError.cause;
+  }
+  return causes;
+}
+
+/**
+ * Error caused by a mistake in the code, its setup or its configuration (wrong usage, a missing
+ * option, a conflicting registration, a cycle), not by the user or a runtime failure. Retrying never
+ * helps; the code or the configuration has to be fixed. It has no `$status`, so handlers answer 500.
+ */
+export class DeveloperError extends BaseError {
+  /**
+   * Creates the error.
+   * @param code Stable code of the case, e.g. `leyyo.core.decorator.repeated`; stored as `$code`.
+   * @param message Developer-facing explanation.
+   * @param params Structured data of the case.
+   */
+  constructor(code: string, message: string, params: ErrorParams = {}) {
+    super(message, { ...params, $code: code });
+  }
+}
+
+/** A value that does not fit what is expected (wrong type, out of range, unknown option...). */
+export class InvalidValueError extends BaseError {
+  static override readonly defMessage: string = 'Invalid value';
+}

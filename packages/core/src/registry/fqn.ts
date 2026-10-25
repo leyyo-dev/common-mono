@@ -1,0 +1,113 @@
+import { DeveloperError } from '../errors/base.error.ts';
+
+/** Java-style fully qualified name: dot-separated segments, e.g. `leyyo.core.Component`. */
+const FQN_PATTERN = /^[A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$-]*)*$/;
+
+type Target = object;
+
+const fqnOf = new WeakMap<Target, string>();
+const targetOf = new Map<string, WeakRef<Target>>();
+/** Targets whose FQN was read while they had none; assigning one later would make that read stale. */
+const readBeforeSet = new WeakSet<Target>();
+
+/** Whether the value is a well-formed FQN (dot-separated identifier segments). */
+export function isValidFqn(value: string): boolean {
+  return FQN_PATTERN.test(value);
+}
+
+/**
+ * Assigns an FQN to the target. Assigning the same FQN to another target throws (two copies of
+ * the package or conflicting names); assigning the same FQN to the same target again is ignored.
+ */
+export function setFqn(target: Target, fqn: string): void {
+  if (!isValidFqn(fqn)) {
+    throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN "${fqn}"`, { fqn });
+  }
+  const current = fqnOf.get(target);
+  if (current === fqn) {
+    return;
+  }
+  if (current !== undefined) {
+    throw new DeveloperError(
+      'leyyo.core.fqn.reassigned',
+      `Target already has FQN "${current}", cannot assign "${fqn}"`,
+      { fqn, current },
+    );
+  }
+  if (readBeforeSet.has(target)) {
+    throw new DeveloperError(
+      'leyyo.core.fqn.read-before-set',
+      `FQN "${fqn}" is assigned after the target's FQN was already read as missing; ` +
+        'whoever read it holds a stale name. Assign the FQN at definition, e.g. with @Fqn',
+      { fqn },
+    );
+  }
+  const owner = targetOf.get(fqn)?.deref();
+  if (owner !== undefined && owner !== target) {
+    throw new DeveloperError('leyyo.core.fqn.duplicated', `FQN "${fqn}" is already used`, {
+      fqn,
+    });
+  }
+  fqnOf.set(target, fqn);
+  targetOf.set(fqn, new WeakRef(target));
+}
+
+/**
+ * Returns the FQN assigned to the target, if any. A target read without an FQN cannot get one
+ * later (`setFqn` throws `leyyo.core.fqn.read-before-set`), so a name read here never goes stale.
+ * Do not cache the result; read it again where it is needed.
+ */
+export function getFqn(target: Target): string | undefined {
+  const fqn = fqnOf.get(target);
+  if (fqn === undefined) {
+    readBeforeSet.add(target);
+  }
+  return fqn;
+}
+
+/**
+ * Returns the FQN without recording the read; only for diagnostics (error messages, logs) that
+ * must not prevent a later assignment.
+ * @internal
+ */
+export function peekFqn(target: Target): string | undefined {
+  return fqnOf.get(target);
+}
+
+/**
+ * Display name of a class, function or object: its FQN when it has one, otherwise its name
+ * (anonymous ones get a generated name). An object without its own FQN is named after its class.
+ */
+export function nameOf(target: Target): string {
+  const fqn = getFqn(target);
+  if (fqn !== undefined) {
+    return fqn;
+  }
+  if (typeof target === 'function') {
+    return ensureName(target as (...args: never[]) => unknown);
+  }
+  const proto = Object.getPrototypeOf(target) as { constructor?: unknown } | null;
+  const ctor = proto?.constructor;
+  return typeof ctor === 'function' && ctor !== Object ? nameOf(ctor) : 'Object';
+}
+
+/** Returns the target that owns the FQN, if it is still alive. */
+export function findByFqn(fqn: string): Target | undefined {
+  return targetOf.get(fqn)?.deref();
+}
+
+let anonymousCounter = 0;
+
+/**
+ * Gives an anonymous class or function a readable name; leaves names inferred by JS untouched.
+ * The name is only for readability; identity relies on the reference and the FQN.
+ */
+export function ensureName(target: (...args: never[]) => unknown, prefix = 'Anonymous'): string {
+  if (target.name !== '') {
+    return target.name;
+  }
+  anonymousCounter += 1;
+  const name = `${prefix}$${String(anonymousCounter)}`;
+  Object.defineProperty(target, 'name', { value: name, configurable: true });
+  return name;
+}

@@ -1,0 +1,230 @@
+import { describe, expect, it } from 'vitest';
+import {
+  checkRevivable,
+  createError,
+  DeveloperError,
+  ErrorDef,
+  errorPool,
+  findByFqn,
+  formatErrorText,
+  InvalidValueError,
+  BaseError,
+  localizeError,
+  MapErrorTextSource,
+  MultipleError,
+  reviveError,
+  type ErrorParams,
+} from '@leyyo/core';
+
+@ErrorDef({ code: 'test.conflict', status: 409 })
+class ConflictError extends BaseError {}
+
+@ErrorDef({
+  code: 'sales.order.locked',
+  message: 'Order {{orderId}} is locked by {{lockedBy}}',
+  fqn: 'com.samet.sales.OrderLockedError',
+})
+class OrderLockedError extends ConflictError {
+  constructor(orderId: number, lockedBy: string) {
+    super({ orderId, lockedBy });
+  }
+
+  get orderId(): number {
+    return this.params['orderId'] as number;
+  }
+}
+
+/** Breaks the rule: keeps state in a field, which hydration and revive lose. */
+class FieldError extends BaseError {
+  readonly extra: string;
+
+  constructor(extra: string) {
+    super('field error');
+    this.extra = extra;
+  }
+}
+
+describe('[3.1] custom constructors', () => {
+  it('[3.1.1] a subclass constructor builds message and params', () => {
+    const err = new OrderLockedError(42, 'ali');
+    expect(err).toBeInstanceOf(ConflictError);
+    expect(err.name).toBe('OrderLockedError');
+    expect(err.message).toBe('Order 42 is locked by ali');
+    expect(err.params).toEqual({
+      orderId: 42,
+      lockedBy: 'ali',
+      $code: 'sales.order.locked',
+      $status: 409,
+    });
+    expect(err.orderId).toBe(42);
+    expect(err.code).toBe('sales.order.locked');
+  });
+
+  it('[3.1.2] from/cast hydrate the class without running its constructor', () => {
+    const err = OrderLockedError.from(new Error('db said no'), { orderId: 7, lockedBy: 'veli' });
+    expect(err).toBeInstanceOf(OrderLockedError);
+    expect(err.orderId).toBe(7);
+    expect(err.message).toBe('Order 7 is locked by veli');
+    expect(err.$causes).toHaveLength(1);
+  });
+
+  it('[3.1.3] createError gives the same shape as the constructor', () => {
+    const viaCtor = new OrderLockedError(1, 'a');
+    const viaHydration = createError(OrderLockedError, undefined, { orderId: 1, lockedBy: 'a' });
+    expect(viaHydration.toPublicJSON()).toEqual(viaCtor.toPublicJSON());
+    expect(Object.keys(viaHydration)).toEqual(Object.keys(viaCtor));
+  });
+
+  it('[3.1.4] DeveloperError takes a code, a message and params', () => {
+    const err = new DeveloperError('leyyo.test.wrong', 'Wrong usage', { option: 'x' });
+    expect(err.code).toBe('leyyo.test.wrong');
+    expect(err.params).toEqual({ option: 'x', $code: 'leyyo.test.wrong' });
+    const wrapped = DeveloperError.from(new Error('inner'), 'Bad config', {
+      $code: 'leyyo.test.cfg',
+    });
+    expect(wrapped).toBeInstanceOf(DeveloperError);
+    expect(wrapped.code).toBe('leyyo.test.cfg');
+  });
+
+  it('[3.1.5] code falls back to the name', () => {
+    expect(new InvalidValueError().code).toBe('InvalidValueError');
+    expect(new InvalidValueError().message).toBe('Invalid value');
+  });
+
+  it('[3.1.6] a hydrated MultipleError always has items', () => {
+    const err = MultipleError.from(new Error('x'));
+    expect(err.items).toEqual([]);
+    expect(err.toJSON().items).toEqual([]);
+  });
+});
+
+describe('[3.2] @ErrorDef', () => {
+  it('[3.2.1] sets code, status and message as class defaults, inherited ones kept', () => {
+    expect(ConflictError.defParams).toEqual({ $code: 'test.conflict', $status: 409 });
+    expect(OrderLockedError.defParams).toEqual({ $code: 'sales.order.locked', $status: 409 });
+    expect(OrderLockedError.defMessage).toBe('Order {{orderId}} is locked by {{lockedBy}}');
+  });
+
+  it('[3.2.2] registers the class by code, name and FQN', () => {
+    expect(errorPool.find('sales.order.locked')).toBe(OrderLockedError);
+    expect(errorPool.find('OrderLockedError')).toBe(OrderLockedError);
+    expect(errorPool.find('com.samet.sales.OrderLockedError')).toBe(OrderLockedError);
+    expect(findByFqn('com.samet.sales.OrderLockedError')).toBe(OrderLockedError);
+    expect(errorPool.classes).toContain(ConflictError);
+  });
+
+  it('[3.2.3] merges an own static defParams with the decorator params', () => {
+    @ErrorDef({ status: 400, params: { field: 'email' } })
+    class EmailError extends BaseError {
+      static override readonly defParams: ErrorParams = { $code: 'test.email', field: 'x' };
+    }
+    expect(new EmailError().params).toEqual({ $code: 'test.email', field: 'email', $status: 400 });
+  });
+
+  it('[3.2.4] rejects a code used by another class', () => {
+    expect(() => {
+      @ErrorDef({ code: 'test.conflict' })
+      class OtherConflictError extends BaseError {}
+      return OtherConflictError;
+    }).toThrow(DeveloperError);
+  });
+
+  it('[3.2.5] rejects classes that are not BaseErrors and invalid status', () => {
+    expect(() => {
+      @ErrorDef({ code: 'test.plain' })
+      class Plain {
+        readonly value = 1;
+      }
+      return Plain;
+    }).toThrow(/BaseError subclasses/);
+    expect(() => ErrorDef({ status: 4.5 })).toThrow(TypeError);
+  });
+});
+
+describe('[3.3] reviveError', () => {
+  it('[3.3.1] revives a registered class from its public JSON', () => {
+    const json = JSON.parse(
+      JSON.stringify(new OrderLockedError(5, 'can').toPublicJSON()),
+    ) as ReturnType<BaseError['toPublicJSON']>;
+    const err = reviveError(json);
+    expect(err).toBeInstanceOf(OrderLockedError);
+    expect((err as OrderLockedError).orderId).toBe(5);
+    expect(err.message).toBe('Order 5 is locked by can');
+    expect(err.stack).toMatch(/^OrderLockedError: Order 5/);
+  });
+
+  it('[3.3.2] an unknown error becomes a BaseError keeping its name and code', () => {
+    const err = reviveError({
+      name: 'RemoteOnlyError',
+      message: 'remote',
+      params: { $code: 'remote.only', $status: 418 },
+    });
+    expect(err.constructor).toBe(BaseError);
+    expect(err.name).toBe('RemoteOnlyError');
+    expect(err.code).toBe('remote.only');
+    expect(err.params['$status']).toBe(418);
+  });
+
+  it('[3.3.3] never accepts sensitive values and keeps received params as they are', () => {
+    const err = reviveError({
+      name: 'ConflictError',
+      message: 'm',
+      params: { $code: 'test.conflict', $status: 499, $sensitive: { token: 'x' } },
+    });
+    expect(err).toBeInstanceOf(ConflictError);
+    expect(err.params).toEqual({ $code: 'test.conflict', $status: 499 });
+    expect(err.sensitive).toEqual({});
+  });
+
+  it('[3.3.4] revives MultipleError items', () => {
+    const multiple = MultipleError.of([new ConflictError(), new OrderLockedError(1, 'a')]);
+    const err = reviveError(multiple.toPublicJSON());
+    expect(err).toBeInstanceOf(MultipleError);
+    const items = (err as MultipleError).items;
+    expect(items[0]).toBeInstanceOf(ConflictError);
+    expect(items[1]).toBeInstanceOf(OrderLockedError);
+    expect(err.params['$status']).toBe(409);
+  });
+
+  it('[3.3.5] checkRevivable passes for well-formed errors and reports field state', () => {
+    expect(checkRevivable(new OrderLockedError(3, 'x'))).toEqual([]);
+    expect(checkRevivable(MultipleError.of([new ConflictError()]))).toEqual([]);
+    const problems = checkRevivable(new FieldError('kept'));
+    expect(problems.join('\n')).toMatch(/own fields outside params .*extra/);
+    expect(problems.join('\n')).toMatch(/revived as BaseError instead of FieldError/);
+  });
+});
+
+describe('[3.4] i18n', () => {
+  const texts = new MapErrorTextSource({
+    tr: {
+      'sales.order.locked': '{{orderId}} numaralı sipariş {{lockedBy}} tarafından kilitli',
+      ConflictError: 'Çakışma',
+    },
+  });
+
+  it('[3.4.1] formatErrorText fills placeholders and leaves unknown ones', () => {
+    expect(formatErrorText('{{a}} / {{ b }} / {{c}}', { a: 1, b: [2, 3] })).toBe(
+      '1 / 2, 3 / {{c}}',
+    );
+    expect(formatErrorText('{{o}}', { o: { x: 1 } })).toBe('{"x":1}');
+  });
+
+  it('[3.4.2] looks up by code, then name, then falls back to the message', () => {
+    expect(localizeError(new OrderLockedError(9, 'ayşe'), 'tr-TR', texts)).toBe(
+      '9 numaralı sipariş ayşe tarafından kilitli',
+    );
+    expect(localizeError(new BaseError('Conflict', { $code: 'ConflictError' }), 'tr', texts)).toBe(
+      'Çakışma',
+    );
+    expect(localizeError(new InvalidValueError(), 'tr', texts)).toBe('Invalid value');
+  });
+
+  it('[3.4.3] texts can be replaced at runtime', () => {
+    const source = new MapErrorTextSource();
+    source.set('de', { 'test.conflict': 'Konflikt' });
+    expect(localizeError(new ConflictError(), 'de', source)).toBe('Konflikt');
+    source.clear('de');
+    expect(localizeError(new ConflictError(), 'de', source)).toBe('');
+  });
+});

@@ -1,0 +1,356 @@
+import { DeveloperError } from '../errors/base.error.ts';
+import { TypeMismatchError } from './errors.ts';
+import {
+  formatType,
+  refType,
+  type ArrayNode,
+  type LiteralNode,
+  type RefNode,
+  type TypeNode,
+} from './node.ts';
+import { tagType } from './tag.ts';
+
+/** What the walk does with values: convert them (`cast`) or only verify them (`check`). */
+export type WalkMode = 'cast' | 'check';
+
+/** A step in the path of a value: a property name, an index or the n-th key of a map. */
+export type PathSegment = string | number | { readonly key: number };
+
+/** Returned by `visit` when the value did not match; the problem is already recorded. */
+export const FAILED: unique symbol = Symbol('leyyo.core.type.failed') as never;
+
+/** Result of a visit: the (converted) value or `FAILED`. */
+export type Visited = unknown;
+
+/**
+ * Behaviour of one named type, e.g. `integer` or `Map`. `apply` checks (and in cast mode converts)
+ * the value; it reports problems with `ctx.fail` and walks children with `ctx.visit`.
+ */
+export interface TypeDef {
+  /** Name used in type expressions: a built-in name or an FQN. */
+  readonly name: string;
+  /** Number of generic arguments; `Map` has 2. Defaults to 0. */
+  readonly params?: number;
+  /** Checks or converts `value`; returns the result or `FAILED` (via `ctx.fail`). */
+  apply(value: unknown, args: readonly TypeNode[], ctx: WalkContext): Visited;
+}
+
+/** Called for every value that matched its node; the hook point of validators, pipes and PII. */
+export type TypeVisitor = (value: unknown, node: TypeNode, ctx: WalkContext) => void;
+
+/** Finds the definition of a named type. */
+export type TypeResolver = (name: string) => TypeDef;
+
+/** Options of a walk. */
+export interface WalkOptions {
+  /** Cast only: exact types only, no lenient conversions (`"12"` stays a string). */
+  readonly strict?: boolean;
+  /** Maximum nesting depth; deeper values are reported. Defaults to 64. */
+  readonly maxDepth?: number;
+  /** Called for every matched value, in the order they are left. */
+  readonly visitors?: readonly TypeVisitor[];
+}
+
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+
+/** Formats a path, e.g. `$.user.tags[2]`, `$["a b"]`, `$.map(k:0)`. */
+export function formatPath(segments: readonly PathSegment[]): string {
+  let path = '$';
+  for (const segment of segments) {
+    if (typeof segment === 'number') {
+      path += `[${String(segment)}]`;
+    } else if (typeof segment === 'object') {
+      path += `(k:${String(segment.key)})`;
+    } else if (IDENTIFIER.test(segment)) {
+      path += `.${segment}`;
+    } else {
+      path += `[${JSON.stringify(segment)}]`;
+    }
+  }
+  return path;
+}
+
+/** Kind of a value for messages; never the value itself. */
+export function kindOf(value: unknown): string {
+  if (value === null) {
+    return 'null';
+  }
+  if (Array.isArray(value)) {
+    return value.constructor === Array ? 'array' : (value.constructor as { name: string }).name;
+  }
+  if (typeof value === 'object') {
+    const proto: unknown = Object.getPrototypeOf(value);
+    if (proto === null || proto === Object.prototype) {
+      return 'object';
+    }
+    const name = (value.constructor as { name?: string } | undefined)?.name;
+    return name === undefined || name === '' ? 'object' : name;
+  }
+  if (typeof value === 'number' && Number.isNaN(value)) {
+    return 'NaN';
+  }
+  return typeof value;
+}
+
+/** State of one walk: mode, current path, collected problems and already visited objects. */
+export class WalkContext {
+  /** Whether values are converted or only verified. */
+  readonly mode: WalkMode;
+  /** Exact types only. */
+  readonly strict: boolean;
+  readonly #maxDepth: number;
+  readonly #resolve: TypeResolver;
+  readonly #visitors: readonly TypeVisitor[];
+  readonly #path: PathSegment[];
+  #issues: TypeMismatchError[] = [];
+  /** Results by source object and node; shared and circular references are walked once. */
+  readonly #seen: WeakMap<object, Map<TypeNode, unknown>>;
+
+  /** Creates a context; use `cast`, `assertType` or `isType` instead of calling this directly. */
+  constructor(mode: WalkMode, resolve: TypeResolver, options: WalkOptions = {}) {
+    this.mode = mode;
+    this.strict = options.strict === true;
+    this.#maxDepth = options.maxDepth ?? 64;
+    this.#resolve = resolve;
+    this.#visitors = options.visitors ?? [];
+    this.#path = [];
+    this.#seen = new WeakMap();
+  }
+
+  /** Lenient conversions are allowed: cast mode and not strict. */
+  get lenient(): boolean {
+    return this.mode === 'cast' && !this.strict;
+  }
+
+  /** The current path, e.g. `$.user.tags[2]`. */
+  get path(): string {
+    return formatPath(this.#path);
+  }
+
+  /** Problems found so far. */
+  get issues(): readonly TypeMismatchError[] {
+    return this.#issues;
+  }
+
+  /** Records a problem at the current path and returns `FAILED`. */
+  fail(expected: string | TypeNode, value: unknown, reason?: string): typeof FAILED {
+    const expectedText = typeof expected === 'string' ? expected : formatType(expected);
+    this.#issues.push(new TypeMismatchError(this.path, expectedText, kindOf(value), value, reason));
+    return FAILED;
+  }
+
+  /** Visits `value` against `node`, below `segment` when given. */
+  visit(value: unknown, node: TypeNode, segment?: PathSegment): Visited {
+    if (segment !== undefined) {
+      this.#path.push(segment);
+    }
+    try {
+      if (this.#path.length > this.#maxDepth) {
+        return this.fail(node, value, `deeper than ${String(this.#maxDepth)} levels`);
+      }
+      const remembered = this.#recall(value, node);
+      if (remembered !== NOT_SEEN) {
+        return remembered;
+      }
+      const result = this.#dispatch(value, node);
+      if (result !== FAILED) {
+        for (const visitor of this.#visitors) {
+          visitor(result, node, this);
+        }
+      }
+      return result;
+    } finally {
+      if (segment !== undefined) {
+        this.#path.pop();
+      }
+    }
+  }
+
+  /**
+   * Remembers the result for an object before its children are walked, so a circular reference
+   * gets the same (partially filled) result instead of looping. Containers call it.
+   */
+  remember(source: unknown, node: TypeNode, result: unknown): void {
+    if (typeof source !== 'object' || source === null) {
+      return;
+    }
+    let byNode = this.#seen.get(source);
+    if (byNode === undefined) {
+      byNode = new Map();
+      this.#seen.set(source, byNode);
+    }
+    byNode.set(node, result);
+  }
+
+  /** Tags a container produced by a cast with its logical type (cast mode only). */
+  tag(target: object, node: TypeNode): void {
+    if (this.mode === 'cast') {
+      tagType(target, node);
+    }
+  }
+
+  /**
+   * Runs `fn` with its own problem list: returns whether it succeeded. Problems of a failed trial
+   * are dropped; used by unions to try the members one by one.
+   */
+  trial(fn: () => Visited): { readonly ok: boolean; readonly value: Visited } {
+    const saved = this.#issues;
+    this.#issues = [];
+    try {
+      const value = fn();
+      const ok = value !== FAILED && this.#issues.length === 0;
+      return { ok, value };
+    } finally {
+      this.#issues = saved;
+    }
+  }
+
+  /** Runs `fn` in another mode (e.g. a check inside a cast), sharing path and depth. */
+  withMode(mode: WalkMode, fn: (ctx: WalkContext) => Visited): Visited {
+    if (mode === this.mode) {
+      return fn(this);
+    }
+    const other = new WalkContext(mode, this.#resolve, {
+      strict: this.strict,
+      maxDepth: this.#maxDepth,
+    });
+    other.#path.push(...this.#path);
+    const result = fn(other);
+    this.#issues.push(...other.#issues);
+    return result;
+  }
+
+  #recall(value: unknown, node: TypeNode): unknown {
+    if (typeof value !== 'object' || value === null) {
+      return NOT_SEEN;
+    }
+    const byNode = this.#seen.get(value);
+    return byNode?.has(node) === true ? byNode.get(node) : NOT_SEEN;
+  }
+
+  #dispatch(value: unknown, node: TypeNode): Visited {
+    switch (node.kind) {
+      case 'ref':
+        return this.#visitRef(value, node);
+      case 'array':
+        return this.#visitRef(value, arrayRef(node), node);
+      case 'literal':
+        return this.#visitLiteral(value, node);
+      case 'tuple':
+        return this.#visitTuple(value, node.items, node);
+      case 'union':
+        return this.#visitUnion(value, node.items, node);
+      case 'intersection': {
+        let current = value;
+        for (const item of node.items) {
+          current = this.visit(current, item);
+          if (current === FAILED) {
+            return FAILED;
+          }
+        }
+        return current;
+      }
+    }
+  }
+
+  #visitRef(value: unknown, node: RefNode, original: TypeNode = node): Visited {
+    const def = this.#resolve(node.name);
+    const params = def.params ?? 0;
+    if (node.args.length !== params) {
+      throw new DeveloperError(
+        'leyyo.core.type.arity',
+        `${node.name} takes ${String(params)} type argument(s), got ${String(node.args.length)}`,
+        { type: node.name, expected: params, actual: node.args.length },
+      );
+    }
+    const result = def.apply(value, node.args, this);
+    // Containers remember themselves under the ref node; also under `T[]` when used that way.
+    if (original !== node && typeof value === 'object' && value !== null) {
+      this.remember(value, original, result);
+    }
+    return result;
+  }
+
+  #visitLiteral(value: unknown, node: LiteralNode): Visited {
+    const expected = node.value;
+    if (Object.is(value, expected)) {
+      return value;
+    }
+    if (this.lenient) {
+      const raw = Array.isArray(value) && value.length === 1 ? (value[0] as unknown) : value;
+      if (Object.is(raw, expected)) {
+        return expected;
+      }
+      if (
+        (typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'boolean') &&
+        expected !== null &&
+        String(raw).trim().toLowerCase() === String(expected).toLowerCase()
+      ) {
+        return expected;
+      }
+    }
+    return this.fail(node, value);
+  }
+
+  #visitTuple(value: unknown, items: readonly TypeNode[], node: TypeNode): Visited {
+    if (!Array.isArray(value)) {
+      return this.fail(node, value);
+    }
+    if (value.length !== items.length) {
+      return this.fail(
+        node,
+        value,
+        `expected ${String(items.length)} items, got ${String(value.length)}`,
+      );
+    }
+    const output: unknown[] = [];
+    this.remember(value, node, this.mode === 'cast' ? output : value);
+    let failed = false;
+    for (const [index, item] of items.entries()) {
+      const result = this.visit((value as unknown[])[index], item, index);
+      failed ||= result === FAILED;
+      output.push(result);
+    }
+    if (failed) {
+      return FAILED;
+    }
+    if (this.mode === 'check') {
+      return value;
+    }
+    this.tag(output, node);
+    return output;
+  }
+
+  #visitUnion(value: unknown, items: readonly TypeNode[], node: TypeNode): Visited {
+    // A member the value already matches wins, so `string | number` keeps "12" a string.
+    for (const item of items) {
+      const checked = this.trial(() => this.withMode('check', (ctx) => ctx.visit(value, item)));
+      if (checked.ok) {
+        return this.mode === 'check' ? value : this.visit(value, item);
+      }
+    }
+    if (this.lenient) {
+      for (const item of items) {
+        const converted = this.trial(() => this.visit(value, item));
+        if (converted.ok) {
+          return converted.value;
+        }
+      }
+    }
+    return this.fail(node, value);
+  }
+}
+
+const NOT_SEEN = Symbol('not-seen');
+
+/** `T[]` is walked as `Array<T>`; the ref node is cached so it keeps its identity. */
+const arrayRefs = new WeakMap<ArrayNode, RefNode>();
+
+function arrayRef(node: ArrayNode): RefNode {
+  let ref = arrayRefs.get(node);
+  if (ref === undefined) {
+    ref = refType('Array', node.item);
+    arrayRefs.set(node, ref);
+  }
+  return ref;
+}

@@ -1,0 +1,6 @@
+ignore: true
+rules:
+  - none
+config:
+  mustafayelmer.attribute-manager:
+    foo: bar

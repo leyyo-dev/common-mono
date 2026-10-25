@@ -1,0 +1,22 @@
+{
+  "name": "@leyyo/core",
+  "version": "0.1.0",
+  "description": "Leyyo core: decorator registry, type system, DI and lifecycle",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@leyyo/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  }
+}

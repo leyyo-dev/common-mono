@@ -1,0 +1,74 @@
+import type { BaseError } from './base.error.ts';
+import type { MultipleError } from './multiple.error.ts';
+import type { ErrorParams } from './types.ts';
+
+/** An error class as the error utilities see it; its constructor signature does not matter. */
+export type ErrorClass<T extends BaseError = BaseError> = (abstract new (...args: never[]) => T) & {
+  /** Default message; a message given when creating the error overrides it. */
+  readonly defMessage?: string;
+  /** Default params; params given when creating the error override them key by key. */
+  readonly defParams?: ErrorParams;
+};
+
+/**
+ * Tells what kind an error is. The error classes register themselves when their modules load,
+ * so the utilities never import them and there is no import cycle.
+ */
+class KindTool {
+  #baseErrorClass: ErrorClass | undefined;
+  #multipleErrorClass: ErrorClass<MultipleError> | undefined;
+
+  /** The BaseError class; available once `base.error.ts` is loaded. */
+  get baseErrorClass(): ErrorClass {
+    if (this.#baseErrorClass === undefined) {
+      throw new Error('BaseError is not registered yet');
+    }
+    return this.#baseErrorClass;
+  }
+
+  /** The MultipleError class, once it is registered. */
+  get multipleErrorClass(): ErrorClass<MultipleError> | undefined {
+    return this.#multipleErrorClass;
+  }
+
+  /** Called once by `base.error.ts`. */
+  registerBase(ctor: ErrorClass): void {
+    this.#baseErrorClass = ctor;
+  }
+
+  /** Called once by `multiple.error.ts`, so wrapping can turn an AggregateError into a MultipleError. */
+  registerMultiple(ctor: ErrorClass<MultipleError>): void {
+    this.#multipleErrorClass = ctor;
+  }
+
+  /** Whether `error` is a BaseError. */
+  isBase(error: unknown): error is BaseError {
+    return this.#baseErrorClass !== undefined && error instanceof this.#baseErrorClass;
+  }
+
+  /** Whether `error` is a MultipleError (once its class is registered). */
+  isMultiple(error: unknown): error is MultipleError {
+    return this.#multipleErrorClass !== undefined && error instanceof this.#multipleErrorClass;
+  }
+
+  /** Whether `ctor` is MultipleError or one of its subclasses. */
+  isMultipleClass(ctor: ErrorClass): boolean {
+    const multiple = this.#multipleErrorClass;
+    return (
+      multiple !== undefined &&
+      ((ctor as unknown) === multiple || ctor.prototype instanceof multiple)
+    );
+  }
+
+  /** The name of `error`; the class name when the error never set `name`. */
+  getName(error: Error): string {
+    if (error.name !== '' && error.name !== 'Error') {
+      return error.name;
+    }
+    const ctorName = (error.constructor as { name?: string } | undefined)?.name;
+    return ctorName === undefined || ctorName === '' ? 'Error' : ctorName;
+  }
+}
+
+/** Shared instance of the kind tool. */
+export const kindTool = new KindTool();

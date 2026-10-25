@@ -1,0 +1,67 @@
+import type { BaseError } from './base.error.ts';
+import type { ErrorParams } from './types.ts';
+
+/** Source of translated error texts, e.g. a map loaded from files or set by a config server. */
+export interface ErrorTextSource {
+  /** Returns the template for `key` in `locale`, or `undefined` when there is none. */
+  text(key: string, locale: string): string | undefined;
+}
+
+/**
+ * In-memory text source whose entries can be replaced at runtime (e.g. pushed by a config server).
+ * A locale like `tr-TR` falls back to `tr`.
+ */
+export class MapErrorTextSource implements ErrorTextSource {
+  readonly #texts = new Map<string, Map<string, string>>();
+
+  /** Creates the source with optional initial texts, keyed by locale and then by error key. */
+  constructor(texts: Readonly<Record<string, Readonly<Record<string, string>>>> = {}) {
+    for (const [locale, entries] of Object.entries(texts)) {
+      this.set(locale, entries);
+    }
+  }
+
+  /** Adds or replaces texts of `locale`. */
+  set(locale: string, entries: Readonly<Record<string, string>>): void {
+    const map = this.#texts.get(locale) ?? new Map<string, string>();
+    for (const [key, value] of Object.entries(entries)) {
+      map.set(key, value);
+    }
+    this.#texts.set(locale, map);
+  }
+
+  /** Removes all texts of `locale`. */
+  clear(locale: string): void {
+    this.#texts.delete(locale);
+  }
+
+  /** Returns the template for `key` in `locale` or in its base language. */
+  text(key: string, locale: string): string | undefined {
+    const base = locale.split('-')[0] ?? locale;
+    return this.#texts.get(locale)?.get(key) ?? this.#texts.get(base)?.get(key);
+  }
+}
+
+/** Fills `{{name}}` placeholders from params; unknown placeholders are left as they are. */
+export function formatErrorText(template: string, params: ErrorParams): string {
+  return template.replace(/\{\{\s*([\w$.]+)\s*\}\}/g, (placeholder, key: string) => {
+    if (!Object.hasOwn(params, key)) {
+      return placeholder;
+    }
+    const value = params[key];
+    if (Array.isArray(value)) {
+      return value.map(String).join(', ');
+    }
+    return typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
+  });
+}
+
+/**
+ * Returns the message of `error` in `locale`. The template is looked up by the error's code, then
+ * by its name; the error's own message is used when neither is found.
+ */
+export function localizeError(error: BaseError, locale: string, source: ErrorTextSource): string {
+  const template =
+    source.text(error.code, locale) ?? source.text(error.name, locale) ?? error.message;
+  return formatErrorText(template, error.params);
+}

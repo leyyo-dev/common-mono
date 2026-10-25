@@ -1,0 +1,13 @@
+// Builds only src (tests excluded) into dist/.
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist",
+    "sourceMap": true,
+    // The built app uses the built (dist) core, not its source.
+    "customConditions": []
+  },
+  "include": ["src"]
+}
