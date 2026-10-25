@@ -145,6 +145,29 @@ export class ProviderPool {
   }
 
   /**
+   * Replaces the default provider of an area (e.g. `@leyyo/node` writes to stdout instead of the
+   * console) and puts it to work; a provider the application defined stays.
+   * @throws {DeveloperError} `leyyo.core.provider.unknown-area`.
+   * @internal
+   */
+  setDefault(value: Provider): void {
+    const spec = this.#areas.get(value.area);
+    if (spec === undefined) {
+      throw new DeveloperError(
+        'leyyo.core.provider.unknown-area',
+        `The provider area "${value.area}" is not defined; import the package that defines it`,
+        { area: value.area, name: value.name },
+      );
+    }
+    const current = this.#slots.get(value.area);
+    if (current !== undefined && !current.isDefault) {
+      return;
+    }
+    this.#slots.set(value.area, { provider: value, isDefault: true });
+    spec.onDefine?.(value);
+  }
+
+  /**
    * Sets the provider of an area without checks: a default (`isDefault`), or a provider of the
    * area's own tests and resets; `undefined` empties the area.
    * @internal

@@ -288,6 +288,16 @@ http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_L
   brokers...) are not providers; their shape (named instances, connections) is decided when the
   first one is built. The DI type of `container.provide` is now `ProviderSpec`.
 
+- **Phase 2f-2, logging on Node** (`workspaces/node/src/log`): importing leyyo/node makes
+  `StdoutWriterProvider` the default log writer (`provider.setDefault`; a writer the application
+  defines stays) and adds the working directory as a stack prefix (`~/`). The stdout writer
+  writes JSON or text, one line per record, buffered and written together on the next turn of
+  the event loop (or past 64 KB), since Node writes to pipes synchronously; `flush()` and the
+  process's `exit` write what is left. `asl.isPii(key)` comes from the `pii` rule of
+  `defineAslRules`, and a value set under such a key is learned by `knownPii`. `handleUncaught()`
+  (opt-in, once in the entry point): an uncaught exception or unhandled rejection becomes a
+  `fatal` line, the writer is flushed (2 seconds at most), the process exits.
+
 ## Left for later (noted while porting)
 
 - Error: per-class counters, emit-on-raise event.
@@ -316,13 +326,14 @@ http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_L
 
 ## Next
 
-Phase 2f-2 (leyyo/node): `StdoutProvider` (json and text, writing asynchronously), the working
-directory as the default stack prefix, `asl.isPii` and context values marked `pii` learned by
-`knownPii`, uncaught errors (fatal, flush, exit). Phase 2f-3,
-`@leyyo/log-ecs`; Phase 2f-4, `@leyyo/log-pino` (each a workspace of its own; the org rule
-`mon.11.1` and the `log` rule are reviewed first). The full design is in the planning
+Phase 2f-3, `@leyyo/log-ecs` (`EcsSchemaProvider`: ECS field names, `mapContext` targets
+`field` / `label` / `extra`, service fields from `systemInfo` and `CommonConfig`, the error group
+as `error.group` and `event.category`, the Elastic index template); Phase 2f-4,
+`@leyyo/log-pino` (`PinoWriterProvider`, pino re-exported). Each is a workspace of its own; the
+org rule `mon.11.1` and the `log` rule are reviewed first. The full design is in the planning
 document.
-Then Policy (record-level authorization); then Phase 3, the first vertical slice (Express adapter, a controller, OpenAPI).
+Then Policy (record-level authorization); then Phase 3, the first vertical slice
+(`@leyyo/http` with Express and Fastify providers, a controller, OpenAPI).
 leyyo/playground stays until then and becomes the app of that slice: its environment moves from
 zod to `@Config` sections and `CommonConfig`, its output to the log interface, and it uses
 leyyo/node. Until then it only shows DI and the lifecycle.

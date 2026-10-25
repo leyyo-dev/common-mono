@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import { DeveloperError, setCallScope, type CallScope, type Token } from '@leyyo/core';
+import { DeveloperError, knownPii, setCallScope, type CallScope, type Token } from '@leyyo/core';
 
 /** Kinds of contexts: the handler contexts (`http`, `event`...), `app` for startup and `test`. */
 export type AslKind = string;
@@ -50,6 +50,8 @@ export class Asl implements CallScope {
   readonly #storage = new AsyncLocalStorage<Frame>();
   #nextContextId: () => ContextId = nextNumber;
   #nextCorrelationId: () => string = randomUUID;
+  /** Keys whose values are personal data (rule `pii` of `defineAslRules`). */
+  readonly #piiKeys = new Set<Token<unknown>>();
 
   /** Whether a context is active. */
   get isActive(): boolean {
@@ -127,6 +129,9 @@ export class Asl implements CallScope {
       memo: new Map(),
       frozen: new Set(),
     };
+    for (const [key, value] of frame.values) {
+      this.#learn(key, value);
+    }
     return this.#storage.run(frame, fn);
   }
 
@@ -172,6 +177,27 @@ export class Asl implements CallScope {
       );
     }
     frame.values.set(key, value);
+    this.#learn(key, value);
+  }
+
+  /** Whether a key holds personal data: its value is masked wherever context values leave (logs). */
+  isPii(key: Token<unknown>): boolean {
+    return this.#piiKeys.has(key);
+  }
+
+  /**
+   * Marks a key as personal data; `defineAslRules` does it for fields with the rule `pii`.
+   * @internal
+   */
+  markPii(key: Token<unknown>): void {
+    this.#piiKeys.add(key);
+  }
+
+  /** A personal data value is remembered, so the log masks it also where it shows up bare. */
+  #learn(key: Token<unknown>, value: unknown): void {
+    if (this.#piiKeys.has(key)) {
+      knownPii.add(value);
+    }
   }
 
   /**

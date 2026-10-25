@@ -134,6 +134,11 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
     });
   }
   setFqn(set, fqn);
+  for (const field of fields) {
+    if (field.rule.pii === true) {
+      asl.markPii(field.token);
+    }
+  }
   ruleSets.push(set);
   return Object.freeze(set) as AslRuleSet<T>;
 }

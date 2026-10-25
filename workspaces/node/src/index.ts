@@ -26,3 +26,6 @@ export {
   type FileSourceOptions,
 } from './config/sources.ts';
 export { readSystemInfo, systemInfo, type SystemInfo } from './config/system.ts';
+import './log/install.ts';
+export { StdoutWriterProvider, type StdoutWriterProviderOptions } from './log/stdout.ts';
+export { handleUncaught, uncaughtHandler, type UncaughtOptions } from './log/uncaught.ts';
