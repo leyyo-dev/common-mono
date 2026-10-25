@@ -10,7 +10,6 @@ import {
   Field,
   Injectable,
   Lifecycle,
-  LogConfig,
   logger,
   OnShutdown,
   Pii,
@@ -18,7 +17,16 @@ import {
   Secret,
   setCallScope,
   token,
-  consoleSink,
+  ConsoleProvider,
+  defineLogProvider,
+  Fqn,
+  InjectLogger,
+  LeyyoSchema,
+  LogProvider,
+  OnBootstrap,
+  renderText,
+  type LogFormat,
+  type Logger,
   type CallScope,
   type ConfigSource,
   type Token,
@@ -102,7 +110,7 @@ describe('[14.1] logger', () => {
     expect(lines.map((l) => l.error?.group)).toEqual(['developer', 'security']);
   });
 
-  it('[14.1.5] takes levels from LogConfig: per name, longest match first, changed by OTA', async () => {
+  it('[14.1.5] levels: env, then code, then OTA; key by key, longest match first, null removes', () => {
     const lines = logger.$testCapture();
     config.load({
       sources: [source({ LOG_LEVEL: 'warn', LOG_LEVELS: 'test.log.*=debug;test.log.Quiet=error' })],
@@ -111,13 +119,32 @@ describe('[14.1] logger', () => {
     logger.named('test.log.Loud').debug('loud debug');
     logger.named('test.log.Quiet').warn('quiet warn');
     expect(lines.map((l) => l.message)).toEqual(['loud debug']);
-    await config.ota.apply({ 'leyyo.core.LogConfig': { level: 'info' } }, { actor: 'ops' });
-    logger.info('root info again');
-    expect(lines.map((l) => l.message)).toContain('root info again');
-    expect(config.get(LogConfig).level).toBe('info');
+    expect(logger.levelOf('test.log.Quiet')).toEqual({
+      level: 'error',
+      matchedBy: 'test.log.Quiet',
+      source: 'env',
+    });
+    expect(
+      logger.setLevels({ 'test.log.Quiet': 'info', 'bad*key': 'info', x: 'verbose' as 'info' }),
+    ).toEqual(['bad*key', 'x']);
+    expect(logger.levelOf('test.log.Quiet').source).toBe('code');
+    logger.ota.setLevels({ '*': 'info', 'test.log.*': 'silent' }, { actor: 'ops', reason: 't-1' });
+    expect(logger.levelOf('test.log.Loud')).toMatchObject({ level: 'silent', source: 'ota' });
+    // The code rule on the exact name is longer than the OTA prefix.
+    expect(logger.levelOf('test.log.Quiet')).toMatchObject({ level: 'info', source: 'code' });
+    logger.ota.setLevels({ 'test.log.*': null }, { actor: 'ops' });
+    expect(logger.levelOf('test.log.Loud')).toMatchObject({ level: 'debug', source: 'env' });
+    const changed = lines.find((l) => l.message === 'log levels changed');
+    expect(changed?.fields).toMatchObject({ source: 'ota', actor: 'ops', reason: 't-1' });
+    expect(lines.find((l) => l.message === 'invalid log level rules skipped')?.fields).toEqual({
+      source: 'code',
+      rejected: { 'bad*key': 'info', x: 'verbose' },
+    });
+    logger.resetLevels('ota').resetLevels('code');
+    expect(logger.levelOf('test.log.Quiet').source).toBe('env');
   });
 
-  it('[14.1.6] adds the context and the values of setFromContext, personal data masked', () => {
+  it('[14.1.6] the schema maps context values; personal data masked, a throwing mapping noted', () => {
     const lines = logger.$testCapture();
     const tenant = token<string>('test.log.tenant');
     const email = token<string>('test.log.email');
@@ -138,24 +165,28 @@ describe('[14.1] logger', () => {
       isPii: (key) => key === email,
     };
     setCallScope(scope);
-    logger.setFromContext((read) => ({ tenant: read(tenant), email: read(email) }));
+    const schema = logger.schema as LeyyoSchema;
+    schema.mapContext((read, to) => {
+      to.value('tenant', read(tenant));
+      to.value('email', read(email));
+    });
     logger.info('in context');
-    logger.setFromContext(() => {
+    schema.mapContext(() => {
       throw new BaseError('no tenant');
     });
-    logger.info('broken callback');
+    logger.info('broken mapping');
     expect(lines[0]?.context).toEqual({
       kind: 'http',
       contextId: 4,
       contextPath: [1, 4],
       correlationId: 'corr-1',
-      values: { tenant: 't1', email: '[Redacted]' },
     });
-    expect(lines[1]?.context?.fromContextError).toBe('no tenant');
-    expect(lines[1]?.message).toBe('broken callback');
+    expect(lines[0]?.mapped).toEqual({ tenant: 't1', email: '[Redacted]' });
+    expect(lines[1]?.problems).toEqual(['mapContext: no tenant']);
+    expect(lines[1]?.message).toBe('broken mapping');
   });
 
-  it('[14.1.7] a failing sink does not stop the others; the console sink writes by level', () => {
+  it('[14.1.7] providers write by their level, filter and format; a failing one stops no other', () => {
     const written: string[] = [];
     const out = {
       debug: (text: string) => written.push(`debug ${text}`),
@@ -163,17 +194,146 @@ describe('[14.1] logger', () => {
       warn: (text: string) => written.push(`warn ${text}`),
       error: (text: string) => written.push(`error ${text}`),
     };
-    logger.useSinks(
-      {
-        write: () => {
-          throw new BaseError('sink down');
-        },
-      },
-      consoleSink({ console: out }),
+    class Broken extends LogProvider<undefined> {
+      readonly formats: readonly LogFormat[] = ['json', 'text'];
+      readonly native = undefined;
+      protected write(): void {
+        throw new BaseError('provider down');
+      }
+    }
+    logger.setFormat('text');
+    defineLogProvider(new Broken('broken'));
+    defineLogProvider(
+      new ConsoleProvider({
+        console: out,
+        level: 'warn',
+        textFormatter: (line) => `${line.record.level}|${line.record.message}`,
+      }),
     );
-    logger.named('test.log.Sink').warn('careful');
-    logger.error('broken');
-    expect(written).toEqual(['warn WARN [test.log.Sink] careful', 'error ERROR broken']);
+    defineLogProvider(
+      new ConsoleProvider({
+        name: 'audit',
+        console: out,
+        filter: (record) => record.tags?.includes('audit') === true,
+      }),
+    );
+    logger.named('test.log.Sink').info('quiet');
+    logger.warn('careful');
+    logger.tagged('audit').info('user deleted');
+    expect(written).toEqual([
+      'warn warn|careful',
+      expect.stringMatching(/^info \d\d:\d\d:\d\d\.\d{3} {2}INFO {3}user deleted {2}#audit$/),
+    ]);
+    expect(logger.status().lines).toBe(3);
+    expect(() => {
+      defineLogProvider(new ConsoleProvider({ name: 'audit' }));
+    }).toThrow('already defined');
+    expect(() => {
+      defineLogProvider({ name: 'fake' } as unknown as LogProvider);
+    }).toThrow('must extend LogProvider');
+  });
+
+  it('[14.1.8] format and schema: env, then code once; JSON in the schema, never lost', () => {
+    const written: string[] = [];
+    const out = {
+      debug: (text: string) => written.push(text),
+      info: (text: string) => written.push(text),
+      warn: (text: string) => written.push(text),
+      error: (text: string) => written.push(text),
+    };
+    defineLogProvider(new ConsoleProvider({ console: out }));
+    config.load({ sources: [source({ LOG_FORMAT: 'json' })] });
+    expect(logger.format).toBe('json');
+    logger.info('as json', { a: 1 });
+    expect(JSON.parse(written[0] ?? '')).toMatchObject({
+      level: 'info',
+      message: 'as json',
+      fields: { a: 1 },
+    });
+    class Odd extends LeyyoSchema {
+      override toObject(): Record<string, unknown> {
+        return { big: 1n };
+      }
+    }
+    const odd = new Odd();
+    Object.defineProperty(odd, 'name', { value: 'odd' });
+    logger.setSchema(odd);
+    logger.info('odd line');
+    expect(JSON.parse(written[1] ?? '')).toMatchObject({
+      message: 'odd line',
+      problems: ['[Unserializable log line]'],
+    });
+    expect(() => logger.setSchema('leyyo')).toThrow('only once');
+    logger.setFormat('text');
+    expect(() => logger.setFormat('json')).toThrow('only once');
+    logger.info('as text');
+    expect(written[2]).toMatch(/INFO {3}as text$/);
+  });
+
+  it('[14.1.9] an unsupported format fails at start on a server; on a developer machine text is written', () => {
+    const lines: string[] = [];
+    class JsonOnly extends LogProvider<undefined> {
+      readonly formats: readonly LogFormat[] = ['json'];
+      override readonly schemas = ['ecs'];
+      readonly native = undefined;
+      protected write(line: { text(): string }): void {
+        lines.push(line.text());
+      }
+    }
+    defineLogProvider(new JsonOnly('elastic'));
+    config.load({ sources: [source({ LOG_FORMAT: 'json' })] });
+    expect(() => {
+      logger.verify();
+    }).toThrow('provider "elastic" cannot write json in schema "leyyo"');
+    config.$testReset();
+    config.load({
+      sources: [source({ LOG_FORMAT: 'json', IS_LOCAL: 'true', LOG_SCHEMA: 'none' })],
+    });
+    expect(() => {
+      logger.verify();
+    }).not.toThrow();
+  });
+
+  it('[14.1.10] lazy fields run only when the line is written; a throwing one is noted', () => {
+    const lines = logger.$testCapture();
+    let calls = 0;
+    const fields = () => {
+      calls += 1;
+      return { heavy: 'x' };
+    };
+    logger.debug('skipped', fields);
+    logger.info('written', fields);
+    logger.info('broken', () => {
+      throw new BaseError('no dump');
+    });
+    expect(calls).toBe(1);
+    expect(lines[0]?.fields).toEqual({ heavy: 'x' });
+    expect(lines[1]?.problems).toEqual(['fields: no dump']);
+  });
+
+  it('[14.1.11] the text line: one line per record, line breaks of values escaped', () => {
+    const text = renderText({
+      level: 'warn',
+      time: new Date(2026, 9, 26, 14, 3, 12, 345),
+      logger: 'Orders',
+      message: 'saved\nFAKE LINE',
+      fields: { note: 'a\r\nb', id: 7 },
+      durationMs: 3.4,
+      context: { kind: 'http', contextId: 4, correlationId: 'ab12cd34ef' },
+      mapped: { labels: { tenant: 't1' } },
+    });
+    expect(text).toBe(
+      '14:03:12.345  WARN   Orders  saved\\nFAKE LINE  note="a\\r\\nb" id=7  labels.tenant=t1  3ms  http#4·ab12cd34',
+    );
+    expect(text.split('\n')).toHaveLength(1);
+  });
+
+  it('[14.1.12] @InjectLogger names the logger after the class', () => {
+    @Fqn('test.log.Injected')
+    class Injected {
+      @InjectLogger() accessor log!: Logger;
+    }
+    expect(new Injected().log.name).toBe('test.log.Injected');
   });
 });
 
@@ -245,5 +405,35 @@ describe('[14.2] what the core logs', () => {
       logger: 'leyyo.core.Lifecycle',
       fields: { stage: 'shutdown', member: 'close' },
     });
+  });
+
+  it('[14.2.3] lines written while the application starts wait for the log setup', async () => {
+    const written: string[] = [];
+    const out = {
+      debug: (text: string) => written.push(text),
+      info: (text: string) => written.push(text),
+      warn: (text: string) => written.push(text),
+      error: (text: string) => written.push(text),
+    };
+    @Injectable()
+    class Starter {
+      @OnBootstrap() boot(): void {
+        logger.info('booting');
+      }
+    }
+    defineLogProvider(new ConsoleProvider({ console: out }));
+    config.load({ sources: [source({ LOG_FORMAT: 'text' })] });
+    const lifecycle = new Lifecycle({
+      container: new Container({ classes: [Starter] }),
+      registry: new Registry(),
+    });
+    logger.hold();
+    logger.info('before the setup');
+    expect(written).toHaveLength(0);
+    logger.release();
+    await lifecycle.start();
+    await lifecycle.stop();
+    expect(written[0]).toContain('before the setup');
+    expect(written.some((t) => t.includes('booting'))).toBe(true);
   });
 });

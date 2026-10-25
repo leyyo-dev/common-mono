@@ -1,0 +1,104 @@
+import type { LogRecord } from './record.ts';
+
+/**
+ * A record as one readable line (plus the stack of its error on the following lines):
+ * `14:03:12.345 INFO  OrderService  order created  orderId=7  tenant=t1  3ms  http#4·ab12cd34`.
+ */
+export function renderText(record: LogRecord): string {
+  const pieces = [formatTime(record.time), record.level.toUpperCase().padEnd(5)];
+  if (record.logger !== undefined) {
+    pieces.push(record.logger);
+  }
+  pieces.push(escape(record.message));
+  if (record.tags !== undefined && record.tags.length > 0) {
+    pieces.push(`#${record.tags.join(' #')}`);
+  }
+  const fields = formatPairs(record.fields ?? {});
+  if (fields !== '') {
+    pieces.push(fields);
+  }
+  // Context values the schema picked (`mapContext`), apart from the call's fields.
+  const mapped = formatPairs(flatten(record.mapped ?? {}));
+  if (mapped !== '') {
+    pieces.push(mapped);
+  }
+  if (record.durationMs !== undefined) {
+    pieces.push(`${String(Math.round(record.durationMs))}ms`);
+  }
+  const context = record.context;
+  if (context !== undefined) {
+    // `http#4·ab12cd34`: the kind and id of the context, then the start of the correlation id.
+    const where = `${context.kind ?? ''}${context.contextId === undefined ? '' : `#${String(context.contextId)}`}`;
+    const correlation =
+      context.correlationId === undefined ? '' : `·${context.correlationId.slice(0, 8)}`;
+    if (where !== '' || correlation !== '') {
+      pieces.push(`${where}${correlation}`);
+    }
+  }
+  if (record.problems !== undefined && record.problems.length > 0) {
+    pieces.push(`problems=${JSON.stringify(record.problems)}`);
+  }
+  const lines = [pieces.join('  ')];
+  const error = record.error;
+  if (error !== undefined) {
+    const tags = [error.code, error.group].filter((t) => t !== undefined && t !== error.name);
+    const head = `${error.name}${tags.length > 0 ? ` [${tags.join(', ')}]` : ''}: ${error.message}`;
+    lines.push(`  ${escape(head)}`);
+    for (const frame of stackFrames(error.stack)) {
+      lines.push(`    ${frame}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Line breaks of a value as `\\n` and `\\r`, so a value never forges a line of its own (log
+ * injection). Only the stack, written by the logger itself, spans several lines.
+ */
+function escape(text: string): string {
+  return text.replaceAll('\r', '\\r').replaceAll('\n', '\\n');
+}
+
+function formatTime(time: Date): string {
+  const pad = (value: number, size = 2) => String(value).padStart(size, '0');
+  return `${pad(time.getHours())}:${pad(time.getMinutes())}:${pad(time.getSeconds())}.${pad(time.getMilliseconds(), 3)}`;
+}
+
+/** `key=value` pairs; strings as they are unless they hold spaces, everything else as JSON. */
+function formatPairs(values: Readonly<Record<string, unknown>>): string {
+  return Object.entries(values)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => {
+      const text =
+        typeof value === 'string' && !/\s/.test(value) && value !== ''
+          ? value
+          : JSON.stringify(value);
+      return `${escape(key)}=${escape(text)}`;
+    })
+    .join(' ');
+}
+
+/** Nested objects become dotted keys: `{ labels: { tenant: 't1' } }` → `labels.tenant`. */
+function flatten(value: Readonly<Record<string, unknown>>, prefix = ''): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    const path = prefix === '' ? key : `${prefix}.${key}`;
+    if (typeof item === 'object' && item !== null && !Array.isArray(item)) {
+      Object.assign(out, flatten(item as Record<string, unknown>, path));
+    } else {
+      out[path] = item;
+    }
+  }
+  return out;
+}
+
+/** The `at ...` lines of a stack, trimmed; the head line (name and message) is left out. */
+function stackFrames(stack: string | undefined): string[] {
+  if (stack === undefined) {
+    return [];
+  }
+  return stack
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('at ') || line.startsWith('Caused by'));
+}

@@ -130,12 +130,16 @@ export class Lifecycle {
 
   async #start(): Promise<void> {
     const started = performance.now();
+    // Lines written while starting wait until the log providers and format are known.
+    logger.hold();
     this.#moveTo('config');
     try {
       if (!this.#config.isLoaded) {
         this.#config.load();
         this.#logConfig();
       }
+      logger.verify();
+      logger.release();
       this.#moveTo('bootstrap');
       await this.#config.loadRemote();
       await this.#container.init();
@@ -153,6 +157,7 @@ export class Lifecycle {
       this.#moveTo('running');
       log().info('application started', { durationMs: Math.round(performance.now() - started) });
     } catch (e) {
+      logger.release();
       await this.#shutdownCreated();
       this.#state = 'failed';
       throw e;
@@ -251,6 +256,8 @@ export class Lifecycle {
       hooks: reports.length,
       failed: reports.filter((r) => r.error !== undefined).length,
     });
+    // The last step: asynchronous providers write what they still hold.
+    await logger.flush();
     return reports;
   }
 

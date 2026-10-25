@@ -329,18 +329,32 @@ export { InjectConfig } from './config/inject.ts';
 export { CommonConfig, EnvironmentItems, type Environment } from './config/common.ts';
 export { LogConfig } from './log/config.ts';
 export { LogLevelItems, type LineLevel, type LogLevel } from './log/level.ts';
+export { LogFormatItems, type LogContext, type LogFormat, type LogRecord } from './log/record.ts';
 export {
-  consoleSink,
+  ConsoleProvider,
+  LogProvider,
+  type ConsoleLike,
+  type ConsoleProviderOptions,
+  type LogLine,
+  type LogProviderOptions,
+} from './log/provider.ts';
+export { LeyyoSchema, LogSchema, type ContextReader, type LeyyoTarget } from './log/schema.ts';
+export { renderText } from './log/text.ts';
+export {
+  defineLogProvider,
+  defineLogSchema,
   logger,
   Logger,
   RootLogger,
-  type ConsoleSinkOptions,
-  type ContextReader,
-  type FromContext,
-  type LogContext,
+  type LazyFields,
+  type LevelMatch,
+  type LevelPatch,
+  type LevelRule,
+  type LevelSource,
   type LogFields,
   type LoggerTarget,
-  type LogRecord,
-  type LogSink,
+  type LogStatus,
+  type OtaChange,
 } from './log/logger.ts';
+export { InjectLogger } from './log/inject.ts';
 export { REDACTED, type LoggedError } from './log/value.ts';

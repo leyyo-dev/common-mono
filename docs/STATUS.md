@@ -230,21 +230,34 @@ schema)`: a typed getter per field, `set` casts to the field's type, rules `defa
   `CheckFailure.group`). `err.group`, also in `toJSON()`. Set on `DeveloperError`, the config
   errors (`developer`), `InvalidValueError` and the validation and type errors (`validation`).
 
-- **Phase 2f-1, log interface** (`workspaces/core/src/log`): `logger` (one per process),
-  `named(target)` (an FQN, a class or a name, read when it writes), `child(fields)`,
-  `isEnabled`, `trace`...`fatal` as `(message, fields?)` or `(message, error, fields?)`,
-  `duration(message, ms, kind)`. Lines become `LogRecord`s: fields masked (DTO log pipes, so
-  `@Pii`, `@Secret`, `@Exclude`; sensitive keys such as `authorization`, `password`, `token`;
-  Bearer, Basic and JWT values; cycles), errors serialized without `$` params and sensitive
-  values, with their group; the context from the call scope (kind, context id and path,
-  correlation id) and `logger.setFromContext((read) => ({ ... }))` (personal data masked; a
-  throwing callback is noted on the line). Sinks (`LogSink`, `useSinks`; `consoleSink` by
-  default, also in browsers); a failing sink never stops the others. Levels from `LogConfig`
-  (`LOG_LEVEL`, `LOG_LEVELS` per name or FQN prefix, longest match; both `@Ota`). The core logs:
-  a 5xx handler call at error, a 4xx one at debug, every call's duration at the level of its
-  kind (unless `onDuration` is set), the lifecycle's start and stop, failing stop hooks, the
-  config load (warnings and counts) and OTA changes. `CallScope` gives `kind`, `contextId`,
-  `contextPath` and `isPii` (leyyo/node's `asl` gives the first three; `isPii` comes in 2f-2).
+- **Phase 2f-1, log interface** (`workspaces/core/src/log`, reworked in 2f-1b): `logger` (one per
+  process), `named(target)` (an FQN, a class or a name, read when it writes), `child(fields)`,
+  `tagged(...tags)`, `isEnabled`, `trace`...`fatal` as `(message, fields?)` or
+  `(message, error, fields?)`, the fields also as a function that runs only when the line is
+  written; `duration(message, ms, kind)`; `@InjectLogger()`. Lines become `LogRecord`s: fields
+  masked (DTO log pipes, so `@Pii`, `@Secret`, `@Exclude`; sensitive keys such as
+  `authorization`, `password`, `token`; Bearer, Basic and JWT values; cycles), errors without `$`
+  params and sensitive values, with their group; the context from the call scope (kind, context
+  id and path, correlation id). Providers extend `LogProvider` (name, lowest level, `filter`,
+  `textFormatter`, the formats and schemas they write, `flush`) and are added with
+  `defineLogProvider` (the first replaces the default `ConsoleProvider`); a failing provider
+  never stops the others, and JSON that cannot be written still leaves a line. Two axes: format
+  (`json` | `text`; `LOG_FORMAT`, `setFormat` once; `text` on a developer machine by default) and
+  schema (`LogSchema`, `defineLogSchema`, `LOG_SCHEMA`, `setSchema` once; `LeyyoSchema` by
+  default); context values come from the schema's `mapContext((read, to) => ...)`, personal data
+  masked. A provider that cannot write the format fails `logger.verify()` (called by the
+  lifecycle) on a server; on a developer machine it writes text instead. The text line
+  (`renderText`): `14:03:12.345  INFO   OrderService  order created  orderId=7  tenant=t1  3ms
+http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_LEVEL`,
+  `LOG_LEVELS`) < code (`setLevels`) < OTA (`logger.ota.setLevels(patch, { actor, reason })`),
+  key by key (`*`, a name, `prefix.*`; `null` removes; invalid keys skipped and logged), longest
+  match; `levels()`, `levelOf(name)`, `resetLevels(layer)`. While the lifecycle starts, lines
+  wait until the setup is verified (at most 1000); the stop ends with `logger.flush()`;
+  `logger.status()` counts lines. The core logs: a 5xx handler call at error, a 4xx one at
+  debug, every call's duration at the level of its kind (unless `onDuration` is set), the
+  lifecycle's start and stop, failing stop hooks, the config load (warnings and counts), config
+  and log level OTA changes. `CallScope` gives `kind`, `contextId`, `contextPath` and `isPii`
+  (leyyo/node's `asl` gives the first three; `isPii` comes in 2f-2).
 
 ## Left for later (noted while porting)
 
@@ -274,17 +287,20 @@ schema)`: a typed getter per field, `set` casts to the field's type, rules `defa
 
 ## Next
 
-Phase 2f-2, the Node side of logging (leyyo/node): `jsonSink` (ECS fields on stdout, the group
-as `error.group` and mapped to `event.category`), `prettySink` (colored lines with `IS_LOCAL`,
-`NO_COLOR`/`FORCE_COLOR`), installed on import; service fields from `systemInfo` and
-`CommonConfig`; `asl.isPii`; `.TODO.md` for developer errors on a developer machine. Phase 2f-3,
-`@leyyo/log-pino` (`workspaces/log-pino`): a sink that writes through pino (an addition, like
-the HTTP and database adapters to come); the org rule `mon.11.1` gets the new workspace first.
+Phase 2f-1c (core): PII keys (`LOG_PII_KEYS`, `addPiiKeys`, `logger.ota.setPiiKeys`), the cache
+of known personal data values (10 minutes; learned in `parseInput` and in the context), size
+limits (`setLimits`), `ERROR_LOGGED`, cause chains and `AggregateError`, stack shortening (`~/`,
+`$/`, `#letter/`, `#_/` for leyyo, `dist/` and `src/` dropped, a path cache). Phase 2f-2
+(leyyo/node): `StdoutProvider` (json and text, writing asynchronously), the working directory as
+the default stack prefix, `asl.isPii`, uncaught errors (fatal, flush, exit). Phase 2f-3,
+`@leyyo/log-ecs`; Phase 2f-4, `@leyyo/log-pino` (each a workspace of its own; the org rule
+`mon.11.1` and the `log` rule are reviewed first). The full design is in the planning
+document.
 Then Policy (record-level authorization); then Phase 3, the first vertical slice (Express adapter, a controller, OpenAPI).
 leyyo/playground stays until then and becomes the app of that slice: its environment moves from
 zod to `@Config` sections and `CommonConfig`, its output to the log interface, and it uses
 leyyo/node. Until then it only shows DI and the lifecycle.
 Org rules still naming old packages (`err`, `one`, `tst`, `sty`, `env`, `log`, `htp`, `inf`,
-`zod`) are to be moved to their new counterparts as those exist, shown to the user first (`env`
+`zod`) are to be moved to their new counterparts as those exist, reviewed first (`env`
 now has one: the config engine). Propose the design first and wait for approval before writing
 code, as in earlier phases.
