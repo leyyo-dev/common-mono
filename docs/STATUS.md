@@ -139,6 +139,9 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
 
 Phase 2c-2: handler pipeline: `Middleware` (`(ctx, next)`, guards included), scopes app →
 parent class → class → method (`@Use`, `pipeline.use`, ClearProto), `@Input`/`@Output`,
-`compileHandler` at startup, response pipes and serialization. Then ASL with the test context,
+`compileHandler` at startup, response pipes and serialization. Also planned for 2c-2a: interceptors,
+error mapping, `HandlerContext`, `@Timeout`, duration limits (`expectedMs`/`warnMs`/`errorMs`),
+`registry.get(decorator)`, `defineMiddleware` with callbacks and the security decorators
+(details and rules in the planning document). Then ASL with the test context,
 then the config engine with OTA.
 Propose the design first and wait for approval before writing code, as in earlier phases.
