@@ -64,6 +64,7 @@ export {
   type ClassProvider,
   type ContainerOptions,
   type FactoryProvider,
+  type InitScope,
   type InjectableOptions,
   type KeyRef,
   type Provider,
@@ -147,3 +148,14 @@ export {
   type CastResult,
   type TypeInput,
 } from './types/cast.ts';
+export {
+  Catalog,
+  catalog,
+  defineUnit,
+  Unit,
+  UnitLoadError,
+  type UnitLoadOptions,
+  type UnitScope,
+  type UnitSpec,
+  type UnitState,
+} from './catalog/unit.ts';

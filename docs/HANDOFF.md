@@ -82,22 +82,39 @@ params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
   returns reports. Signals are not handled in core. The Phase 0 sample decorators
   (`@Component`, `@Trace`, `@Clamp`) were removed; the playground shows DI and lifecycle.
 
+- **Phase 2b, catalog and lazy units** (`packages/core/src/catalog`): `defineUnit(fqn, { deps,
+entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog.unitOf(fqn)`
+  knows the unit of a name before anything loads (the old predictor) and
+  `catalog.resolve(fqn)` loads it (the old lazy). `unit.load()` is deduplicated, loads deps
+  first (load cycles: `leyyo.core.unit.cycle`), imports the entries, checks every entry FQN
+  exists (`entry-missing`), runs `setup` (async allowed; `provideLate` works after the lock,
+  new keys only). Before the start the start covers the unit; while ready/running its
+  providers are resolved (`container.init({ keys, classes })`) and its hooks run
+  (`lifecycle.join`); during a start or after a stop: `lifecycle-busy`. A failure is
+  all-or-nothing for the container: created instances are shut down (`lifecycle.leave`),
+  providers and instances dropped (`forget`), entry targets hidden (`hide`), state `failed`,
+  error wrapped in `UnitLoadError`; the next `load()` retries. Container `classes` may now be a
+  predicate.
+
 ## Left for later (noted while porting)
 
 - Error: per-class counters, emit-on-raise event, shortening known package paths in stacks,
   `err.log()` (with the log interface).
 - Decorators: static vs instance target distinction (`notStatic`/`notInstance`).
 - DI/lifecycle: hooks of one stage run one after another (no parallel groups yet); `config`
-  stage is empty until the config engine; lazy units, OTA and catalog/loader are Phase 2b
-  (`components/injection` stays until then, for its loader ideas).
-- Types (review of 25 Oct): `Record` cast loses a `__proto__` key and sets the result's prototype
-  (use `Object.fromEntries`); `List.of`/`List.from` (and cast to `List`) overflow the stack on
-  ~200k items because of spreading; open choices: `{ id }` → id for strings, `true` → 1 for
-  numbers, `new List(3)`, `List.delete(NaN)`.
+  stage is empty until the config engine. OTA comes with the config engine; an async
+  `reviveError` that loads units from the catalog comes with `@leyyo/client` (Phase 4); the
+  signal/deploy mechanism (`fail`/`wait`) comes after ASL. Catalogs are hand-written until
+  `@leyyo/build` generates them from the manifest. `components/injection` and the
+  predictor/lazy code of `components/common` are ported; they can be deleted.
+- Types (review of 25 Oct), open choices: `{ id }` → id for strings, `true` → 1 for numbers,
+  `new List(3)`, `List.delete(NaN)`. (Fixed: `__proto__` keys in `Record` cast and error params,
+  stack overflow of `List.of`/`List.from` on large arrays.)
 - Types: DTO class fields (with validators and the manifest), legacy `json`/`delimited` types,
   dev-mode warning when a type tag is lost.
 
 ## Next
 
-Phase 2b: lazy units, OTA, catalog/loader on top of the lifecycle; then pipeline, ASL, config.
+Phase 2c: pipeline engine (pipe modes, validator, PII through the walk engine, scopes and
+order); then ASL with the test context, then the config engine with OTA.
 Propose the design first and wait for approval before writing code, as in earlier phases.

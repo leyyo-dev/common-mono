@@ -162,6 +162,56 @@ export class Lifecycle {
     return this.#stopping;
   }
 
+  /**
+   * When a unit loaded now joins the lifecycle: `later` before the start (the start covers it),
+   * `now` while the application is ready or running, `never` during a start or after a stop.
+   * @internal
+   */
+  get unitTiming(): 'later' | 'now' | 'never' {
+    switch (this.#state) {
+      case 'define':
+        return 'later';
+      case 'ready':
+      case 'running':
+        return 'now';
+      case 'config':
+      case 'bootstrap':
+      case 'lock':
+      case 'draining':
+      case 'shutdown':
+      case 'failed':
+        return 'never';
+    }
+  }
+
+  /**
+   * Brings the classes of a unit loaded while the application runs into the lifecycle: creates
+   * those with hooks and runs their bootstrap and ready hooks, in dependency order.
+   * @throws {BaseError} The first hook error.
+   * @internal
+   */
+  async join(classes: readonly AnyClass[]): Promise<void> {
+    const targets = this.#withHooks(classes, ALL_STAGES);
+    for (const cls of targets) {
+      this.#container.get(cls);
+    }
+    await this.#runStage('bootstrap', targets, false, Number.POSITIVE_INFINITY);
+    await this.#runStage('ready', targets, false, Number.POSITIVE_INFINITY);
+  }
+
+  /**
+   * Runs the shutdown hooks of the created classes of a unit that failed to load; never throws.
+   * @internal
+   */
+  async leave(classes: readonly AnyClass[]): Promise<void> {
+    const targets = this.#withHooks(classes, STOP_STAGES).filter((cls) =>
+      this.#container.isResolved(cls),
+    );
+    await this.#runStage('shutdown', targets, true, performance.now() + this.#stopTimeoutMs).catch(
+      () => undefined,
+    );
+  }
+
   /** Back to `define` with no reports. Only for tests. */
   $testReset(): void {
     this.#state = 'define';
@@ -197,6 +247,12 @@ export class Lifecycle {
       );
     }
     this.#state = next;
+  }
+
+  /** The given classes that the container sees and that have hooks of the stages, in order. */
+  #withHooks(classes: readonly AnyClass[], stages: readonly HookStage[]): AnyClass[] {
+    const known = new Set(this.#targets(stages));
+    return this.#container.order(classes.filter((cls) => known.has(resolveForward(cls))));
   }
 
   /** Classes with hooks of the stages, in dependency order. */

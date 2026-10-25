@@ -59,13 +59,20 @@ export interface FactoryProvider<T> {
 /** How a key is provided. */
 export type Provider<T> = ValueProvider<T> | ClassProvider<T> | FactoryProvider<T>;
 
+/** Part of the container that `init` bootstraps: the keys and classes of a loaded unit. */
+export interface InitScope {
+  readonly keys?: readonly KeyRef[];
+  readonly classes?: readonly AnyClass[];
+}
+
 /** Options of a container. */
 export interface ContainerOptions {
   /**
-   * Restricts which `@Injectable` classes the container sees; by default it sees all of them.
-   * Meant for tests and isolated sub-applications.
+   * Restricts which `@Injectable` classes the container sees: a list, or a test for classes that
+   * are not defined yet (e.g. loaded later by a unit). By default it sees all of them. Meant for
+   * tests and isolated sub-applications.
    */
-  readonly classes?: readonly AnyClass[];
+  readonly classes?: readonly AnyClass[] | ((cls: AnyClass) => boolean);
 }
 
 type Entry =
@@ -176,7 +183,7 @@ const owners = new WeakMap<object, Container>();
  * so a replaced class resolves to its replacement.
  */
 export class Container {
-  readonly #classes: ReadonlySet<AnyClass> | undefined;
+  readonly #classes: ((cls: AnyClass) => boolean) | undefined;
   readonly #providers = new Map<InjectionKey, Entry>();
   readonly #overrides = new Map<InjectionKey, Entry>();
   readonly #instances = new Map<InjectionKey, unknown>();
@@ -184,14 +191,19 @@ export class Container {
   /** Dependencies seen at run time (`inject()`, factory deps, aliases). */
   readonly #edges = new Map<InjectionKey, Set<InjectionKey>>();
   readonly #resolving: InjectionKey[] = [];
+  /** Targets of units that failed to load; the container acts as if they did not exist. */
+  readonly #hidden = new Set<object>();
   #locked = false;
 
   /** Creates a container; see `ContainerOptions`. */
   constructor(options: ContainerOptions = {}) {
-    this.#classes =
-      options.classes === undefined
-        ? undefined
-        : new Set(options.classes.map((c) => resolveForward(c)));
+    const { classes } = options;
+    if (typeof classes === 'function') {
+      this.#classes = classes;
+    } else if (classes !== undefined) {
+      const set = new Set(classes.map((c) => resolveForward(c)));
+      this.#classes = (cls) => set.has(cls);
+    }
   }
 
   /** Whether `lock()` has been called. */
@@ -210,8 +222,20 @@ export class Container {
    * `leyyo.core.di.duplicate-provider` when the key is already provided.
    */
   provide<T>(key: InjectionKey<T>, provider: Provider<T>): void {
+    this.#register(key, provider, false);
+  }
+
+  /**
+   * `provide` for a unit loaded after the lock: only new keys, never a replacement.
+   * @internal
+   */
+  provideLate<T>(key: InjectionKey<T>, provider: Provider<T>): void {
+    this.#register(key, provider, true);
+  }
+
+  #register<T>(key: InjectionKey<T>, provider: Provider<T>, isLate: boolean): void {
     const target = this.#target(key);
-    if (this.#locked) {
+    if (this.#locked && !isLate) {
       throw new DeveloperError(
         'leyyo.core.di.locked',
         `Container is locked; ${keyLabel(target)} cannot be provided`,
@@ -277,14 +301,19 @@ export class Container {
   /**
    * Bootstrap of the container: resolves every singleton factory (async ones in parallel, each
    * after its dependencies) and creates the eager instances. Failures are collected into one
-   * error.
+   * error. With a scope (a loaded unit), only its keys and classes are bootstrapped.
    * @throws {DeveloperError} `leyyo.core.di.cycle` when factory dependencies form a cycle.
    * @throws {MultipleError} with one `ProviderError` per failed provider.
    */
-  async init(): Promise<void> {
+  async init(scope?: InitScope): Promise<void> {
+    const inScope = (key: InjectionKey): boolean =>
+      scope === undefined ||
+      (scope.keys ?? []).some((k) => this.#target(k) === key) ||
+      (scope.classes ?? []).some((c) => resolveForward(c) === key);
     const factories = [...this.#allEntries()]
       .filter(([, entry]) => entry.kind === 'factory' && entry.scope === 'singleton')
-      .map(([key]) => key);
+      .map(([key]) => key)
+      .filter(inScope);
     const edgesOf = (key: InjectionKey): Iterable<InjectionKey> => this.#dependencies(key);
     for (const component of stronglyConnected(factories, edgesOf)) {
       const cycle = cycleIn(component, edgesOf);
@@ -299,8 +328,42 @@ export class Container {
     if (errors.length > 0) {
       throw MultipleError.of(errors, 'Providers could not be resolved', { count: errors.length });
     }
-    for (const key of this.#eagerKeys()) {
+    for (const key of this.#eagerKeys().filter(inScope)) {
       this.get(key);
+    }
+  }
+
+  /**
+   * Hides the targets of a unit that failed to load: lookups no longer find them.
+   * @internal
+   */
+  hide(targets: readonly object[]): void {
+    for (const target of targets) {
+      this.#hidden.add(resolveForward(target));
+    }
+  }
+
+  /**
+   * Makes hidden targets visible again (a unit loads again).
+   * @internal
+   */
+  reveal(targets: readonly object[]): void {
+    for (const target of targets) {
+      this.#hidden.delete(resolveForward(target));
+    }
+  }
+
+  /**
+   * Drops the providers and instances of the keys (a unit that failed to load).
+   * @internal
+   */
+  forget(keys: readonly KeyRef[]): void {
+    for (const key of keys) {
+      const target = this.#target(key);
+      this.#providers.delete(target);
+      this.#instances.delete(target);
+      this.#pending.delete(target);
+      this.#edges.delete(target);
     }
   }
 
@@ -346,6 +409,7 @@ export class Container {
 
   /** Forgets every provider, override and instance and unlocks the container. Only for tests. */
   $testReset(): void {
+    this.#hidden.clear();
     this.#providers.clear();
     this.#overrides.clear();
     this.#instances.clear();
@@ -360,10 +424,14 @@ export class Container {
   }
 
   #sees(cls: AnyClass): boolean {
-    return this.#classes === undefined || this.#classes.has(resolveForward(cls));
+    const target = resolveForward(cls);
+    return !this.#hidden.has(target) && (this.#classes === undefined || this.#classes(target));
   }
 
   #entryOf(key: InjectionKey): Entry | undefined {
+    if (this.#hidden.has(key)) {
+      return undefined;
+    }
     return this.#overrides.get(key) ?? this.#providers.get(key) ?? this.#discover(key);
   }
 

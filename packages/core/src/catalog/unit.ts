@@ -1,0 +1,275 @@
+import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { ErrorDef } from '../errors/error-def.ts';
+import { container as globalContainer, type Container, type Provider } from '../di/container.ts';
+import type { InjectionKey } from '../di/token.ts';
+import { lifecycle as globalLifecycle, type Lifecycle } from '../lifecycle/lifecycle.ts';
+import { findByFqn, isValidFqn, setFqn } from '../registry/fqn.ts';
+import type { AnyClass } from '../registry/registry.ts';
+
+/** Stages of a unit: `defined → loading → resolving → ready`, or `failed` (a later load retries). */
+export type UnitState = 'defined' | 'loading' | 'resolving' | 'ready' | 'failed';
+
+/** What a unit's `setup` can do: register its own providers, also after the lock. */
+export interface UnitScope {
+  /** Registers a provider of the unit; a key that is already provided cannot be replaced. */
+  provide<T>(key: InjectionKey<T>, provider: Provider<T>): void;
+}
+
+/** Definition of a unit, passed to `defineUnit`. */
+export interface UnitSpec {
+  /** Units loaded before this one, e.g. `() => import('@leyyo/core').then((m) => m.coreUnit)`. */
+  readonly deps?: readonly (() => Unit | Promise<Unit>)[];
+  /**
+   * What the unit holds, by FQN: each entry imports the module that defines the target with that
+   * FQN (a class with `@Fqn`, an error with `@ErrorDef({ fqn })`, a token...).
+   */
+  readonly entries: Readonly<Record<string, () => Promise<unknown>>>;
+  /**
+   * Registers the unit's own providers; runs after the entries are imported. It may be async,
+   * e.g. to take a token from a module of the unit.
+   */
+  readonly setup?: (scope: UnitScope) => void | Promise<void>;
+}
+
+/** Where a unit loads into; the global container and lifecycle by default. */
+export interface UnitLoadOptions {
+  readonly container?: Container;
+  readonly lifecycle?: Lifecycle;
+}
+
+/** A unit could not be loaded: an entry failed to import, a provider or a hook failed. */
+@ErrorDef({
+  code: 'leyyo.core.unit.load-failed',
+  message: 'Unit {{unit}} could not be loaded',
+  fqn: 'leyyo.core.UnitLoadError',
+})
+export class UnitLoadError extends BaseError {}
+
+/** Units each loading unit is waiting for; used to find dependency cycles between loads. */
+const waits = new Map<Unit, Set<Unit>>();
+
+function waitsFor(from: Unit, to: Unit, seen = new Set<Unit>()): boolean {
+  if (from === to) {
+    return true;
+  }
+  if (seen.has(from)) {
+    return false;
+  }
+  seen.add(from);
+  return [...(waits.get(from) ?? [])].some((next) => waitsFor(next, to, seen));
+}
+
+/**
+ * A unit of code loaded on demand (`import()`), with its dependencies. Its entries are known by
+ * FQN before anything is loaded, so the catalog can tell which unit holds a name. Loading is
+ * deduplicated (one promise) and all-or-nothing as far as the container can see: a unit that
+ * fails is hidden from lookups, its providers and instances are dropped, and a later `load()`
+ * tries again. Modules already evaluated stay in memory; JavaScript cannot unload them.
+ */
+export class Unit {
+  /** Fully qualified name of the unit, e.g. `leyyo.slugify`. */
+  readonly fqn: string;
+  readonly #spec: UnitSpec;
+  #state: UnitState = 'defined';
+  #loading: Promise<void> | undefined;
+  #targets: object[] = [];
+  #keys: InjectionKey[] = [];
+
+  /**
+   * Creates the unit and adds it to the catalog; use `defineUnit`.
+   * @throws {DeveloperError} `leyyo.core.fqn.invalid` for a malformed entry FQN;
+   * `leyyo.core.catalog.duplicate-entry` when another unit already holds an entry.
+   */
+  constructor(fqn: string, spec: UnitSpec) {
+    for (const entry of Object.keys(spec.entries)) {
+      if (!isValidFqn(entry)) {
+        throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid entry FQN "${entry}"`, {
+          unit: fqn,
+          fqn: entry,
+        });
+      }
+    }
+    setFqn(this, fqn);
+    this.fqn = fqn;
+    this.#spec = spec;
+    catalog.add(this);
+  }
+
+  /** The current stage. */
+  get state(): UnitState {
+    return this.#state;
+  }
+
+  /** FQNs of the unit's entries. */
+  get entries(): readonly string[] {
+    return Object.keys(this.#spec.entries);
+  }
+
+  /**
+   * Loads the unit after its dependencies; resolves when it is ready. While the application
+   * runs, its providers are resolved and its hooks run; before the start, the start does it.
+   * Calls during a load share it; calls after a failure load again.
+   * @throws {DeveloperError} `leyyo.core.unit.cycle`, `leyyo.core.unit.entry-missing`,
+   * `leyyo.core.unit.lifecycle-busy` (during a start or after a stop).
+   * @throws {UnitLoadError} wrapping any other failure.
+   */
+  load(options: UnitLoadOptions = {}): Promise<void> {
+    if (this.#state === 'ready') {
+      return Promise.resolve();
+    }
+    this.#loading ??= this.#run(options);
+    return this.#loading;
+  }
+
+  /**
+   * The target of one of the unit's entries, once the unit is loaded.
+   * @throws {DeveloperError} `leyyo.core.unit.entry-missing` when no target has the FQN.
+   */
+  targetOf(fqn: string): object {
+    return this.#findTarget(fqn);
+  }
+
+  /** `unit` waits for this unit; refuses when this unit (indirectly) waits for `unit`. */
+  async #awaitedBy(unit: Unit, options: UnitLoadOptions): Promise<void> {
+    if (waitsFor(this, unit)) {
+      throw new DeveloperError(
+        'leyyo.core.unit.cycle',
+        `Units depend on each other: ${unit.fqn} → ${this.fqn} → … → ${unit.fqn}`,
+        { unit: unit.fqn, dependency: this.fqn },
+      );
+    }
+    const set = waits.get(unit) ?? new Set();
+    set.add(this);
+    waits.set(unit, set);
+    try {
+      await this.load(options);
+    } finally {
+      set.delete(this);
+    }
+  }
+
+  async #run(options: UnitLoadOptions): Promise<void> {
+    const container = options.container ?? globalContainer;
+    const lifecycle = options.lifecycle ?? globalLifecycle;
+    let classes: AnyClass[] = [];
+    let hasJoined = false;
+    container.reveal(this.#targets);
+    try {
+      this.#state = 'loading';
+      const deps = await Promise.all((this.#spec.deps ?? []).map((dep) => Promise.resolve(dep())));
+      await Promise.all(deps.map((dep) => dep.#awaitedBy(this, options)));
+      await Promise.all(Object.values(this.#spec.entries).map((entry) => entry()));
+      this.#targets = this.entries.map((fqn) => this.#findTarget(fqn));
+      classes = this.#targets.filter((t): t is AnyClass => typeof t === 'function');
+
+      this.#state = 'resolving';
+      const timing = lifecycle.unitTiming;
+      if (timing === 'never') {
+        throw new DeveloperError(
+          'leyyo.core.unit.lifecycle-busy',
+          `Unit ${this.fqn} cannot be loaded while the application is ${lifecycle.state}`,
+          { unit: this.fqn, state: lifecycle.state },
+        );
+      }
+      await this.#spec.setup?.({
+        provide: (key, provider) => {
+          container.provideLate(key, provider);
+          this.#keys.push(key);
+        },
+      });
+      if (timing === 'now') {
+        await container.init({ keys: this.#keys, classes });
+        hasJoined = true;
+        await lifecycle.join(classes);
+      }
+      this.#state = 'ready';
+    } catch (e) {
+      if (hasJoined) {
+        await lifecycle.leave(classes);
+      }
+      container.forget([...this.#keys, ...classes]);
+      container.hide(this.#targets);
+      this.#keys = [];
+      this.#state = 'failed';
+      this.#loading = undefined;
+      throw e instanceof DeveloperError ? e : UnitLoadError.from(e, { unit: this.fqn });
+    }
+  }
+
+  #findTarget(fqn: string): object {
+    const target = findByFqn(fqn);
+    if (target === undefined) {
+      throw new DeveloperError(
+        'leyyo.core.unit.entry-missing',
+        `Unit ${this.fqn} lists ${fqn}, but its module defines no target with that FQN; ` +
+          'give the target its FQN at definition (e.g. @Fqn)',
+        { unit: this.fqn, fqn },
+      );
+    }
+    return target;
+  }
+}
+
+/** Every defined unit, and which unit holds which entry. */
+export class Catalog {
+  readonly #units = new Map<string, Unit>();
+  readonly #byEntry = new Map<string, Unit>();
+
+  /**
+   * Adds a unit; called by its constructor.
+   * @internal
+   */
+  add(unit: Unit): void {
+    for (const entry of unit.entries) {
+      const owner = this.#byEntry.get(entry);
+      if (owner !== undefined) {
+        throw new DeveloperError(
+          'leyyo.core.catalog.duplicate-entry',
+          `${entry} is listed by units ${owner.fqn} and ${unit.fqn}`,
+          { fqn: entry, units: [owner.fqn, unit.fqn] },
+        );
+      }
+    }
+    this.#units.set(unit.fqn, unit);
+    for (const entry of unit.entries) {
+      this.#byEntry.set(entry, unit);
+    }
+  }
+
+  /** Every unit, in definition order. */
+  get units(): readonly Unit[] {
+    return [...this.#units.values()];
+  }
+
+  /** The unit that holds the entry, without loading anything. */
+  unitOf(fqn: string): Unit | undefined {
+    return this.#byEntry.get(fqn);
+  }
+
+  /**
+   * Loads the unit that holds the entry and returns the entry's target.
+   * @throws {DeveloperError} `leyyo.core.catalog.unknown-entry` when no unit lists the FQN.
+   */
+  async resolve(fqn: string, options?: UnitLoadOptions): Promise<object> {
+    const unit = this.#byEntry.get(fqn);
+    if (unit === undefined) {
+      throw new DeveloperError('leyyo.core.catalog.unknown-entry', `No unit lists ${fqn}`, {
+        fqn,
+      });
+    }
+    await unit.load(options);
+    return unit.targetOf(fqn);
+  }
+}
+
+const CATALOG_KEY = Symbol.for('leyyo.core.catalog');
+
+/** The catalog of the process; a second copy of the same version of the package shares it. */
+export const catalog: Catalog = ((globalThis as Record<symbol, Catalog | undefined>)[
+  CATALOG_KEY
+] ??= new Catalog());
+
+/** Defines a unit and adds it to the catalog; see `UnitSpec`. */
+export function defineUnit(fqn: string, spec: UnitSpec): Unit {
+  return new Unit(fqn, spec);
+}
