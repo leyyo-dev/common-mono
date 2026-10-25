@@ -48,7 +48,7 @@ Decisions that shape everything:
 ## Done
 
 - **Phase 0, skeleton:** toolchain (Node 26, TS 6.0, Vitest with esbuild for TC39 decorators,
-  ESLint flat config, Prettier, knip, CI), `Symbol.metadata` polyfill.
+  ESLint flat config, Prettier, knip), `Symbol.metadata` polyfill.
 - **Phase 1.1, registry and FQN** (`workspaces/core/src/registry`): `registry.define`/`decorate`
   (targets, once/multiple, override/inherit/none, groups, `requiresClass`), aliases that can only
   narrow, `onApply` replay, `ClearProto`, `assign` + `ClosedForAssign`, `lock`, queries
