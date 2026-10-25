@@ -298,6 +298,20 @@ http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_L
   (opt-in, once in the entry point): an uncaught exception or unhandled rejection becomes a
   `fatal` line, the writer is flushed (2 seconds at most), the process exits.
 
+- **Phase 2f-3, ECS log schema** (`workspaces/log-ecs`, `@leyyo/log-ecs`, a package of its own):
+  `EcsSchemaProvider` writes Elastic Common Schema lines, nested: `@timestamp`, `log.level`,
+  `log.logger`, `message`, `tags`, the service (`service.name` and `version` from `systemInfo`,
+  `service.environment` from `DEPLOY_ENV` or `NODE_ENV` only when set, `cloud.region`), `host`,
+  `process` (`thread.id` is the context id), `event.duration` (nanoseconds), the error
+  (`error.type`, `code`, `message`, `stack_trace`; its group as `ctx.errorGroup` and
+  `event.category`: security → authentication, connection → network, developer →
+  configuration) and `ctx.*` for the rest, JSON texts where there is no fixed field
+  (`ctx.fields`, `ctx.params`, `ctx.causes`, `ctx.custom`). `mapContext` targets:
+  `to.field('user.id' | 'organization.id' | 'url.path' | 'http.request.method')`,
+  `to.label(name)` (keywords under `labels`), `to.extra(name)` (`ctx.custom`). `ECS_FIELDS` is
+  the single list of fields; `buildTemplate()` gives the Elasticsearch component template (`ctx`
+  never mapped dynamically).
+
 ## Left for later (noted while porting)
 
 - Error: per-class counters, emit-on-raise event.
@@ -326,12 +340,8 @@ http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_L
 
 ## Next
 
-Phase 2f-3, `@leyyo/log-ecs` (`EcsSchemaProvider`: ECS field names, `mapContext` targets
-`field` / `label` / `extra`, service fields from `systemInfo` and `CommonConfig`, the error group
-as `error.group` and `event.category`, the Elastic index template); Phase 2f-4,
-`@leyyo/log-pino` (`PinoWriterProvider`, pino re-exported). Each is a workspace of its own; the
-org rule `mon.11.1` and the `log` rule are reviewed first. The full design is in the planning
-document.
+Phase 2f-4, `@leyyo/log-pino` (`workspaces/log-pino`): `PinoWriterProvider`, pino as its
+dependency and re-exported. The full design is in the planning document.
 Then Policy (record-level authorization); then Phase 3, the first vertical slice
 (`@leyyo/http` with Express and Fastify providers, a controller, OpenAPI).
 leyyo/playground stays until then and becomes the app of that slice: its environment moves from

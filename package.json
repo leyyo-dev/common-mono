@@ -24,6 +24,7 @@
   "workspaces": [
     "workspaces/core",
     "workspaces/node",
+    "workspaces/log-ecs",
     "workspaces/playground"
   ],
   "engines": {

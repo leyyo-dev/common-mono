@@ -1,0 +1,49 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+░██
+░██
+░██ ░███████  ░████████        ░███████  ░███████  ░███████
+░██░██    ░██░██    ░██░██████░██    ░██░██    ░██░██
+░██░██    ░██░██    ░██       ░█████████░██        ░███████
+░██░██    ░██░██   ░███       ░██       ░██    ░██       ░██
+░██ ░███████  ░█████░██        ░███████  ░███████  ░███████
+                    ░██
+              ░███████
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 log
+🟩 ecs
+🟩 elastic
+🟩 elasticsearch
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
+# @leyyo/log-ecs
+
+The Elastic log schema of the Leyyo platform: log lines in Elastic Common Schema, for Elasticsearch and Kibana, and the index template of their fields.
+
+```bash
+npm install @leyyo/log-ecs @leyyo/node @leyyo/core
+```
+
+```ts
+import { logger, provider } from '@leyyo/core';
+import { EcsSchemaProvider } from '@leyyo/log-ecs';
+
+const ecs = new EcsSchemaProvider();
+ecs.mapContext((read, to) => {
+  to.field('user.id', read(ctx.tokens.userId));
+  to.label('tenant', read(ctx.tokens.tenantId));
+});
+provider.define(ecs);
+logger.setFormat('json');
+```
+
+`ecs.buildTemplate()` gives the Elasticsearch component template of the fields; attach it to the log index or data stream (e.g. as `logs@custom`).
