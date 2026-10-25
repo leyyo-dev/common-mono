@@ -4,6 +4,7 @@ import {
   ClearProto,
   ClosedForAssign,
   CORE_VERSION,
+  defineFqnScope,
   DeveloperError,
   ensureName,
   findByFqn,
@@ -658,5 +659,27 @@ describe('[1.11] categories, tags, contexts and lookup', () => {
     expect(codeOf(() => Base.alias({ fqn: 'test.lookup.Wider', contexts: ['cron'] }))).toBe(
       'leyyo.core.decorator.alias-widens',
     );
+  });
+});
+
+describe('[1.12] project FQN scope', () => {
+  it('[1.12.1] builds FQNs from one prefix, also for narrower scopes', () => {
+    const FQN = defineFqnScope('test.scope.sales');
+    expect(FQN.of('UserService')).toBe('test.scope.sales.UserService');
+    expect(FQN.sub('orders').of('Item')).toBe('test.scope.sales.orders.Item');
+    expect(String(FQN)).toBe('test.scope.sales');
+    expect(codeOf(() => defineFqnScope('not valid'))).toBe('leyyo.core.fqn.invalid');
+    expect(codeOf(() => FQN.of('has space'))).toBe('leyyo.core.fqn.invalid');
+  });
+
+  it('[1.12.2] @Fqn with a scope adds the class name', () => {
+    const FQN = defineFqnScope('test.scope.billing');
+    @Fqn(FQN)
+    class InvoiceService {
+      id = 1;
+    }
+    expect(getFqn(InvoiceService)).toBe('test.scope.billing.InvoiceService');
+    expect(findByFqn('test.scope.billing.InvoiceService')).toBe(InvoiceService);
+    expect(() => Fqn('')).toThrow('@Fqn requires a non-empty name');
   });
 });

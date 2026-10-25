@@ -1,4 +1,5 @@
-import { setFqn } from './fqn.ts';
+import { DeveloperError } from '../errors/base.error.ts';
+import { FqnScope, setFqn } from './fqn.ts';
 import { registry, type DecoratorRef } from './registry.ts';
 
 /**
@@ -57,22 +58,40 @@ const closedForAssign = builtin('leyyo.core.ClosedForAssign', () =>
 export const ClosedForAssign = closedForAssign.factory(() => closedForAssign.decorate());
 
 const fqnDecorator = builtin('leyyo.core.Fqn', () =>
-  registry.defineSystem<string>({
+  registry.defineSystem<string | FqnScope>({
     fqn: 'leyyo.core.Fqn',
     targets: ['class'],
     inherit: 'none',
     validate(fqn) {
-      if (typeof fqn !== 'string' || fqn === '') {
-        throw new TypeError('@Fqn requires a non-empty name');
+      if (!(fqn instanceof FqnScope) && (typeof fqn !== 'string' || fqn === '')) {
+        throw new DeveloperError('leyyo.core.fqn.invalid', '@Fqn requires a non-empty name', {
+          fqn,
+        });
       }
     },
     onDecorate(fqn, context) {
+      let name: string;
+      if (fqn instanceof FqnScope) {
+        if (context.name === undefined || typeof context.name !== 'string') {
+          throw new DeveloperError(
+            'leyyo.core.fqn.anonymous',
+            '@Fqn with a scope needs a named class; give the name: @Fqn(FQN.of(...))',
+            { scope: fqn.prefix },
+          );
+        }
+        name = fqn.of(context.name);
+      } else {
+        name = fqn;
+      }
       context.addInitializer(function (this: unknown) {
-        setFqn(this as object, fqn);
+        setFqn(this as object, name);
       });
     },
   }),
 );
 
-/** Gives the class a Java-style fully qualified name, e.g. `@Fqn('com.samet.sales.OrderService')`. */
-export const Fqn = fqnDecorator.factory((fqn: string) => fqnDecorator.decorate(fqn));
+/**
+ * Gives the class a Java-style fully qualified name: `@Fqn('com.samet.sales.OrderService')`, or
+ * with the project's scope `@Fqn(FQN)`, which adds the class name (`FQN.of('OrderService')`).
+ */
+export const Fqn = fqnDecorator.factory((fqn: string | FqnScope) => fqnDecorator.decorate(fqn));

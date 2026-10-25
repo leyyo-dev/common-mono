@@ -111,3 +111,54 @@ export function ensureName(target: (...args: never[]) => unknown, prefix = 'Anon
   Object.defineProperty(target, 'name', { value: name, configurable: true });
   return name;
 }
+
+/**
+ * The FQN prefix of a project, defined once (e.g. in `src/fqn.ts`) and never exported from the
+ * package, so nobody writes `com.samet.sales.` by hand:
+ * `export const FQN = defineFqnScope('com.samet.sales')`, then `FQN.of('UserService')`.
+ */
+export class FqnScope {
+  /** The prefix, e.g. `com.samet.sales`. */
+  readonly prefix: string;
+
+  /**
+   * Creates the scope; use `defineFqnScope`.
+   * @throws {DeveloperError} `leyyo.core.fqn.invalid` for a malformed prefix.
+   */
+  constructor(prefix: string) {
+    if (!isValidFqn(prefix)) {
+      throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN prefix "${prefix}"`, {
+        fqn: prefix,
+      });
+    }
+    this.prefix = prefix;
+    Object.freeze(this);
+  }
+
+  /**
+   * The FQN of a name in this scope: `FQN.of('UserService')` → `com.samet.sales.UserService`.
+   * @throws {DeveloperError} `leyyo.core.fqn.invalid` when the result is not a valid FQN.
+   */
+  of(name: string): string {
+    const fqn = `${this.prefix}.${name}`;
+    if (!isValidFqn(fqn)) {
+      throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN "${fqn}"`, { fqn });
+    }
+    return fqn;
+  }
+
+  /** A narrower scope: `FQN.sub('orders')` → `com.samet.sales.orders`. */
+  sub(name: string): FqnScope {
+    return new FqnScope(this.of(name));
+  }
+
+  /** The prefix. */
+  toString(): string {
+    return this.prefix;
+  }
+}
+
+/** Defines the FQN scope of a project; see `FqnScope`. */
+export function defineFqnScope(prefix: string): FqnScope {
+  return new FqnScope(prefix);
+}

@@ -174,6 +174,11 @@ container })` checks everything once (method, endpoint decorator, host, matching
   (shared names refused); rules, pipes, `@Pii`, views and groups come along; classes made by
   them carry no decorators, `fieldsOf` / `isDto` see their fields.
 
+- **FQN scope:** `defineFqnScope(prefix)` → `FqnScope` with `of(name)`, `sub(name)`; `@Fqn(scope)`
+  adds the class name from the TC39 context. Each project keeps its scope in `src/fqn.ts`, not
+  exported (rule in `CONTRIBUTING.md`). The core's own `'leyyo.core.…'` strings are not moved to
+  a scope yet.
+
 ## Left for later (noted while porting)
 
 - Error: per-class counters, emit-on-raise event, shortening known package paths in stacks,
@@ -204,6 +209,5 @@ container })` checks everything once (method, endpoint decorator, host, matching
 
 Phase 2d: ASL (per-call context for every transport) with the test context; then the config
 engine with OTA. Planned and noted in the planning document: Policy (record-level
-authorization, after ASL), a decorator's `invoke` for validators/pipes, project FQN prefix
-helper. Propose the design first and wait for approval before writing code, as in earlier
+authorization, after ASL), a decorator's `invoke` for validators/pipes. Propose the design first and wait for approval before writing code, as in earlier
 phases.

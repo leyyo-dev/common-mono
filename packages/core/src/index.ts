@@ -23,7 +23,16 @@ export type {
   SerializedError,
   SerializedMultipleError,
 } from './errors/types.ts';
-export { ensureName, findByFqn, getFqn, isValidFqn, nameOf, setFqn } from './registry/fqn.ts';
+export {
+  defineFqnScope,
+  ensureName,
+  findByFqn,
+  FqnScope,
+  getFqn,
+  isValidFqn,
+  nameOf,
+  setFqn,
+} from './registry/fqn.ts';
 export { linkReplacement, resolveForward, resolveOriginal } from './registry/forward.ts';
 export { stableTopologicalSort, type OrderConstraint } from './registry/order.ts';
 export {
