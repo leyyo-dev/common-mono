@@ -7,6 +7,7 @@ import { formatType } from '../types/node.ts';
 import { resolveType } from '../types/type-registry.ts';
 import { FAILED, WalkContext, type FieldInfo, type Visited } from '../types/walk.ts';
 import './dto.ts';
+import { knownPii } from './known-pii.ts';
 import { fieldsOf, REMOVE, type FieldPipe, type FieldSpec, type PipeMode } from './rules.ts';
 
 /** A value breaks a validator. Its code is the validator's FQN, also the i18n key of its text. */
@@ -119,7 +120,23 @@ function runField(
   if (ctx.violations.length > violationsBefore) {
     return FAILED;
   }
-  return runPipes(value, spec.pipes.get('afterValidate'), 'afterValidate', field);
+  const result = runPipes(value, spec.pipes.get('afterValidate'), 'afterValidate', field);
+  learnPii(result, spec, field);
+  return result;
+}
+
+/**
+ * A string that a field's log pipes would mask (`@Pii`, `@Secret`) is remembered as personal
+ * data the moment it enters, so the log masks it also where it later shows up bare.
+ */
+function learnPii(value: unknown, spec: FieldSpec, field: FieldInfo): void {
+  const logPipes = spec.pipes.get('log');
+  if (typeof value !== 'string' || logPipes === undefined || logPipes.length === 0) {
+    return;
+  }
+  if (runPipes(value, logPipes, 'log', field) !== value) {
+    knownPii.add(value);
+  }
 }
 
 function violationOf(

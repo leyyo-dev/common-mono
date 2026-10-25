@@ -8,6 +8,7 @@ import { registry as globalRegistry, type AnyClass, type Registry } from '../reg
 import { hookDefOf, hooksOf, type HookStage } from './hooks.ts';
 import { runInScope } from '../handler/scope.ts';
 import { logger, type Logger } from '../log/logger.ts';
+import { provider } from '../provider/pool.ts';
 import { config as globalConfig, type ConfigEngine } from '../config/engine.ts';
 
 /**
@@ -139,6 +140,7 @@ export class Lifecycle {
         this.#logConfig();
       }
       logger.verify();
+      provider.verify();
       logger.release();
       this.#moveTo('bootstrap');
       await this.#config.loadRemote();
@@ -155,6 +157,7 @@ export class Lifecycle {
       this.#moveTo('ready');
       await this.#runStage('ready', targets, false, Number.POSITIVE_INFINITY);
       this.#moveTo('running');
+      provider.print();
       log().info('application started', { durationMs: Math.round(performance.now() - started) });
     } catch (e) {
       logger.release();

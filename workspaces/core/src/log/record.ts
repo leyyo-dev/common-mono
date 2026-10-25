@@ -40,6 +40,8 @@ export interface LogRecord {
   readonly mapped?: Readonly<Record<string, unknown>>;
   /** Tags of the logger that wrote it, e.g. `audit`; providers can filter on them. */
   readonly tags?: readonly string[];
+  /** Set when a value was cut to the size limits. */
+  readonly truncated?: true;
   /** What went wrong while the line was built (a throwing field function or context mapping); the line is written anyway. */
   readonly problems?: readonly string[];
 }

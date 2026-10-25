@@ -35,6 +35,9 @@ export function renderText(record: LogRecord): string {
       pieces.push(`${where}${correlation}`);
     }
   }
+  if (record.truncated === true) {
+    pieces.push('truncated');
+  }
   if (record.problems !== undefined && record.problems.length > 0) {
     pieces.push(`problems=${JSON.stringify(record.problems)}`);
   }

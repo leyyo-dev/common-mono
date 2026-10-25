@@ -1,4 +1,4 @@
-import { isLevelOn, type LogLevel } from './level.ts';
+import { Provider } from '../provider/pool.ts';
 import type { LogFormat, LogRecord } from './record.ts';
 
 /** A line on its way to the providers: the record, and its JSON and text forms, each built once. */
@@ -11,13 +11,9 @@ export interface LogLine {
 }
 
 /** Options every provider takes, beside the options of its own library. */
-export interface LogProviderOptions {
-  /** Name of the provider, unique in the process; each provider class has its own default. */
+export interface LogWriterProviderOptions {
+  /** Name of the provider, unique among the log writers; the technology by default. */
   readonly name?: string;
-  /** Lowest level this provider writes, e.g. `warn` for an alerting provider; every level by default. */
-  readonly level?: LogLevel;
-  /** Writes only the lines it accepts, e.g. `(record) => record.tags?.includes('audit') === true`. */
-  readonly filter?: (record: LogRecord) => boolean;
   /** Builds the text lines of this provider, e.g. in an access log format; the default line otherwise. */
   readonly textFormatter?: (line: LogLine) => string;
 }
@@ -25,29 +21,23 @@ export interface LogProviderOptions {
 /**
  * Where log lines go: the console, stdout, pino, a log database... A provider says which formats
  * and schemas it can write; the logger builds and masks every line once, and the provider only
- * writes it. Register one with `defineLogProvider(new XProvider({ ...leyyo }, { ...library }))`.
+ * writes it. Register one with `provider.define(new XWriterProvider({ ...leyyo }, { ...library }))`.
  */
-export abstract class LogProvider<N = unknown> {
-  readonly name: string;
-  readonly level: LogLevel | undefined;
+export abstract class LogWriterProvider<N = unknown> extends Provider<N> {
+  readonly area = 'log-writer';
   readonly textFormatter: ((line: LogLine) => string) | undefined;
-  readonly filter: ((record: LogRecord) => boolean) | undefined;
   /** Formats the provider can write. */
   abstract readonly formats: readonly LogFormat[];
-  /** Schemas the provider can write JSON in; empty means every schema. */
+  /** Schema technologies (`leyyo`, `ecs`...) the writer can write JSON in; empty means every schema. */
   readonly schemas: readonly string[] = [];
-  /** The object of the library underneath (a console, a pino logger...), for direct use. */
-  abstract readonly native: N;
 
-  /** Takes the provider class's default name and the options every provider shares. */
-  constructor(defaultName: string, options: LogProviderOptions = {}) {
-    this.name = options.name ?? defaultName;
-    this.level = options.level;
+  /** Takes the technology (`console`, `pino`...) and the options every log writer shares. */
+  constructor(tech: string, options: LogWriterProviderOptions = {}) {
+    super(tech, options.name);
     this.textFormatter = options.textFormatter;
-    this.filter = options.filter;
   }
 
-  /** Whether the provider can write the format (and, for JSON, the schema). */
+  /** Whether the writer can write the format (and, for JSON, the schema's technology). */
   supports(format: LogFormat, schema: string): boolean {
     if (!this.formats.includes(format)) {
       return false;
@@ -56,28 +46,11 @@ export abstract class LogProvider<N = unknown> {
   }
 
   /**
-   * Whether the provider takes the line: its level and its filter.
-   * @internal
-   */
-  takes(record: LogRecord): boolean {
-    if (this.level !== undefined && !isLevelOn(record.level, this.level)) {
-      return false;
-    }
-    try {
-      return this.filter?.(record) ?? true;
-    } catch {
-      return false;
-    }
-  }
-
-  /**
-   * Writes a line the provider takes.
+   * Writes a line in the format.
    * @internal
    */
   accept(line: LogLine, format: LogFormat): void {
-    if (this.takes(line.record)) {
-      this.write(line, format);
-    }
+    this.write(line, format);
   }
 
   /**
@@ -113,11 +86,11 @@ export abstract class LogProvider<N = unknown> {
   protected abstract write(line: LogLine, format: LogFormat): void;
 }
 
-/** What `ConsoleProvider` writes to: the global console or one of the same shape. */
+/** What `ConsoleWriterProvider` writes to: the global console or one of the same shape. */
 export type ConsoleLike = Pick<Console, 'debug' | 'info' | 'warn' | 'error'>;
 
-/** Options of `ConsoleProvider`. */
-export interface ConsoleProviderOptions extends LogProviderOptions {
+/** Options of `ConsoleWriterProvider`. */
+export interface ConsoleWriterProviderOptions extends LogWriterProviderOptions {
   /** The console to write to; the global one by default. */
   readonly console?: ConsoleLike;
 }
@@ -126,12 +99,12 @@ export interface ConsoleProviderOptions extends LogProviderOptions {
  * Writes lines to the console (browsers included), JSON or text; the default provider of
  * `@leyyo/core` until another one is defined.
  */
-export class ConsoleProvider extends LogProvider<ConsoleLike> {
+export class ConsoleWriterProvider extends LogWriterProvider<ConsoleLike> {
   readonly formats: readonly LogFormat[] = ['json', 'text'];
   readonly native: ConsoleLike;
 
   /** Writes to the given console, or to the global one. */
-  constructor(options: ConsoleProviderOptions = {}) {
+  constructor(options: ConsoleWriterProviderOptions = {}) {
     super('console', options);
     this.native = options.console ?? globalThis.console;
   }

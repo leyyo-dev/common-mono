@@ -3,14 +3,26 @@ import { config } from '../config/engine.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import type { DurationKind } from '../handler/duration.ts';
 import { callScope } from '../handler/scope.ts';
+import { provider } from '../provider/pool.ts';
 import { nameOf } from '../registry/fqn.ts';
 import { LogConfig } from './config.ts';
 import { isLevelOn, LogLevelItems, type LineLevel, type LogLevel } from './level.ts';
-import { ConsoleProvider, LogProvider, type LogLine } from './provider.ts';
+import { ConsoleWriterProvider, LogWriterProvider, type LogLine } from './provider.ts';
 import type { LogContext, LogFormat, LogRecord } from './record.ts';
-import { LeyyoSchema, LogSchema, type ContextReader } from './schema.ts';
+import { LeyyoSchemaProvider, LogSchemaProvider, type ContextReader } from './schema.ts';
+import { StackShortener } from './stack.ts';
 import { renderText } from './text.ts';
-import { REDACTED, toLogFields, toLoggedError } from './value.ts';
+import {
+  BUILTIN_PII_KEYS,
+  DEFAULT_LOG_LIMITS,
+  REDACTED,
+  toLogFields,
+  toLoggedError,
+  toLogValue,
+  type LogLimits,
+  type LogValueOptions,
+  type LogValueTrack,
+} from './value.ts';
 
 /** Fields of a log line: small values (ids, counts, flags). */
 export type LogFields = Readonly<Record<string, unknown>>;
@@ -49,6 +61,18 @@ export interface OtaChange {
   readonly reason?: string;
 }
 
+/** A PII key patch: `true` adds a key, `null` removes a key OTA added. */
+export type PiiKeyPatch = Readonly<Record<string, true | null>>;
+
+/** Where a PII key comes from. */
+export type PiiKeySource = 'builtin' | 'env' | 'code' | 'ota';
+
+/** One PII key and where it comes from. */
+export interface PiiKey {
+  readonly key: string;
+  readonly source: PiiKeySource;
+}
+
 /** What the logger has done so far. */
 export interface LogStatus {
   /** Lines handed to the providers. */
@@ -56,13 +80,11 @@ export interface LogStatus {
 }
 
 interface LogState {
-  providers: LogProvider[];
-  isDefaultProviders: boolean;
-  readonly schemas: Map<string, LogSchema>;
-  /** The default schema, also when `leyyo` was never defined. */
-  readonly base: LogSchema;
+  /** The one log writer: the console writer until another is defined. */
+  writer: LogWriterProvider;
+  /** The one schema: `leyyo` until another is defined. */
+  schema: LogSchemaProvider;
   format: LogFormat | undefined;
-  schema: LogSchema | undefined;
   readonly codeLevels: Map<string, LogLevel>;
   readonly otaLevels: Map<string, LogLevel>;
   /** Raised on every change of the rules; the cache below is valid for one version. */
@@ -72,13 +94,31 @@ interface LogState {
   /** Lines kept back while the application starts (see `hold`). */
   held: LogRecord[] | undefined;
   readonly warned: Set<string>;
-  readonly fallback: ConsoleProvider;
+  readonly fallback: ConsoleWriterProvider;
   lines: number;
+  readonly codePiiKeys: Set<string>;
+  readonly otaPiiKeys: Set<string>;
+  limits: Partial<LogLimits> | undefined;
+  /** Letter → npm scope without `@`. */
+  readonly shortcuts: Map<string, string>;
+  readonly stackPrefixes: string[];
+  stackCompact: boolean | undefined;
+  stackStripDirs: readonly string[] | undefined;
+  valueCache: { version: number; settings: LogConfig | undefined; values: ValueSetup } | undefined;
+}
+
+/** How values of a line are built, for the settings of one version. */
+interface ValueSetup {
+  readonly options: LogValueOptions;
+  readonly shortener: StackShortener;
 }
 
 const NO_ERROR = Symbol('no-error');
 const MAX_HELD = 1000;
 const LEVEL_KEY = /^(\*|[^*\s]+\.\*|[^*\s]+)$/;
+const SHORTCUT_LETTER = /^[a-z]$/;
+const SCOPE_NAME = /^[a-z0-9][a-z0-9._-]*$/;
+const LIMIT_KEYS = ['maxString', 'maxItems', 'maxKeys', 'maxDepth', 'maxLine'] as const;
 
 const DURATION_LEVELS: Readonly<Record<DurationKind, LineLevel>> = {
   expected: 'debug',
@@ -214,13 +254,7 @@ export class Logger {
     if (!this.isEnabled(level)) {
       return;
     }
-    const state = this.#state;
-    // While lines are held, the providers are not set up yet: every line is kept.
-    if (state.held === undefined && !state.providers.some((p) => isLevelFor(p, level))) {
-      // Nobody writes this level: the fields are never computed.
-      return;
-    }
-    emit(state, this.#build(level, message, args, durationMs));
+    emit(this.#state, this.#build(level, message, args, durationMs));
   }
 
   #build(
@@ -246,6 +280,8 @@ export class Logger {
       }
     }
     const problems: string[] = [];
+    const { options } = valueSetup(this.#state);
+    const track: LogValueTrack = { isTruncated: false };
     if (typeof fields === 'function') {
       try {
         fields = (fields as () => unknown)();
@@ -256,13 +292,15 @@ export class Logger {
     }
     const merged =
       typeof fields === 'object' && fields !== null
-        ? toLogFields({ ...this.#fields, ...(fields as LogFields) })
-        : toLogFields(this.#fields);
+        ? toLogFields({ ...this.#fields, ...(fields as LogFields) }, options, track)
+        : toLogFields(this.#fields, options, track);
     const name = this.name;
     const context = readContext();
     let mapped: Readonly<Record<string, unknown>> | undefined;
     if (context !== undefined) {
-      const result = effectiveSchema(this.#state).mapRecord(contextReader());
+      const result = effectiveSchema(this.#state).mapRecord(contextReader(), (value) =>
+        toLogValue(value, options, track),
+      );
       mapped = result.values;
       if (result.problem !== undefined) {
         problems.push(`mapContext: ${result.problem}`);
@@ -274,19 +312,15 @@ export class Logger {
       ...(name === undefined ? {} : { logger: name }),
       message,
       ...(merged === undefined ? {} : { fields: merged }),
-      ...(error === NO_ERROR ? {} : { error: toLoggedError(error) }),
+      ...(error === NO_ERROR ? {} : { error: toLoggedError(error, name, options, track) }),
       ...(durationMs === undefined ? {} : { durationMs }),
       ...(context === undefined ? {} : { context }),
       ...(mapped === undefined ? {} : { mapped }),
       ...(this.#tags.length === 0 ? {} : { tags: this.#tags }),
+      ...(track.isTruncated ? { truncated: true as const } : {}),
       ...(problems.length === 0 ? {} : { problems }),
     };
   }
-}
-
-/** Whether a provider writes lines of the level at all (its filter is checked per line). */
-function isLevelFor(provider: LogProvider, level: LineLevel): boolean {
-  return provider.level === undefined || isLevelOn(level, provider.level);
 }
 
 /** The context of the active call scope, if any. */
@@ -338,10 +372,62 @@ function effectiveFormat(state: LogState): LogFormat {
   return state.format ?? logSettings()?.format ?? (isLocal() ? 'text' : 'json');
 }
 
-function effectiveSchema(state: LogState): LogSchema {
-  const named = logSettings()?.schema;
-  const fromEnv = named === undefined ? undefined : state.schemas.get(named);
-  return state.schema ?? fromEnv ?? state.schemas.get('leyyo') ?? state.base;
+function effectiveSchema(state: LogState): LogSchemaProvider {
+  return state.schema;
+}
+
+/** The PII keys, limits and stack shortening of the current settings; built once per version. */
+function valueSetup(state: LogState): ValueSetup {
+  const settings = logSettings();
+  const cached = state.valueCache;
+  if (cached?.version === state.version && cached.settings === settings) {
+    return cached.values;
+  }
+  const keys = new Set(
+    [
+      ...BUILTIN_PII_KEYS,
+      ...(settings?.piiKeys ?? []),
+      ...state.codePiiKeys,
+      ...state.otaPiiKeys,
+    ].map((key) => key.toLowerCase()),
+  );
+  const limits: Record<string, number> = { ...DEFAULT_LOG_LIMITS };
+  for (const key of LIMIT_KEYS) {
+    const value = state.limits?.[key] ?? settings?.[key];
+    if (value !== undefined && value > 0) {
+      limits[key] = value;
+    }
+  }
+  const letters = new Map<string, string>(Object.entries(settings?.shortcuts ?? {}));
+  for (const [letter, scope] of state.shortcuts) {
+    letters.set(letter, scope);
+  }
+  const scopes = new Map<string, string>();
+  for (const [letter, scope] of letters) {
+    if (SHORTCUT_LETTER.test(letter) && SCOPE_NAME.test(scope) && scope !== 'leyyo') {
+      scopes.set(`@${scope}`, `#${letter}`);
+    }
+  }
+  scopes.set('@leyyo', '#_');
+  const prefixes = [...(settings?.stackPrefixes ?? []), ...state.stackPrefixes]
+    .map((prefix) => (prefix.endsWith('/') ? prefix : `${prefix}/`))
+    .sort((a, b) => b.length - a.length);
+  const shortener = new StackShortener({
+    prefixes,
+    isCompact: state.stackCompact ?? settings?.stackCompact ?? true,
+    scopes,
+    stripDirs: state.stackStripDirs ?? settings?.stackStripDirs ?? ['dist', 'src'],
+  });
+  const values: ValueSetup = {
+    options: {
+      isPiiKey: (key) => keys.has(key),
+      limits: limits as unknown as LogLimits,
+      shortenStack: (stack) => shortener.shorten(stack),
+    },
+    shortener,
+  };
+  state.valueCache = { version: state.version, settings, values };
+  return values;
 }
 
 /** The level rules of every layer, the later layer winning on the same key. */
@@ -417,7 +503,7 @@ function patchLevels(state: LogState, layer: Map<string, LogLevel>, patch: Level
 }
 
 /** A line of a record: its JSON and text forms are built once, when a provider asks. */
-function toLine(record: LogRecord, schema: LogSchema): LogLine {
+function toLine(record: LogRecord, schema: LogSchemaProvider): LogLine {
   let json: Readonly<Record<string, unknown>> | undefined;
   let text: string | undefined;
   return {
@@ -427,7 +513,7 @@ function toLine(record: LogRecord, schema: LogSchema): LogLine {
   };
 }
 
-/** Hands a record to the providers, or keeps it back while the application starts. */
+/** Hands a record to the writer, or keeps it back while the application starts. */
 function emit(state: LogState, record: LogRecord): void {
   if (state.held !== undefined) {
     state.held.push(record);
@@ -443,39 +529,31 @@ function deliver(state: LogState, record: LogRecord): void {
   const format = effectiveFormat(state);
   const schema = effectiveSchema(state);
   const line = toLine(record, schema);
-  let isWritten = false;
-  for (const provider of state.providers) {
-    if (!provider.takes(record)) {
-      continue;
+  const writer = state.writer;
+  try {
+    if (writer.supports(format, schema.tech)) {
+      writer.accept(line, format);
+    } else if (writer.formats.includes('text')) {
+      warnOnce(state, writer, format, schema);
+      writer.accept(line, 'text');
+    } else {
+      // The writer cannot write anything readable here: the line goes to the console.
+      warnOnce(state, writer, format, schema);
+      state.fallback.accept(line, 'text');
     }
-    isWritten = true;
-    try {
-      if (provider.supports(format, schema.name)) {
-        provider.accept(line, format);
-      } else if (provider.formats.includes('text')) {
-        warnOnce(state, provider, format, schema);
-        provider.accept(line, 'text');
-      } else {
-        // The provider cannot write anything readable here: the line goes to the console.
-        warnOnce(state, provider, format, schema);
-        state.fallback.accept(line, 'text');
-      }
-    } catch {
-      // A broken provider must not break the caller or the other providers.
-    }
+  } catch {
+    // A broken writer must not break the caller.
   }
-  if (isWritten) {
-    state.lines += 1;
-  }
+  state.lines += 1;
 }
 
 function warnOnce(
   state: LogState,
-  provider: LogProvider,
+  provider: LogWriterProvider,
   format: LogFormat,
-  schema: LogSchema,
+  schema: LogSchemaProvider,
 ): void {
-  const key = `${provider.name}/${format}/${schema.name}`;
+  const key = `${provider.label}/${format}/${schema.tech}`;
   if (state.warned.has(key)) {
     return;
   }
@@ -484,15 +562,16 @@ function warnOnce(
     level: 'warn',
     time: new Date(),
     logger: 'leyyo.core.Logger',
-    message: 'log provider cannot write the format; text is written instead',
-    fields: { provider: provider.name, format, schema: schema.name },
+    message: 'log writer cannot write the format; text is written instead',
+    fields: { writer: provider.label, format, schema: schema.tech },
   };
   state.fallback.accept(toLine(record, schema), 'text');
 }
 
 /**
  * The logger of the process (`logger.named(OrderService)` for a class's own logger) and the
- * place its providers, schemas, format and levels are set.
+ * place its format, levels and limits are set; its writer and schema are providers
+ * (`provider.define`).
  */
 export class RootLogger extends Logger {
   readonly #state: LogState;
@@ -509,6 +588,40 @@ export class RootLogger extends Logger {
       this.#logChange('ota', patch, rejected, change);
       return rejected;
     },
+    /**
+     * Adds PII keys (`true`) or removes keys OTA added before (`null`); keys of the environment,
+     * the code or the built-in list cannot be removed, so OTA only widens the masking. Invalid
+     * entries are skipped and logged; the change is logged with its actor. Returns the rejected
+     * keys.
+     */
+    setPiiKeys: (patch: PiiKeyPatch, change: OtaChange): readonly string[] => {
+      const state = this.#state;
+      const rejected: string[] = [];
+      // OTA data comes from outside: the values are checked, whatever the type says.
+      for (const [key, value] of Object.entries(patch as Readonly<Record<string, unknown>>)) {
+        const name = key.trim().toLowerCase();
+        if (name === '' || (value !== true && value !== null)) {
+          rejected.push(key);
+        } else if (value) {
+          state.otaPiiKeys.add(name);
+        } else {
+          state.otaPiiKeys.delete(name);
+        }
+      }
+      state.version += 1;
+      const log = this.named('leyyo.core.Logger');
+      if (rejected.length > 0) {
+        log.error('invalid PII keys skipped', { rejected });
+      }
+      log.info('log PII keys changed', {
+        actor: change.actor,
+        reason: change.reason,
+        changes: Object.fromEntries(
+          Object.entries(patch).filter(([key]) => !rejected.includes(key)),
+        ),
+      });
+      return rejected;
+    },
   };
 
   /** @internal */
@@ -517,9 +630,9 @@ export class RootLogger extends Logger {
     this.#state = state;
   }
 
-  /** The providers every line goes to. */
-  get providers(): readonly LogProvider[] {
-    return this.#state.providers;
+  /** The writer every line goes to: the console writer until another is defined. */
+  get writer(): LogWriterProvider {
+    return this.#state.writer;
   }
 
   /**
@@ -530,58 +643,25 @@ export class RootLogger extends Logger {
     return effectiveFormat(this.#state);
   }
 
-  /** The schema JSON lines are written in: code, else `LOG_SCHEMA`, else `leyyo`. */
-  get schema(): LogSchema {
+  /** The schema JSON lines are written in: `leyyo` until another is defined. */
+  get schema(): LogSchemaProvider {
     return effectiveSchema(this.#state);
   }
 
   /**
-   * Adds a provider; the first one replaces the default console provider.
-   * @throws {DeveloperError} `leyyo.core.log.not-a-provider`, `leyyo.core.log.duplicate-provider`.
+   * Puts the log writer to work; `provider.define` calls it after its checks.
+   * @internal
    */
-  defineProvider(provider: LogProvider): this {
-    const state = this.#state;
-    if (!(provider instanceof LogProvider)) {
-      throw new DeveloperError(
-        'leyyo.core.log.not-a-provider',
-        'A log provider must extend LogProvider',
-        {},
-      );
-    }
-    if (!state.isDefaultProviders && state.providers.some((p) => p.name === provider.name)) {
-      throw new DeveloperError(
-        'leyyo.core.log.duplicate-provider',
-        `Log provider "${provider.name}" is already defined`,
-        { provider: provider.name },
-      );
-    }
-    state.providers = state.isDefaultProviders ? [provider] : [...state.providers, provider];
-    state.isDefaultProviders = false;
-    return this;
+  attachWriter(writer: LogWriterProvider): void {
+    this.#state.writer = writer;
   }
 
   /**
-   * Adds a schema that `LOG_SCHEMA` or `setSchema` can pick by its name.
-   * @throws {DeveloperError} `leyyo.core.log.not-a-schema`, `leyyo.core.log.duplicate-schema`.
+   * Puts the schema to work; `provider.define` calls it after its checks.
+   * @internal
    */
-  defineSchema(schema: LogSchema): this {
-    const schemas = this.#state.schemas;
-    if (!(schema instanceof LogSchema)) {
-      throw new DeveloperError(
-        'leyyo.core.log.not-a-schema',
-        'A log schema must extend LogSchema',
-        {},
-      );
-    }
-    if (schemas.has(schema.name)) {
-      throw new DeveloperError(
-        'leyyo.core.log.duplicate-schema',
-        `Log schema "${schema.name}" is already defined`,
-        { schema: schema.name },
-      );
-    }
-    schemas.set(schema.name, schema);
-    return this;
+  attachSchema(schema: LogSchemaProvider): void {
+    this.#state.schema = schema;
   }
 
   /**
@@ -593,35 +673,6 @@ export class RootLogger extends Logger {
       throw alreadySet('format');
     }
     this.#state.format = format;
-    return this;
-  }
-
-  /**
-   * Sets the schema in code, once (a schema object is defined as well); it wins over
-   * `LOG_SCHEMA`.
-   * @throws {DeveloperError} `leyyo.core.log.already-set`, `leyyo.core.log.unknown-schema`.
-   */
-  setSchema(schema: LogSchema | string): this {
-    const state = this.#state;
-    if (state.schema !== undefined) {
-      throw alreadySet('schema');
-    }
-    if (typeof schema === 'string') {
-      const found = state.schemas.get(schema);
-      if (found === undefined) {
-        throw new DeveloperError(
-          'leyyo.core.log.unknown-schema',
-          `Log schema "${schema}" is not defined`,
-          { schema },
-        );
-      }
-      state.schema = found;
-    } else {
-      if (state.schemas.get(schema.name) !== schema) {
-        this.defineSchema(schema);
-      }
-      state.schema = schema;
-    }
     return this;
   }
 
@@ -645,6 +696,129 @@ export class RootLogger extends Logger {
     return this;
   }
 
+  /** Adds keys masked everywhere (compared without case); they join the built-in list and `LOG_PII_KEYS`. */
+  addPiiKeys(keys: readonly string[]): this {
+    for (const key of keys) {
+      if (key.trim() !== '') {
+        this.#state.codePiiKeys.add(key.trim().toLowerCase());
+      }
+    }
+    this.#state.version += 1;
+    return this;
+  }
+
+  /** Every key masked everywhere, with where it comes from. */
+  piiKeys(): readonly PiiKey[] {
+    const state = this.#state;
+    const out = new Map<string, PiiKeySource>();
+    const add = (keys: Iterable<string>, source: PiiKeySource) => {
+      for (const key of keys) {
+        const name = key.toLowerCase();
+        if (!out.has(name)) {
+          out.set(name, source);
+        }
+      }
+    };
+    add(BUILTIN_PII_KEYS, 'builtin');
+    add(logSettings()?.piiKeys ?? [], 'env');
+    add(state.codePiiKeys, 'code');
+    add(state.otaPiiKeys, 'ota');
+    return [...out].map(([key, source]) => ({ key, source }));
+  }
+
+  /**
+   * Sets the size limits in code, once; the ones left out keep `LOG_MAX_*` or the default.
+   * @throws {DeveloperError} `leyyo.core.log.already-set`, `leyyo.core.log.invalid-limit`.
+   */
+  setLimits(limits: Partial<LogLimits>): this {
+    if (this.#state.limits !== undefined) {
+      throw alreadySet('limits');
+    }
+    for (const [key, value] of Object.entries(limits)) {
+      if (!Number.isInteger(value) || value <= 0) {
+        throw new DeveloperError(
+          'leyyo.core.log.invalid-limit',
+          `${key} must be a positive integer`,
+          {
+            key,
+          },
+        );
+      }
+    }
+    this.#state.limits = limits;
+    this.#state.version += 1;
+    return this;
+  }
+
+  /**
+   * Writes an npm scope as a letter in stacks: `addShortcut('m', 'mercedes')` writes
+   * `@mercedes/` as `#m/`; `@leyyo` is always `#_`.
+   * @throws {DeveloperError} `leyyo.core.log.invalid-shortcut`, `leyyo.core.log.duplicate-shortcut`.
+   */
+  addShortcut(letter: string, scope: string): this {
+    const name = scope.startsWith('@') ? scope.slice(1) : scope;
+    if (!SHORTCUT_LETTER.test(letter) || !SCOPE_NAME.test(name) || name === 'leyyo') {
+      throw new DeveloperError(
+        'leyyo.core.log.invalid-shortcut',
+        'A stack shortcut is one letter a-z for an npm scope other than leyyo',
+        { letter, scope },
+      );
+    }
+    const shortcuts = this.#state.shortcuts;
+    const taken = [...shortcuts].find(([l, s]) => l === letter || s === name);
+    if (taken !== undefined) {
+      throw new DeveloperError(
+        'leyyo.core.log.duplicate-shortcut',
+        `#${taken[0]} already stands for @${taken[1]}`,
+        { letter, scope: name },
+      );
+    }
+    shortcuts.set(letter, name);
+    this.#state.version += 1;
+    return this;
+  }
+
+  /** Adds a path prefix of the project, written as `~/` in stacks (`@leyyo/node` adds the working directory). */
+  addStackPrefix(prefix: string): this {
+    if (prefix !== '' && !this.#state.stackPrefixes.includes(prefix)) {
+      this.#state.stackPrefixes.push(prefix);
+      this.#state.version += 1;
+    }
+    return this;
+  }
+
+  /**
+   * Sets in code, once, whether `node_modules/` is written as `$/` (true by default).
+   * @throws {DeveloperError} `leyyo.core.log.already-set`.
+   */
+  setStackCompact(isCompact: boolean): this {
+    if (this.#state.stackCompact !== undefined) {
+      throw alreadySet('stack compact setting');
+    }
+    this.#state.stackCompact = isCompact;
+    this.#state.version += 1;
+    return this;
+  }
+
+  /**
+   * Sets in code, once, the folders dropped at the start of the project's and the scoped
+   * packages' stack paths (`dist` and `src` by default; never `bin`).
+   * @throws {DeveloperError} `leyyo.core.log.already-set`.
+   */
+  setStackStripDirs(dirs: readonly string[]): this {
+    if (this.#state.stackStripDirs !== undefined) {
+      throw alreadySet('stack strip folders');
+    }
+    this.#state.stackStripDirs = [...dirs];
+    this.#state.version += 1;
+    return this;
+  }
+
+  /** What the stack shortcuts stand for: `~=/srv/app/, $=node_modules, #m=@mercedes, #_=@leyyo`. */
+  stackLegend(): string {
+    return valueSetup(this.#state).shortener.legend();
+  }
+
   /** The rules in effect, one per key, with the layer each comes from. */
   levels(): readonly LevelRule[] {
     return [...currentRules(this.#state).values()];
@@ -657,32 +831,32 @@ export class RootLogger extends Logger {
   }
 
   /**
-   * Checks that every provider can write the format and schema in effect, and that `LOG_SCHEMA`
-   * names a defined schema. The lifecycle calls it once the config is loaded. On a developer
-   * machine the problems are only logged (providers write text instead).
+   * Checks that the writer can write the format and schema in effect and that the log settings
+   * are valid. The lifecycle calls it once the config is loaded. On a developer machine the
+   * problems are only logged (the writer writes text instead).
    * @throws {DeveloperError} `leyyo.core.log.unsupported` elsewhere.
    */
   verify(): void {
     const state = this.#state;
     const problems: string[] = [];
     const settings = logSettings();
-    const named = settings?.schema;
-    if (state.schema === undefined && named !== undefined && !state.schemas.has(named)) {
-      problems.push(`LOG_SCHEMA names "${named}", which is not defined`);
-    }
     const format = effectiveFormat(state);
     const schema = effectiveSchema(state);
-    for (const provider of state.providers) {
-      if (!provider.supports(format, schema.name)) {
-        const what = format === 'json' ? `json in schema "${schema.name}"` : format;
-        problems.push(`provider "${provider.name}" cannot write ${what}`);
-      }
+    if (!state.writer.supports(format, schema.tech)) {
+      const what = format === 'json' ? `json in schema "${schema.tech}"` : format;
+      problems.push(`log writer "${state.writer.label}" cannot write ${what}`);
     }
     for (const key of Object.keys(settings?.levels ?? {})) {
       if (!LEVEL_KEY.test(key)) {
         problems.push(`LOG_LEVELS key "${key}" is not *, a name or a prefix ending with .*`);
       }
     }
+    for (const [letter, scope] of Object.entries(settings?.shortcuts ?? {})) {
+      if (!SHORTCUT_LETTER.test(letter) || !SCOPE_NAME.test(scope) || scope === 'leyyo') {
+        problems.push(`LOG_SHORTCUTS entry "${letter}=${scope}" is not a letter a-z for a scope`);
+      }
+    }
+    this.named('leyyo.core.Logger').info('log stack shortcuts', { legend: this.stackLegend() });
     if (problems.length === 0) {
       return;
     }
@@ -695,9 +869,9 @@ export class RootLogger extends Logger {
     }
   }
 
-  /** Waits until every provider has written the lines handed over so far. */
+  /** Waits until the writer has written the lines handed over so far. */
   async flush(): Promise<void> {
-    await Promise.all(this.#state.providers.map((p) => p.flush().catch(() => undefined)));
+    await this.#state.writer.flush().catch(() => undefined);
   }
 
   /** What the logger has done so far. */
@@ -707,7 +881,7 @@ export class RootLogger extends Logger {
 
   /**
    * Keeps lines back until `release`, so lines written while the application starts are
-   * written by the providers and in the format it sets up. The lifecycle does it; at most 1000
+   * written by the writer and in the format it sets up. The lifecycle does it; at most 1000
    * lines are kept, the oldest are dropped.
    * @internal
    */
@@ -716,7 +890,7 @@ export class RootLogger extends Logger {
   }
 
   /**
-   * Writes the lines kept back by `hold`, now with the providers and format set up.
+   * Writes the lines kept back by `hold`, now with the writer and format set up.
    * @internal
    */
   release(): void {
@@ -730,30 +904,38 @@ export class RootLogger extends Logger {
   /** Collects every line in the returned array instead of writing it. Only for tests. */
   $testCapture(): LogRecord[] {
     const records: LogRecord[] = [];
-    this.#state.providers = [new CaptureProvider(records)];
-    this.#state.isDefaultProviders = false;
+    const capture = new CaptureWriterProvider(records);
+    this.#state.writer = capture;
+    provider.setSlot('log-writer', capture, false);
     this.#state.held = undefined;
     return records;
   }
 
   /**
-   * Back to the console provider, the default schema and format, no code or OTA levels. Only
-   * for tests.
+   * Back to the console writer, the `leyyo` schema, the default format, no code or OTA levels.
+   * Only for tests.
    */
   $testReset(): void {
     const state = this.#state;
-    state.providers = [new ConsoleProvider()];
-    state.isDefaultProviders = true;
-    state.schemas.clear();
-    state.schemas.set('leyyo', state.base);
+    state.writer = new ConsoleWriterProvider();
+    state.schema = new LeyyoSchemaProvider();
+    provider.setSlot('log-writer', state.writer, true);
+    provider.setSlot('log-schema', state.schema, true);
     state.format = undefined;
-    state.schema = undefined;
     state.codeLevels.clear();
     state.otaLevels.clear();
     state.version += 1;
     state.held = undefined;
     state.warned.clear();
     state.lines = 0;
+    state.codePiiKeys.clear();
+    state.otaPiiKeys.clear();
+    state.limits = undefined;
+    state.shortcuts.clear();
+    state.stackPrefixes.length = 0;
+    state.stackCompact = undefined;
+    state.stackStripDirs = undefined;
+    state.valueCache = undefined;
   }
 
   #logChange(
@@ -783,7 +965,7 @@ export class RootLogger extends Logger {
 }
 
 /** Collects records for `$testCapture`. */
-class CaptureProvider extends LogProvider<LogRecord[]> {
+class CaptureWriterProvider extends LogWriterProvider<LogRecord[]> {
   readonly formats: readonly LogFormat[] = ['json', 'text'];
   readonly native: LogRecord[];
 
@@ -805,16 +987,17 @@ function alreadySet(what: string): DeveloperError {
 
 const LOGGER_KEY = Symbol.for('leyyo.core.logger');
 
-/** A fresh logger state: the console provider and the `leyyo` schema. */
+/** A fresh logger state: the console writer and the `leyyo` schema, both defaults. */
 function createState(): LogState {
-  const base = new LeyyoSchema();
+  const writer = new ConsoleWriterProvider();
+  const schema = new LeyyoSchemaProvider();
+  // The defaults show in the pool until a writer or a schema is defined.
+  provider.setSlot('log-writer', writer, true);
+  provider.setSlot('log-schema', schema, true);
   return {
-    providers: [new ConsoleProvider()],
-    isDefaultProviders: true,
-    schemas: new Map([['leyyo', base]]),
-    base,
+    writer,
+    schema,
     format: undefined,
-    schema: undefined,
     codeLevels: new Map(),
     otaLevels: new Map(),
     version: 0,
@@ -822,8 +1005,16 @@ function createState(): LogState {
     thresholds: new Map(),
     held: undefined,
     warned: new Set(),
-    fallback: new ConsoleProvider({ name: 'fallback' }),
+    fallback: new ConsoleWriterProvider({ name: 'fallback' }),
     lines: 0,
+    codePiiKeys: new Set(),
+    otaPiiKeys: new Set(),
+    limits: undefined,
+    shortcuts: new Map(),
+    stackPrefixes: [],
+    stackCompact: undefined,
+    stackStripDirs: undefined,
+    valueCache: undefined,
   };
 }
 
@@ -832,15 +1023,18 @@ export const logger: RootLogger = ((globalThis as Record<symbol, RootLogger | un
   LOGGER_KEY
 ] ??= new RootLogger(createState()));
 
-/**
- * Adds a log provider: `defineLogProvider(new PinoProvider({ level: 'info' }, { ... }))`; the
- * first one replaces the default console provider.
- */
-export function defineLogProvider(provider: LogProvider): void {
-  logger.defineProvider(provider);
-}
+provider.defineArea<LogWriterProvider>({
+  area: 'log-writer',
+  base: LogWriterProvider,
+  onDefine: (writer) => {
+    logger.attachWriter(writer);
+  },
+});
 
-/** Adds a log schema that `LOG_SCHEMA` or `logger.setSchema` can pick by its name. */
-export function defineLogSchema(schema: LogSchema): void {
-  logger.defineSchema(schema);
-}
+provider.defineArea<LogSchemaProvider>({
+  area: 'log-schema',
+  base: LogSchemaProvider,
+  onDefine: (schema) => {
+    logger.attachSchema(schema);
+  },
+});

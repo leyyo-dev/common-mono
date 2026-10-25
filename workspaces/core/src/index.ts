@@ -81,7 +81,7 @@ export {
   type InitScope,
   type InjectableOptions,
   type KeyRef,
-  type Provider,
+  type ProviderSpec,
   type Scope,
   type ValueProvider,
 } from './di/container.ts';
@@ -331,18 +331,21 @@ export { LogConfig } from './log/config.ts';
 export { LogLevelItems, type LineLevel, type LogLevel } from './log/level.ts';
 export { LogFormatItems, type LogContext, type LogFormat, type LogRecord } from './log/record.ts';
 export {
-  ConsoleProvider,
-  LogProvider,
+  ConsoleWriterProvider,
+  LogWriterProvider,
   type ConsoleLike,
-  type ConsoleProviderOptions,
+  type ConsoleWriterProviderOptions,
   type LogLine,
-  type LogProviderOptions,
+  type LogWriterProviderOptions,
 } from './log/provider.ts';
-export { LeyyoSchema, LogSchema, type ContextReader, type LeyyoTarget } from './log/schema.ts';
+export {
+  LeyyoSchemaProvider,
+  LogSchemaProvider,
+  type ContextReader,
+  type LeyyoTarget,
+} from './log/schema.ts';
 export { renderText } from './log/text.ts';
 export {
-  defineLogProvider,
-  defineLogSchema,
   logger,
   Logger,
   RootLogger,
@@ -355,6 +358,27 @@ export {
   type LoggerTarget,
   type LogStatus,
   type OtaChange,
+  type PiiKey,
+  type PiiKeyPatch,
+  type PiiKeySource,
 } from './log/logger.ts';
 export { InjectLogger } from './log/inject.ts';
-export { REDACTED, type LoggedError } from './log/value.ts';
+export {
+  BUILTIN_PROVIDER_AREAS,
+  Provider,
+  provider,
+  ProviderPool,
+  type ProviderAreaSpec,
+  type ProviderClass,
+} from './provider/pool.ts';
+export {
+  BUILTIN_PII_KEYS,
+  DEFAULT_LOG_LIMITS,
+  ERROR_LOGGED,
+  REDACTED,
+  type ErrorLoggedMark,
+  type LogLimits,
+  type LoggedCause,
+  type LoggedError,
+} from './log/value.ts';
+export { KnownPii, knownPii } from './pipeline/known-pii.ts';

@@ -1,6 +1,10 @@
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { ErrorDef } from '../errors/error-def.ts';
-import { container as globalContainer, type Container, type Provider } from '../di/container.ts';
+import {
+  container as globalContainer,
+  type Container,
+  type ProviderSpec,
+} from '../di/container.ts';
 import type { InjectionKey } from '../di/token.ts';
 import { lifecycle as globalLifecycle, type Lifecycle } from '../lifecycle/lifecycle.ts';
 import { findByFqn, isValidFqn, setFqn } from '../registry/fqn.ts';
@@ -12,7 +16,7 @@ export type UnitState = 'defined' | 'loading' | 'resolving' | 'ready' | 'failed'
 /** What a unit's `setup` can do: register its own providers, also after the lock. */
 export interface UnitScope {
   /** Registers a provider of the unit; a key that is already provided cannot be replaced. */
-  provide<T>(key: InjectionKey<T>, provider: Provider<T>): void;
+  provide<T>(key: InjectionKey<T>, provider: ProviderSpec<T>): void;
 }
 
 /** Definition of a unit, passed to `defineUnit`. */

@@ -17,13 +17,16 @@ import {
   Secret,
   setCallScope,
   token,
-  ConsoleProvider,
-  defineLogProvider,
+  ConsoleWriterProvider,
+  provider,
   Fqn,
   InjectLogger,
-  LeyyoSchema,
-  LogProvider,
+  LeyyoSchemaProvider,
+  LogWriterProvider,
   OnBootstrap,
+  parseInput,
+  knownPii,
+  ERROR_LOGGED,
   renderText,
   type LogFormat,
   type Logger,
@@ -165,7 +168,7 @@ describe('[14.1] logger', () => {
       isPii: (key) => key === email,
     };
     setCallScope(scope);
-    const schema = logger.schema as LeyyoSchema;
+    const schema = logger.schema as LeyyoSchemaProvider;
     schema.mapContext((read, to) => {
       to.value('tenant', read(tenant));
       to.value('email', read(email));
@@ -186,7 +189,7 @@ describe('[14.1] logger', () => {
     expect(lines[1]?.message).toBe('broken mapping');
   });
 
-  it('[14.1.7] providers write by their level, filter and format; a failing one stops no other', () => {
+  it('[14.1.7] one writer per process, with its own text line; a failing writer never throws', () => {
     const written: string[] = [];
     const out = {
       debug: (text: string) => written.push(`debug ${text}`),
@@ -194,46 +197,40 @@ describe('[14.1] logger', () => {
       warn: (text: string) => written.push(`warn ${text}`),
       error: (text: string) => written.push(`error ${text}`),
     };
-    class Broken extends LogProvider<undefined> {
+    logger.setFormat('text');
+    provider.define(
+      new ConsoleWriterProvider({
+        console: out,
+        textFormatter: (line) =>
+          `${line.record.level}|${line.record.message}|${(line.record.tags ?? []).join(',')}`,
+      }),
+    );
+    logger.named('test.log.Sink').debug('quiet');
+    logger.warn('careful');
+    logger.tagged('audit').info('user deleted');
+    expect(written).toEqual(['warn warn|careful|', 'info info|user deleted|audit']);
+    expect(logger.status().lines).toBe(2);
+    expect(() => {
+      provider.define(new ConsoleWriterProvider({ name: 'second' }));
+    }).toThrow('already has a provider (console)');
+    expect(() => {
+      provider.define({ area: 'log-writer', name: 'fake' } as unknown as LogWriterProvider);
+    }).toThrow('must extend LogWriterProvider');
+    class Broken extends LogWriterProvider<undefined> {
       readonly formats: readonly LogFormat[] = ['json', 'text'];
       readonly native = undefined;
       protected write(): void {
-        throw new BaseError('provider down');
+        throw new BaseError('writer down');
       }
     }
-    logger.setFormat('text');
-    defineLogProvider(new Broken('broken'));
-    defineLogProvider(
-      new ConsoleProvider({
-        console: out,
-        level: 'warn',
-        textFormatter: (line) => `${line.record.level}|${line.record.message}`,
-      }),
-    );
-    defineLogProvider(
-      new ConsoleProvider({
-        name: 'audit',
-        console: out,
-        filter: (record) => record.tags?.includes('audit') === true,
-      }),
-    );
-    logger.named('test.log.Sink').info('quiet');
-    logger.warn('careful');
-    logger.tagged('audit').info('user deleted');
-    expect(written).toEqual([
-      'warn warn|careful',
-      expect.stringMatching(/^info \d\d:\d\d:\d\d\.\d{3} {2}INFO {3}user deleted {2}#audit$/),
-    ]);
-    expect(logger.status().lines).toBe(3);
+    logger.$testReset();
+    provider.define(new Broken('broken'));
     expect(() => {
-      defineLogProvider(new ConsoleProvider({ name: 'audit' }));
-    }).toThrow('already defined');
-    expect(() => {
-      defineLogProvider({ name: 'fake' } as unknown as LogProvider);
-    }).toThrow('must extend LogProvider');
+      logger.error('still fine');
+    }).not.toThrow();
   });
 
-  it('[14.1.8] format and schema: env, then code once; JSON in the schema, never lost', () => {
+  it('[14.1.8] the format from env, then code once; one schema; JSON never lost', () => {
     const written: string[] = [];
     const out = {
       debug: (text: string) => written.push(text),
@@ -241,7 +238,7 @@ describe('[14.1] logger', () => {
       warn: (text: string) => written.push(text),
       error: (text: string) => written.push(text),
     };
-    defineLogProvider(new ConsoleProvider({ console: out }));
+    provider.define(new ConsoleWriterProvider({ console: out }));
     config.load({ sources: [source({ LOG_FORMAT: 'json' })] });
     expect(logger.format).toBe('json');
     logger.info('as json', { a: 1 });
@@ -250,20 +247,21 @@ describe('[14.1] logger', () => {
       message: 'as json',
       fields: { a: 1 },
     });
-    class Odd extends LeyyoSchema {
+    class Odd extends LeyyoSchemaProvider {
       override toObject(): Record<string, unknown> {
         return { big: 1n };
       }
     }
-    const odd = new Odd();
-    Object.defineProperty(odd, 'name', { value: 'odd' });
-    logger.setSchema(odd);
+    provider.define(new Odd());
+    expect(logger.schema).toBeInstanceOf(Odd);
     logger.info('odd line');
     expect(JSON.parse(written[1] ?? '')).toMatchObject({
       message: 'odd line',
       problems: ['[Unserializable log line]'],
     });
-    expect(() => logger.setSchema('leyyo')).toThrow('only once');
+    expect(() => {
+      provider.define(new LeyyoSchemaProvider());
+    }).toThrow('already has a provider');
     logger.setFormat('text');
     expect(() => logger.setFormat('json')).toThrow('only once');
     logger.info('as text');
@@ -272,7 +270,7 @@ describe('[14.1] logger', () => {
 
   it('[14.1.9] an unsupported format fails at start on a server; on a developer machine text is written', () => {
     const lines: string[] = [];
-    class JsonOnly extends LogProvider<undefined> {
+    class JsonOnly extends LogWriterProvider<undefined> {
       readonly formats: readonly LogFormat[] = ['json'];
       override readonly schemas = ['ecs'];
       readonly native = undefined;
@@ -280,15 +278,13 @@ describe('[14.1] logger', () => {
         lines.push(line.text());
       }
     }
-    defineLogProvider(new JsonOnly('elastic'));
+    provider.define(new JsonOnly('elastic'));
     config.load({ sources: [source({ LOG_FORMAT: 'json' })] });
     expect(() => {
       logger.verify();
-    }).toThrow('provider "elastic" cannot write json in schema "leyyo"');
+    }).toThrow('log writer "elastic" cannot write json in schema "leyyo"');
     config.$testReset();
-    config.load({
-      sources: [source({ LOG_FORMAT: 'json', IS_LOCAL: 'true', LOG_SCHEMA: 'none' })],
-    });
+    config.load({ sources: [source({ LOG_FORMAT: 'json', IS_LOCAL: 'true' })] });
     expect(() => {
       logger.verify();
     }).not.toThrow();
@@ -334,6 +330,120 @@ describe('[14.1] logger', () => {
       @InjectLogger() accessor log!: Logger;
     }
     expect(new Injected().log.name).toBe('test.log.Injected');
+  });
+
+  it('[14.1.13] PII keys: built in, env, code and OTA; OTA only adds or removes its own', () => {
+    const lines = logger.$testCapture();
+    config.load({ sources: [source({ LOG_PII_KEYS: 'iban' })] });
+    logger.addPiiKeys(['Email']);
+    logger.ota.setPiiKeys({ phone: true, iban: null, '': true }, { actor: 'ops' });
+    logger.info('keys', { email: 'a@b.c', iban: 'TR00', phone: '555', password: 'x', name: 'Ada' });
+    const line = lines.find((l) => l.message === 'keys');
+    expect(line?.fields).toEqual({
+      email: '[Redacted]',
+      iban: '[Redacted]',
+      phone: '[Redacted]',
+      password: '[Redacted]',
+      name: 'Ada',
+    });
+    const sources = new Map(logger.piiKeys().map((k) => [k.key, k.source]));
+    expect([
+      sources.get('password'),
+      sources.get('iban'),
+      sources.get('email'),
+      sources.get('phone'),
+    ]).toEqual(['builtin', 'env', 'code', 'ota']);
+    expect(lines.find((l) => l.message === 'invalid PII keys skipped')?.fields).toEqual({
+      rejected: [''],
+    });
+  });
+
+  it('[14.1.14] values once seen as personal data are masked bare too, but not numbers', () => {
+    const lines = logger.$testCapture();
+    knownPii.$testReset();
+    class Signup {
+      @Field('text') @Pii() email!: string;
+      @Field('text') @Pii() pin!: string;
+    }
+    parseInput({ email: 'ada@example.com', pin: '48213' }, Signup);
+    logger.info('bare', { contact: 'ada@example.com', code: '48213', other: 'ada@example.org' });
+    expect(lines[0]?.fields).toEqual({
+      contact: '[Redacted]',
+      code: '48213',
+      other: 'ada@example.org',
+    });
+    knownPii.$testReset();
+  });
+
+  it('[14.1.15] values are cut to the limits and the line is marked truncated', () => {
+    const lines = logger.$testCapture();
+    logger.setLimits({ maxString: 5, maxItems: 2, maxKeys: 2 });
+    expect(() => logger.setLimits({ maxDepth: 3 })).toThrow('only once');
+    logger.info('big', { text: 'abcdefgh', list: [1, 2, 3, 4] });
+    logger.info('wide', { a: 1, b: 2, c: 3 });
+    logger.info('small', { a: 1 });
+    expect(lines[0]?.fields).toEqual({ text: 'abcde…[+3 chars]', list: [1, 2, '[+2 more]'] });
+    expect(lines[0]?.truncated).toBe(true);
+    expect(lines[1]?.fields).toEqual({ a: 1, b: 2, '…': '[+1 keys]' });
+    expect(lines[2]?.truncated).toBeUndefined();
+  });
+
+  it('[14.1.16] an error logged twice is short the second time; causes and aggregates are written', () => {
+    const lines = logger.$testCapture();
+    const root = new BaseError('db down', { $code: 'test.db' });
+    class SaveError extends BaseError {}
+    const wrapped = SaveError.from(root, 'save failed');
+    logger.named('test.log.Repo').error('first', root);
+    logger.error('second', wrapped);
+    logger.error('again', root);
+    const native = new Error('outer', { cause: new Error('inner', { cause: 'text cause' }) });
+    logger.error('native', native);
+    logger.error('many', new AggregateError([new Error('a'), new Error('b')], 'both failed'));
+    expect(lines[1]?.error?.causes).toEqual([
+      { name: 'BaseError', message: 'db down', code: 'test.db', alreadyLogged: true },
+    ]);
+    expect(lines[2]?.error).toEqual({
+      name: 'BaseError',
+      code: 'test.db',
+      message: 'db down',
+      alreadyLogged: { logger: 'test.log.Repo', count: 2 },
+    });
+    expect(lines[3]?.error?.causes).toEqual([
+      { name: 'Error', message: 'inner' },
+      { name: 'unknown', message: 'text cause' },
+    ]);
+    expect(lines[4]?.error?.items?.map((i) => i.message)).toEqual(['a', 'b']);
+    expect(Object.keys(root)).not.toContain(String(ERROR_LOGGED));
+  });
+
+  it('[14.1.17] stacks are shortened: project, node_modules, scopes, dist and src, internal frames', () => {
+    const lines = logger.$testCapture();
+    logger.addStackPrefix('/srv/app');
+    logger.addShortcut('m', 'mercedes');
+    expect(() => logger.addShortcut('m', 'other')).toThrow('#m already stands for @mercedes');
+    expect(() => logger.addShortcut('l', 'leyyo')).toThrow('other than leyyo');
+    const error = new BaseError('boom');
+    error.stack = [
+      'BaseError: boom',
+      '    at OrderService.save (file:///srv/app/dist/orders/service.js:42:7)',
+      '    at handle (/srv/app/node_modules/@mercedes/api-service/dist/orders/x.js:5:1)',
+      '    at core (/srv/app/node_modules/@leyyo/core/dist/handler/compile.js:9:2)',
+      '    at Router.handle (/srv/app/node_modules/express/lib/router/index.js:5:1)',
+      '    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)',
+      '    at /srv/app/src/main.ts:3:1',
+    ].join('\n');
+    logger.error('failed', error);
+    expect(lines[0]?.error?.stack).toBe(
+      [
+        'BaseError: boom',
+        '    at OrderService.save (~/orders/service:42:7)',
+        '    at handle ($/#m/api-service/orders/x:5:1)',
+        '    at core ($/#_/core/handler/compile:9:2)',
+        '    at Router.handle ($/express/lib/router/index.js:5:1)',
+        '    at ~/main:3:1',
+      ].join('\n'),
+    );
+    expect(logger.stackLegend()).toBe('~=/srv/app/, $=node_modules, #m=@mercedes, #_=@leyyo');
   });
 });
 
@@ -396,11 +506,13 @@ describe('[14.2] what the core logs', () => {
     await lifecycle.stop();
     expect(lines.map((l) => l.message)).toEqual([
       'config loaded',
+      'log stack shortcuts',
+      'providers',
       'application started',
       'lifecycle hook failed',
       'application stopped',
     ]);
-    expect(lines[2]).toMatchObject({
+    expect(lines[4]).toMatchObject({
       level: 'error',
       logger: 'leyyo.core.Lifecycle',
       fields: { stage: 'shutdown', member: 'close' },
@@ -421,7 +533,7 @@ describe('[14.2] what the core logs', () => {
         logger.info('booting');
       }
     }
-    defineLogProvider(new ConsoleProvider({ console: out }));
+    provider.define(new ConsoleWriterProvider({ console: out }));
     config.load({ sources: [source({ LOG_FORMAT: 'text' })] });
     const lifecycle = new Lifecycle({
       container: new Container({ classes: [Starter] }),

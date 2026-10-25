@@ -57,7 +57,7 @@ export interface FactoryProvider<T> {
 }
 
 /** How a key is provided. */
-export type Provider<T> = ValueProvider<T> | ClassProvider<T> | FactoryProvider<T>;
+export type ProviderSpec<T> = ValueProvider<T> | ClassProvider<T> | FactoryProvider<T>;
 
 /** Part of the container that `init` bootstraps: the keys and classes of a loaded unit. */
 export interface InitScope {
@@ -227,7 +227,7 @@ export class Container {
    * @throws {DeveloperError} `leyyo.core.di.locked` after `lock()`;
    * `leyyo.core.di.duplicate-provider` when the key is already provided.
    */
-  provide<T>(key: InjectionKey<T>, provider: Provider<T>): void {
+  provide<T>(key: InjectionKey<T>, provider: ProviderSpec<T>): void {
     this.#register(key, provider, false);
   }
 
@@ -235,11 +235,11 @@ export class Container {
    * `provide` for a unit loaded after the lock: only new keys, never a replacement.
    * @internal
    */
-  provideLate<T>(key: InjectionKey<T>, provider: Provider<T>): void {
+  provideLate<T>(key: InjectionKey<T>, provider: ProviderSpec<T>): void {
     this.#register(key, provider, true);
   }
 
-  #register<T>(key: InjectionKey<T>, provider: Provider<T>, isLate: boolean): void {
+  #register<T>(key: InjectionKey<T>, provider: ProviderSpec<T>, isLate: boolean): void {
     const target = this.#target(key);
     if (this.#locked && !isLate) {
       throw new DeveloperError(
@@ -406,7 +406,7 @@ export class Container {
    * Replaces the provider of `key` in a test; works after the lock too. A created instance of the
    * key is dropped. Only for tests.
    */
-  $testOverride<T>(key: InjectionKey<T>, provider: Provider<T>): void {
+  $testOverride<T>(key: InjectionKey<T>, provider: ProviderSpec<T>): void {
     const target = this.#target(key);
     this.#overrides.set(target, normalize(provider));
     this.#instances.delete(target);
@@ -655,7 +655,7 @@ export class Container {
   }
 }
 
-function normalize<T>(provider: Provider<T>): Entry {
+function normalize<T>(provider: ProviderSpec<T>): Entry {
   if ('useValue' in provider) {
     return { kind: 'value', value: provider.useValue };
   }

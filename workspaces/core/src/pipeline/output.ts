@@ -4,6 +4,7 @@ import { List } from '../types/list.ts';
 import type { TypeNode } from '../types/node.ts';
 import { resolveType } from '../types/type-registry.ts';
 import { runPipes } from './input.ts';
+import { knownPii } from './known-pii.ts';
 import type { RuleSet } from './rule-set.ts';
 import { definePipe, fieldsOf, isDto, REMOVE, type FieldSpec } from './rules.ts';
 
@@ -215,6 +216,10 @@ function copy(
             name: key,
             node: field.node,
           });
+    if (mode === 'log' && typeof item === 'string' && result !== item) {
+      // Seen as personal data now: masked also where it shows up bare later.
+      knownPii.add(item);
+    }
     if (result !== REMOVE) {
       setOwn(out, key, result);
     }

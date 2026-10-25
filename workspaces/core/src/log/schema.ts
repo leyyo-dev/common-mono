@@ -1,6 +1,7 @@
 import type { Token } from '../di/token.ts';
+import { Provider } from '../provider/pool.ts';
 import type { LogRecord } from './record.ts';
-import { toLogValue, type REDACTED } from './value.ts';
+import type { REDACTED } from './value.ts';
 
 /**
  * Reads a context value for `mapContext`; a value the call scope marks as personal data comes
@@ -22,16 +23,14 @@ export interface MappedContext {
  * The shape of a JSON line: field names and where context values go, e.g. ECS for Elastic or
  * OpenTelemetry. Each schema gives its own targets to `mapContext`, so the developer says per
  * value where it goes: `ecs.mapContext((read, to) => to.label('tenant', read(ctx.tokens.tenantId)))`.
+ * Register one with `provider.define(new EcsSchemaProvider(...))`.
  */
-export abstract class LogSchema<T = unknown> {
-  readonly name: string;
-  // Kept without its target type, so a schema of any target fits `LogSchema` where it is stored.
+export abstract class LogSchemaProvider<T = unknown> extends Provider<undefined> {
+  readonly area = 'log-schema';
+  /** A schema has no library underneath. */
+  readonly native = undefined;
+  // Kept without its target type, so a schema of any target fits `LogSchemaProvider` where it is stored.
   #mapper: ((read: ContextReader, to: unknown) => void) | undefined;
-
-  /** Takes the schema's name, the value of `LOG_SCHEMA` that picks it. */
-  constructor(name: string) {
-    this.name = name;
-  }
 
   /**
    * Picks the context values of every line written inside a context and says where each goes.
@@ -47,7 +46,7 @@ export abstract class LogSchema<T = unknown> {
    * Runs the mapping of `mapContext` for one line.
    * @internal
    */
-  mapRecord(read: ContextReader): MappedContext {
+  mapRecord(read: ContextReader, convert: (value: unknown) => unknown): MappedContext {
     const mapper = this.#mapper;
     if (mapper === undefined) {
       return { values: undefined };
@@ -58,7 +57,7 @@ export abstract class LogSchema<T = unknown> {
     } catch (e) {
       return { values: undefined, problem: e instanceof Error ? e.message : String(e) };
     }
-    const values = toLogValue(out);
+    const values = convert(out);
     return {
       values:
         typeof values === 'object' && values !== null && Object.keys(values).length > 0
@@ -74,7 +73,7 @@ export abstract class LogSchema<T = unknown> {
   protected abstract createTarget(out: Record<string, unknown>): T;
 }
 
-/** Targets of `LeyyoSchema.mapContext`. */
+/** Targets of `LeyyoSchemaProvider.mapContext`. */
 export interface LeyyoTarget {
   /** A context value under its own name. */
   value(name: string, value: unknown): void;
@@ -84,7 +83,7 @@ export interface LeyyoTarget {
  * The default schema: the record's own names (`time`, `level`, `logger`, `message`, `fields`,
  * `error`, `durationMs`, `context`), with the mapped context values under `values`.
  */
-export class LeyyoSchema extends LogSchema<LeyyoTarget> {
+export class LeyyoSchemaProvider extends LogSchemaProvider<LeyyoTarget> {
   /** The schema named `leyyo`. */
   constructor() {
     super('leyyo');
@@ -103,6 +102,7 @@ export class LeyyoSchema extends LogSchema<LeyyoTarget> {
         durationMs: record.durationMs,
         context: record.context,
         values: record.mapped,
+        truncated: record.truncated,
         problems: record.problems,
       }).filter(([, value]) => value !== undefined),
     );

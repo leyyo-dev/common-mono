@@ -1,6 +1,7 @@
 import { BaseError } from '../errors/base.error.ts';
 import { kindTool } from '../errors/kind.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
+import { knownPii } from '../pipeline/known-pii.ts';
 import { redact } from '../pipeline/output.ts';
 
 /** What replaces a masked value. */
@@ -9,40 +10,107 @@ export const REDACTED = '[Redacted]';
 /**
  * Keys whose values never reach the logs, at any depth, compared without case: HTTP headers,
  * passwords, secrets, tokens and card data. A safety net beside `@Pii` and `@Secret`, not a
- * permission to log such data.
+ * permission to log such data; `LOG_PII_KEYS`, `addPiiKeys` and OTA add more, never fewer.
  */
-const REDACTED_KEYS: ReadonlySet<string> = new Set(
-  [
-    'authorization',
-    'proxy-authorization',
-    'cookie',
-    'set-cookie',
-    'x-api-key',
-    'password',
-    'passwd',
-    'secret',
-    'clientSecret',
-    'client_secret',
-    'privateKey',
-    'private_key',
-    'token',
-    'accessToken',
-    'access_token',
-    'refreshToken',
-    'refresh_token',
-    'idToken',
-    'id_token',
-    'apiKey',
-    'api_key',
-    'cardNumber',
-    'cvv',
-  ].map((key) => key.toLowerCase()),
-);
+export const BUILTIN_PII_KEYS: readonly string[] = Object.freeze([
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'set-cookie',
+  'x-api-key',
+  'password',
+  'passwd',
+  'secret',
+  'clientSecret',
+  'client_secret',
+  'privateKey',
+  'private_key',
+  'token',
+  'accessToken',
+  'access_token',
+  'refreshToken',
+  'refresh_token',
+  'idToken',
+  'id_token',
+  'apiKey',
+  'api_key',
+  'cardNumber',
+  'cvv',
+]);
 
 /** Bearer or Basic credentials, and raw JWTs (a base64url header starting with `{"`). */
 const SECRET_TEXT = /^(?:(?:Bearer|Basic)\s+\S+|eyJ[\w-]*\.[\w-]*\.[\w-]*)$/i;
 
-const MAX_DEPTH = 10;
+/** At most this many causes of an error are written. */
+const MAX_CAUSES = 10;
+
+/**
+ * Marks an error as written to the log, so a second line for the same error stays short: an own,
+ * hidden property holding the logger of the first line, its time and the number of lines.
+ */
+export const ERROR_LOGGED: unique symbol = Symbol.for('leyyo.core.error.logged');
+
+/** What `ERROR_LOGGED` holds. */
+export interface ErrorLoggedMark {
+  readonly logger: string | undefined;
+  readonly at: Date;
+  count: number;
+}
+
+/** Marks of errors that cannot take a property (frozen ones). */
+const frozenMarks = new WeakMap<object, ErrorLoggedMark>();
+
+/** Size limits of a line; larger values are cut and the line is marked `truncated`. */
+export interface LogLimits {
+  /** Characters of one string, stacks included. */
+  readonly maxString: number;
+  /** Items of one array, set or map. */
+  readonly maxItems: number;
+  /** Keys of one object. */
+  readonly maxKeys: number;
+  /** Levels of nesting. */
+  readonly maxDepth: number;
+  /** Characters of the fields of a line as JSON. */
+  readonly maxLine: number;
+}
+
+/** The default size limits. */
+export const DEFAULT_LOG_LIMITS: LogLimits = Object.freeze({
+  maxString: 8192,
+  maxItems: 100,
+  maxKeys: 100,
+  maxDepth: 10,
+  maxLine: 65_536,
+});
+
+/**
+ * How values of one line are turned into log values.
+ * @internal
+ */
+export interface LogValueOptions {
+  /** Whether a key (in lower case) holds personal data or a secret. */
+  readonly isPiiKey: (key: string) => boolean;
+  readonly limits: LogLimits;
+  readonly shortenStack: (stack: string) => string;
+}
+
+/**
+ * What happened while a line was built.
+ * @internal
+ */
+export interface LogValueTrack {
+  isTruncated: boolean;
+}
+
+/** A wrapped error as it is written: name and message, with code and group when it has them. */
+export interface LoggedCause {
+  readonly name: string;
+  readonly message: string;
+  readonly code?: string;
+  readonly group?: string;
+  /** The cause was already written by an earlier line. */
+  readonly alreadyLogged?: true;
+}
 
 /** An error as it is written to a log line; never holds `sensitive` values. */
 export interface LoggedError {
@@ -53,29 +121,37 @@ export interface LoggedError {
   readonly message: string;
   /** Params of a BaseError without the reserved `$` keys, masked like the fields of a line. */
   readonly params?: Readonly<Record<string, unknown>>;
+  /** The stack, shortened (`~/`, `$/`, scope shortcuts) and without Node's internal frames. */
   readonly stack?: string;
-  /** Wrapped errors, nearest first (name and message only). */
-  readonly causes?: readonly { readonly name: string; readonly message: string }[];
+  /** Wrapped errors, nearest first: `$causes` of a BaseError, `cause` of any other error. */
+  readonly causes?: readonly LoggedCause[];
   /** Group of the error (`developer`, `validation`, `security`...), when it has one. */
   readonly group?: string;
-  /** The errors a `MultipleError` holds. */
+  /** The errors a `MultipleError` or an `AggregateError` holds. */
   readonly items?: readonly LoggedError[];
+  /** Set when an earlier line wrote the same error; the stack and causes are then left out. */
+  readonly alreadyLogged?: { readonly logger?: string; readonly count: number };
 }
 
 /**
  * A value as it is written to a log: the log copy of DTOs (`@Pii`, `@Secret`, `@Exclude`), then
- * plain JSON-ready data with sensitive keys and credential values masked. Never throws: cycles
- * become `[Circular]`, values deeper than ten levels `[Deep]`.
+ * plain JSON-ready data with personal data keys, known personal data values and credentials
+ * masked, cut to the limits. Never throws: cycles become `[Circular]`, values nested too deep
+ * `[Deep]`.
  * @internal
  */
-export function toLogValue(value: unknown): unknown {
+export function toLogValue(
+  value: unknown,
+  options: LogValueOptions,
+  track: LogValueTrack,
+): unknown {
   let copy: unknown;
   try {
     copy = redact(value);
   } catch {
     copy = value;
   }
-  return toPlain(copy, [], 0);
+  return toPlain(copy, [], 0, options, track);
 }
 
 /**
@@ -84,46 +160,142 @@ export function toLogValue(value: unknown): unknown {
  */
 export function toLogFields(
   fields: Readonly<Record<string, unknown>>,
+  options: LogValueOptions,
+  track: LogValueTrack,
 ): Readonly<Record<string, unknown>> | undefined {
-  const plain = toLogValue(fields);
-  return typeof plain === 'object' && plain !== null && Object.keys(plain).length > 0
-    ? (plain as Record<string, unknown>)
-    : undefined;
+  const plain = toLogValue(fields, options, track);
+  if (typeof plain !== 'object' || plain === null || Object.keys(plain).length === 0) {
+    return undefined;
+  }
+  const size = JSON.stringify(plain).length;
+  if (size > options.limits.maxLine) {
+    track.isTruncated = true;
+    return { '…': `[Too large: ${String(size)} chars]` };
+  }
+  return plain as Record<string, unknown>;
 }
 
 /**
- * An error as it is written to a log line: a BaseError with its code, masked params, stack and
- * causes; any other error with its name, message and stack; any other thrown value as a message.
+ * An error as it is written to a log line: a BaseError with its code, group, masked params, stack
+ * and causes; any other error with its name, message, stack and `cause` chain; any other thrown
+ * value as a message. An error written before comes back short, with `alreadyLogged`.
  * @internal
  */
-export function toLoggedError(error: unknown): LoggedError {
+export function toLoggedError(
+  error: unknown,
+  logger: string | undefined,
+  options: LogValueOptions,
+  track: LogValueTrack,
+  isNested = false,
+): LoggedError {
+  if (!(error instanceof Error)) {
+    // `JSON.stringify` gives `undefined` for `undefined` and functions.
+    const json = JSON.stringify(toLogValue(error, options, track)) as string | undefined;
+    const text = typeof error === 'string' ? error : (json ?? String(error));
+    return { name: 'unknown', message: cut(maskText(text), options, track) };
+  }
+  const base = error instanceof BaseError ? error : undefined;
+  const head = {
+    name: kindTool.getName(error),
+    ...(base === undefined ? {} : { code: base.code }),
+    ...(base?.group === undefined ? {} : { group: base.group }),
+    message: cut(maskText(error.message), options, track),
+  };
+  if (!isNested) {
+    const mark = markOf(error);
+    if (mark !== undefined) {
+      mark.count += 1;
+      return {
+        ...head,
+        alreadyLogged: {
+          ...(mark.logger === undefined ? {} : { logger: mark.logger }),
+          count: mark.count,
+        },
+      };
+    }
+    setMark(error, { logger, at: new Date(), count: 1 });
+  }
+  const params =
+    base === undefined
+      ? undefined
+      : toLogFields(
+          Object.fromEntries(Object.entries(base.params).filter(([key]) => !key.startsWith('$'))),
+          options,
+          track,
+        );
+  const stack =
+    error.stack === undefined ? undefined : cut(options.shortenStack(error.stack), options, track);
+  const causes = causesOf(error, options, track);
+  const members = membersOf(error);
+  return {
+    ...head,
+    ...(params === undefined ? {} : { params }),
+    ...(stack === undefined ? {} : { stack }),
+    ...(causes.length === 0 ? {} : { causes }),
+    ...(members === undefined
+      ? {}
+      : { items: members.map((i) => toLoggedError(i, logger, options, track, true)) }),
+  };
+}
+
+/** The errors an error holds: `items` of a MultipleError, `errors` of an AggregateError. */
+function membersOf(error: Error): readonly unknown[] | undefined {
+  if (error instanceof MultipleError) {
+    return error.items;
+  }
+  if (error instanceof AggregateError) {
+    return error.errors as unknown[];
+  }
+  return undefined;
+}
+
+/** The wrapped errors, nearest first, at most ten; a cycle ends the chain. */
+function causesOf(error: Error, options: LogValueOptions, track: LogValueTrack): LoggedCause[] {
+  const chain: unknown[] = [];
   if (error instanceof BaseError) {
-    const json = error.toJSON();
-    const params = toLogFields(
-      Object.fromEntries(Object.entries(json.params).filter(([key]) => !key.startsWith('$'))),
-    );
-    return {
-      name: json.name,
-      code: json.code,
-      ...(json.group === undefined ? {} : { group: json.group }),
-      message: json.message,
-      ...(params === undefined ? {} : { params }),
-      ...(json.stack === undefined ? {} : { stack: json.stack }),
-      ...(json.$causes.length === 0 ? {} : { causes: json.$causes }),
-      ...(error instanceof MultipleError ? { items: error.items.map(toLoggedError) } : {}),
-    };
+    chain.push(...error.$causes);
+  } else {
+    const seen = new Set<unknown>([error]);
+    let next: unknown = error.cause;
+    while (next !== undefined && next !== null && !seen.has(next)) {
+      seen.add(next);
+      chain.push(next);
+      next = next instanceof Error ? next.cause : undefined;
+    }
   }
-  if (error instanceof Error) {
+  const causes = chain.slice(0, MAX_CAUSES).map((cause): LoggedCause => {
+    if (!(cause instanceof Error)) {
+      return { name: 'unknown', message: cut(maskText(String(cause)), options, track) };
+    }
+    const code = cause instanceof BaseError ? cause.code : undefined;
+    const group = cause instanceof BaseError ? cause.group : undefined;
     return {
-      name: kindTool.getName(error),
-      message: maskText(error.message),
-      ...(error.stack === undefined ? {} : { stack: error.stack }),
+      name: kindTool.getName(cause),
+      message: cut(maskText(cause.message), options, track),
+      ...(code === undefined ? {} : { code }),
+      ...(group === undefined ? {} : { group }),
+      ...(markOf(cause) === undefined ? {} : { alreadyLogged: true as const }),
     };
+  });
+  if (chain.length > MAX_CAUSES) {
+    track.isTruncated = true;
+    causes.push({ name: '…', message: `[+${String(chain.length - MAX_CAUSES)} more]` });
   }
-  // `JSON.stringify` gives `undefined` for `undefined` and functions.
-  const json = JSON.stringify(toLogValue(error)) as string | undefined;
-  const text = typeof error === 'string' ? error : (json ?? String(error));
-  return { name: 'unknown', message: maskText(text) };
+  return causes;
+}
+
+function markOf(error: Error): ErrorLoggedMark | undefined {
+  const own = (error as unknown as Record<symbol, ErrorLoggedMark | undefined>)[ERROR_LOGGED];
+  return own ?? frozenMarks.get(error);
+}
+
+function setMark(error: Error, mark: ErrorLoggedMark): void {
+  try {
+    Object.defineProperty(error, ERROR_LOGGED, { value: mark, configurable: true });
+  } catch {
+    // A frozen error cannot take a property; its mark lives beside it.
+    frozenMarks.set(error, mark);
+  }
 }
 
 /** The text, or `[Redacted]` when it is a credential itself. */
@@ -131,10 +303,26 @@ function maskText(text: string): string {
   return SECRET_TEXT.test(text.trim()) ? REDACTED : text;
 }
 
-function toPlain(value: unknown, ancestors: object[], depth: number): unknown {
+/** A string cut to the limit, with how much was left out. */
+function cut(text: string, options: LogValueOptions, track: LogValueTrack): string {
+  const max = options.limits.maxString;
+  if (text.length <= max) {
+    return text;
+  }
+  track.isTruncated = true;
+  return `${text.slice(0, max)}…[+${String(text.length - max)} chars]`;
+}
+
+function toPlain(
+  value: unknown,
+  ancestors: object[],
+  depth: number,
+  options: LogValueOptions,
+  track: LogValueTrack,
+): unknown {
   switch (typeof value) {
     case 'string':
-      return maskText(value);
+      return knownPii.has(value) ? REDACTED : cut(maskText(value), options, track);
     case 'number':
       return Number.isFinite(value) ? value : String(value);
     case 'bigint':
@@ -155,25 +343,39 @@ function toPlain(value: unknown, ancestors: object[], depth: number): unknown {
     return Number.isNaN(value.getTime()) ? null : value.toISOString();
   }
   if (value instanceof Error) {
-    const error = toLoggedError(value);
-    return { name: error.name, message: error.message };
+    return {
+      name: kindTool.getName(value),
+      message: cut(maskText(value.message), options, track),
+    };
   }
   if (ancestors.includes(value)) {
     return '[Circular]';
   }
-  if (depth >= MAX_DEPTH) {
+  if (depth >= options.limits.maxDepth) {
+    track.isTruncated = true;
     return '[Deep]';
   }
   const path = [...ancestors, value];
+  const { maxItems, maxKeys } = options.limits;
   if (Array.isArray(value) || value instanceof Set) {
-    return [...(value as Iterable<unknown>)].map((item) => toPlain(item, path, depth + 1) ?? null);
+    const items = [...(value as Iterable<unknown>)];
+    const out = items
+      .slice(0, maxItems)
+      .map((item) => toPlain(item, path, depth + 1, options, track) ?? null);
+    if (items.length > maxItems) {
+      track.isTruncated = true;
+      out.push(`[+${String(items.length - maxItems)} more]`);
+    }
+    return out;
   }
   const entries: [unknown, unknown][] =
     value instanceof Map ? [...(value as Map<unknown, unknown>)] : Object.entries(value);
   const out: Record<string, unknown> = {};
-  for (const [rawKey, item] of entries) {
+  for (const [rawKey, item] of entries.slice(0, maxKeys)) {
     const key = String(rawKey);
-    const plain = REDACTED_KEYS.has(key.toLowerCase()) ? REDACTED : toPlain(item, path, depth + 1);
+    const plain = options.isPiiKey(key.toLowerCase())
+      ? REDACTED
+      : toPlain(item, path, depth + 1, options, track);
     if (plain !== undefined) {
       Object.defineProperty(out, key, {
         value: plain,
@@ -182,6 +384,10 @@ function toPlain(value: unknown, ancestors: object[], depth: number): unknown {
         configurable: true,
       });
     }
+  }
+  if (entries.length > maxKeys) {
+    track.isTruncated = true;
+    out['…'] = `[+${String(entries.length - maxKeys)} keys]`;
   }
   return out;
 }

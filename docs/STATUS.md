@@ -238,14 +238,10 @@ schema)`: a typed getter per field, `set` casts to the field's type, rules `defa
   masked (DTO log pipes, so `@Pii`, `@Secret`, `@Exclude`; sensitive keys such as
   `authorization`, `password`, `token`; Bearer, Basic and JWT values; cycles), errors without `$`
   params and sensitive values, with their group; the context from the call scope (kind, context
-  id and path, correlation id). Providers extend `LogProvider` (name, lowest level, `filter`,
-  `textFormatter`, the formats and schemas they write, `flush`) and are added with
-  `defineLogProvider` (the first replaces the default `ConsoleProvider`); a failing provider
-  never stops the others, and JSON that cannot be written still leaves a line. Two axes: format
+  id and path, correlation id). One writer per process, a `LogWriterProvider` (`textFormatter`, the formats and schemas it writes, `flush`), set with `provider.define` (it replaces the default `ConsoleWriterProvider`; several outputs are the writer's own business, e.g. pino transports); a failing writer never throws, and JSON that cannot be written still leaves a line. Two axes: format
   (`json` | `text`; `LOG_FORMAT`, `setFormat` once; `text` on a developer machine by default) and
-  schema (`LogSchema`, `defineLogSchema`, `LOG_SCHEMA`, `setSchema` once; `LeyyoSchema` by
-  default); context values come from the schema's `mapContext((read, to) => ...)`, personal data
-  masked. A provider that cannot write the format fails `logger.verify()` (called by the
+  one schema (`LogSchemaProvider`, set with `provider.define`; `LeyyoSchemaProvider` by default); context values come from the schema's `mapContext((read, to) => ...)`, personal data
+  masked. A writer that cannot write the format fails `logger.verify()` (called by the
   lifecycle) on a server; on a developer machine it writes text instead. The text line
   (`renderText`): `14:03:12.345  INFO   OrderService  order created  orderId=7  tenant=t1  3ms
 http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_LEVEL`,
@@ -259,9 +255,42 @@ http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_L
   and log level OTA changes. `CallScope` gives `kind`, `contextId`, `contextPath` and `isPii`
   (leyyo/node's `asl` gives the first three; `isPii` comes in 2f-2).
 
+- **Phase 2f-1c, PII, limits, errors and stacks** (`workspaces/core/src/log`): PII keys masked
+  everywhere: a built-in list (`BUILTIN_PII_KEYS`), `LOG_PII_KEYS`, `logger.addPiiKeys`, and
+  `logger.ota.setPiiKeys({ key: true | null }, { actor })` (OTA adds keys or removes its own,
+  never the others); `logger.piiKeys()`. Known personal data values (`knownPii`): strings of 5
+  characters or more that are not just digits, seen in a `@Pii`/`@Secret` field when
+  `parseInput` reads it or when a DTO is logged, are masked also where they show up bare, for
+  10 minutes (at most 10,000). Size limits (`DEFAULT_LOG_LIMITS`: 8192 characters per string,
+  100 items, 100 keys, depth 10, 65,536 characters of fields; `LOG_MAX_*`, `setLimits` once);
+  a cut line carries `truncated`. Errors: `ERROR_LOGGED` marks an error once written (a hidden
+  property, a WeakMap for frozen errors); a second line has only its head and `alreadyLogged`.
+  Causes come from `$causes` or the `cause` chain (code, group, `alreadyLogged`; at most ten;
+  cycles end it); `AggregateError` and `MultipleError` give `items`. Stacks drop
+  `node:internal` frames and are shortened, each path kept 10 minutes (at most 5000): `~/` for
+  the project's prefixes (`addStackPrefix`, `LOG_STACK_PREFIXES`), `$/` for `node_modules`
+  (`LOG_STACK_COMPACT`, `setStackCompact`), `#letter/` for scopes (`addShortcut('m',
+'mercedes')`, `LOG_SHORTCUTS`), `#_/` for `@leyyo`; `dist` and `src` dropped and extensions
+  removed for the project and the scoped packages (`LOG_STACK_STRIP_DIRS`, `setStackStripDirs`).
+  `logger.stackLegend()` is logged once at start.
+
+- **Providers** (`workspaces/core/src/provider`; the leyyo `prv` rule): what runs the
+  application (an HTTP framework, a WebSocket server) or does a local job for it (a log writer, a
+  log schema) extends `Provider` (`area`, `tech`, `name`, `native`; `label` is `tech` or
+  `tech:name`) and is set with `provider.define(new XProvider({ ...leyyo }, { ...library }))` on
+  the single `provider` instance; one provider per area, some areas with a default. Areas are
+  defined once with `provider.defineArea({ area, base, requires, onDefine })`, which checks the
+  class, a second provider and unknown areas; `provider.verify()` (at start) checks `requires`.
+  `provider.get(Class)` / `find(Class)` give the provider typed; `report()` (`{ 'log-writer':
+'console' }`), `print()` (the lifecycle prints it at start), `list()`, `areas()`. Log areas:
+  `log-writer` (`LogWriterProvider`, default `ConsoleWriterProvider`) and `log-schema`
+  (`LogSchemaProvider`, default `LeyyoSchemaProvider`). Remote systems (databases, caches,
+  brokers...) are not providers; their shape (named instances, connections) is decided when the
+  first one is built. The DI type of `container.provide` is now `ProviderSpec`.
+
 ## Left for later (noted while porting)
 
-- Error: per-class counters, emit-on-raise event, shortening known package paths in stacks.
+- Error: per-class counters, emit-on-raise event.
   No `err.log()`: errors are logged with `logger.error(message, err)`, so errors do not depend
   on the logger. A `retryable` flag, apart from the group, when clients need it.
 - Decorators: static vs instance target distinction (`notStatic`/`notInstance`).
@@ -287,12 +316,9 @@ http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_L
 
 ## Next
 
-Phase 2f-1c (core): PII keys (`LOG_PII_KEYS`, `addPiiKeys`, `logger.ota.setPiiKeys`), the cache
-of known personal data values (10 minutes; learned in `parseInput` and in the context), size
-limits (`setLimits`), `ERROR_LOGGED`, cause chains and `AggregateError`, stack shortening (`~/`,
-`$/`, `#letter/`, `#_/` for leyyo, `dist/` and `src/` dropped, a path cache). Phase 2f-2
-(leyyo/node): `StdoutProvider` (json and text, writing asynchronously), the working directory as
-the default stack prefix, `asl.isPii`, uncaught errors (fatal, flush, exit). Phase 2f-3,
+Phase 2f-2 (leyyo/node): `StdoutProvider` (json and text, writing asynchronously), the working
+directory as the default stack prefix, `asl.isPii` and context values marked `pii` learned by
+`knownPii`, uncaught errors (fatal, flush, exit). Phase 2f-3,
 `@leyyo/log-ecs`; Phase 2f-4, `@leyyo/log-pino` (each a workspace of its own; the org rule
 `mon.11.1` and the `log` rule are reviewed first). The full design is in the planning
 document.
