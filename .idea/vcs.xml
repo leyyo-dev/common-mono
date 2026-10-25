@@ -2,43 +2,6 @@
 <project version="4">
   <component name="VcsDirectoryMappings">
     <mapping directory="" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/app-common" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/assert" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/builder" vcs="Git" />
     <mapping directory="$PROJECT_DIR$/components/cli" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/common" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/context" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/context-cache" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/either" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/endpoint-duration" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/enveloper" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/environment" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/hdr-app" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/hdr-auth" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/hdr-correlation" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/hdr-ip-address" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/hdr-locale" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/hdr-referer" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/hdr-user-agent" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/http" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/http-error" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/injection" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/mask-id" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/middleware" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/mixin" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/on-exit" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/overrider" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/pipe" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/pipe-mfu" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/query" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/query-to-header" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/ruler" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/slugify" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/text-case" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/type" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/validator" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/components/validator-mfu" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/look/entity" vcs="Git" />
-    <mapping directory="$PROJECT_DIR$/look/fqn" vcs="Git" />
   </component>
 </project>

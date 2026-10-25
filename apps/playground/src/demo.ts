@@ -1,27 +1,63 @@
-import { Clamp, Component, getComponentInfo, getTracedMembers, Trace } from '@leyyo/core';
-import type { TraceEntry } from '@leyyo/core';
+import {
+  Container,
+  Inject,
+  Injectable,
+  Lifecycle,
+  OnBootstrap,
+  OnShutdown,
+  Registry,
+  token,
+} from '@leyyo/core';
 
-const traceLog: TraceEntry[] = [];
+/** Greeting text, provided from the environment. */
+const GREETING = token<string>('leyyo.playground.Greeting');
+/** Volume level, provided by an async factory (as a remote config value would be). */
+const VOLUME = token<number>('leyyo.playground.Volume');
 
-@Component('playground.speaker')
+/** Collects what the demo prints. */
+@Injectable()
+class Output {
+  readonly lines: string[] = [];
+}
+
+/** Speaks the greeting; joins the lifecycle to show the hook order. */
+@Injectable()
 class Speaker {
-  @Clamp(0, 10)
-  accessor volume = 5;
+  @Inject(GREETING) accessor greeting!: string;
+  @Inject(VOLUME) accessor volume!: number;
+  @Inject(Output) accessor output!: Output;
 
-  @Trace(traceLog)
-  say(text: string): string {
-    return `${text} (volume ${String(this.volume)})`;
+  /** Runs at bootstrap. */
+  @OnBootstrap()
+  warmUp(): void {
+    this.output.lines.push('bootstrap: speaker');
+  }
+
+  /** Runs at shutdown. */
+  @OnShutdown()
+  close(): void {
+    this.output.lines.push('shutdown: speaker');
+  }
+
+  /** The greeting at the current volume. */
+  say(): string {
+    return `${this.greeting} (volume ${String(this.volume)})`;
   }
 }
 
-/** Runs the decorator demo and returns the output lines. */
-export function runDemo(greeting: string, volume: number): string[] {
-  const speaker = new Speaker();
-  speaker.volume = volume;
-  return [
-    speaker.say(greeting),
-    `component: ${getComponentInfo(Speaker)?.name ?? '-'}`,
-    `traced members: ${getTracedMembers(Speaker).join(', ')}`,
-    `trace log: ${JSON.stringify(traceLog)}`,
-  ];
+/** Runs the DI and lifecycle demo and returns the output lines. */
+export async function runDemo(greeting: string, volume: number): Promise<string[]> {
+  const container = new Container({ classes: [Output, Speaker] });
+  container.provide(GREETING, { useValue: greeting });
+  container.provide(VOLUME, {
+    useFactory: () => Promise.resolve(Math.min(10, Math.max(0, volume))),
+  });
+  // A registry of its own, so that the demo does not lock the process-wide one.
+  const lifecycle = new Lifecycle({ container, registry: new Registry() });
+  await lifecycle.start();
+  const output = container.get(Output);
+  output.lines.push(container.get(Speaker).say(), `state: ${lifecycle.state}`);
+  await lifecycle.stop();
+  output.lines.push(`state: ${lifecycle.state}`);
+  return output.lines;
 }

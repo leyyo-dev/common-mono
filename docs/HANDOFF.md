@@ -1,0 +1,102 @@
+# Handoff
+
+State of the Leyyo platform rewrite, for a new session picking up the work. Read `CLAUDE.md` first;
+it holds the rules. The decisions and the full roadmap (in Turkish) live in the Leyyo planning
+document: https://claude.ai/artifact/J8hVqtWBEGqhkqDewLeJ3y
+
+## Goal
+
+Leyyo is a Node/TypeScript server platform competing with NestJS, rewritten from scratch:
+loaders instead of modules, standard TC39 decorators, generics, cast and automatic type
+conversion, built-in middleware and validators, rulers (parametric rules such as CRUD),
+a remote client that mirrors controllers, config/env with OTA, i18n (remote error texts), pipes
+and response pipes, Java-style FQNs (also for remote error casting), advanced decorators
+(alias + extend, queries, hooks, ClearProto, closing classes to external assignment), lazy DI,
+PII support, AsyncLocalStorage context everywhere (http, ws, cron, broker, cli).
+
+Decisions that shape everything:
+
+- Guard = middleware. Interceptors are a todo. No module encapsulation: anything marked
+  injectable is reachable. No string tokens. A fork creates a separate class per instance.
+- Compile-time type extraction (generics, DI types, manifest) will be done with ts-morph.
+- Data sources are only wrapped (loader + decorators), not a priority.
+- Developers write tests their own way; the platform only guarantees testability.
+- Non-core features become separate packages. Core: registry, type system, DI, lifecycle,
+  catalog/loader, ASL, error model + i18n keys, config engine, pipeline engine, log interface.
+
+## Repository
+
+- npm workspaces: `packages/*` (leyyo/core) and `apps/*` (leyyo/playground).
+- `components/` and `look/`: the legacy code, used as inspiration only (not built, not linted).
+  When something is ported (or consciously dropped), its legacy files are deleted, so what
+  remains there is what has not been handled yet. `components/cli` is a separate git repo with
+  unpushed commits: do not delete it.
+- The repo is `leyyo/common-mono` (renamed from common-bundle on 25 Oct). It is exempt from the
+  org's `mon` rules (`.claude/rules/monorepo.md`, local only): packages stay `@leyyo/{name}`.
+- `npm run check` = typecheck + lint + format + knip + tests. `npm run build` then
+  `npm run test:dist` tests the built output.
+
+## Done
+
+- **Phase 0, skeleton:** toolchain (Node 26, TS 6.0, Vitest with esbuild for TC39 decorators,
+  ESLint flat config, Prettier, lefthook, knip, CI), `Symbol.metadata` polyfill.
+- **Phase 1.1, registry and FQN** (`packages/core/src/registry`): `registry.define`/`decorate`
+  (targets, once/multiple, override/inherit/none, groups, `requiresClass`), aliases that can only
+  narrow, `onApply` replay, `ClearProto`, `assign` + `ClosedForAssign`, `lock`, queries
+  (`decoratorsOf`, `has`, `classesBy`, `membersBy`), single-copy guard. FQN: `setFqn`, `getFqn`,
+  `nameOf`, `@Fqn`; reading a missing FQN forbids setting it later (`leyyo.core.fqn.read-before-set`).
+  Forwarding (`linkReplacement`/`resolveForward`/`resolveOriginal`), stable topological sort.
+- **Phase 1.2, errors** (`packages/core/src/errors`, merged from samet-it/error-common):
+  `BaseError` (params flattening, `$code`/`$status`, sensitive values, `$causes`, lazy stack with
+  Caused by / Suppressed), `from`/`cast`, `MultipleError.of`, `toJSON` vs `toPublicJSON`.
+  Error classes may have their own constructor, but it only builds message/params; extra fields
+  are getters over params (hydration skips the constructor). `@ErrorDef({ code, message, status,
+params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
+  `MapErrorTextSource`, `localizeError`), `DeveloperError(code, message, params)`.
+- **Phase 1.3, type system** (`packages/core/src/types`): `TypeNode` tree, `parseType` (Pratt
+  parser, TypeScript precedence), built-ins (`string`, `text`, `number`, `integer`, `boolean`,
+  `bigint`, `date`, `Array`/`T[]`, `List`, `Set`, `Map`, `Record`...), `defineEnum`,
+  `defineLiteral`, `defineType`; `cast`/`tryCast` (lenient by default, `strict` option),
+  `assertType`/`isType`; `parseBoolean` (word lists, never guesses); `TypeCheckError` with one
+  `TypeMismatchError` per field and its path; `WalkContext` traversal engine with `visitors`
+  (hook point for validators, pipes and PII); logical type tag (`TYPE_TAG`).
+- **Phase 2a, DI and lifecycle** (`packages/core/src/di`, `packages/core/src/lifecycle`):
+  keys are classes (abstract ones as interfaces) or typed `token<T>(fqn)`, never strings;
+  `lazyRef`. `@Injectable({ provide, scope, eager })` (singleton/transient, no request scope),
+  `@Inject(key) accessor x!: T` (lazy, resolved on first read from the creating container,
+  cycles allowed), `inject(key)` in field initializers (eager, cycles fail with the full chain).
+  Constructors take no parameters (TC39 has no parameter decorators; the manifest may infer later).
+  `container.provide(key, { useValue | useClass | useFactory + deps })`; async factories are
+  resolved at `init()` in parallel after their deps, failures collected into one `MultipleError`
+  of `ProviderError`s; factory cycles found with Tarjan (`stronglyConnected`, `cycleIn`) before
+  any factory runs. `fork(Base, fqn)` makes a separate injectable subclass. `container.order()`
+  sorts keys after their (transitive) deps. `new Container({ classes })` limits discovery (tests).
+  `$testOverride`/`$testReset`. Registry: definitions may `replace` the decorated value;
+  non-plain options (classes, tokens) are no longer spread.
+  Lifecycle: `define → config → bootstrap → lock → ready → running → draining → shutdown`
+  (+ `failed`), invalid transitions throw. `@OnBootstrap/@OnReady/@OnDrain/@OnShutdown` (only in
+  `@Injectable` classes, public instance methods; their classes are eager), dependency order at
+  start, reverse at stop, `after` overrides, per-hook timeout and a total stop limit. Start stops
+  at the first failure, shuts down what was created and ends in `failed`; stop never throws and
+  returns reports. Signals are not handled in core. The Phase 0 sample decorators
+  (`@Component`, `@Trace`, `@Clamp`) were removed; the playground shows DI and lifecycle.
+
+## Left for later (noted while porting)
+
+- Error: per-class counters, emit-on-raise event, shortening known package paths in stacks,
+  `err.log()` (with the log interface).
+- Decorators: static vs instance target distinction (`notStatic`/`notInstance`).
+- DI/lifecycle: hooks of one stage run one after another (no parallel groups yet); `config`
+  stage is empty until the config engine; lazy units, OTA and catalog/loader are Phase 2b
+  (`components/injection` stays until then, for its loader ideas).
+- Types (review of 25 Oct): `Record` cast loses a `__proto__` key and sets the result's prototype
+  (use `Object.fromEntries`); `List.of`/`List.from` (and cast to `List`) overflow the stack on
+  ~200k items because of spreading; open choices: `{ id }` → id for strings, `true` → 1 for
+  numbers, `new List(3)`, `List.delete(NaN)`.
+- Types: DTO class fields (with validators and the manifest), legacy `json`/`delimited` types,
+  dev-mode warning when a type tag is lost.
+
+## Next
+
+Phase 2b: lazy units, OTA, catalog/loader on top of the lifecycle; then pipeline, ASL, config.
+Propose the design first and wait for approval before writing code, as in earlier phases.

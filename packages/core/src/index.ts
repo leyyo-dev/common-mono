@@ -41,13 +41,55 @@ export {
   type DecoratorRepeat,
   type DecoratorSpec,
   type DecoratorTarget,
+  type UniversalDecorator,
 } from './registry/registry.ts';
 export { ClearProto, ClosedForAssign, Fqn, type ClearProtoOptions } from './registry/builtins.ts';
 
-export { Component, getComponent } from './decorators/component.ts';
-export { Trace, type TraceEntry } from './decorators/trace.ts';
-export { Clamp } from './decorators/clamp.ts';
-export { getComponentInfo, getTracedMembers, type ComponentInfo } from './metadata.ts';
+export {
+  isLazyRef,
+  lazyRef,
+  token,
+  Token,
+  type AbstractType,
+  type ConcreteType,
+  type InjectionKey,
+  type LazyRef,
+} from './di/token.ts';
+export {
+  Container,
+  container,
+  inject,
+  Injectable,
+  ProviderError,
+  type ClassProvider,
+  type ContainerOptions,
+  type FactoryProvider,
+  type InjectableOptions,
+  type KeyRef,
+  type Provider,
+  type Scope,
+  type ValueProvider,
+} from './di/container.ts';
+export { fork, Inject } from './di/decorators.ts';
+export { cycleIn, stronglyConnected } from './di/graph.ts';
+export {
+  OnBootstrap,
+  OnDrain,
+  OnReady,
+  OnShutdown,
+  type HookEntry,
+  type HookOptions,
+  type HookStage,
+} from './lifecycle/hooks.ts';
+export {
+  Lifecycle,
+  lifecycle,
+  LifecycleHookError,
+  LifecycleTimeoutError,
+  type HookReport,
+  type LifecycleOptions,
+  type LifecycleState,
+} from './lifecycle/lifecycle.ts';
 
 export {
   arrayType,

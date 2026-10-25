@@ -3,11 +3,14 @@ import { runDemo } from '../src/demo.ts';
 import { parseEnv } from '../src/env.ts';
 
 describe('[1.1] playground', () => {
-  it('[1.1.1] runs the decorator demo', () => {
-    const lines = runDemo('Hi', 42);
-    expect(lines[0]).toBe('Hi (volume 10)');
-    expect(lines[1]).toBe('component: playground.speaker');
-    expect(lines[2]).toBe('traced members: say');
+  it('[1.1.1] runs the DI and lifecycle demo', async () => {
+    expect(await runDemo('Hi', 42)).toEqual([
+      'bootstrap: speaker',
+      'Hi (volume 10)',
+      'state: running',
+      'shutdown: speaker',
+      'state: shutdown',
+    ]);
   });
 
   it('[1.1.2] applies env defaults and rejects invalid values', () => {

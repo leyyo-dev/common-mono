@@ -32,7 +32,7 @@ export default defineConfig(
       '@typescript-eslint/no-import-type-side-effects': 'error',
       // Catches missing cases in switches over unions and enums.
       '@typescript-eslint/switch-exhaustiveness-check': 'error',
-      // In a decorator-based platform, empty classes that carry decorators (e.g. @Component) are legitimate.
+      // In a decorator-based platform, empty classes that carry decorators (e.g. @Injectable) are legitimate.
       '@typescript-eslint/no-extraneous-class': ['error', { allowWithDecorator: true }],
     },
   },

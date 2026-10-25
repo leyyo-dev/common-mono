@@ -34,6 +34,12 @@ export interface DecoratorSpec<O> {
   readonly validate?: (options: O) => void;
   /** The decorator's own work after it is recorded (e.g. writing a rule to the metadata). */
   readonly onDecorate?: (options: O, context: DecoratorContext) => void;
+  /**
+   * Replaces the decorated value (e.g. accessor get/set for lazy injection, a wrapped method).
+   * Its result is what the TC39 decorator returns; `undefined` keeps the value as it is.
+   * Only the original definition replaces; aliases use the original's replacement.
+   */
+  readonly replace?: (options: O, value: unknown, context: DecoratorContext) => unknown;
 }
 
 /** Specification of an alias, passed to `DecoratorDef.alias`. */
@@ -78,7 +84,8 @@ interface ClearRule {
 }
 
 type Metadata = Record<PropertyKey, unknown>;
-type UniversalDecorator = (value: unknown, context: DecoratorContext) => void;
+/** A decorator usable on any target; the registry checks the target at run time. */
+export type UniversalDecorator = (value: unknown, context: DecoratorContext) => void;
 
 const ENTRIES = Symbol.for('leyyo.core.registry.entries');
 const CLEAR = Symbol.for('leyyo.core.registry.clear');
@@ -109,6 +116,8 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
   readonly #registry: Registry;
   readonly #validate: ((options: O) => void) | undefined;
   readonly #onDecorate: ((options: O, context: DecoratorContext) => void) | undefined;
+  readonly #replace:
+    ((options: O, value: unknown, context: DecoratorContext) => unknown) | undefined;
   readonly #defaults: Partial<O>;
 
   /**
@@ -134,6 +143,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
     this.parent = parent;
     this.#validate = spec.validate;
     this.#onDecorate = spec.onDecorate;
+    this.#replace = spec.replace;
     this.#defaults = parent === undefined ? { ...defaults } : { ...parent.#defaults, ...defaults };
     Object.freeze(this);
   }
@@ -188,10 +198,16 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
 
   /** Merges the options with the defaults and runs every validator in the chain. */
   resolveOptions(options: O | undefined): O {
+    const hasDefaults = Object.keys(this.#defaults).length > 0;
+    // Options that are not plain objects (a class, a token...) are kept as they are.
+    const isPlain =
+      options !== null &&
+      typeof options === 'object' &&
+      [Object.prototype, null].includes(Object.getPrototypeOf(options) as object | null);
     const merged = (
-      options !== null && typeof options === 'object'
+      hasDefaults && isPlain
         ? { ...this.#defaults, ...options }
-        : (options ?? (Object.keys(this.#defaults).length > 0 ? { ...this.#defaults } : options))
+        : (options ?? (hasDefaults ? { ...this.#defaults } : options))
     ) as O;
     this.runValidate(merged);
     return merged;
@@ -215,12 +231,24 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
     this.#onDecorate?.(options, context);
   }
 
-  /** Produces the actual decorator. */
+  /**
+   * Runs the replacement of the original definition, if it has one.
+   * @internal
+   */
+  runReplace(options: O, value: unknown, context: DecoratorContext): unknown {
+    return this.parent === undefined
+      ? this.#replace?.(options, value, context)
+      : this.parent.runReplace(options, value, context);
+  }
+
+  /**
+   * Produces the actual decorator. When the definition has a `replace` hook, the decorator returns
+   * its result; typed wrappers (e.g. an accessor decorator) cast it to their own signature.
+   */
   decorate(...args: undefined extends O ? [options?: O] : [options: O]): UniversalDecorator {
     const options = this.resolveOptions(args[0]);
-    return (value: unknown, context: DecoratorContext): void => {
+    return (value: unknown, context: DecoratorContext) =>
       this.#registry.apply(this, options, value, context);
-    };
   }
 }
 
@@ -300,7 +328,7 @@ export class Registry {
    * Body of the decorator produced by `def.decorate(...)`.
    * @internal
    */
-  apply<O>(def: DecoratorDef<O>, options: O, value: unknown, context: DecoratorContext): void {
+  apply<O>(def: DecoratorDef<O>, options: O, value: unknown, context: DecoratorContext): unknown {
     const member = context.kind === 'class' ? undefined : memberName(context);
     const where = member ?? (typeof value === 'function' ? value.name : '?');
     if (!def.targets.includes(context.kind)) {
@@ -339,6 +367,7 @@ export class Registry {
     } else {
       this.#emit({ entry: entry as DecoratorEntry, owner: undefined });
     }
+    return def.runReplace(options, value, context);
   }
 
   /**

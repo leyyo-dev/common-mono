@@ -1,5 +1,5 @@
 {
-  "name": "common-bundle",
+  "name": "common-mono",
   "private": true,
   "type": "module",
   "workspaces": [

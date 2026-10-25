@@ -1,8 +1,12 @@
 import { setFqn } from './fqn.ts';
 import { registry, type DecoratorDef, type DecoratorRef } from './registry.ts';
 
-/** When a second copy of the same version shares the registry, definitions are not made again. */
-function builtin<O>(fqn: string, create: () => DecoratorDef<O>): DecoratorDef<O> {
+/**
+ * Returns the built-in definition with the FQN, creating it on first use. When a second copy of
+ * the same version shares the registry, definitions are not made again.
+ * @internal
+ */
+export function builtin<O>(fqn: string, create: () => DecoratorDef<O>): DecoratorDef<O> {
   return (registry.getDefinition(fqn) as DecoratorDef<O> | undefined) ?? create();
 }
 

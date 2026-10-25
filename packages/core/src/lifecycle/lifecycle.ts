@@ -1,0 +1,292 @@
+import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { ErrorDef } from '../errors/error-def.ts';
+import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
+import { resolveKey } from '../di/token.ts';
+import { resolveForward } from '../registry/forward.ts';
+import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
+import { registry as globalRegistry, type AnyClass, type Registry } from '../registry/registry.ts';
+import { hookDefOf, hooksOf, type HookStage } from './hooks.ts';
+
+/**
+ * Stages of the application, in order. `config` is reserved for the config engine.
+ * `failed` is the end of a start that did not succeed.
+ */
+export type LifecycleState =
+  | 'define'
+  | 'config'
+  | 'bootstrap'
+  | 'lock'
+  | 'ready'
+  | 'running'
+  | 'draining'
+  | 'shutdown'
+  | 'failed';
+
+const NEXT: Readonly<Record<LifecycleState, readonly LifecycleState[]>> = {
+  define: ['config'],
+  config: ['bootstrap', 'failed'],
+  bootstrap: ['lock', 'failed'],
+  lock: ['ready', 'failed'],
+  ready: ['running', 'failed'],
+  running: ['draining'],
+  draining: ['shutdown'],
+  shutdown: [],
+  failed: [],
+};
+
+/** Result of one hook call. */
+export interface HookReport {
+  readonly stage: HookStage;
+  /** FQN or name of the class. */
+  readonly target: string;
+  readonly member: string;
+  readonly durationMs: number;
+  /** Set when the hook failed or ran out of time. */
+  readonly error?: BaseError;
+}
+
+/** Options of a lifecycle. */
+export interface LifecycleOptions {
+  /** Container whose instances take part; the global container by default. */
+  readonly container?: Container;
+  /** Registry locked at the lock stage; the global registry by default. */
+  readonly registry?: Registry;
+  /** Time limit of each hook unless the hook sets its own; 10 seconds by default. */
+  readonly hookTimeoutMs?: number;
+  /** Time limit of the whole shutdown (drain and shutdown hooks); 30 seconds by default. */
+  readonly stopTimeoutMs?: number;
+}
+
+/** A lifecycle hook threw. */
+@ErrorDef({
+  code: 'leyyo.core.lifecycle.hook-failed',
+  message: '{{stage}} hook {{target}}.{{member}} failed',
+  fqn: 'leyyo.core.LifecycleHookError',
+})
+export class LifecycleHookError extends BaseError {}
+
+/** A lifecycle hook did not finish within its time limit. */
+@ErrorDef({
+  code: 'leyyo.core.lifecycle.timeout',
+  message: '{{stage}} hook {{target}}.{{member}} did not finish within {{timeoutMs}} ms',
+  fqn: 'leyyo.core.LifecycleTimeoutError',
+})
+export class LifecycleTimeoutError extends BaseError {}
+
+const ALL_STAGES: readonly HookStage[] = ['bootstrap', 'ready', 'drain', 'shutdown'];
+const STOP_STAGES: readonly HookStage[] = ['drain', 'shutdown'];
+
+/**
+ * Lifecycle of an application: `define → config → bootstrap → lock → ready → running → draining
+ * → shutdown`. Start stops at the first failure; the instances created so far are then shut down
+ * and the state becomes `failed`. Stop never throws: every hook runs, failures are reported.
+ * Hooks run in dependency order at start and in reverse order at stop. Signals are not handled
+ * here; a transport or an infrastructure package calls `stop()`.
+ */
+export class Lifecycle {
+  readonly #container: Container;
+  readonly #registry: Registry;
+  readonly #hookTimeoutMs: number;
+  readonly #stopTimeoutMs: number;
+  readonly #reports: HookReport[] = [];
+  #state: LifecycleState = 'define';
+  #stopping: Promise<readonly HookReport[]> | undefined;
+
+  /** Creates a lifecycle; see `LifecycleOptions`. */
+  constructor(options: LifecycleOptions = {}) {
+    this.#container = options.container ?? globalContainer;
+    this.#registry = options.registry ?? globalRegistry;
+    this.#hookTimeoutMs = options.hookTimeoutMs ?? 10_000;
+    this.#stopTimeoutMs = options.stopTimeoutMs ?? 30_000;
+  }
+
+  /** The current stage. */
+  get state(): LifecycleState {
+    return this.#state;
+  }
+
+  /** Results of every hook called so far, in call order. */
+  get reports(): readonly HookReport[] {
+    return this.#reports;
+  }
+
+  /**
+   * Starts the application: resolves the providers, creates the instances that have hooks, runs
+   * the bootstrap hooks, locks the registry and the container, runs the ready hooks.
+   * @throws {DeveloperError} `leyyo.core.lifecycle.invalid-transition` unless the state is `define`.
+   * @throws {BaseError} The first error of the start (a `MultipleError` of providers, a hook error...).
+   */
+  async start(): Promise<void> {
+    this.#moveTo('config');
+    try {
+      this.#moveTo('bootstrap');
+      await this.#container.init();
+      // Every class with a hook is eager: a lazy one would miss its hooks.
+      const targets = this.#targets(ALL_STAGES);
+      for (const cls of targets) {
+        this.#container.get(cls);
+      }
+      await this.#runStage('bootstrap', targets, false, Number.POSITIVE_INFINITY);
+      this.#moveTo('lock');
+      this.#registry.lock();
+      this.#container.lock();
+      this.#moveTo('ready');
+      await this.#runStage('ready', targets, false, Number.POSITIVE_INFINITY);
+      this.#moveTo('running');
+    } catch (e) {
+      await this.#shutdownCreated();
+      this.#state = 'failed';
+      throw e;
+    }
+  }
+
+  /**
+   * Shuts the application down: runs the drain hooks, then the shutdown hooks, both in reverse
+   * dependency order, within `stopTimeoutMs` in total. Calling it again returns the same result.
+   * @returns The reports of this shutdown.
+   * @throws {DeveloperError} `leyyo.core.lifecycle.invalid-transition` before `running`.
+   */
+  stop(): Promise<readonly HookReport[]> {
+    if (this.#stopping === undefined) {
+      if (!NEXT[this.#state].includes('draining')) {
+        return Promise.reject(
+          new DeveloperError(
+            'leyyo.core.lifecycle.invalid-transition',
+            `Lifecycle cannot move from ${this.#state} to draining`,
+            { from: this.#state, to: 'draining' },
+          ),
+        );
+      }
+      this.#stopping = this.#stop();
+    }
+    return this.#stopping;
+  }
+
+  /** Back to `define` with no reports. Only for tests. */
+  $testReset(): void {
+    this.#state = 'define';
+    this.#reports.length = 0;
+    this.#stopping = undefined;
+  }
+
+  async #stop(): Promise<readonly HookReport[]> {
+    const from = this.#reports.length;
+    this.#moveTo('draining');
+    const deadline = performance.now() + this.#stopTimeoutMs;
+    const targets = this.#targets(STOP_STAGES).filter((cls) => this.#container.isResolved(cls));
+    await this.#runStage('drain', targets, true, deadline);
+    await this.#runStage('shutdown', targets, true, deadline);
+    this.#moveTo('shutdown');
+    return this.#reports.slice(from);
+  }
+
+  /** After a failed start: shuts down the instances created so far, never throws. */
+  async #shutdownCreated(): Promise<void> {
+    const targets = this.#targets(STOP_STAGES).filter((cls) => this.#container.isResolved(cls));
+    await this.#runStage('shutdown', targets, true, performance.now() + this.#stopTimeoutMs).catch(
+      () => undefined,
+    );
+  }
+
+  #moveTo(next: LifecycleState): void {
+    if (!NEXT[this.#state].includes(next)) {
+      throw new DeveloperError(
+        'leyyo.core.lifecycle.invalid-transition',
+        `Lifecycle cannot move from ${this.#state} to ${next}`,
+        { from: this.#state, to: next },
+      );
+    }
+    this.#state = next;
+  }
+
+  /** Classes with hooks of the stages, in dependency order. */
+  #targets(stages: readonly HookStage[]): AnyClass[] {
+    const classes = new Set(stages.flatMap((stage) => this.#container.classesBy(hookDefOf(stage))));
+    return this.#container.order([...classes]);
+  }
+
+  async #runStage(
+    stage: HookStage,
+    ordered: readonly AnyClass[],
+    isStopping: boolean,
+    deadline: number,
+  ): Promise<void> {
+    const withHooks = ordered.filter((cls) => hooksOf(cls, stage).length > 0);
+    const base = isStopping ? [...withHooks].reverse() : withHooks;
+    const constraints: OrderConstraint<AnyClass>[] = base.flatMap((cls) =>
+      hooksOf(cls, stage).flatMap((hook) =>
+        (hook.options.after ?? []).map((ref) => ({
+          before: resolveForward(resolveKey(ref)) as AnyClass,
+          after: cls,
+          source: `@${stage} ${keyLabel(cls)}.${hook.member}`,
+        })),
+      ),
+    );
+    for (const cls of stableTopologicalSort(base, constraints)) {
+      for (const hook of hooksOf(cls, stage)) {
+        const remaining = deadline - performance.now();
+        const timeoutMs = Math.max(
+          0,
+          Math.min(hook.options.timeoutMs ?? this.#hookTimeoutMs, remaining),
+        );
+        const report = await this.#invoke(stage, cls, hook.member, timeoutMs);
+        this.#reports.push(report);
+        if (report.error !== undefined && !isStopping) {
+          throw report.error;
+        }
+      }
+    }
+  }
+
+  async #invoke(
+    stage: HookStage,
+    cls: AnyClass,
+    member: string,
+    timeoutMs: number,
+  ): Promise<HookReport> {
+    const target = keyLabel(cls);
+    const started = performance.now();
+    const params = { stage, target, member };
+    let error: BaseError | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const instance = this.#container.get(cls) as Record<string, unknown>;
+      const method = instance[member];
+      if (typeof method !== 'function') {
+        throw new DeveloperError(
+          'leyyo.core.lifecycle.invalid-hook',
+          `${target}.${member} is not a method`,
+          params,
+        );
+      }
+      const timeout = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new LifecycleTimeoutError({ ...params, timeoutMs: Math.round(timeoutMs) }));
+        }, timeoutMs);
+        timer.unref();
+      });
+      await Promise.race([Promise.resolve().then(() => method.call(instance) as unknown), timeout]);
+    } catch (e) {
+      error =
+        e instanceof LifecycleTimeoutError || e instanceof DeveloperError
+          ? e
+          : LifecycleHookError.from(e, params);
+    } finally {
+      clearTimeout(timer);
+    }
+    return {
+      stage,
+      target,
+      member,
+      durationMs: performance.now() - started,
+      ...(error === undefined ? {} : { error }),
+    };
+  }
+}
+
+const LIFECYCLE_KEY = Symbol.for('leyyo.core.lifecycle');
+
+/** The lifecycle of the process; a second copy of the same version of the package shares it. */
+export const lifecycle: Lifecycle = ((globalThis as Record<symbol, Lifecycle | undefined>)[
+  LIFECYCLE_KEY
+] ??= new Lifecycle());
