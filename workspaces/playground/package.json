@@ -1,0 +1,54 @@
+{
+  "name": "@leyyo/playground",
+  "version": "0.1.2",
+  "private": true,
+  "keywords": [
+    "leyyo",
+    "playground",
+    "typescript",
+    "x-bare-app",
+    "x-mr-child"
+  ],
+  "homepage": "https://github.com/leyyonet/common-mono#readme",
+  "bugs": {
+    "url": "https://github.com/leyyonet/common-mono/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/leyyonet/common-mono.git",
+    "directory": "workspaces/playground"
+  },
+  "license": "ISC",
+  "author": {
+    "name": "Mustafa Yelmer"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "npm run clean && npm run x:build && npm run x:assets",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --check .",
+    "format:fix": "prettier --write .",
+    "test:fix": "vitest run --update",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "check": "npm run x:type && npm run lint && npm run format && npm run test",
+    "fix": "npm run format:fix && npm run lint:fix",
+    "clean": "rimraf dist",
+    "clean:all": "rimraf dist",
+    "dev": "tsx watch --conditions=@leyyo/source --env-file-if-exists=.env src/main.ts",
+    "start": "node --env-file-if-exists=.env dist/main.js",
+    "x:build": "tsc -p tsconfig.build.json",
+    "x:type": "tsc --noEmit",
+    "x:banner": "node ../../commands/readme-banner.cjs",
+    "x:assets": "node ../../commands/copy-assets.cjs"
+  },
+  "dependencies": {
+    "@leyyo/core": "*",
+    "zod": "^4.6.7"
+  }
+}

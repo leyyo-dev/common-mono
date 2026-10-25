@@ -11,3 +11,8 @@ CLAUDE.md
 # folders are deleted (every package ported or dropped).
 components/
 look/
+
+# Code backups, never committed
+/_backup/
+# Developer notes written at runtime on a developer machine, never committed
+.TODO.md

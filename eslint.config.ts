@@ -9,7 +9,10 @@ export default defineConfig(
   {
     ignores: [
       '**/dist/',
-      'coverage/',
+      '**/coverage/',
+      // Commands copied verbatim from the shared rules; never linted or edited.
+      'commands/',
+      '**/src/assets/',
       '**/node_modules/',
       // Legacy Leyyo code: reference only, not linted until moved to the new structure.
       'components/',
@@ -38,7 +41,7 @@ export default defineConfig(
   },
   {
     // Public API documentation: every exported declaration of library and app sources needs JSDoc.
-    files: ['packages/*/src/**/*.ts', 'apps/*/src/**/*.ts'],
+    files: ['workspaces/*/src/**/*.ts'],
     ...jsdoc.configs['flat/recommended-typescript-error'],
     rules: {
       ...jsdoc.configs['flat/recommended-typescript-error'].rules,
@@ -68,7 +71,7 @@ export default defineConfig(
   },
   {
     // leyyo/core runs in Node and in browsers; Node-only code goes to leyyo/node.
-    files: ['packages/core/src/**/*.ts'],
+    files: ['workspaces/core/src/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -111,7 +114,7 @@ export default defineConfig(
   },
   {
     // Config files work with loosely typed external libraries.
-    files: ['*.config.ts'],
+    files: ['**/*.config.ts', 'vitest.shared.ts'],
     rules: {
       '@typescript-eslint/no-unsafe-assignment': 'off',
       '@typescript-eslint/no-unsafe-member-access': 'off',

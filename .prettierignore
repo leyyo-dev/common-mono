@@ -1,5 +1,7 @@
 dist/
 coverage/
+commands/
+**/src/assets/
 package-lock.json
 # Legacy Leyyo code: reference only, left untouched until moved to the new structure.
 components/

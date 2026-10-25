@@ -1,36 +1,5 @@
-// For the editor, typecheck, ESLint and tests: sources, tests and config files of every package.
-// Build output is produced by each package's own tsconfig.build.json.
+// The root's own TypeScript files (tool configs); the workspaces have their own tsconfig.json.
 {
-  "compilerOptions": {
-    // With nodenext, moduleResolution becomes nodenext as well.
-    "module": "nodenext",
-    // Same as the default (es2025) but pinned on purpose: with ESNext, TS would not transform
-    // decorators, and Node 26 does not run them natively yet.
-    "target": "ES2025",
-    // esnext.decorators: types of decorator contexts and Symbol.metadata.
-    "lib": ["ES2025", "esnext.decorators"],
-    // strict is on by default in TS 6; additional strictness:
-    "noUncheckedIndexedAccess": true,
-    "exactOptionalPropertyTypes": true,
-    "noImplicitOverride": true,
-    "noImplicitReturns": true,
-    "noFallthroughCasesInSwitch": true,
-    "noPropertyAccessFromIndexSignature": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    // Imports/exports are emitted as written; type imports must use `import type`.
-    "verbatimModuleSyntax": true,
-    "isolatedModules": true,
-    // .ts extension in relative imports; rewritten to .js in the build.
-    "allowImportingTsExtensions": true,
-    "rewriteRelativeImportExtensions": true,
-    "resolveJsonModule": true,
-    "skipLibCheck": true,
-    // types defaults to [] in TS 6; Node types are added explicitly.
-    "types": ["node"],
-    // Inside the monorepo, packages resolve to their source without a build (condition in package.json exports).
-    "customConditions": ["@leyyo/source"],
-    "noEmit": true
-  },
-  "include": ["packages/*/src", "packages/*/test", "apps/*/src", "apps/*/test", "*.config.ts"]
+  "extends": "./tsconfig.base.json",
+  "include": ["*.config.ts", "vitest.shared.ts"]
 }

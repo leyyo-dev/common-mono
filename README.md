@@ -1,0 +1,48 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+ ░███████  ░███████ ░█████████████ ░█████████████  ░███████ ░████████
+░██    ░██░██    ░██░██   ░██   ░██░██   ░██   ░██░██    ░██░██    ░██
+░██       ░██    ░██░██   ░██   ░██░██   ░██   ░██░██    ░██░██    ░██
+░██    ░██░██    ░██░██   ░██   ░██░██   ░██   ░██░██    ░██░██    ░██
+ ░███████  ░███████ ░██   ░██   ░██░██   ░██   ░██ ░███████ ░██    ░██
+
+░█████████████  ░███████ ░████████  ░███████
+░██   ░██   ░██░██    ░██░██    ░██░██    ░██
+░██   ░██   ░██░██    ░██░██    ░██░██    ░██
+░██   ░██   ░██░██    ░██░██    ░██░██    ░██
+░██   ░██   ░██ ░███████ ░██    ░██ ░███████
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 monorepo
+
+🟦 typescript
+
+🟥 x-monorepo
+
+# @leyyo/common-mono
+
+Monorepo of the Leyyo platform. The components are published to npm on their own; all workspaces share one version.
+
+| Workspace  | Folder                  | Package             | Runs in                                   |
+| ---------- | ----------------------- | ------------------- | ----------------------------------------- |
+| core       | `workspaces/core`       | `@leyyo/core`       | Node.js and browsers (`x-js-component`)   |
+| node       | `workspaces/node`       | `@leyyo/node`       | Node.js only (`x-be-component`)           |
+| playground | `workspaces/playground` | `@leyyo/playground` | a private demo application (`x-bare-app`) |
+
+## Commands
+
+| Command                     | What it does                                                          |
+| --------------------------- | --------------------------------------------------------------------- |
+| `npm run check`             | type check, lint, format check, knip and the tests of every workspace |
+| `npm run fix`               | formats and fixes lint errors                                         |
+| `npm run build`             | builds every workspace, in order                                      |
+| `npm run test:dist`         | tests the built `dist/` output                                        |
+| `npm run dev` / `npm start` | runs the playground                                                   |
+| `npm run version:bump`      | raises the version of every workspace                                 |
+| `npm run publish:npm`       | publishes the components that are not published yet                   |
+
+Coding rules: [CONTRIBUTING.md](CONTRIBUTING.md). Status: [docs/STATUS.md](docs/STATUS.md).

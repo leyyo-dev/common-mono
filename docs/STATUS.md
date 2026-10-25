@@ -26,43 +26,50 @@ Decisions that shape everything:
 
 ## Repository
 
-- npm workspaces: `packages/*` (leyyo/core for Node and browsers, leyyo/node for Node only) and
-  `apps/*` (leyyo/playground).
+- npm workspaces, in build order: `workspaces/core` (leyyo/core, Node and browsers),
+  `workspaces/node` (leyyo/node, Node only) and `workspaces/playground` (leyyo/playground, a
+  private demo app). Each has its own `tsconfig.json`, `vitest.config.ts` and npm scripts; the
+  root shares `tsconfig.base.json`, ESLint, Prettier and `vitest.shared.ts`.
 - `components/` and `look/`: the legacy code, used as inspiration only (not built, not linted).
   When something is ported (or consciously dropped), its legacy files are deleted, so what
   remains there is what has not been handled yet. `components/cli` is a separate git repo with
   unpushed commits: do not delete it. Both folders are in `.gitignore` (never committed; a few
   older packages are still tracked from before); remove those lines once the folders are gone.
-- The repo is `leyyo/common-mono` (renamed from common-bundle on 25 Oct). It is exempt from the
-  org's `mon` rules (`.claude/rules/monorepo.md`, local only): packages stay `@leyyo/{name}`.
+- The repo is `leyyo/common-mono` (renamed from common-bundle on 25 Oct). It follows the org's
+  monorepo layout; its packages keep their own names (`@leyyo/core`, not `@leyyo/common-js`).
+- All workspaces share one version. A pre-commit hook (`.githooks/pre-commit`,
+  `commands/version-guard.cjs`, installed by `npm install`) stops a commit that does not raise
+  it; `npm run version:bump` raises every workspace at once. `npm run publish:npm` publishes the
+  components that are not published yet. Scripts in `commands/` are shared copies: never edit
+  them.
 - `npm run check` = typecheck + lint + format + knip + tests. `npm run build` then
   `npm run test:dist` tests the built output.
 
 ## Done
 
 - **Phase 0, skeleton:** toolchain (Node 26, TS 6.0, Vitest with esbuild for TC39 decorators,
-  ESLint flat config, Prettier, lefthook, knip, CI), `Symbol.metadata` polyfill.
-- **Phase 1.1, registry and FQN** (`packages/core/src/registry`): `registry.define`/`decorate`
+  ESLint flat config, Prettier, knip, CI), `Symbol.metadata` polyfill.
+- **Phase 1.1, registry and FQN** (`workspaces/core/src/registry`): `registry.define`/`decorate`
   (targets, once/multiple, override/inherit/none, groups, `requiresClass`), aliases that can only
   narrow, `onApply` replay, `ClearProto`, `assign` + `ClosedForAssign`, `lock`, queries
   (`decoratorsOf`, `has`, `classesBy`, `membersBy`), single-copy guard. FQN: `setFqn`, `getFqn`,
   `nameOf`, `@Fqn`; reading a missing FQN forbids setting it later (`leyyo.core.fqn.read-before-set`).
   Forwarding (`linkReplacement`/`resolveForward`/`resolveOriginal`), stable topological sort.
-- **Phase 1.2, errors** (`packages/core/src/errors`, merged from samet-it/error-common):
+- **Phase 1.2, errors** (`workspaces/core/src/errors`, merged from samet-it/error-common):
   `BaseError` (params flattening, `$code`/`$status`, sensitive values, `$causes`, lazy stack with
   Caused by / Suppressed), `from`/`cast`, `MultipleError.of`, `toJSON` vs `toPublicJSON`.
   Error classes may have their own constructor, but it only builds message/params; extra fields
   are getters over params (hydration skips the constructor). `@ErrorDef({ code, message, status,
 params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
   `MapErrorTextSource`, `localizeError`), `DeveloperError(code, message, params)`.
-- **Phase 1.3, type system** (`packages/core/src/types`): `TypeNode` tree, `parseType` (Pratt
+- **Phase 1.3, type system** (`workspaces/core/src/types`): `TypeNode` tree, `parseType` (Pratt
   parser, TypeScript precedence), built-ins (`string`, `text`, `number`, `integer`, `boolean`,
   `bigint`, `date`, `Array`/`T[]`, `List`, `Set`, `Map`, `Record`...), `defineEnum`,
   `defineLiteral`, `defineType`; `cast`/`tryCast` (lenient by default, `strict` option),
   `assertType`/`isType`; `parseBoolean` (word lists, never guesses); `TypeCheckError` with one
   `TypeMismatchError` per field and its path; `WalkContext` traversal engine with `visitors`
   (hook point for validators, pipes and PII); logical type tag (`TYPE_TAG`).
-- **Phase 2a, DI and lifecycle** (`packages/core/src/di`, `packages/core/src/lifecycle`):
+- **Phase 2a, DI and lifecycle** (`workspaces/core/src/di`, `workspaces/core/src/lifecycle`):
   keys are classes (abstract ones as interfaces) or typed `token<T>(fqn)`, never strings;
   `lazyRef`. `@Injectable({ provide, scope, eager })` (singleton/transient, no request scope),
   `@Inject(key) accessor x!: T` (lazy, resolved on first read from the creating container,
@@ -83,7 +90,7 @@ params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
   returns reports. Signals are not handled in core. The Phase 0 sample decorators
   (`@Component`, `@Trace`, `@Clamp`) were removed; the playground shows DI and lifecycle.
 
-- **Phase 2b, catalog and lazy units** (`packages/core/src/catalog`): `defineUnit(fqn, { deps,
+- **Phase 2b, catalog and lazy units** (`workspaces/core/src/catalog`): `defineUnit(fqn, { deps,
 entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog.unitOf(fqn)`
   knows the unit of a name before anything loads (the old predictor) and
   `catalog.resolve(fqn)` loads it (the old lazy). `unit.load()` is deduplicated, loads deps
@@ -97,7 +104,7 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
   error wrapped in `UnitLoadError`; the next `load()` retries. Container `classes` may now be a
   predicate.
 
-- **Phase 2c-1, DTOs, rules and PII** (`packages/core/src/pipeline`): `@Field(type)` on public
+- **Phase 2c-1, DTOs, rules and PII** (`workspaces/core/src/pipeline`): `@Field(type)` on public
   instance fields (type required: an expression, a class or a `lazyRef`), `@Dto({ extra:
 'strip' | 'reject' })`; `cast(value, DtoClass)` builds a new instance (parameterless
   constructor, field initializers are defaults), `TypeInput` accepts classes (FQN or a synthetic
@@ -124,7 +131,7 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
 tags, context })`. Every built-in decorator is linked. `registry.assign` refuses decorators
   that do work while the class is defined (`onDecorate` / `replace`).
 
-- **Phase 2c-2a step 2, handler skeleton** (`packages/core/src/handler`): `defineHost({ fqn,
+- **Phase 2c-2a step 2, handler skeleton** (`workspaces/core/src/handler`): `defineHost({ fqn,
 context })` and `defineEndpoint({ fqn, context, repeat })` for transport packages (category
   `host` / `endpoint`, one context each; host classes are injectable without `@Injectable`);
   `@Input(type)` / `@Output(type)`; `HandlerContext` (context, host, member, raw input,
@@ -151,7 +158,7 @@ container })` checks everything once (method, endpoint decorator, host, matching
   `pipeline.configure({ durationLimits, onDuration })`; every call is measured end to end and
   `invoke` returns `durationMs` and `durationKind`.
 
-- **Phase 2c-2a step 4, security** (`packages/core/src/security`): checks only, in a fixed
+- **Phase 2c-2a step 4, security** (`workspaces/core/src/security`): checks only, in a fixed
   order through `after`: `@Authenticate` and `@ApiKey` (401; callbacks set by the app;
   `@Authenticate` writes `AUTH_CLAIMS`), `@CheckIssuer` / `@CheckAudience` (401) and
   `@RequireScope` (403; `scope` or `scp`) with default callbacks on the claims,
@@ -161,7 +168,7 @@ container })` checks everything once (method, endpoint decorator, host, matching
   replaced once (`setCallback`). `@Public` drops the app's and the class's security middleware
   (on a method) or the app's (on a class). Empty value lists fail at definition.
 
-- **Phase 2c-2b, DTO extensions** (`packages/core/src/pipeline`): rule sets
+- **Phase 2c-2b, DTO extensions** (`workspaces/core/src/pipeline`): rule sets
   `defineView(isDefault?, fqn, ...keys)` / `defineGroup(...)` (`RuleSet` with its FQN and one per
   key, `ruleSets.resolve`; one explicit default per kind, a single set counts as default; a
   reference is a set, its FQN, `true` for the default or `false` for unchecked keys, listed in
@@ -180,7 +187,7 @@ container })` checks everything once (method, endpoint decorator, host, matching
   exported (rule in `CONTRIBUTING.md`). The core's own `'leyyo.core.…'` strings are not moved to
   a scope yet.
 
-- **Phase 2d, ASL** (`packages/node/src/asl`, new package leyyo/node): `asl.run(kind, fn,
+- **Phase 2d, ASL** (`workspaces/node/src/asl`, new package leyyo/node): `asl.run(kind, fn,
 { correlationId, values })`, `fork` (copies values and the correlation id; its own id; the
   parent's path), `bind`, `kind` / `is(kind)`, `contextId` (counter 1, 2, 3... by default;
   `setContextIdGenerator`, `setContextId` inside), `parentIds`, `contextPath`, `correlationId`
@@ -195,7 +202,7 @@ schema)`: a typed getter per field, `set` casts to the field's type, rules `defa
   `correlationId`. leyyo/core is checked to stay browser-safe (`unref` guarded; ESLint forbids
   `node:*`, `process`, `Buffer`).
 
-- **Phase 2e, config and OTA** (core `packages/core/src/config`, node `packages/node/src/config`):
+- **Phase 2e, config and OTA** (core `workspaces/core/src/config`, node `workspaces/node/src/config`):
   sections are DTOs: `@Config(fqn, { prefix, switchable })` with `@Field`s and validators;
   keys are `<PREFIX>_<FIELD>` (UPPER_SNAKE), nested DTOs add to the prefix; reserved prefixes
   NODE/NPM/YARN/PNPM; one prefix and one key per section (`forkConfig` for a second copy).
