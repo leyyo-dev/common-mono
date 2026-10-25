@@ -1,0 +1,67 @@
+import { DeveloperError } from '../errors/base.error.ts';
+import type { Token } from '../di/token.ts';
+import type { AnyClass } from '../registry/registry.ts';
+
+/** Where a handler call comes from: its context, host class, method and raw input. */
+export interface HandlerCall {
+  /** E.g. `http`, `event`, `cron`. */
+  readonly context: string;
+  readonly host: AnyClass;
+  readonly member: string;
+  /** The input as the transport received it (body, message, args...). */
+  readonly raw: unknown;
+}
+
+/**
+ * State of one handler call, shared by its middleware, the handler and the output pipeline.
+ * Transports and middleware keep their own data in it under typed tokens, e.g. the claims of a
+ * token or the locale of the request.
+ */
+export class HandlerContext implements HandlerCall {
+  readonly context: string;
+  readonly host: AnyClass;
+  readonly member: string;
+  readonly raw: unknown;
+  /** `performance.now()` when the call started. */
+  readonly startedAt: number;
+  readonly #values = new Map<Token<unknown>, unknown>();
+
+  /** Creates the context of a call; `compileHandler` does it. */
+  constructor(call: HandlerCall) {
+    this.context = call.context;
+    this.host = call.host;
+    this.member = call.member;
+    this.raw = call.raw;
+    this.startedAt = performance.now();
+  }
+
+  /** Stores a value under a token, e.g. `ctx.set(LOCALE, 'tr')`. */
+  set<T>(key: Token<T>, value: T): void {
+    this.#values.set(key, value);
+  }
+
+  /** The value under a token, or `undefined`. */
+  find<T>(key: Token<T>): T | undefined {
+    return this.#values.get(key) as T | undefined;
+  }
+
+  /**
+   * The value under a token.
+   * @throws {DeveloperError} `leyyo.core.handler.missing-value` when it was not set.
+   */
+  get<T>(key: Token<T>): T {
+    if (!this.#values.has(key)) {
+      throw new DeveloperError(
+        'leyyo.core.handler.missing-value',
+        `${key.toString()} is not set in the handler context`,
+        { key: key.fqn },
+      );
+    }
+    return this.#values.get(key) as T;
+  }
+
+  /** Milliseconds since the call started. */
+  get elapsedMs(): number {
+    return performance.now() - this.startedAt;
+  }
+}

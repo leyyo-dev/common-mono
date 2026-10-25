@@ -187,3 +187,16 @@ export {
 } from './pipeline/rules.ts';
 export { parseInput, RuleViolationError, ValidationError } from './pipeline/input.ts';
 export { Pii, redact, transform, type PiiMask, type PiiOptions } from './pipeline/output.ts';
+export { HandlerContext, type HandlerCall } from './handler/context.ts';
+export {
+  defineEndpoint,
+  defineHost,
+  hostOf,
+  Input,
+  Output,
+  type EndpointSpec,
+  type HostSpec,
+  type IoOptions,
+} from './handler/endpoint.ts';
+export { serialize, toErrorResult, type HandlerResult } from './handler/result.ts';
+export { compileHandler, type CompileOptions, type HandlerPlan } from './handler/compile.ts';

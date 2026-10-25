@@ -123,6 +123,18 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
 tags, context })`. Every built-in decorator is linked. `registry.assign` refuses decorators
   that do work while the class is defined (`onDecorate` / `replace`).
 
+- **Phase 2c-2a step 2, handler skeleton** (`packages/core/src/handler`): `defineHost({ fqn,
+context })` and `defineEndpoint({ fqn, context, repeat })` for transport packages (category
+  `host` / `endpoint`, one context each; host classes are injectable without `@Injectable`);
+  `@Input(type)` / `@Output(type)`; `HandlerContext` (context, host, member, raw input,
+  `startedAt`, typed values by token: `set` / `find` / `get`). `compileHandler(cls, member, {
+container })` checks everything once (method, endpoint decorator, host, matching context) and
+  returns a plan whose `invoke(raw, prepare)` runs input pipeline → handler → output cast (a
+  whitelist: undeclared fields such as a password never leave; a mismatch is a 500
+  `leyyo.core.handler.invalid-output`) → response pipes → `serialize` (plain JSON-ready data).
+  It never throws: `toErrorResult` maps errors to `{ ok: false, status, body }` with the public
+  JSON for 4xx and a generic `Internal error` with only the code for 5xx.
+
 ## Left for later (noted while porting)
 
 - Error: per-class counters, emit-on-raise event, shortening known package paths in stacks,
