@@ -18,3 +18,11 @@ export {
   type AslRuleSetBase,
   type AslSchema,
 } from './asl/rules.ts';
+import './config/install.ts';
+export {
+  envSource,
+  fileSource,
+  type EnvSourceOptions,
+  type FileSourceOptions,
+} from './config/sources.ts';
+export { readSystemInfo, systemInfo, type SystemInfo } from './config/system.ts';

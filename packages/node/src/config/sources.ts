@@ -1,0 +1,120 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DeveloperError, type ConfigSource } from '@leyyo/core';
+
+/** Options of `envSource`. */
+export interface EnvSourceOptions {
+  /** The variables; `process.env` by default (tests pass their own). */
+  readonly env?: Record<string, string | undefined>;
+  /** Keys ignore case; true on Windows by default, where environment keys do. */
+  readonly caseInsensitive?: boolean;
+}
+
+/**
+ * Environment variables as a config source. `clear` deletes keys after a successful load (every
+ * spelling of a key when keys ignore case), so child processes and dumps never see them.
+ */
+export function envSource(options: EnvSourceOptions = {}): ConfigSource {
+  const env = options.env ?? process.env;
+  const isCaseInsensitive = options.caseInsensitive ?? process.platform === 'win32';
+  const spellings = (key: string): string[] =>
+    isCaseInsensitive
+      ? Object.keys(env).filter((k) => k.toUpperCase() === key.toUpperCase())
+      : Object.hasOwn(env, key)
+        ? [key]
+        : [];
+  return {
+    name: 'env',
+    keys: () => Object.keys(env).map((k) => (isCaseInsensitive ? k.toUpperCase() : k)),
+    get: (key) => {
+      const [found] = spellings(key);
+      return found === undefined ? undefined : env[found];
+    },
+    clear: (keys) => {
+      for (const key of keys) {
+        for (const spelling of spellings(key)) {
+          Reflect.deleteProperty(env, spelling);
+        }
+      }
+    },
+  };
+}
+
+/** Options of `fileSource`. */
+export interface FileSourceOptions {
+  /** Folder of the files; `config` under the working directory by default. */
+  readonly dir?: string;
+  /** The environment whose file is read after `default.json`, e.g. `production`. */
+  readonly environment?: string;
+  /** Variables for `${VAR}` in values; `process.env` by default. */
+  readonly env?: Record<string, string | undefined>;
+}
+
+const VAR = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+
+/** Flattens `{ DB: { HOST: 'x', POOL: { MAX: 5 } } }` to `DB_HOST`, `DB_POOL_MAX` (flat keys too). */
+function flatten(value: unknown, prefix: string, out: Map<string, unknown>): void {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    for (const [key, item] of Object.entries(value)) {
+      flatten(item, prefix === '' ? key.toUpperCase() : `${prefix}_${key.toUpperCase()}`, out);
+    }
+    return;
+  }
+  out.set(prefix, Array.isArray(value) ? value.map(String).join(';') : value);
+}
+
+/**
+ * JSON files as a config source: `<dir>/default.json`, then `<dir>/<environment>.json` (later
+ * wins); missing files are skipped. Objects nest keys (`{ "DB": { "HOST": ... } }` is `DB_HOST`),
+ * arrays become `;` lists, `${VAR}` in strings is replaced from the environment.
+ * @throws {DeveloperError} `leyyo.node.config.invalid-file` for a file that is not valid JSON or
+ * that names an unknown variable.
+ */
+export function fileSource(options: FileSourceOptions = {}): ConfigSource {
+  const dir = options.dir ?? join(process.cwd(), 'config');
+  const env = options.env ?? process.env;
+  const values = new Map<string, unknown>();
+  const files = [
+    'default.json',
+    ...(options.environment === undefined ? [] : [`${options.environment}.json`]),
+  ];
+  for (const file of files) {
+    const path = join(dir, file);
+    if (!existsSync(path)) {
+      continue;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(readFileSync(path, 'utf8'));
+    } catch (e) {
+      throw DeveloperError.from(e, `Config file ${file} is not valid JSON`, {
+        $code: 'leyyo.node.config.invalid-file',
+        file,
+      });
+    }
+    flatten(parsed, '', values);
+  }
+  for (const [key, value] of values) {
+    if (typeof value === 'string') {
+      values.set(
+        key,
+        value.replace(VAR, (_all, name: string) => {
+          const replacement = env[name];
+          if (replacement === undefined) {
+            throw new DeveloperError(
+              'leyyo.node.config.invalid-file',
+              `${key} refers to \${${name}}, which is not set`,
+              { key, variable: name },
+            );
+          }
+          return replacement;
+        }),
+      );
+    }
+  }
+  return {
+    name: 'file',
+    keys: () => values.keys(),
+    get: (key) => values.get(key),
+  };
+}

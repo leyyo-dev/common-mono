@@ -296,3 +296,33 @@ export {
   RequireScope,
 } from './security/security.ts';
 export { callScope, runInScope, setCallScope, type CallScope } from './handler/scope.ts';
+export { Email, Host, Port, Url, type UrlOptions } from './pipeline/validators.ts';
+export {
+  ClearEnv,
+  Config,
+  configOptionsOf,
+  forkConfig,
+  OnConfigChange,
+  Ota,
+  Secret,
+  type ClearEnvCheck,
+  type ConfigClass,
+  type ConfigOptions,
+  type SecretOptions,
+} from './config/decorators.ts';
+export {
+  config,
+  ConfigEngine,
+  ConfigLoadError,
+  ConfigValueError,
+  OtaError,
+  type ConfigAuditEntry,
+  type ConfigKeyReport,
+  type ConfigKeyStatus,
+  type ConfigListener,
+  type ConfigSource,
+  type OtaOptions,
+  type RemoteConfigSource,
+} from './config/engine.ts';
+export { InjectConfig } from './config/inject.ts';
+export { CommonConfig, EnvironmentItems, type Environment } from './config/common.ts';

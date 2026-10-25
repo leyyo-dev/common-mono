@@ -1,0 +1,61 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { hostname } from 'node:os';
+import { dirname, join, sep } from 'node:path';
+
+/** Values the system sets by itself: the application's package, Node.js and the process. */
+export interface SystemInfo {
+  /** Package name of the application, e.g. `@samet/order-service`. */
+  readonly name: string | undefined;
+  /** The name without its npm scope, e.g. `order-service`. */
+  readonly serviceName: string | undefined;
+  readonly version: string | undefined;
+  readonly nodeVersion: string;
+  readonly platform: string;
+  readonly arch: string;
+  readonly pid: number;
+  readonly hostname: string;
+  readonly startedAt: Date;
+}
+
+/**
+ * The application's package.json: the first one upwards from the main script, skipping
+ * `node_modules`, so a test runner's own package.json is not taken.
+ */
+function findPackage(from: string | undefined): { name?: string; version?: string } | undefined {
+  for (let dir = from; dir !== undefined && dir !== dirname(dir); dir = dirname(dir)) {
+    if (dir.split(sep).includes('node_modules')) {
+      continue;
+    }
+    const file = join(dir, 'package.json');
+    if (existsSync(file)) {
+      try {
+        return JSON.parse(readFileSync(file, 'utf8')) as { name?: string; version?: string };
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+const startedAt = new Date();
+
+/** Reads the system values; the package falls back to `npm_package_*` when none is found. */
+export function readSystemInfo(main: string | undefined = process.argv[1]): SystemInfo {
+  const pkg = findPackage(main === undefined ? undefined : dirname(main));
+  const name = pkg?.name ?? process.env['npm_package_name'];
+  return Object.freeze({
+    name,
+    serviceName: name?.replace(/^@[^/]+\//, ''),
+    version: pkg?.version ?? process.env['npm_package_version'],
+    nodeVersion: process.versions.node,
+    platform: process.platform,
+    arch: process.arch,
+    pid: process.pid,
+    hostname: hostname(),
+    startedAt,
+  });
+}
+
+/** The system values of this process. */
+export const systemInfo: SystemInfo = readSystemInfo();

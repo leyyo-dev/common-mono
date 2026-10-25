@@ -7,6 +7,7 @@ import { stableTopologicalSort, type OrderConstraint } from '../registry/order.t
 import { registry as globalRegistry, type AnyClass, type Registry } from '../registry/registry.ts';
 import { hookDefOf, hooksOf, type HookStage } from './hooks.ts';
 import { runInScope } from '../handler/scope.ts';
+import { config as globalConfig, type ConfigEngine } from '../config/engine.ts';
 
 /**
  * Stages of the application, in order. `config` is reserved for the config engine.
@@ -56,6 +57,8 @@ export interface LifecycleOptions {
   readonly hookTimeoutMs?: number;
   /** Time limit of the whole shutdown (drain and shutdown hooks); 30 seconds by default. */
   readonly stopTimeoutMs?: number;
+  /** Config loaded at the config stage (remote sources at bootstrap); the global one by default. */
+  readonly config?: ConfigEngine;
 }
 
 /** A lifecycle hook threw. */
@@ -89,6 +92,7 @@ export class Lifecycle {
   readonly #registry: Registry;
   readonly #hookTimeoutMs: number;
   readonly #stopTimeoutMs: number;
+  readonly #config: ConfigEngine;
   readonly #reports: HookReport[] = [];
   #state: LifecycleState = 'define';
   #stopping: Promise<readonly HookReport[]> | undefined;
@@ -99,6 +103,7 @@ export class Lifecycle {
     this.#registry = options.registry ?? globalRegistry;
     this.#hookTimeoutMs = options.hookTimeoutMs ?? 10_000;
     this.#stopTimeoutMs = options.stopTimeoutMs ?? 30_000;
+    this.#config = options.config ?? globalConfig;
   }
 
   /** The current stage. */
@@ -125,7 +130,11 @@ export class Lifecycle {
   async #start(): Promise<void> {
     this.#moveTo('config');
     try {
+      if (!this.#config.isLoaded) {
+        this.#config.load();
+      }
       this.#moveTo('bootstrap');
+      await this.#config.loadRemote();
       await this.#container.init();
       // Every class with a hook is eager: a lazy one would miss its hooks.
       const targets = this.#targets(ALL_STAGES);

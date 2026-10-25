@@ -194,3 +194,16 @@ export function defineLiteral<V extends string | number>(
     choiceType(fqn, new Map(values.map((value) => [String(value), value])), options.alt ?? {}),
   );
 }
+
+/**
+ * The class a type node names (by FQN or by the synthetic name of `classNode`), if any.
+ * @internal
+ */
+export function classOfNode(
+  node: RefNode,
+): (abstract new (...args: never[]) => unknown) | undefined {
+  const target = unnamedClasses.get(node.name) ?? findByFqn(node.name);
+  return typeof target === 'function'
+    ? (target as abstract new (...args: never[]) => unknown)
+    : undefined;
+}

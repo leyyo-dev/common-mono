@@ -195,13 +195,34 @@ schema)`: a typed getter per field, `set` casts to the field's type, rules `defa
   `correlationId`. leyyo/core is checked to stay browser-safe (`unref` guarded; ESLint forbids
   `node:*`, `process`, `Buffer`).
 
+- **Phase 2e, config and OTA** (core `packages/core/src/config`, node `packages/node/src/config`):
+  sections are DTOs: `@Config(fqn, { prefix, switchable })` with `@Field`s and validators;
+  keys are `<PREFIX>_<FIELD>` (UPPER_SNAKE), nested DTOs add to the prefix; reserved prefixes
+  NODE/NPM/YARN/PNPM; one prefix and one key per section (`forkConfig` for a second copy).
+  `config.load({ sources })` layers field defaults < sources in order < remote sources
+  (`useRemote`, `loadRemote` at bootstrap) < OTA, all or nothing (`ConfigLoadError` with one
+  `ConfigValueError` per key, values never shown); strings become lists (`;`), maps
+  (`k=v;k2=v2`) and numbers (`1_000`; leading zeros refused); `PREFIX=off` switches a
+  section off; warnings for unknown keys of a prefix; `report()` (filled, default, empty, off,
+  removed; source). `@Secret` (masked in logs, not in reports or errors, cleared from the
+  environment by default, changed only by a rotation), `@ClearEnv(check?)`, `@Ota`,
+  `@InjectConfig` (always current), `config.onChange(cls[, field], fn)`,
+  `@OnConfigChange(cls)`; `config.ota.apply(changes, { actor, reason, isRotation })` validates every
+  section first (one problem and nothing changes), swaps, notifies, rolls back on a failing listener (notifying again), runs one at a time in an
+  `ota` context and keeps `config.audit`. Cleared values are kept inside the engine so later
+  rebuilds still have them. `CommonConfig` (NODE_ENV, DEPLOY_ENV, REGION, TZ, IS_LOCAL,
+  GIT_COMMIT, BUILD_TIME); validators `@Port`, `@Url`, `@Email`, `@Host`. The lifecycle loads
+  config at its config stage and remote sources at bootstrap. leyyo/node: `envSource`
+  (case-insensitive on Windows, clears every spelling), `fileSource` (`config/default.json`,
+  `config/<env>.json`, nested keys, arrays as lists, `${VAR}`), `systemInfo`; importing it
+  installs files + environment as the default sources.
+
 ## Left for later (noted while porting)
 
 - Error: per-class counters, emit-on-raise event, shortening known package paths in stacks,
   `err.log()` (with the log interface).
 - Decorators: static vs instance target distinction (`notStatic`/`notInstance`).
-- DI/lifecycle: hooks of one stage run one after another (no parallel groups yet); `config`
-  stage is empty until the config engine. OTA comes with the config engine; an async
+- DI/lifecycle: hooks of one stage run one after another (no parallel groups yet). An async
   `reviveError` that loads units from the catalog comes with `@leyyo/client` (Phase 4); the
   signal/deploy mechanism (`fail`/`wait`) comes after ASL. Catalogs are hand-written until
   `@leyyo/build` generates them from the manifest. `components/injection` and the
@@ -223,8 +244,9 @@ schema)`: a typed getter per field, `set` casts to the field's type, rules `defa
 
 ## Next
 
-Phase 2e: the config engine (environment extension, async providers for remote sources) with
-OTA; then the log interface (with `fromContext`), Policy (record-level authorization, now that
-ASL exists). The leyyo org rules still name the old packages (`@leyyo/asl-common`,
-`@leyyo/error-common`...); each is to be replaced by its new counterpart, shown to the user
-first. Propose the design first and wait for approval before writing code, as in earlier phases.
+The log interface (with the optional `fromContext` callback); Policy (record-level
+authorization); then Phase 3, the first vertical slice (Express adapter, a controller, OpenAPI).
+Org rules still naming old packages (`err`, `one`, `tst`, `sty`, `env`, `log`, `htp`, `inf`,
+`zod`) are to be moved to their new counterparts as those exist, shown to the user first (`env`
+now has one: the config engine). Propose the design first and wait for approval before writing
+code, as in earlier phases.

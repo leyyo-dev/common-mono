@@ -1,0 +1,75 @@
+import { defineValidator } from './rules.ts';
+
+/** Options of `@Url`. */
+export interface UrlOptions {
+  /** Allowed protocols without the colon, e.g. `['https']`; any by default. */
+  readonly protocols?: readonly string[];
+}
+
+/** An integer between 1 and 65535. */
+export const Port = defineValidator({
+  fqn: 'leyyo.core.Port',
+  message: 'Must be a port number (1-65535)',
+  check: (value) =>
+    Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 65535
+      ? undefined
+      : {},
+});
+
+/** An absolute URL, optionally with one of the given protocols. */
+export const Url = defineValidator<UrlOptions | undefined>({
+  fqn: 'leyyo.core.Url',
+  message: 'Must be a URL',
+  check: (value, options) => {
+    if (typeof value !== 'string' || !URL.canParse(value)) {
+      return {};
+    }
+    const protocol = new URL(value).protocol.slice(0, -1);
+    const allowed = options?.protocols;
+    return allowed === undefined || allowed.includes(protocol) ? undefined : { allowed };
+  },
+});
+
+const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
+
+/** An email address (a plain form check; it does not prove the address exists). */
+export const Email = defineValidator({
+  fqn: 'leyyo.core.Email',
+  message: 'Must be an email address',
+  check: (value) => (typeof value === 'string' && EMAIL.test(value) ? undefined : {}),
+});
+
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i;
+
+function isIpv6(value: string): boolean {
+  if (!value.includes(':')) {
+    return false;
+  }
+  try {
+    return new URL(`http://[${value}]`).hostname !== '';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A host: an IPv4 address, an IPv6 address without brackets, or a host name (RFC 1123). A name
+ * whose last label is all digits is refused, so a broken IPv4 address such as `256.1.1.1` does
+ * not pass as a name.
+ */
+export const Host = defineValidator({
+  fqn: 'leyyo.core.Host',
+  message: 'Must be a host name or an IP address',
+  check: (value) => {
+    if (typeof value !== 'string' || value === '' || value.length > 253) {
+      return {};
+    }
+    if (IPV4.test(value) || isIpv6(value)) {
+      return undefined;
+    }
+    const labels = value.split('.');
+    const last = labels.at(-1) ?? '';
+    return labels.every((l) => LABEL.test(l)) && !/^\d+$/.test(last) ? undefined : {};
+  },
+});

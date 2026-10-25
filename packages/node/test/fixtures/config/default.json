@@ -1,0 +1,4 @@
+{
+  "NODE_TEST": { "HOST": "file.local", "PORT": 6000, "TAGS": ["a", "b"] },
+  "NODE_TEST_URL": "https://${NODE_TEST_DOMAIN}/api"
+}
