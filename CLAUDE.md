@@ -29,6 +29,7 @@ Leyyo monorepo. New code lives under `packages/*` (libraries) and `apps/*` (appl
 - `any` is banned; unknown values are taken as `unknown` and narrowed.
 - Errors thrown by the platform are `BaseError` subclasses with a stable `code` (e.g. `leyyo.core.decorator.repeated`).
 - Never cache an FQN or a class name derived from it; read it with `getFqn`/`nameOf` where it is needed. FQNs are assigned at definition (`@Fqn`); a target whose FQN was read as missing cannot get one later (`leyyo.core.fqn.read-before-set`). Diagnostics that must not record the read use `peekFqn`.
+- Projects and packages are referred to by their full name `{org}/{name}`, without `@` (e.g. `leyyo/core`, `samet-it/error-common`), in comments, docs, commit messages and conversation; never by a bare name such as `core`. Only where npm requires it (`package.json` `name`/dependencies, `import` specifiers) the scoped form `@leyyo/core` is used.
 - Packages import each other by package name (`@leyyo/core`). In development they resolve to source through the `@leyyo/source` condition, in builds to `dist/`.
 
 ## Tests
