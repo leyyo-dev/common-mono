@@ -6,6 +6,7 @@ coverage/
 .DS_Store
 .claude/
 CLAUDE.md
+.idea/
 # Legacy Leyyo code: kept locally as reference, never committed. Remove these lines once the
 # folders are deleted (every package ported or dropped).
 components/
