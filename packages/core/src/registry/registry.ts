@@ -1,3 +1,4 @@
+import pkg from '../../package.json' with { type: 'json' };
 import { DeveloperError } from '../errors/base.error.ts';
 import { isValidFqn, peekFqn } from './fqn.ts';
 import { resolveForward } from './forward.ts';
@@ -905,8 +906,11 @@ interface GlobalSlot {
 }
 
 const REGISTRY_KEY = Symbol.for('leyyo.core.registry');
-/** Version of this package; copies of other versions are rejected by the single-copy guard. */
-export const CORE_VERSION = '0.1.0';
+/**
+ * Version of this package, read from its package.json (which npm always ships), so a version
+ * bump needs no second edit; copies of other versions are rejected by the single-copy guard.
+ */
+export const CORE_VERSION: string = pkg.version;
 
 /**
  * The single registry of the process. A second copy of the same version shares this registry;

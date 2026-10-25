@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Config, config, Field, Secret } from '@leyyo/core';
@@ -64,6 +65,9 @@ describe('[2.2] system values', () => {
     const info = readSystemInfo(join(import.meta.dirname, '..', 'src', 'index.ts'));
     expect(info.name).toBe('@leyyo/node');
     expect(info.serviceName).toBe('node');
-    expect(info.version).toBe('0.1.0');
+    const pkg = JSON.parse(
+      readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'),
+    ) as { version: string };
+    expect(info.version).toBe(pkg.version);
   });
 });
