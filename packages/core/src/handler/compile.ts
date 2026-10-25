@@ -2,18 +2,42 @@ import { DeveloperError } from '../errors/base.error.ts';
 import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
 import { parseInput } from '../pipeline/input.ts';
 import { transform } from '../pipeline/output.ts';
-import type { AnyClass, DecoratorEntry } from '../registry/registry.ts';
+import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
+import { registry, type AnyClass, type DecoratorEntry } from '../registry/registry.ts';
 import { cast, toNode } from '../types/cast.ts';
 import type { TypeNode } from '../types/node.ts';
 import { HandlerContext } from './context.ts';
+import {
+  Duration,
+  durationLimits as durationTool,
+  type DurationKind,
+  type DurationLimits,
+} from './duration.ts';
 import { contextOf, endpointOf } from './endpoint.ts';
+import { MiddlewareDef, requireCallback, type MiddlewareKind } from './middleware.ts';
+import { pipeline as globalPipeline, type PipelineSettings } from './pipeline.ts';
 import { serialize, toErrorResult, type HandlerResult } from './result.ts';
 
 /** Options of `compileHandler`. */
 export interface CompileOptions {
   /** Where the host instance comes from; the global container by default. */
   readonly container?: Container;
+  /** Application-wide middleware and duration settings; the global `pipeline` by default. */
+  readonly pipeline?: PipelineSettings;
 }
+
+/** A middleware of a plan with its options. */
+export interface PlannedMiddleware {
+  readonly def: MiddlewareDef<unknown, MiddlewareKind>;
+  readonly options: unknown;
+  readonly scope: 'app' | 'class' | 'method';
+}
+
+/** The result of a call with its duration. */
+export type InvokeResult = HandlerResult & {
+  readonly durationMs: number;
+  readonly durationKind: DurationKind;
+};
 
 /** What `compileHandler` worked out for one endpoint, once, at startup. */
 export interface HandlerPlan {
@@ -24,11 +48,16 @@ export interface HandlerPlan {
   readonly endpoints: readonly DecoratorEntry[];
   readonly input: TypeNode | undefined;
   readonly output: TypeNode | undefined;
+  /** Middleware in running order: enrichers, request checks, input checks, interceptors. */
+  readonly middleware: readonly PlannedMiddleware[];
+  /** Time limits merged from the app, the class and the method. */
+  readonly durationLimits: DurationLimits;
   /**
-   * Runs one call: the input pipeline, the handler, the output pipeline. Never throws: errors
+   * Runs one call: enrichers → request checks → input pipeline → input checks → interceptors
+   * around the handler → output cast → response pipes → serialization. Never throws: errors
    * become an error result. `prepare` lets the transport put its own data into the context.
    */
-  invoke(raw: unknown, prepare?: (ctx: HandlerContext) => void): Promise<HandlerResult>;
+  invoke(raw: unknown, prepare?: (ctx: HandlerContext) => void): Promise<InvokeResult>;
 }
 
 type Handler = (input: unknown, ctx: HandlerContext) => unknown;
@@ -36,10 +65,11 @@ type Handler = (input: unknown, ctx: HandlerContext) => unknown;
 /**
  * Works out everything about an endpoint once, at startup, so that no reflection happens while
  * requests run: its context (from the host class), its endpoint decorators, its input and output
- * types. A call then runs: input pipeline (`parseInput`) → handler → output cast (a whitelist:
- * only declared fields leave) → response pipes → serialization.
+ * types, its middleware (app → class → method, each in written order, only those of its context)
+ * and its time limits.
  * @throws {DeveloperError} `leyyo.core.handler.not-a-method`, `leyyo.core.handler.no-endpoint`,
- * `leyyo.core.handler.no-host`, `leyyo.core.handler.wrong-host`.
+ * `leyyo.core.handler.no-host`, `leyyo.core.handler.wrong-host`,
+ * `leyyo.core.middleware.wrong-context`, `leyyo.core.middleware.no-callback`.
  */
 export function compileHandler(
   cls: AnyClass,
@@ -70,9 +100,42 @@ export function compileHandler(
       { target: where, context, decorators: foreign.map((e) => e.def.fqn) },
     );
   }
+  const settings = options.pipeline ?? globalPipeline;
+  const middleware = planMiddleware(cls, member, context, settings, where);
+  const limits = planLimits(cls, member, settings);
   const inputNode = input === undefined ? undefined : toNode(input);
   const outputNode = output === undefined ? undefined : toNode(output);
   const container = options.container ?? globalContainer;
+  const ofKind = (kind: MiddlewareKind, stage?: string): PlannedMiddleware[] =>
+    middleware.filter(
+      (m) => m.def.middlewareKind === kind && (stage === undefined || m.def.stage === stage),
+    );
+  const enrichers = ofKind('enricher');
+  const requestChecks = ofKind('check', 'request');
+  const inputChecks = ofKind('check', 'input');
+  const interceptors = ofKind('interceptor');
+
+  const run = async (ctx: HandlerContext): Promise<HandlerResult> => {
+    for (const m of enrichers) {
+      await m.def.invoke(ctx, m.options);
+    }
+    for (const m of requestChecks) {
+      await m.def.enforce(ctx, m.options);
+    }
+    ctx.setInput(inputNode === undefined ? ctx.raw : parseInput(ctx.raw, inputNode));
+    for (const m of inputChecks) {
+      await m.def.enforce(ctx, m.options);
+    }
+    const instance = container.get(cls) as Record<string, unknown>;
+    const handler = instance[member] as Handler;
+    const call = interceptors.reduceRight<() => Promise<unknown>>(
+      (next, m) => () => m.def.invoke(ctx, m.options, next),
+      () => Promise.resolve().then(() => handler.call(instance, ctx.input, ctx)),
+    );
+    const result = await call();
+    const shaped = outputNode === undefined ? result : shapeOutput(result, outputNode, where);
+    return { ok: true, body: serialize(transform(shaped, 'response')) };
+  };
 
   return {
     context,
@@ -81,21 +144,92 @@ export function compileHandler(
     endpoints,
     input: inputNode,
     output: outputNode,
+    middleware,
+    durationLimits: limits,
     async invoke(raw, prepare) {
       const ctx = new HandlerContext({ context, host: cls, member, raw });
+      let result: HandlerResult;
       try {
         prepare?.(ctx);
-        const value = inputNode === undefined ? raw : parseInput(raw, inputNode);
-        const instance = container.get(cls) as Record<string, unknown>;
-        const handler = instance[member] as Handler;
-        const result: unknown = await handler.call(instance, value, ctx);
-        const shaped = outputNode === undefined ? result : shapeOutput(result, outputNode, where);
-        return { ok: true, body: serialize(transform(shaped, 'response')) };
+        result = await run(ctx);
       } catch (e) {
-        return toErrorResult(e);
+        result = toErrorResult(e);
       }
+      const durationMs = ctx.elapsedMs;
+      const durationKind = durationTool.classify(durationMs, limits);
+      settings.onDuration?.({ context, target: where, durationMs, kind: durationKind, limits });
+      return { ...result, durationMs, durationKind };
     },
   };
+}
+
+/** Middleware of the handler: app ones of its context, then class and method ones, ordered. */
+function planMiddleware(
+  cls: AnyClass,
+  member: string,
+  context: string,
+  settings: PipelineSettings,
+  where: string,
+): PlannedMiddleware[] {
+  const scoped = registry
+    .decoratorsOf(cls, { category: 'middleware' })
+    .filter((e) => e.member === undefined || e.member === member);
+  for (const entry of scoped) {
+    if (!(entry.def.contexts ?? []).includes(context)) {
+      throw new DeveloperError(
+        'leyyo.core.middleware.wrong-context',
+        `@${entry.def.fqn} does not run in ${context}: ${where}`,
+        { middleware: entry.def.fqn, context, target: where },
+      );
+    }
+  }
+  // TC39 applies the decorators of one target bottom-up; reversing gives the written order.
+  const fromEntries = (entries: DecoratorEntry[], scope: 'class' | 'method'): PlannedMiddleware[] =>
+    entries.reverse().map((e) => ({
+      def: e.def.root as unknown as MiddlewareDef<unknown, MiddlewareKind>,
+      options: e.options,
+      scope,
+    }));
+  const list: PlannedMiddleware[] = [
+    ...settings.middleware
+      .filter((m) => (m.def.contexts ?? []).includes(context))
+      .map((m) => ({ ...m, scope: 'app' as const })),
+    ...fromEntries(
+      scoped.filter((e) => e.member === undefined),
+      'class',
+    ),
+    ...fromEntries(
+      scoped.filter((e) => e.member === member),
+      'method',
+    ),
+  ];
+  for (const m of list) {
+    if (!(m.def instanceof MiddlewareDef)) {
+      throw new DeveloperError(
+        'leyyo.core.middleware.invalid',
+        `@${(m.def as { fqn: string }).fqn} is in the middleware category but was not defined with defineEnricher, defineCheck or defineInterceptor`,
+        { target: where },
+      );
+    }
+    requireCallback(m.def);
+  }
+  const constraints: OrderConstraint<PlannedMiddleware>[] = list.flatMap((m) =>
+    m.def.after.flatMap((ref) => {
+      const before = registry.find(ref);
+      return list
+        .filter((other) => other.def === before)
+        .map((other) => ({ before: other, after: m, source: `@${m.def.fqn} after` }));
+    }),
+  );
+  return stableTopologicalSort(list, constraints);
+}
+
+/** Time limits: the app's, then `@Duration` of the class, then of the method. */
+function planLimits(cls: AnyClass, member: string, settings: PipelineSettings): DurationLimits {
+  const entries = registry.decoratorsOf(cls, { def: registry.get(Duration) });
+  const of = (m: string | undefined): DurationLimits | undefined =>
+    entries.findLast((e) => e.member === m)?.options as DurationLimits | undefined;
+  return durationTool.merge(settings.durationLimits, of(undefined), of(member));
 }
 
 /** Casts the result to the declared output type; a mismatch is a bug of the handler (500). */

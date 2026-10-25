@@ -135,6 +135,21 @@ container })` checks everything once (method, endpoint decorator, host, matching
   It never throws: `toErrorResult` maps errors to `{ ok: false, status, body }` with the public
   JSON for 4xx and a generic `Internal error` with only the code for 5xx.
 
+- **Phase 2c-2a step 3, middleware:** `defineEnricher` (writes into the context), `defineCheck`
+  (yes/no; `false` → its `failure` status/code/message; stage `request` before the input
+  pipeline or `input` after it, seeing `ctx.input`) and `defineInterceptor` (wraps the handler);
+  no `next()`, none writes the response. Definitions are `MiddlewareDef`s (a `DecoratorDef`
+  subclass via `registry.defineAs`): `registry.get(X).setCallback(fn)` once before the lock,
+  `invoke(ctx, options)` to use one directly (a check in an `if`), `$testSetCallback`.
+  `compileHandler` collects app (`pipeline.use(def, options)`, only those of the handler's
+  context) → class → method middleware (written order, scopes add up, `after` ordering),
+  refuses missing callbacks and middleware of another context, and runs enrichers → request
+  checks → input pipeline → input checks → interceptors ⟲ handler. `@Timeout(ms)` (504) is a
+  built-in interceptor. Duration: `DurationLimits { expectedMs, warnMs, errorMs }`,
+  `durationLimits.classify/merge/validate`, `@Duration` on classes and methods,
+  `pipeline.configure({ durationLimits, onDuration })`; every call is measured end to end and
+  `invoke` returns `durationMs` and `durationKind`.
+
 ## Left for later (noted while porting)
 
 - Error: per-class counters, emit-on-raise event, shortening known package paths in stacks,
@@ -154,6 +169,8 @@ container })` checks everything once (method, endpoint decorator, host, matching
   assigned later are not seen); FQNs with `-` cannot be used in type expressions (the parser
   takes identifiers only), so type FQNs avoid dashes; `redact` is not wired into error params
   and logs yet (log interface); pipes are fixed to the mode of their definition.
+- Middleware: an alias of a middleware has no `setCallback` (the original's callback is used);
+  `@Timeout` does not stop the work itself; the security decorators (step 4) are next.
 - Registry: system decorators are meant to apply before the others on the same class; TC39
   fixes the order (bottom-up), so this is not enforced yet.
 - Types: legacy `json`/`delimited` types,

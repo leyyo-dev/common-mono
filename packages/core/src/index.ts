@@ -199,4 +199,38 @@ export {
   type IoOptions,
 } from './handler/endpoint.ts';
 export { serialize, toErrorResult, type HandlerResult } from './handler/result.ts';
-export { compileHandler, type CompileOptions, type HandlerPlan } from './handler/compile.ts';
+export {
+  compileHandler,
+  type CompileOptions,
+  type HandlerPlan,
+  type InvokeResult,
+  type PlannedMiddleware,
+} from './handler/compile.ts';
+export {
+  defineCheck,
+  defineEnricher,
+  defineInterceptor,
+  MiddlewareDef,
+  type CheckCallback,
+  type CheckFailure,
+  type CheckStage,
+  type EnrichCallback,
+  type InterceptCallback,
+  type MiddlewareCallback,
+  type MiddlewareKind,
+  type MiddlewareSpec,
+} from './handler/middleware.ts';
+export {
+  Duration,
+  durationLimits,
+  Timeout,
+  type DurationKind,
+  type DurationLimits,
+  type DurationReport,
+} from './handler/duration.ts';
+export {
+  pipeline,
+  PipelineSettings,
+  type AppMiddleware,
+  type PipelineConfig,
+} from './handler/pipeline.ts';

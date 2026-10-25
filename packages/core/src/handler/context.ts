@@ -25,6 +25,8 @@ export class HandlerContext implements HandlerCall {
   /** `performance.now()` when the call started. */
   readonly startedAt: number;
   readonly #values = new Map<Token<unknown>, unknown>();
+  #input: unknown;
+  #hasInput = false;
 
   /** Creates the context of a call; `compileHandler` does it. */
   constructor(call: HandlerCall) {
@@ -58,6 +60,28 @@ export class HandlerContext implements HandlerCall {
       );
     }
     return this.#values.get(key) as T;
+  }
+
+  /**
+   * The input after the input pipeline (the DTO); `undefined` before it ran. Checks of the
+   * `input` stage and interceptors read it.
+   */
+  get input(): unknown {
+    return this.#input;
+  }
+
+  /** Whether the input pipeline has run. */
+  get hasInput(): boolean {
+    return this.#hasInput;
+  }
+
+  /**
+   * Stores the input after the input pipeline.
+   * @internal
+   */
+  setInput(value: unknown): void {
+    this.#input = value;
+    this.#hasInput = true;
   }
 
   /** Milliseconds since the call started. */

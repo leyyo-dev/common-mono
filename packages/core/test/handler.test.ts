@@ -4,6 +4,15 @@ import {
   BaseError,
   compileHandler,
   Container,
+  defineCheck,
+  defineEnricher,
+  defineInterceptor,
+  Duration,
+  durationLimits,
+  PipelineSettings,
+  registry,
+  Timeout,
+  type DurationReport,
   definePipe,
   defineEndpoint,
   defineHost,
@@ -118,8 +127,9 @@ describe('[10.1] compiled handlers', () => {
     const result = await create.invoke({ code: 'ab', quantity: '3' }, (ctx) => {
       ctx.set(TRACE, 't1');
     });
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       ok: true,
+      durationKind: 'expected',
       body: {
         code: 'AB-3-t1',
         createdAt: '2026-10-25T00:00:00.000Z',
@@ -165,7 +175,10 @@ describe('[10.1] compiled handlers', () => {
   });
 
   it('[10.1.5] without @Input the handler gets the raw input', async () => {
-    expect(await plan('raw').invoke({ a: 1 })).toEqual({ ok: true, body: { echo: { a: 1 } } });
+    expect(await plan('raw').invoke({ a: 1 })).toMatchObject({
+      ok: true,
+      body: { echo: { a: 1 } },
+    });
   });
 
   it('[10.1.6] refuses what is not an endpoint of a matching host', () => {
@@ -210,5 +223,251 @@ describe('[10.2] context and serialization', () => {
     const loop: Record<string, unknown> = {};
     loop['self'] = loop;
     expect(() => serialize(loop)).toThrow('Output has a circular reference');
+  });
+});
+
+const USER = token<string>('handler-test.User');
+const ROLES = token<readonly string[]>('handler-test.Roles');
+const calls: string[] = [];
+
+const identifyDef = defineEnricher({ fqn: 'handler-test.Identify', contexts: ['http'] });
+const Identify = identifyDef.factory(() => identifyDef.decorate());
+identifyDef.setCallback((ctx) => {
+  const raw = ctx.raw as { user?: string; roles?: string[] } | undefined;
+  calls.push('identify');
+  ctx.set(USER, raw?.user ?? 'nobody');
+  ctx.set(ROLES, raw?.roles ?? []);
+});
+
+const roleDef = defineCheck<readonly string[]>({
+  fqn: 'handler-test.Role',
+  contexts: ['http'],
+  repeat: 'multiple',
+  after: [Identify],
+  failure: { status: 403, code: 'handler-test.forbidden', message: 'Forbidden' },
+});
+const Role = roleDef.factory((...roles: string[]) => roleDef.decorate(roles));
+roleDef.setCallback((ctx, roles) => {
+  calls.push(`role ${roles.join('|')}`);
+  return roles.some((r) => ctx.get(ROLES).includes(r));
+});
+
+const ownCodeDef = defineCheck({
+  fqn: 'handler-test.OwnCode',
+  contexts: ['http'],
+  stage: 'input',
+  failure: { status: 403, code: 'handler-test.not-yours', message: 'Not yours' },
+});
+const OwnCode = ownCodeDef.factory(() => ownCodeDef.decorate());
+ownCodeDef.setCallback((ctx) => (ctx.input as CreateOrderDto).code === ctx.get(USER));
+
+const traceDef = defineInterceptor<string>({
+  fqn: 'handler-test.Trace',
+  contexts: ['http', 'event'],
+  repeat: 'multiple',
+});
+const Trace = traceDef.factory((label: string) => traceDef.decorate(label));
+traceDef.setCallback(async (_ctx, label, call) => {
+  calls.push(`> ${label}`);
+  const result = await call();
+  calls.push(`< ${label}`);
+  return result;
+});
+
+const cronOnlyDef = defineCheck({
+  fqn: 'handler-test.CronOnly',
+  contexts: ['cron'],
+  failure: { status: 403, code: 'handler-test.cron', message: 'Cron only' },
+});
+cronOnlyDef.setCallback(() => false);
+
+@Controller()
+@Identify()
+@Trace('class')
+class SecureController {
+  @Post('/secure')
+  @Role('admin', 'editor')
+  @Role('active')
+  @Trace('method')
+  secure(_input: unknown, ctx: HandlerContext): unknown {
+    calls.push('handler');
+    return { user: ctx.get(USER) };
+  }
+
+  @Post('/own')
+  @Input(CreateOrderDto)
+  @OwnCode()
+  own(input: CreateOrderDto): unknown {
+    return { code: input.code };
+  }
+
+  @Post('/slow')
+  @Timeout(20)
+  slow(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 500).unref());
+  }
+
+  @Post('/measured')
+  @Duration({ expectedMs: 1 })
+  async measured(): Promise<string> {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return 'done';
+  }
+}
+
+function securePlan(member: string, settings = new PipelineSettings()) {
+  return compileHandler(SecureController, member, {
+    container: new Container({ classes: [SecureController] }),
+    pipeline: settings,
+  });
+}
+
+describe('[10.3] middleware', () => {
+  it('[10.3.1] runs app, class and method middleware in order, each kind at its stage', async () => {
+    const settings = new PipelineSettings().use(traceDef, 'app').use(cronOnlyDef);
+    const secure = securePlan('secure', settings);
+    expect(secure.middleware.map((m) => `${m.scope} ${m.def.fqn}`)).toEqual([
+      'app handler-test.Trace',
+      'class handler-test.Identify',
+      'class handler-test.Trace',
+      'method handler-test.Role',
+      'method handler-test.Role',
+      'method handler-test.Trace',
+    ]);
+    calls.length = 0;
+    const result = await secure.invoke({ user: 'ann', roles: ['editor', 'active'] });
+    expect(result).toMatchObject({ ok: true, body: { user: 'ann' } });
+    expect(calls).toEqual([
+      'identify',
+      'role admin|editor',
+      'role active',
+      '> app',
+      '> class',
+      '> method',
+      'handler',
+      '< method',
+      '< class',
+      '< app',
+    ]);
+  });
+
+  it('[10.3.2] values of one check are or-ed, stacked checks are and-ed', async () => {
+    const secure = securePlan('secure');
+    expect((await secure.invoke({ roles: ['admin', 'active'] })).ok).toBe(true);
+    expect(await secure.invoke({ roles: ['admin'] })).toMatchObject({
+      ok: false,
+      status: 403,
+      body: { params: { $code: 'handler-test.forbidden' } },
+    });
+    expect((await secure.invoke({ roles: ['active'] })).ok).toBe(false);
+  });
+
+  it('[10.3.3] an input-stage check sees the validated DTO', async () => {
+    const own = securePlan('own');
+    expect((await own.invoke({ user: 'AB', code: 'ab', quantity: 1 })).ok).toBe(true);
+    expect(await own.invoke({ user: 'CD', code: 'ab', quantity: 1 })).toMatchObject({
+      status: 403,
+      body: { params: { $code: 'handler-test.not-yours' } },
+    });
+    // Invalid input stops before the input-stage check.
+    expect(await own.invoke({ user: 'AB', code: 'ab', quantity: 'x' })).toMatchObject({
+      status: 400,
+    });
+  });
+
+  it('[10.3.4] @Timeout ends a slow call with a 504', async () => {
+    expect(await securePlan('slow').invoke(undefined)).toMatchObject({
+      ok: false,
+      status: 504,
+      body: { params: { $code: 'leyyo.core.handler.timeout' } },
+    });
+  });
+
+  it('[10.3.5] merges time limits and reports every call', async () => {
+    const reports: DurationReport[] = [];
+    const settings = new PipelineSettings().configure({
+      durationLimits: { warnMs: 1000, errorMs: 5000 },
+      onDuration: (report) => reports.push(report),
+    });
+    const measured = securePlan('measured', settings);
+    expect(measured.durationLimits).toEqual({ expectedMs: 1, warnMs: 1000, errorMs: 5000 });
+    const result = await measured.invoke(undefined);
+    expect(result.durationKind).toBe('info');
+    expect(reports).toHaveLength(1);
+    expect(reports[0]).toMatchObject({ context: 'http', target: 'SecureController.measured' });
+    expect(reports[0]?.kind).toBe('info');
+  });
+
+  it('[10.3.6] refuses middleware without a callback or of another context', () => {
+    const noCallbackDef = defineCheck({
+      fqn: 'handler-test.NoCallback',
+      contexts: ['http'],
+      failure: { status: 403, code: 'x', message: 'x' },
+    });
+    const NoCallback = noCallbackDef.factory(() => noCallbackDef.decorate());
+    const CronOnly = cronOnlyDef.factory(() => cronOnlyDef.decorate());
+    @Controller()
+    class Broken {
+      @Post('/a') @NoCallback() a(): void {
+        // never called
+      }
+      @Post('/b') @CronOnly() b(): void {
+        // never called
+      }
+    }
+    expect(codeOf(() => plan('a', Broken))).toBe('leyyo.core.middleware.no-callback');
+    expect(codeOf(() => plan('b', Broken))).toBe('leyyo.core.middleware.wrong-context');
+    expect(
+      codeOf(() => {
+        roleDef.setCallback(() => true);
+      }),
+    ).toBe('leyyo.core.middleware.callback-set');
+  });
+
+  it('[10.3.7] a check can be called directly, as an if', async () => {
+    const ctx = new HandlerContext({
+      context: 'http',
+      host: SecureController,
+      member: 'x',
+      raw: 1,
+    });
+    ctx.set(ROLES, ['admin']);
+    expect(await registry.get(Role).invoke(ctx, ['admin'])).toBe(true);
+    expect(await registry.get(Role).invoke(ctx, ['root'])).toBe(false);
+  });
+
+  it('[10.3.8] duration limits classify and must be ascending', () => {
+    const limits = { expectedMs: 100, warnMs: 200, errorMs: 1000 };
+    expect(durationLimits.classify(50, limits)).toBe('expected');
+    expect(durationLimits.classify(150, limits)).toBe('info');
+    expect(durationLimits.classify(500, limits)).toBe('warn');
+    expect(durationLimits.classify(1500, limits)).toBe('error');
+    expect(durationLimits.classify(1500, {})).toBe('expected');
+    expect(() => {
+      durationLimits.validate({ warnMs: 200, errorMs: 100 });
+    }).toThrow('Duration limits must be positive and ascending');
+  });
+
+  it('[10.3.9] tests can swap callbacks; a middleware without one cannot run', async () => {
+    const swapDef = defineEnricher({ fqn: 'handler-test.Swap', contexts: ['http'] });
+    const ctx = new HandlerContext({
+      context: 'http',
+      host: SecureController,
+      member: 'x',
+      raw: 1,
+    });
+    await expect(swapDef.invoke(ctx, undefined)).rejects.toThrow('has no callback');
+    swapDef.$testSetCallback((c) => {
+      c.set(USER, 'swapped');
+    });
+    await swapDef.invoke(ctx, undefined);
+    expect(ctx.get(USER)).toBe('swapped');
+    const settings = new PipelineSettings()
+      .use(swapDef)
+      .configure({ durationLimits: { warnMs: 5 } });
+    settings.$testReset();
+    expect(settings.middleware).toEqual([]);
+    expect(settings.durationLimits).toEqual({});
+    expect(settings.onDuration).toBeUndefined();
   });
 });

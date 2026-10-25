@@ -1,0 +1,260 @@
+import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import {
+  DecoratorDef,
+  registry,
+  type DecoratorFactory,
+  type DecoratorSpec,
+  type DecoratorTarget,
+  type Registry,
+} from '../registry/registry.ts';
+import type { HandlerContext } from './context.ts';
+
+/**
+ * Kinds of middleware: an `enricher` writes data into the context (who is calling, the locale),
+ * a `check` says yes or no (permissions, quotas), an `interceptor` wraps the handler (timeouts,
+ * caching). None of them gets a `next()`, and none of them writes the response.
+ */
+export type MiddlewareKind = 'enricher' | 'check' | 'interceptor';
+
+/** When a check runs: before the input pipeline (`request`) or after it, seeing the DTO (`input`). */
+export type CheckStage = 'request' | 'input';
+
+/** Callback of an enricher: writes into the context; a thrown error ends the call. */
+export type EnrichCallback<O> = (ctx: HandlerContext, options: O) => void | Promise<void>;
+
+/** Callback of a check: `false` ends the call with the check's error. */
+export type CheckCallback<O> = (ctx: HandlerContext, options: O) => boolean | Promise<boolean>;
+
+/** Callback of an interceptor: calls `call` (the handler and what is inside it) or not. */
+export type InterceptCallback<O> = (
+  ctx: HandlerContext,
+  options: O,
+  call: () => Promise<unknown>,
+) => Promise<unknown>;
+
+/** The callback type of a middleware kind. */
+export type MiddlewareCallback<K extends MiddlewareKind, O> = K extends 'enricher'
+  ? EnrichCallback<O>
+  : K extends 'check'
+    ? CheckCallback<O>
+    : InterceptCallback<O>;
+
+/** What a failing check answers with. */
+export interface CheckFailure {
+  /** HTTP-like status, e.g. 401, 403, 429. */
+  readonly status: number;
+  /** Stable code, e.g. `leyyo.core.auth.forbidden`. */
+  readonly code: string;
+  readonly message: string;
+}
+
+/** Specification shared by every kind of middleware. */
+export interface MiddlewareSpec<O> {
+  readonly fqn: string;
+  /** Contexts it takes part in, e.g. `['http', 'ws']`. */
+  readonly contexts: readonly string[];
+  /** Class and method by default. */
+  readonly targets?: readonly DecoratorTarget[];
+  readonly repeat?: 'once' | 'multiple';
+  /** How it is inherited by subclasses; `inherit` by default, so the scopes add up. */
+  readonly inherit?: 'override' | 'inherit' | 'none';
+  readonly tags?: readonly string[];
+  /** Middleware of the same kind it runs after, whatever the scopes say. */
+  readonly after?: readonly DecoratorFactory<unknown>[];
+  readonly validate?: (options: O) => void;
+  /** A callback built into the definition (e.g. `@Timeout`); others are set with `setCallback`. */
+  readonly callback?: unknown;
+}
+
+/**
+ * Definition of a middleware decorator. Its behaviour is a callback set once, centrally, before
+ * the lock: `registry.get(Authenticate).setCallback(async (ctx) => { ... })`. A middleware used
+ * by an endpoint without a callback fails `compileHandler`.
+ */
+export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> {
+  readonly middlewareKind: K;
+  /** Checks only. */
+  readonly stage: CheckStage | undefined;
+  /** Checks only. */
+  readonly failure: CheckFailure | undefined;
+  readonly after: readonly DecoratorFactory<unknown>[];
+  readonly #owner: Registry;
+  #callback: MiddlewareCallback<K, O> | undefined;
+
+  /**
+   * Created by `defineEnricher`, `defineCheck` and `defineInterceptor`.
+   * @internal
+   */
+  constructor(
+    owner: Registry,
+    spec: DecoratorSpec<O>,
+    kind: K,
+    extra: {
+      readonly stage?: CheckStage;
+      readonly failure?: CheckFailure;
+      readonly after?: readonly DecoratorFactory<unknown>[];
+      readonly callback?: MiddlewareCallback<K, O>;
+    },
+  ) {
+    super(owner, spec);
+    this.#owner = owner;
+    this.middlewareKind = kind;
+    this.stage = extra.stage;
+    this.failure = extra.failure;
+    this.after = Object.freeze([...(extra.after ?? [])]);
+    this.#callback = extra.callback;
+    Object.freeze(this);
+  }
+
+  /** Whether a callback is set. */
+  get hasCallback(): boolean {
+    return this.#callback !== undefined;
+  }
+
+  /**
+   * Sets the behaviour of the middleware, once, before the lock.
+   * @throws {DeveloperError} `leyyo.core.middleware.locked` after the lock;
+   * `leyyo.core.middleware.callback-set` when it already has one.
+   */
+  setCallback(callback: MiddlewareCallback<K, O>): void {
+    if (this.#owner.isLocked) {
+      throw new DeveloperError(
+        'leyyo.core.middleware.locked',
+        `The callback of @${this.fqn} cannot be set after the lock`,
+        { middleware: this.fqn },
+      );
+    }
+    if (this.#callback !== undefined) {
+      throw new DeveloperError(
+        'leyyo.core.middleware.callback-set',
+        `@${this.fqn} already has a callback`,
+        { middleware: this.fqn },
+      );
+    }
+    this.#callback = callback;
+  }
+
+  /**
+   * Runs the middleware's logic directly, e.g. a check in an `if`: an enricher writes into the
+   * context, a check returns its answer, an interceptor wraps `call`. Never throws on a `false`.
+   * @throws {DeveloperError} `leyyo.core.middleware.no-callback` when no callback is set.
+   */
+  async invoke(
+    ctx: HandlerContext,
+    options: O,
+    call?: () => Promise<unknown>,
+  ): Promise<K extends 'check' ? boolean : unknown> {
+    const callback = this.#callback;
+    if (callback === undefined) {
+      throw noCallback(this.fqn);
+    }
+    switch (this.middlewareKind) {
+      case 'enricher':
+        await (callback as EnrichCallback<O>)(ctx, options);
+        return undefined as never;
+      case 'check':
+        return await (callback as CheckCallback<O>)(ctx, options);
+      case 'interceptor':
+        return (await (callback as InterceptCallback<O>)(
+          ctx,
+          options,
+          call ?? (() => Promise.resolve(undefined)),
+        )) as never;
+    }
+    return undefined as never;
+  }
+
+  /**
+   * Runs a check and turns `false` into its error.
+   * @internal
+   */
+  async enforce(ctx: HandlerContext, options: O): Promise<void> {
+    if (!(await this.invoke(ctx, options))) {
+      // Every check has a failure (`defineCheck` requires it); the fallback only satisfies types.
+      const failure = this.failure ?? {
+        status: 403,
+        code: 'leyyo.core.forbidden',
+        message: 'Forbidden',
+      };
+      throw new BaseError(failure.message, {
+        $code: failure.code,
+        $status: failure.status,
+        middleware: this.fqn,
+      });
+    }
+  }
+
+  /** Replaces the callback in a test, also after the lock. Only for tests. */
+  $testSetCallback(callback: MiddlewareCallback<K, O> | undefined): void {
+    this.#callback = callback;
+  }
+}
+
+function noCallback(fqn: string): DeveloperError {
+  return new DeveloperError(
+    'leyyo.core.middleware.no-callback',
+    `@${fqn} has no callback; set it with registry.get(...).setCallback(...)`,
+    { middleware: fqn },
+  );
+}
+
+/**
+ * Fails when a middleware has no callback.
+ * @internal
+ */
+export function requireCallback(def: MiddlewareDef<unknown, MiddlewareKind>): void {
+  if (!def.hasCallback) {
+    throw noCallback(def.fqn);
+  }
+}
+
+function define<O, K extends MiddlewareKind>(
+  spec: MiddlewareSpec<O>,
+  kind: K,
+  extra: { readonly stage?: CheckStage; readonly failure?: CheckFailure },
+): MiddlewareDef<O, K> {
+  return registry.defineAs<O, MiddlewareDef<O, K>>(
+    {
+      fqn: spec.fqn,
+      targets: spec.targets ?? ['class', 'method'],
+      category: 'middleware',
+      contexts: spec.contexts,
+      repeat: spec.repeat ?? 'once',
+      inherit: spec.inherit ?? 'inherit',
+      tags: [...(spec.tags ?? []), kind],
+      ...(spec.validate === undefined ? {} : { validate: spec.validate }),
+    },
+    (owner, decoratorSpec) =>
+      new MiddlewareDef<O, K>(owner, decoratorSpec, kind, {
+        ...extra,
+        ...(spec.after === undefined ? {} : { after: spec.after }),
+        ...(spec.callback === undefined
+          ? {}
+          : { callback: spec.callback as MiddlewareCallback<K, O> }),
+      }),
+  );
+}
+
+/** Defines an enricher: middleware that writes data into the handler context. */
+export function defineEnricher<O = undefined>(
+  spec: MiddlewareSpec<O>,
+): MiddlewareDef<O, 'enricher'> {
+  return define(spec, 'enricher', {});
+}
+
+/**
+ * Defines a check: middleware that answers yes or no; `false` ends the call with `failure`.
+ * It runs before the input pipeline unless `stage` is `input`.
+ */
+export function defineCheck<O = undefined>(
+  spec: MiddlewareSpec<O> & { readonly failure: CheckFailure; readonly stage?: CheckStage },
+): MiddlewareDef<O, 'check'> {
+  return define(spec, 'check', { failure: spec.failure, stage: spec.stage ?? 'request' });
+}
+
+/** Defines an interceptor: middleware that wraps the handler. */
+export function defineInterceptor<O = undefined>(
+  spec: MiddlewareSpec<O>,
+): MiddlewareDef<O, 'interceptor'> {
+  return define(spec, 'interceptor', {});
+}

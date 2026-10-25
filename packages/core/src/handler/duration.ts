@@ -1,0 +1,142 @@
+import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { builtin } from '../registry/builtins.ts';
+import { BUILTIN_CONTEXTS, registry } from '../registry/registry.ts';
+import { defineInterceptor } from './middleware.ts';
+
+/**
+ * Time limits of a handler or an outgoing call, all optional and ascending: above `expectedMs`
+ * a call is `info`, above `warnMs` `warn`, above `errorMs` `error`. Shared by the server pipeline
+ * and the HTTP client.
+ */
+export interface DurationLimits {
+  readonly expectedMs?: number;
+  readonly warnMs?: number;
+  readonly errorMs?: number;
+}
+
+/** How a duration compares to its limits; the names match the log levels. */
+export type DurationKind = 'expected' | 'info' | 'warn' | 'error';
+
+/** One measured call, given to `onDuration`. */
+export interface DurationReport {
+  readonly context: string;
+  /** FQN or name of the host class and the method, e.g. `OrderController.create`. */
+  readonly target: string;
+  readonly durationMs: number;
+  readonly kind: DurationKind;
+  readonly limits: DurationLimits;
+}
+
+const KEYS = ['expectedMs', 'warnMs', 'errorMs'] as const;
+
+/** Classifies, merges and checks duration limits. */
+class DurationLimitTool {
+  /** The kind of a duration: the highest limit it exceeds; `expected` without limits. */
+  classify(durationMs: number, limits: DurationLimits): DurationKind {
+    if (limits.errorMs !== undefined && durationMs > limits.errorMs) {
+      return 'error';
+    }
+    if (limits.warnMs !== undefined && durationMs > limits.warnMs) {
+      return 'warn';
+    }
+    if (limits.expectedMs !== undefined && durationMs > limits.expectedMs) {
+      return 'info';
+    }
+    return 'expected';
+  }
+
+  /** Merges limits key by key, later ones winning (app → class → method). */
+  merge(...list: readonly (DurationLimits | undefined)[]): DurationLimits {
+    const merged: Record<string, number> = {};
+    for (const limits of list) {
+      for (const key of KEYS) {
+        const value = limits?.[key];
+        if (value !== undefined) {
+          merged[key] = value;
+        }
+      }
+    }
+    return merged;
+  }
+
+  /**
+   * Checks that the given limits are positive numbers in ascending order.
+   * @throws {DeveloperError} `leyyo.core.duration.invalid-limits`.
+   */
+  validate(limits: DurationLimits): void {
+    const values = KEYS.map((key) => limits[key]).filter((v): v is number => v !== undefined);
+    const isValid =
+      values.every((v) => Number.isFinite(v) && v > 0) &&
+      values.every((v, i) => i === 0 || v > (values[i - 1] ?? 0));
+    if (!isValid) {
+      throw new DeveloperError(
+        'leyyo.core.duration.invalid-limits',
+        'Duration limits must be positive and ascending: expectedMs < warnMs < errorMs',
+        { ...limits },
+      );
+    }
+  }
+}
+
+/** Duration limit helpers. */
+export const durationLimits = new DurationLimitTool();
+
+const durationDef = builtin('leyyo.core.Duration', () =>
+  registry.define<DurationLimits>({
+    fqn: 'leyyo.core.Duration',
+    targets: ['class', 'method'],
+    tags: ['duration'],
+    validate: (limits) => {
+      durationLimits.validate(limits);
+    },
+  }),
+);
+
+/**
+ * Time limits of the handlers of a class or of one method; they override the app's limits key
+ * by key. Every call is measured from end to end, errors included.
+ */
+export const Duration = durationDef.factory((limits: DurationLimits) =>
+  durationDef.decorate(limits),
+);
+
+const timeoutDef = builtin('leyyo.core.Timeout', () =>
+  defineInterceptor<number>({
+    fqn: 'leyyo.core.Timeout',
+    contexts: BUILTIN_CONTEXTS,
+    inherit: 'override',
+    validate: (ms) => {
+      if (!Number.isFinite(ms) || ms <= 0) {
+        throw new DeveloperError('leyyo.core.timeout.invalid', '@Timeout needs a positive time', {
+          timeoutMs: ms,
+        });
+      }
+    },
+    callback: async (_ctx: unknown, ms: number, call: () => Promise<unknown>) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(
+            new BaseError('The call took longer than {{timeoutMs}} ms', {
+              $code: 'leyyo.core.handler.timeout',
+              $status: 504,
+              timeoutMs: ms,
+            }),
+          );
+        }, ms);
+        timer.unref();
+      });
+      try {
+        return await Promise.race([call(), timeout]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  }),
+);
+
+/**
+ * Ends the call with a 504 when the handler (and what runs inside it) takes longer than `ms`.
+ * The work itself is not stopped: JavaScript cannot cancel a running promise.
+ */
+export const Timeout = timeoutDef.factory((ms: number) => timeoutDef.decorate(ms));

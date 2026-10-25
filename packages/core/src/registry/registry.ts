@@ -205,7 +205,10 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
     this.#onDecorate = spec.onDecorate;
     this.#replace = spec.replace;
     this.#defaults = parent === undefined ? { ...defaults } : { ...parent.#defaults, ...defaults };
-    Object.freeze(this);
+    // A subclass (e.g. a middleware definition) adds its own fields and freezes itself.
+    if (new.target === DecoratorDef) {
+      Object.freeze(this);
+    }
   }
 
   /** Is this definition `other` itself or an (indirect) alias of it? */
@@ -451,7 +454,23 @@ export class Registry {
     return [...this.#definitions.values()].filter((def) => matchesDef(def, filter));
   }
 
-  #define<O>(spec: DecoratorSpec<O>): DecoratorDef<O> {
+  /**
+   * Defines a decorator whose definition is a subclass of `DecoratorDef` (e.g. a middleware
+   * definition with a callback); the same checks as `define` apply.
+   * @internal
+   */
+  defineAs<O, D extends DecoratorDef<O>>(
+    spec: DecoratorSpec<O>,
+    create: (registry: Registry, spec: DecoratorSpec<O>) => D,
+  ): D {
+    return this.#define(spec, create);
+  }
+
+  #define<O, D extends DecoratorDef<O> = DecoratorDef<O>>(
+    spec: DecoratorSpec<O>,
+    create: (registry: Registry, spec: DecoratorSpec<O>) => D = (registry, s) =>
+      new DecoratorDef<O>(registry, s) as D,
+  ): D {
     const category = spec.category ?? 'marker';
     if (!this.#categories.has(category)) {
       throw new DeveloperError(
@@ -475,7 +494,7 @@ export class Registry {
         { decorator: spec.fqn },
       );
     }
-    const def = new DecoratorDef<O>(this, spec);
+    const def = create(this, spec);
     this.adopt(def);
     return def;
   }
