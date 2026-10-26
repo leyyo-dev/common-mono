@@ -1,4 +1,8 @@
 {
-  "NODE_TEST": { "HOST": "file.local", "PORT": 6000, "TAGS": ["a", "b"] },
-  "NODE_TEST_URL": "https://${NODE_TEST_DOMAIN}/api"
+  "node.test.service": {
+    "host": "file.local",
+    "port": 6000,
+    "tags": ["a", "b"],
+    "url": "https://${NODE_TEST_DOMAIN}/api"
+  }
 }

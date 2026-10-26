@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DeveloperError, type ConfigSource } from '@leyyo/core';
+import { DeveloperError, flattenConfig, type ConfigSource } from '@leyyo/core';
 
 /** Options of `envSource`. */
 export interface EnvSourceOptions {
@@ -52,21 +52,12 @@ export interface FileSourceOptions {
 
 const VAR = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 
-/** Flattens `{ DB: { HOST: 'x', POOL: { MAX: 5 } } }` to `DB_HOST`, `DB_POOL_MAX` (flat keys too). */
-function flatten(value: unknown, prefix: string, out: Map<string, unknown>): void {
-  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-    for (const [key, item] of Object.entries(value)) {
-      flatten(item, prefix === '' ? key.toUpperCase() : `${prefix}_${key.toUpperCase()}`, out);
-    }
-    return;
-  }
-  out.set(prefix, Array.isArray(value) ? value.map(String).join(';') : value);
-}
-
 /**
  * JSON files as a config source: `<dir>/default.json`, then `<dir>/<environment>.json` (later
- * wins); missing files are skipped. Objects nest keys (`{ "DB": { "HOST": ... } }` is `DB_HOST`),
- * arrays become `;` lists, `${VAR}` in strings is replaced from the environment.
+ * wins); missing files are skipped. They have the config server's shape, by section path and
+ * key: `{ "mrp.work-orders": { "timeout": 34 } }` fills the `@ConfigKey` fields of the section
+ * with that path (a flat value, `{ "DB_HOST": "db" }`, is an environment key). JSON types are
+ * kept (lists are arrays); `${VAR}` in strings is replaced from the environment.
  * @throws {DeveloperError} `leyyo.node.config.invalid-file` for a file that is not valid JSON or
  * that names an unknown variable.
  */
@@ -92,7 +83,16 @@ export function fileSource(options: FileSourceOptions = {}): ConfigSource {
         file,
       });
     }
-    flatten(parsed, '', values);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      throw new DeveloperError(
+        'leyyo.node.config.invalid-file',
+        `Config file ${file} must be an object of sections`,
+        { file },
+      );
+    }
+    for (const [key, value] of flattenConfig(parsed as Record<string, unknown>)) {
+      values.set(key, value);
+    }
   }
   for (const [key, value] of values) {
     if (typeof value === 'string') {

@@ -214,7 +214,7 @@ schema)`: a typed getter per field, `set` casts to the field's type, rules `defa
   (`k=v;k2=v2`) and numbers (`1_000`; leading zeros refused); `PREFIX=off` switches a
   section off; warnings for unknown keys of a prefix; `report()` (filled, default, empty, off,
   removed; source). `@Secret` (masked in logs, not in reports or errors, cleared from the
-  environment by default, changed only by a rotation), `@ClearEnv(check?)`, `@Ota`,
+  environment by default, changed only by a rotation), `@ClearEnv(check?)`, `@ConfigKey` (see Phase 3-5 below; it replaced `@Ota`),
   `@InjectConfig` (always current), `config.onChange(cls[, field], fn)`,
   `@OnConfigChange(cls)`; `config.ota.apply(changes, { actor, reason, isRotation })` validates every
   section first (one problem and nothing changes), swaps, notifies, rolls back on a failing listener (notifying again), runs one at a time in an
@@ -365,7 +365,7 @@ caller?)` (403 `FieldAccessDeniedError`, group `security`, only field names);
     `lifecycle.defer(() => import(...))` and for units loaded during the start, then checks the
     classes again (`registry.check()`).
   - OTA: `OtaError` is split into `OtaRejectedError` (422, group `validation`: unknown section or
-    field, a field without `@Ota`, an invalid value; nothing changed) and `OtaRolledBackError`
+    field, a field without `@ConfigKey` or with `ota: false`, an invalid value; nothing changed) and `OtaRolledBackError`
     (a listener failed, everything was put back; the listener's error is the cause).
 
 - **Phase 3-1, provider setup chain**: every provider is set up with
@@ -436,6 +436,21 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   - Next (Phase 3-4c): Azure Functions, Google Cloud Functions, Yandex Cloud Functions,
     Alibaba Function Compute; cloud providers' classes carry the cloud's name
     (`AzureFunctionsProvider`, `GoogleFunctionsProvider`...).
+
+- **Phase 3-5, config by section path** (core `config`, node `fileSource`): a config server and
+  the JSON files send values by section path and key, always two levels:
+  `{ "mrp.work-orders": { "timeout": 34 } }`. `@Config(fqn, { prefix, path, keyCase })`: `path`
+  is the root key (never derived from `prefix`); `@ConfigKey()` (the field's name in the
+  section's `keyCase`: `as-is` by default, `kebab`, `snake`, `upper-snake`; the default for all
+  sections with `config.configure({ keyCase })`) or `@ConfigKey('max-batch')` marks the fields
+  read below it. A `@ConfigKey` field is read from the server and the files and changes through
+  OTA, unless `ota: false`; `otaTransform(next, current)` runs on OTA values before their type
+  and validators (and may refuse). `@Ota` is gone. OTA takes the server's shape
+  (`config.ota.apply({ 'mrp.work-orders': { timeout: 40 } }, ...)`). Layers decide between an
+  environment key and a path key of the same field (defaults < files < environment < remote <
+  OTA). Setup errors: `no-path`, `duplicate-path`, `duplicate-config-key`, `invalid-path`,
+  `invalid-key`. A fork of a section with `@ConfigKey`s gives its own path. JSON types are kept
+  (lists are arrays). `flattenConfig` turns the two levels into `<path>.<key>` keys.
 
 ## Build-time checks (for `@leyyo/build`)
 

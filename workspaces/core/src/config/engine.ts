@@ -17,14 +17,18 @@ import {
   configClasses,
   configOptionsOf,
   fieldMarks,
+  keyOfName,
   onConfigChangeDefinition,
   type ClearEnvCheck,
   type ConfigClass,
+  type ConfigKeyCase,
+  type ConfigKeyOptions,
 } from './decorators.ts';
 
 /**
- * A synchronous source of raw config values by key (`DB_HOST`), e.g. the environment or files.
- * Sources given later win.
+ * A synchronous source of raw config values by key, e.g. the environment or files. Keys are
+ * environment keys (`DB_HOST`) or keys of a section's path (`mrp.work-orders.timeout`, what
+ * `{ "mrp.work-orders": { "timeout": 34 } }` gives). Sources given later win.
  */
 export interface ConfigSource {
   /** Shown in the report, e.g. `env`, `file`. */
@@ -37,11 +41,33 @@ export interface ConfigSource {
   clear?(keys: readonly string[]): void;
 }
 
-/** An asynchronous source (Vault, a parameter store, a config server), loaded at bootstrap. */
+/** An asynchronous source (a config server, Vault, a parameter store), loaded at bootstrap. */
 export interface RemoteConfigSource {
   readonly name: string;
-  /** Raw values by key. */
+  /**
+   * Values by section path and key, as a config server sends them:
+   * `{ "mrp.work-orders": { "timeout": 34 } }`. A flat value (`{ "DB_PASSWORD": "..." }`) is an
+   * environment key.
+   */
   load(): Promise<Readonly<Record<string, unknown>>>;
+}
+
+/**
+ * Flattens values by section path and key into keys: `{ "mrp.work-orders": { "timeout": 34 } }`
+ * gives `mrp.work-orders.timeout`; a value that is not an object keeps its key.
+ */
+export function flattenConfig(values: Readonly<Record<string, unknown>>): Map<string, unknown> {
+  const out = new Map<string, unknown>();
+  for (const [root, value] of Object.entries(values)) {
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      for (const [key, item] of Object.entries(value)) {
+        out.set(`${root}.${key}`, item);
+      }
+    } else {
+      out.set(root, value);
+    }
+  }
+  return out;
 }
 
 /** How a key got its value. */
@@ -137,13 +163,37 @@ interface KeyPlan {
   readonly fallback: unknown;
 }
 
+/** A field of a section with a `@ConfigKey`: read under the section's path, changed by OTA. */
+interface KeyField {
+  /** The field of the section (its own, not a nested one). */
+  readonly field: string;
+  /** The key below the section's path. */
+  readonly key: string;
+  /** `<path>.<key>`, e.g. `mrp.work-orders.timeout`. */
+  readonly pathKey: string;
+  readonly options: ConfigKeyOptions;
+}
+
 interface Section {
   readonly cls: AnyClass;
   readonly fqn: string;
   readonly prefix: string;
+  readonly path: string | undefined;
   readonly switchable: boolean;
   readonly keys: readonly KeyPlan[];
+  readonly keyFields: readonly KeyField[];
 }
+
+/** A value found by a lookup, with the rank of its layer (higher wins). */
+interface Found {
+  readonly value: unknown;
+  readonly source: string;
+  readonly rank: number;
+}
+
+/** Ranks of the layers: sources in order, then remote sources, then OTA. */
+const REMOTE_RANK = 1_000;
+const OTA_RANK = 2_000;
 
 interface Built {
   readonly instance: object | undefined;
@@ -258,8 +308,9 @@ export class ConfigEngine {
   #remotes: readonly RemoteConfigSource[] = [];
   #remoteValues: readonly {
     readonly name: string;
-    readonly values: Readonly<Record<string, unknown>>;
+    readonly values: ReadonlyMap<string, unknown>;
   }[] = [];
+  #keyCase: ConfigKeyCase = 'as-is';
   readonly #ota = new Map<string, unknown>();
   /** Values of keys removed from their source after a load. */
   readonly #captured = new Map<string, { readonly value: unknown; readonly source: string }>();
@@ -271,6 +322,14 @@ export class ConfigEngine {
   readonly #listeners = new Map<AnyClass, { field: string | undefined; fn: ConfigListener }[]>();
   readonly #audit: ConfigAuditEntry[] = [];
   #queue: Promise<unknown> = Promise.resolve();
+
+  /** Settings for every section: `keyCase` of `@ConfigKey()` without a name. */
+  configure(settings: { readonly keyCase?: ConfigKeyCase }): this {
+    if (settings.keyCase !== undefined) {
+      this.#keyCase = settings.keyCase;
+    }
+    return this;
+  }
 
   /** Sets the sources used by `load` when it gets none; later sources win. */
   useSources(...sources: ConfigSource[]): this {
@@ -334,7 +393,7 @@ export class ConfigEngine {
       return;
     }
     const results = await Promise.allSettled(
-      this.#remotes.map(async (r) => ({ name: r.name, values: await r.load() })),
+      this.#remotes.map(async (r) => ({ name: r.name, values: flattenConfig(await r.load()) })),
     );
     const failed = results.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []));
     if (failed.length > 0) {
@@ -417,10 +476,13 @@ export class ConfigEngine {
   /** Changes while running (see `ota.apply`). */
   readonly ota = {
     /**
-     * Applies a change: validate every section (only `@Ota` fields; secrets only in a rotation;
-     * types and validators; one problem and nothing changes) → swap the sections → notify `@OnConfigChange` methods and listeners; a failing
-     * listener rolls it back and notifies again with the old values. One change at a time;
-     * each runs in an `ota` context and leaves an audit entry.
+     * Applies a change in the config server's shape, by section path and key:
+     * `config.ota.apply({ 'mrp.work-orders': { timeout: 40 } }, { actor })`. Validate every
+     * section (only `@ConfigKey` fields without `ota: false`; secrets only in a rotation; each
+     * field's `otaTransform`, then types and validators; one problem and nothing changes) → swap
+     * the sections → notify `@OnConfigChange` methods and listeners; a failing listener rolls it
+     * back and notifies again with the old values. One change at a time; each runs in an `ota`
+     * context and leaves an audit entry.
      * @throws {OtaRejectedError} 422 when the data of the change is wrong; nothing changed.
      * @throws {OtaRolledBackError} when a listener failed and the change was rolled back.
      */
@@ -448,6 +510,7 @@ export class ConfigEngine {
     this.#sources = [];
     this.#remotes = [];
     this.#remoteValues = [];
+    this.#keyCase = 'as-is';
     this.#ota.clear();
     this.#captured.clear();
     this.#instances.clear();
@@ -464,7 +527,19 @@ export class ConfigEngine {
     const sections = configClasses().map((cls) => this.#describe(cls));
     const byPrefix = new Map<string, Section>();
     const byKey = new Map<string, Section>();
+    const byPath = new Map<string, Section>();
     for (const section of sections) {
+      const samePath = section.path === undefined ? undefined : byPath.get(section.path);
+      if (samePath !== undefined && section.path !== undefined) {
+        throw new DeveloperError(
+          'leyyo.core.config.duplicate-path',
+          `Config path ${section.path} is used by ${samePath.fqn} and ${section.fqn}`,
+          { path: section.path, sections: [samePath.fqn, section.fqn] },
+        );
+      }
+      if (section.path !== undefined) {
+        byPath.set(section.path, section);
+      }
       const other = byPrefix.get(section.prefix);
       if (other !== undefined && section.prefix !== '') {
         throw new DeveloperError(
@@ -520,12 +595,45 @@ export class ConfigEngine {
       }
     };
     walk(cls, options.prefix, []);
+    const fqn = peekFqn(cls) ?? cls.name;
+    const keyCase = options.keyCase ?? this.#keyCase;
+    const keyFields: KeyField[] = [];
+    for (const field of fieldsOf(cls)) {
+      const marked = fieldMarks(cls, field.name).configKey;
+      if (marked === undefined) {
+        continue;
+      }
+      if (options.path === undefined) {
+        throw new DeveloperError(
+          'leyyo.core.config.no-path',
+          `${fqn}.${field.name} has @ConfigKey, but the section has no path; give @Config a path`,
+          { section: fqn, field: field.name },
+        );
+      }
+      const key = marked.name ?? keyOfName(field.name, keyCase);
+      const other = keyFields.find((k) => k.key === key);
+      if (other !== undefined) {
+        throw new DeveloperError(
+          'leyyo.core.config.duplicate-config-key',
+          `${fqn}.${other.field} and ${fqn}.${field.name} have the same config key ${key}`,
+          { section: fqn, key, fields: [other.field, field.name] },
+        );
+      }
+      keyFields.push({
+        field: field.name,
+        key,
+        pathKey: `${options.path}.${key}`,
+        options: marked,
+      });
+    }
     return {
       cls,
-      fqn: peekFqn(cls) ?? cls.name,
+      fqn,
       prefix: options.prefix,
+      path: options.path,
       switchable: options.switchable === true,
       keys,
+      keyFields,
     };
   }
 
@@ -533,23 +641,29 @@ export class ConfigEngine {
     return this.#describe(cls);
   }
 
-  /** Layers: sources in order, then remote values, then OTA; the last one that has the key wins. */
-  #lookup(key: string): { readonly value: unknown; readonly source: string } | undefined {
+  /**
+   * Layers: sources in order, then remote values, then OTA; the last one that has the key wins.
+   * Environment keys and path keys never look alike, so both live in the same layers.
+   */
+  #lookup(key: string): Found | undefined {
     if (this.#ota.has(key)) {
-      return { value: this.#ota.get(key), source: 'ota' };
+      return { value: this.#ota.get(key), source: 'ota', rank: OTA_RANK };
     }
-    for (const remote of [...this.#remoteValues].reverse()) {
-      if (Object.hasOwn(remote.values, key)) {
-        return { value: remote.values[key], source: remote.name };
+    for (let index = this.#remoteValues.length - 1; index >= 0; index -= 1) {
+      const remote = this.#remoteValues[index];
+      if (remote?.values.has(key) === true) {
+        return { value: remote.values.get(key), source: remote.name, rank: REMOTE_RANK + index };
       }
     }
-    for (const source of [...this.#sources].reverse()) {
-      const value = source.get(key);
-      if (value !== undefined) {
-        return { value, source: source.name };
+    for (let index = this.#sources.length - 1; index >= 0; index -= 1) {
+      const source = this.#sources[index];
+      const value = source?.get(key);
+      if (source !== undefined && value !== undefined) {
+        return { value, source: source.name, rank: index };
       }
     }
-    return this.#captured.get(key);
+    const captured = this.#captured.get(key);
+    return captured === undefined ? undefined : { ...captured, rank: -1 };
   }
 
   #sourceOf(name: string): ConfigSource | undefined {
@@ -602,7 +716,44 @@ export class ConfigEngine {
         target = (target[p] ??= {}) as Record<string, unknown>;
       }
     }
+    // A field's value under the section's path wins over its environment keys when its layer is
+    // higher (a config server over the environment, the environment over the files).
+    const fromPath = new Map<string, Found>();
+    for (const keyField of section.keyFields) {
+      const found = this.#lookup(keyField.pathKey);
+      if (found === undefined || (typeof found.value === 'string' && found.value.trim() === '')) {
+        continue;
+      }
+      const ranks = section.keys
+        .filter((k) => k.path[0] === keyField.field)
+        .map((k) => this.#lookup(k.key)?.rank ?? -2);
+      if (found.rank > Math.max(-2, ...ranks)) {
+        fromPath.set(keyField.field, found);
+      }
+    }
+    for (const [field, found] of fromPath) {
+      const keyField = section.keyFields.find((k) => k.field === field);
+      const plan = section.keys.find((k) => k.path.length === 1 && k.path[0] === field);
+      const pathKeyOfField = keyField?.pathKey ?? field;
+      pathKey.set(`$.${field}`, pathKeyOfField);
+      try {
+        raw[field] =
+          plan === undefined ? found.value : prepare(found.value, plan.field, pathKeyOfField);
+      } catch (e) {
+        problems.push(BaseError.cast(e));
+        continue;
+      }
+      report.push({
+        key: pathKeyOfField,
+        section: section.fqn,
+        status: 'filled',
+        source: found.source,
+      });
+    }
     for (const plan of section.keys) {
+      if (plan.path[0] !== undefined && fromPath.has(plan.path[0])) {
+        continue;
+      }
       pathKey.set(`$.${plan.path.join('.')}`, plan.key);
       const found = this.#lookup(plan.key);
       const given =
@@ -690,8 +841,17 @@ export class ConfigEngine {
   }
 
   #unknownKeys(sections: readonly Section[]): string[] {
-    const known = new Set(sections.flatMap((s) => [s.prefix, ...s.keys.map((k) => k.key)]));
-    const prefixes = sections.filter((s) => s.prefix !== '').map((s) => `${s.prefix}_`);
+    const known = new Set(
+      sections.flatMap((s) => [
+        s.prefix,
+        ...s.keys.map((k) => k.key),
+        ...s.keyFields.map((k) => k.pathKey),
+      ]),
+    );
+    const prefixes = [
+      ...sections.filter((s) => s.prefix !== '').map((s) => `${s.prefix}_`),
+      ...sections.flatMap((s) => (s.path === undefined ? [] : [`${s.path}.`])),
+    ];
     const warnings: string[] = [];
     for (const source of this.#sources) {
       for (const key of source.keys()) {
@@ -722,31 +882,38 @@ export class ConfigEngine {
     try {
       const pending: { section: Section; fields: string[]; previous: Record<string, unknown> }[] =
         [];
-      for (const [name, fields] of Object.entries(changes)) {
-        fqn = name;
-        const section = sections.find((s) => s.fqn === name);
+      for (const [path, keys] of Object.entries(changes)) {
+        fqn = path;
+        const section = sections.find((s) => s.path === path);
         if (section === undefined) {
-          throw new OtaRejectedError({ section: name, reason: 'unknown section' });
+          throw new OtaRejectedError({ section: path, reason: 'unknown section' });
         }
         const previous = this.get(section.cls as ConfigClass) as Record<string, unknown>;
-        for (const [field, value] of Object.entries(fields)) {
-          const plan = section.keys.find((k) => k.path.length === 1 && k.path[0] === field);
-          if (plan === undefined) {
-            throw new OtaRejectedError({ section: name, reason: `unknown field ${field}` });
+        const fields: string[] = [];
+        for (const [key, value] of Object.entries(keys)) {
+          const keyField = section.keyFields.find((k) => k.key === key);
+          if (keyField === undefined) {
+            throw new OtaRejectedError({ section: path, reason: `unknown key ${key}` });
           }
-          const marks = fieldMarks(plan.owner, field);
-          if (!marks.isOta && !(marks.isSecret && options.isRotation === true)) {
+          const isSecret = fieldMarks(section.cls, keyField.field).isSecret;
+          const isAllowed = isSecret ? options.isRotation === true : keyField.options.ota !== false;
+          if (!isAllowed) {
             throw new OtaRejectedError({
-              section: name,
-              reason: `${field} cannot change at run time`,
+              section: path,
+              reason: `${key} cannot change at run time`,
             });
           }
-          this.#ota.set(plan.key, value);
+          const transform = keyField.options.otaTransform;
+          this.#ota.set(
+            keyField.pathKey,
+            transform === undefined ? value : transform(value, previous[keyField.field]),
+          );
+          fields.push(keyField.field);
         }
-        pending.push({ section, fields: Object.keys(fields), previous });
+        pending.push({ section, fields, previous });
       }
       for (const p of pending) {
-        fqn = p.section.fqn;
+        fqn = p.section.path ?? p.section.fqn;
         staged.push({ ...p, built: this.#build(p.section) });
       }
     } catch (e) {
@@ -798,7 +965,7 @@ export class ConfigEngine {
     const notified: (() => Promise<void>)[] = [];
     try {
       for (const a of applied) {
-        fqn = a.section.fqn;
+        fqn = a.section.path ?? a.section.fqn;
         for (const call of this.#calls(a.section.cls, Object.keys(a.diff), options)) {
           await call(a.next, a.previous);
           notified.push(() => call(a.previous, a.next));

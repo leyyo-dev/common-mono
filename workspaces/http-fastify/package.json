@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/http-fastify",
-  "version": "2.0.9",
+  "version": "2.0.10",
   "description": "The Fastify HTTP server of the Leyyo platform: Fastify serves the routes of @leyyo/http",
   "keywords": [
     "leyyo",

@@ -1,17 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Config, config, Field, Secret } from '@leyyo/core';
+import { Config, config, ConfigKey, Field, Secret } from '@leyyo/core';
 import { envSource, fileSource, readSystemInfo, systemInfo } from '@leyyo/node';
 
 const dir = join(import.meta.dirname, 'fixtures', 'config');
 
-@Config('node.test.Service', { prefix: 'NODE_TEST' })
+@Config('node.test.Service', { prefix: 'NODE_TEST', path: 'node.test.service' })
 class ServiceConfig {
-  @Field('text') host!: string;
-  @Field('integer') port = 80;
-  @Field('List<text>') tags: string[] = [];
-  @Field('text | undefined') url: string | undefined;
+  @Field('text') @ConfigKey() host!: string;
+  @Field('integer') @ConfigKey() port = 80;
+  @Field('List<text>') @ConfigKey() tags: string[] = [];
+  @Field('text | undefined') @ConfigKey() url: string | undefined;
   @Field('text | undefined') @Secret() apiKey: string | undefined;
 }
 

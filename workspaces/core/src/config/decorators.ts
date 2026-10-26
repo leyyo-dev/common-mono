@@ -6,15 +6,28 @@ import { builtin } from '../registry/builtins.ts';
 import { setFqn } from '../registry/fqn.ts';
 import { registry, type AnyClass, type UniversalDecorator } from '../registry/registry.ts';
 
+/** How `@ConfigKey()` turns a field's name into its key: `maxBatch` as is, or `max-batch`... */
+export const ConfigKeyCaseItems = ['as-is', 'kebab', 'snake', 'upper-snake'] as const;
+/** One of `ConfigKeyCaseItems`. */
+export type ConfigKeyCase = (typeof ConfigKeyCaseItems)[number];
+
 /** Options of `@Config`. */
 export interface ConfigOptions {
   /**
-   * Prefix of the section's keys, UPPER_SNAKE_CASE: `DB` gives `DB_HOST`, `DB_POOL_SIZE`. Empty
-   * only for the built-in common section.
+   * Prefix of the section's environment keys, UPPER_SNAKE_CASE: `DB` gives `DB_HOST`,
+   * `DB_POOL_SIZE`. Empty only for the built-in common section.
    */
   readonly prefix: string;
   /** `<PREFIX>=off` turns the whole section off: nothing is read, `config.isEnabled` is false. */
   readonly switchable?: boolean;
+  /**
+   * The section's name in a config server and in JSON config files: the root key of
+   * `{ "mrp.work-orders": { "timeout": 34 } }`. Its `@ConfigKey` fields are the keys below it.
+   * Never derived from `prefix`; without it, the section is read from the environment only.
+   */
+  readonly path?: string;
+  /** How `@ConfigKey()` without a name turns field names into keys; `config.configure` by default. */
+  readonly keyCase?: ConfigKeyCase;
 }
 
 /** Options of `@Secret`. */
@@ -31,6 +44,9 @@ export type ConfigClass<T = unknown> = new () => T;
 
 const RESERVED_PREFIXES = ['NODE', 'NPM', 'YARN', 'PNPM'];
 const PREFIX = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
+/** A key of a config server: letters, digits, `_` and `-`; the path of a section may have dots. */
+const KEY = /^[A-Za-z][A-Za-z0-9_-]*$/;
+const PATH = /^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*)*$/;
 
 const configDef = builtin('leyyo.core.Config', () =>
   registry.define<ConfigOptions>({
@@ -39,12 +55,26 @@ const configDef = builtin('leyyo.core.Config', () =>
     inherit: 'none',
     tags: ['config'],
     validate(options) {
-      const { prefix } = options;
+      const { prefix, path, keyCase } = options;
       if (prefix !== '' && (!PREFIX.test(prefix) || RESERVED_PREFIXES.includes(prefix))) {
         throw new DeveloperError(
           'leyyo.core.config.invalid-prefix',
           `Config prefix "${prefix}" must be UPPER_SNAKE_CASE and not one of ${RESERVED_PREFIXES.join(', ')}`,
           { prefix },
+        );
+      }
+      if (path !== undefined && !PATH.test(path)) {
+        throw new DeveloperError(
+          'leyyo.core.config.invalid-path',
+          `Config path "${path}" must be names (letters, digits, _ and -) separated by dots`,
+          { path },
+        );
+      }
+      if (keyCase !== undefined && !(ConfigKeyCaseItems as readonly string[]).includes(keyCase)) {
+        throw new DeveloperError(
+          'leyyo.core.config.invalid-key-case',
+          `keyCase must be one of ${ConfigKeyCaseItems.join(', ')}`,
+          { keyCase },
         );
       }
     },
@@ -110,12 +140,78 @@ export const Secret = definePipe<SecretOptions | undefined>({
   transform: (value) => (value === undefined || value === null ? value : '***'),
 });
 
-const otaDef = builtin('leyyo.core.Ota', () =>
-  registry.define({ fqn: 'leyyo.core.Ota', targets: ['field'], tags: ['config'] }),
+/** Changes a value that OTA brings before it is checked; a throw refuses the change. */
+export type OtaTransform = (next: unknown, current: unknown) => unknown;
+
+/** Options of `@ConfigKey`. */
+export interface ConfigKeyOptions {
+  /** The key below the section's path; the field's name (in the section's `keyCase`) by default. */
+  readonly name?: string;
+  /**
+   * False: the config server gives the value at the start, but OTA never changes it (connection
+   * settings that need a restart). True by default.
+   */
+  readonly ota?: boolean;
+  /** Runs on a value OTA brings, before its type and validators: clamp it, normalize it, refuse it. */
+  readonly otaTransform?: OtaTransform;
+}
+
+const configKeyDef = builtin('leyyo.core.ConfigKey', () =>
+  registry.define<ConfigKeyOptions>({
+    fqn: 'leyyo.core.ConfigKey',
+    targets: ['field', 'accessor'],
+    tags: ['config'],
+    validate(options) {
+      if (options.name !== undefined && !KEY.test(options.name)) {
+        throw new DeveloperError(
+          'leyyo.core.config.invalid-key',
+          `Config key "${options.name}" must be letters, digits, _ and -, without dots`,
+          { key: options.name },
+        );
+      }
+    },
+  }),
 );
 
-/** Lets OTA change the field while the application runs; other fields are fixed after the load. */
-export const Ota = otaDef.factory(() => otaDef.decorate());
+/**
+ * Makes the field part of the config server: read under the section's path
+ * (`{ "mrp.work-orders": { "timeout": 34 } }`) and changeable while running through OTA
+ * (unless `ota: false`). `@ConfigKey()` takes the field's name in the section's `keyCase`;
+ * `@ConfigKey('max-batch')` gives the key itself. Fields without it are read from the
+ * environment and the files only.
+ */
+export const ConfigKey = configKeyDef.factory(
+  (nameOrOptions?: string | ConfigKeyOptions, options: ConfigKeyOptions = {}) =>
+    configKeyDef.decorate(
+      typeof nameOrOptions === 'string'
+        ? { ...options, name: nameOrOptions }
+        : (nameOrOptions ?? {}),
+    ),
+);
+
+/**
+ * The key of a field name in a key case.
+ * @internal
+ */
+export function keyOfName(name: string, keyCase: ConfigKeyCase): string {
+  if (keyCase === 'as-is') {
+    return name;
+  }
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+    .split(/[\s_-]+/)
+    .filter((w) => w !== '')
+    .map((w) => w.toLowerCase());
+  switch (keyCase) {
+    case 'kebab':
+      return words.join('-');
+    case 'snake':
+      return words.join('_');
+    case 'upper-snake':
+      return words.join('_').toUpperCase();
+  }
+}
 
 const clearEnvDef = builtin('leyyo.core.ClearEnv', () =>
   registry.define<ClearEnvCheck | undefined>({
@@ -156,7 +252,8 @@ export const OnConfigChange = onConfigChangeDef.factory((section: AnyClass | Laz
 export interface FieldMarks {
   readonly isSecret: boolean;
   readonly clearEnv: boolean | ClearEnvCheck;
-  readonly isOta: boolean;
+  /** `@ConfigKey` of the field, if it has one. */
+  readonly configKey: ConfigKeyOptions | undefined;
 }
 
 /**
@@ -174,7 +271,8 @@ export function fieldMarks(cls: AnyClass, member: string): FieldMarks {
     isSecret,
     clearEnv:
       clear === undefined ? secretClears : ((clear.options as ClearEnvCheck | undefined) ?? true),
-    isOta: entries.some((e) => e.def.isA(otaDef)),
+    configKey: entries.find((e) => e.def.isA(configKeyDef))?.options as
+      ConfigKeyOptions | undefined,
   };
 }
 

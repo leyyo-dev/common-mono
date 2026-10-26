@@ -1,1 +1,1 @@
-{ "NODE_TEST": { "PORT": 6100 } }
+{ "node.test.service": { "port": 6100 } }

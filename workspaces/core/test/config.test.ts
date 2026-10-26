@@ -15,7 +15,7 @@ import {
   Injectable,
   InjectConfig,
   OnConfigChange,
-  Ota,
+  ConfigKey,
   OtaRejectedError,
   OtaRolledBackError,
   parseInput,
@@ -60,12 +60,12 @@ class PoolConfig {
   @Field('integer') idleMs = 30_000;
 }
 
-@Config('config.test.Db', { prefix: 'DBT' })
+@Config('config.test.Db', { prefix: 'DBT', path: 'config.test.db' })
 class DbConfig {
   @Field('text') @Host() host!: string;
   @Field('integer') @Port() port = 5432;
-  @Field('text') @Secret() password!: string;
-  @Field('integer') @Ota() poolSize = 10;
+  @Field('text') @Secret() @ConfigKey() password!: string;
+  @Field('integer') @ConfigKey() poolSize = 10;
   @Field(PoolConfig) pool!: PoolConfig;
   @Field('List<text>') replicas: string[] = [];
   @Field('Record<text, integer>') limits: Record<string, number> = {};
@@ -78,7 +78,10 @@ class CacheConfig {
   @Field('text') @Url({ protocols: ['redis'] }) url = 'redis://localhost';
 }
 
-const ReplicaDb = forkConfig(DbConfig, 'config.test.ReplicaDb', { prefix: 'DBT_REPLICA' });
+const ReplicaDb = forkConfig(DbConfig, 'config.test.ReplicaDb', {
+  prefix: 'DBT_REPLICA',
+  path: 'config.test.replica-db',
+});
 
 /** Values every load of this file needs. */
 const base = (): Record<string, unknown> => ({
@@ -214,7 +217,7 @@ describe('[13.2] OTA and listeners', () => {
       seen.push(`field ${String(value)}`);
     });
     await config.ota.apply(
-      { 'config.test.Db': { poolSize: '20' } },
+      { 'config.test.db': { poolSize: '20' } },
       { actor: 'ops', reason: 'load' },
     );
     expect(config.get(DbConfig).poolSize).toBe(20);
@@ -224,29 +227,29 @@ describe('[13.2] OTA and listeners', () => {
       outcome: 'applied',
       changes: { poolSize: { from: 10, to: 20 } },
     });
-    expect(config.report().find((r) => r.key === 'DBT_POOL_SIZE')?.source).toBe('ota');
+    expect(config.report().find((r) => r.key === 'config.test.db.poolSize')?.source).toBe('ota');
     stop();
     // The same value again changes nothing and notifies nobody.
-    await config.ota.apply({ 'config.test.Db': { poolSize: 20 } }, { actor: 'ops' });
+    await config.ota.apply({ 'config.test.db': { poolSize: 20 } }, { actor: 'ops' });
     expect(seen).toHaveLength(2);
   });
 
-  it('[13.2.2] refuses fields without @Ota, secrets outside a rotation and invalid values', async () => {
+  it('[13.2.2] refuses fields without @ConfigKey, secrets outside a rotation and invalid values', async () => {
     load();
     await expect(
-      config.ota.apply({ 'config.test.Db': { port: 1 } }, { actor: 'x' }),
+      config.ota.apply({ 'config.test.db': { port: 1 } }, { actor: 'x' }),
     ).rejects.toThrow(OtaRejectedError);
     await expect(
-      config.ota.apply({ 'config.test.Db': { password: 'new' } }, { actor: 'x' }),
+      config.ota.apply({ 'config.test.db': { password: 'new' } }, { actor: 'x' }),
     ).rejects.toThrow(OtaRejectedError);
     await config.ota.apply(
-      { 'config.test.Db': { password: 'rotated' } },
+      { 'config.test.db': { password: 'rotated' } },
       { actor: 'vault', isRotation: true },
     );
     expect(config.get(DbConfig).password).toBe('rotated');
     expect(config.audit.at(-1)?.changes).toEqual({ password: { from: '***', to: '***' } });
     await expect(
-      config.ota.apply({ 'config.test.Db': { poolSize: 'many' } }, { actor: 'x' }),
+      config.ota.apply({ 'config.test.db': { poolSize: 'many' } }, { actor: 'x' }),
     ).rejects.toThrow(OtaRejectedError);
     expect(config.get(DbConfig).poolSize).toBe(10);
   });
@@ -267,7 +270,7 @@ describe('[13.2] OTA and listeners', () => {
     });
     const container = new Container({ classes: [Pool] });
     await expect(
-      config.ota.apply({ 'config.test.Db': { poolSize: 99 } }, { actor: 'x', container }),
+      config.ota.apply({ 'config.test.db': { poolSize: 99 } }, { actor: 'x', container }),
     ).rejects.toThrow(OtaRolledBackError);
     expect(config.get(DbConfig).poolSize).toBe(10);
     expect(calls).toEqual([99, 10]);
@@ -281,24 +284,24 @@ describe('[13.2] OTA and listeners', () => {
     }
     const uses = new Uses();
     expect(uses.db.poolSize).toBe(10);
-    await config.ota.apply({ 'config.test.Db': { poolSize: 30 } }, { actor: 'x' });
+    await config.ota.apply({ 'config.test.db': { poolSize: 30 } }, { actor: 'x' });
     expect(uses.db.poolSize).toBe(30);
   });
   it('[13.2.5] a refused change leaves nothing behind, in any section', async () => {
     load();
     await expect(
-      config.ota.apply({ 'config.test.Db': { poolSize: 50, port: 1 } }, { actor: 'x' }),
+      config.ota.apply({ 'config.test.db': { poolSize: 50, port: 1 } }, { actor: 'x' }),
     ).rejects.toThrow(OtaRejectedError);
     await expect(
       config.ota.apply(
-        { 'config.test.Db': { poolSize: 40 }, 'config.test.ReplicaDb': { poolSize: 'bad' } },
+        { 'config.test.db': { poolSize: 40 }, 'config.test.replica-db': { poolSize: 'bad' } },
         { actor: 'x' },
       ),
     ).rejects.toThrow(OtaRejectedError);
     expect(config.get(DbConfig).poolSize).toBe(10);
     // A later rebuild must not pick up a value of a refused change.
     await config.ota.apply(
-      { 'config.test.Db': { password: 'rotated' } },
+      { 'config.test.db': { password: 'rotated' } },
       { actor: 'vault', isRotation: true },
     );
     expect(config.get(DbConfig).poolSize).toBe(10);
@@ -309,7 +312,7 @@ describe('[13.2] OTA and listeners', () => {
     load();
     let error: unknown;
     try {
-      await config.ota.apply({ 'config.test.Db': { poolSize: 'many' } }, { actor: 'x' });
+      await config.ota.apply({ 'config.test.db': { poolSize: 'many' } }, { actor: 'x' });
     } catch (e) {
       error = e;
     }
@@ -317,7 +320,7 @@ describe('[13.2] OTA and listeners', () => {
     expect((error as OtaRejectedError).group).toBe('validation');
     expect((error as OtaRejectedError).params).toMatchObject({
       $status: 422,
-      section: 'config.test.Db',
+      section: 'config.test.db',
     });
   });
 });
