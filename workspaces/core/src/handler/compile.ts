@@ -310,7 +310,7 @@ function shapeOutput(result: unknown, node: TypeNode, where: string): unknown {
   } catch (e) {
     throw DeveloperError.from(e, `${where} returned a value that does not match its @Output`, {
       $code: 'leyyo.core.handler.invalid-output',
-      // The wrapped TypeCheckError is a 400; a wrong output is the server's fault.
+      // The wrapped TypeCheckError is a 422; a wrong output is the server's fault.
       $status: 500,
     });
   }

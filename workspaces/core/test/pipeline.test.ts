@@ -188,7 +188,7 @@ describe('[9.2] input pipeline', () => {
     expect(violation.message).toBe('Must be at least 3 characters');
     expect(violation.path).toBe('$.name');
     expect(items[0]).toBeInstanceOf(TypeMismatchError);
-    expect((error as ValidationError).params['$status']).toBe(400);
+    expect((error as ValidationError).params['$status']).toBe(422);
   });
 
   it('[9.2.3] a pipe that throws is a developer error', () => {

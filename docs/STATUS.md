@@ -113,7 +113,7 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
   `pipe`); pipe modes `beforeCast`, `beforeValidate`, `afterValidate`, `response`, `log`.
   `parseInput(value, type)` runs, per field, beforeCast pipes → cast → beforeValidate pipes →
   validators → afterValidate pipes in one walk (`FieldRunner` hook of `WalkContext`) and throws
-  one `ValidationError` (400, `leyyo.core.validation.failed`) holding `TypeMismatchError`s and
+  one `ValidationError` (422, `leyyo.core.validation.failed`) holding `TypeMismatchError`s and
   `RuleViolationError`s (code = validator FQN = i18n key, path). A throwing pipe is a
   `DeveloperError` (`leyyo.core.pipe.failed`). `TypeDef.mask` tells how a type's values are
   masked; `@Pii({ mask: 'type' | 'full' | 'partial' | 'remove' })` masks a field in `log` mode

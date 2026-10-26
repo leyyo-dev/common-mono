@@ -139,13 +139,13 @@ describe('[10.1] compiled handlers', () => {
     });
   });
 
-  it('[10.1.2] answers invalid input with a 400 that lists every problem', async () => {
+  it('[10.1.2] answers invalid input with a 422 that lists every problem', async () => {
     const result = await plan('create').invoke({ code: '', quantity: 'x' });
     expect(result.ok).toBe(false);
     if (result.ok) {
       return;
     }
-    expect(result.status).toBe(400);
+    expect(result.status).toBe(422);
     expect(result.body.params['$code']).toBe('leyyo.core.validation.failed');
     expect(result.body.items?.map((item: PublicError) => item.params['path'])).toEqual([
       '$.code',
@@ -371,7 +371,7 @@ describe('[10.3] middleware', () => {
     });
     // Invalid input stops before the input-stage check.
     expect(await own.invoke({ user: 'AB', code: 'ab', quantity: 'x' })).toMatchObject({
-      status: 400,
+      status: 422,
     });
   });
 

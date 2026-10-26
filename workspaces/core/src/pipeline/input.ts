@@ -11,7 +11,7 @@ import { knownPii } from './known-pii.ts';
 import { fieldsOf, REMOVE, type FieldPipe, type FieldSpec, type PipeMode } from './rules.ts';
 
 /** A value breaks a validator. Its code is the validator's FQN, also the i18n key of its text. */
-@ErrorDef({ status: 400, fqn: 'leyyo.core.RuleViolationError', group: 'validation' })
+@ErrorDef({ status: 422, fqn: 'leyyo.core.RuleViolationError', group: 'validation' })
 export class RuleViolationError extends BaseError {
   /** Where the value is, e.g. `$.user.name`. */
   get path(): string {
@@ -25,7 +25,7 @@ export class RuleViolationError extends BaseError {
  */
 @ErrorDef({
   code: 'leyyo.core.validation.failed',
-  status: 400,
+  status: 422,
   message: 'Input is not valid',
   fqn: 'leyyo.core.ValidationError',
   group: 'validation',

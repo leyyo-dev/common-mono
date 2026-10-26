@@ -344,7 +344,7 @@ describe('[5.6] errors and paths', () => {
       return;
     }
     expect(result.error.code).toBe('leyyo.core.type.invalid');
-    expect(result.error.params['$status']).toBe(400);
+    expect(result.error.params['$status']).toBe(422);
     expect(result.error.message).toBe('Value does not match Record<string, integer>');
     const item = result.error.items[0];
     expect(item).toBeInstanceOf(TypeMismatchError);

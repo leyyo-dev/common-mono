@@ -8,7 +8,7 @@ import { MultipleError } from '../errors/multiple.error.ts';
  */
 @ErrorDef({
   code: 'leyyo.core.type.mismatch',
-  status: 400,
+  status: 422,
   message: 'Expected {{expected}} at {{path}}, got {{actual}}',
   group: 'validation',
 })
@@ -40,7 +40,7 @@ export class TypeMismatchError extends BaseError {
 /** A value does not match its type; `items` holds one `TypeMismatchError` per wrong field. */
 @ErrorDef({
   code: 'leyyo.core.type.invalid',
-  status: 400,
+  status: 422,
   message: 'Value does not match {{type}}',
   group: 'validation',
 })

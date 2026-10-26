@@ -247,7 +247,7 @@ describe('[1.2] server', () => {
       status: 409,
       body: { params: { $code: 'http-test.order-locked' } },
     });
-    expect((await memory.inject({ method: 'GET', path: '/orders-api/orders/x' })).status).toBe(400);
+    expect((await memory.inject({ method: 'GET', path: '/orders-api/orders/x' })).status).toBe(422);
     expect(await memory.inject({ method: 'GET', path: '/orders-api/nothing' })).toMatchObject({
       status: 404,
       body: { params: { $code: 'leyyo.http.route-not-found' } },
