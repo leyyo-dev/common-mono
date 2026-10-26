@@ -102,13 +102,29 @@ export class ConfigLoadError extends MultipleError {}
 })
 export class ConfigValueError extends BaseError {}
 
-/** An OTA change was refused or rolled back. */
+/**
+ * An OTA change was refused because its data is wrong: an unknown section or field, a field
+ * that cannot change at run time, an invalid value. Nothing was changed. Values never appear.
+ */
 @ErrorDef({
-  code: 'leyyo.core.config.ota-failed',
-  message: 'OTA change of {{section}} failed',
-  fqn: 'leyyo.core.OtaError',
+  code: 'leyyo.core.config.ota-rejected',
+  message: 'OTA change of {{section}} was rejected: {{reason}}',
+  status: 422,
+  group: 'validation',
+  fqn: 'leyyo.core.OtaRejectedError',
 })
-export class OtaError extends BaseError {}
+export class OtaRejectedError extends BaseError {}
+
+/**
+ * An OTA change was valid, but a listener failed while it was applied; every value was put back
+ * and the listeners were notified again. The listener's error is the cause.
+ */
+@ErrorDef({
+  code: 'leyyo.core.config.ota-rolled-back',
+  message: 'OTA change of {{section}} was rolled back: a listener failed',
+  fqn: 'leyyo.core.OtaRolledBackError',
+})
+export class OtaRolledBackError extends BaseError {}
 
 /** A key with the field it fills. */
 interface KeyPlan {
@@ -405,7 +421,8 @@ export class ConfigEngine {
      * types and validators; one problem and nothing changes) → swap the sections → notify `@OnConfigChange` methods and listeners; a failing
      * listener rolls it back and notifies again with the old values. One change at a time;
      * each runs in an `ota` context and leaves an audit entry.
-     * @throws {OtaError} when the change is refused or rolled back.
+     * @throws {OtaRejectedError} 422 when the data of the change is wrong; nothing changed.
+     * @throws {OtaRolledBackError} when a listener failed and the change was rolled back.
      */
     apply: (
       changes: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
@@ -700,25 +717,29 @@ export class ConfigEngine {
       readonly built: Built;
     }[] = [];
     let fqn = '';
+    // A broken setup (two sections with one prefix) is not a problem of the OTA data.
+    const sections = this.#sections();
     try {
-      const sections = this.#sections();
       const pending: { section: Section; fields: string[]; previous: Record<string, unknown> }[] =
         [];
       for (const [name, fields] of Object.entries(changes)) {
         fqn = name;
         const section = sections.find((s) => s.fqn === name);
         if (section === undefined) {
-          throw new OtaError({ section: name, reason: 'unknown section' });
+          throw new OtaRejectedError({ section: name, reason: 'unknown section' });
         }
         const previous = this.get(section.cls as ConfigClass) as Record<string, unknown>;
         for (const [field, value] of Object.entries(fields)) {
           const plan = section.keys.find((k) => k.path.length === 1 && k.path[0] === field);
           if (plan === undefined) {
-            throw new OtaError({ section: name, reason: `unknown field ${field}` });
+            throw new OtaRejectedError({ section: name, reason: `unknown field ${field}` });
           }
           const marks = fieldMarks(plan.owner, field);
           if (!marks.isOta && !(marks.isSecret && options.isRotation === true)) {
-            throw new OtaError({ section: name, reason: `${field} cannot change at run time` });
+            throw new OtaRejectedError({
+              section: name,
+              reason: `${field} cannot change at run time`,
+            });
           }
           this.#ota.set(plan.key, value);
         }
@@ -730,7 +751,9 @@ export class ConfigEngine {
       }
     } catch (e) {
       this.#restoreOta(previousOta);
-      throw e instanceof OtaError ? e : OtaError.from(e, { section: fqn, reason: 'invalid value' });
+      throw e instanceof OtaRejectedError || e instanceof DeveloperError
+        ? e
+        : OtaRejectedError.from(e, { section: fqn, reason: 'invalid value' });
     }
     this.#commit(new Map(staged.map((s) => [s.section.cls, s.built])));
     const applied = staged.flatMap((s) => {
@@ -788,7 +811,7 @@ export class ConfigEngine {
         await undo().catch(() => undefined);
       }
       audit('rolled-back');
-      throw OtaError.from(e, { section: fqn, reason: 'a listener failed; rolled back' });
+      throw OtaRolledBackError.from(e, { section: fqn });
     }
     audit('applied');
   }

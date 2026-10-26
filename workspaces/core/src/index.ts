@@ -1,7 +1,13 @@
 // The polyfill must be the first import: decorators in the modules below need Symbol.metadata.
 import './polyfill.ts';
 
-export { createError, DeveloperError, InvalidValueError, BaseError } from './errors/base.error.ts';
+export {
+  createError,
+  DeveloperError,
+  InvalidValueError,
+  BaseError,
+  LateSetupError,
+} from './errors/base.error.ts';
 export { BUILTIN_ERROR_GROUPS, defineErrorGroup, isErrorGroup } from './errors/group.ts';
 export { MultipleError } from './errors/multiple.error.ts';
 export {
@@ -105,6 +111,7 @@ export {
   type LifecycleOptions,
   type LifecycleState,
 } from './lifecycle/lifecycle.ts';
+export { $testResetSetup, isSetupDone, setupError } from './lifecycle/setup.ts';
 
 export {
   arrayType,
@@ -288,14 +295,48 @@ export {
   CheckIssuer,
   DenyGroup,
   DenyPermission,
+  DenyRole,
   GROUPS,
   HasGroup,
   HasPermission,
+  HasRole,
   LoadPermissions,
   PERMISSIONS,
   Public,
   RequireScope,
+  ROLES,
 } from './security/security.ts';
+export {
+  Allow,
+  Authorize,
+  Deny,
+  LoadSubject,
+  Policy,
+  policy,
+  PolicyDeniedError,
+  PolicyEngine,
+  SUBJECT,
+  type AuthorizeOptions,
+  type PolicySubject,
+  type PolicyView,
+} from './policy/policy.ts';
+export {
+  CanClear,
+  CanSet,
+  CanUpdate,
+  CanView,
+  DenyClear,
+  DenySet,
+  DenyUpdate,
+  DenyView,
+  fieldAccess,
+  FieldAccessDeniedError,
+  FieldAccessEngine,
+  Key,
+  type AccessCaller,
+  type FieldAccessRule,
+  type FieldOperation,
+} from './pipeline/access.ts';
 export { callScope, runInScope, setCallScope, type CallScope } from './handler/scope.ts';
 export { Email, Host, Port, Url, type UrlOptions } from './pipeline/validators.ts';
 export {
@@ -316,7 +357,8 @@ export {
   ConfigEngine,
   ConfigLoadError,
   ConfigValueError,
-  OtaError,
+  OtaRejectedError,
+  OtaRolledBackError,
   type ConfigAuditEntry,
   type ConfigKeyReport,
   type ConfigKeyStatus,

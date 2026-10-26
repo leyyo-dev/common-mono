@@ -1,5 +1,6 @@
 import pkg from '../../package.json' with { type: 'json' };
 import { DeveloperError } from '../errors/base.error.ts';
+import { setupError } from '../lifecycle/setup.ts';
 import { isValidFqn, peekFqn } from './fqn.ts';
 import { resolveForward } from './forward.ts';
 
@@ -137,6 +138,9 @@ interface ClearRule {
 }
 
 type Metadata = Record<PropertyKey, unknown>;
+/** What a decorator conflicts with: a definition, a decorator function, or an FQN (optional). */
+export type ConflictTarget = DecoratorRef | DecoratorFactory<unknown> | string;
+
 /** A decorator usable on any target; the registry checks the target at run time. */
 export type UniversalDecorator = (value: unknown, context: DecoratorContext) => void;
 
@@ -348,6 +352,19 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
   }
 
   /**
+   * Declares decorators that cannot be on the same target (a class, or the same member) as this
+   * one, e.g. `registry.get(Key).conflicts(CanView, 'leyyo.entity.Hidden')`. A definition or a
+   * decorator function must exist; an FQN is optional: the conflict holds once a decorator with
+   * that FQN is defined, and holds nothing until then. The table is symmetric and covers aliases.
+   * @throws {DeveloperError} `leyyo.core.fqn.invalid`, `leyyo.core.decorator.self-conflict`,
+   * `leyyo.core.decorator.conflict` when a known class already breaks the new rule.
+   */
+  conflicts(...others: readonly ConflictTarget[]): this {
+    this.#registry.addConflicts(this, others);
+    return this;
+  }
+
+  /**
    * Produces the actual decorator. When the definition has a `replace` hook, the decorator returns
    * its result; typed wrappers (e.g. an accessor decorator) cast it to their own signature.
    */
@@ -385,6 +402,8 @@ export class Registry {
   readonly #events: ApplyEvent[] = [];
   readonly #categories = new Set(BUILTIN_CATEGORIES);
   readonly #contexts = new Set(BUILTIN_CONTEXTS);
+  /** Pairs of decorators that cannot share a target; the second side may be an FQN not defined yet. */
+  readonly #conflicts: (readonly [DecoratorRef, DecoratorRef | string])[] = [];
   #locked = false;
 
   /**
@@ -539,10 +558,84 @@ export class Registry {
 
   /** Called at the end of startup: external assignment closes; constraints of known classes are checked. */
   lock(): void {
-    for (const cls of this.#classes) {
-      this.#checkRequirements(cls);
-    }
+    this.check();
     this.#locked = true;
+  }
+
+  /**
+   * Checks the constraints (`requiresClass`, conflicts) of every known class. The lifecycle calls
+   * it at the lock and again before `running`, for the classes loaded in between. A class with
+   * only member decorators is known from its first query on, and checked then.
+   * @throws {DeveloperError} `leyyo.core.decorator.requires-class`, `leyyo.core.decorator.conflict`.
+   */
+  check(): void {
+    for (const cls of this.#classes) {
+      this.#checkConstraints(cls);
+    }
+  }
+
+  /**
+   * Adds conflicting pairs; `def.conflicts(...)` calls it.
+   * @internal
+   */
+  addConflicts(def: DecoratorRef, others: readonly ConflictTarget[]): void {
+    const added: (readonly [DecoratorRef, DecoratorRef | string])[] = [];
+    for (const other of others) {
+      const side = typeof other === 'string' ? other : this.#refOf(other);
+      if (typeof side === 'string') {
+        if (!isValidFqn(side)) {
+          throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid decorator FQN "${side}"`, {
+            fqn: side,
+          });
+        }
+      } else if (def.isA(side) || side.isA(def)) {
+        throw new DeveloperError(
+          'leyyo.core.decorator.self-conflict',
+          `@${def.fqn} cannot conflict with @${side.fqn}: one is an alias of the other`,
+          { decorator: def.fqn, other: side.fqn },
+        );
+      }
+      const fqn = typeof side === 'string' ? side : side.fqn;
+      const isKnown = this.#conflicts.some(
+        ([a, b]) =>
+          (a === def && (typeof b === 'string' ? b : b.fqn) === fqn) ||
+          (typeof side !== 'string' && a === side && b === def),
+      );
+      if (!isKnown) {
+        this.#conflicts.push([def, side]);
+        added.push([def, side]);
+      }
+    }
+    // Classes known so far must keep the new rules too.
+    for (const cls of this.#classes) {
+      this.#checkConflicts(cls, added);
+    }
+  }
+
+  /** FQNs of the decorators that conflict with the definition (or one it is an alias of). */
+  conflictsOf(def: DecoratorRef | DecoratorFactory<unknown>): readonly string[] {
+    const ref = this.#refOf(def);
+    const names = new Set<string>();
+    for (const [a, b] of this.#conflicts) {
+      const other = typeof b === 'string' ? this.#definitions.get(b) : b;
+      if (ref.isA(a)) {
+        names.add(typeof b === 'string' ? b : b.fqn);
+      } else if (other !== undefined && ref.isA(other)) {
+        names.add(a.fqn);
+      }
+    }
+    return [...names];
+  }
+
+  /** FQNs named in conflicts that no decorator has yet; a typo shows up here. */
+  unresolvedConflicts(): readonly string[] {
+    return [
+      ...new Set(
+        this.#conflicts
+          .map(([, b]) => b)
+          .filter((b): b is string => typeof b === 'string' && !this.#definitions.has(b)),
+      ),
+    ];
   }
 
   /**
@@ -601,7 +694,7 @@ export class Registry {
       return;
     }
     this.#classes.add(target);
-    this.#checkRequirements(target);
+    this.#checkConstraints(target);
   }
 
   /**
@@ -771,6 +864,52 @@ export class Registry {
     }
   }
 
+  #checkConstraints(cls: AnyClass): void {
+    this.#checkRequirements(cls);
+    this.#checkConflicts(cls, this.#conflicts);
+  }
+
+  #checkConflicts(
+    cls: AnyClass,
+    pairs: readonly (readonly [DecoratorRef, DecoratorRef | string])[],
+  ): void {
+    if (pairs.length === 0) {
+      return;
+    }
+    const byTarget = new Map<string, DecoratorEntry[]>();
+    for (const entry of this.#effective(cls)) {
+      const key =
+        entry.kind === 'class' ? '' : `${entry.isStatic ? 'static ' : ''}${entry.member ?? ''}`;
+      const list = byTarget.get(key) ?? [];
+      list.push(entry);
+      byTarget.set(key, list);
+    }
+    for (const [a, b] of pairs) {
+      const other = typeof b === 'string' ? this.#definitions.get(b) : b;
+      if (other === undefined) {
+        continue;
+      }
+      for (const entries of byTarget.values()) {
+        const first = entries.find((e) => e.def.isA(a));
+        const second = entries.find((e) => e.def.isA(other));
+        if (first !== undefined && second !== undefined) {
+          const where = location(cls, first.member);
+          throw setupError(
+            'leyyo.core.decorator.conflict',
+            `@${first.def.fqn} and @${second.def.fqn} cannot be used together: ${where}`,
+            { decorators: [first.def.fqn, second.def.fqn], target: where },
+          );
+        }
+      }
+    }
+  }
+
+  #refOf(target: DecoratorRef | DecoratorFactory<unknown>): DecoratorRef {
+    return Object.hasOwn(target, FACTORY_DEF)
+      ? this.get(target as DecoratorFactory<DecoratorRef>)
+      : (target as DecoratorRef);
+  }
+
   #checkRequirements(cls: AnyClass): void {
     const effective = this.#effective(cls);
     for (const entry of effective) {
@@ -783,7 +922,7 @@ export class Registry {
       );
       if (!satisfied) {
         const where = location(cls, entry.member);
-        throw new DeveloperError(
+        throw setupError(
           'leyyo.core.decorator.requires-class',
           `@${entry.def.fqn} can be used only in classes marked with ${required
             .map((r) => `@${r.fqn}`)

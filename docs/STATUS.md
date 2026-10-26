@@ -162,9 +162,11 @@ container })` checks everything once (method, endpoint decorator, host, matching
   order through `after`: `@Authenticate` and `@ApiKey` (401; callbacks set by the app;
   `@Authenticate` writes `AUTH_CLAIMS`), `@CheckIssuer` / `@CheckAudience` (401) and
   `@RequireScope` (403; `scope` or `scp`) with default callbacks on the claims,
-  `@LoadPermissions` (writes `PERMISSIONS` and `GROUPS`; callback set by the app),
-  `@HasPermission` / `@DenyPermission` / `@HasGroup` / `@DenyGroup` (403; values or-ed, stacked
-  decorators and-ed, deny wins). Contexts: http, graphql, ws, event. Default callbacks can be
+  `@LoadPermissions` (writes what IAM grants, `PERMISSIONS` and `ROLES`; callback set by the
+  app), `@HasPermission` / `@DenyPermission` / `@HasRole` / `@DenyRole` (after
+  `@LoadPermissions`) and `@HasGroup` / `@DenyGroup` (user groups, `GROUPS`, written with the
+  user's identity by `@Authenticate`'s callback, so they need only authentication); 403, values
+  or-ed, stacked decorators and-ed, deny wins. Contexts: http, graphql, ws, event. Default callbacks can be
   replaced once (`setCallback`). `@Public` drops the app's and the class's security middleware
   (on a method) or the app's (on a class). Empty value lists fail at definition.
 
@@ -320,7 +322,88 @@ http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_L
   `flush()` waits for it. JSON only. (pino's logger was tried first: with its own level field
   turned off it writes broken JSON, `{,"x":1}`.)
 
+- **Phase 2g, policy** (`workspaces/core/src/policy`): record-level authorization.
+  `@Policy(Order)` marks a class (injectable without `@Injectable`) as the policy of a record
+  class and its subclasses; its methods carry `@Allow(...actions)` / `@Deny(...actions)` and
+  take `(record, subject)`, returning a boolean or a promise of one. A matching deny wins, one
+  matching allow is enough, no match denies. `policy.can` / `authorize` / `filter` (async; the
+  subject is passed or read from the active call), `policy.for(Order)` for plain objects.
+  `PolicySubject` is extended by module augmentation and holds environment facts too; the
+  `@LoadSubject` check (callback set by the app, after authentication and permissions) writes
+  `SUBJECT`. A denial is `PolicyDeniedError` (403, group `security`,
+  `leyyo.core.policy.denied`, params: action and policy), logged at info with the `security`
+  tag; decisions are logged at debug. `@Authorize(action, { list, record })` checks the
+  handler's result: a record must be allowed, a list is filtered (`list: 'deny'` refuses it as
+  a whole). Developer errors: no policy, no subject, a rule without a boolean; a second policy
+  for the same record class fails as it is applied. Policies are kept as `@Policy` is applied
+  and read on every call, so a policy loaded later is seen at once.
+
+- **Phase 2h, field rules, decorator conflicts, end of the setup** (`workspaces/core`):
+  - Field rules (`pipeline/access.ts`): `@CanView` / `@CanSet` / `@CanUpdate` / `@CanClear` and
+    `@DenyView` / `@DenySet` / `@DenyUpdate` / `@DenyClear`, each `{ permission?, role?, group? }`
+    (one value needed). A rule matches when the caller holds any value; stacked allows must all
+    match; a deny wins; a field without rules for an operation is open. A write is exactly one of
+    set (was empty), update (had another value), clear (becomes empty); a role with only `set`
+    fills a field once. `fieldAccess.check` / `authorize(Dto, previous | undefined, input,
+caller?)` (403 `FieldAccessDeniedError`, group `security`, only field names);
+    `fieldAccess.canView` / `viewerOf`; responses (`transform(..., 'response')`, also nested
+    DTOs) leave out fields the caller may not see, logs keep them. The caller comes from
+    `PERMISSIONS`, `ROLES`, `GROUPS` (the handler passes them; elsewhere the call scope).
+    `@Key` marks key fields and conflicts with every field rule.
+  - Decorator conflicts (registry): `def.conflicts(...)` takes definitions, decorator functions
+    or FQNs; an FQN holds once that decorator is defined (`registry.unresolvedConflicts()` lists
+    the others), aliases are covered, the table is symmetric (`registry.conflictsOf`). Checked
+    when a class is linked (at definition with a class decorator, at the first query
+    otherwise), for the known classes when a pair is added, and in `registry.check()` (the lock
+    and again before `running`). `leyyo.core.decorator.conflict`.
+  - End of the setup: the setup is over when the lifecycle reaches `running`. `setupError()`
+    gives a `DeveloperError` before and a `LateSetupError` (a `DeveloperError` with the same
+    code) after; requires-class, conflicts and policy duplicates use it. The start waits for
+    `lifecycle.defer(() => import(...))` and for units loaded during the start, then checks the
+    classes again (`registry.check()`).
+  - OTA: `OtaError` is split into `OtaRejectedError` (422, group `validation`: unknown section or
+    field, a field without `@Ota`, an invalid value; nothing changed) and `OtaRolledBackError`
+    (a listener failed, everything was put back; the listener's error is the cause).
+
+## Build-time checks (for `@leyyo/build`)
+
+What the runtime sees only when the code runs, so `@leyyo/build` should check statically,
+reading the manifests of the dependencies (FQNs, aliases, the conflict table):
+decorator targets, repeats, `requiresClass` and conflicts on every class (also classes with
+member decorators only, which the runtime knows from their first query on, and lazily loaded
+modules); duplicate decorator FQNs, error codes, unit entries, rule sets and types; a second
+policy for a record class; an `import()` started in a hook without `await` or
+`lifecycle.defer`; the manifest version against the installed package at start.
+
+## After-start gaps
+
+Found by a sweep of what can happen after the start (code loaded lazily); to be closed in their
+own areas:
+
+- DI: an `@Injectable` found after the lock is created lazily, but outside a unit its `eager`
+  and its `@OnBootstrap` / `@OnReady` hooks never run; a second `@Injectable({ provide })` for a
+  key that already has an instance is not detected (Phase 3).
+- Config: a section defined after the load is built on first use without the duplicate prefix
+  and key checks (they fail at the next OTA), and its keys were warned as unknown at the load.
+- Field specs (`fieldsOf`) are cached at first use: rule sets and types defined later are not
+  seen by them (with the entity project).
+- `provider.verify()` and `logger.verify()` run once at the start: a provider or format defined
+  later is not verified.
+- ASL: values set before a field was defined as `pii` were not learned as personal data.
+- Setup checks still throwing a plain `DeveloperError` (move to `setupError`): decorator
+  definition, target, repeat and alias checks, FQN, `ErrorDef`, units, rule sets, types,
+  providers, DI discovery, config sections.
+
 ## Left for later (noted while porting)
+
+- Field rules: the input pipeline cannot tell a create from an update, so writes are checked by
+  calling `fieldAccess.authorize` (a create passes `undefined`); with HTTP (Phase 3) an endpoint
+  option can do it. Only the top level of the input is checked, not nested DTOs. `Hidden`,
+  `ReadOnly` and `WriteOnce` of the entity project declare their conflicts with the field rules
+  (`CanView`/`DenyView`; set, update and clear; update).
+- `LateSetupError`: no own log tag, alert or `.TODO.md` entry yet; the handler logs it like any
+  error. An `ArchitectureError` for mistakes of the rules themselves is to be reconsidered if a
+  class of errors still gets past `@leyyo/build`.
 
 - Error: per-class counters, emit-on-raise event.
   No `err.log()`: errors are logged with `logger.error(message, err)`, so errors do not depend
@@ -348,13 +431,12 @@ http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_L
 
 ## Next
 
-The leyyo `log` rule is rewritten for the new log interface (reviewed first).
-Then Policy (record-level authorization); then Phase 3, the first vertical slice
+Phase 3, the first vertical slice
 (`@leyyo/http` with Express and Fastify providers, a controller, OpenAPI).
 leyyo/playground stays until then and becomes the app of that slice: its environment moves from
 zod to `@Config` sections and `CommonConfig`, its output to the log interface, and it uses
 leyyo/node. Until then it only shows DI and the lifecycle.
-Org rules still naming old packages (`err`, `one`, `tst`, `sty`, `env`, `log`, `htp`, `inf`,
-`zod`) are to be moved to their new counterparts as those exist, reviewed first (`env`
+Org rules still naming old packages (`err`, `one`, `tst`, `sty`, `env`, `htp`, `inf`, `zod`;
+`env` and `htp` also still point to the old log package) are to be moved to their new counterparts as those exist, reviewed first (`env`
 now has one: the config engine). Propose the design first and wait for approval before writing
 code, as in earlier phases.

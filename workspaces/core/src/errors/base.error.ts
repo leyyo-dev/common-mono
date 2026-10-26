@@ -358,6 +358,14 @@ export class DeveloperError extends BaseError {
   }
 }
 
+/**
+ * The same kind of mistake as a `DeveloperError`, found after the setup was over: code loaded
+ * while the application runs (a lazy import, a unit) broke a rule that the setup checks. Only the
+ * work that loaded it fails, never the running application. Its code is the one the mistake has
+ * during the setup, so logs find both. Created by `setupError`, never directly.
+ */
+export class LateSetupError extends DeveloperError {}
+
 /** A value that does not fit what is expected (wrong type, out of range, unknown option...). */
 export class InvalidValueError extends BaseError {
   static override readonly defGroup: string = 'validation';

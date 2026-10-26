@@ -10,14 +10,18 @@ import {
   defineEndpoint,
   defineHost,
   DenyGroup,
+  DenyRole,
   GROUPS,
+  HasGroup,
   HasPermission,
+  HasRole,
   LoadPermissions,
   PERMISSIONS,
   PipelineSettings,
   Public,
   registry,
   RequireScope,
+  ROLES,
   type AnyClass,
 } from '@leyyo/core';
 
@@ -29,6 +33,7 @@ const Get = getDef.factory((path: string) => getDef.decorate(path));
 interface Raw {
   readonly token?: Record<string, unknown>;
   readonly perms?: string[];
+  readonly roles?: string[];
   readonly groups?: string[];
 }
 
@@ -38,12 +43,14 @@ registry.get(Authenticate).setCallback((ctx) => {
     return false;
   }
   ctx.set(AUTH_CLAIMS, claims);
+  // User groups come with the user, not from IAM.
+  ctx.set(GROUPS, (ctx.raw as Raw).groups ?? []);
   return true;
 });
 registry.get(LoadPermissions).setCallback((ctx) => {
   const raw = ctx.raw as Raw;
   ctx.set(PERMISSIONS, raw.perms ?? []);
-  ctx.set(GROUPS, raw.groups ?? []);
+  ctx.set(ROLES, raw.roles ?? []);
   return true;
 });
 
@@ -65,6 +72,14 @@ class OrderApi {
   @RequireScope('orders:read')
   scoped(): string {
     return 'scoped';
+  }
+
+  @Get('/reports')
+  @HasRole('auditor', 'admin')
+  @DenyRole('guest')
+  @HasGroup('finance')
+  reports(): string {
+    return 'reports';
   }
 
   @Get('/health')
@@ -158,5 +173,32 @@ describe('[11.1] security chain', () => {
       registry.get(RequireScope).setCallback(() => true);
     }).toThrow('already has a callback');
     registry.get(RequireScope).$testSetCallback(undefined);
+  });
+
+  it('[11.1.7] roles come from IAM, user groups with the user; group rules need no IAM', async () => {
+    const plan = compileHandler(OrderApi, 'reports', {
+      container: new Container({ classes: [OrderApi] }),
+      pipeline: new PipelineSettings(),
+    });
+    expect(plan.middleware.map((m) => m.def.fqn.replace('leyyo.core.', ''))).toEqual([
+      'Authenticate',
+      'CheckIssuer',
+      'LoadPermissions',
+      'HasRole',
+      'DenyRole',
+      'HasGroup',
+    ]);
+    const finance = { token, groups: ['finance'] };
+    expect(await run('reports', { ...finance, roles: ['auditor'] })).toMatchObject({
+      ok: true,
+      body: 'reports',
+    });
+    expect(await run('reports', { ...finance, roles: ['viewer'] })).toMatchObject({ status: 403 });
+    expect(await run('reports', { ...finance, roles: ['admin', 'guest'] })).toMatchObject({
+      status: 403,
+    });
+    expect(await run('reports', { token, roles: ['admin'], groups: ['sales'] })).toMatchObject({
+      status: 403,
+    });
   });
 });

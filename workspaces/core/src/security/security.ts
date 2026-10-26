@@ -10,18 +10,27 @@ import { defineCheck, type CheckFailure } from '../handler/middleware.ts';
  * permissions come from are plugged in centrally as callbacks
  * (`registry.get(Authenticate).setCallback(...)`), e.g. by a JWT or IAM package. All of them are
  * checks that run before the input pipeline, in a fixed order (`after`): authentication, then
- * the claim checks, then loading permissions, then the permission and group rules.
+ * the claim checks and group rules, then loading permissions, then the permission and role rules
+ * (a rule waits only for what it reads).
  */
 
 /** Claims of the caller (e.g. of a verified JWT), written by `@Authenticate`'s callback. */
 export const AUTH_CLAIMS = token<Readonly<Record<string, unknown>>>('leyyo.core.AuthClaims');
-/** Permissions of the caller, written by `@LoadPermissions`'s callback. */
+/** Permissions of the caller, granted by IAM; written by `@LoadPermissions`'s callback. */
 export const PERMISSIONS = token<readonly string[]>('leyyo.core.Permissions');
-/** Groups (roles) of the caller, written by `@LoadPermissions`'s callback. */
+/** Roles of the caller, granted by IAM; written by `@LoadPermissions`'s callback. */
+export const ROLES = token<readonly string[]>('leyyo.core.Roles');
+/**
+ * User groups of the caller: what the user is part of (a team, a department), not what IAM
+ * grants. Written with the user's identity, by `@Authenticate`'s callback (e.g. from a claim).
+ */
 export const GROUPS = token<readonly string[]>('leyyo.core.Groups');
 
-/** Contexts with a caller: incoming work that can carry credentials. */
-const SECURED_CONTEXTS = ['http', 'graphql', 'ws', 'event'];
+/**
+ * Contexts with a caller: incoming work that can carry credentials.
+ * @internal
+ */
+export const SECURED_CONTEXTS = ['http', 'graphql', 'ws', 'event'];
 
 const UNAUTHENTICATED: CheckFailure = {
   status: 401,
@@ -29,7 +38,8 @@ const UNAUTHENTICATED: CheckFailure = {
   message: 'Authentication required',
   group: 'security',
 };
-const FORBIDDEN: CheckFailure = {
+/** @internal */
+export const FORBIDDEN: CheckFailure = {
   status: 403,
   code: 'leyyo.core.auth.forbidden',
   message: 'Forbidden',
@@ -148,20 +158,25 @@ const loadPermissionsDef = builtin('leyyo.core.LoadPermissions', () =>
   }),
 );
 /**
- * Loads the caller's permissions and groups (e.g. from IAM) into `PERMISSIONS` and `GROUPS`;
+ * Loads what IAM grants the caller into `PERMISSIONS` and `ROLES`;
  * `false` answers 403, a thrown error (IAM down) passes as it is. Its callback must be set by the
  * application and should cache.
  */
 export const LoadPermissions = loadPermissionsDef.factory(() => loadPermissionsDef.decorate());
 
-function listRule(name: string, list: typeof PERMISSIONS, isDeny: boolean) {
+function listRule(
+  name: string,
+  list: typeof PERMISSIONS,
+  isDeny: boolean,
+  after: typeof Authenticate,
+) {
   const def = builtin(`leyyo.core.${name}`, () =>
     defineCheck<readonly string[]>({
       fqn: `leyyo.core.${name}`,
       contexts: SECURED_CONTEXTS,
       tags: ['security'],
       repeat: 'multiple',
-      after: [LoadPermissions],
+      after: [after],
       failure: FORBIDDEN,
       validate: nonEmpty(name),
       defaultCallback: (ctx: HandlerContext, values: readonly string[]) => {
@@ -177,13 +192,23 @@ function listRule(name: string, list: typeof PERMISSIONS, isDeny: boolean) {
  * One of the permissions is needed (or); stacked decorators must all pass (and). 403 otherwise.
  * Scopes add up: class and method rules both apply.
  */
-export const HasPermission = listRule('HasPermission', PERMISSIONS, false);
+export const HasPermission = listRule('HasPermission', PERMISSIONS, false, LoadPermissions);
 /** None of the permissions may be held; a deny always wins. 403 otherwise. */
-export const DenyPermission = listRule('DenyPermission', PERMISSIONS, true);
-/** One of the groups is needed (or); stacked decorators must all pass (and). 403 otherwise. */
-export const HasGroup = listRule('HasGroup', GROUPS, false);
-/** None of the groups may be held; a deny always wins. 403 otherwise. */
-export const DenyGroup = listRule('DenyGroup', GROUPS, true);
+export const DenyPermission = listRule('DenyPermission', PERMISSIONS, true, LoadPermissions);
+/**
+ * One of the IAM roles is needed (or); stacked decorators must all pass (and). 403 otherwise.
+ * Prefer `@HasPermission`: a role is only a bundle of permissions.
+ */
+export const HasRole = listRule('HasRole', ROLES, false, LoadPermissions);
+/** None of the IAM roles may be held; a deny always wins. 403 otherwise. */
+export const DenyRole = listRule('DenyRole', ROLES, true, LoadPermissions);
+/**
+ * One of the user groups is needed (or); stacked decorators must all pass (and). 403 otherwise.
+ * Needs only authentication: groups come with the user, not from IAM.
+ */
+export const HasGroup = listRule('HasGroup', GROUPS, false, Authenticate);
+/** None of the user groups may be held; a deny always wins. 403 otherwise. */
+export const DenyGroup = listRule('DenyGroup', GROUPS, true, Authenticate);
 
 const publicDef = builtin('leyyo.core.Public', () =>
   registry.define({

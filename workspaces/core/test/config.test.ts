@@ -16,7 +16,8 @@ import {
   InjectConfig,
   OnConfigChange,
   Ota,
-  OtaError,
+  OtaRejectedError,
+  OtaRolledBackError,
   parseInput,
   Port,
   redact,
@@ -234,10 +235,10 @@ describe('[13.2] OTA and listeners', () => {
     load();
     await expect(
       config.ota.apply({ 'config.test.Db': { port: 1 } }, { actor: 'x' }),
-    ).rejects.toThrow(OtaError);
+    ).rejects.toThrow(OtaRejectedError);
     await expect(
       config.ota.apply({ 'config.test.Db': { password: 'new' } }, { actor: 'x' }),
-    ).rejects.toThrow(OtaError);
+    ).rejects.toThrow(OtaRejectedError);
     await config.ota.apply(
       { 'config.test.Db': { password: 'rotated' } },
       { actor: 'vault', isRotation: true },
@@ -246,7 +247,7 @@ describe('[13.2] OTA and listeners', () => {
     expect(config.audit.at(-1)?.changes).toEqual({ password: { from: '***', to: '***' } });
     await expect(
       config.ota.apply({ 'config.test.Db': { poolSize: 'many' } }, { actor: 'x' }),
-    ).rejects.toThrow(OtaError);
+    ).rejects.toThrow(OtaRejectedError);
     expect(config.get(DbConfig).poolSize).toBe(10);
   });
 
@@ -267,7 +268,7 @@ describe('[13.2] OTA and listeners', () => {
     const container = new Container({ classes: [Pool] });
     await expect(
       config.ota.apply({ 'config.test.Db': { poolSize: 99 } }, { actor: 'x', container }),
-    ).rejects.toThrow(OtaError);
+    ).rejects.toThrow(OtaRolledBackError);
     expect(config.get(DbConfig).poolSize).toBe(10);
     expect(calls).toEqual([99, 10]);
     expect(config.audit.at(-1)?.outcome).toBe('rolled-back');
@@ -287,13 +288,13 @@ describe('[13.2] OTA and listeners', () => {
     load();
     await expect(
       config.ota.apply({ 'config.test.Db': { poolSize: 50, port: 1 } }, { actor: 'x' }),
-    ).rejects.toThrow(OtaError);
+    ).rejects.toThrow(OtaRejectedError);
     await expect(
       config.ota.apply(
         { 'config.test.Db': { poolSize: 40 }, 'config.test.ReplicaDb': { poolSize: 'bad' } },
         { actor: 'x' },
       ),
-    ).rejects.toThrow(OtaError);
+    ).rejects.toThrow(OtaRejectedError);
     expect(config.get(DbConfig).poolSize).toBe(10);
     // A later rebuild must not pick up a value of a refused change.
     await config.ota.apply(
@@ -302,6 +303,22 @@ describe('[13.2] OTA and listeners', () => {
     );
     expect(config.get(DbConfig).poolSize).toBe(10);
     expect(config.audit).toHaveLength(1);
+  });
+
+  it('[13.2.6] wrong OTA data is a 422 validation error, never one of the developer', async () => {
+    load();
+    let error: unknown;
+    try {
+      await config.ota.apply({ 'config.test.Db': { poolSize: 'many' } }, { actor: 'x' });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(OtaRejectedError);
+    expect((error as OtaRejectedError).group).toBe('validation');
+    expect((error as OtaRejectedError).params).toMatchObject({
+      $status: 422,
+      section: 'config.test.Db',
+    });
   });
 });
 

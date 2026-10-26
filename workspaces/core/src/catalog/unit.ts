@@ -121,7 +121,11 @@ export class Unit {
     if (this.#state === 'ready') {
       return Promise.resolve();
     }
-    this.#loading ??= this.#run(options);
+    if (this.#loading === undefined) {
+      this.#loading = this.#run(options);
+      // Loaded during the start, the start waits for it.
+      (options.lifecycle ?? globalLifecycle).track(this.#loading);
+    }
     return this.#loading;
   }
 

@@ -10,6 +10,7 @@ import { runInScope } from '../handler/scope.ts';
 import { logger, type Logger } from '../log/logger.ts';
 import { provider } from '../provider/pool.ts';
 import { config as globalConfig, type ConfigEngine } from '../config/engine.ts';
+import { finishSetup } from './setup.ts';
 
 /**
  * Stages of the application, in order. `config` is reserved for the config engine.
@@ -98,6 +99,8 @@ export class Lifecycle {
   readonly #reports: HookReport[] = [];
   #state: LifecycleState = 'define';
   #stopping: Promise<readonly HookReport[]> | undefined;
+  /** Loads started before `running`; the start waits for them. */
+  #pending: Promise<unknown>[] = [];
 
   /** Creates a lifecycle; see `LifecycleOptions`. */
   constructor(options: LifecycleOptions = {}) {
@@ -156,6 +159,10 @@ export class Lifecycle {
       this.#container.lock();
       this.#moveTo('ready');
       await this.#runStage('ready', targets, false, Number.POSITIVE_INFINITY);
+      await this.#settlePending();
+      // Classes loaded after the lock (ready hooks, deferred loads) are checked before running.
+      this.#registry.check();
+      finishSetup();
       this.#moveTo('running');
       provider.print();
       log().info('application started', { durationMs: Math.round(performance.now() - started) });
@@ -164,6 +171,48 @@ export class Lifecycle {
       await this.#shutdownCreated();
       this.#state = 'failed';
       throw e;
+    }
+  }
+
+  /**
+   * Runs a load that belongs to the setup, e.g. `lifecycle.defer(() => import('./reports.ts'))`
+   * in a hook that does not wait for it. Started before `running`, the start waits for it and
+   * fails with its error, so a broken module stops the start instead of failing later. Started
+   * later, it just runs. A load that nobody waits for is never seen by the start.
+   */
+  defer<T>(load: () => Promise<T>): Promise<T> {
+    const promise = load();
+    this.track(promise);
+    return promise;
+  }
+
+  /**
+   * Makes the start wait for a promise when it is started before `running` (`defer`,
+   * `Unit.load`); later it is ignored.
+   * @internal
+   */
+  track(promise: Promise<unknown>): void {
+    if (this.#isStarting) {
+      // The start reads the error; this copy keeps an unwaited failure from being unhandled.
+      promise.catch(() => undefined);
+      this.#pending.push(promise);
+    }
+  }
+
+  get #isStarting(): boolean {
+    return ['define', 'config', 'bootstrap', 'lock', 'ready'].includes(this.#state);
+  }
+
+  /** Waits for the tracked loads, also those started while waiting; throws the first error. */
+  async #settlePending(): Promise<void> {
+    while (this.#pending.length > 0) {
+      const batch = this.#pending;
+      this.#pending = [];
+      const results = await Promise.allSettled(batch);
+      const failed = results.find((r) => r.status === 'rejected');
+      if (failed !== undefined) {
+        throw failed.reason;
+      }
     }
   }
 

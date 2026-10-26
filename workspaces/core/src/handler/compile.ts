@@ -20,6 +20,7 @@ import { pipeline as globalPipeline, type PipelineSettings } from './pipeline.ts
 import { serialize, toErrorResult, type HandlerResult } from './result.ts';
 import { callScope, runInScope } from './scope.ts';
 import { logger } from '../log/logger.ts';
+import { GROUPS, PERMISSIONS, ROLES } from '../security/security.ts';
 
 /** Options of `compileHandler`. */
 export interface CompileOptions {
@@ -156,6 +157,11 @@ export function compileHandler(
     const viewOptions = {
       ...(view === undefined ? {} : { view }),
       ...(viewSet === undefined ? {} : { viewSet }),
+      caller: {
+        permissions: ctx.find(PERMISSIONS),
+        roles: ctx.find(ROLES),
+        groups: ctx.find(GROUPS),
+      },
     };
     return { ok: true, body: serialize(transform(shaped, 'response', viewOptions)) };
   };

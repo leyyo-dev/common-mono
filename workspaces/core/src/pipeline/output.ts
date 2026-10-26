@@ -4,6 +4,7 @@ import { List } from '../types/list.ts';
 import type { TypeNode } from '../types/node.ts';
 import { resolveType } from '../types/type-registry.ts';
 import { runPipes } from './input.ts';
+import { fieldAccess, type AccessCaller } from './access.ts';
 import { knownPii } from './known-pii.ts';
 import type { RuleSet } from './rule-set.ts';
 import { definePipe, fieldsOf, isDto, REMOVE, type FieldSpec } from './rules.ts';
@@ -119,6 +120,11 @@ export interface ViewOptions {
   readonly view?: string;
   /** The view's set; an `@Expose` of another set does not match. */
   readonly viewSet?: RuleSet;
+  /**
+   * Who receives the value, for the `@CanView` / `@DenyView` rules of its fields; read from the
+   * active call when not given. Fields the caller may not see are left out.
+   */
+  readonly caller?: AccessCaller;
 }
 
 /**
@@ -202,10 +208,16 @@ function copy(
   const out = Object.create(proto) as object;
   seen.set(value, out);
   const fields = dto ? new Map(fieldsOf(cls as AnyClass).map((f) => [f.name, f])) : undefined;
+  // Logs see every field; only responses follow the caller's field rules.
+  const isVisible =
+    dto && mode === 'response' ? fieldAccess.viewerOf(cls as AnyClass, options.caller) : undefined;
   for (const key of Object.keys(value)) {
     const item = copy((value as Record<string, unknown>)[key], mode, seen, options);
     const field: FieldSpec | undefined = fields?.get(key);
     if (field !== undefined && !isSent(field, mode, options)) {
+      continue;
+    }
+    if (isVisible !== undefined && !isVisible(key)) {
       continue;
     }
     const result =
