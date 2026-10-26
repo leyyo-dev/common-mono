@@ -123,3 +123,45 @@ export function formatType(node: TypeNode): string {
       return formatLiteral(node.value);
   }
 }
+
+/**
+ * The node with the type parameters of `bindings` replaced, e.g. `T[]` with `{ T: OrderDto }`
+ * gives `OrderDto[]`. A parameter is a ref without arguments whose name is bound. Parts that do
+ * not change keep their identity, so a node without parameters comes back as it is.
+ */
+export function substituteType(node: TypeNode, bindings: ReadonlyMap<string, TypeNode>): TypeNode {
+  if (bindings.size === 0) {
+    return node;
+  }
+  const each = (items: readonly TypeNode[]): TypeNode[] | undefined => {
+    const out = items.map((item) => substituteType(item, bindings));
+    return out.every((item, index) => item === items[index]) ? undefined : out;
+  };
+  switch (node.kind) {
+    case 'ref': {
+      if (node.args.length === 0) {
+        return bindings.get(node.name) ?? node;
+      }
+      const args = each(node.args);
+      return args === undefined ? node : refType(node.name, ...args);
+    }
+    case 'array': {
+      const item = substituteType(node.item, bindings);
+      return item === node.item ? node : arrayType(item);
+    }
+    case 'tuple': {
+      const items = each(node.items);
+      return items === undefined ? node : tupleType(...items);
+    }
+    case 'union': {
+      const items = each(node.items);
+      return items === undefined ? node : unionType(...items);
+    }
+    case 'intersection': {
+      const items = each(node.items);
+      return items === undefined ? node : intersectionType(...items);
+    }
+    case 'literal':
+      return node;
+  }
+}

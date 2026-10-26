@@ -3,6 +3,8 @@ import type { HandlerContext } from '@leyyo/core';
 import {
   cast,
   compileHandler,
+  Dto,
+  generic,
   Container,
   defineEndpoint,
   defineGroup,
@@ -254,5 +256,69 @@ describe('[12.4] mapped types', () => {
     expect(codeOf(() => IntersectionType(CreateUserDto, CreateUserDto))).toBe(
       'leyyo.core.dto.field-conflict',
     );
+  });
+});
+
+class ItemDto {
+  @Field('text') @MinLength(2) name!: string;
+}
+
+@Dto({ params: ['T'] })
+class PageDto<T> {
+  @Field('T[]') items!: T[];
+  @Field('integer') total = 0;
+}
+
+describe('[12.5] generic DTOs', () => {
+  it('[12.5.1] a use gives the type argument; its fields are cast and validated with it', () => {
+    const page = parseInput<PageDto<ItemDto>>(
+      { items: [{ name: 'ab' }], total: '1' },
+      generic(PageDto, ItemDto),
+    );
+    expect(page).toBeInstanceOf(PageDto);
+    expect(page.items[0]).toBeInstanceOf(ItemDto);
+    expect(page.total).toBe(1);
+    let error: unknown;
+    try {
+      parseInput({ items: [{ name: 'a' }] }, generic(PageDto, ItemDto));
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).items[0]?.params).toMatchObject({
+      path: '$.items[0].name',
+      rule: 'dto.test.MinLength',
+    });
+  });
+
+  it('[12.5.2] arguments nest; a generic DTO needs them all, and only named types take them', () => {
+    const nested = cast<PageDto<PageDto<ItemDto>>>(
+      { items: [{ items: [{ name: 'xy' }] }] },
+      generic(PageDto, generic(PageDto, ItemDto)),
+    );
+    expect(nested.items[0]?.items[0]).toBeInstanceOf(ItemDto);
+    expect(codeOf(() => cast({ items: [] }, PageDto))).toBe('leyyo.core.type.arity');
+    expect(codeOf(() => generic('string[]', ItemDto))).toBe('leyyo.core.type.not-generic');
+  });
+
+  it('[12.5.3] a subclass fixes the parameter with bind and is used without arguments', () => {
+    @Dto({ bind: { T: ItemDto } })
+    class ItemPage extends PageDto<ItemDto> {}
+    const page = cast<ItemPage>({ items: [{ name: 'cd' }] }, ItemPage);
+    expect(page.items[0]).toBeInstanceOf(ItemDto);
+  });
+
+  it('[12.5.4] a mapped type keeps the open parameters of its base', () => {
+    const PartialPage = PartialType(PageDto);
+    const page = cast<{ items?: ItemDto[] }>(
+      { items: [{ name: 'ef' }] },
+      generic(PartialPage, ItemDto),
+    );
+    expect(page.items?.[0]).toBeInstanceOf(ItemDto);
+  });
+
+  it('[12.5.5] type parameters are unique PascalCase names', () => {
+    expect(codeOf(() => Dto({ params: ['t'] }))).toBe('leyyo.core.dto.invalid-param');
+    expect(codeOf(() => Dto({ params: ['T', 'T'] }))).toBe('leyyo.core.dto.invalid-param');
   });
 });

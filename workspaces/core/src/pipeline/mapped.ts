@@ -1,6 +1,6 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import { refType, unionType, type TypeNode } from '../types/node.ts';
-import { fieldsOf, setMappedFields, type FieldSpec } from './rules.ts';
+import { fieldsOf, setMappedBases, setMappedFields, type FieldSpec } from './rules.ts';
 
 /** A DTO class: created by cast without arguments. */
 export type DtoClass<T = unknown> = new () => T;
@@ -32,8 +32,8 @@ function isOptional(node: TypeNode): boolean {
 }
 
 /**
- * Makes a DTO class holding `fields` (resolved on first use). Field initializers of `bases` are
- * the defaults of the new class too, unless `hasDefaults` is false.
+ * Makes a DTO class holding `fields` (resolved on first use). It takes the type parameters of
+ * `bases`; their field initializers are its defaults too, unless `hasDefaults` is false.
  */
 function mapped<T>(
   name: string,
@@ -62,6 +62,7 @@ function mapped<T>(
   };
   Object.defineProperty(Mapped, 'name', { value: name, configurable: true });
   setMappedFields(Mapped, fieldsOnce);
+  setMappedBases(Mapped, bases);
   return Mapped as unknown as DtoClass<T>;
 }
 
@@ -95,7 +96,8 @@ export function PartialType<T>(base: DtoClass<T>): DtoClass<Partial<T>> {
           f.validators.filter((v) => v.spec.runOnEmpty !== true),
         ),
       ),
-    [],
+    // The base gives its type parameters; its defaults are not used.
+    [base],
     false,
   );
 }

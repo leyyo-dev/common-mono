@@ -63,7 +63,13 @@ export {
   type DecoratorTarget,
   type UniversalDecorator,
 } from './registry/registry.ts';
-export { ClearProto, ClosedForAssign, Fqn, type ClearProtoOptions } from './registry/builtins.ts';
+export {
+  builtin,
+  ClearProto,
+  ClosedForAssign,
+  Fqn,
+  type ClearProtoOptions,
+} from './registry/builtins.ts';
 
 export {
   isLazyRef,
@@ -119,6 +125,7 @@ export {
   intersectionType,
   literalType,
   refType,
+  substituteType,
   tupleType,
   unionType,
   type ArrayNode,
@@ -165,7 +172,9 @@ export {
 export {
   assertType,
   cast,
+  generic,
   isType,
+  toNode,
   tryCast,
   type CastOptions,
   type CastResult,
@@ -193,8 +202,10 @@ export {
   Groups,
   ValidateIf,
   fieldsOf,
+  genericsOf,
   isDto,
   REMOVE,
+  type DtoGenerics,
   type DtoOptions,
   type FieldKeys,
   type FieldOptions,

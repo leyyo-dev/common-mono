@@ -1,8 +1,9 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import { setClassTypeProvider } from '../types/type-registry.ts';
+import { substituteType, type TypeNode } from '../types/node.ts';
 import { FAILED, type TypeDef } from '../types/walk.ts';
-import { dtoOptionsOf, fieldsOf, isDto } from './rules.ts';
+import { dtoOptionsOf, fieldsOf, genericsOf, isDto } from './rules.ts';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -11,7 +12,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /**
  * Type of a DTO class: cast builds a new instance from a plain object (or another instance) and
  * walks every `@Field` with its type; check verifies an instance and its fields. Field initializers
- * are the defaults of missing fields.
+ * are the defaults of missing fields. A generic DTO takes its type arguments from each use and
+ * puts them into its field types.
  */
 function dtoType(cls: AnyClass, name: string): TypeDef {
   const create = (): Record<string, unknown> => {
@@ -24,9 +26,36 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
     }
     return new (cls as unknown as new () => Record<string, unknown>)();
   };
+  const { params, bound } = genericsOf(cls);
+  // Field types with the type arguments of a use, by field type and by the argument list.
+  const substituted = new WeakMap<TypeNode, WeakMap<readonly TypeNode[], TypeNode>>();
+  const fieldNode = (node: TypeNode, args: readonly TypeNode[]): TypeNode => {
+    if (params.length === 0 && bound.size === 0) {
+      return node;
+    }
+    let byArgs = substituted.get(node);
+    if (byArgs === undefined) {
+      byArgs = new WeakMap();
+      substituted.set(node, byArgs);
+    }
+    let result = byArgs.get(args);
+    if (result === undefined) {
+      const bindings = new Map(bound);
+      params.forEach((param, index) => {
+        const arg = args[index];
+        if (arg !== undefined) {
+          bindings.set(param, arg);
+        }
+      });
+      result = substituteType(node, bindings);
+      byArgs.set(args, result);
+    }
+    return result;
+  };
   return {
     name,
-    apply(value, _args, ctx) {
+    params: params.length,
+    apply(value, args, ctx) {
       if (ctx.mode === 'check' ? !(value instanceof cls) : !isRecord(value)) {
         return ctx.fail(name, value);
       }
@@ -40,7 +69,7 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
         const result = ctx.visitField(raw, {
           owner: cls,
           name: field.name,
-          node: field.node,
+          node: fieldNode(field.node, args),
           parent: input,
         });
         if (result === FAILED) {

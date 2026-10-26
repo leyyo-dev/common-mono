@@ -27,7 +27,27 @@ export interface FieldOptions {
 export interface DtoOptions {
   /** What happens to input fields the class does not declare: `strip` (default) or `reject`. */
   readonly extra?: 'strip' | 'reject';
+  /**
+   * Type parameters of a generic DTO, e.g. `['T']`: its fields use them (`@Field('T[]')`) and
+   * every use gives their types (`'com.acme.Page<com.acme.OrderDto>'`, `generic(Page, OrderDto)`).
+   */
+  readonly params?: readonly string[];
+  /**
+   * Types of type parameters of a parent class, for a subclass that fixes them:
+   * `@Dto({ bind: { T: OrderDto } }) class OrderPage extends Page<OrderDto> {}`.
+   */
+  readonly bind?: Readonly<Record<string, TypeInput>>;
 }
+
+/** The type parameters of a DTO class still to be given, and the ones its classes fixed. */
+export interface DtoGenerics {
+  /** Given at every use, in this order. */
+  readonly params: readonly string[];
+  /** Fixed by `bind` of the class or a parent class (the nearest wins). */
+  readonly bound: ReadonlyMap<string, TypeNode>;
+}
+
+const TYPE_PARAM = /^[A-Z][A-Za-z0-9]*$/;
 
 /**
  * When a pipe runs: on the raw input value (`beforeCast`), on the cast value before or after the
@@ -128,7 +148,21 @@ const fieldDef = builtin('leyyo.core.Field', () =>
 );
 
 const dtoDef = builtin('leyyo.core.Dto', () =>
-  registry.define<DtoOptions | undefined>({ fqn: 'leyyo.core.Dto', targets: ['class'] }),
+  registry.define<DtoOptions | undefined>({
+    fqn: 'leyyo.core.Dto',
+    targets: ['class'],
+    validate: (options) => {
+      const params = options?.params ?? [];
+      const bad = params.filter((p, index) => !TYPE_PARAM.test(p) || params.indexOf(p) !== index);
+      if (bad.length > 0) {
+        throw new DeveloperError(
+          'leyyo.core.dto.invalid-param',
+          `Type parameters must be unique PascalCase names such as T or TItem: ${bad.join(', ')}`,
+          { params: bad },
+        );
+      }
+    },
+  }),
 );
 
 /**
@@ -261,6 +295,54 @@ function inheritedMappedFields(cls: AnyClass): readonly FieldSpec[] {
 export function dtoOptionsOf(cls: AnyClass): DtoOptions {
   const [entry] = registry.decoratorsOf(cls, { def: dtoDef });
   return (entry?.options as DtoOptions | undefined) ?? {};
+}
+
+/** Classes made by mapped types, with the classes they were made from. */
+const mappedBases = new WeakMap<AnyClass, readonly AnyClass[]>();
+
+/**
+ * Notes the classes a mapped type was made from; it takes their type parameters.
+ * @internal
+ */
+export function setMappedBases(cls: AnyClass, bases: readonly AnyClass[]): void {
+  mappedBases.set(cls, bases);
+}
+
+/**
+ * The type parameters of a DTO class: those of the nearest class (or mapped base) that declares
+ * `params`, without the ones fixed by `bind` on the way.
+ */
+export function genericsOf(cls: AnyClass): DtoGenerics {
+  const bound = new Map<string, TypeNode>();
+  for (
+    let c: unknown = cls;
+    typeof c === 'function' && c !== Function.prototype;
+    c = Object.getPrototypeOf(c)
+  ) {
+    const own = registry.decoratorsOf(c as AnyClass, { def: dtoDef })[0]?.options as
+      DtoOptions | undefined;
+    for (const [name, type] of Object.entries(own?.bind ?? {})) {
+      if (!bound.has(name)) {
+        bound.set(name, toNode(type));
+      }
+    }
+    const bases = mappedBases.get(c as AnyClass);
+    if (own?.params === undefined && bases !== undefined) {
+      // A mapped type takes the parameters still open in its bases, and what they fixed.
+      const generics = bases.map((base) => genericsOf(base));
+      for (const [name, node] of generics.flatMap((g) => [...g.bound])) {
+        if (!bound.has(name)) {
+          bound.set(name, node);
+        }
+      }
+      const params = [...new Set(generics.flatMap((g) => g.params))];
+      return { params: params.filter((p) => !bound.has(p)), bound };
+    }
+    if (own?.params !== undefined) {
+      return { params: own.params.filter((p) => !bound.has(p)), bound };
+    }
+  }
+  return { params: [], bound };
 }
 
 /** Whether the class declares (or inherits, also from a mapped type) `@Field`s. */

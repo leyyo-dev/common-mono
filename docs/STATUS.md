@@ -368,6 +368,44 @@ caller?)` (403 `FieldAccessDeniedError`, group `security`, only field names);
     field, a field without `@Ota`, an invalid value; nothing changed) and `OtaRolledBackError`
     (a listener failed, everything was put back; the listener's error is the cause).
 
+- **Phase 3-1, provider setup chain**: every provider is set up with
+  `XProvider.create(name?).<tech>(...).<area>(...).attach()` (see Providers above): console
+  (`.console`), stdout (`.stdout`), pino (`.pino`), the `leyyo` and ECS schemas; the log areas'
+  Leyyo options are `.writer({ textFormatter })` and `.schema({ context })` (the context mapping
+  is set up once, no `mapContext` on the provider any more).
+
+- **Phase 3-2, generic DTOs** (`workspaces/core/src/pipeline`): `@Dto({ params: ['T'] })` declares
+  type parameters (unique PascalCase); fields use them (`@Field('T[]')`, `'Map<string, T>'`).
+  A use gives the arguments: `'com.acme.Page<com.acme.OrderDto>'` or `generic(Page, OrderDto)`;
+  cast, check, validators (with paths such as `$.items[0].name`) and pipes run with them,
+  arguments nest, a missing one is `leyyo.core.type.arity`. A subclass fixes parameters with
+  `@Dto({ bind: { T: OrderDto } })` (TypeScript's `extends Page<OrderDto>` is not visible at run
+  time; ts-morph will write it in Phase 4). Mapped types keep the open parameters of their
+  bases. `genericsOf(cls)`, `substituteType(node, bindings)`.
+
+- **Phase 3-3, HTTP** (`workspaces/http`, `@leyyo/http`, one package with two entry points):
+  - The contract (`@leyyo/http`, also in browsers; ESLint keeps `node:*` and the server out):
+    `@HttpApi(path)`; `@Get` / `@Post` / `@Put` / `@Patch` / `@Delete` (aliases of
+    `leyyo.http.Route`, endpoints of both `http` and `http-client`); field sources `@Path`,
+    `@Query`, `@Header(name?)`, `@Body`, `@Upload({ maxSizeBytes, types })` (one per field,
+    through the conflict table); `@Status`, `@Throws(...errors)`; `contract(input)` as the body
+    of contract methods; `HttpFile` (the web's Blob/File shape, type `leyyo.http.HttpFile`, only
+    name/type/size in logs); `HttpList<T>` (generic DTO) and `PageQuery` (`limit`/`offset` in
+    the query, corrected into 1..100 and 0.., never refused); `routesOf(cls)`.
+  - The server (`@leyyo/http/server`): `@Controller(options?)` (extends a contract or gives its
+    own path); the `http-server` area (`HttpServerProvider`, `HttpServerSetup` with
+    `.http({ port, host, contextPath, bodyLimitBytes, uploadLimitBytes })`); `httpServer.mount()`
+    compiles every route once (duplicate routes, unknown path parameters and controllers
+    without a server are setup errors) and `HttpServerHost` mounts and listens on ready, closes
+    on drain. A field without a source comes from the query (GET, DELETE) or the body (POST,
+    PUT, PATCH), or from the path when the route has its name. Statuses: `@Status`, else 201
+    for POST, 204 for an empty result, 200. A list output (`HttpList.type(OrderDto)`) is sent as
+    a plain array with `Total-Count` and `Result-Offset`. `Correlation-Id` is read into the call
+    scope and written back. `HTTP_REQUEST` / `HTTP_RESPONSE` (status and headers) tokens.
+    Errors before a handler (no route, body too large or unreadable) answer with the same
+    public body (`errorReply`). `MemoryHttpProvider.inject(...)` answers without a network.
+  - Core: endpoints may run in several contexts; `builtin` and `toNode` are public.
+
 ## Build-time checks (for `@leyyo/build`)
 
 What the runtime sees only when the code runs, so `@leyyo/build` should check statically,

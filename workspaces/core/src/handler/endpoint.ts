@@ -21,8 +21,11 @@ export interface HostSpec<O> {
 /** Specification of an endpoint decorator (`@Get`, `@OnEvent`...), for transport packages. */
 export interface EndpointSpec<O> {
   readonly fqn: string;
-  /** The context it runs in; its class must carry a host of the same context. */
-  readonly context: string;
+  /**
+   * The context it runs in, or several when one contract serves both ends (`['http',
+   * 'http-client']`); its class must carry a host of one of them.
+   */
+  readonly context: string | readonly string[];
   /** May be used more than once on a method, e.g. two routes. */
   readonly repeat?: 'once' | 'multiple';
   readonly validate?: (options: O) => void;
@@ -48,7 +51,7 @@ export function defineEndpoint<O = undefined>(spec: EndpointSpec<O>): DecoratorD
     fqn: spec.fqn,
     targets: ['method'],
     category: 'endpoint',
-    contexts: [spec.context],
+    contexts: typeof spec.context === 'string' ? [spec.context] : spec.context,
     repeat: spec.repeat ?? 'once',
     ...(spec.validate === undefined ? {} : { validate: spec.validate }),
   });

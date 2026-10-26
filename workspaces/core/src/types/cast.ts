@@ -1,6 +1,7 @@
+import { DeveloperError } from '../errors/base.error.ts';
 import './builtins.ts';
 import { TypeCheckError } from './errors.ts';
-import { formatType, type TypeNode } from './node.ts';
+import { formatType, refType, type TypeNode } from './node.ts';
 import { parseType } from './parser.ts';
 import { classNode, resolveType } from './type-registry.ts';
 import { FAILED, WalkContext, type WalkMode, type WalkOptions } from './walk.ts';
@@ -15,15 +16,29 @@ export type CastOptions = WalkOptions;
 export type CastResult<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: TypeCheckError };
 
-/**
- * The tree of a type input.
- * @internal
- */
+/** The tree of a type input: an expression is parsed, a class becomes its named node. */
 export function toNode(type: TypeInput): TypeNode {
   if (typeof type === 'string') {
     return parseType(type);
   }
   return typeof type === 'function' ? classNode(type) : type;
+}
+
+/**
+ * The type of a generic DTO (or another generic type) with its type arguments:
+ * `generic(Page, OrderDto)` is `Page<OrderDto>`, for `@Output(generic(Page, OrderDto))`.
+ * @throws {DeveloperError} `leyyo.core.type.not-generic` when the base is not a plain named type.
+ */
+export function generic(base: TypeInput, ...args: TypeInput[]): TypeNode {
+  const node = toNode(base);
+  if (node.kind !== 'ref' || node.args.length > 0) {
+    throw new DeveloperError(
+      'leyyo.core.type.not-generic',
+      `generic() needs a named type without arguments, not ${formatType(node)}`,
+      { type: formatType(node) },
+    );
+  }
+  return refType(node.name, ...args.map((arg) => toNode(arg)));
 }
 
 function walk(

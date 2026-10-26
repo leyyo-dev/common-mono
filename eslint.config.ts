@@ -91,6 +91,31 @@ export default defineConfig(
     },
   },
   {
+    // The HTTP contract is shared with clients in browsers; the server is a subpath of its own.
+    files: ['workspaces/http/src/index.ts', 'workspaces/http/src/contract/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['node:*'], message: 'The HTTP contract also runs in browsers.' },
+            {
+              group: ['@leyyo/node', '**/server/**'],
+              message: 'The contract never imports the server.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        ...['process', 'Buffer', 'require', '__dirname', '__filename'].map((name) => ({
+          name,
+          message: 'The HTTP contract also runs in browsers.',
+        })),
+      ],
+    },
+  },
+  {
     files: ['**/test/**/*.ts'],
     ...vitest.configs.recommended,
   },
