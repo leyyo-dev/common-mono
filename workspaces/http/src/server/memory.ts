@@ -67,23 +67,17 @@ export class MemoryHttpProvider extends HttpServerProvider<undefined> {
     super('memory', name, options.http);
   }
 
-  /**
-   *
-   */
+  /** Registers a route; called for every route before `listen`. */
   addRoute(route: HttpProviderRoute): void {
     this.#routes.push({ route, ...compilePath(route.path) });
   }
 
-  /**
-   *
-   */
+  /** Starts listening; the routes are registered by then. */
   listen(): Promise<HttpAddress> {
     return Promise.resolve({ host: this.host, port: this.port });
   }
 
-  /**
-   *
-   */
+  /** Stops taking requests and waits for the running ones. */
   close(): Promise<void> {
     return Promise.resolve();
   }

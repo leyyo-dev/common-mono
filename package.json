@@ -27,6 +27,8 @@
     "workspaces/log-ecs",
     "workspaces/log-pino",
     "workspaces/http",
+    "workspaces/http-express",
+    "workspaces/http-fastify",
     "workspaces/playground"
   ],
   "engines": {

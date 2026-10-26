@@ -406,6 +406,18 @@ caller?)` (403 `FieldAccessDeniedError`, group `security`, only field names);
     public body (`errorReply`). `MemoryHttpProvider.inject(...)` answers without a network.
   - Core: endpoints may run in several contexts; `builtin` and `toNode` are public.
 
+- **Phase 3-4, HTTP server providers** (`workspaces/http-express`, `@leyyo/http-express`;
+  `workspaces/http-fastify`, `@leyyo/http-fastify`; each installs and re-exports its framework):
+  `ExpressProvider.create().express({ settings }).http({ ... }).attach()` reads bodies itself
+  (JSON within `bodyLimitBytes`, multipart with busboy within `uploadLimitBytes`; query parser
+  `simple`); `FastifyProvider.create().fastify({ ... }).http({ ... }).attach()` lets Fastify parse
+  JSON (its `bodyLimit` overridden by Leyyo's, with a warning) and `@fastify/multipart` the
+  forms; its not-found and error handlers answer with Leyyo's error body. Uploads become the
+  global `File`. Both pass one shared suite (`workspaces/http/test/server-suite.ts`) against a
+  real port with `fetch`: path, query, body and header input, statuses, list headers, the
+  correlation id, handler errors, 404, invalid JSON (400), a body too large (413), multipart
+  uploads and their limits.
+
 ## Build-time checks (for `@leyyo/build`)
 
 What the runtime sees only when the code runs, so `@leyyo/build` should check statically,

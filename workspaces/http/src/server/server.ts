@@ -323,18 +323,14 @@ export const httpServer = new HttpServer();
  */
 @Injectable()
 export class HttpServerHost {
-  /**
-   *
-   */
+  /** Mounts the routes and starts the HTTP server. */
   @OnReady()
   async start(): Promise<void> {
     httpServer.mount();
     await httpServer.listen();
   }
 
-  /**
-   *
-   */
+  /** Closes the HTTP server. */
   @OnDrain()
   async stop(): Promise<void> {
     await httpServer.close();
