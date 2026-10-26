@@ -1,5 +1,5 @@
 import type { Token } from '../di/token.ts';
-import { Provider } from '../provider/pool.ts';
+import { Provider, ProviderSetup, type ProviderFactory } from '../provider/pool.ts';
 import type { LogRecord } from './record.ts';
 import type { REDACTED } from './value.ts';
 
@@ -19,31 +19,54 @@ export interface MappedContext {
   readonly problem?: string;
 }
 
+/** Leyyo options of every log schema (`.schema(...)`); `T` is the schema's targets. */
+export interface LogSchemaOptions<T = unknown> {
+  /**
+   * Picks the context values of every line written inside a context and says where each goes,
+   * e.g. `(read, to) => to.label('tenant', read(ctx.tokens.tenantId))`. It runs once per line;
+   * `read` masks personal data; a value of `undefined` is left out; when it throws, the line is
+   * written with the error noted.
+   */
+  readonly context?: (read: ContextReader, to: T) => void;
+}
+
+/** Options a log schema setup collects, by setup method. */
+export interface LogSchemaSetupOptions<T = unknown> {
+  readonly schema?: LogSchemaOptions<T>;
+}
+
+/** The setup of a log schema: `.schema(...)`, the schema's own method, `.attach()`. */
+export class LogSchemaSetup<
+  P extends LogSchemaProvider,
+  T = unknown,
+  O extends LogSchemaSetupOptions<T> = LogSchemaSetupOptions<T>,
+> extends ProviderSetup<P, O> {
+  /** The options every log schema takes. */
+  schema(options: LogSchemaOptions<T>): this {
+    return this.set('schema', options);
+  }
+}
+
 /**
  * The shape of a JSON line: field names and where context values go, e.g. ECS for Elastic or
- * OpenTelemetry. Each schema gives its own targets to `mapContext`, so the developer says per
- * value where it goes: `ecs.mapContext((read, to) => to.label('tenant', read(ctx.tokens.tenantId)))`.
- * Register one with `provider.define(new EcsSchemaProvider(...))`.
+ * OpenTelemetry. Each schema gives its own targets to the `context` mapping, so the developer says
+ * per value where it goes: `EcsSchemaProvider.create().schema({ context: (read, to) => ... })`.
  */
 export abstract class LogSchemaProvider<T = unknown> extends Provider<undefined> {
   readonly area = 'log-schema';
   /** A schema has no library underneath. */
   readonly native = undefined;
   // Kept without its target type, so a schema of any target fits `LogSchemaProvider` where it is stored.
-  #mapper: ((read: ContextReader, to: unknown) => void) | undefined;
+  readonly #mapper: ((read: ContextReader, to: unknown) => void) | undefined;
 
-  /**
-   * Picks the context values of every line written inside a context and says where each goes.
-   * It runs once per line; `read` masks personal data; a value of `undefined` is left out; when
-   * it throws, the line is written with the error noted.
-   */
-  mapContext(fn: (read: ContextReader, to: T) => void): this {
-    this.#mapper = fn as (read: ContextReader, to: unknown) => void;
-    return this;
+  /** Takes the technology, the name and the options every log schema shares. */
+  protected constructor(tech: string, name: string | undefined, options: LogSchemaOptions<T> = {}) {
+    super(tech, name);
+    this.#mapper = options.context as ((read: ContextReader, to: unknown) => void) | undefined;
   }
 
   /**
-   * Runs the mapping of `mapContext` for one line.
+   * Runs the `context` mapping for one line.
    * @internal
    */
   mapRecord(read: ContextReader, convert: (value: unknown) => unknown): MappedContext {
@@ -73,7 +96,7 @@ export abstract class LogSchemaProvider<T = unknown> extends Provider<undefined>
   protected abstract createTarget(out: Record<string, unknown>): T;
 }
 
-/** Targets of `LeyyoSchemaProvider.mapContext`. */
+/** Targets of the `context` mapping of `LeyyoSchemaProvider`. */
 export interface LeyyoTarget {
   /** A context value under its own name. */
   value(name: string, value: unknown): void;
@@ -84,9 +107,18 @@ export interface LeyyoTarget {
  * `error`, `durationMs`, `context`), with the mapped context values under `values`.
  */
 export class LeyyoSchemaProvider extends LogSchemaProvider<LeyyoTarget> {
+  /** The setup of the `leyyo` schema: `.schema(...)`, `.attach()`. */
+  static create(name?: string): LogSchemaSetup<LeyyoSchemaProvider, LeyyoTarget> {
+    const factory: ProviderFactory<LeyyoSchemaProvider, LogSchemaSetupOptions<LeyyoTarget>> = (
+      o,
+      n,
+    ) => new LeyyoSchemaProvider(n, o.schema);
+    return new LogSchemaSetup(name, factory);
+  }
+
   /** The schema named `leyyo`. */
-  constructor() {
-    super('leyyo');
+  protected constructor(name: string | undefined, options?: LogSchemaOptions<LeyyoTarget>) {
+    super('leyyo', name, options);
   }
 
   /** The record under its own names, without the empty ones. */

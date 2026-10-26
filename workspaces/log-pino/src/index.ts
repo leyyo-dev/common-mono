@@ -1,7 +1,13 @@
 // @leyyo/node first: it loads @leyyo/core (and its Symbol.metadata polyfill) and the Node writer.
 import '@leyyo/node';
 
-export { PinoWriterProvider, type PinoTransportOptions, type PinoWriterOptions } from './pino.ts';
+export {
+  PinoWriterProvider,
+  PinoWriterSetup,
+  type PinoTransportOptions,
+  type PinoWriterOptions,
+  type PinoWriterSetupOptions,
+} from './pino.ts';
 // pino is installed by this package only; applications import it from here (one copy).
 export {
   pino,

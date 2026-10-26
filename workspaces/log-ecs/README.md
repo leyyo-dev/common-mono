@@ -34,15 +34,17 @@ npm install @leyyo/log-ecs @leyyo/node @leyyo/core
 ```
 
 ```ts
-import { logger, provider } from '@leyyo/core';
+import { logger } from '@leyyo/core';
 import { EcsSchemaProvider } from '@leyyo/log-ecs';
 
-const ecs = new EcsSchemaProvider();
-ecs.mapContext((read, to) => {
-  to.field('user.id', read(ctx.tokens.userId));
-  to.label('tenant', read(ctx.tokens.tenantId));
-});
-provider.define(ecs);
+const ecs = EcsSchemaProvider.create()
+  .schema({
+    context: (read, to) => {
+      to.field('user.id', read(ctx.tokens.userId));
+      to.label('tenant', read(ctx.tokens.tenantId));
+    },
+  })
+  .attach();
 logger.setFormat('json');
 ```
 

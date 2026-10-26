@@ -1,13 +1,15 @@
 import type { Writable } from 'node:stream';
 import {
   LogWriterProvider,
+  LogWriterSetup,
   type LogFormat,
   type LogLine,
-  type LogWriterProviderOptions,
+  type LogWriterSetupOptions,
+  type ProviderFactory,
 } from '@leyyo/core';
 
-/** Options of `StdoutWriterProvider`. */
-export interface StdoutWriterProviderOptions extends LogWriterProviderOptions {
+/** Options of `.stdout(...)`. */
+export interface StdoutOptions {
   /** Where lines go; `process.stdout` by default. */
   readonly stream?: Writable;
   /**
@@ -16,6 +18,22 @@ export interface StdoutWriterProviderOptions extends LogWriterProviderOptions {
    * synchronously, so this keeps the writes off the request path.
    */
   readonly isBuffered?: boolean;
+}
+
+/** Options a stdout writer setup collects. */
+export interface StdoutWriterSetupOptions extends LogWriterSetupOptions {
+  readonly stdout?: StdoutOptions;
+}
+
+/** The setup of `StdoutWriterProvider`. */
+export class StdoutWriterSetup extends LogWriterSetup<
+  StdoutWriterProvider,
+  StdoutWriterSetupOptions
+> {
+  /** The stream and its buffering. */
+  stdout(options: StdoutOptions): this {
+    return this.set('stdout', options);
+  }
 }
 
 const MAX_BUFFER = 64 * 1024;
@@ -32,12 +50,20 @@ export class StdoutWriterProvider extends LogWriterProvider<Writable> {
   #size = 0;
   #scheduled: NodeJS.Immediate | undefined;
 
+  /** The setup of a stdout writer: `.stdout(...)`, `.writer(...)`, `.attach()`. */
+  static create(name?: string): StdoutWriterSetup {
+    const factory: ProviderFactory<StdoutWriterProvider, StdoutWriterSetupOptions> = (o, n) =>
+      new StdoutWriterProvider(n, o);
+    return new StdoutWriterSetup(name, factory);
+  }
+
   /** Writes to the given stream, or to `process.stdout`. */
-  constructor(options: StdoutWriterProviderOptions = {}) {
-    super('stdout', options);
-    this.native = options.stream ?? process.stdout;
-    this.#isBuffered = options.isBuffered ?? true;
-    if (this.#isBuffered && options.stream === undefined) {
+  protected constructor(name: string | undefined, options: Readonly<StdoutWriterSetupOptions>) {
+    super('stdout', name, options.writer);
+    const stream = options.stdout?.stream;
+    this.native = stream ?? process.stdout;
+    this.#isBuffered = options.stdout?.isBuffered ?? true;
+    if (this.#isBuffered && stream === undefined) {
       // Lines still in the buffer are written when the process ends.
       process.once('exit', () => {
         this.#drain();

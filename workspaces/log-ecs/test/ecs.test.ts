@@ -23,7 +23,7 @@ afterEach(() => {
 
 describe('[1.1] ECS schema', () => {
   it('[1.1.1] writes ECS names, the service, the error and JSON texts for the rest', () => {
-    const ecs = new EcsSchemaProvider();
+    const ecs = EcsSchemaProvider.create().attach();
     const out = ecs.toObject({
       level: 'error',
       time: new Date('2026-10-26T10:00:00.000Z'),
@@ -71,15 +71,17 @@ describe('[1.1] ECS schema', () => {
     });
   });
 
-  it('[1.1.2] mapContext puts context values on ECS fields, labels or extra values', () => {
+  it('[1.1.2] the context mapping puts values on ECS fields, labels or extra values', () => {
     const lines = logger.$testCapture();
-    const ecs = new EcsSchemaProvider();
-    ecs.mapContext((read, to) => {
-      to.field('user.id', read(ctx.tokens.userId));
-      to.label('tenant', read(ctx.tokens.tenantId));
-      to.extra('locale', read(ctx.tokens.locale));
-    });
-    provider.define(ecs);
+    const ecs = EcsSchemaProvider.create()
+      .schema({
+        context: (read, to) => {
+          to.field('user.id', read(ctx.tokens.userId));
+          to.label('tenant', read(ctx.tokens.tenantId));
+          to.extra('locale', read(ctx.tokens.locale));
+        },
+      })
+      .attach();
     asl.run('http', () => {
       ctx.set('userId', 'u-42');
       ctx.set('tenantId', 't1');
@@ -93,7 +95,7 @@ describe('[1.1] ECS schema', () => {
   });
 
   it('[1.1.3] the index template maps every field; ctx is never mapped dynamically', () => {
-    const template = new EcsSchemaProvider().buildTemplate();
+    const template = EcsSchemaProvider.create().attach().buildTemplate();
     const { properties } = template.template.mappings;
     expect(properties['@timestamp']).toEqual({ type: 'date' });
     expect(properties['log']?.properties?.['level']).toEqual({ type: 'keyword' });
@@ -104,8 +106,7 @@ describe('[1.1] ECS schema', () => {
 
   it('[1.1.4] a writer writes JSON lines in ECS once the schema is defined', () => {
     const lines = logger.$testCapture();
-    const ecs = new EcsSchemaProvider();
-    provider.define(ecs);
+    const ecs = EcsSchemaProvider.create().attach();
     expect(provider.report()['log-schema']).toBe('ecs');
     logger.error('failed', new BaseError('Denied', { $group: 'security' }));
     const line = ecs.toObject(first(lines));

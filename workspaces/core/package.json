@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/core",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "description": "Leyyo core for Node.js and browsers: decorator registry, type system, DI, lifecycle, handler pipeline",
   "keywords": [
     "leyyo",

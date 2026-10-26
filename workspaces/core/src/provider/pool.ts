@@ -10,32 +10,33 @@ export const BUILTIN_PROVIDER_AREAS: readonly string[] = Object.freeze([
   'log-schema',
   'http-server',
   'ws',
+  'api-doc',
 ]);
 
 const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 /**
  * Base of every provider: what runs the application (an HTTP framework, a WebSocket server) or
- * does a local job for it (a log writer, a log schema), one per area. Each area has its own
- * abstract subclass (`LogWriterProvider`, ...), defined with `provider.defineArea`;
- * `provider.define(new XProvider(...))` checks and sets it. Remote systems (databases, caches,
- * brokers...) are not providers.
+ * does a local job for it (a log writer, a log schema). Each area has its own abstract subclass
+ * (`LogWriterProvider`, ...), defined with `provider.defineArea`. A provider is never created with
+ * `new`: `XProvider.create(name?)` gives its setup, whose `attach()` creates it and adds it to the
+ * pool. Remote systems (databases, caches, brokers...) are not providers.
  */
 export abstract class Provider<N = unknown> {
-  /** The area, e.g. `log-writer`, `db`, `http-server`. */
+  /** The area, e.g. `log-writer`, `http-server`. */
   abstract readonly area: string;
-  /** The technology, e.g. `pino`, `postgres`, `fastify`. */
+  /** The technology, e.g. `pino`, `fastify`. */
   readonly tech: string;
-  /** The technology by default; an own name when it helps to tell it apart in logs. */
+  /** Unique within the area; the technology by default (`default` in an area with several). */
   readonly name: string;
   /** The library's object, for what it can do beyond Leyyo. */
   abstract readonly native: N;
 
   /**
-   * Takes the technology and an optional name.
+   * Takes the technology and the name the setup was given; only the setup creates providers.
    * @throws {DeveloperError} `leyyo.core.provider.invalid-name` for a name that is not kebab-case.
    */
-  constructor(tech: string, name?: string) {
+  protected constructor(tech: string, name?: string) {
     const label = name ?? tech;
     if (!KEBAB.test(tech) || !KEBAB.test(label)) {
       throw new DeveloperError(
@@ -54,39 +55,125 @@ export abstract class Provider<N = unknown> {
   }
 }
 
-/** An abstract provider class of an area. */
-// The constructor's parameters belong to each area; only the instances are used here.
-export type ProviderClass<P extends Provider> = abstract new (...args: never[]) => P;
+/** Creates the provider from the options its setup collected. */
+export type ProviderFactory<P extends Provider, O extends object> = (
+  options: Readonly<Partial<O>>,
+  name: string | undefined,
+) => P;
 
-/** How an area takes its provider. */
+/**
+ * The setup of a provider: only setup methods and `attach()`. Each area adds its method
+ * (`.http(...)`, `.writer(...)`), each technology its own (`.fastify(...)`, `.pino(...)`); every
+ * method returns the setup, so they chain, and is called at most once. `attach()` creates the
+ * provider and adds it to the pool; the provider has no setup methods.
+ */
+export class ProviderSetup<P extends Provider, O extends object = object> {
+  readonly #name: string | undefined;
+  readonly #create: ProviderFactory<P, O>;
+  readonly #options: Partial<O> = {};
+  #isUsed = false;
+
+  /**
+   * Takes the name given to `create` and how the provider is made; a provider class passes a
+   * closure that calls its protected constructor.
+   */
+  constructor(name: string | undefined, create: ProviderFactory<P, O>) {
+    this.#name = name;
+    this.#create = create;
+    provider.track(this);
+  }
+
+  /**
+   * Creates the provider and adds it to the pool; returns it.
+   * @throws {DeveloperError} `leyyo.core.provider.attached` for a second call, the checks of the
+   * area (`provider.attach`) and `leyyo.core.provider.missing-options` when the provider needs an
+   * option that was not given.
+   */
+  attach(): P {
+    const created = this.#build();
+    provider.attach(created);
+    return created;
+  }
+
+  /**
+   * Creates the provider without adding it to the pool: defaults and providers of the core's own.
+   * @internal
+   */
+  instance(): P {
+    return this.#build();
+  }
+
+  /**
+   * Stores the options of one setup method; each method may be called once, before `attach`.
+   * @throws {DeveloperError} `leyyo.core.provider.repeated-option`, `leyyo.core.provider.attached`.
+   */
+  protected set<K extends keyof O>(key: K, value: O[K]): this {
+    this.#assertOpen();
+    if (Object.hasOwn(this.#options, key)) {
+      throw new DeveloperError(
+        'leyyo.core.provider.repeated-option',
+        `.${String(key)}() can be called once on a provider setup`,
+        { method: String(key) },
+      );
+    }
+    this.#options[key] = value;
+    return this;
+  }
+
+  #build(): P {
+    this.#assertOpen();
+    this.#isUsed = true;
+    provider.untrack(this);
+    return this.#create(this.#options, this.#name);
+  }
+
+  #assertOpen(): void {
+    if (this.#isUsed) {
+      throw new DeveloperError(
+        'leyyo.core.provider.attached',
+        'This provider setup is already attached; create a new one',
+      );
+    }
+  }
+}
+
+/** A provider class (of an area, or a technology); its constructor is protected, so only its prototype is typed. */
+// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- `instanceof` needs a Function; the prototype carries the type
+export type ProviderClass<P extends Provider> = Function & { readonly prototype: P };
+
+/** How an area takes its providers. */
 export interface ProviderAreaSpec<P extends Provider> {
   /** Kebab-case, e.g. `log-writer`. */
   readonly area: string;
   /** The area's abstract provider class; a provider must extend it. */
   readonly base: ProviderClass<P>;
+  /** The area holds several providers, told apart by their names; one by default. */
+  readonly multiple?: boolean;
   /** Areas that must have a provider too when this one has one, e.g. `ws` needs `http-server`. */
   readonly requires?: readonly string[];
   /** Called once a provider passed the checks, e.g. to put it to work. */
-  readonly onDefine?: (provider: P) => void;
+  readonly onAttach?: (provider: P) => void;
 }
 
 interface Slot {
   readonly provider: Provider;
-  /** A default provider (e.g. the console writer) leaves when a provider is defined. */
+  /** A default provider (e.g. the console writer) leaves when a provider is attached. */
   readonly isDefault: boolean;
 }
 
 /**
- * The providers of the process: one per area, some areas with a default. `define` adds one,
- * `get(Class)` gives it back typed, `report()` and `print()` show what is plugged in.
+ * The providers of the process: one per area unless the area holds several, some areas with a
+ * default. `attach()` of a setup adds one, `get(Class, name?)` gives it back typed, `report()` and
+ * `print()` show what is plugged in.
  */
 export class ProviderPool {
-  readonly #slots = new Map<string, Slot>();
+  readonly #slots = new Map<string, Slot[]>();
   readonly #areas = new Map<string, ProviderAreaSpec<Provider>>();
+  /** Setups created and not attached yet; the start fails while there are any. */
+  readonly #pending = new Set<object>();
 
   /**
    * Defines an area: `provider.defineArea({ area: 'log-writer', base: LogWriterProvider })`.
-   * Its provider is then added with `define`.
    * @throws {DeveloperError} `leyyo.core.provider.invalid-area`, `leyyo.core.provider.duplicate-area`.
    */
   defineArea<P extends Provider>(spec: ProviderAreaSpec<P>): void {
@@ -110,61 +197,57 @@ export class ProviderPool {
   }
 
   /**
-   * Sets the provider of its area (`provider.define(new PinoWriterProvider(...))`): it must extend
-   * the area's class, and the area must not have a provider yet (a default one leaves). Then the
-   * area puts it to work.
+   * Adds an attached provider: it must extend the area's class, and the area must not hold a
+   * provider yet (a default one leaves) or, in an area with several, one of the same name. Then
+   * the area puts it to work. `ProviderSetup.attach()` calls it.
    * @throws {DeveloperError} `leyyo.core.provider.unknown-area`, `leyyo.core.provider.wrong-class`,
-   * `leyyo.core.provider.already-defined`.
+   * `leyyo.core.provider.already-defined`, `leyyo.core.provider.duplicate-name`.
+   * @internal
    */
-  define(provider: Provider): void {
-    const spec = this.#areas.get(provider.area);
-    if (spec === undefined) {
-      throw new DeveloperError(
-        'leyyo.core.provider.unknown-area',
-        `The provider area "${provider.area}" is not defined; import the package that defines it`,
-        { area: provider.area, name: provider.name },
-      );
-    }
-    if (!(provider instanceof spec.base)) {
+  attach(value: Provider): void {
+    const spec = this.#specOf(value);
+    if (!(value instanceof spec.base)) {
       throw new DeveloperError(
         'leyyo.core.provider.wrong-class',
         `A provider of the area "${spec.area}" must extend ${spec.base.name}`,
         { area: spec.area },
       );
     }
-    const current = this.#slots.get(spec.area);
-    if (current !== undefined && !current.isDefault) {
+    const current = (this.#slots.get(spec.area) ?? []).filter((s) => !s.isDefault);
+    if (spec.multiple === true) {
+      const same = current.find((s) => s.provider.name === value.name);
+      if (same !== undefined) {
+        throw new DeveloperError(
+          'leyyo.core.provider.duplicate-name',
+          `The area "${spec.area}" already has a provider named "${value.name}"`,
+          { area: spec.area, name: value.name },
+        );
+      }
+    } else if (current[0] !== undefined) {
       throw new DeveloperError(
         'leyyo.core.provider.already-defined',
-        `The area "${spec.area}" already has a provider (${current.provider.label})`,
-        { area: spec.area, current: current.provider.label, name: provider.label },
+        `The area "${spec.area}" already has a provider (${current[0].provider.label})`,
+        { area: spec.area, current: current[0].provider.label, name: value.label },
       );
     }
-    this.#slots.set(spec.area, { provider, isDefault: false });
-    spec.onDefine?.(provider);
+    this.#slots.set(spec.area, [...current, { provider: value, isDefault: false }]);
+    spec.onAttach?.(value);
   }
 
   /**
    * Replaces the default provider of an area (e.g. `@leyyo/node` writes to stdout instead of the
-   * console) and puts it to work; a provider the application defined stays.
+   * console) and puts it to work; a provider the application attached stays.
    * @throws {DeveloperError} `leyyo.core.provider.unknown-area`.
    * @internal
    */
   setDefault(value: Provider): void {
-    const spec = this.#areas.get(value.area);
-    if (spec === undefined) {
-      throw new DeveloperError(
-        'leyyo.core.provider.unknown-area',
-        `The provider area "${value.area}" is not defined; import the package that defines it`,
-        { area: value.area, name: value.name },
-      );
-    }
-    const current = this.#slots.get(value.area);
-    if (current !== undefined && !current.isDefault) {
+    const spec = this.#specOf(value);
+    const current = this.#slots.get(value.area) ?? [];
+    if (current.some((s) => !s.isDefault)) {
       return;
     }
-    this.#slots.set(value.area, { provider: value, isDefault: true });
-    spec.onDefine?.(value);
+    this.#slots.set(value.area, [{ provider: value, isDefault: true }]);
+    spec.onAttach?.(value);
   }
 
   /**
@@ -176,31 +259,52 @@ export class ProviderPool {
     if (value === undefined) {
       this.#slots.delete(area);
     } else {
-      this.#slots.set(area, { provider: value, isDefault });
+      this.#slots.set(area, [{ provider: value, isDefault }]);
     }
   }
 
   /**
-   * The provider that extends the class, typed: `provider.get(LogWriterProvider)`.
+   * Notes a setup that is not attached yet.
+   * @internal
+   */
+  track(setup: object): void {
+    this.#pending.add(setup);
+  }
+
+  /**
+   * Forgets a setup once it created its provider.
+   * @internal
+   */
+  untrack(setup: object): void {
+    this.#pending.delete(setup);
+  }
+
+  /**
+   * The provider that extends the class (and has the name), typed:
+   * `provider.get(LogWriterProvider)`, `provider.get(PostgresProvider, 'orders')`.
    * @throws {DeveloperError} `leyyo.core.provider.missing` when there is none.
    */
-  get<P extends Provider>(cls: ProviderClass<P>): P {
-    const found = this.find(cls);
+  get<P extends Provider>(cls: ProviderClass<P>, name?: string): P {
+    const found = this.find(cls, name);
     if (found === undefined) {
       throw new DeveloperError(
         'leyyo.core.provider.missing',
-        `No provider extends ${cls.name}; define one with provider.define`,
-        { provider: cls.name },
+        `No provider extends ${cls.name}${name === undefined ? '' : ` with the name "${name}"`}; ` +
+          'create one and attach it',
+        { provider: cls.name, ...(name === undefined ? {} : { name }) },
       );
     }
     return found;
   }
 
-  /** The provider that extends the class, or `undefined`. */
-  find<P extends Provider>(cls: ProviderClass<P>): P | undefined {
-    for (const { provider } of this.#slots.values()) {
-      if (provider instanceof cls) {
-        return provider;
+  /** The provider that extends the class (and has the name), or `undefined`. */
+  find<P extends Provider>(cls: ProviderClass<P>, name?: string): P | undefined {
+    for (const slots of this.#slots.values()) {
+      for (const { provider: value } of slots) {
+        if (value instanceof cls && (name === undefined || value.name === name)) {
+          // `instanceof` cannot narrow through a protected constructor; the prototype guarantees it.
+          return value as P;
+        }
       }
     }
     return undefined;
@@ -208,7 +312,7 @@ export class ProviderPool {
 
   /** Every provider, defaults included. */
   list(): readonly Provider[] {
-    return [...this.#slots.values()].map((s) => s.provider);
+    return [...this.#slots.values()].flatMap((slots) => slots.map((s) => s.provider));
   }
 
   /** The areas defined so far. */
@@ -216,9 +320,14 @@ export class ProviderPool {
     return [...this.#areas.keys()];
   }
 
-  /** The provider of each area: `{ 'log-writer': 'console', 'http-server': 'fastify' }`. */
+  /** The providers of each area: `{ 'log-writer': 'console', 'http-server': 'fastify' }`. */
   report(): Readonly<Record<string, string>> {
-    return Object.fromEntries([...this.#slots].map(([area, s]) => [area, s.provider.label]));
+    return Object.fromEntries(
+      [...this.#slots].map(([area, slots]) => [
+        area,
+        slots.map((s) => s.provider.label).join(', '),
+      ]),
+    );
   }
 
   /** Writes the report as one info line, `providers`. */
@@ -231,11 +340,18 @@ export class ProviderPool {
   }
 
   /**
-   * Checks that every area with a provider has the areas it requires. The lifecycle calls it at
-   * start.
-   * @throws {DeveloperError} `leyyo.core.provider.required-missing`.
+   * Checks that every setup was attached and that every area with a provider has the areas it
+   * requires. The lifecycle calls it at start.
+   * @throws {DeveloperError} `leyyo.core.provider.not-attached`, `leyyo.core.provider.required-missing`.
    */
   verify(): void {
+    if (this.#pending.size > 0) {
+      throw new DeveloperError(
+        'leyyo.core.provider.not-attached',
+        `${String(this.#pending.size)} provider setup(s) were created but never attached; call .attach()`,
+        { count: this.#pending.size },
+      );
+    }
     const missing: string[] = [];
     for (const area of this.#slots.keys()) {
       for (const required of this.#areas.get(area)?.requires ?? []) {
@@ -252,12 +368,29 @@ export class ProviderPool {
       );
     }
   }
+
+  /** Forgets setups that were never attached. Only for tests. */
+  $testForgetPending(): void {
+    this.#pending.clear();
+  }
+
+  #specOf(value: Provider): ProviderAreaSpec<Provider> {
+    const spec = this.#areas.get(value.area);
+    if (spec === undefined) {
+      throw new DeveloperError(
+        'leyyo.core.provider.unknown-area',
+        `The provider area "${value.area}" is not defined; import the package that defines it`,
+        { area: value.area, name: value.name },
+      );
+    }
+    return spec;
+  }
 }
 
 const POOL_KEY = Symbol.for('leyyo.core.provider-pool');
 
 /**
- * The providers of the process (`provider.define(...)`, `provider.report()`); a second copy of the
+ * The providers of the process (`provider.get(...)`, `provider.report()`); a second copy of the
  * same version of the package shares it.
  */
 export const provider: ProviderPool = ((globalThis as Record<symbol, ProviderPool | undefined>)[

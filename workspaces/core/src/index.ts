@@ -374,17 +374,24 @@ export { LogLevelItems, type LineLevel, type LogLevel } from './log/level.ts';
 export { LogFormatItems, type LogContext, type LogFormat, type LogRecord } from './log/record.ts';
 export {
   ConsoleWriterProvider,
+  ConsoleWriterSetup,
   LogWriterProvider,
+  LogWriterSetup,
   type ConsoleLike,
-  type ConsoleWriterProviderOptions,
+  type ConsoleOptions,
+  type ConsoleWriterSetupOptions,
   type LogLine,
-  type LogWriterProviderOptions,
+  type LogWriterOptions,
+  type LogWriterSetupOptions,
 } from './log/provider.ts';
 export {
   LeyyoSchemaProvider,
   LogSchemaProvider,
+  LogSchemaSetup,
   type ContextReader,
   type LeyyoTarget,
+  type LogSchemaOptions,
+  type LogSchemaSetupOptions,
 } from './log/schema.ts';
 export { renderText } from './log/text.ts';
 export {
@@ -410,8 +417,10 @@ export {
   Provider,
   provider,
   ProviderPool,
+  ProviderSetup,
   type ProviderAreaSpec,
   type ProviderClass,
+  type ProviderFactory,
 } from './provider/pool.ts';
 export {
   BUILTIN_PII_KEYS,

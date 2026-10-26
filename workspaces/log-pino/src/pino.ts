@@ -1,8 +1,10 @@
 import {
   LogWriterProvider,
+  LogWriterSetup,
   type LogFormat,
   type LogLine,
-  type LogWriterProviderOptions,
+  type LogWriterSetupOptions,
+  type ProviderFactory,
 } from '@leyyo/core';
 import { pino, type DestinationStream } from 'pino';
 
@@ -22,6 +24,19 @@ export interface PinoWriterOptions {
   readonly sync?: boolean;
 }
 
+/** Options a pino writer setup collects. */
+export interface PinoWriterSetupOptions extends LogWriterSetupOptions {
+  readonly pino?: PinoWriterOptions;
+}
+
+/** The setup of `PinoWriterProvider`. */
+export class PinoWriterSetup extends LogWriterSetup<PinoWriterProvider, PinoWriterSetupOptions> {
+  /** How pino writes: transports, or a destination. */
+  pino(options: PinoWriterOptions): this {
+    return this.set('pino', options);
+  }
+}
+
 /** A stream that can be flushed, as pino's destinations and transports can. */
 interface Flushable {
   flush(callback: (error?: Error | null) => void): void;
@@ -32,16 +47,23 @@ interface Flushable {
  * (`pino.destination`) and its transports (`pino.transport`: several targets at once, in worker
  * threads off the main loop). Leyyo builds and masks every line in the active schema; pino only
  * writes it, so a line is exactly the schema's JSON. JSON only.
- * `provider.define(new PinoWriterProvider({}, { transport: { target: 'pino/file' } }))`.
+ * `PinoWriterProvider.create().pino({ transport: { target: 'pino/file' } }).attach()`.
  */
 export class PinoWriterProvider extends LogWriterProvider<DestinationStream> {
   readonly formats: readonly LogFormat[] = ['json'];
   readonly native: DestinationStream;
 
-  /** Takes the Leyyo options of a log writer, then how pino writes. */
-  constructor(options: LogWriterProviderOptions = {}, pinoOptions: PinoWriterOptions = {}) {
-    super('pino', options);
-    const { transport, destination, sync } = pinoOptions;
+  /** The setup of a pino writer: `.pino(...)`, `.writer(...)`, `.attach()`. */
+  static create(name?: string): PinoWriterSetup {
+    const factory: ProviderFactory<PinoWriterProvider, PinoWriterSetupOptions> = (o, n) =>
+      new PinoWriterProvider(n, o);
+    return new PinoWriterSetup(name, factory);
+  }
+
+  /** Takes the Leyyo options of a log writer and how pino writes. */
+  protected constructor(name: string | undefined, options: Readonly<PinoWriterSetupOptions>) {
+    super('pino', name, options.writer);
+    const { transport, destination, sync } = options.pino ?? {};
     if (transport !== undefined) {
       this.native = pino.transport(transport);
     } else if (typeof destination === 'object') {

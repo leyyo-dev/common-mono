@@ -904,7 +904,7 @@ export class RootLogger extends Logger {
   /** Collects every line in the returned array instead of writing it. Only for tests. */
   $testCapture(): LogRecord[] {
     const records: LogRecord[] = [];
-    const capture = new CaptureWriterProvider(records);
+    const capture = CaptureWriterProvider.create(records);
     this.#state.writer = capture;
     provider.setSlot('log-writer', capture, false);
     this.#state.held = undefined;
@@ -917,8 +917,8 @@ export class RootLogger extends Logger {
    */
   $testReset(): void {
     const state = this.#state;
-    state.writer = new ConsoleWriterProvider();
-    state.schema = new LeyyoSchemaProvider();
+    state.writer = ConsoleWriterProvider.create().instance();
+    state.schema = LeyyoSchemaProvider.create().instance();
     provider.setSlot('log-writer', state.writer, true);
     provider.setSlot('log-schema', state.schema, true);
     state.format = undefined;
@@ -969,8 +969,12 @@ class CaptureWriterProvider extends LogWriterProvider<LogRecord[]> {
   readonly formats: readonly LogFormat[] = ['json', 'text'];
   readonly native: LogRecord[];
 
-  constructor(records: LogRecord[]) {
-    super('capture');
+  static create(records: LogRecord[]): CaptureWriterProvider {
+    return new CaptureWriterProvider(records);
+  }
+
+  private constructor(records: LogRecord[]) {
+    super('capture', undefined);
     this.native = records;
   }
 
@@ -989,8 +993,8 @@ const LOGGER_KEY = Symbol.for('leyyo.core.logger');
 
 /** A fresh logger state: the console writer and the `leyyo` schema, both defaults. */
 function createState(): LogState {
-  const writer = new ConsoleWriterProvider();
-  const schema = new LeyyoSchemaProvider();
+  const writer = ConsoleWriterProvider.create().instance();
+  const schema = LeyyoSchemaProvider.create().instance();
   // The defaults show in the pool until a writer or a schema is defined.
   provider.setSlot('log-writer', writer, true);
   provider.setSlot('log-schema', schema, true);
@@ -1005,7 +1009,7 @@ function createState(): LogState {
     thresholds: new Map(),
     held: undefined,
     warned: new Set(),
-    fallback: new ConsoleWriterProvider({ name: 'fallback' }),
+    fallback: ConsoleWriterProvider.create('fallback').instance(),
     lines: 0,
     codePiiKeys: new Set(),
     otaPiiKeys: new Set(),
@@ -1026,7 +1030,7 @@ export const logger: RootLogger = ((globalThis as Record<symbol, RootLogger | un
 provider.defineArea<LogWriterProvider>({
   area: 'log-writer',
   base: LogWriterProvider,
-  onDefine: (writer) => {
+  onAttach: (writer) => {
     logger.attachWriter(writer);
   },
 });
@@ -1034,7 +1038,7 @@ provider.defineArea<LogWriterProvider>({
 provider.defineArea<LogSchemaProvider>({
   area: 'log-schema',
   base: LogSchemaProvider,
-  onDefine: (schema) => {
+  onAttach: (schema) => {
     logger.attachSchema(schema);
   },
 });

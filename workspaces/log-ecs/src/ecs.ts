@@ -1,4 +1,13 @@
-import { CommonConfig, config, LogSchemaProvider, type LogRecord } from '@leyyo/core';
+import {
+  CommonConfig,
+  config,
+  LogSchemaProvider,
+  LogSchemaSetup,
+  type LogRecord,
+  type LogSchemaOptions,
+  type LogSchemaSetupOptions,
+  type ProviderFactory,
+} from '@leyyo/core';
 import { systemInfo } from '@leyyo/node';
 
 /** Elasticsearch field types of the log schema. */
@@ -83,22 +92,23 @@ export interface EcsComponentTemplate {
   readonly _meta: { readonly description: string };
 }
 
-/** Options of `EcsSchemaProvider`. */
-export interface EcsSchemaProviderOptions {
-  /** Name of the provider; `ecs` by default. */
-  readonly name?: string;
-}
-
 /**
  * Lines in Elastic Common Schema, for Elasticsearch and Kibana: ECS names, the service from the
  * package and `CommonConfig`, the error group as `event.category`, JSON texts for what has no
- * fixed field. `provider.define(new EcsSchemaProvider())`, then `mapContext` says which context
- * values become ECS fields, labels or extra values.
+ * fixed field. `EcsSchemaProvider.create().schema({ context: (read, to) => ... }).attach()`; the
+ * `context` mapping says which context values become ECS fields, labels or extra values.
  */
 export class EcsSchemaProvider extends LogSchemaProvider<EcsTarget> {
+  /** The setup of the ECS schema: `.schema(...)`, `.attach()`. */
+  static create(name?: string): LogSchemaSetup<EcsSchemaProvider, EcsTarget> {
+    const factory: ProviderFactory<EcsSchemaProvider, LogSchemaSetupOptions<EcsTarget>> = (o, n) =>
+      new EcsSchemaProvider(n, o.schema);
+    return new LogSchemaSetup(name, factory);
+  }
+
   /** The schema technology `ecs`. */
-  constructor(options: EcsSchemaProviderOptions = {}) {
-    super('ecs', options.name);
+  protected constructor(name: string | undefined, options?: LogSchemaOptions<EcsTarget>) {
+    super('ecs', name, options);
   }
 
   /** The record as a nested ECS object, without empty fields. */

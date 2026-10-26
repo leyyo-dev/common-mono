@@ -1,6 +1,6 @@
 import { Writable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { knownPii, logger, provider, type LeyyoSchemaProvider } from '@leyyo/core';
+import { knownPii, LeyyoSchemaProvider, logger, provider } from '@leyyo/core';
 import { asl, defineAslRules, StdoutWriterProvider, uncaughtHandler } from '@leyyo/node';
 
 /** A stream that keeps what is written to it. */
@@ -33,7 +33,7 @@ describe('[3.1] logging on Node', () => {
     const { stream, chunks } = collector();
     logger.$testReset();
     logger.setFormat('json');
-    provider.define(new StdoutWriterProvider({ stream }));
+    StdoutWriterProvider.create().stdout({ stream }).attach();
     logger.info('first', { n: 1 });
     logger.info('second', { n: 2 });
     expect(chunks).toHaveLength(0);
@@ -56,10 +56,14 @@ describe('[3.1] logging on Node', () => {
     const lines = logger.$testCapture();
     expect(asl.isPii(profile.tokens.email)).toBe(true);
     expect(asl.isPii(profile.tokens.tenant)).toBe(false);
-    (logger.schema as LeyyoSchemaProvider).mapContext((read, to) => {
-      to.value('email', read(profile.tokens.email));
-      to.value('tenant', read(profile.tokens.tenant));
-    });
+    LeyyoSchemaProvider.create()
+      .schema({
+        context: (read, to) => {
+          to.value('email', read(profile.tokens.email));
+          to.value('tenant', read(profile.tokens.tenant));
+        },
+      })
+      .attach();
     asl.run('http', () => {
       profile.set('email', 'ada@example.com');
       profile.set('tenant', 't1');

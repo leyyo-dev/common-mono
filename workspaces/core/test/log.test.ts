@@ -18,11 +18,12 @@ import {
   setCallScope,
   token,
   ConsoleWriterProvider,
-  provider,
   Fqn,
   InjectLogger,
   LeyyoSchemaProvider,
   LogWriterProvider,
+  LogWriterSetup,
+  LogSchemaSetup,
   OnBootstrap,
   parseInput,
   knownPii,
@@ -168,15 +169,20 @@ describe('[14.1] logger', () => {
       isPii: (key) => key === email,
     };
     setCallScope(scope);
-    const schema = logger.schema as LeyyoSchemaProvider;
-    schema.mapContext((read, to) => {
-      to.value('tenant', read(tenant));
-      to.value('email', read(email));
-    });
+    let isBroken = false;
+    LeyyoSchemaProvider.create()
+      .schema({
+        context: (read, to) => {
+          if (isBroken) {
+            throw new BaseError('no tenant');
+          }
+          to.value('tenant', read(tenant));
+          to.value('email', read(email));
+        },
+      })
+      .attach();
     logger.info('in context');
-    schema.mapContext(() => {
-      throw new BaseError('no tenant');
-    });
+    isBroken = true;
     logger.info('broken mapping');
     expect(lines[0]?.context).toEqual({
       kind: 'http',
@@ -198,33 +204,36 @@ describe('[14.1] logger', () => {
       error: (text: string) => written.push(`error ${text}`),
     };
     logger.setFormat('text');
-    provider.define(
-      new ConsoleWriterProvider({
-        console: out,
+    ConsoleWriterProvider.create()
+      .console({ console: out })
+      .writer({
         textFormatter: (line) =>
           `${line.record.level}|${line.record.message}|${(line.record.tags ?? []).join(',')}`,
-      }),
-    );
+      })
+      .attach();
     logger.named('test.log.Sink').debug('quiet');
     logger.warn('careful');
     logger.tagged('audit').info('user deleted');
     expect(written).toEqual(['warn warn|careful|', 'info info|user deleted|audit']);
     expect(logger.status().lines).toBe(2);
-    expect(() => {
-      provider.define(new ConsoleWriterProvider({ name: 'second' }));
-    }).toThrow('already has a provider (console)');
-    expect(() => {
-      provider.define({ area: 'log-writer', name: 'fake' } as unknown as LogWriterProvider);
-    }).toThrow('must extend LogWriterProvider');
+    expect(() => ConsoleWriterProvider.create('second').attach()).toThrow(
+      'already has a provider (console)',
+    );
     class Broken extends LogWriterProvider<undefined> {
       readonly formats: readonly LogFormat[] = ['json', 'text'];
       readonly native = undefined;
+      static create(): LogWriterSetup<Broken> {
+        return new LogWriterSetup(undefined, () => new Broken());
+      }
+      protected constructor() {
+        super('broken', undefined);
+      }
       protected write(): void {
         throw new BaseError('writer down');
       }
     }
     logger.$testReset();
-    provider.define(new Broken('broken'));
+    Broken.create().attach();
     expect(() => {
       logger.error('still fine');
     }).not.toThrow();
@@ -238,7 +247,7 @@ describe('[14.1] logger', () => {
       warn: (text: string) => written.push(text),
       error: (text: string) => written.push(text),
     };
-    provider.define(new ConsoleWriterProvider({ console: out }));
+    ConsoleWriterProvider.create().console({ console: out }).attach();
     config.load({ sources: [source({ LOG_FORMAT: 'json' })] });
     expect(logger.format).toBe('json');
     logger.info('as json', { a: 1 });
@@ -248,20 +257,21 @@ describe('[14.1] logger', () => {
       fields: { a: 1 },
     });
     class Odd extends LeyyoSchemaProvider {
+      static createOdd(): LogSchemaSetup<Odd> {
+        return new LogSchemaSetup(undefined, () => new Odd(undefined));
+      }
       override toObject(): Record<string, unknown> {
         return { big: 1n };
       }
     }
-    provider.define(new Odd());
+    Odd.createOdd().attach();
     expect(logger.schema).toBeInstanceOf(Odd);
     logger.info('odd line');
     expect(JSON.parse(written[1] ?? '')).toMatchObject({
       message: 'odd line',
       problems: ['[Unserializable log line]'],
     });
-    expect(() => {
-      provider.define(new LeyyoSchemaProvider());
-    }).toThrow('already has a provider');
+    expect(() => LeyyoSchemaProvider.create().attach()).toThrow('already has a provider');
     logger.setFormat('text');
     expect(() => logger.setFormat('json')).toThrow('only once');
     logger.info('as text');
@@ -274,11 +284,17 @@ describe('[14.1] logger', () => {
       readonly formats: readonly LogFormat[] = ['json'];
       override readonly schemas = ['ecs'];
       readonly native = undefined;
+      static create(): LogWriterSetup<JsonOnly> {
+        return new LogWriterSetup(undefined, () => new JsonOnly());
+      }
+      protected constructor() {
+        super('elastic', undefined);
+      }
       protected write(line: { text(): string }): void {
         lines.push(line.text());
       }
     }
-    provider.define(new JsonOnly('elastic'));
+    JsonOnly.create().attach();
     config.load({ sources: [source({ LOG_FORMAT: 'json' })] });
     expect(() => {
       logger.verify();
@@ -533,7 +549,7 @@ describe('[14.2] what the core logs', () => {
         logger.info('booting');
       }
     }
-    provider.define(new ConsoleWriterProvider({ console: out }));
+    ConsoleWriterProvider.create().console({ console: out }).attach();
     config.load({ sources: [source({ LOG_FORMAT: 'text' })] });
     const lifecycle = new Lifecycle({
       container: new Container({ classes: [Starter] }),

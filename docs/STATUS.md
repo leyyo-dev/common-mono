@@ -279,11 +279,14 @@ http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_L
 - **Providers** (`workspaces/core/src/provider`; the leyyo `prv` rule): what runs the
   application (an HTTP framework, a WebSocket server) or does a local job for it (a log writer, a
   log schema) extends `Provider` (`area`, `tech`, `name`, `native`; `label` is `tech` or
-  `tech:name`) and is set with `provider.define(new XProvider({ ...leyyo }, { ...library }))` on
-  the single `provider` instance; one provider per area, some areas with a default. Areas are
-  defined once with `provider.defineArea({ area, base, requires, onDefine })`, which checks the
-  class, a second provider and unknown areas; `provider.verify()` (at start) checks `requires`.
-  `provider.get(Class)` / `find(Class)` give the provider typed; `report()` (`{ 'log-writer':
+  `tech:name`) and is set up with a chain: `XProvider.create(name?).<tech>(...).<area>(...)
+.attach()` (Phase 3 step 1: constructors are protected; the setup class has only setup methods,
+  each once, and `attach()`; the provider has no setup methods; a setup never attached stops the
+  start). One provider per area unless the area holds several by name (`multiple`), some areas
+  with a default. Areas are defined once with `provider.defineArea({ area, base, multiple,
+requires, onAttach })`, which checks the class, a second provider or name and unknown areas;
+  `provider.verify()` (at start) checks `requires` and unattached setups.
+  `provider.get(Class, name?)` / `find(Class, name?)` give the provider typed; `report()` (`{ 'log-writer':
 'console' }`), `print()` (the lifecycle prints it at start), `list()`, `areas()`. Log areas:
   `log-writer` (`LogWriterProvider`, default `ConsoleWriterProvider`) and `log-schema`
   (`LogSchemaProvider`, default `LeyyoSchemaProvider`). Remote systems (databases, caches,

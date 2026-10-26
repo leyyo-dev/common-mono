@@ -32,26 +32,22 @@ npm install @leyyo/log-pino @leyyo/node @leyyo/core
 ```
 
 ```ts
-import { provider } from '@leyyo/core';
 import { PinoWriterProvider } from '@leyyo/log-pino';
 
 // stdout, asynchronously
-provider.define(new PinoWriterProvider());
+PinoWriterProvider.create().attach();
 
 // or several targets through pino transports
-provider.define(
-  new PinoWriterProvider(
-    {},
-    {
-      transport: {
-        targets: [
-          { target: 'pino/file', options: { destination: 1 } },
-          { target: 'pino/file', options: { destination: './logs/app.log', mkdir: true } },
-        ],
-      },
+PinoWriterProvider.create()
+  .pino({
+    transport: {
+      targets: [
+        { target: 'pino/file', options: { destination: 1 } },
+        { target: 'pino/file', options: { destination: './logs/app.log', mkdir: true } },
+      ],
     },
-  ),
-);
+  })
+  .attach();
 ```
 
 pino is installed by this package only; import it from here when the application needs it: `import { pino } from '@leyyo/log-pino'`.

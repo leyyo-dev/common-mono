@@ -8,6 +8,5 @@ export {
   type EcsContextField,
   type EcsFieldType,
   type EcsMapping,
-  type EcsSchemaProviderOptions,
   type EcsTarget,
 } from './ecs.ts';

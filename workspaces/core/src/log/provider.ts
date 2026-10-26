@@ -1,4 +1,4 @@
-import { Provider } from '../provider/pool.ts';
+import { Provider, ProviderSetup, type ProviderFactory } from '../provider/pool.ts';
 import type { LogFormat, LogRecord } from './record.ts';
 
 /** A line on its way to the providers: the record, and its JSON and text forms, each built once. */
@@ -10,18 +10,32 @@ export interface LogLine {
   text(): string;
 }
 
-/** Options every provider takes, beside the options of its own library. */
-export interface LogWriterProviderOptions {
-  /** Name of the provider, unique among the log writers; the technology by default. */
-  readonly name?: string;
+/** Leyyo options of every log writer (`.writer(...)`), beside the options of its own library. */
+export interface LogWriterOptions {
   /** Builds the text lines of this provider, e.g. in an access log format; the default line otherwise. */
   readonly textFormatter?: (line: LogLine) => string;
+}
+
+/** Options a log writer setup collects, by setup method. */
+export interface LogWriterSetupOptions {
+  readonly writer?: LogWriterOptions;
+}
+
+/** The setup of a log writer: `.writer(...)`, the technology's own method, `.attach()`. */
+export class LogWriterSetup<
+  P extends LogWriterProvider,
+  O extends LogWriterSetupOptions = LogWriterSetupOptions,
+> extends ProviderSetup<P, O> {
+  /** The options every log writer takes. */
+  writer(options: LogWriterOptions): this {
+    return this.set('writer', options);
+  }
 }
 
 /**
  * Where log lines go: the console, stdout, pino, a log database... A provider says which formats
  * and schemas it can write; the logger builds and masks every line once, and the provider only
- * writes it. Register one with `provider.define(new XWriterProvider({ ...leyyo }, { ...library }))`.
+ * writes it: `PinoWriterProvider.create().pino({ ... }).writer({ ... }).attach()`.
  */
 export abstract class LogWriterProvider<N = unknown> extends Provider<N> {
   readonly area = 'log-writer';
@@ -31,9 +45,9 @@ export abstract class LogWriterProvider<N = unknown> extends Provider<N> {
   /** Schema technologies (`leyyo`, `ecs`...) the writer can write JSON in; empty means every schema. */
   readonly schemas: readonly string[] = [];
 
-  /** Takes the technology (`console`, `pino`...) and the options every log writer shares. */
-  constructor(tech: string, options: LogWriterProviderOptions = {}) {
-    super(tech, options.name);
+  /** Takes the technology (`console`, `pino`...), the name and the options every log writer shares. */
+  protected constructor(tech: string, name: string | undefined, options: LogWriterOptions = {}) {
+    super(tech, name);
     this.textFormatter = options.textFormatter;
   }
 
@@ -89,10 +103,26 @@ export abstract class LogWriterProvider<N = unknown> extends Provider<N> {
 /** What `ConsoleWriterProvider` writes to: the global console or one of the same shape. */
 export type ConsoleLike = Pick<Console, 'debug' | 'info' | 'warn' | 'error'>;
 
-/** Options of `ConsoleWriterProvider`. */
-export interface ConsoleWriterProviderOptions extends LogWriterProviderOptions {
+/** Options of `.console(...)`. */
+export interface ConsoleOptions {
   /** The console to write to; the global one by default. */
   readonly console?: ConsoleLike;
+}
+
+/** Options a console writer setup collects. */
+export interface ConsoleWriterSetupOptions extends LogWriterSetupOptions {
+  readonly console?: ConsoleOptions;
+}
+
+/** The setup of `ConsoleWriterProvider`. */
+export class ConsoleWriterSetup extends LogWriterSetup<
+  ConsoleWriterProvider,
+  ConsoleWriterSetupOptions
+> {
+  /** The console's own options. */
+  console(options: ConsoleOptions): this {
+    return this.set('console', options);
+  }
 }
 
 /**
@@ -103,10 +133,17 @@ export class ConsoleWriterProvider extends LogWriterProvider<ConsoleLike> {
   readonly formats: readonly LogFormat[] = ['json', 'text'];
   readonly native: ConsoleLike;
 
+  /** The setup of a console writer: `.console(...)`, `.writer(...)`, `.attach()`. */
+  static create(name?: string): ConsoleWriterSetup {
+    const factory: ProviderFactory<ConsoleWriterProvider, ConsoleWriterSetupOptions> = (o, n) =>
+      new ConsoleWriterProvider(n, o);
+    return new ConsoleWriterSetup(name, factory);
+  }
+
   /** Writes to the given console, or to the global one. */
-  constructor(options: ConsoleWriterProviderOptions = {}) {
-    super('console', options);
-    this.native = options.console ?? globalThis.console;
+  protected constructor(name: string | undefined, options: Readonly<ConsoleWriterSetupOptions>) {
+    super('console', name, options.writer);
+    this.native = options.console?.console ?? globalThis.console;
   }
 
   protected write(line: LogLine, format: LogFormat): void {

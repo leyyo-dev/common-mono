@@ -38,7 +38,7 @@ describe('[1.1] pino writer', () => {
   it('[1.1.1] writes the schema line as it is, without fields of pino', async () => {
     const { stream, lines } = collector();
     logger.setFormat('json');
-    provider.define(new PinoWriterProvider({}, { destination: stream }));
+    PinoWriterProvider.create().pino({ destination: stream }).attach();
     expect(provider.report()['log-writer']).toBe('pino');
     logger.named('Orders').info('order created', { orderId: 7 });
     logger.debug('not written');
@@ -57,7 +57,7 @@ describe('[1.1] pino writer', () => {
   it('[1.1.2] writes to a file through pino.destination', async () => {
     const file = join(mkdtempSync(join(tmpdir(), 'leyyo-pino-')), 'app.log');
     logger.setFormat('json');
-    provider.define(new PinoWriterProvider({}, { destination: file, sync: true }));
+    PinoWriterProvider.create().pino({ destination: file, sync: true }).attach();
     logger.warn('disk line', { n: 1 });
     await logger.flush();
     const [line] = readFileSync(file, 'utf8').trim().split('\n');
@@ -70,7 +70,7 @@ describe('[1.1] pino writer', () => {
 
   it('[1.1.3] writes JSON only: text fails at start on a server', () => {
     const { stream } = collector();
-    provider.define(new PinoWriterProvider({}, { destination: stream }));
+    PinoWriterProvider.create().pino({ destination: stream }).attach();
     config.load({ sources: [source({ LOG_FORMAT: 'text' })] });
     expect(() => {
       logger.verify();
