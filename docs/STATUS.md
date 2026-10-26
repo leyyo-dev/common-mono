@@ -418,6 +418,25 @@ caller?)` (403 `FieldAccessDeniedError`, group `security`, only field names);
   correlation id, handler errors, 404, invalid JSON (400), a body too large (413), multipart
   uploads and their limits.
 
+- **Phase 3-4b, lighter and serverless HTTP servers**:
+  - `@leyyo/http/server` now holds what providers share: `readBody` (JSON within
+    `bodyLimitBytes`, multipart with busboy within `uploadLimitBytes`; busboy moved here from
+    the Express provider), `HttpRouter` / `parseQuery` for providers without a router, and
+    `HttpFunctionProvider` for function platforms (no port; `dispatch` answers one request;
+    `startFunction()` starts the application once, on the first call). `MemoryHttpProvider`
+    is built on it.
+  - `@leyyo/http-node` (`NodeHttpProvider`): `node:http` without a framework, for containers
+    (Cloud Run, Container Apps, App Runner, Serverless Containers, SAE).
+  - `@leyyo/http-aws-lambda` (`AwsLambdaProvider`): API Gateway payload 1.0 and 2.0, function
+    URLs and ALB (status text, URL-encoded query, multi-value headers); `export const handler =
+AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a request
+    without one; shutdown hooks are not guaranteed (no signal from Lambda).
+  - The shared suite runs over the network or, for function providers, through a sender that
+    builds the platform's event from a web `Request` (`serverSuite(file, attach, send)`).
+  - Next (Phase 3-4c): Azure Functions, Google Cloud Functions, Yandex Cloud Functions,
+    Alibaba Function Compute; cloud providers' classes carry the cloud's name
+    (`AzureFunctionsProvider`, `GoogleFunctionsProvider`...).
+
 ## Build-time checks (for `@leyyo/build`)
 
 What the runtime sees only when the code runs, so `@leyyo/build` should check statically,

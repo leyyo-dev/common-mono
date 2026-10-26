@@ -67,3 +67,5 @@ the answer is a plain array with `Total-Count` and `Result-Offset` headers.
 
 In tests, `MemoryHttpProvider` answers requests without a network:
 `MemoryHttpProvider.create().attach()`, `httpServer.mount()`, then `inject({ method, path })`.
+
+Writing a provider: extend `HttpServerProvider` and `HttpServerSetup` for a framework that listens, or `HttpFunctionProvider` for a function platform (no port; `dispatch` answers one request, `startFunction()` starts the application on the first call). `readBody` reads JSON and multipart bodies within the limits, `HttpRouter` finds routes for providers without a router, and `errorReply` gives the public error body of errors that happen before a handler runs.

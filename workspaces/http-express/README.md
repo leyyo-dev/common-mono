@@ -49,6 +49,6 @@ ExpressProvider.create()
   .attach();
 ```
 
-Bodies are read by Leyyo: JSON up to `bodyLimitBytes`, multipart forms (with busboy) up to `uploadLimitBytes`; no Express body parser is needed. The query parser is Leyyo's (`simple`).
+Bodies are read by Leyyo (`readBody` of `@leyyo/http/server`): JSON up to `bodyLimitBytes`, multipart forms up to `uploadLimitBytes`; no Express body parser is needed. The query parser is Leyyo's (`simple`).
 
 Express is installed by this package only; import it from here when the application needs it: `import { express } from '@leyyo/http-express'`. `native` is the Express application.

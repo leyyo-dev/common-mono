@@ -1,22 +1,19 @@
-import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import busboy from 'busboy';
 import express, { type Express, type Request, type Response } from 'express';
 import { BaseError, type ProviderFactory } from '@leyyo/core';
-import type { HttpFile } from '@leyyo/http';
 import {
-  BodyTooLargeError,
   errorReply,
   HttpServerProvider,
   HttpServerSetup,
-  InvalidBodyError,
+  readBody,
   RouteNotFoundError,
-  UploadTooLargeError,
   type HttpAddress,
   type HttpProviderRoute,
   type HttpReply,
   type HttpRequest,
   type HttpServerSetupOptions,
+  type ReadBody,
 } from '@leyyo/http/server';
 
 /** Options of `.express(...)`. */
@@ -39,85 +36,6 @@ export class ExpressSetup extends HttpServerSetup<ExpressProvider, ExpressSetupO
 }
 
 type RouteMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
-
-/** What a request's body became: JSON or form fields, and the files of a multipart form. */
-interface ReadBody {
-  readonly body: unknown;
-  readonly files: Readonly<Record<string, readonly HttpFile[]>>;
-}
-
-const NO_BODY: ReadBody = { body: undefined, files: {} };
-
-/** Reads the whole stream, refusing more than `limitBytes`. */
-async function readText(req: IncomingMessage, limitBytes: number): Promise<string> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    const buffer = chunk as Buffer;
-    size += buffer.length;
-    if (size > limitBytes) {
-      throw new BodyTooLargeError({ limitBytes });
-    }
-    chunks.push(buffer);
-  }
-  return Buffer.concat(chunks).toString('utf8');
-}
-
-/** Reads a multipart form with busboy: fields into the body, files buffered into `File`s. */
-function readMultipart(req: IncomingMessage, limitBytes: number): Promise<ReadBody> {
-  return new Promise((resolve, reject) => {
-    const fields: Record<string, unknown> = {};
-    const files: Record<string, HttpFile[]> = {};
-    let total = 0;
-    let failure: BaseError | undefined;
-    let parser: busboy.Busboy;
-    try {
-      parser = busboy({ headers: req.headers, limits: { fileSize: limitBytes } });
-    } catch (e) {
-      reject(InvalidBodyError.from(e));
-      return;
-    }
-    parser.on('field', (name, value) => {
-      const known = fields[name];
-      fields[name] =
-        known === undefined
-          ? value
-          : [...(Array.isArray(known) ? (known as unknown[]) : [known]), value];
-    });
-    parser.on('file', (name, stream, info) => {
-      const chunks: Buffer[] = [];
-      stream.on('data', (chunk: Buffer) => {
-        total += chunk.length;
-        if (total > limitBytes) {
-          failure ??= new UploadTooLargeError({ field: name, maxSizeBytes: limitBytes });
-        } else {
-          chunks.push(chunk);
-        }
-      });
-      stream.on('limit', () => {
-        failure ??= new UploadTooLargeError({ field: name, maxSizeBytes: limitBytes });
-      });
-      stream.on('end', () => {
-        // A copy into a plain ArrayBuffer, as `File` takes.
-        const content = new Uint8Array(Buffer.concat(chunks));
-        (files[name] ??= []).push(
-          new File([content], info.filename ?? name, { type: info.mimeType }),
-        );
-      });
-    });
-    parser.on('error', (e: unknown) => {
-      reject(InvalidBodyError.from(e));
-    });
-    parser.on('close', () => {
-      if (failure === undefined) {
-        resolve({ body: fields, files });
-      } else {
-        reject(failure);
-      }
-    });
-    req.pipe(parser);
-  });
-}
 
 function headersOf(req: Request): Record<string, string> {
   return Object.fromEntries(
@@ -207,9 +125,10 @@ export class ExpressProvider extends HttpServerProvider<Express> {
   }
 
   async #serve(route: HttpProviderRoute, req: Request, res: Response): Promise<void> {
+    const headers = headersOf(req);
     let read: ReadBody;
     try {
-      read = await this.#read(req);
+      read = await readBody(req, headers, this);
     } catch (e) {
       write(res, errorReply(BaseError.cast(e)));
       return;
@@ -219,31 +138,11 @@ export class ExpressProvider extends HttpServerProvider<Express> {
       path: req.path,
       params: req.params as Record<string, string>,
       query: req.query as Record<string, string | readonly string[]>,
-      headers: headersOf(req),
+      headers,
       body: read.body,
       files: read.files,
       ...(req.ip === undefined ? {} : { ip: req.ip }),
     };
     write(res, await route.handle(request));
-  }
-
-  async #read(req: Request): Promise<ReadBody> {
-    const type = req.headers['content-type'] ?? '';
-    if (type.startsWith('multipart/form-data')) {
-      return readMultipart(req, this.uploadLimitBytes);
-    }
-    const text = await readText(req, this.bodyLimitBytes);
-    if (text === '') {
-      return NO_BODY;
-    }
-    if (!type.includes('json')) {
-      // Only JSON and multipart bodies are read; others are kept as text.
-      return { body: text, files: {} };
-    }
-    try {
-      return { body: JSON.parse(text) as unknown, files: {} };
-    } catch (e) {
-      throw InvalidBodyError.from(e);
-    }
   }
 }

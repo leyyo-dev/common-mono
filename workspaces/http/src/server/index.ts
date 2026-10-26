@@ -2,6 +2,9 @@
 import '@leyyo/node';
 import '../index.ts';
 
+export { readBody, type BodyLimits, type BodySource, type ReadBody } from './body.ts';
+export { HttpFunctionProvider, startFunction, type FunctionRequest } from './function.ts';
+export { HttpRouter, parseQuery, type RouteMatch } from './router.ts';
 export {
   BodyTooLargeError,
   errorReply,

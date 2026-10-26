@@ -122,21 +122,35 @@ class SuiteController extends SuiteApi {
   }
 }
 
-/** Runs the shared tests as file `file` of the provider's tests. */
+/**
+ * Sends a request to a provider without a network (a function platform): it builds the
+ * platform's event from the web `Request` and turns the platform's result into a `Response`.
+ */
+export type SuiteSender = (server: HttpServerProvider, request: Request) => Promise<Response>;
+
+/**
+ * Runs the shared tests as file `file` of the provider's tests: over the network with `fetch`,
+ * or through `send` for providers without a port.
+ */
 export function serverSuite(
   file: number,
   attach: (http: HttpServerOptions) => HttpServerProvider,
+  send?: SuiteSender,
 ): void {
   const id = (suite: number, test?: number): string =>
     `[${String(file)}.${String(suite)}${test === undefined ? '' : `.${String(test)}`}]`;
-  let base = '';
+  let origin = '';
   let server: HttpServerProvider;
+  const call = (path: string, init?: RequestInit): Promise<Response> =>
+    send === undefined
+      ? fetch(`${origin}/suite${path}`, init)
+      : send(server, new Request(`http://function.test/suite${path}`, init));
 
   beforeAll(async () => {
     server = attach({ port: 0, host: '127.0.0.1', contextPath: 'suite', bodyLimitBytes: 200 });
     httpServer.mount({ controllers: [SuiteController] });
     const address = await server.listen();
-    base = `http://127.0.0.1:${String(address.port)}/suite`;
+    origin = `http://127.0.0.1:${String(address.port)}`;
   });
 
   afterAll(async () => {
@@ -147,11 +161,11 @@ export function serverSuite(
 
   describe(`${id(1)} HTTP server provider`, () => {
     it(`${id(1, 1)} reads path and query; a list is an array with paging headers`, async () => {
-      const one = await fetch(`${base}/orders/7`);
+      const one = await call('/orders/7');
       expect(one.status).toBe(200);
       expect(one.headers.get('content-type')).toContain('application/json');
       expect(await one.json()).toEqual({ id: 7, title: 'one' });
-      const list = await fetch(`${base}/orders?limit=2`);
+      const list = await call('/orders?limit=2');
       expect(await list.json()).toEqual([
         { id: 1, title: 't' },
         { id: 2, title: 't' },
@@ -161,7 +175,7 @@ export function serverSuite(
     });
 
     it(`${id(1, 2)} reads a JSON body and headers; statuses and response headers follow the handler`, async () => {
-      const created = await fetch(`${base}/orders`, {
+      const created = await call('/orders', {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -174,22 +188,22 @@ export function serverSuite(
       expect(created.headers.get('content-language')).toBe('tr');
       expect(created.headers.get('correlation-id')).toBe('suite-1');
       expect(await created.json()).toEqual({ id: 9, title: 'new' });
-      const removed = await fetch(`${base}/orders/7`, { method: 'DELETE' });
+      const removed = await call('/orders/7', { method: 'DELETE' });
       expect(removed.status).toBe(204);
       expect(await removed.text()).toBe('');
     });
 
     it(`${id(1, 3)} errors share one body: handler errors, unknown routes, bad and large bodies`, async () => {
-      const locked = await fetch(`${base}/orders/13`);
+      const locked = await call('/orders/13');
       expect(locked.status).toBe(409);
       expect(await locked.json()).toMatchObject({ params: { $code: 'suite.order-locked' } });
-      const missing = await fetch(`${base}/nothing`);
+      const missing = await call('/nothing');
       expect(missing.status).toBe(404);
       expect(await missing.json()).toMatchObject({
         params: { $code: 'leyyo.http.route-not-found' },
       });
       const post = (body: string) =>
-        fetch(`${base}/orders`, {
+        call('/orders', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body,
@@ -209,7 +223,7 @@ export function serverSuite(
         const form = new FormData();
         form.append('caption', 'front');
         form.append('image', new Blob([content], { type }), 'a.png');
-        return fetch(`${base}/orders/1/avatar`, { method: 'POST', body: form });
+        return call('/orders/1/avatar', { method: 'POST', body: form });
       };
       const ok = await send('png!', 'image/png');
       expect(ok.status).toBe(202);
