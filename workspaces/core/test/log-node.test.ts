@@ -91,7 +91,7 @@ describe('[22.1] logging on Node', () => {
     await handle('rejection', new Error('lost promise'));
     expect(lines[0]).toMatchObject({
       level: 'fatal',
-      logger: 'leyyo.node.Process',
+      logger: 'leyyo.core.Process',
       message: 'unhandled rejection',
       error: { message: 'lost promise' },
     });

@@ -10,7 +10,7 @@ export interface UncaughtOptions {
   readonly exit?: (code: number) => void;
 }
 
-const INSTALLED = Symbol.for('leyyo.node.uncaught');
+const INSTALLED = Symbol.for('leyyo.core.uncaught');
 
 /**
  * What happens to an uncaught exception or an unhandled rejection: a `fatal` line, the writer
@@ -23,7 +23,7 @@ export function uncaughtHandler(
   const exit = options.exit ?? ((code: number) => process.exit(code));
   return async (kind, error) => {
     logger
-      .named('leyyo.node.Process')
+      .named('leyyo.core.Process')
       .fatal(kind === 'exception' ? 'uncaught exception' : 'unhandled rejection', error);
     const timeout = new Promise<void>((resolve) => {
       setTimeout(resolve, options.flushTimeoutMs ?? 2000).unref();

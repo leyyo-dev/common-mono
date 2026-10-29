@@ -292,7 +292,7 @@ export class Asl implements CallScope {
   }
 }
 
-const ASL_KEY = Symbol.for('leyyo.node.asl');
+const ASL_KEY = Symbol.for('leyyo.core.asl');
 
 /** The async local storage of the process; a second copy of the same version shares it. */
 export const asl: Asl = ((globalThis as Record<symbol, Asl | undefined>)[ASL_KEY] ??= new Asl());

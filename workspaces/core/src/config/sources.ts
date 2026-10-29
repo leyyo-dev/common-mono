@@ -59,7 +59,7 @@ const VAR = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
  * key: `{ "mrp.work-orders": { "timeout": 34 } }` fills the `@ConfigKey` fields of the section
  * with that path (a flat value, `{ "DB_HOST": "db" }`, is an environment key). JSON types are
  * kept (lists are arrays); `${VAR}` in strings is replaced from the environment.
- * @throws {DeveloperError} `leyyo.node.config.invalid-file` for a file that is not valid JSON or
+ * @throws {DeveloperError} `leyyo.core.config.invalid-file` for a file that is not valid JSON or
  * that names an unknown variable.
  */
 export function fileSource(options: FileSourceOptions = {}): ConfigSource {
@@ -80,13 +80,13 @@ export function fileSource(options: FileSourceOptions = {}): ConfigSource {
       parsed = JSON.parse(readFileSync(path, 'utf8'));
     } catch (e) {
       throw DeveloperError.from(e, `Config file ${file} is not valid JSON`, {
-        $code: 'leyyo.node.config.invalid-file',
+        $code: 'leyyo.core.config.invalid-file',
         file,
       });
     }
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       throw new DeveloperError(
-        'leyyo.node.config.invalid-file',
+        'leyyo.core.config.invalid-file',
         `Config file ${file} must be an object of sections`,
         { file },
       );
@@ -103,7 +103,7 @@ export function fileSource(options: FileSourceOptions = {}): ConfigSource {
           const replacement = env[name];
           if (replacement === undefined) {
             throw new DeveloperError(
-              'leyyo.node.config.invalid-file',
+              'leyyo.core.config.invalid-file',
               `${key} refers to \${${name}}, which is not set`,
               { key, variable: name },
             );
