@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { transform } from 'esbuild';
 import { defaultServerConditions, type Plugin } from 'vite';
 import { defineConfig, type ViteUserConfig } from 'vitest/config';
@@ -51,9 +52,9 @@ export function defineLeyyoConfig(files: LeyyoTestFiles): ReturnType<typeof defi
       test: {
         include: [...files.include],
         exclude: ['**/node_modules/**', '**/dist/**', '**/src/assets/**'],
-        // Logs only for failing tests; the logger itself is silenced through LOG_LEVEL.
+        // Console output only for failing tests; stdout is silenced in vitest.setup.ts.
         silent: 'passed-only',
-        env: { LOG_LEVEL: 'silent' },
+        setupFiles: [fileURLToPath(new URL('vitest.setup.ts', import.meta.url))],
         reporters: ['tree'],
         environment: 'node',
         globals: false,

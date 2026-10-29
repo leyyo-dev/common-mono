@@ -42,6 +42,7 @@ Workspaces refer to each other with `"*"`. `commands/` holds shared scripts copi
 - Test names carry a hierarchical id, e.g. `[1.4.2] rejects a decorator on a wrong target`.
 - Vitest transforms `.ts` files with esbuild (`vitest.config.ts`); Vite's default transformer does not handle TC39 decorators.
 - `npm run test:dist` tests the built `dist/` output (after `npm run build`).
+- Test runs are quiet: console output shows only for failing tests, and test workers write nothing to stdout (`vitest.setup.ts`), where the default log writer goes. A test of a writer gives it a stream of its own.
 
 ## Before committing
 
