@@ -26,10 +26,7 @@
     "workspaces/log-ecs",
     "workspaces/log-pino",
     "workspaces/server",
-    "workspaces/http-express",
-    "workspaces/http-fastify",
-    "workspaces/http-node",
-    "workspaces/http-aws-lambda",
+    "workspaces/server-node",
     "workspaces/playground"
   ],
   "engines": {

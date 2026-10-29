@@ -27,17 +27,14 @@
 
 Monorepo of the Leyyo platform. The components are published to npm on their own; all workspaces share one version.
 
-| Workspace       | Folder                       | Package                  | Runs in                                                      |
-| --------------- | ---------------------------- | ------------------------ | ------------------------------------------------------------ |
-| core            | `workspaces/core`            | `@leyyo/core`            | Node.js only (`x-be-component`)                              |
-| log-ecs         | `workspaces/log-ecs`         | `@leyyo/log-ecs`         | the Elastic log schema, Node.js (`x-be-component`)           |
-| log-pino        | `workspaces/log-pino`        | `@leyyo/log-pino`        | the pino log writer, Node.js (`x-be-component`)              |
-| server          | `workspaces/server`          | `@leyyo/server`          | the HTTP contract and the server, Node.js (`x-be-component`) |
-| http-express    | `workspaces/http-express`    | `@leyyo/http-express`    | the Express server, Node.js (`x-be-component`)               |
-| http-fastify    | `workspaces/http-fastify`    | `@leyyo/http-fastify`    | the Fastify server, Node.js (`x-be-component`)               |
-| http-node       | `workspaces/http-node`       | `@leyyo/http-node`       | the `node:http` server, Node.js (`x-be-component`)           |
-| http-aws-lambda | `workspaces/http-aws-lambda` | `@leyyo/http-aws-lambda` | the AWS Lambda server, Node.js (`x-be-component`)            |
-| playground      | `workspaces/playground`      | `@leyyo/playground`      | a private demo application (`x-bare-app`)                    |
+| Workspace   | Folder                   | Package              | Runs in                                                      |
+| ----------- | ------------------------ | -------------------- | ------------------------------------------------------------ |
+| core        | `workspaces/core`        | `@leyyo/core`        | Node.js only (`x-be-component`)                              |
+| log-ecs     | `workspaces/log-ecs`     | `@leyyo/log-ecs`     | the Elastic log schema, Node.js (`x-be-component`)           |
+| log-pino    | `workspaces/log-pino`    | `@leyyo/log-pino`    | the pino log writer, Node.js (`x-be-component`)              |
+| server      | `workspaces/server`      | `@leyyo/server`      | the HTTP contract and the server, Node.js (`x-be-component`) |
+| server-node | `workspaces/server-node` | `@leyyo/server-node` | the `node:http` server, Node.js (`x-be-component`)           |
+| playground  | `workspaces/playground`  | `@leyyo/playground`  | a private demo application (`x-bare-app`)                    |
 
 ## Commands
 

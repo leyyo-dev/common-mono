@@ -469,6 +469,14 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   `parseQuery` caches parsed queries the same way and gives every caller its own copy. The
   provider packages keep their `@leyyo/http-<tech>` names until they move to leyyo/server-mono
   (Express, Fastify, AWS Lambda; `http-node` stays here).
+- **Providers split** (the leyyo `prv.3.1`, `prv.2.9` and `mon.11.2` rules): the http-server area's
+  packages are `@leyyo/server-<tech>`, a cloud has one package per area (`@leyyo/server-aws`).
+  `@leyyo/http-node` is `@leyyo/server-node` (`workspaces/server-node`) and stays here; Express,
+  Fastify and AWS Lambda moved to leyyo/server-mono as `@leyyo/server-express`,
+  `@leyyo/server-fastify` and `@leyyo/server-aws`, installing `@leyyo/core` and `@leyyo/server`
+  from the registry. The shared provider tests are `serverSuite` of `@leyyo/server/testing`
+  (Vitest is an optional peer dependency of `@leyyo/server`). Test runs are quiet: test workers
+  write nothing to stdout (`vitest.setup.ts`).
 
 ## Build-time checks (for `@leyyo/build`)
 

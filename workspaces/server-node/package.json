@@ -1,11 +1,11 @@
 {
-  "name": "@leyyo/http-fastify",
-  "version": "4.1.5",
-  "description": "The Fastify HTTP server of the Leyyo platform: Fastify serves the routes of @leyyo/http",
+  "name": "@leyyo/server-node",
+  "version": "4.1.6",
+  "description": "The node:http server of the Leyyo platform: the lightest HTTP server, without a framework, for containers",
   "keywords": [
     "leyyo",
     "http",
-    "fastify",
+    "node-http",
     "provider",
     "typescript",
     "x-be-component",
@@ -18,7 +18,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/leyyonet/common-mono.git",
-    "directory": "workspaces/http-fastify"
+    "directory": "workspaces/server-node"
   },
   "license": "ISC",
   "author": {
@@ -67,9 +67,5 @@
   "devDependencies": {
     "@leyyo/core": "*",
     "@leyyo/server": "*"
-  },
-  "dependencies": {
-    "fastify": "^5.12.7",
-    "@fastify/multipart": "^10.1.6"
   }
 }

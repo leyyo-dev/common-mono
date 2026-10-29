@@ -1,15 +1,11 @@
 <!-- prettier-ignore-start -->
 <!-- banner:start -->
 ```text
-░██         ░██      ░██
-░██         ░██      ░██
-░████████░████████░████████░████████
-░██    ░██  ░██      ░██   ░██    ░██
-░██    ░██  ░██      ░██   ░██    ░██
-░██    ░██  ░██      ░██   ░███   ░██
-░██    ░██   ░████    ░████░██░█████
-                           ░██
-                           ░██
+ ░███████  ░███████ ░██░████░██    ░██ ░███████ ░██░████
+░██       ░██    ░██░███    ░██    ░██░██    ░██░███
+ ░███████ ░█████████░██      ░██  ░██ ░█████████░██
+       ░██░██       ░██       ░██░██  ░██       ░██
+ ░███████  ░███████ ░██        ░███    ░███████ ░██
 
                            ░██
                            ░██
@@ -32,16 +28,16 @@
 🟥 x-be-component
 🟥 x-mr-child
 
-# @leyyo/http-node
+# @leyyo/server-node
 
 The `node:http` server of the Leyyo platform: the routes of `@leyyo/server` on Node's own HTTP server, without a framework. The smallest footprint and the fastest start, for containers (Google Cloud Run, Azure Container Apps, AWS App Runner and Fargate, Yandex Serverless Containers, Alibaba SAE).
 
 ```bash
-npm install @leyyo/http-node @leyyo/server @leyyo/core
+npm install @leyyo/server-node @leyyo/server @leyyo/core
 ```
 
 ```ts
-import { NodeHttpProvider } from '@leyyo/http-node';
+import { NodeHttpProvider } from '@leyyo/server-node';
 
 NodeHttpProvider.create()
   .node({ keepAliveTimeoutMs: 65_000 })
