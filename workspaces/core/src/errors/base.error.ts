@@ -345,16 +345,29 @@ function collectCauses(error: Error): Error[] {
  * helps; the code or the configuration has to be fixed. It has no `$status`, so handlers answer 500.
  */
 export class DeveloperError extends BaseError {
+  static override readonly defGroup: string = 'developer';
+
   /**
-   * Creates the error.
+   * Creates a developer error whose message is its code: `new DeveloperError('reserved-key', { key })`.
+   * @param code Stable code of the case, e.g. `leyyo.core.decorator.repeated`; stored as `$code`.
+   * @param params Structured data of the case.
+   */
+  constructor(code: string, params?: ErrorParams);
+
+  /**
+   * Creates a developer error with its own message.
    * @param code Stable code of the case, e.g. `leyyo.core.decorator.repeated`; stored as `$code`.
    * @param message Developer-facing explanation.
    * @param params Structured data of the case.
    */
-  static override readonly defGroup: string = 'developer';
+  constructor(code: string, message: string, params?: ErrorParams);
 
-  constructor(code: string, message: string, params: ErrorParams = {}) {
-    super(message, { ...params, $code: code });
+  constructor(code: string, messageOrParams: string | ErrorParams = {}, params: ErrorParams = {}) {
+    const hasMessage = typeof messageOrParams === 'string';
+    super(hasMessage ? messageOrParams : code, {
+      ...(hasMessage ? params : messageOrParams),
+      $code: code,
+    });
   }
 }
 

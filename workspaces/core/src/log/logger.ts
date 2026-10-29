@@ -778,7 +778,7 @@ export class RootLogger extends Logger {
     return this;
   }
 
-  /** Adds a path prefix of the project, written as `~/` in stacks (`@leyyo/node` adds the working directory). */
+  /** Adds a path prefix of the project, written as `~/` in stacks (the working directory is added by default). */
   addStackPrefix(prefix: string): this {
     if (prefix !== '' && !this.#state.stackPrefixes.includes(prefix)) {
       this.#state.stackPrefixes.push(prefix);

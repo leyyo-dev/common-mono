@@ -98,7 +98,8 @@ function clearTestAreas(): void {
 
 describe('[15.1] provider pool', () => {
   it('[15.1.1] shows the default log providers; an attached writer replaces the default', () => {
-    expect(provider.report()).toMatchObject({ 'log-writer': 'console', 'log-schema': 'leyyo' });
+    // Before any reset: on Node.js the default writer is stdout.
+    expect(provider.report()).toMatchObject({ 'log-writer': 'stdout', 'log-schema': 'leyyo' });
     const silent = SilentWriterProvider.create('quiet').attach();
     expect(provider.report()['log-writer']).toBe('silent:quiet');
     expect(logger.writer).toBe(silent);

@@ -34,8 +34,11 @@ import {
   Controller,
   HTTP_RESPONSE,
   HttpServerHost,
+  HttpRouter,
   httpServer,
   MemoryHttpProvider,
+  parseQuery,
+  type HttpProviderRoute,
 } from '@leyyo/http/server';
 
 @ErrorDef({ code: 'http-test.order-locked', status: 409, message: 'Order {{orderId}} is locked' })
@@ -305,5 +308,34 @@ describe('[1.2] server', () => {
     expect(thrown(() => httpServer.mount({ controllers: [Bad] })).code).toBe(
       'leyyo.http.unknown-path-param',
     );
+  });
+});
+
+describe('[1.3] router', () => {
+  const route = (path: string): HttpProviderRoute => ({
+    method: 'GET',
+    path,
+    handle: () => Promise.reject(new DeveloperError('test.not-called', 'not called')),
+  });
+
+  it('[1.3.1] caches matches and misses per router; a new route drops the cache', () => {
+    const router = new HttpRouter();
+    const orders = route('/orders/:orderId');
+    router.add(orders);
+    const first = router.match('GET', '/orders/7');
+    expect(first).toMatchObject({ route: orders, params: { orderId: '7' } });
+    expect(router.match('GET', '/orders/7')).toBe(first);
+    expect(router.match('GET', '/users')).toBeUndefined();
+    expect(new HttpRouter().match('GET', '/orders/7')).toBeUndefined();
+    const users = route('/users');
+    router.add(users);
+    expect(router.match('GET', '/users')?.route).toBe(users);
+  });
+
+  it('[1.3.2] every caller gets its own copy of a cached query', () => {
+    const first = parseQuery('?tag=a&tag=b&q=x');
+    expect(first).toEqual({ tag: ['a', 'b'], q: 'x' });
+    first['q'] = 'changed';
+    expect(parseQuery('?tag=a&tag=b&q=x')).toEqual({ tag: ['a', 'b'], q: 'x' });
   });
 });

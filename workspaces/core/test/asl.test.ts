@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { HandlerContext } from '@leyyo/core';
 import {
+  asl,
+  aslFieldsWhere,
   BaseError,
   compileHandler,
   Container,
+  defineAslRules,
   defineEndpoint,
   defineHost,
   DeveloperError,
@@ -13,8 +15,8 @@ import {
   PipelineSettings,
   Registry,
   token,
+  type HandlerContext,
 } from '@leyyo/core';
-import { asl, defineAslRules, aslFieldsWhere } from '@leyyo/node';
 
 const codeOf = (fn: () => unknown): string | undefined => {
   try {
@@ -32,8 +34,8 @@ afterEach(() => {
   asl.$testReset();
 });
 
-describe('[1.1] contexts', () => {
-  it('[1.1.1] runs work in a context and reads it anywhere below, also after awaits', async () => {
+describe('[20.1] contexts', () => {
+  it('[20.1.1] runs work in a context and reads it anywhere below, also after awaits', async () => {
     expect(asl.isActive).toBe(false);
     expect(asl.find(TENANT)).toBeUndefined();
     const deep = async (): Promise<string | undefined> => {
@@ -50,7 +52,7 @@ describe('[1.1] contexts', () => {
     expect(asl.isActive).toBe(false);
   });
 
-  it('[1.1.2] gives each context an id and forks the path of parents', () => {
+  it('[20.1.2] gives each context an id and forks the path of parents', () => {
     asl.run('http', () => {
       expect(asl.contextId).toBe(1);
       expect(asl.parentIds).toBeUndefined();
@@ -72,7 +74,7 @@ describe('[1.1] contexts', () => {
     });
   });
 
-  it('[1.1.3] makes correlation and context ids, and lets both be replaced', () => {
+  it('[20.1.3] makes correlation and context ids, and lets both be replaced', () => {
     asl.run('http', () => {
       expect(asl.correlationId).toMatch(/^[0-9a-f-]{36}$/);
       asl.setCorrelationId('from-header');
@@ -92,7 +94,7 @@ describe('[1.1] contexts', () => {
     expect(asl.run('event', () => asl.correlationId, { correlationId: 'given' })).toBe('given');
   });
 
-  it('[1.1.4] needs a context to write, binds callbacks, memoizes per context', async () => {
+  it('[20.1.4] needs a context to write, binds callbacks, memoizes per context', async () => {
     expect(
       codeOf(() => {
         asl.set(TENANT, 'x');
@@ -138,8 +140,8 @@ const ctx = defineAslRules<SalesCtx>('node-test.Ctx', {
   topic: { type: 'text', kinds: ['event'] },
 });
 
-describe('[1.2] rule sets', () => {
-  it('[1.2.1] reads typed fields with defaults and casts what is set', () => {
+describe('[20.2] rule sets', () => {
+  it('[20.2.1] reads typed fields with defaults and casts what is set', () => {
     asl.run('http', () => {
       expect(ctx.locale).toBe('tr');
       expect(ctx.tenantId).toBeUndefined();
@@ -155,7 +157,7 @@ describe('[1.2] rule sets', () => {
     });
   });
 
-  it('[1.2.2] keeps setOnce fields and kinds', () => {
+  it('[20.2.2] keeps setOnce fields and kinds', () => {
     asl.run('http', () => {
       ctx.set('tenantId', 't1');
       expect(
@@ -182,13 +184,13 @@ describe('[1.2] rule sets', () => {
     });
   });
 
-  it('[1.2.3] lists pii and propagated fields', () => {
+  it('[20.2.3] lists pii and propagated fields', () => {
     expect(aslFieldsWhere('pii').map((f) => f.token.fqn)).toContain('node-test.Ctx.userId');
     expect(aslFieldsWhere('propagate').map((f) => f.token.fqn)).toContain('node-test.Ctx.locale');
   });
 });
 
-describe('[1.3] with handlers and the lifecycle', () => {
+describe('[20.3] with handlers and the lifecycle', () => {
   const hostDef = defineHost({ fqn: 'node-test.Api', context: 'http' });
   const Api = hostDef.factory(() => hostDef.decorate());
   const postDef = defineEndpoint({ fqn: 'node-test.Post', context: 'http' });
@@ -219,14 +221,14 @@ describe('[1.3] with handlers and the lifecycle', () => {
     });
   }
 
-  it('[1.3.1] runs every handler call in its own context', async () => {
+  it('[20.3.1] runs every handler call in its own context', async () => {
     expect(await plan('read').invoke(undefined)).toMatchObject({
       ok: true,
       body: { tenant: 'from-handler', kind: 'http' },
     });
   });
 
-  it('[1.3.2] puts the correlation id into error bodies', async () => {
+  it('[20.3.2] puts the correlation id into error bodies', async () => {
     asl.setCorrelationIdGenerator(() => 'corr-1');
     expect(await plan('fail').invoke(undefined)).toMatchObject({
       status: 409,
@@ -234,7 +236,7 @@ describe('[1.3] with handlers and the lifecycle', () => {
     });
   });
 
-  it('[1.3.3] runs lifecycle hooks in an app context', async () => {
+  it('[20.3.3] runs lifecycle hooks in an app context', async () => {
     const seen: (string | undefined)[] = [];
     @Injectable()
     class Warmup {
@@ -250,7 +252,7 @@ describe('[1.3] with handlers and the lifecycle', () => {
     expect(seen).toEqual(['app']);
   });
 
-  it('[1.3.4] tests run handlers in a test context with given values', () => {
+  it('[20.3.4] tests run handlers in a test context with given values', () => {
     const result = asl.$test({ values: [[TENANT, 'given']], correlationId: 't-1' }, () => {
       expect(asl.kind).toBe('test');
       expect(asl.correlationId).toBe('t-1');

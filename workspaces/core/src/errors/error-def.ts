@@ -16,7 +16,7 @@ export interface ErrorDefOptions {
   readonly status?: number;
   /** Further default params; inherited defaults are kept unless overridden here. */
   readonly params?: ErrorParams;
-  /** Java-style fully qualified name of the error class, e.g. `com.samet.sales.OrderLockedError`. */
+  /** Java-style fully qualified name of the error class, e.g. `com.yelmer.sales.OrderLockedError`. */
   readonly fqn?: string;
   /** Group of the class (see `BaseError.defGroup`); subclasses inherit it unless they set their own. */
   readonly group?: string;

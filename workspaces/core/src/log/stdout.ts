@@ -2,11 +2,11 @@ import type { Writable } from 'node:stream';
 import {
   LogWriterProvider,
   LogWriterSetup,
-  type LogFormat,
   type LogLine,
   type LogWriterSetupOptions,
-  type ProviderFactory,
-} from '@leyyo/core';
+} from './provider.ts';
+import type { LogFormat } from './record.ts';
+import type { ProviderFactory } from '../provider/pool.ts';
 
 /** Options of `.stdout(...)`. */
 export interface StdoutOptions {
@@ -40,7 +40,7 @@ const MAX_BUFFER = 64 * 1024;
 
 /**
  * Writes one line per record, JSON or text, to stdout (or another stream): what a container
- * platform collects. The default log writer of `@leyyo/node`.
+ * platform collects. The default log writer.
  */
 export class StdoutWriterProvider extends LogWriterProvider<Writable> {
   readonly formats: readonly LogFormat[] = ['json', 'text'];

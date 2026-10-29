@@ -1,4 +1,4 @@
-import { config } from '@leyyo/core';
+import { config } from './engine.ts';
 import { envSource, fileSource } from './sources.ts';
 
 // Default sources for Node: JSON files under `config/`, then the environment (which wins).

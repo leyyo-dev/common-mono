@@ -37,7 +37,7 @@
 The `node:http` server of the Leyyo platform: the routes of `@leyyo/http` on Node's own HTTP server, without a framework. The smallest footprint and the fastest start, for containers (Google Cloud Run, Azure Container Apps, AWS App Runner and Fargate, Yandex Serverless Containers, Alibaba SAE).
 
 ```bash
-npm install @leyyo/http-node @leyyo/http @leyyo/node @leyyo/core
+npm install @leyyo/http-node @leyyo/http @leyyo/core
 ```
 
 ```ts

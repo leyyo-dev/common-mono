@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { BaseError, logger, provider, type LogRecord } from '@leyyo/core';
-import { asl, defineAslRules, systemInfo } from '@leyyo/node';
+import {
+  asl,
+  BaseError,
+  defineAslRules,
+  logger,
+  provider,
+  systemInfo,
+  type LogRecord,
+} from '@leyyo/core';
 import { EcsSchemaProvider } from '@leyyo/log-ecs';
 
 const ctx = defineAslRules<{ userId: string; tenantId: string; locale: string }>(

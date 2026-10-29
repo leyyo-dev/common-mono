@@ -1,6 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import { DeveloperError, knownPii, setCallScope, type CallScope, type Token } from '@leyyo/core';
+import { DeveloperError } from '../errors/base.error.ts';
+import { knownPii } from '../pipeline/known-pii.ts';
+import { setCallScope, type CallScope } from '../handler/scope.ts';
+import type { Token } from '../di/token.ts';
 
 /** Kinds of contexts: the handler contexts (`http`, `event`...), `app` for startup and `test`. */
 export type AslKind = string;

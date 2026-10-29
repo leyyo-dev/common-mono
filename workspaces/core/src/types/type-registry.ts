@@ -18,7 +18,7 @@ const unnamedClasses = new Map<string, object>();
 const classNames = new WeakMap<object, string>();
 let unnamedCounter = 0;
 
-/** Builds the type of a class with a richer behaviour than `instanceof` (e.g. a DTO). */
+/** Builds the type of class with a richer behavior than `instanceof` (e.g. a DTO). */
 export type ClassTypeProvider = (
   cls: abstract new (...args: never[]) => unknown,
   name: string,
@@ -68,7 +68,7 @@ export function defineType(def: TypeDef): void {
   if (!isValidFqn(def.name) || !def.name.includes('.')) {
     throw new DeveloperError(
       'leyyo.core.type.invalid-name',
-      `A custom type needs an FQN such as com.samet.Iban, not "${def.name}"`,
+      `A custom type needs an FQN such as com.yelmer.Iban, not "${def.name}"`,
       { type: def.name },
     );
   }

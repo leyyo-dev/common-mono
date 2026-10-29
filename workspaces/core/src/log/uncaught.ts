@@ -1,4 +1,4 @@
-import { logger } from '@leyyo/core';
+import { logger } from './logger.ts';
 
 /** Options of `handleUncaught`. */
 export interface UncaughtOptions {

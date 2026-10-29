@@ -1,4 +1,4 @@
-// @leyyo/http/server first: it loads @leyyo/node, @leyyo/core and the http-server area.
+// @leyyo/http/server first: it loads @leyyo/core and the http-server area.
 import '@leyyo/http/server';
 
 export { FastifyProvider, FastifySetup, type FastifySetupOptions } from './fastify.ts';

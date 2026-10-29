@@ -2,7 +2,7 @@ import type { Token } from '../di/token.ts';
 
 /**
  * Where the values of a call live and how a call runs in them. The core works without one (each
- * handler call keeps its values in its own `HandlerContext`); `@leyyo/node` plugs in async local
+ * handler call keeps its values in its own `HandlerContext`); `asl` plugs in async local
  * storage, so the values of a call can be read anywhere below it without passing them along.
  */
 export interface CallScope {
@@ -31,7 +31,7 @@ export interface CallScope {
 const SCOPE_KEY = Symbol.for('leyyo.core.call-scope');
 const slot = globalThis as Record<symbol, CallScope | undefined>;
 
-/** Plugs in the call scope; `@leyyo/node` does it when it is imported. */
+/** Plugs in the call scope; `asl` does it when it is loaded. */
 export function setCallScope(scope: CallScope | undefined): void {
   slot[SCOPE_KEY] = scope;
 }

@@ -4,9 +4,9 @@ import { dirname, join, sep } from 'node:path';
 
 /** Values the system sets by itself: the application's package, Node.js and the process. */
 export interface SystemInfo {
-  /** Package name of the application, e.g. `@samet/order-service`. */
+  /** Package name of the application, e.g. `@yelmer/foobar-service`. */
   readonly name: string | undefined;
-  /** The name without its npm scope, e.g. `order-service`. */
+  /** The name without its npm scope, e.g. `foobar-service`. */
   readonly serviceName: string | undefined;
   readonly version: string | undefined;
   readonly nodeVersion: string;

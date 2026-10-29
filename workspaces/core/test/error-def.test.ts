@@ -24,7 +24,7 @@ class ConflictError extends BaseError {}
 @ErrorDef({
   code: 'sales.order.locked',
   message: 'Order {{orderId}} is locked by {{lockedBy}}',
-  fqn: 'com.samet.sales.OrderLockedError',
+  fqn: 'com.yelmer.sales.OrderLockedError',
 })
 class OrderLockedError extends ConflictError {
   constructor(orderId: number, lockedBy: string) {
@@ -110,8 +110,8 @@ describe('[3.2] @ErrorDef', () => {
   it('[3.2.2] registers the class by code, name and FQN', () => {
     expect(errorPool.find('sales.order.locked')).toBe(OrderLockedError);
     expect(errorPool.find('OrderLockedError')).toBe(OrderLockedError);
-    expect(errorPool.find('com.samet.sales.OrderLockedError')).toBe(OrderLockedError);
-    expect(findByFqn('com.samet.sales.OrderLockedError')).toBe(OrderLockedError);
+    expect(errorPool.find('com.yelmer.sales.OrderLockedError')).toBe(OrderLockedError);
+    expect(findByFqn('com.yelmer.sales.OrderLockedError')).toBe(OrderLockedError);
     expect(errorPool.classes).toContain(ConflictError);
   });
 

@@ -39,7 +39,7 @@
 The Fastify HTTP server of the Leyyo platform: Fastify serves the routes of `@leyyo/http`. The routes, the input pipeline, the errors and the answers are Leyyo's; Fastify only takes the requests and writes the answers.
 
 ```bash
-npm install @leyyo/http-fastify @leyyo/http @leyyo/node @leyyo/core
+npm install @leyyo/http-fastify @leyyo/http @leyyo/core
 ```
 
 ```ts

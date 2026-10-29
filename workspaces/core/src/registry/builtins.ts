@@ -91,7 +91,7 @@ const fqnDecorator = builtin('leyyo.core.Fqn', () =>
 );
 
 /**
- * Gives the class a Java-style fully qualified name: `@Fqn('com.samet.sales.OrderService')`, or
+ * Gives the class a Java-style fully qualified name: `@Fqn('com.yelmer.sales.OrderService')`, or
  * with the project's scope `@Fqn(FQN)`, which adds the class name (`FQN.of('OrderService')`).
  */
 export const Fqn = fqnDecorator.factory((fqn: string | FqnScope) => fqnDecorator.decorate(fqn));

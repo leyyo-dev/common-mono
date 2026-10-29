@@ -235,7 +235,7 @@ export class ProviderPool {
   }
 
   /**
-   * Replaces the default provider of an area (e.g. `@leyyo/node` writes to stdout instead of the
+   * Replaces the default provider of an area (e.g. on Node.js, lines go to stdout instead of the
    * console) and puts it to work; a provider the application attached stays.
    * @throws {DeveloperError} `leyyo.core.provider.unknown-area`.
    * @internal

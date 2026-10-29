@@ -1,7 +1,7 @@
 # Contributing
 
-Leyyo monorepo. Every sub-project lives in `workspaces/` and is listed in the root `workspaces` field in build order: `workspaces/core` (`@leyyo/core`), `workspaces/node` (`@leyyo/node`), the provider packages (`workspaces/log-ecs`, `@leyyo/log-ecs`; one workspace `workspaces/<area>-<tech>` per provider), `workspaces/http` (`@leyyo/http`: the contract at the root, also for browsers, the server under `@leyyo/http/server`) and `workspaces/playground` (`@leyyo/playground`, private).
-`workspaces/core` runs in Node and in browsers: no `node:*` imports, no `process`/`Buffer` (ESLint enforces it). Node-only code goes to `workspaces/node`, which has `@leyyo/core` as a peer dependency.
+Leyyo monorepo. Every sub-project lives in `workspaces/` and is listed in the root `workspaces` field in build order: `workspaces/core` (`@leyyo/core`), the provider packages (`workspaces/log-ecs`, `@leyyo/log-ecs`; one workspace `workspaces/<area>-<tech>` per provider), `workspaces/http` (`@leyyo/http`: the contract at the root, the server under `@leyyo/http/server`) and `workspaces/playground` (`@leyyo/playground`, private).
+Every package is for Node.js only (the leyyo `web` rule): front ends share only types with the backend and never run this code, so nothing here is kept browser-safe.
 Workspaces refer to each other with `"*"`. `commands/` holds shared scripts copied verbatim; never edit them.
 `components/`, `look/` and `projects/` hold legacy Leyyo code: reference only, excluded from tooling, never modified.
 

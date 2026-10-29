@@ -51,6 +51,10 @@ export function defineLeyyoConfig(files: LeyyoTestFiles): ReturnType<typeof defi
       test: {
         include: [...files.include],
         exclude: ['**/node_modules/**', '**/dist/**', '**/src/assets/**'],
+        // Logs only for failing tests; the logger itself is silenced through LOG_LEVEL.
+        silent: 'passed-only',
+        env: { LOG_LEVEL: 'silent' },
+        reporters: ['tree'],
         environment: 'node',
         globals: false,
         restoreMocks: true,

@@ -1,5 +1,5 @@
-// @leyyo/node first: it loads @leyyo/core and the call scope the server's requests run in.
-import '@leyyo/node';
+// @leyyo/core first: it loads the call scope the server's requests run in.
+import '@leyyo/core';
 import '../index.ts';
 
 export { readBody, type BodyLimits, type BodySource, type ReadBody } from './body.ts';

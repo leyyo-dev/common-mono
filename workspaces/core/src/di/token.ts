@@ -11,7 +11,7 @@ declare const tokenType: unique symbol;
 export class Token<T> {
   /** Phantom field: keeps `Token<string>` and `Token<number>` apart for the compiler. */
   declare readonly [tokenType]?: T;
-  /** Fully qualified name of the token, e.g. `com.samet.sales.DbUrl`. */
+  /** Fully qualified name of the token, e.g. `com.yelmer.sales.DbUrl`. */
   readonly fqn: string;
 
   /**
@@ -30,7 +30,7 @@ export class Token<T> {
   }
 }
 
-/** Creates a typed token, e.g. `const DB_URL = token<string>('com.samet.sales.DbUrl')`. */
+/** Creates a typed token, e.g. `const DB_URL = token<string>('com.yelmer.sales.DbUrl')`. */
 export function token<T>(fqn: string): Token<T> {
   return new Token<T>(fqn);
 }

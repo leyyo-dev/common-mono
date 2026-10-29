@@ -28,7 +28,7 @@
 A log writer of the Leyyo platform on pino's writing machinery: its fast asynchronous destination and its transports (several targets at once, in worker threads). Leyyo builds and masks every line in the active schema; pino writes it as it is. JSON only.
 
 ```bash
-npm install @leyyo/log-pino @leyyo/node @leyyo/core
+npm install @leyyo/log-pino @leyyo/core
 ```
 
 ```ts

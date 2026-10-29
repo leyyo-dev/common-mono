@@ -114,11 +114,11 @@ export function ensureName(target: (...args: never[]) => unknown, prefix = 'Anon
 
 /**
  * The FQN prefix of a project, defined once (e.g. in `src/fqn.ts`) and never exported from the
- * package, so nobody writes `com.samet.sales.` by hand:
- * `export const FQN = defineFqnScope('com.samet.sales')`, then `FQN.of('UserService')`.
+ * package, so nobody writes `com.yelmer.sales.` by hand:
+ * `export const FQN = defineFqnScope('com.yelmer.sales')`, then `FQN.of('UserService')`.
  */
 export class FqnScope {
-  /** The prefix, e.g. `com.samet.sales`. */
+  /** The prefix, e.g. `com.yelmer.sales`. */
   readonly prefix: string;
 
   /**
@@ -136,7 +136,7 @@ export class FqnScope {
   }
 
   /**
-   * The FQN of a name in this scope: `FQN.of('UserService')` → `com.samet.sales.UserService`.
+   * The FQN of a name in this scope: `FQN.of('UserService')` → `com.yelmer.sales.UserService`.
    * @throws {DeveloperError} `leyyo.core.fqn.invalid` when the result is not a valid FQN.
    */
   of(name: string): string {
@@ -147,7 +147,7 @@ export class FqnScope {
     return fqn;
   }
 
-  /** A narrower scope: `FQN.sub('orders')` → `com.samet.sales.orders`. */
+  /** A narrower scope: `FQN.sub('orders')` → `com.yelmer.sales.orders`. */
   sub(name: string): FqnScope {
     return new FqnScope(this.of(name));
   }

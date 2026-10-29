@@ -60,7 +60,7 @@ function tokenize(expression: string): Token[] {
       tokens.push({ kind: 'punct', text: char, start });
       index += 1;
     } else if (NAME_START.test(char)) {
-      // Dotted names are FQNs, e.g. `com.samet.Language`.
+      // Dotted names are FQNs, e.g. `com.yelmer.Language`.
       while (
         index < expression.length &&
         (NAME_PART.test(expression.charAt(index)) ||

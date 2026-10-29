@@ -6,7 +6,7 @@ export type RuleSetKind = 'view' | 'group';
 
 /**
  * A named set of keys, e.g. the views `public`, `self`, `admin` of users. The set has an FQN,
- * and so has every key (`com.samet.sales.UserView.admin`), for documents, i18n and SDKs.
+ * and so has every key (`com.yelmer.sales.UserView.admin`), for documents, i18n and SDKs.
  */
 export class RuleSet<T extends string = string> {
   readonly kind: RuleSetKind;
@@ -29,7 +29,7 @@ export class RuleSet<T extends string = string> {
     return (this.keys as readonly string[]).includes(key);
   }
 
-  /** The FQN of a key, e.g. `com.samet.sales.UserView.admin`. */
+  /** The FQN of a key, e.g. `com.yelmer.sales.UserView.admin`. */
   keyFqn(key: T): string {
     return `${this.fqn}.${key}`;
   }
@@ -171,7 +171,7 @@ export const ruleSets: RuleSetPool = ((globalThis as Record<symbol, RuleSetPool 
   POOL_KEY
 ] ??= new RuleSetPool());
 
-/** Defines a set of output views, e.g. `defineView('com.samet.sales.UserView', 'public', 'admin')`. */
+/** Defines a set of output views, e.g. `defineView('com.yelmer.sales.UserView', 'public', 'admin')`. */
 export function defineView<T extends string>(fqn: string, ...keys: T[]): RuleSet<T>;
 /** Defines the default set of output views; `@Expose(true, ...)` and `@Output` use it. */
 export function defineView<T extends string>(
@@ -185,7 +185,7 @@ export function defineView(first: string | true, ...rest: string[]): RuleSet {
     : ruleSets.define('view', false, first, rest);
 }
 
-/** Defines a set of validation groups, e.g. `defineGroup('com.samet.sales.Step', 'create', 'update')`. */
+/** Defines a set of validation groups, e.g. `defineGroup('com.yelmer.sales.Step', 'create', 'update')`. */
 export function defineGroup<T extends string>(fqn: string, ...keys: T[]): RuleSet<T>;
 /** Defines the default set of validation groups; `@Groups(true, ...)` and `@Input` use it. */
 export function defineGroup<T extends string>(

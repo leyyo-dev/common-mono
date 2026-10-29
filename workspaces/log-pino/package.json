@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/log-pino",
-  "version": "4.1.2",
+  "version": "4.1.3",
   "description": "Leyyo log writer on pino: lines in the active schema, written through pino and its transports",
   "keywords": [
     "leyyo",
@@ -60,12 +60,10 @@
     "x:prepublish": "node ../../commands/git-clean.cjs && npm test && npm run build"
   },
   "peerDependencies": {
-    "@leyyo/core": "*",
-    "@leyyo/node": "*"
+    "@leyyo/core": "*"
   },
   "devDependencies": {
-    "@leyyo/core": "*",
-    "@leyyo/node": "*"
+    "@leyyo/core": "*"
   },
   "dependencies": {
     "pino": "^10.4.0"

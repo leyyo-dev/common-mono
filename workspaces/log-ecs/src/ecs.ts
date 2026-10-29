@@ -3,12 +3,12 @@ import {
   config,
   LogSchemaProvider,
   LogSchemaSetup,
+  systemInfo,
   type LogRecord,
   type LogSchemaOptions,
   type LogSchemaSetupOptions,
   type ProviderFactory,
 } from '@leyyo/core';
-import { systemInfo } from '@leyyo/node';
 
 /** Elasticsearch field types of the log schema. */
 export type EcsFieldType = 'date' | 'keyword' | 'long' | 'text' | 'match_only_text' | 'boolean';

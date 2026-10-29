@@ -37,7 +37,7 @@
 The Express HTTP server of the Leyyo platform: Express serves the routes of `@leyyo/http`. The routes, the input pipeline, the errors and the answers are Leyyo's; Express only takes the requests and writes the answers.
 
 ```bash
-npm install @leyyo/http-express @leyyo/http @leyyo/node @leyyo/core
+npm install @leyyo/http-express @leyyo/http @leyyo/core
 ```
 
 ```ts

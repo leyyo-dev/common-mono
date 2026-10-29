@@ -26,9 +26,9 @@ Decisions that shape everything:
 
 ## Repository
 
-- npm workspaces, in build order: `workspaces/core` (leyyo/core, Node and browsers),
-  `workspaces/node` (leyyo/node, Node only) and `workspaces/playground` (leyyo/playground, a
-  private demo app). Each has its own `tsconfig.json`, `vitest.config.ts` and npm scripts; the
+- npm workspaces, in build order: `workspaces/core` (leyyo/core), the provider packages,
+  `workspaces/http` and `workspaces/playground` (leyyo/playground, a private demo app). All of
+  them are for Node.js only (the leyyo `web` rule). Each has its own `tsconfig.json`, `vitest.config.ts` and npm scripts; the
   root shares `tsconfig.base.json`, ESLint, Prettier and `vitest.shared.ts`.
 - `components/` and `look/`: the legacy code, used as inspiration only (not built, not linted).
   When something is ported (or consciously dropped), its legacy files are deleted, so what
@@ -451,6 +451,16 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   OTA). Setup errors: `no-path`, `duplicate-path`, `duplicate-config-key`, `invalid-path`,
   `invalid-key`. A fork of a section with `@ConfigKey`s gives its own path. JSON types are kept
   (lists are arrays). `flattenConfig` turns the two levels into `<path>.<key>` keys.
+- **Node.js only, leyyo/node merged into leyyo/core** (the leyyo `web` rule: front ends use no
+  decorators, DI, reflection or lifecycle of the backend; their framework gives them these, and
+  in the long run they share only types). leyyo/core is `x-be-component`; the browser ban of its
+  ESLint block and of the HTTP contract is gone. The context (`asl`), the config sources
+  (`envSource`, `fileSource`), `systemInfo`, the stdout writer and `handleUncaught` moved into
+  `workspaces/core/src` (`asl/`, `config/`, `log/`); importing leyyo/core installs them as
+  leyyo/node did. Their tests are core's `[20]` (asl), `[21]` (config sources) and `[22]` (logging
+  on Node). The core still reaches them through its hooks (`setCallScope`,
+  `provider.setDefault`, `config.useSources`); removing these indirections is left for later.
+  Packages and READMEs no longer name leyyo/node.
 
 ## Build-time checks (for `@leyyo/build`)
 
@@ -522,7 +532,7 @@ Phase 3, the first vertical slice
 (`@leyyo/http` with Express and Fastify providers, a controller, OpenAPI).
 leyyo/playground stays until then and becomes the app of that slice: its environment moves from
 zod to `@Config` sections and `CommonConfig`, its output to the log interface, and it uses
-leyyo/node. Until then it only shows DI and the lifecycle.
+leyyo/core's context. Until then it only shows DI and the lifecycle.
 Org rules still naming old packages (`err`, `one`, `tst`, `sty`, `env`, `htp`, `inf`, `zod`;
 `env` and `htp` also still point to the old log package) are to be moved to their new counterparts as those exist, reviewed first (`env`
 now has one: the config engine). Propose the design first and wait for approval before writing

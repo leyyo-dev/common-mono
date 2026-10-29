@@ -30,7 +30,7 @@
 The Elastic log schema of the Leyyo platform: log lines in Elastic Common Schema, for Elasticsearch and Kibana, and the index template of their fields.
 
 ```bash
-npm install @leyyo/log-ecs @leyyo/node @leyyo/core
+npm install @leyyo/log-ecs @leyyo/core
 ```
 
 ```ts

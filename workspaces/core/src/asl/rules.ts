@@ -1,12 +1,7 @@
-import {
-  cast,
-  DeveloperError,
-  isValidFqn,
-  setFqn,
-  token,
-  type Token,
-  type TypeInput,
-} from '@leyyo/core';
+import { cast, type TypeInput } from '../types/cast.ts';
+import { DeveloperError } from '../errors/base.error.ts';
+import { isValidFqn, setFqn } from '../registry/fqn.ts';
+import { token, type Token } from '../di/token.ts';
 import { asl, type AslKind } from './asl.ts';
 
 /** Rules of one context field. */
@@ -37,7 +32,7 @@ export interface AslField {
 
 /** Methods of a rule set; its fields are read as properties (`ctx.tenantId`). */
 export interface AslRuleSetBase<T> {
-  /** FQN of the rule set, e.g. `com.samet.sales.Ctx`. */
+  /** FQN of the rule set, e.g. `com.yelmer.sales.Ctx`. */
   readonly fqn: string;
   /** Tokens of the fields, for direct access (`asl.find(ctx.tokens.userId)`). */
   readonly tokens: { readonly [K in keyof T]-?: Token<T[K]> };
@@ -67,7 +62,7 @@ export function aslFieldsWhere(flag: 'pii' | 'propagate'): readonly AslField[] {
 
 /**
  * Defines context fields with a type and rules, under an FQN; each field gets its own token
- * (`com.samet.sales.Ctx.tenantId`), so rule sets of different packages never collide:
+ * (`com.yelmer.sales.Ctx.tenantId`), so rule sets of different packages never collide:
  *
  * ```ts
  * export const ctx = defineAslRules<SalesCtx>(FQN.of('Ctx'), {

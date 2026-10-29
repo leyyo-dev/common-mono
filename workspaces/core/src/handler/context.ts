@@ -45,7 +45,7 @@ export class HandlerContext implements HandlerCall {
 
   /**
    * Stores a value under a token, e.g. `ctx.set(LOCALE, 'tr')`. With a call scope (async local
-   * storage of `@leyyo/node`) the value goes into the active context, so code below the handler
+   * storage of `asl`) the value goes into the active context, so code below the handler
    * reads it too.
    */
   set<T>(key: Token<T>, value: T): void {

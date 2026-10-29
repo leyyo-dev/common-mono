@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DeveloperError, flattenConfig, type ConfigSource } from '@leyyo/core';
+import { DeveloperError } from '../errors/base.error.ts';
+import { flattenConfig, type ConfigSource } from './engine.ts';
 
 /** Options of `envSource`. */
 export interface EnvSourceOptions {

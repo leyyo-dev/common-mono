@@ -3,6 +3,7 @@ import { inspect } from 'node:util';
 import { describe, test } from 'vitest';
 import {
   BaseError,
+  DeveloperError,
   MultipleError,
   type ErrorParams,
   type SerializedError,
@@ -10,7 +11,6 @@ import {
 } from '@leyyo/core';
 import { MAX_CAUSE_DEPTH } from '../src/errors/constants.ts';
 
-// Ported from samet-it/error-common; section [2.x] here is section [1.x] there.
 class UserNotFoundError extends BaseError {
   static override readonly defParams: ErrorParams = { $status: 404, $code: 'USER_NOT_FOUND' };
 }
@@ -82,6 +82,15 @@ describe('[2.1] constructor', () => {
 
   test('[2.1.10] defMessage shows up in the stack header', () => {
     assert.match(new GoneError().stack ?? '', /^GoneError: Resource is gone\n/);
+  });
+
+  test('[2.1.11] a developer error takes its code as the message, with or without params', () => {
+    const short = new DeveloperError('reserved-key', { key: 'userId' });
+    assert.equal(short.message, 'reserved-key');
+    assert.deepEqual(short.params, { key: 'userId', $code: 'reserved-key' });
+    const long = new DeveloperError('reserved-key', 'userId is reserved', { key: 'userId' });
+    assert.equal(long.message, 'userId is reserved');
+    assert.deepEqual(long.params, { key: 'userId', $code: 'reserved-key' });
   });
 });
 

@@ -337,7 +337,7 @@ export class ConfigEngine {
     return this;
   }
 
-  /** Whether sources were set (`@leyyo/node` sets the environment and files by default). */
+  /** Whether sources were set (the environment and files by default). */
   get hasSources(): boolean {
     return this.#sources.length > 0;
   }

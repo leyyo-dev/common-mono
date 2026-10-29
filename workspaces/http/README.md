@@ -28,14 +28,14 @@
 
 HTTP for the Leyyo platform, in one package with two entry points:
 
-- `@leyyo/http`: the contract, shared by servers and clients (also in browsers): `@HttpApi`,
+- `@leyyo/http`: the contract, shared by servers and clients: `@HttpApi`,
   `@Get` / `@Post` / `@Put` / `@Patch` / `@Delete`, the field sources `@Path`, `@Query`,
   `@Header`, `@Body`, `@Upload`, `@Status`, `@Throws`, `HttpList` and `PageQuery`.
 - `@leyyo/http/server`: `@Controller`, the HTTP server provider area and the server itself.
   The framework is a provider of its own package (`@leyyo/http-express`, `@leyyo/http-fastify`).
 
 ```bash
-npm install @leyyo/http @leyyo/node @leyyo/core
+npm install @leyyo/http @leyyo/core
 ```
 
 ```ts

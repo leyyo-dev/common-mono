@@ -39,7 +39,7 @@
 The AWS Lambda HTTP server of the Leyyo platform: API Gateway REST APIs (payload 1.0), HTTP APIs and function URLs (payload 2.0) and Application Load Balancer events, answered by the routes of `@leyyo/http` with the same input pipeline, errors and answers as a listening server.
 
 ```bash
-npm install @leyyo/http-aws-lambda @leyyo/http @leyyo/node @leyyo/core
+npm install @leyyo/http-aws-lambda @leyyo/http @leyyo/core
 ```
 
 The entry module attaches the provider and exports its handler:

@@ -1,5 +1,5 @@
-// @leyyo/node first: it loads @leyyo/core (and its Symbol.metadata polyfill) and the Node writer.
-import '@leyyo/node';
+// @leyyo/core first: it loads its Symbol.metadata polyfill and the stdout writer.
+import '@leyyo/core';
 
 export {
   PinoWriterProvider,

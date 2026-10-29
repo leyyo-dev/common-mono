@@ -1,8 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Config, config, ConfigKey, Field, Secret } from '@leyyo/core';
-import { envSource, fileSource, readSystemInfo, systemInfo } from '@leyyo/node';
+import {
+  Config,
+  config,
+  ConfigKey,
+  envSource,
+  Field,
+  fileSource,
+  readSystemInfo,
+  Secret,
+  systemInfo,
+} from '@leyyo/core';
 
 const dir = join(import.meta.dirname, 'fixtures', 'config');
 
@@ -19,8 +28,8 @@ afterEach(() => {
   config.$testReset();
 });
 
-describe('[2.1] sources', () => {
-  it('[2.1.1] reads files (environment file last), lists and ${VAR}, then the environment wins', () => {
+describe('[21.1] sources', () => {
+  it('[21.1.1] reads files (environment file last), lists and ${VAR}, then the environment wins', () => {
     const env: Record<string, string | undefined> = {
       NODE_TEST_DOMAIN: 'example.com',
       NODE_TEST_HOST: 'env.local',
@@ -42,11 +51,11 @@ describe('[2.1] sources', () => {
     expect(env['NODE_TEST_HOST']).toBe('env.local');
   });
 
-  it('[2.1.2] refuses a file that names an unknown variable', () => {
+  it('[21.1.2] refuses a file that names an unknown variable', () => {
     expect(() => fileSource({ dir, env: {} })).toThrow('NODE_TEST_DOMAIN');
   });
 
-  it('[2.1.3] reads keys case-insensitively when asked and clears every spelling', () => {
+  it('[21.1.3] reads keys case-insensitively when asked and clears every spelling', () => {
     const env: Record<string, string | undefined> = {
       node_test_host: 'lower',
       Node_Test_Api_Key: 'k',
@@ -58,13 +67,13 @@ describe('[2.1] sources', () => {
   });
 });
 
-describe('[2.2] system values', () => {
-  it('[2.2.1] reads the package of the main script and the process', () => {
+describe('[21.2] system values', () => {
+  it('[21.2.1] reads the package of the main script and the process', () => {
     expect(systemInfo.pid).toBe(process.pid);
     expect(systemInfo.nodeVersion).toBe(process.versions.node);
     const info = readSystemInfo(join(import.meta.dirname, '..', 'src', 'index.ts'));
-    expect(info.name).toBe('@leyyo/node');
-    expect(info.serviceName).toBe('node');
+    expect(info.name).toBe('@leyyo/core');
+    expect(info.serviceName).toBe('core');
     const pkg = JSON.parse(
       readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'),
     ) as { version: string };

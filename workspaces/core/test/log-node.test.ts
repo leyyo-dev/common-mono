@@ -1,7 +1,15 @@
 import { Writable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { knownPii, LeyyoSchemaProvider, logger, provider } from '@leyyo/core';
-import { asl, defineAslRules, StdoutWriterProvider, uncaughtHandler } from '@leyyo/node';
+import {
+  asl,
+  defineAslRules,
+  knownPii,
+  LeyyoSchemaProvider,
+  logger,
+  provider,
+  StdoutWriterProvider,
+  uncaughtHandler,
+} from '@leyyo/core';
 
 /** A stream that keeps what is written to it. */
 function collector(): { stream: Writable; chunks: string[] } {
@@ -20,8 +28,8 @@ const profile = defineAslRules<{ email: string; tenant: string }>('node.test.Pro
   tenant: 'text',
 });
 
-describe('[3.1] logging on Node', () => {
-  it('[3.1.1] importing leyyo/node writes to stdout and shortens the working directory', () => {
+describe('[22.1] logging on Node', () => {
+  it('[22.1.1] importing leyyo/core writes to stdout and shortens the working directory', () => {
     // Before any reset: the state the import left.
     expect(provider.report()['log-writer']).toBe('stdout');
     expect(logger.writer).toBeInstanceOf(StdoutWriterProvider);
@@ -29,7 +37,7 @@ describe('[3.1] logging on Node', () => {
     logger.$testReset();
   });
 
-  it('[3.1.2] the stdout writer buffers lines and writes them together', async () => {
+  it('[22.1.2] the stdout writer buffers lines and writes them together', async () => {
     const { stream, chunks } = collector();
     logger.$testReset();
     logger.setFormat('json');
@@ -50,7 +58,7 @@ describe('[3.1] logging on Node', () => {
     logger.$testReset();
   });
 
-  it('[3.1.3] personal data of the context is masked by the schema and learned for bare values', () => {
+  it('[22.1.3] personal data of the context is masked by the schema and learned for bare values', () => {
     logger.$testReset();
     knownPii.$testReset();
     const lines = logger.$testCapture();
@@ -75,7 +83,7 @@ describe('[3.1] logging on Node', () => {
     logger.$testReset();
   });
 
-  it('[3.1.4] an uncaught error is written as fatal, the writer flushed, then the process ends', async () => {
+  it('[22.1.4] an uncaught error is written as fatal, the writer flushed, then the process ends', async () => {
     logger.$testReset();
     const lines = logger.$testCapture();
     const codes: number[] = [];

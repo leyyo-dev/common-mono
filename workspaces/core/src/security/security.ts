@@ -1,10 +1,3 @@
-import { DeveloperError } from '../errors/base.error.ts';
-import { token } from '../di/token.ts';
-import { builtin } from '../registry/builtins.ts';
-import { registry } from '../registry/registry.ts';
-import type { HandlerContext } from '../handler/context.ts';
-import { defineCheck, type CheckFailure } from '../handler/middleware.ts';
-
 /**
  * Security middleware: the mechanism only. What a token is, how it is verified and where
  * permissions come from are plugged in centrally as callbacks
@@ -13,6 +6,13 @@ import { defineCheck, type CheckFailure } from '../handler/middleware.ts';
  * the claim checks and group rules, then loading permissions, then the permission and role rules
  * (a rule waits only for what it reads).
  */
+
+import { DeveloperError } from '../errors/base.error.ts';
+import { token } from '../di/token.ts';
+import { builtin } from '../registry/builtins.ts';
+import { registry } from '../registry/registry.ts';
+import type { HandlerContext } from '../handler/context.ts';
+import { defineCheck, type CheckFailure } from '../handler/middleware.ts';
 
 /** Claims of the caller (e.g. of a verified JWT), written by `@Authenticate`'s callback. */
 export const AUTH_CLAIMS = token<Readonly<Record<string, unknown>>>('leyyo.core.AuthClaims');

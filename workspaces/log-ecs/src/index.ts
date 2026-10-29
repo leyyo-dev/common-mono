@@ -1,5 +1,5 @@
-// @leyyo/node first: it loads @leyyo/core (and its Symbol.metadata polyfill) and the system values.
-import '@leyyo/node';
+// @leyyo/core first: it loads its Symbol.metadata polyfill and the system values.
+import '@leyyo/core';
 
 export {
   ECS_FIELDS,

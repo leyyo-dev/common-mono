@@ -63,7 +63,7 @@ describe('[5.1] parser', () => {
       refType('Map', refType('Language'), refType('Record', refType('string'), refType('number'))),
     );
     expect(parseType("string[] | [number, 'a'] | null").kind).toBe('union');
-    expect(parseType('com.samet.Language').kind).toBe('ref');
+    expect(parseType('com.yelmer.Language').kind).toBe('ref');
     expect(parseType('-1.5')).toEqual({ kind: 'literal', value: -1.5 });
   });
 

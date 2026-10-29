@@ -1,4 +1,5 @@
 import {
+  asl,
   builtin,
   classNode,
   compileHandler,
@@ -16,7 +17,6 @@ import {
   type CompileOptions,
   type TypeNode,
 } from '@leyyo/core';
-import { asl } from '@leyyo/node';
 import type { HttpFile } from '../contract/file.ts';
 import { HttpList } from '../contract/list.ts';
 import { joinPath, routesOf, type HttpMethod, type HttpRoute } from '../contract/route.ts';

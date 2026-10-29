@@ -1,4 +1,5 @@
-import { logger, provider } from '@leyyo/core';
+import { logger } from './logger.ts';
+import { provider } from '../provider/pool.ts';
 import { StdoutWriterProvider } from './stdout.ts';
 
 // On Node, lines go to stdout (what a container platform collects) unless the application
