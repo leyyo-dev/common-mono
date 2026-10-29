@@ -1,26 +1,43 @@
-import { Writable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import {
   asl,
   defineAslRules,
   knownPii,
-  LeyyoSchemaProvider,
   logger,
+  LogSchemaProvider,
+  LogSchemaSetup,
   provider,
-  StdoutWriterProvider,
   uncaughtHandler,
+  type LogRecord,
+  type LogSchemaOptions,
 } from '@leyyo/core';
 
-/** A stream that keeps what is written to it. */
-function collector(): { stream: Writable; chunks: string[] } {
-  const chunks: string[] = [];
-  const stream = new Writable({
-    write(chunk: Buffer, _encoding, done) {
-      chunks.push(chunk.toString());
-      done();
-    },
-  });
-  return { stream, chunks };
+/** Targets of the context mapping of `NamedSchemaProvider`. */
+interface NamedTarget {
+  value(name: string, value: unknown): void;
+}
+
+/** A schema of these tests that maps context values by name. */
+class NamedSchemaProvider extends LogSchemaProvider<NamedTarget> {
+  static create(): LogSchemaSetup<NamedSchemaProvider, NamedTarget> {
+    return new LogSchemaSetup(undefined, (o, n) => new NamedSchemaProvider(n, o.schema));
+  }
+
+  protected constructor(name: string | undefined, options?: LogSchemaOptions<NamedTarget>) {
+    super('named', name, options);
+  }
+
+  toObject(record: LogRecord): Record<string, unknown> {
+    return { message: record.message, values: record.mapped };
+  }
+
+  protected createTarget(out: Record<string, unknown>): NamedTarget {
+    return {
+      value: (name, value) => {
+        out[name] = value;
+      },
+    };
+  }
 }
 
 const profile = defineAslRules<{ email: string; tenant: string }>('node.test.Profile', {
@@ -29,32 +46,11 @@ const profile = defineAslRules<{ email: string; tenant: string }>('node.test.Pro
 });
 
 describe('[22.1] logging on Node', () => {
-  it('[22.1.1] importing leyyo/core writes to stdout and shortens the working directory', () => {
-    // Before any reset: the state the import left.
-    expect(provider.report()['log-writer']).toBe('stdout');
-    expect(logger.writer).toBeInstanceOf(StdoutWriterProvider);
+  it('[22.1.1] importing leyyo/core attaches no writer and shortens the working directory', () => {
+    // Before any reset: the state the import left; lines go to the console.
+    expect(provider.report()['log-writer']).toBeUndefined();
+    expect(logger.writer).toBeUndefined();
     expect(logger.stackLegend()).toContain(`~=${process.cwd()}/`);
-    logger.$testReset();
-  });
-
-  it('[22.1.2] the stdout writer buffers lines and writes them together', async () => {
-    const { stream, chunks } = collector();
-    logger.$testReset();
-    logger.setFormat('json');
-    StdoutWriterProvider.create().stdout({ stream }).attach();
-    logger.info('first', { n: 1 });
-    logger.info('second', { n: 2 });
-    expect(chunks).toHaveLength(0);
-    await logger.flush();
-    expect(chunks).toHaveLength(1);
-    const lines = (chunks[0] ?? '')
-      .trim()
-      .split('\n')
-      .map((l) => JSON.parse(l) as unknown);
-    expect(lines).toMatchObject([
-      { message: 'first', fields: { n: 1 } },
-      { message: 'second', fields: { n: 2 } },
-    ]);
     logger.$testReset();
   });
 
@@ -64,7 +60,7 @@ describe('[22.1] logging on Node', () => {
     const lines = logger.$testCapture();
     expect(asl.isPii(profile.tokens.email)).toBe(true);
     expect(asl.isPii(profile.tokens.tenant)).toBe(false);
-    LeyyoSchemaProvider.create()
+    NamedSchemaProvider.create()
       .schema({
         context: (read, to) => {
           to.value('email', read(profile.tokens.email));

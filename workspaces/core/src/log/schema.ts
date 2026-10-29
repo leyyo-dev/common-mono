@@ -1,5 +1,5 @@
 import type { Token } from '../di/token.ts';
-import { Provider, ProviderSetup, type ProviderFactory } from '../provider/pool.ts';
+import { Provider, ProviderSetup } from '../provider/pool.ts';
 import type { LogRecord } from './record.ts';
 import type { REDACTED } from './value.ts';
 
@@ -96,57 +96,26 @@ export abstract class LogSchemaProvider<T = unknown> extends Provider<undefined>
   protected abstract createTarget(out: Record<string, unknown>): T;
 }
 
-/** Targets of the `context` mapping of `LeyyoSchemaProvider`. */
-export interface LeyyoTarget {
-  /** A context value under its own name. */
-  value(name: string, value: unknown): void;
-}
-
 /**
- * The default schema: the record's own names (`time`, `level`, `logger`, `message`, `fields`,
- * `error`, `durationMs`, `context`), with the mapped context values under `values`.
+ * The record in the core's own shape (`leyyo`), used when no schema provider is attached: the
+ * record's own names (`time`, `level`, `logger`, `message`, `fields`, `error`, `durationMs`,
+ * `context`), without the empty ones.
+ * @internal
  */
-export class LeyyoSchemaProvider extends LogSchemaProvider<LeyyoTarget> {
-  /** The setup of the `leyyo` schema: `.schema(...)`, `.attach()`. */
-  static create(name?: string): LogSchemaSetup<LeyyoSchemaProvider, LeyyoTarget> {
-    const factory: ProviderFactory<LeyyoSchemaProvider, LogSchemaSetupOptions<LeyyoTarget>> = (
-      o,
-      n,
-    ) => new LeyyoSchemaProvider(n, o.schema);
-    return new LogSchemaSetup(name, factory);
-  }
-
-  /** The schema named `leyyo`. */
-  protected constructor(name: string | undefined, options?: LogSchemaOptions<LeyyoTarget>) {
-    super('leyyo', name, options);
-  }
-
-  /** The record under its own names, without the empty ones. */
-  toObject(record: LogRecord): Record<string, unknown> {
-    return Object.fromEntries(
-      Object.entries({
-        time: record.time.toISOString(),
-        level: record.level,
-        logger: record.logger,
-        message: record.message,
-        fields: record.fields,
-        error: record.error,
-        durationMs: record.durationMs,
-        context: record.context,
-        values: record.mapped,
-        truncated: record.truncated,
-        problems: record.problems,
-      }).filter(([, value]) => value !== undefined),
-    );
-  }
-
-  protected createTarget(out: Record<string, unknown>): LeyyoTarget {
-    return {
-      value: (name, value) => {
-        if (value !== undefined) {
-          out[name] = value;
-        }
-      },
-    };
-  }
+export function leyyoObject(record: LogRecord): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries({
+      time: record.time.toISOString(),
+      level: record.level,
+      logger: record.logger,
+      message: record.message,
+      fields: record.fields,
+      error: record.error,
+      durationMs: record.durationMs,
+      context: record.context,
+      values: record.mapped,
+      truncated: record.truncated,
+      problems: record.problems,
+    }).filter(([, value]) => value !== undefined),
+  );
 }

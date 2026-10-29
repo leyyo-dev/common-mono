@@ -17,10 +17,9 @@ import {
   Secret,
   setCallScope,
   token,
-  ConsoleWriterProvider,
   Fqn,
   InjectLogger,
-  LeyyoSchemaProvider,
+  LogSchemaProvider,
   LogWriterProvider,
   LogWriterSetup,
   LogSchemaSetup,
@@ -30,11 +29,76 @@ import {
   ERROR_LOGGED,
   renderText,
   type LogFormat,
+  type LogLine,
+  type LogRecord,
+  type LogSchemaOptions,
+  type LogWriterOptions,
   type Logger,
   type CallScope,
   type ConfigSource,
   type Token,
 } from '@leyyo/core';
+
+/** A writer of these tests: keeps every line, as `level text` when `withLevel` is set. */
+class ArrayWriterProvider extends LogWriterProvider<string[]> {
+  readonly formats: readonly LogFormat[] = ['json', 'text'];
+  readonly native: string[];
+  readonly #withLevel: boolean;
+
+  static create(
+    out: string[],
+    withLevel = false,
+    name?: string,
+  ): LogWriterSetup<ArrayWriterProvider> {
+    return new LogWriterSetup(name, (o, n) => new ArrayWriterProvider(n, out, withLevel, o.writer));
+  }
+
+  protected constructor(
+    name: string | undefined,
+    out: string[],
+    withLevel: boolean,
+    options: LogWriterOptions | undefined,
+  ) {
+    super('array', name, options);
+    this.native = out;
+    this.#withLevel = withLevel;
+  }
+
+  protected write(line: LogLine, format: LogFormat): void {
+    const text = format === 'json' ? this.json(line) : this.text(line);
+    this.native.push(this.#withLevel ? `${line.record.level} ${text}` : text);
+  }
+}
+
+/** Targets of the context mapping of `MapSchemaProvider`. */
+interface MapTarget {
+  value(name: string, value: unknown): void;
+}
+
+/** A schema of these tests: a few names of the record and the mapped context values. */
+class MapSchemaProvider extends LogSchemaProvider<MapTarget> {
+  static create(): LogSchemaSetup<MapSchemaProvider, MapTarget> {
+    return new LogSchemaSetup(undefined, (o, n) => new MapSchemaProvider(n, o.schema));
+  }
+
+  protected constructor(name: string | undefined, options?: LogSchemaOptions<MapTarget>) {
+    super('map', name, options);
+  }
+
+  toObject(record: LogRecord): Record<string, unknown> {
+    return { level: record.level, message: record.message, values: record.mapped };
+  }
+
+  protected createTarget(out: Record<string, unknown>): MapTarget {
+    return {
+      value: (name, value) => {
+        if (value !== undefined) {
+          out[name] = value;
+        }
+      },
+    };
+  }
+}
 
 function source(values: Record<string, unknown>): ConfigSource {
   return { name: 'env', keys: () => Object.keys(values), get: (key) => values[key] };
@@ -170,7 +234,7 @@ describe('[14.1] logger', () => {
     };
     setCallScope(scope);
     let isBroken = false;
-    LeyyoSchemaProvider.create()
+    MapSchemaProvider.create()
       .schema({
         context: (read, to) => {
           if (isBroken) {
@@ -197,15 +261,8 @@ describe('[14.1] logger', () => {
 
   it('[14.1.7] one writer per process, with its own text line; a failing writer never throws', () => {
     const written: string[] = [];
-    const out = {
-      debug: (text: string) => written.push(`debug ${text}`),
-      info: (text: string) => written.push(`info ${text}`),
-      warn: (text: string) => written.push(`warn ${text}`),
-      error: (text: string) => written.push(`error ${text}`),
-    };
     logger.setFormat('text');
-    ConsoleWriterProvider.create()
-      .console({ console: out })
+    ArrayWriterProvider.create(written, true)
       .writer({
         textFormatter: (line) =>
           `${line.record.level}|${line.record.message}|${(line.record.tags ?? []).join(',')}`,
@@ -216,8 +273,8 @@ describe('[14.1] logger', () => {
     logger.tagged('audit').info('user deleted');
     expect(written).toEqual(['warn warn|careful|', 'info info|user deleted|audit']);
     expect(logger.status().lines).toBe(2);
-    expect(() => ConsoleWriterProvider.create('second').attach()).toThrow(
-      'already has a provider (console)',
+    expect(() => ArrayWriterProvider.create([], false, 'second').attach()).toThrow(
+      'already has a provider (array)',
     );
     class Broken extends LogWriterProvider<undefined> {
       readonly formats: readonly LogFormat[] = ['json', 'text'];
@@ -241,13 +298,7 @@ describe('[14.1] logger', () => {
 
   it('[14.1.8] the format from env, then code once; one schema; JSON never lost', () => {
     const written: string[] = [];
-    const out = {
-      debug: (text: string) => written.push(text),
-      info: (text: string) => written.push(text),
-      warn: (text: string) => written.push(text),
-      error: (text: string) => written.push(text),
-    };
-    ConsoleWriterProvider.create().console({ console: out }).attach();
+    ArrayWriterProvider.create(written).attach();
     config.load({ sources: [source({ LOG_FORMAT: 'json' })] });
     expect(logger.format).toBe('json');
     logger.info('as json', { a: 1 });
@@ -256,7 +307,7 @@ describe('[14.1] logger', () => {
       message: 'as json',
       fields: { a: 1 },
     });
-    class Odd extends LeyyoSchemaProvider {
+    class Odd extends MapSchemaProvider {
       static createOdd(): LogSchemaSetup<Odd> {
         return new LogSchemaSetup(undefined, () => new Odd(undefined));
       }
@@ -271,7 +322,7 @@ describe('[14.1] logger', () => {
       message: 'odd line',
       problems: ['[Unserializable log line]'],
     });
-    expect(() => LeyyoSchemaProvider.create().attach()).toThrow('already has a provider');
+    expect(() => MapSchemaProvider.create().attach()).toThrow('already has a provider');
     logger.setFormat('text');
     expect(() => logger.setFormat('json')).toThrow('only once');
     logger.info('as text');
@@ -537,19 +588,13 @@ describe('[14.2] what the core logs', () => {
 
   it('[14.2.3] lines written while the application starts wait for the log setup', async () => {
     const written: string[] = [];
-    const out = {
-      debug: (text: string) => written.push(text),
-      info: (text: string) => written.push(text),
-      warn: (text: string) => written.push(text),
-      error: (text: string) => written.push(text),
-    };
     @Injectable()
     class Starter {
       @OnBootstrap() boot(): void {
         logger.info('booting');
       }
     }
-    ConsoleWriterProvider.create().console({ console: out }).attach();
+    ArrayWriterProvider.create(written).attach();
     config.load({ sources: [source({ LOG_FORMAT: 'text' })] });
     const lifecycle = new Lifecycle({
       container: new Container({ classes: [Starter] }),

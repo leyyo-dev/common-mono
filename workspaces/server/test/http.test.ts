@@ -154,7 +154,7 @@ function server(): MemoryHttpProvider {
 
 afterEach(() => {
   httpServer.$testReset();
-  provider.setSlot('http-server', undefined, false);
+  provider.$testClear('http-server');
 });
 
 /** The error `fn` throws; a test without one fails here. */

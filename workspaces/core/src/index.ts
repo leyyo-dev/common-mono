@@ -389,23 +389,16 @@ export { LogConfig } from './log/config.ts';
 export { LogLevelItems, type LineLevel, type LogLevel } from './log/level.ts';
 export { LogFormatItems, type LogContext, type LogFormat, type LogRecord } from './log/record.ts';
 export {
-  ConsoleWriterProvider,
-  ConsoleWriterSetup,
   LogWriterProvider,
   LogWriterSetup,
-  type ConsoleLike,
-  type ConsoleOptions,
-  type ConsoleWriterSetupOptions,
   type LogLine,
   type LogWriterOptions,
   type LogWriterSetupOptions,
 } from './log/provider.ts';
 export {
-  LeyyoSchemaProvider,
   LogSchemaProvider,
   LogSchemaSetup,
   type ContextReader,
-  type LeyyoTarget,
   type LogSchemaOptions,
   type LogSchemaSetupOptions,
 } from './log/schema.ts';
@@ -450,7 +443,7 @@ export {
 } from './log/value.ts';
 export { KnownPii, knownPii } from './pipeline/known-pii.ts';
 
-// Node.js: async local storage, config sources and system values, stdout and uncaught errors.
+// Node.js: async local storage, config sources and system values, uncaught errors.
 export {
   Asl,
   asl,
@@ -477,10 +470,4 @@ export {
 } from './config/sources.ts';
 export { readSystemInfo, systemInfo, type SystemInfo } from './config/system.ts';
 import './log/install.ts';
-export {
-  StdoutWriterProvider,
-  StdoutWriterSetup,
-  type StdoutOptions,
-  type StdoutWriterSetupOptions,
-} from './log/stdout.ts';
 export { handleUncaught, uncaughtHandler, type UncaughtOptions } from './log/uncaught.ts';

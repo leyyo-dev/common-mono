@@ -477,6 +477,16 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   from the registry. The shared provider tests are `serverSuite` of `@leyyo/server/testing`
   (Vitest is an optional peer dependency of `@leyyo/server`). Test runs are quiet: test workers
   write nothing to stdout (`vitest.setup.ts`).
+- **No providers in the core** (the leyyo `prv.5.5` rule): `ConsoleWriterProvider`,
+  `LeyyoSchemaProvider` and `StdoutWriterProvider` are gone, and so is the pool's default
+  mechanism (`setDefault`, `instance()`). Without an attached writer the logger writes to the
+  console itself (`console.log`, `console.warn`, `console.error`); without a schema JSON lines
+  have the core's own `leyyo` shape, which maps no context values. `logger.writer` and
+  `logger.schema` are `undefined` until a provider is attached; `$testCapture` no longer goes
+  through the pool. Tests clear an area with `provider.$testClear(area)` (was `setSlot`).
+  `@leyyo/log-pino`, `@leyyo/log-ecs` and the stdout writer (`@leyyo/log-stdout`) live in
+  leyyo/log-mono. Test workers no longer need stdout turned off (`vitest.setup.ts` is gone): Vitest
+  captures console output.
 
 ## Build-time checks (for `@leyyo/build`)
 

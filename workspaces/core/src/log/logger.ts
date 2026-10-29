@@ -7,9 +7,9 @@ import { provider } from '../provider/pool.ts';
 import { nameOf } from '../registry/fqn.ts';
 import { LogConfig } from './config.ts';
 import { isLevelOn, LogLevelItems, type LineLevel, type LogLevel } from './level.ts';
-import { ConsoleWriterProvider, LogWriterProvider, type LogLine } from './provider.ts';
+import { lineToJson, LogWriterProvider, type LogLine } from './provider.ts';
 import type { LogContext, LogFormat, LogRecord } from './record.ts';
-import { LeyyoSchemaProvider, LogSchemaProvider, type ContextReader } from './schema.ts';
+import { leyyoObject, LogSchemaProvider, type ContextReader } from './schema.ts';
 import { StackShortener } from './stack.ts';
 import { renderText } from './text.ts';
 import {
@@ -79,11 +79,17 @@ export interface LogStatus {
   readonly lines: number;
 }
 
+/** What lines are written to: an attached writer, the console, or the records of a test. */
+type LineWriter = Pick<LogWriterProvider, 'label' | 'formats' | 'supports' | 'accept' | 'flush'>;
+
+/** What JSON lines are built with: an attached schema, or the core's own `leyyo` shape. */
+type LineSchema = Pick<LogSchemaProvider, 'tech' | 'toObject' | 'mapRecord'>;
+
 interface LogState {
-  /** The one log writer: the console writer until another is defined. */
-  writer: LogWriterProvider;
-  /** The one schema: `leyyo` until another is defined. */
-  schema: LogSchemaProvider;
+  /** The one log writer; without one, lines go to the console. */
+  writer: LineWriter | undefined;
+  /** The one schema; without one, JSON lines have the core's own `leyyo` shape. */
+  schema: LogSchemaProvider | undefined;
   format: LogFormat | undefined;
   readonly codeLevels: Map<string, LogLevel>;
   readonly otaLevels: Map<string, LogLevel>;
@@ -94,7 +100,6 @@ interface LogState {
   /** Lines kept back while the application starts (see `hold`). */
   held: LogRecord[] | undefined;
   readonly warned: Set<string>;
-  readonly fallback: ConsoleWriterProvider;
   lines: number;
   readonly codePiiKeys: Set<string>;
   readonly otaPiiKeys: Set<string>;
@@ -372,8 +377,50 @@ function effectiveFormat(state: LogState): LogFormat {
   return state.format ?? logSettings()?.format ?? (isLocal() ? 'text' : 'json');
 }
 
-function effectiveSchema(state: LogState): LogSchemaProvider {
-  return state.schema;
+function effectiveSchema(state: LogState): LineSchema {
+  return state.schema ?? LEYYO_SHAPE;
+}
+
+/**
+ * The console, written to when no writer is attached (and for lines a writer cannot write): no
+ * provider, part of the logger itself.
+ */
+const CONSOLE_OUTPUT: LineWriter = {
+  label: 'console',
+  formats: ['json', 'text'],
+  supports: () => true,
+  accept(line, format) {
+    const text = format === 'json' ? lineToJson(line) : line.text();
+    const level = line.record.level;
+    if (level === 'error' || level === 'fatal') {
+      console.error(text);
+    } else if (level === 'warn') {
+      console.warn(text);
+    } else {
+      console.log(text);
+    }
+  },
+  flush: () => Promise.resolve(),
+};
+
+/** The core's own JSON shape, used when no schema is attached; it maps no context values. */
+const LEYYO_SHAPE: LineSchema = {
+  tech: 'leyyo',
+  toObject: leyyoObject,
+  mapRecord: () => ({ values: undefined }),
+};
+
+/** Collects the records of a test instead of writing them. */
+function captureWriter(records: LogRecord[]): LineWriter {
+  return {
+    label: 'capture',
+    formats: ['json', 'text'],
+    supports: () => true,
+    accept(line) {
+      records.push(line.record);
+    },
+    flush: () => Promise.resolve(),
+  };
 }
 
 /** The PII keys, limits and stack shortening of the current settings; built once per version. */
@@ -503,7 +550,7 @@ function patchLevels(state: LogState, layer: Map<string, LogLevel>, patch: Level
 }
 
 /** A line of a record: its JSON and text forms are built once, when a provider asks. */
-function toLine(record: LogRecord, schema: LogSchemaProvider): LogLine {
+function toLine(record: LogRecord, schema: LineSchema): LogLine {
   let json: Readonly<Record<string, unknown>> | undefined;
   let text: string | undefined;
   return {
@@ -529,7 +576,7 @@ function deliver(state: LogState, record: LogRecord): void {
   const format = effectiveFormat(state);
   const schema = effectiveSchema(state);
   const line = toLine(record, schema);
-  const writer = state.writer;
+  const writer = state.writer ?? CONSOLE_OUTPUT;
   try {
     if (writer.supports(format, schema.tech)) {
       writer.accept(line, format);
@@ -539,7 +586,7 @@ function deliver(state: LogState, record: LogRecord): void {
     } else {
       // The writer cannot write anything readable here: the line goes to the console.
       warnOnce(state, writer, format, schema);
-      state.fallback.accept(line, 'text');
+      CONSOLE_OUTPUT.accept(line, 'text');
     }
   } catch {
     // A broken writer must not break the caller.
@@ -549,9 +596,9 @@ function deliver(state: LogState, record: LogRecord): void {
 
 function warnOnce(
   state: LogState,
-  provider: LogWriterProvider,
+  provider: LineWriter,
   format: LogFormat,
-  schema: LogSchemaProvider,
+  schema: LineSchema,
 ): void {
   const key = `${provider.label}/${format}/${schema.tech}`;
   if (state.warned.has(key)) {
@@ -565,13 +612,13 @@ function warnOnce(
     message: 'log writer cannot write the format; text is written instead',
     fields: { writer: provider.label, format, schema: schema.tech },
   };
-  state.fallback.accept(toLine(record, schema), 'text');
+  CONSOLE_OUTPUT.accept(toLine(record, schema), 'text');
 }
 
 /**
  * The logger of the process (`logger.named(OrderService)` for a class's own logger) and the
- * place its format, levels and limits are set; its writer and schema are providers
- * (`provider.define`).
+ * place its format, levels and limits are set; its writer and schema are providers. Without
+ * them, lines go to the console in the core's own `leyyo` shape.
  */
 export class RootLogger extends Logger {
   readonly #state: LogState;
@@ -630,9 +677,10 @@ export class RootLogger extends Logger {
     this.#state = state;
   }
 
-  /** The writer every line goes to: the console writer until another is defined. */
-  get writer(): LogWriterProvider {
-    return this.#state.writer;
+  /** The attached writer every line goes to; `undefined` while lines go to the console. */
+  get writer(): LogWriterProvider | undefined {
+    const writer = this.#state.writer;
+    return writer instanceof LogWriterProvider ? writer : undefined;
   }
 
   /**
@@ -643,9 +691,9 @@ export class RootLogger extends Logger {
     return effectiveFormat(this.#state);
   }
 
-  /** The schema JSON lines are written in: `leyyo` until another is defined. */
-  get schema(): LogSchemaProvider {
-    return effectiveSchema(this.#state);
+  /** The attached schema of JSON lines; `undefined` while they have the core's own `leyyo` shape. */
+  get schema(): LogSchemaProvider | undefined {
+    return this.#state.schema;
   }
 
   /**
@@ -842,9 +890,10 @@ export class RootLogger extends Logger {
     const settings = logSettings();
     const format = effectiveFormat(state);
     const schema = effectiveSchema(state);
-    if (!state.writer.supports(format, schema.tech)) {
+    const writer = state.writer ?? CONSOLE_OUTPUT;
+    if (!writer.supports(format, schema.tech)) {
       const what = format === 'json' ? `json in schema "${schema.tech}"` : format;
-      problems.push(`log writer "${state.writer.label}" cannot write ${what}`);
+      problems.push(`log writer "${writer.label}" cannot write ${what}`);
     }
     for (const key of Object.keys(settings?.levels ?? {})) {
       if (!LEVEL_KEY.test(key)) {
@@ -871,7 +920,7 @@ export class RootLogger extends Logger {
 
   /** Waits until the writer has written the lines handed over so far. */
   async flush(): Promise<void> {
-    await this.#state.writer.flush().catch(() => undefined);
+    await this.#state.writer?.flush().catch(() => undefined);
   }
 
   /** What the logger has done so far. */
@@ -904,23 +953,23 @@ export class RootLogger extends Logger {
   /** Collects every line in the returned array instead of writing it. Only for tests. */
   $testCapture(): LogRecord[] {
     const records: LogRecord[] = [];
-    const capture = CaptureWriterProvider.create(records);
-    this.#state.writer = capture;
-    provider.setSlot('log-writer', capture, false);
+    this.#state.writer = captureWriter(records);
+    provider.$testClear('log-writer');
     this.#state.held = undefined;
     return records;
   }
 
   /**
-   * Back to the console writer, the `leyyo` schema, the default format, no code or OTA levels.
+   * Back to the console and the `leyyo` shape (no writer, no schema), the default format, no code
+   * or OTA levels.
    * Only for tests.
    */
   $testReset(): void {
     const state = this.#state;
-    state.writer = ConsoleWriterProvider.create().instance();
-    state.schema = LeyyoSchemaProvider.create().instance();
-    provider.setSlot('log-writer', state.writer, true);
-    provider.setSlot('log-schema', state.schema, true);
+    state.writer = undefined;
+    state.schema = undefined;
+    provider.$testClear('log-writer');
+    provider.$testClear('log-schema');
     state.format = undefined;
     state.codeLevels.clear();
     state.otaLevels.clear();
@@ -964,25 +1013,6 @@ export class RootLogger extends Logger {
   }
 }
 
-/** Collects records for `$testCapture`. */
-class CaptureWriterProvider extends LogWriterProvider<LogRecord[]> {
-  readonly formats: readonly LogFormat[] = ['json', 'text'];
-  readonly native: LogRecord[];
-
-  static create(records: LogRecord[]): CaptureWriterProvider {
-    return new CaptureWriterProvider(records);
-  }
-
-  private constructor(records: LogRecord[]) {
-    super('capture', undefined);
-    this.native = records;
-  }
-
-  protected write(line: LogLine): void {
-    this.native.push(line.record);
-  }
-}
-
 function alreadySet(what: string): DeveloperError {
   return new DeveloperError('leyyo.core.log.already-set', `The log ${what} can be set only once`, {
     setting: what,
@@ -991,16 +1021,11 @@ function alreadySet(what: string): DeveloperError {
 
 const LOGGER_KEY = Symbol.for('leyyo.core.logger');
 
-/** A fresh logger state: the console writer and the `leyyo` schema, both defaults. */
+/** A fresh logger state: no writer and no schema, so lines go to the console. */
 function createState(): LogState {
-  const writer = ConsoleWriterProvider.create().instance();
-  const schema = LeyyoSchemaProvider.create().instance();
-  // The defaults show in the pool until a writer or a schema is defined.
-  provider.setSlot('log-writer', writer, true);
-  provider.setSlot('log-schema', schema, true);
   return {
-    writer,
-    schema,
+    writer: undefined,
+    schema: undefined,
     format: undefined,
     codeLevels: new Map(),
     otaLevels: new Map(),
@@ -1009,7 +1034,6 @@ function createState(): LogState {
     thresholds: new Map(),
     held: undefined,
     warned: new Set(),
-    fallback: ConsoleWriterProvider.create('fallback').instance(),
     lines: 0,
     codePiiKeys: new Set(),
     otaPiiKeys: new Set(),

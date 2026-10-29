@@ -1,4 +1,4 @@
-import { Provider, ProviderSetup, type ProviderFactory } from '../provider/pool.ts';
+import { Provider, ProviderSetup } from '../provider/pool.ts';
 import type { LogFormat, LogRecord } from './record.ts';
 
 /** A line on its way to the providers: the record, and its JSON and text forms, each built once. */
@@ -33,7 +33,8 @@ export class LogWriterSetup<
 }
 
 /**
- * Where log lines go: the console, stdout, pino, a log database... A provider says which formats
+ * Where log lines go: stdout, pino, a log database... Without one, the logger writes to the
+ * console itself. A provider says which formats
  * and schemas it can write; the logger builds and masks every line once, and the provider only
  * writes it: `PinoWriterProvider.create().pino({ ... }).writer({ ... }).attach()`.
  */
@@ -72,18 +73,7 @@ export abstract class LogWriterProvider<N = unknown> extends Provider<N> {
    * its basic fields are written instead.
    */
   protected json(line: LogLine): string {
-    try {
-      return JSON.stringify(line.json());
-    } catch {
-      const { level, time, logger, message } = line.record;
-      return JSON.stringify({
-        level,
-        time: time.toISOString(),
-        logger,
-        message,
-        problems: ['[Unserializable log line]'],
-      });
-    }
+    return lineToJson(line);
   }
 
   /** A text line: the provider's `textFormatter`, or the default line. */
@@ -100,63 +90,22 @@ export abstract class LogWriterProvider<N = unknown> extends Provider<N> {
   protected abstract write(line: LogLine, format: LogFormat): void;
 }
 
-/** What `ConsoleWriterProvider` writes to: the global console or one of the same shape. */
-export type ConsoleLike = Pick<Console, 'debug' | 'info' | 'warn' | 'error'>;
-
-/** Options of `.console(...)`. */
-export interface ConsoleOptions {
-  /** The console to write to; the global one by default. */
-  readonly console?: ConsoleLike;
-}
-
-/** Options a console writer setup collects. */
-export interface ConsoleWriterSetupOptions extends LogWriterSetupOptions {
-  readonly console?: ConsoleOptions;
-}
-
-/** The setup of `ConsoleWriterProvider`. */
-export class ConsoleWriterSetup extends LogWriterSetup<
-  ConsoleWriterProvider,
-  ConsoleWriterSetupOptions
-> {
-  /** The console's own options. */
-  console(options: ConsoleOptions): this {
-    return this.set('console', options);
-  }
-}
-
 /**
- * Writes lines to the console (browsers included), JSON or text; the default provider of
- * `@leyyo/core` until another one is defined.
+ * The line as JSON text. When the schema left something JSON cannot hold, the line is not lost:
+ * its basic fields are written instead.
+ * @internal
  */
-export class ConsoleWriterProvider extends LogWriterProvider<ConsoleLike> {
-  readonly formats: readonly LogFormat[] = ['json', 'text'];
-  readonly native: ConsoleLike;
-
-  /** The setup of a console writer: `.console(...)`, `.writer(...)`, `.attach()`. */
-  static create(name?: string): ConsoleWriterSetup {
-    const factory: ProviderFactory<ConsoleWriterProvider, ConsoleWriterSetupOptions> = (o, n) =>
-      new ConsoleWriterProvider(n, o);
-    return new ConsoleWriterSetup(name, factory);
-  }
-
-  /** Writes to the given console, or to the global one. */
-  protected constructor(name: string | undefined, options: Readonly<ConsoleWriterSetupOptions>) {
-    super('console', name, options.writer);
-    this.native = options.console?.console ?? globalThis.console;
-  }
-
-  protected write(line: LogLine, format: LogFormat): void {
-    const level = line.record.level;
-    const method =
-      level === 'error' || level === 'fatal'
-        ? this.native.error
-        : level === 'warn'
-          ? this.native.warn
-          : level === 'info'
-            ? this.native.info
-            : this.native.debug;
-    const text = format === 'json' ? this.json(line) : this.text(line);
-    method.call(this.native, text);
+export function lineToJson(line: LogLine): string {
+  try {
+    return JSON.stringify(line.json());
+  } catch {
+    const { level, time, logger, message } = line.record;
+    return JSON.stringify({
+      level,
+      time: time.toISOString(),
+      logger,
+      message,
+      problems: ['[Unserializable log line]'],
+    });
   }
 }

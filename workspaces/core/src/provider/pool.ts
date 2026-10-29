@@ -96,14 +96,6 @@ export class ProviderSetup<P extends Provider, O extends object = object> {
   }
 
   /**
-   * Creates the provider without adding it to the pool: defaults and providers of the core's own.
-   * @internal
-   */
-  instance(): P {
-    return this.#build();
-  }
-
-  /**
    * Stores the options of one setup method; each method may be called once, before `attach`.
    * @throws {DeveloperError} `leyyo.core.provider.repeated-option`, `leyyo.core.provider.attached`.
    */
@@ -157,13 +149,11 @@ export interface ProviderAreaSpec<P extends Provider> {
 
 interface Slot {
   readonly provider: Provider;
-  /** A default provider (e.g. the console writer) leaves when a provider is attached. */
-  readonly isDefault: boolean;
 }
 
 /**
- * The providers of the process: one per area unless the area holds several, some areas with a
- * default. `attach()` of a setup adds one, `get(Class, name?)` gives it back typed, `report()` and
+ * The providers of the process: one per area unless the area holds several. An area without a
+ * provider uses what the core does on its own (log lines go to the console). `attach()` of a setup adds one, `get(Class, name?)` gives it back typed, `report()` and
  * `print()` show what is plugged in.
  */
 export class ProviderPool {
@@ -198,7 +188,7 @@ export class ProviderPool {
 
   /**
    * Adds an attached provider: it must extend the area's class, and the area must not hold a
-   * provider yet (a default one leaves) or, in an area with several, one of the same name. Then
+   * provider yet or, in an area with several, one of the same name. Then
    * the area puts it to work. `ProviderSetup.attach()` calls it.
    * @throws {DeveloperError} `leyyo.core.provider.unknown-area`, `leyyo.core.provider.wrong-class`,
    * `leyyo.core.provider.already-defined`, `leyyo.core.provider.duplicate-name`.
@@ -213,7 +203,7 @@ export class ProviderPool {
         { area: spec.area },
       );
     }
-    const current = (this.#slots.get(spec.area) ?? []).filter((s) => !s.isDefault);
+    const current = this.#slots.get(spec.area) ?? [];
     if (spec.multiple === true) {
       const same = current.find((s) => s.provider.name === value.name);
       if (same !== undefined) {
@@ -230,37 +220,15 @@ export class ProviderPool {
         { area: spec.area, current: current[0].provider.label, name: value.label },
       );
     }
-    this.#slots.set(spec.area, [...current, { provider: value, isDefault: false }]);
+    this.#slots.set(spec.area, [...current, { provider: value }]);
     spec.onAttach?.(value);
   }
 
   /**
-   * Replaces the default provider of an area (e.g. on Node.js, lines go to stdout instead of the
-   * console) and puts it to work; a provider the application attached stays.
-   * @throws {DeveloperError} `leyyo.core.provider.unknown-area`.
-   * @internal
+   * Empties an area, so a test can attach its provider again. Only for tests.
    */
-  setDefault(value: Provider): void {
-    const spec = this.#specOf(value);
-    const current = this.#slots.get(value.area) ?? [];
-    if (current.some((s) => !s.isDefault)) {
-      return;
-    }
-    this.#slots.set(value.area, [{ provider: value, isDefault: true }]);
-    spec.onAttach?.(value);
-  }
-
-  /**
-   * Sets the provider of an area without checks: a default (`isDefault`), or a provider of the
-   * area's own tests and resets; `undefined` empties the area.
-   * @internal
-   */
-  setSlot(area: string, value: Provider | undefined, isDefault: boolean): void {
-    if (value === undefined) {
-      this.#slots.delete(area);
-    } else {
-      this.#slots.set(area, [{ provider: value, isDefault }]);
-    }
+  $testClear(area: string): void {
+    this.#slots.delete(area);
   }
 
   /**
@@ -310,7 +278,7 @@ export class ProviderPool {
     return undefined;
   }
 
-  /** Every provider, defaults included. */
+  /** Every attached provider. */
   list(): readonly Provider[] {
     return [...this.#slots.values()].flatMap((slots) => slots.map((s) => s.provider));
   }

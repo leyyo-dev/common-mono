@@ -92,14 +92,15 @@ provider.defineArea<TestQueueProvider>({
 });
 
 function clearTestAreas(): void {
-  provider.setSlot('test-cache', undefined, false);
-  provider.setSlot('test-queue', undefined, false);
+  provider.$testClear('test-cache');
+  provider.$testClear('test-queue');
 }
 
 describe('[15.1] provider pool', () => {
-  it('[15.1.1] shows the default log providers; an attached writer replaces the default', () => {
-    // Before any reset: on Node.js the default writer is stdout.
-    expect(provider.report()).toMatchObject({ 'log-writer': 'stdout', 'log-schema': 'leyyo' });
+  it('[15.1.1] the core attaches no log providers; an attached writer takes the lines', () => {
+    expect(provider.report()['log-writer']).toBeUndefined();
+    expect(provider.report()['log-schema']).toBeUndefined();
+    expect(logger.writer).toBeUndefined();
     const silent = SilentWriterProvider.create('quiet').attach();
     expect(provider.report()['log-writer']).toBe('silent:quiet');
     expect(logger.writer).toBe(silent);
@@ -140,7 +141,6 @@ describe('[15.1] provider pool', () => {
     expect(lines[0]).toMatchObject({
       logger: 'leyyo.core.ProviderPool',
       message: 'providers',
-      fields: { 'log-writer': 'capture' },
     });
   });
 

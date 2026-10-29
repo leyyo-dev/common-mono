@@ -154,7 +154,7 @@ export function serverSuite(
   afterAll(async () => {
     await httpServer.close();
     httpServer.$testReset();
-    provider.setSlot('http-server', undefined, false);
+    provider.$testClear('http-server');
   });
 
   describe(`${id(1)} HTTP server provider`, () => {
