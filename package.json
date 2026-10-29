@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/common-mono",
-  "description": "Monorepo of the Leyyo platform for Node.js: the core, the server and a playground",
+  "description": "Monorepo of the Leyyo platform for Node.js: the core and a playground",
   "private": true,
   "keywords": [
     "leyyo",
@@ -23,8 +23,6 @@
   "type": "module",
   "workspaces": [
     "workspaces/core",
-    "workspaces/server",
-    "workspaces/server-node",
     "workspaces/playground"
   ],
   "engines": {

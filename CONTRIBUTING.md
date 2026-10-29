@@ -1,7 +1,7 @@
 # Contributing
 
-Leyyo monorepo. Every sub-project lives in `workspaces/` and is listed in the root `workspaces` field in build order: `workspaces/core` (`@leyyo/core`), `workspaces/server` (`@leyyo/server`: the HTTP contract and the server), `workspaces/server-node` (`@leyyo/server-node`) and `workspaces/playground` (`@leyyo/playground`, private).
-The core holds no provider classes, only the areas: without an attached log writer lines go to the console, without a schema JSON lines have the core's own `leyyo` shape. The log providers live in leyyo/log-mono. Every package is for Node.js only (the leyyo `web` rule): front ends share only types with the backend and never run this code, so nothing here is kept browser-safe.
+Leyyo monorepo. Every sub-project lives in `workspaces/` and is listed in the root `workspaces` field in build order: `workspaces/core` (`@leyyo/core`) and `workspaces/playground` (`@leyyo/playground`, private).
+The core holds no provider classes, only the areas: without an attached log writer lines go to the console, without a schema JSON lines have the core's own `leyyo` shape. The log providers live in leyyo/log-mono; the HTTP server (`@leyyo/server`) and its providers in leyyo/server-mono. Every package is for Node.js only (the leyyo `web` rule): front ends share only types with the backend and never run this code, so nothing here is kept browser-safe.
 Workspaces refer to each other with `"*"`. `commands/` holds shared scripts copied verbatim; never edit them.
 `components/`, `look/` and `projects/` hold legacy Leyyo code: reference only, excluded from tooling, never modified.
 

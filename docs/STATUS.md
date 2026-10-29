@@ -487,6 +487,11 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   `@leyyo/log-pino`, `@leyyo/log-ecs` and the stdout writer (`@leyyo/log-stdout`) live in
   leyyo/log-mono. Test workers no longer need stdout turned off (`vitest.setup.ts` is gone): Vitest
   captures console output.
+- **The HTTP server left too**: `@leyyo/server` (the contract, the server, the router, the
+  function platforms, `@leyyo/server/testing`) and `@leyyo/server-node` moved to
+  leyyo/server-mono, next to the other HTTP server providers (`workspaces/base`,
+  `workspaces/node`). This repository holds `@leyyo/core` and the playground; a transport's base
+  package lives in its own monorepo with its providers, the core stays transport-agnostic.
 
 ## Build-time checks (for `@leyyo/build`)
 
