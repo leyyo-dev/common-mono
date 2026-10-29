@@ -1,5 +1,4 @@
 import { BaseError, provider, type ProviderFactory } from '@leyyo/core';
-import type { HttpMethod } from '@leyyo/http';
 import {
   errorReply,
   HttpFunctionProvider,
@@ -7,9 +6,10 @@ import {
   parseQuery,
   readBody,
   startFunction,
+  type HttpMethod,
   type HttpReply,
   type HttpServerSetupOptions,
-} from '@leyyo/http/server';
+} from '@leyyo/server';
 
 /** An API Gateway REST API (payload 1.0) or ALB event, as far as Leyyo reads it. */
 export interface AwsRestEvent {
@@ -156,7 +156,7 @@ function queryOf(event: AwsLambdaEvent): Record<string, string | readonly string
 }
 
 /**
- * Serves the routes of `@leyyo/http` on AWS Lambda: API Gateway REST APIs (payload 1.0), HTTP
+ * Serves the routes of `@leyyo/server` on AWS Lambda: API Gateway REST APIs (payload 1.0), HTTP
  * APIs and function URLs (payload 2.0) and Application Load Balancers. There is no port; the
  * entry module attaches the provider and exports its handler:
  *

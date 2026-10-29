@@ -15,12 +15,19 @@ import {
 import {
   Body,
   contract,
+  Controller,
   Delete,
   Get,
   Header,
+  HTTP_RESPONSE,
   HttpApi,
   HttpList,
+  HttpRouter,
+  httpServer,
+  HttpServerHost,
+  MemoryHttpProvider,
   PageQuery,
+  parseQuery,
   Path,
   Post,
   Query,
@@ -29,17 +36,8 @@ import {
   Throws,
   Upload,
   type HttpFile,
-} from '@leyyo/http';
-import {
-  Controller,
-  HTTP_RESPONSE,
-  HttpServerHost,
-  HttpRouter,
-  httpServer,
-  MemoryHttpProvider,
-  parseQuery,
   type HttpProviderRoute,
-} from '@leyyo/http/server';
+} from '@leyyo/server';
 
 @ErrorDef({ code: 'http-test.order-locked', status: 409, message: 'Order {{orderId}} is locked' })
 class OrderLockedError extends BaseError {}

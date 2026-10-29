@@ -14,7 +14,7 @@ import {
   type HttpRequest,
   type HttpServerSetupOptions,
   type ReadBody,
-} from '@leyyo/http/server';
+} from '@leyyo/server';
 
 /** Options of `.express(...)`. */
 export interface ExpressOptions {
@@ -58,7 +58,7 @@ function write(res: Response, reply: HttpReply): void {
 }
 
 /**
- * Serves the routes of `@leyyo/http` with Express: `ExpressProvider.create().express({ settings })
+ * Serves the routes of `@leyyo/server` with Express: `ExpressProvider.create().express({ settings })
  * .http({ port, contextPath }).attach()`. Leyyo reads the bodies itself (JSON up to
  * `bodyLimitBytes`, multipart forms with busboy up to `uploadLimitBytes`), so no Express body
  * parser is needed; `native` is the Express application.

@@ -25,7 +25,7 @@
     "workspaces/core",
     "workspaces/log-ecs",
     "workspaces/log-pino",
-    "workspaces/http",
+    "workspaces/server",
     "workspaces/http-express",
     "workspaces/http-fastify",
     "workspaces/http-node",

@@ -34,10 +34,10 @@
 
 # @leyyo/http-express
 
-The Express HTTP server of the Leyyo platform: Express serves the routes of `@leyyo/http`. The routes, the input pipeline, the errors and the answers are Leyyo's; Express only takes the requests and writes the answers.
+The Express HTTP server of the Leyyo platform: Express serves the routes of `@leyyo/server`. The routes, the input pipeline, the errors and the answers are Leyyo's; Express only takes the requests and writes the answers.
 
 ```bash
-npm install @leyyo/http-express @leyyo/http @leyyo/core
+npm install @leyyo/http-express @leyyo/server @leyyo/core
 ```
 
 ```ts
@@ -49,6 +49,6 @@ ExpressProvider.create()
   .attach();
 ```
 
-Bodies are read by Leyyo (`readBody` of `@leyyo/http/server`): JSON up to `bodyLimitBytes`, multipart forms up to `uploadLimitBytes`; no Express body parser is needed. The query parser is Leyyo's (`simple`).
+Bodies are read by Leyyo (`readBody` of `@leyyo/server`): JSON up to `bodyLimitBytes`, multipart forms up to `uploadLimitBytes`; no Express body parser is needed. The query parser is Leyyo's (`simple`).
 
 Express is installed by this package only; import it from here when the application needs it: `import { express } from '@leyyo/http-express'`. `native` is the Express application.

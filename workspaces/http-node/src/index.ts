@@ -1,5 +1,5 @@
-// @leyyo/http/server first: it loads @leyyo/core and the http-server area.
-import '@leyyo/http/server';
+// @leyyo/server first: it loads @leyyo/core and the http-server area.
+import '@leyyo/server';
 
 export {
   NodeHttpProvider,

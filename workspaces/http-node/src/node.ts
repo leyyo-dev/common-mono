@@ -13,7 +13,7 @@ import {
   type HttpProviderRoute,
   type HttpReply,
   type HttpServerSetupOptions,
-} from '@leyyo/http/server';
+} from '@leyyo/server';
 
 /** Options of `.node(...)`. */
 export interface NodeHttpOptions {
@@ -58,7 +58,7 @@ function write(res: ServerResponse, reply: HttpReply): void {
 }
 
 /**
- * Serves the routes of `@leyyo/http` with Node's own `node:http`: no framework, the smallest
+ * Serves the routes of `@leyyo/server` with Node's own `node:http`: no framework, the smallest
  * footprint, for containers (Cloud Run, Container Apps, App Runner, Serverless Containers...).
  * `NodeHttpProvider.create().http({ port, contextPath }).attach()`; `native` is the `node:http`
  * server once it listens.

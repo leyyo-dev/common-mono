@@ -1,6 +1,6 @@
-import type { HttpServerProvider } from '@leyyo/http/server';
+import type { HttpServerProvider } from '@leyyo/server';
 import { AwsLambdaProvider, type AwsHttpEvent } from '@leyyo/http-aws-lambda';
-import { serverSuite } from '../../http/test/server-suite.ts';
+import { serverSuite } from '../../server/test/server-suite.ts';
 
 /** A web request as an HTTP API (payload 2.0) event, and the Lambda result as a response. */
 async function send(server: HttpServerProvider, request: Request): Promise<Response> {

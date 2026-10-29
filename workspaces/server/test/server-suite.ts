@@ -3,25 +3,23 @@ import { BaseError, ErrorDef, Field, Input, Output, provider } from '@leyyo/core
 import {
   Body,
   contract,
+  Controller,
   Delete,
   Get,
   Header,
+  HTTP_RESPONSE,
   HttpApi,
   HttpList,
+  httpServer,
   PageQuery,
   Path,
   Post,
   Status,
   Upload,
   type HttpFile,
-} from '@leyyo/http';
-import {
-  Controller,
-  HTTP_RESPONSE,
-  httpServer,
   type HttpServerOptions,
   type HttpServerProvider,
-} from '@leyyo/http/server';
+} from '@leyyo/server';
 import type { HandlerContext } from '@leyyo/core';
 
 /**

@@ -1,46 +1,46 @@
 <!-- prettier-ignore-start -->
 <!-- banner:start -->
 ```text
-░██         ░██      ░██
-░██         ░██      ░██
-░████████░████████░████████░████████
-░██    ░██  ░██      ░██   ░██    ░██
-░██    ░██  ░██      ░██   ░██    ░██
-░██    ░██  ░██      ░██   ░███   ░██
-░██    ░██   ░████    ░████░██░█████
-                           ░██
-                           ░██
+ ░███████  ░███████ ░██░████░██    ░██ ░███████ ░██░████
+░██       ░██    ░██░███    ░██    ░██░██    ░██░███
+ ░███████ ░█████████░██      ░██  ░██ ░█████████░██
+       ░██░██       ░██       ░██░██  ░██       ░██
+ ░███████  ░███████ ░██        ░███    ░███████ ░██
 ```
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
 🟩 leyyo
+🟩 server
 🟩 http
 🟩 rest
 🟩 controller
 
 🟦 typescript
 
-🟥 x-js-component
+🟥 x-be-component
 🟥 x-mr-child
 
-# @leyyo/http
+# @leyyo/server
 
-HTTP for the Leyyo platform, in one package with two entry points:
+The Leyyo server for Node.js:
 
-- `@leyyo/http`: the contract, shared by servers and clients: `@HttpApi`,
-  `@Get` / `@Post` / `@Put` / `@Patch` / `@Delete`, the field sources `@Path`, `@Query`,
-  `@Header`, `@Body`, `@Upload`, `@Status`, `@Throws`, `HttpList` and `PageQuery`.
-- `@leyyo/http/server`: `@Controller`, the HTTP server provider area and the server itself.
-  The framework is a provider of its own package (`@leyyo/http-express`, `@leyyo/http-fastify`).
+- the HTTP contract: `@HttpApi`, `@Get` / `@Post` / `@Put` / `@Patch` / `@Delete`, the field
+  sources `@Path`, `@Query`, `@Header`, `@Body`, `@Upload`, `@Status`, `@Throws`, `HttpList`
+  and `PageQuery`;
+- `@Controller`, the http-server provider area and the server itself, the router and the
+  function platforms. The framework is a provider of its own package (`@leyyo/http-express`,
+  `@leyyo/http-fastify`, ...).
+
+Front ends never use this package; they share only types with the backend (the leyyo `web`
+rule).
 
 ```bash
-npm install @leyyo/http @leyyo/core
+npm install @leyyo/server @leyyo/core
 ```
 
 ```ts
-import { contract, Get, HttpApi, Path, Post } from '@leyyo/http';
-import { Controller } from '@leyyo/http/server';
+import { contract, Controller, Get, HttpApi, Path, Post } from '@leyyo/server';
 
 class OrderIdDto {
   @Path() @Field('integer') orderId!: number;

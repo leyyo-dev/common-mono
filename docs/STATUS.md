@@ -27,7 +27,7 @@ Decisions that shape everything:
 ## Repository
 
 - npm workspaces, in build order: `workspaces/core` (leyyo/core), the provider packages,
-  `workspaces/http` and `workspaces/playground` (leyyo/playground, a private demo app). All of
+  `workspaces/server` and `workspaces/playground` (leyyo/playground, a private demo app). All of
   them are for Node.js only (the leyyo `web` rule). Each has its own `tsconfig.json`, `vitest.config.ts` and npm scripts; the
   root shares `tsconfig.base.json`, ESLint, Prettier and `vitest.shared.ts`.
 - `components/` and `look/`: the legacy code, used as inspiration only (not built, not linted).
@@ -461,6 +461,14 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   on Node). The core still reaches them through its hooks (`setCallScope`,
   `provider.setDefault`, `config.useSources`); removing these indirections is left for later.
   Packages and READMEs no longer name leyyo/node.
+- **leyyo/http renamed to leyyo/server** (`workspaces/server`, `@leyyo/server`, one entry point):
+  the HTTP contract and the server (`@Controller`, the http-server area, `readBody`, the router,
+  `HttpFunctionProvider`, `MemoryHttpProvider`) are exported together; `@leyyo/http/server` is
+  gone. Error codes and FQNs keep `leyyo.http.*` (they name HTTP, not the package). The router
+  caches its results per router (at most 1000, least recently used dropped, cleared by `add`);
+  `parseQuery` caches parsed queries the same way and gives every caller its own copy. The
+  provider packages keep their `@leyyo/http-<tech>` names until they move to leyyo/server-mono
+  (Express, Fastify, AWS Lambda; `http-node` stays here).
 
 ## Build-time checks (for `@leyyo/build`)
 
@@ -529,7 +537,7 @@ own areas:
 ## Next
 
 Phase 3, the first vertical slice
-(`@leyyo/http` with Express and Fastify providers, a controller, OpenAPI).
+(`@leyyo/server` with Express and Fastify providers, a controller, OpenAPI).
 leyyo/playground stays until then and becomes the app of that slice: its environment moves from
 zod to `@Config` sections and `CommonConfig`, its output to the log interface, and it uses
 leyyo/core's context. Until then it only shows DI and the lifecycle.

@@ -1,7 +1,6 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { Field, Input, lifecycle, Output } from '@leyyo/core';
-import { Get, Query, routesOf } from '@leyyo/http';
-import { Controller } from '@leyyo/http/server';
+import { Controller, Get, Query, routesOf } from '@leyyo/server';
 import { AwsLambdaProvider, type AwsRestEvent } from '@leyyo/http-aws-lambda';
 
 class EchoQuery {

@@ -1,14 +1,15 @@
 {
-  "name": "@leyyo/http",
-  "version": "4.1.3",
-  "description": "HTTP for the Leyyo platform: the contract (routes, sources, statuses) for servers and clients, and the server",
+  "name": "@leyyo/server",
+  "version": "4.1.4",
+  "description": "The Leyyo server for Node.js: the HTTP contract (routes, sources, statuses), the http-server area and its providers' base, the router and function platforms",
   "keywords": [
     "leyyo",
+    "server",
     "http",
     "rest",
     "controller",
     "typescript",
-    "x-js-component",
+    "x-be-component",
     "x-mr-child"
   ],
   "homepage": "https://github.com/leyyonet/common-mono#readme",
@@ -18,7 +19,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/leyyonet/common-mono.git",
-    "directory": "workspaces/http"
+    "directory": "workspaces/server"
   },
   "license": "ISC",
   "author": {
@@ -30,11 +31,6 @@
       "@leyyo/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    },
-    "./server": {
-      "@leyyo/source": "./src/server/index.ts",
-      "types": "./dist/server/index.d.ts",
-      "default": "./dist/server/index.js"
     }
   },
   "files": [

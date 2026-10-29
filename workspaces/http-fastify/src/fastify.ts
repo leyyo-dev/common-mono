@@ -7,7 +7,6 @@ import Fastify, {
   type FastifyServerOptions,
 } from 'fastify';
 import { BaseError, logger, type ProviderFactory } from '@leyyo/core';
-import type { HttpFile } from '@leyyo/http';
 import {
   BodyTooLargeError,
   errorReply,
@@ -17,10 +16,11 @@ import {
   RouteNotFoundError,
   UploadTooLargeError,
   type HttpAddress,
+  type HttpFile,
   type HttpProviderRoute,
   type HttpReply,
   type HttpServerSetupOptions,
-} from '@leyyo/http/server';
+} from '@leyyo/server';
 
 /** Options a Fastify server setup collects. */
 export interface FastifySetupOptions extends HttpServerSetupOptions {
@@ -63,7 +63,7 @@ function statusOf(error: unknown): number | undefined {
 }
 
 /**
- * Serves the routes of `@leyyo/http` with Fastify: `FastifyProvider.create().fastify({ ... })
+ * Serves the routes of `@leyyo/server` with Fastify: `FastifyProvider.create().fastify({ ... })
  * .http({ port, contextPath }).attach()`. Fastify parses JSON bodies within `bodyLimitBytes`;
  * multipart forms go through `@fastify/multipart` within `uploadLimitBytes`; `native` is the
  * Fastify instance.
