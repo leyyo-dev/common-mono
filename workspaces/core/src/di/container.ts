@@ -717,7 +717,7 @@ export function inject<T>(key: KeyRef<T>): T {
 
 const CONTAINER_KEY = Symbol.for('leyyo.core.container');
 
-/** The process-wide container; a second copy of the same version of the package shares it. */
+/** The process-wide container; kept on globalThis, so a module reloaded in a test finds it again. */
 export const container: Container = ((globalThis as Record<symbol, Container | undefined>)[
   CONTAINER_KEY
 ] ??= new Container());

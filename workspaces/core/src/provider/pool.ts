@@ -358,8 +358,8 @@ export class ProviderPool {
 const POOL_KEY = Symbol.for('leyyo.core.provider-pool');
 
 /**
- * The providers of the process (`provider.get(...)`, `provider.report()`); a second copy of the
- * same version of the package shares it.
+ * The providers of the process (`provider.get(...)`, `provider.report()`); kept on globalThis, so a
+ * module reloaded in a test finds it again.
  */
 export const provider: ProviderPool = ((globalThis as Record<symbol, ProviderPool | undefined>)[
   POOL_KEY

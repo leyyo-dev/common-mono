@@ -80,7 +80,7 @@ export class PipelineSettings {
 
 const PIPELINE_KEY = Symbol.for('leyyo.core.pipeline');
 
-/** The application's pipeline settings; a second copy of the same version of the package shares them. */
+/** The application's pipeline settings; kept on globalThis, so a module reloaded in a test finds them again. */
 export const pipeline: PipelineSettings = ((
   globalThis as Record<symbol, PipelineSettings | undefined>
 )[PIPELINE_KEY] ??= new PipelineSettings());

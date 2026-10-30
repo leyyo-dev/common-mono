@@ -51,7 +51,7 @@ export class KnownPii {
 
 const KNOWN_PII_KEY = Symbol.for('leyyo.core.known-pii');
 
-/** The known personal data values of the process; a second copy of the package shares them. */
+/** The known personal data values of the process; kept on globalThis, so a module reloaded in a test finds them again. */
 export const knownPii: KnownPii = ((globalThis as Record<symbol, KnownPii | undefined>)[
   KNOWN_PII_KEY
 ] ??= new KnownPii());

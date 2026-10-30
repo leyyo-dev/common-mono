@@ -450,7 +450,7 @@ function log(): Logger {
 
 const LIFECYCLE_KEY = Symbol.for('leyyo.core.lifecycle');
 
-/** The lifecycle of the process; a second copy of the same version of the package shares it. */
+/** The lifecycle of the process; kept on globalThis, so a module reloaded in a test finds it again. */
 export const lifecycle: Lifecycle = ((globalThis as Record<symbol, Lifecycle | undefined>)[
   LIFECYCLE_KEY
 ] ??= new Lifecycle());

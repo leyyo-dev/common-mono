@@ -1,5 +1,7 @@
 // The polyfill must be the first import: decorators in the modules below need Symbol.metadata.
 import './polyfill.ts';
+// Next: a second copy of leyyo/core fails before any of its definitions reach the shared registries.
+import './guard.ts';
 
 export {
   createError,
@@ -87,6 +89,8 @@ export {
 } from './registry/fqn.ts';
 export { linkReplacement, resolveForward, resolveOriginal } from './registry/forward.ts';
 export { stableTopologicalSort, type OrderConstraint } from './registry/order.ts';
+export { PackageGuard, packageGuard } from './registry/package-guard.ts';
+export { createTestStage, type TestStage } from './registry/test-stage.ts';
 export {
   BUILTIN_CATEGORIES,
   BUILTIN_CONTEXTS,

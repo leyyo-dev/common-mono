@@ -3,9 +3,8 @@ import { FqnScope, setFqn } from './fqn.ts';
 import { registry, type DecoratorRef } from './registry.ts';
 
 /**
- * Returns the definition with the FQN, creating it on first use. When a second copy of the same
- * version of a package shares the registry, definitions are not made again; packages that define
- * decorators (`@leyyo/http`...) use it too.
+ * Returns the definition with the FQN, creating it on first use. When a module is reloaded in a
+ * test, definitions are not made again; packages that define decorators use it too.
  */
 export function builtin<D extends DecoratorRef>(fqn: string, create: () => D): D {
   return (registry.getDefinition(fqn) as D | undefined) ?? create();

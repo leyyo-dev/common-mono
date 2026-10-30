@@ -1046,7 +1046,7 @@ function deepFreeze<T extends object>(value: T): T {
 
 const CONFIG_KEY = Symbol.for('leyyo.core.config');
 
-/** The config of the process; a second copy of the same version of the package shares it. */
+/** The config of the process; kept on globalThis, so a module reloaded in a test finds it again. */
 export const config: ConfigEngine = ((globalThis as Record<symbol, ConfigEngine | undefined>)[
   CONFIG_KEY
 ] ??= new ConfigEngine());

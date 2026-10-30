@@ -511,6 +511,12 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   no code. Texts are looked up by the developer error's key, the validator of a rule violation
   (`rule`), the FQN, then the name; revived errors by name. Defaults of an error class are static;
   a constructor only builds message and params (`CONTRIBUTING.md`).
+- **One copy per process** (`workspaces/core/src/registry/package-guard.ts`): `packageGuard.register(name)`
+  sets `Symbol.for('<name>/registry')` on `globalThis` and throws a developer error
+  (`leyyo.core.package.duplicate`) when a copy is already there, also of the same version.
+  leyyo/core registers itself in `src/guard.ts`, imported right after the polyfill, so a second copy
+  fails before it reaches the shared registries. Every other leyyo package registers itself the
+  same way. `createTestStage()` gives a store of its own to `$testStage` / `$testUnstage`.
 
 ## Build-time checks (for `@leyyo/build`)
 
@@ -589,7 +595,7 @@ Phase 3, the first vertical slice
 leyyo/playground stays until then and becomes the app of that slice: its environment moves from
 zod to `@Config` sections and `CommonConfig`, its output to the log interface, and it uses
 leyyo/core's context. Until then it only shows DI and the lifecycle.
-Org rules still naming old packages (`err`, `one`, `tst`, `sty`, `env`, `htp`, `inf`, `zod`;
+Org rules still naming old packages (`env`, `htp`, `inf`, `zod`;
 `env` and `htp` also still point to the old log package) are to be moved to their new counterparts as those exist, reviewed first (`env`
 now has one: the config engine). Propose the design first and wait for approval before writing
 code, as in earlier phases.

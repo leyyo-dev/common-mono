@@ -271,7 +271,7 @@ export class Catalog {
 
 const CATALOG_KEY = Symbol.for('leyyo.core.catalog');
 
-/** The catalog of the process; a second copy of the same version of the package shares it. */
+/** The catalog of the process; kept on globalThis, so a module reloaded in a test finds it again. */
 export const catalog: Catalog = ((globalThis as Record<symbol, Catalog | undefined>)[
   CATALOG_KEY
 ] ??= new Catalog());

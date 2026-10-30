@@ -1052,8 +1052,8 @@ const REGISTRY_KEY = Symbol.for('leyyo.core.registry');
 export const CORE_VERSION: string = pkg.version;
 
 /**
- * The single registry of the process. A second copy of the same version shares this registry;
- * a different version throws a clear error.
+ * The single registry of the process. Kept on globalThis, so a module reloaded in a
+ * test finds it again; a second copy of the package fails first, in `packageGuard`.
  */
 function globalRegistry(): Registry {
   const slot = (globalThis as Record<symbol, GlobalSlot | undefined>)[REGISTRY_KEY];
