@@ -540,8 +540,14 @@ own areas:
 - DI/lifecycle: hooks of one stage run one after another (no parallel groups yet). An async
   `reviveError` that loads units from the catalog comes with `@leyyo/client` (Phase 4); the
   signal/deploy mechanism (`fail`/`wait`) comes after ASL. Catalogs are hand-written until
-  `@leyyo/build` generates them from the manifest. `components/injection` and the
-  predictor/lazy code of `components/common` are ported; they can be deleted.
+  `@leyyo/build` generates them from the manifest. The predictor/lazy code of
+  `components/common` is ported.
+- Legacy components removed as ported (30 Oct): `injection`, `context`, `context-cache`,
+  `environment`, `type`, `endpoint-duration`, `on-exit`, `mixin` (its mapped types; `@Mixin` is
+  still to be written), `reflector` (replaced by the registry). Partly ported and kept:
+  `middleware` (built-in CORS, helmet, cookies, body parsers not yet), `pipe` and `validator`
+  (`IgnorePipes` / `IgnoreValidators` not yet), `controller` (API doc decorators not yet),
+  `common`, `scalar`.
 - Types (review of 25 Oct), open choices: `{ id }` → id for strings, `true` → 1 for numbers,
   `new List(3)`, `List.delete(NaN)`. (Fixed: `__proto__` keys in `Record` cast and error params,
   stack overflow of `List.of`/`List.from` on large arrays.)
