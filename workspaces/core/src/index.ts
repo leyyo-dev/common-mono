@@ -229,7 +229,7 @@ export {
   type CastResult,
   type TypeInput,
 } from './types/cast.ts';
-export { classNode } from './types/type-registry.ts';
+export { classNode, classOfNode } from './types/type-registry.ts';
 export {
   Catalog,
   catalog,

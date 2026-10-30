@@ -3,6 +3,8 @@ import type { RuleViolationError } from '@leyyo/core';
 import {
   assertType,
   cast,
+  classNode,
+  classOfNode,
   DeveloperError,
   definePipe,
   defineType,
@@ -314,5 +316,43 @@ describe('[9.4] masks of collections, unions and records', () => {
     };
     expect([...logged.set][0]?.email).toBe('x***@y.com');
     expect(logged.map.get('c')?.email).toBe('x***@y.com');
+  });
+});
+
+describe('[9.5] rule definitions', () => {
+  it('[9.5.1] validate checks the options where a validator or a pipe is used', () => {
+    const MaxLength = defineValidator<number>({
+      fqn: 'pipeline-test.MaxLength',
+      message: 'Must be at most {{max}} characters',
+      check: (value, max) => (String(value).length <= max ? undefined : { max }),
+      validate: (max) => {
+        if (!Number.isInteger(max) || max < 0) {
+          throw new DeveloperError('pipeline-test.max-length.invalid', { max });
+        }
+      },
+    });
+    const Pad = definePipe<number>({
+      fqn: 'pipeline-test.Pad',
+      mode: 'beforeCast',
+      transform: (value, width) => (typeof value === 'string' ? value.padEnd(width, '.') : value),
+      validate: (width) => {
+        if (width < 1) {
+          throw new DeveloperError('pipeline-test.pad.invalid', { width });
+        }
+      },
+    });
+    const bad = errorOf(() => MaxLength(-1)) as DeveloperError;
+    expect(bad).toBeInstanceOf(DeveloperError);
+    expect(bad.code).toBe('pipeline-test.max-length.invalid');
+    expect((errorOf(() => Pad(0)) as DeveloperError).code).toBe('pipeline-test.pad.invalid');
+    class Target {
+      @Field('text') @MaxLength(5) @Pad(3) name!: string;
+    }
+    expect(parseInput<Target>({ name: 'a' }, Target).name).toBe('a..');
+  });
+
+  it('[9.5.2] classOfNode gives the class a type node names', () => {
+    expect(classOfNode(classNode(AddressDto))).toBe(AddressDto);
+    expect(classOfNode({ kind: 'ref', name: 'pipeline-test.Unknown', args: [] })).toBeUndefined();
   });
 });

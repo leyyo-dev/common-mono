@@ -196,8 +196,8 @@ export function defineLiteral<V extends string | number>(
 }
 
 /**
- * The class a type node names (by FQN or by the synthetic name of `classNode`), if any.
- * @internal
+ * The class a type node names (by FQN or by the synthetic name of `classNode`), if any; e.g. to
+ * walk the fields of a nested DTO when building a schema.
  */
 export function classOfNode(
   node: RefNode,

@@ -980,7 +980,9 @@ export class Registry {
       for (const rule of this.#ownClearRules(level)) {
         effective = effective.filter((e) => !clears(rule, e));
       }
-      for (const entry of [...this.#ownEntries(level), ...(this.#assigned.get(level) ?? [])]) {
+      const own = [...this.#ownEntries(level), ...(this.#assigned.get(level) ?? [])];
+      // An overriding entry hides the parents' entries only; repeated entries of one level stay.
+      for (const entry of own) {
         if (entry.def.inherit === 'override') {
           effective = effective.filter(
             (e) =>
@@ -992,8 +994,8 @@ export class Registry {
               ),
           );
         }
-        effective.push(entry);
       }
+      effective.push(...own);
       if (!isLeaf) {
         // Moving down to the next (child) level drops the non-inherited ones.
         effective = effective.filter((e) => e.def.inherit !== 'none');

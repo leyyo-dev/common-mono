@@ -341,6 +341,43 @@ describe('[1.5] inheritance', () => {
     expect(reg.membersBy(ClearValidators, 'validator')).toEqual([]);
     expect(reg.has(ClearValidators, Tag)).toBe(true);
   });
+
+  it('[1.5.3] a repeated overriding decorator keeps every use of one class', () => {
+    const { reg } = setup();
+    const Header = reg.define<string>({
+      fqn: 'test.Header',
+      targets: ['method'],
+      repeat: 'multiple',
+    });
+
+    class Base {
+      @Header.decorate('a')
+      @Header.decorate('b')
+      find(): string {
+        return 'base';
+      }
+    }
+    class Child extends Base {
+      @Header.decorate('c')
+      @Header.decorate('d')
+      override find(): string {
+        return 'child';
+      }
+    }
+
+    expect(
+      reg
+        .decoratorsOf(Base, { def: Header })
+        .map((e) => e.options)
+        .sort(),
+    ).toEqual(['a', 'b']);
+    expect(
+      reg
+        .decoratorsOf(Child, { def: Header })
+        .map((e) => e.options)
+        .sort(),
+    ).toEqual(['c', 'd']);
+  });
 });
 
 describe('[1.6] alias + extend', () => {

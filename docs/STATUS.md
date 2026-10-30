@@ -517,6 +517,11 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   leyyo/core registers itself in `src/guard.ts`, imported right after the polyfill, so a second copy
   fails before it reaches the shared registries. Every other leyyo package registers itself the
   same way. `createTestStage()` gives a store of its own to `$testStage` / `$testUnstage`.
+- **Requests of leyyo/doc-mono and leyyo/rule-mono, first part:** a repeated decorator
+  (`repeat: 'multiple'`) with `inherit: 'override'` keeps every use of one class and hides only
+  the parents' entries; `defineValidator` / `definePipe` take `validate(options)`, run where the
+  decorator is used; `classOfNode` is public. Still open: named properties (`json-schema`) and a
+  rule scope (one design), a pipe mode chosen at use.
 
 ## Build-time checks (for `@leyyo/build`)
 

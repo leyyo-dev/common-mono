@@ -60,7 +60,7 @@ export const REMOVE: unique symbol = Symbol('leyyo.core.pipe.remove') as never;
 
 /** Specification of a validator, passed to `defineValidator`. */
 export interface ValidatorSpec<O> {
-  /** FQN of the validator; also the code and the i18n key of its violations. */
+  /** FQN of the validator; also the i18n key of its violations. */
   readonly fqn: string;
   /** Message of a violation; `{{param}}` refers to the params `check` returns. */
   readonly message: string;
@@ -71,6 +71,11 @@ export interface ValidatorSpec<O> {
   readonly check: (value: unknown, options: O, ctx: WalkContext) => ErrorParams | undefined;
   /** Also checks `undefined` and `null` (e.g. a required rule); other validators skip them. */
   readonly runOnEmpty?: boolean;
+  /**
+   * Checks the options where the decorator is used, so a wrong use (`@MinLength(-1)`) fails when
+   * the class is defined; throws a `DeveloperError`.
+   */
+  readonly validate?: (options: O) => void;
 }
 
 /** Specification of a pipe, passed to `definePipe`. */
@@ -82,6 +87,8 @@ export interface PipeSpec<O> {
    * throws. `REMOVE` drops the field (only in `response` and `log` modes).
    */
   readonly transform: (value: unknown, options: O, ctx: RuleContext) => unknown;
+  /** Checks the options where the decorator is used, like `ValidatorSpec.validate`. */
+  readonly validate?: (options: O) => void;
 }
 
 /** What a pipe knows about where it runs. */
@@ -245,7 +252,12 @@ const pipes = new Map<DecoratorDef<unknown>, PipeSpec<unknown>>();
  */
 export function defineValidator<O = undefined>(spec: ValidatorSpec<O>) {
   const def = builtin(spec.fqn, () =>
-    registry.define<O>({ fqn: spec.fqn, targets: ['field'], category: 'validator' }),
+    registry.define<O>({
+      fqn: spec.fqn,
+      targets: ['field'],
+      category: 'validator',
+      ...(spec.validate === undefined ? {} : { validate: spec.validate }),
+    }),
   );
   validators.set(def as DecoratorDef<unknown>, spec as ValidatorSpec<unknown>);
   return def.factory((...args: undefined extends O ? [options?: O] : [options: O]) =>
@@ -256,7 +268,12 @@ export function defineValidator<O = undefined>(spec: ValidatorSpec<O>) {
 /** Defines a pipe decorator for DTO fields; it runs in the mode of its definition. */
 export function definePipe<O = undefined>(spec: PipeSpec<O>) {
   const def = builtin(spec.fqn, () =>
-    registry.define<O>({ fqn: spec.fqn, targets: ['field'], category: 'pipe' }),
+    registry.define<O>({
+      fqn: spec.fqn,
+      targets: ['field'],
+      category: 'pipe',
+      ...(spec.validate === undefined ? {} : { validate: spec.validate }),
+    }),
   );
   pipes.set(def as DecoratorDef<unknown>, spec as PipeSpec<unknown>);
   return def.factory((...args: undefined extends O ? [options?: O] : [options: O]) =>
