@@ -56,7 +56,7 @@ const ruleSets: AslRuleSetBase<unknown>[] = [];
  * Fields of every rule set marked `pii` or `propagate`, e.g. for a logger or an HTTP client.
  * @internal
  */
-export function aslFieldsWhere(flag: 'pii' | 'propagate'): readonly AslField[] {
+export function $leyyoAslFieldsWhere(flag: 'pii' | 'propagate'): readonly AslField[] {
   return ruleSets.flatMap((set) => set.fields.filter((f) => f.rule[flag] === true));
 }
 
@@ -118,7 +118,7 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
       }
       asl.set(field.token, checked);
       if (field.rule.setOnce === true) {
-        asl.freeze(field.token);
+        asl.$leyyoFreeze(field.token);
       }
     },
   };
@@ -131,7 +131,7 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
   setFqn(set, fqn);
   for (const field of fields) {
     if (field.rule.pii === true) {
-      asl.markPii(field.token);
+      asl.$leyyoMarkPii(field.token);
     }
   }
   ruleSets.push(set);

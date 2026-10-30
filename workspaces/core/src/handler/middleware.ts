@@ -176,7 +176,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
    * Runs a check and turns `false` into its error.
    * @internal
    */
-  async enforce(ctx: HandlerContext, options: O): Promise<void> {
+  async $leyyoEnforce(ctx: HandlerContext, options: O): Promise<void> {
     if (!(await this.invoke(ctx, options))) {
       // Every check has a failure (`defineCheck` requires it); the fallback only satisfies types.
       const Failure = this.failure ?? ForbiddenError;
@@ -214,7 +214,7 @@ function define<O, K extends MiddlewareKind>(
   kind: K,
   extra: { readonly stage?: CheckStage; readonly failure?: CheckFailure },
 ): MiddlewareDef<O, K> {
-  return registry.defineAs<O, MiddlewareDef<O, K>>(
+  return registry.$leyyoDefineAs<O, MiddlewareDef<O, K>>(
     {
       fqn: spec.fqn,
       targets: spec.targets ?? ['class', 'method'],

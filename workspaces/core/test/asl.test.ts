@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   asl,
-  aslFieldsWhere,
+  $leyyoAslFieldsWhere,
   BaseError,
   compileHandler,
   Container,
@@ -185,8 +185,10 @@ describe('[20.2] rule sets', () => {
   });
 
   it('[20.2.3] lists pii and propagated fields', () => {
-    expect(aslFieldsWhere('pii').map((f) => f.token.fqn)).toContain('node-test.Ctx.userId');
-    expect(aslFieldsWhere('propagate').map((f) => f.token.fqn)).toContain('node-test.Ctx.locale');
+    expect($leyyoAslFieldsWhere('pii').map((f) => f.token.fqn)).toContain('node-test.Ctx.userId');
+    expect($leyyoAslFieldsWhere('propagate').map((f) => f.token.fqn)).toContain(
+      'node-test.Ctx.locale',
+    );
   });
 });
 

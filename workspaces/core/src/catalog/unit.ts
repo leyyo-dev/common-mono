@@ -95,7 +95,7 @@ export class Unit {
     setFqn(this, fqn);
     this.fqn = fqn;
     this.#spec = spec;
-    catalog.add(this);
+    catalog.$leyyoAdd(this);
   }
 
   /** The current stage. */
@@ -123,7 +123,7 @@ export class Unit {
     if (this.#loading === undefined) {
       this.#loading = this.#run(options);
       // Loaded during the start, the start waits for it.
-      (options.lifecycle ?? globalLifecycle).track(this.#loading);
+      (options.lifecycle ?? globalLifecycle).$leyyoTrack(this.#loading);
     }
     return this.#loading;
   }
@@ -160,7 +160,7 @@ export class Unit {
     const lifecycle = options.lifecycle ?? globalLifecycle;
     let classes: AnyClass[] = [];
     let hasJoined = false;
-    container.reveal(this.#targets);
+    container.$leyyoReveal(this.#targets);
     try {
       this.#state = 'loading';
       const deps = await Promise.all((this.#spec.deps ?? []).map((dep) => Promise.resolve(dep())));
@@ -170,7 +170,7 @@ export class Unit {
       classes = this.#targets.filter((t): t is AnyClass => typeof t === 'function');
 
       this.#state = 'resolving';
-      const timing = lifecycle.unitTiming;
+      const timing = lifecycle.$leyyoUnitTiming;
       if (timing === 'never') {
         throw new DeveloperError(
           'leyyo.core.unit.lifecycle-busy',
@@ -180,22 +180,22 @@ export class Unit {
       }
       await this.#spec.setup?.({
         provide: (key, provider) => {
-          container.provideLate(key, provider);
+          container.$leyyoProvideLate(key, provider);
           this.#keys.push(key);
         },
       });
       if (timing === 'now') {
         await container.init({ keys: this.#keys, classes });
         hasJoined = true;
-        await lifecycle.join(classes);
+        await lifecycle.$leyyoJoin(classes);
       }
       this.#state = 'ready';
     } catch (e) {
       if (hasJoined) {
-        await lifecycle.leave(classes);
+        await lifecycle.$leyyoLeave(classes);
       }
-      container.forget([...this.#keys, ...classes]);
-      container.hide(this.#targets);
+      container.$leyyoForget([...this.#keys, ...classes]);
+      container.$leyyoHide(this.#targets);
       this.#keys = [];
       this.#state = 'failed';
       this.#loading = undefined;
@@ -226,7 +226,7 @@ export class Catalog {
    * Adds a unit; called by its constructor.
    * @internal
    */
-  add(unit: Unit): void {
+  $leyyoAdd(unit: Unit): void {
     for (const entry of unit.entries) {
       const owner = this.#byEntry.get(entry);
       if (owner !== undefined) {

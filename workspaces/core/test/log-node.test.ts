@@ -7,7 +7,7 @@ import {
   LogSchemaProvider,
   LogSchemaSetup,
   provider,
-  uncaughtHandler,
+  $leyyoUncaughtHandler,
   type LogRecord,
   type LogSchemaOptions,
 } from '@leyyo/core';
@@ -83,7 +83,7 @@ describe('[22.1] logging on Node', () => {
     logger.$testReset();
     const lines = logger.$testCapture();
     const codes: number[] = [];
-    const handle = uncaughtHandler({ exitCode: 3, exit: (code) => codes.push(code) });
+    const handle = $leyyoUncaughtHandler({ exitCode: 3, exit: (code) => codes.push(code) });
     await handle('rejection', new Error('lost promise'));
     expect(lines[0]).toMatchObject({
       level: 'fatal',

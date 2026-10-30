@@ -17,7 +17,7 @@ const INSTALLED = Symbol.for('leyyo.core.uncaught');
  * flushed (within the time limit), then the process ends.
  * @internal
  */
-export function uncaughtHandler(
+export function $leyyoUncaughtHandler(
   options: UncaughtOptions = {},
 ): (kind: 'exception' | 'rejection', error: unknown) => Promise<void> {
   const exit = options.exit ?? ((code: number) => process.exit(code));
@@ -44,7 +44,7 @@ export function handleUncaught(options: UncaughtOptions = {}): void {
     return;
   }
   slot[INSTALLED] = true;
-  const handle = uncaughtHandler(options);
+  const handle = $leyyoUncaughtHandler(options);
   process.on('uncaughtException', (e) => {
     void handle('exception', e);
   });

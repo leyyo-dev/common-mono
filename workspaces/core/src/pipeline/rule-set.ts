@@ -123,7 +123,7 @@ class RuleSetPool {
    * Records a use with no set (`false`), shown in `unboundUses`.
    * @internal
    */
-  noteUnbound(where: string): void {
+  $leyyoNoteUnbound(where: string): void {
     this.#unbound.push(where);
   }
 

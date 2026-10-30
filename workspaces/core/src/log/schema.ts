@@ -69,7 +69,7 @@ export abstract class LogSchemaProvider<T = unknown> extends Provider<undefined>
    * Runs the `context` mapping for one line.
    * @internal
    */
-  mapRecord(read: ContextReader, convert: (value: unknown) => unknown): MappedContext {
+  $leyyoMapRecord(read: ContextReader, convert: (value: unknown) => unknown): MappedContext {
     const mapper = this.#mapper;
     if (mapper === undefined) {
       return { values: undefined };

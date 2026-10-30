@@ -19,13 +19,13 @@ export interface ClearProtoOptions {
 }
 
 const clearProto = builtin('leyyo.core.ClearProto', () =>
-  registry.defineSystem<ClearProtoOptions | undefined>({
+  registry.$leyyoDefineSystem<ClearProtoOptions | undefined>({
     fqn: 'leyyo.core.ClearProto',
     targets: ['class'],
     repeat: 'multiple',
     inherit: 'none',
     onDecorate(options, context) {
-      registry.addClearRule(context.metadata, {
+      registry.$leyyoAddClearRule(context.metadata, {
         defs: options?.decorators ?? [],
         tags: options?.tags ?? [],
         all: options?.decorators === undefined && options?.tags === undefined,
@@ -43,12 +43,12 @@ export const ClearProto = clearProto.factory((options?: ClearProtoOptions) =>
 );
 
 const closedForAssign = builtin('leyyo.core.ClosedForAssign', () =>
-  registry.defineSystem({
+  registry.$leyyoDefineSystem({
     fqn: 'leyyo.core.ClosedForAssign',
     targets: ['class'],
     inherit: 'none',
     onDecorate(_options, context) {
-      registry.markClosed(context.metadata);
+      registry.$leyyoMarkClosed(context.metadata);
     },
   }),
 );
@@ -57,7 +57,7 @@ const closedForAssign = builtin('leyyo.core.ClosedForAssign', () =>
 export const ClosedForAssign = closedForAssign.factory(() => closedForAssign.decorate());
 
 const fqnDecorator = builtin('leyyo.core.Fqn', () =>
-  registry.defineSystem<string | FqnScope>({
+  registry.$leyyoDefineSystem<string | FqnScope>({
     fqn: 'leyyo.core.Fqn',
     targets: ['class'],
     inherit: 'none',

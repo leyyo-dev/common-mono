@@ -64,7 +64,7 @@ export abstract class LogWriterProvider<N = unknown> extends Provider<N> {
    * Writes a line in the format.
    * @internal
    */
-  accept(line: LogLine, format: LogFormat): void {
+  $leyyoAccept(line: LogLine, format: LogFormat): void {
     this.write(line, format);
   }
 

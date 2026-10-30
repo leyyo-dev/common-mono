@@ -132,15 +132,15 @@ export function compileHandler(
       await m.def.invoke(ctx, m.options);
     }
     for (const m of requestChecks) {
-      await m.def.enforce(ctx, m.options);
+      await m.def.$leyyoEnforce(ctx, m.options);
     }
-    ctx.setInput(
+    ctx.$leyyoSetInput(
       inputNode === undefined
         ? ctx.raw
         : parseInput(ctx.raw, inputNode, groups === undefined ? {} : { groups }),
     );
     for (const m of inputChecks) {
-      await m.def.enforce(ctx, m.options);
+      await m.def.$leyyoEnforce(ctx, m.options);
     }
     const instance = container.get(cls) as Record<string, unknown>;
     const handler = instance[member] as Handler;

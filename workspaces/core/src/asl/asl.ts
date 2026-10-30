@@ -192,7 +192,7 @@ export class Asl implements CallScope {
    * Marks a key as personal data; `defineAslRules` does it for fields with the rule `pii`.
    * @internal
    */
-  markPii(key: Token<unknown>): void {
+  $leyyoMarkPii(key: Token<unknown>): void {
     this.#piiKeys.add(key);
   }
 
@@ -208,7 +208,7 @@ export class Asl implements CallScope {
    * authentication).
    * @internal
    */
-  freeze(key: Token<unknown>): void {
+  $leyyoFreeze(key: Token<unknown>): void {
     this.#frame(`freeze ${key.fqn}`).frozen.add(key);
   }
 

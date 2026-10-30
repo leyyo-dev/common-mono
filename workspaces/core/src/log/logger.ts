@@ -80,10 +80,13 @@ export interface LogStatus {
 }
 
 /** What lines are written to: an attached writer, the console, or the records of a test. */
-type LineWriter = Pick<LogWriterProvider, 'label' | 'formats' | 'supports' | 'accept' | 'flush'>;
+type LineWriter = Pick<
+  LogWriterProvider,
+  'label' | 'formats' | 'supports' | '$leyyoAccept' | 'flush'
+>;
 
 /** What JSON lines are built with: an attached schema, or the core's own `leyyo` shape. */
-type LineSchema = Pick<LogSchemaProvider, 'tech' | 'toObject' | 'mapRecord'>;
+type LineSchema = Pick<LogSchemaProvider, 'tech' | 'toObject' | '$leyyoMapRecord'>;
 
 interface LogState {
   /** The one log writer; without one, lines go to the console. */
@@ -303,7 +306,7 @@ export class Logger {
     const context = readContext();
     let mapped: Readonly<Record<string, unknown>> | undefined;
     if (context !== undefined) {
-      const result = effectiveSchema(this.#state).mapRecord(contextReader(), (value) =>
+      const result = effectiveSchema(this.#state).$leyyoMapRecord(contextReader(), (value) =>
         toLogValue(value, options, track),
       );
       mapped = result.values;
@@ -389,7 +392,7 @@ const CONSOLE_OUTPUT: LineWriter = {
   label: 'console',
   formats: ['json', 'text'],
   supports: () => true,
-  accept(line, format) {
+  $leyyoAccept(line, format) {
     const text = format === 'json' ? lineToJson(line) : line.text();
     const level = line.record.level;
     if (level === 'error' || level === 'fatal') {
@@ -407,7 +410,7 @@ const CONSOLE_OUTPUT: LineWriter = {
 const LEYYO_SHAPE: LineSchema = {
   tech: 'leyyo',
   toObject: leyyoObject,
-  mapRecord: () => ({ values: undefined }),
+  $leyyoMapRecord: () => ({ values: undefined }),
 };
 
 /** Collects the records of a test instead of writing them. */
@@ -416,7 +419,7 @@ function captureWriter(records: LogRecord[]): LineWriter {
     label: 'capture',
     formats: ['json', 'text'],
     supports: () => true,
-    accept(line) {
+    $leyyoAccept(line) {
       records.push(line.record);
     },
     flush: () => Promise.resolve(),
@@ -579,14 +582,14 @@ function deliver(state: LogState, record: LogRecord): void {
   const writer = state.writer ?? CONSOLE_OUTPUT;
   try {
     if (writer.supports(format, schema.tech)) {
-      writer.accept(line, format);
+      writer.$leyyoAccept(line, format);
     } else if (writer.formats.includes('text')) {
       warnOnce(state, writer, format, schema);
-      writer.accept(line, 'text');
+      writer.$leyyoAccept(line, 'text');
     } else {
       // The writer cannot write anything readable here: the line goes to the console.
       warnOnce(state, writer, format, schema);
-      CONSOLE_OUTPUT.accept(line, 'text');
+      CONSOLE_OUTPUT.$leyyoAccept(line, 'text');
     }
   } catch {
     // A broken writer must not break the caller.
@@ -612,7 +615,7 @@ function warnOnce(
     message: 'log writer cannot write the format; text is written instead',
     fields: { writer: provider.label, format, schema: schema.tech },
   };
-  CONSOLE_OUTPUT.accept(toLine(record, schema), 'text');
+  CONSOLE_OUTPUT.$leyyoAccept(toLine(record, schema), 'text');
 }
 
 /**
@@ -700,7 +703,7 @@ export class RootLogger extends Logger {
    * Puts the log writer to work; `provider.define` calls it after its checks.
    * @internal
    */
-  attachWriter(writer: LogWriterProvider): void {
+  $leyyoAttachWriter(writer: LogWriterProvider): void {
     this.#state.writer = writer;
   }
 
@@ -708,7 +711,7 @@ export class RootLogger extends Logger {
    * Puts the schema to work; `provider.define` calls it after its checks.
    * @internal
    */
-  attachSchema(schema: LogSchemaProvider): void {
+  $leyyoAttachSchema(schema: LogSchemaProvider): void {
     this.#state.schema = schema;
   }
 
@@ -934,7 +937,7 @@ export class RootLogger extends Logger {
    * lines are kept, the oldest are dropped.
    * @internal
    */
-  hold(): void {
+  $leyyoHold(): void {
     this.#state.held ??= [];
   }
 
@@ -942,7 +945,7 @@ export class RootLogger extends Logger {
    * Writes the lines kept back by `hold`, now with the writer and format set up.
    * @internal
    */
-  release(): void {
+  $leyyoRelease(): void {
     const held = this.#state.held;
     this.#state.held = undefined;
     for (const record of held ?? []) {
@@ -1055,7 +1058,7 @@ provider.defineArea<LogWriterProvider>({
   area: 'log-writer',
   base: LogWriterProvider,
   onAttach: (writer) => {
-    logger.attachWriter(writer);
+    logger.$leyyoAttachWriter(writer);
   },
 });
 
@@ -1063,6 +1066,6 @@ provider.defineArea<LogSchemaProvider>({
   area: 'log-schema',
   base: LogSchemaProvider,
   onAttach: (schema) => {
-    logger.attachSchema(schema);
+    logger.$leyyoAttachSchema(schema);
   },
 });

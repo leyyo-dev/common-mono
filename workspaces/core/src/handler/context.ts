@@ -96,7 +96,7 @@ export class HandlerContext implements HandlerCall {
    * Stores the input after the input pipeline.
    * @internal
    */
-  setInput(value: unknown): void {
+  $leyyoSetInput(value: unknown): void {
     this.#input = value;
     this.#hasInput = true;
   }

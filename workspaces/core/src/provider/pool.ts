@@ -80,18 +80,18 @@ export class ProviderSetup<P extends Provider, O extends object = object> {
   constructor(name: string | undefined, create: ProviderFactory<P, O>) {
     this.#name = name;
     this.#create = create;
-    provider.track(this);
+    provider.$leyyoTrack(this);
   }
 
   /**
    * Creates the provider and adds it to the pool; returns it.
    * @throws {DeveloperError} `leyyo.core.provider.attached` for a second call, the checks of the
-   * area (`provider.attach`) and `leyyo.core.provider.missing-options` when the provider needs an
+   * area (`provider.$leyyoAttach`) and `leyyo.core.provider.missing-options` when the provider needs an
    * option that was not given.
    */
   attach(): P {
     const created = this.#build();
-    provider.attach(created);
+    provider.$leyyoAttach(created);
     return created;
   }
 
@@ -115,7 +115,7 @@ export class ProviderSetup<P extends Provider, O extends object = object> {
   #build(): P {
     this.#assertOpen();
     this.#isUsed = true;
-    provider.untrack(this);
+    provider.$leyyoUntrack(this);
     return this.#create(this.#options, this.#name);
   }
 
@@ -194,7 +194,7 @@ export class ProviderPool {
    * `leyyo.core.provider.already-defined`, `leyyo.core.provider.duplicate-name`.
    * @internal
    */
-  attach(value: Provider): void {
+  $leyyoAttach(value: Provider): void {
     const spec = this.#specOf(value);
     if (!(value instanceof spec.base)) {
       throw new DeveloperError(
@@ -235,7 +235,7 @@ export class ProviderPool {
    * Notes a setup that is not attached yet.
    * @internal
    */
-  track(setup: object): void {
+  $leyyoTrack(setup: object): void {
     this.#pending.add(setup);
   }
 
@@ -243,7 +243,7 @@ export class ProviderPool {
    * Forgets a setup once it created its provider.
    * @internal
    */
-  untrack(setup: object): void {
+  $leyyoUntrack(setup: object): void {
     this.#pending.delete(setup);
   }
 
