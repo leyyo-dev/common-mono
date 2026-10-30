@@ -10,6 +10,7 @@ import { FAILED, WalkContext, type FieldInfo, type Visited } from '../types/walk
 import './dto.ts';
 import { knownPii } from './known-pii.ts';
 import { fieldsOf, REMOVE, type FieldPipe, type FieldSpec, type PipeMode } from './rules.ts';
+import { eachScope, mapScope, scopeNodeOf } from './scope.ts';
 
 /** A value breaks a validator. Its code is the validator's FQN, also the i18n key of its text. */
 @ErrorDef({ status: 422, fqn: 'leyyo.core.RuleViolationError', group: 'validation' })
@@ -33,7 +34,8 @@ export class RuleViolationError extends UnprocessableContentError {
 export class ValidationError extends MultipleError {}
 
 /**
- * Runs pipes of one mode on a value; a pipe that throws is a mistake in its code.
+ * Runs pipes of one mode on a value; a pipe that throws is a mistake in its code. A pipe of the
+ * `items`, `keys` or `values` scope runs on every such part; `REMOVE` leaves that part out.
  * @internal
  */
 export function runPipes(
@@ -43,13 +45,28 @@ export function runPipes(
   field: FieldInfo,
 ): unknown {
   let current = value;
-  const ctx = { mode, owner: field.owner, field: field.name, node: field.node };
   for (const pipe of list ?? []) {
     if (current === REMOVE) {
       break;
     }
+    const { scope } = pipe;
+    const ctx = {
+      mode,
+      owner: field.owner,
+      field: field.name,
+      scope,
+      node: scopeNodeOf(field.node, scope) ?? field.node,
+    };
     try {
-      current = pipe.spec.transform(current, pipe.options, ctx);
+      current =
+        scope === 'self'
+          ? pipe.spec.transform(current, pipe.options, ctx)
+          : mapScope(
+              current,
+              scope,
+              (part) => pipe.spec.transform(part, pipe.options, ctx),
+              REMOVE,
+            );
     } catch (e) {
       throw DeveloperError.from(
         e,
@@ -108,12 +125,23 @@ function runField(
   const validatorsToRun = shouldValidate(spec, field, groups) ? spec.validators : [];
   ctx.at(name, () => {
     for (const validator of validatorsToRun) {
-      if ((value === undefined || value === null) && validator.spec.runOnEmpty !== true) {
-        continue;
-      }
-      const params = validator.spec.check(value, validator.options, ctx);
-      if (params !== undefined) {
-        ctx.violation(violationOf(validator.spec.fqn, validator.spec.message, ctx.path, params));
+      const check = (part: unknown): void => {
+        if ((part === undefined || part === null) && validator.spec.runOnEmpty !== true) {
+          return;
+        }
+        const params = validator.spec.check(part, validator.options, ctx);
+        if (params !== undefined) {
+          ctx.violation(violationOf(validator.spec.fqn, validator.spec.message, ctx.path, params));
+        }
+      };
+      if (validator.scope === 'self') {
+        check(value);
+      } else {
+        eachScope(value, validator.scope, (part, segment) => {
+          ctx.at(segment, () => {
+            check(part);
+          });
+        });
       }
     }
   });

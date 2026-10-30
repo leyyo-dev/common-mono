@@ -342,8 +342,30 @@ const BUILTINS: readonly TypeDef[] = [
   ),
 ];
 
+/** The JSON Schema of each built-in type, without the schemas of its arguments. */
+const JSON_SCHEMAS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  unknown: {},
+  any: {},
+  string: { type: 'string' },
+  // `text` is trimmed and refuses an empty value.
+  text: { type: 'string', minLength: 1 },
+  number: { type: 'number' },
+  integer: { type: 'integer' },
+  boolean: { type: 'boolean' },
+  date: { type: 'string', format: 'date-time' },
+  object: { type: 'object' },
+  Array: { type: 'array' },
+  List: { type: 'array' },
+  Set: { type: 'array', uniqueItems: true },
+  Map: { type: 'object' },
+  Record: { type: 'object' },
+};
+
 for (const def of BUILTINS) {
-  defineBuiltinType(def);
+  const schema = JSON_SCHEMAS[def.name];
+  defineBuiltinType(
+    schema === undefined ? def : { ...def, properties: { 'json-schema': () => schema } },
+  );
 }
 
 /** Names of the built-in types. */

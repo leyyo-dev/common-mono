@@ -149,6 +149,7 @@ function choiceType<V extends string | number>(
   }
   return {
     name: fqn,
+    properties: { 'json-schema': () => ({ enum: values }) },
     apply(value: unknown, _args, ctx: WalkContext) {
       if (values.includes(value as V)) {
         return value;

@@ -137,7 +137,10 @@ export function forkConfig<T>(
 export const Secret = definePipe<SecretOptions | undefined>({
   fqn: 'leyyo.core.Secret',
   mode: 'log',
+  scopes: ['self'],
   transform: (value) => (value === undefined || value === null ? value : '***'),
+  // Read from input, never sent out.
+  properties: { 'json-schema': () => ({ writeOnly: true }) },
 });
 
 /** Changes a value that OTA brings before it is checked; a throw refuses the change. */

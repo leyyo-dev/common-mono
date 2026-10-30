@@ -22,6 +22,23 @@ export const FAILED: unique symbol = Symbol('leyyo.core.type.failed') as never;
 /** Result of a visit: the (converted) value or `FAILED`. */
 export type Visited = unknown;
 
+/** Which way a value goes when a named property is asked for: read from input or sent out. */
+export type PropertyDirection = 'input' | 'output';
+
+/** What a named property of a type knows. */
+export interface TypePropertyContext {
+  readonly direction: PropertyDirection;
+}
+
+/**
+ * A named property of a type for another tool, e.g. its JSON Schema (`json-schema`):
+ * `{ type: 'string', format: 'date-time' }` for `date`. `undefined` when it adds nothing.
+ */
+export type TypeProperty = (
+  args: readonly TypeNode[],
+  ctx: TypePropertyContext,
+) => Readonly<Record<string, unknown>> | undefined;
+
 /**
  * Behaviour of one named type, e.g. `integer` or `Map`. `apply` checks (and in cast mode converts)
  * the value; it reports problems with `ctx.fail` and walks children with `ctx.visit`.
@@ -38,6 +55,12 @@ export interface TypeDef {
    * an email or `*******1234` for a phone. Without it, `@Pii` masks the whole value.
    */
   readonly mask?: (value: unknown) => unknown;
+  /**
+   * Named properties for other tools, by kebab-case name: `json-schema` (the JSON Schema of the
+   * type itself, without its arguments' schemas), later `graphql`. Callers read them through
+   * `resolveType(name).properties`.
+   */
+  readonly properties?: Readonly<Record<string, TypeProperty>>;
 }
 
 /** Called for every value that matched its node; the hook point of validators, pipes and PII. */

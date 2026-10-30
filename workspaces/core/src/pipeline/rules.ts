@@ -6,14 +6,16 @@ import { builtin } from '../registry/builtins.ts';
 import {
   registry,
   type AnyClass,
+  type DecoratorFactory,
   type DecoratorDef,
   type DecoratorEntry,
   type UniversalDecorator,
 } from '../registry/registry.ts';
 import { toNode, type TypeInput } from '../types/cast.ts';
 import { ruleSets, type RuleSet, type RuleSetKind, type RuleSetRef } from './rule-set.ts';
-import type { TypeNode } from '../types/node.ts';
-import type { WalkContext } from '../types/walk.ts';
+import { formatType, type TypeNode } from '../types/node.ts';
+import type { TypePropertyContext, WalkContext } from '../types/walk.ts';
+import { scopeNodeOf, type RuleScope } from './scope.ts';
 
 /** The type of a field: an expression, a tree, a class or a lazy reference to a class. */
 export type FieldType = TypeInput | LazyRef<AnyClass>;
@@ -58,6 +60,26 @@ export type PipeMode = 'beforeCast' | 'beforeValidate' | 'afterValidate' | 'resp
 /** Returned by a pipe to drop the field from its output (e.g. PII in logs). */
 export const REMOVE: unique symbol = Symbol('leyyo.core.pipe.remove') as never;
 
+/** What a named property of a validator or pipe knows about the field it is used on. */
+export interface RulePropertyContext extends TypePropertyContext {
+  /** The DTO class and field the rule is used on. */
+  readonly owner: AnyClass;
+  readonly field: string;
+  /** What the rule applies to. */
+  readonly scope: RuleScope;
+  /** The type the rule sees: the field's type, or its item, key or value type for a scope. */
+  readonly node: TypeNode;
+}
+
+/**
+ * A named property of a validator or pipe for another tool, e.g. its part of the JSON Schema
+ * (`json-schema`): `{ minLength: 3 }` for `MinLength(3)`. `undefined` when it adds nothing.
+ */
+export type RuleProperty<O> = (
+  options: O,
+  ctx: RulePropertyContext,
+) => Readonly<Record<string, unknown>> | undefined;
+
 /** Specification of a validator, passed to `defineValidator`. */
 export interface ValidatorSpec<O> {
   /** FQN of the validator; also the i18n key of its violations. */
@@ -72,10 +94,20 @@ export interface ValidatorSpec<O> {
   /** Also checks `undefined` and `null` (e.g. a required rule); other validators skip them. */
   readonly runOnEmpty?: boolean;
   /**
-   * Checks the options where the decorator is used, so a wrong use (`@MinLength(-1)`) fails when
-   * the class is defined; throws a `DeveloperError`.
+   * Checks the options when the decorator factory is called (`MinLength(-1)`), so a wrong use
+   * fails as the class is defined; throws a `DeveloperError`.
    */
   readonly validate?: (options: O) => void;
+  /**
+   * The scopes it may be used in; every scope by default. `self` is `MinLength(3)`, the others
+   * `MinLength.items(3)`, `.keys(3)`, `.values(3)`; another use fails as the class is defined.
+   */
+  readonly scopes?: readonly RuleScope[];
+  /**
+   * Named properties for other tools, by kebab-case name: `json-schema` (its part of the schema
+   * of the type it sees), later `graphql`. Callers read them through `fieldsOf(cls)`.
+   */
+  readonly properties?: Readonly<Record<string, RuleProperty<O>>>;
 }
 
 /** Specification of a pipe, passed to `definePipe`. */
@@ -87,8 +119,16 @@ export interface PipeSpec<O> {
    * throws. `REMOVE` drops the field (only in `response` and `log` modes).
    */
   readonly transform: (value: unknown, options: O, ctx: RuleContext) => unknown;
-  /** Checks the options where the decorator is used, like `ValidatorSpec.validate`. */
+  /** Checks the options when the decorator factory is called, like `ValidatorSpec.validate`. */
   readonly validate?: (options: O) => void;
+  /** The scopes it may be used in, like `ValidatorSpec.scopes`. */
+  readonly scopes?: readonly RuleScope[];
+  /**
+   * Named properties for other tools, like `ValidatorSpec.properties`. A pipe changes the shape
+   * of a value only in its own direction (`beforeCast` input, `response` output); the property
+   * looks at `ctx.direction`.
+   */
+  readonly properties?: Readonly<Record<string, RuleProperty<O>>>;
 }
 
 /** What a pipe knows about where it runs. */
@@ -97,7 +137,9 @@ export interface RuleContext {
   /** The DTO class and field the value belongs to. */
   readonly owner: AnyClass;
   readonly field: string;
-  /** The declared type of the field. */
+  /** What the pipe applies to; it gets one item, key or value at a time outside `self`. */
+  readonly scope: RuleScope;
+  /** The type the pipe sees: the field's type, or its item, key or value type for a scope. */
   readonly node: TypeNode;
 }
 
@@ -105,12 +147,14 @@ export interface RuleContext {
 export interface FieldValidator {
   readonly spec: ValidatorSpec<unknown>;
   readonly options: unknown;
+  readonly scope: RuleScope;
 }
 
 /** A pipe of a field, ready to run. */
 export interface FieldPipe {
   readonly spec: PipeSpec<unknown>;
   readonly options: unknown;
+  readonly scope: RuleScope;
 }
 
 /** Keys of a rule set given to a field (`@Expose`, `@Groups`); `set` is undefined for unbound keys. */
@@ -243,42 +287,89 @@ export const Groups = groupsDef.factory(keysDecorator(groupsDef));
 /** Runs the field's validators only when `fn` returns true for the whole input object. */
 export const ValidateIf = validateIfDef.factory((fn: ValidateIfFn) => validateIfDef.decorate(fn));
 
-const validators = new Map<DecoratorDef<unknown>, ValidatorSpec<unknown>>();
-const pipes = new Map<DecoratorDef<unknown>, PipeSpec<unknown>>();
+interface ScopedSpec<S> {
+  readonly spec: S;
+  readonly scope: RuleScope;
+}
+
+const validators = new Map<DecoratorDef<unknown>, ScopedSpec<ValidatorSpec<unknown>>>();
+const pipes = new Map<DecoratorDef<unknown>, ScopedSpec<PipeSpec<unknown>>>();
+
+/** The decorator factory of a validator or pipe in one scope, e.g. `MinLength` or `MinLength.items`. */
+export type RuleDecorator<O> = ((
+  ...args: undefined extends O ? [options?: O] : [options: O]
+) => UniversalDecorator) &
+  DecoratorFactory<DecoratorDef<O>>;
+
+/**
+ * A validator or pipe decorator: `@MinLength(3)` checks the value, `@MinLength.items(3)` every
+ * item of a collection, `.keys(3)` / `.values(3)` every key or value of a `Map` or `Record`.
+ */
+export type RuleFactory<O> = RuleDecorator<O> & {
+  readonly items: RuleDecorator<O>;
+  readonly keys: RuleDecorator<O>;
+  readonly values: RuleDecorator<O>;
+};
+
+interface RuleSpecBase<O> {
+  readonly fqn: string;
+  readonly validate?: (options: O) => void;
+  readonly scopes?: readonly RuleScope[];
+}
+
+/**
+ * Defines one decorator per scope: `self` under the rule's FQN, the others under `<fqn>.<scope>`,
+ * so each scope is a rule of its own (used once per field, overridden on its own).
+ */
+function defineRule<O, S extends RuleSpecBase<O>>(
+  spec: S,
+  category: 'validator' | 'pipe',
+  specs: Map<DecoratorDef<unknown>, ScopedSpec<S>>,
+): RuleFactory<O> {
+  const allowed = spec.scopes ?? ['self', 'items', 'keys', 'values'];
+  const factoryOf = (scope: RuleScope): RuleDecorator<O> => {
+    const fqn = scope === 'self' ? spec.fqn : `${spec.fqn}.${scope}`;
+    if (!allowed.includes(scope)) {
+      return ((): never => {
+        throw new DeveloperError(
+          'leyyo.core.rule.scope-not-allowed',
+          `@${spec.fqn} cannot be used in the ${scope} scope`,
+          { rule: spec.fqn, scope, scopes: allowed },
+        );
+      }) as unknown as RuleDecorator<O>;
+    }
+    const def = builtin(fqn, () =>
+      registry.define<O>({
+        fqn,
+        targets: ['field'],
+        category,
+        ...(spec.validate === undefined ? {} : { validate: spec.validate }),
+      }),
+    );
+    specs.set(def as DecoratorDef<unknown>, { spec, scope });
+    return def.factory((...args: undefined extends O ? [options?: O] : [options: O]) =>
+      def.decorate(...args),
+    );
+  };
+  return Object.assign(factoryOf('self'), {
+    items: factoryOf('items'),
+    keys: factoryOf('keys'),
+    values: factoryOf('values'),
+  });
+}
 
 /**
  * Defines a validator decorator for DTO fields, e.g.
- * `const MinLength = defineValidator<number>({ fqn, message, check })`, used as `@MinLength(3)`.
+ * `const MinLength = defineValidator<number>({ fqn, message, check })`, used as `@MinLength(3)`
+ * or, on the items of a collection, `@MinLength.items(3)`.
  */
-export function defineValidator<O = undefined>(spec: ValidatorSpec<O>) {
-  const def = builtin(spec.fqn, () =>
-    registry.define<O>({
-      fqn: spec.fqn,
-      targets: ['field'],
-      category: 'validator',
-      ...(spec.validate === undefined ? {} : { validate: spec.validate }),
-    }),
-  );
-  validators.set(def as DecoratorDef<unknown>, spec as ValidatorSpec<unknown>);
-  return def.factory((...args: undefined extends O ? [options?: O] : [options: O]) =>
-    def.decorate(...args),
-  );
+export function defineValidator<O = undefined>(spec: ValidatorSpec<O>): RuleFactory<O> {
+  return defineRule<O, ValidatorSpec<O>>(spec, 'validator', validators);
 }
 
 /** Defines a pipe decorator for DTO fields; it runs in the mode of its definition. */
-export function definePipe<O = undefined>(spec: PipeSpec<O>) {
-  const def = builtin(spec.fqn, () =>
-    registry.define<O>({
-      fqn: spec.fqn,
-      targets: ['field'],
-      category: 'pipe',
-      ...(spec.validate === undefined ? {} : { validate: spec.validate }),
-    }),
-  );
-  pipes.set(def as DecoratorDef<unknown>, spec as PipeSpec<unknown>);
-  return def.factory((...args: undefined extends O ? [options?: O] : [options: O]) =>
-    def.decorate(...args),
-  );
+export function definePipe<O = undefined>(spec: PipeSpec<O>): RuleFactory<O> {
+  return defineRule<O, PipeSpec<O>>(spec, 'pipe', pipes);
 }
 
 const fieldCache = new WeakMap<AnyClass, readonly FieldSpec[]>();
@@ -396,20 +487,24 @@ function buildField(
   const own = entries.filter((e) => e.member === name && e.kind === 'field').reverse();
   const fieldValidators: FieldValidator[] = [];
   const fieldPipes = new Map<PipeMode, FieldPipe[]>();
+  const type = (field.options as FieldOptions).type;
+  const scopes = new Set<RuleScope>();
   for (const entry of own) {
     const validator = specOf(validators, entry);
     if (validator !== undefined) {
-      fieldValidators.push({ spec: validator, options: entry.options });
+      fieldValidators.push({ ...validator, options: entry.options });
+      scopes.add(validator.scope);
     }
     const pipe = specOf(pipes, entry);
     if (pipe !== undefined) {
-      fieldPipes.set(pipe.mode, [
-        ...(fieldPipes.get(pipe.mode) ?? []),
-        { spec: pipe, options: entry.options },
+      fieldPipes.set(pipe.spec.mode, [
+        ...(fieldPipes.get(pipe.spec.mode) ?? []),
+        { ...pipe, options: entry.options },
       ]);
+      scopes.add(pipe.scope);
     }
   }
-  const type = (field.options as FieldOptions).type;
+  checkScopes(where, scopes, () => toNode(isLazyRef(type) ? type.get() : type));
   const optionOf = <O>(def: DecoratorDef<O>): O | undefined =>
     own.find((e) => e.def.isA(def))?.options as O | undefined;
   const keysOf = (def: DecoratorDef<KeysOptions>, kind: RuleSetKind): FieldKeys | undefined => {
@@ -437,6 +532,24 @@ function buildField(
     groups: keysOf(groupsDef, 'group'),
     validateIf: optionOf(validateIfDef),
   };
+}
+
+/** A rule in the `items`, `keys` or `values` scope needs a field with such parts. */
+function checkScopes(where: string, scopes: ReadonlySet<RuleScope>, nodeOf: () => TypeNode): void {
+  const scoped = [...scopes].filter((scope) => scope !== 'self');
+  if (scoped.length === 0) {
+    return;
+  }
+  const node = nodeOf();
+  for (const scope of scoped) {
+    if (scopeNodeOf(node, scope) === undefined) {
+      throw new DeveloperError(
+        'leyyo.core.rule.scope-mismatch',
+        `${where} (${formatType(node)}) has no ${scope}: a collection has items, a Map or Record keys and values`,
+        { field: where, scope, type: formatType(node) },
+      );
+    }
+  }
 }
 
 /** The spec of the entry's definition, or of the definition it is an alias of. */

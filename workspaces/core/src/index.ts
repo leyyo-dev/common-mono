@@ -196,7 +196,10 @@ export {
   kindOf,
   WalkContext,
   type PathSegment,
+  type PropertyDirection,
   type TypeDef,
+  type TypeProperty,
+  type TypePropertyContext,
   type FieldInfo,
   type FieldRunner,
   type TypeVisitor,
@@ -265,9 +268,14 @@ export {
   type PipeMode,
   type PipeSpec,
   type RuleContext,
+  type RuleDecorator,
+  type RuleFactory,
+  type RuleProperty,
+  type RulePropertyContext,
   type ValidateIfFn,
   type ValidatorSpec,
 } from './pipeline/rules.ts';
+export { scopeNodeOf, type RuleScope } from './pipeline/scope.ts';
 export {
   defineGroup,
   defineView,

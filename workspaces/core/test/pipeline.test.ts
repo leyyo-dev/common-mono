@@ -7,6 +7,15 @@ import {
   classOfNode,
   DeveloperError,
   definePipe,
+  Email,
+  fieldsOf,
+  Port,
+  REMOVE,
+  resolveType,
+  scopeNodeOf,
+  Secret,
+  toNode,
+  Url,
   defineType,
   defineValidator,
   Dto,
@@ -354,5 +363,175 @@ describe('[9.5] rule definitions', () => {
   it('[9.5.2] classOfNode gives the class a type node names', () => {
     expect(classOfNode(classNode(AddressDto))).toBe(AddressDto);
     expect(classOfNode({ kind: 'ref', name: 'pipeline-test.Unknown', args: [] })).toBeUndefined();
+  });
+});
+
+describe('[9.6] rule scopes', () => {
+  it('[9.6.1] a validator checks every item, key or value, with its path', () => {
+    class Target {
+      @Field('text[]') @MinLength.items(2) tags!: string[];
+      @Field('Set<text>') @MinLength.items(2) codes!: Set<string>;
+      @Field('Map<text, text>') @MinLength.keys(2) @MinLength.values(3) labels!: Map<
+        string,
+        string
+      >;
+      @Field('Record<text, text>') @MinLength.values(3) notes!: Record<string, string>;
+    }
+    const error = errorOf(() =>
+      parseInput(
+        {
+          tags: ['ab', 'a'],
+          codes: ['x', 'yy'],
+          labels: { a: 'abc', bb: 'b' },
+          notes: { first: 'ok' },
+        },
+        Target,
+      ),
+    ) as ValidationError;
+    expect(error).toBeInstanceOf(ValidationError);
+    const paths = (error.items as RuleViolationError[]).map((e) => e.path);
+    expect(paths).toEqual([
+      '$.tags[1]',
+      '$.codes[0]',
+      '$.labels(k:0)',
+      '$.labels.bb',
+      '$.notes.first',
+    ]);
+    const ok = parseInput<Target>(
+      { tags: ['ab'], codes: ['yy'], labels: { aa: 'abc' }, notes: { n: 'abc' } },
+      Target,
+    );
+    expect(ok.labels.get('aa')).toBe('abc');
+  });
+
+  it('[9.6.2] a scope and the value itself are separate rules on one field', () => {
+    class Target {
+      @Field('text[]') @MinLength(2) @MinLength.items(3) tags!: string[];
+    }
+    expect(parseInput<Target>({ tags: ['abc', 'def'] }, Target).tags).toEqual(['abc', 'def']);
+    const error = errorOf(() => parseInput({ tags: ['abc', 'de'] }, Target)) as ValidationError;
+    expect((error.items as RuleViolationError[]).map((e) => e.path)).toEqual(['$.tags[1]']);
+    const validators = fieldsOf(Target)[0]?.validators ?? [];
+    expect(validators.map((v) => [v.scope, v.options])).toEqual([
+      ['self', 2],
+      ['items', 3],
+    ]);
+  });
+
+  it('[9.6.3] a pipe changes every item and keeps the kind of the collection', () => {
+    class Target {
+      @Field('List<text>') @Trim.items() @Upper.items() tags!: List<string>;
+      @Field('Set<text> | undefined') @Upper.items() codes: Set<string> | undefined;
+      @Field('Record<text, text>') @Upper.keys() @Hide.values() notes!: Record<string, string>;
+    }
+    const value = parseInput<Target>({ tags: [' a ', 'b'], notes: { x: 'secret' } }, Target);
+    expect(value.tags).toBeInstanceOf(List);
+    expect([...value.tags]).toEqual(['A', 'B']);
+    expect(value.codes).toBeUndefined();
+    expect(Object.keys(value.notes)).toEqual(['X']);
+    expect(parseInput<Target>({ tags: [], codes: ['q'], notes: {} }, Target).codes).toEqual(
+      new Set(['Q']),
+    );
+    expect(transform(value, 'response')).toMatchObject({ notes: { X: '[hidden]' } });
+  });
+
+  it('[9.6.4] REMOVE leaves the item out; @Pii.items masks each item', () => {
+    const DropEmpty = definePipe({
+      fqn: 'pipeline-test.DropEmpty',
+      mode: 'response',
+      transform: (value) => (value === '' ? REMOVE : value),
+    });
+    class Target {
+      @Field('string[]') @DropEmpty.items() tags!: string[];
+      @Field('string[]') @Pii.items({ mask: 'partial' }) phones!: string[];
+    }
+    const value = parseInput<Target>({ tags: ['a', '', 'b'], phones: ['5551234567'] }, Target);
+    expect(transform(value, 'response')).toMatchObject({ tags: ['a', 'b'] });
+    expect(redact(value)).toMatchObject({ phones: ['******4567'] });
+  });
+
+  it('[9.6.5] a scope the field has not, or the rule does not allow, fails as the class is defined', () => {
+    class Target {
+      @Field('text') @MinLength.items(2) name!: string;
+    }
+    const mismatch = errorOf(() => fieldsOf(Target)) as DeveloperError;
+    expect(mismatch.code).toBe('leyyo.core.rule.scope-mismatch');
+    expect(mismatch.params).toMatchObject({ scope: 'items', type: 'text' });
+    class Keyed {
+      @Field('text[]') @MinLength.keys(2) tags!: string[];
+    }
+    expect((errorOf(() => fieldsOf(Keyed)) as DeveloperError).code).toBe(
+      'leyyo.core.rule.scope-mismatch',
+    );
+    expect((errorOf(() => Secret.items()) as DeveloperError).code).toBe(
+      'leyyo.core.rule.scope-not-allowed',
+    );
+  });
+
+  it('[9.6.6] scopeNodeOf gives the type a scope sees', () => {
+    expect(scopeNodeOf(toNode('text[] | undefined'), 'items')).toEqual(toNode('text'));
+    expect(scopeNodeOf(toNode('Map<integer, date>'), 'keys')).toEqual(toNode('integer'));
+    expect(scopeNodeOf(toNode('Record<text, date>'), 'values')).toEqual(toNode('date'));
+    expect(scopeNodeOf(toNode('text | integer'), 'items')).toBeUndefined();
+    expect(scopeNodeOf(toNode('text'), 'self')).toEqual(toNode('text'));
+  });
+});
+
+describe('[9.7] named properties', () => {
+  it('[9.7.1] built-in and choice types give their JSON Schema', () => {
+    const schemaOf = (name: string): unknown =>
+      resolveType(name).properties?.['json-schema']?.([], { direction: 'input' });
+    expect(schemaOf('date')).toEqual({ type: 'string', format: 'date-time' });
+    expect(schemaOf('text')).toEqual({ type: 'string', minLength: 1 });
+    expect(schemaOf('Set')).toEqual({ type: 'array', uniqueItems: true });
+    expect(schemaOf('Record')).toEqual({ type: 'object' });
+    expect(schemaOf('symbol')).toBeUndefined();
+    defineType({
+      name: 'pipeline-test.Plain',
+      apply: (value) => value,
+    });
+    expect(schemaOf('pipeline-test.Plain')).toBeUndefined();
+  });
+
+  it('[9.7.2] validators and pipes give theirs with the field, the scope and the type they see', () => {
+    const MaxItems = defineValidator<number>({
+      fqn: 'pipeline-test.MaxItems',
+      message: 'At most {{max}}',
+      check: (value, max) => (Array.isArray(value) && value.length > max ? { max } : undefined),
+      properties: {
+        'json-schema': (max, ctx) =>
+          ctx.scope === 'self' ? { maxItems: max } : { maxLength: max, field: ctx.field },
+      },
+    });
+    class Target {
+      @Field('integer') @Port() port!: number;
+      @Field('text[]') @MaxItems(2) @MaxItems.items(5) @Url.items() urls!: string[];
+      @Field('text') @Email() @Secret() email!: string;
+    }
+    const propertiesOf = (name: string): unknown[] => {
+      const field = fieldsOf(Target).find((f) => f.name === name);
+      if (field === undefined) {
+        return [];
+      }
+      return [...field.validators, ...[...field.pipes.values()].flat()].map((rule) =>
+        (
+          rule.spec.properties?.['json-schema'] as
+            ((options: unknown, ctx: object) => unknown) | undefined
+        )?.(rule.options, {
+          direction: 'input',
+          owner: Target,
+          field: name,
+          scope: rule.scope,
+          node: scopeNodeOf(field.node, rule.scope),
+        }),
+      );
+    };
+    expect(propertiesOf('port')).toEqual([{ minimum: 1, maximum: 65535 }]);
+    expect(propertiesOf('urls')).toEqual([
+      { maxItems: 2 },
+      { maxLength: 5, field: 'urls' },
+      { format: 'uri' },
+    ]);
+    expect(propertiesOf('email')).toEqual([{ format: 'email' }, { writeOnly: true }]);
   });
 });

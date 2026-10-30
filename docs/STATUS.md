@@ -520,8 +520,23 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
 - **Requests of leyyo/doc-mono and leyyo/rule-mono, first part:** a repeated decorator
   (`repeat: 'multiple'`) with `inherit: 'override'` keeps every use of one class and hides only
   the parents' entries; `defineValidator` / `definePipe` take `validate(options)`, run where the
-  decorator is used; `classOfNode` is public. Still open: named properties (`json-schema`) and a
-  rule scope (one design), a pipe mode chosen at use.
+  decorator is used; `classOfNode` is public. Still open: a pipe mode chosen at use.
+- **Named properties and rule scopes** (`workspaces/core/src/pipeline/scope.ts`, `rules.ts`):
+  `ValidatorSpec`, `PipeSpec` and `TypeDef` take `properties`, functions by kebab-case name that
+  give a part of another tool's view, the first being `json-schema`, read through `fieldsOf` and
+  `resolveType(name).properties`. A rule's function gets its options and the owner, field, scope,
+  the type it sees and the direction (`input` / `output`); a type's gets its arguments and the
+  direction. The built-in types, enums and literals, `Port`, `Url`, `Email` and `Secret`
+  (`writeOnly`) give theirs; `Host` gives none. Every validator and pipe has a scope chosen at
+  use: `@MinLength(3)` (`self`), `.items(3)` (each item of an `Array`, `List`, `Set`), `.keys(3)`,
+  `.values(3)` (of a `Map`, `Record`). Each scope is a decorator of its own (`<fqn>.<scope>`), so
+  `@MinLength(2) @MinLength.items(3)` stand together; `FieldValidator` / `FieldPipe` carry
+  `scope`. A validator checks each part with its own path (`$.tags[1]`, `$.labels(k:0)`), a pipe
+  changes each part keeping the collection's kind (`REMOVE` drops the part). A spec limits its
+  scopes with `scopes` (`Secret` is `self` only; another one throws
+  `leyyo.core.rule.scope-not-allowed`), and a field without such parts fails with
+  `leyyo.core.rule.scope-mismatch` when its fields are built. `scopeNodeOf(node, scope)` gives
+  the type a scope sees. Nested scopes (items of items) are left for a real use.
 
 ## Build-time checks (for `@leyyo/build`)
 
@@ -600,7 +615,7 @@ Phase 3, the first vertical slice
 leyyo/playground stays until then and becomes the app of that slice: its environment moves from
 zod to `@Config` sections and `CommonConfig`, its output to the log interface, and it uses
 leyyo/core's context. Until then it only shows DI and the lifecycle.
-Org rules still naming old packages (`env`, `htp`, `inf`, `zod`;
+Org rules still naming old packages (`env`, `htp`, `inf`; `zod` now names `@leyyo/rule-zod` of leyyo/rule-mono;
 `env` and `htp` also still point to the old log package) are to be moved to their new counterparts as those exist, reviewed first (`env`
 now has one: the config engine). Propose the design first and wait for approval before writing
 code, as in earlier phases.

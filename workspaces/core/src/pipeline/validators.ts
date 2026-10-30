@@ -14,6 +14,7 @@ export const Port = defineValidator({
     Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 65535
       ? undefined
       : {},
+  properties: { 'json-schema': () => ({ minimum: 1, maximum: 65535 }) },
 });
 
 /** An absolute URL, optionally with one of the given protocols. */
@@ -28,6 +29,7 @@ export const Url = defineValidator<UrlOptions | undefined>({
     const allowed = options?.protocols;
     return allowed === undefined || allowed.includes(protocol) ? undefined : { allowed };
   },
+  properties: { 'json-schema': () => ({ format: 'uri' }) },
 });
 
 const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
@@ -37,6 +39,7 @@ export const Email = defineValidator({
   fqn: 'leyyo.core.Email',
   message: 'Must be an email address',
   check: (value) => (typeof value === 'string' && EMAIL.test(value) ? undefined : {}),
+  properties: { 'json-schema': () => ({ format: 'email' }) },
 });
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
@@ -56,7 +59,8 @@ function isIpv6(value: string): boolean {
 /**
  * A host: an IPv4 address, an IPv6 address without brackets, or a host name (RFC 1123). A name
  * whose last label is all digits is refused, so a broken IPv4 address such as `256.1.1.1` does
- * not pass as a name.
+ * not pass as a name. It has no `json-schema` property: no single JSON Schema format covers a name
+ * and both IP forms.
  */
 export const Host = defineValidator({
   fqn: 'leyyo.core.Host',
