@@ -104,7 +104,7 @@ describe('[5.1] parser', () => {
       const error = errorOf(() => parseType(text));
       expect(error, text).toBeInstanceOf(TypeSyntaxError);
       expect((error as TypeSyntaxError).params['column'], text).toBe(column);
-      expect((error as TypeSyntaxError).code).toBe('leyyo.core.type.syntax');
+      expect((error as TypeSyntaxError).params['$code']).toBeUndefined();
     }
   });
 
@@ -343,7 +343,7 @@ describe('[5.6] errors and paths', () => {
     if (result.ok) {
       return;
     }
-    expect(result.error.code).toBe('leyyo.core.type.invalid');
+    expect(result.error.name).toBe('TypeCheckError');
     expect(result.error.params['$status']).toBe(422);
     expect(result.error.message).toBe('Value does not match Record<string, integer>');
     const item = result.error.items[0];

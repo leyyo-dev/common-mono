@@ -1,5 +1,6 @@
-import { assertErrorGroup } from '../errors/group.ts';
-import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { DeveloperError, type BaseError } from '../errors/base.error.ts';
+import { ForbiddenError } from '../errors/http.errors.ts';
+import type { ErrorParams } from '../errors/types.ts';
 import {
   DecoratorDef,
   registry,
@@ -40,16 +41,11 @@ export type MiddlewareCallback<K extends MiddlewareKind, O> = K extends 'enriche
     ? CheckCallback<O>
     : InterceptCallback<O>;
 
-/** What a failing check answers with. */
-export interface CheckFailure {
-  /** HTTP-like status, e.g. 401, 403, 429. */
-  readonly status: number;
-  /** Stable code, e.g. `leyyo.core.auth.forbidden`. */
-  readonly code: string;
-  readonly message: string;
-  /** Group of the error the check throws, e.g. `security`; see `defineErrorGroup`. */
-  readonly group?: string;
-}
+/**
+ * The error a failing check throws: a class with its status, message and group as defaults
+ * (`ForbiddenError`, `UnauthorizedError`, `TooManyRequestsError` or a subclass of one).
+ */
+export type CheckFailure = new (params?: ErrorParams) => BaseError;
 
 /** Specification shared by every kind of middleware. */
 export interface MiddlewareSpec<O> {
@@ -183,17 +179,8 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
   async enforce(ctx: HandlerContext, options: O): Promise<void> {
     if (!(await this.invoke(ctx, options))) {
       // Every check has a failure (`defineCheck` requires it); the fallback only satisfies types.
-      const failure = this.failure ?? {
-        status: 403,
-        code: 'leyyo.core.forbidden',
-        message: 'Forbidden',
-      };
-      throw new BaseError(failure.message, {
-        $code: failure.code,
-        $status: failure.status,
-        ...(failure.group === undefined ? {} : { $group: failure.group }),
-        middleware: this.fqn,
-      });
+      const Failure = this.failure ?? ForbiddenError;
+      throw new Failure({ middleware: this.fqn });
     }
   }
 
@@ -266,9 +253,6 @@ export function defineEnricher<O = undefined>(
 export function defineCheck<O = undefined>(
   spec: MiddlewareSpec<O> & { readonly failure: CheckFailure; readonly stage?: CheckStage },
 ): MiddlewareDef<O, 'check'> {
-  if (spec.failure.group !== undefined) {
-    assertErrorGroup(spec.failure.group);
-  }
   return define(spec, 'check', { failure: spec.failure, stage: spec.stage ?? 'request' });
 }
 

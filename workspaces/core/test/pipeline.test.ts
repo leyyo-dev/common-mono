@@ -184,7 +184,8 @@ describe('[9.2] input pipeline', () => {
       ['RuleViolationError', '$.nickname'],
     ]);
     const violation = items[1] as RuleViolationError;
-    expect(violation.code).toBe('pipeline-test.MinLength');
+    expect(violation.params['rule']).toBe('pipeline-test.MinLength');
+    expect(violation.params['$code']).toBeUndefined();
     expect(violation.message).toBe('Must be at least 3 characters');
     expect(violation.path).toBe('$.name');
     expect(items[0]).toBeInstanceOf(TypeMismatchError);

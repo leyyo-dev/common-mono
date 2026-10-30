@@ -119,7 +119,7 @@ describe('[16.1] policy engine', () => {
     const error = await thrown(() => policy.authorize('update', new Order(1, 'bob'), ada));
     expect(error).toBeInstanceOf(PolicyDeniedError);
     const denied = error as PolicyDeniedError;
-    expect(denied.code).toBe('leyyo.core.policy.denied');
+    expect(denied.name).toBe('PolicyDeniedError');
     expect(denied.group).toBe('security');
     expect(denied.params).toMatchObject({ $status: 403, action: 'update', policy: 'OrderPolicy' });
     expect(lines).toHaveLength(1);
@@ -223,7 +223,7 @@ describe('[16.2] @Authorize and @LoadSubject', () => {
     expect(await run('one', { userId: 'ada' })).toMatchObject({ ok: true });
     expect(await run('one', { userId: 'bob' })).toMatchObject({
       status: 403,
-      body: { params: { $code: 'leyyo.core.policy.denied' } },
+      body: { name: 'PolicyDeniedError' },
     });
   });
 

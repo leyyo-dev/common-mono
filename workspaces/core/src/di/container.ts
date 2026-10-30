@@ -93,7 +93,6 @@ type Entry =
 
 /** A provider failed while it was being resolved. */
 @ErrorDef({
-  code: 'leyyo.core.di.provider-failed',
   message: 'Provider {{provider}} could not be resolved',
   fqn: 'leyyo.core.ProviderError',
 })

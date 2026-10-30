@@ -66,7 +66,6 @@ export interface LifecycleOptions {
 
 /** A lifecycle hook threw. */
 @ErrorDef({
-  code: 'leyyo.core.lifecycle.hook-failed',
   message: '{{stage}} hook {{target}}.{{member}} failed',
   fqn: 'leyyo.core.LifecycleHookError',
 })
@@ -74,7 +73,6 @@ export class LifecycleHookError extends BaseError {}
 
 /** A lifecycle hook did not finish within its time limit. */
 @ErrorDef({
-  code: 'leyyo.core.lifecycle.timeout',
   message: '{{stage}} hook {{target}}.{{member}} did not finish within {{timeoutMs}} ms',
   fqn: 'leyyo.core.LifecycleTimeoutError',
 })

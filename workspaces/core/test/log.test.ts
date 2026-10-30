@@ -142,7 +142,7 @@ describe('[14.1] logger', () => {
     logger.error('plain', new TypeError('bad input'));
     expect(lines[0]).toMatchObject({
       fields: { step: 2 },
-      error: { name: 'BaseError', code: 'test.boom', message: 'Boom', params: { orderId: 1 } },
+      error: { name: 'BaseError', message: 'Boom', params: { orderId: 1 } },
     });
     expect(lines[0]?.error?.stack).toContain('Boom');
     expect(lines[1]?.error).toEqual({ name: 'unknown', message: 'just a string' });
@@ -467,11 +467,10 @@ describe('[14.1] logger', () => {
     logger.error('native', native);
     logger.error('many', new AggregateError([new Error('a'), new Error('b')], 'both failed'));
     expect(lines[1]?.error?.causes).toEqual([
-      { name: 'BaseError', message: 'db down', code: 'test.db', alreadyLogged: true },
+      { name: 'BaseError', message: 'db down', alreadyLogged: true },
     ]);
     expect(lines[2]?.error).toEqual({
       name: 'BaseError',
-      code: 'test.db',
       message: 'db down',
       alreadyLogged: { logger: 'test.log.Repo', count: 2 },
     });

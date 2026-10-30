@@ -8,6 +8,7 @@
  */
 
 import { DeveloperError } from '../errors/base.error.ts';
+import { ForbiddenError, UnauthorizedError } from '../errors/http.errors.ts';
 import { token } from '../di/token.ts';
 import { builtin } from '../registry/builtins.ts';
 import { registry } from '../registry/registry.ts';
@@ -32,19 +33,9 @@ export const GROUPS = token<readonly string[]>('leyyo.core.Groups');
  */
 export const SECURED_CONTEXTS = ['http', 'graphql', 'ws', 'event'];
 
-const UNAUTHENTICATED: CheckFailure = {
-  status: 401,
-  code: 'leyyo.core.auth.unauthenticated',
-  message: 'Authentication required',
-  group: 'security',
-};
+const UNAUTHENTICATED: CheckFailure = UnauthorizedError;
 /** @internal */
-export const FORBIDDEN: CheckFailure = {
-  status: 403,
-  code: 'leyyo.core.auth.forbidden',
-  message: 'Forbidden',
-  group: 'security',
-};
+export const FORBIDDEN: CheckFailure = ForbiddenError;
 
 /** Refuses an empty value list: `@HasPermission()` means nothing. */
 function nonEmpty(name: string) {

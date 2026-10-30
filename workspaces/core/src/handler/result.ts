@@ -1,4 +1,4 @@
-import { BaseError } from '../errors/base.error.ts';
+import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import type { PublicError } from '../errors/types.ts';
 import { List } from '../types/list.ts';
 
@@ -33,10 +33,10 @@ function toPlain(value: unknown, path: Set<object>): unknown {
     return Number.isNaN(value.getTime()) ? null : value.toISOString();
   }
   if (path.has(value)) {
-    throw new BaseError('Output has a circular reference', {
-      $code: 'leyyo.core.handler.circular-output',
-      $status: 500,
-    });
+    throw new DeveloperError(
+      'leyyo.core.handler.circular-output',
+      'Output has a circular reference',
+    );
   }
   path.add(value);
   try {
@@ -86,7 +86,7 @@ export function toErrorResult(thrown: unknown, correlationId?: string): HandlerR
       body: {
         name: 'InternalError',
         message: 'Internal error',
-        params: { $code: error.code },
+        params: {},
         ...trace,
       },
       error,

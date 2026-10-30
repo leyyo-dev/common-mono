@@ -15,14 +15,14 @@ import {
   MapErrorTextSource,
   MultipleError,
   reviveError,
+  RuleViolationError,
   type ErrorParams,
 } from '@leyyo/core';
 
-@ErrorDef({ code: 'test.conflict', status: 409 })
+@ErrorDef({ fqn: 'test.ConflictError', status: 409 })
 class ConflictError extends BaseError {}
 
 @ErrorDef({
-  code: 'sales.order.locked',
   message: 'Order {{orderId}} is locked by {{lockedBy}}',
   fqn: 'com.yelmer.sales.OrderLockedError',
 })
@@ -55,11 +55,10 @@ describe('[3.1] custom constructors', () => {
     expect(err.params).toEqual({
       orderId: 42,
       lockedBy: 'ali',
-      $code: 'sales.order.locked',
       $status: 409,
     });
     expect(err.orderId).toBe(42);
-    expect(err.code).toBe('sales.order.locked');
+    expect(err.code).toBe('OrderLockedError');
   });
 
   it('[3.1.2] from/cast hydrate the class without running its constructor', () => {
@@ -101,14 +100,14 @@ describe('[3.1] custom constructors', () => {
 });
 
 describe('[3.2] @ErrorDef', () => {
-  it('[3.2.1] sets code, status and message as class defaults, inherited ones kept', () => {
-    expect(ConflictError.defParams).toEqual({ $code: 'test.conflict', $status: 409 });
-    expect(OrderLockedError.defParams).toEqual({ $code: 'sales.order.locked', $status: 409 });
+  it('[3.2.1] sets status and message as class defaults, inherited ones kept; no code', () => {
+    expect(ConflictError.defParams).toEqual({ $status: 409 });
+    expect(OrderLockedError.defParams).toEqual({ $status: 409 });
     expect(OrderLockedError.defMessage).toBe('Order {{orderId}} is locked by {{lockedBy}}');
   });
 
-  it('[3.2.2] registers the class by code, name and FQN', () => {
-    expect(errorPool.find('sales.order.locked')).toBe(OrderLockedError);
+  it('[3.2.2] registers the class by name and FQN', () => {
+    expect(errorPool.find('sales.order.locked')).toBeUndefined();
     expect(errorPool.find('OrderLockedError')).toBe(OrderLockedError);
     expect(errorPool.find('com.yelmer.sales.OrderLockedError')).toBe(OrderLockedError);
     expect(findByFqn('com.yelmer.sales.OrderLockedError')).toBe(OrderLockedError);
@@ -123,17 +122,9 @@ describe('[3.2] @ErrorDef', () => {
     expect(new EmailError().params).toEqual({ $code: 'test.email', field: 'email', $status: 400 });
   });
 
-  it('[3.2.4] rejects a code used by another class', () => {
-    expect(() => {
-      @ErrorDef({ code: 'test.conflict' })
-      class OtherConflictError extends BaseError {}
-      return OtherConflictError;
-    }).toThrow(DeveloperError);
-  });
-
   it('[3.2.5] rejects classes that are not BaseErrors and invalid status', () => {
     expect(() => {
-      @ErrorDef({ code: 'test.plain' })
+      @ErrorDef({ fqn: 'test.Plain' })
       class Plain {
         readonly value = 1;
       }
@@ -200,7 +191,8 @@ describe('[3.3] reviveError', () => {
 describe('[3.4] i18n', () => {
   const texts = new MapErrorTextSource({
     tr: {
-      'sales.order.locked': '{{orderId}} numaralı sipariş {{lockedBy}} tarafından kilitli',
+      'com.yelmer.sales.OrderLockedError':
+        '{{orderId}} numaralı sipariş {{lockedBy}} tarafından kilitli',
       ConflictError: 'Çakışma',
     },
   });
@@ -212,28 +204,44 @@ describe('[3.4] i18n', () => {
     expect(formatErrorText('{{o}}', { o: { x: 1 } })).toBe('{"x":1}');
   });
 
-  it('[3.4.2] looks up by code, then name, then falls back to the message', () => {
+  it('[3.4.2] looks up by FQN, then name, then falls back to the message', () => {
     expect(localizeError(new OrderLockedError(9, 'ayşe'), 'tr-TR', texts)).toBe(
       '9 numaralı sipariş ayşe tarafından kilitli',
     );
+    class ConflictError extends BaseError {}
+    expect(localizeError(new ConflictError('Conflict'), 'tr', texts)).toBe('Çakışma');
     expect(localizeError(new BaseError('Conflict', { $code: 'ConflictError' }), 'tr', texts)).toBe(
-      'Çakışma',
+      'Conflict',
     );
     expect(localizeError(new InvalidValueError(), 'tr', texts)).toBe('Invalid value');
   });
 
   it('[3.4.3] texts can be replaced at runtime', () => {
     const source = new MapErrorTextSource();
-    source.set('de', { 'test.conflict': 'Konflikt' });
+    source.set('de', { 'test.ConflictError': 'Konflikt' });
     expect(localizeError(new ConflictError(), 'de', source)).toBe('Konflikt');
     source.clear('de');
     expect(localizeError(new ConflictError(), 'de', source)).toBe('');
+  });
+
+  it('[3.4.4] a developer error by its key, a rule violation by its validator', () => {
+    const source = new MapErrorTextSource({
+      tr: {
+        'test.key': 'Anahtar {{name}}',
+        'test.MinLength': 'En az {{min}} karakter',
+      },
+    });
+    expect(localizeError(new DeveloperError('test.key', { name: 'x' }), 'tr', source)).toBe(
+      'Anahtar x',
+    );
+    const violation = new RuleViolationError('Too short', { rule: 'test.MinLength', min: 3 });
+    expect(localizeError(violation, 'tr', source)).toBe('En az 3 karakter');
   });
 });
 
 describe('[3.5] error groups', () => {
   it('[3.5.1] a group is inherited and a subclass overrides it', () => {
-    @ErrorDef({ code: 'test.group.parent', group: 'connection' })
+    @ErrorDef({ group: 'connection' })
     class ParentError extends BaseError {}
     class ChildError extends ParentError {}
     class OtherError extends ParentError {

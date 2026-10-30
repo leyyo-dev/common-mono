@@ -8,9 +8,7 @@ import type { ErrorParams, PublicError } from './types.ts';
 
 /** Options of `@ErrorDef`. */
 export interface ErrorDefOptions {
-  /** Stable, machine-readable code, e.g. `sales.order.locked`; stored as `$code`, used as the i18n key. */
-  readonly code?: string;
-  /** Default message (English); translations are looked up by `code`. */
+  /** Default message (English); translations are looked up by the FQN, then the class name. */
   readonly message?: string;
   /** HTTP-like status, stored as `$status`. */
   readonly status?: number;
@@ -27,37 +25,25 @@ export interface ErrorDefOptions {
  * Only registered classes are revived; anything else becomes a plain BaseError.
  */
 class ErrorPool {
-  readonly #byCode = new Map<string, ErrorClass>();
   readonly #byName = new Map<string, ErrorClass>();
 
-  /** Registers `ctor` under its name and, when given, its code. */
-  register(ctor: ErrorClass, code?: string): void {
-    if (code !== undefined) {
-      const current = this.#byCode.get(code);
-      if (current !== undefined && current !== ctor) {
-        throw new DeveloperError(
-          'leyyo.core.error.duplicate-code',
-          `Error code "${code}" is already used by ${current.name}`,
-          { code, current: current.name, error: ctor.name },
-        );
-      }
-      this.#byCode.set(code, ctor);
-    }
+  /** Registers `ctor` under its name. */
+  register(ctor: ErrorClass): void {
     this.#byName.set(ctor.name, ctor);
   }
 
-  /** Finds a registered error class by FQN, code or name, in this order. */
+  /** Finds a registered error class by FQN, then by name. */
   find(key: string): ErrorClass | undefined {
     const byFqn = findByFqn(key);
     if (typeof byFqn === 'function' && this.#byName.get(byFqn.name) === byFqn) {
       return byFqn as ErrorClass;
     }
-    return this.#byCode.get(key) ?? this.#byName.get(key);
+    return this.#byName.get(key);
   }
 
   /** All registered error classes. */
   get classes(): readonly ErrorClass[] {
-    return [...new Set([...this.#byName.values(), ...this.#byCode.values()])];
+    return [...new Set(this.#byName.values())];
   }
 }
 
@@ -92,9 +78,6 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
       // Static fields run before class initializers, so an own `defParams` is already in place.
       const baseParams = cls.defParams ?? {};
       const defParams: ErrorParams = { ...baseParams, ...options.params };
-      if (options.code !== undefined) {
-        defParams['$code'] = options.code;
-      }
       if (options.status !== undefined) {
         defParams['$status'] = options.status;
       }
@@ -111,17 +94,17 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
       if (options.fqn !== undefined) {
         setFqn(cls, options.fqn);
       }
-      errorPool.register(cls, options.code);
+      errorPool.register(cls);
     });
   },
 });
 
 /**
- * Declares an error class: its code, default message, status and params, and registers it so it
+ * Declares an error class: its FQN, default message, status, group and params, and registers it so it
  * can be revived from JSON received from other services.
  * @example
  * ```ts
- * @ErrorDef({ code: 'sales.order.locked', status: 409, message: 'Order {{orderId}} is locked' })
+ * @ErrorDef({ fqn: 'com.acme.sales.OrderLockedError', status: 409, message: 'Order {{orderId}} is locked' })
  * export class OrderLockedError extends BaseError {
  *   constructor(orderId: number, lockedBy: string) {
  *     super({ orderId, lockedBy });
@@ -138,18 +121,14 @@ export const ErrorDef = errorDef.factory((options: ErrorDefOptions = {}) =>
 
 /**
  * Revives an error from its public JSON (`toPublicJSON`), e.g. one returned by another service.
- * The class is looked up by `$code`, then by name; only registered classes are used, otherwise a
+ * The class is looked up by name; only registered classes are used, otherwise a
  * BaseError carrying the received name is returned. The class constructor is not run.
  */
 export function reviveError(json: PublicError): BaseError {
   const params: ErrorParams = { ...json.params };
   // Never accept sensitive values from the outside.
   delete params['$sensitive'];
-  const code = params['$code'];
-  const ctor =
-    (typeof code === 'string' ? errorPool.find(code) : undefined) ??
-    errorPool.find(json.name) ??
-    BaseError;
+  const ctor = errorPool.find(json.name) ?? BaseError;
   // Received params are already final; do not let the local defaults change them.
   const err = createError(ctor, json.message, {}, reviveError);
   err.params = params;

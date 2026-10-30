@@ -122,7 +122,6 @@ describe('[18.1] field rules', () => {
     const denied = error as FieldAccessDeniedError;
     expect(denied.group).toBe('security');
     expect(denied.params).toEqual({
-      $code: 'leyyo.core.field-access.denied',
       $status: 403,
       fields: ['salary'],
     });

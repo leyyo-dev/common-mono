@@ -1,4 +1,4 @@
-import { BaseError } from '../errors/base.error.ts';
+import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { kindTool } from '../errors/kind.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import { knownPii } from '../pipeline/known-pii.ts';
@@ -102,7 +102,7 @@ export interface LogValueTrack {
   isTruncated: boolean;
 }
 
-/** A wrapped error as it is written: name and message, with code and group when it has them. */
+/** A wrapped error as it is written: name and message, with the key of a developer error and the group when it has them. */
 export interface LoggedCause {
   readonly name: string;
   readonly message: string;
@@ -116,7 +116,7 @@ export interface LoggedCause {
 export interface LoggedError {
   /** The class name (a third-party `class X extends Error` without its own name gives `X`). */
   readonly name: string;
-  /** `code` of a BaseError. */
+  /** The key of a developer error (`code`); other errors have none. */
   readonly code?: string;
   readonly message: string;
   /** Params of a BaseError without the reserved `$` keys, masked like the fields of a line. */
@@ -197,7 +197,7 @@ export function toLoggedError(
   const base = error instanceof BaseError ? error : undefined;
   const head = {
     name: kindTool.getName(error),
-    ...(base === undefined ? {} : { code: base.code }),
+    ...(base instanceof DeveloperError ? { code: base.code } : {}),
     ...(base?.group === undefined ? {} : { group: base.group }),
     message: cut(maskText(error.message), options, track),
   };
@@ -267,7 +267,7 @@ function causesOf(error: Error, options: LogValueOptions, track: LogValueTrack):
     if (!(cause instanceof Error)) {
       return { name: 'unknown', message: cut(maskText(String(cause)), options, track) };
     }
-    const code = cause instanceof BaseError ? cause.code : undefined;
+    const code = cause instanceof DeveloperError ? cause.code : undefined;
     const group = cause instanceof BaseError ? cause.group : undefined;
     return {
       name: kindTool.getName(cause),

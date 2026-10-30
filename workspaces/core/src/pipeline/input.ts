@@ -25,7 +25,6 @@ export class RuleViolationError extends UnprocessableContentError {
  * type and one `RuleViolationError` per broken validator, each with its path.
  */
 @ErrorDef({
-  code: 'leyyo.core.validation.failed',
   status: 422,
   message: 'Input is not valid',
   fqn: 'leyyo.core.ValidationError',
@@ -146,7 +145,7 @@ function violationOf(
   path: string,
   params: ErrorParams,
 ): RuleViolationError {
-  return new RuleViolationError(message, { ...params, path, rule: code, $code: code });
+  return new RuleViolationError(message, { ...params, path, rule: code });
 }
 
 /**

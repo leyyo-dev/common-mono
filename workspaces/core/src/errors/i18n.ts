@@ -1,4 +1,5 @@
-import type { BaseError } from './base.error.ts';
+import { peekFqn } from '../registry/fqn.ts';
+import { DeveloperError, type BaseError } from './base.error.ts';
 import type { ErrorParams } from './types.ts';
 
 /** Source of translated error texts, e.g. a map loaded from files or set by a config server. */
@@ -57,11 +58,21 @@ export function formatErrorText(template: string, params: ErrorParams): string {
 }
 
 /**
- * Returns the message of `error` in `locale`. The template is looked up by the error's code, then
- * by its name; the error's own message is used when neither is found.
+ * Returns the message of `error` in `locale`. The template is looked up by the key of a developer
+ * error, the validator of a rule violation (`rule`), the FQN of the error's class, then its name;
+ * the error's own message is used when none is found.
  */
 export function localizeError(error: BaseError, locale: string, source: ErrorTextSource): string {
-  const template =
-    source.text(error.code, locale) ?? source.text(error.name, locale) ?? error.message;
-  return formatErrorText(template, error.params);
+  const rule = error.params['rule'];
+  const keys = [
+    error instanceof DeveloperError ? error.code : undefined,
+    typeof rule === 'string' ? rule : undefined,
+    peekFqn(error.constructor),
+    error.name,
+  ];
+  let template: string | undefined;
+  for (const key of keys) {
+    template ??= key === undefined ? undefined : source.text(key, locale);
+  }
+  return formatErrorText(template ?? error.message, error.params);
 }

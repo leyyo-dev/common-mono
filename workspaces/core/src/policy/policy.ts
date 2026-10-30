@@ -73,7 +73,6 @@ export interface PolicyView<R> {
 
 /** The caller may not do the action on the record. */
 @ErrorDef({
-  code: 'leyyo.core.policy.denied',
   message: 'Not allowed to {{action}}',
   status: 403,
   group: 'security',

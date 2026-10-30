@@ -332,6 +332,7 @@ export {
 export {
   Duration,
   durationLimits,
+  HandlerTimeoutError,
   Timeout,
   type DurationKind,
   type DurationLimits,

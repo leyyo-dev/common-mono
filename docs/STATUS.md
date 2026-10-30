@@ -501,7 +501,16 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   `HTTP_ERROR_CLASSES` maps statuses to classes, `httpErrorRegistry.find(status)` looks one up. A
   case of its own subclasses the matching class and inherits the status. `PolicyDeniedError` and
   `FieldAccessDeniedError` extend `ForbiddenError`, `RuleViolationError` extends
-  `UnprocessableContentError`. Codes (`$code`) are to be avoided in new errors.
+  `UnprocessableContentError`.
+- **No codes but on developer errors**: errors are told apart by class, name and FQN. `@ErrorDef`
+  has no `code` option and the error pool finds classes by FQN and name only; only
+  `DeveloperError` keeps its key in `$code`, and logs write `code` for developer errors only. A
+  check names the error class it throws (`defineCheck({ failure: ForbiddenError })`; the security
+  checks throw `UnauthorizedError` and `ForbiddenError`), a timeout is `HandlerTimeoutError` (504,
+  extends `GatewayTimeoutError`), a circular output a developer error, and hidden 5xx answers carry
+  no code. Texts are looked up by the developer error's key, the validator of a rule violation
+  (`rule`), the FQN, then the name; revived errors by name. Defaults of an error class are static;
+  a constructor only builds message and params (`CONTRIBUTING.md`).
 
 ## Build-time checks (for `@leyyo/build`)
 

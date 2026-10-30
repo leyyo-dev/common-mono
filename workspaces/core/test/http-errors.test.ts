@@ -65,8 +65,6 @@ describe('[23.1] HTTP errors', () => {
     expect(new PolicyDeniedError({ action: 'read' })).toBeInstanceOf(ForbiddenError);
     expect(new FieldAccessDeniedError({ fields: 'name' })).toBeInstanceOf(ForbiddenError);
     expect(new RuleViolationError({ path: '$.name' })).toBeInstanceOf(UnprocessableContentError);
-    expect(new PolicyDeniedError({ action: 'read' }).params['$code']).toBe(
-      'leyyo.core.policy.denied',
-    );
+    expect(new PolicyDeniedError({ action: 'read' }).params['$code']).toBeUndefined();
   });
 });

@@ -43,7 +43,6 @@ export interface AccessCaller {
 
 /** The caller may not write some fields of the input; only the field names are given. */
 @ErrorDef({
-  code: 'leyyo.core.field-access.denied',
   message: 'Not allowed to change {{fields}}',
   status: 403,
   group: 'security',

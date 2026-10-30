@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { List } from '@leyyo/core';
 import {
   BaseError,
+  ForbiddenError,
+  HandlerTimeoutError,
   compileHandler,
   Container,
   defineCheck,
@@ -146,7 +148,8 @@ describe('[10.1] compiled handlers', () => {
       return;
     }
     expect(result.status).toBe(422);
-    expect(result.body.params['$code']).toBe('leyyo.core.validation.failed');
+    expect(result.body.name).toBe('ValidationError');
+    expect(result.body.params['$code']).toBeUndefined();
     expect(result.body.items?.map((item: PublicError) => item.params['path'])).toEqual([
       '$.code',
       '$.quantity',
@@ -170,7 +173,7 @@ describe('[10.1] compiled handlers', () => {
     expect(result).toMatchObject({
       ok: false,
       status: 500,
-      body: { params: { $code: 'leyyo.core.handler.invalid-output' } },
+      body: { name: 'InternalError', params: {} },
     });
   });
 
@@ -244,7 +247,7 @@ const roleDef = defineCheck<readonly string[]>({
   contexts: ['http'],
   repeat: 'multiple',
   after: [Identify],
-  failure: { status: 403, code: 'handler-test.forbidden', message: 'Forbidden' },
+  failure: ForbiddenError,
 });
 const Role = roleDef.factory((...roles: string[]) => roleDef.decorate(roles));
 roleDef.setCallback((ctx, roles) => {
@@ -252,11 +255,16 @@ roleDef.setCallback((ctx, roles) => {
   return roles.some((r) => ctx.get(ROLES).includes(r));
 });
 
+/** The failure of `@OwnCode`: a 403 with its own message, set as a static default. */
+class NotYoursError extends ForbiddenError {
+  static override readonly defMessage: string = 'Not yours';
+}
+
 const ownCodeDef = defineCheck({
   fqn: 'handler-test.OwnCode',
   contexts: ['http'],
   stage: 'input',
-  failure: { status: 403, code: 'handler-test.not-yours', message: 'Not yours' },
+  failure: NotYoursError,
 });
 const OwnCode = ownCodeDef.factory(() => ownCodeDef.decorate());
 ownCodeDef.setCallback((ctx) => (ctx.input as CreateOrderDto).code === ctx.get(USER));
@@ -277,7 +285,7 @@ traceDef.setCallback(async (_ctx, label, call) => {
 const cronOnlyDef = defineCheck({
   fqn: 'handler-test.CronOnly',
   contexts: ['cron'],
-  failure: { status: 403, code: 'handler-test.cron', message: 'Cron only' },
+  failure: ForbiddenError,
 });
 cronOnlyDef.setCallback(() => false);
 
@@ -357,7 +365,7 @@ describe('[10.3] middleware', () => {
     expect(await secure.invoke({ roles: ['admin'] })).toMatchObject({
       ok: false,
       status: 403,
-      body: { params: { $code: 'handler-test.forbidden' } },
+      body: { name: 'ForbiddenError', message: 'Forbidden' },
     });
     expect((await secure.invoke({ roles: ['active'] })).ok).toBe(false);
   });
@@ -367,7 +375,7 @@ describe('[10.3] middleware', () => {
     expect((await own.invoke({ user: 'AB', code: 'ab', quantity: 1 })).ok).toBe(true);
     expect(await own.invoke({ user: 'CD', code: 'ab', quantity: 1 })).toMatchObject({
       status: 403,
-      body: { params: { $code: 'handler-test.not-yours' } },
+      body: { name: 'NotYoursError', message: 'Not yours' },
     });
     // Invalid input stops before the input-stage check.
     expect(await own.invoke({ user: 'AB', code: 'ab', quantity: 'x' })).toMatchObject({
@@ -376,11 +384,9 @@ describe('[10.3] middleware', () => {
   });
 
   it('[10.3.4] @Timeout ends a slow call with a 504', async () => {
-    expect(await securePlan('slow').invoke(undefined)).toMatchObject({
-      ok: false,
-      status: 504,
-      body: { params: { $code: 'leyyo.core.handler.timeout' } },
-    });
+    const slow = await securePlan('slow').invoke(undefined);
+    expect(slow).toMatchObject({ ok: false, status: 504 });
+    expect(slow.ok ? undefined : slow.error).toBeInstanceOf(HandlerTimeoutError);
   });
 
   it('[10.3.5] merges time limits and reports every call', async () => {
@@ -402,7 +408,7 @@ describe('[10.3] middleware', () => {
     const noCallbackDef = defineCheck({
       fqn: 'handler-test.NoCallback',
       contexts: ['http'],
-      failure: { status: 403, code: 'x', message: 'x' },
+      failure: ForbiddenError,
     });
     const NoCallback = noCallbackDef.factory(() => noCallbackDef.decorate());
     const CronOnly = cronOnlyDef.factory(() => cronOnlyDef.decorate());

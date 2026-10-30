@@ -111,7 +111,6 @@ export type ConfigListener = (next: unknown, previous: unknown) => void | Promis
 
 /** Config could not be loaded; `items` holds one error per problem, by key. */
 @ErrorDef({
-  code: 'leyyo.core.config.load-failed',
   message: 'Config could not be loaded',
   fqn: 'leyyo.core.ConfigLoadError',
   // A configuration mistake: the deployment has to be fixed.
@@ -121,7 +120,6 @@ export class ConfigLoadError extends MultipleError {}
 
 /** One key has a value that does not fit. Its value is never shown: it may be a secret. */
 @ErrorDef({
-  code: 'leyyo.core.config.invalid-value',
   message: '{{key}}: {{problem}}',
   fqn: 'leyyo.core.ConfigValueError',
   group: 'developer',
@@ -133,7 +131,6 @@ export class ConfigValueError extends BaseError {}
  * that cannot change at run time, an invalid value. Nothing was changed. Values never appear.
  */
 @ErrorDef({
-  code: 'leyyo.core.config.ota-rejected',
   message: 'OTA change of {{section}} was rejected: {{reason}}',
   status: 422,
   group: 'validation',
@@ -146,7 +143,6 @@ export class OtaRejectedError extends BaseError {}
  * and the listeners were notified again. The listener's error is the cause.
  */
 @ErrorDef({
-  code: 'leyyo.core.config.ota-rolled-back',
   message: 'OTA change of {{section}} was rolled back: a listener failed',
   fqn: 'leyyo.core.OtaRolledBackError',
 })

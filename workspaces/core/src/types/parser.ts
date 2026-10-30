@@ -12,7 +12,6 @@ import {
 
 /** A type expression could not be parsed. `column` is 1-based. */
 @ErrorDef({
-  code: 'leyyo.core.type.syntax',
   status: 400,
   message: 'Invalid type expression at column {{column}}: {{reason}}',
 })

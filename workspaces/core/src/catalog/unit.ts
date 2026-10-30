@@ -43,7 +43,6 @@ export interface UnitLoadOptions {
 
 /** A unit could not be loaded: an entry failed to import, a provider or a hook failed. */
 @ErrorDef({
-  code: 'leyyo.core.unit.load-failed',
   message: 'Unit {{unit}} could not be loaded',
   fqn: 'leyyo.core.UnitLoadError',
 })

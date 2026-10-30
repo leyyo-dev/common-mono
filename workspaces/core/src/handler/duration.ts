@@ -1,7 +1,16 @@
-import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { DeveloperError } from '../errors/base.error.ts';
+import { ErrorDef } from '../errors/error-def.ts';
+import { GatewayTimeoutError } from '../errors/http.errors.ts';
 import { builtin } from '../registry/builtins.ts';
 import { BUILTIN_CONTEXTS, registry } from '../registry/registry.ts';
 import { defineInterceptor } from './middleware.ts';
+
+/** A handler call took longer than its `@Timeout`. */
+@ErrorDef({
+  message: 'The call took longer than {{timeoutMs}} ms',
+  fqn: 'leyyo.core.HandlerTimeoutError',
+})
+export class HandlerTimeoutError extends GatewayTimeoutError {}
 
 /**
  * Time limits of a handler or an outgoing call, all optional and ascending: above `expectedMs`
@@ -116,13 +125,7 @@ const timeoutDef = builtin('leyyo.core.Timeout', () =>
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timeout = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
-          reject(
-            new BaseError('The call took longer than {{timeoutMs}} ms', {
-              $code: 'leyyo.core.handler.timeout',
-              $status: 504,
-              timeoutMs: ms,
-            }),
-          );
+          reject(new HandlerTimeoutError({ timeoutMs: ms }));
         }, ms);
         // Node keeps the process alive for a pending timer; browsers have no unref.
         (timer as { unref?: () => void } | undefined)?.unref?.();
