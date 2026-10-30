@@ -492,6 +492,16 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   leyyo/server-mono, next to the other HTTP server providers (`workspaces/base`,
   `workspaces/node`). This repository holds `@leyyo/core` and the playground; a transport's base
   package lives in its own monorepo with its providers, the core stays transport-agnostic.
+- **HTTP errors** (`workspaces/core/src/errors/http.errors.ts`, ported from
+  `components/http-error`): `HttpError` (no status, for `instanceof` and as a fallback) and one
+  class per assigned 4xx and 5xx status (RFC 9110 names: `ContentTooLargeError`,
+  `UnprocessableContentError`; non-standard statuses such as 418 or the nginx/Cloudflare ones are
+  left out), each with `@ErrorDef` (no code: the class name and FQN tell it apart; the reason phrase as message;
+  401/403/407/511 in the `security` group, 422 in `validation`, 502/503/504 in `connection`).
+  `HTTP_ERROR_CLASSES` maps statuses to classes, `httpErrorRegistry.find(status)` looks one up. A
+  case of its own subclasses the matching class and inherits the status. `PolicyDeniedError` and
+  `FieldAccessDeniedError` extend `ForbiddenError`, `RuleViolationError` extends
+  `UnprocessableContentError`. Codes (`$code`) are to be avoided in new errors.
 
 ## Build-time checks (for `@leyyo/build`)
 

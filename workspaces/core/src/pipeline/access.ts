@@ -1,4 +1,5 @@
-import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { ForbiddenError } from '../errors/http.errors.ts';
+import { DeveloperError } from '../errors/base.error.ts';
 import { ErrorDef } from '../errors/error-def.ts';
 import { builtin } from '../registry/builtins.ts';
 import { registry, type AnyClass, type DecoratorDef } from '../registry/registry.ts';
@@ -48,7 +49,7 @@ export interface AccessCaller {
   group: 'security',
   fqn: 'leyyo.core.FieldAccessDeniedError',
 })
-export class FieldAccessDeniedError extends BaseError {}
+export class FieldAccessDeniedError extends ForbiddenError {}
 
 const OPERATIONS: readonly FieldOperation[] = ['view', 'set', 'update', 'clear'];
 

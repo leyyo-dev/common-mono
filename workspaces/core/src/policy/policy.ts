@@ -1,4 +1,5 @@
-import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { ForbiddenError } from '../errors/http.errors.ts';
+import { DeveloperError } from '../errors/base.error.ts';
 import { ErrorDef } from '../errors/error-def.ts';
 import { container as globalContainer, type Container } from '../di/container.ts';
 import { token } from '../di/token.ts';
@@ -78,7 +79,7 @@ export interface PolicyView<R> {
   group: 'security',
   fqn: 'leyyo.core.PolicyDeniedError',
 })
-export class PolicyDeniedError extends BaseError {}
+export class PolicyDeniedError extends ForbiddenError {}
 
 const policyDef = builtin('leyyo.core.Policy', () =>
   registry.define<AnyClass>({
