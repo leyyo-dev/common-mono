@@ -10,8 +10,6 @@ export default defineConfig(
     ignores: [
       '**/dist/',
       '**/coverage/',
-      // Commands copied verbatim from the shared rules; never linted or edited.
-      'commands/',
       '**/src/assets/',
       '**/node_modules/',
       // Code backups, never committed.

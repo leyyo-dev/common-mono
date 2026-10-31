@@ -37,11 +37,13 @@ Decisions that shape everything:
   older packages are still tracked from before); remove those lines once the folders are gone.
 - The repo is `leyyo/common-mono` (renamed from common-bundle on 25 Oct). It follows the org's
   monorepo layout; its packages keep their own names (`@leyyo/core`, not `@leyyo/common-js`).
-- All workspaces share one version. A pre-commit hook (`.githooks/pre-commit`,
-  `commands/version-guard.cjs`, installed by `npm install`) stops a commit that does not raise
-  it; `npm run version:bump` raises every workspace at once. `npm run publish:npm` publishes the
-  components that are not published yet. Scripts in `commands/` are shared copies: never edit
-  them.
+- All workspaces share one version. The developer tools come from the global leyyo CLI
+  (`npm i -g @leyyo/cli-runner`, leyyo/cli-mono): `leyyo bump` raises every workspace at once,
+  `leyyo commit "<message>"` adds, raises the build number when needed and commits, `leyyo
+publish` pushes, tests, builds and publishes what the registry lacks (Verdaccio by default),
+  `leyyo banner` writes the README banners. The pre-commit hook (`.githooks/pre-commit`, set up
+  by `npm install` through `prepare`) runs `leyyo guard`. Nothing a CI runs needs the CLI: the
+  build copies `src/assets` itself. The `commands/` scripts are gone (1 Nov).
 - `npm run check` = typecheck + lint + format + knip + tests. `npm run build` then
   `npm run test:dist` tests the built output.
 
