@@ -631,6 +631,13 @@ own areas:
   its per-call lambdas `dynamic(...)`. Not ported: asynchronous conditions and option values
   (rules run synchronously), and the named condition pool (`callWhen.add`), which a plain
   function reference replaces.
+- Legacy `footprint` dropped (31 Oct): it told classes, functions, arrows, async and generator
+  functions apart and read parameter names by parsing `Function.prototype.toString`, and stored
+  metadata on targets with `defineProperty`. The new design does not need it: metadata lives on
+  `context.metadata` and the registry, a decorator knows its target from `context.kind`,
+  constructors take no parameters and DI works by key; type and parameter information comes from
+  the compile-time manifest (ts-morph). Parsing source text breaks under minification and
+  transpilation, so it is not ported.
 - Types (review of 25 Oct), open choices: `{ id }` → id for strings, `true` → 1 for numbers,
   `new List(3)`, `List.delete(NaN)`. (Fixed: `__proto__` keys in `Record` cast and error params,
   stack overflow of `List.of`/`List.from` on large arrays.)
