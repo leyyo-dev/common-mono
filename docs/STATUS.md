@@ -638,6 +638,9 @@ own areas:
   constructors take no parameters and DI works by key; type and parameter information comes from
   the compile-time manifest (ts-morph). Parsing source text breaks under minification and
   transpilation, so it is not ported.
+- Legacy `wrapper` dropped (31 Oct): it boxed a value as a class, function, instance or string so
+  decorator options could tell a reference from a callback. Covered by `lazyRef` (class
+  references), `token` (keys) and `dynamic` (values read when a rule runs).
 - Types (review of 25 Oct), open choices: `{ id }` → id for strings, `true` → 1 for numbers,
   `new List(3)`, `List.delete(NaN)`. (Fixed: `__proto__` keys in `Record` cast and error params,
   stack overflow of `List.of`/`List.from` on large arrays.)
