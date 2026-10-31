@@ -23,6 +23,7 @@
   "type": "module",
   "workspaces": [
     "workspaces/core",
+    "workspaces/http",
     "workspaces/playground"
   ],
   "engines": {

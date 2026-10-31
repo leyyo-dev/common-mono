@@ -546,6 +546,10 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   keep their names.
 - **`http-client` area**: listed in `BUILTIN_PROVIDER_AREAS`; its base package and the axios provider
   live in leyyo/http-mono (`@leyyo/http`, `@leyyo/http-axios`).
+- **`@leyyo/common-http`** (`workspaces/http`): the HTTP contract moved here from leyyo/server-mono:
+  `@HttpApi`, the route and source decorators, `@Status`, `@Throws`, `contract()`, `HttpList`,
+  `PageQuery`, `HttpFile`, `routesOf` and the new `sourcesOf` (the default source of every field).
+  The server serves it (incoming), the remote client of leyyo/http-mono calls it (outgoing).
 
 ## Build-time checks (for `@leyyo/build`)
 
