@@ -81,18 +81,18 @@ export class ProviderSetup<P extends Provider, O extends object = object> {
   constructor(name: string | undefined, create: ProviderFactory<P, O>) {
     this.#name = name;
     this.#create = create;
-    provider.$leyyoTrack(this);
+    provider.$leyyo.track(this);
   }
 
   /**
    * Creates the provider and adds it to the pool; returns it.
    * @throws {DeveloperError} `leyyo.core.provider.attached` for a second call, the checks of the
-   * area (`provider.$leyyoAttach`) and `leyyo.core.provider.missing-options` when the provider needs an
+   * area (`provider.$leyyo.attach`) and `leyyo.core.provider.missing-options` when the provider needs an
    * option that was not given.
    */
   attach(): P {
     const created = this.#build();
-    provider.$leyyoAttach(created);
+    provider.$leyyo.attach(created);
     return created;
   }
 
@@ -116,7 +116,7 @@ export class ProviderSetup<P extends Provider, O extends object = object> {
   #build(): P {
     this.#assertOpen();
     this.#isUsed = true;
-    provider.$leyyoUntrack(this);
+    provider.$leyyo.untrack(this);
     return this.#create(this.#options, this.#name);
   }
 
@@ -153,11 +153,47 @@ interface Slot {
 }
 
 /**
+ * The members of `ProviderPool` only leyyo packages use: its `$leyyo` view.
+ * @internal
+ */
+export interface ProviderPoolLeyyo {
+  /** Adds an attached provider to the pool and puts it to work; `ProviderSetup.attach()` calls it. */
+  attach(value: Provider): void;
+  /** Notes a setup that is not attached yet. */
+  track(setup: object): void;
+  /** Forgets a setup once it created its provider. */
+  untrack(setup: object): void;
+}
+
+/**
  * The providers of the process: one per area unless the area holds several. An area without a
  * provider uses what the core does on its own (log lines go to the console). `attach()` of a setup adds one, `get(Class, name?)` gives it back typed, `report()` and
  * `print()` show what is plugged in.
  */
 export class ProviderPool {
+  #view: ProviderPoolLeyyo | undefined;
+
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  get $leyyo(): ProviderPoolLeyyo {
+    if (this.#view === undefined) {
+      this.#view = {
+        attach: (value) => {
+          this.#attach(value);
+        },
+        track: (setup) => {
+          this.#track(setup);
+        },
+        untrack: (setup) => {
+          this.#untrack(setup);
+        },
+      };
+    }
+    return this.#view;
+  }
+
   readonly #slots = new Map<string, Slot[]>();
   readonly #areas = new Map<string, ProviderAreaSpec<Provider>>();
   /** Setups created and not attached yet; the start fails while there are any. */
@@ -195,7 +231,7 @@ export class ProviderPool {
    * `leyyo.core.provider.already-defined`, `leyyo.core.provider.duplicate-name`.
    * @internal
    */
-  $leyyoAttach(value: Provider): void {
+  #attach(value: Provider): void {
     const spec = this.#specOf(value);
     if (!(value instanceof spec.base)) {
       throw new DeveloperError(
@@ -236,7 +272,7 @@ export class ProviderPool {
    * Notes a setup that is not attached yet.
    * @internal
    */
-  $leyyoTrack(setup: object): void {
+  #track(setup: object): void {
     this.#pending.add(setup);
   }
 
@@ -244,7 +280,7 @@ export class ProviderPool {
    * Forgets a setup once it created its provider.
    * @internal
    */
-  $leyyoUntrack(setup: object): void {
+  #untrack(setup: object): void {
     this.#pending.delete(setup);
   }
 

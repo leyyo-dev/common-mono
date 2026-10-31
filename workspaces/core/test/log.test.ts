@@ -599,10 +599,10 @@ describe('[14.2] what the core logs', () => {
       container: new Container({ classes: [Starter] }),
       registry: new Registry(),
     });
-    logger.$leyyoHold();
+    logger.$leyyo.hold();
     logger.info('before the setup');
     expect(written).toHaveLength(0);
-    logger.$leyyoRelease();
+    logger.$leyyo.release();
     await lifecycle.start();
     await lifecycle.stop();
     expect(written[0]).toContain('before the setup');

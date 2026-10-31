@@ -131,7 +131,11 @@ export interface ApplyEvent<O = unknown> {
 
 type Listener = (event: ApplyEvent) => void;
 
-interface ClearRule {
+/**
+ * A `ClearProto` / `IgnoreRules` rule.
+ * @internal
+ */
+export interface ClearRule {
   readonly defs: readonly DecoratorRef[];
   readonly tags: readonly string[];
   readonly all: boolean;
@@ -166,6 +170,51 @@ export interface DecoratorRef {
   isA(other: DecoratorRef): boolean;
 }
 
+/**
+ * The members of a definition only leyyo packages use: `def.$leyyo`.
+ * @internal
+ */
+export interface DecoratorDefLeyyo<O> {
+  /**
+   * Whether the decorator does work of its own when applied (`onDecorate` or `replace`), which
+   * needs the TC39 decorator context: such decorators cannot be assigned from outside.
+   */
+  hasOwnWork(): boolean;
+  /** Runs the validators of the chain (from the root to the alias). */
+  runValidate(options: O): void;
+  /** Runs the `onDecorate` hooks of the chain (from the root to the alias). */
+  runOnDecorate(options: O, context: DecoratorContext): void;
+  /** Runs the replacement of the original definition, if it has one. */
+  runReplace(options: O, value: unknown, context: DecoratorContext): unknown;
+}
+
+/**
+ * The members of the registry only leyyo packages use: `registry.$leyyo`.
+ * @internal
+ */
+export interface RegistryLeyyo {
+  /** Defines a system decorator; only the core does. */
+  defineSystem<O = undefined>(spec: Omit<DecoratorSpec<O>, 'category'>): DecoratorDef<O>;
+  /**
+   * Defines a decorator whose definition is a subclass of `DecoratorDef` (e.g. a middleware
+   * definition with a callback); the same checks as `define` apply.
+   */
+  defineAs<O, D extends DecoratorDef<O>>(
+    spec: DecoratorSpec<O>,
+    create: (registry: Registry, spec: DecoratorSpec<O>) => D,
+  ): D;
+  /** Adds a definition (alias included) to the registry. */
+  adopt(def: DecoratorRef): void;
+  /** Adds conflicting pairs; `def.conflicts(...)` calls it. */
+  addConflicts(def: DecoratorRef, others: readonly ConflictTarget[]): void;
+  /** Body of the decorator produced by `def.decorate(...)`. */
+  apply<O>(def: DecoratorDef<O>, options: O, value: unknown, context: DecoratorContext): unknown;
+  /** Rule of the `ClearProto` decorator. */
+  addClearRule(metadata: DecoratorMetadataObject, rule: ClearRule): void;
+  /** Mark of the `ClosedForAssign` decorator. */
+  markClosed(metadata: DecoratorMetadataObject): void;
+}
+
 /** A decorator definition. `def.decorate(options)` produces the actual decorator. */
 export class DecoratorDef<O = undefined> implements DecoratorRef {
   readonly fqn: string;
@@ -183,6 +232,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
   readonly #replace:
     ((options: O, value: unknown, context: DecoratorContext) => unknown) | undefined;
   readonly #defaults: Partial<O>;
+  #view: DecoratorDefLeyyo<O> | undefined;
 
   /**
    * Definitions are created with `Registry.define` or `def.alias`.
@@ -218,6 +268,26 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
     }
   }
 
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  get $leyyo(): DecoratorDefLeyyo<O> {
+    if (this.#view === undefined) {
+      this.#view = {
+        hasOwnWork: () => this.#hasOwnWork,
+        runValidate: (options) => {
+          this.#runValidate(options);
+        },
+        runOnDecorate: (options, context) => {
+          this.#runOnDecorate(options, context);
+        },
+        runReplace: (options, value, context) => this.#runReplace(options, value, context),
+      };
+    }
+    return this.#view;
+  }
+
   /** Is this definition `other` itself or an (indirect) alias of it? */
   isA(other: DecoratorRef): boolean {
     return (this as DecoratorRef) === other || (this.parent?.isA(other) ?? false);
@@ -233,11 +303,11 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
    * needs the TC39 decorator context: such decorators cannot be assigned from outside.
    * @internal
    */
-  get $leyyoHasOwnWork(): boolean {
+  get #hasOwnWork(): boolean {
     return (
       this.#onDecorate !== undefined ||
       this.#replace !== undefined ||
-      (this.parent?.$leyyoHasOwnWork ?? false)
+      (this.parent !== undefined && this.parent.#hasOwnWork)
     );
   }
 
@@ -304,7 +374,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
       this,
       spec.defaults,
     );
-    this.#registry.$leyyoAdopt(def);
+    this.#registry.$leyyo.adopt(def);
     return def;
   }
 
@@ -321,7 +391,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
         ? { ...this.#defaults, ...options }
         : (options ?? (hasDefaults ? { ...this.#defaults } : options))
     ) as O;
-    this.$leyyoRunValidate(merged);
+    this.#runValidate(merged);
     return merged;
   }
 
@@ -329,8 +399,10 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
    * Runs the validators of the chain (from the root to the alias).
    * @internal
    */
-  $leyyoRunValidate(options: O): void {
-    this.parent?.$leyyoRunValidate(options);
+  #runValidate(options: O): void {
+    if (this.parent !== undefined) {
+      this.parent.#runValidate(options);
+    }
     this.#validate?.(options);
   }
 
@@ -338,8 +410,10 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
    * Runs the `onDecorate` hooks of the chain (from the root to the alias).
    * @internal
    */
-  $leyyoRunOnDecorate(options: O, context: DecoratorContext): void {
-    this.parent?.$leyyoRunOnDecorate(options, context);
+  #runOnDecorate(options: O, context: DecoratorContext): void {
+    if (this.parent !== undefined) {
+      this.parent.#runOnDecorate(options, context);
+    }
     this.#onDecorate?.(options, context);
   }
 
@@ -347,10 +421,10 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
    * Runs the replacement of the original definition, if it has one.
    * @internal
    */
-  $leyyoRunReplace(options: O, value: unknown, context: DecoratorContext): unknown {
+  #runReplace(options: O, value: unknown, context: DecoratorContext): unknown {
     return this.parent === undefined
       ? this.#replace?.(options, value, context)
-      : this.parent.$leyyoRunReplace(options, value, context);
+      : this.parent.#runReplace(options, value, context);
   }
 
   /**
@@ -362,7 +436,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
    * `leyyo.core.decorator.conflict` when a known class already breaks the new rule.
    */
   conflicts(...others: readonly ConflictTarget[]): this {
-    this.#registry.$leyyoAddConflicts(this, others);
+    this.#registry.$leyyo.addConflicts(this, others);
     return this;
   }
 
@@ -373,7 +447,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
   decorate(...args: undefined extends O ? [options?: O] : [options: O]): UniversalDecorator {
     const options = this.resolveOptions(args[0]);
     return (value: unknown, context: DecoratorContext) =>
-      this.#registry.$leyyoApply(this, options, value, context);
+      this.#registry.$leyyo.apply(this, options, value, context);
   }
 }
 
@@ -407,6 +481,32 @@ export class Registry {
   /** Pairs of decorators that cannot share a target; the second side may be an FQN not defined yet. */
   readonly #conflicts: (readonly [DecoratorRef, DecoratorRef | string])[] = [];
   #locked = false;
+  #view: RegistryLeyyo | undefined;
+
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  get $leyyo(): RegistryLeyyo {
+    this.#view ??= {
+      defineSystem: (spec) => this.#defineSystem(spec),
+      defineAs: (spec, create) => this.#defineAs(spec, create),
+      adopt: (def) => {
+        this.#adopt(def);
+      },
+      addConflicts: (def, others) => {
+        this.#addConflicts(def, others);
+      },
+      apply: (def, options, value, context) => this.#apply(def, options, value, context),
+      addClearRule: (metadata, rule) => {
+        this.#addClearRule(metadata, rule);
+      },
+      markClosed: (metadata) => {
+        this.#markClosed(metadata);
+      },
+    };
+    return this.#view;
+  }
 
   /**
    * Defines a new decorator.
@@ -429,7 +529,7 @@ export class Registry {
    * Defines a system decorator; only the core does.
    * @internal
    */
-  $leyyoDefineSystem<O = undefined>(spec: Omit<DecoratorSpec<O>, 'category'>): DecoratorDef<O> {
+  #defineSystem<O = undefined>(spec: Omit<DecoratorSpec<O>, 'category'>): DecoratorDef<O> {
     return this.#define({ ...spec, category: 'system' });
   }
 
@@ -481,7 +581,7 @@ export class Registry {
    * definition with a callback); the same checks as `define` apply.
    * @internal
    */
-  $leyyoDefineAs<O, D extends DecoratorDef<O>>(
+  #defineAs<O, D extends DecoratorDef<O>>(
     spec: DecoratorSpec<O>,
     create: (registry: Registry, spec: DecoratorSpec<O>) => D,
   ): D {
@@ -517,7 +617,7 @@ export class Registry {
       );
     }
     const def = create(this, spec);
-    this.$leyyoAdopt(def);
+    this.#adopt(def);
     return def;
   }
 
@@ -525,7 +625,7 @@ export class Registry {
    * Adds a definition (alias included) to the registry.
    * @internal
    */
-  $leyyoAdopt(def: DecoratorRef): void {
+  #adopt(def: DecoratorRef): void {
     if (!isValidFqn(def.fqn)) {
       throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid decorator FQN "${def.fqn}"`, {
         fqn: def.fqn,
@@ -580,7 +680,7 @@ export class Registry {
    * Adds conflicting pairs; `def.conflicts(...)` calls it.
    * @internal
    */
-  $leyyoAddConflicts(def: DecoratorRef, others: readonly ConflictTarget[]): void {
+  #addConflicts(def: DecoratorRef, others: readonly ConflictTarget[]): void {
     const added: (readonly [DecoratorRef, DecoratorRef | string])[] = [];
     for (const other of others) {
       const side = typeof other === 'string' ? other : this.#refOf(other);
@@ -644,12 +744,7 @@ export class Registry {
    * Body of the decorator produced by `def.decorate(...)`.
    * @internal
    */
-  $leyyoApply<O>(
-    def: DecoratorDef<O>,
-    options: O,
-    value: unknown,
-    context: DecoratorContext,
-  ): unknown {
+  #apply<O>(def: DecoratorDef<O>, options: O, value: unknown, context: DecoratorContext): unknown {
     const member = context.kind === 'class' ? undefined : memberName(context);
     const where = member ?? (typeof value === 'function' ? value.name : '?');
     if (!def.targets.includes(context.kind)) {
@@ -675,7 +770,7 @@ export class Registry {
     const own = md[ENTRIES] as DecoratorEntry[];
     this.#checkRepeat(own, entry as DecoratorEntry, where);
     own.push(entry as DecoratorEntry);
-    def.$leyyoRunOnDecorate(options, context);
+    def.$leyyo.runOnDecorate(options, context);
 
     if (context.kind === 'class') {
       const link = (cls: AnyClass): void => {
@@ -688,7 +783,7 @@ export class Registry {
     } else {
       this.#emit({ entry: entry as DecoratorEntry, owner: undefined });
     }
-    return def.$leyyoRunReplace(options, value, context);
+    return def.$leyyo.runReplace(options, value, context);
   }
 
   /**
@@ -727,7 +822,7 @@ export class Registry {
         { decorator: def.fqn, target: where },
       );
     }
-    if (def.$leyyoHasOwnWork) {
+    if (def.$leyyo.hasOwnWork()) {
       throw new DeveloperError(
         'leyyo.core.decorator.not-assignable',
         `@${def.fqn} does its work while the class is defined, so it cannot be assigned from outside: ${where}`,
@@ -823,7 +918,7 @@ export class Registry {
    * Rule of the `ClearProto` decorator.
    * @internal
    */
-  $leyyoAddClearRule(metadata: DecoratorMetadataObject, rule: ClearRule): void {
+  #addClearRule(metadata: DecoratorMetadataObject, rule: ClearRule): void {
     const md = metadata;
     if (!Object.hasOwn(md, CLEAR)) {
       md[CLEAR] = [];
@@ -835,7 +930,7 @@ export class Registry {
    * Mark of the `ClosedForAssign` decorator.
    * @internal
    */
-  $leyyoMarkClosed(metadata: DecoratorMetadataObject): void {
+  #markClosed(metadata: DecoratorMetadataObject): void {
     metadata[CLOSED] = true;
   }
 

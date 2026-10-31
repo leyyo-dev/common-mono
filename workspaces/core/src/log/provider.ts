@@ -33,12 +33,38 @@ export class LogWriterSetup<
 }
 
 /**
+ * The members of `LogWriterProvider` only leyyo packages use: its `$leyyo` view.
+ * @internal
+ */
+export interface LogWriterLeyyo {
+  /** Writes a line in the format. */
+  accept(line: LogLine, format: LogFormat): void;
+}
+
+/**
  * Where log lines go: stdout, pino, a log database... Without one, the logger writes to the
  * console itself. A provider says which formats
  * and schemas it can write; the logger builds and masks every line once, and the provider only
  * writes it: `PinoWriterProvider.create().pino({ ... }).writer({ ... }).attach()`.
  */
 export abstract class LogWriterProvider<N = unknown> extends Provider<N> {
+  #view: LogWriterLeyyo | undefined;
+
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  get $leyyo(): LogWriterLeyyo {
+    if (this.#view === undefined) {
+      this.#view = {
+        accept: (line, format) => {
+          this.#accept(line, format);
+        },
+      };
+    }
+    return this.#view;
+  }
+
   readonly area = 'log-writer';
   readonly textFormatter: ((line: LogLine) => string) | undefined;
   /** Formats the provider can write. */
@@ -64,7 +90,7 @@ export abstract class LogWriterProvider<N = unknown> extends Provider<N> {
    * Writes a line in the format.
    * @internal
    */
-  $leyyoAccept(line: LogLine, format: LogFormat): void {
+  #accept(line: LogLine, format: LogFormat): void {
     this.write(line, format);
   }
 

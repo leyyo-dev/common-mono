@@ -53,8 +53,34 @@ export class RuleSet<T extends string = string> {
 /** How a decorator refers to a rule set: the set, its FQN, the default (`true`) or none (`false`). */
 export type RuleSetRef = RuleSet | string | boolean;
 
+/**
+ * The members of `RuleSetPool` only leyyo packages use: its `$leyyo` view.
+ * @internal
+ */
+interface RuleSetPoolLeyyo {
+  /** Records a use with no set (`false`), shown in `unboundUses`. */
+  noteUnbound(where: string): void;
+}
+
 /** Every view and group set of the process, and the default of each kind. */
 class RuleSetPool {
+  #view: RuleSetPoolLeyyo | undefined;
+
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  get $leyyo(): RuleSetPoolLeyyo {
+    if (this.#view === undefined) {
+      this.#view = {
+        noteUnbound: (where) => {
+          this.#noteUnbound(where);
+        },
+      };
+    }
+    return this.#view;
+  }
+
   readonly #byFqn = new Map<string, RuleSet>();
   readonly #defaults = new Map<RuleSetKind, RuleSet>();
   readonly #unbound: string[] = [];
@@ -123,7 +149,7 @@ class RuleSetPool {
    * Records a use with no set (`false`), shown in `unboundUses`.
    * @internal
    */
-  $leyyoNoteUnbound(where: string): void {
+  #noteUnbound(where: string): void {
     this.#unbound.push(where);
   }
 

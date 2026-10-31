@@ -48,11 +48,35 @@ export class LogSchemaSetup<
 }
 
 /**
+ * The members of `LogSchemaProvider` only leyyo packages use: its `$leyyo` view.
+ * @internal
+ */
+export interface LogSchemaLeyyo {
+  /** Runs the `context` mapping for one line. */
+  mapRecord(read: ContextReader, convert: (value: unknown) => unknown): MappedContext;
+}
+
+/**
  * The shape of a JSON line: field names and where context values go, e.g. ECS for Elastic or
  * OpenTelemetry. Each schema gives its own targets to the `context` mapping, so the developer says
  * per value where it goes: `EcsSchemaProvider.create().schema({ context: (read, to) => ... })`.
  */
 export abstract class LogSchemaProvider<T = unknown> extends Provider<undefined> {
+  #view: LogSchemaLeyyo | undefined;
+
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  get $leyyo(): LogSchemaLeyyo {
+    if (this.#view === undefined) {
+      this.#view = {
+        mapRecord: (read, convert) => this.#mapRecord(read, convert),
+      };
+    }
+    return this.#view;
+  }
+
   readonly area = 'log-schema';
   /** A schema has no library underneath. */
   readonly native = undefined;
@@ -69,7 +93,7 @@ export abstract class LogSchemaProvider<T = unknown> extends Provider<undefined>
    * Runs the `context` mapping for one line.
    * @internal
    */
-  $leyyoMapRecord(read: ContextReader, convert: (value: unknown) => unknown): MappedContext {
+  #mapRecord(read: ContextReader, convert: (value: unknown) => unknown): MappedContext {
     const mapper = this.#mapper;
     if (mapper === undefined) {
       return { values: undefined };

@@ -118,7 +118,7 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
       }
       asl.set(field.token, checked);
       if (field.rule.setOnce === true) {
-        asl.$leyyoFreeze(field.token);
+        asl.$leyyo.freeze(field.token);
       }
     },
   };
@@ -131,7 +131,7 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
   setFqn(set, fqn);
   for (const field of fields) {
     if (field.rule.pii === true) {
-      asl.$leyyoMarkPii(field.token);
+      asl.$leyyo.markPii(field.token);
     }
   }
   ruleSets.push(set);

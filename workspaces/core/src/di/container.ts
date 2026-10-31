@@ -190,6 +190,23 @@ const constructions: Construction[] = [];
 const owners = new WeakMap<object, Container>();
 
 /**
+ * The members of a container only leyyo packages use: `container.$leyyo`.
+ * @internal
+ */
+export interface ContainerLeyyo {
+  /** `provide` for a unit loaded after the lock: only new keys, never a replacement. */
+  provideLate<T>(key: InjectionKey<T>, provider: ProviderSpec<T>): void;
+  /** Resolves `key` for the class being constructed (`inject()`), recording the dependency. */
+  injectFor<T>(owner: InjectionKey, key: KeyRef<T>): T;
+  /** Hides the targets of a unit that failed to load: lookups no longer find them. */
+  hide(targets: readonly object[]): void;
+  /** Makes hidden targets visible again (a unit loads again). */
+  reveal(targets: readonly object[]): void;
+  /** Drops the providers and instances of the keys (a unit that failed to load). */
+  forget(keys: readonly KeyRef[]): void;
+}
+
+/**
  * Dependency injection container. There is no module encapsulation: every `@Injectable` class is
  * reachable, and every other key is registered with `provide`. Lookups follow forwarding links,
  * so a replaced class resolves to its replacement.
@@ -206,6 +223,30 @@ export class Container {
   /** Targets of units that failed to load; the container acts as if they did not exist. */
   readonly #hidden = new Set<object>();
   #locked = false;
+  #view: ContainerLeyyo | undefined;
+
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  get $leyyo(): ContainerLeyyo {
+    this.#view ??= {
+      provideLate: (key, provider) => {
+        this.#provideLate(key, provider);
+      },
+      injectFor: (owner, key) => this.#injectFor(owner, key),
+      hide: (targets) => {
+        this.#hide(targets);
+      },
+      reveal: (targets) => {
+        this.#reveal(targets);
+      },
+      forget: (keys) => {
+        this.#forget(keys);
+      },
+    };
+    return this.#view;
+  }
 
   /** Creates a container; see `ContainerOptions`. */
   constructor(options: ContainerOptions = {}) {
@@ -241,7 +282,7 @@ export class Container {
    * `provide` for a unit loaded after the lock: only new keys, never a replacement.
    * @internal
    */
-  $leyyoProvideLate<T>(key: InjectionKey<T>, provider: ProviderSpec<T>): void {
+  #provideLate<T>(key: InjectionKey<T>, provider: ProviderSpec<T>): void {
     this.#register(key, provider, true);
   }
 
@@ -305,7 +346,7 @@ export class Container {
    * Resolves `key` for the class being constructed (`inject()`), recording the dependency.
    * @internal
    */
-  $leyyoInjectFor<T>(owner: InjectionKey, key: KeyRef<T>): T {
+  #injectFor<T>(owner: InjectionKey, key: KeyRef<T>): T {
     this.#addEdge(owner, this.#target(key));
     return this.get(key);
   }
@@ -349,7 +390,7 @@ export class Container {
    * Hides the targets of a unit that failed to load: lookups no longer find them.
    * @internal
    */
-  $leyyoHide(targets: readonly object[]): void {
+  #hide(targets: readonly object[]): void {
     for (const target of targets) {
       this.#hidden.add(resolveForward(target));
     }
@@ -359,7 +400,7 @@ export class Container {
    * Makes hidden targets visible again (a unit loads again).
    * @internal
    */
-  $leyyoReveal(targets: readonly object[]): void {
+  #reveal(targets: readonly object[]): void {
     for (const target of targets) {
       this.#hidden.delete(resolveForward(target));
     }
@@ -369,7 +410,7 @@ export class Container {
    * Drops the providers and instances of the keys (a unit that failed to load).
    * @internal
    */
-  $leyyoForget(keys: readonly KeyRef[]): void {
+  #forget(keys: readonly KeyRef[]): void {
     for (const key of keys) {
       const target = this.#target(key);
       this.#providers.delete(target);
@@ -712,7 +753,7 @@ export function inject<T>(key: KeyRef<T>): T {
       'inject() can only be used while the container creates an instance (in field initializers)',
     );
   }
-  return current.container.$leyyoInjectFor(current.key, key);
+  return current.container.$leyyo.injectFor(current.key, key);
 }
 
 const CONTAINER_KEY = Symbol.for('leyyo.core.container');

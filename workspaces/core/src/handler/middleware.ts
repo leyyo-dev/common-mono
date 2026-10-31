@@ -4,6 +4,7 @@ import type { ErrorParams } from '../errors/types.ts';
 import {
   DecoratorDef,
   registry,
+  type DecoratorDefLeyyo,
   type DecoratorFactory,
   type DecoratorSpec,
   type DecoratorTarget,
@@ -71,11 +72,34 @@ export interface MiddlewareSpec<O> {
 }
 
 /**
+ * The members of a middleware definition only leyyo packages use: `def.$leyyo`.
+ * @internal
+ */
+export interface MiddlewareDefLeyyo<O> extends DecoratorDefLeyyo<O> {
+  /** Runs a check and turns `false` into its error. */
+  enforce(ctx: HandlerContext, options: O): Promise<void>;
+}
+
+/**
  * Definition of a middleware decorator. Its behaviour is a callback set once, centrally, before
  * the lock: `registry.get(Authenticate).setCallback(async (ctx) => { ... })`. A middleware used
  * by an endpoint without a callback fails `compileHandler`.
  */
 export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> {
+  #middlewareView: MiddlewareDefLeyyo<O> | undefined;
+
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  override get $leyyo(): MiddlewareDefLeyyo<O> {
+    this.#middlewareView ??= {
+      ...super.$leyyo,
+      enforce: (ctx, options) => this.#enforce(ctx, options),
+    };
+    return this.#middlewareView;
+  }
+
   readonly middlewareKind: K;
   /** Checks only. */
   readonly stage: CheckStage | undefined;
@@ -175,7 +199,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
    * Runs a check and turns `false` into its error.
    * @internal
    */
-  async $leyyoEnforce(ctx: HandlerContext, options: O): Promise<void> {
+  async #enforce(ctx: HandlerContext, options: O): Promise<void> {
     if (!(await this.invoke(ctx, options))) {
       // Every check has a failure (`defineCheck` requires it); the fallback only satisfies types.
       const Failure = this.failure ?? ForbiddenError;
@@ -213,7 +237,7 @@ function define<O, K extends MiddlewareKind>(
   kind: K,
   extra: { readonly stage?: CheckStage; readonly failure?: CheckFailure },
 ): MiddlewareDef<O, K> {
-  return registry.$leyyoDefineAs<O, MiddlewareDef<O, K>>(
+  return registry.$leyyo.defineAs<O, MiddlewareDef<O, K>>(
     {
       fqn: spec.fqn,
       targets: spec.targets ?? ['class', 'method'],

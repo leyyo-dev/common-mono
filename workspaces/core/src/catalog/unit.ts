@@ -95,7 +95,7 @@ export class Unit {
     setFqn(this, fqn);
     this.fqn = fqn;
     this.#spec = spec;
-    catalog.$leyyoAdd(this);
+    catalog.$leyyo.add(this);
   }
 
   /** The current stage. */
@@ -123,7 +123,7 @@ export class Unit {
     if (this.#loading === undefined) {
       this.#loading = this.#run(options);
       // Loaded during the start, the start waits for it.
-      (options.lifecycle ?? globalLifecycle).$leyyoTrack(this.#loading);
+      (options.lifecycle ?? globalLifecycle).$leyyo.track(this.#loading);
     }
     return this.#loading;
   }
@@ -160,7 +160,7 @@ export class Unit {
     const lifecycle = options.lifecycle ?? globalLifecycle;
     let classes: AnyClass[] = [];
     let hasJoined = false;
-    container.$leyyoReveal(this.#targets);
+    container.$leyyo.reveal(this.#targets);
     try {
       this.#state = 'loading';
       const deps = await Promise.all((this.#spec.deps ?? []).map((dep) => Promise.resolve(dep())));
@@ -170,7 +170,7 @@ export class Unit {
       classes = this.#targets.filter((t): t is AnyClass => typeof t === 'function');
 
       this.#state = 'resolving';
-      const timing = lifecycle.$leyyoUnitTiming;
+      const timing = lifecycle.$leyyo.unitTiming();
       if (timing === 'never') {
         throw new DeveloperError(
           'leyyo.core.unit.lifecycle-busy',
@@ -180,22 +180,22 @@ export class Unit {
       }
       await this.#spec.setup?.({
         provide: (key, provider) => {
-          container.$leyyoProvideLate(key, provider);
+          container.$leyyo.provideLate(key, provider);
           this.#keys.push(key);
         },
       });
       if (timing === 'now') {
         await container.init({ keys: this.#keys, classes });
         hasJoined = true;
-        await lifecycle.$leyyoJoin(classes);
+        await lifecycle.$leyyo.join(classes);
       }
       this.#state = 'ready';
     } catch (e) {
       if (hasJoined) {
-        await lifecycle.$leyyoLeave(classes);
+        await lifecycle.$leyyo.leave(classes);
       }
-      container.$leyyoForget([...this.#keys, ...classes]);
-      container.$leyyoHide(this.#targets);
+      container.$leyyo.forget([...this.#keys, ...classes]);
+      container.$leyyo.hide(this.#targets);
       this.#keys = [];
       this.#state = 'failed';
       this.#loading = undefined;
@@ -217,8 +217,34 @@ export class Unit {
   }
 }
 
+/**
+ * The members of `Catalog` only leyyo packages use: its `$leyyo` view.
+ * @internal
+ */
+interface CatalogLeyyo {
+  /** Adds a unit; called by its constructor. */
+  add(unit: Unit): void;
+}
+
 /** Every defined unit, and which unit holds which entry. */
 export class Catalog {
+  #view: CatalogLeyyo | undefined;
+
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  get $leyyo(): CatalogLeyyo {
+    if (this.#view === undefined) {
+      this.#view = {
+        add: (unit) => {
+          this.#add(unit);
+        },
+      };
+    }
+    return this.#view;
+  }
+
   readonly #units = new Map<string, Unit>();
   readonly #byEntry = new Map<string, Unit>();
 
@@ -226,7 +252,7 @@ export class Catalog {
    * Adds a unit; called by its constructor.
    * @internal
    */
-  $leyyoAdd(unit: Unit): void {
+  #add(unit: Unit): void {
     for (const entry of unit.entries) {
       const owner = this.#byEntry.get(entry);
       if (owner !== undefined) {

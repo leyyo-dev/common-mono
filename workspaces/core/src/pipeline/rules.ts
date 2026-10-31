@@ -577,7 +577,7 @@ function buildField(
     }
     const set = ruleSets.resolve(kind, options.ref, where);
     if (set === undefined) {
-      ruleSets.$leyyoNoteUnbound(where);
+      ruleSets.$leyyo.noteUnbound(where);
     } else {
       set.check(options.keys, where);
     }

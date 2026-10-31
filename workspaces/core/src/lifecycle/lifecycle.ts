@@ -83,6 +83,21 @@ const ALL_STAGES: readonly HookStage[] = ['bootstrap', 'ready', 'drain', 'shutdo
 const STOP_STAGES: readonly HookStage[] = ['drain', 'shutdown'];
 
 /**
+ * The members of `Lifecycle` only leyyo packages use: its `$leyyo` view.
+ * @internal
+ */
+export interface LifecycleLeyyo {
+  /** Makes the start wait for a promise when it is started before `running` (`defer`, `Unit.load`); later it is ignored. */
+  track(promise: Promise<unknown>): void;
+  /** When a unit loaded now joins the lifecycle: `later` before the start, `now` while ready or running, `never` during a start or after a stop. */
+  unitTiming(): 'later' | 'now' | 'never';
+  /** Brings the classes of a unit loaded while the application runs into the lifecycle; throws the first hook error. */
+  join(classes: readonly AnyClass[]): Promise<void>;
+  /** Runs the shutdown hooks of the created classes of a unit that failed to load; never throws. */
+  leave(classes: readonly AnyClass[]): Promise<void>;
+}
+
+/**
  * Lifecycle of an application: `define → config → bootstrap → lock → ready → running → draining
  * → shutdown`. Start stops at the first failure; the instances created so far are then shut down
  * and the state becomes `failed`. Stop never throws: every hook runs, failures are reported.
@@ -90,6 +105,26 @@ const STOP_STAGES: readonly HookStage[] = ['drain', 'shutdown'];
  * here; a transport or an infrastructure package calls `stop()`.
  */
 export class Lifecycle {
+  #view: LifecycleLeyyo | undefined;
+
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  get $leyyo(): LifecycleLeyyo {
+    if (this.#view === undefined) {
+      this.#view = {
+        track: (promise) => {
+          this.#track(promise);
+        },
+        unitTiming: () => this.#unitTiming,
+        join: (classes) => this.#join(classes),
+        leave: (classes) => this.#leave(classes),
+      };
+    }
+    return this.#view;
+  }
+
   readonly #container: Container;
   readonly #registry: Registry;
   readonly #hookTimeoutMs: number;
@@ -134,7 +169,7 @@ export class Lifecycle {
   async #start(): Promise<void> {
     const started = performance.now();
     // Lines written while starting wait until the log providers and format are known.
-    logger.$leyyoHold();
+    logger.$leyyo.hold();
     this.#moveTo('config');
     try {
       if (!this.#config.isLoaded) {
@@ -143,7 +178,7 @@ export class Lifecycle {
       }
       logger.verify();
       provider.verify();
-      logger.$leyyoRelease();
+      logger.$leyyo.release();
       this.#moveTo('bootstrap');
       await this.#config.loadRemote();
       await this.#container.init();
@@ -167,7 +202,7 @@ export class Lifecycle {
       printOverrides();
       log().info('application started', { durationMs: Math.round(performance.now() - started) });
     } catch (e) {
-      logger.$leyyoRelease();
+      logger.$leyyo.release();
       await this.#shutdownCreated();
       this.#state = 'failed';
       throw e;
@@ -182,7 +217,7 @@ export class Lifecycle {
    */
   defer<T>(load: () => Promise<T>): Promise<T> {
     const promise = load();
-    this.$leyyoTrack(promise);
+    this.#track(promise);
     return promise;
   }
 
@@ -191,7 +226,7 @@ export class Lifecycle {
    * `Unit.load`); later it is ignored.
    * @internal
    */
-  $leyyoTrack(promise: Promise<unknown>): void {
+  #track(promise: Promise<unknown>): void {
     if (this.#isStarting) {
       // The start reads the error; this copy keeps an unwaited failure from being unhandled.
       promise.catch(() => undefined);
@@ -243,7 +278,7 @@ export class Lifecycle {
    * `now` while the application is ready or running, `never` during a start or after a stop.
    * @internal
    */
-  get $leyyoUnitTiming(): 'later' | 'now' | 'never' {
+  get #unitTiming(): 'later' | 'now' | 'never' {
     switch (this.#state) {
       case 'define':
         return 'later';
@@ -266,7 +301,7 @@ export class Lifecycle {
    * @throws {BaseError} The first hook error.
    * @internal
    */
-  async $leyyoJoin(classes: readonly AnyClass[]): Promise<void> {
+  async #join(classes: readonly AnyClass[]): Promise<void> {
     const targets = this.#withHooks(classes, ALL_STAGES);
     for (const cls of targets) {
       this.#container.get(cls);
@@ -279,7 +314,7 @@ export class Lifecycle {
    * Runs the shutdown hooks of the created classes of a unit that failed to load; never throws.
    * @internal
    */
-  async $leyyoLeave(classes: readonly AnyClass[]): Promise<void> {
+  async #leave(classes: readonly AnyClass[]): Promise<void> {
     const targets = this.#withHooks(classes, STOP_STAGES).filter((cls) =>
       this.#container.isResolved(cls),
     );

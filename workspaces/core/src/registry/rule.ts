@@ -211,7 +211,7 @@ interface IgnoreRulesOptions {
 }
 
 const ignoreRules = builtin('leyyo.core.IgnoreRules', () =>
-  registry.$leyyoDefineSystem<IgnoreRulesOptions>({
+  registry.$leyyo.defineSystem<IgnoreRulesOptions>({
     fqn: 'leyyo.core.IgnoreRules',
     targets: ['method', 'field', 'accessor', 'getter', 'setter'],
     repeat: 'multiple',
@@ -220,7 +220,7 @@ const ignoreRules = builtin('leyyo.core.IgnoreRules', () =>
       if (context.kind === 'class') {
         return;
       }
-      registry.$leyyoAddClearRule(context.metadata, {
+      registry.$leyyo.addClearRule(context.metadata, {
         defs: options.decorators,
         tags: [],
         all: options.decorators.length === 0,

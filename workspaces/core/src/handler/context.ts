@@ -19,11 +19,37 @@ export interface HandlerCall {
 }
 
 /**
+ * The members of `HandlerContext` only leyyo packages use: its `$leyyo` view.
+ * @internal
+ */
+export interface HandlerContextLeyyo {
+  /** Stores the input after the input pipeline. */
+  setInput(value: unknown): void;
+}
+
+/**
  * State of one handler call, shared by its middleware, the handler and the output pipeline.
  * Transports and middleware keep their own data in it under typed tokens, e.g. the claims of a
  * token or the locale of the request.
  */
 export class HandlerContext implements HandlerCall {
+  #view: HandlerContextLeyyo | undefined;
+
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  get $leyyo(): HandlerContextLeyyo {
+    if (this.#view === undefined) {
+      this.#view = {
+        setInput: (value) => {
+          this.#setInput(value);
+        },
+      };
+    }
+    return this.#view;
+  }
+
   readonly context: string;
   readonly host: AnyClass;
   readonly member: string;
@@ -96,7 +122,7 @@ export class HandlerContext implements HandlerCall {
    * Stores the input after the input pipeline.
    * @internal
    */
-  $leyyoSetInput(value: unknown): void {
+  #setInput(value: unknown): void {
     this.#input = value;
     this.#hasInput = true;
   }

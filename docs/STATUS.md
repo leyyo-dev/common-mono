@@ -95,7 +95,7 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
   knows the unit of a name before anything loads (the old predictor) and
   `catalog.resolve(fqn)` loads it (the old lazy). `unit.load()` is deduplicated, loads deps
   first (load cycles: `leyyo.core.unit.cycle`), imports the entries, checks every entry FQN
-  exists (`entry-missing`), runs `setup` (async allowed; `$leyyoProvideLate` works after the lock,
+  exists (`entry-missing`), runs `setup` (async allowed; `container.$leyyo.provideLate` works after the lock,
   new keys only). Before the start the start covers the unit; while ready/running its
   providers are resolved (`container.init({ keys, classes })`) and its hooks run
   (`lifecycle.join`); during a start or after a stop: `lifecycle-busy`. A failure is
@@ -123,7 +123,7 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
 
 - **Phase 2c-2a step 1, registry axes and lookup:** every definition has one `category`
   (`BUILTIN_CATEGORIES`; `marker` by default; `defineCategory` adds more; `system` is reserved:
-  `registry.$leyyoDefineSystem`, used by `@Fqn`, `@ClearProto`, `@ClosedForAssign`; system decorators
+  `registry.$leyyo.defineSystem`, used by `@Fqn`, `@ClearProto`, `@ClosedForAssign`; system decorators
   cannot be aliased), free `tags` (replaces `groups`, also in `ClearProto({ tags })` and
   `membersBy`) and optional `contexts` (`BUILTIN_CONTEXTS`, `defineContext`; required for
   middleware; aliases can only narrow them). `def.factory(fn)` links a decorator function to its
@@ -147,7 +147,7 @@ container })` checks everything once (method, endpoint decorator, host, matching
   (yes/no; `false` → its `failure` status/code/message; stage `request` before the input
   pipeline or `input` after it, seeing `ctx.input`) and `defineInterceptor` (wraps the handler);
   no `next()`, none writes the response. Definitions are `MiddlewareDef`s (a `DecoratorDef`
-  subclass via `registry.$leyyoDefineAs`): `registry.get(X).setCallback(fn)` once before the lock,
+  subclass via `registry.$leyyo.defineAs`): `registry.get(X).setCallback(fn)` once before the lock,
   `invoke(ctx, options)` to use one directly (a check in an `if`), `$testSetCallback`.
   `compileHandler` collects app (`pipeline.use(def, options)`, only those of the handler's
   context) → class → method middleware (written order, scopes add up, `after` ordering),
@@ -537,13 +537,18 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   `leyyo.core.rule.scope-not-allowed`), and a field without such parts fails with
   `leyyo.core.rule.scope-mismatch` when its fields are built. `scopeNodeOf(node, scope)` gives
   the type a scope sees. Nested scopes (items of items) are left for a real use.
-- **`$leyyo` members** (leyyo `nam.1`): public methods, getters and exported functions that only
-  leyyo packages call start with `$leyyo` and keep `@internal`: the registry's `$leyyoApply`,
-  `$leyyoDefineAs`, `$leyyoDefineSystem`, ..., the container's `$leyyoProvideLate`, the
-  lifecycle's `$leyyoJoin` / `$leyyoLeave`, the logger's `$leyyoAttachWriter` / `$leyyoHold`, the
-  writer's `$leyyoAccept`, the schema's `$leyyoMapRecord`, `$leyyoAslFieldsWhere`,
-  `$leyyoUncaughtHandler` and the rest. Constructors and code the entry point does not export
-  keep their names.
+- **`$leyyo` views** (leyyo `nam.1`): methods and getters that only leyyo packages call sit
+  behind one `@internal` getter per object, `$leyyo`, typed `<Class>Leyyo` and kept in a private
+  field, delegating to private `#` members: `registry.$leyyo.apply` / `defineSystem` /
+  `defineAs` / `adopt` / `addConflicts` / `addClearRule` / `markClosed`, `def.$leyyo.runValidate`
+  / `runOnDecorate` / `runReplace` / `hasOwnWork()` (a middleware definition adds `enforce`),
+  `container.$leyyo.provideLate` / `injectFor` / `hide` / `reveal` / `forget`,
+  `lifecycle.$leyyo.track` / `unitTiming()` / `join` / `leave`, `provider.$leyyo.attach` /
+  `track` / `untrack`, `logger.$leyyo.attachWriter` / `attachSchema` / `hold` / `release`, the
+  writer's `$leyyo.accept`, the schema's `$leyyo.mapRecord`, `asl.$leyyo.markPii` / `freeze`,
+  `catalog.$leyyo.add`, `ruleSets.$leyyo.noteUnbound`, the handler context's `$leyyo.setInput`
+  (1 Nov; the legacy `ShiftSecure` / `$secure` mode switch under the `$leyyo` name). Exported
+  functions keep the prefix: `$leyyoAslFieldsWhere`, `$leyyoUncaughtHandler`.
 - **`http-client` area**: listed in `BUILTIN_PROVIDER_AREAS`; its base package and the axios provider
   live in leyyo/http-mono (`@leyyo/http`, `@leyyo/http-axios`).
 - **`@leyyo/common-http`** (`workspaces/http`): the HTTP contract moved here from leyyo/server-mono:

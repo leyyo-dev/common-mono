@@ -43,6 +43,17 @@ const nextNumber = (): number => {
 };
 
 /**
+ * The members of `Asl` only leyyo packages use: its `$leyyo` view.
+ * @internal
+ */
+export interface AslLeyyo {
+  /** Marks a key as personal data; `defineAslRules` does it for fields with the rule `pii`. */
+  markPii(key: Token<unknown>): void;
+  /** Freezes a key of the active context: later `set`s throw. */
+  freeze(key: Token<unknown>): void;
+}
+
+/**
  * Async local storage of Leyyo: every unit of work (an HTTP request, an event, a cron run, the
  * startup) runs in its own context, and anything below it reads the context's values without
  * passing them along. Values are kept under typed tokens with FQNs, so packages never collide;
@@ -50,6 +61,26 @@ const nextNumber = (): number => {
  * context by themselves once this package is imported.
  */
 export class Asl implements CallScope {
+  #view: AslLeyyo | undefined;
+
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  get $leyyo(): AslLeyyo {
+    if (this.#view === undefined) {
+      this.#view = {
+        markPii: (key) => {
+          this.#markPii(key);
+        },
+        freeze: (key) => {
+          this.#freeze(key);
+        },
+      };
+    }
+    return this.#view;
+  }
+
   readonly #storage = new AsyncLocalStorage<Frame>();
   #nextContextId: () => ContextId = nextNumber;
   #nextCorrelationId: () => string = randomUUID;
@@ -192,7 +223,7 @@ export class Asl implements CallScope {
    * Marks a key as personal data; `defineAslRules` does it for fields with the rule `pii`.
    * @internal
    */
-  $leyyoMarkPii(key: Token<unknown>): void {
+  #markPii(key: Token<unknown>): void {
     this.#piiKeys.add(key);
   }
 
@@ -208,7 +239,7 @@ export class Asl implements CallScope {
    * authentication).
    * @internal
    */
-  $leyyoFreeze(key: Token<unknown>): void {
+  #freeze(key: Token<unknown>): void {
     this.#frame(`freeze ${key.fqn}`).frozen.add(key);
   }
 
