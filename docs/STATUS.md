@@ -604,8 +604,20 @@ own areas:
   `environment`, `type`, `endpoint-duration`, `on-exit`, `mixin` (its mapped types; `@Mixin` is
   still to be written), `reflector` (replaced by the registry). Partly ported and kept:
   `middleware` (built-in CORS, helmet, cookies, body parsers not yet), `pipe` and `validator`
-  (`IgnorePipes` / `IgnoreValidators` not yet), `controller` (API doc decorators not yet),
-  `common`, `scalar`.
+  (`IgnorePipes` / `IgnoreValidators` not yet), `common`, `scalar`.
+- Legacy components removed (31 Oct): `builder`, `either` and `enveloper` (ported out of this
+  repository); `http`, `controller` and `http-client`, whose core lives on in leyyo/common-mono's
+  `@leyyo/common-http`, leyyo/server-mono, leyyo/http-mono and leyyo/doc-mono. Not ported, to be
+  picked up there when needed:
+  - Cookies everywhere: no `@Cookie` field source in the contract, so the server cannot read them
+    and the remote client cannot send them (legacy `@Cookie`/`@Cookies`, `@AsCookie`, `@ToCookie`).
+  - Server: sub-controllers (`@AttachController`), `@HttpApp`, `@IgnorablePathParams`.
+  - API doc: per-operation security (`@ApiSecurity`) and `x-` extensions (`@ApiExtension`).
+  - Remote client: request, success and error hooks (`@OnHttpRequest`, `@OnHttpSuccess`,
+    `@OnHttpError`, already in leyyo/http-mono's todo); fixed headers, query or path values per
+    route (`@ToHeader`, `@ToQuery`, `@ToParam`); `@Consumes`/`@Produces`, `@IsForm`,
+    `@Decompress`; custom query and body serializers; client statistics.
+  - `HttpProtocol` and other small literals of the legacy `@leyyo/http`.
 - Types (review of 25 Oct), open choices: `{ id }` → id for strings, `true` → 1 for numbers,
   `new List(3)`, `List.delete(NaN)`. (Fixed: `__proto__` keys in `Record` cast and error params,
   stack overflow of `List.of`/`List.from` on large arrays.)

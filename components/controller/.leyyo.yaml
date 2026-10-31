@@ -1,6 +1,0 @@
-ignore: true
-rules:
-  - none
-config:
-  leyyo.http-api:
-    foo: bar
