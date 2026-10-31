@@ -596,6 +596,10 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   in code wins over the environment. leyyo/server-mono and leyyo/http-mono move to it from their
   own constants. Replaces the legacy `hdr-correlation` (several accepted names and a send name are
   now one configurable name).
+- **`@Cookie(name?)`** in `@leyyo/common-http`: a field source like `@Header`, its `key` the cookie
+  name as given (case-sensitive), the field name by default; a bad name is
+  `leyyo.http.invalid-cookie`, a second source on the field the usual conflict. leyyo/server-mono
+  reads it (and writes cookies); the remote client of leyyo/http-mono decides whether it sends it.
 
 ## Build-time checks (for `@leyyo/build`)
 
@@ -655,8 +659,8 @@ own areas:
   repository); `http`, `controller` and `http-client`, whose core lives on in leyyo/common-mono's
   `@leyyo/common-http`, leyyo/server-mono, leyyo/http-mono and leyyo/doc-mono. Not ported, to be
   picked up there when needed:
-  - Cookies everywhere: no `@Cookie` field source in the contract, so the server cannot read them
-    and the remote client cannot send them (legacy `@Cookie`/`@Cookies`, `@AsCookie`, `@ToCookie`).
+  - Cookies: the contract has `@Cookie` now (31 Oct); the server side is leyyo/server-mono's,
+    sending them from the remote client leyyo/http-mono's (legacy `@AsCookie`, `@ToCookie`).
   - Server: sub-controllers (`@AttachController`), `@HttpApp`, `@IgnorablePathParams`.
   - API doc: per-operation security (`@ApiSecurity`) and `x-` extensions (`@ApiExtension`).
   - Remote client: request, success and error hooks (`@OnHttpRequest`, `@OnHttpSuccess`,

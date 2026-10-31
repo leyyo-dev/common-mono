@@ -27,6 +27,7 @@ export {
 export {
   Body,
   declaredSourcesOf,
+  Cookie,
   Header,
   Path,
   Query,

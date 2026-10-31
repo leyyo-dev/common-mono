@@ -9,7 +9,7 @@ import {
 import type { HttpMethod, HttpRoute } from './route.ts';
 
 /** Where a field of an input DTO is read from (server) or written to (client). */
-export type HttpSource = 'path' | 'query' | 'header' | 'body' | 'upload';
+export type HttpSource = 'path' | 'query' | 'header' | 'cookie' | 'body' | 'upload';
 
 /** Options of `@Upload`. */
 export interface UploadOptions {
@@ -22,7 +22,7 @@ export interface UploadOptions {
 /** Options of a source decorator as stored. */
 interface SourceOptions extends UploadOptions {
   readonly source: HttpSource;
-  /** The header's name, for `@Header`. */
+  /** The header's name for `@Header`, the cookie's for `@Cookie`. */
   readonly name?: string;
 }
 
@@ -30,13 +30,18 @@ interface SourceOptions extends UploadOptions {
 export interface FieldSource extends UploadOptions {
   readonly field: string;
   readonly source: HttpSource;
-  /** The header (lower case) for `header`; the field itself for the others. */
+  /**
+   * The header (lower case) for `header`, the cookie as given for `cookie` (cookie names are
+   * case-sensitive); the field itself for the others.
+   */
   readonly key: string;
   /** Whether a decorator gave it; otherwise it follows the method (and the path parameters). */
   readonly isExplicit: boolean;
 }
 
 const HEADER = /^[A-Za-z0-9-]+$/;
+/** A cookie name: an RFC 6265 token. */
+const COOKIE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
 function sourceDef(name: string): DecoratorDef<SourceOptions> {
   return builtin(`leyyo.http.${name}`, () =>
@@ -46,7 +51,15 @@ function sourceDef(name: string): DecoratorDef<SourceOptions> {
       category: 'field',
       tags: ['http', 'http-source'],
       validate: (options) => {
-        if (options.name !== undefined && !HEADER.test(options.name)) {
+        if (options.source === 'cookie' && options.name !== undefined) {
+          if (!COOKIE.test(options.name)) {
+            throw new DeveloperError(
+              'leyyo.http.invalid-cookie',
+              `@Cookie needs a cookie name such as 'session', not '${options.name}'`,
+              { cookie: options.name },
+            );
+          }
+        } else if (options.name !== undefined && !HEADER.test(options.name)) {
           throw new DeveloperError(
             'leyyo.http.invalid-header',
             `@Header needs a header name such as 'Accept-Language', not '${options.name}'`,
@@ -72,6 +85,7 @@ const defs = {
   path: sourceDef('Path'),
   query: sourceDef('Query'),
   header: sourceDef('Header'),
+  cookie: sourceDef('Cookie'),
   body: sourceDef('Body'),
   upload: sourceDef('Upload'),
 } as const;
@@ -89,6 +103,13 @@ export const Query = defs.query.factory(() => defs.query.decorate({ source: 'que
 /** The field is a request header, by default the field's own name: `@Header('Accept-Language')`. */
 export const Header = defs.header.factory((name?: string) =>
   defs.header.decorate(name === undefined ? { source: 'header' } : { source: 'header', name }),
+);
+/**
+ * The field is a request cookie, by default the field's own name: `@Cookie('session')`. Cookie
+ * names are case-sensitive and kept as given.
+ */
+export const Cookie = defs.cookie.factory((name?: string) =>
+  defs.cookie.decorate(name === undefined ? { source: 'cookie' } : { source: 'cookie', name }),
 );
 /** The field is in the body (JSON, or a field of a multipart form). */
 export const Body = defs.body.factory(() => defs.body.decorate({ source: 'body' }));
@@ -111,12 +132,25 @@ export function declaredSourcesOf(cls: AnyClass): ReadonlyMap<string, FieldSourc
     out.set(entry.member, {
       ...options,
       field: entry.member,
-      key:
-        options.source === 'header' ? (options.name ?? entry.member).toLowerCase() : entry.member,
+      key: keyOf(options, entry.member),
       isExplicit: true,
     });
   }
   return out;
+}
+
+function keyOf(options: SourceOptions, member: string): string {
+  switch (options.source) {
+    case 'header':
+      return (options.name ?? member).toLowerCase();
+    case 'cookie':
+      return options.name ?? member;
+    case 'path':
+    case 'query':
+    case 'body':
+    case 'upload':
+      return member;
+  }
 }
 
 /** Methods whose fields go to the query by default; the others put them in the body. */

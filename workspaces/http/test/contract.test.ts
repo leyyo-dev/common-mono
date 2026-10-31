@@ -12,6 +12,8 @@ import {
 import {
   Body,
   contract,
+  Cookie,
+  declaredSourcesOf,
   Delete,
   Get,
   Header,
@@ -217,5 +219,30 @@ describe('[1.3] files and paging', () => {
   it('[1.3.2] limit and offset are corrected into range, never refused', () => {
     const query = parseInput<OrderQuery>({ limit: '500', offset: '-3' }, OrderQuery);
     expect(query).toMatchObject({ limit: 100, offset: 0 });
+  });
+});
+
+describe('[1.4] cookies', () => {
+  it('[1.4.1] a cookie field keeps its name as given, the field name by default', () => {
+    class SessionDto {
+      @Cookie('SessionId') @Field('text') session!: string;
+      @Cookie() @Field('text | undefined') theme?: string;
+    }
+    const sources = declaredSourcesOf(SessionDto);
+    expect(sources.get('session')).toMatchObject({ source: 'cookie', key: 'SessionId' });
+    expect(sources.get('theme')).toMatchObject({ source: 'cookie', key: 'theme' });
+  });
+
+  it('[1.4.2] a bad cookie name and a second source are developer errors', () => {
+    expect(thrown(() => Cookie('bad name')).code).toBe('leyyo.http.invalid-cookie');
+    expect(thrown(() => Cookie('a;b')).code).toBe('leyyo.http.invalid-cookie');
+    expect(
+      thrown(() => {
+        class Both {
+          @Cookie() @Query() @Field('text') token!: string;
+        }
+        return declaredSourcesOf(Both);
+      }).code,
+    ).toBe('leyyo.core.decorator.conflict');
   });
 });
