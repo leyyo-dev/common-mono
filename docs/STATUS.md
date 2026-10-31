@@ -30,11 +30,10 @@ Decisions that shape everything:
   `workspaces/server` and `workspaces/playground` (leyyo/playground, a private demo app). All of
   them are for Node.js only (the leyyo `web` rule). Each has its own `tsconfig.json`, `vitest.config.ts` and npm scripts; the
   root shares `tsconfig.base.json`, ESLint, Prettier and `vitest.shared.ts`.
-- `components/` and `look/`: the legacy code, used as inspiration only (not built, not linted).
-  When something is ported (or consciously dropped), its legacy files are deleted, so what
-  remains there is what has not been handled yet. `components/cli` is a separate git repo with
-  unpushed commits: do not delete it. Both folders are in `.gitignore` (never committed; a few
-  older packages are still tracked from before); remove those lines once the folders are gone.
+- `look/`: legacy code kept as reference only (not built, not linted, never modified). The
+  legacy `components/` folder is gone (1 Nov): every package was ported, moved to another leyyo
+  repository or dropped, as the entries below say; the old `@leyyo/leyyo-cli` became
+  leyyo/cli-mono.
 - The repo is `leyyo/common-mono` (renamed from common-bundle on 25 Oct). It follows the org's
   monorepo layout; its packages keep their own names (`@leyyo/core`, not `@leyyo/common-js`).
 - All workspaces share one version. The developer tools come from the global leyyo CLI

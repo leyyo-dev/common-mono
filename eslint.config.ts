@@ -15,7 +15,6 @@ export default defineConfig(
       // Code backups, never committed.
       '_backup/',
       // Legacy Leyyo code: reference only, not linted until moved to the new structure.
-      'components/',
       'look/',
       'projects/',
     ],
