@@ -6,6 +6,7 @@ import {
   classNode,
   classOfNode,
   asl,
+  checkRule,
   DeveloperError,
   definePipe,
   dynamic,
@@ -14,6 +15,7 @@ import {
   Port,
   REMOVE,
   resolveType,
+  ruleOf,
   scopeNodeOf,
   Secret,
   toNode,
@@ -630,4 +632,70 @@ describe('[9.8] dynamic options', () => {
     parseInput({ tags: ['a', 'b'] }, Counted);
     expect(reads).toBe(3);
   });
+});
+
+describe('[9.9] rules outside a DTO and the root path', () => {
+  const ShortText = defineValidator<number>({
+    fqn: 'pipeline-test.outside.ShortText',
+    message: 'At most {{max}}',
+    check: (value, max) => (typeof value === 'string' && value.length > max ? { max } : undefined),
+  });
+  const Upper = definePipe({
+    fqn: 'pipeline-test.outside.Upper',
+    mode: 'beforeValidate',
+    transform: (value) => (typeof value === 'string' ? value.toUpperCase() : value),
+  });
+
+  it('[9.9.1] ruleOf tells what a rule decorator applies', () => {
+    expect(ruleOf(ShortText(3))).toMatchObject({ kind: 'validator', options: 3, scope: 'self' });
+    expect(ruleOf(ShortText.items(2))).toMatchObject({ kind: 'validator', scope: 'items' });
+    expect(ruleOf(Upper())).toMatchObject({ kind: 'pipe', scope: 'self' });
+    expect(ruleOf(Field('text'))).toBeUndefined();
+    expect(ruleOf('x')).toBeUndefined();
+  });
+
+  it('[9.9.2] checkRule answers the violations of a validator, at the given path', () => {
+    expect(checkRule(ShortText(3), 'abc')).toEqual([]);
+    expect(checkRule(ShortText(3), undefined)).toEqual([]);
+    const [violation] = checkRule(ShortText(3), 'abcd', { path: '$.name' });
+    expect(violation?.params).toMatchObject({
+      max: 3,
+      path: '$.name',
+      rule: 'pipeline-test.outside.ShortText',
+    });
+    expect(violation?.message).toBe('At most 3');
+    const scoped = checkRule(ShortText.items(1), ['a', 'bc', 'de'], { path: '$.tags' });
+    expect(scoped.map((v) => v.params['path'])).toEqual(['$.tags[1]', '$.tags[2]']);
+    let max = 1;
+    expect(checkRule(ShortText(dynamic(() => max)), 'ab')).toHaveLength(1);
+    max = 5;
+    expect(checkRule(ShortText(dynamic(() => max)), 'ab')).toHaveLength(0);
+    expect(() => checkRule(Upper(), 'a')).toThrow(DeveloperError);
+  });
+
+  it('[9.9.3] a root path puts every issue and violation below it', () => {
+    @Fqn('pipelinetest.outside.LineDto')
+    class LineDto {
+      @Field('integer') @Min1() qty!: number;
+    }
+    class OrderDto {
+      @Field('pipelinetest.outside.LineDto[]') lines!: LineDto[];
+    }
+    const error = errorOf(() =>
+      parseInput({ lines: [{ qty: 0 }, { qty: 'x' }] }, OrderDto, { path: '$.order' }),
+    );
+    expect((error as ValidationError).items.map((i) => i.params['path']).sort()).toEqual([
+      '$.order.lines[0].qty',
+      '$.order.lines[1].qty',
+    ]);
+    const castError = errorOf(() => cast('x', 'integer', { path: '$.limit' }));
+    expect((castError as TypeCheckError).items[0]?.params['path']).toBe('$.limit');
+    expect(() => cast(1, 'integer', { path: 'limit' })).toThrow(DeveloperError);
+  });
+});
+
+const Min1 = defineValidator({
+  fqn: 'pipeline-test.outside.Min1',
+  message: 'At least 1',
+  check: (value) => (typeof value === 'number' && value < 1 ? { min: 1 } : undefined),
 });

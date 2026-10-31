@@ -95,6 +95,11 @@ export interface WalkOptions {
   readonly visitors?: readonly TypeVisitor[];
   /** Walks DTO fields; see `FieldRunner`. */
   readonly fieldRunner?: FieldRunner;
+  /**
+   * The path of the walked value itself, e.g. `$.order` when it is a part of something larger;
+   * every issue and violation is reported below it (`$.order.lines[0].qty`). `$` by default.
+   */
+  readonly path?: string;
 }
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
@@ -112,6 +117,22 @@ export function formatPath(segments: readonly PathSegment[]): string {
     } else {
       path += `[${JSON.stringify(segment)}]`;
     }
+  }
+  return path;
+}
+
+/**
+ * The root path of a walk.
+ * @throws {DeveloperError} `leyyo.core.walk.invalid-path` when it does not start with `$`.
+ */
+function rootOf(path: string | undefined): string {
+  if (path === undefined) {
+    return '$';
+  }
+  if (!path.startsWith('$')) {
+    throw new DeveloperError('leyyo.core.walk.invalid-path', `A walk path starts with $: ${path}`, {
+      path,
+    });
   }
   return path;
 }
@@ -149,6 +170,7 @@ export class WalkContext {
   readonly #visitors: readonly TypeVisitor[];
   readonly #fieldRunner: FieldRunner | undefined;
   readonly #path: PathSegment[];
+  readonly #root: string;
   #issues: TypeMismatchError[] = [];
   #violations: BaseError[] = [];
   /** Results by source object and node; shared and circular references are walked once. */
@@ -163,6 +185,7 @@ export class WalkContext {
     this.#visitors = options.visitors ?? [];
     this.#fieldRunner = options.fieldRunner;
     this.#path = [];
+    this.#root = rootOf(options.path);
     this.#seen = new WeakMap();
   }
 
@@ -173,7 +196,7 @@ export class WalkContext {
 
   /** The current path, e.g. `$.user.tags[2]`. */
   get path(): string {
-    return formatPath(this.#path);
+    return this.#root + formatPath(this.#path).slice(1);
   }
 
   /** Problems found so far. */
@@ -295,6 +318,7 @@ export class WalkContext {
     const other = new WalkContext(mode, this.#resolve, {
       strict: this.strict,
       maxDepth: this.#maxDepth,
+      path: this.#root,
       ...(this.#fieldRunner === undefined ? {} : { fieldRunner: this.#fieldRunner }),
     });
     other.#path.push(...this.#path);

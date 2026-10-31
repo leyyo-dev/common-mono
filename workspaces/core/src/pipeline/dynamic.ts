@@ -47,6 +47,16 @@ class DynamicOptions {
     return () => (asl.isActive ? asl.memo(key, read) : read());
   }
 
+  /** `options` with their dynamic values read now, checked with `check` when there were any. */
+  read<O>(options: O, check: ((options: O) => void) | undefined): O {
+    if (!this.has(options)) {
+      return options;
+    }
+    const resolved = this.#resolve(options) as O;
+    check?.(resolved);
+    return resolved;
+  }
+
   #resolve(options: unknown): unknown {
     if (this.#isDynamic(options)) {
       return options[READ]();

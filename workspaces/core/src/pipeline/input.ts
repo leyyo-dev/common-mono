@@ -9,7 +9,15 @@ import { resolveType } from '../types/type-registry.ts';
 import { FAILED, WalkContext, type FieldInfo, type Visited } from '../types/walk.ts';
 import './dto.ts';
 import { knownPii } from './known-pii.ts';
-import { fieldsOf, REMOVE, type FieldPipe, type FieldSpec, type PipeMode } from './rules.ts';
+import { dynamicOptions } from './dynamic.ts';
+import {
+  fieldsOf,
+  REMOVE,
+  ruleOf,
+  type FieldPipe,
+  type FieldSpec,
+  type PipeMode,
+} from './rules.ts';
 import { eachScope, mapScope, scopeNodeOf } from './scope.ts';
 
 /** A value breaks a validator. Its code is the validator's FQN, also the i18n key of its text. */
@@ -165,6 +173,59 @@ function learnPii(value: unknown, spec: FieldSpec, field: FieldInfo): void {
   if (runPipes(value, logPipes, 'log', field) !== value) {
     knownPii.add(value);
   }
+}
+
+/** Options of `checkRule`. */
+export interface CheckRuleOptions {
+  /** The path of the checked value in violations, e.g. `$.limit`; `$` by default. */
+  readonly path?: string;
+}
+
+/**
+ * Runs the validator a decorator applies on a value outside a DTO, e.g.
+ * `checkRule(MinLength(3), name, { path: '$.name' })`, and answers its violations: none when it
+ * passes, one per broken item, key or value for a scoped rule (`MinLength.items(3)`). Empty
+ * values pass unless the validator runs on them; dynamic options are read now.
+ * @throws {DeveloperError} `leyyo.core.rule.not-validator` when the decorator is not a validator's.
+ */
+export function checkRule(
+  decorator: unknown,
+  value: unknown,
+  options: CheckRuleOptions = {},
+): readonly RuleViolationError[] {
+  const rule = ruleOf(decorator);
+  if (rule?.kind !== 'validator') {
+    throw new DeveloperError(
+      'leyyo.core.rule.not-validator',
+      'checkRule takes a decorator made by defineValidator',
+      { kind: rule?.kind ?? typeof decorator },
+    );
+  }
+  const { spec, scope } = rule;
+  const ruleOptions = dynamicOptions.read(rule.options, spec.validate);
+  const ctx = new WalkContext('check', resolveType, {
+    ...(options.path === undefined ? {} : { path: options.path }),
+  });
+  const violations: RuleViolationError[] = [];
+  const check = (part: unknown): void => {
+    if ((part === undefined || part === null) && spec.runOnEmpty !== true) {
+      return;
+    }
+    const params = spec.check(part, ruleOptions, ctx);
+    if (params !== undefined) {
+      violations.push(violationOf(spec.fqn, spec.message, ctx.path, params));
+    }
+  };
+  if (scope === 'self') {
+    check(value);
+  } else {
+    eachScope(value, scope, (part, segment) => {
+      ctx.at(segment, () => {
+        check(part);
+      });
+    });
+  }
+  return violations;
 }
 
 function violationOf(

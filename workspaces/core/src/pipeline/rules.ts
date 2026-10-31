@@ -296,6 +296,35 @@ interface ScopedSpec<S> {
 const validators = new Map<DecoratorDef<unknown>, ScopedSpec<ValidatorSpec<unknown>>>();
 const pipes = new Map<DecoratorDef<unknown>, ScopedSpec<PipeSpec<unknown>>>();
 
+/** What a validator or pipe decorator applies: `ruleOf(MinLength(3))`. */
+export type RuleUse =
+  | {
+      readonly kind: 'validator';
+      readonly spec: ValidatorSpec<unknown>;
+      readonly options: unknown;
+      readonly scope: RuleScope;
+    }
+  | {
+      readonly kind: 'pipe';
+      readonly spec: PipeSpec<unknown>;
+      readonly options: unknown;
+      readonly scope: RuleScope;
+    };
+
+/** Every decorator made by a rule factory, with what it applies. */
+const madeRules = new WeakMap<UniversalDecorator, RuleUse>();
+
+/**
+ * What a decorator made by `defineValidator` or `definePipe` applies, e.g. `ruleOf(MinLength(3))`
+ * or `ruleOf(MinLength.items(3))`; `undefined` for any other function. Options may hold
+ * `dynamic(...)` values; `checkRule` reads them.
+ */
+export function ruleOf(decorator: unknown): RuleUse | undefined {
+  return typeof decorator === 'function'
+    ? madeRules.get(decorator as UniversalDecorator)
+    : undefined;
+}
+
 /** The decorator factory of a validator or pipe in one scope, e.g. `MinLength` or `MinLength.items`. */
 export type RuleDecorator<O> = ((
   ...args: undefined extends O ? [options?: O] : [options: O]
@@ -357,9 +386,16 @@ function defineRule<O, S extends RuleSpecBase<O>>(
       }),
     );
     specs.set(def as DecoratorDef<unknown>, { spec, scope });
-    return def.factory((...args: undefined extends O ? [options?: O] : [options: O]) =>
-      def.decorate(...args),
-    );
+    return def.factory((...args: undefined extends O ? [options?: O] : [options: O]) => {
+      const decorator = def.decorate(...args);
+      madeRules.set(decorator, {
+        kind: category,
+        spec: spec as unknown as ValidatorSpec<unknown> | PipeSpec<unknown>,
+        options: def.resolveOptions(args[0]),
+        scope,
+      } as RuleUse);
+      return decorator;
+    });
   };
   return Object.assign(factoryOf('self'), {
     items: factoryOf('items'),

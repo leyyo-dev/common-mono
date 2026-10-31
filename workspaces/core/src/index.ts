@@ -258,6 +258,7 @@ export {
   genericsOf,
   isDto,
   REMOVE,
+  ruleOf,
   type DtoGenerics,
   type DtoOptions,
   type FieldKeys,
@@ -273,6 +274,7 @@ export {
   type RuleFactory,
   type RuleProperty,
   type RulePropertyContext,
+  type RuleUse,
   type ValidateIfFn,
   type ValidatorSpec,
 } from './pipeline/rules.ts';
@@ -293,9 +295,11 @@ export {
   type DtoClass,
 } from './pipeline/mapped.ts';
 export {
+  checkRule,
   parseInput,
   RuleViolationError,
   ValidationError,
+  type CheckRuleOptions,
   type ParseOptions,
 } from './pipeline/input.ts';
 export {

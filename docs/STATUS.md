@@ -558,6 +558,12 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   read it (checks, pipes and named properties alike); the rule's `validate` runs on the value
   read, not when the class is defined; within a context the value is read once per field rule
   (`asl.memo`). Synchronous only, like the rules.
+- **Rules outside a DTO** (for `@leyyo/rule-assert`): `ruleOf(decorator)` tells what a decorator
+  made by `defineValidator` / `definePipe` applies (`kind`, `spec`, `options`, `scope`);
+  `checkRule(MinLength(3), value, { path })` runs a validator on a value and answers its
+  `RuleViolationError`s (one per broken item, key or value for a scoped rule; dynamic options
+  read now). `WalkOptions.path` (so `cast`, `assertType` and `parseInput`) sets the root path:
+  every issue and violation is reported below it (`$.order.lines[0].qty`).
 
 ## Build-time checks (for `@leyyo/build`)
 
