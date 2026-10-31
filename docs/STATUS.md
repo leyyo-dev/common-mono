@@ -671,6 +671,11 @@ own areas:
 - Legacy `wrapper` dropped (31 Oct): it boxed a value as a class, function, instance or string so
   decorator options could tell a reference from a callback. Covered by `lazyRef` (class
   references), `token` (keys) and `dynamic` (values read when a rule runs).
+- Legacy `app-common` dropped (31 Oct): its environment values are `CommonConfig`, `LogConfig` and
+  `systemInfo`; health probes and Prometheus metrics are `@leyyo/app-infra` of leyyo/app-mono,
+  whose default metrics cover CPU, memory and uptime. Its statistics snapshot is not ported: the
+  error counters wait as per-class counters (below), and OS and network details are not served,
+  since they would leak information.
 - Types (review of 25 Oct), open choices: `{ id }` → id for strings, `true` → 1 for numbers,
   `new List(3)`, `List.delete(NaN)`. (Fixed: `__proto__` keys in `Record` cast and error params,
   stack overflow of `List.of`/`List.from` on large arrays.)
