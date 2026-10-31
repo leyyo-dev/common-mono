@@ -693,6 +693,11 @@ own areas:
   whose default metrics cover CPU, memory and uptime. Its statistics snapshot is not ported: the
   error counters wait as per-class counters (below), and OS and network details are not served,
   since they would leak information.
+- Legacy `common` removed (1 Nov): its predictor and lazy code, enum and literal pools, lifecycle,
+  deploy and signal are leyyo/core's; its utility types are `@leyyo/util-types` of
+  leyyo/util-mono; its mode switch (`ShiftSecure`, `$secure`) is the `$leyyo` view (`nam.1.6`);
+  its small functions are in leyyo/core or leyyo/util-mono, or one-liners. Its `*Like` string
+  aliases and `any`-like types are not ported.
 - Types (review of 25 Oct), open choices: `{ id }` → id for strings, `true` → 1 for numbers,
   `new List(3)`, `List.delete(NaN)`. (Fixed: `__proto__` keys in `Record` cast and error params,
   stack overflow of `List.of`/`List.from` on large arrays.)
