@@ -461,6 +461,13 @@ export {
 export { InjectConfig } from './config/inject.ts';
 export { CommonConfig, EnvironmentItems, type Environment } from './config/common.ts';
 export { LogConfig } from './log/config.ts';
+export {
+  correlation,
+  CorrelationConfig,
+  type Correlation,
+  type CorrelationOptions,
+  type HeaderBag,
+} from './asl/correlation.ts';
 export { LogLevelItems, type LineLevel, type LogLevel } from './log/level.ts';
 export { LogFormatItems, type LogContext, type LogFormat, type LogRecord } from './log/record.ts';
 export {

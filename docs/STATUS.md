@@ -588,6 +588,14 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   and warns for an overrider that writes no member. Plain fields cannot be overridden (no
   instance exists when the class is checked; use `accessor`); static members are out of scope; a
   hand-written `new PriceService()` still makes the original.
+- **Correlation header** (`workspaces/core/src/asl/correlation.ts`): `CorrelationConfig`
+  (`CORRELATION_HEADER`, `Correlation-Id` by default; `CORRELATION=off` turns the header off,
+  the context keeps its id for the logs) and `correlation` for every transport:
+  `fromHeaders(headers)` (any case, well-formed ids only: word characters, `.`, `:`, `-`, at most
+  128), `toHeaders(headers)` (the active context's id) and `header`; `correlation.configure(...)`
+  in code wins over the environment. leyyo/server-mono and leyyo/http-mono move to it from their
+  own constants. Replaces the legacy `hdr-correlation` (several accepted names and a send name are
+  now one configurable name).
 
 ## Build-time checks (for `@leyyo/build`)
 
