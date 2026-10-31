@@ -135,6 +135,8 @@ interface ClearRule {
   readonly defs: readonly DecoratorRef[];
   readonly tags: readonly string[];
   readonly all: boolean;
+  /** Only the inherited decorators of this member (`IgnoreRules`); every member when left out. */
+  readonly member?: { readonly name: string; readonly isStatic: boolean };
 }
 
 type Metadata = Record<PropertyKey, unknown>;
@@ -1039,6 +1041,12 @@ function matchesDef(def: DecoratorRef, filter: DefinitionFilter): boolean {
 }
 
 function clears(rule: ClearRule, entry: DecoratorEntry): boolean {
+  if (
+    rule.member !== undefined &&
+    (entry.member !== rule.member.name || entry.isStatic !== rule.member.isStatic)
+  ) {
+    return false;
+  }
   return (
     rule.all ||
     rule.defs.some((d) => entry.def.isA(d)) ||

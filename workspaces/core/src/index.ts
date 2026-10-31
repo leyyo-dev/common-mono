@@ -119,6 +119,17 @@ export {
   Fqn,
   type ClearProtoOptions,
 } from './registry/builtins.ts';
+export {
+  defineRule,
+  IgnoreRules,
+  preset,
+  rules,
+  rulesOf,
+  type ClassRule,
+  type RuleBase,
+  type RuleClass,
+  type RuleUseOf,
+} from './registry/rule.ts';
 
 export {
   isLazyRef,

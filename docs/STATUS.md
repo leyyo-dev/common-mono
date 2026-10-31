@@ -564,6 +564,18 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   `RuleViolationError`s (one per broken item, key or value for a scoped rule; dynamic options
   read now). `WalkOptions.path` (so `cast`, `assertType` and `parseInput`) sets the root path:
   every issue and violation is reported below it (`$.order.lines[0].qty`).
+- **Rules (the ruler)** (`workspaces/core/src/registry/rule.ts`), the legacy `@leyyo/ruler` redone
+  for TC39, where decorators that do their own work cannot be copied onto another class:
+  `defineRule(fqn, (params, Base) => class extends Base { ... })` makes a parametric base class
+  whose decorators (routes, fields, injections) the classes that extend it inherit
+  (`class OrderController extends Crud({ ... }) {}`); `rules(A(), B())` combines several, each
+  built on the ones before it (the `@Mixin` of the plan); `rulesOf(cls)` lists the rules of a
+  class. `preset(Field('text'), MaxLength(200))` is many decorators as one, in written order,
+  chaining replaced methods, accessors and field initializers. `@IgnoreRules(Get, Output)` /
+  `@IgnoreRules()` drops decorators one member inherits (a member-level `ClearProto`). Not ported:
+  the rule hub that built classes from option objects (a rule is code), `@RuleType` (types come
+  from `@Field` / `@Output`) and parameter rules (no parameter decorators in TC39). Ready-made
+  rules such as a CRUD controller belong to the packages of their decorators.
 
 ## Build-time checks (for `@leyyo/build`)
 
@@ -615,8 +627,8 @@ own areas:
   `@leyyo/build` generates them from the manifest. The predictor/lazy code of
   `components/common` is ported.
 - Legacy components removed as ported (30 Oct): `injection`, `context`, `context-cache`,
-  `environment`, `type`, `endpoint-duration`, `on-exit`, `mixin` (its mapped types; `@Mixin` is
-  still to be written), `reflector` (replaced by the registry). Partly ported and kept:
+  `environment`, `type`, `endpoint-duration`, `on-exit`, `mixin` (its mapped types; `@Mixin`
+  is `rules(...)` now), `reflector` (replaced by the registry). Partly ported and kept:
   `middleware` (built-in CORS, helmet, cookies, body parsers not yet), `pipe` and `validator`
   (`IgnorePipes` / `IgnoreValidators` not yet), `common`, `scalar`.
 - Legacy components removed (31 Oct): `builder`, `either` and `enveloper` (ported out of this
