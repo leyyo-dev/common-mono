@@ -5,8 +5,10 @@ import {
   cast,
   classNode,
   classOfNode,
+  asl,
   DeveloperError,
   definePipe,
+  dynamic,
   Email,
   fieldsOf,
   Port,
@@ -533,5 +535,99 @@ describe('[9.7] named properties', () => {
       { format: 'uri' },
     ]);
     expect(propertiesOf('email')).toEqual([{ format: 'email' }, { writeOnly: true }]);
+  });
+});
+
+describe('[9.8] dynamic options', () => {
+  const MaxLen = defineValidator<number>({
+    fqn: 'pipeline-test.dynamic.MaxLen',
+    message: 'At most {{max}}',
+    check: (value, max) => (typeof value === 'string' && value.length > max ? { max } : undefined),
+    validate: (max) => {
+      if (!Number.isInteger(max) || max < 0) {
+        throw new DeveloperError('pipeline-test.dynamic.invalid-max', { max });
+      }
+    },
+    properties: { 'json-schema': (max) => ({ maxLength: max }) },
+  });
+  const Between = defineValidator<{ min: number; max: number }>({
+    fqn: 'pipeline-test.dynamic.Between',
+    message: 'Between {{min}} and {{max}}',
+    check: (value, { min, max }) =>
+      typeof value === 'number' && (value < min || value > max) ? { min, max } : undefined,
+  });
+  const Cut = definePipe<number>({
+    fqn: 'pipeline-test.dynamic.Cut',
+    mode: 'beforeValidate',
+    transform: (value, length) => (typeof value === 'string' ? value.slice(0, length) : value),
+  });
+
+  it('[9.8.1] a dynamic option is read when the rule runs, not when the class is defined', () => {
+    let max = 3;
+    class Title {
+      @Field('text') @MaxLen(dynamic(() => max)) title!: string;
+    }
+    expect(parseInput<Title>({ title: 'abc' }, Title).title).toBe('abc');
+    max = 2;
+    const error = errorOf(() => parseInput({ title: 'abc' }, Title));
+    expect((error as ValidationError).items[0]?.params['max']).toBe(2);
+    const field = fieldsOf(Title)[0];
+    const rule = field?.validators[0];
+    const schemaOf = rule?.spec.properties?.['json-schema'] as
+      ((options: unknown) => unknown) | undefined;
+    expect(schemaOf?.(rule?.options)).toEqual({ maxLength: 2 });
+  });
+
+  it('[9.8.2] inside an options object, and in pipes and scopes', () => {
+    let max = 10;
+    let cut = 2;
+    class Range {
+      @Field('integer') @Between({ min: 1, max: dynamic(() => max) }) count!: number;
+      @Field('text[]') @Cut.items(dynamic(() => cut)) codes!: string[];
+    }
+    expect(parseInput({ count: 7, codes: ['abc', 'de'] }, Range)).toEqual({
+      count: 7,
+      codes: ['ab', 'de'],
+    });
+    max = 5;
+    cut = 1;
+    expect(errorOf(() => parseInput({ count: 7, codes: [] }, Range))).toBeInstanceOf(
+      ValidationError,
+    );
+    expect(parseInput<Range>({ count: 5, codes: ['abc'] }, Range).codes).toEqual(['a']);
+  });
+
+  it('[9.8.3] the options are checked with the value read; a fixed wrong value fails at once', () => {
+    let max = -1;
+    class Late {
+      @Field('text') @MaxLen(dynamic(() => max)) title!: string;
+    }
+    expect(errorOf(() => parseInput({ title: 'a' }, Late))).toMatchObject({
+      code: 'pipeline-test.dynamic.invalid-max',
+    });
+    max = 1;
+    expect(parseInput<Late>({ title: 'a' }, Late).title).toBe('a');
+    expect(() => MaxLen(-1)).toThrow(DeveloperError);
+  });
+
+  it('[9.8.4] within a context the value is read once per field rule', () => {
+    let reads = 0;
+    class Counted {
+      @Field('text[]')
+      @MaxLen.items(
+        dynamic(() => {
+          reads++;
+          return 5;
+        }),
+      )
+      tags!: string[];
+    }
+    asl.$test({}, () => {
+      parseInput({ tags: ['a', 'b', 'c'] }, Counted);
+      parseInput({ tags: ['d'] }, Counted);
+    });
+    expect(reads).toBe(1);
+    parseInput({ tags: ['a', 'b'] }, Counted);
+    expect(reads).toBe(3);
   });
 });

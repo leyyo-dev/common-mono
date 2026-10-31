@@ -550,6 +550,14 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   `@HttpApi`, the route and source decorators, `@Status`, `@Throws`, `contract()`, `HttpList`,
   `PageQuery`, `HttpFile`, `routesOf` and the new `sourcesOf` (the default source of every field).
   The server serves it (incoming), the remote client of leyyo/http-mono calls it (outgoing).
+- **Dynamic rule options** (`workspaces/core/src/pipeline/dynamic.ts`): `dynamic(() => value)`
+  makes an option of a validator or pipe a value read when the rule runs, at the top of the
+  options or inside a plain options object or array:
+  `@MaxLength(dynamic(() => config.get(OrderConfig).titleMax))`. Its type is the value's, so the
+  rules of leyyo/rule-mono take it unchanged. `FieldValidator.options` / `FieldPipe.options`
+  read it (checks, pipes and named properties alike); the rule's `validate` runs on the value
+  read, not when the class is defined; within a context the value is read once per field rule
+  (`asl.memo`). Synchronous only, like the rules.
 
 ## Build-time checks (for `@leyyo/build`)
 
@@ -618,6 +626,11 @@ own areas:
     route (`@ToHeader`, `@ToQuery`, `@ToParam`); `@Consumes`/`@Produces`, `@IsForm`,
     `@Decompress`; custom query and body serializers; client statistics.
   - `HttpProtocol` and other small literals of the legacy `@leyyo/http`.
+- Legacy `http-call` removed (31 Oct): the option machinery of the old validators. Its scopes are
+  `RuleScope`, its option checks `validate`, its `when` conditions `@ValidateIf` and `@Groups`,
+  its per-call lambdas `dynamic(...)`. Not ported: asynchronous conditions and option values
+  (rules run synchronously), and the named condition pool (`callWhen.add`), which a plain
+  function reference replaces.
 - Types (review of 25 Oct), open choices: `{ id }` → id for strings, `true` → 1 for numbers,
   `new List(3)`, `List.delete(NaN)`. (Fixed: `__proto__` keys in `Record` cast and error params,
   stack overflow of `List.of`/`List.from` on large arrays.)

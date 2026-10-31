@@ -244,6 +244,7 @@ export {
   type UnitSpec,
   type UnitState,
 } from './catalog/unit.ts';
+export { dynamic } from './pipeline/dynamic.ts';
 export {
   defineValidator,
   definePipe,

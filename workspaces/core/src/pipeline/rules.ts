@@ -15,6 +15,7 @@ import { toNode, type TypeInput } from '../types/cast.ts';
 import { ruleSets, type RuleSet, type RuleSetKind, type RuleSetRef } from './rule-set.ts';
 import { formatType, type TypeNode } from '../types/node.ts';
 import type { TypePropertyContext, WalkContext } from '../types/walk.ts';
+import { dynamicOptions } from './dynamic.ts';
 import { scopeNodeOf, type RuleScope } from './scope.ts';
 
 /** The type of a field: an expression, a tree, a class or a lazy reference to a class. */
@@ -343,7 +344,16 @@ function defineRule<O, S extends RuleSpecBase<O>>(
         fqn,
         targets: ['field'],
         category,
-        ...(spec.validate === undefined ? {} : { validate: spec.validate }),
+        // Options with a dynamic value are checked when the rule runs, with the value read.
+        ...(spec.validate === undefined
+          ? {}
+          : {
+              validate: (options: O) => {
+                if (!dynamicOptions.has(options)) {
+                  spec.validate?.(options);
+                }
+              },
+            }),
       }),
     );
     specs.set(def as DecoratorDef<unknown>, { spec, scope });
@@ -476,6 +486,23 @@ export function fieldsOf(cls: AnyClass): readonly FieldSpec[] {
   return fields;
 }
 
+/** A rule of a field; `options` reads its dynamic values when the rule runs. */
+function withOptions<S extends RuleSpecBase<unknown>>(
+  rule: ScopedSpec<S>,
+  options: unknown,
+): ScopedSpec<S> & { readonly options: unknown } {
+  if (!dynamicOptions.has(options)) {
+    return { ...rule, options };
+  }
+  const read = dynamicOptions.reader(options, rule.spec.validate);
+  return Object.defineProperty({ ...rule }, 'options', {
+    get: read,
+    enumerable: true,
+  }) as ScopedSpec<S> & {
+    readonly options: unknown;
+  };
+}
+
 function buildField(
   cls: AnyClass,
   name: string,
@@ -492,14 +519,14 @@ function buildField(
   for (const entry of own) {
     const validator = specOf(validators, entry);
     if (validator !== undefined) {
-      fieldValidators.push({ ...validator, options: entry.options });
+      fieldValidators.push(withOptions(validator, entry.options));
       scopes.add(validator.scope);
     }
     const pipe = specOf(pipes, entry);
     if (pipe !== undefined) {
       fieldPipes.set(pipe.spec.mode, [
         ...(fieldPipes.get(pipe.spec.mode) ?? []),
-        { ...pipe, options: entry.options },
+        withOptions(pipe, entry.options),
       ]);
       scopes.add(pipe.scope);
     }
