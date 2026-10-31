@@ -161,7 +161,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
         await (callback as EnrichCallback<O>)(ctx, options);
         return undefined as never;
       case 'check':
-        return await (callback as CheckCallback<O>)(ctx, options);
+        return (callback as CheckCallback<O>)(ctx, options);
       case 'interceptor':
         return (await (callback as InterceptCallback<O>)(
           ctx,
@@ -169,7 +169,6 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
           call ?? (() => Promise.resolve(undefined)),
         )) as never;
     }
-    return undefined as never;
   }
 
   /**

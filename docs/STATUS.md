@@ -576,6 +576,18 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   the rule hub that built classes from option objects (a rule is code), `@RuleType` (types come
   from `@Field` / `@Output`) and parameter rules (no parameter decorators in TC39). Ready-made
   rules such as a CRUD controller belong to the packages of their decorators.
+- **Overrides** (`workspaces/core/src/di/override.ts`), the legacy `@leyyo/overrider` redone: a
+  library marks what an application may write again with `@Overridable()` (methods, getters,
+  setters, `accessor` fields; on the class, every public member), and
+  `@Overrider(PriceService) class MyPriceService extends PriceService { ... }` replaces the class
+  wherever the container, `inject` and the registry resolve it (`linkReplacement`). Checked when
+  the class is defined: `leyyo.core.override.not-extending`, `.not-overridable` (a member that is
+  not `@Overridable`), `.twice` (one overrider per class). An `@Injectable` target makes the
+  overrider injectable with its scope and eagerness; the overrider gets no FQN of its own (names
+  lead to the target, which leads to it). `overridesOf()` lists them; the start logs them once
+  and warns for an overrider that writes no member. Plain fields cannot be overridden (no
+  instance exists when the class is checked; use `accessor`); static members are out of scope; a
+  hand-written `new PriceService()` still makes the original.
 
 ## Build-time checks (for `@leyyo/build`)
 

@@ -1,6 +1,7 @@
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { ErrorDef } from '../errors/error-def.ts';
 import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
+import { overridesOf } from '../di/override.ts';
 import { resolveKey } from '../di/token.ts';
 import { resolveForward } from '../registry/forward.ts';
 import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
@@ -163,6 +164,7 @@ export class Lifecycle {
       finishSetup();
       this.#moveTo('running');
       provider.print();
+      printOverrides();
       log().info('application started', { durationMs: Math.round(performance.now() - started) });
     } catch (e) {
       logger.$leyyoRelease();
@@ -454,3 +456,25 @@ const LIFECYCLE_KEY = Symbol.for('leyyo.core.lifecycle');
 export const lifecycle: Lifecycle = ((globalThis as Record<symbol, Lifecycle | undefined>)[
   LIFECYCLE_KEY
 ] ??= new Lifecycle());
+
+/** Logs the overridden library classes once at start; an overrider that writes nothing is a warning. */
+function printOverrides(): void {
+  const list = overridesOf();
+  if (list.length === 0) {
+    return;
+  }
+  const named = logger.named('leyyo.core.Overrider');
+  named.info('overrides', {
+    overrides: list.map((o) => ({
+      target: o.target.name,
+      overrider: o.overrider.name,
+      members: o.members,
+    })),
+  });
+  for (const o of list.filter((i) => i.members.length === 0)) {
+    named.warn('overrider writes no member of its target', {
+      target: o.target.name,
+      overrider: o.overrider.name,
+    });
+  }
+}

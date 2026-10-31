@@ -158,6 +158,7 @@ export {
   type ValueProvider,
 } from './di/container.ts';
 export { fork, Inject } from './di/decorators.ts';
+export { Overridable, Overrider, overridesOf, type OverrideInfo } from './di/override.ts';
 export { cycleIn, stronglyConnected } from './di/graph.ts';
 export {
   OnBootstrap,
