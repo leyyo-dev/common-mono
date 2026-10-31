@@ -544,6 +544,8 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   writer's `$leyyoAccept`, the schema's `$leyyoMapRecord`, `$leyyoAslFieldsWhere`,
   `$leyyoUncaughtHandler` and the rest. Constructors and code the entry point does not export
   keep their names.
+- **`http-client` area**: listed in `BUILTIN_PROVIDER_AREAS`; its base package and the axios provider
+  live in leyyo/http-mono (`@leyyo/http`, `@leyyo/http-axios`).
 
 ## Build-time checks (for `@leyyo/build`)
 

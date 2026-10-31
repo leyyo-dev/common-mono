@@ -9,6 +9,7 @@ export const BUILTIN_PROVIDER_AREAS: readonly string[] = Object.freeze([
   'log-writer',
   'log-schema',
   'http-server',
+  'http-client',
   'ws',
   'api-doc',
 ]);
