@@ -1,0 +1,252 @@
+import {
+  BaseError,
+  callLanguage,
+  DeveloperError,
+  formatErrorText,
+  logger,
+  packageAssets,
+  type ErrorTextSource,
+} from '@leyyo/core';
+
+/** Texts of one language: `{ "<root>": { "<key>": "<text>" } }`, e.g. by FQN and value. */
+export type TextEntries = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+/** An asynchronous source of texts (a text server), loaded by `texts.loadRemote`. */
+export interface RemoteTextSource {
+  /** Shown in errors and logs. */
+  readonly name: string;
+  /** The texts, by language. */
+  load(): Promise<Readonly<Record<string, TextEntries>>>;
+}
+
+/** How a text is found and filled. */
+export interface TextOptions {
+  /** The language; the language of the running call (`callLanguage`) by default. */
+  readonly language?: string;
+  /** Values of the `{{name}}` placeholders. */
+  readonly params?: Readonly<Record<string, unknown>>;
+}
+
+/** Who changes texts while running, and why. */
+export interface TextChangeOptions {
+  /** Who made the change, e.g. a user or a system. */
+  readonly actor: string;
+  readonly reason?: string;
+}
+
+/**
+ * The texts of the process (the leyyo `txt` rule): the `assets/i18n/{language}.json` files of every
+ * package, then of the application, then text servers, then OTA; a later layer wins. A file holds
+ * one root key per literal or enum FQN (a text per value), per `<package FQN>.error` (a text per
+ * error class) and per entity FQN. Any key may have variations (`title#hint`); a missing variation
+ * is missing, never the plain text.
+ */
+export interface Texts {
+  /** The languages that have texts, sorted. */
+  readonly languages: readonly string[];
+  /**
+   * The text of `key` under `root`, filled with `params`: in the language, else in its base
+   * language (`tr-TR` → `tr`); `undefined` when neither has it. Loads the files on first use.
+   */
+  find(root: string, key: string, options?: TextOptions): string | undefined;
+  /**
+   * Reads the asset files again.
+   * @throws {DeveloperError} `leyyo.core.assets.invalid-file`, `leyyo.i18n.invalid-file`.
+   */
+  load(): void;
+  /** Adds a text server, loaded by `loadRemote`. */
+  useRemote(source: RemoteTextSource): void;
+  /** Loads the text servers; their texts win over the files. */
+  loadRemote(): Promise<void>;
+  /** Changes while running. */
+  readonly ota: {
+    /** Sets texts of a language; they win over every other layer. */
+    apply(language: string, entries: TextEntries, options: TextChangeOptions): void;
+  };
+  /**
+   * Reads the files again whenever one changes (e.g. a Kubernetes ConfigMap update); a file that
+   * fails is logged and the texts stay as they are. Returns a function that stops watching.
+   */
+  watch(): () => void;
+  /**
+   * The texts as the error text source of leyyo/core (`errorTexts`): the FQN of an error class,
+   * `leyyo.entity.RecordNotFoundError`, is the text `RecordNotFoundError` of the root
+   * `leyyo.entity.error`.
+   */
+  readonly errorSource: ErrorTextSource;
+  /** Forgets every text, server and change. Only for tests. */
+  $testReset(): void;
+}
+
+/** One layer: texts by language, root and key. */
+type Layer = ReadonlyMap<string, ReadonlyMap<string, string>>;
+
+const SEPARATOR = '\u0000';
+
+const log = logger.named('leyyo.i18n.Texts');
+
+class TextsImpl implements Texts {
+  private _files: readonly Layer[] = [];
+  private _remote: readonly Layer[] = [];
+  private _ota = new Map<string, Map<string, string>>();
+  private _remotes: readonly RemoteTextSource[] = [];
+  private _merged = new Map<string, Map<string, string>>();
+  private _isLoaded = false;
+
+  readonly errorSource: ErrorTextSource = {
+    text: (key, locale) => {
+      this._ensure();
+      const at = key.lastIndexOf('.');
+      return at <= 0
+        ? undefined
+        : this._lookup(`${key.slice(0, at)}.error`, key.slice(at + 1), locale);
+    },
+  };
+
+  readonly ota = {
+    apply: (language: string, entries: TextEntries, options: TextChangeOptions): void => {
+      const layer = this._layer(entries, `ota of ${options.actor}`);
+      const current = this._ota.get(language) ?? new Map<string, string>();
+      for (const [k, v] of layer) {
+        current.set(k, v);
+      }
+      this._ota.set(language, current);
+      this._merge();
+      log.info('texts changed', {
+        language,
+        actor: options.actor,
+        reason: options.reason,
+        count: layer.size,
+      });
+    },
+  };
+
+  get languages(): readonly string[] {
+    this._ensure();
+    return [...this._merged.keys()].sort();
+  }
+
+  find(root: string, key: string, options: TextOptions = {}): string | undefined {
+    this._ensure();
+    const text = this._lookup(root, key, options.language ?? callLanguage.value);
+    return text === undefined || options.params === undefined
+      ? text
+      : formatErrorText(text, options.params);
+  }
+
+  load(): void {
+    this._files = this._readFiles();
+    this._isLoaded = true;
+    this._merge();
+  }
+
+  useRemote(source: RemoteTextSource): void {
+    this._remotes = [...this._remotes, source];
+  }
+
+  async loadRemote(): Promise<void> {
+    const loaded = await Promise.all(
+      this._remotes.map(async (r) => ({ name: r.name, values: await r.load() })),
+    );
+    this._remote = loaded.map(({ name, values }) => this._languages(values, name));
+    this._ensure();
+    this._merge();
+  }
+
+  watch(): () => void {
+    return packageAssets.watch('i18n', () => {
+      try {
+        this.load();
+      } catch (e) {
+        log.error('text files could not be read', BaseError.cast(e));
+      }
+    });
+  }
+
+  $testReset(): void {
+    this._files = [];
+    this._remote = [];
+    this._ota = new Map();
+    this._remotes = [];
+    this._merged = new Map();
+    this._isLoaded = false;
+  }
+
+  private _ensure(): void {
+    if (!this._isLoaded) {
+      this.load();
+    }
+  }
+
+  private _lookup(root: string, key: string, language: string): string | undefined {
+    const at = `${root}${SEPARATOR}${key}`;
+    const base = language.split('-')[0] ?? language;
+    return this._merged.get(language)?.get(at) ?? this._merged.get(base)?.get(at);
+  }
+
+  /** Every file as a layer of its language; a package's files come before the application's. */
+  private _readFiles(): Layer[] {
+    return packageAssets.read('i18n').map((f) => {
+      const language = f.name.slice(0, -'.json'.length);
+      return new Map([[language, this._layer(f.value, f.path)]]);
+    });
+  }
+
+  private _languages(values: Readonly<Record<string, unknown>>, where: string): Layer {
+    return new Map(
+      Object.entries(values).map(([language, entries]) => [language, this._layer(entries, where)]),
+    );
+  }
+
+  /**
+   * The texts of one language, keyed by root and key.
+   * @throws {DeveloperError} `leyyo.i18n.invalid-file` when it is not roots of texts.
+   */
+  private _layer(value: unknown, where: string): Map<string, string> {
+    const out = new Map<string, string>();
+    const isObject = (v: unknown): v is Record<string, unknown> =>
+      typeof v === 'object' && v !== null && !Array.isArray(v);
+    if (!isObject(value)) {
+      throw new DeveloperError('leyyo.i18n.invalid-file', `${where} is not an object of roots`, {
+        where,
+      });
+    }
+    for (const [root, entries] of Object.entries(value)) {
+      if (!isObject(entries)) {
+        throw new DeveloperError('leyyo.i18n.invalid-file', `${where}: ${root} is not an object`, {
+          where,
+          root,
+        });
+      }
+      for (const [key, text] of Object.entries(entries)) {
+        if (typeof text !== 'string') {
+          throw new DeveloperError(
+            'leyyo.i18n.invalid-file',
+            `${where}: ${root}.${key} is not a text`,
+            { where, root, key },
+          );
+        }
+        out.set(`${root}${SEPARATOR}${key}`, text);
+      }
+    }
+    return out;
+  }
+
+  /** Builds the lookup: files, then text servers, then OTA; a later layer wins. */
+  private _merge(): void {
+    const merged = new Map<string, Map<string, string>>();
+    for (const layer of [...this._files, ...this._remote, this._ota]) {
+      for (const [language, entries] of layer) {
+        const target = merged.get(language) ?? new Map<string, string>();
+        for (const [k, v] of entries) {
+          target.set(k, v);
+        }
+        merged.set(language, target);
+      }
+    }
+    this._merged = merged;
+  }
+}
+
+/** The texts of the process: `texts.find('leyyo.entity.OnDelete', 'mark')`. */
+export const texts: Texts = new TextsImpl();

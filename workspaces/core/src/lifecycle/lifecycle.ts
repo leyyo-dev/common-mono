@@ -11,6 +11,7 @@ import { runInScope } from '../handler/scope.ts';
 import { logger, type Logger } from '../log/logger.ts';
 import { provider } from '../provider/pool.ts';
 import { config as globalConfig, type ConfigEngine } from '../config/engine.ts';
+import { settings as globalSettings, type SettingsEngine } from '../config/settings.ts';
 import { finishSetup } from './setup.ts';
 
 /**
@@ -63,6 +64,11 @@ export interface LifecycleOptions {
   readonly stopTimeoutMs?: number;
   /** Config loaded at the config stage (remote sources at bootstrap); the global one by default. */
   readonly config?: ConfigEngine;
+  /**
+   * Settings loaded at the config stage (settings servers at bootstrap) and watched while running;
+   * the global ones by default.
+   */
+  readonly settings?: SettingsEngine;
 }
 
 /** A lifecycle hook threw. */
@@ -130,6 +136,9 @@ export class Lifecycle {
   readonly #hookTimeoutMs: number;
   readonly #stopTimeoutMs: number;
   readonly #config: ConfigEngine;
+  readonly #settings: SettingsEngine;
+  /** Stops watching the settings files. */
+  #unwatch: (() => void) | undefined;
   readonly #reports: HookReport[] = [];
   #state: LifecycleState = 'define';
   #stopping: Promise<readonly HookReport[]> | undefined;
@@ -143,6 +152,7 @@ export class Lifecycle {
     this.#hookTimeoutMs = options.hookTimeoutMs ?? 10_000;
     this.#stopTimeoutMs = options.stopTimeoutMs ?? 30_000;
     this.#config = options.config ?? globalConfig;
+    this.#settings = options.settings ?? globalSettings;
   }
 
   /** The current stage. */
@@ -176,11 +186,17 @@ export class Lifecycle {
         this.#config.load();
         this.#logConfig();
       }
+      if (!this.#settings.isLoaded) {
+        for (const warning of this.#settings.load()) {
+          log().warn('settings match no class', { warning });
+        }
+      }
       logger.verify();
       provider.verify();
       logger.$leyyo.release();
       this.#moveTo('bootstrap');
       await this.#config.loadRemote();
+      await this.#settings.loadRemote();
       await this.#container.init();
       // Every class with a hook is eager: a lazy one would miss its hooks.
       const targets = this.#targets(ALL_STAGES);
@@ -198,6 +214,7 @@ export class Lifecycle {
       this.#registry.check();
       finishSetup();
       this.#moveTo('running');
+      this.#unwatch = this.#settings.watch();
       provider.print();
       printOverrides();
       log().info('application started', { durationMs: Math.round(performance.now() - started) });
@@ -332,6 +349,8 @@ export class Lifecycle {
 
   async #stop(): Promise<readonly HookReport[]> {
     const from = this.#reports.length;
+    this.#unwatch?.();
+    this.#unwatch = undefined;
     this.#moveTo('draining');
     const deadline = performance.now() + this.#stopTimeoutMs;
     const targets = this.#targets(STOP_STAGES).filter((cls) => this.#container.isResolved(cls));

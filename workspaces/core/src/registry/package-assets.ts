@@ -1,0 +1,146 @@
+import { existsSync, readdirSync, readFileSync, watch, type FSWatcher } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DeveloperError } from '../errors/base.error.ts';
+
+/** A JSON file of an asset folder, with where it comes from. */
+export interface AssetFile {
+  /** The package name, or `app` for the application's own assets. */
+  readonly origin: string;
+  /** The file name, e.g. `en.json`. */
+  readonly name: string;
+  /** The absolute path of the file. */
+  readonly path: string;
+  /** The parsed JSON. */
+  readonly value: unknown;
+}
+
+/** An asset folder: a package's or the application's. */
+export interface AssetFolder {
+  /** The package name, or `app`. */
+  readonly origin: string;
+  /** The absolute path of the `assets` folder. */
+  readonly dir: string;
+}
+
+/**
+ * The `assets` folders of the packages and of the application: files shipped as they are (texts,
+ * settings), read in layers: the packages in the order they registered, then the application, so
+ * the application's files win. A package's folder is the `assets` folder next to its guard file
+ * (`dist/assets` when built, `src/assets` in its own repository); the application's is the
+ * `assets` folder next to its main script (`dist/assets` for `node dist/main.js`).
+ */
+export class PackageAssets {
+  private readonly _packages = new Map<string, string>();
+  private _appDir: string | undefined;
+
+  /**
+   * Adds the asset folder of a package: the `assets` folder next to the module of `moduleUrl`
+   * (`import.meta.url` of the package's guard file). `packageGuard.register` calls it.
+   */
+  add(packageName: string, moduleUrl: string): void {
+    this._packages.set(packageName, join(dirname(fileURLToPath(moduleUrl)), 'assets'));
+  }
+
+  /** Sets the application's asset folder, instead of the one next to the main script. */
+  useAppDir(dir: string): void {
+    this._appDir = resolve(dir);
+  }
+
+  /** The application's asset folder. */
+  get appDir(): string {
+    const main = process.argv[1];
+    return this._appDir ?? join(main === undefined ? process.cwd() : dirname(main), 'assets');
+  }
+
+  /** Every asset folder in layer order: the packages as they registered, then the application. */
+  folders(): readonly AssetFolder[] {
+    const out: AssetFolder[] = [...this._packages].map(([origin, dir]) => ({ origin, dir }));
+    const app = this.appDir;
+    // In a package's own repository its folder may be the application's too; it is read once.
+    return out.some((f) => f.dir === app) ? out : [...out, { origin: 'app', dir: app }];
+  }
+
+  /**
+   * The JSON files of a kind (`<assets>/<kind>/*.json`, or only `file`), in layer order and by
+   * name within a folder; missing folders and files are skipped.
+   * @throws {DeveloperError} `leyyo.core.assets.invalid-file` for a file that is not valid JSON.
+   */
+  read(kind: string, file?: string): readonly AssetFile[] {
+    const out: AssetFile[] = [];
+    for (const folder of this.folders()) {
+      const dir = join(folder.dir, kind);
+      if (!existsSync(dir)) {
+        continue;
+      }
+      const names =
+        file === undefined
+          ? readdirSync(dir)
+              .filter((n) => n.endsWith('.json'))
+              .sort()
+          : [file];
+      for (const name of names) {
+        const path = join(dir, name);
+        if (!existsSync(path)) {
+          continue;
+        }
+        let value: unknown;
+        try {
+          value = JSON.parse(readFileSync(path, 'utf8'));
+        } catch (e) {
+          throw DeveloperError.from(e, `Asset file ${path} is not valid JSON`, {
+            $code: 'leyyo.core.assets.invalid-file',
+            origin: folder.origin,
+            path,
+          });
+        }
+        out.push({ origin: folder.origin, name, path, value });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Calls `listener` when a file of a kind changes, once for a burst of changes. The folders are
+   * watched, not the files, so a Kubernetes ConfigMap update (a symbolic link swapped) is seen too;
+   * only folders that exist when it starts are watched. The listener handles its own failures.
+   * Returns a function that stops watching.
+   */
+  watch(kind: string, listener: () => void, delayMs = 100): () => void {
+    let timer: NodeJS.Timeout | undefined;
+    const watchers: FSWatcher[] = [];
+    for (const folder of this.folders()) {
+      const dir = join(folder.dir, kind);
+      if (!existsSync(dir)) {
+        continue;
+      }
+      const watcher = watch(dir, () => {
+        clearTimeout(timer);
+        timer = setTimeout(listener, delayMs);
+        timer.unref();
+      });
+      // Watching never keeps the process alive.
+      watcher.unref();
+      watchers.push(watcher);
+    }
+    return () => {
+      clearTimeout(timer);
+      for (const watcher of watchers) {
+        watcher.close();
+      }
+    };
+  }
+
+  /** Forgets the folders of `packageName`, or of every package and the application. Only for tests. */
+  $testReset(packageName?: string): void {
+    if (packageName === undefined) {
+      this._packages.clear();
+      this._appDir = undefined;
+    } else {
+      this._packages.delete(packageName);
+    }
+  }
+}
+
+/** The asset folders of the process. */
+export const packageAssets: PackageAssets = new PackageAssets();

@@ -1,0 +1,69 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+ ░███████  ░███████ ░█████████████ ░█████████████  ░███████ ░████████
+░██    ░██░██    ░██░██   ░██   ░██░██   ░██   ░██░██    ░██░██    ░██
+░██       ░██    ░██░██   ░██   ░██░██   ░██   ░██░██    ░██░██    ░██
+░██    ░██░██    ░██░██   ░██   ░██░██   ░██   ░██░██    ░██░██    ░██
+ ░███████  ░███████ ░██   ░██   ░██░██   ░██   ░██ ░███████ ░██    ░██
+
+░██  ░██  ░██████
+   ░████ ░██   ░██
+░██  ░██ ░██   ░██░████████
+░██  ░██  ░██████ ░██    ░██
+░██  ░██ ░██   ░██░██    ░██
+░██  ░██ ░██   ░██░██    ░██
+░██░██████░██████ ░██    ░██
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 i18n
+🟩 texts
+🟩 translation
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
+# @leyyo/common-i18n
+
+The texts of the Leyyo platform for Node.js (the leyyo `txt` rule). Every package ships its texts
+in `src/assets/i18n/{language}.json`; the build copies them to `dist/assets/i18n/`. They are read in
+layers, a later one wins: the packages in the order they registered, the application's own
+`assets/i18n`, text servers, OTA.
+
+```json
+{
+  "leyyo.entity.OnDelete": { "keep": "Keep", "mark": "Mark as deleted" },
+  "leyyo.entity.error": { "RecordNotFoundError": "{{entity}} {{id}} was not found" }
+}
+```
+
+A package gives the URL of its guard file when it registers, so its `assets` folder is found:
+
+```ts
+import { packageGuard } from '@leyyo/core';
+
+packageGuard.register('@leyyo/entity', import.meta.url);
+```
+
+Reading:
+
+```ts
+import { texts } from '@leyyo/common-i18n';
+
+texts.find('leyyo.entity.OnDelete', 'mark'); // in the language of the call
+texts.find('leyyo.entity.OnDelete', 'mark#hint', { language: 'tr' }); // a variation, never the plain text
+texts.find('leyyo.entity.error', 'RecordNotFoundError', { params: { entity: 'order', id: 7 } });
+```
+
+- A language falls back to its base language (`tr-TR` → `tr`), nothing further.
+- Importing the package makes it the error text source of leyyo/core (`errorTexts`), unless the
+  application set another one: an error class `leyyo.entity.RecordNotFoundError` is written with the
+  text `RecordNotFoundError` of the root `leyyo.entity.error`.
+- `texts.watch()` reads the files again when one changes (a Kubernetes ConfigMap update);
+  `texts.useRemote(source)` and `texts.loadRemote()` add a text server; `texts.ota.apply(language,
+entries, { actor })` changes texts while running.

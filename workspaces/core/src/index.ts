@@ -89,6 +89,12 @@ export {
 } from './registry/fqn.ts';
 export { linkReplacement, resolveForward, resolveOriginal } from './registry/forward.ts';
 export { stableTopologicalSort, type OrderConstraint } from './registry/order.ts';
+export {
+  PackageAssets,
+  packageAssets,
+  type AssetFile,
+  type AssetFolder,
+} from './registry/package-assets.ts';
 export { PackageGuard, packageGuard } from './registry/package-guard.ts';
 export { createTestStage, type TestStage } from './registry/test-stage.ts';
 export {
@@ -459,6 +465,14 @@ export {
   type RemoteConfigSource,
 } from './config/engine.ts';
 export { InjectConfig } from './config/inject.ts';
+export {
+  Settings,
+  SettingsEngine,
+  settings,
+  type RemoteSettingsSource,
+  type SettingsChangeOptions,
+  type SettingsValues,
+} from './config/settings.ts';
 export { CommonConfig, EnvironmentItems, type Environment } from './config/common.ts';
 export { LogConfig } from './log/config.ts';
 export { callLanguage, errorTexts, type CallLanguage, type ErrorTexts } from './asl/language.ts';

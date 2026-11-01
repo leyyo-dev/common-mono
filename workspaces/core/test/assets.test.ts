@@ -1,0 +1,93 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { DeveloperError, packageAssets, packageGuard } from '@leyyo/core';
+
+const roots: string[] = [];
+
+/** A folder with `assets/<kind>/<name>` files, and the URL of a guard file next to `assets`. */
+function folder(files: Readonly<Record<string, string>>): { dir: string; url: string } {
+  const dir = mkdtempSync(join(tmpdir(), 'leyyo-assets-'));
+  roots.push(dir);
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(dir, 'assets', path, '..'), { recursive: true });
+    writeFileSync(join(dir, 'assets', path), text);
+  }
+  return { dir, url: pathToFileURL(join(dir, 'guard.js')).href };
+}
+
+afterEach(() => {
+  packageAssets.$testReset();
+  packageGuard.$testReset('@test/a');
+  packageGuard.$testReset('@test/b');
+  for (const dir of roots.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('[29.1] reading', () => {
+  it('[29.1.1] reads the packages as they registered, then the application', () => {
+    const a = folder({ 'i18n/en.json': '{"x":1}', 'i18n/tr.json': '{"x":2}' });
+    const b = folder({ 'i18n/en.json': '{"x":3}' });
+    const app = folder({ 'i18n/en.json': '{"x":4}', 'i18n/notes.txt': 'skipped' });
+    packageGuard.register('@test/a', a.url);
+    packageGuard.register('@test/b', b.url);
+    packageAssets.useAppDir(join(app.dir, 'assets'));
+    expect(packageAssets.read('i18n').map((f) => [f.origin, f.name, f.value])).toEqual([
+      ['@test/a', 'en.json', { x: 1 }],
+      ['@test/a', 'tr.json', { x: 2 }],
+      ['@test/b', 'en.json', { x: 3 }],
+      ['app', 'en.json', { x: 4 }],
+    ]);
+    expect(packageAssets.read('i18n', 'tr.json').map((f) => f.origin)).toEqual(['@test/a']);
+    expect(packageAssets.read('settings')).toEqual([]);
+  });
+
+  it('[29.1.2] a folder that is both a package and the application is read once', () => {
+    const a = folder({ 'i18n/en.json': '{}' });
+    packageGuard.register('@test/a', a.url);
+    packageAssets.useAppDir(join(a.dir, 'assets'));
+    expect(packageAssets.folders().map((f) => f.origin)).toEqual(['@test/a']);
+  });
+
+  it('[29.1.3] a file that is not JSON is a developer error with its path', () => {
+    const a = folder({ 'i18n/en.json': '{ nope' });
+    packageGuard.register('@test/a', a.url);
+    packageAssets.useAppDir(join(a.dir, 'none'));
+    const error = (() => {
+      try {
+        packageAssets.read('i18n');
+        return undefined;
+      } catch (e) {
+        return e;
+      }
+    })();
+    expect(error).toBeInstanceOf(DeveloperError);
+    expect((error as DeveloperError).code).toBe('leyyo.core.assets.invalid-file');
+    expect((error as DeveloperError).params['origin']).toBe('@test/a');
+  });
+
+  it('[29.1.4] the application folder defaults to assets next to the main script', () => {
+    expect(packageAssets.appDir).toBe(join(process.argv[1] ?? '', '..', 'assets'));
+  });
+});
+
+describe('[29.2] watching', () => {
+  it('[29.2.1] calls the listener once for a burst of changes, and stops', async () => {
+    const a = folder({ 'settings/default.json': '{}' });
+    packageGuard.register('@test/a', a.url);
+    packageAssets.useAppDir(join(a.dir, 'none'));
+    let calls = 0;
+    const stop = packageAssets.watch('settings', () => calls++, 50);
+    writeFileSync(join(a.dir, 'assets/settings/default.json'), '{"a":1}');
+    writeFileSync(join(a.dir, 'assets/settings/default.json'), '{"a":2}');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(calls).toBe(1);
+    stop();
+    writeFileSync(join(a.dir, 'assets/settings/default.json'), '{"a":3}');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(calls).toBe(1);
+  });
+});

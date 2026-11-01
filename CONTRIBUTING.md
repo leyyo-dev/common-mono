@@ -1,6 +1,6 @@
 # Contributing
 
-Leyyo monorepo. Every sub-project lives in `workspaces/` and is listed in the root `workspaces` field in build order: `workspaces/core` (`@leyyo/core`), `workspaces/http` (`@leyyo/common-http`, the HTTP contract shared by the server of leyyo/server-mono and the remote client of leyyo/http-mono) and `workspaces/playground` (`@leyyo/playground`, private).
+Leyyo monorepo. Every sub-project lives in `workspaces/` and is listed in the root `workspaces` field in build order: `workspaces/core` (`@leyyo/core`), `workspaces/http` (`@leyyo/common-http`, the HTTP contract shared by the server of leyyo/server-mono and the remote client of leyyo/http-mono), `workspaces/i18n` (`@leyyo/common-i18n`, the texts of the `assets/i18n` files) and `workspaces/playground` (`@leyyo/playground`, private).
 The core holds no provider classes, only the areas: without an attached log writer lines go to the console, without a schema JSON lines have the core's own `leyyo` shape. The log providers live in leyyo/log-mono; the HTTP server (`@leyyo/server`) and its providers in leyyo/server-mono. Every package is for Node.js only (the leyyo `web` rule): front ends share only types with the backend and never run this code, so nothing here is kept browser-safe.
 Workspaces refer to each other with `"*"`. The developer tools (bump, commit, publish, banner) come from the global leyyo CLI (`npm i -g @leyyo/cli-runner`); nothing a CI runs needs it.
 `look/` and `projects/` hold legacy Leyyo code: reference only, excluded from tooling, never modified.
@@ -36,6 +36,17 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
 - Projects and packages are referred to by their full name `{org}/{name}`, without `@` (e.g. `leyyo/core`, `samet-it/error-common`), in comments, docs, commit messages and conversation; never by a bare name such as `core`. Only where npm requires it (`package.json` `name`/dependencies, `import` specifiers) the scoped form `@leyyo/core` is used.
 - What runs the application or does a local job for it is a provider (the leyyo `prv` rule): `<Tech>Provider.create(name?).<tech>({ ...library options }).<area>({ ...leyyo options }).attach()`: constructors are protected, `create` returns a setup object (`<Tech>Setup`, only setup methods, each called once, and `attach()`), `attach()` returns the provider (only what runs; no setup methods); one provider per area unless the area holds several by name (some with a default), each area an abstract `<Area>Provider` extending the core's `Provider` (`area`, `tech`, `name`, `native`) with its `<Area>Setup`, defined once with `provider.defineArea`; a setup never attached stops the start; one package per provider (`@leyyo/<prefix>-<tech>`: `log-`, `server-`, `doc-`, `http-`) alone installs and re-exports its library; shutdown work goes on the lifecycle. `provider.get(Class, name?)` reads it, `provider.report()` / `print()` show what is plugged in. Leyyo's areas: `log-writer`, `log-schema`, `http-server`, `http-client`, `ws`, `api-doc`. Remote systems (databases, caches, brokers...) are not providers; outgoing HTTP sends through the `http-client` provider, its clients are plain `HttpClient`s of leyyo/http-mono.
 - Packages import each other by package name (`@leyyo/core`). In development they resolve to source through the `@leyyo/source` condition, in builds to `dist/`.
+
+## Assets
+
+- Files shipped as they are live in `src/assets/` of a package; the build copies them to
+  `dist/assets/`. A package that has them registers with the URL of its entry module:
+  `packageGuard.register('@leyyo/x', import.meta.url)`, so `packageAssets` finds the `assets`
+  folder next to it. The application's folder is `assets` next to its main script.
+- `assets/i18n/{language}.json`: texts, read by `@leyyo/common-i18n`.
+- `assets/settings/default.json`: values of `@Settings` classes by FQN, read by `settings` of
+  `@leyyo/core`. In Kubernetes the application's file is the key `settings.json` of its ConfigMap,
+  mounted over `dist/assets/settings`; a change is applied while running.
 
 ## Tests
 

@@ -613,6 +613,23 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   `errorTexts.localize(error, language?)` answers the message in the call's language, the error's
   own message without a text. `@leyyo/caller-language` (leyyo/caller-mono) writes the language,
   the error answers of leyyo/server-mono read it.
+- **Package assets** (`workspaces/core/src/registry/package-assets.ts`): `packageGuard.register(name,
+import.meta.url)` adds the `assets` folder next to a package's guard file; the application's is
+  `assets` next to its main script (`packageAssets.useAppDir`). `read(kind, file?)` gives the JSON
+  files in layers (packages as registered, then the application); `watch(kind, listener)` watches
+  the folders (a ConfigMap update swaps a link), once per burst.
+- **Settings** (`workspaces/core/src/config/settings.ts`): `@Settings(fqn)`, a second stereotype
+  next to `@Config`: never the environment, no `@Secret` (`leyyo.core.settings.secret`), a default
+  in code for every field (`leyyo.core.settings.no-default`). Layers: code < the packages'
+  `assets/settings/default.json` < the application's < settings servers (`useRemote`,
+  `loadRemote`) < OTA (`settings.ota.apply`); objects merge, lists replace. Every change is all or
+  nothing, notifies `onChange` listeners (a failing one rolls it back) and leaves an audit entry.
+  The lifecycle loads them at `config`, the servers at `bootstrap`, and watches the files while
+  running. Open: whether the settings server is the config server.
+- **`@leyyo/common-i18n`** (`workspaces/i18n`): `texts.find(root, key, { language, params })` over
+  the `assets/i18n/{language}.json` files (packages, then the application), text servers and OTA;
+  the call's language, then its base; variations are keys of their own. On import it becomes the
+  `errorTexts` source: an error class's FQN `a.b.Name` is the text `Name` of the root `a.b.error`.
 
 ## Build-time checks (for `@leyyo/build`)
 
