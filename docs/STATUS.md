@@ -633,7 +633,7 @@ import.meta.url)` adds the `assets` folder next to a package's guard file; the a
 - **Stereotypes** (`workspaces/core/src/registry/stereotype.ts`): the role a class or definition
   plays, given by its decorator or definer, never by the developer. `registry.define({ stereotype })`
   gives one to the classes a class decorator is put on (aliases keep it); `@Injectable` → `service`,
-  `@Dto` and classes with fields → `dto`, `@Config` → `config`, `@Overrider` → `overrider`, every
+  `@Dto` and classes with fields → `dto`, `@Config` → `config`, `@Settings` → `settings`, `@Overrider` → `overrider`, every
   error class with an FQN → `error`, `defineEnum` / `defineLiteral` / `defineType` → `enum`,
   `literal`, `type`, every decorator definition → `decorator`, `defineValidator` / `definePipe` →
   `validator`, `pipe`, the three kinds of middleware → `enricher`, `check`, `interceptor` (no
@@ -649,9 +649,9 @@ import.meta.url)` adds the `assets` folder next to a package's guard file; the a
   `@leyyo/common-http` adds `contract` (`@HttpApi`). Queries: `of`, `is`, `list(kind?)`,
   `report()` (logged at start), `kinds`, `info`, `subsOf`. Info per kind (`suffix`, `folder`,
   `hasTexts`) is for `leyyo generate`, `doctor`, the `txt` check and the listings.
-  Planned owners: `remote` (leyyo/http-mono), `controller` (leyyo/server-mono), `repository` and
-  `dto:entity` / `pair` / `portion` (leyyo/entity-mono), `producer` (leyyo/broker-mono),
-  `settings` (here, with `@Settings`).
+  Owners elsewhere: `repository` (suffix `repo`) and `dto:entity` (leyyo/entity-mono 4.1.22);
+  asked for: `remote` (leyyo/http-mono), `controller` (leyyo/server-mono), `producer` and
+  `listener` (leyyo/broker-mono).
 
 ## Build-time checks (for `@leyyo/build`)
 

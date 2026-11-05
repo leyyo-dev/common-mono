@@ -30,6 +30,7 @@ import {
   Provider,
   ProviderSetup,
   registry,
+  Settings,
   Stereotypes,
   stereotypes,
 } from '@leyyo/core';
@@ -313,6 +314,15 @@ describe('[32.2] roles given by the decorators', () => {
     expect(stereotypes.of(Jobs)?.kind).toBe('host');
     expect(stereotypes.of(OrderEvents)?.kind).toBe('test-listener');
     expect(stereotypes.list('test-listener').map((e) => e.target)).toEqual([OrderEvents]);
+  });
+
+  it('[32.2.7] @Settings makes settings, also once its fields are read', () => {
+    @Settings('com.test.stereo.WorkerSettings')
+    class WorkerSettings {
+      @Field('integer') batchSize = 10;
+    }
+    fieldsOf(WorkerSettings);
+    expect(stereotypes.of(WorkerSettings)?.kind).toBe('settings');
   });
 });
 

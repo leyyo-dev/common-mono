@@ -43,6 +43,7 @@ const settingsDef = builtin('leyyo.core.Settings', () =>
     targets: ['class'],
     inherit: 'none',
     tags: ['settings'],
+    stereotype: 'settings',
   }),
 );
 

@@ -65,6 +65,50 @@ class MyPriceService extends PriceService {
   what overriders need in `_` members.
 - Plain fields cannot be marked (use `accessor`); static members are not covered.
 
+## Stereotypes
+
+`stereotypes` records the role each class and definition plays. The decorator or the definer
+gives it, never the developer: `@Injectable` makes a `service`, `@Config` a `config`, `defineEnum`
+an `enum`, an attached provider a `provider`. Tools (`leyyo generate`, `doctor`, the listings) and
+checks (texts of errors and literals) read it.
+
+```ts
+stereotypes.of(OrderService); // { kind: 'service', sub: undefined, name: 'com.acme.OrderService', ... }
+stereotypes.list('error'); // every error class with an FQN
+stereotypes.report(); // { service: 4, error: 12, 'dto:partial': 2, 'provider:http-server': 1 }
+```
+
+A role has two levels, a kind and a sub-kind (`dto:partial`, `provider:http-server`). A package
+adds its own kinds and declares them for the type system:
+
+```ts
+declare module '@leyyo/core' {
+  interface StereotypeMap {
+    repository: true;
+  }
+}
+
+if (!stereotypes.has('repository')) {
+  stereotypes.define('repository', {
+    description: 'Reads and writes entities',
+    overrides: ['service'],
+  });
+}
+stereotypes.defineSub('dto', 'entity');
+
+const repositoryDef = registry.define({ fqn, targets: ['class'], stereotype: 'repository' });
+```
+
+- A class decorator gives its classes a role with `stereotype`; aliases keep it. A definer that
+  makes something other than a class marks it with `stereotypes.$leyyo.mark(target, kind, { sub })`.
+- Middleware has no stereotype of its own: it is an `enricher`, a `check` or an `interceptor`.
+  Hosts take theirs from `defineHost({ stereotype })` (`controller`, `listener`, `scheduler`).
+- One target, one role. `overrides` settles two (`config` over `dto`); any other second role is
+  `leyyo.core.stereotype.conflict`, and a sub-kind a kind does not list is
+  `leyyo.core.stereotype.unknown-sub`.
+- Only what has been imported is known; a lazy unit's classes come in when it loads. A subclass of
+  a marked class has no role until it gets its own.
+
 ## The language of a call
 
 `callLanguage` holds the language of the running call; a caller middleware sets it from

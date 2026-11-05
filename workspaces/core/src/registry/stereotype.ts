@@ -16,6 +16,7 @@ export interface StereotypeMap {
   service: true;
   dto: true;
   config: true;
+  settings: true;
   error: true;
   enum: true;
   literal: true;
@@ -118,6 +119,14 @@ const BUILTIN: readonly (readonly [StereotypeKind, StereotypeInfo])[] = [
       description: 'A config section read from the environment and files',
       suffix: 'config',
       folder: 'config',
+      overrides: ['dto'],
+    },
+  ],
+  [
+    'settings',
+    {
+      description: 'Tuning values with defaults in code, never from the environment',
+      suffix: 'settings',
       overrides: ['dto'],
     },
   ],
