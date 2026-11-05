@@ -1,3 +1,4 @@
+import { stereotypes } from '../registry/stereotype.ts';
 import { DeveloperError, type BaseError } from '../errors/base.error.ts';
 import { ForbiddenError } from '../errors/http.errors.ts';
 import type { ErrorParams } from '../errors/types.ts';
@@ -237,7 +238,7 @@ function define<O, K extends MiddlewareKind>(
   kind: K,
   extra: { readonly stage?: CheckStage; readonly failure?: CheckFailure },
 ): MiddlewareDef<O, K> {
-  return registry.$leyyo.defineAs<O, MiddlewareDef<O, K>>(
+  const def = registry.$leyyo.defineAs<O, MiddlewareDef<O, K>>(
     {
       fqn: spec.fqn,
       targets: spec.targets ?? ['class', 'method'],
@@ -260,6 +261,8 @@ function define<O, K extends MiddlewareKind>(
           : { defaultCallback: spec.defaultCallback as MiddlewareCallback<K, O> }),
       }),
   );
+  stereotypes.$leyyo.mark(def, kind);
+  return def;
 }
 
 /** Defines an enricher: middleware that writes data into the handler context. */

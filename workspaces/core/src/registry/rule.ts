@@ -1,3 +1,4 @@
+import { stereotypes } from './stereotype.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { builtin } from './builtins.ts';
 import { isValidFqn } from './fqn.ts';
@@ -74,8 +75,9 @@ export function defineRule<P = undefined, C extends RuleBase = RuleBase>(
     Object.defineProperty(cls, MARK, { value: mark });
     return cls;
   };
-  const rule = (params?: P): C => make(params as P, EmptyBase) as C;
-  return Object.assign(rule, { fqn });
+  const rule = Object.assign((params?: P): C => make(params as P, EmptyBase) as C, { fqn });
+  stereotypes.$leyyo.mark(rule, 'rule');
+  return rule;
 }
 
 type Intersection<U> = (U extends unknown ? (u: U) => void : never) extends (i: infer I) => void

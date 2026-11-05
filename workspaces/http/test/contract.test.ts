@@ -8,6 +8,7 @@ import {
   Input,
   Output,
   parseInput,
+  stereotypes,
 } from '@leyyo/core';
 import {
   Body,
@@ -244,5 +245,14 @@ describe('[1.4] cookies', () => {
         return declaredSourcesOf(Both);
       }).code,
     ).toBe('leyyo.core.decorator.conflict');
+  });
+});
+
+describe('[1.5] stereotypes', () => {
+  it('[1.5.1] an @HttpApi class is a contract', () => {
+    @HttpApi('/stereo')
+    class StereoApi {}
+    expect(stereotypes.has('contract')).toBe(true);
+    expect(stereotypes.of(StereoApi)?.kind).toBe('contract');
   });
 });

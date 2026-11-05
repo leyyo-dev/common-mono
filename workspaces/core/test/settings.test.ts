@@ -152,8 +152,16 @@ describe('[30.2] changes', () => {
     write('app', { 'test.settings.WorkerSettings': { batchSize: 100 } });
     settings.load();
     const stop = settings.watch();
+    // The file watcher needs a moment before it sees changes, more under a loaded test run.
+    await new Promise((resolve) => setTimeout(resolve, 100));
     write('app', { 'test.settings.WorkerSettings': { batchSize: 70 } });
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    for (
+      let waited = 0;
+      waited < 3000 && settings.get(WorkerSettings).batchSize !== 70;
+      waited += 50
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     stop();
     expect(settings.get(WorkerSettings).batchSize).toBe(70);
     expect(settings.audit.at(-1)?.actor).toBe('file');

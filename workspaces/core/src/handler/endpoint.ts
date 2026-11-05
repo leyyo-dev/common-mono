@@ -1,3 +1,4 @@
+import type { StereotypeKind } from '../registry/stereotype.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { builtin } from '../registry/builtins.ts';
 import {
@@ -15,6 +16,11 @@ export interface HostSpec<O> {
   readonly fqn: string;
   /** The one context its endpoints run in, e.g. `http`. */
   readonly context: string;
+  /**
+   * The role of its classes, defined by the transport package: `controller` (http), `listener`
+   * (event), `scheduler` (cron)...; `host` by default.
+   */
+  readonly stereotype?: StereotypeKind;
   readonly validate?: (options: O) => void;
 }
 
@@ -41,6 +47,7 @@ export function defineHost<O = undefined>(spec: HostSpec<O>): DecoratorDef<O> {
     targets: ['class'],
     category: 'host',
     contexts: [spec.context],
+    stereotype: spec.stereotype ?? 'host',
     ...(spec.validate === undefined ? {} : { validate: spec.validate }),
   });
 }

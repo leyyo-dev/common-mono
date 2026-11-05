@@ -54,6 +54,7 @@ const configDef = builtin('leyyo.core.Config', () =>
     targets: ['class'],
     inherit: 'none',
     tags: ['config'],
+    stereotype: 'config',
     validate(options) {
       const { prefix, path, keyCase } = options;
       if (prefix !== '' && (!PREFIX.test(prefix) || RESERVED_PREFIXES.includes(prefix))) {

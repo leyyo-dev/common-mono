@@ -7,6 +7,7 @@ import {
   Input,
   Output,
   registry,
+  stereotypes,
   toNode,
   type AnyClass,
   type DecoratorDef,
@@ -39,12 +40,25 @@ function checkPath(path: string, decorator: string): void {
   }
 }
 
+declare module '@leyyo/core' {
+  interface StereotypeMap {
+    /** A class of `@HttpApi`: the routes of a service, served by its controller, called by remotes. */
+    contract: true;
+  }
+}
+
+// The registry is global: a module reloaded in a test finds the stereotype already there.
+if (!stereotypes.has('contract')) {
+  stereotypes.define('contract', { description: 'The HTTP routes of a service, as a class' });
+}
+
 const apiDef = builtin('leyyo.http.HttpApi', () =>
   registry.define<string>({
     fqn: 'leyyo.http.HttpApi',
     targets: ['class'],
     contexts: HTTP_CONTEXTS,
     tags: ['http'],
+    stereotype: 'contract',
     validate: (path) => {
       checkPath(path, 'HttpApi');
     },

@@ -1,3 +1,4 @@
+import { stereotypes } from '../registry/stereotype.ts';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { ErrorDef } from '../errors/error-def.ts';
 import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
@@ -217,6 +218,7 @@ export class Lifecycle {
       this.#unwatch = this.#settings.watch();
       provider.print();
       printOverrides();
+      log().debug('stereotypes', { counts: stereotypes.report() });
       log().info('application started', { durationMs: Math.round(performance.now() - started) });
     } catch (e) {
       logger.$leyyo.release();

@@ -109,6 +109,7 @@ export const injectableDef = builtin('leyyo.core.Injectable', () =>
     inherit: 'none',
     category: 'di',
     tags: ['provider'],
+    stereotype: 'service',
   }),
 );
 

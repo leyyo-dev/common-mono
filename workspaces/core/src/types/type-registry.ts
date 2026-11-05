@@ -1,3 +1,4 @@
+import { stereotypes } from '../registry/stereotype.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { findByFqn, isValidFqn, peekFqn, setFqn } from '../registry/fqn.ts';
 import { refType, type RefNode } from './node.ts';
@@ -65,6 +66,12 @@ export function defineBuiltinType(def: TypeDef): void {
  * type expressions by its FQN, or by its last segment while that is unique.
  */
 export function defineType(def: TypeDef): void {
+  addType(def);
+  stereotypes.$leyyo.mark(def, 'type');
+}
+
+/** Registers a type under its FQN; enums and literals are registered this way too. */
+function addType(def: TypeDef): void {
   if (!isValidFqn(def.name) || !def.name.includes('.')) {
     throw new DeveloperError(
       'leyyo.core.type.invalid-name',
@@ -181,7 +188,8 @@ export function defineEnum<V extends string | number>(
   options: EnumOptions<V> = {},
 ): void {
   setFqn(target, fqn);
-  defineType(choiceType(fqn, enumValues(target) as Map<string, V>, options.alt ?? {}));
+  addType(choiceType(fqn, enumValues(target) as Map<string, V>, options.alt ?? {}));
+  stereotypes.$leyyo.mark(target, 'enum');
 }
 
 /** Registers a list of allowed values, e.g. `['draft', 'active'] as const`, as a type with an FQN. */
@@ -191,9 +199,10 @@ export function defineLiteral<V extends string | number>(
   options: EnumOptions<V> = {},
 ): void {
   setFqn(values, fqn);
-  defineType(
+  addType(
     choiceType(fqn, new Map(values.map((value) => [String(value), value])), options.alt ?? {}),
   );
+  stereotypes.$leyyo.mark(values, 'literal');
 }
 
 /**

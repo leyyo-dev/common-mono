@@ -1,3 +1,4 @@
+import { stereotypes } from '../registry/stereotype.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { refType, unionType, type TypeNode } from '../types/node.ts';
 import { fieldsOf, setMappedBases, setMappedFields, type FieldSpec } from './rules.ts';
@@ -40,6 +41,7 @@ function mapped<T>(
   fields: () => readonly FieldSpec[],
   bases: readonly DtoClass[],
   hasDefaults: boolean,
+  sub: 'partial' | 'pick' | 'omit' | 'intersection',
 ): DtoClass<T> {
   let resolved: readonly FieldSpec[] | undefined;
   const fieldsOnce = (): readonly FieldSpec[] => (resolved ??= fields());
@@ -63,6 +65,7 @@ function mapped<T>(
   Object.defineProperty(Mapped, 'name', { value: name, configurable: true });
   setMappedFields(Mapped, fieldsOnce);
   setMappedBases(Mapped, bases);
+  stereotypes.$leyyo.mark(Mapped, 'dto', { sub });
   return Mapped as unknown as DtoClass<T>;
 }
 
@@ -99,6 +102,7 @@ export function PartialType<T>(base: DtoClass<T>): DtoClass<Partial<T>> {
     // The base gives its type parameters; its defaults are not used.
     [base],
     false,
+    'partial',
   );
 }
 
@@ -113,6 +117,7 @@ export function PickType<T, K extends keyof T & string>(
     () => fieldsOf(base).filter((f) => (keys as readonly string[]).includes(f.name)),
     [base],
     true,
+    'pick',
   );
 }
 
@@ -127,6 +132,7 @@ export function OmitType<T, K extends keyof T & string>(
     () => fieldsOf(base).filter((f) => !(keys as readonly string[]).includes(f.name)),
     [base],
     true,
+    'omit',
   );
 }
 
@@ -151,5 +157,6 @@ export function IntersectionType<A, B>(first: DtoClass<A>, second: DtoClass<B>):
     () => [...fieldsOf(first), ...fieldsOf(second)],
     [first, second],
     true,
+    'intersection',
   );
 }

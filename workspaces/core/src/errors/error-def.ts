@@ -1,3 +1,4 @@
+import { stereotypes } from '../registry/stereotype.ts';
 import { findByFqn, setFqn } from '../registry/fqn.ts';
 import { registry, type DecoratorDef } from '../registry/registry.ts';
 import { kindTool, type ErrorClass } from './kind.ts';
@@ -30,6 +31,7 @@ class ErrorPool {
   /** Registers `ctor` under its name. */
   register(ctor: ErrorClass): void {
     this.#byName.set(ctor.name, ctor);
+    stereotypes.$leyyo.mark(ctor, 'error');
   }
 
   /** Finds a registered error class by FQN, then by name. */

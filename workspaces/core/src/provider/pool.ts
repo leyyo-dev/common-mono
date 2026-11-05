@@ -1,3 +1,4 @@
+import { stereotypes } from '../registry/stereotype.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import type { RootLogger } from '../log/logger.ts';
 
@@ -258,6 +259,7 @@ export class ProviderPool {
       );
     }
     this.#slots.set(spec.area, [...current, { provider: value }]);
+    stereotypes.$leyyo.mark(value, 'provider', { sub: spec.area });
     spec.onAttach?.(value);
   }
 

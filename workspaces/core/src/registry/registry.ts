@@ -3,6 +3,7 @@ import { DeveloperError } from '../errors/base.error.ts';
 import { setupError } from '../lifecycle/setup.ts';
 import { isValidFqn, peekFqn } from './fqn.ts';
 import { resolveForward } from './forward.ts';
+import { stereotypes, type StereotypeKind } from './stereotype.ts';
 
 /** Where a decorator can be used; same values as TC39 `context.kind`. */
 export type DecoratorTarget = DecoratorContext['kind'];
@@ -74,6 +75,11 @@ export interface DecoratorSpec<O> {
   readonly category?: string;
   /** Free labels for queries, e.g. `http-client`, `security`. */
   readonly tags?: readonly string[];
+  /**
+   * The role of the class it is put on, e.g. `service` for `@Injectable`; only for class
+   * decorators. Aliases keep it. See `stereotypes`.
+   */
+  readonly stereotype?: StereotypeKind;
   /**
    * Where it takes part when handlers run (see `BUILTIN_CONTEXTS`); every context when left out.
    * Required for middleware.
@@ -162,6 +168,8 @@ export interface DecoratorRef {
   readonly inherit: DecoratorInherit;
   readonly category: string;
   readonly tags: readonly string[];
+  /** The role of the class it is put on, if it gives one. */
+  readonly stereotype: StereotypeKind | undefined;
   /** `undefined`: every context. */
   readonly contexts: readonly string[] | undefined;
   readonly requiresClass: readonly DecoratorRef[];
@@ -223,6 +231,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
   readonly inherit: DecoratorInherit;
   readonly category: string;
   readonly tags: readonly string[];
+  readonly stereotype: StereotypeKind | undefined;
   readonly contexts: readonly string[] | undefined;
   readonly requiresClass: readonly DecoratorRef[];
   readonly parent: DecoratorDef<O> | undefined;
@@ -251,6 +260,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
     this.inherit = spec.inherit ?? 'override';
     this.category = parent?.category ?? spec.category ?? 'marker';
     this.tags = Object.freeze([...new Set([...(parent?.tags ?? []), ...(spec.tags ?? [])])]);
+    this.stereotype = parent?.stereotype ?? spec.stereotype;
     const contexts = spec.contexts ?? parent?.contexts;
     this.contexts = contexts === undefined ? undefined : Object.freeze([...contexts]);
     this.requiresClass = Object.freeze([
@@ -609,6 +619,16 @@ export class Registry {
         { decorator: spec.fqn, contexts: unknown },
       );
     }
+    if (spec.stereotype !== undefined) {
+      stereotypes.$leyyo.assertKnown(spec.stereotype);
+      if (!spec.targets.includes('class')) {
+        throw new DeveloperError(
+          'leyyo.core.decorator.stereotype-not-class',
+          `${spec.fqn} gives the stereotype "${spec.stereotype}" but is not a class decorator`,
+          { decorator: spec.fqn, stereotype: spec.stereotype },
+        );
+      }
+    }
     if (category === 'middleware' && (spec.contexts === undefined || spec.contexts.length === 0)) {
       throw new DeveloperError(
         'leyyo.core.decorator.no-context',
@@ -646,6 +666,7 @@ export class Registry {
       );
     }
     this.#definitions.set(def.fqn, def);
+    stereotypes.$leyyo.mark(def, 'decorator');
   }
 
   /** Returns the definition with the FQN, if any. */
@@ -773,6 +794,9 @@ export class Registry {
     def.$leyyo.runOnDecorate(options, context);
 
     if (context.kind === 'class') {
+      if (def.stereotype !== undefined) {
+        stereotypes.$leyyo.mark(value as AnyClass, def.stereotype);
+      }
       const link = (cls: AnyClass): void => {
         this.link(cls);
       };
@@ -858,6 +882,9 @@ export class Registry {
     list.push(entry as DecoratorEntry);
     this.#assigned.set(owner, list);
     this.#classes.add(owner);
+    if (kind === 'class' && def.stereotype !== undefined) {
+      stereotypes.$leyyo.mark(owner, def.stereotype);
+    }
     this.#emit({ entry: entry as DecoratorEntry, owner });
   }
 

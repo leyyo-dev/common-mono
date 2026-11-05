@@ -630,6 +630,28 @@ import.meta.url)` adds the `assets` folder next to a package's guard file; the a
   the `assets/i18n/{language}.json` files (packages, then the application), text servers and OTA;
   the call's language, then its base; variations are keys of their own. On import it becomes the
   `errorTexts` source: an error class's FQN `a.b.Name` is the text `Name` of the root `a.b.error`.
+- **Stereotypes** (`workspaces/core/src/registry/stereotype.ts`): the role a class or definition
+  plays, given by its decorator or definer, never by the developer. `registry.define({ stereotype })`
+  gives one to the classes a class decorator is put on (aliases keep it); `@Injectable` → `service`,
+  `@Dto` and classes with fields → `dto`, `@Config` → `config`, `@Overrider` → `overrider`, every
+  error class with an FQN → `error`, `defineEnum` / `defineLiteral` / `defineType` → `enum`,
+  `literal`, `type`, every decorator definition → `decorator`, `defineValidator` / `definePipe` →
+  `validator`, `pipe`, the three kinds of middleware → `enricher`, `check`, `interceptor` (no
+  `middleware` stereotype, no `guard`: a check is one), `defineHost` → its `stereotype` (`host` by
+  default; transports give `controller`, `listener`, `scheduler`), `defineRule` → `rule`,
+  `defineAslRules` → `asl`, `defineUnit` → `unit`, an attached provider → `provider` with its area.
+  Two levels: a kind and a sub-kind (`dto:partial`, `pick`, `omit`, `intersection` from the mapped
+  types; `provider:http-server`); a kind that lists its sub-kinds checks them
+  (`leyyo.core.stereotype.unknown-sub`), others add theirs with `stereotypes.defineSub('dto',
+'entity')`. `overrides` settles two roles on one target (`config` over `dto`, `host` and
+  `overrider` over `service`); any other second role is `leyyo.core.stereotype.conflict`.
+  Packages add kinds with `stereotypes.define` and a `StereotypeMap` augmentation;
+  `@leyyo/common-http` adds `contract` (`@HttpApi`). Queries: `of`, `is`, `list(kind?)`,
+  `report()` (logged at start), `kinds`, `info`, `subsOf`. Info per kind (`suffix`, `folder`,
+  `hasTexts`) is for `leyyo generate`, `doctor`, the `txt` check and the listings.
+  Planned owners: `remote` (leyyo/http-mono), `controller` (leyyo/server-mono), `repository` and
+  `dto:entity` / `pair` / `portion` (leyyo/entity-mono), `producer` (leyyo/broker-mono),
+  `settings` (here, with `@Settings`).
 
 ## Build-time checks (for `@leyyo/build`)
 

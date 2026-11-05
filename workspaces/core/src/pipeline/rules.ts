@@ -1,3 +1,4 @@
+import { stereotypes } from '../registry/stereotype.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import type { ErrorParams } from '../errors/types.ts';
 import type { LazyRef } from '../di/token.ts';
@@ -203,6 +204,7 @@ const dtoDef = builtin('leyyo.core.Dto', () =>
   registry.define<DtoOptions | undefined>({
     fqn: 'leyyo.core.Dto',
     targets: ['class'],
+    stereotype: 'dto',
     validate: (options) => {
       const params = options?.params ?? [];
       const bad = params.filter((p, index) => !TYPE_PARAM.test(p) || params.indexOf(p) !== index);
@@ -386,6 +388,9 @@ function defineRule<O, S extends RuleSpecBase<O>>(
       }),
     );
     specs.set(def as DecoratorDef<unknown>, { spec, scope });
+    if (scope === 'self') {
+      stereotypes.$leyyo.mark(def, category);
+    }
     return def.factory((...args: undefined extends O ? [options?: O] : [options: O]) => {
       const decorator = def.decorate(...args);
       madeRules.set(decorator, {
@@ -518,6 +523,10 @@ export function fieldsOf(cls: AnyClass): readonly FieldSpec[] {
     const ownNames = new Set(own.map((f) => f.name));
     fields = [...inheritedMappedFields(cls).filter((f) => !ownNames.has(f.name)), ...own];
     fieldCache.set(cls, fields);
+    // A class with fields is a DTO also without `@Dto`; one with another role keeps it.
+    if (own.length > 0 && stereotypes.of(cls) === undefined) {
+      stereotypes.$leyyo.mark(cls, 'dto');
+    }
   }
   return fields;
 }

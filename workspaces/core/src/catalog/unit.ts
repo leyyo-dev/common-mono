@@ -1,3 +1,4 @@
+import { stereotypes } from '../registry/stereotype.ts';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { ErrorDef } from '../errors/error-def.ts';
 import {
@@ -96,6 +97,7 @@ export class Unit {
     this.fqn = fqn;
     this.#spec = spec;
     catalog.$leyyo.add(this);
+    stereotypes.$leyyo.mark(this, 'unit');
   }
 
   /** The current stage. */

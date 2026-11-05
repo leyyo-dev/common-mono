@@ -29,6 +29,7 @@ const overriderDef = builtin('leyyo.core.Overrider', () =>
     targets: ['class'],
     inherit: 'none',
     category: 'di',
+    stereotype: 'overrider',
   }),
 );
 

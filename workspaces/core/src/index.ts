@@ -96,6 +96,17 @@ export {
   type AssetFolder,
 } from './registry/package-assets.ts';
 export { PackageGuard, packageGuard } from './registry/package-guard.ts';
+export {
+  Stereotypes,
+  stereotypes,
+  type StereotypeEntry,
+  type StereotypeInfo,
+  type StereotypeKind,
+  type StereotypeMap,
+  type StereotypeMarkOptions,
+  type StereotypeTarget,
+  type StereotypesLeyyo,
+} from './registry/stereotype.ts';
 export { createTestStage, type TestStage } from './registry/test-stage.ts';
 export {
   BUILTIN_CATEGORIES,

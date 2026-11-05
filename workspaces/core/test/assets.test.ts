@@ -80,10 +80,15 @@ describe('[29.2] watching', () => {
     packageGuard.register('@test/a', a.url);
     packageAssets.useAppDir(join(a.dir, 'none'));
     let calls = 0;
-    const stop = packageAssets.watch('settings', () => calls++, 50);
+    const stop = packageAssets.watch('settings', () => calls++, 200);
+    // The file watcher needs a moment before it sees changes, more under a loaded test run.
+    await new Promise((resolve) => setTimeout(resolve, 100));
     writeFileSync(join(a.dir, 'assets/settings/default.json'), '{"a":1}');
     writeFileSync(join(a.dir, 'assets/settings/default.json'), '{"a":2}');
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    for (let waited = 0; waited < 3000 && calls === 0; waited += 50) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
     expect(calls).toBe(1);
     stop();
     writeFileSync(join(a.dir, 'assets/settings/default.json'), '{"a":3}');

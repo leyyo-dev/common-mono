@@ -1,3 +1,4 @@
+import { stereotypes } from '../registry/stereotype.ts';
 import { cast, type TypeInput } from '../types/cast.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { isValidFqn, setFqn } from '../registry/fqn.ts';
@@ -135,5 +136,6 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
     }
   }
   ruleSets.push(set);
+  stereotypes.$leyyo.mark(set, 'asl');
   return Object.freeze(set) as AslRuleSet<T>;
 }
