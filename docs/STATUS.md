@@ -650,8 +650,8 @@ import.meta.url)` adds the `assets` folder next to a package's guard file; the a
   `report()` (logged at start), `kinds`, `info`, `subsOf`. Info per kind (`suffix`, `folder`,
   `hasTexts`) is for `leyyo generate`, `doctor`, the `txt` check and the listings.
   Owners elsewhere: `repository` (suffix `repo`) and `dto:entity` (leyyo/entity-mono 4.1.22);
-  asked for: `remote` (leyyo/http-mono), `controller` (leyyo/server-mono), `producer` and
-  `listener` (leyyo/broker-mono).
+  asked for: `remote` (leyyo/http-mono), `controller` (leyyo/server-mono), `listener` and
+  `producer` with the event transport (leyyo/broker-mono has `broker:<driver>` for its brokers).
 
 ## Build-time checks (for `@leyyo/build`)
 
