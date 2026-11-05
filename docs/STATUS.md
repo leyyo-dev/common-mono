@@ -625,10 +625,11 @@ import.meta.url)` adds the `assets` folder next to a package's guard file; the a
   `loadRemote`) < OTA (`settings.ota.apply`); objects merge, lists replace. Every change is all or
   nothing, notifies `onChange` listeners (a failing one rolls it back) and leaves an audit entry.
   The lifecycle loads them at `config`, the servers at `bootstrap`, and watches the files while
-  running. Open: whether the settings server is the config server.
+  running. Decided on 2026-11-06: the settings server is the config server (Phase 5).
 - **`@leyyo/common-i18n`** (`workspaces/i18n`): `texts.find(root, key, { language, params })` over
   the `assets/i18n/{language}.json` files (packages, then the application), text servers and OTA;
-  the call's language, then its base; variations are keys of their own. On import it becomes the
+  the call's language, then its base; variations are keys of their own; objects below a root
+  group keys (`property.title`), `texts.entries(root)` lists a root. On import it becomes the
   `errorTexts` source: an error class's FQN `a.b.Name` is the text `Name` of the root `a.b.error`.
 - **Stereotypes** (`workspaces/core/src/registry/stereotype.ts`): the role a class or definition
   plays, given by its decorator or definer, never by the developer. `registry.define({ stereotype })`

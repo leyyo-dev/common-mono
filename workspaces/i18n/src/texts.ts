@@ -8,8 +8,12 @@ import {
   type ErrorTextSource,
 } from '@leyyo/core';
 
-/** Texts of one language: `{ "<root>": { "<key>": "<text>" } }`, e.g. by FQN and value. */
-export type TextEntries = Readonly<Record<string, Readonly<Record<string, string>>>>;
+/**
+ * Texts of one language: `{ "<root>": { "<key>": "<text>" } }`, e.g. by FQN and value. Below a
+ * root, objects group keys: `{ "<entity FQN>": { "property": { "title": "Title" } } }` is the key
+ * `property.title`.
+ */
+export type TextEntries = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
 /** An asynchronous source of texts (a text server), loaded by `texts.loadRemote`. */
 export interface RemoteTextSource {
@@ -49,6 +53,11 @@ export interface Texts {
    * language (`tr-TR` → `tr`); `undefined` when neither has it. Loads the files on first use.
    */
   find(root: string, key: string, options?: TextOptions): string | undefined;
+  /**
+   * Every text under `root` by key (`property.title`), in the language over its base language;
+   * unfilled. Empty when there is none.
+   */
+  entries(root: string, options?: Omit<TextOptions, 'params'>): Readonly<Record<string, string>>;
   /**
    * Reads the asset files again.
    * @throws {DeveloperError} `leyyo.core.assets.invalid-file`, `leyyo.i18n.invalid-file`.
@@ -132,6 +141,26 @@ class TextsImpl implements Texts {
     return text === undefined || options.params === undefined
       ? text
       : formatErrorText(text, options.params);
+  }
+
+  entries(
+    root: string,
+    options: Omit<TextOptions, 'params'> = {},
+  ): Readonly<Record<string, string>> {
+    this._ensure();
+    const language = options.language ?? callLanguage.value;
+    const base = language.split('-')[0] ?? language;
+    const prefix = `${root}${SEPARATOR}`;
+    const out: Record<string, string> = {};
+    // The base language first, so the language's own texts win.
+    for (const lang of base === language ? [language] : [base, language]) {
+      for (const [k, v] of this._merged.get(lang) ?? []) {
+        if (k.startsWith(prefix)) {
+          out[k.slice(prefix.length)] = v;
+        }
+      }
+    }
+    return out;
   }
 
   load(): void {
@@ -218,18 +247,37 @@ class TextsImpl implements Texts {
           root,
         });
       }
-      for (const [key, text] of Object.entries(entries)) {
-        if (typeof text !== 'string') {
-          throw new DeveloperError(
-            'leyyo.i18n.invalid-file',
-            `${where}: ${root}.${key} is not a text`,
-            { where, root, key },
-          );
-        }
-        out.set(`${root}${SEPARATOR}${key}`, text);
-      }
+      this._add(out, root, '', entries, where);
     }
     return out;
+  }
+
+  /** Adds the texts below a root; an object groups keys (`property` → `property.title`). */
+  private _add(
+    out: Map<string, string>,
+    root: string,
+    prefix: string,
+    entries: Readonly<Record<string, unknown>>,
+    where: string,
+  ): void {
+    for (const [name, text] of Object.entries(entries)) {
+      const key = `${prefix}${name}`;
+      if (typeof text === 'string') {
+        out.set(`${root}${SEPARATOR}${key}`, text);
+      } else if (typeof text === 'object' && text !== null && !Array.isArray(text)) {
+        this._add(out, root, `${key}.`, text as Record<string, unknown>, where);
+      } else {
+        throw new DeveloperError(
+          'leyyo.i18n.invalid-file',
+          `${where}: ${root}.${key} is not a text`,
+          {
+            where,
+            root,
+            key,
+          },
+        );
+      }
+    }
   }
 
   /** Builds the lookup: files, then text servers, then OTA; a later layer wins. */

@@ -109,3 +109,23 @@ describe('[1.3] errors', () => {
     expect(errorTexts.localize(error, 'tr')).toBe('order missing');
   });
 });
+
+describe('[1.4] groups', () => {
+  it('[1.4.1] objects below a root group keys, and entries lists a root over the base language', () => {
+    write('package', 'en', {
+      'test.shop.Order': {
+        meta: { title: 'Order', 'title#plural': 'Orders' },
+        property: { total: 'Total', number: 'Number' },
+      },
+    });
+    write('app', 'en-GB', { 'test.shop.Order': { property: { total: 'Sum' } } });
+    expect(texts.find('test.shop.Order', 'meta.title#plural', { language: 'en' })).toBe('Orders');
+    expect(texts.entries('test.shop.Order', { language: 'en-GB' })).toEqual({
+      'meta.title': 'Order',
+      'meta.title#plural': 'Orders',
+      'property.total': 'Sum',
+      'property.number': 'Number',
+    });
+    expect(texts.entries('test.shop.Nothing', { language: 'en' })).toEqual({});
+  });
+});

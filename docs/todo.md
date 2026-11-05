@@ -8,8 +8,8 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### db-manager
 
-- leyyo/entity-mono later phases: ClickHouse, the YAML query language, search, trash purge, the
-  propagation transport, more drivers (its `docs/todo.md`).
+- leyyo/entity-mono: PostgreSQL (`jsonb`), MongoDB and ClickHouse drivers, trash purge (its
+  `docs/todo.md`, "Phase 2").
 - leyyo/sql-mono later phases: MySQL, MSSQL and Oracle drivers, transactions, streams, batches
   (its `docs/todo.md`).
 
@@ -55,8 +55,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 - The security middleware of leyyo/core written again with it: `@Authenticate`, `@ApiKey`,
   `@CheckIssuer`, `@CheckAudience`, `@RequireScope`, `@LoadPermissions`, the permission, role and
   group checks, `@Public`.
-- Language mapping: an unsupported language to a supported one (`pt` → `es`, `az` → `tr`), a
-  locale to its language, the default language (leyyo/entity-mono `docs/design.md`, 5.4).
 
 ### test
 
@@ -75,12 +73,13 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 ### iam-server
 
 - `@leyyo/common-i18n`: texts changed over the air, a text server.
+- Language mapping: an unsupported language to a supported one (`pt` → `es`, `az` → `tr`), a
+  locale to its language, the default language (leyyo/entity-mono `docs/design.md`, 5.4).
 
 ### config/secret and kubernetes
 
-- The settings server is the config server: one remote source for config and settings.
-- The `k8s` rule gets the settings volume: the key `settings.json` of the application's ConfigMap,
-  mounted as a folder over `dist/assets/settings`.
+- The settings server is the config server (decided on 2026-11-06): one remote source for config
+  and settings. The `k8s` rule already mounts the settings (`k8s.8`).
 
 ### starter
 

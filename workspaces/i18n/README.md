@@ -61,6 +61,8 @@ texts.find('leyyo.entity.error', 'RecordNotFoundError', { params: { entity: 'ord
 ```
 
 - A language falls back to its base language (`tr-TR` → `tr`), nothing further.
+- Below a root, objects group keys: an entity's `{ "meta": { "title": "Order" } }` is the key
+  `meta.title`. `texts.entries(root)` lists every text of a root, the language over its base.
 - Importing the package makes it the error text source of leyyo/core (`errorTexts`), unless the
   application set another one: an error class `leyyo.entity.RecordNotFoundError` is written with the
   text `RecordNotFoundError` of the root `leyyo.entity.error`.
