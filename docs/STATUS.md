@@ -647,7 +647,7 @@ import.meta.url)` adds the `assets` folder next to a package's guard file; the a
 'entity')`. `overrides` settles two roles on one target (`config` over `dto`, `host` and
   `overrider` over `service`); any other second role is `leyyo.core.stereotype.conflict`.
   Packages add kinds with `stereotypes.define` and a `StereotypeMap` augmentation;
-  `@leyyo/common-http` adds `contract` (`@HttpApi`). Queries: `of`, `is`, `list(kind?)`,
+  `@leyyo/common-http` adds `contract` (`@HttpApi`, suffix `api`: `order.api.ts` / `OrderApi`). Queries: `of`, `is`, `list(kind?)`,
   `report()` (logged at start), `kinds`, `info`, `subsOf`. Info per kind (`suffix`, `folder`,
   `hasTexts`) is for `leyyo generate`, `doctor`, the `txt` check and the listings.
   Owners elsewhere: `repository` (suffix `repo`) and `dto:entity` (leyyo/entity-mono 4.1.22);

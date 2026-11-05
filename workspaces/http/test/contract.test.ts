@@ -255,4 +255,8 @@ describe('[1.5] stereotypes', () => {
     expect(stereotypes.has('contract')).toBe(true);
     expect(stereotypes.of(StereoApi)?.kind).toBe('contract');
   });
+
+  it('[1.5.2] contract files are *.api.ts', () => {
+    expect(stereotypes.info('contract').suffix).toBe('api');
+  });
 });

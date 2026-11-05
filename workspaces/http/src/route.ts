@@ -49,7 +49,10 @@ declare module '@leyyo/core' {
 
 // The registry is global: a module reloaded in a test finds the stereotype already there.
 if (!stereotypes.has('contract')) {
-  stereotypes.define('contract', { description: 'The HTTP routes of a service, as a class' });
+  stereotypes.define('contract', {
+    description: 'The HTTP routes of a service, as a class',
+    suffix: 'api',
+  });
 }
 
 const apiDef = builtin('leyyo.http.HttpApi', () =>
