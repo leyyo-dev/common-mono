@@ -10,6 +10,7 @@ import {
   DeveloperError,
   Email,
   Field,
+  fieldsOf,
   forkConfig,
   Host,
   Injectable,
@@ -391,5 +392,28 @@ describe('[13.4] built-in validators', () => {
       '$.email',
       '$.host',
     ]);
+  });
+
+  it('[13.4.2] give their JSON Schema; protocols of a URL become a pattern', () => {
+    class Schemas {
+      @Field('text') @Url() any = 'x://y';
+      @Field('text') @Url({ protocols: ['https', 'http', 'git+ssh'] }) web = 'https://x.io';
+      @Field('text') @Host() host = 'api.example.com';
+    }
+    const schemaOf = (name: string): unknown => {
+      const rule = fieldsOf(Schemas).find((f) => f.name === name)?.validators[0];
+      const make = rule?.spec.properties?.['json-schema'] as
+        ((options: unknown) => unknown) | undefined;
+      return make?.(rule?.options);
+    };
+    expect(schemaOf('any')).toEqual({ format: 'uri' });
+    const web = schemaOf('web') as { readonly pattern: string };
+    expect(web).toEqual({ format: 'uri', pattern: '^(https|http|git\\+ssh):' });
+    const pattern = new RegExp(web.pattern, 'u');
+    expect(['https://x.io', 'git+ssh://h/r'].every((v) => pattern.test(v))).toBe(true);
+    expect(pattern.test('ftp://x.io')).toBe(false);
+    expect(schemaOf('host')).toEqual({
+      anyOf: [{ format: 'hostname' }, { format: 'ipv4' }, { format: 'ipv6' }],
+    });
   });
 });

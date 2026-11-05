@@ -29,7 +29,17 @@ export const Url = defineValidator<UrlOptions | undefined>({
     const allowed = options?.protocols;
     return allowed === undefined || allowed.includes(protocol) ? undefined : { allowed };
   },
-  properties: { 'json-schema': () => ({ format: 'uri' }) },
+  properties: {
+    'json-schema': (options) => {
+      const allowed = options?.protocols;
+      if (allowed === undefined || allowed.length === 0) {
+        return { format: 'uri' };
+      }
+      // Only syntax characters are escaped, so the pattern is valid with the `u` flag too.
+      const names = allowed.map((p) => p.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&'));
+      return { format: 'uri', pattern: `^(${names.join('|')}):` };
+    },
+  },
 });
 
 const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
@@ -59,8 +69,8 @@ function isIpv6(value: string): boolean {
 /**
  * A host: an IPv4 address, an IPv6 address without brackets, or a host name (RFC 1123). A name
  * whose last label is all digits is refused, so a broken IPv4 address such as `256.1.1.1` does
- * not pass as a name. It has no `json-schema` property: no single JSON Schema format covers a name
- * and both IP forms.
+ * not pass as a name. Its JSON Schema is any of the `hostname` (RFC 1123), `ipv4` and `ipv6`
+ * formats.
  */
 export const Host = defineValidator({
   fqn: 'leyyo.core.Host',
@@ -75,5 +85,10 @@ export const Host = defineValidator({
     const labels = value.split('.');
     const last = labels.at(-1) ?? '';
     return labels.every((l) => LABEL.test(l)) && !/^\d+$/.test(last) ? undefined : {};
+  },
+  properties: {
+    'json-schema': () => ({
+      anyOf: [{ format: 'hostname' }, { format: 'ipv4' }, { format: 'ipv6' }],
+    }),
   },
 });
