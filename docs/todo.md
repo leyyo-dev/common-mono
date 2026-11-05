@@ -55,6 +55,8 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 - The security middleware of leyyo/core written again with it: `@Authenticate`, `@ApiKey`,
   `@CheckIssuer`, `@CheckAudience`, `@RequireScope`, `@LoadPermissions`, the permission, role and
   group checks, `@Public`.
+- Their stereotypes, an idea to settle then: `check:security` and `enricher:security`, a `policy`
+  kind for `@Policy` classes, an `access` kind for the field access decorators.
 
 ### test
 
