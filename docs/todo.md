@@ -1,0 +1,87 @@
+# Roadmap
+
+The work left across the leyyo repositories, by phase. Each item names the repository that owns
+it; the details live in that repository's own `docs/todo.md` where it has one. What is done is in
+`docs/STATUS.md`.
+
+## Phase 2
+
+### db-manager
+
+- leyyo/entity-mono later phases: ClickHouse, the YAML query language, search, trash purge, the
+  propagation transport, more drivers (its `docs/todo.md`).
+- leyyo/sql-mono later phases: MySQL, MSSQL and Oracle drivers, transactions, streams, batches
+  (its `docs/todo.md`).
+
+### cron
+
+#### scheduler
+
+- Cron transport: handlers run on a schedule, in a `cron` context; their host classes are
+  `scheduler`s (`defineHost({ context: 'cron', stereotype: 'scheduler' })`).
+- Event transport: handlers of broker messages, in an `event` context; their host classes are
+  `listener`s (with leyyo/broker-mono).
+
+### infra
+
+- OpenTelemetry: traces and metrics, the correlation id and the context fields carried into spans.
+- Health endpoints for Kubernetes: liveness, startup and readiness probes, the checks of the
+  dependencies, the metrics endpoint (`@leyyo/app-infra` of leyyo/app-mono, rule `inf`).
+
+### websocket
+
+- WebSocket transport: the `ws` area and its providers, handlers in a `ws` context, sharing the
+  port of the `http-server` provider.
+
+### cli
+
+- `leyyo list errors | enums | literals | decorators | controllers | remotes | config | providers`
+  on the stereotypes: tables, JSON or Markdown.
+- `leyyo new` and `leyyo generate` (27 kinds, file names and suffixes from the stereotypes).
+- `leyyo info`, `leyyo update`, `leyyo doctor`.
+- `@leyyo/build`: the ts-morph manifest the listings read, and `leyyo-build check`.
+
+## Phase 3
+
+### graphql
+
+- **Important:** validators and pipes give `graphql` named properties for the GraphQL schema, as
+  they give `json-schema` today (leyyo/doc-mono `docs/todo.md`).
+- GraphQL transport: resolvers in a `graphql` context.
+
+### iam-manager
+
+- `@leyyo/caller-auth` in leyyo/caller-mono: authentication and the JWT middleware.
+- The security middleware of leyyo/core written again with it: `@Authenticate`, `@ApiKey`,
+  `@CheckIssuer`, `@CheckAudience`, `@RequireScope`, `@LoadPermissions`, the permission, role and
+  group checks, `@Public`.
+- Language mapping: an unsupported language to a supported one (`pt` → `es`, `az` → `tr`), a
+  locale to its language, the default language (leyyo/entity-mono `docs/design.md`, 5.4).
+
+### test
+
+- A test kit for applications: a test context, providers swapped, handlers called without a
+  server, ready assertions for errors and responses.
+
+## Phase 4
+
+### http next providers
+
+- leyyo/http-mono: undici, got, ky, superagent and node-fetch providers; `propagate` context
+  fields (together with leyyo/server-mono); streams; retries (its `docs/todo.md`).
+
+## Phase 5
+
+### iam-server
+
+- `@leyyo/common-i18n`: texts changed over the air, a text server.
+
+### config/secret and kubernetes
+
+- The settings server is the config server: one remote source for config and settings.
+- The `k8s` rule gets the settings volume: the key `settings.json` of the application's ConfigMap,
+  mounted as a folder over `dist/assets/settings`.
+
+### starter
+
+- An example service built on every part, and a getting-started guide.
