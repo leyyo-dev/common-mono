@@ -92,8 +92,16 @@ describe('[1.2] layers', () => {
   it('[1.2.3] a changed file is read again while watching', async () => {
     texts.load();
     const stop = texts.watch();
+    // The file watcher needs a moment before it sees changes, more under a loaded test run.
+    await new Promise((resolve) => setTimeout(resolve, 100));
     write('package', 'en', { 'test.shop.OrderStatus': { open: 'Ready' } });
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    for (
+      let waited = 0;
+      waited < 3000 && texts.find('test.shop.OrderStatus', 'open', { language: 'en' }) !== 'Ready';
+      waited += 50
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     stop();
     expect(texts.find('test.shop.OrderStatus', 'open', { language: 'en' })).toBe('Ready');
   });
