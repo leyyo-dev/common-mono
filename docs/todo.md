@@ -89,7 +89,12 @@ Decided on 2026-11-06 (where each goes):
   middleware (`@RateLimit({ points, windowMs, by })`, by IP, user, client or API key) for every
   context (http, ws, graphql, grpc); counters in Redis of leyyo/cache-mono (`cas.1.3`: losing
   them only restarts the window), in memory for tests and a single pod.
-- API versioning (URI, header or media type) is not decided yet.
+- API versioning by media type (user, 2026-11-06): `application/json; version=2` in
+  `Content-Type` (the body) and `Accept` (the answer); the answer names its version in its
+  `Content-Type`; no version means 1, so old clients never break. A route declares its version in
+  the contract of `@leyyo/common-http` (`@Version(2)`); `@leyyo/server` picks the route by it (an
+  unknown version is 406 for `Accept`, 415 for `Content-Type`); the remote of leyyo/http-mono
+  sends it; the OpenAPI document shows each version. Topics keep `dataVersion` (`nam.9.2`).
 
 ### cqrs and event sourcing
 
