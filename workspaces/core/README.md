@@ -114,12 +114,12 @@ const repositoryDef = registry.define({ fqn, targets: ['class'], stereotype: 're
 Every unit of work writes a few small values about itself into its context, under the names of
 the OpenTelemetry semantic conventions, so logs, metrics and traces use the same words:
 
-| Set           | Fields                                                         | Written by                                                    |
-| ------------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
-| `callHandler` | `name` (`OrderController.create`)                              | every handler call                                            |
-| `appCall`     | `stage` (`bootstrap`, `running`, `draining`...)                | the lifecycle, in its `app` context                           |
-| `messaging`   | `system`, `destination`, `group`, `messageId`, `attempt`       | brokers, pub/sub, NATS and IoT drivers, in an `event` context |
-| `cliCall`     | `command`, `options` (names only), `isInteractive`, `exitCode` | the command line, in a `cli` context                          |
+| Set           | Fields                                                                           | Written by                                                    |
+| ------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `callHandler` | `name` (`OrderController.create`); at the end `isOk`, `errorType`, `errorStatus` | every handler call                                            |
+| `appCall`     | `stage` (`bootstrap`, `running`, `draining`...)                                  | the lifecycle, in its `app` context                           |
+| `messaging`   | `system`, `destination`, `group`, `messageId`, `attempt`                         | brokers, pub/sub, NATS and IoT drivers, in an `event` context |
+| `cliCall`     | `command`, `options` (names only), `isInteractive`, `exitCode`                   | the command line, in a `cli` context                          |
 
 Each transport adds a set of its own (`http`: method, route, path; `grpc`: service, method, type;
 `cron`: job, run id, attempt...). The values describe the call this process runs, so none of them

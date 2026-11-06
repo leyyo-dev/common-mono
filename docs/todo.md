@@ -75,6 +75,22 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 - leyyo/http-mono: undici, got, ky, superagent and node-fetch providers; `propagate` context
   fields (together with leyyo/server-mono); streams; retries (its `docs/todo.md`).
 
+### server next
+
+Decided on 2026-11-06 (where each goes):
+
+- Compression of answers (gzip, Brotli, zstd by `Accept-Encoding`, a size threshold and the
+  media types from config): built into leyyo/server-mono's `@leyyo/server`, next to CORS and the
+  security headers; mostly for services exposed directly and the function platforms.
+- Server-Sent Events: a streamed route (`text/event-stream`, `Last-Event-ID`) marked in the
+  contract of leyyo/common-mono's `@leyyo/common-http`, served by `@leyyo/server`, read by the
+  remote of leyyo/http-mono.
+- Rate limiting: `@leyyo/caller-limit`, a new workspace of leyyo/caller-mono: a `check`
+  middleware (`@RateLimit({ points, windowMs, by })`, by IP, user, client or API key) for every
+  context (http, ws, graphql, grpc); counters in Redis of leyyo/cache-mono (`cas.1.3`: losing
+  them only restarts the window), in memory for tests and a single pod.
+- API versioning (URI, header or media type) is not decided yet.
+
 ### cqrs and event sourcing
 
 - CQRS: commands and queries with their handlers, apart from each other (user, 2026-11-06).

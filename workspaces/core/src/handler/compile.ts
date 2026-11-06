@@ -201,6 +201,13 @@ export function compileHandler(
         } catch (e) {
           result = toErrorResult(e, callScope()?.correlationId);
         }
+        if (callScope()?.isActive === true) {
+          callHandler.setAll(
+            result.ok
+              ? { isOk: true }
+              : { isOk: false, errorType: result.error.name, errorStatus: result.status },
+          );
+        }
         const durationMs = ctx.elapsedMs;
         const durationKind = durationTool.classify(durationMs, limits);
         const log = logger.named(cls);

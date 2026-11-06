@@ -656,8 +656,8 @@ import.meta.url)` adds the `assets` folder next to a package's guard file; the a
   asked for: `remote` (leyyo/http-mono), `controller` (leyyo/server-mono), `listener` and
   `producer` with the event transport (leyyo/broker-mono has `broker:<driver>` for its brokers).
 - **Call fields** (`workspaces/core/src/asl/calls.ts`): what a call knows about itself, small
-  values under OpenTelemetry names, never propagated. `callHandler.name` (written by
-  `compileHandler`), `appCall.stage` (the lifecycle), `messaging` (`system`, `destination`,
+  values under OpenTelemetry names, never propagated. `callHandler.name` and, when the call ends, `isOk`, `errorType`,
+  `errorStatus` (written by `compileHandler` inside the call's context), `appCall.stage` (the lifecycle), `messaging` (`system`, `destination`,
   `group`, `messageId`, `attempt`; one set for brokers, pub/sub, NATS and IoT, all in an `event`
   context), `cliCall` (`command`, option names only, `isInteractive`, `exitCode`). Transports add
   their own sets (`http`, `graphql`, `ws`, `grpc`, `cron`, `faas`); a fork inherits the parent's
@@ -718,7 +718,7 @@ own areas:
 - Legacy components removed as ported (30 Oct): `injection`, `context`, `context-cache`,
   `environment`, `type`, `endpoint-duration`, `on-exit`, `mixin` (its mapped types; `@Mixin`
   is `rules(...)` now), `reflector` (replaced by the registry). Partly ported and kept:
-  `middleware` (built-in CORS, helmet, cookies, body parsers not yet), `pipe` and `validator`
+  `middleware` (CORS, security headers, cookies and body parsing are in leyyo/server-mono's `@leyyo/server` now), `pipe` and `validator`
   (`IgnorePipes` / `IgnoreValidators` not yet), `common`, `scalar`.
 - Legacy components removed (31 Oct): `builder`, `either` and `enveloper` (ported out of this
   repository); `http`, `controller` and `http-client`, whose core lives on in leyyo/common-mono's

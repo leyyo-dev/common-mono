@@ -410,3 +410,36 @@ describe('[20.4] call fields', () => {
     expect((result as { body: { inScope?: unknown } }).body.inScope).toBeUndefined();
   });
 });
+
+describe('[20.5] call outcome', () => {
+  it('[20.5.1] a handler call writes its outcome when it ends, inside its context', async () => {
+    const hostDef = defineHost({ fqn: 'node-test.OutcomeApi', context: 'http' });
+    const postDef = defineEndpoint({ fqn: 'node-test.OutcomePost', context: 'http' });
+    @hostDef.decorate()
+    class OutcomeApi {
+      @postDef.decorate() good(): unknown {
+        return {};
+      }
+      @postDef.decorate() bad(): never {
+        throw new BaseError('Locked', { $status: 409 });
+      }
+    }
+    const container = new Container({ classes: [OutcomeApi] });
+    const seen: unknown[] = [];
+    for (const member of ['good', 'bad']) {
+      const joined = compileHandler(OutcomeApi, member, {
+        container,
+        pipeline: new PipelineSettings(),
+        joinScope: true,
+      });
+      await asl.run('http', async () => {
+        await joined.invoke(undefined);
+        seen.push([callHandler.isOk, callHandler.errorType, callHandler.errorStatus]);
+      });
+    }
+    expect(seen).toEqual([
+      [true, undefined, undefined],
+      [false, 'BaseError', 409],
+    ]);
+  });
+});

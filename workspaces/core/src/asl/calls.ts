@@ -9,15 +9,22 @@ import { defineAslRules, type AslRuleSet } from './rules.ts';
 export interface CallHandlerFields {
   /** The handler: its host class (FQN or name) and method, e.g. `com.acme.OrderController.create`. */
   readonly name: string;
+  /** Whether the call succeeded; written when it ends. */
+  readonly isOk: boolean;
+  /** The name of the error class of a failed call, e.g. `NotFoundError`; written when it ends. */
+  readonly errorType: string;
+  /** The HTTP-like status of a failed call (`$status` of the error, else 500). */
+  readonly errorStatus: number;
 }
 
 /**
- * The running handler, written by `compileHandler` when a call starts: `callHandler.name`.
- * Transports add their own fields in sets of their own (`http`, `grpc`, `cron`...).
+ * The running handler, written by `compileHandler`: its name when a call starts, its outcome when
+ * it ends, inside the call's context, so the log line of a failed call carries it. Transports add
+ * their own fields in sets of their own (`http`, `grpc`, `cron`...).
  */
 export const callHandler: AslRuleSet<CallHandlerFields> = defineAslRules<CallHandlerFields>(
   'leyyo.core.CallHandler',
-  { name: 'text' },
+  { name: 'text', isOk: 'boolean', errorType: 'text', errorStatus: 'integer' },
 );
 
 /**
