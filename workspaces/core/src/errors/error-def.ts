@@ -11,7 +11,10 @@ import type { ErrorParams, PublicError } from './types.ts';
 export interface ErrorDefOptions {
   /** Default message (English); translations are looked up by the FQN, then the class name. */
   readonly message?: string;
-  /** HTTP-like status, stored as `$status`. */
+  /**
+   * HTTP-like status, stored as `$status`; only for the HTTP error classes of the core. An error of
+   * an application extends the HTTP class of its status instead (`err.1.9`).
+   */
   readonly status?: number;
   /** Further default params; inherited defaults are kept unless overridden here. */
   readonly params?: ErrorParams;
@@ -104,10 +107,12 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
 /**
  * Declares an error class: its FQN, default message, status, group and params, and registers it so it
  * can be revived from JSON received from other services.
+ * The status comes from the HTTP error class it extends (`ConflictError` is 409); never set it here
+ * for an error of an application (leyyo rule `err.1.9`).
  * @example
  * ```ts
- * @ErrorDef({ fqn: 'com.acme.sales.OrderLockedError', status: 409, message: 'Order {{orderId}} is locked' })
- * export class OrderLockedError extends BaseError {
+ * @ErrorDef({ fqn: 'com.acme.sales.OrderLockedError', message: 'Order {{orderId}} is locked' })
+ * export class OrderLockedError extends ConflictError {
  *   constructor(orderId: number, lockedBy: string) {
  *     super({ orderId, lockedBy });
  *   }
