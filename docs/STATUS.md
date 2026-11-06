@@ -665,6 +665,11 @@ import.meta.url)` adds the `assets` folder next to a package's guard file; the a
   checks every value first and writes none when one fails (`isFrozen` on the `$leyyo` view of
   `asl`). `HandlerContext.setLocal` keeps big objects (request, message, connection) in the handler
   context only, out of the async local storage (`ctx.6.1`).
+- **Stream results** (`handler/compile.ts`): a handler that returns an async iterable gives
+  `{ ok: true, body: undefined, stream }`; every item goes through the output pipeline, every step
+  runs in the call's context (bound when the stream is made), and the call's outcome, failure log
+  and duration come when the stream ends, fails (a `BaseError`) or is stopped. For gRPC server
+  streams, GraphQL subscriptions, WebSocket and server-sent events.
 
 ## Build-time checks (for `@leyyo/build`)
 

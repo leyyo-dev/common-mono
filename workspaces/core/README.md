@@ -109,6 +109,25 @@ const repositoryDef = registry.define({ fqn, targets: ['class'], stereotype: 're
 - Only what has been imported is known; a lazy unit's classes come in when it loads. A subclass of
   a marked class has no role until it gets its own.
 
+## Streams
+
+A handler that returns an async iterable answers with a stream: a gRPC server stream, a GraphQL
+subscription, server-sent events. The result is `{ ok: true, body: undefined, stream }`; each item
+goes through the output pipeline like a body (`@Output` is the type of an item), and every step
+runs in the call's context, so the handler's generator reads the context as usual.
+
+```ts
+@Get('/orders/feed')
+@Output(OrderDto)
+async *feed(): AsyncGenerator<OrderDto> {
+  for await (const order of orders.watch()) yield order;
+}
+```
+
+The call ends with its stream: the outcome (`callHandler.isOk`...), the log line of a failure and
+the duration come when the last item is read, when an item fails (the stream then throws a
+`BaseError`) or when the reader stops early.
+
 ## What a call knows about itself
 
 Every unit of work writes a few small values about itself into its context, under the names of

@@ -1,5 +1,5 @@
 import { callHandler } from '../asl/call.ctx.ts';
-import { DeveloperError } from '../errors/base.error.ts';
+import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
 import { parseInput } from '../pipeline/input.ts';
 import { transform } from '../pipeline/output.ts';
@@ -156,7 +156,6 @@ export function compileHandler(
       () => Promise.resolve().then(() => handler.call(instance, ctx.input, ctx)),
     );
     const result = await call();
-    const shaped = outputNode === undefined ? result : shapeOutput(result, outputNode, where);
     const view = ctx.find(VIEW) ?? output?.view;
     if (view !== undefined) {
       viewSet?.check([view], where);
@@ -170,7 +169,19 @@ export function compileHandler(
         groups: ctx.find(GROUPS),
       },
     };
-    return { ok: true, body: serialize(transform(shaped, 'response', viewOptions)) };
+    const toBody = (value: unknown): unknown =>
+      serialize(
+        transform(
+          outputNode === undefined ? value : shapeOutput(value, outputNode, where),
+          'response',
+          viewOptions,
+        ),
+      );
+    // A stream's items go through the pipeline one by one; `@Output` is the type of an item.
+    if (isAsyncIterable(result)) {
+      return { ok: true, body: undefined, stream: mapItems(result, toBody) };
+    }
+    return { ok: true, body: toBody(result) };
   };
 
   return {
@@ -201,32 +212,56 @@ export function compileHandler(
         } catch (e) {
           result = toErrorResult(e, callScope()?.correlationId);
         }
-        if (callScope()?.isActive === true) {
-          callHandler.setAll(
-            result.ok
-              ? { isOk: true }
-              : { isOk: false, errorType: result.error.name, errorStatus: result.status },
-          );
-        }
-        const durationMs = ctx.elapsedMs;
-        const durationKind = durationTool.classify(durationMs, limits);
         const log = logger.named(cls);
-        if (!result.ok) {
-          // Logged once, here where the call ends; client errors (4xx) only at debug.
-          const fields = { context, target: where, status: result.status };
-          if (result.status >= 500) {
-            log.error('handler failed', result.error, fields);
-          } else {
-            log.debug('handler refused the call', result.error, fields);
+        /** Writes the outcome, logs a failure once and reports the duration. */
+        const finish = (
+          ended: HandlerResult,
+        ): { durationMs: number; durationKind: DurationKind } => {
+          if (callScope()?.isActive === true) {
+            callHandler.setAll(
+              ended.ok
+                ? { isOk: true }
+                : { isOk: false, errorType: ended.error.name, errorStatus: ended.status },
+            );
           }
+          const durationMs = ctx.elapsedMs;
+          const durationKind = durationTool.classify(durationMs, limits);
+          if (!ended.ok) {
+            // Logged once, here where the call ends; client errors (4xx) only at debug.
+            const fields = { context, target: where, status: ended.status };
+            if (ended.status >= 500) {
+              log.error('handler failed', ended.error, fields);
+            } else {
+              log.debug('handler refused the call', ended.error, fields);
+            }
+          }
+          const report = { context, target: where, durationMs, kind: durationKind, limits };
+          if (settings.onDuration === undefined) {
+            log.duration('handler finished', durationMs, durationKind, { context, target: where });
+          } else {
+            settings.onDuration(report);
+          }
+          return { durationMs, durationKind };
+        };
+        if (result.ok && result.stream !== undefined) {
+          // The call ends with its stream: the outcome, the log and the duration come then, in
+          // the call's context, which the stream keeps while the transport reads it.
+          const bind = callScope()?.bind ?? (<F>(fn: F): F => fn);
+          const stream = followStream(result.stream, bind, (error) => {
+            finish(
+              error === undefined
+                ? { ok: true, body: undefined }
+                : toErrorResult(error, callScope()?.correlationId),
+            );
+          });
+          return {
+            ...result,
+            stream,
+            durationMs: ctx.elapsedMs,
+            durationKind: 'expected' as DurationKind,
+          };
         }
-        const report = { context, target: where, durationMs, kind: durationKind, limits };
-        if (settings.onDuration === undefined) {
-          log.duration('handler finished', durationMs, durationKind, { context, target: where });
-        } else {
-          settings.onDuration(report);
-        }
-        return { ...result, durationMs, durationKind };
+        return { ...result, ...finish(result) };
       });
     },
   };
@@ -336,4 +371,70 @@ function shapeOutput(result: unknown, node: TypeNode, where: string): unknown {
       $status: 500,
     });
   }
+}
+
+/** Whether a handler returned an async iterable (a stream), not a value. */
+function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] === 'function'
+  );
+}
+
+/** The items of a stream, each one mapped when it is read. */
+async function* mapItems(
+  source: AsyncIterable<unknown>,
+  map: (item: unknown) => unknown,
+): AsyncGenerator {
+  for await (const item of source) {
+    yield map(item);
+  }
+}
+
+/**
+ * The stream a transport reads: every step runs in the call's context; the end (the last item,
+ * an error, or the reader stopping early) is reported once to `end`. A failing step ends the
+ * stream with the error as a `BaseError`.
+ */
+function followStream(
+  source: AsyncIterable<unknown>,
+  bind: <A extends unknown[], R>(fn: (...args: A) => R) => (...args: A) => R,
+  end: (error: unknown) => void,
+): AsyncIterable<unknown> {
+  // Bound now, in the call's context: the reader asks for the iterator later, outside it.
+  const inCall = bind(<R>(fn: () => R): R => fn());
+  return {
+    [Symbol.asyncIterator](): AsyncIterator<unknown> {
+      const iterator = inCall(() => source[Symbol.asyncIterator]());
+      let isEnded = false;
+      const finish = (error?: unknown): void => {
+        if (!isEnded) {
+          isEnded = true;
+          end(error);
+        }
+      };
+      return {
+        next: () =>
+          inCall(async (): Promise<IteratorResult<unknown>> => {
+            try {
+              const step = await iterator.next();
+              if (step.done === true) {
+                finish();
+              }
+              return step;
+            } catch (e) {
+              finish(e);
+              throw BaseError.cast(e);
+            }
+          }),
+        return: () =>
+          inCall(async (): Promise<IteratorResult<unknown>> => {
+            finish();
+            await iterator.return?.();
+            return { done: true, value: undefined };
+          }),
+      };
+    },
+  };
 }

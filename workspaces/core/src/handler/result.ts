@@ -58,7 +58,17 @@ function toPlain(value: unknown, path: Set<object>): unknown {
 
 /** What a handler call ended with, ready for a transport to send. */
 export type HandlerResult =
-  | { readonly ok: true; readonly body: unknown }
+  | {
+      readonly ok: true;
+      readonly body: unknown;
+      /**
+       * The items of a handler that returned an async iterable (a server stream, a subscription,
+       * server-sent events), each one through the output pipeline like a body; `body` is
+       * `undefined` then. It runs in the call's context; a failing item ends it with a
+       * `BaseError`, logged once.
+       */
+      readonly stream?: AsyncIterable<unknown>;
+    }
   | {
       readonly ok: false;
       /** HTTP-like status: `$status` of the error, else 500. */

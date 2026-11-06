@@ -26,6 +26,8 @@ export interface CallScope {
   find<T>(key: Token<T>): T | undefined;
   /** Whether the active context holds the key. */
   has(key: Token<unknown>): boolean;
+  /** Binds `fn` to the active context, so it runs in it whenever it is called. */
+  bind?<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R;
 }
 
 const SCOPE_KEY = Symbol.for('leyyo.core.call-scope');

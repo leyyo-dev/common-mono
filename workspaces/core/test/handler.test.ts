@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { List } from '@leyyo/core';
 import {
+  asl,
   BaseError,
+  callHandler,
   ForbiddenError,
   HandlerTimeoutError,
   compileHandler,
@@ -475,5 +477,100 @@ describe('[10.3] middleware', () => {
     expect(settings.middleware).toEqual([]);
     expect(settings.durationLimits).toEqual({});
     expect(settings.onDuration).toBeUndefined();
+  });
+});
+
+describe('[10.4] streams', () => {
+  const LINE = token<string>('handler-test.StreamLine');
+
+  class LineDto {
+    @Field('text') @Masked() secret!: string;
+    @Field('integer') n!: number;
+  }
+
+  @Controller()
+  class StreamController {
+    @Post('/lines')
+    @Output(LineDto)
+    async *lines(): AsyncGenerator<LineDto> {
+      for (let n = 1; n <= 3; n++) {
+        yield Object.assign(new LineDto(), { secret: `s${n}`, n, extra: asl.find(LINE) });
+      }
+    }
+
+    @Post('/context')
+    async *context(): AsyncGenerator {
+      for (let n = 0; n < 2; n++) {
+        await Promise.resolve();
+        yield { line: asl.find(LINE), name: callHandler.name };
+      }
+    }
+
+    @Post('/broken')
+    async *broken(): AsyncGenerator<{ readonly n: number }> {
+      yield { n: 1 };
+      throw new ForbiddenError();
+    }
+  }
+
+  const planOf = (member: string) =>
+    compileHandler(StreamController, member, {
+      container: new Container({ classes: [StreamController] }),
+      pipeline: new PipelineSettings(),
+    });
+  const read = async (stream: AsyncIterable<unknown> | undefined): Promise<unknown[]> => {
+    const items: unknown[] = [];
+    for await (const item of stream ?? []) {
+      items.push(item);
+    }
+    return items;
+  };
+
+  it('[10.4.1] an async iterable becomes a stream of items, each through the output pipeline', async () => {
+    const result = await planOf('lines').invoke(undefined, (ctx) => {
+      ctx.set(LINE, 'from-call');
+    });
+    expect(result).toMatchObject({ ok: true, body: undefined });
+    const items = await read(result.ok ? result.stream : undefined);
+    expect(items).toEqual([
+      { secret: '***', n: 1 },
+      { secret: '***', n: 2 },
+      { secret: '***', n: 3 },
+    ]);
+  });
+
+  it('[10.4.2] each step runs in the call context; the call ends with its stream', async () => {
+    const reports: DurationReport[] = [];
+    const pipeline = new PipelineSettings();
+    pipeline.configure({ onDuration: (report) => reports.push(report) });
+    const plan = compileHandler(StreamController, 'context', {
+      container: new Container({ classes: [StreamController] }),
+      pipeline,
+    });
+    const result = await plan.invoke(undefined, (ctx) => {
+      ctx.set(LINE, 'kept');
+    });
+    expect(reports).toHaveLength(0);
+    const items = await read(result.ok ? result.stream : undefined);
+    expect(items).toEqual([
+      { line: 'kept', name: 'StreamController.context' },
+      { line: 'kept', name: 'StreamController.context' },
+    ]);
+    expect(reports).toHaveLength(1);
+  });
+
+  it('[10.4.3] a failing item ends the stream with a BaseError', async () => {
+    const result = await planOf('broken').invoke(undefined);
+    const items: unknown[] = [];
+    let error: unknown;
+    try {
+      for await (const item of (result.ok ? result.stream : undefined) ?? []) {
+        items.push(item);
+      }
+    } catch (e) {
+      error = e;
+    }
+    expect(items).toEqual([{ n: 1 }]);
+    expect(error).toBeInstanceOf(ForbiddenError);
   });
 });
