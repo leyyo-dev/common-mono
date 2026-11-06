@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  appCall,
   asl,
   $leyyoAslFieldsWhere,
+  callHandler,
+  cliCall,
+  messaging,
   BaseError,
   compileHandler,
   Container,
@@ -296,5 +300,113 @@ describe('[20.3] with handlers and the lifecycle', () => {
     });
     expect(tenant).toBeUndefined();
     expect(await joined.invoke(undefined)).toMatchObject({ ok: true, body: { kind: 'http' } });
+  });
+});
+
+describe('[20.4] call fields', () => {
+  it('[20.4.1] setAll checks every value first and writes none when one fails', () => {
+    const shop = defineAslRules<{ shopId: string; count: number; locked: string }>(
+      'node-test.Shop',
+      { shopId: 'text', count: 'integer', locked: { type: 'text', setOnce: true } },
+    );
+    asl.run('http', () => {
+      shop.setAll({ shopId: 's1', count: 2 });
+      expect([shop.shopId, shop.count]).toEqual(['s1', 2]);
+      expect(
+        codeOf(() => {
+          shop.setAll({ shopId: 's2', count: 'x' as never });
+        }),
+      ).toBe('leyyo.core.asl.invalid-value');
+      expect(shop.shopId).toBe('s1');
+      shop.set('locked', 'a');
+      expect(
+        codeOf(() => {
+          shop.setAll({ shopId: 's3', locked: 'b' });
+        }),
+      ).toBe('leyyo.core.asl.set-once');
+      expect(shop.shopId).toBe('s1');
+    });
+    expect(
+      codeOf(() => {
+        shop.setAll({ shopId: 's4' });
+      }),
+    ).toBe('leyyo.core.asl.no-context');
+  });
+
+  it('[20.4.2] a handler call writes its name; the lifecycle writes its stage', async () => {
+    const hostDef = defineHost({ fqn: 'node-test.NameApi', context: 'http' });
+    const postDef = defineEndpoint({ fqn: 'node-test.NamePost', context: 'http' });
+    @hostDef.decorate()
+    class NameApi {
+      @postDef.decorate() read(): unknown {
+        return { name: callHandler.name };
+      }
+    }
+    const plan = compileHandler(NameApi, 'read', {
+      container: new Container({ classes: [NameApi] }),
+      pipeline: new PipelineSettings(),
+    });
+    expect(await plan.invoke(undefined)).toMatchObject({ body: { name: 'NameApi.read' } });
+    const stages: (string | undefined)[] = [];
+    @Injectable()
+    class Watcher {
+      @OnBootstrap() start(): void {
+        stages.push(appCall.stage);
+      }
+    }
+    const lifecycle = new Lifecycle({
+      container: new Container({ classes: [Watcher] }),
+      registry: new Registry(),
+    });
+    await lifecycle.start();
+    expect(stages).toEqual(['bootstrap']);
+  });
+
+  it('[20.4.3] messaging and cli fields belong to their kinds and are never propagated', () => {
+    asl.run('event', () => {
+      messaging.setAll({ system: 'kafka', destination: 'orders.order-created', attempt: 1 });
+      expect(messaging.destination).toBe('orders.order-created');
+    });
+    asl.run('cli', () => {
+      cliCall.setAll({ command: 'db migrate', options: ['dry-run'], isInteractive: false });
+      expect(cliCall.options).toEqual(['dry-run']);
+    });
+    asl.run('http', () => {
+      expect(
+        codeOf(() => {
+          messaging.set('destination', 'x');
+        }),
+      ).toBe('leyyo.core.asl.wrong-kind');
+      expect(
+        codeOf(() => {
+          cliCall.set('command', 'x');
+        }),
+      ).toBe('leyyo.core.asl.wrong-kind');
+    });
+    const propagated = $leyyoAslFieldsWhere('propagate').map((f) => f.token.fqn);
+    expect(
+      propagated.filter((fqn) => /^leyyo\.core\.(CallHandler|Messaging|Cli|App)\./.test(fqn)),
+    ).toEqual([]);
+  });
+
+  it('[20.4.4] setLocal keeps a value in the handler context, out of the call scope', async () => {
+    const REQUEST = token<{ readonly path: string }>('node-test.Request');
+    const hostDef = defineHost({ fqn: 'node-test.LocalApi', context: 'http' });
+    const postDef = defineEndpoint({ fqn: 'node-test.LocalPost', context: 'http' });
+    @hostDef.decorate()
+    class LocalApi {
+      @postDef.decorate() read(_input: unknown, handler: HandlerContext): unknown {
+        return { path: handler.get(REQUEST).path, inScope: asl.find(REQUEST) };
+      }
+    }
+    const plan = compileHandler(LocalApi, 'read', {
+      container: new Container({ classes: [LocalApi] }),
+      pipeline: new PipelineSettings(),
+    });
+    const result = await plan.invoke(undefined, (ctx) => {
+      ctx.setLocal(REQUEST, { path: '/orders' });
+    });
+    expect(result).toMatchObject({ body: { path: '/orders' } });
+    expect((result as { body: { inScope?: unknown } }).body.inScope).toBeUndefined();
   });
 });

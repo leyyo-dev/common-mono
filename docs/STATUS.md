@@ -655,6 +655,16 @@ import.meta.url)` adds the `assets` folder next to a package's guard file; the a
   Owners elsewhere: `repository` (suffix `repo`) and `dto:entity` (leyyo/entity-mono 4.1.22);
   asked for: `remote` (leyyo/http-mono), `controller` (leyyo/server-mono), `listener` and
   `producer` with the event transport (leyyo/broker-mono has `broker:<driver>` for its brokers).
+- **Call fields** (`workspaces/core/src/asl/calls.ts`): what a call knows about itself, small
+  values under OpenTelemetry names, never propagated. `callHandler.name` (written by
+  `compileHandler`), `appCall.stage` (the lifecycle), `messaging` (`system`, `destination`,
+  `group`, `messageId`, `attempt`; one set for brokers, pub/sub, NATS and IoT, all in an `event`
+  context), `cliCall` (`command`, option names only, `isInteractive`, `exitCode`). Transports add
+  their own sets (`http`, `graphql`, `ws`, `grpc`, `cron`, `faas`); a fork inherits the parent's
+  values and writes its own over them; outcomes are written at the end. `setAll` on every rule set
+  checks every value first and writes none when one fails (`isFrozen` on the `$leyyo` view of
+  `asl`). `HandlerContext.setLocal` keeps big objects (request, message, connection) in the handler
+  context only, out of the async local storage (`ctx.6.1`).
 
 ## Build-time checks (for `@leyyo/build`)
 

@@ -8,7 +8,8 @@ import { resolveForward } from '../registry/forward.ts';
 import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
 import { registry as globalRegistry, type AnyClass, type Registry } from '../registry/registry.ts';
 import { hookDefOf, hooksOf, type HookStage } from './hooks.ts';
-import { runInScope } from '../handler/scope.ts';
+import { callScope, runInScope } from '../handler/scope.ts';
+import { appCall } from '../asl/calls.ts';
 import { logger, type Logger } from '../log/logger.ts';
 import { provider } from '../provider/pool.ts';
 import { config as globalConfig, type ConfigEngine } from '../config/engine.ts';
@@ -398,6 +399,9 @@ export class Lifecycle {
       );
     }
     this.#state = next;
+    if (callScope()?.kind === 'app') {
+      appCall.set('stage', next);
+    }
   }
 
   /** The given classes that the container sees and that have hooks of the stages, in order. */

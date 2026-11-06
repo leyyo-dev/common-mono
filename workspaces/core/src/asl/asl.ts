@@ -51,6 +51,8 @@ export interface AslLeyyo {
   markPii(key: Token<unknown>): void;
   /** Freezes a key of the active context: later `set`s throw. */
   freeze(key: Token<unknown>): void;
+  /** Whether a key of the active context is frozen; `false` outside a context. */
+  isFrozen(key: Token<unknown>): boolean;
 }
 
 /**
@@ -76,6 +78,7 @@ export class Asl implements CallScope {
         freeze: (key) => {
           this.#freeze(key);
         },
+        isFrozen: (key) => this.#storage.getStore()?.frozen.has(key) ?? false,
       };
     }
     return this.#view;

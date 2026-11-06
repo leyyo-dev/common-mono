@@ -1,3 +1,4 @@
+import { callHandler } from '../asl/calls.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
 import { parseInput } from '../pipeline/input.ts';
@@ -190,6 +191,9 @@ export function compileHandler(
       const inScope = <R>(fn: () => R): R => (isJoining ? fn() : runInScope(context, fn));
       return inScope(async () => {
         const ctx = new HandlerContext({ context, host: cls, member, raw });
+        if (callScope()?.isActive === true) {
+          callHandler.set('name', where);
+        }
         let result: HandlerResult;
         try {
           prepare?.(ctx);

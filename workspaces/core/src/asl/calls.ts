@@ -1,0 +1,86 @@
+import { defineAslRules, type AslRuleSet } from './rules.ts';
+
+/**
+ * What every handler call knows about itself, whatever its transport. The names follow the
+ * OpenTelemetry semantic conventions where they have one, so logs, metrics and traces use the
+ * same words. None of the call fields is propagated: they describe the call this process runs,
+ * not the ones it makes.
+ */
+export interface CallHandlerFields {
+  /** The handler: its host class (FQN or name) and method, e.g. `com.acme.OrderController.create`. */
+  readonly name: string;
+}
+
+/**
+ * The running handler, written by `compileHandler` when a call starts: `callHandler.name`.
+ * Transports add their own fields in sets of their own (`http`, `grpc`, `cron`...).
+ */
+export const callHandler: AslRuleSet<CallHandlerFields> = defineAslRules<CallHandlerFields>(
+  'leyyo.core.CallHandler',
+  { name: 'text' },
+);
+
+/**
+ * A message received from a broker, a pub/sub system, NATS or an IoT broker: every one of them
+ * runs in an `event` context and writes these fields; a driver keeps what only it has (a Kafka
+ * partition, a JetStream sequence, an MQTT QoS) in a set of its own.
+ */
+export interface MessagingFields {
+  /** The system, e.g. `kafka`, `nats`, `redis`, `gcp-pubsub`, `aws-sns`, `mqtt`. */
+  readonly system: string;
+  /** Where the message came from: a topic, a subject, a queue. */
+  readonly destination: string;
+  /** The consumer group or subscription that received it. */
+  readonly group: string;
+  /** The id of the message, when the system gives one. */
+  readonly messageId: string;
+  /** The delivery attempt, 1 for the first one. */
+  readonly attempt: number;
+}
+
+/** The message of the running `event` context: `messaging.destination`, `messaging.attempt`. */
+export const messaging: AslRuleSet<MessagingFields> = defineAslRules<MessagingFields>(
+  'leyyo.core.Messaging',
+  {
+    system: { type: 'text', kinds: ['event'] },
+    destination: { type: 'text', kinds: ['event'] },
+    group: { type: 'text', kinds: ['event'] },
+    messageId: { type: 'text', kinds: ['event'] },
+    attempt: { type: 'integer', kinds: ['event'] },
+  },
+);
+
+/**
+ * A command run from the command line. Only the names of the given options are kept, never
+ * their values: a command line may hold passwords, tokens or personal data, and everything in
+ * the context can reach the logs.
+ */
+export interface CliCallFields {
+  /** The full command, e.g. `db migrate`. */
+  readonly command: string;
+  /** The names of the given options, e.g. `['dry-run', 'env']`. */
+  readonly options: readonly string[];
+  /** Whether it runs in a terminal, not from a script or a CI. */
+  readonly isInteractive: boolean;
+  /** The exit code, written when the command ends. */
+  readonly exitCode: number;
+}
+
+/** The command of the running `cli` context: `cliCall.command`, `cliCall.exitCode`. */
+export const cliCall: AslRuleSet<CliCallFields> = defineAslRules<CliCallFields>('leyyo.core.Cli', {
+  command: { type: 'text', kinds: ['cli'] },
+  options: { type: 'List<text>', kinds: ['cli'] },
+  isInteractive: { type: 'boolean', kinds: ['cli'] },
+  exitCode: { type: 'integer', kinds: ['cli'] },
+});
+
+/** The startup or shutdown of the application. */
+export interface AppCallFields {
+  /** The stage of the lifecycle, e.g. `bootstrap`, `running`, `draining`. */
+  readonly stage: string;
+}
+
+/** The stage of the running `app` context, written by the lifecycle: `appCall.stage`. */
+export const appCall: AslRuleSet<AppCallFields> = defineAslRules<AppCallFields>('leyyo.core.App', {
+  stage: { type: 'text', kinds: ['app'] },
+});

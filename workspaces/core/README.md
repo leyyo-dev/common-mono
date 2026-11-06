@@ -109,6 +109,34 @@ const repositoryDef = registry.define({ fqn, targets: ['class'], stereotype: 're
 - Only what has been imported is known; a lazy unit's classes come in when it loads. A subclass of
   a marked class has no role until it gets its own.
 
+## What a call knows about itself
+
+Every unit of work writes a few small values about itself into its context, under the names of
+the OpenTelemetry semantic conventions, so logs, metrics and traces use the same words:
+
+| Set           | Fields                                                         | Written by                                                    |
+| ------------- | -------------------------------------------------------------- | ------------------------------------------------------------- |
+| `callHandler` | `name` (`OrderController.create`)                              | every handler call                                            |
+| `appCall`     | `stage` (`bootstrap`, `running`, `draining`...)                | the lifecycle, in its `app` context                           |
+| `messaging`   | `system`, `destination`, `group`, `messageId`, `attempt`       | brokers, pub/sub, NATS and IoT drivers, in an `event` context |
+| `cliCall`     | `command`, `options` (names only), `isInteractive`, `exitCode` | the command line, in a `cli` context                          |
+
+Each transport adds a set of its own (`http`: method, route, path; `grpc`: service, method, type;
+`cron`: job, run id, attempt...). The values describe the call this process runs, so none of them
+is propagated to remote calls. A nested unit of work (`asl.fork`: a WebSocket message, a GraphQL
+resolver, a stream message, a bulk sub-request) starts with the values of its parent and writes
+its own over them. Values known only at the end (a status, an exit code) are written then.
+
+`setAll` writes several fields at once and writes none when one of them fails its rules:
+
+```ts
+messaging.setAll({ system: 'kafka', destination: 'orders.order-created', attempt: 1 });
+```
+
+Big objects of a transport (the request, the message, the connection) never go into the context:
+they stay in the handler context with `ctx.setLocal(HTTP_REQUEST, request)`, which `ctx.get` and
+`ctx.find` read first.
+
 ## The language of a call
 
 `callLanguage` holds the language of the running call; a caller middleware sets it from

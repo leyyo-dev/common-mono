@@ -45,6 +45,12 @@ export interface AslRuleSetBase<T> {
    * `leyyo.core.asl.wrong-kind`, `leyyo.core.asl.invalid-value`.
    */
   set<K extends keyof T & string>(name: K, value: T[K]): void;
+  /**
+   * Sets several fields at once, e.g. a transport writing what it knows about a call. Every value
+   * is checked first; when one fails, none is set.
+   * @throws {DeveloperError} the errors of `set`.
+   */
+  setAll(values: { readonly [K in keyof T]?: T[K] }): void;
 }
 
 /** A rule set: its methods and a typed getter per field (the value, its default or `undefined`). */
@@ -88,38 +94,64 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
     },
   );
   const byName = new Map(fields.map((f) => [f.name, f]));
+  /** Checks a value against the rules of its field and casts it; writes nothing. */
+  const check = (name: string, value: unknown): { field: AslField; value: unknown } => {
+    const where = `${fqn}.${name}`;
+    const field = byName.get(name);
+    if (field === undefined) {
+      throw new DeveloperError('leyyo.core.asl.unknown-field', `${where} is not defined`, {
+        key: where,
+      });
+    }
+    if (asl.kind === undefined) {
+      throw new DeveloperError(
+        'leyyo.core.asl.no-context',
+        `set ${field.token.fqn} needs an active context (asl.run)`,
+        { action: `set ${field.token.fqn}` },
+      );
+    }
+    const kinds = field.rule.kinds;
+    if (kinds !== undefined && !kinds.includes(asl.kind)) {
+      throw new DeveloperError(
+        'leyyo.core.asl.wrong-kind',
+        `${where} can be set only in ${kinds.join(', ')} contexts, not in ${asl.kind}`,
+        { key: where, kind: asl.kind, kinds },
+      );
+    }
+    if (asl.$leyyo.isFrozen(field.token)) {
+      throw new DeveloperError(
+        'leyyo.core.asl.set-once',
+        `${field.token.fqn} can be set only once in a context`,
+        { key: field.token.fqn },
+      );
+    }
+    try {
+      return { field, value: value === undefined ? undefined : cast(value, field.rule.type) };
+    } catch (e) {
+      throw DeveloperError.from(e, `${where} got a value that does not fit its type`, {
+        $code: 'leyyo.core.asl.invalid-value',
+        key: where,
+      });
+    }
+  };
+  const write = (field: AslField, value: unknown): void => {
+    asl.set(field.token, value);
+    if (field.rule.setOnce === true) {
+      asl.$leyyo.freeze(field.token);
+    }
+  };
   const set: AslRuleSetBase<T> = {
     fqn,
     tokens: Object.freeze(Object.fromEntries(fields.map((f) => [f.name, f.token]))) as never,
     fields: Object.freeze(fields),
     set(name, value) {
-      const where = `${fqn}.${name}`;
-      const field = byName.get(name);
-      if (field === undefined) {
-        throw new DeveloperError('leyyo.core.asl.unknown-field', `${where} is not defined`, {
-          key: where,
-        });
-      }
-      const kinds = field.rule.kinds;
-      if (kinds !== undefined && !kinds.includes(asl.kind ?? '')) {
-        throw new DeveloperError(
-          'leyyo.core.asl.wrong-kind',
-          `${where} can be set only in ${kinds.join(', ')} contexts, not in ${String(asl.kind)}`,
-          { key: where, kind: asl.kind, kinds },
-        );
-      }
-      let checked: unknown;
-      try {
-        checked = value === undefined ? undefined : cast(value, field.rule.type);
-      } catch (e) {
-        throw DeveloperError.from(e, `${where} got a value that does not fit its type`, {
-          $code: 'leyyo.core.asl.invalid-value',
-          key: where,
-        });
-      }
-      asl.set(field.token, checked);
-      if (field.rule.setOnce === true) {
-        asl.$leyyo.freeze(field.token);
+      const checked = check(name, value);
+      write(checked.field, checked.value);
+    },
+    setAll(values) {
+      const checked = Object.entries(values).map(([name, value]) => check(name, value));
+      for (const item of checked) {
+        write(item.field, item.value);
       }
     },
   };

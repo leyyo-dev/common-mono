@@ -57,6 +57,8 @@ export class HandlerContext implements HandlerCall {
   /** `performance.now()` when the call started. */
   readonly startedAt: number;
   readonly #values = new Map<Token<unknown>, unknown>();
+  /** Values kept only in this handler context (`setLocal`). */
+  readonly #locals = new Map<Token<unknown>, unknown>();
   #input: unknown;
   #hasInput = false;
 
@@ -83,8 +85,21 @@ export class HandlerContext implements HandlerCall {
     }
   }
 
-  /** The value under a token, or `undefined`. */
+  /**
+   * Stores a value only in this handler context, never in the call scope: big objects of the
+   * transport (the request, the message, the connection) that the middleware and the handler
+   * read through `ctx`, but that must not sit in the async local storage, where only small
+   * values belong. A later `set` of the same token does not hide it.
+   */
+  setLocal<T>(key: Token<T>, value: T): void {
+    this.#locals.set(key, value);
+  }
+
+  /** The value under a token (a `setLocal` one first), or `undefined`. */
   find<T>(key: Token<T>): T | undefined {
+    if (this.#locals.has(key)) {
+      return this.#locals.get(key) as T;
+    }
     const scope = activeScope();
     return scope === undefined ? (this.#values.get(key) as T | undefined) : scope.find(key);
   }
@@ -95,7 +110,9 @@ export class HandlerContext implements HandlerCall {
    */
   get<T>(key: Token<T>): T {
     const scope = activeScope();
-    if (!(scope === undefined ? this.#values.has(key) : scope.has(key))) {
+    const isSet =
+      this.#locals.has(key) || (scope === undefined ? this.#values.has(key) : scope.has(key));
+    if (!isSet) {
       throw new DeveloperError(
         'leyyo.core.handler.missing-value',
         `${key.toString()} is not set in the handler context`,
