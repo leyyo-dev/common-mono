@@ -8,8 +8,8 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### db-manager
 
-- leyyo/entity-mono: PostgreSQL (`jsonb`), MongoDB and ClickHouse drivers, trash purge (its
-  `docs/todo.md`, "Phase 2").
+- leyyo/entity-mono: PostgreSQL (`jsonb`), MongoDB and ClickHouse drivers (its `docs/todo.md`,
+  "Phase 2"); trash purge, date parts and exchange amounts were built on 2026-11-06.
 - leyyo/sql-mono later phases: MySQL, MSSQL and Oracle drivers, transactions, streams, batches
   (its `docs/todo.md`).
 
