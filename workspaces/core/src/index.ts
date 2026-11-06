@@ -504,6 +504,7 @@ export {
   type CorrelationOptions,
   type HeaderBag,
 } from './asl/correlation.ts';
+export { propagation, type Propagation } from './asl/propagation.ts';
 export { LogLevelItems, type LineLevel, type LogLevel } from './log/level.ts';
 export { LogFormatItems, type LogContext, type LogFormat, type LogRecord } from './log/record.ts';
 export {

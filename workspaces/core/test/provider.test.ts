@@ -224,4 +224,15 @@ describe('[15.2] only the application attaches', () => {
     );
     expect(packageGuard.packageOf(import.meta.url)).toBeUndefined();
   });
+
+  it('[15.2.4] a built package owns its src too, where source maps point its frames', () => {
+    packageGuard.register('@test/built', 'file:///work/built/dist/guard.js');
+    try {
+      expect(packageGuard.packageOf('/work/built/dist/setup.js')).toBe('@test/built');
+      expect(packageGuard.packageOf('/work/built/src/setup.ts')).toBe('@test/built');
+      expect(packageGuard.packageOf('/work/built/test/fixture.ts')).toBeUndefined();
+    } finally {
+      packageGuard.$testReset('@test/built');
+    }
+  });
 });

@@ -156,6 +156,18 @@ Big objects of a transport (the request, the message, the connection) never go i
 they stay in the handler context with `ctx.setLocal(HTTP_REQUEST, request)`, which `ctx.get` and
 `ctx.find` read first.
 
+## Across services
+
+Transports carry two things of a context to the next service; services never write them:
+
+- The correlation id: `correlation.fromHeaders` / `toHeaders` for HTTP (`Correlation-Id`, renamed
+  or turned off by `CorrelationConfig`), `correlation.fromEvent` / `toEvent` for the headers of
+  brokers and pub/sub (always `correlation-id`).
+- The fields marked `propagate`: `propagation.toHeaders(headers)` writes them into the W3C
+  `baggage` header, one entry per field (its FQN, its value as percent-encoded JSON), after the
+  entries already there; `propagation.fromHeaders(headers)`, inside the new context, sets the ones
+  it knows through their rules and skips the rest. The same header serves HTTP and events.
+
 ## The language of a call
 
 `callLanguage` holds the language of the running call; a caller middleware sets it from

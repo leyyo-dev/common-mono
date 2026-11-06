@@ -14,8 +14,11 @@ function keyOf(packageName: string): symbol {
  * and a second copy fails at once instead. The application picks the version it uses.
  */
 export class PackageGuard {
-  /** The folder of each package that gave its guard's URL: the folder of that file. */
-  readonly #dirs = new Map<string, string>();
+  /**
+   * The folders of each package that gave its guard's URL: the folder of that file and, for a
+   * built `dist/`, the `src/` next to it, where source maps point frames of the built files.
+   */
+  readonly #dirs = new Map<string, readonly string[]>();
 
   /**
    * Registers `packageName`; called once in the entry point of the package, with its own name.
@@ -38,7 +41,12 @@ export class PackageGuard {
     if (moduleUrl !== undefined) {
       packageAssets.add(packageName, moduleUrl);
       const file = moduleUrl.startsWith('file:') ? fileURLToPath(moduleUrl) : moduleUrl;
-      this.#dirs.set(packageName, dirname(file) + sep);
+      const dir = dirname(file) + sep;
+      const built = `${sep}dist${sep}`;
+      this.#dirs.set(
+        packageName,
+        dir.endsWith(built) ? [dir, `${dir.slice(0, -built.length)}${sep}src${sep}`] : [dir],
+      );
     }
   }
 
@@ -56,10 +64,12 @@ export class PackageGuard {
     const path = file.startsWith('file:') ? fileURLToPath(file) : file;
     let found: string | undefined;
     let length = 0;
-    for (const [name, dir] of this.#dirs) {
-      if (path.startsWith(dir) && dir.length > length) {
-        found = name;
-        length = dir.length;
+    for (const [name, dirs] of this.#dirs) {
+      for (const dir of dirs) {
+        if (path.startsWith(dir) && dir.length > length) {
+          found = name;
+          length = dir.length;
+        }
       }
     }
     return found;

@@ -72,3 +72,17 @@ describe('[27.1] correlation header', () => {
     }).toThrow(DeveloperError);
   });
 });
+
+describe('[27.2] correlation of events', () => {
+  it('[27.2.1] reads and writes correlation-id, whatever the HTTP header is', () => {
+    correlation.configure({ header: 'X-Request-Id', isEnabled: false });
+    expect(correlation.eventHeader).toBe('correlation-id');
+    expect(correlation.fromEvent({ 'Correlation-Id': 'evt-1' })).toBe('evt-1');
+    expect(correlation.fromEvent({ 'correlation-id': 'bad id!' })).toBeUndefined();
+    const headers: Record<string, string> = {};
+    asl.$test({ correlationId: 'evt-2' }, () => {
+      correlation.toEvent(headers);
+    });
+    expect(headers).toEqual({ 'correlation-id': 'evt-2' });
+  });
+});

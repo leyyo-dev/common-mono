@@ -9,6 +9,8 @@ const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 /** What a correlation id read from outside may hold; anything else gets a new id. */
 const CORRELATION_ID = /^[\w.:-]{1,128}$/;
 const DEFAULT_HEADER = 'Correlation-Id';
+/** The header of events (`ctx.4.2`): fixed, lower case, never renamed or turned off. */
+const EVENT_HEADER = 'correlation-id';
 
 const HeaderName = defineValidator({
   fqn: 'leyyo.core.HeaderName',
@@ -38,11 +40,13 @@ export type HeaderBag = Readonly<Record<string, string | readonly string[] | und
 
 /**
  * Reads and writes the correlation id in headers, so every transport (servers, HTTP clients,
- * brokers) uses the same name and the same check. Services never write the header name.
+ * brokers, pub/sub) uses the same name and the same check. Services never write the header name.
  */
 export interface Correlation {
   /** The header name, or `undefined` when the header is turned off. */
   readonly header: string | undefined;
+  /** The header of events (messages of brokers and pub/sub): always `correlation-id`. */
+  readonly eventHeader: string;
   /**
    * Settings in code, over the environment.
    * @throws {DeveloperError} `leyyo.core.correlation.invalid-header` for a name that is not a header name.
@@ -52,12 +56,20 @@ export interface Correlation {
   fromHeaders(headers: HeaderBag): string | undefined;
   /** Writes the id of the active context into outgoing headers, when the header is on. */
   toHeaders(headers: Record<string, string>): void;
+  /** The id in the headers of an incoming event (any case), when it is well-formed. */
+  fromEvent(headers: HeaderBag): string | undefined;
+  /** Writes the id of the active context into the headers of an outgoing event. */
+  toEvent(headers: Record<string, string>): void;
   /** Drops the settings given in code. Only for tests. */
   $testReset(): void;
 }
 
 class CorrelationImpl implements Correlation {
   private _options: CorrelationOptions = {};
+
+  get eventHeader(): string {
+    return EVENT_HEADER;
+  }
 
   get header(): string | undefined {
     if (this._options.isEnabled === false) {
@@ -85,17 +97,7 @@ class CorrelationImpl implements Correlation {
 
   fromHeaders(headers: HeaderBag): string | undefined {
     const name = this.header?.toLowerCase();
-    if (name === undefined) {
-      return undefined;
-    }
-    for (const [key, raw] of Object.entries(headers)) {
-      if (key.toLowerCase() !== name) {
-        continue;
-      }
-      const value = typeof raw === 'string' ? raw : raw?.[0];
-      return value !== undefined && CORRELATION_ID.test(value) ? value : undefined;
-    }
-    return undefined;
+    return name === undefined ? undefined : this._read(headers, name);
   }
 
   toHeaders(headers: Record<string, string>): void {
@@ -106,8 +108,31 @@ class CorrelationImpl implements Correlation {
     }
   }
 
+  fromEvent(headers: HeaderBag): string | undefined {
+    return this._read(headers, EVENT_HEADER);
+  }
+
+  toEvent(headers: Record<string, string>): void {
+    const id = asl.correlationId;
+    if (id !== undefined) {
+      headers[EVENT_HEADER] = id;
+    }
+  }
+
   $testReset(): void {
     this._options = {};
+  }
+
+  /** The well-formed id under a lower-case name, in headers of any case. */
+  private _read(headers: HeaderBag, name: string): string | undefined {
+    for (const [key, raw] of Object.entries(headers)) {
+      if (key.toLowerCase() !== name) {
+        continue;
+      }
+      const value = typeof raw === 'string' ? raw : raw?.[0];
+      return value !== undefined && CORRELATION_ID.test(value) ? value : undefined;
+    }
+    return undefined;
   }
 }
 

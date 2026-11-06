@@ -68,6 +68,19 @@ export function $leyyoAslFieldsWhere(flag: 'pii' | 'propagate'): readonly AslFie
 }
 
 /**
+ * The fields marked `propagate`, each with the rule set that writes it after its checks.
+ * @internal
+ */
+export function aslPropagatedFields(): readonly {
+  readonly field: AslField;
+  readonly ruleSet: AslRuleSetBase<unknown>;
+}[] {
+  return ruleSets.flatMap((ruleSet) =>
+    ruleSet.fields.filter((f) => f.rule.propagate === true).map((field) => ({ field, ruleSet })),
+  );
+}
+
+/**
  * Defines context fields with a type and rules, under an FQN; each field gets its own token
  * (`com.yelmer.sales.Ctx.tenantId`), so rule sets of different packages never collide:
  *

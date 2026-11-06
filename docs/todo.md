@@ -73,7 +73,8 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 ### http next providers
 
 - leyyo/http-mono: undici, got, ky, superagent and node-fetch providers; `propagate` context
-  fields (together with leyyo/server-mono); streams; retries (its `docs/todo.md`).
+  fields through `propagation` of the core (together with leyyo/server-mono; leyyo/broker-mono
+  and leyyo/pubsub-mono carry them already); streams; retries (its `docs/todo.md`).
 
 ### server next
 
