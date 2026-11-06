@@ -1,3 +1,5 @@
+import { dirname, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DeveloperError } from '../errors/base.error.ts';
 import { packageAssets } from './package-assets.ts';
 
@@ -12,6 +14,9 @@ function keyOf(packageName: string): symbol {
  * and a second copy fails at once instead. The application picks the version it uses.
  */
 export class PackageGuard {
+  /** The folder of each package that gave its guard's URL: the folder of that file. */
+  readonly #dirs = new Map<string, string>();
+
   /**
    * Registers `packageName`; called once in the entry point of the package, with its own name.
    * A package that ships assets (texts, settings) gives `import.meta.url` of its guard file too:
@@ -32,6 +37,8 @@ export class PackageGuard {
     global[key] = true;
     if (moduleUrl !== undefined) {
       packageAssets.add(packageName, moduleUrl);
+      const file = moduleUrl.startsWith('file:') ? fileURLToPath(moduleUrl) : moduleUrl;
+      this.#dirs.set(packageName, dirname(file) + sep);
     }
   }
 
@@ -40,9 +47,28 @@ export class PackageGuard {
     return (globalThis as Record<symbol, unknown>)[keyOf(packageName)] !== undefined;
   }
 
+  /**
+   * The package a source file belongs to: the one whose guard's folder holds it (the deepest one),
+   * or `undefined` for the application's own files. Only packages that registered with
+   * `import.meta.url` are known.
+   */
+  packageOf(file: string): string | undefined {
+    const path = file.startsWith('file:') ? fileURLToPath(file) : file;
+    let found: string | undefined;
+    let length = 0;
+    for (const [name, dir] of this.#dirs) {
+      if (path.startsWith(dir) && dir.length > length) {
+        found = name;
+        length = dir.length;
+      }
+    }
+    return found;
+  }
+
   /** Only for tests: forgets `packageName`, so a fresh copy can be imported. */
   $testReset(packageName: string): void {
     Reflect.deleteProperty(globalThis, keyOf(packageName));
+    this.#dirs.delete(packageName);
     packageAssets.$testReset(packageName);
   }
 }

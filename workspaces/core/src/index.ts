@@ -539,6 +539,7 @@ export {
   type ProviderClass,
   type ProviderFactory,
 } from './provider/pool.ts';
+export { AttachGuard, attachGuard, type AttachCheck } from './provider/attach-guard.ts';
 export {
   BUILTIN_PII_KEYS,
   DEFAULT_LOG_LIMITS,

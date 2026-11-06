@@ -119,3 +119,16 @@ context as `leyyo.core.Call.language`.
 `errorTexts` is the process's error text source: set it once (`errorTexts.use(source)`, e.g. a
 `MapErrorTextSource`), and `errorTexts.localize(error)` answers the error's message in the call's
 language, or its own message when there is no text.
+
+## Only the application attaches
+
+Providers and the named instances of the pools (brokers, SQL connections, caches, document stores)
+are attached by the application alone. Every `attach()` asks `attachGuard.check({ kind, name,
+owner })`, which refuses:
+
+- an attach while the container creates an instance (a constructor, a factory or a `fork`):
+  `leyyo.core.pool.attach-in-construction`; injectables use what the application attached, by
+  name;
+- an attach from the code of another package (one registered with its guard's
+  `import.meta.url`): `leyyo.core.pool.attach-from-package`. A callback of the application that a
+  package calls is the application's own code and may attach.

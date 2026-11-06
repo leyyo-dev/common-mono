@@ -1,6 +1,7 @@
 import { stereotypes } from '../registry/stereotype.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import type { RootLogger } from '../log/logger.ts';
+import { attachGuard } from './attach-guard.ts';
 
 /**
  * The areas Leyyo defines (or will), each with its own abstract provider class; an application or
@@ -87,11 +88,13 @@ export class ProviderSetup<P extends Provider, O extends object = object> {
 
   /**
    * Creates the provider and adds it to the pool; returns it.
-   * @throws {DeveloperError} `leyyo.core.provider.attached` for a second call, the checks of the
+   * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction` and
+   * `leyyo.core.pool.attach-from-package` (`attachGuard`), `leyyo.core.provider.attached` for a second call, the checks of the
    * area (`provider.$leyyo.attach`) and `leyyo.core.provider.missing-options` when the provider needs an
    * option that was not given.
    */
   attach(): P {
+    attachGuard.check({ kind: 'provider', name: this.#name ?? 'default', owner: '@leyyo/core' });
     const created = this.#build();
     provider.$leyyo.attach(created);
     return created;

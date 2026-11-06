@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  Container,
+  fork,
+  Injectable,
   logger,
+  packageGuard,
+  token,
   LogWriterProvider,
   LogWriterSetup,
   Provider,
@@ -162,5 +167,61 @@ describe('[15.1] provider pool', () => {
     expect(() => {
       provider.verify();
     }).toThrow('never attached');
+  });
+});
+
+describe('[15.2] only the application attaches', () => {
+  afterEach(() => {
+    clearTestAreas();
+    packageGuard.$testReset('@test/attacher');
+  });
+
+  it('[15.2.1] an attach while the container creates an instance is refused, also in a fork', () => {
+    @Injectable()
+    class Opener {
+      readonly cache = MemoryCacheProvider.create('in-ctor').attach();
+    }
+    const scope = new Container();
+    expect(() => scope.get(Opener)).toThrow(
+      expect.objectContaining({ code: 'leyyo.core.pool.attach-in-construction' }),
+    );
+    const Forked = fork(Opener, 'test.provider.ForkedOpener');
+    expect(() => scope.get(Forked)).toThrow(
+      expect.objectContaining({ code: 'leyyo.core.pool.attach-in-construction' }),
+    );
+    const made = token<unknown>('test.provider.Made');
+    scope.provide(made, { useFactory: () => MemoryCacheProvider.create('in-factory').attach() });
+    expect(() => scope.get(made)).toThrow(
+      expect.objectContaining({ code: 'leyyo.core.pool.attach-in-construction' }),
+    );
+  });
+
+  it('[15.2.2] an attach from the code of another package is refused', async () => {
+    const { attachHere } = await import('./fixtures/attacher/attach.ts');
+    packageGuard.register(
+      '@test/attacher',
+      new URL('./fixtures/attacher/attach.ts', import.meta.url).href,
+    );
+    expect(() => attachHere(MemoryCacheProvider.create('from-lib'))).toThrow(
+      expect.objectContaining({
+        code: 'leyyo.core.pool.attach-from-package',
+        params: expect.objectContaining({ package: '@test/attacher' }) as unknown,
+      }),
+    );
+  });
+
+  it('[15.2.3] the application attaches, also through a callback a package calls', async () => {
+    const { callBack } = await import('./fixtures/attacher/attach.ts');
+    packageGuard.register(
+      '@test/attacher',
+      new URL('./fixtures/attacher/attach.ts', import.meta.url).href,
+    );
+    expect(MemoryCacheProvider.create('from-app').attach().name).toBe('from-app');
+    const attached = callBack(() => MemoryCacheProvider.create('via-callback').attach());
+    expect((attached as Provider).name).toBe('via-callback');
+    expect(packageGuard.packageOf(new URL('../src/index.ts', import.meta.url).href)).toBe(
+      '@leyyo/core',
+    );
+    expect(packageGuard.packageOf(import.meta.url)).toBeUndefined();
   });
 });

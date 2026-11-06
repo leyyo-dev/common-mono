@@ -187,6 +187,17 @@ interface Construction {
 
 /** Classes being constructed by a container, innermost last; `inject()` reads the top. */
 const constructions: Construction[] = [];
+/** How many instances (classes or factories) the containers are creating right now. */
+let creating = 0;
+
+/**
+ * Whether a container is creating an instance right now: a class's constructor or a factory runs.
+ * Pools refuse to attach then (`prv.6.6`).
+ * @internal
+ */
+export function isCreatingInstance(): boolean {
+  return creating > 0;
+}
 /** The container that created each instance; lazy `@Inject` accessors resolve from it. */
 const owners = new WeakMap<object, Container>();
 
@@ -589,21 +600,32 @@ export class Container {
       throw cycleError([...this.#resolving.slice(at), key]);
     }
     this.#resolving.push(key);
+    const isCreating = entry.kind === 'class' || entry.kind === 'factory';
+    if (isCreating) {
+      creating++;
+    }
     try {
-      switch (entry.kind) {
-        case 'alias': {
-          this.#addEdge(key, entry.target);
-          const value = this.get(entry.target);
-          this.#store(key, value);
-          return value;
-        }
-        case 'class':
-          return this.#construct(key, entry.cls(), entry.scope);
-        case 'factory':
-          return this.#callFactory(key, entry);
-      }
+      return this.#make(key, entry);
     } finally {
+      if (isCreating) {
+        creating--;
+      }
       this.#resolving.pop();
+    }
+  }
+
+  #make(key: InjectionKey, entry: Exclude<Entry, { kind: 'value' }>): unknown {
+    switch (entry.kind) {
+      case 'alias': {
+        this.#addEdge(key, entry.target);
+        const value = this.get(entry.target);
+        this.#store(key, value);
+        return value;
+      }
+      case 'class':
+        return this.#construct(key, entry.cls(), entry.scope);
+      case 'factory':
+        return this.#callFactory(key, entry);
     }
   }
 
