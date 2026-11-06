@@ -4,7 +4,7 @@ import {
   fieldsOf,
   registry,
   type AnyClass,
-  type DecoratorDef,
+  type DecoratorSpec,
 } from '@leyyo/core';
 import type { HttpMethod, HttpRoute } from './route.ts';
 
@@ -43,82 +43,115 @@ const HEADER = /^[A-Za-z0-9-]+$/;
 /** A cookie name: an RFC 6265 token. */
 const COOKIE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
-function sourceDef(name: string): DecoratorDef<SourceOptions> {
-  return builtin(`leyyo.http.${name}`, () =>
-    registry.define<SourceOptions>({
-      fqn: `leyyo.http.${name}`,
-      targets: ['field', 'accessor'],
-      category: 'field',
-      tags: ['http', 'http-source'],
-      validate: (options) => {
-        if (options.source === 'cookie' && options.name !== undefined) {
-          if (!COOKIE.test(options.name)) {
-            throw new DeveloperError(
-              'leyyo.http.invalid-cookie',
-              `@Cookie needs a cookie name such as 'session', not '${options.name}'`,
-              { cookie: options.name },
-            );
-          }
-        } else if (options.name !== undefined && !HEADER.test(options.name)) {
-          throw new DeveloperError(
-            'leyyo.http.invalid-header',
-            `@Header needs a header name such as 'Accept-Language', not '${options.name}'`,
-            { header: options.name },
-          );
-        }
-        if (
-          options.maxSizeBytes !== undefined &&
-          (!Number.isInteger(options.maxSizeBytes) || options.maxSizeBytes <= 0)
-        ) {
-          throw new DeveloperError(
-            'leyyo.http.invalid-upload',
-            '@Upload needs a positive maxSizeBytes',
-            { maxSizeBytes: options.maxSizeBytes },
-          );
-        }
-      },
-    }),
-  );
-}
+/**
+ * The rules every source decorator shares: its category, tags and the check of its options. Each
+ * source is defined on its own below, so the build reads its FQN and targets.
+ */
+const SOURCE_RULES: Pick<DecoratorSpec<SourceOptions>, 'category' | 'tags' | 'validate'> = {
+  category: 'field',
+  tags: ['http', 'http-source'],
+  validate: (options) => {
+    if (options.source === 'cookie' && options.name !== undefined) {
+      if (!COOKIE.test(options.name)) {
+        throw new DeveloperError(
+          'leyyo.http.invalid-cookie',
+          `@Cookie needs a cookie name such as 'session', not '${options.name}'`,
+          { cookie: options.name },
+        );
+      }
+    } else if (options.name !== undefined && !HEADER.test(options.name)) {
+      throw new DeveloperError(
+        'leyyo.http.invalid-header',
+        `@Header needs a header name such as 'Accept-Language', not '${options.name}'`,
+        { header: options.name },
+      );
+    }
+    if (
+      options.maxSizeBytes !== undefined &&
+      (!Number.isInteger(options.maxSizeBytes) || options.maxSizeBytes <= 0)
+    ) {
+      throw new DeveloperError(
+        'leyyo.http.invalid-upload',
+        '@Upload needs a positive maxSizeBytes',
+        { maxSizeBytes: options.maxSizeBytes },
+      );
+    }
+  },
+};
 
-const defs = {
-  path: sourceDef('Path'),
-  query: sourceDef('Query'),
-  header: sourceDef('Header'),
-  cookie: sourceDef('Cookie'),
-  body: sourceDef('Body'),
-  upload: sourceDef('Upload'),
-} as const;
+const pathDef = builtin('leyyo.http.Path', () =>
+  registry.define<SourceOptions>({
+    fqn: 'leyyo.http.Path',
+    targets: ['field', 'accessor'],
+    ...SOURCE_RULES,
+  }),
+);
+const queryDef = builtin('leyyo.http.Query', () =>
+  registry.define<SourceOptions>({
+    fqn: 'leyyo.http.Query',
+    targets: ['field', 'accessor'],
+    ...SOURCE_RULES,
+  }),
+);
+const headerDef = builtin('leyyo.http.Header', () =>
+  registry.define<SourceOptions>({
+    fqn: 'leyyo.http.Header',
+    targets: ['field', 'accessor'],
+    ...SOURCE_RULES,
+  }),
+);
+const cookieDef = builtin('leyyo.http.Cookie', () =>
+  registry.define<SourceOptions>({
+    fqn: 'leyyo.http.Cookie',
+    targets: ['field', 'accessor'],
+    ...SOURCE_RULES,
+  }),
+);
+const bodyDef = builtin('leyyo.http.Body', () =>
+  registry.define<SourceOptions>({
+    fqn: 'leyyo.http.Body',
+    targets: ['field', 'accessor'],
+    ...SOURCE_RULES,
+  }),
+);
+const uploadDef = builtin('leyyo.http.Upload', () =>
+  registry.define<SourceOptions>({
+    fqn: 'leyyo.http.Upload',
+    targets: ['field', 'accessor'],
+    ...SOURCE_RULES,
+  }),
+);
 
 // A field has one source.
-const all = Object.values(defs);
-all.forEach((def, index) => {
-  def.conflicts(...all.slice(index + 1));
-});
+pathDef.conflicts(queryDef, headerDef, cookieDef, bodyDef, uploadDef);
+queryDef.conflicts(headerDef, cookieDef, bodyDef, uploadDef);
+headerDef.conflicts(cookieDef, bodyDef, uploadDef);
+cookieDef.conflicts(bodyDef, uploadDef);
+bodyDef.conflicts(uploadDef);
 
 /** The field is a path parameter of the route (`/orders/:orderId` → `orderId`). */
-export const Path = defs.path.factory(() => defs.path.decorate({ source: 'path' }));
+export const Path = pathDef.factory(() => pathDef.decorate({ source: 'path' }));
 /** The field is a query parameter. */
-export const Query = defs.query.factory(() => defs.query.decorate({ source: 'query' }));
+export const Query = queryDef.factory(() => queryDef.decorate({ source: 'query' }));
 /** The field is a request header, by default the field's own name: `@Header('Accept-Language')`. */
-export const Header = defs.header.factory((name?: string) =>
-  defs.header.decorate(name === undefined ? { source: 'header' } : { source: 'header', name }),
+export const Header = headerDef.factory((name?: string) =>
+  headerDef.decorate(name === undefined ? { source: 'header' } : { source: 'header', name }),
 );
 /**
  * The field is a request cookie, by default the field's own name: `@Cookie('session')`. Cookie
  * names are case-sensitive and kept as given.
  */
-export const Cookie = defs.cookie.factory((name?: string) =>
-  defs.cookie.decorate(name === undefined ? { source: 'cookie' } : { source: 'cookie', name }),
+export const Cookie = cookieDef.factory((name?: string) =>
+  cookieDef.decorate(name === undefined ? { source: 'cookie' } : { source: 'cookie', name }),
 );
 /** The field is in the body (JSON, or a field of a multipart form). */
-export const Body = defs.body.factory(() => defs.body.decorate({ source: 'body' }));
+export const Body = bodyDef.factory(() => bodyDef.decorate({ source: 'body' }));
 /**
  * The field is a file of a multipart form, under the field's name; its type is
  * `leyyo.http.HttpFile` (or a list of them).
  */
-export const Upload = defs.upload.factory((options: UploadOptions = {}) =>
-  defs.upload.decorate({ ...options, source: 'upload' }),
+export const Upload = uploadDef.factory((options: UploadOptions = {}) =>
+  uploadDef.decorate({ ...options, source: 'upload' }),
 );
 
 /** The sources the class's fields declare, by field. */

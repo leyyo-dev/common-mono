@@ -10,7 +10,6 @@ import {
   stereotypes,
   toNode,
   type AnyClass,
-  type DecoratorDef,
   type TypeInput,
   type TypeNode,
 } from '@leyyo/core';
@@ -85,17 +84,21 @@ const routeDef = builtin('leyyo.http.Route', () =>
   }),
 );
 
-function methodDef(method: HttpMethod, name: string): DecoratorDef<RouteOptions> {
-  return builtin(`leyyo.http.${name}`, () =>
-    routeDef.alias({ fqn: `leyyo.http.${name}`, defaults: { method } }),
-  );
-}
-
-const getDef = methodDef('GET', 'Get');
-const postDef = methodDef('POST', 'Post');
-const putDef = methodDef('PUT', 'Put');
-const patchDef = methodDef('PATCH', 'Patch');
-const deleteDef = methodDef('DELETE', 'Delete');
+const getDef = builtin('leyyo.http.Get', () =>
+  routeDef.alias({ fqn: 'leyyo.http.Get', defaults: { method: 'GET' } }),
+);
+const postDef = builtin('leyyo.http.Post', () =>
+  routeDef.alias({ fqn: 'leyyo.http.Post', defaults: { method: 'POST' } }),
+);
+const putDef = builtin('leyyo.http.Put', () =>
+  routeDef.alias({ fqn: 'leyyo.http.Put', defaults: { method: 'PUT' } }),
+);
+const patchDef = builtin('leyyo.http.Patch', () =>
+  routeDef.alias({ fqn: 'leyyo.http.Patch', defaults: { method: 'PATCH' } }),
+);
+const deleteDef = builtin('leyyo.http.Delete', () =>
+  routeDef.alias({ fqn: 'leyyo.http.Delete', defaults: { method: 'DELETE' } }),
+);
 
 /** A `GET` route; its input comes from the path and the query by default. */
 export const Get = getDef.factory((path = '') => getDef.decorate({ method: 'GET', path }));
