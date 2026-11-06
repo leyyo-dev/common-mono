@@ -45,9 +45,10 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### graphql
 
-- **Important:** validators and pipes give `graphql` named properties for the GraphQL schema, as
-  they give `json-schema` today (leyyo/doc-mono `docs/todo.md`).
-- GraphQL transport: resolvers in a `graphql` context.
+- Done in leyyo/graphql-mono (`@leyyo/graphql`, `@leyyo/graphql-http` 4.1.14): resolvers in a
+  `graphql` context, the schema, the `/graphql` endpoint. Validators and pipes give no `graphql`
+  named properties: the schema builder reads their `json-schema` parts (decided 2026-11-06, its
+  `docs/design.md`, "Rules and documents"). What is left is in its `docs/todo.md`.
 
 ### iam-manager
 
