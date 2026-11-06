@@ -71,6 +71,11 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 - leyyo/http-mono: undici, got, ky, superagent and node-fetch providers; `propagate` context
   fields (together with leyyo/server-mono); streams; retries (its `docs/todo.md`).
 
+### cqrs and event sourcing
+
+- CQRS: commands and queries with their handlers, apart from each other (user, 2026-11-06).
+- Event sourcing: the state of a record built from its stored events, with snapshots.
+
 ## Phase 5
 
 ### iam-server
