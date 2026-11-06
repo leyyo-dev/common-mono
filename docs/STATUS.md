@@ -655,7 +655,7 @@ import.meta.url)` adds the `assets` folder next to a package's guard file; the a
   Owners elsewhere: `repository` (suffix `repo`) and `dto:entity` (leyyo/entity-mono 4.1.22);
   asked for: `remote` (leyyo/http-mono), `controller` (leyyo/server-mono), `listener` and
   `producer` with the event transport (leyyo/broker-mono has `broker:<driver>` for its brokers).
-- **Call fields** (`workspaces/core/src/asl/calls.ts`): what a call knows about itself, small
+- **Call fields** (`workspaces/core/src/asl/call.ctx.ts`): what a call knows about itself, small
   values under OpenTelemetry names, never propagated. `callHandler.name` and, when the call ends, `isOk`, `errorType`,
   `errorStatus` (written by `compileHandler` inside the call's context), `appCall.stage` (the lifecycle), `messaging` (`system`, `destination`,
   `group`, `messageId`, `attempt`; one set for brokers, pub/sub, NATS and IoT, all in an `event`

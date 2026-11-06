@@ -9,7 +9,7 @@ import { stableTopologicalSort, type OrderConstraint } from '../registry/order.t
 import { registry as globalRegistry, type AnyClass, type Registry } from '../registry/registry.ts';
 import { hookDefOf, hooksOf, type HookStage } from './hooks.ts';
 import { callScope, runInScope } from '../handler/scope.ts';
-import { appCall } from '../asl/calls.ts';
+import { appCall } from '../asl/call.ctx.ts';
 import { logger, type Logger } from '../log/logger.ts';
 import { provider } from '../provider/pool.ts';
 import { config as globalConfig, type ConfigEngine } from '../config/engine.ts';
