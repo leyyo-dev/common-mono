@@ -83,6 +83,11 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 - The settings server is the config server (decided on 2026-11-06): one remote source for config
   and settings. The `k8s` rule already mounts the settings (`k8s.8`).
 
-### starter
+## Phase 6 (last)
 
-- An example service built on every part, and a getting-started guide.
+Documentation and adoption, after the platform itself (user, 2026-11-06):
+
+- Detailed examples: an example service built on every part (the former "starter").
+- A playbook: how to build, run and operate a Leyyo service, decision by decision.
+- The corporate website of Leyyo.
+- Tutorials and a getting-started guide.
