@@ -246,7 +246,9 @@ export function compileHandler(
         if (result.ok && result.stream !== undefined) {
           // The call ends with its stream: the outcome, the log and the duration come then, in
           // the call's context, which the stream keeps while the transport reads it.
-          const bind = callScope()?.bind ?? (<F>(fn: F): F => fn);
+          const scope = callScope();
+          const bind = <A extends unknown[], R>(fn: (...args: A) => R): ((...args: A) => R) =>
+            scope?.bind?.(fn) ?? fn;
           const stream = followStream(result.stream, bind, (error) => {
             finish(
               error === undefined
@@ -382,7 +384,10 @@ function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
   );
 }
 
-/** The items of a stream, each one mapped when it is read. */
+/**
+ * The items of a stream, each one mapped when it is read.
+ * @yields {unknown} Each item of `source` after `map`.
+ */
 async function* mapItems(
   source: AsyncIterable<unknown>,
   map: (item: unknown) => unknown,

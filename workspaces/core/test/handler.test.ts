@@ -494,7 +494,8 @@ describe('[10.4] streams', () => {
     @Output(LineDto)
     async *lines(): AsyncGenerator<LineDto> {
       for (let n = 1; n <= 3; n++) {
-        yield Object.assign(new LineDto(), { secret: `s${n}`, n, extra: asl.find(LINE) });
+        await Promise.resolve();
+        yield Object.assign(new LineDto(), { secret: `s${String(n)}`, n, extra: asl.find(LINE) });
       }
     }
 
@@ -508,6 +509,7 @@ describe('[10.4] streams', () => {
 
     @Post('/broken')
     async *broken(): AsyncGenerator<{ readonly n: number }> {
+      await Promise.resolve();
       yield { n: 1 };
       throw new ForbiddenError();
     }
