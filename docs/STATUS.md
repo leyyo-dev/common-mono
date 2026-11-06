@@ -143,6 +143,8 @@ container })` checks everything once (method, endpoint decorator, host, matching
   `leyyo.core.handler.invalid-output`) → response pipes → `serialize` (plain JSON-ready data).
   It never throws: `toErrorResult` maps errors to `{ ok: false, status, body }` with the public
   JSON for 4xx and a generic `Internal error` with only the code for 5xx.
+  `joinScope: true` (2026-11-06, for leyyo/graphql-mono) runs a call in the open context of its
+  kind instead of a new one, so the resolvers of one GraphQL operation share its context.
 
 - **Phase 2c-2a step 3, middleware:** `defineEnricher` (writes into the context), `defineCheck`
   (yes/no; `false` → its `failure` status/code/message; stage `request` before the input

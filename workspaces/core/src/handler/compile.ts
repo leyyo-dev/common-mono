@@ -28,6 +28,12 @@ export interface CompileOptions {
   readonly container?: Container;
   /** Application-wide middleware and duration settings; the global `pipeline` by default. */
   readonly pipeline?: PipelineSettings;
+  /**
+   * Runs a call in the active context when one of the handler's context kind is open, instead of
+   * a new one: the resolvers of one GraphQL operation share its context (its values, correlation
+   * id and memo). Without an open context of that kind, the call opens its own as usual.
+   */
+  readonly joinScope?: boolean;
 }
 
 /** A middleware of a plan with its options. */
@@ -176,8 +182,13 @@ export function compileHandler(
     middleware,
     durationLimits: limits,
     invoke(raw, prepare) {
-      // With a call scope (async local storage), the whole call runs in its own context.
-      return runInScope(context, async () => {
+      // With a call scope (async local storage), the whole call runs in its own context, or in
+      // the open one of its kind with `joinScope`.
+      const scope = callScope();
+      const isJoining =
+        options.joinScope === true && scope?.isActive === true && scope.kind === context;
+      const inScope = <R>(fn: () => R): R => (isJoining ? fn() : runInScope(context, fn));
+      return inScope(async () => {
         const ctx = new HandlerContext({ context, host: cls, member, raw });
         let result: HandlerResult;
         try {

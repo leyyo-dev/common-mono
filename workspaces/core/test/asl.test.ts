@@ -262,4 +262,39 @@ describe('[20.3] with handlers and the lifecycle', () => {
     });
     expect(result).toBe('given');
   });
+
+  it('[20.3.5] joins the open context of its kind with joinScope', async () => {
+    const joined = compileHandler(TenantApi, 'read', {
+      container: new Container({ classes: [TenantApi] }),
+      pipeline: new PipelineSettings(),
+      joinScope: true,
+    });
+    const seen = await asl.run(
+      'http',
+      async () => {
+        const outer = asl.contextId;
+        const result = await joined.invoke(undefined);
+        // The handler's value stays in the shared context.
+        return { result, outer, inner: asl.contextId, tenant: asl.find(TENANT) };
+      },
+      { correlationId: 'op-1' },
+    );
+    expect(seen.result).toMatchObject({ ok: true, body: { tenant: 'from-handler', kind: 'http' } });
+    expect(seen.inner).toBe(seen.outer);
+    expect(seen.tenant).toBe('from-handler');
+  });
+
+  it('[20.3.6] opens its own context with joinScope when none of its kind is open', async () => {
+    const joined = compileHandler(TenantApi, 'read', {
+      container: new Container({ classes: [TenantApi] }),
+      pipeline: new PipelineSettings(),
+      joinScope: true,
+    });
+    const tenant = await asl.run('event', async () => {
+      await joined.invoke(undefined);
+      return asl.find(TENANT);
+    });
+    expect(tenant).toBeUndefined();
+    expect(await joined.invoke(undefined)).toMatchObject({ ok: true, body: { kind: 'http' } });
+  });
 });
