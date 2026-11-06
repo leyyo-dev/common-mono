@@ -485,7 +485,7 @@ export {
   type SettingsValues,
 } from './config/settings.ts';
 export { CommonConfig, EnvironmentItems, type Environment } from './config/common.ts';
-export { LogConfig } from './log/config.ts';
+export { LogConfig } from './config/log.config.ts';
 export { callLanguage, errorTexts, type CallLanguage, type ErrorTexts } from './asl/language.ts';
 export {
   correlation,

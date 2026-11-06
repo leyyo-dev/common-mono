@@ -5,7 +5,7 @@ import type { DurationKind } from '../handler/duration.ts';
 import { callScope } from '../handler/scope.ts';
 import { provider } from '../provider/pool.ts';
 import { nameOf } from '../registry/fqn.ts';
-import { LogConfig } from './config.ts';
+import { LogConfig } from '../config/log.config.ts';
 import { isLevelOn, LogLevelItems, type LineLevel, type LogLevel } from './level.ts';
 import { lineToJson, LogWriterProvider, type LogLine } from './provider.ts';
 import type { LogContext, LogFormat, LogRecord } from './record.ts';

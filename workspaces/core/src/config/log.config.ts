@@ -1,7 +1,7 @@
-import { Config } from '../config/decorators.ts';
+import { Config } from './decorators.ts';
 import { Field } from '../pipeline/rules.ts';
-import type { LogLevel } from './level.ts';
-import type { LogFormat } from './record.ts';
+import type { LogLevel } from '../log/level.ts';
+import type { LogFormat } from '../log/record.ts';
 
 /**
  * Log settings from the environment: `LOG_LEVEL` for every logger, `LOG_LEVELS` per logger name

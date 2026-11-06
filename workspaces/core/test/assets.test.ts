@@ -35,7 +35,9 @@ describe('[29.1] reading', () => {
     packageGuard.register('@test/a', a.url);
     packageGuard.register('@test/b', b.url);
     packageAssets.useAppDir(join(app.dir, 'assets'));
-    expect(packageAssets.read('i18n').map((f) => [f.origin, f.name, f.value])).toEqual([
+    // @leyyo/core registers its own texts too; the order of the test packages is what counts.
+    const read = packageAssets.read('i18n').filter((f) => f.origin !== '@leyyo/core');
+    expect(read.map((f) => [f.origin, f.name, f.value])).toEqual([
       ['@test/a', 'en.json', { x: 1 }],
       ['@test/a', 'tr.json', { x: 2 }],
       ['@test/b', 'en.json', { x: 3 }],
