@@ -24,6 +24,10 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### infra
 
+- Logs of the call fields (leyyo rule ctx.9): the log schema maps the transports' call sets by
+  default, and the developer's `mapContext` adds only their own fields; `@leyyo/log-ecs` gets
+  fields for them (`http.route`, `messaging.destination.name`, `rpc.method`...) in its template.
+
 - OpenTelemetry: traces and metrics, the correlation id and the context fields carried into spans.
 - Health endpoints for Kubernetes: liveness, startup and readiness probes, the checks of the
   dependencies, the metrics endpoint (`@leyyo/app-infra` of leyyo/app-mono, rule `inf`).
