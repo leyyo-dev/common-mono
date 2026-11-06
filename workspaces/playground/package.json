@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/playground",
-  "version": "4.1.47",
+  "version": "4.1.48",
   "private": true,
   "keywords": [
     "leyyo",
@@ -27,7 +27,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "build": "rimraf dist && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.existsSync('src/assets')&&fs.cpSync('src/assets','dist/assets',{recursive:true})\"",
+    "build": "rimraf dist && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.existsSync('src/assets')&&fs.cpSync('src/assets','dist/assets',{recursive:true})\" && leyyo-build manifest",
     "test": "vitest run",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
