@@ -462,6 +462,12 @@ export {
   type SecretOptions,
 } from './config/decorators.ts';
 export {
+  sourceSettings,
+  type SourceOwner,
+  type SourceSettings,
+  type SourceSettingsTool,
+} from './config/source-settings.ts';
+export {
   config,
   ConfigEngine,
   ConfigLoadError,

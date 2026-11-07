@@ -685,6 +685,13 @@ fallback: 'SQL_PG' })` gives every non-secret field the key of that prefix as it
   (`alias-to-secret`); names are checked at decoration (`empty-alias`, `invalid-alias`,
   `repeated-alias`). `ConfigRef<T>` (an FQN, the class or an arrow returning it) and
   `config.classOf(ref)`, which resolves it before the load (`unknown-ref`). A section read after the load now clears its keys like a loaded one.
+- **Settings of data sources** (`workspaces/core/src/config/source-settings.ts`), for the setups of
+  the data source repos (the leyyo `dsr` rule): `sourceSettings.of(value, ownConfig, { area, name },
+defaultName)` turns what `.configure(...)` takes into `SourceSettings` (the options, or a
+  reference to the driver's config, read under the instance's name: the own section for the
+  default name, a fork made once with the name in its prefix and FQN for another);
+  `sourceSettings.read(settings, owner)` gives the options or the section's values after the load
+  (`leyyo.<area>.no-config`, `leyyo.<area>.wrong-config`).
 
 ## Build-time checks (for `@leyyo/build`)
 
