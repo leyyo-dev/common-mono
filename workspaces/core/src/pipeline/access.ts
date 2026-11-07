@@ -198,10 +198,10 @@ export class FieldAccessEngine {
     if (rules.size === 0) {
       return () => true;
     }
-    const who = this.#callerOf(caller);
+    const who = this._callerOf(caller);
     return (field) => {
       const fieldRules = rules.get(field);
-      return fieldRules === undefined || this.#allows(fieldRules, 'view', who);
+      return fieldRules === undefined || this._allows(fieldRules, 'view', who);
     };
   }
 
@@ -233,7 +233,7 @@ export class FieldAccessEngine {
     if (rules.size === 0) {
       return [];
     }
-    const who = this.#callerOf(caller);
+    const who = this._callerOf(caller);
     const before = (previous ?? {}) as Readonly<Record<string, unknown>>;
     const after = input as Readonly<Record<string, unknown>>;
     const denied: string[] = [];
@@ -242,7 +242,7 @@ export class FieldAccessEngine {
         continue;
       }
       const op = this.operationOf(before[field], after[field]);
-      if (op !== undefined && !this.#allows(fieldRules, op, who)) {
+      if (op !== undefined && !this._allows(fieldRules, op, who)) {
         denied.push(field);
       }
     }
@@ -265,7 +265,7 @@ export class FieldAccessEngine {
     }
   }
 
-  #allows(rules: FieldRules, op: FieldOperation, caller: AccessCaller): boolean {
+  private _allows(rules: FieldRules, op: FieldOperation, caller: AccessCaller): boolean {
     const matches = (rule: FieldAccessRule): boolean =>
       (rule.permission ?? []).some((v) => caller.permissions?.includes(v) === true) ||
       (rule.role ?? []).some((v) => caller.roles?.includes(v) === true) ||
@@ -276,7 +276,7 @@ export class FieldAccessEngine {
     return (rules.allow.get(op) ?? []).every(matches);
   }
 
-  #callerOf(caller: AccessCaller | undefined): AccessCaller {
+  private _callerOf(caller: AccessCaller | undefined): AccessCaller {
     if (caller !== undefined) {
       return caller;
     }

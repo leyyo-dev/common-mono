@@ -29,26 +29,26 @@ export interface ErrorDefOptions {
  * Only registered classes are revived; anything else becomes a plain BaseError.
  */
 class ErrorPool {
-  readonly #byName = new Map<string, ErrorClass>();
+  private readonly _byName = new Map<string, ErrorClass>();
 
   /** Registers `ctor` under its name. */
   register(ctor: ErrorClass): void {
-    this.#byName.set(ctor.name, ctor);
+    this._byName.set(ctor.name, ctor);
     stereotypes.$leyyo.mark(ctor, 'error');
   }
 
   /** Finds a registered error class by FQN, then by name. */
   find(key: string): ErrorClass | undefined {
     const byFqn = findByFqn(key);
-    if (typeof byFqn === 'function' && this.#byName.get(byFqn.name) === byFqn) {
+    if (typeof byFqn === 'function' && this._byName.get(byFqn.name) === byFqn) {
       return byFqn as ErrorClass;
     }
-    return this.#byName.get(key);
+    return this._byName.get(key);
   }
 
   /** All registered error classes. */
   get classes(): readonly ErrorClass[] {
-    return [...new Set(this.#byName.values())];
+    return [...new Set(this._byName.values())];
   }
 }
 

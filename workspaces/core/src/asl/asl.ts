@@ -63,41 +63,39 @@ export interface AslLeyyo {
  * context by themselves once this package is imported.
  */
 export class Asl implements CallScope {
-  #view: AslLeyyo | undefined;
+  private _view: AslLeyyo | undefined;
 
   /**
    * Members only leyyo packages use.
    * @internal
    */
   get $leyyo(): AslLeyyo {
-    if (this.#view === undefined) {
-      this.#view = {
-        markPii: (key) => {
-          this.#markPii(key);
-        },
-        freeze: (key) => {
-          this.#freeze(key);
-        },
-        isFrozen: (key) => this.#storage.getStore()?.frozen.has(key) ?? false,
-      };
-    }
-    return this.#view;
+    this._view ??= {
+      markPii: (key) => {
+        this._markPii(key);
+      },
+      freeze: (key) => {
+        this._freeze(key);
+      },
+      isFrozen: (key) => this._storage.getStore()?.frozen.has(key) ?? false,
+    };
+    return this._view;
   }
 
-  readonly #storage = new AsyncLocalStorage<Frame>();
-  #nextContextId: () => ContextId = nextNumber;
-  #nextCorrelationId: () => string = randomUUID;
+  private readonly _storage = new AsyncLocalStorage<Frame>();
+  private _nextContextId: () => ContextId = nextNumber;
+  private _nextCorrelationId: () => string = randomUUID;
   /** Keys whose values are personal data (rule `pii` of `defineAslRules`). */
-  readonly #piiKeys = new Set<Token<unknown>>();
+  private readonly _piiKeys = new Set<Token<unknown>>();
 
   /** Whether a context is active. */
   get isActive(): boolean {
-    return this.#storage.getStore() !== undefined;
+    return this._storage.getStore() !== undefined;
   }
 
   /** The kind of the active context (`http`, `event`, `app`, `test`...). */
   get kind(): AslKind | undefined {
-    return this.#storage.getStore()?.kind;
+    return this._storage.getStore()?.kind;
   }
 
   /** Whether the active context is of the kind, e.g. `asl.is('http')`. */
@@ -107,17 +105,17 @@ export class Asl implements CallScope {
 
   /** Id of the active context; every `run` and `fork` gets a new one (1, 2, 3... by default). */
   get contextId(): ContextId | undefined {
-    return this.#storage.getStore()?.contextId;
+    return this._storage.getStore()?.contextId;
   }
 
   /** Ids of the enclosing contexts, outermost first; `undefined` for a context opened by `run`. */
   get parentIds(): readonly ContextId[] | undefined {
-    return this.#storage.getStore()?.parentIds;
+    return this._storage.getStore()?.parentIds;
   }
 
   /** `parentIds` followed by `contextId`, e.g. `[1, 4, 9]`. */
   get contextPath(): readonly ContextId[] | undefined {
-    const frame = this.#storage.getStore();
+    const frame = this._storage.getStore();
     if (frame === undefined) {
       return undefined;
     }
@@ -126,7 +124,7 @@ export class Asl implements CallScope {
 
   /** The correlation id of the flow, carried across contexts and (by transports) services. */
   get correlationId(): string | undefined {
-    return this.#storage.getStore()?.correlationId;
+    return this._storage.getStore()?.correlationId;
   }
 
   /**
@@ -134,7 +132,7 @@ export class Asl implements CallScope {
    * @throws {DeveloperError} `leyyo.core.asl.no-context` outside a context.
    */
   setContextId(id: ContextId): void {
-    this.#frame('setContextId').contextId = id;
+    this._frame('setContextId').contextId = id;
   }
 
   /**
@@ -142,34 +140,34 @@ export class Asl implements CallScope {
    * @throws {DeveloperError} `leyyo.core.asl.no-context` outside a context.
    */
   setCorrelationId(id: string): void {
-    this.#frame('setCorrelationId').correlationId = id;
+    this._frame('setCorrelationId').correlationId = id;
   }
 
   /** Sets how context ids are made; a function without parameters (a counter by default). */
   setContextIdGenerator(generate: () => ContextId): void {
-    this.#nextContextId = generate;
+    this._nextContextId = generate;
   }
 
   /** Sets how correlation ids are made; a function without parameters (a UUID by default). */
   setCorrelationIdGenerator(generate: () => string): void {
-    this.#nextCorrelationId = generate;
+    this._nextCorrelationId = generate;
   }
 
   /** Runs `fn` in a new context of the kind; it lives as long as `fn` and the work it starts. */
   run<R>(kind: AslKind, fn: () => R, options: RunOptions = {}): R {
     const frame: Frame = {
       kind,
-      contextId: this.#nextContextId(),
+      contextId: this._nextContextId(),
       parentIds: undefined,
-      correlationId: options.correlationId ?? this.#nextCorrelationId(),
+      correlationId: options.correlationId ?? this._nextCorrelationId(),
       values: new Map(options.values),
       memo: new Map(),
       frozen: new Set(),
     };
     for (const [key, value] of frame.values) {
-      this.#learn(key, value);
+      this._learn(key, value);
     }
-    return this.#storage.run(frame, fn);
+    return this._storage.run(frame, fn);
   }
 
   /**
@@ -178,20 +176,20 @@ export class Asl implements CallScope {
    * the parent. Outside any context it is like `run`.
    */
   fork<R>(kind: AslKind, fn: () => R): R {
-    const parent = this.#storage.getStore();
+    const parent = this._storage.getStore();
     if (parent === undefined) {
       return this.run(kind, fn);
     }
     const frame: Frame = {
       kind,
-      contextId: this.#nextContextId(),
+      contextId: this._nextContextId(),
       parentIds: Object.freeze([...(parent.parentIds ?? []), parent.contextId]),
       correlationId: parent.correlationId,
       values: new Map(parent.values),
       memo: new Map(),
       frozen: new Set(parent.frozen),
     };
-    return this.#storage.run(frame, fn);
+    return this._storage.run(frame, fn);
   }
 
   /** Ties a callback to the active context, for libraries that would lose it (event emitters...). */
@@ -205,7 +203,7 @@ export class Asl implements CallScope {
    * `leyyo.core.asl.set-once` when the key was frozen with `freeze`.
    */
   set<T>(key: Token<T>, value: T): void {
-    const frame = this.#frame(`set ${key.fqn}`);
+    const frame = this._frame(`set ${key.fqn}`);
     if (frame.frozen.has(key)) {
       throw new DeveloperError(
         'leyyo.core.asl.set-once',
@@ -214,25 +212,25 @@ export class Asl implements CallScope {
       );
     }
     frame.values.set(key, value);
-    this.#learn(key, value);
+    this._learn(key, value);
   }
 
   /** Whether a key holds personal data: its value is masked wherever context values leave (logs). */
   isPii(key: Token<unknown>): boolean {
-    return this.#piiKeys.has(key);
+    return this._piiKeys.has(key);
   }
 
   /**
    * Marks a key as personal data; `defineAslRules` does it for fields with the rule `pii`.
    * @internal
    */
-  #markPii(key: Token<unknown>): void {
-    this.#piiKeys.add(key);
+  private _markPii(key: Token<unknown>): void {
+    this._piiKeys.add(key);
   }
 
   /** A personal data value is remembered, so the log masks it also where it shows up bare. */
-  #learn(key: Token<unknown>, value: unknown): void {
-    if (this.#piiKeys.has(key)) {
+  private _learn(key: Token<unknown>, value: unknown): void {
+    if (this._piiKeys.has(key)) {
       knownPii.add(value);
     }
   }
@@ -242,18 +240,18 @@ export class Asl implements CallScope {
    * authentication).
    * @internal
    */
-  #freeze(key: Token<unknown>): void {
-    this.#frame(`freeze ${key.fqn}`).frozen.add(key);
+  private _freeze(key: Token<unknown>): void {
+    this._frame(`freeze ${key.fqn}`).frozen.add(key);
   }
 
   /** The value of the active context, or `undefined` (also outside any context). */
   find<T>(key: Token<T>): T | undefined {
-    return this.#storage.getStore()?.values.get(key) as T | undefined;
+    return this._storage.getStore()?.values.get(key) as T | undefined;
   }
 
   /** Whether the active context holds the key. */
   has(key: Token<unknown>): boolean {
-    return this.#storage.getStore()?.values.has(key) ?? false;
+    return this._storage.getStore()?.values.has(key) ?? false;
   }
 
   /**
@@ -261,7 +259,7 @@ export class Asl implements CallScope {
    * @throws {DeveloperError} `leyyo.core.asl.no-context`, `leyyo.core.asl.missing-value`.
    */
   get<T>(key: Token<T>): T {
-    const frame = this.#frame(`get ${key.fqn}`);
+    const frame = this._frame(`get ${key.fqn}`);
     if (!frame.values.has(key)) {
       throw new DeveloperError('leyyo.core.asl.missing-value', `${key.fqn} is not set`, {
         key: key.fqn,
@@ -276,7 +274,7 @@ export class Asl implements CallScope {
    * @throws {DeveloperError} `leyyo.core.asl.no-context` outside a context.
    */
   memo<T>(key: Token<T>, compute: () => T): T {
-    const frame = this.#frame(`memo ${key.fqn}`);
+    const frame = this._frame(`memo ${key.fqn}`);
     if (!frame.memo.has(key)) {
       frame.memo.set(key, compute());
     }
@@ -285,7 +283,7 @@ export class Asl implements CallScope {
 
   /** A plain copy of the active context: kind, ids and the values by their FQNs. For logs and tests. */
   snapshot(): Readonly<Record<string, unknown>> {
-    const frame = this.#storage.getStore();
+    const frame = this._storage.getStore();
     if (frame === undefined) {
       return {};
     }
@@ -309,12 +307,12 @@ export class Asl implements CallScope {
   /** Back to the default id generators and counter. Only for tests. */
   $testReset(): void {
     counter = 0;
-    this.#nextContextId = nextNumber;
-    this.#nextCorrelationId = randomUUID;
+    this._nextContextId = nextNumber;
+    this._nextCorrelationId = randomUUID;
   }
 
-  #frame(action: string): Frame {
-    const frame = this.#storage.getStore();
+  private _frame(action: string): Frame {
+    const frame = this._storage.getStore();
     if (frame === undefined) {
       throw new DeveloperError(
         'leyyo.core.asl.no-context',

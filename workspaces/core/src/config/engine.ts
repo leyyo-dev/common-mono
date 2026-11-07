@@ -300,53 +300,59 @@ function prepare(raw: unknown, field: FieldSpec, key: string): unknown {
  * swapped as a whole. Loading is atomic: one problem and nothing changes. See `config`.
  */
 export class ConfigEngine {
-  #sources: readonly ConfigSource[] = [];
-  #remotes: readonly RemoteConfigSource[] = [];
-  #remoteValues: readonly {
+  private _sources: readonly ConfigSource[] = [];
+  private _remotes: readonly RemoteConfigSource[] = [];
+  private _remoteValues: readonly {
     readonly name: string;
     readonly values: ReadonlyMap<string, unknown>;
   }[] = [];
-  #keyCase: ConfigKeyCase = 'as-is';
-  readonly #ota = new Map<string, unknown>();
+  private _keyCase: ConfigKeyCase = 'as-is';
+  private readonly _ota = new Map<string, unknown>();
   /** Values of keys removed from their source after a load. */
-  readonly #captured = new Map<string, { readonly value: unknown; readonly source: string }>();
-  readonly #instances = new Map<AnyClass, object>();
-  readonly #off = new Set<AnyClass>();
-  #report: ConfigKeyReport[] = [];
-  #isLoaded = false;
-  #warnings: readonly string[] = [];
-  readonly #listeners = new Map<AnyClass, { field: string | undefined; fn: ConfigListener }[]>();
-  readonly #audit: ConfigAuditEntry[] = [];
-  #queue: Promise<unknown> = Promise.resolve();
+  private readonly _captured = new Map<
+    string,
+    { readonly value: unknown; readonly source: string }
+  >();
+  private readonly _instances = new Map<AnyClass, object>();
+  private readonly _off = new Set<AnyClass>();
+  private _report: ConfigKeyReport[] = [];
+  private _isLoaded = false;
+  private _warnings: readonly string[] = [];
+  private readonly _listeners = new Map<
+    AnyClass,
+    { field: string | undefined; fn: ConfigListener }[]
+  >();
+  private readonly _audit: ConfigAuditEntry[] = [];
+  private _queue: Promise<unknown> = Promise.resolve();
 
   /** Settings for every section: `keyCase` of `@ConfigKey()` without a name. */
   configure(settings: { readonly keyCase?: ConfigKeyCase }): this {
     if (settings.keyCase !== undefined) {
-      this.#keyCase = settings.keyCase;
+      this._keyCase = settings.keyCase;
     }
     return this;
   }
 
   /** Sets the sources used by `load` when it gets none; later sources win. */
   useSources(...sources: ConfigSource[]): this {
-    this.#sources = sources;
+    this._sources = sources;
     return this;
   }
 
   /** Whether sources were set (the environment and files by default). */
   get hasSources(): boolean {
-    return this.#sources.length > 0;
+    return this._sources.length > 0;
   }
 
   /** Adds an asynchronous source, loaded by `loadRemote` at bootstrap. */
   useRemote(source: RemoteConfigSource): this {
-    this.#remotes = [...this.#remotes, source];
+    this._remotes = [...this._remotes, source];
     return this;
   }
 
   /** Whether `load` has run. */
   get isLoaded(): boolean {
-    return this.#isLoaded;
+    return this._isLoaded;
   }
 
   /**
@@ -357,27 +363,27 @@ export class ConfigEngine {
    */
   load(options: { readonly sources?: readonly ConfigSource[] } = {}): readonly string[] {
     if (options.sources !== undefined) {
-      this.#sources = options.sources;
+      this._sources = options.sources;
     }
-    const sections = this.#sections();
-    const built = this.#buildAll(sections);
-    this.#commit(built);
+    const sections = this._sections();
+    const built = this._buildAll(sections);
+    this._commit(built);
     for (const b of built.values()) {
       for (const [key, found] of b.captured) {
-        this.#captured.set(key, found);
+        this._captured.set(key, found);
       }
       for (const [source, keys] of b.clear) {
         source.clear?.(keys);
       }
     }
-    this.#isLoaded = true;
-    this.#warnings = this.#unknownKeys(sections);
-    return this.#warnings;
+    this._isLoaded = true;
+    this._warnings = this._unknownKeys(sections);
+    return this._warnings;
   }
 
   /** Warnings of the last `load`: keys with a section's prefix that no field reads. */
   get warnings(): readonly string[] {
-    return this.#warnings;
+    return this._warnings;
   }
 
   /**
@@ -385,22 +391,22 @@ export class ConfigEngine {
    * @throws {ConfigLoadError} when a remote source or a value fails.
    */
   async loadRemote(): Promise<void> {
-    if (this.#remotes.length === 0) {
+    if (this._remotes.length === 0) {
       return;
     }
     const results = await Promise.allSettled(
-      this.#remotes.map(async (r) => ({ name: r.name, values: flattenConfig(await r.load()) })),
+      this._remotes.map(async (r) => ({ name: r.name, values: flattenConfig(await r.load()) })),
     );
     const failed = results.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []));
     if (failed.length > 0) {
       throw ConfigLoadError.of(failed, 'Remote config could not be loaded');
     }
-    const previous = this.#remoteValues;
-    this.#remoteValues = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    const previous = this._remoteValues;
+    this._remoteValues = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
     try {
-      this.#commit(this.#buildAll(this.#sections()));
+      this._commit(this._buildAll(this._sections()));
     } catch (e) {
-      this.#remoteValues = previous;
+      this._remoteValues = previous;
       throw e;
     }
   }
@@ -413,12 +419,12 @@ export class ConfigEngine {
    */
   get<T>(cls: ConfigClass<T>): T {
     const target = resolveForward(cls as AnyClass);
-    const loaded = this.#instances.get(target);
+    const loaded = this._instances.get(target);
     if (loaded !== undefined) {
       return loaded as T;
     }
-    const section = this.#sectionOf(target);
-    const instance = this.#loadLate(section);
+    const section = this._sectionOf(target);
+    const instance = this._loadLate(section);
     if (instance === undefined) {
       throw new DeveloperError(
         'leyyo.core.config.off',
@@ -431,21 +437,21 @@ export class ConfigEngine {
 
   /** Whether a section is on (not switched off). */
   isEnabled(cls: AnyClass): boolean {
-    const section = this.#sectionOf(resolveForward(cls));
-    if (!this.#instances.has(section.cls) && !this.#off.has(section.cls)) {
-      this.#loadLate(section);
+    const section = this._sectionOf(resolveForward(cls));
+    if (!this._instances.has(section.cls) && !this._off.has(section.cls)) {
+      this._loadLate(section);
     }
-    return !this.#off.has(section.cls);
+    return !this._off.has(section.cls);
   }
 
   /** Where every key's value came from; never values, safe to log. */
   report(): readonly ConfigKeyReport[] {
-    return this.#report;
+    return this._report;
   }
 
   /** The OTA changes made so far, oldest first. */
   get audit(): readonly ConfigAuditEntry[] {
-    return this.#audit;
+    return this._audit;
   }
 
   /**
@@ -460,11 +466,11 @@ export class ConfigEngine {
       typeof a === 'string'
         ? { field: a as string | undefined, fn: b ?? (() => undefined) }
         : { field: undefined, fn: a };
-    this.#listeners.set(target, [...(this.#listeners.get(target) ?? []), entry]);
+    this._listeners.set(target, [...(this._listeners.get(target) ?? []), entry]);
     return () => {
-      this.#listeners.set(
+      this._listeners.set(
         target,
-        (this.#listeners.get(target) ?? []).filter((l) => l !== entry),
+        (this._listeners.get(target) ?? []).filter((l) => l !== entry),
       );
     };
   }
@@ -486,10 +492,10 @@ export class ConfigEngine {
       changes: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
       options: OtaOptions,
     ): Promise<void> => {
-      const next = this.#queue.then(() =>
-        runInScope('ota', () => this.#applyOta(changes, options)),
+      const next = this._queue.then(() =>
+        runInScope('ota', () => this._applyOta(changes, options)),
       );
-      this.#queue = next.catch(() => undefined);
+      this._queue = next.catch(() => undefined);
       return next;
     },
   };
@@ -497,30 +503,30 @@ export class ConfigEngine {
   /** Sets a section's values in a test, bypassing sources and rules. Only for tests. */
   $testSet<T>(cls: ConfigClass<T>, values: Partial<T>): void {
     const instance = Object.assign(new cls() as object, values);
-    this.#instances.set(resolveForward(cls as AnyClass), Object.freeze(instance));
-    this.#off.delete(resolveForward(cls as AnyClass));
+    this._instances.set(resolveForward(cls as AnyClass), Object.freeze(instance));
+    this._off.delete(resolveForward(cls as AnyClass));
   }
 
   /** Forgets every value, source, listener and audit entry. Only for tests. */
   $testReset(): void {
-    this.#sources = [];
-    this.#remotes = [];
-    this.#remoteValues = [];
-    this.#keyCase = 'as-is';
-    this.#ota.clear();
-    this.#captured.clear();
-    this.#instances.clear();
-    this.#off.clear();
-    this.#report = [];
-    this.#isLoaded = false;
-    this.#warnings = [];
-    this.#listeners.clear();
-    this.#audit.length = 0;
-    this.#queue = Promise.resolve();
+    this._sources = [];
+    this._remotes = [];
+    this._remoteValues = [];
+    this._keyCase = 'as-is';
+    this._ota.clear();
+    this._captured.clear();
+    this._instances.clear();
+    this._off.clear();
+    this._report = [];
+    this._isLoaded = false;
+    this._warnings = [];
+    this._listeners.clear();
+    this._audit.length = 0;
+    this._queue = Promise.resolve();
   }
 
-  #sections(): Section[] {
-    const sections = configClasses().map((cls) => this.#describe(cls));
+  private _sections(): Section[] {
+    const sections = configClasses().map((cls) => this._describe(cls));
     const byPrefix = new Map<string, Section>();
     const byKey = new Map<string, Section>();
     const byPath = new Map<string, Section>();
@@ -560,7 +566,7 @@ export class ConfigEngine {
     return sections;
   }
 
-  #describe(cls: AnyClass): Section {
+  private _describe(cls: AnyClass): Section {
     const options = configOptionsOf(cls);
     if (options === undefined) {
       throw new DeveloperError(
@@ -592,7 +598,7 @@ export class ConfigEngine {
     };
     walk(cls, options.prefix, []);
     const fqn = peekFqn(cls) ?? cls.name;
-    const keyCase = options.keyCase ?? this.#keyCase;
+    const keyCase = options.keyCase ?? this._keyCase;
     const keyFields: KeyField[] = [];
     for (const field of fieldsOf(cls)) {
       const marked = fieldMarks(cls, field.name).configKey;
@@ -633,45 +639,45 @@ export class ConfigEngine {
     };
   }
 
-  #sectionOf(cls: AnyClass): Section {
-    return this.#describe(cls);
+  private _sectionOf(cls: AnyClass): Section {
+    return this._describe(cls);
   }
 
   /**
    * Layers: sources in order, then remote values, then OTA; the last one that has the key wins.
    * Environment keys and path keys never look alike, so both live in the same layers.
    */
-  #lookup(key: string): Found | undefined {
-    if (this.#ota.has(key)) {
-      return { value: this.#ota.get(key), source: 'ota', rank: OTA_RANK };
+  private _lookup(key: string): Found | undefined {
+    if (this._ota.has(key)) {
+      return { value: this._ota.get(key), source: 'ota', rank: OTA_RANK };
     }
-    for (let index = this.#remoteValues.length - 1; index >= 0; index -= 1) {
-      const remote = this.#remoteValues[index];
+    for (let index = this._remoteValues.length - 1; index >= 0; index -= 1) {
+      const remote = this._remoteValues[index];
       if (remote?.values.has(key) === true) {
         return { value: remote.values.get(key), source: remote.name, rank: REMOTE_RANK + index };
       }
     }
-    for (let index = this.#sources.length - 1; index >= 0; index -= 1) {
-      const source = this.#sources[index];
+    for (let index = this._sources.length - 1; index >= 0; index -= 1) {
+      const source = this._sources[index];
       const value = source?.get(key);
       if (source !== undefined && value !== undefined) {
         return { value, source: source.name, rank: index };
       }
     }
-    const captured = this.#captured.get(key);
+    const captured = this._captured.get(key);
     return captured === undefined ? undefined : { ...captured, rank: -1 };
   }
 
-  #sourceOf(name: string): ConfigSource | undefined {
-    return this.#sources.find((s) => s.name === name);
+  private _sourceOf(name: string): ConfigSource | undefined {
+    return this._sources.find((s) => s.name === name);
   }
 
-  #buildAll(sections: readonly Section[]): Map<AnyClass, Built> {
+  private _buildAll(sections: readonly Section[]): Map<AnyClass, Built> {
     const built = new Map<AnyClass, Built>();
     const problems: unknown[] = [];
     for (const section of sections) {
       try {
-        built.set(section.cls, this.#build(section));
+        built.set(section.cls, this._build(section));
       } catch (e) {
         problems.push(...(e instanceof MultipleError ? e.items : [e]));
       }
@@ -682,9 +688,9 @@ export class ConfigEngine {
     return built;
   }
 
-  #build(section: Section): Built {
+  private _build(section: Section): Built {
     if (section.switchable) {
-      const flag = section.prefix === '' ? undefined : this.#lookup(section.prefix)?.value;
+      const flag = section.prefix === '' ? undefined : this._lookup(section.prefix)?.value;
       const text = typeof flag === 'string' ? flag.trim().toLowerCase() : flag;
       if (text === 'off') {
         return {
@@ -716,13 +722,13 @@ export class ConfigEngine {
     // higher (a config server over the environment, the environment over the files).
     const fromPath = new Map<string, Found>();
     for (const keyField of section.keyFields) {
-      const found = this.#lookup(keyField.pathKey);
+      const found = this._lookup(keyField.pathKey);
       if (found === undefined || (typeof found.value === 'string' && found.value.trim() === '')) {
         continue;
       }
       const ranks = section.keys
         .filter((k) => k.path[0] === keyField.field)
-        .map((k) => this.#lookup(k.key)?.rank ?? -2);
+        .map((k) => this._lookup(k.key)?.rank ?? -2);
       if (found.rank > Math.max(-2, ...ranks)) {
         fromPath.set(keyField.field, found);
       }
@@ -751,7 +757,7 @@ export class ConfigEngine {
         continue;
       }
       pathKey.set(`$.${plan.path.join('.')}`, plan.key);
-      const found = this.#lookup(plan.key);
+      const found = this._lookup(plan.key);
       const given =
         typeof found?.value === 'string' && found.value.trim() === '' ? undefined : found;
       if (given === undefined) {
@@ -777,7 +783,7 @@ export class ConfigEngine {
       const marks = fieldMarks(plan.owner, plan.field.name);
       const shouldClear =
         typeof marks.clearEnv === 'function' ? safeCheck(marks.clearEnv, value) : marks.clearEnv;
-      const source = this.#sourceOf(given.source);
+      const source = this._sourceOf(given.source);
       if (shouldClear && source?.clear !== undefined) {
         clear.set(source, [...(clear.get(source) ?? []), plan.key]);
         captured.set(plan.key, given);
@@ -806,37 +812,37 @@ export class ConfigEngine {
     return { instance: deepFreeze(instance), isOff: false, report, clear, captured };
   }
 
-  #commit(built: ReadonlyMap<AnyClass, Built>): void {
-    const report: ConfigKeyReport[] = this.#report.filter((r) =>
+  private _commit(built: ReadonlyMap<AnyClass, Built>): void {
+    const report: ConfigKeyReport[] = this._report.filter((r) =>
       [...built.values()].every((b) => !b.report.some((x) => x.key === r.key)),
     );
     for (const [cls, b] of built) {
       if (b.instance === undefined) {
-        this.#instances.delete(cls);
-        this.#off.add(cls);
+        this._instances.delete(cls);
+        this._off.add(cls);
       } else {
-        this.#instances.set(cls, b.instance);
-        this.#off.delete(cls);
+        this._instances.set(cls, b.instance);
+        this._off.delete(cls);
       }
       report.push(...b.report);
     }
-    this.#report = report;
+    this._report = report;
   }
 
-  #loadLate(section: Section): object | undefined {
-    if (!this.#isLoaded) {
+  private _loadLate(section: Section): object | undefined {
+    if (!this._isLoaded) {
       throw new DeveloperError(
         'leyyo.core.config.not-loaded',
         `Config is read before it is loaded (${section.fqn}); load runs at the config stage`,
         { section: section.fqn },
       );
     }
-    const b = this.#build(section);
-    this.#commit(new Map([[section.cls, b]]));
+    const b = this._build(section);
+    this._commit(new Map([[section.cls, b]]));
     return b.instance;
   }
 
-  #unknownKeys(sections: readonly Section[]): string[] {
+  private _unknownKeys(sections: readonly Section[]): string[] {
     const known = new Set(
       sections.flatMap((s) => [
         s.prefix,
@@ -849,7 +855,7 @@ export class ConfigEngine {
       ...sections.flatMap((s) => (s.path === undefined ? [] : [`${s.path}.`])),
     ];
     const warnings: string[] = [];
-    for (const source of this.#sources) {
+    for (const source of this._sources) {
       for (const key of source.keys()) {
         if (!known.has(key) && prefixes.some((p) => key.startsWith(p))) {
           warnings.push(`${key} (${source.name}) matches no config field`);
@@ -859,13 +865,13 @@ export class ConfigEngine {
     return warnings;
   }
 
-  async #applyOta(
+  private async _applyOta(
     changes: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
     options: OtaOptions,
   ): Promise<void> {
     // Every section is checked and built before anything changes: one refused field or invalid
     // value and no section changes, and nothing is left behind for later rebuilds.
-    const previousOta = new Map(this.#ota);
+    const previousOta = new Map(this._ota);
     const staged: {
       readonly section: Section;
       readonly fields: readonly string[];
@@ -874,7 +880,7 @@ export class ConfigEngine {
     }[] = [];
     let fqn = '';
     // A broken setup (two sections with one prefix) is not a problem of the OTA data.
-    const sections = this.#sections();
+    const sections = this._sections();
     try {
       const pending: { section: Section; fields: string[]; previous: Record<string, unknown> }[] =
         [];
@@ -900,7 +906,7 @@ export class ConfigEngine {
             });
           }
           const transform = keyField.options.otaTransform;
-          this.#ota.set(
+          this._ota.set(
             keyField.pathKey,
             transform === undefined ? value : transform(value, previous[keyField.field]),
           );
@@ -910,15 +916,15 @@ export class ConfigEngine {
       }
       for (const p of pending) {
         fqn = p.section.path ?? p.section.fqn;
-        staged.push({ ...p, built: this.#build(p.section) });
+        staged.push({ ...p, built: this._build(p.section) });
       }
     } catch (e) {
-      this.#restoreOta(previousOta);
+      this._restoreOta(previousOta);
       throw e instanceof OtaRejectedError || e instanceof DeveloperError
         ? e
         : OtaRejectedError.from(e, { section: fqn, reason: 'invalid value' });
     }
-    this.#commit(new Map(staged.map((s) => [s.section.cls, s.built])));
+    this._commit(new Map(staged.map((s) => [s.section.cls, s.built])));
     const applied = staged.flatMap((s) => {
       const next = s.built.instance as Record<string, unknown>;
       const diff = Object.fromEntries(
@@ -936,7 +942,7 @@ export class ConfigEngine {
     });
     const audit = (outcome: ConfigAuditEntry['outcome']): void => {
       for (const a of applied) {
-        this.#audit.push({
+        this._audit.push({
           at: new Date(),
           actor: options.actor,
           reason: options.reason,
@@ -962,14 +968,14 @@ export class ConfigEngine {
     try {
       for (const a of applied) {
         fqn = a.section.path ?? a.section.fqn;
-        for (const call of this.#calls(a.section.cls, Object.keys(a.diff), options)) {
+        for (const call of this._calls(a.section.cls, Object.keys(a.diff), options)) {
           await call(a.next, a.previous);
           notified.push(() => call(a.previous, a.next));
         }
       }
     } catch (e) {
-      this.#restoreOta(previousOta);
-      this.#commit(new Map(staged.map((s) => [s.section.cls, this.#build(s.section)])));
+      this._restoreOta(previousOta);
+      this._commit(new Map(staged.map((s) => [s.section.cls, this._build(s.section)])));
       for (const undo of notified.reverse()) {
         await undo().catch(() => undefined);
       }
@@ -979,15 +985,15 @@ export class ConfigEngine {
     audit('applied');
   }
 
-  #restoreOta(previous: ReadonlyMap<string, unknown>): void {
-    this.#ota.clear();
+  private _restoreOta(previous: ReadonlyMap<string, unknown>): void {
+    this._ota.clear();
     for (const [k, v] of previous) {
-      this.#ota.set(k, v);
+      this._ota.set(k, v);
     }
   }
 
   /** Hook methods first (container order), then listeners in the order they were added. */
-  #calls(
+  private _calls(
     cls: AnyClass,
     changed: readonly string[],
     options: OtaOptions,
@@ -1001,7 +1007,7 @@ export class ConfigEngine {
           await (instance[h.member] as ConfigListener).call(instance, next, previous);
         }),
     );
-    const listeners = (this.#listeners.get(cls) ?? [])
+    const listeners = (this._listeners.get(cls) ?? [])
       .filter((l) => l.field === undefined || changed.includes(l.field))
       .map((l) => async (next: Record<string, unknown>, previous: Record<string, unknown>) => {
         await (l.field === undefined

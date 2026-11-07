@@ -158,31 +158,31 @@ const BUILTIN: readonly (readonly [StereotypeKind, StereotypeInfo])[] = [
  * what has been imported is known: a lazy unit's classes come in when it is loaded.
  */
 export class Stereotypes {
-  readonly #kinds = new Map<string, StereotypeInfo>(BUILTIN);
+  private readonly _kinds = new Map<string, StereotypeInfo>(BUILTIN);
   /** The allowed sub-kinds of the kinds that list them. */
-  readonly #subs = new Map<string, Set<string>>(
+  private readonly _subs = new Map<string, Set<string>>(
     BUILTIN.flatMap(([kind, info]) =>
       info.subs === undefined ? [] : [[kind, new Set(info.subs)]],
     ),
   );
   /** Every marked target, in the order it got its first role. */
-  readonly #marks = new Map<StereotypeTarget, Mark>();
-  #view: StereotypesLeyyo | undefined;
+  private readonly _marks = new Map<StereotypeTarget, Mark>();
+  private _view: StereotypesLeyyo | undefined;
 
   /**
    * Members only leyyo packages use.
    * @internal
    */
   get $leyyo(): StereotypesLeyyo {
-    this.#view ??= {
+    this._view ??= {
       mark: (target, kind, options) => {
-        this.#mark(target, kind, options);
+        this._mark(target, kind, options);
       },
       assertKnown: (kind) => {
-        this.#assertKnown(kind);
+        this._assertKnown(kind);
       },
     };
-    return this.#view;
+    return this._view;
   }
 
   /**
@@ -191,8 +191,8 @@ export class Stereotypes {
    * `leyyo.core.stereotype.duplicate`, `leyyo.core.stereotype.unknown` for an unknown `overrides`.
    */
   define(kind: StereotypeKind, info: StereotypeInfo): void {
-    this.#assertKind(kind);
-    if (this.#kinds.has(kind)) {
+    this._assertKind(kind);
+    if (this._kinds.has(kind)) {
       throw new DeveloperError(
         'leyyo.core.stereotype.duplicate',
         `Stereotype "${kind}" is already defined`,
@@ -200,14 +200,14 @@ export class Stereotypes {
       );
     }
     for (const other of info.overrides ?? []) {
-      this.#assertKnown(other);
+      this._assertKnown(other);
     }
     for (const sub of info.subs ?? []) {
-      this.#assertKind(sub);
+      this._assertKind(sub);
     }
-    this.#kinds.set(kind, Object.freeze({ ...info }));
+    this._kinds.set(kind, Object.freeze({ ...info }));
     if (info.subs !== undefined) {
-      this.#subs.set(kind, new Set(info.subs));
+      this._subs.set(kind, new Set(info.subs));
     }
   }
 
@@ -219,9 +219,9 @@ export class Stereotypes {
    * `leyyo.core.stereotype.duplicate`.
    */
   defineSub(kind: StereotypeKind, sub: string): void {
-    this.#assertKnown(kind);
-    this.#assertKind(sub);
-    const subs = this.#subs.get(kind);
+    this._assertKnown(kind);
+    this._assertKind(sub);
+    const subs = this._subs.get(kind);
     if (subs === undefined) {
       throw new DeveloperError(
         'leyyo.core.stereotype.open-subs',
@@ -241,14 +241,14 @@ export class Stereotypes {
 
   /** The defined sub-kinds of `kind`; `undefined` when it allows any. */
   subsOf(kind: StereotypeKind): readonly string[] | undefined {
-    this.#assertKnown(kind);
-    const subs = this.#subs.get(kind);
+    this._assertKnown(kind);
+    const subs = this._subs.get(kind);
     return subs === undefined ? undefined : [...subs];
   }
 
   /** Whether `kind` is defined. */
   has(kind: string): boolean {
-    return this.#kinds.has(kind);
+    return this._kinds.has(kind);
   }
 
   /**
@@ -256,29 +256,29 @@ export class Stereotypes {
    * @throws {DeveloperError} `leyyo.core.stereotype.unknown`.
    */
   info(kind: StereotypeKind): StereotypeInfo {
-    return this.#infoOf(kind);
+    return this._infoOf(kind);
   }
 
   /** Every defined stereotype, built-in ones first. */
   kinds(): readonly StereotypeKind[] {
-    return [...this.#kinds.keys()] as StereotypeKind[];
+    return [...this._kinds.keys()] as StereotypeKind[];
   }
 
   /** The role of `target` itself; a subclass of a marked class has none until it gets its own. */
   of(target: StereotypeTarget): StereotypeEntry | undefined {
-    const mark = this.#marks.get(target);
+    const mark = this._marks.get(target);
     return mark === undefined ? undefined : entryOf(target, mark);
   }
 
   /** Whether `target` plays `kind`. */
   is(target: StereotypeTarget, kind: StereotypeKind): boolean {
-    return this.#marks.get(target)?.kind === kind;
+    return this._marks.get(target)?.kind === kind;
   }
 
   /** Every target of `kind` (every marked target without one), in the order they were marked. */
   list(kind?: StereotypeKind): readonly StereotypeEntry[] {
     const entries: StereotypeEntry[] = [];
-    for (const [target, mark] of this.#marks) {
+    for (const [target, mark] of this._marks) {
       if (kind === undefined || mark.kind === kind) {
         entries.push(entryOf(target, mark));
       }
@@ -292,7 +292,7 @@ export class Stereotypes {
    */
   report(): Readonly<Record<string, number>> {
     const counts: Record<string, number> = {};
-    for (const mark of this.#marks.values()) {
+    for (const mark of this._marks.values()) {
       const key = mark.sub === undefined ? mark.kind : `${mark.kind}:${mark.sub}`;
       counts[key] = (counts[key] ?? 0) + 1;
     }
@@ -300,8 +300,8 @@ export class Stereotypes {
   }
 
   /** The info of a defined kind. */
-  #infoOf(kind: string): StereotypeInfo {
-    const info = this.#kinds.get(kind);
+  private _infoOf(kind: string): StereotypeInfo {
+    const info = this._kinds.get(kind);
     if (info === undefined) {
       throw new DeveloperError(
         'leyyo.core.stereotype.unknown',
@@ -313,7 +313,7 @@ export class Stereotypes {
   }
 
   /** @internal */
-  #assertKind(name: string): void {
+  private _assertKind(name: string): void {
     if (!KIND.test(name)) {
       throw new DeveloperError(
         'leyyo.core.stereotype.invalid-kind',
@@ -324,14 +324,18 @@ export class Stereotypes {
   }
 
   /** @internal */
-  #assertKnown(kind: string): void {
-    this.#infoOf(kind);
+  private _assertKnown(kind: string): void {
+    this._infoOf(kind);
   }
 
   /** @internal */
-  #mark(target: StereotypeTarget, kind: StereotypeKind, options: StereotypeMarkOptions = {}): void {
-    this.#assertKnown(kind);
-    const allowed = this.#subs.get(kind);
+  private _mark(
+    target: StereotypeTarget,
+    kind: StereotypeKind,
+    options: StereotypeMarkOptions = {},
+  ): void {
+    this._assertKnown(kind);
+    const allowed = this._subs.get(kind);
     if (options.sub !== undefined && allowed !== undefined && !allowed.has(options.sub)) {
       throw new DeveloperError(
         'leyyo.core.stereotype.unknown-sub',
@@ -340,9 +344,9 @@ export class Stereotypes {
       );
     }
     const mark: Mark = { kind, sub: options.sub };
-    const current = this.#marks.get(target);
+    const current = this._marks.get(target);
     if (current === undefined) {
-      this.#marks.set(target, mark);
+      this._marks.set(target, mark);
       return;
     }
     if (current.kind === kind) {
@@ -350,7 +354,7 @@ export class Stereotypes {
         return;
       }
       if (current.sub === undefined) {
-        this.#marks.set(target, mark);
+        this._marks.set(target, mark);
         return;
       }
       const name = entryOf(target, current).name;
@@ -360,11 +364,11 @@ export class Stereotypes {
         { target: name, current: `${kind}:${current.sub}`, kind: `${kind}:${mark.sub}` },
       );
     }
-    if (this.#overrides(kind, current.kind)) {
-      this.#marks.set(target, mark);
+    if (this._overrides(kind, current.kind)) {
+      this._marks.set(target, mark);
       return;
     }
-    if (this.#overrides(current.kind, kind)) {
+    if (this._overrides(current.kind, kind)) {
       return;
     }
     const name = entryOf(target, current).name;
@@ -376,8 +380,8 @@ export class Stereotypes {
   }
 
   /** Whether `kind` wins over `other`. */
-  #overrides(kind: string, other: string): boolean {
-    return (this.#kinds.get(kind)?.overrides ?? []).includes(other as StereotypeKind);
+  private _overrides(kind: string, other: string): boolean {
+    return (this._kinds.get(kind)?.overrides ?? []).includes(other as StereotypeKind);
   }
 }
 

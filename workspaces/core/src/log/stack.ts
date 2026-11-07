@@ -22,12 +22,12 @@ const EXTENSION = /\.(?:[cm]?[jt]s)$/;
  * @internal
  */
 export class StackShortener {
-  readonly #settings: StackSettings;
-  readonly #paths = new Map<string, { readonly short: string; readonly expires: number }>();
+  private readonly _settings: StackSettings;
+  private readonly _paths = new Map<string, { readonly short: string; readonly expires: number }>();
 
   /** Shortens with these settings. */
   constructor(settings: StackSettings) {
-    this.#settings = settings;
+    this._settings = settings;
   }
 
   /** The stack with every frame's path shortened and without `node:internal` frames. */
@@ -35,13 +35,13 @@ export class StackShortener {
     return stack
       .split('\n')
       .filter((line) => !line.includes('node:internal/'))
-      .map((line) => this.#frame(line))
+      .map((line) => this._frame(line))
       .join('\n');
   }
 
   /** What the shortcuts stand for, for a line at startup: `~=/srv/app/, $=node_modules, #m=@mercedes`. */
   legend(): string {
-    const { prefixes, isCompact, scopes } = this.#settings;
+    const { prefixes, isCompact, scopes } = this._settings;
     const parts: string[] = [];
     if (prefixes.length > 0) {
       parts.push(`~=${prefixes.join('|')}`);
@@ -55,28 +55,28 @@ export class StackShortener {
     return parts.join(', ');
   }
 
-  #frame(line: string): string {
+  private _frame(line: string): string {
     const match = FRAME_WITH_NAME.exec(line) ?? FRAME_BARE.exec(line);
     if (match === null) {
       return line;
     }
     const [, head = '', path = '', position = '', tail = ''] = match;
-    return `${head}${this.#path(path)}${position}${tail}`;
+    return `${head}${this._path(path)}${position}${tail}`;
   }
 
-  #path(path: string): string {
+  private _path(path: string): string {
     const now = Date.now();
-    const known = this.#paths.get(path);
+    const known = this._paths.get(path);
     if (known !== undefined && known.expires > now) {
       return known.short;
     }
-    const short = shortenPath(path, this.#settings);
-    this.#paths.delete(path);
-    this.#paths.set(path, { short, expires: now + TTL_MS });
-    if (this.#paths.size > MAX_PATHS) {
-      const oldest = this.#paths.keys().next();
+    const short = shortenPath(path, this._settings);
+    this._paths.delete(path);
+    this._paths.set(path, { short, expires: now + TTL_MS });
+    if (this._paths.size > MAX_PATHS) {
+      const oldest = this._paths.keys().next();
       if (oldest.done !== true) {
-        this.#paths.delete(oldest.value);
+        this._paths.delete(oldest.value);
       }
     }
     return short;

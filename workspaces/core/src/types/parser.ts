@@ -108,66 +108,66 @@ const POSTFIX_POWER = 3;
 
 /** Pratt parser over the tokens of one expression. */
 class Parser {
-  readonly #expression: string;
-  readonly #tokens: Token[];
-  readonly #end: Token;
-  #position = 0;
+  private readonly _expression: string;
+  private readonly _tokens: Token[];
+  private readonly _end: Token;
+  private _position = 0;
 
   constructor(expression: string) {
-    this.#expression = expression;
-    this.#tokens = tokenize(expression);
-    this.#end = { kind: 'end', text: '', start: expression.length };
+    this._expression = expression;
+    this._tokens = tokenize(expression);
+    this._end = { kind: 'end', text: '', start: expression.length };
   }
 
   parse(): TypeNode {
-    if (this.#peek().kind === 'end') {
-      this.#fail(this.#peek(), 'empty type expression');
+    if (this._peek().kind === 'end') {
+      this._fail(this._peek(), 'empty type expression');
     }
-    const node = this.#parseExpression(0);
-    const next = this.#peek();
+    const node = this._parseExpression(0);
+    const next = this._peek();
     if (next.kind !== 'end') {
-      this.#fail(next, `unexpected "${next.text}"`);
+      this._fail(next, `unexpected "${next.text}"`);
     }
     return node;
   }
 
-  #peek(): Token {
-    return this.#tokens[this.#position] ?? this.#end;
+  private _peek(): Token {
+    return this._tokens[this._position] ?? this._end;
   }
 
-  #next(): Token {
-    const token = this.#peek();
-    this.#position += 1;
+  private _next(): Token {
+    const token = this._peek();
+    this._position += 1;
     return token;
   }
 
-  #isPunct(text: string): boolean {
-    const token = this.#peek();
+  private _isPunct(text: string): boolean {
+    const token = this._peek();
     return token.kind === 'punct' && token.text === text;
   }
 
-  #expect(text: string): void {
-    const token = this.#peek();
+  private _expect(text: string): void {
+    const token = this._peek();
     if (token.kind !== 'punct' || token.text !== text) {
-      this.#fail(token, `expected "${text}" but found ${describe(token)}`);
+      this._fail(token, `expected "${text}" but found ${describe(token)}`);
     }
-    this.#position += 1;
+    this._position += 1;
   }
 
-  #fail(token: Token, reason: string): never {
-    throw new TypeSyntaxError(this.#expression, token.start + 1, reason);
+  private _fail(token: Token, reason: string): never {
+    throw new TypeSyntaxError(this._expression, token.start + 1, reason);
   }
 
-  #parseExpression(minPower: number): TypeNode {
-    let left = this.#parsePrefix();
+  private _parseExpression(minPower: number): TypeNode {
+    let left = this._parsePrefix();
     for (;;) {
-      const token = this.#peek();
+      const token = this._peek();
       if (token.kind !== 'punct') {
         return left;
       }
       if (token.text === '[' && POSTFIX_POWER > minPower) {
-        this.#next();
-        this.#expect(']');
+        this._next();
+        this._expect(']');
         left = arrayType(left);
         continue;
       }
@@ -177,31 +177,31 @@ class Parser {
       }
       // Collect a whole run of the same operator into one flat node.
       const items = [left];
-      while (this.#isPunct(token.text)) {
-        this.#next();
-        items.push(this.#parseExpression(power));
+      while (this._isPunct(token.text)) {
+        this._next();
+        items.push(this._parseExpression(power));
       }
       left = token.text === '|' ? unionType(...items) : intersectionType(...items);
     }
   }
 
-  #parsePrefix(): TypeNode {
-    const token = this.#next();
+  private _parsePrefix(): TypeNode {
+    const token = this._next();
     switch (token.kind) {
       case 'name':
-        return this.#parseName(token);
+        return this._parseName(token);
       case 'string':
         return literalType(token.text);
       case 'number':
         return literalType(Number(token.text));
       case 'punct':
-        return this.#parsePunct(token);
+        return this._parsePunct(token);
       case 'end':
-        return this.#fail(token, 'unexpected end of the expression');
+        return this._fail(token, 'unexpected end of the expression');
     }
   }
 
-  #parseName(token: Token): TypeNode {
+  private _parseName(token: Token): TypeNode {
     switch (token.text) {
       case 'true':
         return literalType(true);
@@ -210,44 +210,44 @@ class Parser {
       case 'null':
         return literalType(null);
     }
-    if (!this.#isPunct('<')) {
+    if (!this._isPunct('<')) {
       return refType(token.text);
     }
-    this.#next();
-    const args = [this.#parseExpression(0)];
-    while (this.#isPunct(',')) {
-      this.#next();
-      args.push(this.#parseExpression(0));
+    this._next();
+    const args = [this._parseExpression(0)];
+    while (this._isPunct(',')) {
+      this._next();
+      args.push(this._parseExpression(0));
     }
-    this.#expect('>');
+    this._expect('>');
     return refType(token.text, ...args);
   }
 
-  #parsePunct(token: Token): TypeNode {
+  private _parsePunct(token: Token): TypeNode {
     switch (token.text) {
       case '(': {
-        const inner = this.#parseExpression(0);
-        this.#expect(')');
+        const inner = this._parseExpression(0);
+        this._expect(')');
         return inner;
       }
       case '[': {
         const items: TypeNode[] = [];
-        if (!this.#isPunct(']')) {
-          items.push(this.#parseExpression(0));
-          while (this.#isPunct(',')) {
-            this.#next();
-            items.push(this.#parseExpression(0));
+        if (!this._isPunct(']')) {
+          items.push(this._parseExpression(0));
+          while (this._isPunct(',')) {
+            this._next();
+            items.push(this._parseExpression(0));
           }
         }
-        this.#expect(']');
+        this._expect(']');
         return tupleType(...items);
       }
       case '|':
       case '&':
         // A leading operator is allowed, as in TypeScript: `| 'a' | 'b'`.
-        return this.#parseExpression(INFIX_POWER[token.text] ?? 0);
+        return this._parseExpression(INFIX_POWER[token.text] ?? 0);
       default:
-        return this.#fail(token, `unexpected "${token.text}"`);
+        return this._fail(token, `unexpected "${token.text}"`);
     }
   }
 }

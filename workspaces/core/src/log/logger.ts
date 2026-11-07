@@ -140,10 +140,10 @@ const DURATION_LEVELS: Readonly<Record<DurationKind, LineLevel>> = {
  * `logger.named(...)`.
  */
 export class Logger {
-  readonly #state: LogState;
-  readonly #target: LoggerTarget | undefined;
-  readonly #fields: LogFields;
-  readonly #tags: readonly string[];
+  private readonly _state: LogState;
+  private readonly _target: LoggerTarget | undefined;
+  private readonly _fields: LogFields;
+  private readonly _tags: readonly string[];
 
   /** @internal */
   constructor(
@@ -152,15 +152,15 @@ export class Logger {
     fields: LogFields,
     tags: readonly string[],
   ) {
-    this.#state = state;
-    this.#target = target;
-    this.#fields = fields;
-    this.#tags = tags;
+    this._state = state;
+    this._target = target;
+    this._fields = fields;
+    this._tags = tags;
   }
 
   /** The name of the logger, read when it is needed (FQNs are never cached). */
   get name(): string | undefined {
-    const target = this.#target;
+    const target = this._target;
     if (target === undefined) {
       return undefined;
     }
@@ -169,22 +169,22 @@ export class Logger {
 
   /** A logger named after a class, a function, an object or a plain name; it keeps fields and tags. */
   named(target: LoggerTarget): Logger {
-    return new Logger(this.#state, target, this.#fields, this.#tags);
+    return new Logger(this._state, target, this._fields, this._tags);
   }
 
   /** A logger that adds fixed fields to every line, e.g. `{ module: 'billing' }`; never per-call values. */
   child(fields: LogFields): Logger {
-    return new Logger(this.#state, this.#target, { ...this.#fields, ...fields }, this.#tags);
+    return new Logger(this._state, this._target, { ...this._fields, ...fields }, this._tags);
   }
 
   /** A logger whose lines carry tags, e.g. `audit`; providers can take or leave them by tag. */
   tagged(...tags: string[]): Logger {
-    return new Logger(this.#state, this.#target, this.#fields, [...this.#tags, ...tags]);
+    return new Logger(this._state, this._target, this._fields, [...this._tags, ...tags]);
   }
 
   /** Whether a line of the level is written; check it before preparing several lines. */
   isEnabled(level: LineLevel): boolean {
-    return isLevelOn(level, this.#threshold());
+    return isLevelOn(level, this._threshold());
   }
 
   /** Writes at `trace`: very detailed flow; never on in production. */
@@ -192,7 +192,7 @@ export class Logger {
   /** Writes at `trace` with an error. */
   trace(message: string, error: unknown, fields?: LazyFields): void;
   trace(message: string, ...args: unknown[]): void {
-    this.#write('trace', message, args);
+    this._write('trace', message, args);
   }
 
   /** Writes at `debug`: details for troubleshooting; off in production. */
@@ -200,7 +200,7 @@ export class Logger {
   /** Writes at `debug` with an error. */
   debug(message: string, error: unknown, fields?: LazyFields): void;
   debug(message: string, ...args: unknown[]): void {
-    this.#write('debug', message, args);
+    this._write('debug', message, args);
   }
 
   /** Writes at `info`: important business and lifecycle events. */
@@ -208,7 +208,7 @@ export class Logger {
   /** Writes at `info` with an error. */
   info(message: string, error: unknown, fields?: LazyFields): void;
   info(message: string, ...args: unknown[]): void {
-    this.#write('info', message, args);
+    this._write('info', message, args);
   }
 
   /** Writes at `warn`: something unexpected that was handled. */
@@ -216,7 +216,7 @@ export class Logger {
   /** Writes at `warn` with an error. */
   warn(message: string, error: unknown, fields?: LazyFields): void;
   warn(message: string, ...args: unknown[]): void {
-    this.#write('warn', message, args);
+    this._write('warn', message, args);
   }
 
   /** Writes at `error`: a unit of work failed and needs attention. */
@@ -224,7 +224,7 @@ export class Logger {
   /** Writes at `error` with the error that made it fail. */
   error(message: string, error: unknown, fields?: LazyFields): void;
   error(message: string, ...args: unknown[]): void {
-    this.#write('error', message, args);
+    this._write('error', message, args);
   }
 
   /** Writes at `fatal`: the process cannot go on. */
@@ -232,7 +232,7 @@ export class Logger {
   /** Writes at `fatal` with the error that ends the process. */
   fatal(message: string, error: unknown, fields?: LazyFields): void;
   fatal(message: string, ...args: unknown[]): void {
-    this.#write('fatal', message, args);
+    this._write('fatal', message, args);
   }
 
   /**
@@ -240,11 +240,11 @@ export class Logger {
    * `error` at their own level.
    */
   duration(message: string, durationMs: number, kind: DurationKind, fields?: LazyFields): void {
-    this.#write(DURATION_LEVELS[kind], message, fields === undefined ? [] : [fields], durationMs);
+    this._write(DURATION_LEVELS[kind], message, fields === undefined ? [] : [fields], durationMs);
   }
 
-  #threshold(): LogLevel {
-    const state = this.#state;
+  private _threshold(): LogLevel {
+    const state = this._state;
     const rules = currentRules(state);
     const name = this.name ?? '';
     let threshold = state.thresholds.get(name);
@@ -255,14 +255,19 @@ export class Logger {
     return threshold;
   }
 
-  #write(level: LineLevel, message: string, args: readonly unknown[], durationMs?: number): void {
+  private _write(
+    level: LineLevel,
+    message: string,
+    args: readonly unknown[],
+    durationMs?: number,
+  ): void {
     if (!this.isEnabled(level)) {
       return;
     }
-    emit(this.#state, this.#build(level, message, args, durationMs));
+    emit(this._state, this._build(level, message, args, durationMs));
   }
 
-  #build(
+  private _build(
     level: LineLevel,
     message: string,
     args: readonly unknown[],
@@ -285,7 +290,7 @@ export class Logger {
       }
     }
     const problems: string[] = [];
-    const { options } = valueSetup(this.#state);
+    const { options } = valueSetup(this._state);
     const track: LogValueTrack = { isTruncated: false };
     if (typeof fields === 'function') {
       try {
@@ -297,13 +302,13 @@ export class Logger {
     }
     const merged =
       typeof fields === 'object' && fields !== null
-        ? toLogFields({ ...this.#fields, ...(fields as LogFields) }, options, track)
-        : toLogFields(this.#fields, options, track);
+        ? toLogFields({ ...this._fields, ...(fields as LogFields) }, options, track)
+        : toLogFields(this._fields, options, track);
     const name = this.name;
     const context = readContext();
     let mapped: Readonly<Record<string, unknown>> | undefined;
     if (context !== undefined) {
-      const result = effectiveSchema(this.#state).$leyyo.mapRecord(contextReader(), (value) =>
+      const result = effectiveSchema(this._state).$leyyo.mapRecord(contextReader(), (value) =>
         toLogValue(value, options, track),
       );
       mapped = result.values;
@@ -321,7 +326,7 @@ export class Logger {
       ...(durationMs === undefined ? {} : { durationMs }),
       ...(context === undefined ? {} : { context }),
       ...(mapped === undefined ? {} : { mapped }),
-      ...(this.#tags.length === 0 ? {} : { tags: this.#tags }),
+      ...(this._tags.length === 0 ? {} : { tags: this._tags }),
       ...(track.isTruncated ? { truncated: true as const } : {}),
       ...(problems.length === 0 ? {} : { problems }),
     };
@@ -640,33 +645,31 @@ export interface RootLoggerLeyyo {
  * them, lines go to the console in the core's own `leyyo` shape.
  */
 export class RootLogger extends Logger {
-  #view: RootLoggerLeyyo | undefined;
+  private _view: RootLoggerLeyyo | undefined;
 
   /**
    * Members only leyyo packages use.
    * @internal
    */
   get $leyyo(): RootLoggerLeyyo {
-    if (this.#view === undefined) {
-      this.#view = {
-        attachWriter: (writer) => {
-          this.#attachWriter(writer);
-        },
-        attachSchema: (schema) => {
-          this.#attachSchema(schema);
-        },
-        hold: () => {
-          this.#hold();
-        },
-        release: () => {
-          this.#release();
-        },
-      };
-    }
-    return this.#view;
+    this._view ??= {
+      attachWriter: (writer) => {
+        this._attachWriter(writer);
+      },
+      attachSchema: (schema) => {
+        this._attachSchema(schema);
+      },
+      hold: () => {
+        this._hold();
+      },
+      release: () => {
+        this._release();
+      },
+    };
+    return this._view;
   }
 
-  readonly #state: LogState;
+  private readonly _rootState: LogState;
 
   /** Changes made over the air: they win over the environment and the code. */
   readonly ota = {
@@ -676,8 +679,8 @@ export class RootLogger extends Logger {
      * the change itself is logged with its actor. Returns the rejected keys.
      */
     setLevels: (patch: LevelPatch, change: OtaChange): readonly string[] => {
-      const rejected = patchLevels(this.#state, this.#state.otaLevels, patch);
-      this.#logChange('ota', patch, rejected, change);
+      const rejected = patchLevels(this._rootState, this._rootState.otaLevels, patch);
+      this._logChange('ota', patch, rejected, change);
       return rejected;
     },
     /**
@@ -687,7 +690,7 @@ export class RootLogger extends Logger {
      * keys.
      */
     setPiiKeys: (patch: PiiKeyPatch, change: OtaChange): readonly string[] => {
-      const state = this.#state;
+      const state = this._rootState;
       const rejected: string[] = [];
       // OTA data comes from outside: the values are checked, whatever the type says.
       for (const [key, value] of Object.entries(patch as Readonly<Record<string, unknown>>)) {
@@ -719,12 +722,12 @@ export class RootLogger extends Logger {
   /** @internal */
   constructor(state: LogState) {
     super(state, undefined, {}, []);
-    this.#state = state;
+    this._rootState = state;
   }
 
   /** The attached writer every line goes to; `undefined` while lines go to the console. */
   get writer(): LogWriterProvider | undefined {
-    const writer = this.#state.writer;
+    const writer = this._rootState.writer;
     return writer instanceof LogWriterProvider ? writer : undefined;
   }
 
@@ -733,28 +736,28 @@ export class RootLogger extends Logger {
    * machine and `json` elsewhere.
    */
   get format(): LogFormat {
-    return effectiveFormat(this.#state);
+    return effectiveFormat(this._rootState);
   }
 
   /** The attached schema of JSON lines; `undefined` while they have the core's own `leyyo` shape. */
   get schema(): LogSchemaProvider | undefined {
-    return this.#state.schema;
+    return this._rootState.schema;
   }
 
   /**
    * Puts the log writer to work; `provider.define` calls it after its checks.
    * @internal
    */
-  #attachWriter(writer: LogWriterProvider): void {
-    this.#state.writer = writer;
+  private _attachWriter(writer: LogWriterProvider): void {
+    this._rootState.writer = writer;
   }
 
   /**
    * Puts the schema to work; `provider.define` calls it after its checks.
    * @internal
    */
-  #attachSchema(schema: LogSchemaProvider): void {
-    this.#state.schema = schema;
+  private _attachSchema(schema: LogSchemaProvider): void {
+    this._rootState.schema = schema;
   }
 
   /**
@@ -762,10 +765,10 @@ export class RootLogger extends Logger {
    * @throws {DeveloperError} `leyyo.core.log.already-set`.
    */
   setFormat(format: LogFormat): this {
-    if (this.#state.format !== undefined) {
+    if (this._rootState.format !== undefined) {
       throw alreadySet('format');
     }
-    this.#state.format = format;
+    this._rootState.format = format;
     return this;
   }
 
@@ -775,17 +778,17 @@ export class RootLogger extends Logger {
    * levels are skipped and logged. Returns the rejected keys.
    */
   setLevels(patch: LevelPatch): readonly string[] {
-    const rejected = patchLevels(this.#state, this.#state.codeLevels, patch);
+    const rejected = patchLevels(this._rootState, this._rootState.codeLevels, patch);
     if (rejected.length > 0) {
-      this.#logChange('code', patch, rejected, undefined);
+      this._logChange('code', patch, rejected, undefined);
     }
     return rejected;
   }
 
   /** Removes every rule of a layer; the layers below apply again. */
   resetLevels(layer: 'code' | 'ota'): this {
-    (layer === 'code' ? this.#state.codeLevels : this.#state.otaLevels).clear();
-    this.#state.version += 1;
+    (layer === 'code' ? this._rootState.codeLevels : this._rootState.otaLevels).clear();
+    this._rootState.version += 1;
     return this;
   }
 
@@ -793,16 +796,16 @@ export class RootLogger extends Logger {
   addPiiKeys(keys: readonly string[]): this {
     for (const key of keys) {
       if (key.trim() !== '') {
-        this.#state.codePiiKeys.add(key.trim().toLowerCase());
+        this._rootState.codePiiKeys.add(key.trim().toLowerCase());
       }
     }
-    this.#state.version += 1;
+    this._rootState.version += 1;
     return this;
   }
 
   /** Every key masked everywhere, with where it comes from. */
   piiKeys(): readonly PiiKey[] {
-    const state = this.#state;
+    const state = this._rootState;
     const out = new Map<string, PiiKeySource>();
     const add = (keys: Iterable<string>, source: PiiKeySource) => {
       for (const key of keys) {
@@ -824,7 +827,7 @@ export class RootLogger extends Logger {
    * @throws {DeveloperError} `leyyo.core.log.already-set`, `leyyo.core.log.invalid-limit`.
    */
   setLimits(limits: Partial<LogLimits>): this {
-    if (this.#state.limits !== undefined) {
+    if (this._rootState.limits !== undefined) {
       throw alreadySet('limits');
     }
     for (const [key, value] of Object.entries(limits)) {
@@ -838,8 +841,8 @@ export class RootLogger extends Logger {
         );
       }
     }
-    this.#state.limits = limits;
-    this.#state.version += 1;
+    this._rootState.limits = limits;
+    this._rootState.version += 1;
     return this;
   }
 
@@ -857,7 +860,7 @@ export class RootLogger extends Logger {
         { letter, scope },
       );
     }
-    const shortcuts = this.#state.shortcuts;
+    const shortcuts = this._rootState.shortcuts;
     const taken = [...shortcuts].find(([l, s]) => l === letter || s === name);
     if (taken !== undefined) {
       throw new DeveloperError(
@@ -867,15 +870,15 @@ export class RootLogger extends Logger {
       );
     }
     shortcuts.set(letter, name);
-    this.#state.version += 1;
+    this._rootState.version += 1;
     return this;
   }
 
   /** Adds a path prefix of the project, written as `~/` in stacks (the working directory is added by default). */
   addStackPrefix(prefix: string): this {
-    if (prefix !== '' && !this.#state.stackPrefixes.includes(prefix)) {
-      this.#state.stackPrefixes.push(prefix);
-      this.#state.version += 1;
+    if (prefix !== '' && !this._rootState.stackPrefixes.includes(prefix)) {
+      this._rootState.stackPrefixes.push(prefix);
+      this._rootState.version += 1;
     }
     return this;
   }
@@ -885,11 +888,11 @@ export class RootLogger extends Logger {
    * @throws {DeveloperError} `leyyo.core.log.already-set`.
    */
   setStackCompact(isCompact: boolean): this {
-    if (this.#state.stackCompact !== undefined) {
+    if (this._rootState.stackCompact !== undefined) {
       throw alreadySet('stack compact setting');
     }
-    this.#state.stackCompact = isCompact;
-    this.#state.version += 1;
+    this._rootState.stackCompact = isCompact;
+    this._rootState.version += 1;
     return this;
   }
 
@@ -899,27 +902,27 @@ export class RootLogger extends Logger {
    * @throws {DeveloperError} `leyyo.core.log.already-set`.
    */
   setStackStripDirs(dirs: readonly string[]): this {
-    if (this.#state.stackStripDirs !== undefined) {
+    if (this._rootState.stackStripDirs !== undefined) {
       throw alreadySet('stack strip folders');
     }
-    this.#state.stackStripDirs = [...dirs];
-    this.#state.version += 1;
+    this._rootState.stackStripDirs = [...dirs];
+    this._rootState.version += 1;
     return this;
   }
 
   /** What the stack shortcuts stand for: `~=/srv/app/, $=node_modules, #m=@mercedes, #_=@leyyo`. */
   stackLegend(): string {
-    return valueSetup(this.#state).shortener.legend();
+    return valueSetup(this._rootState).shortener.legend();
   }
 
   /** The rules in effect, one per key, with the layer each comes from. */
   levels(): readonly LevelRule[] {
-    return [...currentRules(this.#state).values()];
+    return [...currentRules(this._rootState).values()];
   }
 
   /** The level of a logger name and the rule it comes from. */
   levelOf(name: string): LevelMatch {
-    const rule = matchRule(name, currentRules(this.#state));
+    const rule = matchRule(name, currentRules(this._rootState));
     return { level: rule.level, matchedBy: rule.key, source: rule.source };
   }
 
@@ -930,7 +933,7 @@ export class RootLogger extends Logger {
    * @throws {DeveloperError} `leyyo.core.log.unsupported` elsewhere.
    */
   verify(): void {
-    const state = this.#state;
+    const state = this._rootState;
     const problems: string[] = [];
     const settings = logSettings();
     const format = effectiveFormat(state);
@@ -965,12 +968,12 @@ export class RootLogger extends Logger {
 
   /** Waits until the writer has written the lines handed over so far. */
   async flush(): Promise<void> {
-    await this.#state.writer?.flush().catch(() => undefined);
+    await this._rootState.writer?.flush().catch(() => undefined);
   }
 
   /** What the logger has done so far. */
   status(): LogStatus {
-    return { lines: this.#state.lines };
+    return { lines: this._rootState.lines };
   }
 
   /**
@@ -979,28 +982,28 @@ export class RootLogger extends Logger {
    * lines are kept, the oldest are dropped.
    * @internal
    */
-  #hold(): void {
-    this.#state.held ??= [];
+  private _hold(): void {
+    this._rootState.held ??= [];
   }
 
   /**
    * Writes the lines kept back by `hold`, now with the writer and format set up.
    * @internal
    */
-  #release(): void {
-    const held = this.#state.held;
-    this.#state.held = undefined;
+  private _release(): void {
+    const held = this._rootState.held;
+    this._rootState.held = undefined;
     for (const record of held ?? []) {
-      deliver(this.#state, record);
+      deliver(this._rootState, record);
     }
   }
 
   /** Collects every line in the returned array instead of writing it. Only for tests. */
   $testCapture(): LogRecord[] {
     const records: LogRecord[] = [];
-    this.#state.writer = captureWriter(records);
+    this._rootState.writer = captureWriter(records);
     provider.$testClear('log-writer');
-    this.#state.held = undefined;
+    this._rootState.held = undefined;
     return records;
   }
 
@@ -1010,7 +1013,7 @@ export class RootLogger extends Logger {
    * Only for tests.
    */
   $testReset(): void {
-    const state = this.#state;
+    const state = this._rootState;
     state.writer = undefined;
     state.schema = undefined;
     provider.$testClear('log-writer');
@@ -1032,7 +1035,7 @@ export class RootLogger extends Logger {
     state.valueCache = undefined;
   }
 
-  #logChange(
+  private _logChange(
     source: 'code' | 'ota',
     patch: LevelPatch,
     rejected: readonly string[],

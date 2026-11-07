@@ -64,26 +64,24 @@ interface RuleSetPoolLeyyo {
 
 /** Every view and group set of the process, and the default of each kind. */
 class RuleSetPool {
-  #view: RuleSetPoolLeyyo | undefined;
+  private _view: RuleSetPoolLeyyo | undefined;
 
   /**
    * Members only leyyo packages use.
    * @internal
    */
   get $leyyo(): RuleSetPoolLeyyo {
-    if (this.#view === undefined) {
-      this.#view = {
-        noteUnbound: (where) => {
-          this.#noteUnbound(where);
-        },
-      };
-    }
-    return this.#view;
+    this._view ??= {
+      noteUnbound: (where) => {
+        this._noteUnbound(where);
+      },
+    };
+    return this._view;
   }
 
-  readonly #byFqn = new Map<string, RuleSet>();
-  readonly #defaults = new Map<RuleSetKind, RuleSet>();
-  readonly #unbound: string[] = [];
+  private readonly _byFqn = new Map<string, RuleSet>();
+  private readonly _defaults = new Map<RuleSetKind, RuleSet>();
+  private readonly _unbound: string[] = [];
 
   /**
    * Defines a set.
@@ -104,12 +102,12 @@ class RuleSetPool {
         { set: fqn, keys: badKeys },
       );
     }
-    if (this.#byFqn.has(fqn)) {
+    if (this._byFqn.has(fqn)) {
       throw new DeveloperError('leyyo.core.rule-set.duplicate', `${fqn} is already defined`, {
         set: fqn,
       });
     }
-    const current = this.#defaults.get(kind);
+    const current = this._defaults.get(kind);
     if (isDefault && current !== undefined) {
       throw new DeveloperError(
         'leyyo.core.rule-set.second-default',
@@ -118,9 +116,9 @@ class RuleSetPool {
       );
     }
     const set = new RuleSet<T>(kind, fqn, keys, isDefault);
-    this.#byFqn.set(fqn, set);
+    this._byFqn.set(fqn, set);
     if (isDefault) {
-      this.#defaults.set(kind, set);
+      this._defaults.set(kind, set);
     }
     return set;
   }
@@ -134,7 +132,7 @@ class RuleSetPool {
     if (ref === false) {
       return undefined;
     }
-    const set = ref === true ? this.#defaultOf(kind, where) : this.#find(ref, where);
+    const set = ref === true ? this._defaultOf(kind, where) : this._find(ref, where);
     if (set.kind !== kind) {
       throw new DeveloperError(
         'leyyo.core.rule-set.wrong-kind',
@@ -149,20 +147,20 @@ class RuleSetPool {
    * Records a use with no set (`false`), shown in `unboundUses`.
    * @internal
    */
-  #noteUnbound(where: string): void {
-    this.#unbound.push(where);
+  private _noteUnbound(where: string): void {
+    this._unbound.push(where);
   }
 
   /** Places that use keys bound to no set: nothing checks them, so they are worth a look. */
   get unboundUses(): readonly string[] {
-    return this.#unbound;
+    return this._unbound;
   }
 
-  #find(ref: RuleSet | string, where: string): RuleSet {
+  private _find(ref: RuleSet | string, where: string): RuleSet {
     if (typeof ref !== 'string') {
       return ref;
     }
-    const set = this.#byFqn.get(ref);
+    const set = this._byFqn.get(ref);
     if (set === undefined) {
       throw new DeveloperError('leyyo.core.rule-set.unknown', `Unknown rule set ${ref}: ${where}`, {
         set: ref,
@@ -173,12 +171,12 @@ class RuleSetPool {
   }
 
   /** The explicit default; a single defined set of the kind counts as the default too. */
-  #defaultOf(kind: RuleSetKind, where: string): RuleSet {
-    const explicit = this.#defaults.get(kind);
+  private _defaultOf(kind: RuleSetKind, where: string): RuleSet {
+    const explicit = this._defaults.get(kind);
     if (explicit !== undefined) {
       return explicit;
     }
-    const sets = [...this.#byFqn.values()].filter((s) => s.kind === kind);
+    const sets = [...this._byFqn.values()].filter((s) => s.kind === kind);
     if (sets.length === 1 && sets[0] !== undefined) {
       return sets[0];
     }

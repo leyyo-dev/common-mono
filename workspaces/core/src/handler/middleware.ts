@@ -87,18 +87,15 @@ export interface MiddlewareDefLeyyo<O> extends DecoratorDefLeyyo<O> {
  * by an endpoint without a callback fails `compileHandler`.
  */
 export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> {
-  #middlewareView: MiddlewareDefLeyyo<O> | undefined;
+  // Built in the constructor: the definition is frozen, so it cannot be set later.
+  private readonly _middlewareView: MiddlewareDefLeyyo<O>;
 
   /**
    * Members only leyyo packages use.
    * @internal
    */
   override get $leyyo(): MiddlewareDefLeyyo<O> {
-    this.#middlewareView ??= {
-      ...super.$leyyo,
-      enforce: (ctx, options) => this.#enforce(ctx, options),
-    };
-    return this.#middlewareView;
+    return this._middlewareView;
   }
 
   readonly middlewareKind: K;
@@ -107,9 +104,12 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
   /** Checks only. */
   readonly failure: CheckFailure | undefined;
   readonly after: readonly DecoratorFactory<unknown>[];
-  readonly #owner: Registry;
-  #callback: MiddlewareCallback<K, O> | undefined;
-  #isDefault: boolean;
+  private readonly _owner: Registry;
+  // The definition is frozen; the callback, set later, lives in an object of its own.
+  private readonly _binding: {
+    callback: MiddlewareCallback<K, O> | undefined;
+    isDefault: boolean;
+  };
 
   /**
    * Created by `defineEnricher`, `defineCheck` and `defineInterceptor`.
@@ -128,19 +128,25 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
     },
   ) {
     super(owner, spec);
-    this.#owner = owner;
+    this._owner = owner;
     this.middlewareKind = kind;
     this.stage = extra.stage;
     this.failure = extra.failure;
     this.after = Object.freeze([...(extra.after ?? [])]);
-    this.#callback = extra.callback ?? extra.defaultCallback;
-    this.#isDefault = extra.callback === undefined && extra.defaultCallback !== undefined;
+    this._binding = {
+      callback: extra.callback ?? extra.defaultCallback,
+      isDefault: extra.callback === undefined && extra.defaultCallback !== undefined,
+    };
+    this._middlewareView = {
+      ...super.$leyyo,
+      enforce: (ctx, options) => this._enforce(ctx, options),
+    };
     Object.freeze(this);
   }
 
   /** Whether a callback is set. */
   get hasCallback(): boolean {
-    return this.#callback !== undefined;
+    return this._binding.callback !== undefined;
   }
 
   /**
@@ -149,22 +155,22 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
    * `leyyo.core.middleware.callback-set` when it already has one (a default may be replaced).
    */
   setCallback(callback: MiddlewareCallback<K, O>): void {
-    if (this.#owner.isLocked) {
+    if (this._owner.isLocked) {
       throw new DeveloperError(
         'leyyo.core.middleware.locked',
         `The callback of @${this.fqn} cannot be set after the lock`,
         { middleware: this.fqn },
       );
     }
-    if (this.#callback !== undefined && !this.#isDefault) {
+    if (this._binding.callback !== undefined && !this._binding.isDefault) {
       throw new DeveloperError(
         'leyyo.core.middleware.callback-set',
         `@${this.fqn} already has a callback`,
         { middleware: this.fqn },
       );
     }
-    this.#callback = callback;
-    this.#isDefault = false;
+    this._binding.callback = callback;
+    this._binding.isDefault = false;
   }
 
   /**
@@ -177,7 +183,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
     options: O,
     call?: () => Promise<unknown>,
   ): Promise<K extends 'check' ? boolean : unknown> {
-    const callback = this.#callback;
+    const callback = this._binding.callback;
     if (callback === undefined) {
       throw noCallback(this.fqn);
     }
@@ -200,7 +206,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
    * Runs a check and turns `false` into its error.
    * @internal
    */
-  async #enforce(ctx: HandlerContext, options: O): Promise<void> {
+  private async _enforce(ctx: HandlerContext, options: O): Promise<void> {
     if (!(await this.invoke(ctx, options))) {
       // Every check has a failure (`defineCheck` requires it); the fallback only satisfies types.
       const Failure = this.failure ?? ForbiddenError;
@@ -210,8 +216,8 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
 
   /** Replaces the callback in a test, also after the lock. Only for tests. */
   $testSetCallback(callback: MiddlewareCallback<K, O> | undefined): void {
-    this.#callback = callback;
-    this.#isDefault = false;
+    this._binding.callback = callback;
+    this._binding.isDefault = false;
   }
 }
 

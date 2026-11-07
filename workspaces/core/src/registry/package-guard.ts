@@ -18,7 +18,7 @@ export class PackageGuard {
    * The folders of each package that gave its guard's URL: the folder of that file and, for a
    * built `dist/`, the `src/` next to it, where source maps point frames of the built files.
    */
-  readonly #dirs = new Map<string, readonly string[]>();
+  private readonly _dirs = new Map<string, readonly string[]>();
 
   /**
    * Registers `packageName`; called once in the entry point of the package, with its own name.
@@ -43,7 +43,7 @@ export class PackageGuard {
       const file = moduleUrl.startsWith('file:') ? fileURLToPath(moduleUrl) : moduleUrl;
       const dir = dirname(file) + sep;
       const built = `${sep}dist${sep}`;
-      this.#dirs.set(
+      this._dirs.set(
         packageName,
         dir.endsWith(built) ? [dir, `${dir.slice(0, -built.length)}${sep}src${sep}`] : [dir],
       );
@@ -64,7 +64,7 @@ export class PackageGuard {
     const path = file.startsWith('file:') ? fileURLToPath(file) : file;
     let found: string | undefined;
     let length = 0;
-    for (const [name, dirs] of this.#dirs) {
+    for (const [name, dirs] of this._dirs) {
       for (const dir of dirs) {
         if (path.startsWith(dir) && dir.length > length) {
           found = name;
@@ -78,7 +78,7 @@ export class PackageGuard {
   /** Only for tests: forgets `packageName`, so a fresh copy can be imported. */
   $testReset(packageName: string): void {
     Reflect.deleteProperty(globalThis, keyOf(packageName));
-    this.#dirs.delete(packageName);
+    this._dirs.delete(packageName);
     packageAssets.$testReset(packageName);
   }
 }

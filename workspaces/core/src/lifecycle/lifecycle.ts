@@ -113,58 +113,56 @@ export interface LifecycleLeyyo {
  * here; a transport or an infrastructure package calls `stop()`.
  */
 export class Lifecycle {
-  #view: LifecycleLeyyo | undefined;
+  private _view: LifecycleLeyyo | undefined;
 
   /**
    * Members only leyyo packages use.
    * @internal
    */
   get $leyyo(): LifecycleLeyyo {
-    if (this.#view === undefined) {
-      this.#view = {
-        track: (promise) => {
-          this.#track(promise);
-        },
-        unitTiming: () => this.#unitTiming,
-        join: (classes) => this.#join(classes),
-        leave: (classes) => this.#leave(classes),
-      };
-    }
-    return this.#view;
+    this._view ??= {
+      track: (promise) => {
+        this._track(promise);
+      },
+      unitTiming: () => this._unitTiming,
+      join: (classes) => this._join(classes),
+      leave: (classes) => this._leave(classes),
+    };
+    return this._view;
   }
 
-  readonly #container: Container;
-  readonly #registry: Registry;
-  readonly #hookTimeoutMs: number;
-  readonly #stopTimeoutMs: number;
-  readonly #config: ConfigEngine;
-  readonly #settings: SettingsEngine;
+  private readonly _container: Container;
+  private readonly _registry: Registry;
+  private readonly _hookTimeoutMs: number;
+  private readonly _stopTimeoutMs: number;
+  private readonly _config: ConfigEngine;
+  private readonly _settings: SettingsEngine;
   /** Stops watching the settings files. */
-  #unwatch: (() => void) | undefined;
-  readonly #reports: HookReport[] = [];
-  #state: LifecycleState = 'define';
-  #stopping: Promise<readonly HookReport[]> | undefined;
+  private _unwatch: (() => void) | undefined;
+  private readonly _reports: HookReport[] = [];
+  private _state: LifecycleState = 'define';
+  private _stopping: Promise<readonly HookReport[]> | undefined;
   /** Loads started before `running`; the start waits for them. */
-  #pending: Promise<unknown>[] = [];
+  private _pending: Promise<unknown>[] = [];
 
   /** Creates a lifecycle; see `LifecycleOptions`. */
   constructor(options: LifecycleOptions = {}) {
-    this.#container = options.container ?? globalContainer;
-    this.#registry = options.registry ?? globalRegistry;
-    this.#hookTimeoutMs = options.hookTimeoutMs ?? 10_000;
-    this.#stopTimeoutMs = options.stopTimeoutMs ?? 30_000;
-    this.#config = options.config ?? globalConfig;
-    this.#settings = options.settings ?? globalSettings;
+    this._container = options.container ?? globalContainer;
+    this._registry = options.registry ?? globalRegistry;
+    this._hookTimeoutMs = options.hookTimeoutMs ?? 10_000;
+    this._stopTimeoutMs = options.stopTimeoutMs ?? 30_000;
+    this._config = options.config ?? globalConfig;
+    this._settings = options.settings ?? globalSettings;
   }
 
   /** The current stage. */
   get state(): LifecycleState {
-    return this.#state;
+    return this._state;
   }
 
   /** Results of every hook called so far, in call order. */
   get reports(): readonly HookReport[] {
-    return this.#reports;
+    return this._reports;
   }
 
   /**
@@ -175,56 +173,56 @@ export class Lifecycle {
    */
   start(): Promise<void> {
     // With a call scope, the start and its hooks run in an `app` context.
-    return runInScope('app', () => this.#start());
+    return runInScope('app', () => this._start());
   }
 
-  async #start(): Promise<void> {
+  private async _start(): Promise<void> {
     const started = performance.now();
     // Lines written while starting wait until the log providers and format are known.
     logger.$leyyo.hold();
-    this.#moveTo('config');
+    this._moveTo('config');
     try {
-      if (!this.#config.isLoaded) {
-        this.#config.load();
-        this.#logConfig();
+      if (!this._config.isLoaded) {
+        this._config.load();
+        this._logConfig();
       }
-      if (!this.#settings.isLoaded) {
-        for (const warning of this.#settings.load()) {
+      if (!this._settings.isLoaded) {
+        for (const warning of this._settings.load()) {
           log().warn('settings match no class', { warning });
         }
       }
       logger.verify();
       provider.verify();
       logger.$leyyo.release();
-      this.#moveTo('bootstrap');
-      await this.#config.loadRemote();
-      await this.#settings.loadRemote();
-      await this.#container.init();
+      this._moveTo('bootstrap');
+      await this._config.loadRemote();
+      await this._settings.loadRemote();
+      await this._container.init();
       // Every class with a hook is eager: a lazy one would miss its hooks.
-      const targets = this.#targets(ALL_STAGES);
+      const targets = this._targets(ALL_STAGES);
       for (const cls of targets) {
-        this.#container.get(cls);
+        this._container.get(cls);
       }
-      await this.#runStage('bootstrap', targets, false, Number.POSITIVE_INFINITY);
-      this.#moveTo('lock');
-      this.#registry.lock();
-      this.#container.lock();
-      this.#moveTo('ready');
-      await this.#runStage('ready', targets, false, Number.POSITIVE_INFINITY);
-      await this.#settlePending();
+      await this._runStage('bootstrap', targets, false, Number.POSITIVE_INFINITY);
+      this._moveTo('lock');
+      this._registry.lock();
+      this._container.lock();
+      this._moveTo('ready');
+      await this._runStage('ready', targets, false, Number.POSITIVE_INFINITY);
+      await this._settlePending();
       // Classes loaded after the lock (ready hooks, deferred loads) are checked before running.
-      this.#registry.check();
+      this._registry.check();
       finishSetup();
-      this.#moveTo('running');
-      this.#unwatch = this.#settings.watch();
+      this._moveTo('running');
+      this._unwatch = this._settings.watch();
       provider.print();
       printOverrides();
       log().debug('stereotypes', { counts: stereotypes.report() });
       log().info('application started', { durationMs: Math.round(performance.now() - started) });
     } catch (e) {
       logger.$leyyo.release();
-      await this.#shutdownCreated();
-      this.#state = 'failed';
+      await this._shutdownCreated();
+      this._state = 'failed';
       throw e;
     }
   }
@@ -237,7 +235,7 @@ export class Lifecycle {
    */
   defer<T>(load: () => Promise<T>): Promise<T> {
     const promise = load();
-    this.#track(promise);
+    this._track(promise);
     return promise;
   }
 
@@ -246,23 +244,23 @@ export class Lifecycle {
    * `Unit.load`); later it is ignored.
    * @internal
    */
-  #track(promise: Promise<unknown>): void {
-    if (this.#isStarting) {
+  private _track(promise: Promise<unknown>): void {
+    if (this._isStarting) {
       // The start reads the error; this copy keeps an unwaited failure from being unhandled.
       promise.catch(() => undefined);
-      this.#pending.push(promise);
+      this._pending.push(promise);
     }
   }
 
-  get #isStarting(): boolean {
-    return ['define', 'config', 'bootstrap', 'lock', 'ready'].includes(this.#state);
+  private get _isStarting(): boolean {
+    return ['define', 'config', 'bootstrap', 'lock', 'ready'].includes(this._state);
   }
 
   /** Waits for the tracked loads, also those started while waiting; throws the first error. */
-  async #settlePending(): Promise<void> {
-    while (this.#pending.length > 0) {
-      const batch = this.#pending;
-      this.#pending = [];
+  private async _settlePending(): Promise<void> {
+    while (this._pending.length > 0) {
+      const batch = this._pending;
+      this._pending = [];
       const results = await Promise.allSettled(batch);
       const failed = results.find((r) => r.status === 'rejected');
       if (failed !== undefined) {
@@ -278,19 +276,19 @@ export class Lifecycle {
    * @throws {DeveloperError} `leyyo.core.lifecycle.invalid-transition` before `running`.
    */
   stop(): Promise<readonly HookReport[]> {
-    if (this.#stopping === undefined) {
-      if (!NEXT[this.#state].includes('draining')) {
+    if (this._stopping === undefined) {
+      if (!NEXT[this._state].includes('draining')) {
         return Promise.reject(
           new DeveloperError(
             'leyyo.core.lifecycle.invalid-transition',
-            `Lifecycle cannot move from ${this.#state} to draining`,
-            { from: this.#state, to: 'draining' },
+            `Lifecycle cannot move from ${this._state} to draining`,
+            { from: this._state, to: 'draining' },
           ),
         );
       }
-      this.#stopping = runInScope('app', () => this.#stop());
+      this._stopping = runInScope('app', () => this._stop());
     }
-    return this.#stopping;
+    return this._stopping;
   }
 
   /**
@@ -298,8 +296,8 @@ export class Lifecycle {
    * `now` while the application is ready or running, `never` during a start or after a stop.
    * @internal
    */
-  get #unitTiming(): 'later' | 'now' | 'never' {
-    switch (this.#state) {
+  private get _unitTiming(): 'later' | 'now' | 'never' {
+    switch (this._state) {
       case 'define':
         return 'later';
       case 'ready':
@@ -321,46 +319,46 @@ export class Lifecycle {
    * @throws {BaseError} The first hook error.
    * @internal
    */
-  async #join(classes: readonly AnyClass[]): Promise<void> {
-    const targets = this.#withHooks(classes, ALL_STAGES);
+  private async _join(classes: readonly AnyClass[]): Promise<void> {
+    const targets = this._withHooks(classes, ALL_STAGES);
     for (const cls of targets) {
-      this.#container.get(cls);
+      this._container.get(cls);
     }
-    await this.#runStage('bootstrap', targets, false, Number.POSITIVE_INFINITY);
-    await this.#runStage('ready', targets, false, Number.POSITIVE_INFINITY);
+    await this._runStage('bootstrap', targets, false, Number.POSITIVE_INFINITY);
+    await this._runStage('ready', targets, false, Number.POSITIVE_INFINITY);
   }
 
   /**
    * Runs the shutdown hooks of the created classes of a unit that failed to load; never throws.
    * @internal
    */
-  async #leave(classes: readonly AnyClass[]): Promise<void> {
-    const targets = this.#withHooks(classes, STOP_STAGES).filter((cls) =>
-      this.#container.isResolved(cls),
+  private async _leave(classes: readonly AnyClass[]): Promise<void> {
+    const targets = this._withHooks(classes, STOP_STAGES).filter((cls) =>
+      this._container.isResolved(cls),
     );
-    await this.#runStage('shutdown', targets, true, performance.now() + this.#stopTimeoutMs).catch(
+    await this._runStage('shutdown', targets, true, performance.now() + this._stopTimeoutMs).catch(
       () => undefined,
     );
   }
 
   /** Back to `define` with no reports. Only for tests. */
   $testReset(): void {
-    this.#state = 'define';
-    this.#reports.length = 0;
-    this.#stopping = undefined;
+    this._state = 'define';
+    this._reports.length = 0;
+    this._stopping = undefined;
   }
 
-  async #stop(): Promise<readonly HookReport[]> {
-    const from = this.#reports.length;
-    this.#unwatch?.();
-    this.#unwatch = undefined;
-    this.#moveTo('draining');
-    const deadline = performance.now() + this.#stopTimeoutMs;
-    const targets = this.#targets(STOP_STAGES).filter((cls) => this.#container.isResolved(cls));
-    await this.#runStage('drain', targets, true, deadline);
-    await this.#runStage('shutdown', targets, true, deadline);
-    this.#moveTo('shutdown');
-    const reports = this.#reports.slice(from);
+  private async _stop(): Promise<readonly HookReport[]> {
+    const from = this._reports.length;
+    this._unwatch?.();
+    this._unwatch = undefined;
+    this._moveTo('draining');
+    const deadline = performance.now() + this._stopTimeoutMs;
+    const targets = this._targets(STOP_STAGES).filter((cls) => this._container.isResolved(cls));
+    await this._runStage('drain', targets, true, deadline);
+    await this._runStage('shutdown', targets, true, deadline);
+    this._moveTo('shutdown');
+    const reports = this._reports.slice(from);
     log().info('application stopped', {
       hooks: reports.length,
       failed: reports.filter((r) => r.error !== undefined).length,
@@ -371,52 +369,52 @@ export class Lifecycle {
   }
 
   /** Logs the warnings and a summary of the config report once, after the load. */
-  #logConfig(): void {
-    for (const warning of this.#config.warnings) {
+  private _logConfig(): void {
+    for (const warning of this._config.warnings) {
       log().warn('config key matches no field', { warning });
     }
     const counts: Record<string, number> = {};
-    for (const line of this.#config.report()) {
+    for (const line of this._config.report()) {
       counts[line.status] = (counts[line.status] ?? 0) + 1;
     }
     log().info('config loaded', counts);
   }
 
   /** After a failed start: shuts down the instances created so far, never throws. */
-  async #shutdownCreated(): Promise<void> {
-    const targets = this.#targets(STOP_STAGES).filter((cls) => this.#container.isResolved(cls));
-    await this.#runStage('shutdown', targets, true, performance.now() + this.#stopTimeoutMs).catch(
+  private async _shutdownCreated(): Promise<void> {
+    const targets = this._targets(STOP_STAGES).filter((cls) => this._container.isResolved(cls));
+    await this._runStage('shutdown', targets, true, performance.now() + this._stopTimeoutMs).catch(
       () => undefined,
     );
   }
 
-  #moveTo(next: LifecycleState): void {
-    if (!NEXT[this.#state].includes(next)) {
+  private _moveTo(next: LifecycleState): void {
+    if (!NEXT[this._state].includes(next)) {
       throw new DeveloperError(
         'leyyo.core.lifecycle.invalid-transition',
-        `Lifecycle cannot move from ${this.#state} to ${next}`,
-        { from: this.#state, to: next },
+        `Lifecycle cannot move from ${this._state} to ${next}`,
+        { from: this._state, to: next },
       );
     }
-    this.#state = next;
+    this._state = next;
     if (callScope()?.kind === 'app') {
       appCall.set('stage', next);
     }
   }
 
   /** The given classes that the container sees and that have hooks of the stages, in order. */
-  #withHooks(classes: readonly AnyClass[], stages: readonly HookStage[]): AnyClass[] {
-    const known = new Set(this.#targets(stages));
-    return this.#container.order(classes.filter((cls) => known.has(resolveForward(cls))));
+  private _withHooks(classes: readonly AnyClass[], stages: readonly HookStage[]): AnyClass[] {
+    const known = new Set(this._targets(stages));
+    return this._container.order(classes.filter((cls) => known.has(resolveForward(cls))));
   }
 
   /** Classes with hooks of the stages, in dependency order. */
-  #targets(stages: readonly HookStage[]): AnyClass[] {
-    const classes = new Set(stages.flatMap((stage) => this.#container.classesBy(hookDefOf(stage))));
-    return this.#container.order([...classes]);
+  private _targets(stages: readonly HookStage[]): AnyClass[] {
+    const classes = new Set(stages.flatMap((stage) => this._container.classesBy(hookDefOf(stage))));
+    return this._container.order([...classes]);
   }
 
-  async #runStage(
+  private async _runStage(
     stage: HookStage,
     ordered: readonly AnyClass[],
     isStopping: boolean,
@@ -438,10 +436,10 @@ export class Lifecycle {
         const remaining = deadline - performance.now();
         const timeoutMs = Math.max(
           0,
-          Math.min(hook.options.timeoutMs ?? this.#hookTimeoutMs, remaining),
+          Math.min(hook.options.timeoutMs ?? this._hookTimeoutMs, remaining),
         );
-        const report = await this.#invoke(stage, cls, hook.member, timeoutMs);
-        this.#reports.push(report);
+        const report = await this._invoke(stage, cls, hook.member, timeoutMs);
+        this._reports.push(report);
         if (report.error !== undefined) {
           if (!isStopping) {
             // Thrown to the caller of `start`, which handles (and logs) it.
@@ -458,7 +456,7 @@ export class Lifecycle {
     }
   }
 
-  async #invoke(
+  private async _invoke(
     stage: HookStage,
     cls: AnyClass,
     member: string,
@@ -470,7 +468,7 @@ export class Lifecycle {
     let error: BaseError | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const instance = this.#container.get(cls) as Record<string, unknown>;
+      const instance = this._container.get(cls) as Record<string, unknown>;
       const method = instance[member];
       if (typeof method !== 'function') {
         throw new DeveloperError(

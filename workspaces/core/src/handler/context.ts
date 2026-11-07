@@ -33,21 +33,19 @@ export interface HandlerContextLeyyo {
  * token or the locale of the request.
  */
 export class HandlerContext implements HandlerCall {
-  #view: HandlerContextLeyyo | undefined;
+  private _view: HandlerContextLeyyo | undefined;
 
   /**
    * Members only leyyo packages use.
    * @internal
    */
   get $leyyo(): HandlerContextLeyyo {
-    if (this.#view === undefined) {
-      this.#view = {
-        setInput: (value) => {
-          this.#setInput(value);
-        },
-      };
-    }
-    return this.#view;
+    this._view ??= {
+      setInput: (value) => {
+        this._setInput(value);
+      },
+    };
+    return this._view;
   }
 
   readonly context: string;
@@ -56,11 +54,11 @@ export class HandlerContext implements HandlerCall {
   readonly raw: unknown;
   /** `performance.now()` when the call started. */
   readonly startedAt: number;
-  readonly #values = new Map<Token<unknown>, unknown>();
+  private readonly _values = new Map<Token<unknown>, unknown>();
   /** Values kept only in this handler context (`setLocal`). */
-  readonly #locals = new Map<Token<unknown>, unknown>();
-  #input: unknown;
-  #hasInput = false;
+  private readonly _locals = new Map<Token<unknown>, unknown>();
+  private _input: unknown;
+  private _hasInput = false;
 
   /** Creates the context of a call; `compileHandler` does it. */
   constructor(call: HandlerCall) {
@@ -79,7 +77,7 @@ export class HandlerContext implements HandlerCall {
   set<T>(key: Token<T>, value: T): void {
     const scope = activeScope();
     if (scope === undefined) {
-      this.#values.set(key, value);
+      this._values.set(key, value);
     } else {
       scope.set(key, value);
     }
@@ -92,16 +90,16 @@ export class HandlerContext implements HandlerCall {
    * values belong. A later `set` of the same token does not hide it.
    */
   setLocal<T>(key: Token<T>, value: T): void {
-    this.#locals.set(key, value);
+    this._locals.set(key, value);
   }
 
   /** The value under a token (a `setLocal` one first), or `undefined`. */
   find<T>(key: Token<T>): T | undefined {
-    if (this.#locals.has(key)) {
-      return this.#locals.get(key) as T;
+    if (this._locals.has(key)) {
+      return this._locals.get(key) as T;
     }
     const scope = activeScope();
-    return scope === undefined ? (this.#values.get(key) as T | undefined) : scope.find(key);
+    return scope === undefined ? (this._values.get(key) as T | undefined) : scope.find(key);
   }
 
   /**
@@ -111,7 +109,7 @@ export class HandlerContext implements HandlerCall {
   get<T>(key: Token<T>): T {
     const scope = activeScope();
     const isSet =
-      this.#locals.has(key) || (scope === undefined ? this.#values.has(key) : scope.has(key));
+      this._locals.has(key) || (scope === undefined ? this._values.has(key) : scope.has(key));
     if (!isSet) {
       throw new DeveloperError(
         'leyyo.core.handler.missing-value',
@@ -127,21 +125,21 @@ export class HandlerContext implements HandlerCall {
    * `input` stage and interceptors read it.
    */
   get input(): unknown {
-    return this.#input;
+    return this._input;
   }
 
   /** Whether the input pipeline has run. */
   get hasInput(): boolean {
-    return this.#hasInput;
+    return this._hasInput;
   }
 
   /**
    * Stores the input after the input pipeline.
    * @internal
    */
-  #setInput(value: unknown): void {
-    this.#input = value;
-    this.#hasInput = true;
+  private _setInput(value: unknown): void {
+    this._input = value;
+    this._hasInput = true;
   }
 
   /** Milliseconds since the call started. */

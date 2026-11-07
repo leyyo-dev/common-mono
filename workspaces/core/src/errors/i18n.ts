@@ -13,7 +13,7 @@ export interface ErrorTextSource {
  * A locale like `tr-TR` falls back to `tr`.
  */
 export class MapErrorTextSource implements ErrorTextSource {
-  readonly #texts = new Map<string, Map<string, string>>();
+  private readonly _texts = new Map<string, Map<string, string>>();
 
   /** Creates the source with optional initial texts, keyed by locale and then by error key. */
   constructor(texts: Readonly<Record<string, Readonly<Record<string, string>>>> = {}) {
@@ -24,22 +24,22 @@ export class MapErrorTextSource implements ErrorTextSource {
 
   /** Adds or replaces texts of `locale`. */
   set(locale: string, entries: Readonly<Record<string, string>>): void {
-    const map = this.#texts.get(locale) ?? new Map<string, string>();
+    const map = this._texts.get(locale) ?? new Map<string, string>();
     for (const [key, value] of Object.entries(entries)) {
       map.set(key, value);
     }
-    this.#texts.set(locale, map);
+    this._texts.set(locale, map);
   }
 
   /** Removes all texts of `locale`. */
   clear(locale: string): void {
-    this.#texts.delete(locale);
+    this._texts.delete(locale);
   }
 
   /** Returns the template for `key` in `locale` or in its base language. */
   text(key: string, locale: string): string | undefined {
     const base = locale.split('-')[0] ?? locale;
-    return this.#texts.get(locale)?.get(key) ?? this.#texts.get(base)?.get(key);
+    return this._texts.get(locale)?.get(key) ?? this._texts.get(base)?.get(key);
   }
 }
 

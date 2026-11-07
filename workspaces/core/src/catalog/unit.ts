@@ -73,11 +73,11 @@ function waitsFor(from: Unit, to: Unit, seen = new Set<Unit>()): boolean {
 export class Unit {
   /** Fully qualified name of the unit, e.g. `leyyo.slugify`. */
   readonly fqn: string;
-  readonly #spec: UnitSpec;
-  #state: UnitState = 'defined';
-  #loading: Promise<void> | undefined;
-  #targets: object[] = [];
-  #keys: InjectionKey[] = [];
+  private readonly _spec: UnitSpec;
+  private _state: UnitState = 'defined';
+  private _loading: Promise<void> | undefined;
+  private _targets: object[] = [];
+  private _keys: InjectionKey[] = [];
 
   /**
    * Creates the unit and adds it to the catalog; use `defineUnit`.
@@ -95,19 +95,19 @@ export class Unit {
     }
     setFqn(this, fqn);
     this.fqn = fqn;
-    this.#spec = spec;
+    this._spec = spec;
     catalog.$leyyo.add(this);
     stereotypes.$leyyo.mark(this, 'unit');
   }
 
   /** The current stage. */
   get state(): UnitState {
-    return this.#state;
+    return this._state;
   }
 
   /** FQNs of the unit's entries. */
   get entries(): readonly string[] {
-    return Object.keys(this.#spec.entries);
+    return Object.keys(this._spec.entries);
   }
 
   /**
@@ -119,15 +119,15 @@ export class Unit {
    * @throws {UnitLoadError} wrapping any other failure.
    */
   load(options: UnitLoadOptions = {}): Promise<void> {
-    if (this.#state === 'ready') {
+    if (this._state === 'ready') {
       return Promise.resolve();
     }
-    if (this.#loading === undefined) {
-      this.#loading = this.#run(options);
+    if (this._loading === undefined) {
+      this._loading = this._run(options);
       // Loaded during the start, the start waits for it.
-      (options.lifecycle ?? globalLifecycle).$leyyo.track(this.#loading);
+      (options.lifecycle ?? globalLifecycle).$leyyo.track(this._loading);
     }
-    return this.#loading;
+    return this._loading;
   }
 
   /**
@@ -135,11 +135,11 @@ export class Unit {
    * @throws {DeveloperError} `leyyo.core.unit.entry-missing` when no target has the FQN.
    */
   targetOf(fqn: string): object {
-    return this.#findTarget(fqn);
+    return this._findTarget(fqn);
   }
 
   /** `unit` waits for this unit; refuses when this unit (indirectly) waits for `unit`. */
-  async #awaitedBy(unit: Unit, options: UnitLoadOptions): Promise<void> {
+  private async _awaitedBy(unit: Unit, options: UnitLoadOptions): Promise<void> {
     if (waitsFor(this, unit)) {
       throw new DeveloperError(
         'leyyo.core.unit.cycle',
@@ -157,21 +157,21 @@ export class Unit {
     }
   }
 
-  async #run(options: UnitLoadOptions): Promise<void> {
+  private async _run(options: UnitLoadOptions): Promise<void> {
     const container = options.container ?? globalContainer;
     const lifecycle = options.lifecycle ?? globalLifecycle;
     let classes: AnyClass[] = [];
     let hasJoined = false;
-    container.$leyyo.reveal(this.#targets);
+    container.$leyyo.reveal(this._targets);
     try {
-      this.#state = 'loading';
-      const deps = await Promise.all((this.#spec.deps ?? []).map((dep) => Promise.resolve(dep())));
-      await Promise.all(deps.map((dep) => dep.#awaitedBy(this, options)));
-      await Promise.all(Object.values(this.#spec.entries).map((entry) => entry()));
-      this.#targets = this.entries.map((fqn) => this.#findTarget(fqn));
-      classes = this.#targets.filter((t): t is AnyClass => typeof t === 'function');
+      this._state = 'loading';
+      const deps = await Promise.all((this._spec.deps ?? []).map((dep) => Promise.resolve(dep())));
+      await Promise.all(deps.map((dep) => dep._awaitedBy(this, options)));
+      await Promise.all(Object.values(this._spec.entries).map((entry) => entry()));
+      this._targets = this.entries.map((fqn) => this._findTarget(fqn));
+      classes = this._targets.filter((t): t is AnyClass => typeof t === 'function');
 
-      this.#state = 'resolving';
+      this._state = 'resolving';
       const timing = lifecycle.$leyyo.unitTiming();
       if (timing === 'never') {
         throw new DeveloperError(
@@ -180,32 +180,32 @@ export class Unit {
           { unit: this.fqn, state: lifecycle.state },
         );
       }
-      await this.#spec.setup?.({
+      await this._spec.setup?.({
         provide: (key, provider) => {
           container.$leyyo.provideLate(key, provider);
-          this.#keys.push(key);
+          this._keys.push(key);
         },
       });
       if (timing === 'now') {
-        await container.init({ keys: this.#keys, classes });
+        await container.init({ keys: this._keys, classes });
         hasJoined = true;
         await lifecycle.$leyyo.join(classes);
       }
-      this.#state = 'ready';
+      this._state = 'ready';
     } catch (e) {
       if (hasJoined) {
         await lifecycle.$leyyo.leave(classes);
       }
-      container.$leyyo.forget([...this.#keys, ...classes]);
-      container.$leyyo.hide(this.#targets);
-      this.#keys = [];
-      this.#state = 'failed';
-      this.#loading = undefined;
+      container.$leyyo.forget([...this._keys, ...classes]);
+      container.$leyyo.hide(this._targets);
+      this._keys = [];
+      this._state = 'failed';
+      this._loading = undefined;
       throw e instanceof DeveloperError ? e : UnitLoadError.from(e, { unit: this.fqn });
     }
   }
 
-  #findTarget(fqn: string): object {
+  private _findTarget(fqn: string): object {
     const target = findByFqn(fqn);
     if (target === undefined) {
       throw new DeveloperError(
@@ -230,33 +230,31 @@ interface CatalogLeyyo {
 
 /** Every defined unit, and which unit holds which entry. */
 export class Catalog {
-  #view: CatalogLeyyo | undefined;
+  private _view: CatalogLeyyo | undefined;
 
   /**
    * Members only leyyo packages use.
    * @internal
    */
   get $leyyo(): CatalogLeyyo {
-    if (this.#view === undefined) {
-      this.#view = {
-        add: (unit) => {
-          this.#add(unit);
-        },
-      };
-    }
-    return this.#view;
+    this._view ??= {
+      add: (unit) => {
+        this._add(unit);
+      },
+    };
+    return this._view;
   }
 
-  readonly #units = new Map<string, Unit>();
-  readonly #byEntry = new Map<string, Unit>();
+  private readonly _units = new Map<string, Unit>();
+  private readonly _byEntry = new Map<string, Unit>();
 
   /**
    * Adds a unit; called by its constructor.
    * @internal
    */
-  #add(unit: Unit): void {
+  private _add(unit: Unit): void {
     for (const entry of unit.entries) {
-      const owner = this.#byEntry.get(entry);
+      const owner = this._byEntry.get(entry);
       if (owner !== undefined) {
         throw new DeveloperError(
           'leyyo.core.catalog.duplicate-entry',
@@ -265,20 +263,20 @@ export class Catalog {
         );
       }
     }
-    this.#units.set(unit.fqn, unit);
+    this._units.set(unit.fqn, unit);
     for (const entry of unit.entries) {
-      this.#byEntry.set(entry, unit);
+      this._byEntry.set(entry, unit);
     }
   }
 
   /** Every unit, in definition order. */
   get units(): readonly Unit[] {
-    return [...this.#units.values()];
+    return [...this._units.values()];
   }
 
   /** The unit that holds the entry, without loading anything. */
   unitOf(fqn: string): Unit | undefined {
-    return this.#byEntry.get(fqn);
+    return this._byEntry.get(fqn);
   }
 
   /**
@@ -286,7 +284,7 @@ export class Catalog {
    * @throws {DeveloperError} `leyyo.core.catalog.unknown-entry` when no unit lists the FQN.
    */
   async resolve(fqn: string, options?: UnitLoadOptions): Promise<object> {
-    const unit = this.#byEntry.get(fqn);
+    const unit = this._byEntry.get(fqn);
     if (unit === undefined) {
       throw new DeveloperError('leyyo.core.catalog.unknown-entry', `No unit lists ${fqn}`, {
         fqn,

@@ -166,19 +166,19 @@ interface Decision {
  * the global one by default.
  */
 export class PolicyEngine implements PolicyView<object> {
-  readonly #container: () => Container;
+  private readonly _container: () => Container;
 
   /** Takes where policy instances come from; the global container by default. */
   constructor(containerOf: () => Container = () => globalContainer) {
-    this.#container = containerOf;
+    this._container = containerOf;
   }
 
   can(action: string, record: object, subject?: PolicySubject): Promise<boolean> {
-    return this.#can(this.#recordClassOf(record), action, record, subject);
+    return this._can(this._recordClassOf(record), action, record, subject);
   }
 
   authorize(action: string, record: object, subject?: PolicySubject): Promise<void> {
-    return this.#authorize(this.#recordClassOf(record), action, record, subject);
+    return this._authorize(this._recordClassOf(record), action, record, subject);
   }
 
   filter<T extends object>(
@@ -186,7 +186,7 @@ export class PolicyEngine implements PolicyView<object> {
     records: readonly T[],
     subject?: PolicySubject,
   ): Promise<T[]> {
-    return this.#filter(records, (r) => this.can(action, r, subject));
+    return this._filter(records, (r) => this.can(action, r, subject));
   }
 
   /**
@@ -195,10 +195,10 @@ export class PolicyEngine implements PolicyView<object> {
    */
   for<R>(recordClass: abstract new (...args: never[]) => R): PolicyView<R> {
     return {
-      can: (action, record, subject) => this.#can(recordClass, action, record, subject),
-      authorize: (action, record, subject) => this.#authorize(recordClass, action, record, subject),
+      can: (action, record, subject) => this._can(recordClass, action, record, subject),
+      authorize: (action, record, subject) => this._authorize(recordClass, action, record, subject),
       filter: (action, records, subject) =>
-        this.#filter(records, (r) => this.#can(recordClass, action, r, subject)),
+        this._filter(records, (r) => this._can(recordClass, action, r, subject)),
     };
   }
 
@@ -222,7 +222,7 @@ export class PolicyEngine implements PolicyView<object> {
     );
   }
 
-  #recordClassOf(record: unknown): AnyClass {
+  private _recordClassOf(record: unknown): AnyClass {
     if (typeof record !== 'object' || record === null) {
       throw new DeveloperError('leyyo.core.policy.not-a-record', 'A policy checks objects only', {
         type: record === null ? 'null' : typeof record,
@@ -231,14 +231,14 @@ export class PolicyEngine implements PolicyView<object> {
     return (record as { constructor: AnyClass }).constructor;
   }
 
-  async #can(
+  private async _can(
     recordClass: AnyClass,
     action: string,
     record: unknown,
     subject: PolicySubject | undefined,
   ): Promise<boolean> {
     const policyClass = this.policyOf(recordClass);
-    const decision = await this.#decide(policyClass, action, record, this.#subjectOf(subject));
+    const decision = await this._decide(policyClass, action, record, this._subjectOf(subject));
     log().debug('policy decision', () => ({
       action,
       policy: nameOf(policyClass),
@@ -248,13 +248,13 @@ export class PolicyEngine implements PolicyView<object> {
     return decision.allowed;
   }
 
-  async #authorize(
+  private async _authorize(
     recordClass: AnyClass,
     action: string,
     record: unknown,
     subject: PolicySubject | undefined,
   ): Promise<void> {
-    if (await this.#can(recordClass, action, record, subject)) {
+    if (await this._can(recordClass, action, record, subject)) {
       return;
     }
     const policy = nameOf(this.policyOf(recordClass));
@@ -262,12 +262,15 @@ export class PolicyEngine implements PolicyView<object> {
     throw new PolicyDeniedError({ action, policy });
   }
 
-  async #filter<T>(records: readonly T[], can: (record: T) => Promise<boolean>): Promise<T[]> {
+  private async _filter<T>(
+    records: readonly T[],
+    can: (record: T) => Promise<boolean>,
+  ): Promise<T[]> {
     const allowed = await Promise.all(records.map(can));
     return records.filter((_r, index) => allowed[index] === true);
   }
 
-  #subjectOf(subject: PolicySubject | undefined): PolicySubject {
+  private _subjectOf(subject: PolicySubject | undefined): PolicySubject {
     if (subject !== undefined) {
       return subject;
     }
@@ -282,13 +285,13 @@ export class PolicyEngine implements PolicyView<object> {
     return current;
   }
 
-  async #decide(
+  private async _decide(
     policyClass: AnyClass,
     action: string,
     record: unknown,
     subject: PolicySubject,
   ): Promise<Decision> {
-    const instance = this.#container().get(policyClass) as Record<string, unknown>;
+    const instance = this._container().get(policyClass) as Record<string, unknown>;
     const rules = (def: DecoratorDef<readonly string[]>): string[] =>
       registry
         .decoratorsOf(policyClass, { def })
@@ -298,19 +301,19 @@ export class PolicyEngine implements PolicyView<object> {
             : [],
         );
     for (const rule of new Set(rules(denyDef))) {
-      if (await this.#run(policyClass, instance, rule, record, subject)) {
+      if (await this._run(policyClass, instance, rule, record, subject)) {
         return { allowed: false, rule };
       }
     }
     for (const rule of new Set(rules(allowDef))) {
-      if (await this.#run(policyClass, instance, rule, record, subject)) {
+      if (await this._run(policyClass, instance, rule, record, subject)) {
         return { allowed: true, rule };
       }
     }
     return { allowed: false, rule: undefined };
   }
 
-  async #run(
+  private async _run(
     policyClass: AnyClass,
     instance: Record<string, unknown>,
     rule: string,

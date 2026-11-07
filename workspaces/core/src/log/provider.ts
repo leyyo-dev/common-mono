@@ -48,21 +48,19 @@ export interface LogWriterLeyyo {
  * writes it: `PinoWriterProvider.create().pino({ ... }).writer({ ... }).attach()`.
  */
 export abstract class LogWriterProvider<N = unknown> extends Provider<N> {
-  #view: LogWriterLeyyo | undefined;
+  private _view: LogWriterLeyyo | undefined;
 
   /**
    * Members only leyyo packages use.
    * @internal
    */
   get $leyyo(): LogWriterLeyyo {
-    if (this.#view === undefined) {
-      this.#view = {
-        accept: (line, format) => {
-          this.#accept(line, format);
-        },
-      };
-    }
-    return this.#view;
+    this._view ??= {
+      accept: (line, format) => {
+        this._accept(line, format);
+      },
+    };
+    return this._view;
   }
 
   readonly area = 'log-writer';
@@ -90,7 +88,7 @@ export abstract class LogWriterProvider<N = unknown> extends Provider<N> {
    * Writes a line in the format.
    * @internal
    */
-  #accept(line: LogLine, format: LogFormat): void {
+  private _accept(line: LogLine, format: LogFormat): void {
     this.write(line, format);
   }
 

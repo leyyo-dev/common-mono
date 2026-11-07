@@ -34,7 +34,7 @@ export class AttachGuard {
         { kind: spec.kind, name: spec.name },
       );
     }
-    const caller = this.#callerPackage(spec.owner);
+    const caller = this._callerPackage(spec.owner);
     if (caller !== undefined) {
       throw new DeveloperError(
         'leyyo.core.pool.attach-from-package',
@@ -45,7 +45,7 @@ export class AttachGuard {
   }
 
   /** The package of the first frame outside the core and the pool's package; none for the app. */
-  #callerPackage(owner: string): string | undefined {
+  private _callerPackage(owner: string): string | undefined {
     const holder: { stack?: string } = {};
     // The frames of the core (this guard included) and of the pool are skipped below.
     Error.captureStackTrace(holder);

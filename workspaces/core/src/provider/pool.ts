@@ -71,18 +71,18 @@ export type ProviderFactory<P extends Provider, O extends object> = (
  * provider and adds it to the pool; the provider has no setup methods.
  */
 export class ProviderSetup<P extends Provider, O extends object = object> {
-  readonly #name: string | undefined;
-  readonly #create: ProviderFactory<P, O>;
-  readonly #options: Partial<O> = {};
-  #isUsed = false;
+  private readonly _name: string | undefined;
+  private readonly _create: ProviderFactory<P, O>;
+  private readonly _options: Partial<O> = {};
+  private _isUsed = false;
 
   /**
    * Takes the name given to `create` and how the provider is made; a provider class passes a
    * closure that calls its protected constructor.
    */
   constructor(name: string | undefined, create: ProviderFactory<P, O>) {
-    this.#name = name;
-    this.#create = create;
+    this._name = name;
+    this._create = create;
     provider.$leyyo.track(this);
   }
 
@@ -94,8 +94,8 @@ export class ProviderSetup<P extends Provider, O extends object = object> {
    * option that was not given.
    */
   attach(): P {
-    attachGuard.check({ kind: 'provider', name: this.#name ?? 'default', owner: '@leyyo/core' });
-    const created = this.#build();
+    attachGuard.check({ kind: 'provider', name: this._name ?? 'default', owner: '@leyyo/core' });
+    const created = this._build();
     provider.$leyyo.attach(created);
     return created;
   }
@@ -105,27 +105,27 @@ export class ProviderSetup<P extends Provider, O extends object = object> {
    * @throws {DeveloperError} `leyyo.core.provider.repeated-option`, `leyyo.core.provider.attached`.
    */
   protected set<K extends keyof O>(key: K, value: O[K]): this {
-    this.#assertOpen();
-    if (Object.hasOwn(this.#options, key)) {
+    this._assertOpen();
+    if (Object.hasOwn(this._options, key)) {
       throw new DeveloperError(
         'leyyo.core.provider.repeated-option',
         `.${String(key)}() can be called once on a provider setup`,
         { method: String(key) },
       );
     }
-    this.#options[key] = value;
+    this._options[key] = value;
     return this;
   }
 
-  #build(): P {
-    this.#assertOpen();
-    this.#isUsed = true;
+  private _build(): P {
+    this._assertOpen();
+    this._isUsed = true;
     provider.$leyyo.untrack(this);
-    return this.#create(this.#options, this.#name);
+    return this._create(this._options, this._name);
   }
 
-  #assertOpen(): void {
-    if (this.#isUsed) {
+  private _assertOpen(): void {
+    if (this._isUsed) {
       throw new DeveloperError(
         'leyyo.core.provider.attached',
         'This provider setup is already attached; create a new one',
@@ -175,33 +175,31 @@ export interface ProviderPoolLeyyo {
  * `print()` show what is plugged in.
  */
 export class ProviderPool {
-  #view: ProviderPoolLeyyo | undefined;
+  private _view: ProviderPoolLeyyo | undefined;
 
   /**
    * Members only leyyo packages use.
    * @internal
    */
   get $leyyo(): ProviderPoolLeyyo {
-    if (this.#view === undefined) {
-      this.#view = {
-        attach: (value) => {
-          this.#attach(value);
-        },
-        track: (setup) => {
-          this.#track(setup);
-        },
-        untrack: (setup) => {
-          this.#untrack(setup);
-        },
-      };
-    }
-    return this.#view;
+    this._view ??= {
+      attach: (value) => {
+        this._attach(value);
+      },
+      track: (setup) => {
+        this._track(setup);
+      },
+      untrack: (setup) => {
+        this._untrack(setup);
+      },
+    };
+    return this._view;
   }
 
-  readonly #slots = new Map<string, Slot[]>();
-  readonly #areas = new Map<string, ProviderAreaSpec<Provider>>();
+  private readonly _slots = new Map<string, Slot[]>();
+  private readonly _areas = new Map<string, ProviderAreaSpec<Provider>>();
   /** Setups created and not attached yet; the start fails while there are any. */
-  readonly #pending = new Set<object>();
+  private readonly _pending = new Set<object>();
 
   /**
    * Defines an area: `provider.defineArea({ area: 'log-writer', base: LogWriterProvider })`.
@@ -215,7 +213,7 @@ export class ProviderPool {
         { area: spec.area },
       );
     }
-    const known = this.#areas.get(spec.area);
+    const known = this._areas.get(spec.area);
     // A second copy of the same package defines its areas again, with classes of the same name.
     if (known !== undefined && known.base.name !== spec.base.name) {
       throw new DeveloperError(
@@ -224,7 +222,7 @@ export class ProviderPool {
         { area: spec.area },
       );
     }
-    this.#areas.set(spec.area, spec as unknown as ProviderAreaSpec<Provider>);
+    this._areas.set(spec.area, spec as unknown as ProviderAreaSpec<Provider>);
   }
 
   /**
@@ -235,8 +233,8 @@ export class ProviderPool {
    * `leyyo.core.provider.already-defined`, `leyyo.core.provider.duplicate-name`.
    * @internal
    */
-  #attach(value: Provider): void {
-    const spec = this.#specOf(value);
+  private _attach(value: Provider): void {
+    const spec = this._specOf(value);
     if (!(value instanceof spec.base)) {
       throw new DeveloperError(
         'leyyo.core.provider.wrong-class',
@@ -244,7 +242,7 @@ export class ProviderPool {
         { area: spec.area },
       );
     }
-    const current = this.#slots.get(spec.area) ?? [];
+    const current = this._slots.get(spec.area) ?? [];
     if (spec.multiple === true) {
       const same = current.find((s) => s.provider.name === value.name);
       if (same !== undefined) {
@@ -261,7 +259,7 @@ export class ProviderPool {
         { area: spec.area, current: current[0].provider.label, name: value.label },
       );
     }
-    this.#slots.set(spec.area, [...current, { provider: value }]);
+    this._slots.set(spec.area, [...current, { provider: value }]);
     stereotypes.$leyyo.mark(value, 'provider', { sub: spec.area });
     spec.onAttach?.(value);
   }
@@ -270,23 +268,23 @@ export class ProviderPool {
    * Empties an area, so a test can attach its provider again. Only for tests.
    */
   $testClear(area: string): void {
-    this.#slots.delete(area);
+    this._slots.delete(area);
   }
 
   /**
    * Notes a setup that is not attached yet.
    * @internal
    */
-  #track(setup: object): void {
-    this.#pending.add(setup);
+  private _track(setup: object): void {
+    this._pending.add(setup);
   }
 
   /**
    * Forgets a setup once it created its provider.
    * @internal
    */
-  #untrack(setup: object): void {
-    this.#pending.delete(setup);
+  private _untrack(setup: object): void {
+    this._pending.delete(setup);
   }
 
   /**
@@ -309,7 +307,7 @@ export class ProviderPool {
 
   /** The provider that extends the class (and has the name), or `undefined`. */
   find<P extends Provider>(cls: ProviderClass<P>, name?: string): P | undefined {
-    for (const slots of this.#slots.values()) {
+    for (const slots of this._slots.values()) {
       for (const { provider: value } of slots) {
         if (value instanceof cls && (name === undefined || value.name === name)) {
           // `instanceof` cannot narrow through a protected constructor; the prototype guarantees it.
@@ -322,18 +320,18 @@ export class ProviderPool {
 
   /** Every attached provider. */
   list(): readonly Provider[] {
-    return [...this.#slots.values()].flatMap((slots) => slots.map((s) => s.provider));
+    return [...this._slots.values()].flatMap((slots) => slots.map((s) => s.provider));
   }
 
   /** The areas defined so far. */
   areas(): readonly string[] {
-    return [...this.#areas.keys()];
+    return [...this._areas.keys()];
   }
 
   /** The providers of each area: `{ 'log-writer': 'console', 'http-server': 'fastify' }`. */
   report(): Readonly<Record<string, string>> {
     return Object.fromEntries(
-      [...this.#slots].map(([area, slots]) => [
+      [...this._slots].map(([area, slots]) => [
         area,
         slots.map((s) => s.provider.label).join(', '),
       ]),
@@ -355,17 +353,17 @@ export class ProviderPool {
    * @throws {DeveloperError} `leyyo.core.provider.not-attached`, `leyyo.core.provider.required-missing`.
    */
   verify(): void {
-    if (this.#pending.size > 0) {
+    if (this._pending.size > 0) {
       throw new DeveloperError(
         'leyyo.core.provider.not-attached',
-        `${String(this.#pending.size)} provider setup(s) were created but never attached; call .attach()`,
-        { count: this.#pending.size },
+        `${String(this._pending.size)} provider setup(s) were created but never attached; call .attach()`,
+        { count: this._pending.size },
       );
     }
     const missing: string[] = [];
-    for (const area of this.#slots.keys()) {
-      for (const required of this.#areas.get(area)?.requires ?? []) {
-        if (!this.#slots.has(required)) {
+    for (const area of this._slots.keys()) {
+      for (const required of this._areas.get(area)?.requires ?? []) {
+        if (!this._slots.has(required)) {
           missing.push(`${area} needs ${required}`);
         }
       }
@@ -381,11 +379,11 @@ export class ProviderPool {
 
   /** Forgets setups that were never attached. Only for tests. */
   $testForgetPending(): void {
-    this.#pending.clear();
+    this._pending.clear();
   }
 
-  #specOf(value: Provider): ProviderAreaSpec<Provider> {
-    const spec = this.#areas.get(value.area);
+  private _specOf(value: Provider): ProviderAreaSpec<Provider> {
+    const spec = this._areas.get(value.area);
     if (spec === undefined) {
       throw new DeveloperError(
         'leyyo.core.provider.unknown-area',

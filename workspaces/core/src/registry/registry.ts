@@ -235,13 +235,14 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
   readonly contexts: readonly string[] | undefined;
   readonly requiresClass: readonly DecoratorRef[];
   readonly parent: DecoratorDef<O> | undefined;
-  readonly #registry: Registry;
-  readonly #validate: ((options: O) => void) | undefined;
-  readonly #onDecorate: ((options: O, context: DecoratorContext) => void) | undefined;
-  readonly #replace:
+  private readonly _registry: Registry;
+  private readonly _validate: ((options: O) => void) | undefined;
+  private readonly _onDecorate: ((options: O, context: DecoratorContext) => void) | undefined;
+  private readonly _replace:
     ((options: O, value: unknown, context: DecoratorContext) => unknown) | undefined;
-  readonly #defaults: Partial<O>;
-  #view: DecoratorDefLeyyo<O> | undefined;
+  private readonly _defaults: Partial<O>;
+  // Built in the constructor: the definition is frozen, so it cannot be set later.
+  private readonly _view: DecoratorDefLeyyo<O>;
 
   /**
    * Definitions are created with `Registry.define` or `def.alias`.
@@ -253,7 +254,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
     parent?: DecoratorDef<O>,
     defaults: Partial<O> = {},
   ) {
-    this.#registry = registry;
+    this._registry = registry;
     this.fqn = spec.fqn;
     this.targets = Object.freeze([...spec.targets]);
     this.repeat = spec.repeat ?? 'once';
@@ -268,10 +269,20 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
       ...(spec.requiresClass ?? []),
     ]);
     this.parent = parent;
-    this.#validate = spec.validate;
-    this.#onDecorate = spec.onDecorate;
-    this.#replace = spec.replace;
-    this.#defaults = parent === undefined ? { ...defaults } : { ...parent.#defaults, ...defaults };
+    this._validate = spec.validate;
+    this._onDecorate = spec.onDecorate;
+    this._replace = spec.replace;
+    this._defaults = parent === undefined ? { ...defaults } : { ...parent._defaults, ...defaults };
+    this._view = {
+      hasOwnWork: () => this._hasOwnWork,
+      runValidate: (options) => {
+        this._runValidate(options);
+      },
+      runOnDecorate: (options, context) => {
+        this._runOnDecorate(options, context);
+      },
+      runReplace: (options, value, context) => this._runReplace(options, value, context),
+    };
     // A subclass (e.g. a middleware definition) adds its own fields and freezes itself.
     if (new.target === DecoratorDef) {
       Object.freeze(this);
@@ -283,19 +294,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
    * @internal
    */
   get $leyyo(): DecoratorDefLeyyo<O> {
-    if (this.#view === undefined) {
-      this.#view = {
-        hasOwnWork: () => this.#hasOwnWork,
-        runValidate: (options) => {
-          this.#runValidate(options);
-        },
-        runOnDecorate: (options, context) => {
-          this.#runOnDecorate(options, context);
-        },
-        runReplace: (options, value, context) => this.#runReplace(options, value, context),
-      };
-    }
-    return this.#view;
+    return this._view;
   }
 
   /** Is this definition `other` itself or an (indirect) alias of it? */
@@ -313,11 +312,11 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
    * needs the TC39 decorator context: such decorators cannot be assigned from outside.
    * @internal
    */
-  get #hasOwnWork(): boolean {
+  private get _hasOwnWork(): boolean {
     return (
-      this.#onDecorate !== undefined ||
-      this.#replace !== undefined ||
-      (this.parent !== undefined && this.parent.#hasOwnWork)
+      this._onDecorate !== undefined ||
+      this._replace !== undefined ||
+      this.parent?._hasOwnWork === true
     );
   }
 
@@ -371,7 +370,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
       );
     }
     const def = new DecoratorDef<O>(
-      this.#registry,
+      this._registry,
       {
         fqn: spec.fqn,
         targets,
@@ -384,13 +383,13 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
       this,
       spec.defaults,
     );
-    this.#registry.$leyyo.adopt(def);
+    this._registry.$leyyo.adopt(def);
     return def;
   }
 
   /** Merges the options with the defaults and runs every validator in the chain. */
   resolveOptions(options: O | undefined): O {
-    const hasDefaults = Object.keys(this.#defaults).length > 0;
+    const hasDefaults = Object.keys(this._defaults).length > 0;
     // Options that are not plain objects (a class, a token...) are kept as they are.
     const isPlain =
       options !== null &&
@@ -398,10 +397,10 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
       [Object.prototype, null].includes(Object.getPrototypeOf(options) as object | null);
     const merged = (
       hasDefaults && isPlain
-        ? { ...this.#defaults, ...options }
-        : (options ?? (hasDefaults ? { ...this.#defaults } : options))
+        ? { ...this._defaults, ...options }
+        : (options ?? (hasDefaults ? { ...this._defaults } : options))
     ) as O;
-    this.#runValidate(merged);
+    this._runValidate(merged);
     return merged;
   }
 
@@ -409,32 +408,32 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
    * Runs the validators of the chain (from the root to the alias).
    * @internal
    */
-  #runValidate(options: O): void {
+  private _runValidate(options: O): void {
     if (this.parent !== undefined) {
-      this.parent.#runValidate(options);
+      this.parent._runValidate(options);
     }
-    this.#validate?.(options);
+    this._validate?.(options);
   }
 
   /**
    * Runs the `onDecorate` hooks of the chain (from the root to the alias).
    * @internal
    */
-  #runOnDecorate(options: O, context: DecoratorContext): void {
+  private _runOnDecorate(options: O, context: DecoratorContext): void {
     if (this.parent !== undefined) {
-      this.parent.#runOnDecorate(options, context);
+      this.parent._runOnDecorate(options, context);
     }
-    this.#onDecorate?.(options, context);
+    this._onDecorate?.(options, context);
   }
 
   /**
    * Runs the replacement of the original definition, if it has one.
    * @internal
    */
-  #runReplace(options: O, value: unknown, context: DecoratorContext): unknown {
+  private _runReplace(options: O, value: unknown, context: DecoratorContext): unknown {
     return this.parent === undefined
-      ? this.#replace?.(options, value, context)
-      : this.parent.#runReplace(options, value, context);
+      ? this._replace?.(options, value, context)
+      : this.parent._runReplace(options, value, context);
   }
 
   /**
@@ -446,7 +445,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
    * `leyyo.core.decorator.conflict` when a known class already breaks the new rule.
    */
   conflicts(...others: readonly ConflictTarget[]): this {
-    this.#registry.$leyyo.addConflicts(this, others);
+    this._registry.$leyyo.addConflicts(this, others);
     return this;
   }
 
@@ -457,7 +456,7 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
   decorate(...args: undefined extends O ? [options?: O] : [options: O]): UniversalDecorator {
     const options = this.resolveOptions(args[0]);
     return (value: unknown, context: DecoratorContext) =>
-      this.#registry.$leyyo.apply(this, options, value, context);
+      this._registry.$leyyo.apply(this, options, value, context);
   }
 }
 
@@ -481,41 +480,41 @@ export type DefinitionFilter = Pick<DecoratorFilter, 'category' | 'tags' | 'cont
  * under the same rules.
  */
 export class Registry {
-  readonly #definitions = new Map<string, DecoratorRef>();
-  readonly #classes = new Set<AnyClass>();
-  readonly #assigned = new Map<AnyClass, DecoratorEntry[]>();
-  readonly #listeners = new Map<DecoratorRef, Listener[]>();
-  readonly #events: ApplyEvent[] = [];
-  readonly #categories = new Set(BUILTIN_CATEGORIES);
-  readonly #contexts = new Set(BUILTIN_CONTEXTS);
+  private readonly _definitions = new Map<string, DecoratorRef>();
+  private readonly _classes = new Set<AnyClass>();
+  private readonly _assigned = new Map<AnyClass, DecoratorEntry[]>();
+  private readonly _listeners = new Map<DecoratorRef, Listener[]>();
+  private readonly _events: ApplyEvent[] = [];
+  private readonly _categories = new Set(BUILTIN_CATEGORIES);
+  private readonly _contexts = new Set(BUILTIN_CONTEXTS);
   /** Pairs of decorators that cannot share a target; the second side may be an FQN not defined yet. */
-  readonly #conflicts: (readonly [DecoratorRef, DecoratorRef | string])[] = [];
-  #locked = false;
-  #view: RegistryLeyyo | undefined;
+  private readonly _conflicts: (readonly [DecoratorRef, DecoratorRef | string])[] = [];
+  private _locked = false;
+  private _view: RegistryLeyyo | undefined;
 
   /**
    * Members only leyyo packages use.
    * @internal
    */
   get $leyyo(): RegistryLeyyo {
-    this.#view ??= {
-      defineSystem: (spec) => this.#defineSystem(spec),
-      defineAs: (spec, create) => this.#defineAs(spec, create),
+    this._view ??= {
+      defineSystem: (spec) => this._defineSystem(spec),
+      defineAs: (spec, create) => this._defineAs(spec, create),
       adopt: (def) => {
-        this.#adopt(def);
+        this._adopt(def);
       },
       addConflicts: (def, others) => {
-        this.#addConflicts(def, others);
+        this._addConflicts(def, others);
       },
-      apply: (def, options, value, context) => this.#apply(def, options, value, context),
+      apply: (def, options, value, context) => this._apply(def, options, value, context),
       addClearRule: (metadata, rule) => {
-        this.#addClearRule(metadata, rule);
+        this._addClearRule(metadata, rule);
       },
       markClosed: (metadata) => {
-        this.#markClosed(metadata);
+        this._markClosed(metadata);
       },
     };
-    return this.#view;
+    return this._view;
   }
 
   /**
@@ -532,25 +531,25 @@ export class Registry {
         { decorator: spec.fqn },
       );
     }
-    return this.#define(spec);
+    return this._define(spec);
   }
 
   /**
    * Defines a system decorator; only the core does.
    * @internal
    */
-  #defineSystem<O = undefined>(spec: Omit<DecoratorSpec<O>, 'category'>): DecoratorDef<O> {
-    return this.#define({ ...spec, category: 'system' });
+  private _defineSystem<O = undefined>(spec: Omit<DecoratorSpec<O>, 'category'>): DecoratorDef<O> {
+    return this._define({ ...spec, category: 'system' });
   }
 
   /** Adds a category, e.g. `entity` of an ORM wrapper. */
   defineCategory(name: string): void {
-    this.#categories.add(name);
+    this._categories.add(name);
   }
 
   /** Adds a context, e.g. `grpc` of a transport package. */
   defineContext(name: string): void {
-    this.#contexts.add(name);
+    this._contexts.add(name);
   }
 
   /**
@@ -576,14 +575,14 @@ export class Registry {
   find(target: string): DecoratorRef | undefined;
   find(target: DecoratorFactory<unknown> | string): unknown {
     if (typeof target === 'string') {
-      return this.#definitions.get(target);
+      return this._definitions.get(target);
     }
     return Object.hasOwn(target, FACTORY_DEF) ? target[FACTORY_DEF] : undefined;
   }
 
   /** Every definition (aliases included) matching the filter, in definition order. */
   definitions(filter: DefinitionFilter = {}): readonly DecoratorRef[] {
-    return [...this.#definitions.values()].filter((def) => matchesDef(def, filter));
+    return [...this._definitions.values()].filter((def) => matchesDef(def, filter));
   }
 
   /**
@@ -591,27 +590,27 @@ export class Registry {
    * definition with a callback); the same checks as `define` apply.
    * @internal
    */
-  #defineAs<O, D extends DecoratorDef<O>>(
+  private _defineAs<O, D extends DecoratorDef<O>>(
     spec: DecoratorSpec<O>,
     create: (registry: Registry, spec: DecoratorSpec<O>) => D,
   ): D {
-    return this.#define(spec, create);
+    return this._define(spec, create);
   }
 
-  #define<O, D extends DecoratorDef<O> = DecoratorDef<O>>(
+  private _define<O, D extends DecoratorDef<O> = DecoratorDef<O>>(
     spec: DecoratorSpec<O>,
     create: (registry: Registry, spec: DecoratorSpec<O>) => D = (registry, s) =>
       new DecoratorDef<O>(registry, s) as D,
   ): D {
     const category = spec.category ?? 'marker';
-    if (!this.#categories.has(category)) {
+    if (!this._categories.has(category)) {
       throw new DeveloperError(
         'leyyo.core.decorator.unknown-category',
         `Unknown category "${category}" of ${spec.fqn}; add it with defineCategory first`,
         { decorator: spec.fqn, category },
       );
     }
-    const unknown = (spec.contexts ?? []).filter((c) => !this.#contexts.has(c));
+    const unknown = (spec.contexts ?? []).filter((c) => !this._contexts.has(c));
     if (unknown.length > 0) {
       throw new DeveloperError(
         'leyyo.core.decorator.unknown-context',
@@ -637,7 +636,7 @@ export class Registry {
       );
     }
     const def = create(this, spec);
-    this.#adopt(def);
+    this._adopt(def);
     return def;
   }
 
@@ -645,7 +644,7 @@ export class Registry {
    * Adds a definition (alias included) to the registry.
    * @internal
    */
-  #adopt(def: DecoratorRef): void {
+  private _adopt(def: DecoratorRef): void {
     if (!isValidFqn(def.fqn)) {
       throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid decorator FQN "${def.fqn}"`, {
         fqn: def.fqn,
@@ -658,31 +657,31 @@ export class Registry {
         { decorator: def.fqn },
       );
     }
-    if (this.#definitions.has(def.fqn)) {
+    if (this._definitions.has(def.fqn)) {
       throw new DeveloperError(
         'leyyo.core.decorator.duplicate-definition',
         `Decorator "${def.fqn}" is already defined`,
         { decorator: def.fqn },
       );
     }
-    this.#definitions.set(def.fqn, def);
+    this._definitions.set(def.fqn, def);
     stereotypes.$leyyo.mark(def, 'decorator');
   }
 
   /** Returns the definition with the FQN, if any. */
   getDefinition(fqn: string): DecoratorRef | undefined {
-    return this.#definitions.get(fqn);
+    return this._definitions.get(fqn);
   }
 
   /** Whether `lock()` has been called. */
   get isLocked(): boolean {
-    return this.#locked;
+    return this._locked;
   }
 
   /** Called at the end of startup: external assignment closes; constraints of known classes are checked. */
   lock(): void {
     this.check();
-    this.#locked = true;
+    this._locked = true;
   }
 
   /**
@@ -692,8 +691,8 @@ export class Registry {
    * @throws {DeveloperError} `leyyo.core.decorator.requires-class`, `leyyo.core.decorator.conflict`.
    */
   check(): void {
-    for (const cls of this.#classes) {
-      this.#checkConstraints(cls);
+    for (const cls of this._classes) {
+      this._checkConstraints(cls);
     }
   }
 
@@ -701,10 +700,10 @@ export class Registry {
    * Adds conflicting pairs; `def.conflicts(...)` calls it.
    * @internal
    */
-  #addConflicts(def: DecoratorRef, others: readonly ConflictTarget[]): void {
+  private _addConflicts(def: DecoratorRef, others: readonly ConflictTarget[]): void {
     const added: (readonly [DecoratorRef, DecoratorRef | string])[] = [];
     for (const other of others) {
-      const side = typeof other === 'string' ? other : this.#refOf(other);
+      const side = typeof other === 'string' ? other : this._refOf(other);
       if (typeof side === 'string') {
         if (!isValidFqn(side)) {
           throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid decorator FQN "${side}"`, {
@@ -719,28 +718,28 @@ export class Registry {
         );
       }
       const fqn = typeof side === 'string' ? side : side.fqn;
-      const isKnown = this.#conflicts.some(
+      const isKnown = this._conflicts.some(
         ([a, b]) =>
           (a === def && (typeof b === 'string' ? b : b.fqn) === fqn) ||
           (typeof side !== 'string' && a === side && b === def),
       );
       if (!isKnown) {
-        this.#conflicts.push([def, side]);
+        this._conflicts.push([def, side]);
         added.push([def, side]);
       }
     }
     // Classes known so far must keep the new rules too.
-    for (const cls of this.#classes) {
-      this.#checkConflicts(cls, added);
+    for (const cls of this._classes) {
+      this._checkConflicts(cls, added);
     }
   }
 
   /** FQNs of the decorators that conflict with the definition (or one it is an alias of). */
   conflictsOf(def: DecoratorRef | DecoratorFactory<unknown>): readonly string[] {
-    const ref = this.#refOf(def);
+    const ref = this._refOf(def);
     const names = new Set<string>();
-    for (const [a, b] of this.#conflicts) {
-      const other = typeof b === 'string' ? this.#definitions.get(b) : b;
+    for (const [a, b] of this._conflicts) {
+      const other = typeof b === 'string' ? this._definitions.get(b) : b;
       if (ref.isA(a)) {
         names.add(typeof b === 'string' ? b : b.fqn);
       } else if (other !== undefined && ref.isA(other)) {
@@ -754,9 +753,9 @@ export class Registry {
   unresolvedConflicts(): readonly string[] {
     return [
       ...new Set(
-        this.#conflicts
+        this._conflicts
           .map(([, b]) => b)
-          .filter((b): b is string => typeof b === 'string' && !this.#definitions.has(b)),
+          .filter((b): b is string => typeof b === 'string' && !this._definitions.has(b)),
       ),
     ];
   }
@@ -765,7 +764,12 @@ export class Registry {
    * Body of the decorator produced by `def.decorate(...)`.
    * @internal
    */
-  #apply<O>(def: DecoratorDef<O>, options: O, value: unknown, context: DecoratorContext): unknown {
+  private _apply<O>(
+    def: DecoratorDef<O>,
+    options: O,
+    value: unknown,
+    context: DecoratorContext,
+  ): unknown {
     const member = context.kind === 'class' ? undefined : memberName(context);
     const where = member ?? (typeof value === 'function' ? value.name : '?');
     if (!def.targets.includes(context.kind)) {
@@ -789,7 +793,7 @@ export class Registry {
       md[ENTRIES] = [];
     }
     const own = md[ENTRIES] as DecoratorEntry[];
-    this.#checkRepeat(own, entry as DecoratorEntry, where);
+    this._checkRepeat(own, entry as DecoratorEntry, where);
     own.push(entry as DecoratorEntry);
     def.$leyyo.runOnDecorate(options, context);
 
@@ -803,9 +807,9 @@ export class Registry {
       context.addInitializer(function (this: unknown) {
         link(this as AnyClass);
       });
-      this.#emit({ entry: entry as DecoratorEntry, owner: value as AnyClass });
+      this._emit({ entry: entry as DecoratorEntry, owner: value as AnyClass });
     } else {
-      this.#emit({ entry: entry as DecoratorEntry, owner: undefined });
+      this._emit({ entry: entry as DecoratorEntry, owner: undefined });
     }
     return def.$leyyo.runReplace(options, value, context);
   }
@@ -816,11 +820,11 @@ export class Registry {
    */
   link(cls: AnyClass): void {
     const target = resolveForward(cls);
-    if (this.#classes.has(target)) {
+    if (this._classes.has(target)) {
       return;
     }
-    this.#classes.add(target);
-    this.#checkConstraints(target);
+    this._classes.add(target);
+    this._checkConstraints(target);
   }
 
   /**
@@ -839,7 +843,7 @@ export class Registry {
   ): void {
     const owner = resolveForward(cls);
     const where = location(owner, target?.member);
-    if (this.#locked) {
+    if (this._locked) {
       throw new DeveloperError(
         'leyyo.core.registry.locked',
         `Registry is locked; @${def.fqn} cannot be assigned to ${where}`,
@@ -853,7 +857,7 @@ export class Registry {
         { decorator: def.fqn, target: where },
       );
     }
-    if (this.#isClosed(owner)) {
+    if (this._isClosed(owner)) {
       throw new DeveloperError(
         'leyyo.core.decorator.closed',
         `${where} does not accept external decorators (@${def.fqn})`,
@@ -877,15 +881,15 @@ export class Registry {
       options: def.resolveOptions(options),
       origin: 'assigned',
     };
-    const list = this.#assigned.get(owner) ?? [];
-    this.#checkRepeat([...this.#ownEntries(owner), ...list], entry as DecoratorEntry, where);
+    const list = this._assigned.get(owner) ?? [];
+    this._checkRepeat([...this._ownEntries(owner), ...list], entry as DecoratorEntry, where);
     list.push(entry as DecoratorEntry);
-    this.#assigned.set(owner, list);
-    this.#classes.add(owner);
+    this._assigned.set(owner, list);
+    this._classes.add(owner);
     if (kind === 'class' && def.stereotype !== undefined) {
       stereotypes.$leyyo.mark(owner, def.stereotype);
     }
-    this.#emit({ entry: entry as DecoratorEntry, owner });
+    this._emit({ entry: entry as DecoratorEntry, owner });
   }
 
   /**
@@ -894,17 +898,17 @@ export class Registry {
    */
   onApply<O>(def: DecoratorDef<O>, listener: (event: ApplyEvent<O>) => void): () => void {
     const key = def as unknown as DecoratorRef;
-    const list = this.#listeners.get(key) ?? [];
+    const list = this._listeners.get(key) ?? [];
     list.push(listener as Listener);
-    this.#listeners.set(key, list);
-    for (const event of this.#events) {
+    this._listeners.set(key, list);
+    for (const event of this._events) {
       if (event.entry.def.isA(key)) {
         listener(event as ApplyEvent<O>);
       }
     }
     return () => {
-      const current = this.#listeners.get(key) ?? [];
-      this.#listeners.set(
+      const current = this._listeners.get(key) ?? [];
+      this._listeners.set(
         key,
         current.filter((l) => l !== (listener as Listener)),
       );
@@ -914,10 +918,10 @@ export class Registry {
   /** Decorators effective on the class: inheritance, `inherit` policy and clear rules applied. */
   decoratorsOf(cls: AnyClass, filter: DecoratorFilter = {}): readonly DecoratorEntry[] {
     const target = resolveForward(cls);
-    if (this.#hasAnyEntries(target)) {
+    if (this._hasAnyEntries(target)) {
       this.link(target);
     }
-    return this.#effective(target).filter((e) => matches(e, filter));
+    return this._effective(target).filter((e) => matches(e, filter));
   }
 
   /** Whether the class (or the given member) carries the decorator or one of its aliases. */
@@ -930,7 +934,7 @@ export class Registry {
 
   /** Classes linked to the registry that carry the decorator (or one of its aliases). */
   classesBy(def: DecoratorRef): readonly AnyClass[] {
-    return [...this.#classes].filter((cls) => this.decoratorsOf(cls, { def: def }).length > 0);
+    return [...this._classes].filter((cls) => this.decoratorsOf(cls, { def: def }).length > 0);
   }
 
   /** Names of members that carry a decorator with the tag. */
@@ -945,7 +949,7 @@ export class Registry {
    * Rule of the `ClearProto` decorator.
    * @internal
    */
-  #addClearRule(metadata: DecoratorMetadataObject, rule: ClearRule): void {
+  private _addClearRule(metadata: DecoratorMetadataObject, rule: ClearRule): void {
     const md = metadata;
     if (!Object.hasOwn(md, CLEAR)) {
       md[CLEAR] = [];
@@ -957,13 +961,13 @@ export class Registry {
    * Mark of the `ClosedForAssign` decorator.
    * @internal
    */
-  #markClosed(metadata: DecoratorMetadataObject): void {
+  private _markClosed(metadata: DecoratorMetadataObject): void {
     metadata[CLOSED] = true;
   }
 
-  #emit(event: ApplyEvent): void {
-    this.#events.push(event);
-    for (const [def, listeners] of this.#listeners) {
+  private _emit(event: ApplyEvent): void {
+    this._events.push(event);
+    for (const [def, listeners] of this._listeners) {
       if (event.entry.def.isA(def)) {
         for (const listener of listeners) {
           listener(event);
@@ -972,7 +976,11 @@ export class Registry {
     }
   }
 
-  #checkRepeat(existing: readonly DecoratorEntry[], entry: DecoratorEntry, where: string): void {
+  private _checkRepeat(
+    existing: readonly DecoratorEntry[],
+    entry: DecoratorEntry,
+    where: string,
+  ): void {
     if (entry.def.repeat === 'multiple') {
       return;
     }
@@ -993,12 +1001,12 @@ export class Registry {
     }
   }
 
-  #checkConstraints(cls: AnyClass): void {
-    this.#checkRequirements(cls);
-    this.#checkConflicts(cls, this.#conflicts);
+  private _checkConstraints(cls: AnyClass): void {
+    this._checkRequirements(cls);
+    this._checkConflicts(cls, this._conflicts);
   }
 
-  #checkConflicts(
+  private _checkConflicts(
     cls: AnyClass,
     pairs: readonly (readonly [DecoratorRef, DecoratorRef | string])[],
   ): void {
@@ -1006,7 +1014,7 @@ export class Registry {
       return;
     }
     const byTarget = new Map<string, DecoratorEntry[]>();
-    for (const entry of this.#effective(cls)) {
+    for (const entry of this._effective(cls)) {
       const key =
         entry.kind === 'class' ? '' : `${entry.isStatic ? 'static ' : ''}${entry.member ?? ''}`;
       const list = byTarget.get(key) ?? [];
@@ -1014,7 +1022,7 @@ export class Registry {
       byTarget.set(key, list);
     }
     for (const [a, b] of pairs) {
-      const other = typeof b === 'string' ? this.#definitions.get(b) : b;
+      const other = typeof b === 'string' ? this._definitions.get(b) : b;
       if (other === undefined) {
         continue;
       }
@@ -1033,14 +1041,14 @@ export class Registry {
     }
   }
 
-  #refOf(target: DecoratorRef | DecoratorFactory<unknown>): DecoratorRef {
+  private _refOf(target: DecoratorRef | DecoratorFactory<unknown>): DecoratorRef {
     return Object.hasOwn(target, FACTORY_DEF)
       ? this.get(target as DecoratorFactory<DecoratorRef>)
       : (target as DecoratorRef);
   }
 
-  #checkRequirements(cls: AnyClass): void {
-    const effective = this.#effective(cls);
+  private _checkRequirements(cls: AnyClass): void {
+    const effective = this._effective(cls);
     for (const entry of effective) {
       const required = entry.def.requiresClass;
       if (required.length === 0) {
@@ -1062,34 +1070,34 @@ export class Registry {
     }
   }
 
-  #ownMetadata(cls: AnyClass): Metadata | undefined {
+  private _ownMetadata(cls: AnyClass): Metadata | undefined {
     return Object.hasOwn(cls, Symbol.metadata)
       ? ((cls as unknown as Record<symbol, Metadata | null>)[Symbol.metadata] ?? undefined)
       : undefined;
   }
 
-  #ownEntries(cls: AnyClass): readonly DecoratorEntry[] {
-    const md = this.#ownMetadata(cls);
+  private _ownEntries(cls: AnyClass): readonly DecoratorEntry[] {
+    const md = this._ownMetadata(cls);
     return md !== undefined && Object.hasOwn(md, ENTRIES) ? (md[ENTRIES] as DecoratorEntry[]) : [];
   }
 
-  #ownClearRules(cls: AnyClass): readonly ClearRule[] {
-    const md = this.#ownMetadata(cls);
+  private _ownClearRules(cls: AnyClass): readonly ClearRule[] {
+    const md = this._ownMetadata(cls);
     return md !== undefined && Object.hasOwn(md, CLEAR) ? (md[CLEAR] as ClearRule[]) : [];
   }
 
-  #isClosed(cls: AnyClass): boolean {
-    return this.#ownMetadata(cls)?.[CLOSED] === true;
+  private _isClosed(cls: AnyClass): boolean {
+    return this._ownMetadata(cls)?.[CLOSED] === true;
   }
 
-  #hasAnyEntries(cls: AnyClass): boolean {
-    return this.#chain(cls).some(
-      (c) => this.#ownEntries(c).length > 0 || (this.#assigned.get(c)?.length ?? 0) > 0,
+  private _hasAnyEntries(cls: AnyClass): boolean {
+    return this._chain(cls).some(
+      (c) => this._ownEntries(c).length > 0 || (this._assigned.get(c)?.length ?? 0) > 0,
     );
   }
 
   /** Class chain from the root to the leaf (`Object` excluded). */
-  #chain(cls: AnyClass): AnyClass[] {
+  private _chain(cls: AnyClass): AnyClass[] {
     const chain: AnyClass[] = [];
     for (
       let c: unknown = cls;
@@ -1101,15 +1109,15 @@ export class Registry {
     return chain;
   }
 
-  #effective(cls: AnyClass): DecoratorEntry[] {
-    const chain = this.#chain(cls);
+  private _effective(cls: AnyClass): DecoratorEntry[] {
+    const chain = this._chain(cls);
     let effective: DecoratorEntry[] = [];
     chain.forEach((level, index) => {
       const isLeaf = index === chain.length - 1;
-      for (const rule of this.#ownClearRules(level)) {
+      for (const rule of this._ownClearRules(level)) {
         effective = effective.filter((e) => !clears(rule, e));
       }
-      const own = [...this.#ownEntries(level), ...(this.#assigned.get(level) ?? [])];
+      const own = [...this._ownEntries(level), ...(this._assigned.get(level) ?? [])];
       // An overriding entry hides the parents' entries only; repeated entries of one level stay.
       for (const entry of own) {
         if (entry.def.inherit === 'override') {

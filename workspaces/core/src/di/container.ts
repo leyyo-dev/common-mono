@@ -224,61 +224,61 @@ export interface ContainerLeyyo {
  * so a replaced class resolves to its replacement.
  */
 export class Container {
-  readonly #classes: ((cls: AnyClass) => boolean) | undefined;
-  readonly #providers = new Map<InjectionKey, Entry>();
-  readonly #overrides = new Map<InjectionKey, Entry>();
-  readonly #instances = new Map<InjectionKey, unknown>();
-  readonly #pending = new Map<InjectionKey, Promise<unknown>>();
+  private readonly _classes: ((cls: AnyClass) => boolean) | undefined;
+  private readonly _providers = new Map<InjectionKey, Entry>();
+  private readonly _overrides = new Map<InjectionKey, Entry>();
+  private readonly _instances = new Map<InjectionKey, unknown>();
+  private readonly _pending = new Map<InjectionKey, Promise<unknown>>();
   /** Dependencies seen at run time (`inject()`, factory deps, aliases). */
-  readonly #edges = new Map<InjectionKey, Set<InjectionKey>>();
-  readonly #resolving: InjectionKey[] = [];
+  private readonly _edges = new Map<InjectionKey, Set<InjectionKey>>();
+  private readonly _resolving: InjectionKey[] = [];
   /** Targets of units that failed to load; the container acts as if they did not exist. */
-  readonly #hidden = new Set<object>();
-  #locked = false;
-  #view: ContainerLeyyo | undefined;
+  private readonly _hidden = new Set<object>();
+  private _locked = false;
+  private _view: ContainerLeyyo | undefined;
 
   /**
    * Members only leyyo packages use.
    * @internal
    */
   get $leyyo(): ContainerLeyyo {
-    this.#view ??= {
+    this._view ??= {
       provideLate: (key, provider) => {
-        this.#provideLate(key, provider);
+        this._provideLate(key, provider);
       },
-      injectFor: (owner, key) => this.#injectFor(owner, key),
+      injectFor: (owner, key) => this._injectFor(owner, key),
       hide: (targets) => {
-        this.#hide(targets);
+        this._hide(targets);
       },
       reveal: (targets) => {
-        this.#reveal(targets);
+        this._reveal(targets);
       },
       forget: (keys) => {
-        this.#forget(keys);
+        this._forget(keys);
       },
     };
-    return this.#view;
+    return this._view;
   }
 
   /** Creates a container; see `ContainerOptions`. */
   constructor(options: ContainerOptions = {}) {
     const { classes } = options;
     if (typeof classes === 'function') {
-      this.#classes = classes;
+      this._classes = classes;
     } else if (classes !== undefined) {
       const set = new Set(classes.map((c) => resolveForward(c)));
-      this.#classes = (cls) => set.has(cls);
+      this._classes = (cls) => set.has(cls);
     }
   }
 
   /** Whether `lock()` has been called. */
   get isLocked(): boolean {
-    return this.#locked;
+    return this._locked;
   }
 
   /** Called at the lock stage of the lifecycle: `provide` is closed from then on. */
   lock(): void {
-    this.#locked = true;
+    this._locked = true;
   }
 
   /**
@@ -287,44 +287,44 @@ export class Container {
    * `leyyo.core.di.duplicate-provider` when the key is already provided.
    */
   provide<T>(key: InjectionKey<T>, provider: ProviderSpec<T>): void {
-    this.#register(key, provider, false);
+    this._register(key, provider, false);
   }
 
   /**
    * `provide` for a unit loaded after the lock: only new keys, never a replacement.
    * @internal
    */
-  #provideLate<T>(key: InjectionKey<T>, provider: ProviderSpec<T>): void {
-    this.#register(key, provider, true);
+  private _provideLate<T>(key: InjectionKey<T>, provider: ProviderSpec<T>): void {
+    this._register(key, provider, true);
   }
 
-  #register<T>(key: InjectionKey<T>, provider: ProviderSpec<T>, isLate: boolean): void {
-    const target = this.#target(key);
-    if (this.#locked && !isLate) {
+  private _register<T>(key: InjectionKey<T>, provider: ProviderSpec<T>, isLate: boolean): void {
+    const target = this._target(key);
+    if (this._locked && !isLate) {
       throw new DeveloperError(
         'leyyo.core.di.locked',
         `Container is locked; ${keyLabel(target)} cannot be provided`,
         { key: keyLabel(target) },
       );
     }
-    if (this.#providers.has(target) || this.#discover(target) !== undefined) {
+    if (this._providers.has(target) || this._discover(target) !== undefined) {
       throw new DeveloperError(
         'leyyo.core.di.duplicate-provider',
         `${keyLabel(target)} is already provided`,
         { key: keyLabel(target) },
       );
     }
-    this.#providers.set(target, normalize(provider));
+    this._providers.set(target, normalize(provider));
   }
 
   /** Whether the key can be resolved (provided, or an `@Injectable` class this container sees). */
   has(key: KeyRef): boolean {
-    return this.#entryOf(this.#target(key)) !== undefined;
+    return this._entryOf(this._target(key)) !== undefined;
   }
 
   /** Whether a singleton of the key has already been created. */
   isResolved(key: KeyRef): boolean {
-    return this.#instances.has(this.#target(key));
+    return this._instances.has(this._target(key));
   }
 
   /**
@@ -333,13 +333,13 @@ export class Container {
    * `leyyo.core.di.not-ready` (an async provider used before bootstrap resolved it).
    */
   get<T>(key: KeyRef<T>): T {
-    const target = this.#target(key);
-    if (this.#instances.has(target)) {
-      return this.#instances.get(target) as T;
+    const target = this._target(key);
+    if (this._instances.has(target)) {
+      return this._instances.get(target) as T;
     }
-    const entry = this.#entryOf(target);
+    const entry = this._entryOf(target);
     if (entry === undefined) {
-      const requester = this.#resolving.at(-1);
+      const requester = this._resolving.at(-1);
       throw new DeveloperError(
         'leyyo.core.di.no-provider',
         requester === undefined
@@ -351,15 +351,15 @@ export class Container {
         },
       );
     }
-    return this.#create(target, entry) as T;
+    return this._create(target, entry) as T;
   }
 
   /**
    * Resolves `key` for the class being constructed (`inject()`), recording the dependency.
    * @internal
    */
-  #injectFor<T>(owner: InjectionKey, key: KeyRef<T>): T {
-    this.#addEdge(owner, this.#target(key));
+  private _injectFor<T>(owner: InjectionKey, key: KeyRef<T>): T {
+    this._addEdge(owner, this._target(key));
     return this.get(key);
   }
 
@@ -373,27 +373,27 @@ export class Container {
   async init(scope?: InitScope): Promise<void> {
     const inScope = (key: InjectionKey): boolean =>
       scope === undefined ||
-      (scope.keys ?? []).some((k) => this.#target(k) === key) ||
+      (scope.keys ?? []).some((k) => this._target(k) === key) ||
       (scope.classes ?? []).some((c) => resolveForward(c) === key);
-    const factories = [...this.#allEntries()]
+    const factories = [...this._allEntries()]
       .filter(([, entry]) => entry.kind === 'factory' && entry.scope === 'singleton')
       .map(([key]) => key)
       .filter(inScope);
-    const edgesOf = (key: InjectionKey): Iterable<InjectionKey> => this.#dependencies(key);
+    const edgesOf = (key: InjectionKey): Iterable<InjectionKey> => this._dependencies(key);
     for (const component of stronglyConnected(factories, edgesOf)) {
       const cycle = cycleIn(component, edgesOf);
       if (cycle !== undefined) {
         throw cycleError(cycle);
       }
     }
-    const results = await Promise.allSettled(factories.map((key) => this.#resolveAsync(key)));
+    const results = await Promise.allSettled(factories.map((key) => this._resolveAsync(key)));
     const errors = [
       ...new Set(results.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []))),
     ];
     if (errors.length > 0) {
       throw MultipleError.of(errors, 'Providers could not be resolved', { count: errors.length });
     }
-    for (const key of this.#eagerKeys().filter(inScope)) {
+    for (const key of this._eagerKeys().filter(inScope)) {
       this.get(key);
     }
   }
@@ -402,9 +402,9 @@ export class Container {
    * Hides the targets of a unit that failed to load: lookups no longer find them.
    * @internal
    */
-  #hide(targets: readonly object[]): void {
+  private _hide(targets: readonly object[]): void {
     for (const target of targets) {
-      this.#hidden.add(resolveForward(target));
+      this._hidden.add(resolveForward(target));
     }
   }
 
@@ -412,9 +412,9 @@ export class Container {
    * Makes hidden targets visible again (a unit loads again).
    * @internal
    */
-  #reveal(targets: readonly object[]): void {
+  private _reveal(targets: readonly object[]): void {
     for (const target of targets) {
-      this.#hidden.delete(resolveForward(target));
+      this._hidden.delete(resolveForward(target));
     }
   }
 
@@ -422,13 +422,13 @@ export class Container {
    * Drops the providers and instances of the keys (a unit that failed to load).
    * @internal
    */
-  #forget(keys: readonly KeyRef[]): void {
+  private _forget(keys: readonly KeyRef[]): void {
     for (const key of keys) {
-      const target = this.#target(key);
-      this.#providers.delete(target);
-      this.#instances.delete(target);
-      this.#pending.delete(target);
-      this.#edges.delete(target);
+      const target = this._target(key);
+      this._providers.delete(target);
+      this._instances.delete(target);
+      this._pending.delete(target);
+      this._edges.delete(target);
     }
   }
 
@@ -436,7 +436,7 @@ export class Container {
   classesBy(def: Parameters<typeof registry.classesBy>[0]): AnyClass[] {
     return registry
       .classesBy(def)
-      .filter((cls) => this.#sees(cls) && injectableOptions(cls) !== undefined);
+      .filter((cls) => this._sees(cls) && injectableOptions(cls) !== undefined);
   }
 
   /**
@@ -446,17 +446,17 @@ export class Container {
   order<K extends InjectionKey>(keys: readonly K[]): K[] {
     const closure: InjectionKey[] = [];
     const seen = new Set<InjectionKey>();
-    const queue = keys.map((k) => this.#target(k));
+    const queue = keys.map((k) => this._target(k));
     for (let key = queue.shift(); key !== undefined; key = queue.shift()) {
       if (seen.has(key)) {
         continue;
       }
       seen.add(key);
       closure.push(key);
-      queue.push(...this.#dependencies(key));
+      queue.push(...this._dependencies(key));
     }
     const wanted = new Set<InjectionKey>(keys);
-    return stronglyConnected(closure, (k) => this.#dependencies(k))
+    return stronglyConnected(closure, (k) => this._dependencies(k))
       .flat()
       .filter((k): k is K => wanted.has(k));
   }
@@ -466,54 +466,54 @@ export class Container {
    * key is dropped. Only for tests.
    */
   $testOverride<T>(key: InjectionKey<T>, provider: ProviderSpec<T>): void {
-    const target = this.#target(key);
-    this.#overrides.set(target, normalize(provider));
-    this.#instances.delete(target);
-    this.#pending.delete(target);
+    const target = this._target(key);
+    this._overrides.set(target, normalize(provider));
+    this._instances.delete(target);
+    this._pending.delete(target);
   }
 
   /** Forgets every provider, override and instance and unlocks the container. Only for tests. */
   $testReset(): void {
-    this.#hidden.clear();
-    this.#providers.clear();
-    this.#overrides.clear();
-    this.#instances.clear();
-    this.#pending.clear();
-    this.#edges.clear();
-    this.#resolving.length = 0;
-    this.#locked = false;
+    this._hidden.clear();
+    this._providers.clear();
+    this._overrides.clear();
+    this._instances.clear();
+    this._pending.clear();
+    this._edges.clear();
+    this._resolving.length = 0;
+    this._locked = false;
   }
 
-  #target<T>(key: KeyRef<T>): InjectionKey<T> {
+  private _target<T>(key: KeyRef<T>): InjectionKey<T> {
     return resolveForward(resolveKey(key));
   }
 
-  #sees(cls: AnyClass): boolean {
+  private _sees(cls: AnyClass): boolean {
     const target = resolveForward(cls);
-    return !this.#hidden.has(target) && (this.#classes === undefined || this.#classes(target));
+    return !this._hidden.has(target) && (this._classes === undefined || this._classes(target));
   }
 
-  #entryOf(key: InjectionKey): Entry | undefined {
-    if (this.#hidden.has(key)) {
+  private _entryOf(key: InjectionKey): Entry | undefined {
+    if (this._hidden.has(key)) {
       return undefined;
     }
-    return this.#overrides.get(key) ?? this.#providers.get(key) ?? this.#discover(key);
+    return this._overrides.get(key) ?? this._providers.get(key) ?? this._discover(key);
   }
 
-  #allEntries(): Map<InjectionKey, Entry> {
-    const all = new Map(this.#providers);
-    for (const [key, entry] of this.#overrides) {
+  private _allEntries(): Map<InjectionKey, Entry> {
+    const all = new Map(this._providers);
+    for (const [key, entry] of this._overrides) {
       all.set(key, entry);
     }
     return all;
   }
 
   /** Entry of an `@Injectable` class, or an alias to the class that provides an abstract key. */
-  #discover(key: InjectionKey): Entry | undefined {
+  private _discover(key: InjectionKey): Entry | undefined {
     if (typeof key !== 'function') {
       return undefined;
     }
-    const own = this.#sees(key) ? injectableOptions(key) : undefined;
+    const own = this._sees(key) ? injectableOptions(key) : undefined;
     if (own !== undefined) {
       return {
         kind: 'class',
@@ -524,7 +524,7 @@ export class Container {
     }
     const implementations = registry
       .classesBy(injectableDef)
-      .filter((cls) => this.#sees(cls))
+      .filter((cls) => this._sees(cls))
       .filter((cls) => {
         const provide = injectableOptions(cls)?.provide;
         return provide !== undefined && resolveForward(provide) === key;
@@ -542,13 +542,13 @@ export class Container {
     return implementation === undefined ? undefined : { kind: 'alias', target: implementation };
   }
 
-  #eagerKeys(): InjectionKey[] {
-    const explicit = [...this.#allEntries()]
+  private _eagerKeys(): InjectionKey[] {
+    const explicit = [...this._allEntries()]
       .filter(([, entry]) => entry.kind === 'class' && entry.eager && entry.scope === 'singleton')
       .map(([key]) => key);
     const decorated = registry
       .classesBy(injectableDef)
-      .filter((cls) => this.#sees(cls))
+      .filter((cls) => this._sees(cls))
       .filter((cls) => {
         const options = injectableOptions(cls);
         return options?.eager === true && (options.scope ?? 'singleton') === 'singleton';
@@ -556,20 +556,20 @@ export class Container {
     return this.order([...explicit, ...decorated]);
   }
 
-  #addEdge(from: InjectionKey, to: InjectionKey): void {
-    const set = this.#edges.get(from) ?? new Set();
+  private _addEdge(from: InjectionKey, to: InjectionKey): void {
+    const set = this._edges.get(from) ?? new Set();
     set.add(to);
-    this.#edges.set(from, set);
+    this._edges.set(from, set);
   }
 
   /** Dependencies of a key: declared ones (factory deps, `@Inject` accessors) and recorded ones. */
-  #dependencies(key: InjectionKey): InjectionKey[] {
-    const deps = new Set(this.#edges.get(key));
-    const entry = this.#entryOf(key);
+  private _dependencies(key: InjectionKey): InjectionKey[] {
+    const deps = new Set(this._edges.get(key));
+    const entry = this._entryOf(key);
     switch (entry?.kind) {
       case 'factory':
         for (const dep of entry.deps) {
-          deps.add(this.#target(dep));
+          deps.add(this._target(dep));
         }
         break;
       case 'alias':
@@ -577,7 +577,7 @@ export class Container {
         break;
       case 'class':
         for (const point of injectionsOf(entry.cls())) {
-          deps.add(this.#target(point.key));
+          deps.add(this._target(point.key));
         }
         break;
       case 'value':
@@ -587,49 +587,49 @@ export class Container {
     return [...deps];
   }
 
-  #store(key: InjectionKey, value: unknown): void {
-    this.#instances.set(key, value);
+  private _store(key: InjectionKey, value: unknown): void {
+    this._instances.set(key, value);
   }
 
-  #create(key: InjectionKey, entry: Entry): unknown {
+  private _create(key: InjectionKey, entry: Entry): unknown {
     if (entry.kind === 'value') {
       return entry.value;
     }
-    const at = this.#resolving.indexOf(key);
+    const at = this._resolving.indexOf(key);
     if (at >= 0) {
-      throw cycleError([...this.#resolving.slice(at), key]);
+      throw cycleError([...this._resolving.slice(at), key]);
     }
-    this.#resolving.push(key);
+    this._resolving.push(key);
     const isCreating = entry.kind === 'class' || entry.kind === 'factory';
     if (isCreating) {
       creating++;
     }
     try {
-      return this.#make(key, entry);
+      return this._make(key, entry);
     } finally {
       if (isCreating) {
         creating--;
       }
-      this.#resolving.pop();
+      this._resolving.pop();
     }
   }
 
-  #make(key: InjectionKey, entry: Exclude<Entry, { kind: 'value' }>): unknown {
+  private _make(key: InjectionKey, entry: Exclude<Entry, { kind: 'value' }>): unknown {
     switch (entry.kind) {
       case 'alias': {
-        this.#addEdge(key, entry.target);
+        this._addEdge(key, entry.target);
         const value = this.get(entry.target);
-        this.#store(key, value);
+        this._store(key, value);
         return value;
       }
       case 'class':
-        return this.#construct(key, entry.cls(), entry.scope);
+        return this._construct(key, entry.cls(), entry.scope);
       case 'factory':
-        return this.#callFactory(key, entry);
+        return this._callFactory(key, entry);
     }
   }
 
-  #construct(key: InjectionKey, cls: ConcreteType, scope: Scope): unknown {
+  private _construct(key: InjectionKey, cls: ConcreteType, scope: Scope): unknown {
     const target = resolveForward(cls);
     if (target.length > 0) {
       throw new DeveloperError(
@@ -650,24 +650,24 @@ export class Container {
       owners.set(instance, this);
     }
     if (scope === 'singleton') {
-      this.#store(key, instance);
+      this._store(key, instance);
     }
     return instance;
   }
 
-  #callFactory(key: InjectionKey, entry: Extract<Entry, { kind: 'factory' }>): unknown {
-    if (this.#pending.has(key)) {
+  private _callFactory(key: InjectionKey, entry: Extract<Entry, { kind: 'factory' }>): unknown {
+    if (this._pending.has(key)) {
       throw notReady(key);
     }
     const args = entry.deps.map((dep) => {
-      const target = this.#target(dep);
-      this.#addEdge(key, target);
+      const target = this._target(dep);
+      this._addEdge(key, target);
       return this.get(target);
     });
     const result = entry.factory(...args);
     if (!isThenable(result)) {
       if (entry.scope === 'singleton') {
-        this.#store(key, result);
+        this._store(key, result);
       }
       return result;
     }
@@ -680,7 +680,7 @@ export class Container {
     }
     const pending = Promise.resolve(result).then(
       (value) => {
-        this.#store(key, value);
+        this._store(key, value);
         return value;
       },
       (e: unknown) => {
@@ -689,37 +689,37 @@ export class Container {
     );
     // The bootstrap reports the failure; keep it from being an unhandled rejection meanwhile.
     pending.catch(() => undefined);
-    this.#pending.set(key, pending);
+    this._pending.set(key, pending);
     throw notReady(key);
   }
 
-  async #resolveAsync(key: InjectionKey): Promise<unknown> {
-    if (this.#instances.has(key)) {
-      return this.#instances.get(key);
+  private async _resolveAsync(key: InjectionKey): Promise<unknown> {
+    if (this._instances.has(key)) {
+      return this._instances.get(key);
     }
-    const entry = this.#entryOf(key);
+    const entry = this._entryOf(key);
     if (entry?.kind !== 'factory') {
       return this.get(key);
     }
-    let pending = this.#pending.get(key);
+    let pending = this._pending.get(key);
     if (pending === undefined) {
       pending = (async () => {
         const args = await Promise.all(
           entry.deps.map((dep) => {
-            const target = this.#target(dep);
-            this.#addEdge(key, target);
-            return this.#resolveAsync(target);
+            const target = this._target(dep);
+            this._addEdge(key, target);
+            return this._resolveAsync(target);
           }),
         );
         try {
           const value = await entry.factory(...args);
-          this.#store(key, value);
+          this._store(key, value);
           return value;
         } catch (e) {
           throw ProviderError.from(e, { provider: keyLabel(key) });
         }
       })();
-      this.#pending.set(key, pending);
+      this._pending.set(key, pending);
     }
     return pending;
   }

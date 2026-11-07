@@ -20,17 +20,17 @@ export function dynamic<T>(read: () => T): T {
 
 /** Reads the dynamic values of rule options, once per call. */
 class DynamicOptions {
-  #count = 0;
+  private _count = 0;
 
   /** Whether `options` holds a dynamic value, at its top or in a plain object or array. */
   has(options: unknown): boolean {
-    if (this.#isDynamic(options)) {
+    if (this._isDynamic(options)) {
       return true;
     }
     if (Array.isArray(options)) {
       return options.some((v) => this.has(v));
     }
-    return this.#isPlain(options) && Object.values(options).some((v) => this.has(v));
+    return this._isPlain(options) && Object.values(options).some((v) => this.has(v));
   }
 
   /**
@@ -38,9 +38,9 @@ class DynamicOptions {
    * (the rule's `validate`); within an active context the values are read once and kept.
    */
   reader<O>(options: O, check: ((options: O) => void) | undefined): () => O {
-    const key: Token<O> = token(`leyyo.core.dynamic.Option${String(++this.#count)}`);
+    const key: Token<O> = token(`leyyo.core.dynamic.Option${String(++this._count)}`);
     const read = (): O => {
-      const resolved = this.#resolve(options) as O;
+      const resolved = this._resolve(options) as O;
       check?.(resolved);
       return resolved;
     };
@@ -52,31 +52,31 @@ class DynamicOptions {
     if (!this.has(options)) {
       return options;
     }
-    const resolved = this.#resolve(options) as O;
+    const resolved = this._resolve(options) as O;
     check?.(resolved);
     return resolved;
   }
 
-  #resolve(options: unknown): unknown {
-    if (this.#isDynamic(options)) {
+  private _resolve(options: unknown): unknown {
+    if (this._isDynamic(options)) {
       return options[READ]();
     }
     if (Array.isArray(options)) {
-      return options.map((v) => this.#resolve(v));
+      return options.map((v) => this._resolve(v));
     }
-    if (this.#isPlain(options)) {
+    if (this._isPlain(options)) {
       return Object.fromEntries(
-        Object.entries(options).map(([k, v]) => [k, this.#resolve(v)] as const),
+        Object.entries(options).map(([k, v]) => [k, this._resolve(v)] as const),
       );
     }
     return options;
   }
 
-  #isDynamic(value: unknown): value is DynamicValue {
+  private _isDynamic(value: unknown): value is DynamicValue {
     return typeof value === 'object' && value !== null && READ in value;
   }
 
-  #isPlain(value: unknown): value is Record<string, unknown> {
+  private _isPlain(value: unknown): value is Record<string, unknown> {
     if (typeof value !== 'object' || value === null) {
       return false;
     }

@@ -165,28 +165,28 @@ export class WalkContext {
   readonly mode: WalkMode;
   /** Exact types only. */
   readonly strict: boolean;
-  readonly #maxDepth: number;
-  readonly #resolve: TypeResolver;
-  readonly #visitors: readonly TypeVisitor[];
-  readonly #fieldRunner: FieldRunner | undefined;
-  readonly #path: PathSegment[];
-  readonly #root: string;
-  #issues: TypeMismatchError[] = [];
-  #violations: BaseError[] = [];
+  private readonly _maxDepth: number;
+  private readonly _resolve: TypeResolver;
+  private readonly _visitors: readonly TypeVisitor[];
+  private readonly _fieldRunner: FieldRunner | undefined;
+  private readonly _path: PathSegment[];
+  private readonly _root: string;
+  private _issues: TypeMismatchError[] = [];
+  private _violations: BaseError[] = [];
   /** Results by source object and node; shared and circular references are walked once. */
-  readonly #seen: WeakMap<object, Map<TypeNode, unknown>>;
+  private readonly _seen: WeakMap<object, Map<TypeNode, unknown>>;
 
   /** Creates a context; use `cast`, `assertType` or `isType` instead of calling this directly. */
   constructor(mode: WalkMode, resolve: TypeResolver, options: WalkOptions = {}) {
     this.mode = mode;
     this.strict = options.strict === true;
-    this.#maxDepth = options.maxDepth ?? 64;
-    this.#resolve = resolve;
-    this.#visitors = options.visitors ?? [];
-    this.#fieldRunner = options.fieldRunner;
-    this.#path = [];
-    this.#root = rootOf(options.path);
-    this.#seen = new WeakMap();
+    this._maxDepth = options.maxDepth ?? 64;
+    this._resolve = resolve;
+    this._visitors = options.visitors ?? [];
+    this._fieldRunner = options.fieldRunner;
+    this._path = [];
+    this._root = rootOf(options.path);
+    this._seen = new WeakMap();
   }
 
   /** Lenient conversions are allowed: cast mode and not strict. */
@@ -196,71 +196,71 @@ export class WalkContext {
 
   /** The current path, e.g. `$.user.tags[2]`. */
   get path(): string {
-    return this.#root + formatPath(this.#path).slice(1);
+    return this._root + formatPath(this._path).slice(1);
   }
 
   /** Problems found so far. */
   get issues(): readonly TypeMismatchError[] {
-    return this.#issues;
+    return this._issues;
   }
 
   /** Rule violations found so far (validators); type problems are in `issues`. */
   get violations(): readonly BaseError[] {
-    return this.#violations;
+    return this._violations;
   }
 
   /** Records a rule violation (a failed validator). */
   violation(error: BaseError): void {
-    this.#violations.push(error);
+    this._violations.push(error);
   }
 
   /** Runs `fn` with `segment` added to the path, e.g. to report a field's rule violations. */
   at<R>(segment: PathSegment, fn: () => R): R {
-    this.#path.push(segment);
+    this._path.push(segment);
     try {
       return fn();
     } finally {
-      this.#path.pop();
+      this._path.pop();
     }
   }
 
   /** Walks a DTO field: through the field runner when there is one, else only its type. */
   visitField(raw: unknown, field: FieldInfo): Visited {
-    return this.#fieldRunner === undefined
+    return this._fieldRunner === undefined
       ? this.visit(raw, field.node, field.name)
-      : this.#fieldRunner(raw, field, this);
+      : this._fieldRunner(raw, field, this);
   }
 
   /** Records a problem at the current path and returns `FAILED`. */
   fail(expected: string | TypeNode, value: unknown, reason?: string): typeof FAILED {
     const expectedText = typeof expected === 'string' ? expected : formatType(expected);
-    this.#issues.push(new TypeMismatchError(this.path, expectedText, kindOf(value), value, reason));
+    this._issues.push(new TypeMismatchError(this.path, expectedText, kindOf(value), value, reason));
     return FAILED;
   }
 
   /** Visits `value` against `node`, below `segment` when given. */
   visit(value: unknown, node: TypeNode, segment?: PathSegment): Visited {
     if (segment !== undefined) {
-      this.#path.push(segment);
+      this._path.push(segment);
     }
     try {
-      if (this.#path.length > this.#maxDepth) {
-        return this.fail(node, value, `deeper than ${String(this.#maxDepth)} levels`);
+      if (this._path.length > this._maxDepth) {
+        return this.fail(node, value, `deeper than ${String(this._maxDepth)} levels`);
       }
-      const remembered = this.#recall(value, node);
+      const remembered = this._recall(value, node);
       if (remembered !== NOT_SEEN) {
         return remembered;
       }
-      const result = this.#dispatch(value, node);
+      const result = this._dispatch(value, node);
       if (result !== FAILED) {
-        for (const visitor of this.#visitors) {
+        for (const visitor of this._visitors) {
           visitor(result, node, this);
         }
       }
       return result;
     } finally {
       if (segment !== undefined) {
-        this.#path.pop();
+        this._path.pop();
       }
     }
   }
@@ -273,10 +273,10 @@ export class WalkContext {
     if (typeof source !== 'object' || source === null) {
       return;
     }
-    let byNode = this.#seen.get(source);
+    let byNode = this._seen.get(source);
     if (byNode === undefined) {
       byNode = new Map();
-      this.#seen.set(source, byNode);
+      this._seen.set(source, byNode);
     }
     byNode.set(node, result);
   }
@@ -293,20 +293,20 @@ export class WalkContext {
    * are dropped; used by unions to try the members one by one.
    */
   trial(fn: () => Visited): { readonly ok: boolean; readonly value: Visited } {
-    const saved = this.#issues;
-    const savedViolations = this.#violations;
-    this.#issues = [];
-    this.#violations = [];
+    const saved = this._issues;
+    const savedViolations = this._violations;
+    this._issues = [];
+    this._violations = [];
     try {
       const value = fn();
-      const ok = value !== FAILED && this.#issues.length === 0 && this.#violations.length === 0;
+      const ok = value !== FAILED && this._issues.length === 0 && this._violations.length === 0;
       if (ok) {
-        savedViolations.push(...this.#violations);
+        savedViolations.push(...this._violations);
       }
       return { ok, value };
     } finally {
-      this.#issues = saved;
-      this.#violations = savedViolations;
+      this._issues = saved;
+      this._violations = savedViolations;
     }
   }
 
@@ -315,39 +315,39 @@ export class WalkContext {
     if (mode === this.mode) {
       return fn(this);
     }
-    const other = new WalkContext(mode, this.#resolve, {
+    const other = new WalkContext(mode, this._resolve, {
       strict: this.strict,
-      maxDepth: this.#maxDepth,
-      path: this.#root,
-      ...(this.#fieldRunner === undefined ? {} : { fieldRunner: this.#fieldRunner }),
+      maxDepth: this._maxDepth,
+      path: this._root,
+      ...(this._fieldRunner === undefined ? {} : { fieldRunner: this._fieldRunner }),
     });
-    other.#path.push(...this.#path);
+    other._path.push(...this._path);
     const result = fn(other);
-    this.#issues.push(...other.#issues);
-    this.#violations.push(...other.#violations);
+    this._issues.push(...other._issues);
+    this._violations.push(...other._violations);
     return result;
   }
 
-  #recall(value: unknown, node: TypeNode): unknown {
+  private _recall(value: unknown, node: TypeNode): unknown {
     if (typeof value !== 'object' || value === null) {
       return NOT_SEEN;
     }
-    const byNode = this.#seen.get(value);
+    const byNode = this._seen.get(value);
     return byNode?.has(node) === true ? byNode.get(node) : NOT_SEEN;
   }
 
-  #dispatch(value: unknown, node: TypeNode): Visited {
+  private _dispatch(value: unknown, node: TypeNode): Visited {
     switch (node.kind) {
       case 'ref':
-        return this.#visitRef(value, node);
+        return this._visitRef(value, node);
       case 'array':
-        return this.#visitRef(value, arrayRef(node), node);
+        return this._visitRef(value, arrayRef(node), node);
       case 'literal':
-        return this.#visitLiteral(value, node);
+        return this._visitLiteral(value, node);
       case 'tuple':
-        return this.#visitTuple(value, node.items, node);
+        return this._visitTuple(value, node.items, node);
       case 'union':
-        return this.#visitUnion(value, node.items, node);
+        return this._visitUnion(value, node.items, node);
       case 'intersection': {
         let current = value;
         for (const item of node.items) {
@@ -361,8 +361,8 @@ export class WalkContext {
     }
   }
 
-  #visitRef(value: unknown, node: RefNode, original: TypeNode = node): Visited {
-    const def = this.#resolve(node.name);
+  private _visitRef(value: unknown, node: RefNode, original: TypeNode = node): Visited {
+    const def = this._resolve(node.name);
     const params = def.params ?? 0;
     if (node.args.length !== params) {
       throw new DeveloperError(
@@ -379,7 +379,7 @@ export class WalkContext {
     return result;
   }
 
-  #visitLiteral(value: unknown, node: LiteralNode): Visited {
+  private _visitLiteral(value: unknown, node: LiteralNode): Visited {
     const expected = node.value;
     if (Object.is(value, expected)) {
       return value;
@@ -400,7 +400,7 @@ export class WalkContext {
     return this.fail(node, value);
   }
 
-  #visitTuple(value: unknown, items: readonly TypeNode[], node: TypeNode): Visited {
+  private _visitTuple(value: unknown, items: readonly TypeNode[], node: TypeNode): Visited {
     if (!Array.isArray(value)) {
       return this.fail(node, value);
     }
@@ -429,7 +429,7 @@ export class WalkContext {
     return output;
   }
 
-  #visitUnion(value: unknown, items: readonly TypeNode[], node: TypeNode): Visited {
+  private _visitUnion(value: unknown, items: readonly TypeNode[], node: TypeNode): Visited {
     // A member the value already matches wins, so `string | number` keeps "12" a string.
     for (const item of items) {
       const checked = this.trial(() => this.withMode('check', (ctx) => ctx.visit(value, item)));

@@ -12,7 +12,7 @@ const NUMBERS_ONLY = /^[\d\s+\-().]+$/;
  * or numeric values never mask unrelated fields.
  */
 export class KnownPii {
-  readonly #values = new Map<string, number>();
+  private readonly _values = new Map<string, number>();
 
   /** Remembers a value seen as personal data; values that could match by chance are skipped. */
   add(value: unknown): void {
@@ -20,24 +20,24 @@ export class KnownPii {
       return;
     }
     // Re-inserted, so the map stays in order of last sight and the oldest go first.
-    this.#values.delete(value);
-    this.#values.set(value, Date.now() + TTL_MS);
-    if (this.#values.size > MAX_ENTRIES) {
-      const oldest = this.#values.keys().next();
+    this._values.delete(value);
+    this._values.set(value, Date.now() + TTL_MS);
+    if (this._values.size > MAX_ENTRIES) {
+      const oldest = this._values.keys().next();
       if (oldest.done !== true) {
-        this.#values.delete(oldest.value);
+        this._values.delete(oldest.value);
       }
     }
   }
 
   /** Whether a value was seen as personal data in the last 10 minutes. */
   has(value: string): boolean {
-    const expires = this.#values.get(value);
+    const expires = this._values.get(value);
     if (expires === undefined) {
       return false;
     }
     if (expires < Date.now()) {
-      this.#values.delete(value);
+      this._values.delete(value);
       return false;
     }
     return true;
@@ -45,7 +45,7 @@ export class KnownPii {
 
   /** Forgets every value. Only for tests. */
   $testReset(): void {
-    this.#values.clear();
+    this._values.clear();
   }
 }
 

@@ -24,9 +24,9 @@ export interface PipelineConfig {
  * the contexts it lists) and the duration settings. Set at startup, before handlers are compiled.
  */
 export class PipelineSettings {
-  readonly #middleware: AppMiddleware[] = [];
-  #durationLimits: DurationLimits = {};
-  #onDuration: ((report: DurationReport) => void) | undefined;
+  private readonly _middleware: AppMiddleware[] = [];
+  private _durationLimits: DurationLimits = {};
+  private _onDuration: ((report: DurationReport) => void) | undefined;
 
   /**
    * Adds a middleware for every handler of the contexts it lists, e.g.
@@ -36,7 +36,7 @@ export class PipelineSettings {
     def: MiddlewareDef<O, MiddlewareKind>,
     ...args: undefined extends O ? [options?: O] : [options: O]
   ): this {
-    this.#middleware.push({
+    this._middleware.push({
       def: def as MiddlewareDef<unknown, MiddlewareKind>,
       options: def.resolveOptions(args[0]),
     });
@@ -47,34 +47,34 @@ export class PipelineSettings {
   configure(config: PipelineConfig): this {
     if (config.durationLimits !== undefined) {
       durationLimits.validate(config.durationLimits);
-      this.#durationLimits = config.durationLimits;
+      this._durationLimits = config.durationLimits;
     }
     if (config.onDuration !== undefined) {
-      this.#onDuration = config.onDuration;
+      this._onDuration = config.onDuration;
     }
     return this;
   }
 
   /** The application-wide middleware, in the order they were added. */
   get middleware(): readonly AppMiddleware[] {
-    return this.#middleware;
+    return this._middleware;
   }
 
   /** The default time limits. */
   get durationLimits(): DurationLimits {
-    return this.#durationLimits;
+    return this._durationLimits;
   }
 
   /** The duration hook, if any. */
   get onDuration(): ((report: DurationReport) => void) | undefined {
-    return this.#onDuration;
+    return this._onDuration;
   }
 
   /** Forgets every setting. Only for tests. */
   $testReset(): void {
-    this.#middleware.length = 0;
-    this.#durationLimits = {};
-    this.#onDuration = undefined;
+    this._middleware.length = 0;
+    this._durationLimits = {};
+    this._onDuration = undefined;
   }
 }
 

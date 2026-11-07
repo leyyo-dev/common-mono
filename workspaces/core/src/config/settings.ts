@@ -104,28 +104,28 @@ const log = logger.named('leyyo.core.Settings');
  * a failing listener rolls the change back. See `settings`.
  */
 export class SettingsEngine {
-  #state: State = { files: [], remote: [], ota: {} };
-  #remotes: readonly RemoteSettingsSource[] = [];
-  #instances = new Map<AnyClass, object>();
-  #isLoaded = false;
-  #warnings: readonly string[] = [];
-  readonly #listeners = new Map<AnyClass, ConfigListener[]>();
-  readonly #audit: ConfigAuditEntry[] = [];
-  #queue: Promise<unknown> = Promise.resolve();
+  private _state: State = { files: [], remote: [], ota: {} };
+  private _remotes: readonly RemoteSettingsSource[] = [];
+  private _instances = new Map<AnyClass, object>();
+  private _isLoaded = false;
+  private _warnings: readonly string[] = [];
+  private readonly _listeners = new Map<AnyClass, ConfigListener[]>();
+  private readonly _audit: ConfigAuditEntry[] = [];
+  private _queue: Promise<unknown> = Promise.resolve();
 
   /** Whether `load` has run. */
   get isLoaded(): boolean {
-    return this.#isLoaded;
+    return this._isLoaded;
   }
 
   /** Warnings of the last load: FQNs in the files that no `@Settings` class has. */
   get warnings(): readonly string[] {
-    return this.#warnings;
+    return this._warnings;
   }
 
   /** The changes made while running (files, settings servers, OTA), oldest first. */
   get audit(): readonly ConfigAuditEntry[] {
-    return this.#audit;
+    return this._audit;
   }
 
   /**
@@ -134,17 +134,17 @@ export class SettingsEngine {
    * `leyyo.core.assets.invalid-file`, `leyyo.core.settings.no-default`, `leyyo.core.settings.secret`.
    */
   load(): readonly string[] {
-    const state = { ...this.#state, files: this.#readFiles() };
-    this.#instances = this.#buildAll(state);
-    this.#state = state;
-    this.#isLoaded = true;
-    this.#warnings = this.#unknown(state);
-    return this.#warnings;
+    const state = { ...this._state, files: this._readFiles() };
+    this._instances = this._buildAll(state);
+    this._state = state;
+    this._isLoaded = true;
+    this._warnings = this._unknown(state);
+    return this._warnings;
   }
 
   /** Adds a settings server, loaded by `loadRemote`. */
   useRemote(source: RemoteSettingsSource): this {
-    this.#remotes = [...this.#remotes, source];
+    this._remotes = [...this._remotes, source];
     return this;
   }
 
@@ -153,18 +153,18 @@ export class SettingsEngine {
    * @throws {ConfigLoadError} when a server or a value fails.
    */
   async loadRemote(): Promise<void> {
-    if (this.#remotes.length === 0) {
+    if (this._remotes.length === 0) {
       return;
     }
     const results = await Promise.allSettled(
-      this.#remotes.map(async (r) => ({ name: r.name, values: await r.load() })),
+      this._remotes.map(async (r) => ({ name: r.name, values: await r.load() })),
     );
     const failed = results.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []));
     if (failed.length > 0) {
       throw ConfigLoadError.of(failed, 'Remote settings could not be loaded');
     }
     const remote = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
-    await this.#change((s) => ({ ...s, remote }), { actor: 'remote' }, false);
+    await this._change((s) => ({ ...s, remote }), { actor: 'remote' }, false);
   }
 
   /**
@@ -174,10 +174,10 @@ export class SettingsEngine {
    */
   get<T>(cls: ConfigClass<T>): T {
     const target = resolveForward(cls as AnyClass);
-    if (!this.#isLoaded) {
+    if (!this._isLoaded) {
       this.load();
     }
-    const found = this.#instances.get(target);
+    const found = this._instances.get(target);
     if (found !== undefined) {
       return found as T;
     }
@@ -189,8 +189,8 @@ export class SettingsEngine {
       );
     }
     // Defined after the load (a lazy unit): built from the same layers.
-    const instance = this.#build(target, this.#state);
-    this.#instances.set(target, instance);
+    const instance = this._build(target, this._state);
+    this._instances.set(target, instance);
     return instance as T;
   }
 
@@ -200,11 +200,11 @@ export class SettingsEngine {
    */
   onChange(cls: AnyClass, listener: ConfigListener): () => void {
     const target = resolveForward(cls);
-    this.#listeners.set(target, [...(this.#listeners.get(target) ?? []), listener]);
+    this._listeners.set(target, [...(this._listeners.get(target) ?? []), listener]);
     return () => {
-      this.#listeners.set(
+      this._listeners.set(
         target,
-        (this.#listeners.get(target) ?? []).filter((l) => l !== listener),
+        (this._listeners.get(target) ?? []).filter((l) => l !== listener),
       );
     };
   }
@@ -219,9 +219,9 @@ export class SettingsEngine {
      * fit; nothing changed. {OtaRolledBackError} when a listener failed and it was rolled back.
      */
     apply: (changes: SettingsValues, options: SettingsChangeOptions): Promise<void> =>
-      this.#change(
+      this._change(
         (s) => {
-          const known = this.#classes();
+          const known = this._classes();
           for (const [fqn, fields] of Object.entries(changes)) {
             const cls = known.find((c) => peekFqn(c) === fqn);
             if (cls === undefined) {
@@ -247,7 +247,7 @@ export class SettingsEngine {
    */
   watch(): () => void {
     return packageAssets.watch('settings', () => {
-      this.#change((s) => ({ ...s, files: this.#readFiles() }), { actor: 'file' }, false).catch(
+      this._change((s) => ({ ...s, files: this._readFiles() }), { actor: 'file' }, false).catch(
         (e: unknown) => {
           log.error('settings files could not be applied', BaseError.cast(e));
         },
@@ -258,26 +258,26 @@ export class SettingsEngine {
   /** Sets a section's values in a test, bypassing the layers and rules. Only for tests. */
   $testSet<T>(cls: ConfigClass<T>, values: Partial<T>): void {
     const instance = Object.assign(new cls() as object, values);
-    this.#instances.set(resolveForward(cls as AnyClass), Object.freeze(instance));
+    this._instances.set(resolveForward(cls as AnyClass), Object.freeze(instance));
   }
 
   /** Forgets every value, server, listener and audit entry. Only for tests. */
   $testReset(): void {
-    this.#state = { files: [], remote: [], ota: {} };
-    this.#remotes = [];
-    this.#instances = new Map();
-    this.#isLoaded = false;
-    this.#warnings = [];
-    this.#listeners.clear();
-    this.#audit.length = 0;
-    this.#queue = Promise.resolve();
+    this._state = { files: [], remote: [], ota: {} };
+    this._remotes = [];
+    this._instances = new Map();
+    this._isLoaded = false;
+    this._warnings = [];
+    this._listeners.clear();
+    this._audit.length = 0;
+    this._queue = Promise.resolve();
   }
 
-  #classes(): readonly AnyClass[] {
+  private _classes(): readonly AnyClass[] {
     return registry.classesBy(settingsDef);
   }
 
-  #readFiles(): readonly Layer[] {
+  private _readFiles(): readonly Layer[] {
     return packageAssets.read('settings', 'default.json').map((f) => {
       if (!isObject(f.value) || !Object.values(f.value).every(isObject)) {
         throw new DeveloperError(
@@ -290,19 +290,19 @@ export class SettingsEngine {
     });
   }
 
-  #unknown(state: State): readonly string[] {
-    const fqns = new Set(this.#classes().map((c) => peekFqn(c)));
+  private _unknown(state: State): readonly string[] {
+    const fqns = new Set(this._classes().map((c) => peekFqn(c)));
     return [...new Set(state.files.flatMap((l) => Object.keys(l.values)))]
       .filter((fqn) => !fqns.has(fqn))
       .map((fqn) => `settings ${fqn} matches no @Settings class`);
   }
 
-  #buildAll(state: State, classes = this.#classes()): Map<AnyClass, object> {
+  private _buildAll(state: State, classes = this._classes()): Map<AnyClass, object> {
     const out = new Map<AnyClass, object>();
     const problems: unknown[] = [];
     for (const cls of classes) {
       try {
-        out.set(cls, this.#build(cls, state));
+        out.set(cls, this._build(cls, state));
       } catch (e) {
         if (e instanceof DeveloperError) {
           throw e;
@@ -316,7 +316,7 @@ export class SettingsEngine {
     return out;
   }
 
-  #build(cls: AnyClass, state: State): object {
+  private _build(cls: AnyClass, state: State): object {
     const fqn = peekFqn(cls) ?? cls.name;
     const defaults = new (cls as unknown as new () => Record<string, unknown>)();
     let raw: unknown = {};
@@ -365,33 +365,33 @@ export class SettingsEngine {
    * listeners; a failing listener restores the previous state. One change at a time. A value of
    * an OTA change that does not fit is the caller's mistake (`OtaRejectedError`).
    */
-  #change(
+  private _change(
     next: (state: State) => State,
     options: SettingsChangeOptions,
     isOta: boolean,
   ): Promise<void> {
-    const run = this.#queue.then(() => runInScope('ota', () => this.#apply(next, options, isOta)));
-    this.#queue = run.catch(() => undefined);
+    const run = this._queue.then(() => runInScope('ota', () => this._apply(next, options, isOta)));
+    this._queue = run.catch(() => undefined);
     return run;
   }
 
-  async #apply(
+  private async _apply(
     next: (state: State) => State,
     options: SettingsChangeOptions,
     isOta: boolean,
   ): Promise<void> {
-    const previousState = this.#state;
+    const previousState = this._state;
     let state: State;
     let built: Map<AnyClass, object>;
     try {
       state = next(previousState);
-      built = this.#buildAll(state);
+      built = this._buildAll(state);
     } catch (e) {
       throw !isOta || e instanceof OtaRejectedError || e instanceof DeveloperError
         ? e
         : OtaRejectedError.from(e, { section: '', reason: 'invalid value' });
     }
-    const previous = this.#instances;
+    const previous = this._instances;
     const changed = [...built].flatMap(([cls, instance]) => {
       const before = previous.get(cls) as Record<string, unknown> | undefined;
       const after = instance as Record<string, unknown>;
@@ -405,12 +405,12 @@ export class SettingsEngine {
       );
       return Object.keys(diff).length === 0 ? [] : [{ cls, before, after, diff }];
     });
-    this.#state = state;
-    this.#instances = built;
+    this._state = state;
+    this._instances = built;
     const audit = (outcome: ConfigAuditEntry['outcome']): void => {
       for (const c of changed) {
         const section = peekFqn(c.cls) ?? c.cls.name;
-        this.#audit.push({
+        this._audit.push({
           at: new Date(),
           actor: options.actor,
           reason: options.reason,
@@ -432,7 +432,7 @@ export class SettingsEngine {
     try {
       for (const c of changed) {
         section = peekFqn(c.cls) ?? c.cls.name;
-        for (const listener of this.#listeners.get(c.cls) ?? []) {
+        for (const listener of this._listeners.get(c.cls) ?? []) {
           await listener(c.after, c.before);
           notified.push(async () => {
             await listener(c.before, c.after);
@@ -440,8 +440,8 @@ export class SettingsEngine {
         }
       }
     } catch (e) {
-      this.#state = previousState;
-      this.#instances = previous;
+      this._state = previousState;
+      this._instances = previous;
       for (const undo of notified.reverse()) {
         await undo().catch(() => undefined);
       }

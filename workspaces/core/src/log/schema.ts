@@ -62,39 +62,37 @@ export interface LogSchemaLeyyo {
  * per value where it goes: `EcsSchemaProvider.create().schema({ context: (read, to) => ... })`.
  */
 export abstract class LogSchemaProvider<T = unknown> extends Provider<undefined> {
-  #view: LogSchemaLeyyo | undefined;
+  private _view: LogSchemaLeyyo | undefined;
 
   /**
    * Members only leyyo packages use.
    * @internal
    */
   get $leyyo(): LogSchemaLeyyo {
-    if (this.#view === undefined) {
-      this.#view = {
-        mapRecord: (read, convert) => this.#mapRecord(read, convert),
-      };
-    }
-    return this.#view;
+    this._view ??= {
+      mapRecord: (read, convert) => this._mapRecord(read, convert),
+    };
+    return this._view;
   }
 
   readonly area = 'log-schema';
   /** A schema has no library underneath. */
   readonly native = undefined;
   // Kept without its target type, so a schema of any target fits `LogSchemaProvider` where it is stored.
-  readonly #mapper: ((read: ContextReader, to: unknown) => void) | undefined;
+  private readonly _mapper: ((read: ContextReader, to: unknown) => void) | undefined;
 
   /** Takes the technology, the name and the options every log schema shares. */
   protected constructor(tech: string, name: string | undefined, options: LogSchemaOptions<T> = {}) {
     super(tech, name);
-    this.#mapper = options.context as ((read: ContextReader, to: unknown) => void) | undefined;
+    this._mapper = options.context as ((read: ContextReader, to: unknown) => void) | undefined;
   }
 
   /**
    * Runs the `context` mapping for one line.
    * @internal
    */
-  #mapRecord(read: ContextReader, convert: (value: unknown) => unknown): MappedContext {
-    const mapper = this.#mapper;
+  private _mapRecord(read: ContextReader, convert: (value: unknown) => unknown): MappedContext {
+    const mapper = this._mapper;
     if (mapper === undefined) {
       return { values: undefined };
     }

@@ -40,14 +40,14 @@ class ParamTool {
         }
       }
     }
-    const sensitive = this.#toSensitive(flatParams['$sensitive']);
+    const sensitive = this._toSensitive(flatParams['$sensitive']);
     delete flatParams['$sensitive'];
     return [flatParams, sensitive];
   }
 
   /** Explicit `$sensitive` values are the outer layer, the ones taken from the wrapped error the inner one. */
   mergeSensitive(explicitParams: ErrorParams, innerSensitive: ErrorParams): ErrorParams {
-    return { ...this.#toSensitive(explicitParams['$sensitive']), params: innerSensitive };
+    return { ...this._toSensitive(explicitParams['$sensitive']), params: innerSensitive };
   }
 
   /**
@@ -76,8 +76,8 @@ class ParamTool {
         continue;
       }
       const value = input[key];
-      if (Object.hasOwn(result, key) && !this.#isReservedKey(key)) {
-        setOwn(result, key, this.#mergeValues(value, result[key]));
+      if (Object.hasOwn(result, key) && !this._isReservedKey(key)) {
+        setOwn(result, key, this._mergeValues(value, result[key]));
       } else {
         setOwn(result, key, value);
       }
@@ -95,7 +95,7 @@ class ParamTool {
   }
 
   /** Flattens a `$sensitive` value; one that is not a plain object is moved under `$value`. */
-  #toSensitive(value: unknown): ErrorParams {
+  private _toSensitive(value: unknown): ErrorParams {
     if (value === undefined) {
       return {};
     }
@@ -103,20 +103,20 @@ class ParamTool {
   }
 
   /** Keys starting with `$` are reserved system fields: never merged, the outer level wins. */
-  #isReservedKey(key: PropertyKey): boolean {
+  private _isReservedKey(key: PropertyKey): boolean {
     return typeof key === 'string' && key.startsWith('$');
   }
 
   /** Combines two values of the same key into a deduplicated array, ordered from outer to inner. */
-  #mergeValues(outerValue: unknown, innerValue: unknown): unknown {
-    const uniqueValues = [...new Set([...this.#toArray(outerValue), ...this.#toArray(innerValue)])];
+  private _mergeValues(outerValue: unknown, innerValue: unknown): unknown {
+    const uniqueValues = [...new Set([...this._toArray(outerValue), ...this._toArray(innerValue)])];
     if (uniqueValues.length === 1 && !Array.isArray(outerValue) && !Array.isArray(innerValue)) {
       return uniqueValues[0];
     }
     return uniqueValues;
   }
 
-  #toArray(value: unknown): unknown[] {
+  private _toArray(value: unknown): unknown[] {
     return Array.isArray(value) ? (value as unknown[]) : [value];
   }
 }
