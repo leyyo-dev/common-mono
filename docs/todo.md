@@ -20,7 +20,7 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   leyyo/websocket-mono, gRPC in leyyo/grpc-mono; what is left of each is in its own
   `docs/todo.md`. The CLI (leyyo/cli-mono 4.1.26) generates, lists and checks the hosts of all of
   them.
-- NATS: announced (2026-11-06), no repository yet; a broker or pub/sub driver, or its own kind.
+- NATS: a driver of leyyo/broker-mono (`workspaces/nats`), so it needs no kind of its own.
 
 ### infra
 
@@ -30,8 +30,9 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 - OpenTelemetry: traces and metrics, the correlation id and the context fields carried into spans.
 - Health endpoints and Prometheus metrics are built in `@leyyo/app-infra` of leyyo/app-mono
   (`/infra/live`, `/startup`, `/ready`, `/metrics`); the mqtt, pubsub and queue hosts register
-  their checks. Left: the same check per connection in the hosts of leyyo/broker-mono,
-  cache-mono, sql-mono, document-mono and columnar-mono (none registers one yet, 2026-11-07).
+  their checks, and since 2026-11-07 also broker, cache, sql and document (`Broker.ping` only
+  says whether the connection is open; `SqlDatabase.ping` runs `SELECT 1`). Left: columnar-mono,
+  when its host exists.
 
 ### cli
 
