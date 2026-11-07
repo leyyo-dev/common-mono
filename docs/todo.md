@@ -12,8 +12,11 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   "Phase 2"); trash purge, date parts and exchange amounts were built on 2026-11-06.
 - leyyo/sql-mono later phases: MySQL, MSSQL and Oracle drivers, transactions, streams, batches
   (its `docs/todo.md`).
-- New stores (user, 2026-11-07): leyyo/timeseries-mono (being built), widecolumn-mono,
-  newsql-mono and vector-mono (empty). leyyo/graphdb-mono is done (4.1.0, 2026-11-07): the base
+- New stores (user, 2026-11-07): leyyo/timeseries-mono (being built), newsql-mono and
+  vector-mono (empty). leyyo/widecolumn-mono is written (2026-11-07, not yet committed): the base
+  with the row model and a memory database, and the Cassandra (ScyllaDB too), Bigtable, HBase
+  (REST, through `@leyyo/http`) and Azure Table drivers (leyyo rule mon.11.24); what is left is in
+  its `docs/todo.md`. leyyo/graphdb-mono is done (4.1.0, 2026-11-07): the base
   with a memory graph, and the Neo4j, Memgraph, Dgraph, ArangoDB, ArcadeDB, Neptune (openCypher)
   and Gremlin drivers; what is left is in its `docs/todo.md`. Each one, like sql, document and
   columnar: a named connection pool and a host in the lifecycle; `ping()` and a non-critical
@@ -46,7 +49,7 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   imports it, label `connection` for the connection's name, never ids or query text in labels.
   Published: broker, pubsub, mqtt, queue, scheduler, cache, sql, the HTTP client and websocket.
   Left: document (a patch waits for the document-mono session), columnar, graphdb and timeseries
-  (their sessions are adding them).
+  (their sessions are adding them), and widecolumn.
 
 ### cli
 
