@@ -13,7 +13,7 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 - leyyo/sql-mono later phases: MySQL, MSSQL and Oracle drivers, transactions, streams, batches
   (its `docs/todo.md`).
 - New stores (user, 2026-11-07): leyyo/timeseries-mono (being built), newsql-mono and
-  vector-mono (empty). leyyo/widecolumn-mono is written (2026-11-07, not yet committed): the base
+  vector-mono (empty). leyyo/widecolumn-mono is done (4.1.0 on Verdaccio, 2026-11-07): the base
   with the row model and a memory database, and the Cassandra (ScyllaDB too), Bigtable, HBase
   (REST, through `@leyyo/http`) and Azure Table drivers (leyyo rule mon.11.24); what is left is in
   its `docs/todo.md`. leyyo/graphdb-mono is done (4.1.0, 2026-11-07): the base
