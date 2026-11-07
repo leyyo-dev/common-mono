@@ -12,6 +12,13 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   "Phase 2"); trash purge, date parts and exchange amounts were built on 2026-11-06.
 - leyyo/sql-mono later phases: MySQL, MSSQL and Oracle drivers, transactions, streams, batches
   (its `docs/todo.md`).
+- New stores (user, 2026-11-07): leyyo/timeseries-mono and graphdb-mono (being built),
+  widecolumn-mono, newsql-mono and vector-mono (empty). Each one, like sql, document and
+  columnar: a named connection pool and a host in the lifecycle; `ping()` and a non-critical
+  `<area>-<name>` health check for `@leyyo/app-infra` (optional peer); a memory driver and a
+  shared suite under `/testing`. They need no CLI kind of their own; `leyyo generate provider`
+  covers their drivers. Wide-column stores (Cassandra, ScyllaDB) live in widecolumn-mono, not
+  document-mono.
 
 ### transports (done 2026-11-06, 2026-11-07)
 
