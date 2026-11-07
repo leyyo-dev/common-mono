@@ -13,37 +13,31 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 - leyyo/sql-mono later phases: MySQL, MSSQL and Oracle drivers, transactions, streams, batches
   (its `docs/todo.md`).
 
-### cron
+### transports (done 2026-11-06, 2026-11-07)
 
-#### scheduler
-
-- Cron transport: handlers run on a schedule, in a `cron` context; their host classes are
-  `scheduler`s (`defineHost({ context: 'cron', stereotype: 'scheduler' })`).
-- Event transport: handlers of broker messages, in an `event` context; their host classes are
-  `listener`s (with leyyo/broker-mono).
+- Built: cron in leyyo/scheduler-mono, broker events in leyyo/broker-mono, pub/sub in
+  leyyo/pubsub-mono, MQTT in leyyo/mqtt-mono, job queues in leyyo/queue-mono, WebSocket in
+  leyyo/websocket-mono, gRPC in leyyo/grpc-mono; what is left of each is in its own
+  `docs/todo.md`. The CLI (leyyo/cli-mono 4.1.26) generates, lists and checks the hosts of all of
+  them.
+- NATS: announced (2026-11-06), no repository yet; a broker or pub/sub driver, or its own kind.
 
 ### infra
 
 - Logs of the call fields (leyyo rule ctx.9): the log schema maps the transports' call sets by
   default, and the developer's `mapContext` adds only their own fields; `@leyyo/log-ecs` gets
   fields for them (`http.route`, `messaging.destination.name`, `rpc.method`...) in its template.
-
 - OpenTelemetry: traces and metrics, the correlation id and the context fields carried into spans.
-- Health endpoints for Kubernetes: liveness, startup and readiness probes, the checks of the
-  dependencies, the metrics endpoint (`@leyyo/app-infra` of leyyo/app-mono, rule `inf`).
-
-### websocket
-
-- WebSocket transport: the `ws` area and its providers, handlers in a `ws` context, sharing the
-  port of the `http-server` provider.
+- Health endpoints and Prometheus metrics are built in `@leyyo/app-infra` of leyyo/app-mono
+  (`/infra/live`, `/startup`, `/ready`, `/metrics`); the mqtt, pubsub and queue hosts register
+  their checks. Left: the same check per connection in the hosts of leyyo/broker-mono,
+  cache-mono, sql-mono, document-mono and columnar-mono (none registers one yet, 2026-11-07).
 
 ### cli
 
-- `leyyo list errors | enums | literals | decorators | controllers | remotes | config | providers`
-  on the stereotypes: tables, JSON or Markdown.
-- `leyyo new` and `leyyo generate` (27 kinds, file names and suffixes from the stereotypes).
-- `leyyo info`, `leyyo update`, `leyyo doctor`.
-- `@leyyo/build`: the ts-morph manifest the listings read, and `leyyo-build check`.
+- Built (leyyo/cli-mono): `leyyo new`, `generate` (every kind of the platform, the transports
+  included), `list`, `routes`, `config`, `openapi`, `info`, `update`, `doctor` and `@leyyo/build`.
+  Left: catalogs of lazy units, once a real one exists (leyyo-cli notes).
 
 ## Phase 3
 
