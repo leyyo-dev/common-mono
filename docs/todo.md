@@ -42,6 +42,11 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   their checks, and since 2026-11-07 also broker, cache, sql and document (`Broker.ping` only
   says whether the connection is open; `SqlDatabase.ping` runs `SELECT 1`), and columnar
   (`ColumnarDatabase.ping`, `SELECT 1`; on BigQuery every check is a query job).
+- Prometheus metrics of the libraries (2026-11-07): through `@leyyo/app-infra` when the application
+  imports it, label `connection` for the connection's name, never ids or query text in labels.
+  Published: broker, pubsub, mqtt, queue, scheduler, cache, sql, the HTTP client and websocket.
+  Left: document (a patch waits for the document-mono session), columnar, graphdb and timeseries
+  (their sessions are adding them).
 
 ### cli
 
