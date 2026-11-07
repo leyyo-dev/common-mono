@@ -28,6 +28,19 @@ export interface ConfigOptions {
   readonly path?: string;
   /** How `@ConfigKey()` without a name turns field names into keys; `config.configure` by default. */
   readonly keyCase?: ConfigKeyCase;
+  /**
+   * `config.load()` skips the section; it is built when it is first read (`config.get`,
+   * `config.isEnabled`), so its required keys are asked for only by the code that uses it, e.g.
+   * the config of a driver that an application may also set up from code. A fork keeps it unless
+   * its own options say otherwise.
+   */
+  readonly onDemand?: boolean;
+  /**
+   * A prefix whose keys every field falls back to, after its own key and its `@Alias` keys: a
+   * fork for a driver built on another driver reads `VECTOR_PG_HOST`, then `SQL_PG_HOST` with
+   * `fallback: 'SQL_PG'`. Never for `@Secret` fields; not followed further.
+   */
+  readonly fallback?: string;
 }
 
 /** Options of `@Secret`. */
@@ -41,6 +54,12 @@ export type ClearEnvCheck = (value: unknown) => boolean;
 
 /** A config section class, created by the engine without arguments. */
 export type ConfigClass<T = unknown> = new () => T;
+
+/**
+ * Where a config section is found: its FQN, the class itself, or an arrow returning the class
+ * (for import cycles). `config.classOf(ref)` resolves it.
+ */
+export type ConfigRef<T = unknown> = string | ConfigClass<T> | (() => ConfigClass<T>);
 
 const RESERVED_PREFIXES = ['NODE', 'NPM', 'YARN', 'PNPM'];
 const PREFIX = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
@@ -56,12 +75,19 @@ const configDef = builtin('leyyo.core.Config', () =>
     tags: ['config'],
     stereotype: 'config',
     validate(options) {
-      const { prefix, path, keyCase } = options;
+      const { prefix, path, keyCase, fallback } = options;
       if (prefix !== '' && (!PREFIX.test(prefix) || RESERVED_PREFIXES.includes(prefix))) {
         throw new DeveloperError(
           'leyyo.core.config.invalid-prefix',
           `Config prefix "${prefix}" must be UPPER_SNAKE_CASE and not one of ${RESERVED_PREFIXES.join(', ')}`,
           { prefix },
+        );
+      }
+      if (fallback !== undefined && (!PREFIX.test(fallback) || fallback === prefix)) {
+        throw new DeveloperError(
+          'leyyo.core.config.invalid-fallback',
+          `Config fallback "${fallback}" must be UPPER_SNAKE_CASE and not the section's own prefix`,
+          { prefix, fallback },
         );
       }
       if (path !== undefined && !PATH.test(path)) {
@@ -114,6 +140,8 @@ export function configClasses(): readonly AnyClass[] {
 /**
  * A second copy of a section under its own FQN and prefix, e.g. a replica database:
  * `const ReplicaDbConfig = forkConfig(DbConfig, FQN.of('ReplicaDb'), { prefix: 'DB_REPLICA' })`.
+ * The fork keeps the fields with their markers (`@Secret`, `@Alias`, ...) and the base's
+ * `onDemand`, unless `options` gives its own.
  */
 export function forkConfig<T>(
   base: ConfigClass<T>,
@@ -126,9 +154,57 @@ export function forkConfig<T>(
     configurable: true,
   });
   setFqn(Forked, fqn);
-  registry.assign(Forked, configDef, options);
+  const onDemand = options.onDemand ?? configOptionsOf(base)?.onDemand;
+  registry.assign(Forked, configDef, onDemand === undefined ? options : { ...options, onDemand });
   return Forked as unknown as ConfigClass<T>;
 }
+
+/** An environment key: letters, digits and `_`, not starting with a digit. */
+const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+const aliasDef = builtin('leyyo.core.Alias', () =>
+  registry.define<readonly string[]>({
+    fqn: 'leyyo.core.Alias',
+    targets: ['field', 'accessor'],
+    tags: ['config'],
+    validate(names) {
+      if (names.length === 0) {
+        throw new DeveloperError(
+          'leyyo.core.config.empty-alias',
+          '@Alias needs at least one environment key',
+          {},
+        );
+      }
+      for (const name of names) {
+        if (!ENV_KEY.test(name)) {
+          throw new DeveloperError(
+            'leyyo.core.config.invalid-alias',
+            `Alias "${name}" must be an environment key: letters, digits and _`,
+            { alias: name },
+          );
+        }
+      }
+      const repeated = names.find((name, index) => names.indexOf(name) !== index);
+      if (repeated !== undefined) {
+        throw new DeveloperError(
+          'leyyo.core.config.repeated-alias',
+          `Alias "${repeated}" is given twice`,
+          { alias: repeated },
+        );
+      }
+    },
+  }),
+);
+
+/**
+ * Other environment keys of a field, read in order when the field's own key (`<PREFIX>_<FIELD>`)
+ * is not set: `@Alias('PGHOST')`, `@Alias('PG_STATEMENT_TIMEOUT_MS', 'DB_TIMEOUT_MS')`. Each is a
+ * full key, without the section's prefix, and may be shared by several fields or be another
+ * field's own key. Aliases are not followed further, and they are read from the environment and
+ * file sources by key, never under a section's path. A `@Secret` field has no aliases, and no
+ * alias names the key of a `@Secret` field: secrets never move through aliases.
+ */
+export const Alias = aliasDef.factory((...names: string[]) => aliasDef.decorate(names));
 
 /**
  * Marks a field as a secret: masked in logs (like `@Pii`), never shown in reports or errors,
@@ -258,6 +334,8 @@ export interface FieldMarks {
   readonly clearEnv: boolean | ClearEnvCheck;
   /** `@ConfigKey` of the field, if it has one. */
   readonly configKey: ConfigKeyOptions | undefined;
+  /** `@Alias` keys of the field, in order; empty without it. */
+  readonly aliases: readonly string[];
 }
 
 /**
@@ -277,6 +355,8 @@ export function fieldMarks(cls: AnyClass, member: string): FieldMarks {
       clear === undefined ? secretClears : ((clear.options as ClearEnvCheck | undefined) ?? true),
     configKey: entries.find((e) => e.def.isA(configKeyDef))?.options as
       ConfigKeyOptions | undefined,
+    aliases:
+      (entries.find((e) => e.def.isA(aliasDef))?.options as readonly string[] | undefined) ?? [],
   };
 }
 

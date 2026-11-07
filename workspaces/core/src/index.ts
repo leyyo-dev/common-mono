@@ -443,6 +443,7 @@ export {
 export { callScope, runInScope, setCallScope, type CallScope } from './handler/scope.ts';
 export { Email, Host, Port, Url, type UrlOptions } from './pipeline/validators.ts';
 export {
+  Alias,
   ClearEnv,
   Config,
   configOptionsOf,
@@ -453,6 +454,7 @@ export {
   Secret,
   type ClearEnvCheck,
   type ConfigClass,
+  type ConfigRef,
   type ConfigKeyCase,
   type ConfigKeyOptions,
   type ConfigOptions,

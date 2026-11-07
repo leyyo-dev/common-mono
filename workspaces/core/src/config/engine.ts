@@ -23,6 +23,7 @@ import {
   type ConfigClass,
   type ConfigKeyCase,
   type ConfigKeyOptions,
+  type ConfigRef,
 } from './decorators.ts';
 
 /**
@@ -81,6 +82,8 @@ export interface ConfigKeyReport {
   readonly status: ConfigKeyStatus;
   /** The source that gave the value (`env`, `file`, a remote source, `ota`), when filled. */
   readonly source?: string;
+  /** The `@Alias` key that gave the value, when the key itself was not set. */
+  readonly alias?: string;
 }
 
 /** One OTA change, kept in `config.audit`. */
@@ -157,6 +160,9 @@ interface KeyPlan {
   readonly owner: AnyClass;
   /** The field's initializer value, used when no source has the key. */
   readonly fallback: unknown;
+  /** `@Alias` keys, read in order when the key is not set. */
+  readonly aliases: readonly string[];
+  readonly isSecret: boolean;
 }
 
 /** A field of a section with a `@ConfigKey`: read under the section's path, changed by OTA. */
@@ -176,6 +182,8 @@ interface Section {
   readonly prefix: string;
   readonly path: string | undefined;
   readonly switchable: boolean;
+  /** Skipped by `load`; built when it is first read. */
+  readonly onDemand: boolean;
   readonly keys: readonly KeyPlan[];
   readonly keyFields: readonly KeyField[];
 }
@@ -198,6 +206,8 @@ interface Built {
   readonly clear: ReadonlyMap<ConfigSource, string[]>;
   /** Values of the cleared keys, kept so later rebuilds (OTA, remote) still have them. */
   readonly captured: ReadonlyMap<string, { readonly value: unknown; readonly source: string }>;
+  /** Names only, never values: a key and its alias that both have a value, and differ. */
+  readonly warnings: readonly string[];
 }
 
 const toSnake = (name: string): string =>
@@ -366,18 +376,14 @@ export class ConfigEngine {
       this._sources = options.sources;
     }
     const sections = this._sections();
-    const built = this._buildAll(sections);
+    const built = this._buildAll(sections.filter((s) => this._isActive(s)));
     this._commit(built);
-    for (const b of built.values()) {
-      for (const [key, found] of b.captured) {
-        this._captured.set(key, found);
-      }
-      for (const [source, keys] of b.clear) {
-        source.clear?.(keys);
-      }
-    }
+    this._clear(built.values());
     this._isLoaded = true;
-    this._warnings = this._unknownKeys(sections);
+    this._warnings = [
+      ...[...built.values()].flatMap((b) => b.warnings),
+      ...this._unknownKeys(sections),
+    ];
     return this._warnings;
   }
 
@@ -404,7 +410,7 @@ export class ConfigEngine {
     const previous = this._remoteValues;
     this._remoteValues = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
     try {
-      this._commit(this._buildAll(this._sections()));
+      this._commit(this._buildAll(this._sections().filter((s) => this._isActive(s))));
     } catch (e) {
       this._remoteValues = previous;
       throw e;
@@ -433,6 +439,36 @@ export class ConfigEngine {
       );
     }
     return instance as T;
+  }
+
+  /**
+   * The section class a reference names: the class with that FQN, the class itself, or the class
+   * an arrow returns. Reads no value, so it works before the load.
+   * @throws {DeveloperError} `leyyo.core.config.unknown-ref` when the reference is no section.
+   */
+  classOf<T>(ref: ConfigRef<T>): ConfigClass<T> {
+    let found: AnyClass | undefined;
+    if (typeof ref === 'string') {
+      found = configClasses().find((cls) => peekFqn(cls) === ref);
+    } else if (configOptionsOf(ref as AnyClass) !== undefined) {
+      found = ref as AnyClass;
+    } else {
+      const returned: unknown = (ref as () => unknown)();
+      found =
+        typeof returned === 'function' && configOptionsOf(returned as AnyClass) !== undefined
+          ? (returned as AnyClass)
+          : undefined;
+    }
+    if (found === undefined) {
+      throw new DeveloperError(
+        'leyyo.core.config.unknown-ref',
+        typeof ref === 'string'
+          ? `No config section has the FQN ${ref}`
+          : 'The reference gives no @Config class',
+        typeof ref === 'string' ? { ref } : {},
+      );
+    }
+    return found as unknown as ConfigClass<T>;
   }
 
   /** Whether a section is on (not switched off). */
@@ -525,10 +561,28 @@ export class ConfigEngine {
     this._queue = Promise.resolve();
   }
 
+  /** Whether a load builds the section: always, or once it was read when it is on demand. */
+  private _isActive(section: Section): boolean {
+    return !section.onDemand || this._instances.has(section.cls) || this._off.has(section.cls);
+  }
+
+  /** Removes the cleared keys from their sources and keeps their values inside the engine. */
+  private _clear(built: Iterable<Built>): void {
+    for (const b of built) {
+      for (const [key, found] of b.captured) {
+        this._captured.set(key, found);
+      }
+      for (const [source, keys] of b.clear) {
+        source.clear?.(keys);
+      }
+    }
+  }
+
   private _sections(): Section[] {
     const sections = configClasses().map((cls) => this._describe(cls));
     const byPrefix = new Map<string, Section>();
     const byKey = new Map<string, Section>();
+    const secretKeys = new Map<string, Section>();
     const byPath = new Map<string, Section>();
     for (const section of sections) {
       const samePath = section.path === undefined ? undefined : byPath.get(section.path);
@@ -561,6 +615,23 @@ export class ConfigEngine {
           );
         }
         byKey.set(plan.key, section);
+        if (plan.isSecret) {
+          secretKeys.set(plan.key, section);
+        }
+      }
+    }
+    // Secrets never move through aliases: no alias names the key of a secret field.
+    for (const section of sections) {
+      for (const plan of section.keys) {
+        const alias = plan.aliases.find((a) => secretKeys.has(a));
+        const owner = alias === undefined ? undefined : secretKeys.get(alias);
+        if (alias !== undefined && owner !== undefined) {
+          throw new DeveloperError(
+            'leyyo.core.config.alias-to-secret',
+            `${plan.key} of ${section.fqn} has the alias ${alias}, the key of a secret of ${owner.fqn}`,
+            { key: plan.key, alias, sections: [section.fqn, owner.fqn] },
+          );
+        }
       }
     }
     return sections;
@@ -578,25 +649,46 @@ export class ConfigEngine {
       );
     }
     const keys: KeyPlan[] = [];
-    const walk = (owner: AnyClass, prefix: string, path: readonly string[]): void => {
+    const walk = (
+      owner: AnyClass,
+      prefix: string,
+      fallback: string | undefined,
+      path: readonly string[],
+    ): void => {
       const defaults = new (owner as unknown as new () => Record<string, unknown>)();
       for (const field of fieldsOf(owner)) {
         const key = prefix === '' ? toSnake(field.name) : `${prefix}_${toSnake(field.name)}`;
+        const fallbackKey =
+          fallback === undefined ? undefined : `${fallback}_${toSnake(field.name)}`;
         const nested = dtoOf(field.node);
         if (nested === undefined) {
+          const marks = fieldMarks(owner, field.name);
+          if (marks.isSecret && marks.aliases.length > 0) {
+            throw new DeveloperError(
+              'leyyo.core.config.secret-alias',
+              `${key} is a secret and cannot have aliases (${marks.aliases.join(', ')})`,
+              { key, aliases: marks.aliases },
+            );
+          }
           keys.push({
             key,
             path: [...path, field.name],
             field,
             owner,
             fallback: defaults[field.name],
+            // The fallback prefix comes last and never reaches a secret.
+            aliases:
+              fallbackKey === undefined || marks.isSecret || marks.aliases.includes(fallbackKey)
+                ? marks.aliases
+                : [...marks.aliases, fallbackKey],
+            isSecret: marks.isSecret,
           });
         } else {
-          walk(nested, key, [...path, field.name]);
+          walk(nested, key, fallbackKey, [...path, field.name]);
         }
       }
     };
-    walk(cls, options.prefix, []);
+    walk(cls, options.prefix, options.fallback, []);
     const fqn = peekFqn(cls) ?? cls.name;
     const keyCase = options.keyCase ?? this._keyCase;
     const keyFields: KeyField[] = [];
@@ -634,6 +726,7 @@ export class ConfigEngine {
       prefix: options.prefix,
       path: options.path,
       switchable: options.switchable === true,
+      onDemand: options.onDemand === true,
       keys,
       keyFields,
     };
@@ -699,6 +792,7 @@ export class ConfigEngine {
           report: section.keys.map((k) => ({ key: k.key, section: section.fqn, status: 'off' })),
           clear: new Map(),
           captured: new Map(),
+          warnings: [],
         };
       }
       if (text !== undefined && text !== 'on') {
@@ -710,6 +804,7 @@ export class ConfigEngine {
     const clear = new Map<ConfigSource, string[]>();
     const captured = new Map<string, { readonly value: unknown; readonly source: string }>();
     const problems: BaseError[] = [];
+    const warnings: string[] = [];
     const pathKey = new Map<string, string>();
     // Nested sections always exist, so their field defaults apply even when no key is given.
     for (const plan of section.keys) {
@@ -728,7 +823,7 @@ export class ConfigEngine {
       }
       const ranks = section.keys
         .filter((k) => k.path[0] === keyField.field)
-        .map((k) => this._lookup(k.key)?.rank ?? -2);
+        .map((k) => this._lookupPlan(k).found?.rank ?? -2);
       if (found.rank > Math.max(-2, ...ranks)) {
         fromPath.set(keyField.field, found);
       }
@@ -757,9 +852,10 @@ export class ConfigEngine {
         continue;
       }
       pathKey.set(`$.${plan.path.join('.')}`, plan.key);
-      const found = this._lookup(plan.key);
-      const given =
-        typeof found?.value === 'string' && found.value.trim() === '' ? undefined : found;
+      const { found: given, alias, shadowed } = this._lookupPlan(plan);
+      if (shadowed !== undefined) {
+        warnings.push(`${plan.key} and its alias ${shadowed} differ; ${plan.key} is used`);
+      }
       if (given === undefined) {
         report.push({
           key: plan.key,
@@ -784,15 +880,19 @@ export class ConfigEngine {
       const shouldClear =
         typeof marks.clearEnv === 'function' ? safeCheck(marks.clearEnv, value) : marks.clearEnv;
       const source = this._sourceOf(given.source);
+      // The key that gave the value is cleared; an alias shared by other fields keeps its value
+      // inside the engine, so they still find it.
+      const usedKey = alias ?? plan.key;
       if (shouldClear && source?.clear !== undefined) {
-        clear.set(source, [...(clear.get(source) ?? []), plan.key]);
-        captured.set(plan.key, given);
+        clear.set(source, [...(clear.get(source) ?? []), usedKey]);
+        captured.set(usedKey, given);
       }
       report.push({
         key: plan.key,
         section: section.fqn,
         status: shouldClear ? 'removed' : 'filled',
         source: given.source,
+        ...(alias === undefined ? {} : { alias }),
       });
     }
     let instance: object | undefined;
@@ -809,7 +909,37 @@ export class ConfigEngine {
     if (problems.length > 0 || instance === undefined) {
       throw MultipleError.of(problems);
     }
-    return { instance: deepFreeze(instance), isOff: false, report, clear, captured };
+    return { instance: deepFreeze(instance), isOff: false, report, clear, captured, warnings };
+  }
+
+  /**
+   * The value of a field's key; when the key has none (or a blank one), the first of its aliases
+   * that has one. `shadowed` names an alias whose value differs from the key's own.
+   */
+  private _lookupPlan(plan: KeyPlan): {
+    readonly found: Found | undefined;
+    readonly alias: string | undefined;
+    readonly shadowed: string | undefined;
+  } {
+    const given = (key: string): Found | undefined => {
+      const found = this._lookup(key);
+      return typeof found?.value === 'string' && found.value.trim() === '' ? undefined : found;
+    };
+    const own = given(plan.key);
+    if (own !== undefined) {
+      const shadowed = plan.aliases.find((a) => {
+        const other = given(a);
+        return other !== undefined && !Object.is(other.value, own.value);
+      });
+      return { found: own, alias: undefined, shadowed };
+    }
+    for (const alias of plan.aliases) {
+      const found = given(alias);
+      if (found !== undefined) {
+        return { found, alias, shadowed: undefined };
+      }
+    }
+    return { found: undefined, alias: undefined, shadowed: undefined };
   }
 
   private _commit(built: ReadonlyMap<AnyClass, Built>): void {
@@ -837,8 +967,21 @@ export class ConfigEngine {
         { section: section.fqn },
       );
     }
-    const b = this._build(section);
+    const b = this._buildAll([section]).get(section.cls);
+    if (b === undefined) {
+      throw new DeveloperError('leyyo.core.config.not-built', `${section.fqn} was not built`, {
+        section: section.fqn,
+      });
+    }
     this._commit(new Map([[section.cls, b]]));
+    this._clear([b]);
+    if (b.warnings.length > 0) {
+      // The lifecycle logs the warnings of the load once; a later section logs its own.
+      this._warnings = [...this._warnings, ...b.warnings];
+      for (const warning of b.warnings) {
+        logger.named('leyyo.core.Config').warn(warning, { section: section.fqn });
+      }
+    }
     return b.instance;
   }
 
@@ -846,7 +989,7 @@ export class ConfigEngine {
     const known = new Set(
       sections.flatMap((s) => [
         s.prefix,
-        ...s.keys.map((k) => k.key),
+        ...s.keys.flatMap((k) => [k.key, ...k.aliases]),
         ...s.keyFields.map((k) => k.pathKey),
       ]),
     );

@@ -670,6 +670,21 @@ import.meta.url)` adds the `assets` folder next to a package's guard file; the a
   runs in the call's context (bound when the stream is made), and the call's outcome, failure log
   and duration come when the stream ends, fails (a `BaseError`) or is stopped. For gRPC server
   streams, GraphQL subscriptions, WebSocket and server-sent events.
+- **Config on demand and aliases** (`workspaces/core/src/config`), for the drivers of the data
+  source repos (the leyyo `dsr` rule): `@Config(fqn, { prefix, onDemand: true })` is skipped by
+  `config.load()` and built on its first read (`config.get`, `isEnabled`), all problems at once
+  (`ConfigLoadError`); its secrets are cleared then; once read, `load` and `loadRemote` rebuild it;
+  a fork keeps `onDemand`. `@Alias('PGHOST', ...)` gives a field other environment keys, full keys
+  without the prefix, read in order when its own key is not set: shared by several fields or
+  another field's own key, never followed further; the key itself wins, a different alias value is
+  a warning (names only); `report()` gives `alias`; aliases count as known keys; a cleared alias
+  keeps its value inside the engine for the fields that share it. `@Config(fqn, { prefix,
+fallback: 'SQL_PG' })` gives every non-secret field the key of that prefix as its last alias (a
+  fork for a driver built on another driver; `invalid-fallback` for a bad or its own prefix). Secrets never move through
+  aliases: a `@Secret` field has none (`secret-alias`) and no alias names a secret's key
+  (`alias-to-secret`); names are checked at decoration (`empty-alias`, `invalid-alias`,
+  `repeated-alias`). `ConfigRef<T>` (an FQN, the class or an arrow returning it) and
+  `config.classOf(ref)`, which resolves it before the load (`unknown-ref`). A section read after the load now clears its keys like a loaded one.
 
 ## Build-time checks (for `@leyyo/build`)
 
