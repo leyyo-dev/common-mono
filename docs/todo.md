@@ -22,7 +22,11 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   (REST, through `@leyyo/http`) and Azure Table drivers (leyyo rule mon.11.24); what is left is in
   its `docs/todo.md`. leyyo/graphdb-mono is done (4.1.0, 2026-11-07): the base
   with a memory graph, and the Neo4j, Memgraph, Dgraph, ArangoDB, ArcadeDB, Neptune (openCypher)
-  and Gremlin drivers; what is left is in its `docs/todo.md`. Each one, like sql, document and
+  and Gremlin drivers; what is left is in its `docs/todo.md`. leyyo/search-mono is written
+  (2026-11-07, 4.1.0 on Verdaccio): the base with a memory engine, and the Elasticsearch,
+  OpenSearch, Meilisearch, Typesense, FlexSearch, Fuse.js and Algolia drivers (leyyo rule
+  mon.11.27); Algolia has not run the shared suite yet. Its first user is leyyo/entity-mono
+  (`FilterRequest.query`, pair search, reindex). Each one, like sql, document and
   columnar: a named connection pool and a host in the lifecycle; `ping()` and a non-critical
   `<area>-<name>` health check for `@leyyo/app-infra` (optional peer); a memory driver and a
   shared suite under `/testing`. They need no CLI kind of their own; `leyyo generate provider`
