@@ -31,8 +31,8 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 - Health endpoints and Prometheus metrics are built in `@leyyo/app-infra` of leyyo/app-mono
   (`/infra/live`, `/startup`, `/ready`, `/metrics`); the mqtt, pubsub and queue hosts register
   their checks, and since 2026-11-07 also broker, cache, sql and document (`Broker.ping` only
-  says whether the connection is open; `SqlDatabase.ping` runs `SELECT 1`). Left: columnar-mono,
-  when its host exists.
+  says whether the connection is open; `SqlDatabase.ping` runs `SELECT 1`), and columnar
+  (`ColumnarDatabase.ping`, `SELECT 1`; on BigQuery every check is a query job).
 
 ### cli
 
