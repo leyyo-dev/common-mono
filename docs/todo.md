@@ -47,9 +47,9 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   (`ColumnarDatabase.ping`, `SELECT 1`; on BigQuery every check is a query job).
 - Prometheus metrics of the libraries (2026-11-07): through `@leyyo/app-infra` when the application
   imports it, label `connection` for the connection's name, never ids or query text in labels.
-  Published: broker, pubsub, mqtt, queue, scheduler, cache, sql, the HTTP client and websocket.
-  Left: document (a patch waits for the document-mono session), columnar, graphdb and timeseries
-  (their sessions are adding them), and widecolumn.
+  Published: broker, pubsub, mqtt, queue, scheduler, cache, sql, document, the HTTP client and
+  websocket. Left: columnar, graphdb and timeseries (their sessions are adding them), and
+  widecolumn.
 
 ### cli
 
