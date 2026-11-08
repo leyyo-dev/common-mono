@@ -108,6 +108,7 @@ export {
   type StereotypesLeyyo,
 } from './registry/stereotype.ts';
 export { createTestStage, type TestStage } from './registry/test-stage.ts';
+export { testResets, type TestReset, type TestResets } from './registry/test-resets.ts';
 export {
   BUILTIN_CATEGORIES,
   BUILTIN_CONTEXTS,
@@ -619,3 +620,6 @@ export {
 export { readSystemInfo, systemInfo, type SystemInfo } from './config/system.ts';
 import './log/install.ts';
 export { handleUncaught, $leyyoUncaughtHandler, type UncaughtOptions } from './log/uncaught.ts';
+
+// The resets of the singletons above, for testResets.$testRun() of a test kit.
+import './registry/core-resets.ts';

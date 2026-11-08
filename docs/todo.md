@@ -115,8 +115,10 @@ Fix: return a number in `total`, or change the field's type in OrderDto.
 
 ### test
 
-- A test kit for applications: a test context, providers swapped, handlers called without a
-  server, ready assertions for errors and responses.
+- A test kit for applications: started early, on 2026-11-08 (user), in leyyo/test-mono
+  (`@leyyo/test`, `@leyyo/test/vitest`; leyyo rule mon.11.29), with `testResets` of
+  `@leyyo/core`. What is left (the resets of every area, the remote client on the in-memory
+  server, SQLite for SQL tests) is in its `docs/todo.md`.
 
 ## Phase 4
 

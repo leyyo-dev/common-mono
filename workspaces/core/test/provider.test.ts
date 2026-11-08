@@ -235,4 +235,19 @@ describe('[15.2] only the application attaches', () => {
       packageGuard.$testReset('@test/built');
     }
   });
+
+  it('[15.2.5] the test kit attaches for the application', async () => {
+    const { attachHere } = await import('./fixtures/attacher/attach.ts');
+    packageGuard.register(
+      '@leyyo/test',
+      new URL('./fixtures/attacher/attach.ts', import.meta.url).href,
+    );
+    try {
+      expect((attachHere(MemoryCacheProvider.create('from-kit')) as Provider).name).toBe(
+        'from-kit',
+      );
+    } finally {
+      packageGuard.$testReset('@leyyo/test');
+    }
+  });
 });

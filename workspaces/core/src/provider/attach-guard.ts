@@ -11,6 +11,13 @@ export interface AttachCheck {
   readonly owner: string;
 }
 
+/**
+ * Packages that attach for the application (`prv.6.5`): the test kit builds a test application and
+ * attaches its in-memory providers (the HTTP server) as the application would. Their frames are
+ * skipped like the core's, so the caller found is the test itself.
+ */
+const FOR_APPLICATION: ReadonlySet<string> = new Set(['@leyyo/test']);
+
 /** A frame of the stack: `at fn (path:1:2)` or `at path:1:2`. */
 const FRAME = /^\s*at (?:.*? \()?(.+?):\d+:\d+\)?$/;
 
@@ -44,7 +51,10 @@ export class AttachGuard {
     }
   }
 
-  /** The package of the first frame outside the core and the pool's package; none for the app. */
+  /**
+   * The package of the first frame outside the core, the pool's package and the packages that
+   * attach for the application; none for the app.
+   */
   private _callerPackage(owner: string): string | undefined {
     const holder: { stack?: string } = {};
     // The frames of the core (this guard included) and of the pool are skipped below.
@@ -55,7 +65,11 @@ export class AttachGuard {
         continue;
       }
       const name = packageGuard.packageOf(file);
-      if (name === '@leyyo/core' || name === owner) {
+      if (
+        name === '@leyyo/core' ||
+        name === owner ||
+        (name !== undefined && FOR_APPLICATION.has(name))
+      ) {
         continue;
       }
       return name;

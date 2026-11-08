@@ -272,6 +272,15 @@ export class ProviderPool {
   }
 
   /**
+   * Empties every area and forgets the setups never attached; the areas stay defined. Only for
+   * tests.
+   */
+  $testReset(): void {
+    this._slots.clear();
+    this._pending.clear();
+  }
+
+  /**
    * Notes a setup that is not attached yet.
    * @internal
    */

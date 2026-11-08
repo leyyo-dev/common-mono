@@ -6,6 +6,7 @@ import {
   logger,
   packageAssets,
   type ErrorTextSource,
+  testResets,
 } from '@leyyo/core';
 
 /**
@@ -298,3 +299,8 @@ class TextsImpl implements Texts {
 
 /** The texts of the process: `texts.find('leyyo.entity.OnDelete', 'mark')`. */
 export const texts: Texts = new TextsImpl();
+
+// Back to the start in a test: testResets.$testRun() of @leyyo/core.
+testResets.register('leyyo.common-i18n.texts', () => {
+  texts.$testReset();
+});

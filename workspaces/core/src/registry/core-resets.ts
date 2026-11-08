@@ -1,0 +1,58 @@
+import { asl } from '../asl/asl.ts';
+import { correlation } from '../asl/correlation.ts';
+import { callLanguage, errorTexts } from '../asl/language.ts';
+import { config } from '../config/engine.ts';
+import { settings } from '../config/settings.ts';
+import { container } from '../di/container.ts';
+import { pipeline } from '../handler/pipeline.ts';
+import { lifecycle } from '../lifecycle/lifecycle.ts';
+import { $testResetSetup } from '../lifecycle/setup.ts';
+import { logger } from '../log/logger.ts';
+import { knownPii } from '../pipeline/known-pii.ts';
+import { provider } from '../provider/pool.ts';
+import { registry } from './registry.ts';
+import { testResets } from './test-resets.ts';
+
+// The resets of the singletons of @leyyo/core. They run in the reverse order: the lifecycle first,
+// "setup done" last. The registry of decorators is only unlocked and the package guard is not
+// reset: they hold what the modules defined when they loaded, which a test cannot load again.
+testResets.register('leyyo.core.setup', $testResetSetup);
+testResets.register('leyyo.core.asl', () => {
+  asl.$testReset();
+});
+testResets.register('leyyo.core.correlation', () => {
+  correlation.$testReset();
+});
+testResets.register('leyyo.core.call-language', () => {
+  callLanguage.$testReset();
+});
+testResets.register('leyyo.core.error-texts', () => {
+  errorTexts.$testReset();
+});
+testResets.register('leyyo.core.known-pii', () => {
+  knownPii.$testReset();
+});
+testResets.register('leyyo.core.provider', () => {
+  provider.$testReset();
+});
+testResets.register('leyyo.core.logger', () => {
+  logger.$testReset();
+});
+testResets.register('leyyo.core.settings', () => {
+  settings.$testReset();
+});
+testResets.register('leyyo.core.config', () => {
+  config.$testReset();
+});
+testResets.register('leyyo.core.pipeline', () => {
+  pipeline.$testReset();
+});
+testResets.register('leyyo.core.registry', () => {
+  registry.$testUnlock();
+});
+testResets.register('leyyo.core.container', () => {
+  container.$testReset();
+});
+testResets.register('leyyo.core.lifecycle', () => {
+  lifecycle.$testReset();
+});

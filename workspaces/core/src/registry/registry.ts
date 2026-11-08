@@ -685,6 +685,14 @@ export class Registry {
   }
 
   /**
+   * Opens the registry again after `lock()`, so the next test starts the application again; what
+   * the modules defined stays. Only for tests.
+   */
+  $testUnlock(): void {
+    this._locked = false;
+  }
+
+  /**
    * Checks the constraints (`requiresClass`, conflicts) of every known class. The lifecycle calls
    * it at the lock and again before `running`, for the classes loaded in between. A class with
    * only member decorators is known from its first query on, and checked then.
