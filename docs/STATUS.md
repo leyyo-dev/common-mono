@@ -56,7 +56,7 @@ publish` pushes, tests, builds and publishes what the registry lacks (Verdaccio 
   (`decoratorsOf`, `has`, `classesBy`, `membersBy`), single-copy guard. FQN: `setFqn`, `getFqn`,
   `nameOf`, `@Fqn`; reading a missing FQN forbids setting it later (`leyyo.core.fqn.read-before-set`).
   Forwarding (`linkReplacement`/`resolveForward`/`resolveOriginal`), stable topological sort.
-- **Phase 1.2, errors** (`workspaces/core/src/errors`, merged from samet-it/error-common):
+- **Phase 1.2, errors** (`workspaces/core/src/errors`):
   `BaseError` (params flattening, `$code`/`$status`, sensitive values, `$causes`, lazy stack with
   Caused by / Suppressed), `from`/`cast`, `MultipleError.of`, `toJSON` vs `toPublicJSON`.
   Error classes may have their own constructor, but it only builds message/params; extra fields
