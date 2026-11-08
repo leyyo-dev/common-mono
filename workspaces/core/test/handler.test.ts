@@ -576,3 +576,12 @@ describe('[10.4] streams', () => {
     expect(error).toBeInstanceOf(ForbiddenError);
   });
 });
+
+describe('[10.5] bytes in the output', () => {
+  it('[10.5.1] serialize keeps a Uint8Array and a Buffer as they are, also inside an object', () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    expect(serialize(bytes)).toBe(bytes);
+    const buffer = Buffer.from('pdf');
+    expect(serialize({ file: buffer })).toEqual({ file: buffer });
+  });
+});

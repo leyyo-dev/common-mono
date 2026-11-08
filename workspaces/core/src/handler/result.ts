@@ -5,7 +5,7 @@ import { List } from '../types/list.ts';
 /**
  * Turns a handler's output into plain JSON-ready data: DTO instances and other objects become
  * plain objects (own enumerable fields), lists and sets arrays, maps objects, dates ISO strings,
- * bigints strings. `undefined` fields are left out. Circular references are refused.
+ * bigints strings; bytes (`Uint8Array`, `Buffer`) stay bytes. `undefined` fields are left out. Circular references are refused.
  */
 export function serialize(value: unknown): unknown {
   return toPlain(value, new Set());
@@ -31,6 +31,10 @@ function toPlain(value: unknown, path: Set<object>): unknown {
   }
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  }
+  // Bytes (a file to download) go out as they are; the transport writes them.
+  if (value instanceof Uint8Array) {
+    return value;
   }
   if (path.has(value)) {
     throw new DeveloperError(
