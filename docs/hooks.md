@@ -32,6 +32,23 @@ application: one of the two of Leyyo (HTTP, broker) or its own.
   digest (section 4); objects only code gives (credentials, TLS objects, functions) are left out
   and named in `omitted`.
 
+### 1.1 Where a hook is attached
+
+A hook is attached at three levels; an event goes to the hooks of one connection when it has
+any, else to the defaults:
+
+| Level             | Call                                                                                      | Reaches                                                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| every data source | `sourceHooks.hook(h, { override? })` of core                                              | every connection of every area (sql, cache, broker, ...), also those a library opens for itself: one call for the whole process |
+| one area          | `sqls.hook(h, { override? })`                                                             | every connection of that area                                                                                                   |
+| one connection    | `.hook(h)` of its setup (`SqlPostgres.create('reports').configure(...).hook(h).attach()`) | that connection only                                                                                                            |
+
+- A connection without hooks of its own sends to every default (every data source, then its
+  area).
+- A connection with hooks of its own sends only to them; the defaults are skipped.
+- A default attached with `override: true` wins: it takes the events also of connections with
+  hooks of their own, and their own hooks are skipped then.
+
 ## 2. Data sources
 
 Every data-source base (`dsr`: sql, newsql, document, cache, broker, queue, pubsub, timeseries,

@@ -4,6 +4,7 @@ import { callLanguage, errorTexts } from '../asl/language.ts';
 import { config } from '../config/engine.ts';
 import { settings } from '../config/settings.ts';
 import { container } from '../di/container.ts';
+import { sourceHooks } from '../hook/source-hook.ts';
 import { pipeline } from '../handler/pipeline.ts';
 import { lifecycle } from '../lifecycle/lifecycle.ts';
 import { $testResetSetup } from '../lifecycle/setup.ts';
@@ -31,6 +32,9 @@ testResets.register('leyyo.core.error-texts', () => {
 });
 testResets.register('leyyo.core.known-pii', () => {
   knownPii.$testReset();
+});
+testResets.register('leyyo.core.source-hooks', () => {
+  sourceHooks.$testReset();
 });
 testResets.register('leyyo.core.provider', () => {
   provider.$testReset();

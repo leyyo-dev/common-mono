@@ -5,7 +5,7 @@ import {
   isHookTransport,
   type DigestKey,
   type HookTransport,
-  type TransportHookOptions,
+  type HookAddOptions,
 } from './hook-transport.ts';
 
 /** One attached hook: a hook object of the area, or a transport its events go through. */
@@ -13,6 +13,16 @@ interface HookEntry<H extends object> {
   readonly hook?: H;
   readonly transport?: HookTransport;
   readonly digestKey?: DigestKey;
+  /** Whether it runs also for a connection that has hooks of its own, and alone then. */
+  readonly isOverride: boolean;
+}
+
+/** Whose hooks an event goes to besides the set's own (`docs/hooks.md`, section 1.1). */
+export interface HookEmitScope<H extends object> {
+  /** The hooks of the one instance the event is about (a connection's `.hook(...)`). */
+  readonly own?: HookSet<H> | undefined;
+  /** Sets of defaults above the set's own, e.g. the hooks of every data source. */
+  readonly defaults?: readonly HookSet<H>[];
 }
 
 /**
@@ -25,7 +35,11 @@ export interface HookSetLeyyo<H extends object> {
    * the work and without waiting for it; a failure is logged and dropped (`docs/hooks.md`).
    * `build` runs only when a hook is attached.
    */
-  emit(event: keyof H & string, build: (digestKey: DigestKey | undefined) => object): void;
+  emit(
+    event: keyof H & string,
+    build: (digestKey: DigestKey | undefined) => object,
+    scope?: HookEmitScope<H>,
+  ): void;
   /**
    * Calls the event `event` of every hook and waits for all of them, for events that must not be
    * lost (the caller retries them): it resolves when every hook took the event and rejects when
@@ -35,7 +49,10 @@ export interface HookSetLeyyo<H extends object> {
   deliver(
     event: keyof H & string,
     build: (digestKey: DigestKey | undefined) => object,
+    scope?: HookEmitScope<H>,
   ): Promise<void>;
+  /** Whether no hook would take an event of this scope. */
+  isIdle(scope?: HookEmitScope<H>): boolean;
   /** The transports attached, for the commands a package takes through them. */
   readonly transports: readonly HookTransport[];
 }
@@ -68,21 +85,20 @@ export class HookSet<H extends object> {
 
   /**
    * Attaches a hook: an object of the area's hook interface, or a transport whose `send` takes
-   * every event on `{area}.{event}`. Only the application attaches (`attachGuard`).
+   * every event on `{area}.{event}`. A hook with `override` runs also for a connection that has
+   * hooks of its own, and replaces them. Only the application attaches (`attachGuard`).
    * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
    * `leyyo.core.pool.attach-from-package`.
    */
-  add(value: H | HookTransport, options: TransportHookOptions = {}): void {
+  add(value: H | HookTransport, options: HookAddOptions = {}): void {
     attachGuard.check({ kind: 'hook', name: this._area, owner: this._owner });
+    const common = {
+      isOverride: options.override === true,
+      ...(options.digestKey === undefined ? {} : { digestKey: options.digestKey }),
+    };
     const entry: HookEntry<H> = isHookTransport(value)
-      ? {
-          transport: value,
-          ...(options.digestKey === undefined ? {} : { digestKey: options.digestKey }),
-        }
-      : {
-          hook: value,
-          ...(options.digestKey === undefined ? {} : { digestKey: options.digestKey }),
-        };
+      ? { transport: value, ...common }
+      : { hook: value, ...common };
     this._entries = [...this._entries, entry];
   }
 
@@ -99,10 +115,11 @@ export class HookSet<H extends object> {
     if (this._leyyo === undefined) {
       const entries = (): readonly HookEntry<H>[] => this._entries;
       this._leyyo = {
-        emit: (event, build) => {
-          this._emit(event, build);
+        emit: (event, build, scope) => {
+          this._emit(event, build, scope);
         },
-        deliver: (event, build) => this._deliver(event, build),
+        deliver: (event, build, scope) => this._deliver(event, build, scope),
+        isIdle: (scope) => this._targets(scope).length === 0,
         get transports(): readonly HookTransport[] {
           return entries()
             .map((e) => e.transport)
@@ -113,11 +130,26 @@ export class HookSet<H extends object> {
     return this._leyyo;
   }
 
+  /**
+   * The hooks an event goes to: the defaults (the sets above, then this one); for an instance with
+   * hooks of its own, those instead, unless a default overrides them.
+   */
+  private _targets(scope: HookEmitScope<H> | undefined): readonly HookEntry<H>[] {
+    const defaults = [...(scope?.defaults ?? []).flatMap((d) => d._entries), ...this._entries];
+    const own = scope?.own?._entries ?? [];
+    if (own.length === 0) {
+      return defaults;
+    }
+    const overrides = defaults.filter((e) => e.isOverride);
+    return overrides.length > 0 ? overrides : own;
+  }
+
   private _emit(
     event: keyof H & string,
     build: (digestKey: DigestKey | undefined) => object,
+    scope: HookEmitScope<H> | undefined,
   ): void {
-    for (const entry of this._entries) {
+    for (const entry of this._targets(scope)) {
       let data: object;
       try {
         data = build(entry.digestKey);
@@ -138,9 +170,10 @@ export class HookSet<H extends object> {
   private async _deliver(
     event: keyof H & string,
     build: (digestKey: DigestKey | undefined) => object,
+    scope: HookEmitScope<H> | undefined,
   ): Promise<void> {
     const results = await Promise.allSettled(
-      this._entries.map(async (entry) => {
+      this._targets(scope).map(async (entry) => {
         const data = build(entry.digestKey);
         await (entry.transport !== undefined
           ? entry.transport.send(`${this._area}.${kebab(event)}`, data)

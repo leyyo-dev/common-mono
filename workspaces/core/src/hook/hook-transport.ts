@@ -42,6 +42,15 @@ export interface TransportHookOptions {
   readonly digestKey?: DigestKey;
 }
 
+/** What `.hook(...)` takes besides the hook: its digest key, and whether it overrides. */
+export interface HookAddOptions extends TransportHookOptions {
+  /**
+   * A default hook (of every data source, of an area) runs for every connection that has no hooks
+   * of its own; with `override` it runs also for those, and their own hooks are skipped.
+   */
+  readonly override?: boolean;
+}
+
 /** Whether a value given to `.hook(...)` is a transport rather than a hook. */
 export function isHookTransport(value: object): value is HookTransport {
   const candidate = value as Partial<HookTransport>;

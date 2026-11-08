@@ -6,8 +6,8 @@ import type { SourceSettings } from '../config/source-settings.ts';
 import { fieldsOf } from '../pipeline/rules.ts';
 import { findByFqn, getFqn } from '../registry/fqn.ts';
 import type { AnyClass } from '../registry/registry.ts';
-import type { HookSet } from './hook-set.ts';
-import type { DigestKey } from './hook-transport.ts';
+import { HookSet, type HookEmitScope } from './hook-set.ts';
+import type { DigestKey, HookAddOptions, HookTransport } from './hook-transport.ts';
 
 /**
  * A secret as it leaves the process: the HMAC-SHA256 of it with the hook's key. One-way, so
@@ -99,6 +99,8 @@ export interface SourceOpenInput {
   /** What `.native(...)` gave; `undefined` without it. */
   readonly library: unknown;
   readonly sharedWith?: { readonly area: string; readonly name: string };
+  /** The connection's own hooks (`.hook(...)` of its setup), when it has any. */
+  readonly own?: HookSet<SourceHook> | undefined;
 }
 
 /** What a data-source base gives when a connection closed. */
@@ -108,13 +110,51 @@ export interface SourceCloseInput {
   readonly name: string;
   /** When it opened, epoch milliseconds. */
   readonly openedAt: number;
+  /** The connection's own hooks, as in `SourceOpenInput`. */
+  readonly own?: HookSet<SourceHook> | undefined;
 }
+
+/**
+ * The hooks of every data source of the process, whatever its area (sql, cache, broker, ...),
+ * also the connections a library opens for itself: one call instead of one per area.
+ */
+export interface SourceHooks {
+  /**
+   * Attaches a hook for every connection that has no hooks of its own; with `override` for those
+   * too, replacing their own. A transport takes each event on its area's channel (`sql.opened`).
+   * Only the application attaches (`attachGuard`).
+   * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
+   * `leyyo.core.pool.attach-from-package`.
+   */
+  hook(value: SourceHook | HookTransport, options?: HookAddOptions): void;
+  /** Only for tests: forgets every hook. */
+  $testReset(): void;
+}
+
+/** The set behind `sourceHooks`. */
+const everySource = new HookSet<SourceHook>('source', '@leyyo/core');
+
+class SourceHooksImpl implements SourceHooks {
+  hook(value: SourceHook | HookTransport, options?: HookAddOptions): void {
+    everySource.add(value, options);
+  }
+
+  $testReset(): void {
+    everySource.$testReset();
+  }
+}
+
+/** The hooks of every data source of the process (`docs/hooks.md`, section 1.1). */
+export const sourceHooks: SourceHooks = new SourceHooksImpl();
 
 /** Builds and sends the events of the data-source hooks; the bases call it. */
 export interface SourceHookTool {
-  /** Sends `opened` to every hook of the set; nothing when it is empty. */
+  /**
+   * Sends `opened` to the hooks of every data source and of the area's set, or to the connection's
+   * own hooks when it has any (unless a default overrides them); nothing when none would take it.
+   */
   opened(hooks: HookSet<SourceHook>, input: SourceOpenInput): void;
-  /** Sends `closed` to every hook of the set; nothing when it is empty. */
+  /** Sends `closed` to the same hooks as `opened`. */
   closed(hooks: HookSet<SourceHook>, input: SourceCloseInput): void;
   /** The digest of a secret with a key. */
   digest(secret: string, key: DigestKey): SecretDigest;
@@ -131,26 +171,32 @@ const isScalar = (value: unknown): boolean =>
 
 class SourceHookToolImpl implements SourceHookTool {
   opened(hooks: HookSet<SourceHook>, input: SourceOpenInput): void {
-    if (hooks.isEmpty) {
+    const scope = this._scopeOf(input.own);
+    if (hooks.$leyyo.isIdle(scope)) {
       return;
     }
     const openedAt = new Date().toISOString();
-    hooks.$leyyo.emit('opened', (key) => this._openedOf(input, key, openedAt));
+    hooks.$leyyo.emit('opened', (key) => this._openedOf(input, key, openedAt), scope);
   }
 
   closed(hooks: HookSet<SourceHook>, input: SourceCloseInput): void {
-    if (hooks.isEmpty) {
+    const scope = this._scopeOf(input.own);
+    if (hooks.$leyyo.isIdle(scope)) {
       return;
     }
     const now = Date.now();
-    hooks.$leyyo.emit('closed', (): SourceClosed => ({
-      ...this._origin(),
-      area: input.area,
-      tech: input.tech,
-      name: input.name,
-      closedAt: new Date(now).toISOString(),
-      openMs: now - input.openedAt,
-    }));
+    hooks.$leyyo.emit(
+      'closed',
+      (): SourceClosed => ({
+        ...this._origin(),
+        area: input.area,
+        tech: input.tech,
+        name: input.name,
+        closedAt: new Date(now).toISOString(),
+        openMs: now - input.openedAt,
+      }),
+      scope,
+    );
   }
 
   digest(secret: string, key: DigestKey): SecretDigest {
@@ -186,6 +232,11 @@ class SourceHookToolImpl implements SourceHookTool {
       ...(input.sharedWith === undefined ? {} : { sharedWith: input.sharedWith }),
       openedAt,
     };
+  }
+
+  /** The defaults of every data source above the area's set, and the connection's own hooks. */
+  private _scopeOf(own: HookSet<SourceHook> | undefined): HookEmitScope<SourceHook> {
+    return { own, defaults: [everySource] };
   }
 
   /** The service and the pod an event comes from. */

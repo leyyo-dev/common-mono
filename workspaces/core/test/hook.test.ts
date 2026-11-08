@@ -6,6 +6,7 @@ import {
   hookReplyTool,
   InternalServerError,
   ServiceUnavailableError,
+  sourceHooks,
   systemInfo,
 } from '@leyyo/core';
 import {
@@ -76,6 +77,7 @@ function fakeTransport(sent: { channel: string; data: object }[]): HookTransport
 
 afterEach(() => {
   config.$testReset();
+  sourceHooks.$testReset();
 });
 
 describe('[36.1] digests', () => {
@@ -355,5 +357,72 @@ describe('[36.5] the origin of source events', () => {
       expect(event.service).toBe(systemInfo.serviceName ?? 'unknown');
       expect(event.pod).toBe(systemInfo.hostname);
     }
+  });
+});
+
+describe('[36.6] hooks of every source and of one connection', () => {
+  const open = (area: HookSet<SourceHook>, own?: HookSet<SourceHook>): void => {
+    const options: DriverOptions = { host: 'db' };
+    sourceHookTool.opened(area, {
+      area: 'test',
+      tech: 'fake',
+      name: 'main',
+      driver: new FakeDriver(),
+      settings: sourceSettings.of(options, DriverConfig, { area: 'test', name: 'main' }, 'main'),
+      options,
+      library: undefined,
+      own,
+    });
+  };
+  const recorder = (got: string[], label: string): SourceHook => ({
+    opened: () => void got.push(label),
+  });
+
+  it('[36.6.1] a hook of every source takes the events of an area with no hooks of its own', async () => {
+    const got: string[] = [];
+    const sent: { channel: string; data: object }[] = [];
+    sourceHooks.hook(recorder(got, 'every'));
+    sourceHooks.hook(fakeTransport(sent));
+    open(new HookSet<SourceHook>('test', '@leyyo/core'));
+    await settle();
+    expect(got).toEqual(['every']);
+    expect(sent.map((s) => s.channel)).toEqual(['test.opened']);
+  });
+
+  it('[36.6.2] a connection with hooks of its own skips the defaults', async () => {
+    const got: string[] = [];
+    const area = new HookSet<SourceHook>('test', '@leyyo/core');
+    area.add(recorder(got, 'area'));
+    sourceHooks.hook(recorder(got, 'every'));
+    const own = new HookSet<SourceHook>('test', '@leyyo/core');
+    own.add(recorder(got, 'own'));
+    open(area, own);
+    open(area);
+    await settle();
+    expect(got).toEqual(['own', 'every', 'area']);
+  });
+
+  it('[36.6.3] a default with override replaces the hooks of the connection', async () => {
+    const got: string[] = [];
+    const area = new HookSet<SourceHook>('test', '@leyyo/core');
+    area.add(recorder(got, 'area'));
+    sourceHooks.hook(recorder(got, 'every'), { override: true });
+    const own = new HookSet<SourceHook>('test', '@leyyo/core');
+    own.add(recorder(got, 'own'));
+    open(area, own);
+    await settle();
+    expect(got).toEqual(['every']);
+  });
+
+  it('[36.6.4] with no hook anywhere nothing is built', async () => {
+    let built = 0;
+    const area = new HookSet<SourceHook>('test', '@leyyo/core');
+    expect(area.$leyyo.isIdle({ defaults: [] })).toBe(true);
+    area.$leyyo.emit('opened', () => {
+      built += 1;
+      return {};
+    });
+    await settle();
+    expect(built).toBe(0);
   });
 });
