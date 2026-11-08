@@ -301,10 +301,20 @@ Yok (2026-11-08).
 
 ## Durum
 
-- **2026-11-08:** `~/projects/leyyo/orm-mono` kuruldu (`leyyo new orm`), commit edilmedi.
-  `@leyyo/orm` (isimli havuz `createOrmPool`, setup tabanı `OrmSetup`) ve `@leyyo/orm-prisma`
-  (PostgreSQL; `.configure('postgres', options?)`, `.client(PrismaClient)`, `.native(...)`,
-  `@InjectPrisma`, `OrmPrismaHost`, kendi bağlantısına `orm-prisma-<name>` sağlık kontrolü) yazıldı.
-  `npm run check` `my-postgres`'e karşı geçiyor (sahip olunan ve paylaşılan bağlantı testleri
-  dahil). Kalanlar orm-mono'nun `docs/todo.md`'sinde: Prisma metrikleri (`$extends`), diğer
-  veritabanları, sonra Mongoose, TypeORM, MikroORM.
+- **2026-11-08:** `leyyonet/orm-mono` (private) kuruldu ve Verdaccio'ya yayınlandı (0.1.4):
+  - `@leyyo/orm`: isimli havuz (`createOrmPool`), setup tabanı (`OrmSetup`), bağlantı paylaşımı
+    (`ormShare`), `@Field` okuyucu (`ormModel`), metrik tipleri.
+  - `@leyyo/orm-prisma`: PostgreSQL, `@leyyo/sql-postgres`'in Pool'unu paylaşır; `$extends` ile
+    metrikler (`prisma_operations_total`, `prisma_operation_duration_seconds`).
+  - `@leyyo/orm-mongoose`: şema `@Field`'dan; `@MongooseModel`, `@Index`, `@Ref`, `@Prop`,
+    `loadClass`, `.schema(...)` kancası; `@leyyo/document-mongodb`'nin client'ını paylaşır.
+  - `@leyyo/orm-typeorm`: `EntitySchema` `@Field`'dan; `@TypeormEntity`, `@PrimaryKey`, `@Index`,
+    ilişki decorator'ları, `@Column`; ayarlar `@leyyo/sql-postgres`'ten, havuz kendisinin.
+  - Testler `my-postgres` ve `my-mongo`'ya karşı geçiyor. Kalanlar orm-mono'nun `docs/todo.md`'sinde
+    (Mongoose ve TypeORM metrikleri, diğer veritabanları, MikroORM).
+
+## Yeni açık sorular (2026-11-08)
+
+- Bu dördünden başka adaptör: Drizzle (öneri), Kysely, Sequelize, Objection.js?
+- entity-mono'nun search, pair ve portion özellikleri bu adaptörlerde olacak mı (öneri: pair ve
+  search evet, portion hayır; portion isteyen entity-mono'ya geçer)?
