@@ -320,3 +320,15 @@ Yok (2026-11-08).
     TypeORM'da; Prisma'da setup seçenekleriyle gelecek.
   - Testler `my-postgres` ve `my-mongo`'ya karşı geçiyor. Kalanlar orm-mono'nun `docs/todo.md`'sinde
     (Mongoose ve TypeORM metrikleri, diğer veritabanları, MikroORM).
+- **2026-11-08, 0.1.22:** orm-mono'nun açık maddeleri bitti:
+  - Prisma: MySQL (`PrismaMariaDb`), SQL Server (`PrismaMssql`), SQLite (`PrismaBetterSqlite3`);
+    PostgreSQL dışındakiler havuzlarını sürücünün ayarlarından kendileri açar.
+  - Mongoose: gömülü sınıfların indeksleri.
+  - TypeORM: MySQL, SQL Server, Oracle (`@leyyo/sql-oracle`'ın `oracledb`'si), SQLite; kolon tipleri
+    veritabanına göre.
+  - MikroORM: metrikler (Kysely dialect'i üzerinden), MySQL, SQL Server, SQLite.
+  - Drizzle: tablolar `@Field`'dan (`drizzleTables.of`, `@DrizzleTable`), MySQL, SQLite.
+  - Sequelize: metrikler (`sequelize_queries_total`), MySQL, SQL Server, Oracle, SQLite.
+  - Testler `my-postgres`, `my-mysql`, `my-mssql`, `my-oracle` ve geçici SQLite dosyalarına karşı
+    geçiyor. Kalanlar (MikroORM'da SQL Server metrikleri ve Oracle, Drizzle'da SQL Server ve Oracle)
+    orm-mono'nun `docs/todo.md`'sinde; ikisi de kütüphanelerin desteğini bekliyor.
