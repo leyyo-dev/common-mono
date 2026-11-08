@@ -95,6 +95,94 @@ Fix: return a number in `total`, or change the field's type in OrderDto.
   config load errors (keys and sources, never values), the DI factory cycles.
 - After the refactor, while the APIs stand still.
 
+### call scope (user, 2026-11-08; decided, not started)
+
+NestJS's request scope done the Leyyo way: one instance per call (HTTP request, event, job, gRPC
+call...), for a resource that is opened in the call and closed when it ends (a tenant's database
+connection, a unit of work).
+
+```ts
+@Injectable({ scope: 'call' })
+class TenantDb implements CallScoped {
+  @Inject(DbPool) accessor pool!: DbPool;
+  private _conn: Conn | undefined;
+
+  async execute(sql: string): Promise<Rows> {
+    this._conn ??= await this.pool.connect(ctx.tenantId); // opened on first use
+    return this._conn.execute(sql);
+  }
+
+  async complete(): Promise<void> {
+    await this._conn?.commit();
+  }
+  async fail(error: BaseError): Promise<void> {
+    await this._conn?.rollback();
+  }
+  async release(): Promise<void> {
+    await this._conn?.release();
+  }
+}
+
+@Injectable()
+class OrderService {
+  @Inject(TenantDb) accessor db!: TenantDb; // a singleton; every read answers the current call's
+}
+```
+
+- `@Injectable({ scope: 'call' })` is typed (overloads) to accept only a class implementing
+  `CallScoped`: `complete()`, `fail(error)`, `release()`; a class without them does not compile.
+- The class carries its lifecycle; the classes that inject it write a plain `@Inject` and stay
+  singletons. `@Inject accessor` never keeps a call-scoped instance: each read takes it from the
+  active context, so the scope never spreads up the chain as in NestJS.
+- The instance is created on its first read in a call and kept in the context under the class's
+  token; a call that never reads it creates nothing and runs no hook.
+- Two phases, run by the transport, never by application code: `complete` or `fail` before the
+  answer is written, in creation order (a failing `complete` turns the call into an error answer);
+  `release` after the answer is sent or the stream ended, in reverse order, every one even when one
+  fails (failures are logged). A stream's `complete` runs at its end; a failure then can only be the
+  stream's last item.
+- Read outside a call (a field initializer, a singleton at startup): a developer error
+  `leyyo.core.di.call-scope-outside-call`. A fork (`asl.fork`) uses the instance of its parent but
+  never releases it.
+- Internally every context holds an `AsyncDisposableStack`; the test kit (`@leyyo/test`) gets a
+  helper that checks `complete`, `fail` and `release` ran.
+- Parts: `@leyyo/core` (the scope, its type, the container, the two phases in the handler
+  pipeline), leyyo/server-mono (the end of an answer and of a stream), the other transports, then
+  leyyo/test-mono.
+
+### setups without a required attach (user, 2026-11-08; decided, not started)
+
+Every data source and provider is set up with a chain that ends in `.attach()` (`dsr.4`, `prv.7`);
+a forgotten `.attach()` is a mistake the core has to track (`provider._pending`,
+`leyyo.orm.not-attached`, `$testForgetPending`). The chain stays, `.attach()` becomes optional:
+
+```ts
+SqlSqlite.configure({ file: ':memory:' }); // `main`, built at the start
+SqlSqlite.named('cache').configure({ file: './data/cache.db' }).native({ ... }); // built at the start
+const reports = SqlSqlite.named('reports').configure(SQL_SQLITE_CONFIG).attach(); // built here
+MemoryHttpProvider.named('admin').configure({ ... }).http({ contextPath: 'admin' });
+```
+
+- `named(name)` is a static entry and comes first; it answers an object with only `configure`, and
+  the chain after `configure` has no `named`, so the order is enforced by the types. Without
+  `named` the name is `main`. The name is known on the first call, so a name taken twice fails on
+  its own line.
+- `configure(...)` opens an entry in the pool; the steps after it (`.native`, `.http`, `.client`,
+  `.handle`, `.hook`, ...) fill it, each at most once (`repeated-option` stays).
+- Without `.attach()` the instance is built when the lifecycle starts (before the lock), or on a
+  `get` before the start; its option errors carry the stack of the `configure` line. Nothing is
+  built while a request runs.
+- With `.attach()` the instance is built on that line (option errors there) and returned.
+- After the instance is built, a step of the chain is a developer error
+  (`leyyo.core.setup.sealed`).
+- `create(name?)` stays as an alias of `named`, so `create(name).configure(...).attach()` keeps
+  compiling everywhere; the tracking of setups never attached is deleted.
+- The CLI's templates (`leyyo generate`) leave `.attach()` out; code that wants the instance in a
+  variable writes it.
+- Parts: `ProviderSetup` and the shared base of the pools in `@leyyo/core`, then one area first
+  (sql), then every data source and provider repository, the CLI templates, the READMEs and the
+  rules `dsr.4` and `prv.7`.
+
 ## Phase 3
 
 ### graphql

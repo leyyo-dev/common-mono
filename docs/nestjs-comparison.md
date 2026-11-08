@@ -40,7 +40,9 @@ en iyisi olduğu için değil, "işe alırken bulunur, takılınca cevabı Googl
   biri `@Inject accessor x!: T` yazımını yadırgar; `inject()` ise Angular'dan tanıdık.
 - **Modül sınırı yok:** Büyük bir uygulamada "her injectable her yerden erişilebilir" olması
   zamanla sınırları bulanıklaştırabilir. Nest'in modülleri hantal ama bir kapsülleme sağlıyor.
-- **Request scope yok:** Nest'te var, nadiren gerekiyor ama bazıları arar.
+- **Request scope yok:** Nest'te var, nadiren gerekiyor ama bazıları arar. Karşılığı karara
+  bağlandı (2026-11-08): `@Injectable({ scope: 'call' })`, çağrı bitince transport'un çalıştırdığı
+  `complete`, `fail` ve `release` ile (`docs/todo.md`, "call scope"); henüz yazılmadı.
 - **Kural ve kavram yükü yüksek:** provider zinciri (`create().x().attach()`), FQN scope,
   category/tags/contexts, rule set'ler. Güçlü ama öğrenme eğrisi dik.
 - **Paket sayısı çok fazla:** 36 monorepo var. Bakım, sürüm hizalama ve kırılma riski tek kişiye
