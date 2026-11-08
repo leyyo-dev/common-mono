@@ -161,7 +161,7 @@ Decided on 2026-11-06 (where each goes):
 - `@leyyo/common-i18n`: texts changed over the air, a text server.
 - The i18n service tells the services when texts change (user, 2026-11-08; leyyo rule `nam.3`,
   which has the table). Each message names its model in `fqn`:
-  - `{enum or literal FQN}.i18n-enum-changed`, `{ fqn, keys? }`: holders of the pairs clear those
+  - `{enum FQN}.i18n-enum-changed` ("enum" is an enum or a literal), `{ fqn, keys? }`: holders of the pairs clear those
     values' pairs, all of the enum's without `keys` (leyyo/entity-mono);
   - `{project FQN}.i18n-errors-changed`, `{ fqn, names? }` (the project's FQN, the class names of
     the errors): services clear those error texts from core's `errorTexts`, all of the project's
