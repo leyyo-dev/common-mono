@@ -1,3 +1,4 @@
+import { MultipleError } from '../errors/multiple.error.ts';
 import { attachGuard } from '../provider/attach-guard.ts';
 import { logger } from '../log/logger.ts';
 import {
@@ -25,6 +26,16 @@ export interface HookSetLeyyo<H extends object> {
    * `build` runs only when a hook is attached.
    */
   emit(event: keyof H & string, build: (digestKey: DigestKey | undefined) => object): void;
+  /**
+   * Calls the event `event` of every hook and waits for all of them, for events that must not be
+   * lost (the caller retries them): it resolves when every hook took the event and rejects when
+   * one failed, with that hook's error, or a `MultipleError` of all the failures. Hooks without
+   * the event's method count as taking it.
+   */
+  deliver(
+    event: keyof H & string,
+    build: (digestKey: DigestKey | undefined) => object,
+  ): Promise<void>;
   /** The transports attached, for the commands a package takes through them. */
   readonly transports: readonly HookTransport[];
 }
@@ -91,6 +102,7 @@ export class HookSet<H extends object> {
         emit: (event, build) => {
           this._emit(event, build);
         },
+        deliver: (event, build) => this._deliver(event, build),
         get transports(): readonly HookTransport[] {
           return entries()
             .map((e) => e.transport)
@@ -119,6 +131,31 @@ export class HookSet<H extends object> {
           : this._call(entry.hook, event, data);
       sent.catch((e: unknown) => {
         log.warn('a hook failed', { area: this._area, event, cause: e });
+      });
+    }
+  }
+
+  private async _deliver(
+    event: keyof H & string,
+    build: (digestKey: DigestKey | undefined) => object,
+  ): Promise<void> {
+    const results = await Promise.allSettled(
+      this._entries.map(async (entry) => {
+        const data = build(entry.digestKey);
+        await (entry.transport !== undefined
+          ? entry.transport.send(`${this._area}.${kebab(event)}`, data)
+          : this._call(entry.hook, event, data));
+      }),
+    );
+    const failures = results.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []));
+    const [only] = failures;
+    if (failures.length === 1) {
+      throw only;
+    }
+    if (failures.length > 1) {
+      throw MultipleError.of(failures, 'Hooks failed to take an event', {
+        area: this._area,
+        event,
       });
     }
   }

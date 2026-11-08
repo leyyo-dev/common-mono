@@ -20,6 +20,10 @@ application: one of the two of Leyyo (HTTP, broker) or its own.
 - **Never in the way.** A hook never blocks or fails the work it reports: its calls run after the
   work, are not awaited by it, and a failure is logged (`warn`) and dropped. Events carry no values
   of the work itself (no rows, messages, payloads), only what describes the instance.
+- **Unless they must not be lost.** An area whose events carry data a server needs (the search
+  documents of leyyo/entity-mono) sends them with the hook set's `deliver` instead of `emit`: it
+  waits for every hook and rejects when one fails, so the caller retries the event (the broker's
+  retry and dead letter topic).
 - **`/leyyo/` is Leyyo's.** Every HTTP endpoint Leyyo defines is under `/leyyo/`: the endpoints
   an application serves to take hook events (`/leyyo/hooks/...`) and those a library serves inside
   a service (`/leyyo/scheduler/...`). An application never puts a route of its own under

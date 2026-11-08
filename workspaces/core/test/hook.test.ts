@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   Config,
+  MultipleError,
   config,
   Field,
   HookSet,
@@ -128,6 +129,44 @@ describe('[36.2] hook sets', () => {
     }).not.toThrow();
     await settle();
     expect(got).toEqual([{ a: 1 }]);
+  });
+
+  it('[36.2.4] deliver waits for every hook and resolves when all took the event', async () => {
+    const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
+    const got: object[] = [];
+    const sent: { channel: string; data: object }[] = [];
+    hooks.add({
+      opened: async (e) => {
+        await settle();
+        got.push(e);
+      },
+    });
+    hooks.add({ closed: () => undefined });
+    hooks.add(fakeTransport(sent));
+    await hooks.$leyyo.deliver('opened', () => ({ a: 1 }));
+    expect(got).toEqual([{ a: 1 }]);
+    expect(sent).toEqual([{ channel: 'test.opened', data: { a: 1 } }]);
+  });
+
+  it('[36.2.5] deliver rejects with the failure of a hook, or all of them', async () => {
+    const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
+    const down = new Error('down');
+    hooks.add({ opened: () => Promise.reject(down) });
+    hooks.add({ opened: () => undefined });
+    await expect(hooks.$leyyo.deliver('opened', () => ({}))).rejects.toBe(down);
+    hooks.add({
+      opened: () => {
+        throw new Error('sync');
+      },
+    });
+    const error = await hooks.$leyyo
+      .deliver('opened', () => ({}))
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    expect(error).toBeInstanceOf(MultipleError);
+    expect((error as MultipleError).items).toHaveLength(2);
   });
 });
 
