@@ -166,6 +166,9 @@ Decided on 2026-11-06 (where each goes):
   - `{project FQN}.errors-changed` when the error texts of a project change; every service that shows
     them consumes it and clears the project's texts from the error text cache of core
     (`errorTexts`).
+  - `{entity FQN}.meta-changed` when the texts that describe an entity change: its name, the
+    labels and descriptions of its properties, the names of its actions; every service that shows
+    them consumes it and clears that entity's texts from its cache.
   - Consuming each is a setting of the project, `false` by default (user, 2026-11-08), like
     `RelationSettings.pairEvents` of leyyo/entity-mono for `{entity}.pair-changed`.
   - The topic names and the data of both are written down with the text server; nothing produces
