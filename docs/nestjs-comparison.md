@@ -3,6 +3,57 @@
 Leyyo'nun NestJS ile karşılaştırması (2026-11-08). Kaynak: `docs/STATUS.md`, `docs/todo.md` ve
 leyyo/server-mono'daki bir controller örneği. Bilinmeyen noktalar ayrıca belirtildi.
 
+## Güncelleme (2026-11-09)
+
+İlk karşılaştırmadan bir gün sonra, `docs/todo.md`'deki maddeler de hesaba katılarak.
+
+### Kapanan eksikler
+
+| Konu                 | 2026-11-08                     | Şimdi                                                                                                                                                            | NestJS'e göre              |
+| -------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Test kiti            | Faz 3                          | `@leyyo/test`: `testKit.app`, override, `call` (tüm pipeline), `inject`, `remote: true`, `inCall`, `errorOf`, log yakalama, `useTestApp`, `mockOf`, `toFailWith` | Önde                       |
+| Durum sızıntısı      | Testte 6-8 `$testReset`        | `testResets`: her paket kendi durumunu kaydeder, tek çağrıda sıfırlanır                                                                                          | Nest'te karşılığı yok      |
+| Request scope        | Yok                            | Call scope: `@Injectable({ scope: 'call' })`, `complete`/`fail`/`release`; HTTP, mesajlar, kuyruklar, gRPC, WebSocket, GraphQL operasyonu                        | Önde: zincire bulaşmıyor   |
+| ORM köprüsü          | Açık soru                      | orm-mono: Prisma, Mongoose, TypeORM, MikroORM, Drizzle, Sequelize; sql-mono'da knex ve Kysely                                                                    | Eşit, şemalar `@Field`'dan |
+| GraphQL              | Client ve entity-graphql eksik | Motor yayında, operasyon başına bir çağrı; client ve `@leyyo/entity-graphql` hâlâ bekliyor                                                                       | Geride (daha az olgun)     |
+| Kural ve kavram yükü | Zincir, zorunlu `.attach()`    | `.attach()` opsiyonel, `X.configure(...)`, `X.named('n').configure(...)`; README'ler yeni kullanımda                                                             | Yaklaştı                   |
+
+### Hâlâ açık olanlar (todo numarası ve seviyesi)
+
+| Eksik                                   | Todo                  | NestJS karşılığı             | Etkisi                                                |
+| --------------------------------------- | --------------------- | ---------------------------- | ----------------------------------------------------- |
+| Kimlik doğrulama (JWT, OAuth, API key)  | [7] [8] mid           | Passport ve onlarca strateji | En büyük teknik açık; kurumsal benimseme bunsuz olmaz |
+| OpenTelemetry                           | [3] hot               | Topluluk paketleri           | Üretim için beklenen bir şey                          |
+| Rate limiting                           | [12] mid              | `@nestjs/throttler`          | Public API'lerde ilk sorulanlardan                    |
+| Yol gösteren developer hataları         | [5] mid               | Yok                          | Öğrenme eğrisini en çok düşürecek madde               |
+| Sıkıştırma, SSE, API versioning         | [10] [11] [13] low    | Hazır                        | Çoğu ekip proxy'de çözer; düşük öncelik doğru         |
+| CQRS, event sourcing                    | [14] low, [15] nth    | `@nestjs/cqrs`               | Az kişi kullanır                                      |
+| `leyyo migrate nest`                    | [4] low               | Yok                          | Geçişin en güçlü argümanı olabilir                    |
+| Doküman, tutorial, web sitesi, örnekler | [20]-[23] low (Faz 6) | Çok olgun                    | Benimsemenin en büyük engeli, bilinçli olarak sonda   |
+
+### Leyyo'nun yeni öne geçtiği yerler
+
+- **Test:** Nest'te her testte modül kurulur, veritabanı ve kuyruk için hazır bir şey yoktur. Leyyo'da
+  her alanın memory driver'ı, tek çağrıyla sıfırlama ve handler'ı tüm pipeline'la sunucusuz çağırma var.
+- **Call scope:** Nest'in request scope'u performansı düşürür ve sadece HTTP'de anlamlıdır. Leyyo'nun
+  call scope'u singleton'ları bozmaz, her transport'ta çalışır ve commit/rollback'i transport'a bırakır.
+- **ORM'ler:** Nest her ORM için ayrı bir entegrasyon paketi ister; Leyyo'da şema tek bir `@Field`
+  sınıfından üretilir ve aynı adaptör kalıbı altı ORM'de geçerli.
+
+### Değişmeyenler
+
+Teknik olmayan riskler aynı: dokümanın olmaması (bilinçli olarak Faz 6), topluluk, bus factor ve
+paketlerin public npm'de değil Verdaccio'da olması.
+
+### Güncel öneri sırası
+
+1. **Auth ([7], [8])**: JWT ve API key ile başlamak, OAuth/OIDC'yi oidc deneyiminden taşımak.
+2. **OpenTelemetry ([3])**: correlation id ve context alanları zaten var; trace'e taşımak kısa iş.
+3. **Yol gösteren hatalar ([5])**: refactor durulunca, yeni gelenin ilk karşılaştığı on hata.
+4. **Rate limiting ([12])**: `@leyyo/caller-limit`, Redis ile.
+5. **Refactor bitince getting-started ve tek örnek servis**: Faz 6'nın tamamı değil, ilk 15 dakika.
+6. **Public npm ve semver sözü**, ardından `leyyo migrate nest` ([4]).
+
 ## Kısaca
 
 Leyyo teknik olarak birçok noktada NestJS'ten daha modern ve daha bütünlüklü. Asıl açığı teknik
