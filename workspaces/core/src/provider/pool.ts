@@ -94,7 +94,7 @@ export class ProviderSetup<P extends Provider, O extends object = object> {
    * option that was not given.
    */
   attach(): P {
-    attachGuard.check({ kind: 'provider', name: this._name ?? 'default', owner: '@leyyo/core' });
+    attachGuard.check({ kind: 'provider', name: this._name ?? 'main', owner: '@leyyo/core' });
     const created = this._build();
     provider.$leyyo.attach(created);
     return created;
