@@ -193,7 +193,9 @@ MemoryHttpProvider.named('admin').configure({ ... }).http({ contextPath: 'admin'
   `named` on each `{Area}Base`), the entity stores, the ORM adapters and the gRPC clients; the CLI's
   hints; the rules `dsr.4.5`-`dsr.4.7` and `prv.7.8`. The ORM adapters and the memory drivers keep
   `create(name)` (no static `configure`).
-- Left: the examples in the READMEs still show `.attach()`, which stays valid.
+- The README examples start with `configure(...)` or `named(name)` (2026-11-09); `SqlKnex` and
+  `SqlKysely` have the static `configure` and `named` too. Left: publishing leyyo/cli-mono, whose
+  change is committed and pushed.
 
 ## Phase 3
 
