@@ -34,7 +34,9 @@ Leyyo standart TC39 decorator'larını kullanıyor. Bir TypeScript projesi ya le
   söylemiş ([GitHub tartışması](https://www.github.com/Automattic/mongoose/discussions/13872)).
 - Typegoose hâlâ legacy decorator ve `emitDecoratorMetadata` istiyor
   ([oneuptime](https://oneuptime.com/blog/post/2026-03-31-mongodb-typegoose-for-typescript-first-mongodb-models/view)).
-- TypeORM'un resmî bir TC39 desteği bulunamadı; kesin bilgi için changelog'una bakmak lazım.
+- TypeORM 1.1.2'nin decorator'ları hâlâ legacy imzalı (`function (object, propertyName)`);
+  `context.metadata` veya `addInitializer` kullanılmıyor. TC39 desteği yok (paketin kaynağından,
+  2026-11-08).
 - MikroORM 7 decorator'ları ayrı bir paket olarak sunuyor ve standart (ES spec) decorator'ları da
   destekliyor ([MikroORM dokümanı](https://mikro-orm.io/docs/using-decorators),
   [@mikro-orm/decorators](https://jsr.io/@mikro-orm/decorators)). Decorator'lı bir ORM isteyen
@@ -118,23 +120,22 @@ class User {
 
 Kullanıcı tek bir sınıf yazar, TypeORM arkada üretilen şemayı kullanır. Aynı fikir Mongoose'un
 `Schema`'sı için de geçerli; iki adaptör aynı tip bilgisini paylaşabilir. (`@Table` ve
-`@PrimaryKey` burada sadece fikri göstermek için; isimler henüz karar değil.)
+`@PrimaryKey` burada sadece fikri göstermek için; kararlaştırılan adlar aşağıdaki tabloda.)
 
 ## Önerilen yaklaşım
 
-1. **Prisma ile başla: `@leyyo/sql-prisma`.** Leyyo'nun veri kaynağı kalıbına (`dsr`) uyuyor:
+1. **Prisma ile başla: `@leyyo/orm-prisma`.** Leyyo'nun veri kaynağı kalıbına (`dsr`) uyuyor:
    - `PrismaClient` re-export edilir;
    - bağlantı `.configure()`, `.native()` ve `.attach()` ile kurulur;
    - lifecycle'da açılıp kapanır;
    - `ping` için `SELECT 1` çalışır;
    - metrikler Prisma'nın `$extends` sorgu kancasıyla toplanır.
-2. **Mongoose decorator'suz: `@leyyo/document-mongoose`.** `@Field` bilgisinden Mongoose
+2. **Mongoose decorator'suz: `@leyyo/orm-mongoose`.** `@Field` bilgisinden Mongoose
    `Schema`'sı üretilir; Typegoose'a gerek kalmaz, aynı sınıf hem DTO hem model olur.
 3. **TypeORM'da legacy decorator'ları içeri alma.** Ya kullanıcıya `EntitySchema` ile yazdır ya da
    Leyyo'nun TC39 decorator'larından `EntitySchema` üret. Legacy decorator'lar tüm projeyi legacy
    moda geri çeker.
-4. **Konum:** sql-knex örneğine uyarak `@leyyo/sql-prisma` ve `@leyyo/sql-typeorm` sql-mono'ya,
-   `@leyyo/document-mongoose` document-mono'ya.
+4. **Konum:** ~~sql-mono ve document-mono~~; yerine `leyyo/orm-mono` (aşağıda, 2026-11-08).
 
 ## Neden değerli?
 
@@ -155,13 +156,13 @@ bağımsızlık entity-mono'nun işi: aynı entity tanımı `@leyyo/entity-docum
 MongoDB, Firestore, DynamoDB ve Cosmos DB'de, `@leyyo/entity-sql` ile PostgreSQL, MySQL, MSSQL ve
 Oracle'da (JSON kolonlarında) çalışıyor.
 
-Bu yüzden `@leyyo/document-mongoose` bir geçiş aracı: Mongoose kullanan bir NestJS projesi veri
+Bu yüzden `@leyyo/orm-mongoose` bir geçiş aracı: Mongoose kullanan bir NestJS projesi veri
 katmanına dokunmadan Leyyo'ya geçer. Veritabanı değiştirmek isteyen entity-mono'ya taşınır.
 Şemalar `@Field`'dan üretildiği için aynı sınıf daha sonra entity-mono'ya taşınabilir.
 
-## Öneri: `@Field`'ın taşımadığı bilgiler
+## `@Field`'ın taşımadığı bilgiler
 
-Henüz karar değil (2026-11-08).
+Kabul edildi (2026-11-08).
 
 - **entity-mono'nun decorator'ları kullanılmaz.** Anlamları farklı: entity-mono'da `@Relation`
   hedefin bir parçasını (portion) kayda gömer, join yoktur; TypeORM'da ilişki bir foreign key ve
@@ -176,19 +177,19 @@ Henüz karar değil (2026-11-08).
   teknolojinin adını taşır; TypeORM'un ve entity-mono'nun `@Entity`'siyle karışmaz, geçişte aynı
   dosyada iki `@Entity` olmaz. Hepsi `registry.define(...)` ile tanımlanır.
 
-| Bilgi | Mongoose | TypeORM |
-| --- | --- | --- |
-| Koleksiyon / tablo | `@MongooseModel('users', { timestamps })` | `@TypeormEntity('users', { schema })` |
-| Birincil anahtar | gerekmez (`_id`, `ObjectId`) | `@PrimaryKey({ generated: 'increment' \| 'uuid' })` |
-| Index | `@Index({ unique, sparse, expiresMs })`; birleşik index sınıfta | aynı isim, kendi paketinde |
-| İlişki | `@Ref(() => User)`: `ObjectId` ve `populate` için `ref` | `@ManyToOne`, `@OneToMany`, `@ManyToMany`, `@JoinColumn` |
-| Kütüphaneye özgü ayar (kaçış yolu) | `@Prop({ ...SchemaTypeOptions })` | `@Column({ type: 'varchar', precision, name })` |
+| Bilgi                              | Mongoose                                                        | TypeORM                                                  |
+| ---------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------- |
+| Koleksiyon / tablo                 | `@MongooseModel('users', { timestamps })`                       | `@TypeormEntity('users', { schema })`                    |
+| Birincil anahtar                   | gerekmez (`_id`, `ObjectId`)                                    | `@PrimaryKey({ generated: 'increment' \| 'uuid' })`      |
+| Index                              | `@Index({ unique, sparse, expiresMs })`; birleşik index sınıfta | aynı isim, kendi paketinde                               |
+| İlişki                             | `@Ref(() => User)`: `ObjectId` ve `populate` için `ref`         | `@ManyToOne`, `@OneToMany`, `@ManyToMany`, `@JoinColumn` |
+| Kütüphaneye özgü ayar (kaçış yolu) | `@Prop({ ...SchemaTypeOptions })`                               | `@Column({ type: 'varchar', precision, name })`          |
 
-## Öneri: genişletme (hook'lar, sanal alanlar)
+## Genişletme (hook'lar, sanal alanlar)
 
 Mongoose'da hepsi var: middleware (`pre` / `post`: `save`, `validate`, `find`, `updateOne`,
 `deleteOne`, `aggregate`...), virtual'lar (hesaplanan alanlar, virtual populate), instance
-method'ları, static'ler, query helper'lar ve plugin'ler. Henüz karar değil (2026-11-08).
+method'ları, static'ler, query helper'lar ve plugin'ler. Kabul edildi (2026-11-08).
 
 - **Sınıfın kendisi:** Mongoose'un `schema.loadClass(Class)`'ı getter'ları virtual'a, method'ları
   instance method'una, static method'ları static'e çevirir. Kullanıcı zaten tek sınıf yazdığı için
@@ -199,30 +200,111 @@ method'ları, static'ler, query helper'lar ve plugin'ler. Henüz karar değil (2
 - **Elle yazılmış `Schema` da kabul edilir:** decorator'suz düz `Schema` kullanan projeler onu
   olduğu gibi verir. `@nestjs/mongoose`'un legacy `@Prop`'larıyla yazılmış projeler
   `leyyo migrate nest` ile `@Field` ve yukarıdaki decorator'lara çevrilir.
-- **TypeORM:** `EntitySchema`'da decorator'lı entity listener'ları (`@BeforeInsert`) yok; karşılığı
-  `EntitySubscriberInterface` (subscriber'lar), setup'ta verilir. Üretilen `EntitySchema` de aynı
-  callback'le değiştirilebilir.
+- **TypeORM:** `EntitySchemaOptions`'da listener seçeneği yok (1.1.2'de doğrulandı); entity
+  listener'ları (`@BeforeInsert`) yalnızca decorator'la tanımlanıyor. Karşılığı subscriber'lar
+  (`EntitySubscriberInterface`; `listenTo()` bir `EntitySchema` döndürebilir), setup'ta verilir.
+  Üretilen `EntitySchema` de aynı callback'le değiştirilebilir.
+
+## MikroORM'un yeri ve bütün adaptörlerin evi
+
+Kabul edildi (2026-11-08).
+
+MikroORM tek bir çekirdek (`@mikro-orm/core`: EntityManager, unit of work, identity map) ve ayrı
+sürücü paketleri: PostgreSQL, MySQL, MariaDB, SQLite, libSQL, MSSQL ve MongoDB. Sürücüye göre iki
+pakete bölmek (`sql-mikroorm`, `document-mikroorm`) çekirdeği iki pakete kurdurur; kütüphaneyi
+yalnızca bir paket kurar kuralına (`prv.3.2`) ve tek kopya kuralına (`one`) ters düşer. MikroORM
+tek pakette kalmalı; sürücüleri `sql-knex`'teki gibi isteğe bağlı peer'lar (`dsr.8.4`).
+
+Bu paketin doğal yeri ne sql-mono ne document-mono. Aynı soru ötekiler için de var: Mongoose
+(document-mono) ve TypeORM (sql-mono) `@Field`'dan şema üreten ortak kodu paylaşacak, ama ayrı
+repolarda bunu ancak üçüncü bir paket üzerinden yapabilirler.
+
+Öneri: dört adaptör tek bir repoda, `leyyo/orm-mono`:
+
+| Paket                            | Ne                                                                  |
+| -------------------------------- | ------------------------------------------------------------------- |
+| `@leyyo/orm` (`workspaces/base`) | `@Field` ve validator metadata'sını okuyan ortak kod, ortak testler |
+| `@leyyo/orm-prisma`              | Prisma                                                              |
+| `@leyyo/orm-mongoose`            | Mongoose                                                            |
+| `@leyyo/orm-typeorm`             | TypeORM, `EntitySchema` ile                                         |
+| `@leyyo/orm-mikroorm`            | MikroORM, bütün sürücüleri                                          |
+
+- Depolamaya özgü decorator'lar yine her adaptörün kendi paketinde (kabul edilen karar).
+- MikroORM'un ES (TC39) decorator'ları (`@mikro-orm/decorators`) Leyyo ile derlenir, ama aynı tip
+  bilgisini `@Field`'ın yanına ikinci kez yazdırır. Kabul edilen kararla tutarlı olarak şema
+  `@Field`'dan üretilir (`defineEntity` / `EntitySchema`); elle yazılmış şema da kabul edilir.
+- "Leyyo'nun kendi veri katmanıyla yarışmasın" uyarısı ayrı bir repoyla daha görünür olur:
+  orm-mono yalnızca bu dört kütüphanenin adaptörlerini tutar.
+- Bu, "Önerilen yaklaşım"ın 4. maddesini (sql-mono ve document-mono) değiştirir ve `mon.11`'e
+  orm-mono için yeni bir istisna maddesi gerektirir. Adaptörler `dsr`'deki gibi `.configure()`,
+  `.native()`, `.attach()`, isimli havuz ve lifecycle kalıbını izler.
+- Bağlantı paylaşımı (`dsr.5.5`): Prisma'nın driver adapter'ı (`@prisma/adapter-pg`) bir `pg`
+  Pool'u kabul eder, yani `@leyyo/sql-postgres`'in bağlantısını kullanabilir. Diğerleri için
+  ayrıca bakılacak.
+
+## Bağlantı paylaşımı (`dsr.5.5`)
+
+Bir adaptör, aynı parametrelerle bağlanmış bir Leyyo sürücüsünün bağlantısını kullanabilir mi?
+Araştırma ve karar 2026-11-08: tablodaki gibi.
+
+| Kütüphane  | Dışarıdan bağlantı                                                                                                                                                               | Paylaşılacak Leyyo bağlantısı                                      | Durum                                                                                                                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prisma     | Driver adapter: `new PrismaPg(pool)` bir `pg` Pool alır (`pg.Pool \| pg.PoolConfig \| string`); dışarıdan gelen Pool'u varsayılan olarak kapatmaz (`disposeExternalPool: false`) | `@leyyo/sql-postgres` (diğer veritabanlarının adapter'ları ayrıca) | Mümkün, doğrulandı                                                                                                                                               |
+| Mongoose   | `createConnection().setClient(mongoClient)` (v5-v9 API'sinde var)                                                                                                                | `@leyyo/document-mongodb`'nin `MongoClient`'ı                      | Mümkün; Mongoose kendi `mongodb` sürümünü getiriyor, iki sürüm uyumlu olmalı                                                                                     |
+| TypeORM    | Resmî yolu yok; `driver` seçeneği bir Pool değil `pg` modülünü alır, açık bir issue var                                                                                          | yok                                                                | Kendi havuzunu açar                                                                                                                                              |
+| MikroORM 7 | Kysely üzerinde; `driverOptions` hazır bir `Kysely` örneği, bir dialect veya bunları döndüren bir fonksiyon alır. Kysely'nin `PostgresDialect`'i bir `pg` Pool alır              | `@leyyo/sql-postgres`                                              | Mümkün, doğrulandı; ama `orm.close()` Kysely'yi `destroy` eder, o da Pool'u kapatır (`pool.end()`). Adaptör dialect'e `end()`'i boş bir Pool sarmalayıcısı verir |
+
+- Paylaşılamayan bağlantı (`dsr.5.4` gibi) adaptörün kendi bağlantısıdır; adaptör açar, kapatır,
+  sağlık kontrolü ve metrikleri ona aittir.
+- Paylaşılan bağlantıda kural `dsr.5.5` ile aynı: bağlantı kök sürücünündür, adaptör onu kapatmaz.
+
+Doğrulama 2026-11-08, paketlerin kaynağından: `@prisma/adapter-pg` 7.10.1, `@mikro-orm/postgresql`
+ve `@mikro-orm/sql` 7.2.8 (`AbstractSqlConnection.createKysely`, `close`), `typeorm` 1.1.2.
+
+Kaynaklar: [Mongoose `setClient`](https://mongoosejs.com/docs/api/connection.html),
+[TypeORM issue](https://lightrun.com/answers/typeorm-typeorm-use-an-existing-pgclient-connection),
+[MikroORM SQL sürücüleri](https://mikro-orm.io/docs/next/usage-with-sql),
+[MikroORM `createKysely`](https://jsr.io/@mikro-orm/sql@7.1.7/doc/~/AbstractSqlConnection.prototype.createKysely).
 
 ## Kararlar
 
 - **Sıra (2026-11-08):**
-  1. Prisma (`@leyyo/sql-prisma`)
-  2. Mongoose (`@leyyo/document-mongoose`)
-  3. TypeORM (`@leyyo/sql-typeorm`): yalnızca `EntitySchema` ile; legacy decorator'lar
+  1. Prisma (`@leyyo/orm-prisma`)
+  2. Mongoose (`@leyyo/orm-mongoose`)
+  3. TypeORM (`@leyyo/orm-typeorm`): yalnızca `EntitySchema` ile; legacy decorator'lar
      (`@Entity`, `@Column`) ve `reflect-metadata` adaptöre girmiyor.
   4. MikroORM: adaptör olarak eklenecek, son sırada.
 - **Şemalar `@Field`'dan üretilir (2026-11-08):** Mongoose `Schema`'sı ve TypeORM `EntitySchema`'sı
   Leyyo'nun TC39 decorator'larıyla yazılmış sınıftan adaptör tarafından üretilir; kullanıcı tek bir
   sınıf yazar. İki adaptör aynı tip bilgisini paylaşır.
+- **Depolamaya özgü decorator'lar (2026-11-08):** entity-mono'nun decorator'ları kullanılmaz; her
+  adaptör kendi paketinde, teknolojinin adını taşıyan decorator'lar sunar (yukarıdaki tablo).
+- **Genişletme (2026-11-08):** `loadClass` ile sınıfın getter'ları, method'ları ve static'leri;
+  hook'lar ve plugin'ler `.schema(...)` callback'iyle; elle yazılmış `Schema` da kabul edilir;
+  TypeORM'da subscriber'lar.
+- **Bağlantı paylaşımı (2026-11-08):** Prisma (`pg` Pool), Mongoose (`setClient`, sürüm uyumluysa)
+  ve MikroORM (Kysely dialect'i üzerinden) aynı parametreli bir Leyyo bağlantısını `dsr.5.5` gibi
+  paylaşır; TypeORM kendi havuzunu açar.
+- **Zamanlama (2026-11-08):** orm-mono core refactor'undan önce yapılır.
+- **Ev: `leyyo/orm-mono` (2026-11-08):** dört adaptör tek repoda: `@leyyo/orm` (ortak `@Field`
+  okuyucu ve testler), `@leyyo/orm-prisma`, `@leyyo/orm-mongoose`, `@leyyo/orm-typeorm`,
+  `@leyyo/orm-mikroorm` (tek paket, sürücüler isteğe bağlı peer). MikroORM'un şeması da `@Field`'dan
+  üretilir. Leyyo kurallarında `mon.11.28` olarak yazıldı.
+- **`@leyyo/sql-knex` sql-mono'da kalır (2026-11-08):** knex bir ORM değil, sorgu
+  oluşturucu; şema üretmez. sql-mono'nun sürücüleri üzerinde sanal bir katman (`dsr.8`):
+  bağlantıyı `{ProviderName}Setup.$leyyo.build()` ile sql sürücüsünden kurar, aynı parametreli
+  bağlı bir sürücüyle paylaşır, tip kaydına (`sqlKnexTypes`) newsql-mono kendi tiplerini ekler.
 
 ## Açık sorular
 
-- `@Field`'ın taşımadığı bilgiler için yukarıdaki öneri kabul ediliyor mu?
-- Genişletme için yukarıdaki öneri (`loadClass`, `.schema(...)` callback'i, elle yazılmış şema)
-  kabul ediliyor mu?
-- MikroORM adaptörünün yeri: hem SQL hem MongoDB sürücüsü olduğu için sql-mono mu, document-mono mu,
-  yoksa ayrı bir repo mu? Hangi decorator'larını kullanacak (standart decorator'lar mı,
-  `EntitySchema` karşılığı mı)?
-- Zamanlama: refactor'dan sonra mı?
-- TypeORM'un güncel sürümünde TC39 desteği var mı? Adaptör `EntitySchema` kullanacağı için artık
-  engel değil; yalnızca bilgi amaçlı.
+Yok (2026-11-08).
+
+## Durum
+
+- **2026-11-08:** `~/projects/leyyo/orm-mono` kuruldu (`leyyo new orm`), commit edilmedi.
+  `@leyyo/orm` (isimli havuz `createOrmPool`, setup tabanı `OrmSetup`) ve `@leyyo/orm-prisma`
+  (PostgreSQL; `.configure('postgres', options?)`, `.client(PrismaClient)`, `.native(...)`,
+  `@InjectPrisma`, `OrmPrismaHost`, kendi bağlantısına `orm-prisma-<name>` sağlık kontrolü) yazıldı.
+  `npm run check` `my-postgres`'e karşı geçiyor (sahip olunan ve paylaşılan bağlantı testleri
+  dahil). Kalanlar orm-mono'nun `docs/todo.md`'sinde: Prisma metrikleri (`$extends`), diğer
+  veritabanları, sonra Mongoose, TypeORM, MikroORM.
