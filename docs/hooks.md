@@ -107,11 +107,11 @@ interface HookConsumeOptions {
 sqls.hook(transport, { digestKey }); // any area takes a transport as it takes a hook
 ```
 
-- **HTTP** (`@leyyo/http`): `httpHookTransport(client, { path, pollMs })` over an `HttpClient` of
+- **HTTP** (`@leyyo/http`): `httpHookTransport(client, { path, pollMs, group, instance })` over an `HttpClient` of
   `@leyyo/http`. `path` is `/leyyo/hooks` unless the application says otherwise. `send` is
   `POST /leyyo/hooks/{channel}`, `request` is `POST /leyyo/hooks/{channel}/request` with the answer
-  as its body, `consume` polls `GET /leyyo/hooks/{channel}?after=<cursor>` every `pollMs` (5000 by
-  default; HTTP cannot push). The receiving application serves exactly these routes, the same for
+  as its body, `consume` polls `GET /leyyo/hooks/{channel}?mode=&group=&instance=[&after=<cursor>]`
+  every `pollMs` (5000 by default; HTTP cannot push; see the consume modes below). The receiving application serves exactly these routes, the same for
   every area, and answers a poll with a `HookPollResponse`:
 
   ```ts
@@ -121,7 +121,7 @@ sqls.hook(transport, { digestKey }); // any area takes a transport as it takes a
   }
   ```
 
-  The first poll has no `after`. The handler is called per item, in order; a failed poll or
+  The first `broadcast` poll has no `after`; a `shared` poll never has one. The handler is called per item, in order; a failed poll or
   handler is logged and polling goes on, and the function `consume` returns stops it. The client
   is the application's and sends nothing of the context: it is given
   `shouldSendCorrelationId: false` (`shouldPropagate` follows), as for any third party. It
@@ -153,10 +153,23 @@ sqls.hook(transport, { digestKey }); // any area takes a transport as it takes a
   add more transports later, none is required.
 - **Consume modes.** The broker transport consumes `shared` with one group per service
   (`<service>.hook-<channel>`) and `broadcast` with one group per instance
-  (`<service>.hook-<channel>.<instance>`, `nam.9.7`). The HTTP transport adds `mode`, `group`
-  (the service) and `instance` (the pod) to its poll: for `broadcast` the cursor is the
-  instance's own (`after`), for `shared` the server keeps one cursor per group and hands each item
-  to one poll of the group.
+  (`<service>.hook-<channel>.<instance>`, `nam.9.7`). The HTTP transport adds `mode`
+  (`shared` or `broadcast`), `group` (the service) and `instance` (the pod) to every poll, in
+  this order, both kebab-case: `group` is the application's package name without its scope
+  (`systemInfo.serviceName` of core) and `instance` its host name, lowercase with other
+  characters as `-`, unless the transport is given others; a `shared` consume without a group is
+  a developer error.
+  - `broadcast`: the cursor is the instance's own. The poll sends `after` (from the second poll
+    on); the server answers the items written after it and the next `cursor`, and keeps nothing
+    per instance.
+  - `shared`: the server keeps one cursor per channel and `group`. The poll sends no `after`, and
+    the transport ignores a `cursor` in the answer. The server answers the items after the
+    group's cursor, oldest first, and moves the cursor past them before it answers, so each item
+    goes to one poll of the group and never to a second one (at most once per group: an instance
+    that stops while handling loses its items). Concurrent polls of one group are served one
+    after the other, never with the same items. A group the server has not seen yet starts where
+    a first `broadcast` poll starts. `instance` is for the server's bookkeeping (who took what);
+    it does not change the answer.
 - **Errors of a request.** The other side may refuse a request; the transport then rejects with
   the error. Over HTTP the answer is an error status with the body every Leyyo error has, revived
   as the HTTP client revives any known error. Over the broker the reply is an envelope:
