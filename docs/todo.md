@@ -159,6 +159,15 @@ Decided on 2026-11-06 (where each goes):
 ### iam-server
 
 - `@leyyo/common-i18n`: texts changed over the air, a text server.
+- The i18n service tells the services when texts change (user, 2026-11-08; leyyo rule `nam.3`):
+  - `{enum or literal FQN}.i18n-changed` when the texts of an enum or a literal change; every
+    service that holds their pairs consumes it (a broadcast consumer) and clears them from its
+    local pair cache and its own shared cache (leyyo/entity-mono);
+  - `{project FQN}.errors` when the error texts of a project change; every service that shows
+    them consumes it and clears the project's texts from the error text cache of core
+    (`errorTexts`).
+  - The topic names and the data of both are written down with the text server; nothing produces
+    or consumes them yet.
 - Language mapping: an unsupported language to a supported one (`pt` → `es`, `az` → `tr`), a
   locale to its language, the default language (leyyo/entity-mono `docs/design.md`, 5.4).
 
