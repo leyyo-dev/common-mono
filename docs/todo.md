@@ -50,12 +50,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
     the config load errors (keys and sources, never values), the DI factory cycles.
   - After the refactor, while the APIs stand still.
 
-### setups without a required attach (user, 2026-11-08)
-
-- [6][low] Publish leyyo/cli-mono with the setups without a required `.attach()` (its change is
-  committed and pushed; the README examples start with `configure(...)` or `named(name)` since
-  2026-11-09).
-
 ## Phase 3
 
 ### iam-manager
