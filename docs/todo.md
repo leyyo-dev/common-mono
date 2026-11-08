@@ -157,7 +157,7 @@ class OrderService {
   `callRunner.run(..., { failureOf })`: the resolvers of one operation share its instances, and an
   operation with errors fails them instead of completing. The test kit has `app.inCall(fn)`.
 
-### setups without a required attach (user, 2026-11-08; decided, not started)
+### setups without a required attach (user, 2026-11-08; done 2026-11-09)
 
 Every data source and provider is set up with a chain that ends in `.attach()` (`dsr.4`, `prv.7`);
 a forgotten `.attach()` is a mistake the core has to track (`provider._pending`,
@@ -186,9 +186,14 @@ MemoryHttpProvider.named('admin').configure({ ... }).http({ contextPath: 'admin'
   compiling everywhere; the tracking of setups never attached is deleted.
 - The CLI's templates (`leyyo generate`) leave `.attach()` out; code that wants the instance in a
   variable writes it.
-- Parts: `ProviderSetup` and the shared base of the pools in `@leyyo/core`, then one area first
-  (sql), then every data source and provider repository, the CLI templates, the READMEs and the
-  rules `dsr.4` and `prv.7`.
+- Done (2026-11-09): `ProviderSetup` and `provider.verify()` in `@leyyo/core` 4.1.109
+  (`Provider.named`, `attachGuard` with `skipCreator` in the setup's constructor); the pools and
+  setups of sql (with knex and kysely), broker, bucket, cache, columnar, document, graphdb, legacy,
+  llm, mqtt, pubsub, queue, search, timeseries, vector and widecolumn (static `configure` and
+  `named` on each `{Area}Base`), the entity stores, the ORM adapters and the gRPC clients; the CLI's
+  hints; the rules `dsr.4.5`-`dsr.4.7` and `prv.7.8`. The ORM adapters and the memory drivers keep
+  `create(name)` (no static `configure`).
+- Left: the examples in the READMEs still show `.attach()`, which stays valid.
 
 ## Phase 3
 
