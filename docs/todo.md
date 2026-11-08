@@ -74,16 +74,11 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 Decided on 2026-11-06 (where each goes):
 
-- [10][low] Add compression of answers (gzip, Brotli, zstd by `Accept-Encoding`, a size threshold
-  and the media types from config): built into leyyo/server-mono's `@leyyo/server`, next to CORS
-  and the security headers; mostly for services exposed directly and the function platforms.
 - [11][low] Add Server-Sent Events: a streamed route (`text/event-stream`, `Last-Event-ID`) marked
   in the contract of leyyo/common-mono's `@leyyo/common-http`, served by `@leyyo/server`, read by
   the remote of leyyo/http-mono.
-- [12][mid] Add rate limiting: `@leyyo/caller-limit`, a new workspace of leyyo/caller-mono: a
-  `check` middleware (`@RateLimit({ points, windowMs, by })`, by IP, user, client or API key) for
-  every context (http, ws, graphql, grpc); counters in Redis of leyyo/cache-mono (`cas.1.3`:
-  losing them only restarts the window), in memory for tests and a single pod.
+- [12][low] Run `@RateLimit` of `@leyyo/caller-limit` (done for HTTP on 2026-11-09) in the ws,
+  graphql and grpc contexts too.
 - [13][low] Add API versioning by media type (user, 2026-11-06): `application/json; version=2` in
   `Content-Type` (the body) and `Accept` (the answer); the answer names its version in its
   `Content-Type`; no version means 1, so old clients never break. A route declares its version in
