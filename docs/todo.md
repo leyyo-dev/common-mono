@@ -163,7 +163,7 @@ Decided on 2026-11-06 (where each goes):
   - `{enum or literal FQN}.i18n-changed` when the texts of an enum or a literal change; every
     service that holds their pairs consumes it (a broadcast consumer) and clears them from its
     local pair cache and its own shared cache (leyyo/entity-mono);
-  - `{project FQN}.errors` when the error texts of a project change; every service that shows
+  - `{project FQN}.errors-changed` when the error texts of a project change; every service that shows
     them consumes it and clears the project's texts from the error text cache of core
     (`errorTexts`).
   - Consuming each is a setting of the project, `false` by default (user, 2026-11-08), like
