@@ -171,14 +171,10 @@ Decided on 2026-11-06 (where each goes):
     them consumes it and clears that entity's texts from its cache.
   - `{entity FQN}.i18n-resource-changed` when the translations of a record's own texts change
     (rarely used; user, 2026-11-08): unlike the others its data carries the values, the record's
-    id and each changed text field in every language:
-
-    ```ts
-    { id: '42', name: { tr: '...', en: '...' }, description: { tr: '...', en: '...' } }
-    ```
-
-    The owner of the entity takes the texts into the record; services that hold its pairs clear
-    them, as for `pair-changed`.
+    id and each changed text field in every language,
+    `{ id: '42', name: { tr: '...', en: '...' }, description: { tr: '...', en: '...' } }`. The
+    owner of the entity takes the texts into the record; services that hold its pairs clear them,
+    as for `pair-changed`.
   - Consuming each is a setting of the project, `false` by default (user, 2026-11-08), like
     `RelationSettings.pairEvents` of leyyo/entity-mono for `{entity}.pair-changed`.
   - The topic names and the data of both are written down with the text server; nothing produces
