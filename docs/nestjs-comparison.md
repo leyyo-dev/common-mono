@@ -20,16 +20,19 @@ leyyo/server-mono'daki bir controller örneği. Bilinmeyen noktalar ayrıca beli
 
 ### Hâlâ açık olanlar (todo numarası ve seviyesi)
 
-| Eksik                                   | Todo                  | NestJS karşılığı             | Etkisi                                                |
-| --------------------------------------- | --------------------- | ---------------------------- | ----------------------------------------------------- |
-| Kimlik doğrulama (JWT, OAuth, API key)  | [7] [8] mid           | Passport ve onlarca strateji | En büyük teknik açık; kurumsal benimseme bunsuz olmaz |
-| OpenTelemetry                           | [3] hot               | Topluluk paketleri           | Üretim için beklenen bir şey                          |
-| Rate limiting                           | [12] mid              | `@nestjs/throttler`          | Public API'lerde ilk sorulanlardan                    |
-| Yol gösteren developer hataları         | [5] mid               | Yok                          | Öğrenme eğrisini en çok düşürecek madde               |
-| Sıkıştırma, SSE, API versioning         | [10] [11] [13] low    | Hazır                        | Çoğu ekip proxy'de çözer; düşük öncelik doğru         |
-| CQRS, event sourcing                    | [14] low, [15] nth    | `@nestjs/cqrs`               | Az kişi kullanır                                      |
-| `leyyo migrate nest`                    | [4] low               | Yok                          | Geçişin en güçlü argümanı olabilir                    |
-| Doküman, tutorial, web sitesi, örnekler | [20]-[23] low (Faz 6) | Çok olgun                    | Benimsemenin en büyük engeli, bilinçli olarak sonda   |
+| Eksik                                   | Todo                  | NestJS karşılığı             | Etkisi                                                                     |
+| --------------------------------------- | --------------------- | ---------------------------- | -------------------------------------------------------------------------- |
+| Kimlik doğrulama (JWT, OAuth, API key)  | [7] [8] mid           | Passport ve onlarca strateji | Kısa iş: Passport sarmalanacak, stratejilerin hepsi gelir; listede görünür |
+| OpenTelemetry                           | [3] hot               | Topluluk paketleri           | Kısa iş: correlation id ve context hazır; listede görünür                  |
+| Rate limiting                           | [12] mid              | `@nestjs/throttler`          | Kısa iş: bir middleware ve Redis sayacı; listede görünür                   |
+| Yol gösteren developer hataları         | [5] mid               | Yok                          | Öğrenme eğrisini en çok düşürecek madde                                    |
+| Sıkıştırma, SSE, API versioning         | [10] [11] [13] low    | Hazır                        | Çoğu ekip proxy'de çözer; düşük öncelik doğru                              |
+| CQRS, event sourcing                    | [14] low, [15] nth    | `@nestjs/cqrs`               | Az kişi kullanır                                                           |
+| `leyyo migrate nest`                    | [4] low               | Yok                          | Geçişin en güçlü argümanı olabilir                                         |
+| Doküman, tutorial, web sitesi, örnekler | [20]-[23] low (Faz 6) | Çok olgun                    | Benimsemenin en büyük engeli, bilinçli olarak sonda                        |
+
+Bu üç madde (auth, OpenTelemetry, rate limiting) emek olarak küçük; ağırlıkları, bir ekibin
+framework seçerken baktığı listede görünür olmalarından geliyor.
 
 ### Leyyo'nun yeni öne geçtiği yerler
 
@@ -48,7 +51,7 @@ de refactor bitince çözülecek, risk değil zamanlama meselesi.
 
 ### Güncel öneri sırası
 
-1. **Auth ([7], [8])**: JWT ve API key ile başlamak, OAuth/OIDC'yi oidc deneyiminden taşımak.
+1. **Auth ([7], [8])**: Passport'u sarmalamak (karar 2026-11-09); JWT ve API key ilk stratejiler.
 2. **OpenTelemetry ([3])**: correlation id ve context alanları zaten var; trace'e taşımak kısa iş.
 3. **Yol gösteren hatalar ([5])**: refactor durulunca, yeni gelenin ilk karşılaştığı on hata.
 4. **Rate limiting ([12])**: `@leyyo/caller-limit`, Redis ile.
