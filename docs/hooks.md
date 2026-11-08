@@ -88,18 +88,48 @@ interface HookTransport {
   consume(channel: string, handler: (data: unknown) => Promise<void>): Promise<() => Promise<void>>;
 }
 
-sqls.hook(transportHook(transport)); // a hook of any area over a transport
+sqls.hook(transport, { digestKey }); // any area takes a transport as it takes a hook
 ```
 
-- **HTTP** (`@leyyo/http`): `httpHookTransport(client, { path })` over an `HttpClient` of
+- **HTTP** (`@leyyo/http`): `httpHookTransport(client, { path, pollMs })` over an `HttpClient` of
   `@leyyo/http`. `path` is `/leyyo/hooks` unless the application says otherwise. `send` is
   `POST /leyyo/hooks/{channel}`, `request` is `POST /leyyo/hooks/{channel}/request` with the answer
-  as its body, `consume` polls `GET /leyyo/hooks/{channel}?after=` at an interval (HTTP cannot
-  push). The receiving application serves exactly these routes, the same for every area. The
-  client authenticates as every `HttpClient` does: a bearer token
-  (`tokenProvider`), optionally made by an OIDC client-credentials provider of the package
-  (`oidcClientCredentials({ issuer, clientId, clientSecret, scope })`, cached until shortly before
-  it expires), or an `Api-Key` header (`nam.8.2`).
+  as its body, `consume` polls `GET /leyyo/hooks/{channel}?after=<cursor>` every `pollMs` (5000 by
+  default; HTTP cannot push). The receiving application serves exactly these routes, the same for
+  every area, and answers a poll with a `HookPollResponse`:
+
+  ```ts
+  interface HookPollResponse {
+    readonly items: readonly unknown[]; // written to the channel after the cursor, oldest first
+    readonly cursor?: string; // asked with next time; without it the previous cursor stays
+  }
+  ```
+
+  The first poll has no `after`. The handler is called per item, in order; a failed poll or
+  handler is logged and polling goes on, and the function `consume` returns stops it. The client
+  is the application's and sends nothing of the context: it is given
+  `shouldSendCorrelationId: false` (`shouldPropagate` follows), as for any third party. It
+  authenticates as every `HttpClient` does: a bearer token (`tokenProvider`), optionally made by
+  the OIDC client-credentials provider of the package, or an `Api-Key` header (`nam.8.2`),
+  `headers: { 'Api-Key': key }`:
+
+  ```ts
+  oidcClientCredentials({
+    issuer, // the token endpoint is read once from {issuer}/.well-known/openid-configuration
+    tokenUrl, // or given; then nothing is discovered
+    clientId,
+    clientSecret, // sent by HTTP Basic (client_secret_basic)
+    scope,
+    audience,
+    earlyRefreshMs, // 60 s: the token is renewed this long before expires_in runs out
+  }): TokenProvider;
+  ```
+
+  It posts `grant_type=client_credentials` form encoded, keeps the token (5 minutes when the
+  answer has no `expires_in`), shares one request between concurrent callers, and fails with
+  `OidcTokenRefusedError` when the endpoint refuses, `OidcAnswerError` when an answer lacks
+  `token_endpoint` or `access_token`.
+
 - **Broker** (`@leyyo/broker`): `brokerHookTransport(broker)` over a `BrokerBase`. `send`
   produces to `leyyo.{channel}`, `consume` subscribes to it (a consumer group per service, a
   broadcast group where every instance must hear a command), `request` is a request and a reply on
