@@ -292,6 +292,16 @@ interface SchedulerCommands {
 }
 ```
 
+- Commands name their target service: the data of every command channel may carry `service`
+  (`SchedulerCommandTarget`), and a scheduler runs a command only when `service` is missing or
+  equals its own service name (`systemInfo.serviceName`); any other command is skipped silently
+  (a debug log at most). A job command names its job by FQN, which is usually enough, but
+  `stop-all`, `start-all`, `cancel-run` and `clear-run` need the service, or every service that
+  consumes the channel runs them. The broker plug and `runCommand` follow the same rule; the HTTP
+  routes take no target, they are the service itself.
+- Importing `@leyyo/scheduler` (e.g. only to read `SCHEDULER_COMMAND_CHANNELS` and the command
+  types) starts nothing: without a job and a timing provider the scheduler opens no store, starts
+  no timer or heartbeat, announces nothing and consumes no command channel.
 - A remote `disable` is a switch over the code's `isEnabled`; the code still wins when it says
   `false`. `pause` takes `from` too, so a deactivation can start later.
 - Timed changes (`schedule`) are kept by the library in its store and checked before each run, so
