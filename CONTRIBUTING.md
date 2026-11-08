@@ -61,3 +61,13 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
 `npm run check` must pass (typecheck, lint, format check, knip, tests).
 
 Every commit raises the version, the same in every workspace: `leyyo commit "<message>"` raises the build number when needed (`leyyo bump minor` and the like for a bigger step). The pre-commit hook (`leyyo guard`) refuses a commit whose version is not greater than the one in `HEAD`.
+
+## Notes from the todo (2026-11-09)
+
+- The data source areas (sql, document, columnar, vector, widecolumn, graphdb, search, ...) each
+  have a named connection pool and a host in the lifecycle; `ping()` and a non-critical
+  `<area>-<name>` health check for `@leyyo/app-infra` (optional peer); a memory driver and a shared
+  suite under `/testing`. They need no CLI kind of their own; `leyyo generate provider` covers
+  their drivers. Wide-column stores (Cassandra, ScyllaDB) live in leyyo/widecolumn-mono, not
+  leyyo/document-mono.
+- NATS is a driver of leyyo/broker-mono (`workspaces/nats`), so it needs no CLI kind of its own.
