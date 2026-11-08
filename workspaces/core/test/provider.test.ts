@@ -162,11 +162,17 @@ describe('[15.1] provider pool', () => {
     clearTestAreas();
   });
 
-  it('[15.1.5] a setup that was never attached stops the start', () => {
-    MemoryCacheProvider.create('forgotten');
-    expect(() => {
-      provider.verify();
-    }).toThrow('never attached');
+  it('[15.1.5] a setup left without attach() is attached at the start, then closed', () => {
+    const setup = MemoryCacheProvider.create('later');
+    provider.verify();
+    expect(provider.find(MemoryCacheProvider, 'later')?.name).toBe('later');
+    expect(() => setup.attach()).toThrow(
+      expect.objectContaining({ code: 'leyyo.core.provider.attached' }),
+    );
+  });
+
+  it('[15.1.6] named(name) is create(name)', () => {
+    expect(MemoryCacheProvider.named('second').attach().name).toBe('second');
   });
 });
 

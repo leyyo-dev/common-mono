@@ -52,6 +52,14 @@ export abstract class Provider<N = unknown> {
     this.name = label;
   }
 
+  /**
+   * The setup of a provider with a name: `FastifyProvider.named('admin').http({ ... })`; the same
+   * as `create(name)`. Without a name a provider is set up with `create()`.
+   */
+  static named<S>(this: { create(name?: string): S }, name: string): S {
+    return this.create(name);
+  }
+
   /** `tech`, or `tech:name` when the name differs: `postgres:replica`. */
   get label(): string {
     return this.name === this.tech ? this.tech : `${this.tech}:${this.name}`;
@@ -67,8 +75,9 @@ export type ProviderFactory<P extends Provider, O extends object> = (
 /**
  * The setup of a provider: only setup methods and `attach()`. Each area adds its method
  * (`.http(...)`, `.writer(...)`), each technology its own (`.fastify(...)`, `.pino(...)`); every
- * method returns the setup, so they chain, and is called at most once. `attach()` creates the
- * provider and adds it to the pool; the provider has no setup methods.
+ * method returns the setup, so they chain, and is called at most once. `attach()` is optional: it
+ * creates the provider there and returns it; a setup left without it is attached when the
+ * application starts. After that, a setup method is a developer error.
  */
 export class ProviderSetup<P extends Provider, O extends object = object> {
   private readonly _name: string | undefined;
@@ -81,6 +90,12 @@ export class ProviderSetup<P extends Provider, O extends object = object> {
    * closure that calls its protected constructor.
    */
   constructor(name: string | undefined, create: ProviderFactory<P, O>) {
+    attachGuard.check({
+      kind: 'provider',
+      name: name ?? 'main',
+      owner: '@leyyo/core',
+      skipCreator: true,
+    });
     this._name = name;
     this._create = create;
     provider.$leyyo.track(this);
@@ -357,17 +372,13 @@ export class ProviderPool {
   }
 
   /**
-   * Checks that every setup was attached and that every area with a provider has the areas it
-   * requires. The lifecycle calls it at start.
-   * @throws {DeveloperError} `leyyo.core.provider.not-attached`, `leyyo.core.provider.required-missing`.
+   * Attaches every setup left without `.attach()`, in the order they were created, and checks that
+   * every area with a provider has the areas it requires. The lifecycle calls it at start.
+   * @throws {DeveloperError} the errors of `attach()`, `leyyo.core.provider.required-missing`.
    */
   verify(): void {
-    if (this._pending.size > 0) {
-      throw new DeveloperError(
-        'leyyo.core.provider.not-attached',
-        `${String(this._pending.size)} provider setup(s) were created but never attached; call .attach()`,
-        { count: this._pending.size },
-      );
+    for (const setup of [...this._pending]) {
+      (setup as { attach(): unknown }).attach();
     }
     const missing: string[] = [];
     for (const area of this._slots.keys()) {
