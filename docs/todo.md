@@ -175,6 +175,9 @@ Decided on 2026-11-06 (where each goes):
     `{ id: '42', name: { tr: '...', en: '...' }, description: { tr: '...', en: '...' } }`. The
     owner of the entity takes the texts into the record; services that hold its pairs clear them,
     as for `pair-changed`.
+  - Only `i18n-resource-changed` carries values. The other three carry only what changed (the
+    FQN, the project), never texts: a consumer clears everything of it, every pair of an enum or a
+    literal (all its values), every error text of a project, every text of an entity.
   - Consuming each is a setting of the project, `false` by default (user, 2026-11-08), like
     `RelationSettings.pairEvents` of leyyo/entity-mono for `{entity}.pair-changed`.
   - The topic names and the data of both are written down with the text server; nothing produces
