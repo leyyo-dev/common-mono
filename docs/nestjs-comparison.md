@@ -3,6 +3,46 @@
 Leyyo'nun NestJS ile karşılaştırması (2026-11-08). Kaynak: `docs/STATUS.md`, `docs/todo.md` ve
 leyyo/server-mono'daki bir controller örneği. Bilinmeyen noktalar ayrıca belirtildi.
 
+## Güncelleme 2 (2026-11-09, akşam)
+
+Aynı gün eklenen HTTP middleware'leri ve seçenekleriyle.
+
+### NestJS'in popüler parçaları ve Leyyo'daki karşılıkları
+
+| İhtiyaç                   | NestJS                                              | Leyyo                                                                                                          | Kıyas                                                |
+| ------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Rate limiting             | `@nestjs/throttler`                                 | `@leyyo/caller-limit`: `@RateLimit` (IP, kullanıcı, client, oturum), slow-down, Redis ve düşünce belleğe geçiş | Önde: slow-down ve yedek sayaç hazır                 |
+| Cookie                    | `cookie-parser` (Express middleware'i)              | `@leyyo/caller-cookie`: imzalı cookie, güvenli varsayılanlar, `set`/`clear`/`setSigned`                        | Önde: varsayılanlar her provider'da ve serverless'ta |
+| Session                   | `express-session` (Express'e bağlı)                 | `@leyyo/caller-session`: bellek ya da veritabanı (document) deposu, `regenerate`                               | Önde: Fastify, Lambda ve memory'de de çalışıyor      |
+| CSRF                      | `csurf` (artık bakımı yok) ya da topluluk paketleri | `@leyyo/caller-csrf`: double-submit, `CsrfTokenError`                                                          | Önde                                                 |
+| Input sanitize            | Yok (`class-validator` + elle)                      | `@leyyo/rule-sanitize`: `@SanitizeHtml`, `@NoOperators`                                                        | Önde                                                 |
+| Sıkıştırma                | `compression` (Express)                             | Sunucu seçeneği: Brotli, zstd, gzip                                                                            | Önde: zstd ve her provider                           |
+| ETag / 304                | Express'in kendi ETag'i                             | Sunucu seçeneği                                                                                                | Eşit                                                 |
+| Server-Timing             | Yok                                                 | Sunucu seçeneği                                                                                                | Önde                                                 |
+| İç içe query (`a[b]=1`)   | Express `qs`                                        | `query: 'nested'` (`qs`, prototip key'leri kapalı)                                                             | Eşit                                                 |
+| Dosya indirme             | `StreamableFile` + `@Header` ya da `@Res()`         | `@Download({ fileName: (r) => ..., content: (r) => ... })`, `httpDownload.attach`                              | Önde: ad sonuçtan, her provider'da byte              |
+| Dosya yükleme             | `@nestjs/platform-express` + multer                 | Yerleşik: `@Upload()`, `HttpFile`, `uploadLimitBytes`                                                          | Eşit                                                 |
+| Health ve metrics yolları | `@nestjs/terminus` (yollar uygulamanın)             | `INFRA_HEALTH_PATH`, `INFRA_METRICS_PATH`; OpenTelemetry Collector metrics'i okuyabiliyor                      | Eşit                                                 |
+
+Nest'te bu parçaların çoğu Express middleware'i; Fastify adapter'ında, serverless'ta ya da başka
+bir transport'ta ayrı çözüm ister. Leyyo'dakiler `HandlerContext` üzerinden çalıştığı için her
+provider'da aynı.
+
+### Hâlâ açık olanlar
+
+| Eksik                                        | Todo              | Not                                                                        |
+| -------------------------------------------- | ----------------- | -------------------------------------------------------------------------- |
+| Auth (JWT, API key, basic, federated)        | [7] [8]           | Passport sarmalanacak; JWT kontrolü `caller-auth`'ta var; IAM ayrı tasarım |
+| OpenTelemetry trace'leri                     | [3] hot           | Metrics endpoint'i hazır; SDK ve span'ler bekliyor                         |
+| GraphQL client, `entity-graphql`             | graphql-mono todo | Motor ve call scope hazır                                                  |
+| SSE sözleşmesi, API versioning               | [11] [13] low     | Sunucu SSE stream'leri zaten yazıyor; eksik olan sözleşme ve remote        |
+| CQRS, event sourcing                         | [14] [15]         | Az kullanılır                                                              |
+| Rate limit'in ws, graphql, grpc'de çalışması | [12] low          | HTTP'de hazır                                                              |
+| Yol gösteren hatalar, `leyyo migrate nest`   | [5] [4]           | Benimsemeyi kolaylaştırır                                                  |
+| Doküman, tutorial, web sitesi                | [20]-[23] (Faz 6) | Bilinçli olarak refactor sonrası                                           |
+
+Teknik olmayan riskler aynı: topluluk ve bus factor.
+
 ## Güncelleme (2026-11-09)
 
 İlk karşılaştırmadan bir gün sonra, `docs/todo.md`'deki maddeler de hesaba katılarak.
