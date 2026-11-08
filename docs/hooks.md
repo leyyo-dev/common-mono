@@ -89,7 +89,19 @@ interface HookTransport {
   /** Asks the other side for data of a channel and waits for the answer. */
   request<R>(channel: string, data?: object): Promise<R>;
   /** Listens to a channel the other side writes to; returns what stops it. */
-  consume(channel: string, handler: (data: unknown) => Promise<void>): Promise<() => Promise<void>>;
+  consume(
+    channel: string,
+    handler: (data: unknown) => Promise<void>,
+    options?: HookConsumeOptions,
+  ): Promise<() => Promise<void>>;
+}
+
+interface HookConsumeOptions {
+  /**
+   * `shared` (default): each item reaches one instance of the service (a trigger, a clear).
+   * `broadcast`: every instance gets every item (a pause, a cancel, clearing a cache).
+   */
+  readonly mode?: 'shared' | 'broadcast';
 }
 
 sqls.hook(transport, { digestKey }); // any area takes a transport as it takes a hook
@@ -135,11 +147,31 @@ sqls.hook(transport, { digestKey }); // any area takes a transport as it takes a
   `token_endpoint` or `access_token`.
 
 - **Broker** (`@leyyo/broker`): `brokerHookTransport(broker)` over a `BrokerBase`. `send`
-  produces to `leyyo.{channel}`, `consume` subscribes to it (a consumer group per service, a
-  broadcast group where every instance must hear a command), `request` is a request and a reply on
-  `leyyo.{channel}.reply`, matched by a correlation id.
+  produces to `leyyo.{channel}`, `consume` subscribes to it (see the consume modes below),
+  `request` is a request and a `HookReply` on `leyyo.{channel}.reply`, matched by a correlation id.
 - **Others** (WebSocket, a queue, ...): any object that implements `HookTransport` fits; Leyyo may
   add more transports later, none is required.
+- **Consume modes.** The broker transport consumes `shared` with one group per service
+  (`<service>.hook-<channel>`) and `broadcast` with one group per instance
+  (`<service>.hook-<channel>.<instance>`, `nam.9.7`). The HTTP transport adds `mode`, `group`
+  (the service) and `instance` (the pod) to its poll: for `broadcast` the cursor is the
+  instance's own (`after`), for `shared` the server keeps one cursor per group and hands each item
+  to one poll of the group.
+- **Errors of a request.** The other side may refuse a request; the transport then rejects with
+  the error. Over HTTP the answer is an error status with the body every Leyyo error has, revived
+  as the HTTP client revives any known error. Over the broker the reply is an envelope:
+
+  ```ts
+  type HookReply<R> =
+    | { readonly isOk: true; readonly data: R }
+    | { readonly isOk: false; readonly error: PublicError }; // { name, message, params }, as every Leyyo error travels
+  ```
+
+  `hookReplyTool` of core builds and opens it on both sides: `ok(data)`, `fail(error)` (a Leyyo
+  error as its public JSON, anything else as `InternalServerError`, so nothing of a foreign error
+  leaves), `unwrap(reply)` (the data, or the error thrown: revived as its class when the class is
+  registered with core, else a `BaseError` carrying the received name, never a code, `err.1.1`).
+
 - Channels are `{area}.{event}` in kebab-case (`sql.opened`, `scheduler.run-finished`); a command
   channel is `{area}.{command}` (`scheduler.pause-job`).
 - **`leyyo.` topics are Leyyo's**, as `/leyyo/` paths are: a hook topic is `leyyo.{channel}`

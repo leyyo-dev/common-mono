@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { BaseError, ConflictError, hookReplyTool, InternalServerError } from '@leyyo/core';
 import {
   Config,
   MultipleError,
@@ -263,5 +264,46 @@ describe('[36.3] data-source events', () => {
     await settle();
     expect(got[0]?.openMs).toBeGreaterThanOrEqual(50);
     expect(got[0]?.name).toBe('main');
+  });
+});
+
+describe('[36.4] hook replies', () => {
+  it('[36.4.1] an answer is unwrapped as its data', () => {
+    const reply = hookReplyTool.ok({ ids: ['a'] });
+    expect(hookReplyTool.isReply(reply)).toBe(true);
+    expect(hookReplyTool.unwrap(reply)).toEqual({ ids: ['a'] });
+  });
+
+  it('[36.4.2] a registered error comes back as its class with its params', () => {
+    const reply = hookReplyTool.fail(new ConflictError({ job: 'x' }));
+    expect(hookReplyTool.isReply(JSON.parse(JSON.stringify(reply)))).toBe(true);
+    let thrown: unknown;
+    try {
+      hookReplyTool.unwrap(JSON.parse(JSON.stringify(reply)) as typeof reply);
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(ConflictError);
+    expect((thrown as ConflictError).params['job']).toBe('x');
+  });
+
+  it('[36.4.3] an unknown name keeps its name; a foreign error leaves as InternalServerError', () => {
+    let thrown: unknown;
+    try {
+      hookReplyTool.unwrap({
+        isOk: false,
+        error: { name: 'JobLockedError', message: 'm', params: {} },
+      });
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(BaseError);
+    expect((thrown as BaseError).name).toBe('JobLockedError');
+    const foreign = hookReplyTool.fail(new Error('secret detail'));
+    expect(foreign.isOk).toBe(false);
+    expect(!foreign.isOk && foreign.error.name).toBe(InternalServerError.name);
+    expect(JSON.stringify(foreign)).not.toContain('secret detail');
+    expect(hookReplyTool.isReply({ isOk: false })).toBe(false);
+    expect(hookReplyTool.isReply('x')).toBe(false);
   });
 });

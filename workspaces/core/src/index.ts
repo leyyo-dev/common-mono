@@ -465,9 +465,11 @@ export { HookSet, type HookSetLeyyo } from './hook/hook-set.ts';
 export {
   isHookTransport,
   type DigestKey,
+  type HookConsumeOptions,
   type HookTransport,
   type TransportHookOptions,
 } from './hook/hook-transport.ts';
+export { hookReplyTool, type HookReply, type HookReplyTool } from './hook/hook-reply.ts';
 export {
   sourceHookTool,
   type SecretDigest,

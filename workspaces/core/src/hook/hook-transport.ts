@@ -8,8 +8,24 @@ export interface HookTransport {
   send(channel: string, data: object): Promise<void>;
   /** Asks the other side for data of a channel and waits for the answer. */
   request<R>(channel: string, data?: object): Promise<R>;
-  /** Listens to a channel the other side writes to; returns what stops it. */
-  consume(channel: string, handler: (data: unknown) => Promise<void>): Promise<() => Promise<void>>;
+  /**
+   * Listens to a channel the other side writes to; returns what stops it. `shared` (the default)
+   * gives each item to one instance of the service, `broadcast` to every instance.
+   */
+  consume(
+    channel: string,
+    handler: (data: unknown) => Promise<void>,
+    options?: HookConsumeOptions,
+  ): Promise<() => Promise<void>>;
+}
+
+/** How a transport consumes a channel. */
+export interface HookConsumeOptions {
+  /**
+   * `shared` (default): each item reaches one instance of the service (a trigger, a clear).
+   * `broadcast`: every instance gets every item (a pause, a cancel, clearing a cache).
+   */
+  readonly mode?: 'shared' | 'broadcast';
 }
 
 /** The key secrets are digested with: the same in every service, kept in a secret of its own. */
