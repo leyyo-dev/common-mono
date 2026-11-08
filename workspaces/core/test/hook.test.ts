@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { BaseError, ConflictError, hookReplyTool, InternalServerError } from '@leyyo/core';
+import {
+  BaseError,
+  ConflictError,
+  DeveloperError,
+  hookReplyTool,
+  InternalServerError,
+  ServiceUnavailableError,
+  systemInfo,
+} from '@leyyo/core';
 import {
   Config,
   MultipleError,
@@ -305,5 +313,47 @@ describe('[36.4] hook replies', () => {
     expect(JSON.stringify(foreign)).not.toContain('secret detail');
     expect(hookReplyTool.isReply({ isOk: false })).toBe(false);
     expect(hookReplyTool.isReply('x')).toBe(false);
+  });
+
+  it('[36.4.4] a developer error and a 5xx leave as a bare InternalServerError', () => {
+    for (const error of [
+      new DeveloperError('leyyo.test.wrong-setup', 'secret setup detail', { key: 'k' }),
+      new ServiceUnavailableError({ host: 'db-internal' }),
+    ]) {
+      const reply = hookReplyTool.fail(error);
+      expect(!reply.isOk && reply.error.name).toBe(InternalServerError.name);
+      expect(JSON.stringify(reply)).not.toContain('secret setup detail');
+      expect(JSON.stringify(reply)).not.toContain('db-internal');
+    }
+  });
+});
+
+describe('[36.5] the origin of source events', () => {
+  it('[36.5.1] opened and closed name the service and the pod', async () => {
+    const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
+    const got: (SourceOpened | SourceClosed)[] = [];
+    hooks.add({ opened: (e) => void got.push(e), closed: (e) => void got.push(e) });
+    const options: DriverOptions = { host: 'db' };
+    sourceHookTool.opened(hooks, {
+      area: 'test',
+      tech: 'fake',
+      name: 'main',
+      driver: new FakeDriver(),
+      settings: sourceSettings.of(options, DriverConfig, { area: 'test', name: 'main' }, 'main'),
+      options,
+      library: undefined,
+    });
+    sourceHookTool.closed(hooks, {
+      area: 'test',
+      tech: 'fake',
+      name: 'main',
+      openedAt: Date.now(),
+    });
+    await settle();
+    expect(got).toHaveLength(2);
+    for (const event of got) {
+      expect(event.service).toBe(systemInfo.serviceName ?? 'unknown');
+      expect(event.pod).toBe(systemInfo.hostname);
+    }
   });
 });

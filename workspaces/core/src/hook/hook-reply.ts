@@ -1,3 +1,4 @@
+import { BaseError } from '../errors/base.error.ts';
 import { reviveError } from '../errors/error-def.ts';
 import { InternalServerError } from '../errors/http.errors.ts';
 import type { PublicError } from '../errors/types.ts';
@@ -15,8 +16,9 @@ export interface HookReplyTool {
   /** The reply of an answer. */
   ok<R>(data: R): HookReply<R>;
   /**
-   * The reply of a failure. A Leyyo error goes as its public JSON; anything else as an
-   * `InternalServerError`, so nothing of a foreign error leaves the process.
+   * The reply of a failure. A Leyyo error with a 4xx status (the caller's fault) goes as its
+   * public JSON; anything else (a 5xx, a developer error, a foreign error) as a bare
+   * `InternalServerError`, so nothing of it leaves the process.
    */
   fail(error: unknown): HookReply<never>;
   /**
@@ -34,7 +36,13 @@ class HookReplyToolImpl implements HookReplyTool {
   }
 
   fail(error: unknown): HookReply<never> {
-    return { isOk: false, error: InternalServerError.cast(error).toPublicJSON() };
+    if (error instanceof BaseError) {
+      const status = error.params['$status'];
+      if (typeof status === 'number' && status >= 400 && status < 500) {
+        return { isOk: false, error: error.toPublicJSON() };
+      }
+    }
+    return { isOk: false, error: new InternalServerError().toPublicJSON() };
   }
 
   unwrap<R>(reply: HookReply<R>): R {

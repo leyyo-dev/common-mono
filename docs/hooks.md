@@ -40,6 +40,8 @@ a connection opens and when it closes.
 
 ```ts
 interface SourceOpened {
+  readonly service: string; // the application's package name without its scope; 'unknown' without one
+  readonly pod: string; // the host name: the pod in Kubernetes
   readonly area: string; // 'sql'
   readonly tech: string; // 'postgres'
   readonly name: string; // 'main'
@@ -58,6 +60,8 @@ interface SourceOpened {
 }
 
 interface SourceClosed {
+  readonly service: string;
+  readonly pod: string;
   readonly area: string;
   readonly tech: string;
   readonly name: string;
@@ -181,8 +185,8 @@ sqls.hook(transport, { digestKey }); // any area takes a transport as it takes a
   ```
 
   `hookReplyTool` of core builds and opens it on both sides: `ok(data)`, `fail(error)` (a Leyyo
-  error as its public JSON, anything else as `InternalServerError`, so nothing of a foreign error
-  leaves), `unwrap(reply)` (the data, or the error thrown: revived as its class when the class is
+  error with a 4xx status as its public JSON; a 5xx, a developer error or a foreign error as a bare
+  `InternalServerError`, so nothing of it leaves), `unwrap(reply)` (the data, or the error thrown: revived as its class when the class is
   registered with core, else a `BaseError` carrying the received name, never a code, `err.1.1`).
 
 - Channels are `{area}.{event}` in kebab-case (`sql.opened`, `scheduler.run-finished`); a command

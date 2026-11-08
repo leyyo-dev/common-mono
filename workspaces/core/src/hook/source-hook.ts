@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { configOptionsOf, fieldMarks, type ConfigClass } from '../config/decorators.ts';
 import { config, type ConfigKeyReport } from '../config/engine.ts';
+import { systemInfo } from '../config/system.ts';
 import type { SourceSettings } from '../config/source-settings.ts';
 import { fieldsOf } from '../pipeline/rules.ts';
 import { findByFqn, getFqn } from '../registry/fqn.ts';
@@ -34,6 +35,10 @@ export interface SourceConfigInfo {
 
 /** A connection of a data source opened (`docs/hooks.md`). */
 export interface SourceOpened {
+  /** The application, its package name without the scope (`orders-service`); `unknown` without one. */
+  readonly service: string;
+  /** The process's host name: the pod in Kubernetes. */
+  readonly pod: string;
   /** The area, `sql`. */
   readonly area: string;
   /** The driver's technology, `postgres`. */
@@ -60,6 +65,10 @@ export interface SourceOpened {
 
 /** A connection of a data source closed. */
 export interface SourceClosed {
+  /** As in `SourceOpened`. */
+  readonly service: string;
+  /** As in `SourceOpened`. */
+  readonly pod: string;
   readonly area: string;
   readonly tech: string;
   readonly name: string;
@@ -135,6 +144,7 @@ class SourceHookToolImpl implements SourceHookTool {
     }
     const now = Date.now();
     hooks.$leyyo.emit('closed', (): SourceClosed => ({
+      ...this._origin(),
       area: input.area,
       tech: input.tech,
       name: input.name,
@@ -163,6 +173,7 @@ class SourceHookToolImpl implements SourceHookTool {
     const fields = this._fieldsOf(input.options, own, key, '', omitted);
     const cls = input.driver.constructor as AnyClass;
     return {
+      ...this._origin(),
       area: input.area,
       tech: input.tech,
       name: input.name,
@@ -175,6 +186,11 @@ class SourceHookToolImpl implements SourceHookTool {
       ...(input.sharedWith === undefined ? {} : { sharedWith: input.sharedWith }),
       openedAt,
     };
+  }
+
+  /** The service and the pod an event comes from. */
+  private _origin(): { service: string; pod: string } {
+    return { service: systemInfo.serviceName ?? 'unknown', pod: systemInfo.hostname };
   }
 
   private _configOf(section: ConfigClass<object>): SourceConfigInfo {
