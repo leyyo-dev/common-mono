@@ -285,6 +285,12 @@ Kaynaklar: [Mongoose `setClient`](https://mongoosejs.com/docs/api/connection.htm
 - **Bağlantı paylaşımı (2026-11-08):** Prisma (`pg` Pool), Mongoose (`setClient`, sürüm uyumluysa)
   ve MikroORM (Kysely dialect'i üzerinden) aynı parametreli bir Leyyo bağlantısını `dsr.5.5` gibi
   paylaşır; TypeORM kendi havuzunu açar.
+- **Ek adaptörler (2026-11-08):** Drizzle (`@leyyo/orm-drizzle`) ve Sequelize'in decorator'suz
+  hâli (`@leyyo/orm-sequelize`, `define()`; `sequelize-typescript` yok) orm-mono'ya; Kysely
+  sql-mono'ya, `@leyyo/sql-knex`'in yanına (`dsr.8` sanal katmanı gibi). Objection.js, Typegoose
+  ve Ottoman yok.
+- **Pair ve search (2026-11-08):** adaptörler pair ve search'ü destekler (search, search-mono'nun
+  bir motoruna yazma kancalarıyla); portion yok, portion isteyen entity-mono'ya geçer.
 - **Zamanlama (2026-11-08):** orm-mono core refactor'undan önce yapılır.
 - **Ev: `leyyo/orm-mono` (2026-11-08):** dört adaptör tek repoda: `@leyyo/orm` (ortak `@Field`
   okuyucu ve testler), `@leyyo/orm-prisma`, `@leyyo/orm-mongoose`, `@leyyo/orm-typeorm`,
@@ -310,11 +316,7 @@ Yok (2026-11-08).
     `loadClass`, `.schema(...)` kancası; `@leyyo/document-mongodb`'nin client'ını paylaşır.
   - `@leyyo/orm-typeorm`: `EntitySchema` `@Field`'dan; `@TypeormEntity`, `@PrimaryKey`, `@Index`,
     ilişki decorator'ları, `@Column`; ayarlar `@leyyo/sql-postgres`'ten, havuz kendisinin.
+  - 0.1.5: pair ve search (`@InPair`, `@InSearch`, `@SearchIndex`, `OrmListing`) Mongoose ve
+    TypeORM'da; Prisma'da setup seçenekleriyle gelecek.
   - Testler `my-postgres` ve `my-mongo`'ya karşı geçiyor. Kalanlar orm-mono'nun `docs/todo.md`'sinde
     (Mongoose ve TypeORM metrikleri, diğer veritabanları, MikroORM).
-
-## Yeni açık sorular (2026-11-08)
-
-- Bu dördünden başka adaptör: Drizzle (öneri), Kysely, Sequelize, Objection.js?
-- entity-mono'nun search, pair ve portion özellikleri bu adaptörlerde olacak mı (öneri: pair ve
-  search evet, portion hayır; portion isteyen entity-mono'ya geçer)?
