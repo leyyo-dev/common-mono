@@ -1,0 +1,201 @@
+# Hooks
+
+Decided on 2026-11-08. A library tells an application that comes later (a central registry, a
+scheduler server, ...) what its instances do, and takes its commands, through hooks. Leyyo defines
+the hook interfaces and calls them; how an event travels is a transport, chosen by the
+application: one of the two of Leyyo (HTTP, broker) or its own.
+
+## 1. Principles
+
+- **Interfaces now, clients later.** Every area has its own hook interface (`SqlHook`,
+  `CacheHook`, ..., `SchedulerHook`); the package calls it at fixed points. Nothing is sent while
+  no hook is attached, and nothing is computed for it (no digest, no metadata).
+- **One way to attach, everywhere.** The pool of an area attaches a hook with the same method:
+  `sqls.hook(h)`, `caches.hook(h)`, `brokers.hook(h)`, `schedulers.hook(h)`. The method has the same
+  name in every area and takes that area's interface. Several hooks may be attached; each gets
+  every event. Only the application attaches (`attachGuard`, as `.attach()`).
+- **The same method names.** Every hook interface names its events alike: `opened`, `closed` for
+  connections; the scheduler adds its own (`registered`, `started`, `progressed`, `finished`) and its
+  commands. An area's event types are its own.
+- **Never in the way.** A hook never blocks or fails the work it reports: its calls run after the
+  work, are not awaited by it, and a failure is logged (`warn`) and dropped. Events carry no values
+  of the work itself (no rows, messages, payloads), only what describes the instance.
+- **`/leyyo/` is Leyyo's.** Every HTTP endpoint Leyyo defines is under `/leyyo/`: the endpoints
+  an application serves to take hook events (`/leyyo/hooks/...`) and those a library serves inside
+  a service (`/leyyo/scheduler/...`). An application never puts a route of its own under
+  `/leyyo/`, so the two never collide; `@leyyo/server` refuses such a route at startup (to do).
+- **No secret leaves in clear.** A field marked `@Secret()` in the driver's config goes out as a
+  digest (section 4); objects only code gives (credentials, TLS objects, functions) are left out
+  and named in `omitted`.
+
+## 2. Data sources
+
+Every data-source base (`dsr`: sql, newsql, document, cache, broker, queue, pubsub, timeseries,
+graphdb, vector, widecolumn, columnar, bucket, search, legacy, the mqtt clients) calls its hook when
+a connection opens and when it closes.
+
+```ts
+interface SourceOpened {
+  readonly area: string; // 'sql'
+  readonly tech: string; // 'postgres'
+  readonly name: string; // 'main'
+  readonly driver: string; // the driver class's FQN, else its name
+  readonly given: 'options' | 'config'; // how .configure(...) was given
+  readonly config?: {
+    readonly fqn: string; // 'leyyo.sql.postgres.SqlPostgresConfig' (a named instance's fork)
+    readonly prefix: string; // 'SQL_POSTGRES'
+    readonly keys: readonly ConfigKeyReport[]; // where each key came from (env, alias, fallback, default); never values
+  };
+  readonly fields: Readonly<Record<string, unknown>>; // the resolved options; secrets as SecretDigest
+  readonly omitted: readonly string[]; // fields only code gives, left out
+  readonly hasNative: boolean; // .native(...) was given (its values are not sent)
+  readonly sharedWith?: { readonly area: string; readonly name: string }; // dsr.5.5
+  readonly openedAt: string; // ISO 8601, UTC
+}
+
+interface SourceClosed {
+  readonly area: string;
+  readonly tech: string;
+  readonly name: string;
+  readonly closedAt: string;
+  readonly openMs: number; // how long it was open
+}
+
+interface SourceHook {
+  opened?(event: SourceOpened): void | Promise<void>;
+  closed?(event: SourceClosed): void | Promise<void>;
+}
+
+type SqlHook = SourceHook; // each area names its own; drivers may add fields to `fields`
+```
+
+`SourceOpened` answers the questions of a registry: which service uses which source, through which
+driver and config, with which parameters, and whether two services use the same password
+(their digests are equal) without anyone seeing it.
+
+## 3. Transports
+
+A transport carries the events of any hook and the commands back. Leyyo has two; an application
+may write its own against the same interface.
+
+```ts
+interface HookTransport {
+  /** Sends one event of a channel ('sql.opened', 'scheduler.finished'). */
+  send(channel: string, data: object): Promise<void>;
+  /** Asks the other side for data of a channel and waits for the answer. */
+  request<R>(channel: string, data?: object): Promise<R>;
+  /** Listens to a channel the other side writes to; returns what stops it. */
+  consume(channel: string, handler: (data: unknown) => Promise<void>): Promise<() => Promise<void>>;
+}
+
+sqls.hook(transportHook(transport)); // a hook of any area over a transport
+```
+
+- **HTTP** (`@leyyo/http`): `httpHookTransport(client, { path })` over an `HttpClient` of
+  `@leyyo/http`. `path` is `/leyyo/hooks` unless the application says otherwise. `send` is
+  `POST /leyyo/hooks/{channel}`, `request` is `POST /leyyo/hooks/{channel}/request` with the answer
+  as its body, `consume` polls `GET /leyyo/hooks/{channel}?after=` at an interval (HTTP cannot
+  push). The receiving application serves exactly these routes, the same for every area. The
+  client authenticates as every `HttpClient` does: a bearer token
+  (`tokenProvider`), optionally made by an OIDC client-credentials provider of the package
+  (`oidcClientCredentials({ issuer, clientId, clientSecret, scope })`, cached until shortly before
+  it expires), or an `Api-Key` header (`nam.8.2`).
+- **Broker** (`@leyyo/broker`): `brokerHookTransport(broker)` over a `BrokerBase`. `send`
+  produces to `leyyo.{channel}`, `consume` subscribes to it (a consumer group per service, a
+  broadcast group where every instance must hear a command), `request` is a request and a reply on
+  `leyyo.{channel}.reply`, matched by a correlation id.
+- **Others** (WebSocket, a queue, ...): any object that implements `HookTransport` fits; Leyyo may
+  add more transports later, none is required.
+- Channels are `{area}.{event}` in kebab-case (`sql.opened`, `scheduler.run-finished`); a command
+  channel is `{area}.{command}` (`scheduler.pause-job`).
+- **`leyyo.` topics are Leyyo's**, as `/leyyo/` paths are: a hook topic is `leyyo.{channel}`
+  (`leyyo.sql.opened`), and an application never names a topic of its own with `leyyo.` (an
+  exception to `nam.9.1`, three segments).
+
+### 3.1 The other side
+
+The channels, the routes, the topics and the types of their data are the contract. The event and
+command types are exported (`SourceOpened`, `SourceClosed`, the scheduler's, ...), so a server is
+written against them in TypeScript; a server in another language follows this document. Any server
+that serves the routes of the HTTP transport, or reads and writes the topics of the broker
+transport, works with every Leyyo library: a future Leyyo application, or one the developer writes. Leyyo's own server packages, when they
+come, are one such server, not the only one.
+
+A sample application of Leyyo will serve the other side (the routes and topics of every area),
+as a starting point and as the reference of the contract.
+
+## 4. Secrets
+
+`SecretDigest = { algorithm: 'hmac-sha256', keyId, value }`: the HMAC-SHA256 of the secret with a
+key the application gives when it attaches a transport (`digestKey: { id, secret }`), the same key
+in every service, kept in a secret of its own. HMAC is one-way: the digest gives the secret back to
+no one, and without the key not even a weak password can be guessed from it; equal secrets give
+equal digests, so a registry sees which services share a password. `keyId` lets the key rotate.
+
+## 5. Scheduler
+
+leyyo/scheduler-mono already has most of it: a notifier interface (`started`, `finished`,
+`progressed`), the engine's commands (`trigger`, `pause`, `resume`, `clear`, `state`, `history`),
+and broker and HTTP plugs for both. Its notifier becomes the area's hook, `SchedulerHook`, attached
+with `schedulers.hook(h)` like every other, and these are added:
+
+```ts
+interface SchedulerHook {
+  /** The scheduler of a process started: what it runs, so a server keeps a registry of jobs. */
+  announced?(event: SchedulerAnnounced): void | Promise<void>;
+  started?(run: RunRecord): void | Promise<void>;
+  /** A run reported progress; on the heartbeat tick, only when it changed. */
+  progressed?(run: RunRecord): void | Promise<void>;
+  finished?(run: RunRecord): void | Promise<void>; // also skipped, cancelled and abandoned runs
+  /** The process is alive: every heartbeat, with its running runs. */
+  beat?(event: SchedulerBeat): void | Promise<void>;
+  /** A job's control changed: paused, resumed, enabled, disabled, a timed change set or done. */
+  controlChanged?(event: JobControlChanged): void | Promise<void>;
+  /** The scheduler drains (the process stops). */
+  drained?(event: SchedulerDrained): void | Promise<void>;
+}
+
+interface SchedulerAnnounced {
+  readonly service: string; // the application's name
+  readonly version: string; // its version; a server ignores an older announcement
+  readonly pod: string;
+  readonly jobs: readonly JobDeclaration[]; // job FQN, description, pattern, timezone, isEnabled, ...
+  readonly at: string;
+}
+```
+
+Commands come in through the transport's `consume` (or `request`) on the command channels
+(`scheduler.trigger-job`, `scheduler.pause-job`, ...), and the scheduler runs them through one
+interface, which the HTTP routes under `/leyyo/scheduler/` and the broker plug use too:
+
+```ts
+interface SchedulerCommands {
+  trigger(
+    job: string,
+    options?: { payload?: unknown; isDryRun?: boolean; by?: string },
+  ): Promise<{ runId: string }>;
+  pause(
+    job: string,
+    options: { reason: string; from?: string; until?: string; by?: string },
+  ): Promise<void>; // deactivate
+  resume(job: string, options?: { by?: string }): Promise<void>; // activate
+  enable(job: string, options?: { reason?: string; by?: string }): Promise<void>;
+  disable(job: string, options?: { reason?: string; by?: string }): Promise<void>;
+  schedule(job: string, change: ScheduledChange): Promise<void>; // activate or deactivate at a time
+  unschedule(job: string, changeId: string): Promise<void>;
+  cancel(runId: string, options?: { reason?: string; by?: string }): Promise<void>; // aborts ctx.signal
+  clear(runId: string): Promise<RunRecord>;
+  stopAll(options?: { reason?: string; by?: string }): Promise<void>; // pause every job of the process
+  startAll(options?: { by?: string }): Promise<void>;
+  state(job: string): Promise<JobState>;
+  jobs(): Promise<readonly JobState[]>;
+}
+```
+
+- A remote `disable` is a switch over the code's `isEnabled`; the code still wins when it says
+  `false`. `pause` takes `from` too, so a deactivation can start later.
+- Timed changes (`schedule`) are kept by the library in its store and checked before each run, so
+  they hold while the server is down (proposed); the server only sets them.
+- A run gains `triggeredBy` and `cancelledBy`, `RunStatus` gains `cancelled`, `SkipReason` gains
+  `stopped` (the process was stopped by `stopAll`). A cancel aborts the run's `ctx.signal`, as a
+  timeout does; a run that ignores the signal goes on.
