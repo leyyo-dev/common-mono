@@ -159,29 +159,22 @@ Decided on 2026-11-06 (where each goes):
 ### iam-server
 
 - `@leyyo/common-i18n`: texts changed over the air, a text server.
-- The i18n service tells the services when texts change (user, 2026-11-08; leyyo rule `nam.3`):
-  - `{enum or literal FQN}.i18n-enum-changed` when the texts of an enum or a literal change; every
-    service that holds their pairs consumes it (a broadcast consumer) and clears them from its
-    local pair cache and its own shared cache (leyyo/entity-mono);
-  - `{project FQN}.i18n-errors-changed` when the error texts of a project change; every service that shows
-    them consumes it and clears the project's texts from the error text cache of core
-    (`errorTexts`).
-  - `{entity FQN}.i18n-meta-changed` when the texts that describe an entity change: its name, the
-    labels and descriptions of its properties, the names of its actions; every service that shows
-    them consumes it and clears that entity's texts from its cache.
-  - `{entity FQN}.i18n-resource-changed` when the translations of a record's own texts change
-    (rarely used; user, 2026-11-08): unlike the others its data carries the values, the record's
-    id and each changed text field in every language,
-    `{ id: '42', name: { tr: '...', en: '...' }, description: { tr: '...', en: '...' } }`. The
-    owner of the entity takes the texts into the record; services that hold its pairs clear them,
-    as for `pair-changed`.
-  - Only `i18n-resource-changed` carries values. The other three carry only what changed (the
-    FQN, the project), never texts: a consumer clears everything of it, every pair of an enum or a
-    literal (all its values), every error text of a project, every text of an entity.
-  - Consuming each is a setting of the project, `false` by default (user, 2026-11-08), like
+- The i18n service tells the services when texts change (user, 2026-11-08; leyyo rule `nam.3`,
+  which has the table). Each message names its model in `fqn`:
+  - `{enum or literal FQN}.i18n-enum-changed`, `{ fqn, keys? }`: holders of the pairs clear those
+    values' pairs, all of the enum's without `keys` (leyyo/entity-mono);
+  - `{project FQN}.i18n-errors-changed`, `{ fqn, names? }` (the project's FQN, the class names of
+    the errors): services clear those error texts from core's `errorTexts`, all of the project's
+    without `names`;
+  - `{entity FQN}.i18n-meta-changed`, `{ fqn }`: the texts that describe the entity (its name,
+    the labels and descriptions of its properties, the names of its actions) are cleared;
+  - `{entity FQN}.i18n-resource-changed`, `{ fqn, id, ...fields }` (rarely used): the only one
+    with texts, each changed text field of the record in every language,
+    `{ fqn, id: '42', name: { tr: '...', en: '...' } }`; the owner takes them into the record,
+    holders of its pairs clear that record's pair.
+  - Consuming each is a setting of the project, `false` by default, like
     `RelationSettings.pairEvents` of leyyo/entity-mono for `{entity}.pair-changed`.
-  - The topic names and the data of both are written down with the text server; nothing produces
-    or consumes them yet.
+  - Nothing produces or consumes them yet.
 - Language mapping: an unsupported language to a supported one (`pt` → `es`, `az` → `tr`), a
   locale to its language, the default language (leyyo/entity-mono `docs/design.md`, 5.4).
 
