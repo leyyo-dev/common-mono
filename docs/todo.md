@@ -151,9 +151,11 @@ class OrderService {
   holds resources while it writes), and `callRunner.run(kind, fn)` for work outside the pipeline.
   HTTP needed no change: a body is serialized inside the call, so releasing when the call ends is
   after the answer is built, and a stream releases at its end.
-- Left: the other transports (broker, queue, scheduler, pubsub, mqtt, grpc, websocket, GraphQL with
-  `joinScope`): check that each runs its calls through `compileHandler` without `joinScope` holding
-  the instances of another call; then the check of leyyo/test-mono.
+- The other transports (2026-11-09): broker, queue, pubsub, mqtt, grpc and websocket open the
+  context of a message themselves and join it (`joinScope`); a joined call owns the instances when
+  its context has none, so they work per message without a change. GraphQL opens its operation with
+  `callRunner.run(..., { failureOf })`: the resolvers of one operation share its instances, and an
+  operation with errors fails them instead of completing. The test kit has `app.inCall(fn)`.
 
 ### setups without a required attach (user, 2026-11-08; decided, not started)
 

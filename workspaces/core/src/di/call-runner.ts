@@ -3,6 +3,15 @@ import { callScope, runInScope } from '../handler/scope.ts';
 import { logger } from '../log/logger.ts';
 import { CALL_INSTANCES, CallInstances } from './call-instances.ts';
 
+/** Options of `callRunner.run`. */
+export interface CallRunOptions<R> {
+  /**
+   * The failure a result carries without throwing (a GraphQL result with errors): when it answers
+   * one, the instances get `fail` with it instead of `complete`, and the result is still returned.
+   */
+  readonly failureOf?: (result: R) => BaseError | undefined;
+}
+
 /**
  * Runs work as a call outside the handler pipeline (a transport written by hand, a test of a
  * service): the call scope of `@Injectable({ scope: 'call' })` with its ends.
@@ -13,11 +22,11 @@ export interface CallRunner {
    * `complete` (a failure of it fails the call), after a failure `fail`, then always `release`.
    * Failures of `fail` and `release` are logged, never thrown.
    */
-  run<R>(kind: string, fn: () => R | Promise<R>): Promise<R>;
+  run<R>(kind: string, fn: () => R | Promise<R>, options?: CallRunOptions<R>): Promise<R>;
 }
 
 class CallRunnerImpl implements CallRunner {
-  run<R>(kind: string, fn: () => R | Promise<R>): Promise<R> {
+  run<R>(kind: string, fn: () => R | Promise<R>, options: CallRunOptions<R> = {}): Promise<R> {
     return runInScope(kind, async () => {
       const calls = new CallInstances();
       const scope = callScope();
@@ -32,6 +41,11 @@ class CallRunnerImpl implements CallRunner {
           const error = BaseError.cast(e);
           this._log('fail', await calls.fail(error));
           throw error;
+        }
+        const failure = options.failureOf?.(result);
+        if (failure !== undefined) {
+          this._log('fail', await calls.fail(failure));
+          return result;
         }
         // A failing complete has run fail on its instance and the ones after it already.
         await calls.complete();

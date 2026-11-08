@@ -214,8 +214,13 @@ export function compileHandler(
       return inScope(async () => {
         const ctx = new HandlerContext({ context, host: cls, member, raw });
         const scope = callScope();
-        // The call that opens a context owns its call-scoped instances; a joined call uses theirs.
-        const calls = !isJoining && scope?.isActive === true ? new CallInstances() : undefined;
+        // A call owns the call-scoped instances of its context unless the context has them already:
+        // a transport that opened the context itself (a message, an operation) and joins it here
+        // gets them per call; the resolvers of one GraphQL operation share the operation's.
+        const calls =
+          scope?.isActive === true && (!isJoining || scope.find(CALL_INSTANCES) === undefined)
+            ? new CallInstances()
+            : undefined;
         if (scope?.isActive === true) {
           callHandler.set('name', where);
           if (calls !== undefined) {

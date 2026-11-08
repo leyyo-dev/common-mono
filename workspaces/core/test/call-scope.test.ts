@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  asl,
   BaseError,
   callRunner,
   compileHandler,
@@ -228,6 +229,49 @@ describe('[38.3] callRunner', () => {
     expect(events).toEqual([
       expect.stringMatching(/^use \d+$/),
       expect.stringMatching(/^fail \d+ job broke$/),
+      expect.stringMatching(/^release \d+$/),
+    ]);
+  });
+});
+
+describe('[38.4] transports that open the context themselves', () => {
+  it('[38.4.1] a joined call owns the instances when its context has none (a message)', async () => {
+    const plan = compileHandler(OrderHost, 'twice', { container: scope(), joinScope: true });
+    const result = await asl.run('http', () => plan.invoke(undefined));
+    expect(result.ok).toBe(true);
+    expect(events.slice(-2)).toEqual([
+      expect.stringMatching(/^complete \d+$/),
+      expect.stringMatching(/^release \d+$/),
+    ]);
+  });
+
+  it('[38.4.2] joined calls share the instances of a context that has them (an operation)', async () => {
+    const plan = compileHandler(OrderHost, 'twice', { container: scope(), joinScope: true });
+    const ids = await callRunner.run('http', async () => {
+      const first = await plan.invoke(undefined);
+      const second = await plan.invoke(undefined);
+      expect(events.some((e) => e.startsWith('complete'))).toBe(false);
+      return [first, second].map((r) => (r.ok ? (r.body as number[])[0] : 0));
+    });
+    expect(ids[0]).toBe(ids[1]);
+    expect(events.filter((e) => e.startsWith('release'))).toHaveLength(1);
+  });
+});
+
+describe('[38.5] a result that carries its failure', () => {
+  it('[38.5.1] failureOf turns complete into fail and still answers the result', async () => {
+    const container = scope();
+    const result = await callRunner.run(
+      'graphql',
+      () => ({ id: container.get(OrderService).work.use(), errors: ['field broke'] }),
+      {
+        failureOf: (r) => (r.errors.length > 0 ? new BaseError('operation had errors') : undefined),
+      },
+    );
+    expect(result.errors).toEqual(['field broke']);
+    expect(events).toEqual([
+      expect.stringMatching(/^use \d+$/),
+      expect.stringMatching(/^fail \d+ operation had errors$/),
       expect.stringMatching(/^release \d+$/),
     ]);
   });

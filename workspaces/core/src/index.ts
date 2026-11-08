@@ -178,7 +178,7 @@ export {
 } from './di/container.ts';
 export { fork, Inject } from './di/decorators.ts';
 export type { CallScoped } from './di/call-instances.ts';
-export { callRunner, type CallRunner } from './di/call-runner.ts';
+export { callRunner, type CallRunner, type CallRunOptions } from './di/call-runner.ts';
 export { Overridable, Overrider, overridesOf, type OverrideInfo } from './di/override.ts';
 export { cycleIn, stronglyConnected } from './di/graph.ts';
 export {
