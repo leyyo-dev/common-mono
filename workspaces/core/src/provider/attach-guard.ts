@@ -10,8 +10,8 @@ export interface AttachCheck {
   /** The package of the pool (`@leyyo/broker`); its own frames are not the caller. */
   readonly owner: string;
   /**
-   * The check runs where a setup is created: the first frame of a package is the driver's or the
-   * provider's `create` and is skipped once, so the caller is the one that called it.
+   * The check runs where a setup is created: the first package in the stack is the driver's or the
+   * provider's `create` and its frames in a row are skipped, so the caller is the one that called it.
    */
   readonly skipCreator?: boolean;
 }
@@ -61,7 +61,8 @@ export class AttachGuard {
    * attach for the application; none for the app.
    */
   private _callerPackage(owner: string, skipCreator: boolean): string | undefined {
-    let isCreatorSkipped = !skipCreator;
+    // The package of the `create` that made the setup; its frames in a row are skipped.
+    let creator: string | undefined;
     const holder: { stack?: string } = {};
     // The frames of the core (this guard included) and of the pool are skipped below.
     Error.captureStackTrace(holder);
@@ -78,8 +79,8 @@ export class AttachGuard {
       ) {
         continue;
       }
-      if (!isCreatorSkipped && name !== undefined) {
-        isCreatorSkipped = true;
+      if (skipCreator && name !== undefined && (creator === undefined || creator === name)) {
+        creator = name;
         continue;
       }
       return name;
