@@ -1,0 +1,242 @@
+import { createHmac } from 'node:crypto';
+import { configOptionsOf, fieldMarks, type ConfigClass } from '../config/decorators.ts';
+import { config, type ConfigKeyReport } from '../config/engine.ts';
+import type { SourceSettings } from '../config/source-settings.ts';
+import { fieldsOf } from '../pipeline/rules.ts';
+import { findByFqn, getFqn } from '../registry/fqn.ts';
+import type { AnyClass } from '../registry/registry.ts';
+import type { HookSet } from './hook-set.ts';
+import type { DigestKey } from './hook-transport.ts';
+
+/**
+ * A secret as it leaves the process: the HMAC-SHA256 of it with the hook's key. One-way, so
+ * nobody gets the secret back, and without the key not even a weak one can be guessed; equal
+ * secrets give equal digests.
+ */
+export interface SecretDigest {
+  /** Always `hmac-sha256`. */
+  readonly algorithm: 'hmac-sha256';
+  /** The id of the key it was made with. */
+  readonly keyId: string;
+  /** The digest, in hex. */
+  readonly value: string;
+}
+
+/** The config a connection was read from. */
+export interface SourceConfigInfo {
+  /** The FQN of the section (a named instance's fork: `...SqlPostgresReportsConfig`). */
+  readonly fqn: string;
+  /** Its key prefix, `SQL_POSTGRES`. */
+  readonly prefix: string | undefined;
+  /** Where each key came from (`env`, an alias, the fallback, the default); never values. */
+  readonly keys: readonly ConfigKeyReport[];
+}
+
+/** A connection of a data source opened (`docs/hooks.md`). */
+export interface SourceOpened {
+  /** The area, `sql`. */
+  readonly area: string;
+  /** The driver's technology, `postgres`. */
+  readonly tech: string;
+  /** The name of the connection, `main`. */
+  readonly name: string;
+  /** The driver class's FQN, else its name. */
+  readonly driver: string;
+  /** How `.configure(...)` was given. */
+  readonly given: 'options' | 'config';
+  /** The config it was read from, when `given` is `config`. */
+  readonly config?: SourceConfigInfo;
+  /** The resolved options; secrets as `SecretDigest`s. */
+  readonly fields: Readonly<Record<string, unknown>>;
+  /** Fields left out: objects only code gives, and secrets when the hook has no key. */
+  readonly omitted: readonly string[];
+  /** Whether `.native(...)` was given; its values are never sent. */
+  readonly hasNative: boolean;
+  /** The connection of another driver it uses, when it shares one (`dsr.5.5`). */
+  readonly sharedWith?: { readonly area: string; readonly name: string };
+  /** When it opened, ISO 8601, UTC. */
+  readonly openedAt: string;
+}
+
+/** A connection of a data source closed. */
+export interface SourceClosed {
+  readonly area: string;
+  readonly tech: string;
+  readonly name: string;
+  /** When it closed, ISO 8601, UTC. */
+  readonly closedAt: string;
+  /** How long it was open. */
+  readonly openMs: number;
+}
+
+/** The hook of a data-source area; each area names it (`SqlHook = SourceHook`). */
+export interface SourceHook {
+  /** A connection opened. */
+  opened?(event: SourceOpened): void | Promise<void>;
+  /** A connection closed. */
+  closed?(event: SourceClosed): void | Promise<void>;
+}
+
+/** What a data-source base gives when a connection opened. */
+export interface SourceOpenInput {
+  readonly area: string;
+  readonly tech: string;
+  readonly name: string;
+  /** The connection itself, for its class. */
+  readonly driver: object;
+  readonly settings: SourceSettings<object, object>;
+  /** The resolved options. */
+  readonly options: object;
+  /** What `.native(...)` gave; `undefined` without it. */
+  readonly library: unknown;
+  readonly sharedWith?: { readonly area: string; readonly name: string };
+}
+
+/** What a data-source base gives when a connection closed. */
+export interface SourceCloseInput {
+  readonly area: string;
+  readonly tech: string;
+  readonly name: string;
+  /** When it opened, epoch milliseconds. */
+  readonly openedAt: number;
+}
+
+/** Builds and sends the events of the data-source hooks; the bases call it. */
+export interface SourceHookTool {
+  /** Sends `opened` to every hook of the set; nothing when it is empty. */
+  opened(hooks: HookSet<SourceHook>, input: SourceOpenInput): void;
+  /** Sends `closed` to every hook of the set; nothing when it is empty. */
+  closed(hooks: HookSet<SourceHook>, input: SourceCloseInput): void;
+  /** The digest of a secret with a key. */
+  digest(secret: string, key: DigestKey): SecretDigest;
+}
+
+const isPlain = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+
+const isScalar = (value: unknown): boolean =>
+  value === null || ['string', 'number', 'boolean'].includes(typeof value);
+
+class SourceHookToolImpl implements SourceHookTool {
+  opened(hooks: HookSet<SourceHook>, input: SourceOpenInput): void {
+    if (hooks.isEmpty) {
+      return;
+    }
+    const openedAt = new Date().toISOString();
+    hooks.$leyyo.emit('opened', (key) => this._openedOf(input, key, openedAt));
+  }
+
+  closed(hooks: HookSet<SourceHook>, input: SourceCloseInput): void {
+    if (hooks.isEmpty) {
+      return;
+    }
+    const now = Date.now();
+    hooks.$leyyo.emit('closed', (): SourceClosed => ({
+      area: input.area,
+      tech: input.tech,
+      name: input.name,
+      closedAt: new Date(now).toISOString(),
+      openMs: now - input.openedAt,
+    }));
+  }
+
+  digest(secret: string, key: DigestKey): SecretDigest {
+    return {
+      algorithm: 'hmac-sha256',
+      keyId: key.id,
+      value: createHmac('sha256', key.secret).update(secret).digest('hex'),
+    };
+  }
+
+  private _openedOf(
+    input: SourceOpenInput,
+    key: DigestKey | undefined,
+    openedAt: string,
+  ): SourceOpened {
+    const { settings } = input;
+    const own: ConfigClass<object> | undefined =
+      'options' in settings ? settings.own : settings.section;
+    const omitted: string[] = [];
+    const fields = this._fieldsOf(input.options, own, key, '', omitted);
+    const cls = input.driver.constructor as AnyClass;
+    return {
+      area: input.area,
+      tech: input.tech,
+      name: input.name,
+      driver: getFqn(cls) ?? cls.name,
+      given: 'options' in settings ? 'options' : 'config',
+      ...('options' in settings ? {} : { config: this._configOf(settings.section) }),
+      fields,
+      omitted,
+      hasNative: input.library !== undefined,
+      ...(input.sharedWith === undefined ? {} : { sharedWith: input.sharedWith }),
+      openedAt,
+    };
+  }
+
+  private _configOf(section: ConfigClass<object>): SourceConfigInfo {
+    const fqn = getFqn(section) ?? section.name;
+    return {
+      fqn,
+      prefix: configOptionsOf(section)?.prefix,
+      keys: config.isLoaded ? config.report().filter((r) => r.section === fqn) : [],
+    };
+  }
+
+  /** The fields of options: plain values as they are, secrets digested, objects left out. */
+  private _fieldsOf(
+    options: object,
+    cls: AnyClass | undefined,
+    key: DigestKey | undefined,
+    path: string,
+    omitted: string[],
+  ): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const [name, value] of Object.entries(options)) {
+      const at = path === '' ? name : `${path}.${name}`;
+      if (value === undefined) {
+        continue;
+      }
+      const isSecret = cls !== undefined && fieldMarks(cls, name).isSecret;
+      if (isSecret) {
+        if (key !== undefined && (typeof value === 'string' || typeof value === 'number')) {
+          out[name] = this.digest(String(value), key);
+        } else {
+          omitted.push(at);
+        }
+      } else if (isScalar(value)) {
+        out[name] = value;
+      } else if (Array.isArray(value)) {
+        if (value.every(isScalar)) {
+          out[name] = [...(value as unknown[])];
+        } else {
+          omitted.push(at);
+        }
+      } else if (isPlain(value)) {
+        out[name] = this._fieldsOf(value, this._nestedOf(cls, name), key, at, omitted);
+      } else {
+        omitted.push(at);
+      }
+    }
+    return out;
+  }
+
+  /** The config class of a nested field (`pool` of a server config), when it has one. */
+  private _nestedOf(cls: AnyClass | undefined, name: string): AnyClass | undefined {
+    if (cls === undefined) {
+      return undefined;
+    }
+    const node = fieldsOf(cls).find((f) => f.name === name)?.node;
+    if (node?.kind !== 'ref') {
+      return undefined;
+    }
+    const target = findByFqn(node.name);
+    return typeof target === 'function' ? (target as AnyClass) : undefined;
+  }
+}
+
+/** Builds and sends the events of the data-source hooks (`docs/hooks.md`). */
+export const sourceHookTool: SourceHookTool = new SourceHookToolImpl();

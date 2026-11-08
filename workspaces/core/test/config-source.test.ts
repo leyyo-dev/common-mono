@@ -53,7 +53,7 @@ describe('[35.1] settings of a data source', () => {
       owner('main'),
       'main',
     );
-    expect(options).toEqual({ options: { host: 'a' } });
+    expect(options).toEqual({ options: { host: 'a' }, own: DriverConfig });
     const byRef = sourceSettings.of<DriverOptions, DriverOptions>(
       'source.test.DriverConfig',
       DriverConfig,

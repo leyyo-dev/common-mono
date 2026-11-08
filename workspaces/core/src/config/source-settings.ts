@@ -10,7 +10,7 @@ import { config } from './engine.ts';
  * loaded. Made by `.configure(...)` of the data source's setup (the leyyo `dsr` rule).
  */
 export type SourceSettings<O extends object, C extends object> =
-  | { readonly options: O }
+  | { readonly options: O; readonly own?: ConfigClass<C> }
   | {
       /** What `.configure(...)` was given. */
       readonly ref: ConfigRef<C>;
@@ -66,7 +66,8 @@ class SourceSettingsToolImpl implements SourceSettingsTool {
     defaultName: string,
   ): SourceSettings<O, C> {
     if (typeof value === 'object') {
-      return { options: value };
+      // The driver's config class, kept so the hooks know which fields are secrets.
+      return own === undefined ? { options: value } : { options: value, own };
     }
     if (own === undefined) {
       throw new DeveloperError(

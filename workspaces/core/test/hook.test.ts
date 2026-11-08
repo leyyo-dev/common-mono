@@ -1,0 +1,228 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  Config,
+  config,
+  Field,
+  HookSet,
+  Secret,
+  sourceHookTool,
+  sourceSettings,
+  type ConfigSource,
+  type HookTransport,
+  type SourceClosed,
+  type SourceHook,
+  type SourceOpened,
+} from '@leyyo/core';
+
+@Config('hook.test.PoolConfig', { prefix: 'HT_POOL' })
+class PoolConfig {
+  @Field('integer | undefined') max: number | undefined;
+  @Field('text | undefined') @Secret() token: string | undefined;
+}
+
+interface DriverOptions {
+  readonly host: string;
+  readonly password?: string | undefined;
+  readonly pool?: { readonly max?: number | undefined; readonly token?: string | undefined };
+  readonly tags?: readonly string[];
+  readonly credential?: object;
+}
+
+@Config('hook.test.DriverConfig', { prefix: 'HT_DRIVER', onDemand: true })
+class DriverConfig implements DriverOptions {
+  @Field('text') host!: string;
+  @Field('text | undefined') @Secret() password: string | undefined;
+  @Field(PoolConfig) pool!: PoolConfig;
+}
+
+/** A driver connection, for its class name. */
+class FakeDriver {
+  readonly tech = 'fake';
+}
+
+const KEY = { id: 'k1', secret: 'hook-test-key' };
+
+/** A config source of fixed values. */
+const env = (values: Record<string, string>): ConfigSource => ({
+  name: 'env',
+  keys: () => Object.keys(values),
+  get: (key) => values[key],
+});
+
+/** Waits until the hooks' calls, which are not awaited, ran. */
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** A transport that keeps what it is sent. */
+function fakeTransport(sent: { channel: string; data: object }[]): HookTransport {
+  return {
+    send: (channel, data) => {
+      sent.push({ channel, data });
+      return Promise.resolve();
+    },
+    request: () => Promise.reject(new Error('no request')),
+    consume: () => Promise.resolve(() => Promise.resolve()),
+  };
+}
+
+afterEach(() => {
+  config.$testReset();
+});
+
+describe('[36.1] digests', () => {
+  it('[36.1.1] the same secret and key give the same digest, another key another one', () => {
+    const one = sourceHookTool.digest('Fener77!!', KEY);
+    expect(one).toEqual(sourceHookTool.digest('Fener77!!', KEY));
+    expect(one.algorithm).toBe('hmac-sha256');
+    expect(one.keyId).toBe('k1');
+    expect(one.value).toMatch(/^[0-9a-f]{64}$/);
+    expect(one.value).not.toContain('Fener');
+    expect(sourceHookTool.digest('Fener77!!', { id: 'k2', secret: 'other' }).value).not.toBe(
+      one.value,
+    );
+    expect(sourceHookTool.digest('other', KEY).value).not.toBe(one.value);
+  });
+});
+
+describe('[36.2] hook sets', () => {
+  it('[36.2.1] an empty set builds nothing', async () => {
+    const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
+    let built = 0;
+    hooks.$leyyo.emit('opened', () => {
+      built += 1;
+      return {};
+    });
+    await settle();
+    expect(hooks.isEmpty).toBe(true);
+    expect(built).toBe(0);
+  });
+
+  it('[36.2.2] a hook object gets its event, a transport the channel {area}.{event}', async () => {
+    const hooks = new HookSet<SourceHook & { runStarted?(e: object): void }>('test', '@leyyo/core');
+    const got: object[] = [];
+    const sent: { channel: string; data: object }[] = [];
+    hooks.add({ opened: (e) => void got.push(e) });
+    hooks.add(fakeTransport(sent));
+    hooks.$leyyo.emit('opened', () => ({ a: 1 }));
+    hooks.$leyyo.emit('runStarted', () => ({ b: 2 }));
+    await settle();
+    expect(got).toEqual([{ a: 1 }]);
+    expect(sent).toEqual([
+      { channel: 'test.opened', data: { a: 1 } },
+      { channel: 'test.run-started', data: { b: 2 } },
+    ]);
+    expect(hooks.$leyyo.transports).toHaveLength(1);
+  });
+
+  it('[36.2.3] a failing hook is dropped and never reaches the caller', async () => {
+    const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
+    const got: object[] = [];
+    hooks.add({ opened: () => Promise.reject(new Error('down')) });
+    hooks.add({
+      opened: () => {
+        throw new Error('sync');
+      },
+    });
+    hooks.add({ opened: (e) => void got.push(e) });
+    expect(() => {
+      hooks.$leyyo.emit('opened', () => ({ a: 1 }));
+    }).not.toThrow();
+    await settle();
+    expect(got).toEqual([{ a: 1 }]);
+  });
+});
+
+describe('[36.3] data-source events', () => {
+  it('[36.3.1] options: plain fields as they are, secrets digested, objects left out', async () => {
+    const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
+    const got: SourceOpened[] = [];
+    hooks.add({ opened: (e) => void got.push(e) }, { digestKey: KEY });
+    const options: DriverOptions = {
+      host: 'db',
+      password: 'Fener77!!',
+      pool: { max: 5, token: 't0k' },
+      tags: ['a', 'b'],
+      credential: new FakeDriver(),
+    };
+    const settings = sourceSettings.of(
+      options,
+      DriverConfig,
+      { area: 'test', name: 'main' },
+      'main',
+    );
+    sourceHookTool.opened(hooks, {
+      area: 'test',
+      tech: 'fake',
+      name: 'main',
+      driver: new FakeDriver(),
+      settings,
+      options,
+      library: { ssl: true },
+    });
+    await settle();
+    const [event] = got;
+    expect(event).toMatchObject({
+      area: 'test',
+      tech: 'fake',
+      name: 'main',
+      driver: 'FakeDriver',
+      given: 'options',
+      hasNative: true,
+      omitted: ['credential'],
+    });
+    expect(event?.config).toBeUndefined();
+    expect(event?.fields['host']).toBe('db');
+    expect(event?.fields['tags']).toEqual(['a', 'b']);
+    expect(event?.fields['password']).toEqual(sourceHookTool.digest('Fener77!!', KEY));
+    expect(event?.fields['pool']).toEqual({ max: 5, token: sourceHookTool.digest('t0k', KEY) });
+    expect(JSON.stringify(event)).not.toContain('Fener77');
+  });
+
+  it('[36.3.2] without a key secrets are left out; a config names its section and keys', async () => {
+    config.load({ sources: [env({ HT_DRIVER_HOST: 'db', HT_DRIVER_PASSWORD: 'p' })] });
+    const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
+    const got: SourceOpened[] = [];
+    hooks.add({ opened: (e) => void got.push(e) });
+    const settings = sourceSettings.of<DriverOptions, DriverConfig>(
+      'hook.test.DriverConfig',
+      DriverConfig,
+      { area: 'test', name: 'main' },
+      'main',
+    );
+    const read = sourceSettings.read(settings, { area: 'test', name: 'main' });
+    const options = 'config' in read ? read.config : read.options;
+    sourceHookTool.opened(hooks, {
+      area: 'test',
+      tech: 'fake',
+      name: 'main',
+      driver: new FakeDriver(),
+      settings,
+      options,
+      library: undefined,
+    });
+    await settle();
+    const [event] = got;
+    expect(event?.given).toBe('config');
+    expect(event?.hasNative).toBe(false);
+    expect(event?.fields['host']).toBe('db');
+    expect(event?.fields['password']).toBeUndefined();
+    expect(event?.omitted).toContain('password');
+    expect(event?.config?.fqn).toBe('hook.test.DriverConfig');
+    expect(event?.config?.prefix).toBe('HT_DRIVER');
+    expect(event?.config?.keys.map((k) => k.key)).toContain('HT_DRIVER_HOST');
+  });
+
+  it('[36.3.3] closed tells how long the connection was open', async () => {
+    const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
+    const got: SourceClosed[] = [];
+    hooks.add({ closed: (e) => void got.push(e) });
+    sourceHookTool.closed(hooks, {
+      area: 'test',
+      tech: 'fake',
+      name: 'main',
+      openedAt: Date.now() - 50,
+    });
+    await settle();
+    expect(got[0]?.openMs).toBeGreaterThanOrEqual(50);
+    expect(got[0]?.name).toBe('main');
+  });
+});

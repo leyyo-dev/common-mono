@@ -461,6 +461,24 @@ export {
   type OtaTransform,
   type SecretOptions,
 } from './config/decorators.ts';
+export { HookSet, type HookSetLeyyo } from './hook/hook-set.ts';
+export {
+  isHookTransport,
+  type DigestKey,
+  type HookTransport,
+  type TransportHookOptions,
+} from './hook/hook-transport.ts';
+export {
+  sourceHookTool,
+  type SecretDigest,
+  type SourceClosed,
+  type SourceCloseInput,
+  type SourceConfigInfo,
+  type SourceHook,
+  type SourceHookTool,
+  type SourceOpened,
+  type SourceOpenInput,
+} from './hook/source-hook.ts';
 export {
   sourceSettings,
   type SourceOwner,
