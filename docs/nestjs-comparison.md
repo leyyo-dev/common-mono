@@ -42,8 +42,9 @@ leyyo/server-mono'daki bir controller örneği. Bilinmeyen noktalar ayrıca beli
 
 ### Değişmeyenler
 
-Teknik olmayan riskler aynı: dokümanın olmaması (bilinçli olarak Faz 6), topluluk, bus factor ve
-paketlerin public npm'de değil Verdaccio'da olması.
+Teknik olmayan riskler aynı: topluluk ve bus factor. Dokümanın olmaması ve paketlerin Verdaccio'da
+olması bilinçli: refactor sürerken her değişiklik npm'e yeni bir sürüm olarak gitmesin diye. İkisi
+de refactor bitince çözülecek, risk değil zamanlama meselesi.
 
 ### Güncel öneri sırası
 
@@ -98,8 +99,9 @@ en iyisi olduğu için değil, "işe alırken bulunur, takılınca cevabı Googl
   category/tags/contexts, rule set'ler. Güçlü ama öğrenme eğrisi dik.
 - **Paket sayısı çok fazla:** 36 monorepo var. Bakım, sürüm hizalama ve kırılma riski tek kişiye
   düşüyor.
-- **Dağıtım:** Paketler şu an çoğunlukla Verdaccio'da. Dışarıdan bir developer npm'den kuramazsa
-  deneyemez.
+- **Dağıtım:** Paketler şu an Verdaccio'da. Bu bilinçli bir karar: refactor sürerken API'ler
+  değişiyor ve her değişiklik npm'e kalıcı bir sürüm olarak gitmemeli. Refactor bitince npm'e
+  çıkılacak; o zamana kadar dışarıdan bir developer kuramaz, ama zaten hedef kitle henüz o değil.
 
 ## Eksikler (NestJS'te olup Leyyo'da henüz olmayanlar)
 
