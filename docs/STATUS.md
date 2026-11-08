@@ -72,7 +72,8 @@ params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
   (hook point for validators, pipes and PII); logical type tag (`TYPE_TAG`).
 - **Phase 2a, DI and lifecycle** (`workspaces/core/src/di`, `workspaces/core/src/lifecycle`):
   keys are classes (abstract ones as interfaces) or typed `token<T>(fqn)`, never strings;
-  `lazyRef`. `@Injectable({ provide, scope, eager })` (singleton/transient, no request scope),
+  `lazyRef`. `@Injectable({ provide, scope, eager })` (singleton/transient, and `call` since 2026-11-09: one
+  instance per handler call for a `CallScoped` class, ended with `complete`/`fail`/`release`; `callRunner.run` for work outside the handler pipeline),
   `@Inject(key) accessor x!: T` (lazy, resolved on first read from the creating container,
   cycles allowed), `inject(key)` in field initializers (eager, cycles fail with the full chain).
   Constructors take no parameters (TC39 has no parameter decorators; the manifest may infer later).

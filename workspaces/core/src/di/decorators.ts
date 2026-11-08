@@ -37,8 +37,12 @@ const injectDef = builtin('leyyo.core.Inject', () =>
           if (current !== undefined) {
             return current;
           }
-          const resolved = containerOf(this).get(key);
-          target.set.call(this, resolved);
+          const owner = containerOf(this);
+          const resolved = owner.get(key);
+          // A call-scoped instance belongs to the current call: never kept, read again each time.
+          if (!owner.$leyyo.isCallScoped(key)) {
+            target.set.call(this, resolved);
+          }
           return resolved;
         },
       };

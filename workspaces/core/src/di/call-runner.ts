@@ -1,0 +1,55 @@
+import { BaseError } from '../errors/base.error.ts';
+import { callScope, runInScope } from '../handler/scope.ts';
+import { logger } from '../log/logger.ts';
+import { CALL_INSTANCES, CallInstances } from './call-instances.ts';
+
+/**
+ * Runs work as a call outside the handler pipeline (a transport written by hand, a test of a
+ * service): the call scope of `@Injectable({ scope: 'call' })` with its ends.
+ */
+export interface CallRunner {
+  /**
+   * Runs `fn` in a new context of `kind` that owns its call-scoped instances: after a success
+   * `complete` (a failure of it fails the call), after a failure `fail`, then always `release`.
+   * Failures of `fail` and `release` are logged, never thrown.
+   */
+  run<R>(kind: string, fn: () => R | Promise<R>): Promise<R>;
+}
+
+class CallRunnerImpl implements CallRunner {
+  run<R>(kind: string, fn: () => R | Promise<R>): Promise<R> {
+    return runInScope(kind, async () => {
+      const calls = new CallInstances();
+      const scope = callScope();
+      if (scope?.isActive === true) {
+        scope.set(CALL_INSTANCES, calls);
+      }
+      try {
+        let result: R;
+        try {
+          result = await fn();
+        } catch (e) {
+          const error = BaseError.cast(e);
+          this._log('fail', await calls.fail(error));
+          throw error;
+        }
+        // A failing complete has run fail on its instance and the ones after it already.
+        await calls.complete();
+        return result;
+      } finally {
+        this._log('release', await calls.release());
+      }
+    });
+  }
+
+  private _log(method: string, failures: readonly unknown[]): void {
+    for (const failure of failures) {
+      logger
+        .named('leyyo.core.CallRunner')
+        .error(`call-scoped ${method} failed`, BaseError.cast(failure));
+    }
+  }
+}
+
+/** Runs work as a call outside the handler pipeline: `callRunner.run('cron', () => job.run())`. */
+export const callRunner: CallRunner = new CallRunnerImpl();

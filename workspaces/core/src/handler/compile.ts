@@ -1,5 +1,6 @@
 import { callHandler } from '../asl/call.ctx.ts';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { CALL_INSTANCES, CallInstances } from '../di/call-instances.ts';
 import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
 import { parseInput } from '../pipeline/input.ts';
 import { transform } from '../pipeline/output.ts';
@@ -35,6 +36,11 @@ export interface CompileOptions {
    * id and memo). Without an open context of that kind, the call opens its own as usual.
    */
   readonly joinScope?: boolean;
+  /**
+   * The transport ends the call's call-scoped instances itself: it calls `release()` of the result
+   * once the answer is sent (or the stream read). Without it a call releases them when it ends.
+   */
+  readonly deferRelease?: boolean;
 }
 
 /** A middleware of a plan with its options. */
@@ -48,6 +54,11 @@ export interface PlannedMiddleware {
 export type InvokeResult = HandlerResult & {
   readonly durationMs: number;
   readonly durationKind: DurationKind;
+  /**
+   * With `deferRelease`: runs `release` of the call's call-scoped instances; the transport calls
+   * it once the answer is sent or the stream read. Never throws; failures are logged.
+   */
+  readonly release?: () => Promise<void>;
 };
 
 /** What `compileHandler` worked out for one endpoint, once, at startup. */
@@ -202,8 +213,14 @@ export function compileHandler(
       const inScope = <R>(fn: () => R): R => (isJoining ? fn() : runInScope(context, fn));
       return inScope(async () => {
         const ctx = new HandlerContext({ context, host: cls, member, raw });
-        if (callScope()?.isActive === true) {
+        const scope = callScope();
+        // The call that opens a context owns its call-scoped instances; a joined call uses theirs.
+        const calls = !isJoining && scope?.isActive === true ? new CallInstances() : undefined;
+        if (scope?.isActive === true) {
           callHandler.set('name', where);
+          if (calls !== undefined) {
+            scope.set(CALL_INSTANCES, calls);
+          }
         }
         let result: HandlerResult;
         try {
@@ -213,6 +230,31 @@ export function compileHandler(
           result = toErrorResult(e, callScope()?.correlationId);
         }
         const log = logger.named(cls);
+        /** `complete` or `fail` of the call-scoped instances; a failing `complete` fails the call. */
+        const settle = async (ended: HandlerResult): Promise<HandlerResult> => {
+          if (calls === undefined || calls.size === 0) {
+            return ended;
+          }
+          if (ended.ok) {
+            try {
+              await calls.complete();
+              return ended;
+            } catch (e) {
+              return toErrorResult(e, callScope()?.correlationId);
+            }
+          }
+          for (const failure of await calls.fail(ended.error)) {
+            log.error('call-scoped fail failed', BaseError.cast(failure), { target: where });
+          }
+          return ended;
+        };
+        /** `release` of the call-scoped instances, every one; failures are logged. */
+        const release = async (): Promise<void> => {
+          for (const failure of (await calls?.release()) ?? []) {
+            log.error('call-scoped release failed', BaseError.cast(failure), { target: where });
+          }
+        };
+        const deferred = options.deferRelease === true ? { release } : {};
         /** Writes the outcome, logs a failure once and reports the duration. */
         const finish = (
           ended: HandlerResult,
@@ -246,24 +288,37 @@ export function compileHandler(
         if (result.ok && result.stream !== undefined) {
           // The call ends with its stream: the outcome, the log and the duration come then, in
           // the call's context, which the stream keeps while the transport reads it.
-          const scope = callScope();
           const bind = <A extends unknown[], R>(fn: (...args: A) => R): ((...args: A) => R) =>
             scope?.bind?.(fn) ?? fn;
-          const stream = followStream(result.stream, bind, (error) => {
-            finish(
+          const stream = followStream(result.stream, bind, async (error) => {
+            const ended = await settle(
               error === undefined
                 ? { ok: true, body: undefined }
                 : toErrorResult(error, callScope()?.correlationId),
             );
+            finish(ended);
+            if (options.deferRelease !== true) {
+              await release();
+            }
+            // A failing `complete` ends the stream with its error, as its last item.
+            if (error === undefined && !ended.ok) {
+              throw ended.error;
+            }
           });
           return {
             ...result,
             stream,
             durationMs: ctx.elapsedMs,
             durationKind: 'expected' as DurationKind,
+            ...deferred,
           };
         }
-        return { ...result, ...finish(result) };
+        const ended = await settle(result);
+        const outcome = { ...ended, ...finish(ended) };
+        if (options.deferRelease !== true) {
+          await release();
+        }
+        return { ...outcome, ...deferred };
       });
     },
   };
@@ -405,7 +460,7 @@ async function* mapItems(
 function followStream(
   source: AsyncIterable<unknown>,
   bind: <A extends unknown[], R>(fn: (...args: A) => R) => (...args: A) => R,
-  end: (error: unknown) => void,
+  end: (error: unknown) => void | Promise<void>,
 ): AsyncIterable<unknown> {
   // Bound now, in the call's context: the reader asks for the iterator later, outside it.
   const inCall = bind(<R>(fn: () => R): R => fn());
@@ -413,10 +468,10 @@ function followStream(
     [Symbol.asyncIterator](): AsyncIterator<unknown> {
       const iterator = inCall(() => source[Symbol.asyncIterator]());
       let isEnded = false;
-      const finish = (error?: unknown): void => {
+      const finish = async (error?: unknown): Promise<void> => {
         if (!isEnded) {
           isEnded = true;
-          end(error);
+          await end(error);
         }
       };
       return {
@@ -425,17 +480,17 @@ function followStream(
             try {
               const step = await iterator.next();
               if (step.done === true) {
-                finish();
+                await finish();
               }
               return step;
             } catch (e) {
-              finish(e);
+              await finish(e);
               throw BaseError.cast(e);
             }
           }),
         return: () =>
           inCall(async (): Promise<IteratorResult<unknown>> => {
-            finish();
+            await finish();
             await iterator.return?.();
             return { done: true, value: undefined };
           }),

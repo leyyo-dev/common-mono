@@ -42,7 +42,7 @@ en iyisi olduğu için değil, "işe alırken bulunur, takılınca cevabı Googl
   zamanla sınırları bulanıklaştırabilir. Nest'in modülleri hantal ama bir kapsülleme sağlıyor.
 - **Request scope yok:** Nest'te var, nadiren gerekiyor ama bazıları arar. Karşılığı karara
   bağlandı (2026-11-08): `@Injectable({ scope: 'call' })`, çağrı bitince transport'un çalıştırdığı
-  `complete`, `fail` ve `release` ile (`docs/todo.md`, "call scope"); henüz yazılmadı.
+  `complete`, `fail` ve `release` ile (`docs/todo.md`, "call scope"); core ve HTTP 2026-11-09'da yazıldı.
 - **Kural ve kavram yükü yüksek:** provider zinciri (`create().x().attach()`), FQN scope,
   category/tags/contexts, rule set'ler. Güçlü ama öğrenme eğrisi dik.
 - **Paket sayısı çok fazla:** 36 monorepo var. Bakım, sürüm hizalama ve kırılma riski tek kişiye

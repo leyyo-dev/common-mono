@@ -169,6 +169,7 @@ export {
   type ContainerOptions,
   type FactoryProvider,
   type InitScope,
+  type InjectableFactory,
   type InjectableOptions,
   type KeyRef,
   type ProviderSpec,
@@ -176,6 +177,8 @@ export {
   type ValueProvider,
 } from './di/container.ts';
 export { fork, Inject } from './di/decorators.ts';
+export type { CallScoped } from './di/call-instances.ts';
+export { callRunner, type CallRunner } from './di/call-runner.ts';
 export { Overridable, Overrider, overridesOf, type OverrideInfo } from './di/override.ts';
 export { cycleIn, stronglyConnected } from './di/graph.ts';
 export {

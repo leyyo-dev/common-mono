@@ -95,7 +95,7 @@ Fix: return a number in `total`, or change the field's type in OrderDto.
   config load errors (keys and sources, never values), the DI factory cycles.
 - After the refactor, while the APIs stand still.
 
-### call scope (user, 2026-11-08; decided, not started)
+### call scope (user, 2026-11-08; core and HTTP done 2026-11-09)
 
 NestJS's request scope done the Leyyo way: one instance per call (HTTP request, event, job, gRPC
 call...), for a resource that is opened in the call and closed when it ends (a tenant's database
@@ -146,9 +146,14 @@ class OrderService {
   never releases it.
 - Internally every context holds an `AsyncDisposableStack`; the test kit (`@leyyo/test`) gets a
   helper that checks `complete`, `fail` and `release` ran.
-- Parts: `@leyyo/core` (the scope, its type, the container, the two phases in the handler
-  pipeline), leyyo/server-mono (the end of an answer and of a stream), the other transports, then
-  leyyo/test-mono.
+- Done (2026-11-09) in `@leyyo/core`: the scope and its type, the container (`call-scope-outside-call`,
+  `call-scope-captured`), the two phases in `compileHandler` (`deferRelease` for a transport that
+  holds resources while it writes), and `callRunner.run(kind, fn)` for work outside the pipeline.
+  HTTP needed no change: a body is serialized inside the call, so releasing when the call ends is
+  after the answer is built, and a stream releases at its end.
+- Left: the other transports (broker, queue, scheduler, pubsub, mqtt, grpc, websocket, GraphQL with
+  `joinScope`): check that each runs its calls through `compileHandler` without `joinScope` holding
+  the instances of another call; then the check of leyyo/test-mono.
 
 ### setups without a required attach (user, 2026-11-08; decided, not started)
 

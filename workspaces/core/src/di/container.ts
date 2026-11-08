@@ -5,6 +5,7 @@ import { builtin } from '../registry/builtins.ts';
 import { peekFqn } from '../registry/fqn.ts';
 import { resolveForward } from '../registry/forward.ts';
 import { registry, type AnyClass } from '../registry/registry.ts';
+import { activeCallInstances, type CallInstances, type CallScoped } from './call-instances.ts';
 import { cycleIn, stronglyConnected } from './graph.ts';
 import {
   isLazyRef,
@@ -20,10 +21,12 @@ import {
 export type KeyRef<T = unknown> = InjectionKey<T> | LazyRef<InjectionKey<T>>;
 
 /**
- * How long an instance lives: `singleton` (one per container, the default) or `transient` (a new
- * one for every lookup). There is no request scope; per-request data lives in the ASL context.
+ * How long an instance lives: `singleton` (one per container, the default), `transient` (a new
+ * one for every lookup) or `call` (one per handler call, ended by the transport with the
+ * `CallScoped` methods; only a class implementing `CallScoped`). Per-request data that needs no
+ * ending lives in the ASL context.
  */
-export type Scope = 'singleton' | 'transient';
+export type Scope = 'singleton' | 'transient' | 'call';
 
 /** Options of `@Injectable`. */
 export interface InjectableOptions {
@@ -113,8 +116,29 @@ export const injectableDef = builtin('leyyo.core.Injectable', () =>
   }),
 );
 
+/** The decorator `@Injectable(...)` answers. */
+type InjectableDecorator = ReturnType<typeof injectableDef.decorate>;
+
+/** `@Injectable`, with the call scope only for classes implementing `CallScoped`. */
+export interface InjectableFactory {
+  /**
+   * One instance per handler call, ended by the transport: `complete` or `fail` before the answer,
+   * `release` after it. The class must implement `CallScoped`.
+   */
+  (
+    options: InjectableOptions & { readonly scope: 'call' },
+  ): <C extends abstract new (...args: never[]) => CallScoped>(
+    target: C,
+    context: ClassDecoratorContext<C>,
+  ) => void;
+  /** A singleton (the default) or a transient class. */
+  (
+    options?: InjectableOptions & { readonly scope?: 'singleton' | 'transient' },
+  ): InjectableDecorator;
+}
+
 /** Marks a class as injectable; it is created by the container, lazily unless `eager` is set. */
-export const Injectable = injectableDef.factory((options?: InjectableOptions) =>
+export const Injectable: InjectableFactory = injectableDef.factory((options?: InjectableOptions) =>
   injectableDef.decorate(options),
 );
 
@@ -216,6 +240,8 @@ export interface ContainerLeyyo {
   reveal(targets: readonly object[]): void;
   /** Drops the providers and instances of the keys (a unit that failed to load). */
   forget(keys: readonly KeyRef[]): void;
+  /** Whether `key` has the call scope, so an `@Inject` accessor never keeps its instance. */
+  isCallScoped(key: KeyRef): boolean;
 }
 
 /**
@@ -256,6 +282,7 @@ export class Container {
       forget: (keys) => {
         this._forget(keys);
       },
+      isCallScoped: (key) => isCall(this._entryOf(this._target(key))),
     };
     return this._view;
   }
@@ -351,6 +378,12 @@ export class Container {
         },
       );
     }
+    if (isCall(entry)) {
+      const found = this._callInstancesFor(target).find(target);
+      if (found !== undefined) {
+        return found as T;
+      }
+    }
     return this._create(target, entry) as T;
   }
 
@@ -359,8 +392,42 @@ export class Container {
    * @internal
    */
   private _injectFor<T>(owner: InjectionKey, key: KeyRef<T>): T {
-    this._addEdge(owner, this._target(key));
+    const target = this._target(key);
+    this._checkCapture(owner, target);
+    this._addEdge(owner, target);
     return this.get(key);
+  }
+
+  /**
+   * Refuses an instance that would keep a call-scoped one beyond its call.
+   * @throws {DeveloperError} `leyyo.core.di.call-scope-captured`.
+   */
+  private _checkCapture(owner: InjectionKey, target: InjectionKey): void {
+    if (isCall(this._entryOf(target)) && !isCall(this._entryOf(owner))) {
+      throw new DeveloperError(
+        'leyyo.core.di.call-scope-captured',
+        `${keyLabel(owner)} takes ${keyLabel(target)} once, so it would keep the instance of one ` +
+          'call; use an @Inject accessor, which reads the instance of the current call',
+        { key: keyLabel(target), owner: keyLabel(owner) },
+      );
+    }
+  }
+
+  /**
+   * The call-scoped instances of the active call.
+   * @throws {DeveloperError} `leyyo.core.di.call-scope-outside-call` outside a handler call.
+   */
+  private _callInstancesFor(key: InjectionKey): CallInstances {
+    const calls = activeCallInstances();
+    if (calls === undefined) {
+      throw new DeveloperError(
+        'leyyo.core.di.call-scope-outside-call',
+        `${keyLabel(key)} has the call scope and is read outside a handler call (a field ` +
+          'initializer, a singleton at startup); read it in a call through an @Inject accessor',
+        { key: keyLabel(key) },
+      );
+    }
+    return calls;
   }
 
   /**
@@ -651,6 +718,8 @@ export class Container {
     }
     if (scope === 'singleton') {
       this._store(key, instance);
+    } else if (scope === 'call') {
+      this._callInstancesFor(key).add(key, instance);
     }
     return instance;
   }
@@ -661,6 +730,7 @@ export class Container {
     }
     const args = entry.deps.map((dep) => {
       const target = this._target(dep);
+      this._checkCapture(key, target);
       this._addEdge(key, target);
       return this.get(target);
     });
@@ -668,13 +738,15 @@ export class Container {
     if (!isThenable(result)) {
       if (entry.scope === 'singleton') {
         this._store(key, result);
+      } else if (entry.scope === 'call') {
+        this._callInstancesFor(key).add(key, result);
       }
       return result;
     }
-    if (entry.scope === 'transient') {
+    if (entry.scope !== 'singleton') {
       throw new DeveloperError(
         'leyyo.core.di.async-transient',
-        `${keyLabel(key)} is transient but its factory is async; async providers are singletons`,
+        `${keyLabel(key)} is ${entry.scope} but its factory is async; async providers are singletons`,
         { key: keyLabel(key) },
       );
     }
@@ -744,6 +816,11 @@ function normalize<T>(provider: ProviderSpec<T>): Entry {
     deps: provider.deps ?? [],
     scope: provider.scope ?? 'singleton',
   };
+}
+
+/** Whether an entry creates one instance per handler call. */
+function isCall(entry: Entry | undefined): boolean {
+  return entry !== undefined && 'scope' in entry && entry.scope === 'call';
 }
 
 function cycleError(cycle: readonly InjectionKey[]): DeveloperError {
