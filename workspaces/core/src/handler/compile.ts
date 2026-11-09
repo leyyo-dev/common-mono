@@ -8,6 +8,7 @@ import { transform } from '../pipeline/output.ts';
 import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
 import { registry, type AnyClass, type DecoratorEntry } from '../registry/registry.ts';
 import { cast, toNode } from '../types/cast.ts';
+import { TypeCheckError } from '../types/errors.ts';
 import type { TypeNode } from '../types/node.ts';
 import { HandlerContext } from './context.ts';
 import {
@@ -350,7 +351,14 @@ function planMiddleware(
       throw new DeveloperError(
         'leyyo.core.middleware.wrong-context',
         `@${entry.def.fqn} does not run in ${context}: ${where}`,
-        { middleware: entry.def.fqn, context, target: where },
+        {
+          middleware: entry.def.fqn,
+          context,
+          target: where,
+          contexts: entry.def.contexts ?? [],
+          hint: 'A middleware runs only in the contexts it was defined for; on a handler of another context it would never run.',
+          fix: `Remove @${entry.def.fqn} from ${where}, or use a middleware of the ${context} context (or add '${context}' to the contexts of its define... call).`,
+        },
       );
     }
   }
@@ -432,10 +440,24 @@ function shapeOutput(result: unknown, node: TypeNode, where: string): unknown {
   try {
     return cast(result, node);
   } catch (e) {
+    // Paths and type names only; the values stay in the wrapped error's `sensitive`.
+    const mismatches =
+      e instanceof TypeCheckError
+        ? e.items.map(
+            (i) =>
+              `${i.path}: expected ${String(i.params['expected'])}, got ${String(i.params['actual'])}`,
+          )
+        : [];
     throw DeveloperError.from(e, `${where} returned a value that does not match its @Output`, {
       $code: 'leyyo.core.handler.invalid-output',
       // The wrapped TypeCheckError is a 422; a wrong output is the server's fault.
       $status: 500,
+      ...(mismatches.length === 0 ? {} : { mismatches }),
+      hint: "The handler's return value is cast to its @Output type; fields not in it are dropped and a field of another type is refused.",
+      fix:
+        mismatches.length === 0
+          ? `Return a value of the @Output type of ${where}, or change the type.`
+          : `Fix in what ${where} returns, or in its @Output type:\n${mismatches.join('\n')}`,
     });
   }
 }

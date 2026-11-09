@@ -47,11 +47,37 @@ export function renderText(record: LogRecord): string {
     const tags = [error.code, error.group].filter((t) => t !== undefined && t !== error.name);
     const head = `${error.name}${tags.length > 0 ? ` [${tags.join(', ')}]` : ''}: ${error.message}`;
     lines.push(`  ${escape(head)}`);
+    lines.push(...guideLines(error));
     for (const frame of stackFrames(error.stack)) {
       lines.push(`    ${frame}`);
     }
   }
   return lines.join('\n');
+}
+
+/**
+ * The guide of a developer error under its head: where in the application's code, why (`hint`)
+ * and how to fix it (`fix`, a snippet kept on its lines). Only developer errors, whose texts the
+ * code writes, span lines; every line is escaped on its own.
+ */
+function guideLines(error: NonNullable<LogRecord['error']>): string[] {
+  if (error.group !== 'developer') {
+    return [];
+  }
+  const lines: string[] = [];
+  if (error.where !== undefined) {
+    lines.push(`    where: ${escape(error.where)}`);
+  }
+  const hint = error.params?.['hint'];
+  if (typeof hint === 'string' && hint !== '') {
+    lines.push(`    why:   ${escape(hint)}`);
+  }
+  const fix = error.params?.['fix'];
+  if (typeof fix === 'string' && fix !== '') {
+    const [first = '', ...rest] = fix.split('\n');
+    lines.push(`    fix:   ${escape(first)}`, ...rest.map((l) => `           ${escape(l)}`));
+  }
+  return lines;
 }
 
 /**

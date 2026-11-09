@@ -225,7 +225,11 @@ function noCallback(fqn: string): DeveloperError {
   return new DeveloperError(
     'leyyo.core.middleware.no-callback',
     `@${fqn} has no callback; set it with registry.get(...).setCallback(...)`,
-    { middleware: fqn },
+    {
+      middleware: fqn,
+      hint: 'A middleware is defined first and gets its callback separately, so the package that defines it may leave the work to the application; this one never got one.',
+      fix: `Set the callback once at startup, before the calls start:\nregistry.get(${fqn.split('.').pop() ?? fqn}).setCallback((ctx, options) => { ... });\nor import the package that sets it.`,
+    },
   );
 }
 

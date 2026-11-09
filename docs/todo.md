@@ -18,29 +18,12 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### developer errors that guide (user, 2026-11-08)
 
-- [5][mid] Make every developer error tell the developer what to do, not only what went wrong.
-  Each one has four parts:
-  1. What happened: one sentence with the application's own class and method names.
-  2. Where: file and line, both ends when there are two (where the FQN was read and where it is
-     set).
-  3. Why: the rule in one sentence.
-  4. How to fix it: a snippet to copy, or the choices.
-
-  ```text
-  OrderController.get returned a value that doesn't match its @Output(OrderDto).
-    total: expected number, got string ("12.50")
-  The handler's return value is cast to OrderDto; fields not in OrderDto are dropped.
-  Fix: return a number in `total`, or change the field's type in OrderDto.
-  ```
-
-  - The message stays the kebab-case key (the leyyo error rule); the text goes into params
-    (`hint`, `fix`). The `text` log format of a developer machine prints them readably, and
-    `.TODO.md` gets them too; the JSON log of a server keeps them as plain fields.
-  - First the errors a newcomer meets: `leyyo.core.handler.invalid-output`,
-    `leyyo.core.fqn.read-before-set`, `leyyo.core.unit.cycle`, `entry-missing`, `lifecycle-busy`,
-    a setup never attached, a middleware without its callback, a middleware of another context,
-    the config load errors (keys and sources, never values), the DI factory cycles.
-  - After the refactor, while the APIs stand still.
+- [5][mid] Give every other developer error its `hint` and `fix` (the leyyo rule `err.2.11`), repo
+  by repo: the rest of common-mono first, then cli-mono, entity-mono, orm-mono and the others by
+  their count (about 830 throws on 2026-11-09). `where` comes from the stack already; the core and
+  its newcomer errors (invalid output, FQN read before set, unit cycle, missing entry, busy
+  lifecycle, middleware without a callback or of another context, config load, DI cycle) are
+  done.
 
 ## Phase 3
 

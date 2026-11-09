@@ -828,7 +828,11 @@ function cycleError(cycle: readonly InjectionKey[]): DeveloperError {
   return new DeveloperError(
     'leyyo.core.di.cycle',
     `Dependency cycle: ${chain.join(' → ')}; break it with a lazy @Inject accessor`,
-    { chain },
+    {
+      chain,
+      hint: 'Each class needs the other to be created first, so neither can be; a lazy accessor reads its dependency on first use, after both exist.',
+      fix: `In one of the classes (${chain[chain.length - 2] ?? chain[0] ?? ''}), take the other as a lazy accessor instead of a constructor-time value:\n@Inject(${chain[chain.length - 1] ?? ''}) accessor other!: ${chain[chain.length - 1] ?? ''};\nor move what both use into a third class.`,
+    },
   );
 }
 

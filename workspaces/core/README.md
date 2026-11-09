@@ -209,6 +209,26 @@ context as `leyyo.core.Call.language`.
 `MapErrorTextSource`), and `errorTexts.localize(error)` answers the error's message in the call's
 language, or its own message when there is no text.
 
+## Developer errors that guide
+
+A `DeveloperError` tells the developer what to do, not only what went wrong, in four parts: the
+message (what happened, with the application's own names), `where` (the line of the
+application's code, found in the stack, outside leyyo and `node_modules`), the `hint` param (why:
+the rule in one sentence) and the `fix` param (how: a snippet or the choices). The text log of a
+developer machine prints them under the error:
+
+```text
+12:03:41.002 ERROR OrderController  handler failed
+  DeveloperError [leyyo.core.handler.invalid-output, developer]: OrderController.get returned a value that does not match its @Output
+    where: src/orders/order.controller.ts:42
+    why:   The handler's return value is cast to its @Output type; ...
+    fix:   Fix in what OrderController.get returns, or in its @Output type:
+           $.total: expected number, got string
+```
+
+The JSON log keeps `where`, `hint` and `fix` as fields. They never hold values that may be
+personal data or secrets: keys, field paths and type names only.
+
 ## Only the application attaches
 
 Providers and the named instances of the pools (brokers, SQL connections, caches, document stores)

@@ -144,7 +144,12 @@ export class Unit {
       throw new DeveloperError(
         'leyyo.core.unit.cycle',
         `Units depend on each other: ${unit.fqn} → ${this.fqn} → … → ${unit.fqn}`,
-        { unit: unit.fqn, dependency: this.fqn },
+        {
+          unit: unit.fqn,
+          dependency: this.fqn,
+          hint: 'A unit loads its deps before itself, so two units that list each other never finish loading.',
+          fix: `Remove ${unit.fqn} from the deps of ${this.fqn} (or the other way round), or move what both need into a third unit both list.`,
+        },
       );
     }
     const set = waits.get(unit) ?? new Set();
@@ -177,7 +182,12 @@ export class Unit {
         throw new DeveloperError(
           'leyyo.core.unit.lifecycle-busy',
           `Unit ${this.fqn} cannot be loaded while the application is ${lifecycle.state}`,
-          { unit: this.fqn, state: lifecycle.state },
+          {
+            unit: this.fqn,
+            state: lifecycle.state,
+            hint: 'Units join the application before it starts or once it is ready; during start and stop its classes cannot join the lifecycle.',
+            fix: `Load ${this.fqn} before lifecycle.start() or after it, e.g. in an @OnReady hook or in a handler, never in @OnBootstrap or during the shutdown.`,
+          },
         );
       }
       await this._spec.setup?.({
@@ -212,7 +222,12 @@ export class Unit {
         'leyyo.core.unit.entry-missing',
         `Unit ${this.fqn} lists ${fqn}, but its module defines no target with that FQN; ` +
           'give the target its FQN at definition (e.g. @Fqn)',
-        { unit: this.fqn, fqn },
+        {
+          unit: this.fqn,
+          fqn,
+          hint: 'A unit finds its entries by FQN after importing their modules; the imported module defined nothing under it.',
+          fix: `Check the entry's import and its target:\nentries: { '${fqn}': () => import('./the-module.ts') }\n@Fqn('${fqn}') on the class it defines (a typo in either name is the usual cause).`,
+        },
       );
     }
     return target;

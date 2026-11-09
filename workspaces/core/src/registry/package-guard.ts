@@ -1,6 +1,7 @@
 import { dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DeveloperError } from '../errors/base.error.ts';
+import { developerWhere } from '../errors/developer-where.ts';
 import { packageAssets } from './package-assets.ts';
 
 /** The global key of a registered package. */
@@ -85,3 +86,6 @@ export class PackageGuard {
 
 /** The package guard of the process. */
 export const packageGuard: PackageGuard = new PackageGuard();
+
+// Developer errors point at the application's code: the frames of these packages are skipped.
+developerWhere.usePackages((file) => packageGuard.packageOf(file));

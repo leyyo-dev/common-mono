@@ -776,7 +776,20 @@ export class ConfigEngine {
       }
     }
     if (problems.length > 0) {
-      throw ConfigLoadError.of(problems, { count: problems.length });
+      // Keys and problems only: a value may be a secret.
+      const lines = problems.map((p) => {
+        const error = BaseError.cast(p);
+        const key = error.params['key'];
+        const problem = error.params['problem'];
+        return typeof key === 'string'
+          ? `${key}: ${typeof problem === 'string' ? problem : error.message}`
+          : error.message;
+      });
+      throw ConfigLoadError.of(problems, {
+        count: problems.length,
+        hint: 'The config is checked as a whole at start; every key that does not fit is listed, so one run shows them all.',
+        fix: `Correct these keys (environment, .env or the config files), or unset them for their defaults:\n${lines.join('\n')}`,
+      });
     }
     return built;
   }
@@ -796,7 +809,12 @@ export class ConfigEngine {
         };
       }
       if (text !== undefined && text !== 'on') {
-        throw new ConfigValueError({ key: section.prefix, problem: 'must be on or off' });
+        throw new ConfigValueError({
+          key: section.prefix,
+          problem: 'must be on or off',
+          hint: `${section.prefix} switches the whole section; it takes only on or off.`,
+          fix: `Set ${section.prefix}=on or ${section.prefix}=off, or unset it (on).`,
+        });
       }
     }
     const raw: Record<string, unknown> = {};
@@ -903,7 +921,19 @@ export class ConfigEngine {
       for (const item of items) {
         const path = item.params['path'];
         const key = typeof path === 'string' ? keyOfPath(path, pathKey) : section.fqn;
-        problems.push(new ConfigValueError({ key, problem: item.message, section: section.fqn }));
+        const expected = item.params['expected'];
+        problems.push(
+          new ConfigValueError({
+            key,
+            problem: item.message,
+            section: section.fqn,
+            hint: 'Config values are read as text (environment, files) and cast to the type of their field once, at start.',
+            fix:
+              typeof expected === 'string'
+                ? `Set ${key} to a value of ${expected}, or leave it unset for the field's default.`
+                : `Correct ${key}, or leave it unset for the field's default.`,
+          }),
+        );
       }
     }
     if (problems.length > 0 || instance === undefined) {

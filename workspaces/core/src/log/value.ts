@@ -125,6 +125,8 @@ export interface LoggedError {
   readonly stack?: string;
   /** Wrapped errors, nearest first: `$causes` of a BaseError, `cause` of any other error. */
   readonly causes?: readonly LoggedCause[];
+  /** The line of the application's code a developer error points at (`DeveloperError.where`). */
+  readonly where?: string;
   /** Group of the error (`developer`, `validation`, `security`...), when it has one. */
   readonly group?: string;
   /** The errors a `MultipleError` or an `AggregateError` holds. */
@@ -198,6 +200,7 @@ export function toLoggedError(
   const head = {
     name: kindTool.getName(error),
     ...(base instanceof DeveloperError ? { code: base.code } : {}),
+    ...(base instanceof DeveloperError && base.where !== undefined ? { where: base.where } : {}),
     ...(base?.group === undefined ? {} : { group: base.group }),
     message: cut(maskText(error.message), options, track),
   };

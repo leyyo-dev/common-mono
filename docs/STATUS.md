@@ -706,6 +706,11 @@ defaultName)` turns what `.configure(...)` takes into `SourceSettings` (the opti
   rule names an `attribute`; the logger writes them to every line (`LogRecord.attributes`, ECS
   fields typed in its template) and `tracing` to the span, with `ctx.kind` and
   `ctx.correlationId` in both. `mapContext` of such a field is `leyyo.core.log.attribute-mapped`.
+- **Developer errors that guide** (2026-11-09): `DeveloperError.where` is the line of the
+  application's code (the first stack frame outside leyyo and `node_modules`, or the `where`
+  param); the `hint` and `fix` params say why and how to fix it; the text log prints the three
+  under the error, the JSON log keeps them (`LoggedError.where`). The newcomer errors of the core
+  have them.
 - **HTTP client providers and pool** (leyyo/http-mono, 2026-11-09): undici, got, ky, superagent
   and the `fetch` of Node.js (in place of node-fetch) next to axios, each passing
   `httpClientSuite`; `httpClients` keeps the clients the application attaches

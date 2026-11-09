@@ -1,4 +1,5 @@
 import { MAX_CAUSE_DEPTH, MAX_CAUSE_SCAN } from './constants.ts';
+import { developerWhere } from './developer-where.ts';
 import { formatErrorText } from './i18n.ts';
 import { kindTool, type ErrorClass } from './kind.ts';
 import { paramTool, setOwn } from './params.ts';
@@ -343,6 +344,11 @@ function collectCauses(error: Error): Error[] {
  * Error caused by a mistake in the code, its setup or its configuration (wrong usage, a missing
  * option, a conflicting registration, a cycle), not by the user or a runtime failure. Retrying never
  * helps; the code or the configuration has to be fixed. It has no `$status`, so handlers answer 500.
+ *
+ * It guides the developer in four parts: the message says what happened, with the application's
+ * own names; `where` is the line of the application's code; the `hint` param says why, the rule in
+ * one sentence; the `fix` param says how to fix it, a snippet to copy or the choices. The text log
+ * of a developer machine prints them as a block; the JSON log keeps them as fields.
  */
 export class DeveloperError extends BaseError {
   static override readonly defGroup: string = 'developer';
@@ -368,7 +374,15 @@ export class DeveloperError extends BaseError {
       ...(hasMessage ? params : messageOrParams),
       $code: code,
     });
+    const given = this.params['where'];
+    this.where = typeof given === 'string' ? given : developerWhere.find(this.stack);
   }
+
+  /**
+   * The line of the application's code the mistake is in: the `where` param when the thrower knows
+   * it (two ends as `a.ts:3 -> b.ts:9`), else the first frame of the stack outside leyyo.
+   */
+  readonly where: string | undefined;
 }
 
 /**

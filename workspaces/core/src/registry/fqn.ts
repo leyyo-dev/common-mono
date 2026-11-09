@@ -39,7 +39,11 @@ export function setFqn(target: Target, fqn: string): void {
       'leyyo.core.fqn.read-before-set',
       `FQN "${fqn}" is assigned after the target's FQN was already read as missing; ` +
         'whoever read it holds a stale name. Assign the FQN at definition, e.g. with @Fqn',
-      { fqn },
+      {
+        fqn,
+        hint: 'An FQN is read once (by a decorator, a registry, a log line) and kept; a later one cannot reach them.',
+        fix: `Give the class its FQN where it is defined:\n@Fqn('${fqn}')\nclass ...`,
+      },
     );
   }
   const owner = targetOf.get(fqn)?.deref();
