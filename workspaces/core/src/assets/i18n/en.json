@@ -261,5 +261,14 @@
     "za": "Zhuang",
     "zh": "Chinese",
     "zu": "Zulu"
+  },
+  "leyyo.core.MessagingRole": {
+    "reader": "Reader",
+    "writer": "Writer"
+  },
+  "leyyo.core.MessagingKind": {
+    "declared": "Declared",
+    "observed": "Observed",
+    "assigned": "Assigned"
   }
 }

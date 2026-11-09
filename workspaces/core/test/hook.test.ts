@@ -19,6 +19,8 @@ import {
   sourceHookTool,
   sourceSettings,
   hub,
+  messagingHookTool,
+  type MessagingHook,
   type ConfigSource,
   type HookTransport,
   type SourceClosed,
@@ -443,5 +445,63 @@ describe('[36.6] hooks of every source and of one connection', () => {
     expect(central).toHaveLength(1);
     expect(registry.map((s) => s.channel)).toEqual(['test.opened']);
     hub.$testReset();
+  });
+});
+
+describe('[36.7] messaging endpoints', () => {
+  it('[36.7.1] endpoints go up once, the refresh sends the declared and the used ones again', async () => {
+    const sent: { channel: string; data: object }[] = [];
+    sourceHooks.hook(fakeTransport(sent));
+    const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
+    const input = {
+      area: 'broker',
+      tech: 'kafka',
+      source: 'main',
+      role: 'reader',
+      target: 'orders.order-created',
+      group: 'billing.invoice-generator',
+      mode: 'shared',
+    } as const;
+    messagingHookTool.declared(area, input);
+    messagingHookTool.declared(area, input);
+    const mark = messagingHookTool.observer(area, input);
+    mark();
+    mark();
+    const idle = messagingHookTool.observer(area, { ...input, target: 'orders.order-paid' });
+    messagingHookTool.assigned(area, { ...input, details: { partitions: [0, 3] } });
+    messagingHookTool.assigned(area, { ...input, details: { partitions: [0, 3] } });
+    messagingHookTool.assigned(area, { ...input, details: { partitions: [1] } });
+    await settle();
+    expect(sent.map((s) => s.channel)).toEqual([
+      'broker.endpoint-declared',
+      'broker.endpoint-observed',
+      'broker.endpoint-assigned',
+      'broker.endpoint-assigned',
+    ]);
+    expect(sent[0]?.data).toMatchObject({
+      role: 'reader',
+      target: 'orders.order-created',
+      group: 'billing.invoice-generator',
+      kind: 'declared',
+    });
+    expect(sent[3]?.data).toMatchObject({ kind: 'assigned', details: { partitions: [1] } });
+    sent.length = 0;
+    messagingHookTool.$testRefresh();
+    await settle();
+    expect(sent.map((s) => s.channel)).toEqual([
+      'broker.endpoint-declared',
+      'broker.endpoint-observed',
+    ]);
+    sent.length = 0;
+    messagingHookTool.$testRefresh();
+    idle();
+    await settle();
+    expect(
+      sent.map((s) => `${s.channel} ${String((s.data as { target: string }).target)}`),
+    ).toEqual([
+      'broker.endpoint-declared orders.order-created',
+      'broker.endpoint-observed orders.order-paid',
+    ]);
+    messagingHookTool.$testReset();
   });
 });

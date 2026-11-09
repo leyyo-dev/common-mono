@@ -8,6 +8,7 @@ import { findByFqn, getFqn } from '../registry/fqn.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import { HookSet, type HookEmitScope } from './hook-set.ts';
 import type { DigestKey, HookAddOptions, HookTransport } from './hook-transport.ts';
+import { useEverySource, type MessagingHook } from './messaging-hook.ts';
 
 /**
  * A secret as it leaves the process: the HMAC-SHA256 of it with the hook's key. One-way, so
@@ -126,16 +127,18 @@ export interface SourceHooks {
    * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
    * `leyyo.core.pool.attach-from-package`.
    */
-  hook(value: SourceHook | HookTransport, options?: HookAddOptions): void;
+  hook(value: MessagingHook | HookTransport, options?: HookAddOptions): void;
   /** Only for tests: forgets every hook. */
   $testReset(): void;
 }
 
 /** The set behind `sourceHooks`. */
-const everySource = new HookSet<SourceHook>('source', '@leyyo/core');
+const everySource = new HookSet<MessagingHook>('source', '@leyyo/core');
+// The endpoints of the messaging areas go to the same hooks of every source.
+useEverySource(everySource);
 
 class SourceHooksImpl implements SourceHooks {
-  hook(value: SourceHook | HookTransport, options?: HookAddOptions): void {
+  hook(value: MessagingHook | HookTransport, options?: HookAddOptions): void {
     everySource.add(value, options);
   }
 

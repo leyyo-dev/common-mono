@@ -449,3 +449,62 @@ and come through a second side of the hub:
   gives `sources` a transport, the hub is a hook of `sourceHooks`: every `opened` and `closed`
   goes up on its area's channel (`sql.opened`, `cache.closed`) at the moment it happens, also
   before the hub starts. A pool's own `.hook(...)` keeps working as before.
+
+## 7. Messaging endpoints (decided 2026-11-10)
+
+The messaging areas (broker, queue, pubsub, mqtt) tell the central application more than their
+connections: who reads and who writes what, how, and how it goes. One shape for all four, like
+the pairs and portions of entities:
+
+| Area   | `reader`          | `writer`  | `target`         |
+| ------ | ----------------- | --------- | ---------------- |
+| broker | consumer          | producer  | topic            |
+| queue  | consumer (worker) | producer  | queue            |
+| pubsub | subscriber        | publisher | channel, pattern |
+| mqtt   | subscriber        | publisher | topic filter     |
+
+### 7.1 Stage 1: endpoints
+
+`MessagingHook` (a `SourceHook` with three more events), on the area's channels, so they go up
+through the hub's area `sources` like `opened`:
+
+| Channel                    | When                                                                                                        | Data                                  |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `{area}.endpoint-declared` | a reader subscribes, a writer declares a target; again every 7 days                                         | `MessagingEndpoint`, `kind: declared` |
+| `{area}.endpoint-observed` | the first message really read or written, once per process and endpoint; again every 7 days when used since | `MessagingEndpoint`, `kind: observed` |
+| `{area}.endpoint-assigned` | the driver's assignment changed (a Kafka rebalance)                                                         | the endpoint and its `details`        |
+
+- `MessagingEndpoint`: `{ service, pod, area, tech, source, role, target, group?, mode?, purpose?,
+isPattern?, reason?, details?, kind, at }`. One record per target; the central application keeps
+  it by `area | source | role | target | group | service`.
+- `group` is the logical group; a broadcast group's pod part goes as `pod`.
+- `details` is the driver's own: the Kafka partitions of the pod (`{ partitions: [0, 3] }`), the
+  RabbitMQ queue, the NATS durable. The shape does not know a driver.
+- No stop event: a pod that dies sends none anyway. The central application ages what it has not
+  seen for a while (three months); the weekly refresh keeps the living ones fresh.
+- The kinds give three warnings: declared and never used, used and never declared, stale.
+- Reporting never waits or fails the work: it goes through the hook set and is dropped on failure;
+  the next refresh sends it again. A message costs one boolean write (`messagingHookTool.observer`).
+
+### 7.2 Stage 2: topic policy
+
+A target's policy is written in code next to its declaration and travels with the records:
+`owner` (the service that owns the target), `access` (`{ writers, readers }`, service names),
+`isSensitive` (its messages are never shown), `category`. The central application flags a
+service that is not in `access`; the library refuses it as a developer error when the policy says
+so (a guardrail; the broker's ACLs are the protection).
+
+### 7.3 Stage 3: health
+
+Every reader sends `{area}.endpoint-stats` every few minutes: messages read, handler failures,
+dead letters, the last message time, and the lag where the driver can tell it (Kafka). The writer
+side sends what it wrote and the failures. Counts are since the last stats, never values of
+messages.
+
+### 7.4 Stage 4: dead letters and commands
+
+- The central application reads the dead letter targets (`<topic>.dlq`) and shows them without
+  the data of sensitive targets.
+- Downstream commands, through the hub (`broker.commands`, shared or for one pod): pause and resume
+  a reader, replay a dead letter to its target, reset a reader's position. Each is behind a setting
+  of the service, off by default.

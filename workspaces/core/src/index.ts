@@ -467,6 +467,15 @@ export {
 } from './config/decorators.ts';
 export { HookSet, type HookEmitScope, type HookSetLeyyo } from './hook/hook-set.ts';
 export {
+  messagingHookTool,
+  type MessagingEndpoint,
+  type MessagingEndpointInput,
+  type MessagingHook,
+  type MessagingHookTool,
+} from './hook/messaging-hook.ts';
+export { MessagingKindItems, type MessagingKind } from './hook/messaging-kind.ts';
+export { MessagingRoleItems, type MessagingRole } from './hook/messaging-role.ts';
+export {
   hub,
   type Hub,
   type HubArea,

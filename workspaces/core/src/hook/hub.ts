@@ -2,7 +2,7 @@ import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { attachGuard } from '../provider/attach-guard.ts';
 import { testResets } from '../registry/test-resets.ts';
 import { logger } from '../log/logger.ts';
-import type { HookConsumeOptions, HookTransport } from './hook-transport.ts';
+import type { DigestKey, HookConsumeOptions, HookTransport } from './hook-transport.ts';
 import { sourceHooks } from './source-hook.ts';
 
 /** A downstream channel of an area: what comes down, and what the area does with it. */
@@ -65,6 +65,11 @@ export interface HubTopics {
 export interface HubUseOptions {
   /** The areas (`config`, `i18n`, `sources`); without it, the default of every other area. */
   readonly areas?: readonly string[];
+  /**
+   * The key the secrets of the data sources' events are digested with (HMAC-SHA256), given with
+   * the transport that first serves `sources`; without it their secrets are left out.
+   */
+  readonly digestKey?: DigestKey;
 }
 
 /**
@@ -197,7 +202,10 @@ class HubImpl implements Hub {
     // The data sources report through the hub from the first transport on (the area sources).
     if (!this._isForwarding && this.transportOf('sources') !== undefined) {
       this._isForwarding = true;
-      sourceHooks.hook(this._sourcesForwarder);
+      sourceHooks.hook(
+        this._sourcesForwarder,
+        options.digestKey === undefined ? {} : { digestKey: options.digestKey },
+      );
     }
   }
 
