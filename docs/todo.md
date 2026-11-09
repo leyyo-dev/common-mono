@@ -10,12 +10,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 - [1][low] Add transactions, streams and batches to leyyo/sql-mono (its `docs/todo.md`).
 
-### infra
-
-- [2][low] Log the call fields (leyyo rule ctx.9): the log schema maps the transports' call sets
-  by default, and the developer's `mapContext` adds only their own fields; `@leyyo/log-ecs` gets
-  fields for them (`http.route`, `messaging.destination.name`, `rpc.method`...) in its template.
-
 ### cli
 
 - [4][low] Write `leyyo migrate nest` (user, 2026-11-08): a ts-morph codemod from NestJS to

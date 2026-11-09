@@ -702,6 +702,10 @@ defaultName)` turns what `.configure(...)` takes into `SourceSettings` (the opti
   The tracer is `@leyyo/app-otel` of leyyo/app-mono: OTel SDK 3, the instrumentations of
   `auto-instrumentations-node` (sync loader hooks of `import-in-the-middle`), the OTLP exporter and
   the `OTEL_*` keys; metrics stay on the Prometheus endpoint, which the Collector scrapes.
+- **One name for logs and traces** (2026-11-09): `callAttributes` reads the call fields whose
+  rule names an `attribute`; the logger writes them to every line (`LogRecord.attributes`, ECS
+  fields typed in its template) and `tracing` to the span, with `ctx.kind` and
+  `ctx.correlationId` in both. `mapContext` of such a field is `leyyo.core.log.attribute-mapped`.
 - **HTTP client providers and pool** (leyyo/http-mono, 2026-11-09): undici, got, ky, superagent
   and the `fetch` of Node.js (in place of node-fetch) next to axios, each passing
   `httpClientSuite`; `httpClients` keeps the clients the application attaches
