@@ -435,7 +435,11 @@ and come through a second side of the hub:
   topic needed by several is one subscription, counted;
 - all topics share one consumer of the pod (every pod hears every message), subscribed again once
   after the needs change, never from inside a listener;
-- a listener that fails is logged and the others go on.
+- a need has a mode: `broadcast` (the default) every pod hears it (clearing a cache; a listener
+  that fails is logged and the others go on), `shared` one pod of the service hears it (work on
+  stored records, such as following a portion; a failure fails the message, so the broker tries it
+  again and moves it to its dead letters at last): `hub.need(area, topic, listener, { mode })`;
+  each mode is a consumer of its own (`<service>.hub-topics.<pod>`, `<service>.hub-topics`).
 
 ### 6.7 An area on its own, and the data sources (2026-11-10)
 

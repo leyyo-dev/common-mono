@@ -481,7 +481,9 @@ export {
   type HubArea,
   type HubChannel,
   type HubResync,
+  type HubNeedOptions,
   type HubTopicListener,
+  type HubTopicMode,
   type HubTopics,
   type HubUseOptions,
 } from './hook/hub.ts';

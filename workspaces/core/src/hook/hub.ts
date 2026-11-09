@@ -1,4 +1,5 @@
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { MultipleError } from '../errors/multiple.error.ts';
 import { attachGuard } from '../provider/attach-guard.ts';
 import { testResets } from '../registry/test-resets.ts';
 import { logger } from '../log/logger.ts';
@@ -45,19 +46,34 @@ export interface HubArea {
 export type HubTopicListener = (data: unknown, key: string | undefined) => Promise<void> | void;
 
 /**
+ * Who hears a domain topic: `broadcast` (the default) every pod of the service (clearing a cache;
+ * a listener that fails is logged), `shared` one pod of the service (work on stored records, such
+ * as following a portion; a listener that fails fails the message, so the broker tries it again
+ * and moves it to its dead letters at last).
+ */
+export type HubTopicMode = NonNullable<HookConsumeOptions['mode']>;
+
+/** How a topic is needed. */
+export interface HubNeedOptions {
+  readonly mode?: HubTopicMode;
+}
+
+/**
  * Where the hub hears domain topics (the topics of the leyyo rules `nam.3.1` and `nam.3.6`:
  * `{entity}.pair-changed`, `{catalog}.i18n-catalog-changed`, ...), which services publish to
  * each other, not through a central application: `brokerHubTopics(broker)` of `@leyyo/broker`.
- * Every pod hears every message.
  */
 export interface HubTopics {
   /**
-   * Subscribes to the topics with one consumer of this pod; returns what stops it. The hub calls
-   * it again with the whole list when its needs change.
+   * Subscribes to the topics with one consumer of this pod for the mode (`broadcast`: a group of
+   * the pod; `shared`: the group of the service); returns what stops it. The hub calls it again
+   * with the whole list of the mode when its needs change. A rejected handler is a message that
+   * was not handled.
    */
   subscribe(
     topics: readonly string[],
     handler: (topic: string, key: string | undefined, data: unknown) => Promise<void>,
+    options: { readonly mode: HubTopicMode },
   ): Promise<() => Promise<void>>;
 }
 
@@ -108,10 +124,16 @@ export interface Hub {
    * start of the hub (or now, when it runs) until the returned function is called. A topic needed
    * by several (three entities that need the same enum) is one subscription, counted; it stops
    * with the last one. The topics of the areas that share a topic source share one consumer,
-   * subscribed again once after the needs change. A listener that fails is logged. An area without
-   * a topic source hears nothing.
+   * subscribed again once after the needs change, one consumer per mode. In the `broadcast` mode
+   * (the default) a listener that fails is logged; in the `shared` mode it fails the message, so
+   * the broker tries it again. An area without a topic source hears nothing.
    */
-  need(area: string, topic: string, listener: HubTopicListener): () => void;
+  need(
+    area: string,
+    topic: string,
+    listener: HubTopicListener,
+    options?: HubNeedOptions,
+  ): () => void;
   /** Resolves when the subscriptions follow every need. */
   whenSynced(): Promise<void>;
   /** The domain topics subscribed now, sorted. */
@@ -143,9 +165,10 @@ class HubImpl implements Hub {
   private readonly _areas = new Map<string, HubArea>();
   private _stops: (() => Promise<void>)[] = [];
   private _sources = new Map<string, HubTopics>();
-  /** Area → topic → listeners. */
+  /** `area` NUL `mode` → topic → listeners. */
   private _needs = new Map<string, Map<string, Set<HubTopicListener>>>();
-  private _subscriptions = new Map<HubTopics, Subscription>();
+  /** A topic source → its consumer of each mode. */
+  private _subscriptions = new Map<HubTopics, Map<HubTopicMode, Subscription>>();
   private _isStarted = false;
   private _sync: Promise<void> = Promise.resolve();
   private _isForwarding = false;
@@ -183,7 +206,13 @@ class HubImpl implements Hub {
   }
 
   get topics(): readonly string[] {
-    return [...new Set([...this._subscriptions.values()].flatMap((s) => s.topics))].sort();
+    return [
+      ...new Set(
+        [...this._subscriptions.values()].flatMap((byMode) =>
+          [...byMode.values()].flatMap((s) => s.topics),
+        ),
+      ),
+    ].sort();
   }
 
   transportOf(area: string): HookTransport | undefined {
@@ -220,12 +249,18 @@ class HubImpl implements Hub {
     );
   }
 
-  need(area: string, topic: string, listener: HubTopicListener): () => void {
-    const topics = this._needs.get(area) ?? new Map<string, Set<HubTopicListener>>();
+  need(
+    area: string,
+    topic: string,
+    listener: HubTopicListener,
+    options: HubNeedOptions = {},
+  ): () => void {
+    const needKey = `${area}\u0000${options.mode ?? 'broadcast'}`;
+    const topics = this._needs.get(needKey) ?? new Map<string, Set<HubTopicListener>>();
     const set = topics.get(topic) ?? new Set<HubTopicListener>();
     set.add(listener);
     topics.set(topic, set);
-    this._needs.set(area, topics);
+    this._needs.set(needKey, topics);
     this._resync();
     let isGone = false;
     return () => {
@@ -237,8 +272,8 @@ class HubImpl implements Hub {
       if (set.size === 0 && topics.get(topic) === set) {
         topics.delete(topic);
       }
-      if (topics.size === 0 && this._needs.get(area) === topics) {
-        this._needs.delete(area);
+      if (topics.size === 0 && this._needs.get(needKey) === topics) {
+        this._needs.delete(needKey);
       }
       this._resync();
     };
@@ -345,19 +380,24 @@ class HubImpl implements Hub {
   private _resync(): void {
     this._sync = this._sync
       .then(async () => {
-        const wanted = new Map<HubTopics, Set<string>>();
+        const wanted = new Map<HubTopics, Map<HubTopicMode, Set<string>>>();
         if (this._isStarted) {
-          for (const [area, topics] of this._needs) {
+          for (const [needKey, topics] of this._needs) {
+            const { area, mode } = this._split(needKey);
             const source = this._sourceOf(area);
             if (source !== undefined) {
-              const set = wanted.get(source) ?? new Set<string>();
+              const byMode = wanted.get(source) ?? new Map<HubTopicMode, Set<string>>();
+              const set = byMode.get(mode) ?? new Set<string>();
               topics.forEach((_listeners, topic) => set.add(topic));
-              wanted.set(source, set);
+              byMode.set(mode, set);
+              wanted.set(source, byMode);
             }
           }
         }
         for (const source of new Set([...this._subscriptions.keys(), ...wanted.keys()])) {
-          await this._follow(source, [...(wanted.get(source) ?? [])].sort());
+          for (const mode of ['broadcast', 'shared'] as const) {
+            await this._follow(source, mode, [...(wanted.get(source)?.get(mode) ?? [])].sort());
+          }
         }
       })
       .catch((e: unknown) => {
@@ -365,45 +405,74 @@ class HubImpl implements Hub {
       });
   }
 
-  /** Makes the consumer of a topic source read these topics. */
-  private async _follow(source: HubTopics, topics: readonly string[]): Promise<void> {
-    const current = this._subscriptions.get(source);
+  /** The area and the mode of a need's key. */
+  private _split(needKey: string): { area: string; mode: HubTopicMode } {
+    const at = needKey.indexOf('\u0000');
+    return {
+      area: needKey.slice(0, at),
+      mode: needKey.slice(at + 1) === 'shared' ? 'shared' : 'broadcast',
+    };
+  }
+
+  /** Makes the consumer of a topic source and a mode read these topics. */
+  private async _follow(
+    source: HubTopics,
+    mode: HubTopicMode,
+    topics: readonly string[],
+  ): Promise<void> {
+    const byMode = this._subscriptions.get(source) ?? new Map<HubTopicMode, Subscription>();
+    const current = byMode.get(mode);
     if ((current?.topics ?? []).join(' ') === topics.join(' ')) {
       return;
     }
-    this._subscriptions.delete(source);
+    byMode.delete(mode);
     await current?.stop();
-    if (topics.length === 0) {
-      return;
+    if (topics.length > 0) {
+      const stop = await source.subscribe(
+        topics,
+        (topic, key, data) => this._hear(source, mode, topic, key, data),
+        { mode },
+      );
+      byMode.set(mode, { stop, topics });
     }
-    const stop = await source.subscribe(topics, (topic, key, data) =>
-      this._hear(source, topic, key, data),
-    );
-    this._subscriptions.set(source, { stop, topics });
+    if (byMode.size === 0) {
+      this._subscriptions.delete(source);
+    } else {
+      this._subscriptions.set(source, byMode);
+    }
   }
 
   /**
-   * Hands a message to every listener of its topic in the areas of its source; one that fails is
-   * logged.
+   * Hands a message to every listener of its topic in the areas of its source and mode. In the
+   * `broadcast` mode a listener that fails is logged; in the `shared` mode the failures fail the
+   * message, after every listener ran.
    */
   private async _hear(
     source: HubTopics,
+    mode: HubTopicMode,
     topic: string,
     key: string | undefined,
     data: unknown,
   ): Promise<void> {
     const listeners = [...this._needs]
-      .filter(([area]) => this._sourceOf(area) === source)
+      .filter(([needKey]) => {
+        const need = this._split(needKey);
+        return need.mode === mode && this._sourceOf(need.area) === source;
+      })
       .flatMap(([, topics]) => [...(topics.get(topic) ?? [])]);
-    await Promise.all(
-      listeners.map(async (listener) => {
-        try {
-          await listener(data, key);
-        } catch (e) {
-          log.error('a hub topic listener failed', BaseError.cast(e), { topic });
-        }
-      }),
-    );
+    const results = await Promise.allSettled(listeners.map(async (l) => l(data, key)));
+    const failures = results.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []));
+    if (failures.length === 0) {
+      return;
+    }
+    if (mode === 'shared') {
+      throw failures.length === 1
+        ? failures[0]
+        : MultipleError.of(failures.map((f) => BaseError.cast(f)));
+    }
+    for (const failure of failures) {
+      log.error('a hub topic listener failed', BaseError.cast(failure), { topic });
+    }
   }
 
   /** Listens first, then takes the state, then declares, so nothing that comes down is missed. */

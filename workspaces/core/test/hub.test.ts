@@ -135,11 +135,20 @@ class FakeTopics implements HubTopics {
     ((topic: string, key: string | undefined, data: unknown) => Promise<void>) | undefined;
   private _topics: readonly string[] = [];
 
+  readonly modes: string[] = [];
+  readonly handlers = new Map<
+    string,
+    (topic: string, key: string | undefined, data: unknown) => Promise<void>
+  >();
+
   subscribe(
     topics: readonly string[],
     handler: (topic: string, key: string | undefined, data: unknown) => Promise<void>,
+    options?: { mode: string },
   ): Promise<() => Promise<void>> {
     this.subscriptions.push(topics);
+    this.modes.push(options?.mode ?? 'broadcast');
+    this.handlers.set(options?.mode ?? 'broadcast', handler);
     this._handler = handler;
     this._topics = topics;
     return Promise.resolve(() => {
@@ -240,5 +249,31 @@ describe('[42.3] areas on their own', () => {
       'com.acme.brand.i18n-catalog-changed',
       'com.acme.brand.pair-changed',
     ]);
+  });
+});
+
+describe('[42.4] shared needs', () => {
+  it('[42.4.1] a shared need has a consumer of its own and its failures fail the message', async () => {
+    const topics = new FakeTopics();
+    hub.useTopics(topics);
+    hub.need('entity', 'com.acme.brand.pair-changed', () => {
+      throw new Error('cache gone');
+    });
+    hub.need(
+      'entity',
+      'com.acme.brand.portion-changed',
+      () => {
+        throw new Error('database down');
+      },
+      { mode: 'shared' },
+    );
+    await hub.start();
+    expect([...topics.modes].sort()).toEqual(['broadcast', 'shared']);
+    await expect(
+      topics.handlers.get('broadcast')?.('com.acme.brand.pair-changed', undefined, {}),
+    ).resolves.toBeUndefined();
+    await expect(
+      topics.handlers.get('shared')?.('com.acme.brand.portion-changed', undefined, {}),
+    ).rejects.toThrow('database down');
   });
 });
