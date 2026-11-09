@@ -11,6 +11,7 @@ import {
   testResets,
   type ConfigSource,
   type HookTransport,
+  type HubTopics,
 } from '@leyyo/core';
 
 const source = (values: Record<string, string>): ConfigSource => ({
@@ -124,5 +125,82 @@ describe('[42.1] the hub', () => {
     expect(down.asked).toEqual(['logger.levels']);
     expect(again.state).toBe('running');
     await again.stop();
+  });
+});
+
+/** Topics in memory: each subscription with its topics, and a way to publish. */
+class FakeTopics implements HubTopics {
+  readonly subscriptions: (readonly string[])[] = [];
+  private _handler:
+    ((topic: string, key: string | undefined, data: unknown) => Promise<void>) | undefined;
+  private _topics: readonly string[] = [];
+
+  subscribe(
+    topics: readonly string[],
+    handler: (topic: string, key: string | undefined, data: unknown) => Promise<void>,
+  ): Promise<() => Promise<void>> {
+    this.subscriptions.push(topics);
+    this._handler = handler;
+    this._topics = topics;
+    return Promise.resolve(() => {
+      this._handler = undefined;
+      this._topics = [];
+      return Promise.resolve();
+    });
+  }
+
+  async publish(topic: string, data: unknown, key?: string): Promise<void> {
+    if (this._topics.includes(topic)) {
+      await this._handler?.(topic, key, data);
+    }
+  }
+}
+
+describe('[42.2] domain topics', () => {
+  it('[42.2.1] a topic needed twice is one subscription; it stops with the last need', async () => {
+    const topics = new FakeTopics();
+    hub.useTopics(topics);
+    const heard: string[] = [];
+    // Needed before the start: subscribed when the hub starts.
+    const stopA = hub.need('com.acme.order-status.i18n-catalog-changed', (d) => {
+      heard.push(`a:${String(d)}`);
+    });
+    const stopB = hub.need('com.acme.order-status.i18n-catalog-changed', (d) => {
+      heard.push(`b:${String(d)}`);
+    });
+    expect(topics.subscriptions).toEqual([]);
+    await hub.start();
+    expect(hub.topics).toEqual(['com.acme.order-status.i18n-catalog-changed']);
+    await topics.publish('com.acme.order-status.i18n-catalog-changed', 'x');
+    const stopC = hub.need('com.acme.brand.pair-changed', () => {
+      throw new Error('broken listener');
+    });
+    await hub.whenSynced();
+    expect(hub.topics).toEqual([
+      'com.acme.brand.pair-changed',
+      'com.acme.order-status.i18n-catalog-changed',
+    ]);
+    await topics.publish('com.acme.brand.pair-changed', 'y');
+    stopA();
+    stopA();
+    await hub.whenSynced();
+    await topics.publish('com.acme.order-status.i18n-catalog-changed', 'z');
+    stopB();
+    stopC();
+    await hub.whenSynced();
+    expect(hub.topics).toEqual([]);
+    expect(heard).toEqual(['a:x', 'b:x', 'b:z']);
+    expect(topics.subscriptions).toHaveLength(2);
+  });
+
+  it('[42.2.2] without useTopics needs are kept and nothing is heard', async () => {
+    const stop = hub.need('com.acme.brand.pair-changed', () => undefined);
+    await hub.start();
+    expect(hub.topics).toEqual([]);
+    stop();
+    expect(() => {
+      hub.useTopics(new FakeTopics());
+      hub.useTopics(new FakeTopics());
+    }).toThrow(DeveloperError);
   });
 });

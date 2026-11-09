@@ -466,7 +466,15 @@ export {
   type SecretOptions,
 } from './config/decorators.ts';
 export { HookSet, type HookEmitScope, type HookSetLeyyo } from './hook/hook-set.ts';
-export { hub, type Hub, type HubArea, type HubChannel, type HubResync } from './hook/hub.ts';
+export {
+  hub,
+  type Hub,
+  type HubArea,
+  type HubChannel,
+  type HubResync,
+  type HubTopicListener,
+  type HubTopics,
+} from './hook/hub.ts';
 export {
   defineLocalEvent,
   localEvents,

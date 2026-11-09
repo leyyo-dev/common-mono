@@ -422,3 +422,17 @@ A change for another service or with an older version is skipped; the levels go 
 `logger.ota.setLevels` (actor `hub`). The answer at start is the whole state: it replaces the OTA
 levels. `LOG_SHOULD_FETCH_ON_START` (on by default) turns the request off. A level that is off is
 one empty function (the leyyo rule `log.9.3`), so changing levels this way costs nothing per line.
+
+### 6.6 Domain topics (2026-11-10)
+
+Some changes do not come from a central application: a service publishes them for the others
+(`{entity}.pair-changed`, `nam.3.1` of the leyyo rules) or the text server publishes them on topics
+of the models (`{catalog}.i18n-catalog-changed`, `nam.3.6`). They keep their names (no `leyyo.`)
+and come through a second side of the hub:
+
+- the application attaches where they are heard, once: `hub.useTopics(brokerHubTopics(broker))`;
+- an area needs a topic with `hub.need(topic, listener)` and gets back what drops the need; a
+  topic needed by several is one subscription, counted;
+- all topics share one consumer of the pod (every pod hears every message), subscribed again once
+  after the needs change, never from inside a listener;
+- a listener that fails is logged and the others go on.
