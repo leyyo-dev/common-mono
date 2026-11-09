@@ -511,6 +511,32 @@ describe('[14.1] logger', () => {
     );
     expect(logger.stackLegend()).toBe('~=/srv/app/, $=node_modules, #m=@mercedes, #_=@leyyo');
   });
+  it('[14.1.18] a level that is off is one empty function, switched by OTA and the config', () => {
+    const log = logger.named('test.log.Switch');
+    // A switch is built on its first use after a change; isEnabled builds it.
+    const built = (): typeof log => {
+      log.isEnabled('info');
+      return log;
+    };
+    // The default level is info: trace and debug share the empty method, info writes.
+    expect(built().debug).toBe(log.trace);
+    expect(log.info).not.toBe(log.debug);
+    const lines = logger.$testCapture();
+    log.debug('hidden');
+    logger.ota.setLevels({ 'test.log.Switch': 'debug' }, { actor: 'test' });
+    expect(built().debug).not.toBe(log.trace);
+    log.debug('shown');
+    logger.ota.setLevels({ 'test.log.Switch': null }, { actor: 'test' });
+    config.load({ sources: [source({ LOG_LEVEL: 'warn' })] });
+    expect(log.isEnabled('info')).toBe(false);
+    expect(log.info).toBe(log.debug);
+    config.load({ sources: [source({ LOG_LEVEL: 'trace' })] });
+    log.trace('traced');
+    expect(lines.filter((l) => l.logger === 'test.log.Switch').map((l) => l.message)).toEqual([
+      'shown',
+      'traced',
+    ]);
+  });
 });
 
 const hostDef = defineHost({ fqn: 'test.log.Controller', context: 'http' });

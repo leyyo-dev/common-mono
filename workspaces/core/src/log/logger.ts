@@ -1,4 +1,5 @@
 import { CommonConfig } from '../config/common.ts';
+import { configCommits } from '../config/commit-signal.ts';
 import { config } from '../config/engine.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import type { DurationKind } from '../handler/duration.ts';
@@ -98,7 +99,8 @@ interface LogState {
   /** Raised on every change of the rules; the cache below is valid for one version. */
   version: number;
   cache: { version: number; settings: LogConfig | undefined; rules: Map<string, LevelRule> };
-  readonly thresholds: Map<string, LogLevel>;
+  /** The level switch of every logger name; rebuilt after every change of the rules. */
+  readonly switches: Map<string, LevelSwitch>;
   /** Lines kept back while the application starts (see `hold`). */
   held: LogRecord[] | undefined;
   readonly warned: Set<string>;
@@ -134,6 +136,71 @@ const DURATION_LEVELS: Readonly<Record<DurationKind, LineLevel>> = {
   error: 'error',
 };
 
+/** A log method as a logger name's switch holds it: the writer of a level, or nothing. */
+type LineWrite = (this: Logger, message: string, ...args: unknown[]) => void;
+
+/** A log method as callers see it: a message, then fields, or an error and fields. */
+export interface LogMethod {
+  (message: string, fields?: LazyFields): void;
+  (message: string, error: unknown, fields?: LazyFields): void;
+}
+
+/**
+ * What every level of one logger name does now: the writer of the level when it is on, `NOOP`
+ * when it is off. A disabled line costs one call of an empty function; no level is checked per
+ * line. After a change of the rules every switch holds the resolvers, which build it once.
+ */
+interface LevelSwitch {
+  readonly name: string;
+  fns: Readonly<Record<LineLevel, LineWrite>>;
+  isBuilt: boolean;
+}
+
+/** The method of a level that is off. */
+const NOOP: LineWrite = () => undefined;
+
+/** The writer of every level, what a switch holds when the level is on; set by `Logger`. */
+let WRITERS: Readonly<Record<LineLevel, LineWrite>>;
+/** What a switch holds after a change of the rules: it builds the switch, then writes or not. */
+let RESOLVERS: Readonly<Record<LineLevel, LineWrite>>;
+
+const LINE_LEVELS: readonly LineLevel[] = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
+
+/** Raises the version of the state and rebuilds the switches on their next use. */
+function bump(state: LogState): void {
+  state.version += 1;
+  invalidate(state);
+}
+
+/** Sets every switch to the resolvers, which build it with the rules in effect on its next call. */
+function invalidate(state: LogState): void {
+  for (const sw of state.switches.values()) {
+    sw.fns = RESOLVERS;
+    sw.isBuilt = false;
+  }
+}
+
+/** Builds a switch from the rules in effect. */
+function build(state: LogState, sw: LevelSwitch): void {
+  const threshold = matchRule(sw.name, currentRules(state)).level;
+  const fns = {} as Record<LineLevel, LineWrite>;
+  for (const level of LINE_LEVELS) {
+    fns[level] = isLevelOn(level, threshold) ? WRITERS[level] : NOOP;
+  }
+  sw.fns = fns;
+  sw.isBuilt = true;
+}
+
+/** The switch of a logger name, made unbuilt the first time. */
+function switchOf(state: LogState, name: string): LevelSwitch {
+  let sw = state.switches.get(name);
+  if (sw === undefined) {
+    sw = { name, fns: RESOLVERS, isBuilt: false };
+    state.switches.set(name, sw);
+  }
+  return sw;
+}
+
 /**
  * Writes log lines: `log.info('order created', { orderId })`,
  * `log.error('save failed', err, { orderId })`. The message is always a fixed text; fields may
@@ -146,6 +213,7 @@ export class Logger {
   private readonly _target: LoggerTarget | undefined;
   private readonly _fields: LogFields;
   private readonly _tags: readonly string[];
+  private _sw: LevelSwitch | undefined;
 
   /** @internal */
   constructor(
@@ -186,55 +254,41 @@ export class Logger {
 
   /** Whether a line of the level is written; check it before preparing several lines. */
   isEnabled(level: LineLevel): boolean {
-    return isLevelOn(level, this._threshold());
+    const sw = this._switch();
+    if (!sw.isBuilt) {
+      build(this._state, sw);
+    }
+    return sw.fns[level] !== NOOP;
   }
 
-  /** Writes at `trace`: very detailed flow; never on in production. */
-  trace(message: string, fields?: LazyFields): void;
-  /** Writes at `trace` with an error. */
-  trace(message: string, error: unknown, fields?: LazyFields): void;
-  trace(message: string, ...args: unknown[]): void {
-    this._write('trace', message, args);
+  /** Writes at `trace`: very detailed flow; never on in production. Nothing when it is off. */
+  get trace(): LogMethod {
+    return this._switch().fns.trace;
   }
 
   /** Writes at `debug`: details for troubleshooting; off in production. */
-  debug(message: string, fields?: LazyFields): void;
-  /** Writes at `debug` with an error. */
-  debug(message: string, error: unknown, fields?: LazyFields): void;
-  debug(message: string, ...args: unknown[]): void {
-    this._write('debug', message, args);
+  get debug(): LogMethod {
+    return this._switch().fns.debug;
   }
 
   /** Writes at `info`: important business and lifecycle events. */
-  info(message: string, fields?: LazyFields): void;
-  /** Writes at `info` with an error. */
-  info(message: string, error: unknown, fields?: LazyFields): void;
-  info(message: string, ...args: unknown[]): void {
-    this._write('info', message, args);
+  get info(): LogMethod {
+    return this._switch().fns.info;
   }
 
   /** Writes at `warn`: something unexpected that was handled. */
-  warn(message: string, fields?: LazyFields): void;
-  /** Writes at `warn` with an error. */
-  warn(message: string, error: unknown, fields?: LazyFields): void;
-  warn(message: string, ...args: unknown[]): void {
-    this._write('warn', message, args);
+  get warn(): LogMethod {
+    return this._switch().fns.warn;
   }
 
-  /** Writes at `error`: a unit of work failed and needs attention. */
-  error(message: string, fields?: LazyFields): void;
-  /** Writes at `error` with the error that made it fail. */
-  error(message: string, error: unknown, fields?: LazyFields): void;
-  error(message: string, ...args: unknown[]): void {
-    this._write('error', message, args);
+  /** Writes at `error`: a unit of work failed and needs attention; with the error that made it fail. */
+  get error(): LogMethod {
+    return this._switch().fns.error;
   }
 
-  /** Writes at `fatal`: the process cannot go on. */
-  fatal(message: string, fields?: LazyFields): void;
-  /** Writes at `fatal` with the error that ends the process. */
-  fatal(message: string, error: unknown, fields?: LazyFields): void;
-  fatal(message: string, ...args: unknown[]): void {
-    this._write('fatal', message, args);
+  /** Writes at `fatal`: the process cannot go on; with the error that ends it. */
+  get fatal(): LogMethod {
+    return this._switch().fns.fatal;
   }
 
   /**
@@ -245,16 +299,37 @@ export class Logger {
     this._write(DURATION_LEVELS[kind], message, fields === undefined ? [] : [fields], durationMs);
   }
 
-  private _threshold(): LogLevel {
-    const state = this._state;
-    const rules = currentRules(state);
-    const name = this.name ?? '';
-    let threshold = state.thresholds.get(name);
-    if (threshold === undefined) {
-      threshold = matchRule(name, rules).level;
-      state.thresholds.set(name, threshold);
-    }
-    return threshold;
+  /** The switch of this logger's name, found once and kept. */
+  private _switch(): LevelSwitch {
+    this._sw ??= switchOf(this._state, this.name ?? '');
+    return this._sw;
+  }
+
+  /** Writes a line of a level that is on; the writers of the switches call it. */
+  private _line(level: LineLevel, message: string, args: readonly unknown[]): void {
+    emit(this._state, this._build(level, message, args, undefined));
+  }
+
+  static {
+    // The writers and resolvers of the switches, made here so they may call `_line`.
+    WRITERS = Object.fromEntries(
+      LINE_LEVELS.map((level): [LineLevel, LineWrite] => [
+        level,
+        function write(this: Logger, message: string, ...args: unknown[]): void {
+          this._line(level, message, args);
+        },
+      ]),
+    ) as Record<LineLevel, LineWrite>;
+    RESOLVERS = Object.fromEntries(
+      LINE_LEVELS.map((level): [LineLevel, LineWrite] => [
+        level,
+        function resolve(this: Logger, message: string, ...args: unknown[]): void {
+          if (this.isEnabled(level)) {
+            this._line(level, message, args);
+          }
+        },
+      ]),
+    ) as Record<LineLevel, LineWrite>;
   }
 
   private _write(
@@ -535,7 +610,6 @@ function currentRules(state: LogState): Map<string, LevelRule> {
     }
   }
   state.cache = { version: state.version, settings, rules };
-  state.thresholds.clear();
   return rules;
 }
 
@@ -577,7 +651,7 @@ function patchLevels(state: LogState, layer: Map<string, LogLevel>, patch: Level
       layer.set(key, level);
     }
   }
-  state.version += 1;
+  bump(state);
   return rejected;
 }
 
@@ -726,7 +800,7 @@ export class RootLogger extends Logger {
           state.otaPiiKeys.delete(name);
         }
       }
-      state.version += 1;
+      bump(state);
       const log = this.named('leyyo.core.Logger');
       if (rejected.length > 0) {
         log.error('invalid PII keys skipped', { rejected });
@@ -746,6 +820,10 @@ export class RootLogger extends Logger {
   constructor(state: LogState) {
     super(state, undefined, {}, []);
     this._rootState = state;
+    // A change of the config values (LOG_LEVEL, LOG_LEVELS) rebuilds the switches on their next use.
+    configCommits.on(() => {
+      invalidate(state);
+    });
   }
 
   /** The attached writer every line goes to; `undefined` while lines go to the console. */
@@ -811,7 +889,7 @@ export class RootLogger extends Logger {
   /** Removes every rule of a layer; the layers below apply again. */
   resetLevels(layer: 'code' | 'ota'): this {
     (layer === 'code' ? this._rootState.codeLevels : this._rootState.otaLevels).clear();
-    this._rootState.version += 1;
+    bump(this._rootState);
     return this;
   }
 
@@ -822,7 +900,7 @@ export class RootLogger extends Logger {
         this._rootState.codePiiKeys.add(key.trim().toLowerCase());
       }
     }
-    this._rootState.version += 1;
+    bump(this._rootState);
     return this;
   }
 
@@ -867,7 +945,7 @@ export class RootLogger extends Logger {
       }
     }
     this._rootState.limits = limits;
-    this._rootState.version += 1;
+    bump(this._rootState);
     return this;
   }
 
@@ -905,7 +983,7 @@ export class RootLogger extends Logger {
       );
     }
     shortcuts.set(letter, name);
-    this._rootState.version += 1;
+    bump(this._rootState);
     return this;
   }
 
@@ -913,7 +991,7 @@ export class RootLogger extends Logger {
   addStackPrefix(prefix: string): this {
     if (prefix !== '' && !this._rootState.stackPrefixes.includes(prefix)) {
       this._rootState.stackPrefixes.push(prefix);
-      this._rootState.version += 1;
+      bump(this._rootState);
     }
     return this;
   }
@@ -927,7 +1005,7 @@ export class RootLogger extends Logger {
       throw alreadySet('stack compact setting', 'setStackCompact');
     }
     this._rootState.stackCompact = isCompact;
-    this._rootState.version += 1;
+    bump(this._rootState);
     return this;
   }
 
@@ -941,7 +1019,7 @@ export class RootLogger extends Logger {
       throw alreadySet('stack strip folders', 'setStackStripDirs');
     }
     this._rootState.stackStripDirs = [...dirs];
-    this._rootState.version += 1;
+    bump(this._rootState);
     return this;
   }
 
@@ -1060,7 +1138,7 @@ export class RootLogger extends Logger {
     state.format = undefined;
     state.codeLevels.clear();
     state.otaLevels.clear();
-    state.version += 1;
+    bump(state);
     state.held = undefined;
     state.warned.clear();
     state.lines = 0;
@@ -1120,7 +1198,7 @@ function createState(): LogState {
     otaLevels: new Map(),
     version: 0,
     cache: { version: -1, settings: undefined, rules: new Map() },
-    thresholds: new Map(),
+    switches: new Map(),
     held: undefined,
     warned: new Set(),
     lines: 0,

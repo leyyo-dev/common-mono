@@ -1,4 +1,5 @@
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { configCommits } from './commit-signal.ts';
 import { ErrorDef } from '../errors/error-def.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import { container as globalContainer, type Container } from '../di/container.ts';
@@ -580,6 +581,7 @@ export class ConfigEngine {
     this._listeners.clear();
     this._audit.length = 0;
     this._queue = Promise.resolve();
+    configCommits.fire();
   }
 
   /** Whether a load builds the section: always, or once it was read when it is on demand. */
@@ -1047,6 +1049,7 @@ export class ConfigEngine {
       report.push(...b.report);
     }
     this._report = report;
+    configCommits.fire();
   }
 
   private _loadLate(section: Section): object | undefined {
