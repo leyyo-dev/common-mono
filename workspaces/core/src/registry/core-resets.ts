@@ -1,6 +1,7 @@
 import { asl } from '../asl/asl.ts';
 import { correlation } from '../asl/correlation.ts';
 import { callLanguage, errorTexts } from '../asl/language.ts';
+import { tracing } from '../asl/tracing.ts';
 import { config } from '../config/engine.ts';
 import { settings } from '../config/settings.ts';
 import { container } from '../di/container.ts';
@@ -23,6 +24,9 @@ testResets.register('leyyo.core.asl', () => {
 });
 testResets.register('leyyo.core.correlation', () => {
   correlation.$testReset();
+});
+testResets.register('leyyo.core.tracing', () => {
+  tracing.$testReset();
 });
 testResets.register('leyyo.core.call-language', () => {
   callLanguage.$testReset();

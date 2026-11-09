@@ -3,6 +3,7 @@ import { config } from '../config/engine.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import type { DurationKind } from '../handler/duration.ts';
 import { callScope } from '../handler/scope.ts';
+import { tracing } from '../asl/tracing.ts';
 import { provider } from '../provider/pool.ts';
 import { nameOf } from '../registry/fqn.ts';
 import { LogConfig } from '../config/log.config.ts';
@@ -340,6 +341,7 @@ function readContext(): LogContext | undefined {
     return undefined;
   }
   const path = scope.contextPath;
+  const trace = tracing.activeIds();
   return Object.fromEntries(
     Object.entries({
       kind: scope.kind,
@@ -347,6 +349,8 @@ function readContext(): LogContext | undefined {
       // The path of a context without parents only repeats its id.
       contextPath: path !== undefined && path.length > 1 ? path : undefined,
       correlationId: scope.correlationId,
+      traceId: trace?.traceId,
+      spanId: trace?.spanId,
     }).filter(([, value]) => value !== undefined),
   );
 }

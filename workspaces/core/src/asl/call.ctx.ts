@@ -24,7 +24,12 @@ export interface CallHandlerFields {
  */
 export const callHandler: AslRuleSet<CallHandlerFields> = defineAslRules<CallHandlerFields>(
   'leyyo.core.CallHandler',
-  { name: 'text', isOk: 'boolean', errorType: 'text', errorStatus: 'integer' },
+  {
+    name: { type: 'text', attribute: 'code.function.name' },
+    isOk: 'boolean',
+    errorType: { type: 'text', attribute: 'error.type' },
+    errorStatus: 'integer',
+  },
 );
 
 /**
@@ -49,10 +54,10 @@ export interface MessagingFields {
 export const messaging: AslRuleSet<MessagingFields> = defineAslRules<MessagingFields>(
   'leyyo.core.Messaging',
   {
-    system: { type: 'text', kinds: ['event'] },
-    destination: { type: 'text', kinds: ['event'] },
-    group: { type: 'text', kinds: ['event'] },
-    messageId: { type: 'text', kinds: ['event'] },
+    system: { type: 'text', kinds: ['event'], attribute: 'messaging.system' },
+    destination: { type: 'text', kinds: ['event'], attribute: 'messaging.destination.name' },
+    group: { type: 'text', kinds: ['event'], attribute: 'messaging.consumer.group.name' },
+    messageId: { type: 'text', kinds: ['event'], attribute: 'messaging.message.id' },
     attempt: { type: 'integer', kinds: ['event'] },
   },
 );
@@ -75,10 +80,10 @@ export interface CliCallFields {
 
 /** The command of the running `cli` context: `cliCall.command`, `cliCall.exitCode`. */
 export const cliCall: AslRuleSet<CliCallFields> = defineAslRules<CliCallFields>('leyyo.core.Cli', {
-  command: { type: 'text', kinds: ['cli'] },
+  command: { type: 'text', kinds: ['cli'], attribute: 'process.command' },
   options: { type: 'List<text>', kinds: ['cli'] },
   isInteractive: { type: 'boolean', kinds: ['cli'] },
-  exitCode: { type: 'integer', kinds: ['cli'] },
+  exitCode: { type: 'integer', kinds: ['cli'], attribute: 'process.exit.code' },
 });
 
 /** The startup or shutdown of the application. */

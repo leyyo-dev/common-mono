@@ -2,6 +2,7 @@ import { DeveloperError } from '../errors/base.error.ts';
 import { asl } from './asl.ts';
 import type { HeaderBag } from './correlation.ts';
 import { aslPropagatedFields } from './rules.ts';
+import { tracing } from './tracing.ts';
 
 /** The W3C Baggage header; OpenTelemetry carries its own entries in it too. */
 const HEADER = 'baggage';
@@ -11,7 +12,8 @@ const MAX_BYTES = 8192;
 /**
  * Carries the context fields marked `propagate` across services, in the W3C `baggage` header of
  * HTTP calls and events: one entry per field, its FQN as the key and its value as percent-encoded
- * JSON (`com.yelmer.sales.Ctx.locale=%22tr%22`). Transports call it; services never do.
+ * JSON (`com.yelmer.sales.Ctx.locale=%22tr%22`), and the trace context (`traceparent`) of
+ * `tracing` when a tracer is plugged in. Transports call it; services never do.
  */
 export interface Propagation {
   /** The header name: `baggage`. */
@@ -35,6 +37,8 @@ class PropagationImpl implements Propagation {
   }
 
   toHeaders(headers: Record<string, string>): void {
+    // The trace context (`traceparent`) of the active span, when a tracer is plugged in.
+    tracing.inject(headers);
     const existing = Object.entries(headers).find(([k]) => k.toLowerCase() === HEADER);
     const entries = existing === undefined || existing[1] === '' ? [] : [existing[1]];
     let bytes = entries.join(',').length;
@@ -70,6 +74,8 @@ class PropagationImpl implements Propagation {
         { action: 'propagation.fromHeaders' },
       );
     }
+    // The caller's trace context, the parent of this call's span.
+    tracing.extract(headers);
     const raw = Object.entries(headers).find(([k]) => k.toLowerCase() === HEADER)?.[1];
     const text = typeof raw === 'string' ? raw : raw?.join(',');
     if (text === undefined || text === '') {

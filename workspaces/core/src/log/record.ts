@@ -17,6 +17,10 @@ export interface LogContext {
   /** Ids of the enclosing contexts followed by the active one; only for a forked context. */
   readonly contextPath?: readonly (string | number)[];
   readonly correlationId?: string;
+  /** The trace of the active span, when a tracer is plugged in (`tracing` of the core). */
+  readonly traceId?: string;
+  /** The active span. */
+  readonly spanId?: string;
 }
 
 /** One log line, built once and masked, then written by every provider. */

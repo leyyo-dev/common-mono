@@ -167,6 +167,29 @@ Transports carry two things of a context to the next service; services never wri
   `baggage` header, one entry per field (its FQN, its value as percent-encoded JSON), after the
   entries already there; `propagation.fromHeaders(headers)`, inside the new context, sets the ones
   it knows through their rules and skips the rest. The same header serves HTTP and events.
+- The trace context, when a tracer is plugged in (below): `propagation.toHeaders` writes the W3C
+  `traceparent` of the active span, `propagation.fromHeaders` keeps the caller's as the parent of
+  the call's span.
+
+## Traces
+
+`tracing` gives every handler call a span when a tracing package has plugged in its tracer
+(`@leyyo/app-otel` of leyyo/app-mono does it when the application imports it); without one
+nothing happens and nothing is loaded. `compileHandler` starts the span after the transport's
+`prepare` (which reads the caller's `traceparent`), runs the handler with it active, so the spans
+of the libraries below it are its children, and ends it with the outcome. The span's attributes
+are the call fields whose rule names an OpenTelemetry `attribute`, never personal data:
+
+```ts
+export const httpCall = defineAslRules<HttpCallFields>('leyyo.server.HttpCall', {
+  method: { type: 'text', attribute: 'http.request.method' },
+  route: { type: 'text', attribute: 'http.route' },
+});
+```
+
+Log lines written in a span carry its `traceId` and `spanId` in their context. A transport that
+runs a unit of work without `compileHandler` (a GraphQL operation) starts and ends its span with
+`tracing.start(name)` and `tracing.end(span, error)`.
 
 ## The language of a call
 

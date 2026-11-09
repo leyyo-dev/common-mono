@@ -1,4 +1,5 @@
 import { callHandler } from '../asl/call.ctx.ts';
+import { tracing, type TraceSpan } from '../asl/tracing.ts';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { CALL_INSTANCES, CallInstances } from '../di/call-instances.ts';
 import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
@@ -228,9 +229,12 @@ export function compileHandler(
           }
         }
         let result: HandlerResult;
+        let span: TraceSpan | undefined;
         try {
           prepare?.(ctx);
-          result = await run(ctx);
+          // After `prepare`, which reads the caller's trace context from the headers.
+          span = tracing.start(where);
+          result = await (span === undefined ? run(ctx) : span.within(() => run(ctx)));
         } catch (e) {
           result = toErrorResult(e, callScope()?.correlationId);
         }
@@ -271,6 +275,7 @@ export function compileHandler(
                 : { isOk: false, errorType: ended.error.name, errorStatus: ended.status },
             );
           }
+          tracing.end(span, ended.ok ? undefined : ended.error);
           const durationMs = ctx.elapsedMs;
           const durationKind = durationTool.classify(durationMs, limits);
           if (!ended.ok) {

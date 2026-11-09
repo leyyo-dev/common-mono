@@ -19,6 +19,11 @@ export interface AslFieldRule {
   readonly propagate?: boolean;
   /** Context kinds it may be set in, e.g. `['event']` for a topic; every kind when left out. */
   readonly kinds?: readonly AslKind[];
+  /**
+   * The OpenTelemetry attribute the value is written to on the span of the call (`http.route`,
+   * `messaging.destination.name`); a field without one is not written. Personal data never is.
+   */
+  readonly attribute?: string;
 }
 
 /** The rules of every field of `T`; a type alone is short for `{ type }`. */
@@ -77,6 +82,16 @@ export function aslPropagatedFields(): readonly {
 }[] {
   return ruleSets.flatMap((ruleSet) =>
     ruleSet.fields.filter((f) => f.rule.propagate === true).map((field) => ({ field, ruleSet })),
+  );
+}
+
+/**
+ * The fields with an OpenTelemetry `attribute` that are not personal data, for the span of a call.
+ * @internal
+ */
+export function aslAttributeFields(): readonly AslField[] {
+  return ruleSets.flatMap((set) =>
+    set.fields.filter((f) => f.rule.attribute !== undefined && f.rule.pii !== true),
   );
 }
 
