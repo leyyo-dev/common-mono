@@ -61,7 +61,6 @@ Decided on 2026-11-06 (where each goes):
 
 ### iam-server
 
-- [16][mid] Add to `@leyyo/common-i18n`: texts changed over the air, a text server.
 - [17][mid] Let the i18n service tell the services when texts change (user, 2026-11-08; leyyo
   rule `nam.3`, which has the table). Each message names its model in `fqn`:
   - `{enum FQN}.i18n-enum-changed` ("enum" is an enum or a literal), `{ fqn, keys? }`: holders of
@@ -78,9 +77,6 @@ Decided on 2026-11-06 (where each goes):
   - Consuming each is a setting of the project, `false` by default, like
     `RelationSettings.pairEvents` of leyyo/entity-mono for `{entity}.pair-changed`.
   - Nothing produces or consumes them yet.
-- [18][mid] Add language mapping: an unsupported language to a supported one (`pt` → `es`,
-  `az` → `tr`), a locale to its language, the default language (leyyo/entity-mono
-  `docs/design.md`, 5.4).
 
 ### config/secret and kubernetes
 
