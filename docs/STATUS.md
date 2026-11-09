@@ -710,7 +710,7 @@ defaultName)` turns what `.configure(...)` takes into `SourceSettings` (the opti
   application's code (the first stack frame outside leyyo and `node_modules`, or the `where`
   param); the `hint` and `fix` params say why and how to fix it; the text log prints the three
   under the error, the JSON log keeps them (`LoggedError.where`). The newcomer errors of the core
-  have them.
+  have them; since 2026-11-09 every developer error of every leyyo repository does (about 830).
 - **HTTP client providers and pool** (leyyo/http-mono, 2026-11-09): undici, got, ky, superagent
   and the `fetch` of Node.js (in place of node-fetch) next to axios, each passing
   `httpClientSuite`; `httpClients` keeps the clients the application attaches

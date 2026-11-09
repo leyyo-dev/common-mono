@@ -16,13 +16,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   Leyyo, a report first (`--dry-run`); after the refactor, grown while the NestJS projects move to
   impala-rd (its `docs/todo.md`).
 
-### developer errors that guide (user, 2026-11-08)
-
-- [5][mid] Give every other developer error its `hint` and `fix` (the leyyo rule `err.2.11`), repo
-  by repo, by their count: document-mono, sql-mono, queue-mono, mqtt-mono, broker-mono and the
-  others (about 440 throws on 2026-11-09). common-mono, cli-mono, entity-mono and orm-mono are
-  done; `where` comes from the stack.
-
 ## Phase 3
 
 ### iam-manager
