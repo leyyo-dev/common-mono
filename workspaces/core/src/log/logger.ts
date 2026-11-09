@@ -1028,6 +1028,11 @@ export class RootLogger extends Logger {
     return valueSetup(this._rootState).shortener.legend();
   }
 
+  /** The names of the loggers used so far, sorted; the hub declares them. */
+  names(): readonly string[] {
+    return [...this._rootState.switches.keys()].filter((n) => n !== '').sort();
+  }
+
   /** The rules in effect, one per key, with the layer each comes from. */
   levels(): readonly LevelRule[] {
     return [...currentRules(this._rootState).values()];

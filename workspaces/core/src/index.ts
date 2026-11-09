@@ -466,6 +466,7 @@ export {
   type SecretOptions,
 } from './config/decorators.ts';
 export { HookSet, type HookEmitScope, type HookSetLeyyo } from './hook/hook-set.ts';
+export { hub, type Hub, type HubArea, type HubChannel, type HubResync } from './hook/hub.ts';
 export {
   defineLocalEvent,
   localEvents,
@@ -652,3 +653,6 @@ export { handleUncaught, $leyyoUncaughtHandler, type UncaughtOptions } from './l
 
 // The resets of the singletons above, for testResets.$testRun() of a test kit.
 import './registry/core-resets.ts';
+
+// The area of the logger on the hub.
+import './log/logger-hub.ts';

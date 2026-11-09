@@ -326,7 +326,7 @@ interface SchedulerCommands {
   `stopped` (the process was stopped by `stopAll`). A cancel aborts the run's `ctx.signal`, as a
   timeout does; a run that ignores the signal goes on.
 
-## 6. The hub of an application (decided 2026-11-10, to build)
+## 6. The hub of an application (decided 2026-11-10)
 
 One hub per application keeps the downstream side and the declarations of every area, so the
 entities, packages and components of a service never wire a transport themselves. The other
@@ -395,3 +395,30 @@ Local events live only in memory: what must not be lost stays on the broker.
   full resend of the declarations, versioned changes with the older ones skipped, a full reload
   when a pod becomes leader, work queues with a lock for "one pod", polling where no event was
   sent. The hub takes them as the properties of section 6.2.
+
+### 6.5 The hub in code (2026-11-10)
+
+`hub` of `@leyyo/core`:
+
+| Who             | Call                                                                   |
+| --------------- | ---------------------------------------------------------------------- |
+| the application | `hub.use(transport)`, once (`attachGuard`; a package's try is refused) |
+| a package       | `hub.area({ name, declare, channels, resync })`, at import             |
+| the lifecycle   | `hub.start()` after the ready hooks, `hub.stop()` before the drain     |
+
+At start, area by area: it listens to the downstream channels (`mode: broadcast` or `shared`),
+asks for the state over the request channel when the area's setting says so, then sends
+`{area}.declared`. A failure is logged and the start goes on. Without a transport nothing runs.
+
+The first area is the logger's, in `@leyyo/core` itself:
+
+| Channel                 | Direction  | Data                                                 |
+| ----------------------- | ---------- | ---------------------------------------------------- |
+| `logger.declared`       | upstream   | `{ service, loggers }`: the logger names used so far |
+| `logger.levels-changed` | downstream | `{ service?, version, levels, reason? }`, every pod  |
+| `logger.levels`         | request    | asks `{ service }`, answers `{ version, levels }`    |
+
+A change for another service or with an older version is skipped; the levels go through
+`logger.ota.setLevels` (actor `hub`). The answer at start is the whole state: it replaces the OTA
+levels. `LOG_SHOULD_FETCH_ON_START` (on by default) turns the request off. A level that is off is
+one empty function (the leyyo rule `log.9.3`), so changing levels this way costs nothing per line.

@@ -28,4 +28,9 @@ export class LogConfig {
   @Field('List<text>') stackPrefixes: string[] = [];
   @Field('boolean') stackCompact = true;
   @Field('List<text> | undefined') stackStripDirs: string[] | undefined;
+  /**
+   * `LOG_SHOULD_FETCH_ON_START`: with a hub attached, take the levels set from the central
+   * application when the pod starts, so a pod set to `debug` stays there after a restart.
+   */
+  @Field('boolean') shouldFetchOnStart = true;
 }

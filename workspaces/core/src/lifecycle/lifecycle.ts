@@ -16,6 +16,7 @@ import { config as globalConfig, type ConfigEngine } from '../config/engine.ts';
 import { settings as globalSettings, type SettingsEngine } from '../config/settings.ts';
 import { finishSetup } from './setup.ts';
 import { localEventDef, localEvents, localListenersOf } from '../hook/local-events.ts';
+import { hub } from '../hook/hub.ts';
 
 /**
  * Stages of the application, in order. `config` is reserved for the config engine.
@@ -214,6 +215,8 @@ export class Lifecycle {
       this._moveTo('ready');
       await this._runStage('ready', targets, false, Number.POSITIVE_INFINITY);
       await this._settlePending();
+      // The hub starts last: the connections its transport uses are open by now.
+      await hub.start();
       // Classes loaded after the lock (ready hooks, deferred loads) are checked before running.
       this._registry.check();
       finishSetup();
@@ -362,6 +365,7 @@ export class Lifecycle {
     this._unwatch?.();
     this._unwatch = undefined;
     this._moveTo('draining');
+    await hub.stop();
     const deadline = performance.now() + this._stopTimeoutMs;
     const targets = this._targets(STOP_STAGES).filter((cls) => this._container.isResolved(cls));
     await this._runStage('drain', targets, true, deadline);
@@ -420,6 +424,7 @@ export class Lifecycle {
   /** After a failed start: shuts down the instances created so far, never throws. */
   private async _shutdownCreated(): Promise<void> {
     this._detachListeners();
+    await hub.stop();
     const targets = this._targets(STOP_STAGES).filter((cls) => this._container.isResolved(cls));
     await this._runStage('shutdown', targets, true, performance.now() + this._stopTimeoutMs).catch(
       () => undefined,
