@@ -61,22 +61,13 @@ Decided on 2026-11-06 (where each goes):
 
 ### iam-server
 
-- [17][mid] Let the i18n service tell the services when texts change (user, 2026-11-08; leyyo
-  rule `nam.3`, which has the table). Each message names its model in `fqn`:
-  - `{enum FQN}.i18n-enum-changed` ("enum" is an enum or a literal), `{ fqn, keys? }`: holders of
-    the pairs clear those values' pairs, all of the enum's without `keys` (leyyo/entity-mono);
-  - `{project FQN}.i18n-errors-changed`, `{ fqn, names? }` (the project's FQN, the class names of
-    the errors): services clear those error texts from core's `errorTexts`, all of the project's
-    without `names`;
-  - `{entity FQN}.i18n-meta-changed`, `{ fqn }`: the texts that describe the entity (its name,
-    the labels and descriptions of its properties, the names of its actions) are cleared;
-  - `{entity FQN}.i18n-resource-changed`, `{ fqn, id, ...fields }` (rarely used): the only one
-    with texts, each changed text field of the record in every language,
-    `{ fqn, id: '42', name: { tr: '...', en: '...' } }`; the owner takes them into the record,
-    holders of its pairs clear that record's pair.
-  - Consuming each is a setting of the project, `false` by default, like
-    `RelationSettings.pairEvents` of leyyo/entity-mono for `{entity}.pair-changed`.
-  - Nothing produces or consumes them yet.
+- [17][mid] Act on the text changes in the packages that show texts (leyyo/i18n-mono tells of them
+  since 2026-11-09, the topics of the leyyo rule `nam.3.6`: `{catalog}.i18n-catalog-changed`,
+  `{entity}.i18n-resources-changed`, `{bundle}.i18n-bundle-changed`), each behind a setting of
+  the project, off by default:
+  - the errors of a project (`{project}#errors`): clear those texts from core's `errorTexts`;
+  - the pairs of an enum's values and the texts that describe an entity: leyyo/entity-mono
+    `docs/todo.md` [5].
 
 ### config/secret and kubernetes
 
