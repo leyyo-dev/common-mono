@@ -137,3 +137,31 @@ describe('[1.4] groups', () => {
     expect(texts.entries('test.shop.Nothing', { language: 'en' })).toEqual({});
   });
 });
+
+describe('[1.5] watched sources', () => {
+  it('[1.5.1] a source that tells of a change is loaded again; reset stops watching', async () => {
+    @ErrorDef({ fqn: 'test.live.LockedError', message: 'locked' })
+    class LockedError extends NotFoundError {}
+    let text = 'Locked';
+    let changed: (() => void) | undefined;
+    let isStopped = false;
+    texts.useRemote({
+      name: 'server',
+      load: () => Promise.resolve({ en: { 'test.live.error': { LockedError: text } } }),
+      watch: (c) => {
+        changed = c;
+        return () => {
+          isStopped = true;
+        };
+      },
+    });
+    await texts.loadRemote();
+    expect(errorTexts.localize(new LockedError(), 'en')).toBe('Locked');
+    text = 'Locked by another user';
+    changed?.();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(errorTexts.localize(new LockedError(), 'en')).toBe('Locked by another user');
+    texts.$testReset();
+    expect(isStopped).toBe(true);
+  });
+});

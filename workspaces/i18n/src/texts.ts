@@ -22,6 +22,12 @@ export interface RemoteTextSource {
   readonly name: string;
   /** The texts, by language. */
   load(): Promise<Readonly<Record<string, TextEntries>>>;
+  /**
+   * Calls `changed` whenever the source's texts change (a text server told of a change), so the
+   * texts load the remote sources again; returns a function that stops it. A source without it is
+   * loaded only by `texts.loadRemote()`.
+   */
+  watch?(changed: () => void): () => void;
 }
 
 /** How a text is found and filled. */
@@ -64,7 +70,10 @@ export interface Texts {
    * @throws {DeveloperError} `leyyo.core.assets.invalid-file`, `leyyo.i18n.invalid-file`.
    */
   load(): void;
-  /** Adds a text server, loaded by `loadRemote`. */
+  /**
+   * Adds a text server, loaded by `loadRemote`; one that can `watch` is loaded again on its
+   * changes.
+   */
   useRemote(source: RemoteTextSource): void;
   /** Loads the text servers; their texts win over the files. */
   loadRemote(): Promise<void>;
@@ -100,6 +109,7 @@ class TextsImpl implements Texts {
   private _remote: readonly Layer[] = [];
   private _ota = new Map<string, Map<string, string>>();
   private _remotes: readonly RemoteTextSource[] = [];
+  private _stops: readonly (() => void)[] = [];
   private _merged = new Map<string, Map<string, string>>();
   private _isLoaded = false;
 
@@ -172,6 +182,16 @@ class TextsImpl implements Texts {
 
   useRemote(source: RemoteTextSource): void {
     this._remotes = [...this._remotes, source];
+    const stop = source.watch?.(() => {
+      this.loadRemote().catch((e: unknown) => {
+        log.error('remote texts could not be loaded again', BaseError.cast(e), {
+          source: source.name,
+        });
+      });
+    });
+    if (stop !== undefined) {
+      this._stops = [...this._stops, stop];
+    }
   }
 
   async loadRemote(): Promise<void> {
@@ -198,6 +218,10 @@ class TextsImpl implements Texts {
     this._remote = [];
     this._ota = new Map();
     this._remotes = [];
+    this._stops.forEach((stop) => {
+      stop();
+    });
+    this._stops = [];
     this._merged = new Map();
     this._isLoaded = false;
   }
