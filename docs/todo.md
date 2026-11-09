@@ -59,16 +59,6 @@ Decided on 2026-11-06 (where each goes):
 
 ## Phase 5
 
-### iam-server
-
-- [17][mid] Act on the text changes in the packages that show texts (leyyo/i18n-mono tells of them
-  since 2026-11-09, the topics of the leyyo rule `nam.3.6`: `{catalog}.i18n-catalog-changed`,
-  `{entity}.i18n-resources-changed`, `{bundle}.i18n-bundle-changed`), each behind a setting of
-  the project, off by default:
-  - the errors of a project (`{project}#errors`): clear those texts from core's `errorTexts`;
-  - the pairs of an enum's values and the texts that describe an entity: leyyo/entity-mono
-    `docs/todo.md` [5].
-
 ### config/secret and kubernetes
 
 - [19][mid] Build the settings server as the config server (decided on 2026-11-06): one remote
