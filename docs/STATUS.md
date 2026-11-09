@@ -693,6 +693,15 @@ defaultName)` turns what `.configure(...)` takes into `SourceSettings` (the opti
   default name, a fork made once with the name in its prefix and FQN for another);
   `sourceSettings.read(settings, owner)` gives the options or the section's values after the load
   (`leyyo.<area>.no-config`, `leyyo.<area>.wrong-config`).
+- **Traces** (`workspaces/core/src/asl/tracing.ts`, 2026-11-09): `tracing` plugs in one tracer
+  (`CallTracer`); `compileHandler` starts a span after the transport's `prepare` and ends it with
+  the outcome, the GraphQL engine one per operation. Its attributes are the call fields whose rule
+  names an OpenTelemetry `attribute` (never `pii`), the kind and the correlation id.
+  `propagation.toHeaders` / `fromHeaders` carry `traceparent`; the caller's is the parent of the
+  first span of the call only. Log lines carry `traceId` and `spanId` (ECS `trace.id`, `span.id`).
+  The tracer is `@leyyo/app-otel` of leyyo/app-mono: OTel SDK 3, the instrumentations of
+  `auto-instrumentations-node` (sync loader hooks of `import-in-the-middle`), the OTLP exporter and
+  the `OTEL_*` keys; metrics stay on the Prometheus endpoint, which the Collector scrapes.
 
 ## Build-time checks (for `@leyyo/build`)
 

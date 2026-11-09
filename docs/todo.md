@@ -15,8 +15,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 - [2][low] Log the call fields (leyyo rule ctx.9): the log schema maps the transports' call sets
   by default, and the developer's `mapContext` adds only their own fields; `@leyyo/log-ecs` gets
   fields for them (`http.route`, `messaging.destination.name`, `rpc.method`...) in its template.
-- [3][hot] Add OpenTelemetry: traces and metrics, the correlation id and the context fields
-  carried into spans.
 
 ### cli
 
