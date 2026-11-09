@@ -19,8 +19,9 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 ### developer errors that guide (user, 2026-11-08)
 
 - [5][mid] Give every other developer error its `hint` and `fix` (the leyyo rule `err.2.11`), repo
-  by repo: cli-mono, entity-mono, orm-mono first, then the others by their count (about 640
-  throws on 2026-11-09). common-mono is done; `where` comes from the stack.
+  by repo, by their count: document-mono, sql-mono, queue-mono, mqtt-mono, broker-mono and the
+  others (about 440 throws on 2026-11-09). common-mono, cli-mono, entity-mono and orm-mono are
+  done; `where` comes from the stack.
 
 ## Phase 3
 
