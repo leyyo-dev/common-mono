@@ -467,6 +467,14 @@ export {
 } from './config/decorators.ts';
 export { HookSet, type HookEmitScope, type HookSetLeyyo } from './hook/hook-set.ts';
 export {
+  defineLocalEvent,
+  localEvents,
+  OnLocalEvent,
+  type LocalEvent,
+  type LocalEvents,
+  type LocalListener,
+} from './hook/local-events.ts';
+export {
   isHookTransport,
   type DigestKey,
   type HookAddOptions,

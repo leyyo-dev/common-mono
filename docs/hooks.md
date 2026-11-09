@@ -325,3 +325,73 @@ interface SchedulerCommands {
 - A run gains `triggeredBy` and `cancelledBy`, `RunStatus` gains `cancelled`, `SkipReason` gains
   `stopped` (the process was stopped by `stopAll`). A cancel aborts the run's `ctx.signal`, as a
   timeout does; a run that ignores the signal goes on.
+
+## 6. The hub of an application (decided 2026-11-10, to build)
+
+One hub per application keeps the downstream side and the declarations of every area, so the
+entities, packages and components of a service never wire a transport themselves. The other
+side of every channel is a central application (a hook server, a text server, a config server).
+Built on sections 1-3: the same channels and transports (HTTP, broker, webhook), with a
+direction each.
+
+### 6.1 Declaration and change
+
+Almost every area is a pair of channels: what the service has or needs goes up, what changes for
+it comes down.
+
+| Area         | `upstream`: declaration                | `downstream`: change                         |
+| ------------ | -------------------------------------- | -------------------------------------------- |
+| data sources | a connection opened, closed            | none                                         |
+| scheduler    | the jobs and their settings            | a job changed, the commands                  |
+| config (OTA) | the schemas of the project (often ~20) | the values of a schema changed               |
+| logger       | the named loggers                      | the level of named loggers                   |
+| i18n         | the catalogs and bundles it reads      | texts changed (`nam.3.6` of the leyyo rules) |
+| entity       | the pair sources it holds              | a pair changed (`{entity}.pair-changed`)     |
+
+- An area writes its declaration once; the hub sends it at start and again from time to time, so
+  a central application that lost it gets it back (a full list, the newest version wins).
+- The downstream channels a service listens to follow from what it declared: three entities that
+  need the same enum, or a package and a component that read the same schema, are one
+  subscription (counted; it stops with the last one).
+
+### 6.1.1 Who attaches
+
+Only the application attaches the hub, its transports and every hook (`attachGuard`, as section
+1): a package or a component never does, and a try is a developer error. A package or a
+component only declares what it needs and listens inside the process (`localEvents.on(...)`,
+`@OnLocalEvent`), which is not a hook; with no hub attached nothing comes, and nothing breaks.
+
+### 6.2 What a channel says
+
+| Property      | Values                                         | What it decides                                                                               |
+| ------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `direction`   | `upstream`, `downstream`                       | who sends                                                                                     |
+| `delivery`    | fire and forget (`emit`), not lost (`deliver`) | an outbox and retries, or a log on failure                                                    |
+| `fanOut`      | every pod, one pod                             | a group per pod (a cache, a level), or one shared group                                       |
+| `isVersioned` | yes, no                                        | every change carries a version; an older one is skipped                                       |
+| `resync`      | at start, every so often                       | a pod takes the whole state when it starts (it hears only the newest messages of a broadcast) |
+
+### 6.3 Inside the process
+
+The hub hands what comes down to the process as local events (`localEvents` of `@leyyo/core`): an
+in-memory bus, the counterpart of NestJS's event emitter. The listeners of an area (the pair cache,
+the text client, the config, the loggers) clear or apply what changed; they know no transport.
+Local events live only in memory: what must not be lost stays on the broker.
+
+### 6.4 Decisions
+
+- A level set from the hub stays until the next command (sticky); the hub keeps it, and a pod
+  that starts takes it at its resync. No time limit.
+- A pod takes the current state at start in this order: it subscribes to the channel first, then
+  asks the hub once over a request channel (`POST /leyyo/hooks/{channel}/request`, or
+  `leyyo.{channel}.reply` on a broker) for the whole state with its version; what came down in
+  between is kept or skipped by its version. When the hub cannot be reached the pod starts with
+  its own defaults and asks again later.
+- Only the logger has a setting for it: `LOG_SHOULD_FETCH_ON_START` (on by default), so a pod set
+  to `debug` stays there after a restart. The config needs none: it will come from the config
+  server. A service never sends its own texts at start; the leyyo command of leyyo/i18n-mono's
+  todo [1] adds the missing keys to the text server once per release.
+- Patterns the hub follows: one-shot reports deduplicated per process, a weekly
+  full resend of the declarations, versioned changes with the older ones skipped, a full reload
+  when a pod becomes leader, work queues with a lock for "one pod", polling where no event was
+  sent. The hub takes them as the properties of section 6.2.

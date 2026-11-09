@@ -15,6 +15,7 @@ import { provider } from '../provider/pool.ts';
 import { config as globalConfig, type ConfigEngine } from '../config/engine.ts';
 import { settings as globalSettings, type SettingsEngine } from '../config/settings.ts';
 import { finishSetup } from './setup.ts';
+import { localEventDef, localEvents, localListenersOf } from '../hook/local-events.ts';
 
 /**
  * Stages of the application, in order. `config` is reserved for the config engine.
@@ -139,6 +140,8 @@ export class Lifecycle {
   private readonly _settings: SettingsEngine;
   /** Stops watching the settings files. */
   private _unwatch: (() => void) | undefined;
+  /** What removes the `@OnLocalEvent` listeners attached at start. */
+  private _listenerStops: (() => void)[] = [];
   private readonly _reports: HookReport[] = [];
   private _state: LifecycleState = 'define';
   private _stopping: Promise<readonly HookReport[]> | undefined;
@@ -204,6 +207,7 @@ export class Lifecycle {
         this._container.get(cls);
       }
       await this._runStage('bootstrap', targets, false, Number.POSITIVE_INFINITY);
+      this._attachListeners();
       this._moveTo('lock');
       this._registry.lock();
       this._container.lock();
@@ -361,6 +365,7 @@ export class Lifecycle {
     const deadline = performance.now() + this._stopTimeoutMs;
     const targets = this._targets(STOP_STAGES).filter((cls) => this._container.isResolved(cls));
     await this._runStage('drain', targets, true, deadline);
+    this._detachListeners();
     await this._runStage('shutdown', targets, true, deadline);
     this._moveTo('shutdown');
     const reports = this._reports.slice(from);
@@ -385,8 +390,36 @@ export class Lifecycle {
     log().info('config loaded', counts);
   }
 
+  /**
+   * Attaches the `@OnLocalEvent` methods of the instances to `localEvents`, after the bootstrap
+   * hooks, so the ready hooks (a hub that starts) find them listening.
+   */
+  private _attachListeners(): void {
+    for (const cls of this._container.order([...this._container.classesBy(localEventDef)])) {
+      const instance = this._container.get(cls) as Record<string, unknown>;
+      for (const { member, event } of localListenersOf(cls)) {
+        const method = instance[member];
+        if (typeof method === 'function') {
+          this._listenerStops.push(
+            localEvents.on({ name: event }, (data: unknown) =>
+              (method as (d: unknown) => Promise<void> | void).call(instance, data),
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  /** Removes the listeners of `_attachListeners`, after the drain hooks. */
+  private _detachListeners(): void {
+    for (const stop of this._listenerStops.splice(0)) {
+      stop();
+    }
+  }
+
   /** After a failed start: shuts down the instances created so far, never throws. */
   private async _shutdownCreated(): Promise<void> {
+    this._detachListeners();
     const targets = this._targets(STOP_STAGES).filter((cls) => this._container.isResolved(cls));
     await this._runStage('shutdown', targets, true, performance.now() + this._stopTimeoutMs).catch(
       () => undefined,
