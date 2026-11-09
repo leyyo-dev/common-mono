@@ -136,6 +136,7 @@ export function leyyoObject(record: LogRecord): Record<string, unknown> {
       durationMs: record.durationMs,
       context: record.context,
       values: record.mapped,
+      attributes: record.attributes,
       truncated: record.truncated,
       problems: record.problems,
     }).filter(([, value]) => value !== undefined),

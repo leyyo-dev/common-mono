@@ -9,12 +9,17 @@ import {
   defineEndpoint,
   defineHost,
   DeveloperError,
+  callAttributes,
+  LogSchemaProvider,
+  LogSchemaSetup,
   logger,
   propagation,
   testResets,
   tracing,
   type CallTracer,
   type HeaderBag,
+  type LogRecord,
+  type LogSchemaOptions,
   type TraceAttribute,
   type TraceIds,
   type TraceSpan,
@@ -143,8 +148,8 @@ describe('[39.1] tracing', () => {
     expect(span?.attributes?.['http.route']).toBe('/ok');
     expect(span?.attributes?.['user.id']).toBeUndefined();
     expect(span?.attributes?.['code.function.name']).toBe(span?.name);
-    expect(span?.attributes?.['leyyo.call.kind']).toBe('http');
-    expect(typeof span?.attributes?.['leyyo.correlation_id']).toBe('string');
+    expect(span?.attributes?.['ctx.kind']).toBe('http');
+    expect(typeof span?.attributes?.['ctx.correlationId']).toBe('string');
     expect(Object.values(span?.attributes ?? {})).not.toContain('not an attribute');
   });
 
@@ -221,5 +226,68 @@ describe('[39.1] tracing', () => {
       spanId: '0'.repeat(15) + '1',
     });
     expect(lines[1]?.context?.traceId).toBeUndefined();
+  });
+});
+
+/** A schema of these tests: its mapping writes plain values. */
+class PlainSchemaProvider extends LogSchemaProvider<{ value(name: string, value: unknown): void }> {
+  static create(options: LogSchemaOptions<{ value(name: string, value: unknown): void }>) {
+    return new LogSchemaSetup<PlainSchemaProvider, { value(name: string, value: unknown): void }>(
+      undefined,
+      (_o, n) => new PlainSchemaProvider(n, options),
+    );
+  }
+
+  protected constructor(
+    name: string | undefined,
+    options: LogSchemaOptions<{ value(name: string, value: unknown): void }>,
+  ) {
+    super('plain', name, options);
+  }
+
+  toObject(record: LogRecord): Record<string, unknown> {
+    return { message: record.message };
+  }
+
+  protected createTarget(out: Record<string, unknown>): {
+    value(name: string, value: unknown): void;
+  } {
+    return {
+      value: (name, value) => {
+        out[name] = value;
+      },
+    };
+  }
+}
+
+describe('[39.2] call attributes, one name for logs and traces', () => {
+  it('[39.2.1] a log line carries the call attributes; personal data never', async () => {
+    const lines = logger.$testCapture();
+    await asl.$test({}, () => {
+      shop.setAll({ route: '/ok', userId: 'u-1', note: 'plain' });
+      logger.named('tracing-test').info('in a call');
+      return Promise.resolve();
+    });
+    expect(lines[0]?.attributes).toMatchObject({ 'http.route': '/ok' });
+    expect(lines[0]?.attributes).not.toHaveProperty('user.id');
+    expect(callAttributes.fields()).toContainEqual({ attribute: 'http.route', type: 'text' });
+    expect(callAttributes.attributeOf(shop.tokens.route)).toBe('http.route');
+    expect(callAttributes.attributeOf(shop.tokens.note)).toBeUndefined();
+  });
+
+  it('[39.2.2] mapping a field that names an attribute again is refused on the line', async () => {
+    PlainSchemaProvider.create({
+      context: (read, to) => {
+        to.value('route', read(shop.tokens.route));
+      },
+    }).attach();
+    const lines = logger.$testCapture();
+    await asl.$test({}, () => {
+      shop.set('route', '/ok');
+      logger.named('tracing-test').info('mapped twice');
+      return Promise.resolve();
+    });
+    expect(lines[0]?.problems?.[0]).toContain('written to every line as "http.route"');
+    expect(lines[0]?.attributes).toMatchObject({ 'http.route': '/ok' });
   });
 });

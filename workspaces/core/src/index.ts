@@ -541,6 +541,12 @@ export {
 } from './asl/correlation.ts';
 export { propagation, type Propagation } from './asl/propagation.ts';
 export {
+  callAttributes,
+  type CallAttributeField,
+  type CallAttributes,
+  type CallAttributeValue,
+} from './asl/call-attributes.ts';
+export {
   tracing,
   type CallTracer,
   type TraceAttribute,

@@ -187,6 +187,13 @@ export const httpCall = defineAslRules<HttpCallFields>('leyyo.server.HttpCall', 
 });
 ```
 
+The same names go to every log line: `callAttributes` reads the call fields that name an
+`attribute`, once, for both, so a value never has two names. A log line carries them in
+`attributes` (ECS writes them as its fields, `http.route`, `url.path`...), and its context gives
+`kind` and `correlationId`, which the span carries as `ctx.kind` and `ctx.correlationId`. A schema's
+`mapContext` is for the application's own values only: reading a field that names an attribute
+there is refused (`leyyo.core.log.attribute-mapped`, noted on the line).
+
 Log lines written in a span carry its `traceId` and `spanId` in their context. A transport that
 runs a unit of work without `compileHandler` (a GraphQL operation) starts and ends its span with
 `tracing.start(name)` and `tracing.end(span, error)`.

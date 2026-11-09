@@ -42,6 +42,11 @@ export interface LogRecord {
    * `{ 'user.id': '42', labels: { tenant: 't1' } }` for ECS), masked.
    */
   readonly mapped?: Readonly<Record<string, unknown>>;
+  /**
+   * The call fields under their OpenTelemetry names (`callAttributes`), e.g. `{ 'http.route':
+   * '/orders/:id' }`: the same names the span of the call carries.
+   */
+  readonly attributes?: Readonly<Record<string, unknown>>;
   /** Tags of the logger that wrote it, e.g. `audit`; providers can filter on them. */
   readonly tags?: readonly string[];
   /** Set when a value was cut to the size limits. */

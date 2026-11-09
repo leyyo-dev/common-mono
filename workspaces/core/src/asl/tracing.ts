@@ -2,10 +2,10 @@ import { DeveloperError, type BaseError } from '../errors/base.error.ts';
 import { token } from '../di/token.ts';
 import { callScope } from '../handler/scope.ts';
 import type { HeaderBag } from './correlation.ts';
-import { aslAttributeFields } from './rules.ts';
+import { callAttributes, type CallAttributeValue } from './call-attributes.ts';
 
 /** A value of a span attribute. */
-export type TraceAttribute = string | number | boolean | readonly string[];
+export type TraceAttribute = CallAttributeValue;
 
 /** The ids of the active span, for the log lines written in it. */
 export interface TraceIds {
@@ -61,8 +61,8 @@ export interface Tracing {
    */
   start(name: string): TraceSpan | undefined;
   /**
-   * Ends a span with the call fields of the context (those with an `attribute`, never personal
-   * data), the context kind and the correlation id.
+   * Ends a span with the call attributes of the context (`callAttributes`, the names the log lines
+   * use), `ctx.kind` and `ctx.correlationId`.
    */
   end(span: TraceSpan | undefined, error?: BaseError): void;
   /**
@@ -117,20 +117,14 @@ class TracingImpl implements Tracing {
       return;
     }
     const scope = callScope();
-    const attributes: Record<string, TraceAttribute> = {};
+    // The names the log lines use too: the call attributes and `ctx.kind`, `ctx.correlationId`.
+    const attributes: Record<string, TraceAttribute> = { ...callAttributes.read() };
     if (scope?.isActive === true) {
-      for (const field of aslAttributeFields()) {
-        const value = scope.find(field.token);
-        const attribute = this._attributeOf(value);
-        if (attribute !== undefined && field.rule.attribute !== undefined) {
-          attributes[field.rule.attribute] = attribute;
-        }
-      }
       if (scope.kind !== undefined) {
-        attributes['leyyo.call.kind'] = scope.kind;
+        attributes['ctx.kind'] = scope.kind;
       }
       if (scope.correlationId !== undefined) {
-        attributes['leyyo.correlation_id'] = scope.correlationId;
+        attributes['ctx.correlationId'] = scope.correlationId;
       }
     }
     span.end(attributes, error);
@@ -157,20 +151,6 @@ class TracingImpl implements Tracing {
 
   $testReset(): void {
     this._tracer = undefined;
-  }
-
-  /** A context value as an attribute: scalars and lists of text; anything else is left out. */
-  private _attributeOf(value: unknown): TraceAttribute | undefined {
-    if (typeof value === 'string' || typeof value === 'boolean') {
-      return value;
-    }
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return value;
-    }
-    if (Array.isArray(value) && value.every((i) => typeof i === 'string')) {
-      return value;
-    }
-    return undefined;
   }
 }
 

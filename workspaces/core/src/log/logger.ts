@@ -3,6 +3,7 @@ import { config } from '../config/engine.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import type { DurationKind } from '../handler/duration.ts';
 import { callScope } from '../handler/scope.ts';
+import { callAttributes } from '../asl/call-attributes.ts';
 import { tracing } from '../asl/tracing.ts';
 import { provider } from '../provider/pool.ts';
 import { nameOf } from '../registry/fqn.ts';
@@ -317,6 +318,7 @@ export class Logger {
         problems.push(`mapContext: ${result.problem}`);
       }
     }
+    const attributes = context === undefined ? undefined : callAttributes.read();
     return {
       level,
       time: new Date(),
@@ -327,6 +329,7 @@ export class Logger {
       ...(durationMs === undefined ? {} : { durationMs }),
       ...(context === undefined ? {} : { context }),
       ...(mapped === undefined ? {} : { mapped }),
+      ...(attributes === undefined || Object.keys(attributes).length === 0 ? {} : { attributes }),
       ...(this._tags.length === 0 ? {} : { tags: this._tags }),
       ...(track.isTruncated ? { truncated: true as const } : {}),
       ...(problems.length === 0 ? {} : { problems }),
@@ -355,9 +358,20 @@ function readContext(): LogContext | undefined {
   );
 }
 
-/** Reads context values for `mapContext`; personal data comes back masked. */
+/**
+ * Reads context values for `mapContext`; personal data comes back masked. A call field that names
+ * an attribute is written by the logger itself under that name, so mapping it again is refused.
+ */
 function contextReader(): ContextReader {
   return (key) => {
+    const attribute = callAttributes.attributeOf(key);
+    if (attribute !== undefined) {
+      throw new DeveloperError(
+        'leyyo.core.log.attribute-mapped',
+        `${key.fqn} is written to every line as "${attribute}" already; leave it out of mapContext`,
+        { key: key.fqn, attribute },
+      );
+    }
     const scope = callScope();
     if (scope?.isPii?.(key) === true) {
       return scope.has(key) ? REDACTED : undefined;
