@@ -31,6 +31,22 @@ application: one of the two of Leyyo (HTTP, broker) or its own.
 - **No secret leaves in clear.** A field marked `@Secret()` in the driver's config goes out as a
   digest (section 4); objects only code gives (credentials, TLS objects, functions) are left out
   and named in `omitted`.
+- **Every channel has a direction** (the user, 2026-11-10): `upstream` toward the **hub**, the
+  central application (a hook server, a registry, a text server), `downstream` from the hub to
+  the services. The name of a channel stays the name of its event; the direction is part of its
+  definition, never of its name. "Up" is always the hub, from whichever side it is read (unlike
+  inbound and outbound). One word each, no aliases (`toHub` and `fromHub` were weighed and
+  left out): code says `upstream` and `downstream`, the docs call the central side the hub.
+
+  | Direction    | Carries                                       | Examples                                                                      |
+  | ------------ | --------------------------------------------- | ----------------------------------------------------------------------------- |
+  | `upstream`   | events: what happened                         | `opened`, `closed`, the runs of a scheduler, the search documents of entities |
+  | `downstream` | commands and changes: what to do or to update | the commands of a scheduler; the changes of texts and pairs (to come)         |
+
+  A service sends upstream with `emit` and `deliver` of a hook set; the central application sends
+  downstream with `dispatch`. One hub per application is planned for the downstream side: the
+  entities and components declare what they need, the hub keeps one subscription per need over the
+  transports and hands the changes inside the process as local events (to do).
 
 ### 1.1 Where a hook is attached
 
