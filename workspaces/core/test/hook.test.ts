@@ -496,9 +496,7 @@ describe('[36.7] messaging endpoints', () => {
     messagingHookTool.$testRefresh();
     idle();
     await settle();
-    expect(
-      sent.map((s) => `${s.channel} ${String((s.data as { target: string }).target)}`),
-    ).toEqual([
+    expect(sent.map((s) => `${s.channel} ${(s.data as { target: string }).target}`)).toEqual([
       'broker.endpoint-declared orders.order-created',
       'broker.endpoint-observed orders.order-paid',
     ]);

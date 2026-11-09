@@ -204,11 +204,12 @@ class MessagingHookToolImpl implements MessagingHookTool {
   }
 
   private _endpointOf(input: MessagingEndpointInput, kind: MessagingKind): MessagingEndpoint {
-    const { own: _own, ...rest } = input;
+    // Everything the base gave but its own hooks.
+    const fields = Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'own'));
     return {
       service: systemInfo.serviceName ?? 'unknown',
       pod: systemInfo.hostname,
-      ...rest,
+      ...(fields as Omit<MessagingEndpointInput, 'own'>),
       kind,
       at: new Date().toISOString(),
     };
