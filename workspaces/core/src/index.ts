@@ -522,6 +522,7 @@ export {
 export { CommonConfig, EnvironmentItems, type Environment } from './config/common.ts';
 export { LogConfig } from './config/log.config.ts';
 export { callLanguage, errorTexts, type CallLanguage, type ErrorTexts } from './asl/language.ts';
+export { LanguageCodeItems, type LanguageCode } from './asl/language-code.ts';
 export {
   appCall,
   callHandler,
