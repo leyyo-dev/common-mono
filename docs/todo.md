@@ -63,10 +63,8 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### http next providers
 
-- [9][low] Add to leyyo/http-mono: undici, got, ky, superagent and node-fetch providers;
-  `propagate` context fields through `propagation` of the core (together with leyyo/server-mono;
-  leyyo/broker-mono and leyyo/pubsub-mono carry them already); streams; retries (its
-  `docs/todo.md`).
+- [9][low] Add streams (upload and download) and retries outside `@Remote` to leyyo/http-mono
+  (its `docs/todo.md`).
 
 ### server next
 
