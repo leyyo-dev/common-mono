@@ -3,6 +3,7 @@ import { attachGuard } from '../provider/attach-guard.ts';
 import { testResets } from '../registry/test-resets.ts';
 import { logger } from '../log/logger.ts';
 import type { HookConsumeOptions, HookTransport } from './hook-transport.ts';
+import { sourceHooks } from './source-hook.ts';
 
 /** A downstream channel of an area: what comes down, and what the area does with it. */
 export interface HubChannel {
@@ -60,88 +61,163 @@ export interface HubTopics {
   ): Promise<() => Promise<void>>;
 }
 
+/** Which areas an attached transport or topic source serves; every area without it. */
+export interface HubUseOptions {
+  /** The areas (`config`, `i18n`, `sources`); without it, the default of every other area. */
+  readonly areas?: readonly string[];
+}
+
 /**
- * The hub of the application, its side toward the central application: one transport for every
- * area, attached by the application only. At start (after the ready hooks) it listens to the
- * downstream channels of every area, takes their state, then sends their declarations up; at
- * stop (before the drain hooks) it stops listening. Without a transport it does nothing.
+ * The hub of the application, its side toward the central applications: a default transport and
+ * one per area where they differ (the config from one server, the texts from another), attached by
+ * the application only. At start (after the ready hooks) it listens to the downstream channels of
+ * every area, takes their state, then sends their declarations up; at stop (before the drain hooks)
+ * it stops listening. An area without a transport does nothing.
  */
 export interface Hub {
-  /** The transport, once attached. */
+  /** The default transport, once attached. */
   readonly transport: HookTransport | undefined;
+  /** The transport an area uses: its own, else the default. */
+  transportOf(area: string): HookTransport | undefined;
   /**
-   * Attaches the transport of the hub; only the application does it, once.
+   * Attaches a transport: the default without `areas`, else the one of those areas. Only the
+   * application does it, once per area.
    * @throws {DeveloperError} `leyyo.core.pool.attach-from-package`,
    * `leyyo.core.pool.attach-in-construction`, `leyyo.core.hub.attached`.
    */
-  use(transport: HookTransport): void;
+  use(transport: HookTransport, options?: HubUseOptions): void;
   /**
    * Registers an area; a package does it for its own area, at import.
    * @throws {DeveloperError} `leyyo.core.hub.area-taken` for a name registered twice.
    */
   area(area: HubArea): void;
   /**
-   * Attaches where domain topics are heard; only the application does it, once.
+   * Attaches where domain topics are heard: the default without `areas`, else the one of those
+   * areas. Only the application does it, once per area.
    * @throws {DeveloperError} `leyyo.core.pool.attach-from-package`,
    * `leyyo.core.pool.attach-in-construction`, `leyyo.core.hub.attached`.
    */
-  useTopics(topics: HubTopics): void;
+  useTopics(topics: HubTopics, options?: HubUseOptions): void;
   /**
-   * Needs a domain topic: the listener hears its messages from the start of the hub (or now, when
-   * it runs) until the returned function is called. A topic needed by several (three entities
-   * that need the same enum) is one subscription, counted; it stops with the last one. All topics
-   * share one consumer, subscribed again once after the needs change. A listener that fails is
-   * logged. Without `useTopics` nothing is heard.
+   * Needs a domain topic for an area (`i18n`, `entity`): the listener hears its messages from the
+   * start of the hub (or now, when it runs) until the returned function is called. A topic needed
+   * by several (three entities that need the same enum) is one subscription, counted; it stops
+   * with the last one. The topics of the areas that share a topic source share one consumer,
+   * subscribed again once after the needs change. A listener that fails is logged. An area without
+   * a topic source hears nothing.
    */
-  need(topic: string, listener: HubTopicListener): () => void;
-  /** Resolves when the subscription follows every need. */
+  need(area: string, topic: string, listener: HubTopicListener): () => void;
+  /** Resolves when the subscriptions follow every need. */
   whenSynced(): Promise<void>;
-  /** The domain topics subscribed now. */
+  /** The domain topics subscribed now, sorted. */
   readonly topics: readonly string[];
   /** Starts the areas; the lifecycle calls it after the ready hooks. */
   start(): Promise<void>;
   /** Stops listening; the lifecycle calls it before the drain hooks. */
   stop(): Promise<void>;
-  /** Forgets the transport, the topics, the needs and the listening; the areas stay. Only for tests. */
+  /**
+   * Forgets the transports, the topic sources, the needs and the listening; the areas stay. Only
+   * for tests.
+   */
   $testReset(): void;
 }
 
 const log = logger.named('leyyo.core.Hub');
 
+/** The key of the default in the maps of transports and topic sources. */
+const DEFAULT = '';
+
+/** One consumer of a topic source and the topics it reads. */
+interface Subscription {
+  readonly stop: () => Promise<void>;
+  readonly topics: readonly string[];
+}
+
 class HubImpl implements Hub {
-  private _transport: HookTransport | undefined;
+  private _transports = new Map<string, HookTransport>();
   private readonly _areas = new Map<string, HubArea>();
   private _stops: (() => Promise<void>)[] = [];
-  private _topicSource: HubTopics | undefined;
-  private _needs = new Map<string, Set<HubTopicListener>>();
-  private _topicStop: (() => Promise<void>) | undefined;
-  private _subscribed: readonly string[] = [];
+  private _sources = new Map<string, HubTopics>();
+  /** Area → topic → listeners. */
+  private _needs = new Map<string, Map<string, Set<HubTopicListener>>>();
+  private _subscriptions = new Map<HubTopics, Subscription>();
   private _isStarted = false;
   private _sync: Promise<void> = Promise.resolve();
+  private _isForwarding = false;
+
+  /**
+   * The transport `sourceHooks` sends to: the events of every data source (`sql.opened`,
+   * `cache.closed`, ...) go to the transport of the area `sources` at the moment they happen, so
+   * a connection opened before the hub starts is reported too.
+   */
+  private readonly _sourcesForwarder: HookTransport = {
+    send: (channel, data) => this.transportOf('sources')?.send(channel, data) ?? Promise.resolve(),
+    request: <R>(channel: string, data?: object): Promise<R> => {
+      const transport = this.transportOf('sources');
+      return transport === undefined
+        ? Promise.reject(
+            new DeveloperError(
+              'leyyo.core.hub.no-transport',
+              'The hub has no transport for sources',
+              {
+                channel,
+                hint: 'The events of data sources go up through the transport of the area sources, or the default one.',
+                fix: "Attach one in the application: hub.use(transport) or hub.use(transport, { areas: ['sources'] }).",
+              },
+            ),
+          )
+        : transport.request<R>(channel, data);
+    },
+    consume: (channel, handler, options) =>
+      this.transportOf('sources')?.consume(channel, handler, options) ??
+      Promise.resolve(() => Promise.resolve()),
+  };
 
   get transport(): HookTransport | undefined {
-    return this._transport;
+    return this._transports.get(DEFAULT);
   }
 
   get topics(): readonly string[] {
-    return this._subscribed;
+    return [...new Set([...this._subscriptions.values()].flatMap((s) => s.topics))].sort();
   }
 
-  useTopics(topics: HubTopics): void {
-    attachGuard.check({ kind: 'hub topics', name: 'hub', owner: '@leyyo/core' });
-    if (this._topicSource !== undefined) {
-      throw new DeveloperError('leyyo.core.hub.attached', 'The hub has its topics already', {
-        hint: 'One hub per application hears the domain topics, with one consumer for all of them.',
-        fix: 'Call hub.useTopics(brokerHubTopics(broker)) once, in the startup code of the application.',
-      });
+  transportOf(area: string): HookTransport | undefined {
+    return this._transports.get(area) ?? this._transports.get(DEFAULT);
+  }
+
+  use(transport: HookTransport, options: HubUseOptions = {}): void {
+    attachGuard.check({ kind: 'hub transport', name: 'hub', owner: '@leyyo/core' });
+    this._attach(
+      this._transports,
+      transport,
+      options,
+      'transport',
+      'hub.use(httpHookTransport(client))',
+    );
+    // The data sources report through the hub from the first transport on (the area sources).
+    if (!this._isForwarding && this.transportOf('sources') !== undefined) {
+      this._isForwarding = true;
+      sourceHooks.hook(this._sourcesForwarder);
     }
-    this._topicSource = topics;
   }
 
-  need(topic: string, listener: HubTopicListener): () => void {
-    const set = this._needs.get(topic) ?? new Set<HubTopicListener>();
+  useTopics(topics: HubTopics, options: HubUseOptions = {}): void {
+    attachGuard.check({ kind: 'hub topics', name: 'hub', owner: '@leyyo/core' });
+    this._attach(
+      this._sources,
+      topics,
+      options,
+      'topic source',
+      "hub.useTopics(brokerHubTopics('main'))",
+    );
+  }
+
+  need(area: string, topic: string, listener: HubTopicListener): () => void {
+    const topics = this._needs.get(area) ?? new Map<string, Set<HubTopicListener>>();
+    const set = topics.get(topic) ?? new Set<HubTopicListener>();
     set.add(listener);
-    this._needs.set(topic, set);
+    topics.set(topic, set);
+    this._needs.set(area, topics);
     this._resync();
     let isGone = false;
     return () => {
@@ -150,8 +226,11 @@ class HubImpl implements Hub {
       }
       isGone = true;
       set.delete(listener);
-      if (set.size === 0 && this._needs.get(topic) === set) {
-        this._needs.delete(topic);
+      if (set.size === 0 && topics.get(topic) === set) {
+        topics.delete(topic);
+      }
+      if (topics.size === 0 && this._needs.get(area) === topics) {
+        this._needs.delete(area);
       }
       this._resync();
     };
@@ -159,17 +238,6 @@ class HubImpl implements Hub {
 
   whenSynced(): Promise<void> {
     return this._sync;
-  }
-
-  use(transport: HookTransport): void {
-    attachGuard.check({ kind: 'hub transport', name: 'hub', owner: '@leyyo/core' });
-    if (this._transport !== undefined) {
-      throw new DeveloperError('leyyo.core.hub.attached', 'The hub has a transport already', {
-        hint: 'One hub per application talks to the central application, over one transport for every area.',
-        fix: 'Call hub.use(transport) once, in the startup code of the application.',
-      });
-    }
-    this._transport = transport;
   }
 
   area(area: HubArea): void {
@@ -192,9 +260,9 @@ class HubImpl implements Hub {
       return;
     }
     this._isStarted = true;
-    const transport = this._transport;
-    if (transport !== undefined) {
-      for (const area of this._areas.values()) {
+    for (const area of this._areas.values()) {
+      const transport = this.transportOf(area.name);
+      if (transport !== undefined) {
         await this._startArea(transport, area);
       }
     }
@@ -219,49 +287,108 @@ class HubImpl implements Hub {
   }
 
   $testReset(): void {
-    this._transport = undefined;
+    this._isForwarding = false;
+    this._transports = new Map();
     this._stops = [];
-    this._topicSource = undefined;
+    this._sources = new Map();
     this._needs = new Map();
-    this._topicStop = undefined;
-    this._subscribed = [];
+    this._subscriptions = new Map();
     this._isStarted = false;
     this._sync = Promise.resolve();
   }
 
+  /** Keeps a transport or a topic source as the default or for its areas, once each. */
+  private _attach<T>(
+    map: Map<string, T>,
+    value: T,
+    options: HubUseOptions,
+    kind: string,
+    example: string,
+  ): void {
+    const keys = options.areas === undefined ? [DEFAULT] : [...options.areas];
+    for (const key of keys) {
+      if (map.has(key)) {
+        const which = key === DEFAULT ? 'the default' : `the area ${key}`;
+        throw new DeveloperError(
+          'leyyo.core.hub.attached',
+          `The hub has a ${kind} for ${which} already`,
+          {
+            area: key === DEFAULT ? '(default)' : key,
+            hint: `Each area talks over one ${kind}, its own or the default; two would leave it unclear which one it uses.`,
+            fix: `Attach one ${kind} for ${which}, once, in the startup code of the application: ${example}.`,
+          },
+        );
+      }
+    }
+    for (const key of keys) {
+      map.set(key, value);
+    }
+  }
+
+  /** The topic source of an area: its own, else the default. */
+  private _sourceOf(area: string): HubTopics | undefined {
+    return this._sources.get(area) ?? this._sources.get(DEFAULT);
+  }
+
   /**
-   * Subscribes the topics needed now, one consumer for all, one change at a time; never awaited by
-   * a listener, since the consumer that runs a listener stops when the topics change.
+   * Subscribes the topics needed now, one consumer per topic source, one change at a time; never
+   * awaited by a listener, since the consumer that runs a listener stops when the topics change.
    */
   private _resync(): void {
     this._sync = this._sync
       .then(async () => {
-        const wanted =
-          this._isStarted && this._topicSource !== undefined ? [...this._needs.keys()].sort() : [];
-        if (wanted.join(' ') === this._subscribed.join(' ')) {
-          return;
+        const wanted = new Map<HubTopics, Set<string>>();
+        if (this._isStarted) {
+          for (const [area, topics] of this._needs) {
+            const source = this._sourceOf(area);
+            if (source !== undefined) {
+              const set = wanted.get(source) ?? new Set<string>();
+              topics.forEach((_listeners, topic) => set.add(topic));
+              wanted.set(source, set);
+            }
+          }
         }
-        const previous = this._topicStop;
-        this._topicStop = undefined;
-        this._subscribed = [];
-        await previous?.();
-        if (wanted.length === 0 || this._topicSource === undefined) {
-          return;
+        for (const source of new Set([...this._subscriptions.keys(), ...wanted.keys()])) {
+          await this._follow(source, [...(wanted.get(source) ?? [])].sort());
         }
-        this._topicStop = await this._topicSource.subscribe(wanted, (topic, key, data) =>
-          this._hear(topic, key, data),
-        );
-        this._subscribed = wanted;
       })
       .catch((e: unknown) => {
         log.warn('the hub topics could not be subscribed', BaseError.cast(e));
       });
   }
 
-  /** Hands a message to every listener of its topic; one that fails is logged. */
-  private async _hear(topic: string, key: string | undefined, data: unknown): Promise<void> {
+  /** Makes the consumer of a topic source read these topics. */
+  private async _follow(source: HubTopics, topics: readonly string[]): Promise<void> {
+    const current = this._subscriptions.get(source);
+    if ((current?.topics ?? []).join(' ') === topics.join(' ')) {
+      return;
+    }
+    this._subscriptions.delete(source);
+    await current?.stop();
+    if (topics.length === 0) {
+      return;
+    }
+    const stop = await source.subscribe(topics, (topic, key, data) =>
+      this._hear(source, topic, key, data),
+    );
+    this._subscriptions.set(source, { stop, topics });
+  }
+
+  /**
+   * Hands a message to every listener of its topic in the areas of its source; one that fails is
+   * logged.
+   */
+  private async _hear(
+    source: HubTopics,
+    topic: string,
+    key: string | undefined,
+    data: unknown,
+  ): Promise<void> {
+    const listeners = [...this._needs]
+      .filter(([area]) => this._sourceOf(area) === source)
+      .flatMap(([, topics]) => [...(topics.get(topic) ?? [])]);
     await Promise.all(
-      [...(this._needs.get(topic) ?? [])].map(async (listener) => {
+      listeners.map(async (listener) => {
         try {
           await listener(data, key);
         } catch (e) {

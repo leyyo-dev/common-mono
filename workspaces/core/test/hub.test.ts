@@ -162,17 +162,17 @@ describe('[42.2] domain topics', () => {
     hub.useTopics(topics);
     const heard: string[] = [];
     // Needed before the start: subscribed when the hub starts.
-    const stopA = hub.need('com.acme.order-status.i18n-catalog-changed', (d) => {
+    const stopA = hub.need('i18n', 'com.acme.order-status.i18n-catalog-changed', (d) => {
       heard.push(`a:${String(d)}`);
     });
-    const stopB = hub.need('com.acme.order-status.i18n-catalog-changed', (d) => {
+    const stopB = hub.need('i18n', 'com.acme.order-status.i18n-catalog-changed', (d) => {
       heard.push(`b:${String(d)}`);
     });
     expect(topics.subscriptions).toEqual([]);
     await hub.start();
     expect(hub.topics).toEqual(['com.acme.order-status.i18n-catalog-changed']);
     await topics.publish('com.acme.order-status.i18n-catalog-changed', 'x');
-    const stopC = hub.need('com.acme.brand.pair-changed', () => {
+    const stopC = hub.need('entity', 'com.acme.brand.pair-changed', () => {
       throw new Error('broken listener');
     });
     await hub.whenSynced();
@@ -194,7 +194,7 @@ describe('[42.2] domain topics', () => {
   });
 
   it('[42.2.2] without useTopics needs are kept and nothing is heard', async () => {
-    const stop = hub.need('com.acme.brand.pair-changed', () => undefined);
+    const stop = hub.need('entity', 'com.acme.brand.pair-changed', () => undefined);
     await hub.start();
     expect(hub.topics).toEqual([]);
     stop();
@@ -202,5 +202,43 @@ describe('[42.2] domain topics', () => {
       hub.useTopics(new FakeTopics());
       hub.useTopics(new FakeTopics());
     }).toThrow(DeveloperError);
+  });
+});
+
+describe('[42.3] areas on their own', () => {
+  it('[42.3.1] an area takes its own transport and topic source, the others the default', async () => {
+    config.load({ sources: [source({ LOG_SHOULD_FETCH_ON_START: 'false' })] });
+    const central = new FakeTransport();
+    const own = new FakeTransport();
+    hub.use(central);
+    hub.use(own, { areas: ['logger'] });
+    expect(hub.transportOf('logger')).toBe(own);
+    expect(hub.transportOf('config')).toBe(central);
+    expect(() => {
+      hub.use(new FakeTransport(), { areas: ['logger'] });
+    }).toThrow(DeveloperError);
+    const pairs = new FakeTopics();
+    const texts = new FakeTopics();
+    hub.useTopics(pairs);
+    hub.useTopics(texts, { areas: ['i18n'] });
+    const heard: string[] = [];
+    hub.need('entity', 'com.acme.brand.pair-changed', (d) => {
+      heard.push(`pair:${String(d)}`);
+    });
+    hub.need('i18n', 'com.acme.brand.i18n-catalog-changed', (d) => {
+      heard.push(`text:${String(d)}`);
+    });
+    await hub.start();
+    expect(own.sent.map((s) => s.channel)).toEqual(['logger.declared']);
+    expect(central.sent).toEqual([]);
+    expect(pairs.subscriptions).toEqual([['com.acme.brand.pair-changed']]);
+    expect(texts.subscriptions).toEqual([['com.acme.brand.i18n-catalog-changed']]);
+    await pairs.publish('com.acme.brand.pair-changed', 1);
+    await texts.publish('com.acme.brand.i18n-catalog-changed', 2);
+    expect(heard).toEqual(['pair:1', 'text:2']);
+    expect(hub.topics).toEqual([
+      'com.acme.brand.i18n-catalog-changed',
+      'com.acme.brand.pair-changed',
+    ]);
   });
 });

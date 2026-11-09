@@ -18,6 +18,7 @@ import {
   Secret,
   sourceHookTool,
   sourceSettings,
+  hub,
   type ConfigSource,
   type HookTransport,
   type SourceClosed,
@@ -424,5 +425,23 @@ describe('[36.6] hooks of every source and of one connection', () => {
     });
     await settle();
     expect(built).toBe(0);
+  });
+
+  it('[36.6.5] the hub sends the events of every source through the transport of the area sources', async () => {
+    const central: { channel: string; data: object }[] = [];
+    const registry: { channel: string; data: object }[] = [];
+    hub.use(fakeTransport(central));
+    open(new HookSet<SourceHook>('test', '@leyyo/core'));
+    await settle();
+    expect(central.map((s) => s.channel)).toEqual(['test.opened']);
+    hub.$testReset();
+    sourceHooks.$testReset();
+    hub.use(fakeTransport(central));
+    hub.use(fakeTransport(registry), { areas: ['sources'] });
+    open(new HookSet<SourceHook>('test', '@leyyo/core'));
+    await settle();
+    expect(central).toHaveLength(1);
+    expect(registry.map((s) => s.channel)).toEqual(['test.opened']);
+    hub.$testReset();
   });
 });

@@ -474,6 +474,7 @@ export {
   type HubResync,
   type HubTopicListener,
   type HubTopics,
+  type HubUseOptions,
 } from './hook/hub.ts';
 export {
   defineLocalEvent,

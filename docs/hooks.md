@@ -400,11 +400,11 @@ Local events live only in memory: what must not be lost stays on the broker.
 
 `hub` of `@leyyo/core`:
 
-| Who             | Call                                                                   |
-| --------------- | ---------------------------------------------------------------------- |
-| the application | `hub.use(transport)`, once (`attachGuard`; a package's try is refused) |
-| a package       | `hub.area({ name, declare, channels, resync })`, at import             |
-| the lifecycle   | `hub.start()` after the ready hooks, `hub.stop()` before the drain     |
+| Who             | Call                                                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| the application | `hub.use(transport)` (the default), `hub.use(transport, { areas })` (their own), once per area (`attachGuard`; a package's try is refused) |
+| a package       | `hub.area({ name, declare, channels, resync })`, at import                                                                                 |
+| the lifecycle   | `hub.start()` after the ready hooks, `hub.stop()` before the drain                                                                         |
 
 At start, area by area: it listens to the downstream channels (`mode: broadcast` or `shared`),
 asks for the state over the request channel when the area's setting says so, then sends
@@ -436,3 +436,16 @@ and come through a second side of the hub:
 - all topics share one consumer of the pod (every pod hears every message), subscribed again once
   after the needs change, never from inside a listener;
 - a listener that fails is logged and the others go on.
+
+### 6.7 An area on its own, and the data sources (2026-11-10)
+
+- An area may talk to another central application, or over another transport: `hub.use(t)` is
+  the default, `hub.use(t2, { areas: ['config'] })` the one of `config`; the same for
+  `hub.useTopics(...)` and the areas of `hub.need(area, topic, listener)` (`i18n`, `entity`).
+  Each area has one of each, its own or the default; a second one is a developer error.
+- The area `sources` is every data source (the packages whose bases call `sourceHookTool`: sql
+  and the NewSQL drivers on it, document, cache, broker, queue, pubsub, mqtt, graphdb, widecolumn,
+  timeseries, columnar, vector, search, bucket, llm, legacy). From the first `hub.use(...)` that
+  gives `sources` a transport, the hub is a hook of `sourceHooks`: every `opened` and `closed`
+  goes up on its area's channel (`sql.opened`, `cache.closed`) at the moment it happens, also
+  before the hub starts. A pool's own `.hook(...)` keeps working as before.
