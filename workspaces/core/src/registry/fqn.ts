@@ -21,7 +21,11 @@ export function isValidFqn(value: string): boolean {
  */
 export function setFqn(target: Target, fqn: string): void {
   if (!isValidFqn(fqn)) {
-    throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN "${fqn}"`, { fqn });
+    throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN "${fqn}"`, {
+      fqn,
+      hint: 'An FQN is dot-separated identifier segments (letters, digits, _, $, -), so it can name the target everywhere the same way.',
+      fix: "Use dotted identifier segments, no spaces or empty segments: @Fqn('com.acme.sales.OrderService').",
+    });
   }
   const current = fqnOf.get(target);
   if (current === fqn) {
@@ -31,7 +35,12 @@ export function setFqn(target: Target, fqn: string): void {
     throw new DeveloperError(
       'leyyo.core.fqn.reassigned',
       `Target already has FQN "${current}", cannot assign "${fqn}"`,
-      { fqn, current },
+      {
+        fqn,
+        current,
+        hint: 'A target keeps the one FQN it got first; others may already have read it.',
+        fix: `Give the target one FQN only: keep "${current}" or change the first assignment to "${fqn}" (a subclass needs its own @Fqn, not its parent's).`,
+      },
     );
   }
   if (readBeforeSet.has(target)) {
@@ -50,6 +59,8 @@ export function setFqn(target: Target, fqn: string): void {
   if (owner !== undefined && owner !== target) {
     throw new DeveloperError('leyyo.core.fqn.duplicated', `FQN "${fqn}" is already used`, {
       fqn,
+      hint: 'An FQN finds one target; two targets with it are two names that clash, or two copies of one package.',
+      fix: `Rename one of the two targets that use "${fqn}" (a copied @Fqn is the usual cause), or load one copy of the package (npm ls; overrides in package.json).`,
     });
   }
   fqnOf.set(target, fqn);
@@ -133,6 +144,8 @@ export class FqnScope {
     if (!isValidFqn(prefix)) {
       throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN prefix "${prefix}"`, {
         fqn: prefix,
+        hint: 'An FQN is dot-separated identifier segments (letters, digits, _, $, -), so it can name the target everywhere the same way.',
+        fix: "Give the scope a dotted prefix without a trailing dot: export const FQN = defineFqnScope('com.acme.sales');",
       });
     }
     this.prefix = prefix;
@@ -146,7 +159,12 @@ export class FqnScope {
   of(name: string): string {
     const fqn = `${this.prefix}.${name}`;
     if (!isValidFqn(fqn)) {
-      throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN "${fqn}"`, { fqn });
+      throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN "${fqn}"`, {
+        fqn,
+        scope: this.prefix,
+        hint: 'An FQN is dot-separated identifier segments (letters, digits, _, $, -), so it can name the target everywhere the same way.',
+        fix: `Pass identifier segments without a leading or trailing dot to the scope of ${this.prefix}: FQN.of('OrderService') or FQN.of('orders.OrderService').`,
+      });
     }
     return fqn;
   }

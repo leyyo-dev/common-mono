@@ -44,7 +44,13 @@ export class RuleSet<T extends string = string> {
       throw new DeveloperError(
         'leyyo.core.rule-set.unknown-key',
         `${unknown.join(', ')} not in ${this.fqn} (${this.keys.join(', ')}): ${where}`,
-        { set: this.fqn, keys: unknown, target: where },
+        {
+          set: this.fqn,
+          keys: unknown,
+          target: where,
+          hint: 'Keys bound to a set are checked against it, so a typo fails as the class is defined.',
+          fix: `Use keys of ${this.fqn} (${this.keys.join(', ')}), or add the missing keys where ${this.fqn} is defined.`,
+        },
       );
     }
   }
@@ -99,12 +105,19 @@ class RuleSetPool {
       throw new DeveloperError(
         'leyyo.core.rule-set.invalid',
         `A ${kind} set needs an FQN and at least one plain key: ${fqn}`,
-        { set: fqn, keys: badKeys },
+        {
+          set: fqn,
+          keys: badKeys,
+          hint: 'A set has a valid FQN and its keys become FQNs under it, so each key is a plain name without dots.',
+          fix: `define${kind === 'view' ? 'View' : 'Group'}('com.example.sales.UserView', 'public', 'admin'): a dotted FQN, then one or more plain keys.`,
+        },
       );
     }
     if (this._byFqn.has(fqn)) {
       throw new DeveloperError('leyyo.core.rule-set.duplicate', `${fqn} is already defined`, {
         set: fqn,
+        hint: 'A set is found by its FQN, so each FQN is defined once in the process.',
+        fix: `Define ${fqn} in one module and import the set where it is needed, or give the second set another FQN.`,
       });
     }
     const current = this._defaults.get(kind);
@@ -112,7 +125,12 @@ class RuleSetPool {
       throw new DeveloperError(
         'leyyo.core.rule-set.second-default',
         `${current.fqn} is already the default ${kind} set; ${fqn} cannot be one too`,
-        { set: fqn, current: current.fqn },
+        {
+          set: fqn,
+          current: current.fqn,
+          hint: `@Expose(true, ...) and @Groups(true, ...) refer to the default ${kind} set, so there is only one.`,
+          fix: `Define ${fqn} without true as the first argument and refer to it by the set or its FQN, or drop true from ${current.fqn}.`,
+        },
       );
     }
     const set = new RuleSet<T>(kind, fqn, keys, isDefault);
@@ -137,7 +155,12 @@ class RuleSetPool {
       throw new DeveloperError(
         'leyyo.core.rule-set.wrong-kind',
         `${set.fqn} is a ${set.kind} set, not a ${kind} set: ${where}`,
-        { set: set.fqn, target: where },
+        {
+          set: set.fqn,
+          target: where,
+          hint: '@Expose and @Output take view sets (defineView); @Groups and @Input take group sets (defineGroup).',
+          fix: `Pass a ${kind} set at ${where}, or define ${set.fqn} with define${kind === 'view' ? 'View' : 'Group'}.`,
+        },
       );
     }
     return set;
@@ -165,6 +188,8 @@ class RuleSetPool {
       throw new DeveloperError('leyyo.core.rule-set.unknown', `Unknown rule set ${ref}: ${where}`, {
         set: ref,
         target: where,
+        hint: 'A set named by its FQN must be defined (defineView or defineGroup) before a class uses it.',
+        fix: `Check the spelling of ${ref}, or import the module that defines it before ${where}; passing the set object instead of its FQN avoids both.`,
       });
     }
     return set;
@@ -183,7 +208,12 @@ class RuleSetPool {
     throw new DeveloperError(
       'leyyo.core.rule-set.no-default',
       `No default ${kind} set (define one with true as the first argument): ${where}`,
-      { kind, target: where },
+      {
+        kind,
+        target: where,
+        hint: `true refers to the default ${kind} set; none is marked and there is not exactly one ${kind} set to take instead.`,
+        fix: `Mark one set as the default: define${kind === 'view' ? 'View' : 'Group'}(true, 'com.example.sales.UserView', 'public', 'admin'), or pass the set instead of true.`,
+      },
     );
   }
 }

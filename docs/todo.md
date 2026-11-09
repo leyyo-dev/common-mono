@@ -19,11 +19,8 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 ### developer errors that guide (user, 2026-11-08)
 
 - [5][mid] Give every other developer error its `hint` and `fix` (the leyyo rule `err.2.11`), repo
-  by repo: the rest of common-mono first, then cli-mono, entity-mono, orm-mono and the others by
-  their count (about 830 throws on 2026-11-09). `where` comes from the stack already; the core and
-  its newcomer errors (invalid output, FQN read before set, unit cycle, missing entry, busy
-  lifecycle, middleware without a callback or of another context, config load, DI cycle) are
-  done.
+  by repo: cli-mono, entity-mono, orm-mono first, then the others by their count (about 640
+  throws on 2026-11-09). common-mono is done; `where` comes from the stack.
 
 ## Phase 3
 

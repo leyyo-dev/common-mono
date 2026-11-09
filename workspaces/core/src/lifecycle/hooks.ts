@@ -47,7 +47,11 @@ function hookRules(
         throw new DeveloperError(
           'leyyo.core.lifecycle.invalid-timeout',
           `@${NAMES[stage]} timeoutMs must be a positive number`,
-          { timeoutMs },
+          {
+            timeoutMs,
+            hint: 'A hook fails when it runs longer than its timeoutMs, so only a positive finite time can be met.',
+            fix: `Give a positive number of milliseconds: @${NAMES[stage]}({ timeoutMs: 5000 }), or leave it out for the lifecycle's hookTimeoutMs.`,
+          },
         );
       }
     },
@@ -56,7 +60,12 @@ function hookRules(
         throw new DeveloperError(
           'leyyo.core.lifecycle.invalid-hook',
           `@${NAMES[stage]} must be on a public instance method: ${String(context.name)}`,
-          { hook: NAMES[stage], member: String(context.name) },
+          {
+            hook: NAMES[stage],
+            member: String(context.name),
+            hint: 'The lifecycle calls hooks on the instance the container creates, so they are public instance methods.',
+            fix: `Make ${String(context.name)} a public instance method: drop static and the # of a private name.`,
+          },
         );
       }
     },

@@ -331,14 +331,22 @@ export class Container {
       throw new DeveloperError(
         'leyyo.core.di.locked',
         `Container is locked; ${keyLabel(target)} cannot be provided`,
-        { key: keyLabel(target) },
+        {
+          key: keyLabel(target),
+          hint: 'The container locks when the application starts, so the graph of providers is fixed once instances exist.',
+          fix: `Call container.provide(${keyLabel(target)}, ...) before lifecycle.start(), e.g. at the top of the entry module; a unit loaded later uses provide in its setup.`,
+        },
       );
     }
     if (this._providers.has(target) || this._discover(target) !== undefined) {
       throw new DeveloperError(
         'leyyo.core.di.duplicate-provider',
         `${keyLabel(target)} is already provided`,
-        { key: keyLabel(target) },
+        {
+          key: keyLabel(target),
+          hint: 'A key has one provider: a provide call or an @Injectable class; a second one would leave it unclear which wins.',
+          fix: `Remove one of the providers of ${keyLabel(target)}; to replace a library class use @Overrider(${keyLabel(target)}) on a subclass instead.`,
+        },
       );
     }
     this._providers.set(target, normalize(provider));
@@ -375,6 +383,8 @@ export class Container {
         {
           key: keyLabel(target),
           ...(requester === undefined ? {} : { requiredBy: keyLabel(requester) }),
+          hint: 'The container creates only @Injectable classes it sees and keys given to container.provide.',
+          fix: `Mark the class @Injectable(), or provide the key before start:\ncontainer.provide(${keyLabel(target)}, { useValue: ... })  // or useClass / useFactory\nCheck that the module defining it is imported (or listed in a loaded unit).`,
         },
       );
     }
@@ -408,7 +418,12 @@ export class Container {
         'leyyo.core.di.call-scope-captured',
         `${keyLabel(owner)} takes ${keyLabel(target)} once, so it would keep the instance of one ` +
           'call; use an @Inject accessor, which reads the instance of the current call',
-        { key: keyLabel(target), owner: keyLabel(owner) },
+        {
+          key: keyLabel(target),
+          owner: keyLabel(owner),
+          hint: 'A singleton or transient instance outlives a call, so it cannot hold the instance of one call.',
+          fix: `In ${keyLabel(owner)}, replace inject() or the factory dep with an accessor that reads the current call's instance:\n@Inject(${keyLabel(target)}) accessor dep!: ${keyLabel(target)};`,
+        },
       );
     }
   }
@@ -424,7 +439,11 @@ export class Container {
         'leyyo.core.di.call-scope-outside-call',
         `${keyLabel(key)} has the call scope and is read outside a handler call (a field ` +
           'initializer, a singleton at startup); read it in a call through an @Inject accessor',
-        { key: keyLabel(key) },
+        {
+          key: keyLabel(key),
+          hint: 'A call-scoped instance belongs to one handler call; outside a call there is none to give.',
+          fix: `Read ${keyLabel(key)} only while a handler runs, through @Inject(${keyLabel(key)}) accessor dep!: ${keyLabel(key)}; or give it the singleton scope if it holds nothing of a call.`,
+        },
       );
     }
     return calls;
@@ -602,7 +621,12 @@ export class Container {
         `${keyLabel(key)} is provided by more than one class: ${implementations
           .map((c) => keyLabel(c))
           .join(', ')}`,
-        { key: keyLabel(key), providers: implementations.map((c) => keyLabel(c)) },
+        {
+          key: keyLabel(key),
+          providers: implementations.map((c) => keyLabel(c)),
+          hint: '@Injectable({ provide }) registers a class under another key; two classes under one key would leave it unclear which wins.',
+          fix: `Keep provide: ${keyLabel(key)} on one class; give the others their own key, or create a second instance with fork(...).`,
+        },
       );
     }
     const [implementation] = implementations;
@@ -703,7 +727,11 @@ export class Container {
         'leyyo.core.di.constructor-params',
         `${keyLabel(target)} is created by the container, so its constructor cannot take parameters; ` +
           'use @Inject accessors or inject() instead',
-        { key: keyLabel(target) },
+        {
+          key: keyLabel(target),
+          hint: 'The container creates classes with new and no arguments; dependencies come from inject() or @Inject accessors.',
+          fix: `Remove the constructor parameters of ${keyLabel(target)}:\nreadonly db = inject(Db);  // resolved at once\n@Inject(Db) accessor db!: Db;  // resolved on first use\nor provide it with useFactory and deps.`,
+        },
       );
     }
     constructions.push({ container: this, key });
@@ -747,7 +775,11 @@ export class Container {
       throw new DeveloperError(
         'leyyo.core.di.async-transient',
         `${keyLabel(key)} is ${entry.scope} but its factory is async; async providers are singletons`,
-        { key: keyLabel(key) },
+        {
+          key: keyLabel(key),
+          hint: 'Async factories are resolved once at bootstrap; a value made per lookup or per call cannot wait for a promise.',
+          fix: `Drop scope: '${entry.scope}' from the provider of ${keyLabel(key)}, or make its factory synchronous (await the async part in a singleton it depends on).`,
+        },
       );
     }
     const pending = Promise.resolve(result).then(
@@ -840,7 +872,11 @@ function notReady(key: InjectionKey): DeveloperError {
   return new DeveloperError(
     'leyyo.core.di.not-ready',
     `${keyLabel(key)} is an async provider and is not resolved yet; it is resolved at bootstrap`,
-    { key: keyLabel(key) },
+    {
+      key: keyLabel(key),
+      hint: 'An async factory has its value only after the container bootstraps; reading it earlier finds a promise still pending.',
+      fix: `Read ${keyLabel(key)} after lifecycle.start() (in a handler or an @OnReady hook), or list it in the deps of the factory that needs it, so bootstrap resolves it first.`,
+    },
   );
 }
 
@@ -855,6 +891,10 @@ export function inject<T>(key: KeyRef<T>): T {
     throw new DeveloperError(
       'leyyo.core.di.no-context',
       'inject() can only be used while the container creates an instance (in field initializers)',
+      {
+        hint: 'inject() records the dependency of the class being constructed; outside a construction there is none.',
+        fix: 'Use it as a field initializer of a class the container creates: readonly db = inject(Db);\nElsewhere use container.get(Db) or an @Inject(Db) accessor.',
+      },
     );
   }
   return current.container.$leyyo.injectFor(current.key, key);

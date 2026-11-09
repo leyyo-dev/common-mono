@@ -67,7 +67,11 @@ function ruleDef(name: string): DecoratorDef<FieldAccessRule> {
           throw new DeveloperError(
             'leyyo.core.field-access.no-values',
             `@${name} needs a permission, a role or a group`,
-            { decorator: name },
+            {
+              decorator: name,
+              hint: 'A field access rule lists who it applies to; with no permission, role or group it would match nobody.',
+              fix: `Give @${name} at least one of them, e.g. @${name}({ permission: ['orders.edit'] }) or @${name}({ role: ['admin'] }).`,
+            },
           );
         }
       },
@@ -82,7 +86,10 @@ const denyDefs = new Map(OPERATIONS.map((op) => [op, ruleDef(`Deny${capitalized(
 
 function factoryOf(def: DecoratorDef<FieldAccessRule> | undefined) {
   if (def === undefined) {
-    throw new DeveloperError('leyyo.core.field-access.unknown', 'Unknown field rule');
+    throw new DeveloperError('leyyo.core.field-access.unknown', 'Unknown field rule', {
+      hint: 'Every field operation has its rule definition; a missing one is an internal error.',
+      fix: 'This is a bug of leyyo; report it with the stack.',
+    });
   }
   return def.factory((rule: FieldAccessRule) => def.decorate(rule));
 }

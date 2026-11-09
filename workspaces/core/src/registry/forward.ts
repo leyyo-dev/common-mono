@@ -16,7 +16,18 @@ export function linkReplacement(original: object, replacement: object): void {
     return;
   }
   if (resolveForward(replacement) === original) {
-    throw new DeveloperError('leyyo.core.forward.cycle', 'Replacement would create a cycle');
+    const name = (target: object): string =>
+      typeof target === 'function' && target.name !== '' ? target.name : typeof target;
+    throw new DeveloperError(
+      'leyyo.core.forward.cycle',
+      `${name(original)} cannot be replaced by ${name(replacement)}: ${name(replacement)} already resolves to ${name(original)}`,
+      {
+        original: name(original),
+        replacement: name(replacement),
+        hint: 'Replacements form a chain to the latest form; two classes that replace each other have no latest form.',
+        fix: `Keep one direction: remove the override of ${name(original)} by ${name(replacement)}, or the one the other way round.`,
+      },
+    );
   }
   replacedBy.set(original, replacement);
   originalOf.set(replacement, originalOf.get(original) ?? original);

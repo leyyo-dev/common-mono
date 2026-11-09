@@ -43,7 +43,12 @@ export class AttachGuard {
         'leyyo.core.pool.attach-in-construction',
         `The ${spec.kind} "${spec.name}" is attached while the container creates an instance; ` +
           'only the application attaches, injectables and forks use what it attached, by name',
-        { kind: spec.kind, name: spec.name },
+        {
+          kind: spec.kind,
+          name: spec.name,
+          hint: 'Only the application attaches; an attach inside a constructor, factory or fork would run again with every instance.',
+          fix: `Attach the ${spec.kind} "${spec.name}" once in the application's startup code, and let the injectable read it by name (the pool's get('${spec.name}') or its inject decorator).`,
+        },
       );
     }
     const caller = this._callerPackage(spec.owner, spec.skipCreator === true);
@@ -51,7 +56,13 @@ export class AttachGuard {
       throw new DeveloperError(
         'leyyo.core.pool.attach-from-package',
         `The ${spec.kind} "${spec.name}" is attached by ${caller}; only the application attaches`,
-        { kind: spec.kind, name: spec.name, package: caller },
+        {
+          kind: spec.kind,
+          name: spec.name,
+          package: caller,
+          hint: 'Only the application attaches, so it alone decides which connections and providers exist and with which options.',
+          fix: `Move the attach of the ${spec.kind} "${spec.name}" out of ${caller} into the application's startup code; the package uses it by name.`,
+        },
       );
     }
   }

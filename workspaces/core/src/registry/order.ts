@@ -71,6 +71,8 @@ export function stableTopologicalSort<T>(
           after: label(c.after),
           source: c.source,
         })),
+        hint: 'Each "after" constraint puts one item behind another; constraints that lead back to their start cannot all hold.',
+        fix: `Remove one of these constraints so the chain ends: ${detail}.`,
       },
     );
   }

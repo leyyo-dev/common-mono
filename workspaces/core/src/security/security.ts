@@ -43,6 +43,8 @@ function nonEmpty(name: string) {
     if (values.length === 0) {
       throw new DeveloperError('leyyo.core.auth.no-values', `@${name} needs at least one value`, {
         decorator: name,
+        hint: 'The decorator checks the caller against the values it lists; with none it would refuse or allow everyone.',
+        fix: `List the accepted values, at least one: @${name}('first') or @${name}('first', 'second').`,
       });
     }
   };

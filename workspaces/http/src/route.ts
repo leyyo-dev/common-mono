@@ -34,7 +34,12 @@ function checkPath(path: string, decorator: string): void {
     throw new DeveloperError(
       'leyyo.http.invalid-path',
       `@${decorator} needs a path such as '/orders/:orderId', not '${path}'`,
-      { decorator, path },
+      {
+        decorator,
+        path,
+        hint: 'A route path is slash-separated segments of URL-safe characters, parameters written as :name.',
+        fix: `Write the path from a slash, no spaces, query or braces: @${decorator}('/orders/:orderId'), or @${decorator}() for the base path.`,
+      },
     );
   }
 }
@@ -124,7 +129,11 @@ const statusDef = builtin('leyyo.http.Status', () =>
         throw new DeveloperError(
           'leyyo.http.invalid-status',
           `@Status takes a success status (200-399), not ${String(status)}`,
-          { status },
+          {
+            status,
+            hint: '@Status sets the status of a successful answer; errors get theirs from their error class.',
+            fix: 'Give a status from 200 to 399, e.g. @Status(201); for a failure throw an error class (and list it with @Throws).',
+          },
         );
       }
     },
@@ -163,7 +172,11 @@ export function contract(...input: readonly unknown[]): never {
   throw new DeveloperError(
     'leyyo.http.not-implemented',
     'A contract method was called; the server must override it',
-    { args: input.length },
+    {
+      args: input.length,
+      hint: 'A contract method only describes the route; the server serves it with its own method, the client calls it over HTTP.',
+      fix: "On the server, override the method in the class that serves the contract; elsewhere call the route through the remote client, never the contract's method itself.",
+    },
   );
 }
 

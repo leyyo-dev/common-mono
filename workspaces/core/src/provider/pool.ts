@@ -45,7 +45,12 @@ export abstract class Provider<N = unknown> {
       throw new DeveloperError(
         'leyyo.core.provider.invalid-name',
         `Provider technology and name must be kebab-case: ${tech}, ${label}`,
-        { tech, name: label },
+        {
+          tech,
+          name: label,
+          hint: 'Provider names are part of labels and lookups (provider.get(Class, name)); kebab-case keeps them one form everywhere.',
+          fix: "Give the setup a kebab-case name, e.g. XProvider.named('orders-admin'); a provider class passes a kebab-case technology to super(tech, name).",
+        },
       );
     }
     this.tech = tech;
@@ -125,7 +130,11 @@ export class ProviderSetup<P extends Provider, O extends object = object> {
       throw new DeveloperError(
         'leyyo.core.provider.repeated-option',
         `.${String(key)}() can be called once on a provider setup`,
-        { method: String(key) },
+        {
+          method: String(key),
+          hint: 'Each setup method sets one group of options; a second call would silently replace the first.',
+          fix: `Pass all the options in one .${String(key)}({ ... }) call; for a second provider, start a new setup with XProvider.named('other-name').`,
+        },
       );
     }
     this._options[key] = value;
@@ -144,6 +153,10 @@ export class ProviderSetup<P extends Provider, O extends object = object> {
       throw new DeveloperError(
         'leyyo.core.provider.attached',
         'This provider setup is already attached; create a new one',
+        {
+          hint: 'A setup creates one provider at attach(); after it, its options and attach() no longer reach anything.',
+          fix: "Set every option before attach(), and start a new setup for another provider: XProvider.create() or XProvider.named('other-name').",
+        },
       );
     }
   }
@@ -225,7 +238,11 @@ export class ProviderPool {
       throw new DeveloperError(
         'leyyo.core.provider.invalid-area',
         `Provider area "${spec.area}" must be kebab-case`,
-        { area: spec.area },
+        {
+          area: spec.area,
+          hint: 'Area names are stereotype sub-kinds (provider:log-writer) and lookup keys; they are kebab-case like the built-in ones.',
+          fix: "Name the area in kebab-case: provider.defineArea({ area: 'log-writer', base: LogWriterProvider }).",
+        },
       );
     }
     const known = this._areas.get(spec.area);
@@ -234,7 +251,11 @@ export class ProviderPool {
       throw new DeveloperError(
         'leyyo.core.provider.duplicate-area',
         `Provider area "${spec.area}" is already defined`,
-        { area: spec.area },
+        {
+          area: spec.area,
+          hint: 'An area has one abstract provider class; a second definition with another class would split its providers.',
+          fix: `Define "${spec.area}" in one package and import its base class elsewhere, or give the new area another kebab-case name.`,
+        },
       );
     }
     this._areas.set(spec.area, spec as unknown as ProviderAreaSpec<Provider>);
@@ -254,7 +275,11 @@ export class ProviderPool {
       throw new DeveloperError(
         'leyyo.core.provider.wrong-class',
         `A provider of the area "${spec.area}" must extend ${spec.base.name}`,
-        { area: spec.area },
+        {
+          area: spec.area,
+          hint: 'The area uses its providers through its abstract class, so each provider must extend it.',
+          fix: `Make the provider class extend ${spec.base.name} (class MyProvider extends ${spec.base.name} { ... }), or give it the area it really belongs to.`,
+        },
       );
     }
     const current = this._slots.get(spec.area) ?? [];
@@ -264,14 +289,25 @@ export class ProviderPool {
         throw new DeveloperError(
           'leyyo.core.provider.duplicate-name',
           `The area "${spec.area}" already has a provider named "${value.name}"`,
-          { area: spec.area, name: value.name },
+          {
+            area: spec.area,
+            name: value.name,
+            hint: 'Providers of one area are told apart by their names; two with the same name could not be found again.',
+            fix: `Attach "${value.name}" once, or give the second provider another name: XProvider.named('other-name').`,
+          },
         );
       }
     } else if (current[0] !== undefined) {
       throw new DeveloperError(
         'leyyo.core.provider.already-defined',
         `The area "${spec.area}" already has a provider (${current[0].provider.label})`,
-        { area: spec.area, current: current[0].provider.label, name: value.label },
+        {
+          area: spec.area,
+          current: current[0].provider.label,
+          name: value.label,
+          hint: 'This area holds one provider; a second one would leave it unclear which one does the work.',
+          fix: `Keep one provider of "${spec.area}": remove the other setup (a setup left without attach() is attached at the start too).`,
+        },
       );
     }
     this._slots.set(spec.area, [...current, { provider: value }]);
@@ -323,7 +359,12 @@ export class ProviderPool {
         'leyyo.core.provider.missing',
         `No provider extends ${cls.name}${name === undefined ? '' : ` with the name "${name}"`}; ` +
           'create one and attach it',
-        { provider: cls.name, ...(name === undefined ? {} : { name }) },
+        {
+          provider: cls.name,
+          ...(name === undefined ? {} : { name }),
+          hint: 'provider.get(...) returns only an attached provider; none extends the class with this name.',
+          fix: `Set up a provider that extends ${cls.name} at startup (import its package and its setup, e.g. XProvider.create()), check the name, or use provider.find(...) when it is optional.`,
+        },
       );
     }
     return found;
@@ -392,7 +433,11 @@ export class ProviderPool {
       throw new DeveloperError(
         'leyyo.core.provider.required-missing',
         `Providers are missing: ${missing.join(', ')}`,
-        { missing },
+        {
+          missing,
+          hint: 'Some areas build on others (ws needs http-server); an area cannot work without the areas it requires.',
+          fix: 'Set up a provider of each required area at startup, e.g. an http-server provider before a ws provider.',
+        },
       );
     }
   }
@@ -408,7 +453,12 @@ export class ProviderPool {
       throw new DeveloperError(
         'leyyo.core.provider.unknown-area',
         `The provider area "${value.area}" is not defined; import the package that defines it`,
-        { area: value.area, name: value.name },
+        {
+          area: value.area,
+          name: value.name,
+          hint: 'An area is defined by the package of its abstract provider class (provider.defineArea); it was not imported before the attach.',
+          fix: `Import the package that defines "${value.area}" before attaching its providers, or define it: provider.defineArea({ area: '${value.area}', base: ... }).`,
+        },
       );
     }
     return spec;

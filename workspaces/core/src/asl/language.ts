@@ -71,6 +71,8 @@ class CallLanguageImpl implements CallLanguage {
     if (canonical === undefined) {
       throw new DeveloperError('leyyo.core.language.invalid', `Not a language tag: ${language}`, {
         language,
+        hint: 'The language is a BCP 47 tag, so texts and formats of every package can find it.',
+        fix: "Pass a tag such as 'tr' or 'tr-TR': callLanguage.set('tr-TR'); a middleware that reads Accept-Language passes only a tag it parsed, or sets none.",
       });
     }
     return canonical;

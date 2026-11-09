@@ -80,28 +80,45 @@ const configDef = builtin('leyyo.core.Config', () =>
         throw new DeveloperError(
           'leyyo.core.config.invalid-prefix',
           `Config prefix "${prefix}" must be UPPER_SNAKE_CASE and not one of ${RESERVED_PREFIXES.join(', ')}`,
-          { prefix },
+          {
+            prefix,
+            hint: 'The prefix starts every environment key of the section (DB gives DB_HOST); NODE, NPM, YARN and PNPM belong to the tools.',
+            fix: "Give an UPPER_SNAKE_CASE prefix of your own: @Config(FQN.of('Db'), { prefix: 'DB' }).",
+          },
         );
       }
       if (fallback !== undefined && (!PREFIX.test(fallback) || fallback === prefix)) {
         throw new DeveloperError(
           'leyyo.core.config.invalid-fallback',
           `Config fallback "${fallback}" must be UPPER_SNAKE_CASE and not the section's own prefix`,
-          { prefix, fallback },
+          {
+            prefix,
+            fallback,
+            hint: "A fallback is another section's prefix whose keys a field reads after its own; its own prefix would read the same keys again.",
+            fix: `Name the prefix of the section to fall back to, e.g. { prefix: '${prefix}', fallback: 'SQL_PG' }, or leave fallback out.`,
+          },
         );
       }
       if (path !== undefined && !PATH.test(path)) {
         throw new DeveloperError(
           'leyyo.core.config.invalid-path',
           `Config path "${path}" must be names (letters, digits, _ and -) separated by dots`,
-          { path },
+          {
+            path,
+            hint: 'The path is the root key of the section in a config server and in JSON config files.',
+            fix: "Write names of letters, digits, _ and - joined by dots: { path: 'mrp.work-orders' }.",
+          },
         );
       }
       if (keyCase !== undefined && !(ConfigKeyCaseItems as readonly string[]).includes(keyCase)) {
         throw new DeveloperError(
           'leyyo.core.config.invalid-key-case',
           `keyCase must be one of ${ConfigKeyCaseItems.join(', ')}`,
-          { keyCase },
+          {
+            keyCase,
+            hint: '@ConfigKey() without a name turns field names into keys with one of the known cases.',
+            fix: `Use one of ${ConfigKeyCaseItems.map((i) => `'${i}'`).join(', ')}, or leave keyCase out for the default of config.configure.`,
+          },
         );
       }
     },
@@ -172,7 +189,10 @@ const aliasDef = builtin('leyyo.core.Alias', () =>
         throw new DeveloperError(
           'leyyo.core.config.empty-alias',
           '@Alias needs at least one environment key',
-          {},
+          {
+            hint: '@Alias lists the other environment keys a field is read from; without a key it does nothing.',
+            fix: "Give the keys: @Alias('PGHOST'), or remove the @Alias.",
+          },
         );
       }
       for (const name of names) {
@@ -180,7 +200,11 @@ const aliasDef = builtin('leyyo.core.Alias', () =>
           throw new DeveloperError(
             'leyyo.core.config.invalid-alias',
             `Alias "${name}" must be an environment key: letters, digits and _`,
-            { alias: name },
+            {
+              alias: name,
+              hint: 'An alias is a full environment key, read as it is, without the prefix or path of the section.',
+              fix: "Use letters, digits and _, not starting with a digit: @Alias('PG_HOST').",
+            },
           );
         }
       }
@@ -189,7 +213,11 @@ const aliasDef = builtin('leyyo.core.Alias', () =>
         throw new DeveloperError(
           'leyyo.core.config.repeated-alias',
           `Alias "${repeated}" is given twice`,
-          { alias: repeated },
+          {
+            alias: repeated,
+            hint: 'The aliases of a field are read in order; a key given twice is read twice and is a typo.',
+            fix: `Give ${repeated} once in the @Alias of the field.`,
+          },
         );
       }
     },
@@ -246,7 +274,11 @@ const configKeyDef = builtin('leyyo.core.ConfigKey', () =>
         throw new DeveloperError(
           'leyyo.core.config.invalid-key',
           `Config key "${options.name}" must be letters, digits, _ and -, without dots`,
-          { key: options.name },
+          {
+            key: options.name,
+            hint: "A config key is one name below the section's path; dots would make it a deeper path.",
+            fix: "Use letters, digits, _ and -: @ConfigKey('max-batch'); put a deeper level into the section's path.",
+          },
         );
       }
     },

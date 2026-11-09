@@ -354,7 +354,7 @@ export class DeveloperError extends BaseError {
   static override readonly defGroup: string = 'developer';
 
   /**
-   * Creates a developer error whose message is its code: `new DeveloperError('reserved-key', { key })`.
+   * Creates a developer error whose message is its code: `new DeveloperError('sales.order.reserved-key', { key })`.
    * @param code Stable code of the case, e.g. `leyyo.core.decorator.repeated`; stored as `$code`.
    * @param params Structured data of the case.
    */

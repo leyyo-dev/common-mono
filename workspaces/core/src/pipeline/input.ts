@@ -79,7 +79,13 @@ export function runPipes(
       throw DeveloperError.from(
         e,
         `Pipe ${pipe.spec.fqn} threw on ${field.name}; pipes never throw`,
-        { $code: 'leyyo.core.pipe.failed', pipe: pipe.spec.fqn, field: field.name },
+        {
+          $code: 'leyyo.core.pipe.failed',
+          pipe: pipe.spec.fqn,
+          field: field.name,
+          hint: 'A pipe only reshapes a value; rejecting a value is the job of a validator, which reports a violation instead of throwing.',
+          fix: `Make the transform of ${pipe.spec.fqn} return the value unchanged when it cannot handle it, and check the value with a validator (defineValidator) on ${field.name}.`,
+        },
       );
     }
   }
@@ -198,7 +204,11 @@ export function checkRule(
     throw new DeveloperError(
       'leyyo.core.rule.not-validator',
       'checkRule takes a decorator made by defineValidator',
-      { kind: rule?.kind ?? typeof decorator },
+      {
+        kind: rule?.kind ?? typeof decorator,
+        hint: 'checkRule runs the validate function of a rule; pipes, transforms and other decorators have none.',
+        fix: "Pass a validator's decorator, e.g. checkRule(MinLength(3), value, { path: '$.name' }); a pipe is applied on a DTO field instead.",
+      },
     );
   }
   const { spec, scope } = rule;

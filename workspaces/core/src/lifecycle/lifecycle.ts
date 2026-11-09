@@ -282,7 +282,12 @@ export class Lifecycle {
           new DeveloperError(
             'leyyo.core.lifecycle.invalid-transition',
             `Lifecycle cannot move from ${this._state} to draining`,
-            { from: this._state, to: 'draining' },
+            {
+              from: this._state,
+              to: 'draining',
+              hint: 'The lifecycle drains only a started application, and once; a start that has not finished cannot stop yet.',
+              fix: 'Await lifecycle.start() before lifecycle.stop(); a stop called again returns the first result.',
+            },
           ),
         );
       }
@@ -393,7 +398,12 @@ export class Lifecycle {
       throw new DeveloperError(
         'leyyo.core.lifecycle.invalid-transition',
         `Lifecycle cannot move from ${this._state} to ${next}`,
-        { from: this._state, to: next },
+        {
+          from: this._state,
+          to: next,
+          hint: 'The stages run once, in order (define, config, bootstrap, lock, ready, running, draining, shutdown).',
+          fix: 'Call lifecycle.start() once, on a lifecycle that has not started; to start again, create a new lifecycle (a new process).',
+        },
       );
     }
     this._state = next;
@@ -474,7 +484,11 @@ export class Lifecycle {
         throw new DeveloperError(
           'leyyo.core.lifecycle.invalid-hook',
           `${target}.${member} is not a method`,
-          params,
+          {
+            ...params,
+            hint: 'A lifecycle hook is called on the instance; its member was replaced by a value that is not a function.',
+            fix: `Keep ${member} a method of ${target}: no field or constructor assignment with the same name.`,
+          },
         );
       }
       const timeout = new Promise<never>((_resolve, reject) => {

@@ -159,14 +159,22 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
       throw new DeveloperError(
         'leyyo.core.middleware.locked',
         `The callback of @${this.fqn} cannot be set after the lock`,
-        { middleware: this.fqn },
+        {
+          middleware: this.fqn,
+          hint: 'The handlers are compiled with their middleware at the lock of the start; a callback set later would never run.',
+          fix: `Set it at startup, before lifecycle.start() (e.g. where the application imports its packages):\nregistry.get(${this.fqn.split('.').pop() ?? this.fqn}).setCallback((ctx, options) => { ... });`,
+        },
       );
     }
     if (this._binding.callback !== undefined && !this._binding.isDefault) {
       throw new DeveloperError(
         'leyyo.core.middleware.callback-set',
         `@${this.fqn} already has a callback`,
-        { middleware: this.fqn },
+        {
+          middleware: this.fqn,
+          hint: 'A middleware has one callback; only a default one may be replaced, so two places setting it would fight.',
+          fix: `Keep one setCallback(...) of @${this.fqn}: remove the second call, or let the package that sets it give a defaultCallback instead.`,
+        },
       );
     }
     this._binding.callback = callback;

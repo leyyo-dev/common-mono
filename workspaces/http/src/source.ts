@@ -56,14 +56,22 @@ const SOURCE_RULES: Pick<DecoratorSpec<SourceOptions>, 'category' | 'tags' | 'va
         throw new DeveloperError(
           'leyyo.http.invalid-cookie',
           `@Cookie needs a cookie name such as 'session', not '${options.name}'`,
-          { cookie: options.name },
+          {
+            cookie: options.name,
+            hint: 'A cookie name is an RFC 6265 token; a name with spaces or separators can never match a cookie the client sends.',
+            fix: "Give the cookie's name without spaces, quotes or separators: @Cookie('session').",
+          },
         );
       }
     } else if (options.name !== undefined && !HEADER.test(options.name)) {
       throw new DeveloperError(
         'leyyo.http.invalid-header',
         `@Header needs a header name such as 'Accept-Language', not '${options.name}'`,
-        { header: options.name },
+        {
+          header: options.name,
+          hint: 'A header name is letters, digits and dashes; another name can never match a header of the request.',
+          fix: "Give the header's name, e.g. @Header('Accept-Language'), or leave it out to use the field's name.",
+        },
       );
     }
     if (
@@ -73,7 +81,11 @@ const SOURCE_RULES: Pick<DecoratorSpec<SourceOptions>, 'category' | 'tags' | 'va
       throw new DeveloperError(
         'leyyo.http.invalid-upload',
         '@Upload needs a positive maxSizeBytes',
-        { maxSizeBytes: options.maxSizeBytes },
+        {
+          maxSizeBytes: options.maxSizeBytes,
+          hint: 'maxSizeBytes is the largest file the field takes, in bytes; it must be a positive integer.',
+          fix: 'Give a positive whole number of bytes, e.g. @Upload({ maxSizeBytes: 5 * 1024 * 1024 }), or leave it out for no limit of its own.',
+        },
       );
     }
   },
@@ -202,7 +214,13 @@ export function sourcesOf(route: HttpRoute, cls: AnyClass): FieldSource[] {
       throw new DeveloperError(
         'leyyo.http.unknown-path-param',
         `${cls.name}.${source.field} is a path parameter, but ${route.path} has no :${source.field}`,
-        { field: source.field, path: route.path, target: cls.name },
+        {
+          field: source.field,
+          path: route.path,
+          target: cls.name,
+          hint: 'A @Path field is read from a parameter of the route path with the same name; this path has none.',
+          fix: `Add :${source.field} to the path of the route (e.g. '/:${source.field}'), or move ${cls.name}.${source.field} to the query or the body (@Query, @Body).`,
+        },
       );
     }
   }

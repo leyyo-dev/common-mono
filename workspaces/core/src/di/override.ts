@@ -72,14 +72,24 @@ function install(target: AnyClass, overrider: AnyClass): void {
     throw new DeveloperError(
       'leyyo.core.override.not-extending',
       `@Overrider(${target.name}) must be on a class that extends ${target.name}: ${overrider.name}`,
-      { target: target.name, overrider: overrider.name },
+      {
+        target: target.name,
+        overrider: overrider.name,
+        hint: "An overrider takes the place of its target, so it must be a subclass that keeps the target's API.",
+        fix: `Declare it as: @Overrider(${target.name}) class ${overrider.name} extends ${target.name} { ... }`,
+      },
     );
   }
   if (resolveForward(target) !== target) {
     throw new DeveloperError(
       'leyyo.core.override.twice',
       `${target.name} is already replaced; it can have one overrider: ${overrider.name}`,
-      { target: target.name, overrider: overrider.name },
+      {
+        target: target.name,
+        overrider: overrider.name,
+        hint: 'A class is replaced by one overrider only; two would leave it unclear which one the container builds.',
+        fix: `Keep one @Overrider(${target.name}): merge ${overrider.name} into the existing overrider, or let ${overrider.name} extend that overrider instead (see overridesOf()).`,
+      },
     );
   }
   const isAll = registry.decoratorsOf(target, { def: overridableDef, kind: 'class' }).length > 0;
@@ -98,7 +108,13 @@ function install(target: AnyClass, overrider: AnyClass): void {
       throw new DeveloperError(
         'leyyo.core.override.not-overridable',
         `${overrider.name}.${key} overrides ${target.name}.${key}, which is not @Overridable`,
-        { target: target.name, overrider: overrider.name, member: key },
+        {
+          target: target.name,
+          overrider: overrider.name,
+          member: key,
+          hint: 'A library opens a member for replacement with @Overridable; the others may change inside it at any time.',
+          fix: `Remove ${key} from ${overrider.name} and add a new member instead, or ask the owner of ${target.name} to mark ${key} @Overridable.`,
+        },
       );
     }
     members.push(key);

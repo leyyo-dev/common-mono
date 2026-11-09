@@ -22,7 +22,11 @@ const injectDef = builtin('leyyo.core.Inject', () =>
         throw new DeveloperError(
           'leyyo.core.di.invalid-key',
           '@Inject requires a class, a token or a lazyRef',
-          { type: typeof key },
+          {
+            type: typeof key,
+            hint: 'The container finds an instance by its class or a Token; strings and other values are no keys.',
+            fix: "Pass the class, a token or a lazyRef: @Inject(OrderService), @Inject(DB_URL) with const DB_URL = token<string>('com.example.sales.DbUrl'), or @Inject(lazyRef(() => OrderService)) for a cycle of imports.",
+          },
         );
       }
     },

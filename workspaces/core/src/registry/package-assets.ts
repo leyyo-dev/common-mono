@@ -92,6 +92,8 @@ export class PackageAssets {
             $code: 'leyyo.core.assets.invalid-file',
             origin: folder.origin,
             path,
+            hint: 'Asset files are read as JSON when they load; one that does not parse would leave its texts or settings out.',
+            fix: `Fix the JSON syntax of ${path} (a trailing comma or a missing quote is the usual cause), or remove the file.`,
           });
         }
         out.push({ origin: folder.origin, name, path, value });

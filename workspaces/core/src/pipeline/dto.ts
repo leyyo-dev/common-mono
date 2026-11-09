@@ -21,7 +21,11 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
       throw new DeveloperError(
         'leyyo.core.dto.constructor-params',
         `${name} is created by cast, so its constructor cannot take parameters`,
-        { type: name },
+        {
+          type: name,
+          hint: 'cast creates a DTO with new and no arguments, then sets its fields; a constructor parameter would stay undefined.',
+          fix: `Remove the constructor parameters of ${name}; give its fields initializers as defaults, or build it with a static factory method that calls cast.`,
+        },
       );
     }
     return new (cls as unknown as new () => Record<string, unknown>)();

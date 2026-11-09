@@ -208,7 +208,11 @@ export class Asl implements CallScope {
       throw new DeveloperError(
         'leyyo.core.asl.set-once',
         `${key.fqn} can be set only once in a context`,
-        { key: key.fqn },
+        {
+          key: key.fqn,
+          hint: 'The key was frozen after its first write, so later code can trust the value (e.g. the caller identity).',
+          fix: `Set ${key.fqn} once, where the call starts; to use another value for nested work, run it in its own context: asl.fork(kind, () => ...).`,
+        },
       );
     }
     frame.values.set(key, value);
@@ -263,6 +267,8 @@ export class Asl implements CallScope {
     if (!frame.values.has(key)) {
       throw new DeveloperError('leyyo.core.asl.missing-value', `${key.fqn} is not set`, {
         key: key.fqn,
+        hint: 'asl.get(...) needs the value; nothing set it in the active context or in a parent one.',
+        fix: `Use asl.find(${key.fqn}) when it may be missing, or set it earlier in the call: asl.set(token, value).`,
       });
     }
     return frame.values.get(key) as T;
@@ -317,7 +323,11 @@ export class Asl implements CallScope {
       throw new DeveloperError(
         'leyyo.core.asl.no-context',
         `${action} needs an active context (asl.run)`,
-        { action },
+        {
+          action,
+          hint: 'The context lives in async local storage; outside asl.run(...) (or a handler call, which runs in one) there is none to use.',
+          fix: `Call ${action} inside a unit of work: asl.run('app', () => ...) for startup code, or from a handler; in tests asl.$test({}, () => ...).`,
+        },
       );
     }
     return frame;

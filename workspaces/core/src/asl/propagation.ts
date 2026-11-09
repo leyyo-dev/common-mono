@@ -71,7 +71,11 @@ class PropagationImpl implements Propagation {
       throw new DeveloperError(
         'leyyo.core.asl.no-context',
         'propagation.fromHeaders needs an active context (asl.run)',
-        { action: 'propagation.fromHeaders' },
+        {
+          action: 'propagation.fromHeaders',
+          hint: 'The context lives in async local storage; outside asl.run(...) (or a handler call, which runs in one) there is none to use.',
+          fix: "Start the call's context first, then read the headers in it: asl.run(kind, () => { propagation.fromHeaders(headers); ... }).",
+        },
       );
     }
     // The caller's trace context, the parent of this call's span.

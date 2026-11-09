@@ -72,8 +72,12 @@ class SourceSettingsToolImpl implements SourceSettingsTool {
     if (own === undefined) {
       throw new DeveloperError(
         `leyyo.${owner.area}.no-config`,
-        'This driver has no config; give .configure(...) its options',
-        { name: owner.name },
+        `The ${owner.area} driver of ${owner.name} has no config; give .configure(...) its options`,
+        {
+          name: owner.name,
+          hint: 'A config reference is read from the config section of the driver; this driver has none, so it takes only options.',
+          fix: "Pass the options object to .configure(...): .configure({ ... }) with the fields of the driver's options.",
+        },
       );
     }
     const section = owner.name === defaultName ? own : this._forkOf(own, owner.name, owner);
@@ -92,7 +96,13 @@ class SourceSettingsToolImpl implements SourceSettingsTool {
       throw new DeveloperError(
         `leyyo.${owner.area}.wrong-config`,
         `.configure(...) takes the driver's own config, ${settings.own.name}`,
-        { name: owner.name, expected: settings.own.name, actual: named.name },
+        {
+          name: owner.name,
+          expected: settings.own.name,
+          actual: named.name,
+          hint: "A named instance reads a fork of the driver's own section; another section has other keys and fields.",
+          fix: `Pass ${settings.own.name} (or its FQN) to .configure(...) instead of ${named.name}, or pass the options object.`,
+        },
       );
     }
     return { config: config.get(settings.section) };
@@ -111,6 +121,8 @@ class SourceSettingsToolImpl implements SourceSettingsTool {
     if (options === undefined) {
       throw new DeveloperError(`leyyo.${owner.area}.no-config`, `${fqn} is not a @Config class`, {
         name,
+        hint: 'A named instance reads a fork of the driver config, which is made from the options of its @Config.',
+        fix: `Mark ${fqn} with @Config(FQN.of(...), { prefix: '...' }), or pass the options object to .configure(...).`,
       });
     }
     const words = name.split('-');

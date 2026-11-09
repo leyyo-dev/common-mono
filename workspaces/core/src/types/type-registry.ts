@@ -76,12 +76,18 @@ function addType(def: TypeDef): void {
     throw new DeveloperError(
       'leyyo.core.type.invalid-name',
       `A custom type needs an FQN such as com.yelmer.Iban, not "${def.name}"`,
-      { type: def.name },
+      {
+        type: def.name,
+        hint: 'Custom types share one registry with every package, so each is named by a dotted FQN.',
+        fix: `Name it with a dotted FQN of your package, e.g. defineType({ name: 'com.example.sales.${def.name.slice(def.name.lastIndexOf('.') + 1) || 'Iban'}', ... }).`,
+      },
     );
   }
   if (builtins.has(def.name) || byFqn.has(def.name)) {
     throw new DeveloperError('leyyo.core.type.duplicate', `Type "${def.name}" is already defined`, {
       type: def.name,
+      hint: 'A type is found by its FQN, so each FQN is defined once in the process (built-in names are taken too).',
+      fix: `Define ${def.name} in one module and import it where needed, or give the second type another FQN.`,
     });
   }
   byFqn.set(def.name, def);
@@ -106,10 +112,19 @@ export function resolveType(name: string): TypeDef {
     throw new DeveloperError(
       'leyyo.core.type.ambiguous',
       `Type "${name}" is ambiguous; use one of: ${candidates.map((c) => c.name).join(', ')}`,
-      { type: name, candidates: candidates.map((c) => c.name) },
+      {
+        type: name,
+        candidates: candidates.map((c) => c.name),
+        hint: 'A short type name works only while one registered type ends with it.',
+        fix: `Write the full FQN instead of ${name}: ${candidates.map((c) => c.name).join(' or ')}.`,
+      },
     );
   }
-  throw new DeveloperError('leyyo.core.type.unknown', `Unknown type "${name}"`, { type: name });
+  throw new DeveloperError('leyyo.core.type.unknown', `Unknown type "${name}"`, {
+    type: name,
+    hint: 'A type expression names built-in types, types made by defineType, enums, literals or classes with an FQN.',
+    fix: `Check the spelling of ${name}; import the module that defines it before it is used, or pass the class itself instead of its name.`,
+  });
 }
 
 /** A class with the FQN `name` (or the synthetic name of a class without one). */

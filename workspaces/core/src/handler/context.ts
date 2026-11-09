@@ -114,7 +114,11 @@ export class HandlerContext implements HandlerCall {
       throw new DeveloperError(
         'leyyo.core.handler.missing-value',
         `${key.toString()} is not set in the handler context`,
-        { key: key.fqn },
+        {
+          key: key.fqn,
+          hint: 'ctx.get(...) needs the value; it was set neither by ctx.setLocal(...) nor in the call context.',
+          fix: `Use ctx.find(${key.fqn}) when it may be missing, or set it earlier in the call (an enricher, or the transport with ctx.setLocal(...)).`,
+        },
       );
     }
     return this.find(key) as T;

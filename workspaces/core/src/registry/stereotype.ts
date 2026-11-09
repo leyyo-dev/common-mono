@@ -196,7 +196,11 @@ export class Stereotypes {
       throw new DeveloperError(
         'leyyo.core.stereotype.duplicate',
         `Stereotype "${kind}" is already defined`,
-        { kind },
+        {
+          kind,
+          hint: 'A stereotype is defined once per process; two packages (or two loads of one) defining it clash.',
+          fix: `Define it only when it is missing:\nif (!stereotypes.has('${kind}')) {\n  stereotypes.define('${kind}', { ... });\n}`,
+        },
       );
     }
     for (const other of info.overrides ?? []) {
@@ -226,14 +230,24 @@ export class Stereotypes {
       throw new DeveloperError(
         'leyyo.core.stereotype.open-subs',
         `Stereotype "${kind}" allows any sub-kind; there is nothing to define`,
-        { kind, sub },
+        {
+          kind,
+          sub,
+          hint: 'Only a stereotype defined with a subs list checks its sub-kinds; the others take any.',
+          fix: `Remove stereotypes.defineSub('${kind}', '${sub}'); mark with { sub: '${sub}' } directly.`,
+        },
       );
     }
     if (subs.has(sub)) {
       throw new DeveloperError(
         'leyyo.core.stereotype.duplicate',
         `Sub-kind "${kind}:${sub}" is already defined`,
-        { kind, sub },
+        {
+          kind,
+          sub,
+          hint: 'A sub-kind is defined once per process; two packages (or two loads of one) defining it clash.',
+          fix: `Define it only when it is missing:\nif (!(stereotypes.subsOf('${kind}') ?? []).includes('${sub}')) {\n  stereotypes.defineSub('${kind}', '${sub}');\n}`,
+        },
       );
     }
     subs.add(sub);
@@ -306,7 +320,11 @@ export class Stereotypes {
       throw new DeveloperError(
         'leyyo.core.stereotype.unknown',
         `Unknown stereotype "${kind}"; define it with stereotypes.define first`,
-        { kind },
+        {
+          kind,
+          hint: 'Only defined stereotypes exist at runtime; declaring one in StereotypeMap only tells the type system.',
+          fix: `Import the package that defines '${kind}', or define it before it is used:\nstereotypes.define('${kind}', { description: '...' });`,
+        },
       );
     }
     return info;
@@ -318,7 +336,11 @@ export class Stereotypes {
       throw new DeveloperError(
         'leyyo.core.stereotype.invalid-kind',
         `A stereotype and its sub-kinds are kebab-case, not "${name}"`,
-        { kind: name },
+        {
+          kind: name,
+          hint: 'Stereotype names are kebab-case so they read the same in listings, reports and kind:sub keys.',
+          fix: "Use lowercase words joined by dashes, e.g. 'repository' or 'http-server'.",
+        },
       );
     }
   }
@@ -340,7 +362,12 @@ export class Stereotypes {
       throw new DeveloperError(
         'leyyo.core.stereotype.unknown-sub',
         `Unknown sub-kind "${options.sub}" of "${kind}"; define it with stereotypes.defineSub first`,
-        { kind, sub: options.sub },
+        {
+          kind,
+          sub: options.sub,
+          hint: `'${kind}' lists its sub-kinds, so a mark may only use one of them.`,
+          fix: `Use a defined sub-kind (${[...allowed].join(', ')}), or define it first: stereotypes.defineSub('${kind}', '${options.sub}').`,
+        },
       );
     }
     const mark: Mark = { kind, sub: options.sub };
@@ -361,7 +388,13 @@ export class Stereotypes {
       throw new DeveloperError(
         'leyyo.core.stereotype.conflict',
         `${name} is a ${kind}:${current.sub} and cannot be a ${kind}:${mark.sub} too`,
-        { target: name, current: `${kind}:${current.sub}`, kind: `${kind}:${mark.sub}` },
+        {
+          target: name,
+          current: `${kind}:${current.sub}`,
+          kind: `${kind}:${mark.sub}`,
+          hint: 'A target plays one role with one sub-kind; two definers gave it different sub-kinds.',
+          fix: `Give ${name} one sub-kind: remove the definer or decorator that marks it ${kind}:${mark.sub}, or the one that marks it ${kind}:${current.sub}.`,
+        },
       );
     }
     if (this._overrides(kind, current.kind)) {
@@ -375,7 +408,13 @@ export class Stereotypes {
     throw new DeveloperError(
       'leyyo.core.stereotype.conflict',
       `${name} is a ${current.kind} and cannot be a ${kind} too`,
-      { target: name, current: current.kind, kind },
+      {
+        target: name,
+        current: current.kind,
+        kind,
+        hint: 'A target plays one role; another replaces it only when its stereotype lists the first in overrides.',
+        fix: `Remove the decorator or definer that makes ${name} a ${kind} (or a ${current.kind}), or, for a stereotype you define, let it win with overrides: [...] in stereotypes.define.`,
+      },
     );
   }
 

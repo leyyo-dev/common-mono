@@ -339,7 +339,12 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
       throw new DeveloperError(
         'leyyo.core.decorator.system-alias',
         `"${this.fqn}" is a system decorator and cannot be aliased`,
-        { alias: spec.fqn, decorator: this.fqn },
+        {
+          alias: spec.fqn,
+          decorator: this.fqn,
+          hint: 'System decorators change how the language behaves (FQN, final classes); only the core defines them.',
+          fix: `Use @${this.fqn} as it is, or define a decorator of your own with registry.define({ fqn: '${spec.fqn}', ... }).`,
+        },
       );
     }
     const narrowedContexts =
@@ -350,7 +355,13 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
       throw new DeveloperError(
         'leyyo.core.decorator.alias-widens',
         `Alias "${spec.fqn}" cannot add contexts not allowed by "${this.fqn}": ${narrowedContexts.join(', ')}`,
-        { alias: spec.fqn, decorator: this.fqn, contexts: narrowedContexts },
+        {
+          alias: spec.fqn,
+          decorator: this.fqn,
+          contexts: narrowedContexts,
+          hint: 'An alias is found wherever its original is, so it may only narrow the original, never widen it.',
+          fix: `Leave out ${narrowedContexts.join(', ')} from the contexts of ${spec.fqn}, or define a new decorator with registry.define for them.`,
+        },
       );
     }
     const targets = spec.targets ?? this.targets;
@@ -359,14 +370,25 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
       throw new DeveloperError(
         'leyyo.core.decorator.alias-widens',
         `Alias "${spec.fqn}" cannot add targets not allowed by "${this.fqn}": ${widened.join(', ')}`,
-        { alias: spec.fqn, decorator: this.fqn, targets: widened },
+        {
+          alias: spec.fqn,
+          decorator: this.fqn,
+          targets: widened,
+          hint: 'An alias is found wherever its original is, so it may only narrow the original, never widen it.',
+          fix: `Use only targets of ${this.fqn} (${this.targets.join(', ')}) in the alias ${spec.fqn}, or define a new decorator with registry.define.`,
+        },
       );
     }
     if (spec.repeat === 'multiple' && this.repeat === 'once') {
       throw new DeveloperError(
         'leyyo.core.decorator.alias-widens',
         `Alias "${spec.fqn}" cannot allow repeating "${this.fqn}"`,
-        { alias: spec.fqn, decorator: this.fqn },
+        {
+          alias: spec.fqn,
+          decorator: this.fqn,
+          hint: 'An alias is found wherever its original is, so it may only narrow the original, never widen it.',
+          fix: `Leave repeat out of the alias ${spec.fqn} (or set it to 'once'), since ${this.fqn} is used once per target.`,
+        },
       );
     }
     const def = new DecoratorDef<O>(
@@ -528,7 +550,11 @@ export class Registry {
       throw new DeveloperError(
         'leyyo.core.decorator.reserved-category',
         `Category "system" is reserved for the core: ${spec.fqn}`,
-        { decorator: spec.fqn },
+        {
+          decorator: spec.fqn,
+          hint: 'System decorators change how the language behaves (FQN, final classes); only the core defines them.',
+          fix: `Give ${spec.fqn} another category: a built-in one (marker, di, field, validator, ...) or your own added with registry.defineCategory(name).`,
+        },
       );
     }
     return this._define(spec);
@@ -565,6 +591,8 @@ export class Registry {
         typeof target === 'string' ? target : String((target as { name?: unknown }).name);
       throw new DeveloperError('leyyo.core.decorator.unknown', `Unknown decorator ${name}`, {
         decorator: name,
+        hint: 'A decorator is known once its module defined it; a function is found only when linked with def.factory.',
+        fix: `Import the module that defines ${name} before asking for it, check the FQN for a typo, or use registry.find(...) when it may be missing. A decorator function needs def.factory(fn).`,
       });
     }
     return def;
@@ -607,7 +635,12 @@ export class Registry {
       throw new DeveloperError(
         'leyyo.core.decorator.unknown-category',
         `Unknown category "${category}" of ${spec.fqn}; add it with defineCategory first`,
-        { decorator: spec.fqn, category },
+        {
+          decorator: spec.fqn,
+          category,
+          hint: 'Categories group decorators for queries, so a decorator may only use one that is defined.',
+          fix: `Add the category before defining ${spec.fqn}:\nregistry.defineCategory('${category}');\nor use a built-in one (${BUILTIN_CATEGORIES.filter((c) => c !== 'system').join(', ')}).`,
+        },
       );
     }
     const unknown = (spec.contexts ?? []).filter((c) => !this._contexts.has(c));
@@ -615,7 +648,12 @@ export class Registry {
       throw new DeveloperError(
         'leyyo.core.decorator.unknown-context',
         `Unknown context(s) of ${spec.fqn}: ${unknown.join(', ')}`,
-        { decorator: spec.fqn, contexts: unknown },
+        {
+          decorator: spec.fqn,
+          contexts: unknown,
+          hint: 'Contexts say where a decorator takes part when handlers run; only defined ones exist.',
+          fix: `Use built-in contexts (${BUILTIN_CONTEXTS.join(', ')}), or import the transport package that adds ${unknown.join(', ')} (registry.defineContext(name)) before defining ${spec.fqn}.`,
+        },
       );
     }
     if (spec.stereotype !== undefined) {
@@ -624,7 +662,12 @@ export class Registry {
         throw new DeveloperError(
           'leyyo.core.decorator.stereotype-not-class',
           `${spec.fqn} gives the stereotype "${spec.stereotype}" but is not a class decorator`,
-          { decorator: spec.fqn, stereotype: spec.stereotype },
+          {
+            decorator: spec.fqn,
+            stereotype: spec.stereotype,
+            hint: 'A stereotype is the role of a class, so only a class decorator can give one.',
+            fix: `Add 'class' to the targets of ${spec.fqn}, or leave its stereotype out.`,
+          },
         );
       }
     }
@@ -632,7 +675,11 @@ export class Registry {
       throw new DeveloperError(
         'leyyo.core.decorator.no-context',
         `Middleware ${spec.fqn} must list the contexts it takes part in`,
-        { decorator: spec.fqn },
+        {
+          decorator: spec.fqn,
+          hint: 'Middleware runs only in the contexts it lists; without them no handler would know whether to run it.',
+          fix: `List the contexts of ${spec.fqn}, e.g. contexts: ['http'] (built-in: ${BUILTIN_CONTEXTS.join(', ')}).`,
+        },
       );
     }
     const def = create(this, spec);
@@ -648,20 +695,30 @@ export class Registry {
     if (!isValidFqn(def.fqn)) {
       throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid decorator FQN "${def.fqn}"`, {
         fqn: def.fqn,
+        hint: 'An FQN is dot-separated identifier segments (letters, digits, _, $, -), so it can name the decorator everywhere the same way.',
+        fix: "Name the decorator with dotted segments: registry.define({ fqn: 'com.acme.sales.Audited', ... }).",
       });
     }
     if (def.targets.length === 0) {
       throw new DeveloperError(
         'leyyo.core.decorator.no-target',
         `Decorator "${def.fqn}" has no target`,
-        { decorator: def.fqn },
+        {
+          decorator: def.fqn,
+          hint: 'A decorator with no target could not be used anywhere.',
+          fix: `List where ${def.fqn} can be used, e.g. targets: ['class'] or ['method', 'field'] (the TC39 context kinds).`,
+        },
       );
     }
     if (this._definitions.has(def.fqn)) {
       throw new DeveloperError(
         'leyyo.core.decorator.duplicate-definition',
         `Decorator "${def.fqn}" is already defined`,
-        { decorator: def.fqn },
+        {
+          decorator: def.fqn,
+          hint: 'An FQN names one decorator; a second definition is a name clash or a module loaded twice.',
+          fix: `Give one of the two definitions another FQN, or define ${def.fqn} once in a module the others import (check for two copies of its package with npm ls).`,
+        },
       );
     }
     this._definitions.set(def.fqn, def);
@@ -716,13 +773,21 @@ export class Registry {
         if (!isValidFqn(side)) {
           throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid decorator FQN "${side}"`, {
             fqn: side,
+            decorator: def.fqn,
+            hint: 'An FQN is dot-separated identifier segments (letters, digits, _, $, -), so it can name the decorator everywhere the same way.',
+            fix: `Pass the decorator function or a dotted FQN to conflicts of ${def.fqn}: .conflicts(Hidden) or .conflicts('com.acme.Hidden').`,
           });
         }
       } else if (def.isA(side) || side.isA(def)) {
         throw new DeveloperError(
           'leyyo.core.decorator.self-conflict',
           `@${def.fqn} cannot conflict with @${side.fqn}: one is an alias of the other`,
-          { decorator: def.fqn, other: side.fqn },
+          {
+            decorator: def.fqn,
+            other: side.fqn,
+            hint: 'An alias is its original wherever it is used, so a decorator cannot conflict with its own alias.',
+            fix: `Remove ${side.fqn} from the conflicts of ${def.fqn}.`,
+          },
         );
       }
       const fqn = typeof side === 'string' ? side : side.fqn;
@@ -784,7 +849,14 @@ export class Registry {
       throw new DeveloperError(
         'leyyo.core.decorator.invalid-target',
         `@${def.fqn} cannot be used on a ${context.kind} (${where}); allowed: ${def.targets.join(', ')}`,
-        { decorator: def.fqn, kind: context.kind, member: where, allowed: def.targets },
+        {
+          decorator: def.fqn,
+          kind: context.kind,
+          member: where,
+          allowed: def.targets,
+          hint: 'A decorator is defined for some kinds of targets only; elsewhere its work would not fit.',
+          fix: `Move @${def.fqn} to a ${def.targets.join(' or ')}, or use a decorator meant for a ${context.kind}.`,
+        },
       );
     }
     const entry: DecoratorEntry<O> = {
@@ -855,21 +927,36 @@ export class Registry {
       throw new DeveloperError(
         'leyyo.core.registry.locked',
         `Registry is locked; @${def.fqn} cannot be assigned to ${where}`,
-        { decorator: def.fqn, target: where },
+        {
+          decorator: def.fqn,
+          target: where,
+          hint: 'Decorators are checked once at startup; after the lock, classes already in use would not see a new one.',
+          fix: `Call registry.assign(...) for ${where} while the modules load, before lifecycle.start(), or write @${def.fqn} on the class itself.`,
+        },
       );
     }
     if (def.$leyyo.hasOwnWork()) {
       throw new DeveloperError(
         'leyyo.core.decorator.not-assignable',
         `@${def.fqn} does its work while the class is defined, so it cannot be assigned from outside: ${where}`,
-        { decorator: def.fqn, target: where },
+        {
+          decorator: def.fqn,
+          target: where,
+          hint: 'Its onDecorate or replace needs the TC39 decorator context, which exists only where the class is written.',
+          fix: `Write @${def.fqn} on ${where} in its source, or extend the class and decorate the subclass.`,
+        },
       );
     }
     if (this._isClosed(owner)) {
       throw new DeveloperError(
         'leyyo.core.decorator.closed',
         `${where} does not accept external decorators (@${def.fqn})`,
-        { decorator: def.fqn, target: where },
+        {
+          decorator: def.fqn,
+          target: where,
+          hint: 'The class is marked @ClosedForAssign: its author keeps its decorators to the ones in its source.',
+          fix: `Extend ${where} and put @${def.fqn} on the subclass, or ask its author to add it.`,
+        },
       );
     }
     const kind = target?.kind ?? 'class';
@@ -877,7 +964,14 @@ export class Registry {
       throw new DeveloperError(
         'leyyo.core.decorator.invalid-target',
         `@${def.fqn} cannot be used on a ${kind} (${where}); allowed: ${def.targets.join(', ')}`,
-        { decorator: def.fqn, kind, member: where, allowed: def.targets },
+        {
+          decorator: def.fqn,
+          kind,
+          member: where,
+          allowed: def.targets,
+          hint: 'A decorator is defined for some kinds of targets only; elsewhere its work would not fit.',
+          fix: `Assign @${def.fqn} to a ${def.targets.join(' or ')}: registry.assign(cls, def, options, { member, kind: '${def.targets[0] ?? 'class'}' }).`,
+        },
       );
     }
     const entry: DecoratorEntry<O> = {
@@ -1004,7 +1098,12 @@ export class Registry {
       throw new DeveloperError(
         'leyyo.core.decorator.repeated',
         `@${entry.def.fqn} can be used only once on ${where}`,
-        { decorator: entry.def.fqn, target: where },
+        {
+          decorator: entry.def.fqn,
+          target: where,
+          hint: `@${entry.def.fqn} is defined with repeat: 'once'; its aliases count as the same decorator.`,
+          fix: `Keep one @${entry.def.fqn} (or one of its aliases) on ${where} and merge the options into it.`,
+        },
       );
     }
   }
@@ -1042,7 +1141,12 @@ export class Registry {
           throw setupError(
             'leyyo.core.decorator.conflict',
             `@${first.def.fqn} and @${second.def.fqn} cannot be used together: ${where}`,
-            { decorators: [first.def.fqn, second.def.fqn], target: where },
+            {
+              decorators: [first.def.fqn, second.def.fqn],
+              target: where,
+              hint: 'The two decorators are declared as conflicting (def.conflicts), on the same target or inherited from a parent.',
+              fix: `Remove @${first.def.fqn} or @${second.def.fqn} from ${where}; an inherited one is cleared with @ClearProto.`,
+            },
           );
         }
       }
@@ -1072,7 +1176,13 @@ export class Registry {
           `@${entry.def.fqn} can be used only in classes marked with ${required
             .map((r) => `@${r.fqn}`)
             .join(' or ')}: ${where}`,
-          { decorator: entry.def.fqn, target: where, requires: required.map((r) => r.fqn) },
+          {
+            decorator: entry.def.fqn,
+            target: where,
+            requires: required.map((r) => r.fqn),
+            hint: `@${entry.def.fqn} works only inside a class that one of these decorators sets up (requiresClass).`,
+            fix: `Mark the class of ${where} with ${required.map((r) => `@${r.fqn}`).join(' or ')}, or move the member to such a class.`,
+          },
         );
       }
     }
@@ -1215,7 +1325,12 @@ function globalRegistry(): Registry {
       throw new DeveloperError(
         'leyyo.core.duplicate-package',
         `@leyyo/core ${CORE_VERSION} is loaded while ${slot.version} is already active; use a single version`,
-        { loaded: CORE_VERSION, active: slot.version },
+        {
+          loaded: CORE_VERSION,
+          active: slot.version,
+          hint: 'Two copies of @leyyo/core have their own classes, so instanceof and the registry would split between them.',
+          fix: 'Find the copies with npm ls @leyyo/core and force one version with overrides in package.json:\n"overrides": { "@leyyo/core": "<version>" }',
+        },
       );
     }
     return slot.registry;

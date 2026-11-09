@@ -82,13 +82,19 @@ export function fileSource(options: FileSourceOptions = {}): ConfigSource {
       throw DeveloperError.from(e, `Config file ${file} is not valid JSON`, {
         $code: 'leyyo.core.config.invalid-file',
         file,
+        hint: 'Config files are read as JSON at start; a file that does not parse stops the load.',
+        fix: `Correct the JSON of ${path} (the cause gives the position); no comments or trailing commas.`,
       });
     }
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       throw new DeveloperError(
         'leyyo.core.config.invalid-file',
         `Config file ${file} must be an object of sections`,
-        { file },
+        {
+          file,
+          hint: 'A config file holds sections by their path, or flat environment keys, so its top level is an object.',
+          fix: `Write ${path} as { "mrp.work-orders": { "timeout": 34 } } or { "DB_HOST": "db" }.`,
+        },
       );
     }
     for (const [key, value] of flattenConfig(parsed as Record<string, unknown>)) {
@@ -105,7 +111,12 @@ export function fileSource(options: FileSourceOptions = {}): ConfigSource {
             throw new DeveloperError(
               'leyyo.core.config.invalid-file',
               `${key} refers to \${${name}}, which is not set`,
-              { key, variable: name },
+              {
+                key,
+                variable: name,
+                hint: '${VAR} in a config file is replaced from the environment at start; a variable that is not set has no value.',
+                fix: `Set ${name} in the environment (or .env), or write the value of ${key} without \${${name}}.`,
+              },
             );
           }
           return replacement;

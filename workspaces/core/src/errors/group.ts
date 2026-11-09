@@ -26,7 +26,11 @@ export function defineErrorGroup(name: string): void {
     throw new DeveloperError(
       'leyyo.core.error.invalid-group',
       `Error group "${name}" must be kebab-case`,
-      { group: name },
+      {
+        group: name,
+        hint: 'Error groups are kebab-case names, like the built-in ones (validation, developer), so they read the same in every log.',
+        fix: "Use lowercase words joined by -: defineErrorGroup('billing') or defineErrorGroup('payment-gateway').",
+      },
     );
   }
   groups.add(name);
@@ -47,7 +51,11 @@ export function assertErrorGroup(name: string): void {
     throw new DeveloperError(
       'leyyo.core.error.unknown-group',
       `Error group "${name}" is not defined; add it with defineErrorGroup`,
-      { group: name },
+      {
+        group: name,
+        hint: 'An error group is known before an error class names it, so a typo never makes a group of its own.',
+        fix: `Call defineErrorGroup('${name}') in a module imported before the error class, or use a built-in group.`,
+      },
     );
   }
 }

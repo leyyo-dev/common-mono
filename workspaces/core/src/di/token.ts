@@ -76,7 +76,11 @@ export function resolveKey<T>(key: InjectionKey<T> | LazyRef<InjectionKey<T>>): 
     throw new DeveloperError(
       'leyyo.core.di.invalid-key',
       `Injection key must be a class or a token, got ${typeof resolved}`,
-      { type: typeof resolved },
+      {
+        type: typeof resolved,
+        hint: 'The container finds an instance by its class or a Token; a lazyRef must return one of them.',
+        fix: 'Return the class or the token: lazyRef(() => OrderService); check the import when the lazyRef returns undefined (a module cycle not yet loaded).',
+      },
     );
   }
   return resolved as InjectionKey<T>;

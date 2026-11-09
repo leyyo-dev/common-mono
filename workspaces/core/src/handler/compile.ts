@@ -105,6 +105,8 @@ export function compileHandler(
   if (typeof method !== 'function') {
     throw new DeveloperError('leyyo.core.handler.not-a-method', `${where} is not a method`, {
       target: where,
+      hint: 'A handler is a method of its host class; the member given to compileHandler is missing or not a function.',
+      fix: `Pass the name of a method of ${keyLabel(cls)} (check the spelling), or make ${member} a method instead of a field or an arrow function.`,
     });
   }
   const { endpoints, input, output } = endpointOf(cls, member);
@@ -112,7 +114,11 @@ export function compileHandler(
     throw new DeveloperError(
       'leyyo.core.handler.no-endpoint',
       `${where} has no endpoint decorator (e.g. @Get, @OnEvent)`,
-      { target: where },
+      {
+        target: where,
+        hint: 'The endpoint decorator says how a handler is reached (route, event, ...); without one nothing calls it.',
+        fix: `Put an endpoint decorator of the host's transport on ${where}, e.g. @Get('/orders/:orderId') in a @Controller, or don't compile it as a handler.`,
+      },
     );
   }
   const context = contextOf(cls, where);
@@ -121,7 +127,13 @@ export function compileHandler(
     throw new DeveloperError(
       'leyyo.core.handler.wrong-host',
       `${foreign.map((e) => `@${e.def.fqn}`).join(', ')} cannot run in a ${context} host: ${where}`,
-      { target: where, context, decorators: foreign.map((e) => e.def.fqn) },
+      {
+        target: where,
+        context,
+        decorators: foreign.map((e) => e.def.fqn),
+        hint: 'An endpoint decorator belongs to one transport; its host class decides the context its handlers run in.',
+        fix: `Use an endpoint decorator of the ${context} context on ${where}, or move the method into a host class of the transport its decorator belongs to.`,
+      },
     );
   }
   const settings = options.pipeline ?? globalPipeline;
@@ -396,7 +408,11 @@ function planMiddleware(
       throw new DeveloperError(
         'leyyo.core.middleware.invalid',
         `@${(m.def as { fqn: string }).fqn} is in the middleware category but was not defined with defineEnricher, defineCheck or defineInterceptor`,
-        { target: where },
+        {
+          target: where,
+          hint: 'The pipeline runs only middleware definitions (MiddlewareDef), which know their kind, stage and callback.',
+          fix: `Define @${(m.def as { fqn: string }).fqn} with defineEnricher, defineCheck or defineInterceptor instead of registry.define(...) with category 'middleware'.`,
+        },
       );
     }
     requireCallback(m.def);

@@ -64,7 +64,15 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
   inherit: 'none',
   validate(options) {
     if (options.status !== undefined && !Number.isInteger(options.status)) {
-      throw new TypeError('@ErrorDef status must be an integer');
+      throw new DeveloperError(
+        'leyyo.core.error-def.invalid-status',
+        `@ErrorDef status must be an integer: ${String(options.status)}`,
+        {
+          status: String(options.status),
+          hint: 'The status is the HTTP status the error answers with, so it is a whole number such as 404 or 409.',
+          fix: "Give an integer HTTP status: @ErrorDef({ status: 409, message: '...' }).",
+        },
+      );
     }
     if (options.group !== undefined) {
       assertErrorGroup(options.group);
@@ -77,7 +85,11 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
         throw new DeveloperError(
           'leyyo.core.error.not-an-error',
           `@ErrorDef can only be used on BaseError subclasses, not on ${cls.name}`,
-          { target: cls.name },
+          {
+            target: cls.name,
+            hint: '@ErrorDef sets the message, status and group of an error class, so it needs a class that extends BaseError.',
+            fix: `Let ${cls.name} extend BaseError or one of its subclasses: class ${cls.name} extends BaseError {}.`,
+          },
         );
       }
       // Static fields run before class initializers, so an own `defParams` is already in place.

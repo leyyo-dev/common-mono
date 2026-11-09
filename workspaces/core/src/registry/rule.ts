@@ -60,7 +60,11 @@ export function defineRule<P = undefined, C extends RuleBase = RuleBase>(
   build: (params: P, Base: RuleBase) => C,
 ): ClassRule<P, C> {
   if (!isValidFqn(fqn)) {
-    throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN "${fqn}"`, { fqn });
+    throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid rule FQN "${fqn}"`, {
+      fqn,
+      hint: 'An FQN is dot-separated identifier segments (letters, digits, _, $, -), so it can name the rule everywhere the same way.',
+      fix: "Name the rule with dotted segments: defineRule('com.acme.Crud', (o, Base) => ...), or FQN.of('Crud') of the project's scope.",
+    });
   }
   const make = (params: P, base: RuleBase): RuleBase => {
     const cls = build(params, base);
@@ -68,7 +72,11 @@ export function defineRule<P = undefined, C extends RuleBase = RuleBase>(
       throw new DeveloperError(
         'leyyo.core.rule.invalid-build',
         `Rule ${fqn} must return a class that extends the Base it is given`,
-        { rule: fqn },
+        {
+          rule: fqn,
+          hint: 'Rules are stacked by building each on the one before it, so build must extend the Base it gets, not a class of its own.',
+          fix: `Return a class that extends the given Base in the build of ${fqn}:\n(o, Base) => {\n  class X extends Base { ... }\n  return X;\n}`,
+        },
       );
     }
     const mark: RuleMark = { fqn, params, build: (next) => make(params, next) };
@@ -99,7 +107,12 @@ export function rules<T extends readonly RuleBase[]>(
       throw new DeveloperError(
         'leyyo.core.rule.not-a-rule',
         `rules() takes classes made by rules; part ${String(index)} is not one`,
-        { index, name: typeof part === 'function' ? part.name : typeof part },
+        {
+          index,
+          name: typeof part === 'function' ? part.name : typeof part,
+          hint: 'rules() rebuilds each part on the parts before it, which only a class made by defineRule can do.',
+          fix: 'Pass the results of rules only: rules(Crud({ ... }), Audit()). Extend a plain class directly, or make it a rule with defineRule.',
+        },
       );
     }
     base = mark.build(base);

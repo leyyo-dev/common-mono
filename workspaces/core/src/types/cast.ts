@@ -35,7 +35,11 @@ export function generic(base: TypeInput, ...args: TypeInput[]): TypeNode {
     throw new DeveloperError(
       'leyyo.core.type.not-generic',
       `generic() needs a named type without arguments, not ${formatType(node)}`,
-      { type: formatType(node) },
+      {
+        type: formatType(node),
+        hint: 'generic() adds the type arguments to a generic type, so it takes the bare type, not one that already has arguments.',
+        fix: 'Pass the generic class and its arguments: generic(Page, OrderDto) for Page<OrderDto>.',
+      },
     );
   }
   return refType(node.name, ...args.map((arg) => toNode(arg)));

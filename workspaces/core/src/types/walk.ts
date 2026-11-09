@@ -132,6 +132,8 @@ function rootOf(path: string | undefined): string {
   if (!path.startsWith('$')) {
     throw new DeveloperError('leyyo.core.walk.invalid-path', `A walk path starts with $: ${path}`, {
       path,
+      hint: 'Violations name their place as a path from the root value, which is $.',
+      fix: `Start the path with $: '$.${path}' (e.g. { path: '$.name' }), or leave it out for the root.`,
     });
   }
   return path;
@@ -368,7 +370,13 @@ export class WalkContext {
       throw new DeveloperError(
         'leyyo.core.type.arity',
         `${node.name} takes ${String(params)} type argument(s), got ${String(node.args.length)}`,
-        { type: node.name, expected: params, actual: node.args.length },
+        {
+          type: node.name,
+          expected: params,
+          actual: node.args.length,
+          hint: 'A generic type fills each of its type parameters from the arguments of a use, so their count must match.',
+          fix: `Give ${node.name} exactly ${String(params)} type argument(s), e.g. generic(${node.name}, ...) with ${String(params)} argument(s), or check @Dto({ params }) of ${node.name}.`,
+        },
       );
     }
     const result = def.apply(value, node.args, this);

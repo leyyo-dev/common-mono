@@ -89,7 +89,11 @@ class CorrelationImpl implements Correlation {
       throw new DeveloperError(
         'leyyo.core.correlation.invalid-header',
         `Not an HTTP header name: ${options.header}`,
-        { header: options.header },
+        {
+          header: options.header,
+          hint: 'The correlation id travels in an HTTP header, so its name must be a valid header name (RFC 9110 token).',
+          fix: "Give a header name without spaces or separators, e.g. correlation.configure({ header: 'Request-Id' }), or { isEnabled: false } to turn it off.",
+        },
       );
     }
     this._options = { ...this._options, ...options };

@@ -239,6 +239,8 @@ class TextsImpl implements Texts {
     if (!isObject(value)) {
       throw new DeveloperError('leyyo.i18n.invalid-file', `${where} is not an object of roots`, {
         where,
+        hint: 'The texts of a language are an object of roots, each root an object of texts by key.',
+        fix: `Write ${where} as roots of texts: { "leyyo.entity.error": { "RecordNotFoundError": "..." } }`,
       });
     }
     for (const [root, entries] of Object.entries(value)) {
@@ -246,6 +248,8 @@ class TextsImpl implements Texts {
         throw new DeveloperError('leyyo.i18n.invalid-file', `${where}: ${root} is not an object`, {
           where,
           root,
+          hint: 'A root holds its texts by key; a text directly under the language has no root to belong to.',
+          fix: `Make ${root} in ${where} an object of texts: { "${root}": { "key": "Text" } }`,
         });
       }
       this._add(out, root, '', entries, where);
@@ -275,6 +279,8 @@ class TextsImpl implements Texts {
             where,
             root,
             key,
+            hint: 'A text is a string (or an object of nested texts); numbers, lists and null are not texts.',
+            fix: `Write ${root}.${key} in ${where} as a string: { "${root}": { "${key}": "Text" } }`,
           },
         );
       }

@@ -49,14 +49,22 @@ export class CallInstances {
       throw new DeveloperError(
         'leyyo.core.di.call-ended',
         'A call-scoped instance is read after its call ended; it was kept outside the call',
-        { key: this._labelOf(key) },
+        {
+          key: this._labelOf(key),
+          hint: 'Call-scoped instances live until the call is answered; work that goes on afterwards cannot get them.',
+          fix: `Await every use of ${this._labelOf(key)} inside the handler, and don't keep it or the call in a timer, an un-awaited promise or a field; background work uses a singleton.`,
+        },
       );
     }
     if (!this._isCallScoped(instance)) {
       throw new DeveloperError(
         'leyyo.core.di.not-call-scoped',
         `${this._labelOf(key)} has the call scope but no complete(), fail() and release()`,
-        { key: this._labelOf(key) },
+        {
+          key: this._labelOf(key),
+          hint: 'The call scope ends each instance with complete() or fail() and then release(), so the class implements CallScoped.',
+          fix: `Let ${this._labelOf(key)} implement CallScoped (complete(), fail(error), release()), or give it another scope.`,
+        },
       );
     }
     this._items.push({ key, instance });

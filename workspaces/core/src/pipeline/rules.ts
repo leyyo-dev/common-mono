@@ -193,7 +193,11 @@ const fieldDef = builtin('leyyo.core.Field', () =>
         throw new DeveloperError(
           'leyyo.core.dto.invalid-field',
           `@Field must be on a public instance field: ${String(context.name)}`,
-          { member: String(context.name) },
+          {
+            member: String(context.name),
+            hint: 'cast and check read and write fields from outside the class, which cannot reach private (#) or static fields.',
+            fix: `Make ${String(context.name)} a public instance field (no #, no static), or remove @Field from it.`,
+          },
         );
       }
     },
@@ -212,7 +216,11 @@ const dtoDef = builtin('leyyo.core.Dto', () =>
         throw new DeveloperError(
           'leyyo.core.dto.invalid-param',
           `Type parameters must be unique PascalCase names such as T or TItem: ${bad.join(', ')}`,
-          { params: bad },
+          {
+            params: bad,
+            hint: 'A type parameter of @Dto names a slot that each use fills; it must be a unique PascalCase name.',
+            fix: "List distinct PascalCase names: @Dto({ params: ['T'] }) or @Dto({ params: ['TItem', 'TKey'] }).",
+          },
         );
       }
     },
@@ -264,6 +272,8 @@ function keysDecorator(def: typeof exposeDef) {
         `@${def.fqn} needs at least one key`,
         {
           decorator: def.fqn,
+          hint: 'The keys say in which views or groups the field takes part; with none it would take part in none.',
+          fix: `Name at least one key of the set: @${def.fqn.split('.').pop() ?? def.fqn}(true, 'public') for the default set, or (set, 'admin') for another.`,
         },
       );
     }
@@ -366,7 +376,13 @@ function defineRule<O, S extends RuleSpecBase<O>>(
         throw new DeveloperError(
           'leyyo.core.rule.scope-not-allowed',
           `@${spec.fqn} cannot be used in the ${scope} scope`,
-          { rule: spec.fqn, scope, scopes: allowed },
+          {
+            rule: spec.fqn,
+            scope,
+            scopes: allowed,
+            hint: `@${spec.fqn} declares the scopes it supports; ${scope} is not one of them.`,
+            fix: `Use @${spec.fqn} in one of its scopes: ${allowed.join(', ')} (self is @${spec.fqn}(...), the others .items(...), .keys(...), .values(...)).`,
+          },
         );
       }) as unknown as RuleDecorator<O>;
     }
@@ -618,7 +634,13 @@ function checkScopes(where: string, scopes: ReadonlySet<RuleScope>, nodeOf: () =
       throw new DeveloperError(
         'leyyo.core.rule.scope-mismatch',
         `${where} (${formatType(node)}) has no ${scope}: a collection has items, a Map or Record keys and values`,
-        { field: where, scope, type: formatType(node) },
+        {
+          field: where,
+          scope,
+          type: formatType(node),
+          hint: `A rule in the ${scope} scope runs on the parts of a value; the field's type has no such parts.`,
+          fix: `Use the rule without .${scope} on ${where}, or give the field a type with ${scope} (an array or Set for items, a Map or Record for keys and values).`,
+        },
       );
     }
   }

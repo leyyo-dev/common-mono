@@ -85,12 +85,14 @@ describe('[2.1] constructor', () => {
   });
 
   test('[2.1.11] a developer error takes its code as the message, with or without params', () => {
-    const short = new DeveloperError('reserved-key', { key: 'userId' });
-    assert.equal(short.message, 'reserved-key');
-    assert.deepEqual(short.params, { key: 'userId', $code: 'reserved-key' });
-    const long = new DeveloperError('reserved-key', 'userId is reserved', { key: 'userId' });
+    const short = new DeveloperError('sales.order.reserved-key', { key: 'userId' });
+    assert.equal(short.message, 'sales.order.reserved-key');
+    assert.deepEqual(short.params, { key: 'userId', $code: 'sales.order.reserved-key' });
+    const long = new DeveloperError('sales.order.reserved-key', 'userId is reserved', {
+      key: 'userId',
+    });
     assert.equal(long.message, 'userId is reserved');
-    assert.deepEqual(long.params, { key: 'userId', $code: 'reserved-key' });
+    assert.deepEqual(long.params, { key: 'userId', $code: 'sales.order.reserved-key' });
   });
 });
 

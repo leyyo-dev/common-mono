@@ -87,10 +87,16 @@ export class Unit {
   constructor(fqn: string, spec: UnitSpec) {
     for (const entry of Object.keys(spec.entries)) {
       if (!isValidFqn(entry)) {
-        throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid entry FQN "${entry}"`, {
-          unit: fqn,
-          fqn: entry,
-        });
+        throw new DeveloperError(
+          'leyyo.core.fqn.invalid',
+          `Invalid entry FQN "${entry}" in unit ${fqn}`,
+          {
+            unit: fqn,
+            fqn: entry,
+            hint: 'An entry is the FQN of a target its module defines, so the catalog knows the name before anything is loaded.',
+            fix: "Key the entry by the target's dotted FQN: entries: { 'com.acme.sales.OrderService': () => import('./order-service.ts') }.",
+          },
+        );
       }
     }
     setFqn(this, fqn);
@@ -274,7 +280,12 @@ export class Catalog {
         throw new DeveloperError(
           'leyyo.core.catalog.duplicate-entry',
           `${entry} is listed by units ${owner.fqn} and ${unit.fqn}`,
-          { fqn: entry, units: [owner.fqn, unit.fqn] },
+          {
+            fqn: entry,
+            units: [owner.fqn, unit.fqn],
+            hint: 'The catalog finds the unit of a target by its FQN, so every entry belongs to one unit.',
+            fix: `List ${entry} in one unit only: remove it from ${owner.fqn} or ${unit.fqn}, and let the other list that unit in its deps.`,
+          },
         );
       }
     }
@@ -303,6 +314,8 @@ export class Catalog {
     if (unit === undefined) {
       throw new DeveloperError('leyyo.core.catalog.unknown-entry', `No unit lists ${fqn}`, {
         fqn,
+        hint: 'catalog.resolve(...) loads the unit that lists the FQN among its entries; no defined unit lists it.',
+        fix: `Add ${fqn} to the entries of a unit: entries: { '${fqn}': () => import('./the-module.ts') }, and check the FQN for a typo.`,
       });
     }
     await unit.load(options);

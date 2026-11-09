@@ -89,7 +89,10 @@ const policyDef = builtin('leyyo.core.Policy', () =>
     tags: ['security'],
     validate: (record) => {
       if (typeof (record as unknown) !== 'function') {
-        throw new DeveloperError('leyyo.core.policy.no-record', '@Policy needs a record class');
+        throw new DeveloperError('leyyo.core.policy.no-record', '@Policy needs a record class', {
+          hint: 'A policy is found by the class of the record it checks, so @Policy names that class.',
+          fix: 'Pass the record class: @Policy(Order) class OrderPolicy { ... }',
+        });
       }
     },
   }),
@@ -113,6 +116,8 @@ registry.onApply(policyDef, ({ entry, owner }) => {
     throw setupError('leyyo.core.policy.duplicate', `${nameOf(record)} has more than one policy`, {
       record: nameOf(record),
       policies: [nameOf(known), nameOf(owner)],
+      hint: 'The engine finds the one policy of a record class; two would leave it unclear whose rules apply.',
+      fix: `Merge the rules of ${nameOf(owner)} into ${nameOf(known)}, or point one of them at a subclass of ${nameOf(record)}.`,
     });
   }
   policies.set(record, owner);
@@ -133,7 +138,11 @@ function ruleDef(name: 'Allow' | 'Deny'): DecoratorDef<readonly string[]> {
           throw new DeveloperError(
             'leyyo.core.policy.no-actions',
             `@${name} needs at least one action`,
-            { decorator: name },
+            {
+              decorator: name,
+              hint: `A rule runs for the actions its @${name} lists; with none it would never run.`,
+              fix: `List the actions: @${name}('read') or @${name}('read', 'update').`,
+            },
           );
         }
       },
@@ -218,7 +227,11 @@ export class PolicyEngine implements PolicyView<object> {
     throw new DeveloperError(
       'leyyo.core.policy.missing',
       `${nameOf(recordClass)} has no policy; plain objects need policy.for(RecordClass)`,
-      { record: nameOf(recordClass) },
+      {
+        record: nameOf(recordClass),
+        hint: 'The engine finds a policy by the class of the record (or a parent class); plain objects have none.',
+        fix: `Define @Policy(${nameOf(recordClass)}) class ...Policy { @Allow('read') ... }; for plain rows use policy.for(RecordClass).can(...) or @Authorize(action, { record: RecordClass }).`,
+      },
     );
   }
 
@@ -226,6 +239,8 @@ export class PolicyEngine implements PolicyView<object> {
     if (typeof record !== 'object' || record === null) {
       throw new DeveloperError('leyyo.core.policy.not-a-record', 'A policy checks objects only', {
         type: record === null ? 'null' : typeof record,
+        hint: 'A policy decides on records, which are objects; a handler or caller passed something else.',
+        fix: 'Pass the record object itself (not its id), or leave @Authorize off handlers that do not return records.',
       });
     }
     return (record as { constructor: AnyClass }).constructor;
@@ -280,6 +295,10 @@ export class PolicyEngine implements PolicyView<object> {
       throw new DeveloperError(
         'leyyo.core.policy.no-subject',
         'No policy subject: pass one or load it with @LoadSubject',
+        {
+          hint: 'Rules decide for a subject; without one given, the engine reads SUBJECT of the active call, which was not set.',
+          fix: 'Pass the subject: policy.can(action, record, subject), or put @LoadSubject() on the API and set its callback:\nregistry.get(LoadSubject).setCallback((ctx) => { ctx.set(SUBJECT, { ... }); return true; });',
+        },
       );
     }
     return current;
@@ -333,7 +352,12 @@ export class PolicyEngine implements PolicyView<object> {
       throw new DeveloperError(
         'leyyo.core.policy.not-boolean',
         `Rule ${nameOf(policyClass)}.${rule} must return a boolean`,
-        { policy: nameOf(policyClass), rule },
+        {
+          policy: nameOf(policyClass),
+          rule,
+          hint: 'A rule answers yes or no; any other value (undefined from a missing return) would be read as a decision.',
+          fix: `Return true or false from ${nameOf(policyClass)}.${rule} on every path (or a Promise<boolean>).`,
+        },
       );
     }
     return result;
@@ -382,7 +406,10 @@ const authorizeDef = builtin('leyyo.core.Authorize', () =>
     tags: ['security'],
     validate: (spec) => {
       if (spec.action === '') {
-        throw new DeveloperError('leyyo.core.policy.no-action', '@Authorize needs an action');
+        throw new DeveloperError('leyyo.core.policy.no-action', '@Authorize needs an action', {
+          hint: "@Authorize checks the handler's result for one action of the record's policy.",
+          fix: "Name the action: @Authorize('read'), or @Authorize('read', { record: Order }) for plain objects.",
+        });
       }
     },
     callback: async (ctx: HandlerContext, spec: AuthorizeSpec, call: () => Promise<unknown>) => {

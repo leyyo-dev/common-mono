@@ -35,7 +35,11 @@ export class PackageGuard {
       throw new DeveloperError(
         'leyyo.core.package.duplicate',
         `A second copy of ${packageName} was loaded; force one version with overrides`,
-        { packageName },
+        {
+          packageName,
+          hint: 'Two copies of a package have their own classes and state, so instanceof checks would fail silently across them.',
+          fix: `Find the copies with npm ls ${packageName} and force one version with overrides in package.json:\n"overrides": { "${packageName}": "<version>" }`,
+        },
       );
     }
     global[key] = true;

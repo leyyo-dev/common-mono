@@ -130,7 +130,9 @@ describe('[3.2] @ErrorDef', () => {
       }
       return Plain;
     }).toThrow(/BaseError subclasses/);
-    expect(() => ErrorDef({ status: 4.5 })).toThrow(TypeError);
+    expect(() => ErrorDef({ status: 4.5 })).toThrow(
+      expect.objectContaining({ code: 'leyyo.core.error-def.invalid-status' }),
+    );
   });
 });
 

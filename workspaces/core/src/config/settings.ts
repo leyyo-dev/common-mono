@@ -185,7 +185,11 @@ export class SettingsEngine {
       throw new DeveloperError(
         'leyyo.core.settings.not-section',
         `${target.name} is not a @Settings class`,
-        { target: target.name },
+        {
+          target: target.name,
+          hint: 'settings.get(...) reads only classes marked with @Settings; config sections are read with config.get(...).',
+          fix: `Mark ${target.name} with @Settings(FQN.of('${target.name}')), or read a @Config class with config.get(${target.name}).`,
+        },
       );
     }
     // Defined after the load (a lazy unit): built from the same layers.
@@ -283,7 +287,12 @@ export class SettingsEngine {
         throw new DeveloperError(
           'leyyo.core.assets.invalid-file',
           `Settings file ${f.path} must be an object of settings by FQN`,
-          { origin: f.origin, path: f.path },
+          {
+            origin: f.origin,
+            path: f.path,
+            hint: 'A settings file holds the values of each @Settings class under its FQN, so every top-level value is an object.',
+            fix: `Write ${f.path} as { "<settings FQN>": { "<field>": <value> } }, e.g. { "leyyo.entity.WorkerSettings": { "batchSize": 200 } }.`,
+          },
         );
       }
       return { name: f.origin, values: f.value as SettingsValues };
@@ -311,7 +320,15 @@ export class SettingsEngine {
       }
     }
     if (problems.length > 0) {
-      throw ConfigLoadError.of(problems, { count: problems.length });
+      const keys = problems.map((p) => {
+        const key = BaseError.cast(p).params['key'];
+        return typeof key === 'string' ? key : BaseError.cast(p).message;
+      });
+      throw ConfigLoadError.of(problems, {
+        count: problems.length,
+        hint: 'Every @Settings class is built at once and checked as a whole, so one run lists every value that does not fit.',
+        fix: `Correct these values in the settings files or the settings server, or remove them for the defaults in code:\n${keys.join('\n')}`,
+      });
     }
     return out;
   }
@@ -325,14 +342,24 @@ export class SettingsEngine {
         throw new DeveloperError(
           'leyyo.core.settings.secret',
           `${fqn}.${field.name} is a secret; secrets belong to @Config`,
-          { section: fqn, field: field.name },
+          {
+            section: fqn,
+            field: field.name,
+            hint: 'Settings are tuning values shared by every environment and kept in files; secrets come only from @Config.',
+            fix: `Remove @Secret from ${fqn}.${field.name}, or move the field into a @Config section.`,
+          },
         );
       }
       if (defaults[field.name] === undefined) {
         throw new DeveloperError(
           'leyyo.core.settings.no-default',
           `${fqn}.${field.name} has no default; every settings field has one in code`,
-          { section: fqn, field: field.name },
+          {
+            section: fqn,
+            field: field.name,
+            hint: 'Settings never depend on the environment, so every field starts from its default in code.',
+            fix: `Give the field its default: ${field.name} = <default>; in ${fqn}.`,
+          },
         );
       }
       raw = merge(raw, { [field.name]: merge({}, defaults[field.name]) });
@@ -350,10 +377,13 @@ export class SettingsEngine {
       throw MultipleError.of(
         items.map((item) => {
           const path = item.params['path'];
+          const key = typeof path === 'string' ? `${fqn}${path.replace(/^\$/, '')}` : fqn;
           return new ConfigValueError({
-            key: typeof path === 'string' ? `${fqn}${path.replace(/^\$/, '')}` : fqn,
+            key,
             problem: item.message,
             section: fqn,
+            hint: 'The layers of settings (code, files, settings servers, OTA) are merged and checked against the field types.',
+            fix: `Correct the value of ${key} in the settings files or the settings server, or remove it for the default in code.`,
           });
         }),
       );

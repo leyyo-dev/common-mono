@@ -112,7 +112,11 @@ export function aslAttributeFields(): readonly AslField[] {
  */
 export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet<T> {
   if (!isValidFqn(fqn)) {
-    throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN "${fqn}"`, { fqn });
+    throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN "${fqn}"`, {
+      fqn,
+      hint: 'A rule set and its fields are keyed by FQN (dot-separated identifier segments), so rule sets of different packages never collide.',
+      fix: "Use dotted identifier segments: defineAslRules<SalesCtx>('com.acme.sales.Ctx', { ... }).",
+    });
   }
   const fields: AslField[] = Object.entries(schema as Record<string, TypeInput | AslFieldRule>).map(
     ([name, given]) => {
@@ -129,13 +133,19 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
     if (field === undefined) {
       throw new DeveloperError('leyyo.core.asl.unknown-field', `${where} is not defined`, {
         key: where,
+        hint: 'A rule set takes only the fields of its schema, each with its type and rules.',
+        fix: `Add ${name} to the schema of defineAslRules('${fqn}', { ... }), or check the field name.`,
       });
     }
     if (asl.kind === undefined) {
       throw new DeveloperError(
         'leyyo.core.asl.no-context',
         `set ${field.token.fqn} needs an active context (asl.run)`,
-        { action: `set ${field.token.fqn}` },
+        {
+          action: `set ${field.token.fqn}`,
+          hint: 'The context lives in async local storage; outside asl.run(...) (or a handler call, which runs in one) there is none to use.',
+          fix: `Set ${field.token.fqn} inside a unit of work: asl.run('app', () => ...) for startup code, or from a handler; in tests asl.$test({}, () => ...).`,
+        },
       );
     }
     const kinds = field.rule.kinds;
@@ -143,14 +153,24 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
       throw new DeveloperError(
         'leyyo.core.asl.wrong-kind',
         `${where} can be set only in ${kinds.join(', ')} contexts, not in ${asl.kind}`,
-        { key: where, kind: asl.kind, kinds },
+        {
+          key: where,
+          kind: asl.kind,
+          kinds,
+          hint: 'The rule of the field lists the kinds of context it belongs to (its kinds); other contexts must not write it.',
+          fix: `Set ${where} only in ${kinds.join(', ')} contexts, or add '${asl.kind}' to the kinds of ${name} in defineAslRules('${fqn}', { ... }).`,
+        },
       );
     }
     if (asl.$leyyo.isFrozen(field.token)) {
       throw new DeveloperError(
         'leyyo.core.asl.set-once',
         `${field.token.fqn} can be set only once in a context`,
-        { key: field.token.fqn },
+        {
+          key: field.token.fqn,
+          hint: 'The field has setOnce in its rule, so the first value of a context stays (e.g. a tenant or the caller identity).',
+          fix: `Set ${field.token.fqn} once, where the call starts; nested work that needs another value runs in its own context (asl.fork(kind, () => ...)), or drop setOnce from its rule.`,
+        },
       );
     }
     try {
@@ -159,6 +179,8 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
       throw DeveloperError.from(e, `${where} got a value that does not fit its type`, {
         $code: 'leyyo.core.asl.invalid-value',
         key: where,
+        hint: 'A field is cast to the type of its rule when it is set; this value cannot be cast to it.',
+        fix: `Pass a value of the type of ${where} (see its rule in defineAslRules('${fqn}', { ... })), or change the type of ${name} there.`,
       });
     }
   };

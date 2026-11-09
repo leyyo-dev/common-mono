@@ -248,7 +248,12 @@ function dtoOf(node: TypeNode): AnyClass | undefined {
 function normalizeNumber(text: string, key: string): string {
   const trimmed = text.trim();
   if (/^[+-]?0\d/.test(trimmed)) {
-    throw new ConfigValueError({ key, problem: 'leading zeros are not allowed' });
+    throw new ConfigValueError({
+      key,
+      problem: 'leading zeros are not allowed',
+      hint: 'A number with a leading zero is ambiguous (octal or a typo), so config numbers never have one.',
+      fix: `Write ${key} without leading zeros; group digits with _ if needed (1_000).`,
+    });
   }
   return /^[+-]?\d{1,3}(_\d{3})+(\.\d+)?$/.test(trimmed) ? trimmed.replaceAll('_', '') : trimmed;
 }
@@ -289,7 +294,12 @@ function prepare(raw: unknown, field: FieldSpec, key: string): unknown {
         const at = item.indexOf('=');
         if (at <= 0) {
           // The item itself is not shown: the value may be a secret.
-          throw new ConfigValueError({ key, problem: 'an item is not key=value' });
+          throw new ConfigValueError({
+            key,
+            problem: 'an item is not key=value',
+            hint: 'A map is read from text as key=value items separated by ;.',
+            fix: `Write ${key} as a=1;b=2, each item with a key before its =.`,
+          });
         }
         return [item.slice(0, at).trim(), item.slice(at + 1).trim()] as const;
       });
@@ -435,7 +445,11 @@ export class ConfigEngine {
       throw new DeveloperError(
         'leyyo.core.config.off',
         `Config section ${section.fqn} is switched off (${section.prefix}=off)`,
-        { section: section.fqn },
+        {
+          section: section.fqn,
+          hint: 'A section switched off is never read, so it has no values to return.',
+          fix: `Check config.isEnabled(...) before config.get(...) for ${section.fqn}, or unset ${section.prefix} (or set ${section.prefix}=on).`,
+        },
       );
     }
     return instance as T;
@@ -465,7 +479,14 @@ export class ConfigEngine {
         typeof ref === 'string'
           ? `No config section has the FQN ${ref}`
           : 'The reference gives no @Config class',
-        typeof ref === 'string' ? { ref } : {},
+        {
+          ...(typeof ref === 'string' ? { ref } : {}),
+          hint: 'A config reference is the FQN of a @Config class, the class itself, or an arrow that returns it.',
+          fix:
+            typeof ref === 'string'
+              ? `Check the FQN ${ref} against @Config(FQN.of(...)) of the section, and that its module is imported.`
+              : 'Pass a class marked with @Config, or () => TheConfig for an import cycle.',
+        },
       );
     }
     return found as unknown as ConfigClass<T>;
@@ -590,7 +611,12 @@ export class ConfigEngine {
         throw new DeveloperError(
           'leyyo.core.config.duplicate-path',
           `Config path ${section.path} is used by ${samePath.fqn} and ${section.fqn}`,
-          { path: section.path, sections: [samePath.fqn, section.fqn] },
+          {
+            path: section.path,
+            sections: [samePath.fqn, section.fqn],
+            hint: 'The path is the root key of a section in a config server and in JSON files; two sections would read the same values.',
+            fix: `Give ${section.fqn} or ${samePath.fqn} a path of its own in @Config({ path: ... }).`,
+          },
         );
       }
       if (section.path !== undefined) {
@@ -601,7 +627,12 @@ export class ConfigEngine {
         throw new DeveloperError(
           'leyyo.core.config.duplicate-prefix',
           `Prefix ${section.prefix} is used by ${other.fqn} and ${section.fqn}`,
-          { prefix: section.prefix, sections: [other.fqn, section.fqn] },
+          {
+            prefix: section.prefix,
+            sections: [other.fqn, section.fqn],
+            hint: 'The prefix starts every environment key of a section; two sections with one prefix would share their keys.',
+            fix: `Give ${section.fqn} or ${other.fqn} a prefix of its own, or use forkConfig(...) for a second copy of a section.`,
+          },
         );
       }
       byPrefix.set(section.prefix, section);
@@ -611,7 +642,12 @@ export class ConfigEngine {
           throw new DeveloperError(
             'leyyo.core.config.duplicate-key',
             `${plan.key} is defined by ${owner.fqn} and ${section.fqn}; move it to a section of its own`,
-            { key: plan.key, sections: [owner.fqn, section.fqn] },
+            {
+              key: plan.key,
+              sections: [owner.fqn, section.fqn],
+              hint: 'Every environment key belongs to one section, so its value has one type and one owner.',
+              fix: `Rename the field in ${owner.fqn} or ${section.fqn}, or move ${plan.key} to a section of its own; another section may read it through @Alias('${plan.key}').`,
+            },
           );
         }
         byKey.set(plan.key, section);
@@ -629,7 +665,13 @@ export class ConfigEngine {
           throw new DeveloperError(
             'leyyo.core.config.alias-to-secret',
             `${plan.key} of ${section.fqn} has the alias ${alias}, the key of a secret of ${owner.fqn}`,
-            { key: plan.key, alias, sections: [section.fqn, owner.fqn] },
+            {
+              key: plan.key,
+              alias,
+              sections: [section.fqn, owner.fqn],
+              hint: 'Secrets never move through aliases, so no field reads the key of a secret field.',
+              fix: `Remove ${alias} from the @Alias of ${plan.key} in ${section.fqn}; read the secret from ${owner.fqn} instead.`,
+            },
           );
         }
       }
@@ -645,6 +687,8 @@ export class ConfigEngine {
         `${cls.name} is not a @Config class`,
         {
           target: cls.name,
+          hint: 'The config reads only classes marked with @Config; settings are read with settings.get(...).',
+          fix: `Mark ${cls.name} with @Config(FQN.of('${cls.name}'), { prefix: '...' }), or read a @Settings class with settings.get(${cls.name}).`,
         },
       );
     }
@@ -667,7 +711,12 @@ export class ConfigEngine {
             throw new DeveloperError(
               'leyyo.core.config.secret-alias',
               `${key} is a secret and cannot have aliases (${marks.aliases.join(', ')})`,
-              { key, aliases: marks.aliases },
+              {
+                key,
+                aliases: marks.aliases,
+                hint: 'A secret is read only from its own key, so it never comes from a key shared with other fields.',
+                fix: `Remove @Alias from the field of ${key}, or remove @Secret if the value is not a secret.`,
+              },
             );
           }
           keys.push({
@@ -701,7 +750,12 @@ export class ConfigEngine {
         throw new DeveloperError(
           'leyyo.core.config.no-path',
           `${fqn}.${field.name} has @ConfigKey, but the section has no path; give @Config a path`,
-          { section: fqn, field: field.name },
+          {
+            section: fqn,
+            field: field.name,
+            hint: '@ConfigKey reads the field under the section path in a config server and JSON files; without a path it has no place.',
+            fix: `Give the section a path: @Config(FQN.of(...), { prefix: '...', path: 'my-area.my-section' }), or remove @ConfigKey from ${field.name}.`,
+          },
         );
       }
       const key = marked.name ?? keyOfName(field.name, keyCase);
@@ -710,7 +764,13 @@ export class ConfigEngine {
         throw new DeveloperError(
           'leyyo.core.config.duplicate-config-key',
           `${fqn}.${other.field} and ${fqn}.${field.name} have the same config key ${key}`,
-          { section: fqn, key, fields: [other.field, field.name] },
+          {
+            section: fqn,
+            key,
+            fields: [other.field, field.name],
+            hint: 'A config key names one field below the section path; two fields would take the same value.',
+            fix: `Give one of them its own name: @ConfigKey('other-name') on ${field.name}.`,
+          },
         );
       }
       keyFields.push({
@@ -994,13 +1054,19 @@ export class ConfigEngine {
       throw new DeveloperError(
         'leyyo.core.config.not-loaded',
         `Config is read before it is loaded (${section.fqn}); load runs at the config stage`,
-        { section: section.fqn },
+        {
+          section: section.fqn,
+          hint: 'The lifecycle loads the config at its config stage; values read earlier (e.g. at import) do not exist yet.',
+          fix: `Read ${section.fqn} with config.get(...) after the config stage, e.g. in an @OnBootstrap hook or a handler, never at module load.`,
+        },
       );
     }
     const b = this._buildAll([section]).get(section.cls);
     if (b === undefined) {
       throw new DeveloperError('leyyo.core.config.not-built', `${section.fqn} was not built`, {
         section: section.fqn,
+        hint: 'A section that loads without problems is always built; an application cannot reach this.',
+        fix: 'This is a bug of leyyo; report it with the stack.',
       });
     }
     this._commit(new Map([[section.cls, b]]));

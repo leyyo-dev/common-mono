@@ -81,7 +81,11 @@ class DurationLimitTool {
       throw new DeveloperError(
         'leyyo.core.duration.invalid-limits',
         'Duration limits must be positive and ascending: expectedMs < warnMs < errorMs',
-        { ...limits },
+        {
+          ...limits,
+          hint: 'A duration is classed by the highest limit it exceeds, so the limits must grow: expected, then warn, then error.',
+          fix: 'Give positive milliseconds in ascending order, e.g.\n@Duration({ expectedMs: 200, warnMs: 1000, errorMs: 5000 })',
+        },
       );
     }
   }
@@ -118,6 +122,8 @@ const timeoutDef = builtin('leyyo.core.Timeout', () =>
       if (!Number.isFinite(ms) || ms <= 0) {
         throw new DeveloperError('leyyo.core.timeout.invalid', '@Timeout needs a positive time', {
           timeoutMs: ms,
+          hint: '@Timeout fails a call that runs longer than its milliseconds; zero, a negative or a non-finite time cannot be waited.',
+          fix: 'Give a positive number of milliseconds, e.g. @Timeout(5000), or remove @Timeout for no limit.',
         });
       }
     },

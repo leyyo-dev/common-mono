@@ -65,6 +65,8 @@ const fqnDecorator = builtin('leyyo.core.Fqn', () =>
       if (!(fqn instanceof FqnScope) && (typeof fqn !== 'string' || fqn === '')) {
         throw new DeveloperError('leyyo.core.fqn.invalid', '@Fqn requires a non-empty name', {
           fqn,
+          hint: '@Fqn gives the class its fully qualified name, so it needs a name or the project scope.',
+          fix: "Pass the name or the scope: @Fqn('com.acme.sales.OrderService') or @Fqn(FQN).",
         });
       }
     },
@@ -75,7 +77,11 @@ const fqnDecorator = builtin('leyyo.core.Fqn', () =>
           throw new DeveloperError(
             'leyyo.core.fqn.anonymous',
             '@Fqn with a scope needs a named class; give the name: @Fqn(FQN.of(...))',
-            { scope: fqn.prefix },
+            {
+              scope: fqn.prefix,
+              hint: '@Fqn(FQN) adds the class name to the scope, and an anonymous class has none.',
+              fix: "Name the class (class OrderService ...), or give the name yourself: @Fqn(FQN.of('OrderService')).",
+            },
           );
         }
         name = fqn.of(context.name);

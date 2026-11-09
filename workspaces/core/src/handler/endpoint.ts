@@ -150,7 +150,11 @@ export function contextOf(cls: AnyClass, where: string): string {
     throw new DeveloperError(
       'leyyo.core.handler.no-host',
       `${where} is not in a host class (e.g. @Controller); endpoints need one`,
-      { target: where },
+      {
+        target: where,
+        hint: 'The host decorator of the class sets the context (http, event, ...) its endpoints run in.',
+        fix: `Put the host decorator of the transport on the class of ${where}, e.g. @Controller() for HTTP endpoints.`,
+      },
     );
   }
   return context;

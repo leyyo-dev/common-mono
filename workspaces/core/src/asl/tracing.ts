@@ -93,6 +93,10 @@ class TracingImpl implements Tracing {
       throw new DeveloperError(
         'leyyo.core.tracing.taken',
         'A tracer is plugged in already; only one tracing package may run',
+        {
+          hint: 'Every call gets one span from one tracer; two tracing packages would split or double the traces.',
+          fix: 'Import one tracing package (e.g. @leyyo/app-otel) in the application, and remove the other one (or its tracing.use(...) call).',
+        },
       );
     }
     this._tracer = tracer;

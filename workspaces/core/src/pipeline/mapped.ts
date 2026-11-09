@@ -77,7 +77,12 @@ function checkNames(base: DtoClass, keys: readonly string[], helper: string): vo
     throw new DeveloperError(
       'leyyo.core.dto.unknown-field',
       `${helper}(${base.name}) names fields it does not have: ${unknown.join(', ')}`,
-      { dto: base.name, fields: unknown },
+      {
+        dto: base.name,
+        fields: unknown,
+        hint: `${helper} keeps or drops fields by name, so every name must be a @Field of ${base.name}.`,
+        fix: `Use only field names of ${base.name} (check the spelling), or add @Field to the property in ${base.name}.`,
+      },
     );
   }
 }
@@ -149,7 +154,12 @@ export function IntersectionType<A, B>(first: DtoClass<A>, second: DtoClass<B>):
     throw new DeveloperError(
       'leyyo.core.dto.field-conflict',
       `IntersectionType(${first.name}, ${second.name}): both have ${shared.join(', ')}`,
-      { dtos: [first.name, second.name], fields: shared },
+      {
+        dtos: [first.name, second.name],
+        fields: shared,
+        hint: 'IntersectionType merges the fields of two DTOs; one field name with two definitions would be ambiguous.',
+        fix: `Drop the shared fields from one side: IntersectionType(${first.name}, OmitType(${second.name}, [${shared.map((n) => `'${n}'`).join(', ')}])).`,
+      },
     );
   }
   return mapped(

@@ -40,6 +40,10 @@ function toPlain(value: unknown, path: Set<object>): unknown {
     throw new DeveloperError(
       'leyyo.core.handler.circular-output',
       'Output has a circular reference',
+      {
+        hint: 'The output is turned into plain JSON-like data; an object that contains itself never ends.',
+        fix: 'Return a tree without back references (e.g. an id instead of the parent object), or declare an @Output DTO that leaves the back reference out.',
+      },
     );
   }
   path.add(value);

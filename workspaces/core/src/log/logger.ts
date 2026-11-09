@@ -369,7 +369,12 @@ function contextReader(): ContextReader {
       throw new DeveloperError(
         'leyyo.core.log.attribute-mapped',
         `${key.fqn} is written to every line as "${attribute}" already; leave it out of mapContext`,
-        { key: key.fqn, attribute },
+        {
+          key: key.fqn,
+          attribute,
+          hint: 'Call fields that name an attribute are written to every line by the logger, so a value never has two names.',
+          fix: `Remove ${key.fqn} from the mapContext of the log schema; the line already carries it as "${attribute}".`,
+        },
       );
     }
     const scope = callScope();
@@ -784,7 +789,7 @@ export class RootLogger extends Logger {
    */
   setFormat(format: LogFormat): this {
     if (this._rootState.format !== undefined) {
-      throw alreadySet('format');
+      throw alreadySet('format', 'setFormat');
     }
     this._rootState.format = format;
     return this;
@@ -846,15 +851,17 @@ export class RootLogger extends Logger {
    */
   setLimits(limits: Partial<LogLimits>): this {
     if (this._rootState.limits !== undefined) {
-      throw alreadySet('limits');
+      throw alreadySet('limits', 'setLimits');
     }
     for (const [key, value] of Object.entries(limits)) {
       if (!Number.isInteger(value) || value <= 0) {
         throw new DeveloperError(
           'leyyo.core.log.invalid-limit',
-          `${key} must be a positive integer`,
+          `Log limit ${key} must be a positive integer`,
           {
             key,
+            hint: 'Log size limits count characters, items or levels, so only whole numbers above zero cut anything.',
+            fix: `Give ${key} a positive integer in logger.setLimits({ ${key}: ... }), or leave it out for LOG_MAX_* or the default.`,
           },
         );
       }
@@ -875,7 +882,12 @@ export class RootLogger extends Logger {
       throw new DeveloperError(
         'leyyo.core.log.invalid-shortcut',
         'A stack shortcut is one letter a-z for an npm scope other than leyyo',
-        { letter, scope },
+        {
+          letter,
+          scope,
+          hint: 'Stacks write a scope as #<letter>/; #_ is kept for @leyyo, and longer marks would not be short.',
+          fix: "Give one lowercase letter and a scope name: logger.addShortcut('m', 'mercedes').",
+        },
       );
     }
     const shortcuts = this._rootState.shortcuts;
@@ -884,7 +896,12 @@ export class RootLogger extends Logger {
       throw new DeveloperError(
         'leyyo.core.log.duplicate-shortcut',
         `#${taken[0]} already stands for @${taken[1]}`,
-        { letter, scope: name },
+        {
+          letter,
+          scope: name,
+          hint: 'A shortcut stands for one scope and a scope has one shortcut, so stacks read back without doubt.',
+          fix: `Keep the shortcut #${taken[0]} for @${taken[1]}, or give @${name} a letter no other scope has.`,
+        },
       );
     }
     shortcuts.set(letter, name);
@@ -907,7 +924,7 @@ export class RootLogger extends Logger {
    */
   setStackCompact(isCompact: boolean): this {
     if (this._rootState.stackCompact !== undefined) {
-      throw alreadySet('stack compact setting');
+      throw alreadySet('stack compact setting', 'setStackCompact');
     }
     this._rootState.stackCompact = isCompact;
     this._rootState.version += 1;
@@ -921,7 +938,7 @@ export class RootLogger extends Logger {
    */
   setStackStripDirs(dirs: readonly string[]): this {
     if (this._rootState.stackStripDirs !== undefined) {
-      throw alreadySet('stack strip folders');
+      throw alreadySet('stack strip folders', 'setStackStripDirs');
     }
     this._rootState.stackStripDirs = [...dirs];
     this._rootState.version += 1;
@@ -976,7 +993,11 @@ export class RootLogger extends Logger {
       return;
     }
     if (!isLocal()) {
-      throw new DeveloperError('leyyo.core.log.unsupported', problems.join('; '), { problems });
+      throw new DeveloperError('leyyo.core.log.unsupported', problems.join('; '), {
+        problems,
+        hint: 'The log setup is checked once the config is loaded; on a server a writer that cannot write the format would lose lines.',
+        fix: 'Pick a format and schema the writer supports (setFormat, LOG_FORMAT, the log schema), and correct the LOG_LEVELS and LOG_SHORTCUTS entries named in the message.',
+      });
     }
     const log = this.named('leyyo.core.Logger');
     for (const problem of problems) {
@@ -1079,9 +1100,11 @@ export class RootLogger extends Logger {
   }
 }
 
-function alreadySet(what: string): DeveloperError {
+function alreadySet(what: string, method: string): DeveloperError {
   return new DeveloperError('leyyo.core.log.already-set', `The log ${what} can be set only once`, {
     setting: what,
+    hint: 'Log settings in code are set once, at the start, so a second call never silently replaces the first.',
+    fix: `Call logger.${method}(...) once, at the start of the application, and remove the other call.`,
   });
 }
 
