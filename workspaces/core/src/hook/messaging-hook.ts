@@ -3,6 +3,7 @@ import { testResets } from '../registry/test-resets.ts';
 import type { HookEmitScope, HookSet } from './hook-set.ts';
 import type { HookConsumeOptions } from './hook-transport.ts';
 import type { MessagingKind } from './messaging-kind.ts';
+import { messagingPolicyTool, type MessagingPolicy } from './messaging-policy.ts';
 import type { MessagingRole } from './messaging-role.ts';
 import type { SourceHook } from './source-hook.ts';
 
@@ -32,6 +33,10 @@ export interface MessagingEndpoint {
   readonly reason?: string;
   /** The driver's own: the Kafka partitions of the pod, the RabbitMQ queue, the NATS durable. */
   readonly details?: Readonly<Record<string, unknown>>;
+  /** The policy of the target, when it was given by its policy (section 7.2). */
+  readonly policy?: MessagingPolicy;
+  /** The service is not in the policy's `access` for its role. */
+  readonly isOutsidePolicy?: boolean;
   readonly kind: MessagingKind;
   /** When it was reported, ISO 8601. */
   readonly at: string;
@@ -60,6 +65,8 @@ export interface MessagingEndpointInput {
   readonly isPattern?: boolean;
   readonly reason?: string;
   readonly details?: Readonly<Record<string, unknown>>;
+  /** The policy of the target, when it was given by its policy. */
+  readonly policy?: MessagingPolicy;
   /** The connection's own hooks (`.hook(...)` of its setup), when it has any. */
   readonly own?: HookSet<MessagingHook> | undefined;
 }
@@ -146,6 +153,7 @@ class MessagingHookToolImpl implements MessagingHookTool {
 
   $testReset(): void {
     this._known.clear();
+    messagingPolicyTool.$testReset();
     if (this._timer !== undefined) {
       clearInterval(this._timer);
       this._timer = undefined;
@@ -206,10 +214,13 @@ class MessagingHookToolImpl implements MessagingHookTool {
   private _endpointOf(input: MessagingEndpointInput, kind: MessagingKind): MessagingEndpoint {
     // Everything the base gave but its own hooks.
     const fields = Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'own'));
+    const isOutside =
+      input.policy !== undefined && !messagingPolicyTool.isAllowed(input.policy, input.role);
     return {
       service: systemInfo.serviceName ?? 'unknown',
       pod: systemInfo.hostname,
       ...(fields as Omit<MessagingEndpointInput, 'own'>),
+      ...(isOutside ? { isOutsidePolicy: true } : {}),
       kind,
       at: new Date().toISOString(),
     };

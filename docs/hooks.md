@@ -492,11 +492,32 @@ isPattern?, reason?, details?, kind, at }`. One record per target; the central a
 
 ### 7.2 Stage 2: topic policy
 
-A target's policy is written in code next to its declaration and travels with the records:
-`owner` (the service that owns the target), `access` (`{ writers, readers }`, service names),
-`isSensitive` (its messages are never shown), `category`. The central application flags a
-service that is not in `access`; the library refuses it as a developer error when the policy says
-so (a guardrail; the broker's ACLs are the protection).
+A target's policy is written in code next to its declaration, usually as a plain object in the
+`{name}-types` package of its owner, and travels with the endpoint records (`policy`):
+
+```ts
+export const OrderCreated = {
+  target: 'orders.order-created',
+  owner: 'order-service',
+  access: { writers: ['import-service'], readers: ['billing-service', 'mail-service'] },
+  isSensitive: false,
+  category: 'order',
+} as const satisfies MessagingPolicy;
+```
+
+- Everywhere a target is given (a subscribe, a publish, `@OnEvent`, `@Publish`, the hub's needs),
+  its policy may be given instead: `MessagingTarget = string | MessagingPolicy`.
+- The owner may always write. A list of `access` limits its role to the services named; without
+  a list, any service may take the role.
+- A reader or a writer declared in code (a subscribe, a `@Publish`) outside the policy is refused
+  with the developer error `leyyo.core.messaging.not-allowed`. A message written at run time
+  outside it still goes, with one warning per target and role (dropping it would do more harm).
+- The records of a service outside the policy carry `isOutsidePolicy: true`, so the central
+  application flags it.
+- `isSensitive`: the central application never shows the messages of the target (stage 4), only
+  that they exist. `category` groups targets there.
+- It is a guardrail against mistakes, not the protection: the broker's ACLs are that.
+- `messagingPolicyTool` of `@leyyo/core` checks it; the areas call it.
 
 ### 7.3 Stage 3: health
 

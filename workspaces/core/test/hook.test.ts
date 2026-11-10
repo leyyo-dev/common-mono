@@ -20,7 +20,9 @@ import {
   sourceSettings,
   hub,
   messagingHookTool,
+  messagingPolicyTool,
   type MessagingHook,
+  type MessagingPolicy,
   type ConfigSource,
   type HookTransport,
   type SourceClosed,
@@ -500,6 +502,78 @@ describe('[36.7] messaging endpoints', () => {
       'broker.endpoint-declared orders.order-created',
       'broker.endpoint-observed orders.order-paid',
     ]);
+    messagingHookTool.$testReset();
+  });
+});
+
+describe('[36.8] messaging policies', () => {
+  const self = systemInfo.serviceName ?? 'unknown';
+  const policy: MessagingPolicy = {
+    target: 'orders.order-created',
+    owner: 'order-service',
+    access: { writers: ['import-service'], readers: ['billing-service'] },
+    isSensitive: true,
+    category: 'order',
+  };
+
+  it('[36.8.1] the owner always writes, a list limits its role, no list allows every service', () => {
+    expect(messagingPolicyTool.isAllowed(policy, 'writer', 'order-service')).toBe(true);
+    expect(messagingPolicyTool.isAllowed(policy, 'writer', 'import-service')).toBe(true);
+    expect(messagingPolicyTool.isAllowed(policy, 'writer', 'billing-service')).toBe(false);
+    expect(messagingPolicyTool.isAllowed(policy, 'reader', 'billing-service')).toBe(true);
+    expect(messagingPolicyTool.isAllowed(policy, 'reader', 'order-service')).toBe(false);
+    const open: MessagingPolicy = { target: 'x', owner: 'order-service' };
+    expect(messagingPolicyTool.isAllowed(open, 'reader', 'any-service')).toBe(true);
+    expect(messagingPolicyTool.isAllowed(undefined, 'writer', 'any-service')).toBe(true);
+    expect(messagingPolicyTool.nameOf(policy)).toBe('orders.order-created');
+    expect(messagingPolicyTool.nameOf('orders.order-paid')).toBe('orders.order-paid');
+    expect(messagingPolicyTool.policyOf('orders.order-paid')).toBeUndefined();
+  });
+
+  it('[36.8.2] a declared reader or writer outside the policy is a developer error', () => {
+    expect(() => {
+      messagingPolicyTool.checkDeclared('broker', policy, 'reader');
+    }).toThrow(DeveloperError);
+    let caught: unknown;
+    try {
+      messagingPolicyTool.checkDeclared('broker', policy, 'writer');
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(DeveloperError);
+    expect((caught as DeveloperError).params).toMatchObject({
+      $code: 'leyyo.core.messaging.not-allowed',
+      target: 'orders.order-created',
+      role: 'writer',
+      owner: 'order-service',
+    });
+    const mine: MessagingPolicy = { ...policy, owner: self };
+    expect(() => {
+      messagingPolicyTool.checkDeclared('broker', mine, 'writer');
+    }).not.toThrow();
+    expect(() => {
+      messagingPolicyTool.checkDeclared('broker', 'orders.x', 'reader');
+    }).not.toThrow();
+  });
+
+  it('[36.8.3] endpoint reports carry the policy and say when the service is outside it', async () => {
+    const sent: { channel: string; data: object }[] = [];
+    sourceHooks.hook(fakeTransport(sent));
+    const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
+    messagingHookTool.declared(area, {
+      area: 'broker',
+      tech: 'kafka',
+      source: 'main',
+      role: 'reader',
+      target: policy.target,
+      policy,
+    });
+    await settle();
+    expect(sent[0]?.data).toMatchObject({
+      target: 'orders.order-created',
+      policy: { owner: 'order-service', isSensitive: true, category: 'order' },
+      isOutsidePolicy: true,
+    });
     messagingHookTool.$testReset();
   });
 });

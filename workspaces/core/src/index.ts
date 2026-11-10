@@ -474,6 +474,12 @@ export {
   type MessagingHookTool,
 } from './hook/messaging-hook.ts';
 export { MessagingKindItems, type MessagingKind } from './hook/messaging-kind.ts';
+export {
+  messagingPolicyTool,
+  type MessagingPolicy,
+  type MessagingPolicyTool,
+  type MessagingTarget,
+} from './hook/messaging-policy.ts';
 export { MessagingRoleItems, type MessagingRole } from './hook/messaging-role.ts';
 export {
   hub,
