@@ -25,6 +25,20 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   access logs). Without a gateway a service has no request metrics and no access log from
   anywhere: decide what Leyyo gives itself and what is left to whatever stands in front.
 
+- [28][low] Add size recommendations for the code of a service (the user, 2026-11-10), warned,
+  never failed:
+  - at most 10 endpoints in a controller; beyond that, a child controller;
+  - at most 10 public methods in a service; beyond that, split it into smaller classes, each with
+    its own named logger, so a level set from the hub (`com.acme.invoice.InvoiceService: debug`)
+    opens only what is needed;
+  - the same for the other building blocks where it fits (listeners, producers, remotes).
+  - First `DeveloperWarning` in `@leyyo/core`: the parts of `DeveloperError` (a key as its
+    message, `where`, the `hint` and `fix` params) without extending `Error` and never thrown;
+    logged once per key and place as `warn`, printed as the same block on a developer machine.
+    Like Node's `process.emitWarning`, Angular's dev-mode `NG0xxx` warnings, React's and Vue's.
+  - Then the checks: at startup (the registry knows the endpoints and the methods) and in
+    `leyyo doctor` of leyyo/cli-mono; a justified exception is marked with `claude-ignore`.
+
 ### errors
 
 - [25][mid] Make the body of an error answer one standard shape (the user, 2026-11-10), which an
