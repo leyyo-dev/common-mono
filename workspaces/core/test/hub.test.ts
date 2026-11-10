@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  BaseError,
   config,
   Container,
+  ErrorDef,
+  errorHub,
   DeveloperError,
   hub,
   Lifecycle,
@@ -87,7 +90,7 @@ describe('[42.1] the hub', () => {
     const lifecycle = lifecycleOf();
     await lifecycle.start();
     expect(transport.modes.get('logger.levels-changed')).toBe('broadcast');
-    expect(transport.asked).toEqual(['logger.levels']);
+    expect(transport.asked.filter((c) => c.startsWith('logger.'))).toEqual(['logger.levels']);
     expect(logger.levelOf('test.hub.Orders')).toMatchObject({ level: 'debug', source: 'ota' });
     const declared = transport.sent.find((s) => s.channel === 'logger.declared')?.data as {
       loggers: string[];
@@ -115,7 +118,7 @@ describe('[42.1] the hub', () => {
     hub.use(transport);
     const lifecycle = lifecycleOf();
     await lifecycle.start();
-    expect(transport.asked).toEqual([]);
+    expect(transport.asked.filter((c) => c.startsWith('logger.'))).toEqual([]);
     await lifecycle.stop();
     hub.$testReset();
     config.load({ sources: [source({})] });
@@ -124,7 +127,7 @@ describe('[42.1] the hub', () => {
     hub.use(down);
     const again = lifecycleOf();
     await again.start();
-    expect(down.asked).toEqual(['logger.levels']);
+    expect(down.asked.filter((c) => c.startsWith('logger.'))).toEqual(['logger.levels']);
     expect(again.state).toBe('running');
     await again.stop();
   });
@@ -320,5 +323,50 @@ describe('[42.5] reader commands', () => {
       messagingCommandTool.pauseOf('testq', { source: 'main', target: 'jobs.a' }),
     ).toBeDefined();
     expect(calls).toEqual(['pause jobs.a', 'pause jobs.b', 'resume jobs.b']);
+  });
+});
+
+@ErrorDef({ fqn: 'com.acme.invoice.InvoiceLockedError' })
+class InvoiceLockedError extends BaseError {}
+
+@ErrorDef({ fqn: 'com.acme.product.ProductMissingError' })
+class ProductMissingError extends BaseError {}
+
+describe('[42.6] watched errors', () => {
+  it('[42.6.1] the errors named on go up when they are created, off stops them, the start takes the whole list', async () => {
+    config.load({ sources: [source({ LOG_SHOULD_FETCH_ON_START: 'false' })] });
+    const central = new FakeTransport();
+    central.answer = { on: ['com.acme.invoice.*'], off: [] };
+    hub.use(central);
+    await hub.start();
+    expect(central.asked).toContain('errors.watched');
+    expect(errorHub.watched).toEqual(['com.acme.invoice.*']);
+    const raised = (): string[] =>
+      central.sent
+        .filter((s) => s.channel === 'errors.raised')
+        .map((s) => (s.data as { name: string }).name);
+    const _first = new InvoiceLockedError({ invoiceId: 7 });
+    const _other = new ProductMissingError();
+    expect(raised()).toEqual(['com.acme.invoice.InvoiceLockedError']);
+    expect(central.sent.find((s) => s.channel === 'errors.raised')?.data).toMatchObject({
+      message: '',
+      params: { invoiceId: 7 },
+    });
+    const change = central.handlers.get('errors.watch-changed');
+    await change?.({
+      on: ['com.acme.product.ProductMissingError', 'not valid!'],
+      off: ['com.acme.invoice.*'],
+    });
+    expect(errorHub.watched).toEqual(['com.acme.product.ProductMissingError']);
+    const _again = new InvoiceLockedError();
+    const _wrapped = ProductMissingError.from(new Error('gone'));
+    expect(raised()).toEqual([
+      'com.acme.invoice.InvoiceLockedError',
+      'com.acme.product.ProductMissingError',
+    ]);
+    await change?.({ service: 'another-service', on: ['*'] });
+    await change?.({ off: ['com.acme.product.ProductMissingError'] });
+    expect(errorHub.watched).toEqual([]);
+    expect([_first, _other, _again, _wrapped].length).toBe(4);
   });
 });

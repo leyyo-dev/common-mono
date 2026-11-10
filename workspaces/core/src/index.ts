@@ -488,6 +488,13 @@ export {
   type MessagingReaderControl,
   type MessagingReaderKey,
 } from './hook/messaging-commands.ts';
+export {
+  errorHub,
+  ErrorsConfig,
+  type ErrorHub,
+  type ErrorRaised,
+  type ErrorWatch,
+} from './hook/error-hub.ts';
 export { MessagingRoleItems, type MessagingRole } from './hook/messaging-role.ts';
 export {
   hub,
@@ -690,3 +697,4 @@ import './registry/core-resets.ts';
 
 // The area of the logger on the hub.
 import './log/logger-hub.ts';
+import './hook/error-hub.ts';

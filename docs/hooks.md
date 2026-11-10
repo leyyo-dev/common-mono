@@ -461,6 +461,33 @@ and come through a second side of the hub:
   goes up on its area's channel (`sql.opened`, `cache.closed`) at the moment it happens, also
   before the hub starts. A pool's own `.hook(...)` keeps working as before.
 
+### 6.8 Watched errors (2026-11-10)
+
+The central application names the errors it wants to hear of (to send a message, open a ticket,
+...), like the levels of the loggers:
+
+```json
+{ "on": ["company.product.NotFoundError", "company.invoice.*"], "off": ["leyyo.*"] }
+```
+
+| Channel                | Direction  | Data                                                                         |
+| ---------------------- | ---------- | ---------------------------------------------------------------------------- |
+| `errors.watch-changed` | downstream | `ErrorWatch`: `on` turns names on, `off` turns them off; either may be empty |
+| `errors.watched`       | request    | `{ service }`, answered with the names on: `{ on: [...], off: [] }`          |
+| `errors.raised`        | upstream   | `ErrorRaised`: service, pod, name, message, params, correlation id, time     |
+
+- A name is an error's FQN (its class name without one), a prefix ending with `.*` over whole
+  parts (`company.invoice.*`), or `*`. `service` limits a change to one service; `version`, when
+  given, skips an older change.
+- A watched error goes up when it is created (`new`, `from`, `cast`), once per error; an error
+  revived from another service does not, its own service told of it. Its params go as they leave
+  the service (`toPublicJSON`); its sensitive values never.
+- While nothing is watched an error costs one `undefined` check; whether a class is watched is
+  decided once per class until the names change.
+- The names hold until the next change (sticky); a pod takes them at start
+  (`ERRORS_SHOULD_FETCH_ON_START`, on by default), the answer is the same body with `off: []`.
+- It is not a measurement (section 1): only the errors someone asked for, one event each.
+
 ## 7. Messaging endpoints (decided 2026-11-10)
 
 The messaging areas (broker, queue, pubsub, mqtt) tell the central application more than their
