@@ -104,14 +104,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### hub
 
-- [30][hot] Add a command that clears the cache of records from the hub (the user, 2026-11-10:
-  needed, very important): `entity.clear-cache` with `{ service?, entity, ids? }`. The repository
-  of the entity (`repositories` of leyyo/entity-mono) deletes its own keys (`<entity>:<schema>:
-<isolation>:<kind>:<value>`), negative entries and unique-key links included; without `ids`,
-  every key of the entity. The shared cache needs one pod (`shared`); the local caches of
-  todo [5] of entity-mono, once they exist, every pod. Off by default, like the reader commands
-  (`docs/hooks.md` 7.4). A raw clear of a cache by key prefix is left out: the wrong value always
-  belongs to a record.
 - [29][mid] Report the call endpoints to the hub (the user, 2026-11-10), like the messaging
   endpoints (`docs/hooks.md` section 7): the routes a service serves and the services it calls,
   over HTTP (leyyo/server-mono, leyyo/http-mono), gRPC (leyyo/grpc-mono) and WebSocket

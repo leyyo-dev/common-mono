@@ -499,6 +499,23 @@ The central application names the errors it wants to hear of (to send a message,
 - Tracing or debugging one route or one user on demand: a named logger per small class, its level
   set from the hub (section 6.5), opens what is needed.
 
+### 6.10 Clearing cached records (2026-11-11)
+
+A record whose cached value is wrong is cleared from the central application, never by a raw
+key prefix of a cache: the wrong value always belongs to a record.
+
+- `entity.clear-cache` down: `{ service?, entity, isolation?, ids?, reason?, by? }`. `entity` is
+  the FQN; `isolation` the values by name (all of them with `ids`); without `ids` every record of
+  the entity, of the isolation when given.
+- One topic, heard twice (leyyo/entity-mono, `entityCacheClearer`): one pod of the service
+  (`shared`) clears the shared cache of the records (`repo.clearCache`) and of their pairs; every
+  pod (`broadcast`) its local pair cache. A service without the entity's repository clears only
+  its pairs of it.
+- A clear without `ids` goes over the keys with `SCAN` (`deleteByPrefix` of `@leyyo/cache`);
+  behind Twemproxy and on Memcached it is logged and the records leave with their TTL.
+- Off by default, like the reader commands (7.4):
+  `{ "leyyo.entity.EntityCacheSettings": { "canClearFromHub": true } }`.
+
 ## 7. Messaging endpoints (decided 2026-11-10)
 
 The messaging areas (broker, queue, pubsub, mqtt) tell the central application more than their
