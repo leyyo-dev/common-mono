@@ -521,10 +521,25 @@ export const OrderCreated = {
 
 ### 7.3 Stage 3: health
 
-Every reader sends `{area}.endpoint-stats` every few minutes: messages read, handler failures,
-dead letters, the last message time, and the lag where the driver can tell it (Kafka). The writer
-side sends what it wrote and the failures. Counts are since the last stats, never values of
-messages.
+Every endpoint sends `{area}.endpoint-stats` every 5 minutes (`MessagingEndpointStats`: the
+endpoint with `kind: stats` and its `stats`):
+
+| Field          | Reader                                                 | Writer             |
+| -------------- | ------------------------------------------------------ | ------------------ |
+| `since`        | the start of the counting (the last stats)             | the same           |
+| `done`         | messages handled                                       | messages written   |
+| `failed`       | handler runs that failed (a retry counts again)        | writes that failed |
+| `deadLettered` | messages moved to the dead letters                     | -                  |
+| `lastAt`       | the time of the last message                           | the same           |
+| `lag`          | messages waiting, where the driver can tell it (Kafka) | -                  |
+
+- Counts since the last stats, never values of messages. An endpoint that counted nothing and has
+  no lag sends nothing; a lag goes up also when no message came (a stuck reader).
+- A base takes a counter per endpoint (`messagingHookTool.counter(hooks, input, lag?)`); each
+  message costs one number write. Nothing is built while no hook takes the stats, and the lag is
+  asked only then; a failing lag is left out of that report.
+- The central application keeps them as a time series by the endpoint's key and warns on failures,
+  dead letters, a growing lag and a reader that went silent.
 
 ### 7.4 Stage 4: dead letters and commands
 

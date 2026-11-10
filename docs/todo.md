@@ -16,6 +16,15 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   Leyyo, a report first (`--dry-run`); after the refactor, grown while the NestJS projects move to
   impala-rd (its `docs/todo.md`).
 
+### rules
+
+- [24][mid] Go over the leyyo rules that take a gateway for granted (the user, 2026-11-10: Leyyo
+  has no gateway): `inf.1.5` (no HTTP request metrics, the gateway collects them), `inf.2.6` (the
+  gateway has no context path), `inf.2.9` (`/infra` never through the public gateway), `k8s.5.1`
+  (no Ingress, an api-gateway is in front), `log.1.3` (no request logger, the gateway writes the
+  access logs). Without a gateway a service has no request metrics and no access log from
+  anywhere: decide what Leyyo gives itself and what is left to whatever stands in front.
+
 ## Phase 3
 
 ### iam-manager

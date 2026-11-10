@@ -468,10 +468,13 @@ export {
 export { HookSet, type HookEmitScope, type HookSetLeyyo } from './hook/hook-set.ts';
 export {
   messagingHookTool,
+  type MessagingCounter,
   type MessagingEndpoint,
   type MessagingEndpointInput,
+  type MessagingEndpointStats,
   type MessagingHook,
   type MessagingHookTool,
+  type MessagingStats,
 } from './hook/messaging-hook.ts';
 export { MessagingKindItems, type MessagingKind } from './hook/messaging-kind.ts';
 export {
