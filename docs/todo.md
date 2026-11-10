@@ -140,6 +140,10 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
     open their connections with `Promise.all` at bootstrap): a warning, then new tries in the
     background; its operations fail with the area's unavailable error meanwhile, which a
     repository already answers from the store.
+  - Logged on a change of state only, never per operation: once when it goes down (or cannot
+    open), once when it is back. While it is known to be down its operations fail at once, without
+    waiting for a network timeout. Today a repository of leyyo/entity-mono warns on every cache
+    call while the cache is down (`_cacheCall` in `repo.ts`); it changes the same way.
   - `/infra/ready` shows `required: true | false` for each connection, and what uses it, found
     without the developer's work (the store of an entity's `Repo`, the broker of a `@Listener`,
     the queue of an `@OnJob`). The checks stay non-critical: a shared dependency that is down
