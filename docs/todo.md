@@ -102,6 +102,34 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   - Check the comment of `PublicError.params` ("`$code` is the i18n key") against `err.1.1` (no
     error carries a code).
 
+### hub
+
+- [30][hot] Add a command that clears the cache of records from the hub (the user, 2026-11-10:
+  needed, very important): `entity.clear-cache` with `{ service?, entity, ids? }`. The repository
+  of the entity (`repositories` of leyyo/entity-mono) deletes its own keys (`<entity>:<schema>:
+<isolation>:<kind>:<value>`), negative entries and unique-key links included; without `ids`,
+  every key of the entity. The shared cache needs one pod (`shared`); the local caches of
+  todo [5] of entity-mono, once they exist, every pod. Off by default, like the reader commands
+  (`docs/hooks.md` 7.4). A raw clear of a cache by key prefix is left out: the wrong value always
+  belongs to a record.
+- [29][mid] Report the call endpoints to the hub (the user, 2026-11-10), like the messaging
+  endpoints (`docs/hooks.md` section 7): the routes a service serves and the services it calls,
+  over HTTP (leyyo/server-mono, leyyo/http-mono), gRPC (leyyo/grpc-mono) and WebSocket
+  (leyyo/websocket-mono), server and client roles, by path or method template, never a concrete
+  URL; declared at start, observed at the first call, refreshed weekly. The central application
+  draws who calls whom from them. Metadata only: no counts.
+- [31][mid] Add a maintenance mode switched from the hub (the user, 2026-11-10): a command turns
+  routes or controllers off and on again, with a reason and an end time. A route that is off
+  answers 503 with a `ServiceUnavailableError` as the standard error body of todo [25], the
+  reason and the end time in its params.
+- [32][low] Answer a `@Render` route that is off for maintenance with an HTML body (the user,
+  2026-11-10): 503 with the page the command brings, or the application's maintenance template;
+  after todo [27].
+- [33][low] Widen `/infra/info` of leyyo/app-mono (the user, 2026-11-10; no package inventory on
+  the hub): always the package name and version; optional, by a default Leyyo sets and the
+  developer may override, the dependencies, as package.json names them or as the lock file
+  resolved them.
+
 ## Phase 3
 
 ### iam-manager

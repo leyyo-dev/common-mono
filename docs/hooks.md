@@ -490,6 +490,15 @@ The central application names the errors it wants to hear of (to send a message,
   (`ERRORS_SHOULD_FETCH_ON_START`, on by default), the answer is the same body with `off: []`.
 - It is not a measurement (section 1): only the errors someone asked for, one event each.
 
+### 6.9 Not on the hub (2026-11-10)
+
+- The packages and versions of a service: `/infra/info` of leyyo/app-mono gives them (todo [33]
+  of `docs/todo.md`); one-copy keeps one copy of a package per process.
+- The state of the dependencies (a database, a cache, a broker, another service down or back):
+  the health endpoints of `/infra` give it, with or without Kubernetes.
+- Tracing or debugging one route or one user on demand: a named logger per small class, its level
+  set from the hub (section 6.5), opens what is needed.
+
 ## 7. Messaging endpoints (decided 2026-11-10)
 
 The messaging areas (broker, queue, pubsub, mqtt) tell the central application more than their
