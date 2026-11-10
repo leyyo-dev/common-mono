@@ -138,6 +138,15 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   once; the start already waits for every attached connection (`/infra/startup`), and the
   monitoring reads `required`. Turning a required one into `critical` is a setting, off by
   default.
+  - The developer says it once, where the connection is defined, or not at all:
+    `CacheRedis.configure({ ... }).optional()`, `.required()`. Caches are optional by default
+    (only a cache, always rebuilt from the store: `cas.1.3`), everything else required; the use
+    above decides when the setup says nothing, the setup always wins. The probes read it; the
+    developer writes nothing into them or into the Kubernetes yaml.
+  - An optional connection that cannot open at start does not stop the start (today a down Redis
+    keeps the pod from coming up: the hosts open their connections with `Promise.all` at
+    bootstrap): a warning, then new tries in the background; its operations fail with the
+    area's unavailable error meanwhile, which a repository already answers from the store.
 
 ## Phase 3
 
