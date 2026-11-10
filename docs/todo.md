@@ -163,8 +163,8 @@ page):
     may extend or change (the user, 2026-11-10): once at the setup, merged over the defaults,
     plain values only. What changes per call belongs to `data` or `ctx`.
   - `ctx`: the application already declares its context fields (`defineAslRules`, `ctx.5`). A
-    field goes to templates when its declaration says so, next to `propagate` (`render: true`
-    proposed; off by default; the correlation id and the language of Leyyo are on). A `pii`
+    field goes to templates when its declaration says so, next to `propagate` (`render: true`,
+    the user, 2026-11-10; off by default; the correlation id and the language of Leyyo are on). A `pii`
     field with it is a developer error.
   - A template calls nothing: no globals and no asynchronous filters of an engine are open to
     the application; texts come through a helper of Leyyo (`texts.find`, the caller's
