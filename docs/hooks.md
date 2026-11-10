@@ -20,6 +20,13 @@ application: one of the two of Leyyo (HTTP, broker) or its own.
 - **Never in the way.** A hook never blocks or fails the work it reports: its calls run after the
   work, are not awaited by it, and a failure is logged (`warn`) and dropped. Events carry no values
   of the work itself (no rows, messages, payloads), only what describes the instance.
+- **Metadata, never measurements.** Hooks tell what exists and how it is set up (connections,
+  endpoints, policies, assignments, levels), never how much or how often: no counts of queries,
+  messages, reads, writes, failures or listens, no durations, rates or lags, in any area. Those are
+  metrics, collected by the structures made for them (the Prometheus metrics of each package,
+  `inf`); a hook never repeats them, and sending them would make the hooks chatty: traffic that
+  grows with the work instead of with changes (the user, 2026-11-10). A hook sends when something
+  changes, plus a rare refresh. "Used since" (`endpoint-observed`) is a yes or no, not a count.
 - **Unless they must not be lost.** An area whose events carry data a server needs (the search
   documents of leyyo/entity-mono) sends them with the hook set's `deliver` instead of `emit`: it
   waits for every hook and rejects when one fails, so the caller retries the event (the broker's
@@ -519,27 +526,12 @@ export const OrderCreated = {
 - It is a guardrail against mistakes, not the protection: the broker's ACLs are that.
 - `messagingPolicyTool` of `@leyyo/core` checks it; the areas call it.
 
-### 7.3 Stage 3: health
+### 7.3 Stage 3: health (dropped)
 
-Every endpoint sends `{area}.endpoint-stats` every 5 minutes (`MessagingEndpointStats`: the
-endpoint with `kind: stats` and its `stats`):
-
-| Field          | Reader                                                 | Writer             |
-| -------------- | ------------------------------------------------------ | ------------------ |
-| `since`        | the start of the counting (the last stats)             | the same           |
-| `done`         | messages handled                                       | messages written   |
-| `failed`       | handler runs that failed (a retry counts again)        | writes that failed |
-| `deadLettered` | messages moved to the dead letters                     | -                  |
-| `lastAt`       | the time of the last message                           | the same           |
-| `lag`          | messages waiting, where the driver can tell it (Kafka) | -                  |
-
-- Counts since the last stats, never values of messages. An endpoint that counted nothing and has
-  no lag sends nothing; a lag goes up also when no message came (a stuck reader).
-- A base takes a counter per endpoint (`messagingHookTool.counter(hooks, input, lag?)`); each
-  message costs one number write. Nothing is built while no hook takes the stats, and the lag is
-  asked only then; a failing lag is left out of that report.
-- The central application keeps them as a time series by the endpoint's key and warns on failures,
-  dead letters, a growing lag and a reader that went silent.
+Dropped on 2026-11-10: counts, failures and lags of endpoints are measurements, not metadata (the
+principle "Metadata, never measurements", section 1); the metrics of each package carry them
+(`broker_messages_*`, ...). A first version (`{area}.endpoint-stats`, `messagingHookTool.counter`)
+was published the same day and taken out.
 
 ### 7.4 Stage 4: dead letters and commands
 

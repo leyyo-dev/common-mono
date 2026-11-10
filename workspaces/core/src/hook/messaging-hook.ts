@@ -42,43 +42,6 @@ export interface MessagingEndpoint {
   readonly at: string;
 }
 
-/**
- * How an endpoint went since its last stats (`docs/hooks.md`, section 7.3): counts, never values
- * of messages.
- */
-export interface MessagingStats {
-  /** When the counting started, ISO 8601: the previous stats, or the first message. */
-  readonly since: string;
-  /** Messages handled (a reader) or written (a writer). */
-  readonly done: number;
-  /** Handler runs (a reader) or writes (a writer) that failed; a retry counts again. */
-  readonly failed: number;
-  /** Messages a reader moved to the dead letters. */
-  readonly deadLettered: number;
-  /** The time of the last message, ISO 8601; missing when none came yet. */
-  readonly lastAt?: string;
-  /** Messages waiting for the reader, where the driver can tell it (Kafka). */
-  readonly lag?: number;
-}
-
-/** An endpoint with its stats. */
-export interface MessagingEndpointStats extends MessagingEndpoint {
-  readonly stats: MessagingStats;
-}
-
-/**
- * The counter of an endpoint, called by its base with every message: each call is one number
- * write, so it costs nothing worth measuring.
- */
-export interface MessagingCounter {
-  /** A message handled (a reader) or written (a writer). */
-  done(): void;
-  /** A handler run or a write failed. */
-  failed(): void;
-  /** A message moved to the dead letters. */
-  deadLettered(): void;
-}
-
 /** The hook of a messaging area: the events of its connections and of its endpoints. */
 export interface MessagingHook extends SourceHook {
   /** An endpoint is declared in code (a subscribe); again every 7 days. */
@@ -87,8 +50,6 @@ export interface MessagingHook extends SourceHook {
   endpointObserved?(event: MessagingEndpoint): void | Promise<void>;
   /** The driver's assignment of a reader changed (a Kafka rebalance). */
   endpointAssigned?(event: MessagingEndpoint): void | Promise<void>;
-  /** How an endpoint went since its last stats; every 5 minutes, while it is used or lags. */
-  endpointStats?(event: MessagingEndpointStats): void | Promise<void>;
 }
 
 /** What a messaging base gives about an endpoint. */
@@ -125,57 +86,14 @@ export interface MessagingHookTool {
   observer(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): () => void;
   /** Reports a new assignment of a reader (its `details`) when it differs from the last one. */
   assigned(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): void;
-  /**
-   * The counter of an endpoint; its stats go up every 5 minutes when it counted something or its
-   * `lag` tells a number. `lag` is asked only when a hook takes the stats; a failing one is left
-   * out of that report.
-   */
-  counter(
-    hooks: HookSet<MessagingHook>,
-    input: MessagingEndpointInput,
-    lag?: () => Promise<number | undefined>,
-  ): MessagingCounter;
   /** Sends the refresh now. Only for tests. */
   $testRefresh(): void;
-  /** Sends the stats now. Only for tests. */
-  $testStats(): Promise<void>;
   /** Forgets every endpoint and stops the refresh. Only for tests. */
   $testReset(): void;
 }
 
 /** The refresh of declared and used endpoints. */
 const REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
-
-/** The period of the stats. */
-const STATS_MS = 5 * 60 * 1000;
-
-/** The counts of one endpoint since its last stats. */
-class EndpointCounter implements MessagingCounter {
-  doneCount = 0;
-  failedCount = 0;
-  deadCount = 0;
-  sinceMs = Date.now();
-  lastMs = 0;
-
-  constructor(
-    readonly hooks: HookSet<MessagingHook>,
-    readonly input: MessagingEndpointInput,
-    readonly lag: (() => Promise<number | undefined>) | undefined,
-  ) {}
-
-  done(): void {
-    this.doneCount++;
-    this.lastMs = Date.now();
-  }
-
-  failed(): void {
-    this.failedCount++;
-  }
-
-  deadLettered(): void {
-    this.deadCount++;
-  }
-}
 
 /** One endpoint the tool remembers. */
 interface Known {
@@ -199,9 +117,7 @@ export function useEverySource(set: HookSet<MessagingHook>): void {
 
 class MessagingHookToolImpl implements MessagingHookTool {
   private readonly _known = new Map<string, Known>();
-  private readonly _counters = new Map<string, EndpointCounter>();
   private _timer: ReturnType<typeof setInterval> | undefined;
-  private _statsTimer: ReturnType<typeof setInterval> | undefined;
 
   declared(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): void {
     const known = this._remember(hooks, input);
@@ -231,98 +147,23 @@ class MessagingHookToolImpl implements MessagingHookTool {
     }
   }
 
-  counter(
-    hooks: HookSet<MessagingHook>,
-    input: MessagingEndpointInput,
-    lag?: () => Promise<number | undefined>,
-  ): MessagingCounter {
-    const key = this._keyOf(input);
-    let counter = this._counters.get(key);
-    if (counter === undefined) {
-      counter = new EndpointCounter(hooks, input, lag);
-      this._counters.set(key, counter);
-      this._statsTimer ??= setInterval(() => {
-        void this._stats();
-      }, STATS_MS);
-      this._statsTimer.unref();
-    }
-    return counter;
-  }
-
   $testRefresh(): void {
     this._refresh();
   }
 
-  $testStats(): Promise<void> {
-    return this._stats();
-  }
-
   $testReset(): void {
     this._known.clear();
-    this._counters.clear();
     messagingPolicyTool.$testReset();
     if (this._timer !== undefined) {
       clearInterval(this._timer);
       this._timer = undefined;
     }
-    if (this._statsTimer !== undefined) {
-      clearInterval(this._statsTimer);
-      this._statsTimer = undefined;
-    }
-  }
-
-  private _keyOf(input: MessagingEndpointInput): string {
-    return [input.area, input.source, input.role, input.target, input.group ?? ''].join('\u0000');
-  }
-
-  /** Sends the stats of every endpoint that counted something or lags, then starts again. */
-  private async _stats(): Promise<void> {
-    const now = Date.now();
-    await Promise.all(
-      [...this._counters.values()].map(async (counter) => {
-        const { doneCount, failedCount, deadCount, sinceMs, lastMs } = counter;
-        counter.doneCount = 0;
-        counter.failedCount = 0;
-        counter.deadCount = 0;
-        counter.sinceMs = now;
-        const scope = this._scopeOf(counter.input);
-        if (counter.hooks.$leyyo.isIdle(scope)) {
-          return;
-        }
-        let lag: number | undefined;
-        if (counter.lag !== undefined) {
-          try {
-            lag = await counter.lag();
-          } catch {
-            lag = undefined;
-          }
-        }
-        if (doneCount + failedCount + deadCount === 0 && !(lag !== undefined && lag > 0)) {
-          return;
-        }
-        const stats: MessagingStats = {
-          since: new Date(sinceMs).toISOString(),
-          done: doneCount,
-          failed: failedCount,
-          deadLettered: deadCount,
-          ...(lastMs === 0 ? {} : { lastAt: new Date(lastMs).toISOString() }),
-          ...(lag === undefined ? {} : { lag }),
-        };
-        counter.hooks.$leyyo.emit(
-          'endpointStats',
-          () => ({ ...this._endpointOf(counter.input, 'stats'), stats }),
-          scope,
-        );
-      }),
-    );
-  }
-
-  private _scopeOf(input: MessagingEndpointInput): HookEmitScope<MessagingHook> {
-    return { own: input.own, defaults: everySource === undefined ? [] : [everySource] };
   }
 
   private _remember(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): Known {
-    const key = this._keyOf(input);
+    const key = [input.area, input.source, input.role, input.target, input.group ?? ''].join(
+      '\u0000',
+    );
     let known = this._known.get(key);
     if (known === undefined) {
       known = {
@@ -360,7 +201,10 @@ class MessagingHookToolImpl implements MessagingHookTool {
     event: 'endpointDeclared' | 'endpointObserved' | 'endpointAssigned',
     kind: MessagingKind,
   ): void {
-    const scope = this._scopeOf(known.input);
+    const scope: HookEmitScope<MessagingHook> = {
+      own: known.input.own,
+      defaults: everySource === undefined ? [] : [everySource],
+    };
     if (known.hooks.$leyyo.isIdle(scope)) {
       return;
     }

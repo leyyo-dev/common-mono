@@ -1,10 +1,10 @@
 import { defineLiteral } from '../types/type-registry.ts';
 
 // samet-define:literal
-const ITEMS = ['declared', 'observed', 'assigned', 'stats'] as const;
+const ITEMS = ['declared', 'observed', 'assigned'] as const;
 /**
  * Why an endpoint is reported: declared in code (a subscribe), observed in use (its first
- * message), assigned by its driver (a Kafka rebalance), or its stats of the last minutes.
+ * message), or assigned by its driver (a Kafka rebalance).
  */
 export type MessagingKind = (typeof ITEMS)[number];
 /** Every kind of an endpoint report. */
