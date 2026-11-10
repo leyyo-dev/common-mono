@@ -480,6 +480,14 @@ export {
   type MessagingPolicyTool,
   type MessagingTarget,
 } from './hook/messaging-policy.ts';
+export {
+  messagingCommandTool,
+  MessagingConfig,
+  type MessagingCommandTool,
+  type MessagingReaderCommand,
+  type MessagingReaderControl,
+  type MessagingReaderKey,
+} from './hook/messaging-commands.ts';
 export { MessagingRoleItems, type MessagingRole } from './hook/messaging-role.ts';
 export {
   hub,

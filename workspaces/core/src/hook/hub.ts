@@ -12,6 +12,8 @@ export interface HubChannel {
   readonly channel: string;
   /** `broadcast`: every pod (a cache, a level); `shared`: one pod of the service (a piece of work). */
   readonly mode: NonNullable<HookConsumeOptions['mode']>;
+  /** Whether to listen at all (a setting of the area); always without it. Asked at start. */
+  isOn?(): boolean;
   /** Applies one item; a failure is logged and the item is dropped. */
   apply(data: unknown): Promise<void> | void;
 }
@@ -478,6 +480,9 @@ class HubImpl implements Hub {
   /** Listens first, then takes the state, then declares, so nothing that comes down is missed. */
   private async _startArea(transport: HookTransport, area: HubArea): Promise<void> {
     for (const channel of area.channels ?? []) {
+      if (channel.isOn?.() === false) {
+        continue;
+      }
       try {
         this._stops.push(
           await transport.consume(

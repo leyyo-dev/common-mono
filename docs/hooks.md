@@ -521,8 +521,8 @@ export const OrderCreated = {
   outside it still goes, with one warning per target and role (dropping it would do more harm).
 - The records of a service outside the policy carry `isOutsidePolicy: true`, so the central
   application flags it.
-- `isSensitive`: the central application never shows the messages of the target (stage 4), only
-  that they exist. `category` groups targets there.
+- `isSensitive`: the central application never shows the messages of the target, also when it reads
+  their dead letters itself. `category` groups targets there.
 - It is a guardrail against mistakes, not the protection: the broker's ACLs are that.
 - `messagingPolicyTool` of `@leyyo/core` checks it; the areas call it.
 
@@ -533,10 +533,27 @@ principle "Metadata, never measurements", section 1); the metrics of each packag
 (`broker_messages_*`, ...). A first version (`{area}.endpoint-stats`, `messagingHookTool.counter`)
 was published the same day and taken out.
 
-### 7.4 Stage 4: dead letters and commands
+### 7.4 Stage 4: pausing readers (decided 2026-11-10)
 
-- The central application reads the dead letter targets (`<topic>.dlq`) and shows them without
-  the data of sensitive targets.
-- Downstream commands, through the hub (`broker.commands`, shared or for one pod): pause and resume
-  a reader, replay a dead letter to its target, reset a reader's position. Each is behind a setting
-  of the service, off by default.
+- Dead letters stay off the hub: their messages are values of the work (section 1). A central
+  application that wants to show them reads the `.dlq` targets itself, with its own access to the
+  broker. Replaying them and moving a reader's position are not commands of Leyyo either.
+- The central application pauses and resumes readers through the hub, on every pod (`broadcast`):
+
+  | Channel                                             | Direction  | Data                                                                 |
+  | --------------------------------------------------- | ---------- | -------------------------------------------------------------------- |
+  | `{area}.pause-reader`                               | downstream | `MessagingReaderCommand`                                             |
+  | `{area}.resume-reader`                              | downstream | `MessagingReaderCommand`                                             |
+  | `{area}.paused-readers`                             | request    | `{ service, pod }`, answered `{ readers: MessagingReaderCommand[] }` |
+  | `{area}.endpoint-paused`, `{area}.endpoint-resumed` | upstream   | the endpoint, `change: { reason, by }`                               |
+
+- `MessagingReaderCommand` names readers by the fields of their endpoints: `service`, `pod`,
+  `source`, `target`, `group`; a field left out matches every reader. `reason` and `by` go up with
+  the new state.
+- Off by default: an area takes the commands only when `MESSAGING_COMMANDS` lists it
+  (`MESSAGING_COMMANDS=broker,queue`); otherwise its channels are not even listened to.
+- A pause holds until a resume lifts it: a resume lifts every pause it covers (each field it names
+  is the same in the pause). A pod asks for the pauses that hold at start (`paused-readers`), and a
+  reader that starts later starts paused when one holds (`messagingCommandTool.pauseOf`).
+- A base registers its area with `messagingCommandTool.register(area, control)`; `control` pauses
+  and resumes its readers, the driver's own way or by stopping its consumer and starting it again.

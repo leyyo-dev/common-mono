@@ -577,3 +577,32 @@ describe('[36.8] messaging policies', () => {
     messagingHookTool.$testReset();
   });
 });
+
+describe('[36.10] paused and resumed readers', () => {
+  it('[36.10.1] the new state goes up with the reason and the sender of the command', async () => {
+    const sent: { channel: string; data: object }[] = [];
+    sourceHooks.hook(fakeTransport(sent));
+    const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
+    const input = {
+      area: 'broker',
+      tech: 'kafka',
+      source: 'main',
+      role: 'reader',
+      target: 'orders.order-created',
+      group: 'billing.invoice-generator',
+    } as const;
+    messagingHookTool.paused(area, input, { reason: 'downstream is down', by: 'ops' });
+    messagingHookTool.resumed(area, input, {});
+    await settle();
+    expect(sent.map((s) => s.channel)).toEqual([
+      'broker.endpoint-paused',
+      'broker.endpoint-resumed',
+    ]);
+    expect(sent[0]?.data).toMatchObject({
+      kind: 'paused',
+      target: 'orders.order-created',
+      change: { reason: 'downstream is down', by: 'ops' },
+    });
+    expect(sent[1]?.data).toMatchObject({ kind: 'resumed', change: {} });
+  });
+});

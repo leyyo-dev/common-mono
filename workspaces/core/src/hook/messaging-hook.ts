@@ -37,6 +37,8 @@ export interface MessagingEndpoint {
   readonly policy?: MessagingPolicy;
   /** The service is not in the policy's `access` for its role. */
   readonly isOutsidePolicy?: boolean;
+  /** Why and by whom a reader was paused or resumed (`kind` `paused`, `resumed`). */
+  readonly change?: { readonly reason?: string; readonly by?: string };
   readonly kind: MessagingKind;
   /** When it was reported, ISO 8601. */
   readonly at: string;
@@ -50,6 +52,10 @@ export interface MessagingHook extends SourceHook {
   endpointObserved?(event: MessagingEndpoint): void | Promise<void>;
   /** The driver's assignment of a reader changed (a Kafka rebalance). */
   endpointAssigned?(event: MessagingEndpoint): void | Promise<void>;
+  /** A reader was paused by a command of the hub, or started paused because one holds. */
+  endpointPaused?(event: MessagingEndpoint): void | Promise<void>;
+  /** A paused reader was resumed by a command of the hub. */
+  endpointResumed?(event: MessagingEndpoint): void | Promise<void>;
 }
 
 /** What a messaging base gives about an endpoint. */
@@ -86,6 +92,18 @@ export interface MessagingHookTool {
   observer(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): () => void;
   /** Reports a new assignment of a reader (its `details`) when it differs from the last one. */
   assigned(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): void;
+  /** Reports that a reader was paused, with the reason and the sender of the command. */
+  paused(
+    hooks: HookSet<MessagingHook>,
+    input: MessagingEndpointInput,
+    change: { readonly reason?: string; readonly by?: string },
+  ): void;
+  /** Reports that a reader was resumed. */
+  resumed(
+    hooks: HookSet<MessagingHook>,
+    input: MessagingEndpointInput,
+    change: { readonly reason?: string; readonly by?: string },
+  ): void;
   /** Sends the refresh now. Only for tests. */
   $testRefresh(): void;
   /** Forgets every endpoint and stops the refresh. Only for tests. */
@@ -147,8 +165,45 @@ class MessagingHookToolImpl implements MessagingHookTool {
     }
   }
 
+  paused(
+    hooks: HookSet<MessagingHook>,
+    input: MessagingEndpointInput,
+    change: { readonly reason?: string; readonly by?: string },
+  ): void {
+    this._sendChange(hooks, input, change, 'endpointPaused', 'paused');
+  }
+
+  resumed(
+    hooks: HookSet<MessagingHook>,
+    input: MessagingEndpointInput,
+    change: { readonly reason?: string; readonly by?: string },
+  ): void {
+    this._sendChange(hooks, input, change, 'endpointResumed', 'resumed');
+  }
+
   $testRefresh(): void {
     this._refresh();
+  }
+
+  private _sendChange(
+    hooks: HookSet<MessagingHook>,
+    input: MessagingEndpointInput,
+    change: { readonly reason?: string; readonly by?: string },
+    event: 'endpointPaused' | 'endpointResumed',
+    kind: MessagingKind,
+  ): void {
+    const scope: HookEmitScope<MessagingHook> = {
+      own: input.own,
+      defaults: everySource === undefined ? [] : [everySource],
+    };
+    if (hooks.$leyyo.isIdle(scope)) {
+      return;
+    }
+    const given = {
+      ...(change.reason === undefined ? {} : { reason: change.reason }),
+      ...(change.by === undefined ? {} : { by: change.by }),
+    };
+    hooks.$leyyo.emit(event, () => ({ ...this._endpointOf(input, kind), change: given }), scope);
   }
 
   $testReset(): void {
