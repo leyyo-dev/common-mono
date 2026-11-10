@@ -165,8 +165,10 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
     `gateway-manager`), an entity for one entity. In code `this:<action>` stands for the group of
     the service, so the code stays the same in every service of the group, while IAM and the
     token always hold the full name (`gateway:set-immutable`). Not `self:`, which usually means
-    the caller's own data. To decide: where a service takes its group from (proposed: package.json
-    `leyyo.group`, else the monorepo's `name`, an environment variable over both). The first user:
+    the caller's own data. The group is the monorepo's project name (the user,
+    2026-11-10): `{name}` of `{name}-mono`, its folder or its root package name; a project
+    outside a monorepo is its own group. A running image has neither, so the build writes it
+    into the manifest (`leyyo-build manifest`) and core reads it from there. The first user:
     entity-mono todo [17].
 
 ## Phase 4
