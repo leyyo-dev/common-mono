@@ -129,6 +129,15 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   the hub): always the package name and version; optional, by a default Leyyo sets and the
   developer may override, the dependencies, as package.json names them or as the lock file
   resolved them.
+- [34][low] Show in the readiness report of `/infra/ready` which connections the service needs
+  (the user, 2026-11-10), found from their use without the developer's work: the store of an
+  entity's `Repo`, the broker of a `@Listener`, the queue of an `@OnJob`, the connection of a
+  reader; the cache of a repository and an unused connection are not needed (cache-aside falls
+  back to the store). Each check gets `required: true | false`; a setup may change it. They stay
+  non-critical: a shared dependency that is down must not take every pod out of the service at
+  once; the start already waits for every attached connection (`/infra/startup`), and the
+  monitoring reads `required`. Turning a required one into `critical` is a setting, off by
+  default.
 
 ## Phase 3
 
