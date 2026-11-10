@@ -369,4 +369,25 @@ describe('[42.6] watched errors', () => {
     expect(errorHub.watched).toEqual([]);
     expect([_first, _other, _again, _wrapped].length).toBe(4);
   });
+
+  it('[42.6.2] an error made from one told of already is not told again, however deep', async () => {
+    config.load({ sources: [source({ LOG_SHOULD_FETCH_ON_START: 'false' })] });
+    const central = new FakeTransport();
+    central.answer = { on: ['com.acme.*'], off: [] };
+    hub.use(central);
+    await hub.start();
+    const first = new InvoiceLockedError({ invoiceId: 7 });
+    const again = ProductMissingError.from(first);
+    const deeper = InvoiceLockedError.from(BaseError.from(again));
+    const cast = ProductMissingError.cast(first);
+    const fresh = ProductMissingError.from(new Error('gone'));
+    const raised = central.sent
+      .filter((s) => s.channel === 'errors.raised')
+      .map((s) => (s.data as { name: string }).name);
+    expect(raised).toEqual([
+      'com.acme.invoice.InvoiceLockedError',
+      'com.acme.product.ProductMissingError',
+    ]);
+    expect([again, deeper, cast, fresh].length).toBe(4);
+  });
 });

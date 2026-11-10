@@ -480,7 +480,9 @@ The central application names the errors it wants to hear of (to send a message,
   parts (`company.invoice.*`), or `*`. `service` limits a change to one service; `version`, when
   given, skips an older change.
 - A watched error goes up when it is created (`new`, `from`, `cast`), once per error; an error
-  revived from another service does not, its own service told of it. Its params go as they leave
+  revived from another service does not, its own service told of it. An error made from one told of
+  already (`from` over it, at any depth; `cast` returns it as it is) is the same error and is not
+  told again, like the short second line of the log. Its params go as they leave
   the service (`toPublicJSON`); its sensitive values never.
 - While nothing is watched an error costs one `undefined` check; whether a class is watched is
   decided once per class until the names change.

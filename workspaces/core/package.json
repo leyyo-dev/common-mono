@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/core",
-  "version": "4.1.149",
+  "version": "4.1.150",
   "description": "Leyyo core for Node.js: decorator registry, type system, DI, lifecycle, handler pipeline, async local storage, config, logging",
   "keywords": [
     "leyyo",

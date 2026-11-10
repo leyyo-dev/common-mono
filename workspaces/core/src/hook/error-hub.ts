@@ -68,6 +68,8 @@ class ErrorHubImpl implements ErrorHub {
   private readonly _names = new Set<string>();
   /** Whether a class is watched, decided once per class until the names change. */
   private readonly _byClass = new Map<object, boolean>();
+  /** The errors told of, and those made from them, so one error goes up once. */
+  private readonly _told = new WeakSet<Error>();
   private _version = -1;
 
   get watched(): readonly string[] {
@@ -134,6 +136,12 @@ class ErrorHubImpl implements ErrorHub {
       this._byClass.set(cls, isWatched);
     }
     if (!isWatched) {
+      return;
+    }
+    // An error made from one told of already (`from`, `cast` over it) is the same error: it is
+    // not told again, and what is made from it later is not either.
+    this._told.add(error);
+    if (error.$causes.some((c) => this._told.has(c))) {
       return;
     }
     const transport = hub.transportOf('errors');
