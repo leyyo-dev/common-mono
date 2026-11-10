@@ -25,6 +25,69 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   access logs). Without a gateway a service has no request metrics and no access log from
   anywhere: decide what Leyyo gives itself and what is left to whatever stands in front.
 
+### errors
+
+- [25][mid] Make the body of an error answer one standard shape (the user, 2026-11-10), which an
+  application may override:
+
+  ```ts
+  interface ErrorItem {
+    name: string; // the error's name with its FQN
+    message: string; // translated for the caller's language
+    params: Record<string, unknown>; // nothing sensitive, no PII
+  }
+
+  interface ErrorResponse extends ErrorItem {
+    time: number; // UTC, epoch milliseconds
+    correlation?: string; // the correlation id
+    services?: string[]; // the first threw it, the last answered
+    items?: ErrorItem[];
+  }
+  ```
+
+  - `ErrorItem` is the error itself, what travels between services and is revived as its class:
+    today's `PublicError` of `@leyyo/core` (`errors/types.ts`). `ErrorResponse` is the answer
+    around it; the broker reply (`HookReply`), gRPC and GraphQL carry the same `ErrorItem`.
+  - `items` (the errors of a `MultipleError`, e.g. one per refused field) gets one level: an item
+    has no `items`, `time`, `correlation` or `services` of its own. It keeps `params`, so a
+    front end puts each error at its field.
+  - `correlationId` of today's body becomes `correlation`: a breaking change of the body.
+  - `services`: the service that throws writes its name; every service that passes the error on
+    as it is adds its own at the end. An error caught and thrown as another one starts a new
+    list. Give the outermost service an easy way to shorten or drop the list, so an open API
+    does not show what is behind it.
+  - `time`, `correlation` and `services` are new or renamed in the server's writer
+    (leyyo/server-mono) and in what revives an answer (the remote of leyyo/http-mono).
+  - Update `ERROR_BODY` of leyyo/doc-mono's `@leyyo/doc-openapi` (`leyyo.http.Error`) with it.
+  - Write `name` into the status text of the answer too (the user, 2026-11-10):
+    `HTTP/1.1 404 leyyo.core.RecordNotFoundError`, so a client and a log tell the error without
+    reading the body. Only HTTP/1.1 has a status text: HTTP/2 and HTTP/3 drop it (`statusText`
+    of `fetch` is empty there), and the serverless providers cannot set it. No header with the
+    name next to it (decided by the user, 2026-11-10): a client reads the name from the body and
+    never relies on the status text.
+  - The override is an error filter (the user, 2026-11-10), a new kind next to the enricher, the
+    check and the interceptor: it takes the error and the context of the call and gives the
+    answer, or nothing, and the next one is asked; the standard body is the last. It is set for
+    the application, a controller or a route.
+  - Today one function builds every error answer (`errorReply` of `@leyyo/server`), also for
+    errors outside a handler (a route that is not found, a body that cannot be read). The
+    filters run there, so they see those errors too.
+  - A filter is code of the application: it sees the error as it is. One that throws is logged
+    and skipped; the standard body is answered.
+  - Two standard answers, used when the application gives no filter (the user, 2026-11-10; the
+    error side of the server lacks both a filter and a page today): one for JSON, the
+    `ErrorResponse` above, and one for HTML, a plain page of Leyyo with the same fields (the
+    name, the message, the correlation, the time), every value escaped. The page is written by
+    `@leyyo/server` itself, so it needs no engine of leyyo/template-mono ([26]); the error
+    template of [27] replaces it.
+  - The HTML one is answered only on a `@Render` route (decided by the user, 2026-11-10); every
+    other error is JSON, whatever `Accept` says, also a route that is not found.
+  - To settle: only HTTP, or every context (a broker reply, gRPC, GraphQL) with its own answer.
+  - Offer RFC 9457 (`application/problem+json`) as a ready filter: `type` is `name`, `detail`
+    is `message`, `instance` the correlation, `status` the HTTP status.
+  - Check the comment of `PublicError.params` ("`$code` is the i18n key") against `err.1.1` (no
+    error carries a code).
+
 ## Phase 3
 
 ### iam-manager
@@ -58,6 +121,69 @@ Decided on 2026-11-06 (where each goes):
   the contract of `@leyyo/common-http` (`@Version(2)`); `@leyyo/server` picks the route by it (an
   unknown version is 406 for `Accept`, 415 for `Content-Type`); the remote of leyyo/http-mono
   sends it; the OpenAPI document shows each version. Topics keep `dataVersion` (`nam.9.2`).
+
+### templates
+
+Asked by the user on 2026-11-10 (the controllers answer JSON, text and files today, no rendered
+page):
+
+- [26][low] Create leyyo/template-mono: the `template` area and its engines as providers. The
+  name is `template`, not `view` or `render`: the same engines write pages, the bodies of emails
+  (leyyo/email-mono), messages and generated files.
+  - `@leyyo/template` in `workspaces/base`: the area, its contract (a template by its name and
+    the data, the text back) and a memory provider for tests. No workspace is named `template`
+    (`ast.2.1`).
+  - The engines, in this order: `@leyyo/template-mustache` (the format of the texts of
+    leyyo/i18n-mono; the contract settles with it), `@leyyo/template-nunjucks` (layouts, macros,
+    filters), `@leyyo/template-handlebars` (the `hbs` templates of NestJS projects move as they
+    are), `@leyyo/template-liquid` (templates edited by someone who is not a developer),
+    `@leyyo/template-pug`.
+  - No EJS and no Eta (decided 2026-11-10): their templates run any JavaScript; a template
+    gets only the data it is given. The area is open, an application may write its own provider;
+    the README says why.
+  - Every provider escapes HTML by default, whatever the engine's own default is.
+  - Templates are files of `src/assets/templates/` (`ast.2.1`), read from `dist/assets`; texts
+    come from `texts.find` of `@leyyo/common-i18n`, in the caller's language.
+- [27][low] Add `@Render` to leyyo/server-mono, next to `@Download`, on the `template` area of
+  [26]: `@Render('order-detail')` gives the answer of the handler (after `@Output`) to the
+  template and answers `text/html`. It works on the handler context, so on every provider
+  (Express, Fastify, serverless).
+  - What a template gets (talked over 2026-11-10): one object with fixed roots, never the answer
+    spread at the root: `data` (the answer of the handler after `@Output`), `ctx` (the fields of
+    the context that may leave the service) and `app` (the service). An array is `data` like an
+    object, and no field of an answer meets a name of Leyyo. The error template gets the same
+    object with `error` in place of `data`.
+  - `@Output` is required on a `@Render` route (a developer error at startup without it), so a
+    template sees what the API would send as JSON, nothing else.
+  - A handler answers a DTO, an array of DTOs or nothing (a page of texts only). A `Buffer`, a
+    `Uint8Array`, a stream, a ready string or a single value (a number, a boolean) is a
+    developer error; `@Render` never goes with `@Download`, a stream or `setContentType`.
+  - `app` is a standard structure of Leyyo (the name, the version, the environment; from
+    `serviceInfoReader` of leyyo/app-mono, narrower than `/infra/info`) that the application
+    may extend or change (the user, 2026-11-10): once at the setup, merged over the defaults,
+    plain values only. What changes per call belongs to `data` or `ctx`.
+  - `ctx`: the application already declares its context fields (`defineAslRules`, `ctx.5`). A
+    field goes to templates when its declaration says so, next to `propagate` (`render: true`
+    proposed; off by default; the correlation id and the language of Leyyo are on). A `pii`
+    field with it is a developer error.
+  - A template calls nothing: no globals and no asynchronous filters of an engine are open to
+    the application; texts come through a helper of Leyyo (`texts.find`, the caller's
+    language), dates stay ISO texts and are formatted by helpers of Leyyo (the caller's
+    language and time zone).
+  - Later: the CSRF token of `@leyyo/caller-csrf` for pages with forms; the name of the user
+    in `ctx` (after [7]); a template picked by the answer, as `fileName` of `@Download`.
+  - An error template (the user, 2026-11-10): when a `@Render` route fails, the server renders
+    it in place of the error body, with the status of the error. It is a ready error filter of
+    [25], not a mechanism of its own: the filter takes the context of the call (ASL) and the
+    error and gives the template its data.
+  - Decided by the user (2026-11-10): the template sees only what may leave the service. The
+    ready filter gives it the error as the `ErrorResponse` of [25] (never the
+    stack, the cause or `sensitive`) and of the context the fields that may leave the service
+    (the correlation id, the language). An application that wants more writes its own filter.
+  - Without an error template, or when it fails itself, the standard error body is answered and
+    the failure is logged; an error page never hides the error.
+  - Later: a template per status or per error name (`404`, `RecordNotFoundError`); a redirect
+    (`@Redirect`) and static files, which the page of leyyo/doc-mono's todo [4] needs too.
 
 ### cqrs and event sourcing
 
