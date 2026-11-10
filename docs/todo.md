@@ -167,7 +167,9 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
     token always hold the full name (`gateway:set-immutable`). Not `self:`, which usually means
     the caller's own data. Where a service takes its group from is open (postponed by the user,
     2026-11-10): the monorepo's project name was proposed, written into the manifest by the
-    build, since a running image has no monorepo. The first user:
+    build, since a running image has no monorepo. Not every team uses a monorepo (the user), so
+    the group must also be given another way (package.json, config), the monorepo only a
+    default. The first user:
     entity-mono todo [17].
 
 ## Phase 4
