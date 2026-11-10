@@ -129,24 +129,22 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   the hub): always the package name and version; optional, by a default Leyyo sets and the
   developer may override, the dependencies, as package.json names them or as the lock file
   resolved them.
-- [34][low] Show in the readiness report of `/infra/ready` which connections the service needs
-  (the user, 2026-11-10), found from their use without the developer's work: the store of an
-  entity's `Repo`, the broker of a `@Listener`, the queue of an `@OnJob`, the connection of a
-  reader; the cache of a repository and an unused connection are not needed (cache-aside falls
-  back to the store). Each check gets `required: true | false`; a setup may change it. They stay
-  non-critical: a shared dependency that is down must not take every pod out of the service at
-  once; the start already waits for every attached connection (`/infra/startup`), and the
-  monitoring reads `required`. Turning a required one into `critical` is a setting, off by
-  default.
-  - The developer says it once, where the connection is defined, or not at all:
-    `CacheRedis.configure({ ... }).optional()`, `.required()`. Caches are optional by default
-    (only a cache, always rebuilt from the store: `cas.1.3`), everything else required; the use
-    above decides when the setup says nothing, the setup always wins. The probes read it; the
-    developer writes nothing into them or into the Kubernetes yaml.
-  - An optional connection that cannot open at start does not stop the start (today a down Redis
-    keeps the pod from coming up: the hosts open their connections with `Promise.all` at
-    bootstrap): a warning, then new tries in the background; its operations fail with the
-    area's unavailable error meanwhile, which a repository already answers from the store.
+- [34][low] Add optional connections and show them in the readiness report (the user,
+  2026-11-10):
+  - Every connection is required by default, caches too (clearer); the developer says
+    `.optional()` where the connection is defined, on purpose:
+    `CacheRedis.configure({ ... }).optional()`. There is no `.required()`. The probes read it;
+    the developer writes nothing into them or into the Kubernetes yaml.
+  - A required connection that cannot open stops the start, as today (`/infra/startup` stays
+    503). An optional one does not (today a down Redis keeps the pod from coming up: the hosts
+    open their connections with `Promise.all` at bootstrap): a warning, then new tries in the
+    background; its operations fail with the area's unavailable error meanwhile, which a
+    repository already answers from the store.
+  - `/infra/ready` shows `required: true | false` for each connection, and what uses it, found
+    without the developer's work (the store of an entity's `Repo`, the broker of a `@Listener`,
+    the queue of an `@OnJob`). The checks stay non-critical: a shared dependency that is down
+    must not take every pod out of the service at once; the monitoring reads `required`.
+    Turning the required ones into `critical` is a setting, off by default.
 
 ## Phase 3
 
