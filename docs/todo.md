@@ -160,6 +160,11 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   group checks, `@Public`.
   - Their stereotypes, an idea to settle then: `check:security` and `enricher:security`, a
     `policy` kind for `@Policy` classes, an `access` kind for the field access decorators.
+  - Permission names `<scope>:<action>` (the user, 2026-11-10): `glo:` for every service, the
+    service's own name for one service, an entity for one entity. In code `this:<action>` stands
+    for the service's own name (`systemInfo.serviceName`), so the code stays the same in every
+    service, while IAM and the token always hold the full name (`product-service:set-immutable`).
+    Not `self:`, which usually means the caller's own data. The first user: entity-mono todo [17].
 
 ## Phase 4
 
