@@ -98,7 +98,8 @@ export type HandlerResult =
  * error's public JSON (no stack, no sensitive values), its message and its items' in the language
  * of the running call (`errorTexts.localize`), the time, the correlation id and the services it
  * went through. Errors without a status, and 5xx ones, are hidden behind a generic message, so
- * internal details never leave the process. Call it in the call's context.
+ * internal details never leave the process, unless their class is shown (`@ErrorDef({ isShown:
+ * true })`). Call it in the call's context.
  */
 export function toErrorResult(thrown: unknown, correlationId?: string): HandlerResult {
   const error = BaseError.cast(thrown);
@@ -109,7 +110,7 @@ export function toErrorResult(thrown: unknown, correlationId?: string): HandlerR
     ...(correlationId === undefined ? {} : { correlation: correlationId }),
     ...servicesOf(error),
   };
-  if (status >= 500) {
+  if (status >= 500 && (error.constructor as typeof BaseError).isShown !== true) {
     return {
       ok: false,
       status,

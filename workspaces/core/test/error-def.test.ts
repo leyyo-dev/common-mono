@@ -19,6 +19,7 @@ import {
   MultipleError,
   reviveError,
   RuleViolationError,
+  ServiceUnavailableError,
   systemInfo,
   toErrorResult,
   type ErrorParams,
@@ -357,5 +358,21 @@ describe('[3.6] error answers', () => {
   it('[3.6.6] an unknown name keeps its name on the way back out', () => {
     const revived = reviveError({ name: 'com.other.GoneError', message: 'gone', params: {} });
     expect(revived.toPublicJSON().name).toBe('com.other.GoneError');
+  });
+
+  it('[3.6.7] a shown 5xx answers as it is; its subclasses too, unless they hide it again', () => {
+    @ErrorDef({ message: 'Off until {{until}}', isShown: true, fqn: 'test.errors.OffError' })
+    class OffError extends ServiceUnavailableError {}
+    class LongOffError extends OffError {}
+    @ErrorDef({ isShown: false })
+    class HiddenOffError extends OffError {}
+    expect(bodyOf(new OffError({ until: 'noon' }))).toMatchObject({
+      name: 'test.errors.OffError',
+      message: 'Off until noon',
+      params: { until: 'noon', $status: 503 },
+    });
+    expect(bodyOf(new LongOffError({ until: 'noon' })).message).toBe('Off until noon');
+    expect(bodyOf(new HiddenOffError()).name).toBe('InternalError');
+    expect(bodyOf(new ServiceUnavailableError()).name).toBe('InternalError');
   });
 });

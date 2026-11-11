@@ -23,6 +23,11 @@ export interface ErrorDefOptions {
   readonly fqn?: string;
   /** Group of the class (see `BaseError.defGroup`); subclasses inherit it unless they set their own. */
   readonly group?: string;
+  /**
+   * A 5xx of the class is answered as it is, never hidden behind `InternalError` (see
+   * `BaseError.isShown`): only for errors whose message and params are meant for the caller.
+   */
+  readonly isShown?: boolean;
 }
 
 /**
@@ -108,6 +113,9 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
       }
       if (options.group !== undefined) {
         Object.defineProperty(cls, 'defGroup', { value: options.group, configurable: true });
+      }
+      if (options.isShown !== undefined) {
+        Object.defineProperty(cls, 'isShown', { value: options.isShown, configurable: true });
       }
       if (options.fqn !== undefined) {
         setFqn(cls, options.fqn);

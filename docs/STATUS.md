@@ -143,7 +143,8 @@ container })` checks everything once (method, endpoint decorator, host, matching
   whitelist: undeclared fields such as a password never leave; a mismatch is a 500
   `leyyo.core.handler.invalid-output`) → response pipes → `serialize` (plain JSON-ready data).
   It never throws: `toErrorResult` maps errors to `{ ok: false, status, body }` with the public
-  JSON for 4xx and a generic `Internal error` with only the code for 5xx.
+  JSON for 4xx and a generic `Internal error` for 5xx, unless the class is shown
+  (`@ErrorDef({ isShown: true })`, 2026-11-11).
   `joinScope: true` (2026-11-06, for leyyo/graphql-mono) runs a call in the open context of its
   kind instead of a new one, so the resolvers of one GraphQL operation share its context.
 

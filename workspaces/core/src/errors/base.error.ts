@@ -93,6 +93,13 @@ export class BaseError extends Error {
    */
   static readonly defGroup?: string;
 
+  /**
+   * Whether a 5xx of the class is answered as it is (its name, message and params) instead of the
+   * hidden `InternalError`: a maintenance with its reason and end. Set with `@ErrorDef({ isShown:
+   * true })`; inherited, a subclass overrides it.
+   */
+  static readonly isShown?: boolean;
+
   /** Structured data of the error; safe to log. */
   declare params: ErrorParams;
   /** Wrapped errors, nearest first. Non-enumerable. */
