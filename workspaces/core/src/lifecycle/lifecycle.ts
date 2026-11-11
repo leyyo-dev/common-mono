@@ -16,7 +16,7 @@ import { fieldGuard, permissionCheck } from '../auth/auth.ts';
 import { config as globalConfig, type ConfigEngine } from '../config/engine.ts';
 import { settings as globalSettings, type SettingsEngine } from '../config/settings.ts';
 import { finishSetup } from './setup.ts';
-import { localEventDef, localEvents, localListenersOf } from '../hook/local-events.ts';
+import { lifecycleExtensions } from './extensions.ts';
 import { hub } from '../hook/hub.ts';
 
 /**
@@ -142,7 +142,7 @@ export class Lifecycle {
   private readonly _settings: SettingsEngine;
   /** Stops watching the settings files. */
   private _unwatch: (() => void) | undefined;
-  /** What removes the `@OnLocalEvent` listeners attached at start. */
+  /** What removes the extensions attached at start. */
   private _listenerStops: (() => void)[] = [];
   private readonly _reports: HookReport[] = [];
   private _state: LifecycleState = 'define';
@@ -402,22 +402,13 @@ export class Lifecycle {
   }
 
   /**
-   * Attaches the `@OnLocalEvent` methods of the instances to `localEvents`, after the bootstrap
-   * hooks, so the ready hooks (a hub that starts) find them listening.
+   * Attaches the extensions of packages (`lifecycleExtensions`, e.g. the `@OnLocalEvent` listeners
+   * of `@leyyo/app-events`), after the bootstrap hooks, so the ready hooks (a hub that starts)
+   * find them attached.
    */
   private _attachListeners(): void {
-    for (const cls of this._container.order([...this._container.classesBy(localEventDef)])) {
-      const instance = this._container.get(cls) as Record<string, unknown>;
-      for (const { member, event } of localListenersOf(cls)) {
-        const method = instance[member];
-        if (typeof method === 'function') {
-          this._listenerStops.push(
-            localEvents.on({ name: event }, (data: unknown) =>
-              (method as (d: unknown) => Promise<void> | void).call(instance, data),
-            ),
-          );
-        }
-      }
+    for (const extension of lifecycleExtensions.list()) {
+      this._listenerStops.push(extension.attach(this._container));
     }
   }
 

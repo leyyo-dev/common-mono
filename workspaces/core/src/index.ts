@@ -9,6 +9,7 @@ export {
   InvalidValueError,
   BaseError,
   LateSetupError,
+  setErrorWatcher,
 } from './errors/base.error.ts';
 export { BUILTIN_ERROR_GROUPS, defineErrorGroup, isErrorGroup } from './errors/group.ts';
 export { MultipleError } from './errors/multiple.error.ts';
@@ -204,6 +205,11 @@ export {
   type LifecycleState,
 } from './lifecycle/lifecycle.ts';
 export { $testResetSetup, isSetupDone, setupError } from './lifecycle/setup.ts';
+export {
+  lifecycleExtensions,
+  type LifecycleExtension,
+  type LifecycleExtensions,
+} from './lifecycle/extensions.ts';
 
 export {
   arrayType,
@@ -459,7 +465,6 @@ export {
   type MessagingReaderControl,
   type MessagingReaderKey,
 } from './hook/messaging-commands.ts';
-export { errorHub, type ErrorHub, type ErrorRaised, type ErrorWatch } from './hook/error-hub.ts';
 export {
   callEndpointTool,
   type CallEndpoint,
@@ -481,14 +486,6 @@ export {
   type HubTopics,
   type HubUseOptions,
 } from './hook/hub.ts';
-export {
-  defineLocalEvent,
-  localEvents,
-  OnLocalEvent,
-  type LocalEvent,
-  type LocalEvents,
-  type LocalListener,
-} from './hook/local-events.ts';
 export {
   isHookTransport,
   type DigestKey,
@@ -664,5 +661,4 @@ export { handleUncaught, $leyyoUncaughtHandler, type UncaughtOptions } from './l
 import './registry/core-resets.ts';
 
 // The areas of the core on the hub.
-import './hook/error-hub.ts';
 import './hook/call-endpoint.ts';

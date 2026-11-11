@@ -21,13 +21,13 @@ export function defineHidden(target: object, key: PropertyKey, value: unknown): 
  * Fills in an error instance: name, params with the class defaults, sensitive values and a lazy
  * stack. Shared by the constructor and by `createError`, so both paths produce the same object.
  */
-/** What hears every error the application creates; set by the errors area of the hub. */
+/** What hears every error the application creates; set by a package that watches errors. */
 let watcher: ((error: BaseError) => void) | undefined;
 
 /**
  * Sets what hears every error created with `new`, `from` or `cast` (not the ones revived from
- * another service); `errorHub` sets it while the hub watches an error (`docs/hooks.md`, 6.8).
- * @internal
+ * another service); a package that watches errors sets it (`errorHub` of `@leyyo/app-hub` while
+ * the central application watches an error, `docs/hooks.md`, 6.8). `undefined` removes it.
  */
 export function setErrorWatcher(hear: ((error: BaseError) => void) | undefined): void {
   watcher = hear;
