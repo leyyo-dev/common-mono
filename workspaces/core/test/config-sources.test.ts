@@ -79,4 +79,11 @@ describe('[21.2] system values', () => {
     ) as { version: string };
     expect(info.version).toBe(pkg.version);
   });
+
+  it('[21.2.2] knows the version of @leyyo/core', () => {
+    const pkg = JSON.parse(
+      readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'),
+    ) as { version: string };
+    expect(systemInfo.coreVersion).toBe(pkg.version);
+  });
 });

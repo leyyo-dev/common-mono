@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { dirname, join, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /** Values the system sets by itself: the application's package, Node.js and the process. */
 export interface SystemInfo {
@@ -9,6 +10,8 @@ export interface SystemInfo {
   /** The name without its npm scope, e.g. `foobar-service`. */
   readonly serviceName: string | undefined;
   readonly version: string | undefined;
+  /** The version of `@leyyo/core` the process runs on. */
+  readonly coreVersion: string | undefined;
   readonly nodeVersion: string;
   readonly platform: string;
   readonly arch: string;
@@ -40,6 +43,17 @@ function findPackage(from: string | undefined): { name?: string; version?: strin
 
 const startedAt = new Date();
 
+/** The version of `@leyyo/core`: its package.json, two folders above this file (`src/config`, `dist/config`). */
+function readCoreVersion(): string | undefined {
+  try {
+    const file = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json');
+    const pkg = JSON.parse(readFileSync(file, 'utf8')) as { name?: string; version?: string };
+    return pkg.name === '@leyyo/core' ? pkg.version : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Reads the system values; the package falls back to `npm_package_*` when none is found. */
 export function readSystemInfo(main: string | undefined = process.argv[1]): SystemInfo {
   const pkg = findPackage(main === undefined ? undefined : dirname(main));
@@ -48,6 +62,7 @@ export function readSystemInfo(main: string | undefined = process.argv[1]): Syst
     name,
     serviceName: name?.replace(/^@[^/]+\//, ''),
     version: pkg?.version ?? process.env['npm_package_version'],
+    coreVersion: readCoreVersion(),
     nodeVersion: process.versions.node,
     platform: process.platform,
     arch: process.arch,

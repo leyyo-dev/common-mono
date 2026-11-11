@@ -30,7 +30,8 @@ const GitCommit = defineValidator({
 
 /**
  * Values the platform, DevOps or the CI set, under their usual names (no prefix): `NODE_ENV`,
- * `DEPLOY_ENV`, `REGION`, `TZ`, `IS_LOCAL`, `GIT_COMMIT`, `BUILD_TIME`.
+ * `DEPLOY_ENV`, `REGION`, `TZ`, `IS_LOCAL`, `GIT_COMMIT`, `BUILD_TIME`, and on Kubernetes, from
+ * the Downward API, `NODE_NAME`, `POD_NAMESPACE`, `POD_IP`.
  */
 @Config('leyyo.core.CommonConfig', { prefix: '' })
 export class CommonConfig {
@@ -42,4 +43,10 @@ export class CommonConfig {
   @Field('text | undefined') @GitCommit() gitCommit: string | undefined;
   /** ISO 8601 with a time zone. */
   @Field('date | undefined') buildTime: Date | undefined;
+  /** The Kubernetes node of the pod (`spec.nodeName` through the Downward API). */
+  @Field('text | undefined') nodeName: string | undefined;
+  /** The namespace of the pod (`metadata.namespace` through the Downward API). */
+  @Field('text | undefined') podNamespace: string | undefined;
+  /** The address of the pod (`status.podIP` through the Downward API). */
+  @Field('text | undefined') podIp: string | undefined;
 }

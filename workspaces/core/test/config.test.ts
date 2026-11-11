@@ -350,6 +350,9 @@ describe('[13.3] remote sources and common values', () => {
           TZ: 'Europe/Istanbul',
           IS_LOCAL: 'true',
           GIT_COMMIT: 'abc1234',
+          NODE_NAME: 'node-1',
+          POD_NAMESPACE: 'orders',
+          POD_IP: '10.0.0.7',
         }),
       ],
     });
@@ -360,6 +363,9 @@ describe('[13.3] remote sources and common values', () => {
       tz: 'Europe/Istanbul',
       isLocal: true,
       gitCommit: 'abc1234',
+      nodeName: 'node-1',
+      podNamespace: 'orders',
+      podIp: '10.0.0.7',
     });
     expect(() =>
       config.load({ sources: [source('env', { ...base(), NODE_ENV: 'prod', TZ: 'Mars/Base' })] }),
