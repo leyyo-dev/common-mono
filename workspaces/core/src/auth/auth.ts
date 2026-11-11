@@ -37,11 +37,8 @@ export interface AccessCaller {
   readonly groups?: readonly string[] | undefined;
 }
 
-/**
- * The caller of the active call: its permissions, roles and groups; empty outside a call.
- * @internal
- */
-export function callerOfScope(): AccessCaller {
+/** The caller of the active call: its permissions, roles and groups; empty outside a call. */
+function callerOfScope(): AccessCaller {
   const scope = callScope();
   if (scope?.isActive !== true) {
     return {};
@@ -143,41 +140,35 @@ export interface FieldGuardHook {
  * hook every field is sent and none may be hidden.
  */
 export interface FieldGuard {
-  /** Whether a hook is set (the core's own field rules count until a package replaces them). */
+  /** Whether a hook is set. */
   readonly hasHook: boolean;
   /** Whether the caller (the active call's when not given) may see each field of the class. */
   viewerOf(cls: AnyClass, caller?: AccessCaller): (field: string) => boolean;
   /** Whether the field may be left out for some callers. */
   mayHide(cls: AnyClass, field: string): boolean;
   /**
-   * Sets the hook, once at startup; it replaces the core's own field rules.
+   * Sets the hook, once at startup.
    * @throws {DeveloperError} `leyyo.core.field-guard.hook-set` when a package already set one.
    */
   use(hook: FieldGuardHook): void;
-  /**
-   * Sets the hook used until a package sets one with `use`.
-   * @internal
-   */
-  useDefault(hook: FieldGuardHook): void;
-  /** Back to the default hook. Only for tests. */
+  /** Removes the hook. Only for tests. */
   $testReset(): void;
 }
 
 class FieldGuardImpl implements FieldGuard {
   private _hook: FieldGuardHook | undefined;
-  private _default: FieldGuardHook | undefined;
 
   get hasHook(): boolean {
-    return this._current() !== undefined;
+    return this._hook !== undefined;
   }
 
   viewerOf(cls: AnyClass, caller?: AccessCaller): (field: string) => boolean {
-    const hook = this._current();
+    const hook = this._hook;
     return hook === undefined ? () => true : hook.viewerOf(cls, caller ?? callerOfScope());
   }
 
   mayHide(cls: AnyClass, field: string): boolean {
-    return this._current()?.mayHide(cls, field) ?? false;
+    return this._hook?.mayHide(cls, field) ?? false;
   }
 
   use(hook: FieldGuardHook): void {
@@ -190,16 +181,8 @@ class FieldGuardImpl implements FieldGuard {
     this._hook = hook;
   }
 
-  useDefault(hook: FieldGuardHook): void {
-    this._default = hook;
-  }
-
   $testReset(): void {
     this._hook = undefined;
-  }
-
-  private _current(): FieldGuardHook | undefined {
-    return this._hook ?? this._default;
   }
 }
 

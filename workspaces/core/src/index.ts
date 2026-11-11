@@ -414,51 +414,7 @@ export {
   type PermissionHook,
   type PermissionQuery,
 } from './auth/auth.ts';
-export {
-  ApiKey,
-  Authenticate,
-  CheckAudience,
-  CheckIssuer,
-  DenyGroup,
-  DenyPermission,
-  DenyRole,
-  HasGroup,
-  HasPermission,
-  HasRole,
-  LoadPermissions,
-  Public,
-  RequireScope,
-} from './security/security.ts';
-export {
-  Allow,
-  Authorize,
-  Deny,
-  LoadSubject,
-  Policy,
-  policy,
-  PolicyDeniedError,
-  PolicyEngine,
-  SUBJECT,
-  type AuthorizeOptions,
-  type PolicySubject,
-  type PolicyView,
-} from './policy/policy.ts';
-export {
-  CanClear,
-  CanSet,
-  CanUpdate,
-  CanView,
-  DenyClear,
-  DenySet,
-  DenyUpdate,
-  DenyView,
-  fieldAccess,
-  FieldAccessDeniedError,
-  FieldAccessEngine,
-  Key,
-  type FieldAccessRule,
-  type FieldOperation,
-} from './pipeline/access.ts';
+export { Key } from './pipeline/key.ts';
 export { callScope, runInScope, setCallScope, type CallScope } from './handler/scope.ts';
 export { Email, Host, Port, Url, type UrlOptions } from './pipeline/validators.ts';
 export {

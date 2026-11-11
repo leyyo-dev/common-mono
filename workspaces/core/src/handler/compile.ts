@@ -381,10 +381,9 @@ function planMiddleware(
       options: e.options,
       scope,
     }));
-  // `@Public` (security package) on the method drops the app's and the class's security
-  // middleware; on the class, the app's.
-  const publicDef = registry.find('leyyo.core.Public');
-  const publicAt = publicDef === undefined ? [] : registry.decoratorsOf(cls, { def: publicDef });
+  // A decorator tagged `opens-security` (`@Public` of a security package) on the method drops the
+  // app's and the class's security middleware; on the class, the app's.
+  const publicAt = registry.decoratorsOf(cls, { tags: ['opens-security'] });
   const isPublicMethod = publicAt.some((e) => e.member === member);
   const isPublicClass = publicAt.some((e) => e.member === undefined);
   const keep = (dropSecurity: boolean) => (m: PlannedMiddleware) =>

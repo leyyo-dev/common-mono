@@ -12,6 +12,7 @@ import { callScope, runInScope } from '../handler/scope.ts';
 import { appCall } from '../asl/call.ctx.ts';
 import { logger, type Logger } from '../log/logger.ts';
 import { provider } from '../provider/pool.ts';
+import { fieldGuard, permissionCheck } from '../auth/auth.ts';
 import { config as globalConfig, type ConfigEngine } from '../config/engine.ts';
 import { settings as globalSettings, type SettingsEngine } from '../config/settings.ts';
 import { finishSetup } from './setup.ts';
@@ -223,6 +224,12 @@ export class Lifecycle {
       this._moveTo('running');
       this._unwatch = this._settings.watch();
       provider.print();
+      if (!permissionCheck.hasHook && !fieldGuard.hasHook) {
+        log().warn('no security layer', {
+          hint: 'Nothing fills permissionCheck and fieldGuard, so permission checks allow and every field is sent; fine for an application without security.',
+          fix: 'For security, install a security package and fill its hooks at startup (securityHooks.install() of @leyyo/security).',
+        });
+      }
       printOverrides();
       log().debug('stereotypes', { counts: stereotypes.report() });
       log().info('application started', { durationMs: Math.round(performance.now() - started) });

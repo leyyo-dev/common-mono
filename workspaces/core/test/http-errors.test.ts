@@ -5,14 +5,12 @@ import {
   ContentTooLargeError,
   ErrorDef,
   errorPool,
-  FieldAccessDeniedError,
   ForbiddenError,
   HTTP_ERROR_CLASSES,
   HttpError,
   httpErrorRegistry,
   LockedError,
   NotFoundError,
-  PolicyDeniedError,
   RuleViolationError,
   ServiceUnavailableError,
   UnauthorizedError,
@@ -62,9 +60,7 @@ describe('[23.1] HTTP errors', () => {
   });
 
   it('[23.1.5] the core errors with a status extend the matching class', () => {
-    expect(new PolicyDeniedError({ action: 'read' })).toBeInstanceOf(ForbiddenError);
-    expect(new FieldAccessDeniedError({ fields: 'name' })).toBeInstanceOf(ForbiddenError);
     expect(new RuleViolationError({ path: '$.name' })).toBeInstanceOf(UnprocessableContentError);
-    expect(new PolicyDeniedError({ action: 'read' }).params['$code']).toBeUndefined();
+    expect(new RuleViolationError({ path: '$.name' }).params['$code']).toBeUndefined();
   });
 });

@@ -121,7 +121,7 @@ export interface ViewOptions {
   /** The view's set; an `@Expose` of another set does not match. */
   readonly viewSet?: RuleSet;
   /**
-   * Who receives the value, for the `@CanView` / `@DenyView` rules of its fields; read from the
+   * Who receives the value, for the field rules of `fieldGuard` (a security package); read from the
    * active call when not given. Fields the caller may not see are left out.
    */
   readonly caller?: AccessCaller;

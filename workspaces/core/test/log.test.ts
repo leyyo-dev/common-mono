@@ -600,11 +600,13 @@ describe('[14.2] what the core logs', () => {
       'config loaded',
       'log stack shortcuts',
       'providers',
+      'no security layer',
       'application started',
       'lifecycle hook failed',
       'application stopped',
     ]);
-    expect(lines[4]).toMatchObject({
+    expect(lines[3]).toMatchObject({ level: 'warn' });
+    expect(lines[5]).toMatchObject({
       level: 'error',
       logger: 'leyyo.core.Lifecycle',
       fields: { stage: 'shutdown', member: 'close' },

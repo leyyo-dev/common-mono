@@ -30,7 +30,7 @@ export class PipelineSettings {
 
   /**
    * Adds a middleware for every handler of the contexts it lists, e.g.
-   * `pipeline.use(registry.get(Authenticate))`. App middleware runs before class and method ones.
+   * `pipeline.use(registry.get(Authenticate))` (`@Authenticate` of `@leyyo/security`). App middleware runs before class and method ones.
    */
   use<O>(
     def: MiddlewareDef<O, MiddlewareKind>,

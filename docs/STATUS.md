@@ -174,6 +174,7 @@ container })` checks everything once (method, endpoint decorator, host, matching
   or-ed, stacked decorators and-ed, deny wins. Contexts: http, graphql, ws, event. Default callbacks can be
   replaced once (`setCallback`). `@Public` drops the app's and the class's security middleware
   (on a method) or the app's (on a class). Empty value lists fail at definition.
+  Moved to `@leyyo/security` of leyyo/security-mono on 2026-11-11 (FQNs `leyyo.security.*`); the core keeps the caller's values and the `permissionCheck` / `fieldGuard` hooks (`src/auth/auth.ts`), finds `@Public` by the tag `opens-security` and warns "no security layer" at start when nothing fills the hooks.
 
 - **Phase 2c-2b, DTO extensions** (`workspaces/core/src/pipeline`): rule sets
   `defineView(isDefault?, fqn, ...keys)` / `defineGroup(...)` (`RuleSet` with its FQN and one per
@@ -345,6 +346,7 @@ requires, onAttach })`, which checks the class, a second provider or name and un
   a whole). Developer errors: no policy, no subject, a rule without a boolean; a second policy
   for the same record class fails as it is applied. Policies are kept as `@Policy` is applied
   and read on every call, so a policy loaded later is seen at once.
+  Moved to `@leyyo/security` on 2026-11-11.
 
 - **Phase 2h, field rules, decorator conflicts, end of the setup** (`workspaces/core`):
   - Field rules (`pipeline/access.ts`): `@CanView` / `@CanSet` / `@CanUpdate` / `@CanClear` and
@@ -358,6 +360,7 @@ caller?)` (403 `FieldAccessDeniedError`, group `security`, only field names);
     DTOs) leave out fields the caller may not see, logs keep them. The caller comes from
     `PERMISSIONS`, `ROLES`, `GROUPS` (the handler passes them; elsewhere the call scope).
     `@Key` marks key fields and conflicts with every field rule.
+    The field rules moved to `@leyyo/security` on 2026-11-11; `@Key` stays (`pipeline/key.ts`).
   - Decorator conflicts (registry): `def.conflicts(...)` takes definitions, decorator functions
     or FQNs; an FQN holds once that decorator is defined (`registry.unresolvedConflicts()` lists
     the others), aliases are covered, the table is symmetric (`registry.conflictsOf`). Checked

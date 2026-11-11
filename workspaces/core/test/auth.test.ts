@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { DeveloperError } from '@leyyo/core';
 import {
   asl,
-  CanView,
   Field,
   fieldGuard,
   PERMISSIONS,
@@ -12,7 +11,7 @@ import {
 
 class Payslip {
   @Field('string') name!: string;
-  @Field('number') @CanView({ permission: ['salary.read'] }) salary!: number;
+  @Field('number') salary!: number;
 }
 
 afterEach(() => {
@@ -53,21 +52,16 @@ describe('[43.1] permissionCheck', () => {
 });
 
 describe('[43.2] fieldGuard', () => {
-  it('[43.2.1] the core field rules answer by default, with the caller of the call', () => {
-    expect(fieldGuard.hasHook).toBe(true);
-    expect(fieldGuard.mayHide(Payslip, 'salary')).toBe(true);
-    expect(fieldGuard.mayHide(Payslip, 'name')).toBe(false);
+  it('[43.2.1] without a hook every field is sent and none may be hidden', () => {
+    expect(fieldGuard.hasHook).toBe(false);
+    expect(fieldGuard.mayHide(Payslip, 'salary')).toBe(false);
     asl.run('http', () => {
-      asl.set(PERMISSIONS, ['salary.read']);
+      asl.set(PERMISSIONS, []);
       expect(fieldGuard.viewerOf(Payslip)('salary')).toBe(true);
-    });
-    asl.run('http', () => {
-      expect(fieldGuard.viewerOf(Payslip)('salary')).toBe(false);
-      expect(fieldGuard.viewerOf(Payslip)('name')).toBe(true);
     });
   });
 
-  it('[43.2.2] a hook replaces the core field rules', () => {
+  it('[43.2.2] a hook decides which fields a caller sees', () => {
     const hook: FieldGuardHook = {
       viewerOf: () => (field) => field !== 'name',
       mayHide: (_cls, field) => field === 'name',
