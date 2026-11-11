@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  BUILTIN_PROVIDER_AREAS,
   Container,
   fork,
   Injectable,
@@ -173,6 +174,12 @@ describe('[15.1] provider pool', () => {
 
   it('[15.1.6] named(name) is create(name)', () => {
     expect(MemoryCacheProvider.named('second').attach().name).toBe('second');
+  });
+
+  it('[15.1.7] the areas of Leyyo include the gRPC server and client', () => {
+    expect(BUILTIN_PROVIDER_AREAS).toEqual(
+      expect.arrayContaining(['http-server', 'http-client', 'grpc-server', 'grpc-client']),
+    );
   });
 });
 

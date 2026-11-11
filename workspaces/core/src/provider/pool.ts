@@ -14,6 +14,8 @@ export const BUILTIN_PROVIDER_AREAS: readonly string[] = Object.freeze([
   'http-client',
   'ws',
   'api-doc',
+  'grpc-server',
+  'grpc-client',
 ]);
 
 const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;

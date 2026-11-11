@@ -94,6 +94,47 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
     the group must also be given another way (package.json, config), the monorepo only a
     default. The first user:
     entity-mono todo [17].
+- [35][mid] Make the permission check pluggable (the user, 2026-11-11): `@HasPermission` and
+  `@DenyPermission` ask a registered evaluator instead of comparing strings, so a permission can
+  be a verb on an entity with conditions (gates) of the grant that gave it. Add `@Resource(name)`
+  on a class, so its methods name only the verb (`@HasPermission('confirm')`). The string
+  comparison stays the default evaluator.
+  - Packages read the permissions of the asl only through
+    `permissionCheck.has(action, resource, { fallback })`, never with `includes`; the naming
+    (`<scope>:<action>`, `glo:`) lives in the default evaluator. With no hook and no security
+    provider it answers silently `fallback`, `true` by default (entity-mono todo [19] passes
+    `false`).
+- [36][mid] Add a field resolver to field access (the user, 2026-11-11): `@Facet(name)` marks a
+  field whose view / set / update / clear is decided by a registered resolver (by data, not by
+  code), closed when no resolver allows it. The `Can*` / `Deny*` rules stay as they are.
+- [37][mid] Add the claim decorators (the user, 2026-11-11): `@AllowClaim(name, ...values)`,
+  `@DenyClaim(name, ...values)`, `@RequireClaim(name)`, `@SkipClaim(name)` and
+  `@CheckClaim(name, predicate)` on `AUTH_CLAIMS` (not tied to JWT).
+  - Strict equality, no coercion; an array claim matches when one element matches; dotted names
+    for nested claims; a missing claim fails.
+  - Values OR inside one decorator, decorators AND; class and method stack like the other rules.
+  - One error class each (`ClaimRequiredError`, `ClaimDeniedError`) with the claim name in its
+    params, never the value.
+- [38][mid] Add the token checks with [7] (the user, 2026-11-11): `@AllowOwnAudience`,
+  `@AllowClient` (`azp`), `@AllowM2m` / `@DenyM2m`, `@DenyDelegation` (`act`, with `may_act`),
+  `@RequireAcr`, `@RequireAmr`, `@MaxAuthAge` (`auth_time`), `@RequireBoundToken` (`cnf`: mTLS or
+  DPoP), `@RequireAuthorizationDetails` (RAR), and a `Skip*` for each family.
+  - Always on, no decorator: `exp`, `nbf`, `iat` with clock skew; an `alg` allow list, never
+    `none`; keys only from the JWKS by `kid`, never from `jku`, `x5u` or `x5c`; `typ: at+jwt`;
+    unknown `crit` fails.
+  - Hooks for `sid` (revoked sessions) and `jti` (replay, single use).
+  - Conflicting combinations fail at start (an M2M route with an `acr` check, a route that skips
+    authentication and keeps a check).
+- [39][mid] Add gates (the user, 2026-11-11): `@GateHandler(name)` registers a named check of the
+  call (time, recent MFA, a second approver, ...); `@Gate(name)` runs one on a route; the
+  evaluator of [35] runs the gates attached to a grant. An unknown gate fails.
+- [40][mid] Add record markers, metadata only (the user, 2026-11-11): `@Owner`, `@Parent`,
+  `@Contains(Record)`, `@Classification` and `@Boundary(model)` on record classes; their meaning
+  comes from registered providers (record-level checks and filters).
+- [41][mid] Authorize lists in the query (the user, 2026-11-11): `@Authorize` filters a list after
+  loading it, which breaks `limit`, `offset` and `total`. Add `@AuthorizeQuery(action)` that
+  adds the caller's conditions to the list query (entity-mono todo [18]) and
+  `@AuthorizeRecord(action)` for one record; `@Authorize` stays for single results.
 
 ## Phase 4
 
