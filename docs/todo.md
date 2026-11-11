@@ -41,35 +41,14 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### errors
 
-- [25][mid] Let an application override the error answer (the user, 2026-11-10). The standard
-  body is `ErrorResponse` of `@leyyo/core` (4.1.164: FQN names, `time`, `correlation`,
-  `services`, items one level, `ERRORS_SERVICES_MAX`); what is left:
-  - Write `name` into the status text of the answer too (the user, 2026-11-10):
-    `HTTP/1.1 404 leyyo.core.RecordNotFoundError`, so a client and a log tell the error without
-    reading the body. Only HTTP/1.1 has a status text: HTTP/2 and HTTP/3 drop it (`statusText`
-    of `fetch` is empty there), and the serverless providers cannot set it. No header with the
-    name next to it (decided by the user, 2026-11-10): a client reads the name from the body and
-    never relies on the status text.
-  - The override is an error filter (the user, 2026-11-10), a new kind next to the enricher, the
-    check and the interceptor: it takes the error and the context of the call and gives the
-    answer, or nothing, and the next one is asked; the standard body is the last. It is set for
-    the application, a controller or a route.
-  - Today one function builds every error answer (`errorReply` of `@leyyo/server`), also for
-    errors outside a handler (a route that is not found, a body that cannot be read). The
-    filters run there, so they see those errors too.
-  - A filter is code of the application: it sees the error as it is. One that throws is logged
-    and skipped; the standard body is answered.
-  - Two standard answers, used when the application gives no filter (the user, 2026-11-10; the
-    error side of the server lacks both a filter and a page today): one for JSON, the
-    `ErrorResponse` of the core, and one for HTML, a plain page of Leyyo with the same fields (the
-    name, the message, the correlation, the time), every value escaped. The page is written by
-    `@leyyo/server` itself, so it needs no engine of leyyo/template-mono ([26]); the error
-    template of [27] replaces it.
-  - The HTML one is answered only on a `@Render` route (decided by the user, 2026-11-10); every
-    other error is JSON, whatever `Accept` says, also a route that is not found.
-  - To settle: only HTTP, or every context (a broker reply, gRPC, GraphQL) with its own answer.
-  - Offer RFC 9457 (`application/problem+json`) as a ready filter: `type` is `name`, `detail`
-    is `message`, `instance` the correlation, `status` the HTTP status.
+- [25][mid] Answer the errors of a `@Render` route with an HTML page (the user, 2026-11-10),
+  after `@Render` of todo [27]. The error filters, the status text and the RFC 9457 filter are
+  in `@leyyo/server` 4.1.46 (HTTP only, decided by the user, 2026-11-11); what is left:
+  - A plain page of Leyyo with the fields of `ErrorResponse` (the name, the message, the
+    correlation, the time), every value escaped, written by `@leyyo/server` itself, so it needs
+    no engine of leyyo/template-mono ([26]); the error template of [27] replaces it.
+  - Only on a `@Render` route (decided by the user, 2026-11-10); every other error is JSON,
+    whatever `Accept` says, also a route that is not found.
 
 ### hub
 
