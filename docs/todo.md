@@ -41,38 +41,9 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### errors
 
-- [25][mid] Make the body of an error answer one standard shape (the user, 2026-11-10), which an
-  application may override:
-
-  ```ts
-  interface ErrorItem {
-    name: string; // the error's name with its FQN
-    message: string; // translated for the caller's language
-    params: Record<string, unknown>; // nothing sensitive, no PII
-  }
-
-  interface ErrorResponse extends ErrorItem {
-    time: number; // UTC, epoch milliseconds
-    correlation?: string; // the correlation id
-    services?: string[]; // the first threw it, the last answered
-    items?: ErrorItem[];
-  }
-  ```
-
-  - `ErrorItem` is the error itself, what travels between services and is revived as its class:
-    today's `PublicError` of `@leyyo/core` (`errors/types.ts`). `ErrorResponse` is the answer
-    around it; the broker reply (`HookReply`), gRPC and GraphQL carry the same `ErrorItem`.
-  - `items` (the errors of a `MultipleError`, e.g. one per refused field) gets one level: an item
-    has no `items`, `time`, `correlation` or `services` of its own. It keeps `params`, so a
-    front end puts each error at its field.
-  - `correlationId` of today's body becomes `correlation`: a breaking change of the body.
-  - `services`: the service that throws writes its name; every service that passes the error on
-    as it is adds its own at the end. An error caught and thrown as another one starts a new
-    list. Give the outermost service an easy way to shorten or drop the list, so an open API
-    does not show what is behind it.
-  - `time`, `correlation` and `services` are new or renamed in the server's writer
-    (leyyo/server-mono) and in what revives an answer (the remote of leyyo/http-mono).
-  - Update `ERROR_BODY` of leyyo/doc-mono's `@leyyo/doc-openapi` (`leyyo.http.Error`) with it.
+- [25][mid] Let an application override the error answer (the user, 2026-11-10). The standard
+  body is `ErrorResponse` of `@leyyo/core` (4.1.164: FQN names, `time`, `correlation`,
+  `services`, items one level, `ERRORS_SERVICES_MAX`); what is left:
   - Write `name` into the status text of the answer too (the user, 2026-11-10):
     `HTTP/1.1 404 leyyo.core.RecordNotFoundError`, so a client and a log tell the error without
     reading the body. Only HTTP/1.1 has a status text: HTTP/2 and HTTP/3 drop it (`statusText`
@@ -90,7 +61,7 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
     and skipped; the standard body is answered.
   - Two standard answers, used when the application gives no filter (the user, 2026-11-10; the
     error side of the server lacks both a filter and a page today): one for JSON, the
-    `ErrorResponse` above, and one for HTML, a plain page of Leyyo with the same fields (the
+    `ErrorResponse` of the core, and one for HTML, a plain page of Leyyo with the same fields (the
     name, the message, the correlation, the time), every value escaped. The page is written by
     `@leyyo/server` itself, so it needs no engine of leyyo/template-mono ([26]); the error
     template of [27] replaces it.
