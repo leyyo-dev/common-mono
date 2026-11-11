@@ -80,16 +80,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
     the group must also be given another way (package.json, config), the monorepo only a
     default. The first user:
     entity-mono todo [17].
-- [35][mid] Make the permission check pluggable (the user, 2026-11-11): `@HasPermission` and
-  `@DenyPermission` ask a registered evaluator instead of comparing strings, so a permission can
-  be a verb on an entity with conditions (gates) of the grant that gave it. Add `@Resource(name)`
-  on a class, so its methods name only the verb (`@HasPermission('confirm')`). The string
-  comparison stays the default evaluator.
-  - Packages read the permissions of the asl only through
-    `permissionCheck.has(action, resource, { fallback })`, never with `includes`; the naming
-    (`<scope>:<action>`, `glo:`) lives in the default evaluator. With no hook and no security
-    provider it answers silently `fallback`, `true` by default (entity-mono todo [19] passes
-    `false`).
 - [36][mid] Add a field resolver to field access (the user, 2026-11-11): `@Facet(name)` marks a
   field whose view / set / update / clear is decided by a registered resolver (by data, not by
   code), closed when no resolver allows it. The `Can*` / `Deny*` rules stay as they are.
