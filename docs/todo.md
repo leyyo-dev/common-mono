@@ -18,13 +18,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### rules
 
-- [24][mid] Go over the leyyo rules that take a gateway for granted (the user, 2026-11-10: Leyyo
-  has no gateway): `inf.1.5` (no HTTP request metrics, the gateway collects them), `inf.2.6` (the
-  gateway has no context path), `inf.2.9` (`/infra` never through the public gateway), `k8s.5.1`
-  (no Ingress, an api-gateway is in front), `log.1.3` (no request logger, the gateway writes the
-  access logs). Without a gateway a service has no request metrics and no access log from
-  anywhere: decide what Leyyo gives itself and what is left to whatever stands in front.
-
 - [28][low] Add size recommendations for the code of a service (the user, 2026-11-10), warned,
   never failed:
   - at most 10 endpoints in a controller; beyond that, a child controller;
@@ -52,12 +45,12 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### hub
 
-- [29][mid] Report the call endpoints to the hub (the user, 2026-11-10), like the messaging
-  endpoints (`docs/hooks.md` section 7): the routes a service serves and the services it calls,
-  over HTTP (leyyo/server-mono, leyyo/http-mono), gRPC (leyyo/grpc-mono) and WebSocket
-  (leyyo/websocket-mono), server and client roles, by path or method template, never a concrete
-  URL; declared at start, observed at the first call, refreshed weekly. The central application
-  draws who calls whom from them. Metadata only: no counts.
+- [29][mid] Finish the call endpoints of `docs/hooks.md` section 9 (reported since 2026-11-11 by
+  leyyo/server-mono, http-mono, grpc-mono and websocket-mono):
+  - Decide how a WebSocket event is written as a target (the bare type, or joined to the path);
+    leyyo/websocket-mono reports only the path today.
+  - Give the clients the service they call (`remote`): `@Remote` of leyyo/http-mono and the gRPC
+    clients know only their name and address today.
 - [32][low] Answer a `@Render` route that is off for maintenance with an HTML body (the user,
   2026-11-10): 503 with the page the command brings, or the application's maintenance template;
   after todo [27].
