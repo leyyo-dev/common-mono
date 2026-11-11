@@ -32,7 +32,15 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 ### iam-manager
 
 - [7][mid] Finish the authentication of leyyo/security-mono (the JWT check moved there from
-  `@leyyo/caller-auth` on 2026-11-11 as `@leyyo/security-jwt`): the schemes of [38].
+  `@leyyo/caller-auth` on 2026-11-11 as `@leyyo/security-jwt`; token checks done 2026-11-12 in
+  0.1.7): the schemes.
+  - `@Authenticate('jwt', 'api-key')` over a registry `authSchemes.register(name, { extract,
+    verify })`; a bare `@Authenticate()` uses the app's default list (`['jwt']`).
+  - Ready schemes: `jwt` (`Authorization: Bearer`), `basic` (`Authorization: Basic`), `api-key`
+    (the `Api-Key` header; the query `apiKey` only when the app turns it on, with a warning);
+    `@ApiKey` becomes the `api-key` scheme.
+  - Exactly one credential per call; an invalid one never falls through to the next scheme. An
+    unknown scheme or one without a verifier is a developer error at start.
 - [8][mid] Write the security middleware again in `@leyyo/security` of leyyo/security-mono (moved
   out of leyyo/core on 2026-11-11, the core keeps the caller's values and the `permissionCheck` /
   `fieldGuard` hooks): `@Authenticate`, `@ApiKey`, `@CheckIssuer`, `@CheckAudience`,
@@ -50,16 +58,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
     the group must also be given another way (package.json, config), the monorepo only a
     default. The first user:
     entity-mono todo [17].
-- [38][mid] Add the token checks with [7] (the user, 2026-11-11): `@AllowOwnAudience`,
-  `@AllowClient` (`azp`), `@AllowM2m` / `@DenyM2m`, `@DenyDelegation` (`act`, with `may_act`),
-  `@RequireAcr`, `@RequireAmr`, `@MaxAuthAge` (`auth_time`), `@RequireBoundToken` (`cnf`: mTLS or
-  DPoP), `@RequireAuthorizationDetails` (RAR), and a `Skip*` for each family.
-  - Always on, no decorator: `exp`, `nbf`, `iat` with clock skew; an `alg` allow list, never
-    `none`; keys only from the JWKS by `kid`, never from `jku`, `x5u` or `x5c`; `typ: at+jwt`;
-    unknown `crit` fails.
-  - Hooks for `sid` (revoked sessions) and `jti` (replay, single use).
-  - Conflicting combinations fail at start (an M2M route with an `acr` check, a route that skips
-    authentication and keeps a check).
 - [39][mid] Add gates (the user, 2026-11-11): `@GateHandler(name)` registers a named check of the
   call (time, recent MFA, a second approver, ...); `@Gate(name)` runs one on a route; the
   evaluator (`permissionEvaluation` of `@leyyo/security`) runs the gates attached to a grant. An unknown gate fails.
