@@ -50,14 +50,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
     the group must also be given another way (package.json, config), the monorepo only a
     default. The first user:
     entity-mono todo [17].
-- [37][mid] Add the claim decorators (the user, 2026-11-11): `@AllowClaim(name, ...values)`,
-  `@DenyClaim(name, ...values)`, `@RequireClaim(name)`, `@SkipClaim(name)` and
-  `@CheckClaim(name, predicate)` on `AUTH_CLAIMS` (not tied to JWT).
-  - Strict equality, no coercion; an array claim matches when one element matches; dotted names
-    for nested claims; a missing claim fails.
-  - Values OR inside one decorator, decorators AND; class and method stack like the other rules.
-  - One error class each (`ClaimRequiredError`, `ClaimDeniedError`) with the claim name in its
-    params, never the value.
 - [38][mid] Add the token checks with [7] (the user, 2026-11-11): `@AllowOwnAudience`,
   `@AllowClient` (`azp`), `@AllowM2m` / `@DenyM2m`, `@DenyDelegation` (`act`, with `may_act`),
   `@RequireAcr`, `@RequireAmr`, `@MaxAuthAge` (`auth_time`), `@RequireBoundToken` (`cnf`: mTLS or
