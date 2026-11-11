@@ -126,7 +126,10 @@ describe('[11.1] security chain', () => {
   it('[11.1.2] answers 401 without credentials or with a foreign issuer', async () => {
     expect(await run('list', undefined)).toMatchObject({
       status: 401,
-      body: { name: 'UnauthorizedError', params: { middleware: 'leyyo.core.Authenticate' } },
+      body: {
+        name: 'leyyo.core.UnauthorizedError',
+        params: { middleware: 'leyyo.core.Authenticate' },
+      },
     });
     expect(await run('list', { token: { iss: 'https://evil.example' } })).toMatchObject({
       status: 401,
@@ -138,7 +141,10 @@ describe('[11.1] security chain', () => {
     expect((await run('list', { token, perms: both })).ok).toBe(true);
     expect(await run('list', { token, perms: ['orders.admin'] })).toMatchObject({
       status: 403,
-      body: { name: 'ForbiddenError', params: { middleware: 'leyyo.core.HasPermission' } },
+      body: {
+        name: 'leyyo.core.ForbiddenError',
+        params: { middleware: 'leyyo.core.HasPermission' },
+      },
     });
     expect(await run('list', { token, perms: both, groups: ['suspended'] })).toMatchObject({
       status: 403,

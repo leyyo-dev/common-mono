@@ -5,7 +5,8 @@ import { kindTool, type ErrorClass } from './kind.ts';
 import { createError, defineHidden, DeveloperError, BaseError } from './base.error.ts';
 import { assertErrorGroup } from './group.ts';
 import { MultipleError } from './multiple.error.ts';
-import type { ErrorParams, PublicError } from './types.ts';
+import { errorServices } from './error-services.ts';
+import type { ErrorParams, ErrorResponse, PublicError } from './types.ts';
 
 /** Options of `@ErrorDef`. */
 export interface ErrorDefOptions {
@@ -139,20 +140,27 @@ export const ErrorDef = errorDef.factory((options: ErrorDefOptions = {}) =>
 );
 
 /**
- * Revives an error from its public JSON (`toPublicJSON`), e.g. one returned by another service.
- * The class is looked up by name; only registered classes are used, otherwise a
- * BaseError carrying the received name is returned. The class constructor is not run.
+ * Revives an error from its public JSON (`toPublicJSON`) or an error answer, e.g. one returned by
+ * another service. The class is looked up by FQN, then by name; only registered classes are used,
+ * otherwise a BaseError carrying the received name is returned. The class constructor is not run.
+ * The `services` of an answer stay with the error (`errorServices`), so passing it on as it is
+ * adds this service to them.
  */
-export function reviveError(json: PublicError): BaseError {
+export function reviveError(json: PublicError | ErrorResponse): BaseError {
   const params: ErrorParams = { ...json.params };
   // Never accept sensitive values from the outside.
   delete params['$sensitive'];
-  const ctor = errorPool.find(json.name) ?? BaseError;
+  const found = errorPool.find(json.name);
+  const ctor = found ?? BaseError;
   // Received params are already final; do not let the local defaults change them.
   const err = createError(ctor, json.message, {}, reviveError);
   err.params = params;
-  if (ctor === BaseError && json.name !== 'BaseError') {
+  if (found === undefined) {
     defineHidden(err, 'name', json.name);
+  }
+  const services = (json as Partial<ErrorResponse>).services;
+  if (Array.isArray(services) && services.every((i) => typeof i === 'string')) {
+    errorServices.set(err, services);
   }
   if (kindTool.isMultiple(err)) {
     defineHidden(

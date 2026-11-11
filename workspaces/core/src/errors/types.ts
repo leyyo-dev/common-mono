@@ -26,16 +26,39 @@ export interface SerializedMultipleError extends SerializedError {
 }
 
 /**
- * JSON representation of an error that is safe to send to clients and other services, returned
- * by `toPublicJSON`: no stack, no causes, no sensitive values.
+ * One error as it leaves the service: no stack, no causes, no sensitive values. The receiving side
+ * revives it as its class (`reviveError`).
  */
-export interface PublicError {
-  /** Name of the error; the receiving side uses it to revive the same error class. */
+export interface ErrorItem {
+  /** The error's FQN, or its class name without one; tells errors apart. */
   name: string;
-  /** Message of the error. */
+  /** Message of the error; in an answer, in the caller's language. */
   message: string;
-  /** Structured data of the error; `$code` is the i18n key. */
+  /** Structured data of the error; nothing sensitive, no PII. */
   params: ErrorParams;
-  /** Collected errors of a MultipleError. */
-  items?: PublicError[];
+}
+
+/**
+ * JSON representation of an error that is safe to send to clients and other services, returned
+ * by `toPublicJSON`; what a broker reply, gRPC and GraphQL carry.
+ */
+export interface PublicError extends ErrorItem {
+  /**
+   * The errors of a MultipleError, one level: an item has no items of its own (a nested
+   * MultipleError gives its items in its place).
+   */
+  items?: ErrorItem[];
+}
+
+/** The body of an error answer: the error, when it happened and where it went. */
+export interface ErrorResponse extends PublicError {
+  /** When the answer was made, UTC epoch milliseconds. */
+  time: number;
+  /** The correlation id of the call. */
+  correlation?: string;
+  /**
+   * The services the error went through: the first threw it, the last answered. An error caught
+   * and thrown as another one starts a new list (`ERRORS_SERVICES_MAX` shortens it).
+   */
+  services?: string[];
 }

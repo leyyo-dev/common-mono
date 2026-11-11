@@ -71,8 +71,12 @@ export {
   type ErrorTextSource,
 } from './errors/i18n.ts';
 export type { ErrorClass } from './errors/kind.ts';
+export { errorServices, type ErrorServices } from './errors/error-services.ts';
+export { ErrorsConfig } from './errors/errors.config.ts';
 export type {
+  ErrorItem,
   ErrorParams,
+  ErrorResponse,
   PublicError,
   SerializedError,
   SerializedMultipleError,
@@ -488,13 +492,7 @@ export {
   type MessagingReaderControl,
   type MessagingReaderKey,
 } from './hook/messaging-commands.ts';
-export {
-  errorHub,
-  ErrorsConfig,
-  type ErrorHub,
-  type ErrorRaised,
-  type ErrorWatch,
-} from './hook/error-hub.ts';
+export { errorHub, type ErrorHub, type ErrorRaised, type ErrorWatch } from './hook/error-hub.ts';
 export { MessagingRoleItems, type MessagingRole } from './hook/messaging-role.ts';
 export {
   hub,

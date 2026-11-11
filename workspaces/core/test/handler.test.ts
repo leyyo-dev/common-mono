@@ -150,7 +150,7 @@ describe('[10.1] compiled handlers', () => {
       return;
     }
     expect(result.status).toBe(422);
-    expect(result.body.name).toBe('ValidationError');
+    expect(result.body.name).toBe('leyyo.core.ValidationError');
     expect(result.body.params['$code']).toBeUndefined();
     expect(result.body.items?.map((item: PublicError) => item.params['path'])).toEqual([
       '$.code',
@@ -367,7 +367,7 @@ describe('[10.3] middleware', () => {
     expect(await secure.invoke({ roles: ['admin'] })).toMatchObject({
       ok: false,
       status: 403,
-      body: { name: 'ForbiddenError', message: 'Forbidden' },
+      body: { name: 'leyyo.core.ForbiddenError', message: 'Forbidden' },
     });
     expect((await secure.invoke({ roles: ['active'] })).ok).toBe(false);
   });

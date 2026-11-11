@@ -1,5 +1,11 @@
+import { errorTexts } from '../asl/language.ts';
+import { config } from '../config/engine.ts';
+import { systemInfo } from '../config/system.ts';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
-import type { PublicError } from '../errors/types.ts';
+import { errorServices } from '../errors/error-services.ts';
+import { DEFAULT_SERVICES_MAX, ErrorsConfig } from '../errors/errors.config.ts';
+import { MultipleError } from '../errors/multiple.error.ts';
+import type { ErrorResponse, PublicError } from '../errors/types.ts';
 import { List } from '../types/list.ts';
 
 /**
@@ -81,34 +87,64 @@ export type HandlerResult =
       readonly ok: false;
       /** HTTP-like status: `$status` of the error, else 500. */
       readonly status: number;
-      /** The public error, with the correlation id of the call when there is one. */
-      readonly body: PublicError & { readonly correlationId?: string };
+      /** The body of the error answer (`ErrorResponse`). */
+      readonly body: ErrorResponse;
       /** The error itself, for logging; never sent. */
       readonly error: BaseError;
     };
 
 /**
- * Maps any thrown value to the result a transport sends: the error's public JSON (no stack, no
- * sensitive values). Errors without a status, and 5xx ones, are hidden behind a generic message
- * with their code only, so internal details never leave the process.
+ * Maps any thrown value to the result a transport sends: the body of an error answer with the
+ * error's public JSON (no stack, no sensitive values), its message and its items' in the language
+ * of the running call (`errorTexts.localize`), the time, the correlation id and the services it
+ * went through. Errors without a status, and 5xx ones, are hidden behind a generic message, so
+ * internal details never leave the process. Call it in the call's context.
  */
 export function toErrorResult(thrown: unknown, correlationId?: string): HandlerResult {
   const error = BaseError.cast(thrown);
-  const trace = correlationId === undefined ? {} : { correlationId };
   const declared = error.params['$status'];
   const status = typeof declared === 'number' ? declared : 500;
+  const around = {
+    time: Date.now(),
+    ...(correlationId === undefined ? {} : { correlation: correlationId }),
+    ...servicesOf(error),
+  };
   if (status >= 500) {
     return {
       ok: false,
       status,
-      body: {
-        name: 'InternalError',
-        message: 'Internal error',
-        params: {},
-        ...trace,
-      },
+      body: { name: 'InternalError', message: 'Internal error', params: {}, ...around },
       error,
     };
   }
-  return { ok: false, status, body: { ...error.toPublicJSON(), ...trace }, error };
+  return { ok: false, status, body: { ...localized(error), ...around }, error };
+}
+
+/** The public JSON of `error`, its message and its items' in the language of the running call. */
+function localized(error: BaseError): PublicError {
+  const json = error.toPublicJSON();
+  const message = errorTexts.localize(error);
+  if (!(error instanceof MultipleError) || json.items === undefined) {
+    return { ...json, message };
+  }
+  const leaves = error.leaves;
+  const items = json.items.map((item, index) => {
+    const leaf = leaves[index];
+    return leaf === undefined ? item : { ...item, message: errorTexts.localize(leaf) };
+  });
+  return { ...json, message, items };
+}
+
+/**
+ * The services of the answer: those the error went through when it came from another service
+ * as it is, then this one; the last `ERRORS_SERVICES_MAX` of them, none when it is `0`.
+ */
+function servicesOf(error: BaseError): Pick<ErrorResponse, 'services'> {
+  // An error before the config is loaded (at start) lists the default number.
+  const max = config.isLoaded ? config.get(ErrorsConfig).servicesMax : DEFAULT_SERVICES_MAX;
+  if (max <= 0) {
+    return {};
+  }
+  const services = [...(errorServices.find(error) ?? []), systemInfo.serviceName ?? 'unknown'];
+  return { services: services.slice(-max) };
 }

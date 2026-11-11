@@ -4,7 +4,6 @@ import {
   ConflictError,
   DeveloperError,
   hookReplyTool,
-  InternalServerError,
   ServiceUnavailableError,
   sourceHooks,
   systemInfo,
@@ -316,7 +315,7 @@ describe('[36.4] hook replies', () => {
     expect((thrown as BaseError).name).toBe('JobLockedError');
     const foreign = hookReplyTool.fail(new Error('secret detail'));
     expect(foreign.isOk).toBe(false);
-    expect(!foreign.isOk && foreign.error.name).toBe(InternalServerError.name);
+    expect(!foreign.isOk && foreign.error.name).toBe('leyyo.core.InternalServerError');
     expect(JSON.stringify(foreign)).not.toContain('secret detail');
     expect(hookReplyTool.isReply({ isOk: false })).toBe(false);
     expect(hookReplyTool.isReply('x')).toBe(false);
@@ -328,7 +327,7 @@ describe('[36.4] hook replies', () => {
       new ServiceUnavailableError({ host: 'db-internal' }),
     ]) {
       const reply = hookReplyTool.fail(error);
-      expect(!reply.isOk && reply.error.name).toBe(InternalServerError.name);
+      expect(!reply.isOk && reply.error.name).toBe('leyyo.core.InternalServerError');
       expect(JSON.stringify(reply)).not.toContain('secret setup detail');
       expect(JSON.stringify(reply)).not.toContain('db-internal');
     }

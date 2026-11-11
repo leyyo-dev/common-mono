@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   checkRevivable,
+  config,
+  type ConfigSource,
   defineErrorGroup,
+  errorServices,
   isErrorGroup,
   createError,
   DeveloperError,
@@ -16,7 +19,10 @@ import {
   MultipleError,
   reviveError,
   RuleViolationError,
+  systemInfo,
+  toErrorResult,
   type ErrorParams,
+  type ErrorResponse,
 } from '@leyyo/core';
 
 @ErrorDef({ fqn: 'test.ConflictError', status: 409 })
@@ -270,5 +276,86 @@ describe('[3.5] error groups', () => {
     expect(() => {
       defineErrorGroup('Billing');
     }).toThrow('kebab-case');
+  });
+});
+
+describe('[3.6] error answers', () => {
+  const own = systemInfo.serviceName ?? 'unknown';
+  const bodyOf = (thrown: unknown, correlationId?: string): ErrorResponse => {
+    const result = toErrorResult(thrown, correlationId);
+    if (result.ok) {
+      throw new BaseError('expected a failed result');
+    }
+    return result.body;
+  };
+  const source = (values: Record<string, unknown>): ConfigSource => ({
+    name: 'env',
+    keys: () => Object.keys(values),
+    get: (key) => values[key],
+  });
+
+  afterEach(() => {
+    config.$testReset();
+  });
+
+  it('[3.6.1] the body carries the FQN, the time, the correlation id and this service', () => {
+    const before = Date.now();
+    const body = bodyOf(new OrderLockedError(7, 'ann'), 'corr-1');
+    expect(body).toMatchObject({
+      name: 'com.yelmer.sales.OrderLockedError',
+      message: 'Order 7 is locked by ann',
+      params: { orderId: 7, lockedBy: 'ann' },
+      correlation: 'corr-1',
+      services: [own],
+    });
+    expect(body.time).toBeGreaterThanOrEqual(before);
+    expect(body).not.toHaveProperty('correlationId');
+  });
+
+  it('[3.6.2] an error passed on as it is adds this service; one thrown as another starts again', () => {
+    const revived = reviveError({
+      name: 'com.yelmer.sales.OrderLockedError',
+      message: 'Order 7 is locked by ann',
+      params: { orderId: 7, lockedBy: 'ann' },
+      time: 1,
+      services: ['stock-service', 'order-service'],
+    });
+    expect(errorServices.find(revived)).toEqual(['stock-service', 'order-service']);
+    expect(bodyOf(revived).services).toEqual(['stock-service', 'order-service', own]);
+    expect(bodyOf(InvalidValueError.from(revived)).services).toEqual([own]);
+  });
+
+  it('[3.6.3] ERRORS_SERVICES_MAX keeps the last services, 0 leaves the list out', () => {
+    const revived = reviveError({
+      name: 'test.ConflictError',
+      message: 'conflict',
+      params: {},
+      services: ['a', 'b'],
+    });
+    config.load({ sources: [source({ ERRORS_SERVICES_MAX: '2' })] });
+    expect(bodyOf(revived).services).toEqual(['b', own]);
+    config.$testReset();
+    config.load({ sources: [source({ ERRORS_SERVICES_MAX: '0' })] });
+    expect(bodyOf(revived)).not.toHaveProperty('services');
+  });
+
+  it('[3.6.4] items go one level: a nested multiple error gives its own items', () => {
+    const inner = MultipleError.of([new ConflictError('b'), new ConflictError('c')]);
+    const outer = MultipleError.of([new ConflictError('a'), inner]);
+    const body = bodyOf(outer);
+    expect(body.items?.map((i) => i.message)).toEqual(['a', 'b', 'c']);
+    expect(body.items?.every((i) => !('items' in i))).toBe(true);
+  });
+
+  it('[3.6.5] a 5xx hides the error but keeps the time and the services', () => {
+    const body = bodyOf(new BaseError('secret'));
+    expect(body).toMatchObject({ name: 'InternalError', message: 'Internal error', params: {} });
+    expect(body.services).toEqual([own]);
+    expect(typeof body.time).toBe('number');
+  });
+
+  it('[3.6.6] an unknown name keeps its name on the way back out', () => {
+    const revived = reviveError({ name: 'com.other.GoneError', message: 'gone', params: {} });
+    expect(revived.toPublicJSON().name).toBe('com.other.GoneError');
   });
 });

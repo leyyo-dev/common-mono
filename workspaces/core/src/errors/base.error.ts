@@ -3,6 +3,7 @@ import { developerWhere } from './developer-where.ts';
 import { formatErrorText } from './i18n.ts';
 import { kindTool, type ErrorClass } from './kind.ts';
 import { paramTool, setOwn } from './params.ts';
+import { peekFqn } from '../registry/fqn.ts';
 import { stackTool, type StackBoundary } from './stack.ts';
 import type { ErrorParams, PublicError, SerializedError } from './types.ts';
 
@@ -179,9 +180,14 @@ export class BaseError extends Error {
     };
   }
 
-  /** JSON for clients and other services: name, message and params only. */
+  /**
+   * JSON for clients and other services: its name (the FQN of its class when it has one), message
+   * and params only.
+   */
   toPublicJSON(): PublicError {
-    return { name: this.name, message: this.message, params: { ...this.params } };
+    // A revived error of an unknown class keeps the name it came with.
+    const fqn = this.name === this.constructor.name ? peekFqn(this.constructor) : undefined;
+    return { name: fqn ?? this.name, message: this.message, params: { ...this.params } };
   }
 }
 

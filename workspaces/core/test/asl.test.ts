@@ -238,7 +238,7 @@ describe('[20.3] with handlers and the lifecycle', () => {
     asl.setCorrelationIdGenerator(() => 'corr-1');
     expect(await plan('fail').invoke(undefined)).toMatchObject({
       status: 409,
-      body: { correlationId: 'corr-1' },
+      body: { correlation: 'corr-1' },
     });
   });
 

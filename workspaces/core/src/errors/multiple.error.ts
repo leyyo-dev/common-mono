@@ -40,9 +40,23 @@ export class MultipleError extends BaseError {
     return { ...super.toJSON(), items: this.items.map((item) => item.toJSON()) };
   }
 
-  /** JSON for clients and other services, including the public JSON of every item. */
+  /**
+   * The items, one level: a nested MultipleError gives its own leaves in its place, so every error
+   * of the list stands on its own (one per refused field).
+   */
+  get leaves(): BaseError[] {
+    return this.items.flatMap((item) => (item instanceof MultipleError ? item.leaves : [item]));
+  }
+
+  /** JSON for clients and other services, with the public JSON of every leaf as its items. */
   override toPublicJSON(): PublicError {
-    return { ...super.toPublicJSON(), items: this.items.map((item) => item.toPublicJSON()) };
+    return {
+      ...super.toPublicJSON(),
+      items: this.leaves.map((item) => {
+        const { name, message, params } = item.toPublicJSON();
+        return { name, message, params };
+      }),
+    };
   }
 }
 

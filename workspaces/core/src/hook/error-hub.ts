@@ -1,22 +1,12 @@
 import { asl } from '../asl/asl.ts';
-import { Config } from '../config/decorators.ts';
 import { config } from '../config/engine.ts';
 import { systemInfo } from '../config/system.ts';
 import { setErrorWatcher, type BaseError } from '../errors/base.error.ts';
+import { ErrorsConfig } from '../errors/errors.config.ts';
 import { logger } from '../log/logger.ts';
-import { Field } from '../pipeline/rules.ts';
 import { peekFqn } from '../registry/fqn.ts';
 import { testResets } from '../registry/test-resets.ts';
 import { hub } from './hub.ts';
-
-/**
- * `ERRORS_SHOULD_FETCH_ON_START`: with a hub attached, take the errors the central application
- * watches when the pod starts (`errors.watched`), so a new pod tells of them too.
- */
-@Config('leyyo.core.ErrorsConfig', { prefix: 'ERRORS' })
-export class ErrorsConfig {
-  @Field('boolean') shouldFetchOnStart = true;
-}
 
 /**
  * The errors the central application watches, sent down on `errors.watch-changed`: names to turn

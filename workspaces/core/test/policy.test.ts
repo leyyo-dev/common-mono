@@ -223,7 +223,7 @@ describe('[16.2] @Authorize and @LoadSubject', () => {
     expect(await run('one', { userId: 'ada' })).toMatchObject({ ok: true });
     expect(await run('one', { userId: 'bob' })).toMatchObject({
       status: 403,
-      body: { name: 'PolicyDeniedError' },
+      body: { name: 'leyyo.core.PolicyDeniedError' },
     });
   });
 

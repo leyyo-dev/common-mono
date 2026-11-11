@@ -99,8 +99,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   - To settle: only HTTP, or every context (a broker reply, gRPC, GraphQL) with its own answer.
   - Offer RFC 9457 (`application/problem+json`) as a ready filter: `type` is `name`, `detail`
     is `message`, `instance` the correlation, `status` the HTTP status.
-  - Check the comment of `PublicError.params` ("`$code` is the i18n key") against `err.1.1` (no
-    error carries a code).
 
 ### hub
 
