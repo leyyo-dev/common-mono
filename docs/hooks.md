@@ -635,3 +635,24 @@ The central application turns routes of a service off and on again (leyyo/server
   hooks) are never turned off.
 - Off by default: `HTTP_MAINTENANCE_CAN_SWITCH_FROM_HUB=true` turns the channels on.
 - A `@Render` route answers JSON too until todo [32].
+
+## 9. Call endpoints (decided 2026-11-10, built 2026-11-11)
+
+The routes a service serves and the services it calls, so the central application draws who
+calls whom. One shape for HTTP (leyyo/server-mono, leyyo/http-mono), gRPC (leyyo/grpc-mono) and
+WebSocket (leyyo/websocket-mono), server and client roles; `callEndpointTool` of `@leyyo/core`
+reports them through the transport of the hub's area `calls` (or the default):
+
+| Channel                    | When                                                                                                    | Data                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `{area}.endpoint-declared` | a route is mounted, a client is made; again every 7 days                                                | `CallEndpoint`, `kind: declared` |
+| `{area}.endpoint-observed` | the first call really served or made, once per process and endpoint; again every 7 days when used since | `CallEndpoint`, `kind: observed` |
+
+- `CallEndpoint`: `{ service, pod, area, tech, role, target, method?, remote?, source?, kind, at }`.
+  `target` is a template, never a concrete URL: an HTTP path with its `:param` segments and the
+  context path, a gRPC method (`orders.OrderService/GetOrder`), a WebSocket path. A client gives
+  the service it calls as `remote` when it knows it, and its connection as `source`.
+- An endpoint declared before the hub has a transport is sent when the hub starts.
+- Metadata only (section 1): no counts, durations or failures; the metrics of each package carry
+  them. A call costs one boolean write (`callEndpointTool.observer`).
+- No stop event, like section 7.1: the central application ages what it has not seen for a while.

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   BaseError,
+  callEndpointTool,
   config,
   Container,
   ErrorDef,
@@ -389,5 +390,57 @@ describe('[42.6] watched errors', () => {
       'com.acme.product.ProductMissingError',
     ]);
     expect([again, deeper, cast, fresh].length).toBe(4);
+  });
+});
+
+describe('[42.7] call endpoints', () => {
+  it('[42.7.1] a declared endpoint goes up once, or at the start when the hub had no transport', async () => {
+    config.load({ sources: [source({ LOG_SHOULD_FETCH_ON_START: 'false' })] });
+    const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
+    callEndpointTool.declare({ ...route, target: '/orders-api/orders/:orderId' });
+    const central = new FakeTransport();
+    hub.use(central);
+    callEndpointTool.declare({ ...route, target: '/orders-api/orders' });
+    callEndpointTool.declare({ ...route, target: '/orders-api/orders' });
+    const declared = (): string[] =>
+      central.sent
+        .filter((s) => s.channel === 'http.endpoint-declared')
+        .map((s) => (s.data as { target: string }).target);
+    expect(declared()).toEqual(['/orders-api/orders']);
+    await hub.start();
+    expect(declared()).toEqual(['/orders-api/orders', '/orders-api/orders/:orderId']);
+    expect(
+      central.sent.findLast((s) => s.channel === 'http.endpoint-declared')?.data,
+    ).toMatchObject({
+      service: systemInfo.serviceName ?? 'unknown',
+      pod: systemInfo.hostname,
+      area: 'http',
+      role: 'server',
+      method: 'GET',
+      kind: 'declared',
+    });
+    expect(callEndpointTool.declared).toHaveLength(2);
+  });
+
+  it('[42.7.2] the first call is observed; the refresh sends the declared and the used ones again', () => {
+    const central = new FakeTransport();
+    hub.use(central);
+    const client = {
+      area: 'grpc',
+      tech: 'grpc-js',
+      role: 'client',
+      target: 'orders.OrderService/GetOrder',
+      remote: 'orders-service',
+    } as const;
+    const called = callEndpointTool.observer(client);
+    called();
+    called();
+    const channels = (): string[] => central.sent.map((s) => s.channel);
+    expect(channels()).toEqual(['grpc.endpoint-observed']);
+    callEndpointTool.$testRefresh();
+    expect(channels()).toEqual(['grpc.endpoint-observed', 'grpc.endpoint-observed']);
+    callEndpointTool.$testRefresh();
+    expect(channels()).toHaveLength(2);
+    expect(Object.keys(central.sent[0]?.data ?? {})).not.toContain('count');
   });
 });

@@ -493,6 +493,14 @@ export {
   type MessagingReaderKey,
 } from './hook/messaging-commands.ts';
 export { errorHub, type ErrorHub, type ErrorRaised, type ErrorWatch } from './hook/error-hub.ts';
+export {
+  callEndpointTool,
+  type CallEndpoint,
+  type CallEndpointInput,
+  type CallEndpointTool,
+} from './hook/call-endpoint.ts';
+export { CallKindItems, type CallKind } from './hook/call-kind.ts';
+export { CallRoleItems, type CallRole } from './hook/call-role.ts';
 export { MessagingRoleItems, type MessagingRole } from './hook/messaging-role.ts';
 export {
   hub,
@@ -696,3 +704,4 @@ import './registry/core-resets.ts';
 // The area of the logger on the hub.
 import './log/logger-hub.ts';
 import './hook/error-hub.ts';
+import './hook/call-endpoint.ts';
