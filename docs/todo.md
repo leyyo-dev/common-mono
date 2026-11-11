@@ -48,9 +48,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
     the group must also be given another way (package.json, config), the monorepo only a
     default. The first user:
     entity-mono todo [17].
-- [39][mid] Add gates (the user, 2026-11-11): `@GateHandler(name)` registers a named check of the
-  call (time, recent MFA, a second approver, ...); `@Gate(name)` runs one on a route; the
-  evaluator (`permissionEvaluation` of `@leyyo/security`) runs the gates attached to a grant. An unknown gate fails.
 - [40][mid] Add record markers, metadata only (the user, 2026-11-11): `@Owner`, `@Parent`,
   `@Contains(Record)`, `@Classification` and `@Boundary(model)` on record classes; their meaning
   comes from registered providers (record-level checks and filters).
