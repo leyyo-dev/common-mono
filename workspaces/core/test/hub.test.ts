@@ -3,15 +3,11 @@ import {
   BaseError,
   callEndpointTool,
   config,
-  Container,
   ErrorDef,
   errorHub,
   DeveloperError,
   hub,
-  Lifecycle,
-  logger,
   messagingCommandTool,
-  Registry,
   type MessagingReaderCommand,
   systemInfo,
   testResets,
@@ -60,12 +56,8 @@ class FakeTransport implements HookTransport {
   }
 }
 
-const lifecycleOf = (): Lifecycle =>
-  new Lifecycle({ container: new Container({ classes: [] }), registry: new Registry() });
-
 afterEach(async () => {
   await hub.stop();
-  logger.resetLevels('ota');
   await testResets.$testRun();
 });
 
@@ -78,61 +70,8 @@ describe('[42.1] the hub', () => {
       hub.use(new FakeTransport());
     }).toThrow(DeveloperError);
     expect(() => {
-      hub.area({ name: 'logger' });
+      hub.area({ name: 'errors' });
     }).toThrow(DeveloperError);
-  });
-
-  it('[42.1.2] the logger area listens, takes its state, then declares its loggers', async () => {
-    config.load({ sources: [source({})] });
-    logger.named('test.hub.Orders').isEnabled('info');
-    const transport = new FakeTransport();
-    transport.answer = { version: 3, levels: { 'test.hub.Orders': 'debug' } };
-    hub.use(transport);
-    const lifecycle = lifecycleOf();
-    await lifecycle.start();
-    expect(transport.modes.get('logger.levels-changed')).toBe('broadcast');
-    expect(transport.asked.filter((c) => c.startsWith('logger.'))).toEqual(['logger.levels']);
-    expect(logger.levelOf('test.hub.Orders')).toMatchObject({ level: 'debug', source: 'ota' });
-    const declared = transport.sent.find((s) => s.channel === 'logger.declared')?.data as {
-      loggers: string[];
-      serviceVersion?: string;
-    };
-    expect(declared.loggers).toContain('test.hub.Orders');
-    expect(declared.serviceVersion).toBe(systemInfo.version);
-    // A change comes down: an older version and another service are skipped.
-    const levelsChanged = transport.handlers.get('logger.levels-changed');
-    await levelsChanged?.({ version: 2, levels: { 'test.hub.Orders': 'error' } });
-    await levelsChanged?.({ version: 4, service: 'other', levels: { 'test.hub.Orders': 'error' } });
-    expect(logger.levelOf('test.hub.Orders').level).toBe('debug');
-    await levelsChanged?.({
-      version: 5,
-      ...(systemInfo.serviceName === undefined ? {} : { service: systemInfo.serviceName }),
-      levels: { 'test.hub.Orders': 'warn' },
-    });
-    expect(logger.levelOf('test.hub.Orders').level).toBe('warn');
-    await levelsChanged?.('not levels');
-    await lifecycle.stop();
-    expect(transport.handlers.size).toBe(0);
-  });
-
-  it('[42.1.3] with LOG_SHOULD_FETCH_ON_START off, or the hub down, the pod starts with its own levels', async () => {
-    config.load({ sources: [source({ LOG_SHOULD_FETCH_ON_START: 'false' })] });
-    const transport = new FakeTransport();
-    hub.use(transport);
-    const lifecycle = lifecycleOf();
-    await lifecycle.start();
-    expect(transport.asked.filter((c) => c.startsWith('logger.'))).toEqual([]);
-    await lifecycle.stop();
-    hub.$testReset();
-    config.load({ sources: [source({})] });
-    const down = new FakeTransport();
-    down.answer = new Error('hub down');
-    hub.use(down);
-    const again = lifecycleOf();
-    await again.start();
-    expect(down.asked.filter((c) => c.startsWith('logger.'))).toEqual(['logger.levels']);
-    expect(again.state).toBe('running');
-    await again.stop();
   });
 });
 
@@ -224,15 +163,15 @@ describe('[42.2] domain topics', () => {
 
 describe('[42.3] areas on their own', () => {
   it('[42.3.1] an area takes its own transport and topic source, the others the default', async () => {
-    config.load({ sources: [source({ LOG_SHOULD_FETCH_ON_START: 'false' })] });
+    config.load({ sources: [source({})] });
     const central = new FakeTransport();
     const own = new FakeTransport();
     hub.use(central);
-    hub.use(own, { areas: ['logger'] });
-    expect(hub.transportOf('logger')).toBe(own);
+    hub.use(own, { areas: ['errors'] });
+    expect(hub.transportOf('errors')).toBe(own);
     expect(hub.transportOf('config')).toBe(central);
     expect(() => {
-      hub.use(new FakeTransport(), { areas: ['logger'] });
+      hub.use(new FakeTransport(), { areas: ['errors'] });
     }).toThrow(DeveloperError);
     const pairs = new FakeTopics();
     const texts = new FakeTopics();
@@ -246,8 +185,8 @@ describe('[42.3] areas on their own', () => {
       heard.push(`text:${String(d)}`);
     });
     await hub.start();
-    expect(own.sent.map((s) => s.channel)).toEqual(['logger.declared']);
-    expect(central.sent).toEqual([]);
+    expect(own.asked).toEqual(['errors.watched']);
+    expect(central.asked).toEqual([]);
     expect(pairs.subscriptions).toEqual([['com.acme.brand.pair-changed']]);
     expect(texts.subscriptions).toEqual([['com.acme.brand.i18n-catalog-changed']]);
     await pairs.publish('com.acme.brand.pair-changed', 1);

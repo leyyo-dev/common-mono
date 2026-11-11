@@ -37,6 +37,7 @@ import {
   type CallScope,
   type ConfigSource,
   type Token,
+  type LogLevel,
 } from '@leyyo/core';
 
 /** A writer of these tests: keeps every line, as `level text` when `withLevel` is set. */
@@ -178,38 +179,23 @@ describe('[14.1] logger', () => {
     expect(lines.map((l) => l.error?.group)).toEqual(['developer', 'security']);
   });
 
-  it('[14.1.5] levels: env, then code, then OTA; key by key, longest match first, null removes', () => {
+  it('[14.1.5] levels: the general level, the rules of a log package by name, rebuilt on change', () => {
     const lines = logger.$testCapture();
-    config.load({
-      sources: [source({ LOG_LEVEL: 'warn', LOG_LEVELS: 'test.log.*=debug;test.log.Quiet=error' })],
-    });
+    config.load({ sources: [source({ LOG_LEVEL: 'warn' })] });
+    const levels = new Map<string, LogLevel>([['test.log.Loud', 'debug']]);
+    logger.useRules({ levelOf: (name) => levels.get(name), piiKeys: () => [] });
     logger.info('root info');
     logger.named('test.log.Loud').debug('loud debug');
     logger.named('test.log.Quiet').warn('quiet warn');
-    expect(lines.map((l) => l.message)).toEqual(['loud debug']);
-    expect(logger.levelOf('test.log.Quiet')).toEqual({
-      level: 'error',
-      matchedBy: 'test.log.Quiet',
-      source: 'env',
-    });
-    expect(
-      logger.setLevels({ 'test.log.Quiet': 'info', 'bad*key': 'info', x: 'verbose' as 'info' }),
-    ).toEqual(['bad*key', 'x']);
-    expect(logger.levelOf('test.log.Quiet').source).toBe('code');
-    logger.ota.setLevels({ '*': 'info', 'test.log.*': 'silent' }, { actor: 'ops', reason: 't-1' });
-    expect(logger.levelOf('test.log.Loud')).toMatchObject({ level: 'silent', source: 'ota' });
-    // The code rule on the exact name is longer than the OTA prefix.
-    expect(logger.levelOf('test.log.Quiet')).toMatchObject({ level: 'info', source: 'code' });
-    logger.ota.setLevels({ 'test.log.*': null }, { actor: 'ops' });
-    expect(logger.levelOf('test.log.Loud')).toMatchObject({ level: 'debug', source: 'env' });
-    const changed = lines.find((l) => l.message === 'log levels changed');
-    expect(changed?.fields).toMatchObject({ source: 'ota', actor: 'ops', reason: 't-1' });
-    expect(lines.find((l) => l.message === 'invalid log level rules skipped')?.fields).toEqual({
-      source: 'code',
-      rejected: { 'bad*key': 'info', x: 'verbose' },
-    });
-    logger.resetLevels('ota').resetLevels('code');
-    expect(logger.levelOf('test.log.Quiet').source).toBe('env');
+    expect(logger.levelOf('test.log.Loud')).toBe('debug');
+    expect(logger.levelOf('test.log.Quiet')).toBe('warn');
+    levels.set('test.log.Quiet', 'error');
+    logger.rulesChanged();
+    logger.named('test.log.Quiet').warn('quiet warn again');
+    expect(lines.map((l) => l.message)).toEqual(['loud debug', 'quiet warn']);
+    expect(() => logger.useRules({ levelOf: () => undefined, piiKeys: () => [] })).toThrow(
+      expect.objectContaining({ code: 'leyyo.core.log.already-set' }) as Error,
+    );
   });
 
   it('[14.1.6] the schema maps context values; personal data masked, a throwing mapping noted', () => {
@@ -399,11 +385,11 @@ describe('[14.1] logger', () => {
     expect(new Injected().log.name).toBe('test.log.Injected');
   });
 
-  it('[14.1.13] PII keys: built in, env, code and OTA; OTA only adds or removes its own', () => {
+  it('[14.1.13] PII keys: built in, env, code and the rules of a log package', () => {
     const lines = logger.$testCapture();
     config.load({ sources: [source({ LOG_PII_KEYS: 'iban' })] });
     logger.addPiiKeys(['Email']);
-    logger.ota.setPiiKeys({ phone: true, iban: null, '': true }, { actor: 'ops' });
+    logger.useRules({ levelOf: () => undefined, piiKeys: () => ['phone'] });
     logger.info('keys', { email: 'a@b.c', iban: 'TR00', phone: '555', password: 'x', name: 'Ada' });
     const line = lines.find((l) => l.message === 'keys');
     expect(line?.fields).toEqual({
@@ -419,10 +405,7 @@ describe('[14.1] logger', () => {
       sources.get('iban'),
       sources.get('email'),
       sources.get('phone'),
-    ]).toEqual(['builtin', 'env', 'code', 'ota']);
-    expect(lines.find((l) => l.message === 'invalid PII keys skipped')?.fields).toEqual({
-      rejected: [''],
-    });
+    ]).toEqual(['builtin', 'env', 'code', 'rules']);
   });
 
   it('[14.1.14] values once seen as personal data are masked bare too, but not numbers', () => {
@@ -523,10 +506,16 @@ describe('[14.1] logger', () => {
     expect(log.info).not.toBe(log.debug);
     const lines = logger.$testCapture();
     log.debug('hidden');
-    logger.ota.setLevels({ 'test.log.Switch': 'debug' }, { actor: 'test' });
+    let level: LogLevel | undefined = 'debug';
+    logger.useRules({
+      levelOf: (name) => (name === 'test.log.Switch' ? level : undefined),
+      piiKeys: () => [],
+    });
+    logger.rulesChanged();
     expect(built().debug).not.toBe(log.trace);
     log.debug('shown');
-    logger.ota.setLevels({ 'test.log.Switch': null }, { actor: 'test' });
+    level = undefined;
+    logger.rulesChanged();
     config.load({ sources: [source({ LOG_LEVEL: 'warn' })] });
     expect(log.isEnabled('info')).toBe(false);
     expect(log.info).toBe(log.debug);

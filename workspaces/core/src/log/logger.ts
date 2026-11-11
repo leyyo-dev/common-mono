@@ -9,7 +9,7 @@ import { tracing } from '../asl/tracing.ts';
 import { provider } from '../provider/pool.ts';
 import { nameOf } from '../registry/fqn.ts';
 import { LogConfig } from '../config/log.config.ts';
-import { isLevelOn, LogLevelItems, type LineLevel, type LogLevel } from './level.ts';
+import { isLevelOn, type LineLevel, type LogLevel } from './level.ts';
 import { lineToJson, LogWriterProvider, type LogLine } from './provider.ts';
 import type { LogContext, LogFormat, LogRecord } from './record.ts';
 import { leyyoObject, LogSchemaProvider, type ContextReader } from './schema.ts';
@@ -36,39 +36,20 @@ export type LazyFields = LogFields | (() => LogFields);
 /** What a named logger is named after: a name, or a class, function or object (its FQN or name). */
 export type LoggerTarget = string | object;
 
-/** Where a level rule comes from; later ones win: default < env < code < OTA. */
-export type LevelSource = 'default' | 'env' | 'code' | 'ota';
-
-/** One level rule, e.g. `com.acme.orders.*` → `debug` from OTA. */
-export interface LevelRule {
-  /** `*`, a name, or a prefix ending with `.*`. */
-  readonly key: string;
-  readonly level: LogLevel;
-  readonly source: LevelSource;
+/**
+ * Rules a log package adds to the logger: levels per logger name and more PII keys. Without them
+ * every logger has the general level (`LOG_LEVEL`) and the PII keys are the built-in list,
+ * `LOG_PII_KEYS` and `addPiiKeys`.
+ */
+export interface LogRules {
+  /** The level of a logger name; `undefined` leaves it to the general level. */
+  levelOf(name: string): LogLevel | undefined;
+  /** More keys masked in every line. */
+  piiKeys(): readonly string[];
 }
-
-/** The level a logger name gets, and the rule it comes from. */
-export interface LevelMatch {
-  readonly level: LogLevel;
-  /** The key of the rule; `*` for the general level. */
-  readonly matchedBy: string;
-  readonly source: LevelSource;
-}
-
-/** A level patch: a level sets a rule, `null` removes the rule of this layer. */
-export type LevelPatch = Readonly<Record<string, LogLevel | null>>;
-
-/** Who changes the levels through OTA, written to the log line of the change. */
-export interface OtaChange {
-  readonly actor: string;
-  readonly reason?: string;
-}
-
-/** A PII key patch: `true` adds a key, `null` removes a key OTA added. */
-export type PiiKeyPatch = Readonly<Record<string, true | null>>;
 
 /** Where a PII key comes from. */
-export type PiiKeySource = 'builtin' | 'env' | 'code' | 'ota';
+export type PiiKeySource = 'builtin' | 'env' | 'code' | 'rules';
 
 /** One PII key and where it comes from. */
 export interface PiiKey {
@@ -94,11 +75,10 @@ interface LogState {
   /** The one schema; without one, JSON lines have the core's own `leyyo` shape. */
   schema: LogSchemaProvider | undefined;
   format: LogFormat | undefined;
-  readonly codeLevels: Map<string, LogLevel>;
-  readonly otaLevels: Map<string, LogLevel>;
-  /** Raised on every change of the rules; the cache below is valid for one version. */
+  /** The rules of a log package; without them every logger has the general level. */
+  rules: LogRules | undefined;
+  /** Raised on every change of the settings in code; the value cache is valid for one version. */
   version: number;
-  cache: { version: number; settings: LogConfig | undefined; rules: Map<string, LevelRule> };
   /** The level switch of every logger name; rebuilt after every change of the rules. */
   readonly switches: Map<string, LevelSwitch>;
   /** Lines kept back while the application starts (see `hold`). */
@@ -106,7 +86,6 @@ interface LogState {
   readonly warned: Set<string>;
   lines: number;
   readonly codePiiKeys: Set<string>;
-  readonly otaPiiKeys: Set<string>;
   limits: Partial<LogLimits> | undefined;
   /** Letter → npm scope without `@`. */
   readonly shortcuts: Map<string, string>;
@@ -124,7 +103,6 @@ interface ValueSetup {
 
 const NO_ERROR = Symbol('no-error');
 const MAX_HELD = 1000;
-const LEVEL_KEY = /^(\*|[^*\s]+\.\*|[^*\s]+)$/;
 const SHORTCUT_LETTER = /^[a-z]$/;
 const SCOPE_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 const LIMIT_KEYS = ['maxString', 'maxItems', 'maxKeys', 'maxDepth', 'maxLine'] as const;
@@ -182,7 +160,7 @@ function invalidate(state: LogState): void {
 
 /** Builds a switch from the rules in effect. */
 function build(state: LogState, sw: LevelSwitch): void {
-  const threshold = matchRule(sw.name, currentRules(state)).level;
+  const threshold = state.rules?.levelOf(sw.name) ?? logSettings()?.level ?? 'info';
   const fns = {} as Record<LineLevel, LineWrite>;
   for (const level of LINE_LEVELS) {
     fns[level] = isLevelOn(level, threshold) ? WRITERS[level] : NOOP;
@@ -542,7 +520,7 @@ function valueSetup(state: LogState): ValueSetup {
       ...BUILTIN_PII_KEYS,
       ...(settings?.piiKeys ?? []),
       ...state.codePiiKeys,
-      ...state.otaPiiKeys,
+      ...(state.rules?.piiKeys() ?? []),
     ].map((key) => key.toLowerCase()),
   );
   const limits: Record<string, number> = { ...DEFAULT_LOG_LIMITS };
@@ -582,77 +560,6 @@ function valueSetup(state: LogState): ValueSetup {
   };
   state.valueCache = { version: state.version, settings, values };
   return values;
-}
-
-/** The level rules of every layer, the later layer winning on the same key. */
-function currentRules(state: LogState): Map<string, LevelRule> {
-  const settings = logSettings();
-  if (state.cache.version === state.version && state.cache.settings === settings) {
-    return state.cache.rules;
-  }
-  const rules = new Map<string, LevelRule>();
-  rules.set('*', {
-    key: '*',
-    level: settings?.level ?? 'info',
-    source: settings === undefined ? 'default' : 'env',
-  });
-  for (const [key, level] of Object.entries(settings?.levels ?? {})) {
-    if (LEVEL_KEY.test(key)) {
-      rules.set(key, { key, level, source: 'env' });
-    }
-  }
-  for (const [layer, levels] of [
-    ['code', state.codeLevels],
-    ['ota', state.otaLevels],
-  ] as const) {
-    for (const [key, level] of levels) {
-      rules.set(key, { key, level, source: layer });
-    }
-  }
-  state.cache = { version: state.version, settings, rules };
-  return rules;
-}
-
-/** The longest rule that matches a name: the name itself, a `prefix.*`, then `*`. */
-function matchRule(name: string, rules: ReadonlyMap<string, LevelRule>): LevelRule {
-  let best: LevelRule = rules.get('*') ?? { key: '*', level: 'info', source: 'default' };
-  let bestLength = -1;
-  for (const rule of rules.values()) {
-    const key = rule.key;
-    let length = -1;
-    if (key === name) {
-      length = key.length + 1;
-    } else if (key.endsWith('.*')) {
-      const base = key.slice(0, -2);
-      if (name === base || name.startsWith(`${base}.`)) {
-        length = base.length;
-      }
-    }
-    if (length > bestLength) {
-      best = rule;
-      bestLength = length;
-    }
-  }
-  return best;
-}
-
-/** Applies a patch to one layer; returns the rejected keys. */
-function patchLevels(state: LogState, layer: Map<string, LogLevel>, patch: LevelPatch): string[] {
-  const rejected: string[] = [];
-  for (const [key, level] of Object.entries(patch)) {
-    const isValid =
-      LEVEL_KEY.test(key) &&
-      (level === null || (LogLevelItems as readonly string[]).includes(level));
-    if (!isValid) {
-      rejected.push(key);
-    } else if (level === null) {
-      layer.delete(key);
-    } else {
-      layer.set(key, level);
-    }
-  }
-  bump(state);
-  return rejected;
 }
 
 /** A line of a record: its JSON and text forms are built once, when a provider asks. */
@@ -768,59 +675,11 @@ export class RootLogger extends Logger {
 
   private readonly _rootState: LogState;
 
-  /** Changes made over the air: they win over the environment and the code. */
-  readonly ota = {
-    /**
-     * Applies level rules key by key: a level sets the rule, `null` removes the OTA rule (the
-     * code or environment rule applies again). Invalid keys or levels are skipped and logged;
-     * the change itself is logged with its actor. Returns the rejected keys.
-     */
-    setLevels: (patch: LevelPatch, change: OtaChange): readonly string[] => {
-      const rejected = patchLevels(this._rootState, this._rootState.otaLevels, patch);
-      this._logChange('ota', patch, rejected, change);
-      return rejected;
-    },
-    /**
-     * Adds PII keys (`true`) or removes keys OTA added before (`null`); keys of the environment,
-     * the code or the built-in list cannot be removed, so OTA only widens the masking. Invalid
-     * entries are skipped and logged; the change is logged with its actor. Returns the rejected
-     * keys.
-     */
-    setPiiKeys: (patch: PiiKeyPatch, change: OtaChange): readonly string[] => {
-      const state = this._rootState;
-      const rejected: string[] = [];
-      // OTA data comes from outside: the values are checked, whatever the type says.
-      for (const [key, value] of Object.entries(patch as Readonly<Record<string, unknown>>)) {
-        const name = key.trim().toLowerCase();
-        if (name === '' || (value !== true && value !== null)) {
-          rejected.push(key);
-        } else if (value) {
-          state.otaPiiKeys.add(name);
-        } else {
-          state.otaPiiKeys.delete(name);
-        }
-      }
-      bump(state);
-      const log = this.named('leyyo.core.Logger');
-      if (rejected.length > 0) {
-        log.error('invalid PII keys skipped', { rejected });
-      }
-      log.info('log PII keys changed', {
-        actor: change.actor,
-        reason: change.reason,
-        changes: Object.fromEntries(
-          Object.entries(patch).filter(([key]) => !rejected.includes(key)),
-        ),
-      });
-      return rejected;
-    },
-  };
-
   /** @internal */
   constructor(state: LogState) {
     super(state, undefined, {}, []);
     this._rootState = state;
-    // A change of the config values (LOG_LEVEL, LOG_LEVELS) rebuilds the switches on their next use.
+    // A change of the config values (LOG_LEVEL) rebuilds the switches on their next use.
     configCommits.on(() => {
       invalidate(state);
     });
@@ -874,21 +733,20 @@ export class RootLogger extends Logger {
   }
 
   /**
-   * Sets level rules in code, key by key (`*` for the general level, `prefix.*`, a name; `null`
-   * removes a code rule); they win over the environment, OTA wins over them. Invalid keys or
-   * levels are skipped and logged. Returns the rejected keys.
+   * Takes the rules of a log package (levels per logger name, more PII keys), once at startup.
+   * @throws {DeveloperError} `leyyo.core.log.already-set` when rules are set.
    */
-  setLevels(patch: LevelPatch): readonly string[] {
-    const rejected = patchLevels(this._rootState, this._rootState.codeLevels, patch);
-    if (rejected.length > 0) {
-      this._logChange('code', patch, rejected, undefined);
+  useRules(rules: LogRules): this {
+    if (this._rootState.rules !== undefined) {
+      throw alreadySet('rules', 'useRules');
     }
-    return rejected;
+    this._rootState.rules = rules;
+    bump(this._rootState);
+    return this;
   }
 
-  /** Removes every rule of a layer; the layers below apply again. */
-  resetLevels(layer: 'code' | 'ota'): this {
-    (layer === 'code' ? this._rootState.codeLevels : this._rootState.otaLevels).clear();
+  /** Rebuilds the levels and the masking after the rules of `useRules` changed. */
+  rulesChanged(): this {
     bump(this._rootState);
     return this;
   }
@@ -919,7 +777,7 @@ export class RootLogger extends Logger {
     add(BUILTIN_PII_KEYS, 'builtin');
     add(logSettings()?.piiKeys ?? [], 'env');
     add(state.codePiiKeys, 'code');
-    add(state.otaPiiKeys, 'ota');
+    add(state.rules?.piiKeys() ?? [], 'rules');
     return [...out].map(([key, source]) => ({ key, source }));
   }
 
@@ -1033,15 +891,9 @@ export class RootLogger extends Logger {
     return [...this._rootState.switches.keys()].filter((n) => n !== '').sort();
   }
 
-  /** The rules in effect, one per key, with the layer each comes from. */
-  levels(): readonly LevelRule[] {
-    return [...currentRules(this._rootState).values()];
-  }
-
-  /** The level of a logger name and the rule it comes from. */
-  levelOf(name: string): LevelMatch {
-    const rule = matchRule(name, currentRules(this._rootState));
-    return { level: rule.level, matchedBy: rule.key, source: rule.source };
+  /** The level of a logger name: the rules' answer, else the general level. */
+  levelOf(name: string): LogLevel {
+    return this._rootState.rules?.levelOf(name) ?? logSettings()?.level ?? 'info';
   }
 
   /**
@@ -1060,11 +912,6 @@ export class RootLogger extends Logger {
     if (!writer.supports(format, schema.tech)) {
       const what = format === 'json' ? `json in schema "${schema.tech}"` : format;
       problems.push(`log writer "${writer.label}" cannot write ${what}`);
-    }
-    for (const key of Object.keys(settings?.levels ?? {})) {
-      if (!LEVEL_KEY.test(key)) {
-        problems.push(`LOG_LEVELS key "${key}" is not *, a name or a prefix ending with .*`);
-      }
     }
     for (const [letter, scope] of Object.entries(settings?.shortcuts ?? {})) {
       if (!SHORTCUT_LETTER.test(letter) || !SCOPE_NAME.test(scope) || scope === 'leyyo') {
@@ -1141,45 +988,18 @@ export class RootLogger extends Logger {
     provider.$testClear('log-writer');
     provider.$testClear('log-schema');
     state.format = undefined;
-    state.codeLevels.clear();
-    state.otaLevels.clear();
+    state.rules = undefined;
     bump(state);
     state.held = undefined;
     state.warned.clear();
     state.lines = 0;
     state.codePiiKeys.clear();
-    state.otaPiiKeys.clear();
     state.limits = undefined;
     state.shortcuts.clear();
     state.stackPrefixes.length = 0;
     state.stackCompact = undefined;
     state.stackStripDirs = undefined;
     state.valueCache = undefined;
-  }
-
-  private _logChange(
-    source: 'code' | 'ota',
-    patch: LevelPatch,
-    rejected: readonly string[],
-    change: OtaChange | undefined,
-  ): void {
-    const log = this.named('leyyo.core.Logger');
-    if (rejected.length > 0) {
-      log.error('invalid log level rules skipped', {
-        source,
-        rejected: Object.fromEntries(rejected.map((key) => [key, String(patch[key])])),
-      });
-    }
-    if (change !== undefined) {
-      log.info('log levels changed', {
-        source,
-        actor: change.actor,
-        reason: change.reason,
-        changes: Object.fromEntries(
-          Object.entries(patch).filter(([key]) => !rejected.includes(key)),
-        ),
-      });
-    }
   }
 }
 
@@ -1199,16 +1019,13 @@ function createState(): LogState {
     writer: undefined,
     schema: undefined,
     format: undefined,
-    codeLevels: new Map(),
-    otaLevels: new Map(),
+    rules: undefined,
     version: 0,
-    cache: { version: -1, settings: undefined, rules: new Map() },
     switches: new Map(),
     held: undefined,
     warned: new Set(),
     lines: 0,
     codePiiKeys: new Set(),
-    otaPiiKeys: new Set(),
     limits: undefined,
     shortcuts: new Map(),
     stackPrefixes: [],

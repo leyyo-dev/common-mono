@@ -600,16 +600,11 @@ export {
   Logger,
   RootLogger,
   type LazyFields,
-  type LevelMatch,
-  type LevelPatch,
-  type LevelRule,
-  type LevelSource,
   type LogFields,
   type LoggerTarget,
+  type LogRules,
   type LogStatus,
-  type OtaChange,
   type PiiKey,
-  type PiiKeyPatch,
   type PiiKeySource,
 } from './log/logger.ts';
 export { InjectLogger } from './log/inject.ts';
@@ -668,7 +663,6 @@ export { handleUncaught, $leyyoUncaughtHandler, type UncaughtOptions } from './l
 // The resets of the singletons above, for testResets.$testRun() of a test kit.
 import './registry/core-resets.ts';
 
-// The area of the logger on the hub.
-import './log/logger-hub.ts';
+// The areas of the core on the hub.
 import './hook/error-hub.ts';
 import './hook/call-endpoint.ts';
