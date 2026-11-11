@@ -77,10 +77,12 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### iam-manager
 
-- [7][mid] Write `@leyyo/caller-auth` in leyyo/caller-mono: authentication and the JWT middleware.
-- [8][mid] Write the security middleware of leyyo/core again with it: `@Authenticate`, `@ApiKey`,
-  `@CheckIssuer`, `@CheckAudience`, `@RequireScope`, `@LoadPermissions`, the permission, role and
-  group checks, `@Public`.
+- [7][mid] Finish the authentication of leyyo/security-mono (the JWT check moved there from
+  `@leyyo/caller-auth` on 2026-11-11 as `@leyyo/security-jwt`): the schemes of [38].
+- [8][mid] Write the security middleware again in `@leyyo/security` of leyyo/security-mono (moved
+  out of leyyo/core on 2026-11-11, the core keeps the caller's values and the `permissionCheck` /
+  `fieldGuard` hooks): `@Authenticate`, `@ApiKey`, `@CheckIssuer`, `@CheckAudience`,
+  `@RequireScope`, `@LoadPermissions`, the permission, role and group checks, `@Public`.
   - Their stereotypes, an idea to settle then: `check:security` and `enricher:security`, a
     `policy` kind for `@Policy` classes, an `access` kind for the field access decorators.
   - Permission names `<scope>:<action>` (the user, 2026-11-10): `glo:` for every service, a
