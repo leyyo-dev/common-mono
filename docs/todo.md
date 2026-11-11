@@ -58,10 +58,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
   (leyyo/websocket-mono), server and client roles, by path or method template, never a concrete
   URL; declared at start, observed at the first call, refreshed weekly. The central application
   draws who calls whom from them. Metadata only: no counts.
-- [31][mid] Add a maintenance mode switched from the hub (the user, 2026-11-10): a command turns
-  routes or controllers off and on again, with a reason and an end time. A route that is off
-  answers 503 with a `ServiceUnavailableError` as the standard error body of todo [25], the
-  reason and the end time in its params.
 - [32][low] Answer a `@Render` route that is off for maintenance with an HTML body (the user,
   2026-11-10): 503 with the page the command brings, or the application's maintenance template;
   after todo [27].

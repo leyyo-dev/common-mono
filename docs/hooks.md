@@ -612,3 +612,26 @@ was published the same day and taken out.
   reader that starts later starts paused when one holds (`messagingCommandTool.pauseOf`).
 - A base registers its area with `messagingCommandTool.register(area, control)`; `control` pauses
   and resumes its readers, the driver's own way or by stopping its consumer and starting it again.
+
+## 8. HTTP maintenance (decided 2026-11-10, built 2026-11-11)
+
+The central application turns routes of a service off and on again (leyyo/server-mono,
+`httpMaintenance`), on every pod (`broadcast`):
+
+| Channel                | Direction  | Data                                                                  |
+| ---------------------- | ---------- | --------------------------------------------------------------------- |
+| `http.maintenance-on`  | downstream | `HttpMaintenanceCommand`                                              |
+| `http.maintenance-off` | downstream | `HttpMaintenanceCommand`                                              |
+| `http.maintenances`    | request    | `{ service, pod }`, answered `{ commands: HttpMaintenanceCommand[] }` |
+
+- `HttpMaintenanceCommand`: `{ service?, pod?, controller?, method?, path?, reason?, until?, by? }`.
+  `controller` is the FQN of the controller, `path` the route's template with the context path,
+  the form of the call endpoints (section 9); a field left out matches every route.
+- A route that is off answers 503 `leyyo.http.RouteMaintenanceError`, shown with its `reason` and
+  `until` (`@ErrorDef({ isShown: true })`), and `Retry-After` when `until` is given. At `until`
+  the route is on again by itself; an `off` lifts every command it covers, like a resume of
+  section 7.4.
+- Leyyo's own routes (a controller whose FQN starts with `leyyo.`: the probes, the metrics, the
+  hooks) are never turned off.
+- Off by default: `HTTP_MAINTENANCE_CAN_SWITCH_FROM_HUB=true` turns the channels on.
+- A `@Render` route answers JSON too until todo [32].
