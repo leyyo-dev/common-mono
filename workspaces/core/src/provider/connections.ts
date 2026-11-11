@@ -1,3 +1,4 @@
+import { DeveloperError } from '../errors/base.error.ts';
 import { ServiceUnavailableError } from '../errors/http.errors.ts';
 import { logger } from '../log/logger.ts';
 
@@ -66,7 +67,8 @@ export interface Connections {
   isOptional(area: string, name: string): boolean;
   /**
    * Opens a connection. A required one rethrows the error of its open; an optional one is logged
-   * as down and tried again in the background.
+   * as down and tried again in the background, unless the error is a `DeveloperError` (a mistake
+   * of the setup), which always comes out.
    * @returns Its state.
    */
   open(spec: ConnectionSpec): Promise<Connection>;
@@ -214,7 +216,8 @@ class ConnectionsImpl implements Connections {
       await spec.open();
       connection.report();
     } catch (e) {
-      if (connection.isRequired) {
+      // A mistake in the setup is never a connection that is down, optional or not.
+      if (connection.isRequired || e instanceof DeveloperError) {
         throw e;
       }
       connection.markDown(e);

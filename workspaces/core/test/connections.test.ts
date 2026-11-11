@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { connections, logger, ServiceUnavailableError, testResets } from '@leyyo/core';
+import {
+  connections,
+  DeveloperError,
+  logger,
+  ServiceUnavailableError,
+  testResets,
+} from '@leyyo/core';
 
 afterEach(async () => {
   vi.useRealTimers();
@@ -95,5 +101,18 @@ describe('[46.1] connections', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(state.opens).toBe(1);
     expect(connections.list()).toEqual([connection]);
+  });
+
+  it('[46.1.6] a developer error of an optional connection stops the start', async () => {
+    connections.markOptional('test-area', 'cache');
+    const wrong = new DeveloperError('test.wrong-server');
+    await expect(
+      connections.open({
+        area: 'test-area',
+        name: 'cache',
+        open: () => Promise.reject(wrong),
+        unavailable: () => new TestUnavailableError(),
+      }),
+    ).rejects.toBe(wrong);
   });
 });
