@@ -415,7 +415,7 @@ Local events live only in memory: what must not be lost stays on the broker.
 
 At start, area by area: it listens to the downstream channels (`mode: broadcast` or `shared`),
 asks for the state over the request channel when the area's setting says so, then sends
-`{area}.declared`. A failure is logged and the start goes on. Without a transport nothing runs.
+`{area}.declared`, with `serviceVersion`, the version of the service. A failure is logged and the start goes on. Without a transport nothing runs.
 
 The first area is the logger's, in `@leyyo/core` itself:
 
@@ -648,7 +648,8 @@ reports them through the transport of the hub's area `calls` (or the default):
 | `{area}.endpoint-declared` | a route is mounted, a client is made; again every 7 days                                                | `CallEndpoint`, `kind: declared` |
 | `{area}.endpoint-observed` | the first call really served or made, once per process and endpoint; again every 7 days when used since | `CallEndpoint`, `kind: observed` |
 
-- `CallEndpoint`: `{ service, pod, area, tech, role, target, method?, remote?, source?, kind, at }`.
+- `CallEndpoint`: `{ service, pod, serviceVersion?, area, tech, role, target, method?, remote?, source?, kind, at }`.
+  `method` is the HTTP method, or the type of a WebSocket event on its path (`order.created`).
   `target` is a template, never a concrete URL: an HTTP path with its `:param` segments and the
   context path, a gRPC method (`orders.OrderService/GetOrder`), a WebSocket path. A client gives
   the service it calls as `remote` when it knows it, and its connection as `source`.

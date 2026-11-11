@@ -15,6 +15,8 @@ export interface CallEndpoint {
   readonly service: string;
   /** The process's host name: the pod in Kubernetes. */
   readonly pod: string;
+  /** The version of the service, when it is known. */
+  readonly serviceVersion?: string;
   /** `http`, `grpc`, `websocket`. */
   readonly area: string;
   /** The library: `fastify`, `express`, `node`, `fetch`, `grpc-js`, `ws`, `socket.io`. */
@@ -26,7 +28,7 @@ export interface CallEndpoint {
    * path (`/orders-api/ws`) or event.
    */
   readonly target: string;
-  /** The HTTP method. */
+  /** The HTTP method, or the type of a WebSocket event (`order.created`) on its path. */
   readonly method?: string;
   /** A client's: the service it calls (`orders-service`), when it is known. */
   readonly remote?: string;
@@ -38,7 +40,10 @@ export interface CallEndpoint {
 }
 
 /** What an area gives about an endpoint. */
-export type CallEndpointInput = Omit<CallEndpoint, 'service' | 'pod' | 'kind' | 'at'>;
+export type CallEndpointInput = Omit<
+  CallEndpoint,
+  'service' | 'pod' | 'serviceVersion' | 'kind' | 'at'
+>;
 
 /**
  * Reports the call endpoints of a service on the hub: `{area}.endpoint-declared` and
@@ -171,6 +176,7 @@ class CallEndpointToolImpl implements CallEndpointTool {
     const endpoint: CallEndpoint = {
       service: systemInfo.serviceName ?? 'unknown',
       pod: systemInfo.hostname,
+      ...(systemInfo.version === undefined ? {} : { serviceVersion: systemInfo.version }),
       ...input,
       kind,
       at: new Date().toISOString(),

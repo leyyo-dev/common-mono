@@ -1,5 +1,6 @@
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
+import { systemInfo } from '../config/system.ts';
 import { attachGuard } from '../provider/attach-guard.ts';
 import { testResets } from '../registry/test-resets.ts';
 import { logger } from '../log/logger.ts';
@@ -38,7 +39,10 @@ export interface HubResync {
 export interface HubArea {
   /** The area: `logger`. */
   readonly name: string;
-  /** What goes up as `{name}.declared` at start; nothing when it gives `undefined`. */
+  /**
+   * What goes up as `{name}.declared` at start, with `serviceVersion` (the version of the service)
+   * added; nothing when it gives `undefined`.
+   */
   declare?(): object | undefined;
   readonly channels?: readonly HubChannel[];
   readonly resync?: HubResync;
@@ -519,7 +523,11 @@ class HubImpl implements Hub {
     const declaration = area.declare?.();
     if (declaration !== undefined) {
       try {
-        await transport.send(`${area.name}.declared`, declaration);
+        // The version of the service goes with every declaration (`docs/hooks.md`, section 6.5).
+        await transport.send(`${area.name}.declared`, {
+          ...declaration,
+          ...(systemInfo.version === undefined ? {} : { serviceVersion: systemInfo.version }),
+        });
       } catch (e) {
         log.warn('a hub declaration could not be sent', BaseError.cast(e), { area: area.name });
       }

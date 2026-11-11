@@ -95,8 +95,10 @@ describe('[42.1] the hub', () => {
     expect(logger.levelOf('test.hub.Orders')).toMatchObject({ level: 'debug', source: 'ota' });
     const declared = transport.sent.find((s) => s.channel === 'logger.declared')?.data as {
       loggers: string[];
+      serviceVersion?: string;
     };
     expect(declared.loggers).toContain('test.hub.Orders');
+    expect(declared.serviceVersion).toBe(systemInfo.version);
     // A change comes down: an older version and another service are skipped.
     const levelsChanged = transport.handlers.get('logger.levels-changed');
     await levelsChanged?.({ version: 2, levels: { 'test.hub.Orders': 'error' } });
@@ -419,6 +421,13 @@ describe('[42.7] call endpoints', () => {
       method: 'GET',
       kind: 'declared',
     });
+    expect(
+      (
+        central.sent.find((s) => s.channel === 'http.endpoint-declared')?.data as {
+          serviceVersion?: string;
+        }
+      ).serviceVersion,
+    ).toBe(systemInfo.version);
     expect(callEndpointTool.declared).toHaveLength(2);
   });
 
