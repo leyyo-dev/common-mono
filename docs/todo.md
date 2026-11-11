@@ -131,7 +131,7 @@ page):
     language), dates stay ISO texts and are formatted by helpers of Leyyo (the caller's
     language and time zone).
   - Later: the CSRF token of `@leyyo/caller-csrf` for pages with forms; the name of the user
-    in `ctx` (after [7]); a template picked by the answer, as `fileName` of `@Download`.
+    in `ctx` (the authentication of leyyo/security-mono is ready); a template picked by the answer, as `fileName` of `@Download`.
   - An error template (the user, 2026-11-10): when a `@Render` route fails, the server renders
     it in place of the error body, with the status of the error. It is a ready error filter of
     [25], not a mechanism of its own: the filter takes the context of the call (ASL) and the
