@@ -463,8 +463,8 @@ export {
 } from './hook/messaging-policy.ts';
 export {
   messagingCommandTool,
-  MessagingConfig,
   type MessagingCommandTool,
+  type MessagingCommandToolLeyyo,
   type MessagingReaderCommand,
   type MessagingReaderControl,
   type MessagingReaderKey,

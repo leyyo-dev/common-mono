@@ -605,8 +605,10 @@ was published the same day and taken out.
 - `MessagingReaderCommand` names readers by the fields of their endpoints: `service`, `pod`,
   `source`, `target`, `group`; a field left out matches every reader. `reason` and `by` go up with
   the new state.
-- Off by default: an area takes the commands only when `MESSAGING_COMMANDS` lists it
-  (`MESSAGING_COMMANDS=broker,queue`); otherwise its channels are not even listened to.
+- Off by default: the commands come through the messaging area of `@leyyo/app-hub`
+  (`hubAreas.messaging()`, 2026-11-11), and an area takes them only when
+  `HUB_MESSAGING_COMMANDS` lists it (`HUB_MESSAGING_COMMANDS=broker,queue`); otherwise its channels
+  are not even listened to. The core keeps only the registry (`register`, `matches`, `pauseOf`).
 - A pause holds until a resume lifts it: a resume lifts every pause it covers (each field it names
   is the same in the pause). A pod asks for the pauses that hold at start (`paused-readers`), and a
   reader that starts later starts paused when one holds (`messagingCommandTool.pauseOf`).

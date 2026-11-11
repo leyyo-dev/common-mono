@@ -223,45 +223,32 @@ describe('[42.4] shared needs', () => {
 });
 
 describe('[42.5] reader commands', () => {
-  it('[42.5.1] pauses hold only where MESSAGING_COMMANDS names the area, come again at start and are lifted by a resume', async () => {
+  it('[42.5.2] without a package that brings commands nothing pauses; a brought pause holds until a resume', async () => {
     const calls: string[] = [];
     const control = {
       pause: (c: MessagingReaderCommand) => void calls.push(`pause ${c.target ?? '*'}`),
       resume: (c: MessagingReaderCommand) => void calls.push(`resume ${c.target ?? '*'}`),
     };
+    const heard: string[] = [];
     messagingCommandTool.register('testq', control);
-    messagingCommandTool.register('testoff', control);
-    config.load({
-      sources: [source({ LOG_SHOULD_FETCH_ON_START: 'false', MESSAGING_COMMANDS: 'testq' })],
-    });
-    const central = new FakeTransport();
-    central.answer = { readers: [{ source: 'main', target: 'jobs.a' }] };
-    hub.use(central);
-    await hub.start();
-    expect([...central.handlers.keys()].filter((c) => c.startsWith('test'))).toEqual([
-      'testq.pause-reader',
-      'testq.resume-reader',
-    ]);
-    expect(central.modes.get('testq.pause-reader')).toBe('broadcast');
-    expect(central.asked).toContain('testq.paused-readers');
-    expect(central.asked).not.toContain('testoff.paused-readers');
-    const pause = central.handlers.get('testq.pause-reader');
-    const resume = central.handlers.get('testq.resume-reader');
-    await pause?.({ source: 'main', target: 'jobs.b', reason: 'downstream is down', by: 'ops' });
-    await pause?.({ service: 'another-service', target: 'jobs.c' });
-    await pause?.({ target: 7 });
+    messagingCommandTool.$leyyo.onRegister((area) => heard.push(area));
+    messagingCommandTool.register('testr', control);
+    expect(heard).toEqual(expect.arrayContaining(['testq', 'testr']));
     const reader = { source: 'main', target: 'jobs.b' };
-    expect(messagingCommandTool.pauseOf('testq', reader)?.reason).toBe('downstream is down');
+    expect(messagingCommandTool.pauseOf('testq', reader)).toBeUndefined();
+    await messagingCommandTool.$leyyo.pause('testq', { target: 'jobs.b', reason: 'down' });
+    await messagingCommandTool.$leyyo.pause('testq', {
+      service: 'another-service',
+      target: 'jobs.c',
+    });
+    expect(messagingCommandTool.pauseOf('testq', reader)?.reason).toBe('down');
     expect(messagingCommandTool.matches({ pod: 'another-pod' }, reader)).toBe(false);
     expect(
       messagingCommandTool.matches({ service: systemInfo.serviceName ?? 'unknown' }, reader),
     ).toBe(true);
-    await resume?.({ target: 'jobs.b' });
+    await messagingCommandTool.$leyyo.resume('testq', { target: 'jobs.b' });
     expect(messagingCommandTool.pauseOf('testq', reader)).toBeUndefined();
-    expect(
-      messagingCommandTool.pauseOf('testq', { source: 'main', target: 'jobs.a' }),
-    ).toBeDefined();
-    expect(calls).toEqual(['pause jobs.a', 'pause jobs.b', 'resume jobs.b']);
+    expect(calls).toEqual(['pause jobs.b', 'resume jobs.b']);
   });
 });
 
