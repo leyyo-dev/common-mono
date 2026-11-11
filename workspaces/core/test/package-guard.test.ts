@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createTestStage, DeveloperError, packageGuard } from '@leyyo/core';
+import { createTestStage, DeveloperError, packageGuard, systemInfo } from '@leyyo/core';
 
 describe('[24.1] package guard', () => {
   it('[24.1.1] leyyo/core sets its key on globalThis under the shared symbol', () => {
@@ -28,6 +28,35 @@ describe('[24.1] package guard', () => {
     expect(packageGuard.has('@leyyo/test-guard')).toBe(false);
     packageGuard.register('@leyyo/test-guard');
     packageGuard.$testReset('@leyyo/test-guard');
+  });
+
+  it('[24.1.4] the application registers its guard: its assets are found, its files are its own', () => {
+    const url = new URL('./fixtures/app/src/guard.ts', import.meta.url).href;
+    const file = new URL('./fixtures/app/src/main.ts', import.meta.url).href;
+    packageGuard.register('@leyyo/test-app', url, { isApplication: true });
+    packageGuard.register(
+      '@leyyo/test-lib',
+      new URL('./fixtures/lib/src/guard.ts', import.meta.url).href,
+    );
+    // The application's files are no package's, so it may attach from them.
+    expect(packageGuard.packageOf(file)).toBeUndefined();
+    expect(packageGuard.packageOf(new URL('./fixtures/lib/src/x.ts', import.meta.url).href)).toBe(
+      '@leyyo/test-lib',
+    );
+    packageGuard.$testReset('@leyyo/test-app');
+    packageGuard.$testReset('@leyyo/test-lib');
+  });
+
+  it('[24.1.5] without the option, the package of the main script is the application', () => {
+    const name = systemInfo.name;
+    if (name === undefined || packageGuard.has(name)) {
+      return;
+    }
+    packageGuard.register(name, new URL('./fixtures/main/src/guard.ts', import.meta.url).href);
+    expect(
+      packageGuard.packageOf(new URL('./fixtures/main/src/main.ts', import.meta.url).href),
+    ).toBeUndefined();
+    packageGuard.$testReset(name);
   });
 });
 

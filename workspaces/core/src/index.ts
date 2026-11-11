@@ -100,7 +100,11 @@ export {
   type AssetFile,
   type AssetFolder,
 } from './registry/package-assets.ts';
-export { PackageGuard, packageGuard } from './registry/package-guard.ts';
+export {
+  PackageGuard,
+  packageGuard,
+  type PackageRegisterOptions,
+} from './registry/package-guard.ts';
 export {
   Stereotypes,
   stereotypes,

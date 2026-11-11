@@ -1,8 +1,19 @@
 import { dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { systemInfo } from '../config/system.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { developerWhere } from '../errors/developer-where.ts';
 import { packageAssets } from './package-assets.ts';
+
+/** Options of `packageGuard.register`. */
+export interface PackageRegisterOptions {
+  /**
+   * The application registers its own guard: its files are the application's, never a package's,
+   * so it may attach (`prv.6.5`) and developer errors point at them. When left out, the package of
+   * the main script (`systemInfo.name`) is the application.
+   */
+  readonly isApplication?: boolean;
+}
 
 /** The global key of a registered package. */
 function keyOf(packageName: string): symbol {
@@ -24,11 +35,12 @@ export class PackageGuard {
   /**
    * Registers `packageName`; called once in the entry point of the package, with its own name.
    * A package that ships assets (texts, settings) gives `import.meta.url` of its guard file too:
-   * its `assets` folder is the one next to that file (see `packageAssets`).
+   * its `assets` folder is the one next to that file (see `packageAssets`). An application that
+   * registers its own guard is no package: its files stay the application's (`options`).
    * @throws {DeveloperError} `leyyo.core.package.duplicate` when a copy is already registered, also
    * one of the same version.
    */
-  register(packageName: string, moduleUrl?: string): void {
+  register(packageName: string, moduleUrl?: string, options: PackageRegisterOptions = {}): void {
     const global = globalThis as Record<symbol, unknown>;
     const key = keyOf(packageName);
     if (global[key] !== undefined) {
@@ -45,6 +57,10 @@ export class PackageGuard {
     global[key] = true;
     if (moduleUrl !== undefined) {
       packageAssets.add(packageName, moduleUrl);
+      // The application's own files belong to no package: its assets are found, its code is its own.
+      if (options.isApplication ?? packageName === systemInfo.name) {
+        return;
+      }
       const file = moduleUrl.startsWith('file:') ? fileURLToPath(moduleUrl) : moduleUrl;
       const dir = dirname(file) + sep;
       const built = `${sep}dist${sep}`;
