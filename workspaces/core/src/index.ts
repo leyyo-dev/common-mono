@@ -12,6 +12,7 @@ export {
   setErrorWatcher,
 } from './errors/base.error.ts';
 export { DeveloperWarning } from './errors/developer-warning.ts';
+export { tasks, type TaskRequest, type Tasks, type TaskSpec } from './lifecycle/tasks.ts';
 export {
   connections,
   type Connection,

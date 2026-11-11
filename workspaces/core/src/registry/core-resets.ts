@@ -10,6 +10,7 @@ import { sourceHooks } from '../hook/source-hook.ts';
 import { pipeline } from '../handler/pipeline.ts';
 import { lifecycle } from '../lifecycle/lifecycle.ts';
 import { $testResetSetup } from '../lifecycle/setup.ts';
+import { tasks } from '../lifecycle/tasks.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
 import { logger } from '../log/logger.ts';
 import { knownPii } from '../pipeline/known-pii.ts';
@@ -45,6 +46,9 @@ testResets.register('leyyo.core.source-hooks', () => {
 });
 testResets.register('leyyo.core.provider', () => {
   provider.$testReset();
+});
+testResets.register('leyyo.core.tasks', () => {
+  tasks.$testReset();
 });
 testResets.register('leyyo.core.connections', () => {
   connections.$testReset();

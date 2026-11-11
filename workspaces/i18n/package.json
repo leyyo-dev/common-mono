@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/common-i18n",
-  "version": "4.1.194",
+  "version": "4.1.195",
   "description": "The texts of the Leyyo platform for Node.js: the i18n files of every package and of the application in layers, the language of the call, error texts, a text server and OTA",
   "keywords": [
     "leyyo",

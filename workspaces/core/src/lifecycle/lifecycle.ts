@@ -17,6 +17,7 @@ import { config as globalConfig, type ConfigEngine } from '../config/engine.ts';
 import { settings as globalSettings, type SettingsEngine } from '../config/settings.ts';
 import { finishSetup } from './setup.ts';
 import { sizeCheck } from './size-check.ts';
+import { tasks, type TaskRequest } from './tasks.ts';
 import { lifecycleExtensions } from './extensions.ts';
 import { hub } from '../hook/hub.ts';
 
@@ -210,6 +211,13 @@ export class Lifecycle {
       this._moveTo('lock');
       this._registry.lock();
       this._container.lock();
+      const request = tasks.requested;
+      if (request !== undefined) {
+        // A run of `leyyo run <task>`: the connections are open; nothing serves.
+        await this._settlePending();
+        await this._runTask(request, started);
+        return;
+      }
       this._moveTo('ready');
       await this._runStage('ready', targets, false, Number.POSITIVE_INFINITY);
       await this._settlePending();
@@ -235,7 +243,50 @@ export class Lifecycle {
       logger.$leyyo.release();
       await this._shutdownCreated();
       this._state = 'failed';
+      if (tasks.requested?.shouldExit === true) {
+        log().error('task failed', e, { task: tasks.requested.name });
+        process.exit(1);
+      }
       throw e;
+    }
+  }
+
+  /**
+   * Runs the task of `leyyo run` after the bootstrap stage, then shuts the instances down; the
+   * process exits when the CLI started it. `list` prints the tasks instead.
+   * @throws {DeveloperError} `leyyo.core.task.unknown` for a name no package defined.
+   */
+  private async _runTask(request: TaskRequest, started: number): Promise<void> {
+    finishSetup();
+    if (request.name === 'list') {
+      const names = tasks.list();
+      const width = Math.max(4, ...names.map((t) => t.name.length));
+      process.stdout.write(
+        names.length === 0
+          ? 'No tasks: none of the loaded packages defines one.\n'
+          : `${names.map((t) => `${t.name.padEnd(width)}  ${t.description}`).join('\n')}\n`,
+      );
+    } else {
+      const task = tasks.find(request.name);
+      if (task === undefined) {
+        throw new DeveloperError('leyyo.core.task.unknown', `Unknown task: ${request.name}`, {
+          task: request.name,
+          known: tasks.list().map((t) => t.name),
+          hint: 'A task is defined by a package the application imports (tasks.define); the name is not one of them.',
+          fix: 'Run leyyo run without a task to list the tasks, and check that the application imports the package of the task.',
+        });
+      }
+      log().info('task started', { task: task.name, args: request.args });
+      await task.run(request.args);
+      log().info('task finished', {
+        task: task.name,
+        durationMs: Math.round(performance.now() - started),
+      });
+    }
+    await this._shutdownCreated();
+    this._state = 'shutdown';
+    if (request.shouldExit) {
+      process.exit(0);
     }
   }
 

@@ -248,6 +248,17 @@ At startup the core warns about the application's classes that are too large (th
 service. A class with `// claude-ignore sty.3 -- reason` above it or its decorators is left out;
 `leyyo doctor` runs the same checks on the sources.
 
+## Tasks
+
+Work that needs the application's config and connections without serving (creating collections
+and indexes, replaying dead letters) is a task: a package defines it with
+`tasks.define({ name: 'entity.schema', description, run(args) })`, and `leyyo run entity.schema
+[args]` runs it. The CLI starts the application's entry with `LEYYO_TASK` and `LEYYO_TASK_ARGS`
+(a JSON array); `lifecycle.start()` then runs the bootstrap stage only (the connections open, no
+server listens), runs the task, shuts down and exits, with 1 when the task failed. Hosts that take
+messages (listeners, workers, subscribers) check `tasks.isTask` and do not mount them.
+`LEYYO_TASK=list` (`leyyo run` without a task) prints the tasks.
+
 ## Required and optional connections
 
 Every connection of a data source (a database, a cache, a broker) is required, caches too; its
