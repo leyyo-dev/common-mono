@@ -31,7 +31,7 @@ export function finishSetup(): void {
 /**
  * The error of a broken setup rule: a `DeveloperError` during the setup, a `LateSetupError` after
  * it. Setup checks (decorator constraints, definitions, providers...) create their errors with
- * it, so they need not know when they run. Errors of work that runs per call, and OTA errors,
+ * it, so they need not know when they run. Errors of work that runs per call, and errors of changes while running,
  * never use it.
  */
 export function setupError(

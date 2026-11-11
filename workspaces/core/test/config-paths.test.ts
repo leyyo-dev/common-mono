@@ -5,7 +5,7 @@ import {
   ConfigKey,
   DeveloperError,
   Field,
-  OtaRejectedError,
+  Sealed,
   type ConfigSource,
 } from '@leyyo/core';
 
@@ -13,11 +13,10 @@ function source(name: string, values: Record<string, unknown>): ConfigSource {
   return { name, keys: () => Object.keys(values), get: (key) => values[key] };
 }
 
-/** A config server answering with values by section path and key. */
-const server = (values: Record<string, unknown>) => ({
-  name: 'server',
-  load: () => Promise.resolve(values),
-});
+/** What a config server gives, put into a layer the way a config package does. */
+const server = (values: Record<string, Record<string, unknown>>): void => {
+  config.$leyyo.useChanges().stage('server', values).commit();
+};
 
 @Config('paths.test.WorkOrders', {
   prefix: 'PT_WORK_ORDERS',
@@ -26,10 +25,10 @@ const server = (values: Record<string, unknown>) => ({
 })
 class WorkOrdersConfig {
   @Field('integer')
-  @ConfigKey({ otaTransform: (next) => Math.min(Number(next), 120) })
+  @ConfigKey({ validate: (next) => Number(next) <= 120 })
   timeout = 30;
   @Field('integer') @ConfigKey() maxBatch = 100;
-  @Field('text') @ConfigKey('db_host', { ota: false }) dbHost = 'localhost';
+  @Field('text') @ConfigKey('db_host') @Sealed() dbHost = 'localhost';
   @Field('List<text>') @ConfigKey() lines: string[] = [];
   @Field('text') region = 'eu';
 }
@@ -53,15 +52,12 @@ afterEach(() => {
 });
 
 describe('[19.1] sections by path', () => {
-  it('[19.1.1] a config server fills @ConfigKey fields by section path and key, JSON types kept', async () => {
+  it('[19.1.1] a config server fills @ConfigKey fields by section path and key, JSON types kept', () => {
     config.load({ sources: [source('env', { PT_WORK_ORDERS_TIMEOUT: '50' })] });
-    config.useRemote(
-      server({
-        'mrp.work-orders': { timeout: 40, 'max-batch': 7, lines: ['a', 'b'] },
-        'mrp.plain': { retryCount: 5 },
-      }),
-    );
-    await config.loadRemote();
+    server({
+      'mrp.work-orders': { timeout: 40, 'max-batch': 7, lines: ['a', 'b'] },
+      'mrp.plain': { retryCount: 5 },
+    });
     expect(config.get(WorkOrdersConfig)).toMatchObject({
       timeout: 40,
       maxBatch: 7,
@@ -85,20 +81,13 @@ describe('[19.1] sections by path', () => {
     expect(config.get(WorkOrdersConfig)).toMatchObject({ timeout: 25, maxBatch: 9 });
   });
 
-  it('[19.1.3] OTA takes the server shape; ota: false and unknown keys are refused; otaTransform runs first', async () => {
-    config.load({ sources: [source('env', {})] });
-    await config.ota.apply({ 'mrp.work-orders': { timeout: 500 } }, { actor: 'ops' });
-    expect(config.get(WorkOrdersConfig).timeout).toBe(120);
-    await expect(
-      config.ota.apply({ 'mrp.work-orders': { db_host: 'other' } }, { actor: 'ops' }),
-    ).rejects.toThrow(OtaRejectedError);
-    await expect(
-      config.ota.apply({ 'mrp.work-orders': { region: 'us' } }, { actor: 'ops' }),
-    ).rejects.toThrow('unknown key region');
-    await expect(config.ota.apply({ 'mrp.nothing': { a: 1 } }, { actor: 'ops' })).rejects.toThrow(
-      'unknown section',
-    );
-    expect(config.get(WorkOrdersConfig).dbHost).toBe('localhost');
+  it('[19.1.6] a sealed field still takes its value at the start; a validate refuses a value', () => {
+    config.load({ sources: [source('file', { 'mrp.work-orders.db_host': 'db.local' })] });
+    expect(config.get(WorkOrdersConfig).dbHost).toBe('db.local');
+    expect(() => {
+      server({ 'mrp.work-orders': { timeout: 500 } });
+    }).toThrow('Config could not be loaded');
+    expect(config.get(WorkOrdersConfig).timeout).toBe(30);
   });
 
   it('[19.1.4] the default key case comes from config.configure; a section keeps its own', () => {

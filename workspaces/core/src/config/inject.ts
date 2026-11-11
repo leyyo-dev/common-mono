@@ -16,7 +16,7 @@ const injectConfigDef = builtin('leyyo.core.InjectConfig', () =>
 );
 
 /**
- * Injects a config section: every read gives its current values (also after an OTA change), so
+ * Injects a config section: every read gives its current values (also after a change while running), so
  * the accessor never keeps an old copy: `@InjectConfig(DbConfig) accessor db!: DbConfig`.
  */
 export const InjectConfig = injectConfigDef.factory(

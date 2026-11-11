@@ -436,6 +436,7 @@ export {
   ConfigKey,
   ConfigKeyCaseItems,
   OnConfigChange,
+  Sealed,
   Secret,
   type ClearEnvCheck,
   type ConfigClass,
@@ -443,7 +444,6 @@ export {
   type ConfigKeyCase,
   type ConfigKeyOptions,
   type ConfigOptions,
-  type OtaTransform,
   type SecretOptions,
 } from './config/decorators.ts';
 export { HookSet, type HookEmitScope, type HookSetLeyyo } from './hook/hook-set.ts';
@@ -524,23 +524,27 @@ export {
   ConfigLoadError,
   ConfigValueError,
   flattenConfig,
-  OtaRejectedError,
-  OtaRolledBackError,
-  type ConfigAuditEntry,
   type ConfigKeyReport,
   type ConfigKeyStatus,
-  type ConfigListener,
+  type ConfigLeyyo,
   type ConfigSource,
-  type OtaOptions,
-  type RemoteConfigSource,
 } from './config/engine.ts';
+export type {
+  ChangeAccess,
+  ChangeField,
+  ChangeHandler,
+  ChangeSection,
+  ChangeStage,
+  ConfigChanges,
+  ConfigFieldListener,
+  ConfigSectionListener,
+} from './config/changes.ts';
 export { InjectConfig } from './config/inject.ts';
 export {
   Settings,
   SettingsEngine,
   settings,
-  type RemoteSettingsSource,
-  type SettingsChangeOptions,
+  type SettingsLeyyo,
   type SettingsValues,
 } from './config/settings.ts';
 export { CommonConfig, EnvironmentItems, type Environment } from './config/common.ts';

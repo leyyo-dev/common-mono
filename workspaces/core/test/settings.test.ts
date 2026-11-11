@@ -7,8 +7,6 @@ import {
   ConfigLoadError,
   DeveloperError,
   Field,
-  OtaRejectedError,
-  OtaRolledBackError,
   packageAssets,
   packageGuard,
   Settings,
@@ -86,85 +84,29 @@ describe('[30.1] layers', () => {
     );
   });
 
-  it('[30.1.4] a settings server wins over the files', async () => {
-    write('app', { 'test.settings.WorkerSettings': { batchSize: 100 } });
-    settings.load();
-    settings.useRemote({
-      name: 'server',
-      load: () => Promise.resolve({ 'test.settings.WorkerSettings': { batchSize: 50 } }),
-    });
-    await settings.loadRemote();
-    expect(settings.get(WorkerSettings).batchSize).toBe(50);
-    expect(settings.audit.at(-1)).toMatchObject({
-      actor: 'remote',
-      changes: { batchSize: { from: 100, to: 50 } },
-      outcome: 'applied',
-    });
+  it('[30.1.5] values given to the load win over the files', () => {
+    write('app', { 'test.settings.WorkerSettings': { batchSize: 100, pauseMs: 3 } });
+    settings.load({ values: { 'test.settings.WorkerSettings': { batchSize: 50 } } });
+    expect(settings.get(WorkerSettings)).toMatchObject({ batchSize: 50, pauseMs: 3 });
   });
 });
 
 describe('[30.2] changes', () => {
-  it('[30.2.1] OTA changes fields, tells the listeners and leaves an audit entry', async () => {
+  it('[30.2.5] a stage of a config package changes nothing until commit; undo puts it back', () => {
     settings.load();
-    const seen: unknown[] = [];
-    const stop = settings.onChange(WorkerSettings, (next, previous) => {
-      seen.push([(previous as WorkerSettings).batchSize, (next as WorkerSettings).batchSize]);
-    });
-    await settings.ota.apply(
-      { 'test.settings.WorkerSettings': { batchSize: 300 } },
-      { actor: 'ops', reason: 'load test' },
-    );
+    const access = settings.$leyyo.useChanges();
+    expect(access.openFields(WorkerSettings).size).toBe(0);
+    settings.onChange(WorkerSettings, 'batchSize');
+    expect([...access.openFields(WorkerSettings)]).toEqual(['batchSize']);
+    const stage = access.stage('change', { 'test.settings.WorkerSettings': { batchSize: 300 } });
+    expect(settings.get(WorkerSettings).batchSize).toBe(500);
+    const undo = stage.commit();
     expect(settings.get(WorkerSettings).batchSize).toBe(300);
-    expect(seen).toEqual([[500, 300]]);
-    expect(settings.audit.at(-1)).toMatchObject({ actor: 'ops', reason: 'load test' });
-    stop();
-  });
-
-  it('[30.2.2] OTA refuses unknown sections, unknown fields and values that do not fit', async () => {
-    settings.load();
-    await expect(
-      settings.ota.apply({ 'test.settings.Nope': { a: 1 } }, { actor: 'ops' }),
-    ).rejects.toThrow(OtaRejectedError);
-    await expect(
-      settings.ota.apply({ 'test.settings.WorkerSettings': { nope: 1 } }, { actor: 'ops' }),
-    ).rejects.toThrow(OtaRejectedError);
-    await expect(
-      settings.ota.apply({ 'test.settings.WorkerSettings': { batchSize: 'x' } }, { actor: 'ops' }),
-    ).rejects.toThrow(OtaRejectedError);
+    undo();
     expect(settings.get(WorkerSettings).batchSize).toBe(500);
-  });
-
-  it('[30.2.3] a failing listener rolls the change back', async () => {
-    settings.load();
-    settings.onChange(WorkerSettings, (next) => {
-      if ((next as WorkerSettings).batchSize === 1) {
-        throw new DeveloperError('test.refused', 'refused', {});
-      }
-    });
-    await expect(
-      settings.ota.apply({ 'test.settings.WorkerSettings': { batchSize: 1 } }, { actor: 'ops' }),
-    ).rejects.toThrow(OtaRolledBackError);
-    expect(settings.get(WorkerSettings).batchSize).toBe(500);
-    expect(settings.audit.at(-1)?.outcome).toBe('rolled-back');
-  });
-
-  it('[30.2.4] a changed file is applied while watching', async () => {
-    write('app', { 'test.settings.WorkerSettings': { batchSize: 100 } });
-    settings.load();
-    const stop = settings.watch();
-    // The file watcher needs a moment before it sees changes, more under a loaded test run.
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    write('app', { 'test.settings.WorkerSettings': { batchSize: 70 } });
-    for (
-      let waited = 0;
-      waited < 3000 && settings.get(WorkerSettings).batchSize !== 70;
-      waited += 50
-    ) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    stop();
-    expect(settings.get(WorkerSettings).batchSize).toBe(70);
-    expect(settings.audit.at(-1)?.actor).toBe('file');
+    expect(() =>
+      access.stage('change', { 'test.settings.WorkerSettings': { batchSize: 'x' } }),
+    ).toThrow(ConfigLoadError);
   });
 });
 

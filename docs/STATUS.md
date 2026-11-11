@@ -232,6 +232,17 @@ schema)`: a typed getter per field, `set` casts to the field's type, rules `defa
   `config/<env>.json`, nested keys, arrays as lists, `${VAR}`), `systemInfo`; importing it
   installs files + environment as the default sources.
 
+  Changes while running moved to `@leyyo/app-config` of leyyo/app-mono on 2026-11-11 (OTA apply, remote
+  sources, rotation of secrets, the audit, rollback, `OtaRejectedError`, `OtaRolledBackError`). The core
+  keeps the registration: `config.onChange(Section, field?, listener?)` and `@OnConfigChange(Section,
+field?)` open fields (a field, or every field of a section that is neither `@Sealed` nor `@Secret`;
+  listening to a sealed or secret field is a developer error), `validate` of `@ConfigKey` and of
+  `@Config` (run at the load too), `@Sealed`, and `config.$leyyo.useChanges()` (layers above the
+  sources, `stage`/`commit`), which nothing in the core calls: without the package, values stay as
+  loaded. `ota`, `otaTransform` and `OtaTransform` are gone. A lifecycle extension may have
+  `bootstrap()`, run at the bootstrap stage before the container (the package loads its remote
+  sources there).
+
 - **Error groups:** `BaseError.defGroup` (`developer`, `validation`, `security`, `connection`,
   more with `defineErrorGroup`), inherited like `defMessage` and overridden by a subclass or by
   `@ErrorDef({ group })`; one error can give its own with `$group` (security checks do, through
@@ -375,6 +386,7 @@ caller?)` (403 `FieldAccessDeniedError`, group `security`, only field names);
   - OTA: `OtaError` is split into `OtaRejectedError` (422, group `validation`: unknown section or
     field, a field without `@ConfigKey` or with `ota: false`, an invalid value; nothing changed) and `OtaRolledBackError`
     (a listener failed, everything was put back; the listener's error is the cause).
+    Both moved to `@leyyo/app-config` on 2026-11-11.
 
 - **Phase 3-1, provider setup chain**: every provider is set up with
   `XProvider.create(name?).<tech>(...).<area>(...).attach()` (see Providers above): console
@@ -459,6 +471,8 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   OTA). Setup errors: `no-path`, `duplicate-path`, `duplicate-config-key`, `invalid-path`,
   `invalid-key`. A fork of a section with `@ConfigKey`s gives its own path. JSON types are kept
   (lists are arrays). `flattenConfig` turns the two levels into `<path>.<key>` keys.
+  On 2026-11-11 `ota: false` became `@Sealed`, `otaTransform` became `validate` (it checks, it
+  never changes a value), and changes while running moved to `@leyyo/app-config`.
 - **Node.js only, leyyo/node merged into leyyo/core** (the leyyo `web` rule: front ends use no
   decorators, DI, reflection or lifecycle of the backend; their framework gives them these, and
   in the long run they share only types). leyyo/core is `x-be-component`; the browser ban of its
@@ -633,6 +647,10 @@ import.meta.url)` adds the `assets` folder next to a package's guard file; the a
   nothing, notifies `onChange` listeners (a failing one rolls it back) and leaves an audit entry.
   The lifecycle loads them at `config`, the servers at `bootstrap`, and watches the files while
   running. Decided on 2026-11-06: the settings server is the config server (Phase 5).
+  On 2026-11-11 settings servers, OTA, watching the files, the audit and the listeners' runs moved
+  to `@leyyo/app-config`; the core keeps `@Settings`, `settings.get`, the files,
+  `settings.load({ values })`, `settings.onChange` (registration, like config) and
+  `settings.$leyyo.useChanges()`.
 - **`@leyyo/common-i18n`** (`workspaces/i18n`): `texts.find(root, key, { language, params })` over
   the `assets/i18n/{language}.json` files (packages, then the application), text servers and OTA;
   the call's language, then its base; variations are keys of their own; objects below a root

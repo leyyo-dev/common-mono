@@ -67,12 +67,9 @@ export interface LifecycleOptions {
   readonly hookTimeoutMs?: number;
   /** Time limit of the whole shutdown (drain and shutdown hooks); 30 seconds by default. */
   readonly stopTimeoutMs?: number;
-  /** Config loaded at the config stage (remote sources at bootstrap); the global one by default. */
+  /** Config loaded at the config stage; the global one by default. */
   readonly config?: ConfigEngine;
-  /**
-   * Settings loaded at the config stage (settings servers at bootstrap) and watched while running;
-   * the global ones by default.
-   */
+  /** Settings loaded at the config stage; the global ones by default. */
   readonly settings?: SettingsEngine;
 }
 
@@ -140,8 +137,6 @@ export class Lifecycle {
   private readonly _stopTimeoutMs: number;
   private readonly _config: ConfigEngine;
   private readonly _settings: SettingsEngine;
-  /** Stops watching the settings files. */
-  private _unwatch: (() => void) | undefined;
   /** What removes the extensions attached at start. */
   private _listenerStops: (() => void)[] = [];
   private readonly _reports: HookReport[] = [];
@@ -200,8 +195,9 @@ export class Lifecycle {
       provider.verify();
       logger.$leyyo.release();
       this._moveTo('bootstrap');
-      await this._config.loadRemote();
-      await this._settings.loadRemote();
+      for (const extension of lifecycleExtensions.list()) {
+        await extension.bootstrap?.();
+      }
       await this._container.init();
       // Every class with a hook is eager: a lazy one would miss its hooks.
       const targets = this._targets(ALL_STAGES);
@@ -222,7 +218,6 @@ export class Lifecycle {
       this._registry.check();
       finishSetup();
       this._moveTo('running');
-      this._unwatch = this._settings.watch();
       provider.print();
       if (!permissionCheck.hasHook && !fieldGuard.hasHook) {
         log().warn('no security layer', {
@@ -369,8 +364,6 @@ export class Lifecycle {
 
   private async _stop(): Promise<readonly HookReport[]> {
     const from = this._reports.length;
-    this._unwatch?.();
-    this._unwatch = undefined;
     this._moveTo('draining');
     await hub.stop();
     const deadline = performance.now() + this._stopTimeoutMs;

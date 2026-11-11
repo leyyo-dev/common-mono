@@ -41,6 +41,11 @@ export interface ConfigOptions {
    * `fallback: 'SQL_PG'`. Never for `@Secret` fields; not followed further.
    */
   readonly fallback?: string;
+  /**
+   * Checks the whole section after its types and rules, at the load and before a change while
+   * running: false (or a throw) refuses the values, e.g. `(v) => v['min'] <= v['max']`.
+   */
+  readonly validate?: (values: Readonly<Record<string, unknown>>) => boolean;
 }
 
 /** Options of `@Secret`. */
@@ -236,8 +241,8 @@ export const Alias = aliasDef.factory((...names: string[]) => aliasDef.decorate(
 
 /**
  * Marks a field as a secret: masked in logs (like `@Pii`), never shown in reports or errors,
- * not changed by OTA (only by a rotation), and removed from the environment after a successful
- * load unless `clearEnv` is false.
+ * never changed while running (only by a rotation of a config package), and removed from the
+ * environment after a successful load unless `clearEnv` is false.
  */
 export const Secret = definePipe<SecretOptions | undefined>({
   fqn: 'leyyo.core.Secret',
@@ -248,20 +253,15 @@ export const Secret = definePipe<SecretOptions | undefined>({
   properties: { 'json-schema': () => ({ writeOnly: true }) },
 });
 
-/** Changes a value that OTA brings before it is checked; a throw refuses the change. */
-export type OtaTransform = (next: unknown, current: unknown) => unknown;
-
 /** Options of `@ConfigKey`. */
 export interface ConfigKeyOptions {
   /** The key below the section's path; the field's name (in the section's `keyCase`) by default. */
   readonly name?: string;
   /**
-   * False: the config server gives the value at the start, but OTA never changes it (connection
-   * settings that need a restart). True by default.
+   * Checks the field's value after its type and rules, at the load and before a change while
+   * running: false (or a throw) refuses it, e.g. `(v) => Number(v) <= 120`.
    */
-  readonly ota?: boolean;
-  /** Runs on a value OTA brings, before its type and validators: clamp it, normalize it, refuse it. */
-  readonly otaTransform?: OtaTransform;
+  readonly validate?: (value: unknown) => boolean;
 }
 
 const configKeyDef = builtin('leyyo.core.ConfigKey', () =>
@@ -287,10 +287,10 @@ const configKeyDef = builtin('leyyo.core.ConfigKey', () =>
 
 /**
  * Makes the field part of the config server: read under the section's path
- * (`{ "mrp.work-orders": { "timeout": 34 } }`) and changeable while running through OTA
- * (unless `ota: false`). `@ConfigKey()` takes the field's name in the section's `keyCase`;
- * `@ConfigKey('max-batch')` gives the key itself. Fields without it are read from the
- * environment and the files only.
+ * (`{ "mrp.work-orders": { "timeout": 34 } }`). `@ConfigKey()` takes the field's name in the
+ * section's `keyCase`; `@ConfigKey('max-batch')` gives the key itself. Fields without it are read
+ * from the environment and the files only. It may change while running only when someone listens
+ * to it (`config.onChange`, `@OnConfigChange`) and a config package applies changes.
  */
 export const ConfigKey = configKeyDef.factory(
   (nameOrOptions?: string | ConfigKeyOptions, options: ConfigKeyOptions = {}) =>
@@ -339,8 +339,29 @@ const clearEnvDef = builtin('leyyo.core.ClearEnv', () =>
  */
 export const ClearEnv = clearEnvDef.factory((check?: ClearEnvCheck) => clearEnvDef.decorate(check));
 
+const sealedDef = builtin('leyyo.core.Sealed', () =>
+  registry.define({
+    fqn: 'leyyo.core.Sealed',
+    targets: ['field', 'accessor'],
+    tags: ['config'],
+  }),
+);
+
+/**
+ * Marks a field that never changes while running, such as the connection fields of a data
+ * source: a change that names it is dropped, and listening to it is a developer error. Its value
+ * still comes from the sources at the start. A field may be both sealed and secret.
+ */
+export const Sealed = sealedDef.factory(() => sealedDef.decorate());
+
+/** Options of `@OnConfigChange`: the section, and the field when it listens to one. */
+interface OnConfigChangeOptions {
+  readonly section: AnyClass | LazyRef<AnyClass>;
+  readonly field: string | undefined;
+}
+
 const onConfigChangeDef = builtin('leyyo.core.OnConfigChange', () =>
-  registry.define<AnyClass | LazyRef<AnyClass>>({
+  registry.define<OnConfigChangeOptions>({
     fqn: 'leyyo.core.OnConfigChange',
     targets: ['method'],
     category: 'lifecycle',
@@ -350,11 +371,16 @@ const onConfigChangeDef = builtin('leyyo.core.OnConfigChange', () =>
 );
 
 /**
- * Calls the method with `(next, previous)` when the section changes (OTA or a rotation); a throw
- * rolls the change back. Only in `@Injectable` classes.
+ * Listens to changes of a section (`@Config` or `@Settings`) while running, like
+ * `config.onChange`: on the section the method takes the changed fields
+ * (`{ field: { previous, next } }`) and opens every field that is neither sealed nor secret; on
+ * one field (`@OnConfigChange(DbConfig, 'poolSize')`) it takes `(next, previous)` and opens that
+ * field. Only a config package applies changes; without one, values stay as loaded. A throw rolls
+ * the change back. Only in `@Injectable` classes.
  */
-export const OnConfigChange = onConfigChangeDef.factory((section: AnyClass | LazyRef<AnyClass>) =>
-  onConfigChangeDef.decorate(section),
+export const OnConfigChange = onConfigChangeDef.factory(
+  (section: AnyClass | LazyRef<AnyClass>, field?: string) =>
+    onConfigChangeDef.decorate({ section, field }),
 );
 
 /**
@@ -363,6 +389,7 @@ export const OnConfigChange = onConfigChangeDef.factory((section: AnyClass | Laz
  */
 export interface FieldMarks {
   readonly isSecret: boolean;
+  readonly isSealed: boolean;
   readonly clearEnv: boolean | ClearEnvCheck;
   /** `@ConfigKey` of the field, if it has one. */
   readonly configKey: ConfigKeyOptions | undefined;
@@ -383,6 +410,7 @@ export function fieldMarks(cls: AnyClass, member: string): FieldMarks {
     isSecret && (secret.options as SecretOptions | undefined)?.clearEnv !== false;
   return {
     isSecret,
+    isSealed: entries.some((e) => e.def.isA(sealedDef)),
     clearEnv:
       clear === undefined ? secretClears : ((clear.options as ClearEnvCheck | undefined) ?? true),
     configKey: entries.find((e) => e.def.isA(configKeyDef))?.options as
@@ -393,19 +421,20 @@ export function fieldMarks(cls: AnyClass, member: string): FieldMarks {
 }
 
 /**
- * Methods of a class that listen to a section, with the section they listen to.
+ * Methods of a class that listen to a section, with the section and the field they listen to.
  * @internal
  */
-export function changeHooksOf(
-  cls: AnyClass,
-): readonly { readonly member: string; readonly section: AnyClass | LazyRef<AnyClass> }[] {
-  return registry
-    .decoratorsOf(cls, { def: onConfigChangeDef })
-    .flatMap((e) =>
-      e.member === undefined
-        ? []
-        : [{ member: e.member, section: e.options as AnyClass | LazyRef<AnyClass> }],
-    );
+export function changeHooksOf(cls: AnyClass): readonly {
+  readonly member: string;
+  readonly section: AnyClass | LazyRef<AnyClass>;
+  readonly field: string | undefined;
+}[] {
+  return registry.decoratorsOf(cls, { def: onConfigChangeDef }).flatMap((e) => {
+    const options = e.options as OnConfigChangeOptions;
+    return e.member === undefined
+      ? []
+      : [{ member: e.member, section: options.section, field: options.field }];
+  });
 }
 
 /**

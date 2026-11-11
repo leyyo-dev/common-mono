@@ -123,6 +123,8 @@ Recommendation: do it; it is the largest single saving and most of it has no out
 
 ## 2. Config engine: OTA, remote sources, audit (`config/`, 2,710 lines)
 
+Done on 2026-11-11, with the `onChange` model the user decided: changes while running, remote sources, rotation, the audit and the settings servers are in `@leyyo/app-config` of leyyo/app-mono; the core keeps the registration (`onChange`, `@OnConfigChange`, `@Sealed`, `validate`) and `config.$leyyo.useChanges()` / `settings.$leyyo.useChanges()`. `@Settings` and `settings.get` stay in the core (used by entity-mono, i18n-mono, test-mono, cli-mono).
+
 What it is: `engine.ts` (1,300) loads sections from sources (env, file) and also does OTA changes (`config.ota.apply`, rollback, audit, rotation), rank layers and remote sources. `settings.ts` (486) is the settings server layer (`RemoteSettingsSource`, `SettingsEngine`). `source-settings.ts` (143) is the `.configure(...)` of data sources. `decorators.ts` (415) has `@Config`, `@ConfigKey`, `@Secret`, `@ClearEnv`, `@OnConfigChange`.
 
 Who uses it: `@Config` and `.configure` are used by every data-source mono; `common-mono/i18n` reads `RemoteSettingsSource`. No mono calls `config.ota.apply`, `settings` or the audit directly (the callers are `legacy-ported` and the settings server, which is not built yet).

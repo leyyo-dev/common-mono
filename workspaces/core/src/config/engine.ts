@@ -2,9 +2,6 @@ import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { configCommits } from './commit-signal.ts';
 import { ErrorDef } from '../errors/error-def.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
-import { container as globalContainer, type Container } from '../di/container.ts';
-import { resolveKey } from '../di/token.ts';
-import { runInScope, callScope } from '../handler/scope.ts';
 import { parseInput, ValidationError } from '../pipeline/input.ts';
 import { fieldsOf, type FieldSpec } from '../pipeline/rules.ts';
 import { peekFqn } from '../registry/fqn.ts';
@@ -14,12 +11,18 @@ import type { TypeNode } from '../types/node.ts';
 import { classOfNode } from '../types/type-registry.ts';
 import { logger } from '../log/logger.ts';
 import {
-  changeHooksOf,
+  ChangeRegistrations,
+  type ChangeAccess,
+  type ChangeSection,
+  type ChangeStage,
+  type ConfigFieldListener,
+  type ConfigSectionListener,
+} from './changes.ts';
+import {
   configClasses,
   configOptionsOf,
   fieldMarks,
   keyOfName,
-  onConfigChangeDefinition,
   type ClearEnvCheck,
   type ConfigClass,
   type ConfigKeyCase,
@@ -41,17 +44,6 @@ export interface ConfigSource {
   get(key: string): unknown;
   /** Removes keys after a successful load (`@ClearEnv`, secrets); optional. */
   clear?(keys: readonly string[]): void;
-}
-
-/** An asynchronous source (a config server, Vault, a parameter store), loaded at bootstrap. */
-export interface RemoteConfigSource {
-  readonly name: string;
-  /**
-   * Values by section path and key, as a config server sends them:
-   * `{ "mrp.work-orders": { "timeout": 34 } }`. A flat value (`{ "DB_PASSWORD": "..." }`) is an
-   * environment key.
-   */
-  load(): Promise<Readonly<Record<string, unknown>>>;
 }
 
 /**
@@ -81,37 +73,11 @@ export interface ConfigKeyReport {
   /** FQN of the section. */
   readonly section: string;
   readonly status: ConfigKeyStatus;
-  /** The source that gave the value (`env`, `file`, a remote source, `ota`), when filled. */
+  /** The source that gave the value (`env`, `file`, a layer of a config package), when filled. */
   readonly source?: string;
   /** The `@Alias` key that gave the value, when the key itself was not set. */
   readonly alias?: string;
 }
-
-/** One OTA change, kept in `config.audit`. */
-export interface ConfigAuditEntry {
-  readonly at: Date;
-  readonly actor: string;
-  readonly reason: string | undefined;
-  readonly section: string;
-  /** Changed fields; secrets masked. */
-  readonly changes: Readonly<Record<string, { readonly from: unknown; readonly to: unknown }>>;
-  readonly outcome: 'applied' | 'rolled-back';
-  readonly correlationId: string | undefined;
-}
-
-/** Options of `config.ota.apply`. */
-export interface OtaOptions {
-  /** Who made the change, e.g. a user or a system. */
-  readonly actor: string;
-  readonly reason?: string;
-  /** A rotation (e.g. of a password) may change secrets; plain OTA may not. */
-  readonly isRotation?: boolean;
-  /** Where `@OnConfigChange` classes come from; the global container by default. */
-  readonly container?: Container;
-}
-
-/** A change listener: `(next, previous)` of a section, or `(value, previous)` of a field. */
-export type ConfigListener = (next: unknown, previous: unknown) => void | Promise<void>;
 
 /** Config could not be loaded; `items` holds one error per problem, by key. */
 @ErrorDef({
@@ -130,28 +96,6 @@ export class ConfigLoadError extends MultipleError {}
 })
 export class ConfigValueError extends BaseError {}
 
-/**
- * An OTA change was refused because its data is wrong: an unknown section or field, a field
- * that cannot change at run time, an invalid value. Nothing was changed. Values never appear.
- */
-@ErrorDef({
-  message: 'OTA change of {{section}} was rejected: {{reason}}',
-  status: 422,
-  group: 'validation',
-  fqn: 'leyyo.core.OtaRejectedError',
-})
-export class OtaRejectedError extends BaseError {}
-
-/**
- * An OTA change was valid, but a listener failed while it was applied; every value was put back
- * and the listeners were notified again. The listener's error is the cause.
- */
-@ErrorDef({
-  message: 'OTA change of {{section}} was rolled back: a listener failed',
-  fqn: 'leyyo.core.OtaRolledBackError',
-})
-export class OtaRolledBackError extends BaseError {}
-
 /** A key with the field it fills. */
 interface KeyPlan {
   readonly key: string;
@@ -166,7 +110,7 @@ interface KeyPlan {
   readonly isSecret: boolean;
 }
 
-/** A field of a section with a `@ConfigKey`: read under the section's path, changed by OTA. */
+/** A field of a section with a `@ConfigKey`: read under the section's path, changed by a change. */
 interface KeyField {
   /** The field of the section (its own, not a nested one). */
   readonly field: string;
@@ -196,16 +140,30 @@ interface Found {
   readonly rank: number;
 }
 
-/** Ranks of the layers: sources in order, then remote sources, then OTA. */
-const REMOTE_RANK = 1_000;
-const OTA_RANK = 2_000;
+/** Rank of the first layer of a config package; sources rank below it, in their order. */
+const LAYER_RANK = 1_000;
+
+/** Values of a layer of a config package, by key (path keys or environment keys). */
+type LayerValues = Map<string, unknown>;
+
+/**
+ * The members of `ConfigEngine` only leyyo packages use: its `$leyyo` view.
+ * @internal
+ */
+export interface ConfigLeyyo {
+  /**
+   * Gives a config package what it needs to change values while running (`@leyyo/app-config`).
+   * Nothing calls it in the core: without such a package, values stay as they were loaded.
+   */
+  useChanges(): ChangeAccess;
+}
 
 interface Built {
   readonly instance: object | undefined;
   readonly isOff: boolean;
   readonly report: readonly ConfigKeyReport[];
   readonly clear: ReadonlyMap<ConfigSource, string[]>;
-  /** Values of the cleared keys, kept so later rebuilds (OTA, remote) still have them. */
+  /** Values of the cleared keys, kept so later rebuilds (changes while running) still have them. */
   readonly captured: ReadonlyMap<string, { readonly value: unknown; readonly source: string }>;
   /** Names only, never values: a key and its alias that both have a value, and differ. */
   readonly warnings: readonly string[];
@@ -317,18 +275,14 @@ function prepare(raw: unknown, field: FieldSpec, key: string): unknown {
 
 /**
  * The config engine: sections (`@Config` DTOs) are read from layered sources (field defaults <
- * sources in order < remote sources < OTA), checked with their types and validators, frozen and
- * swapped as a whole. Loading is atomic: one problem and nothing changes. See `config`.
+ * sources in order < layers of a config package), checked with their types and validators, frozen
+ * and swapped as a whole. Loading is atomic: one problem and nothing changes. See `config`.
  */
 export class ConfigEngine {
   private _sources: readonly ConfigSource[] = [];
-  private _remotes: readonly RemoteConfigSource[] = [];
-  private _remoteValues: readonly {
-    readonly name: string;
-    readonly values: ReadonlyMap<string, unknown>;
-  }[] = [];
+  /** Layers of a config package (remote values, changes while running), later wins. */
+  private _layers = new Map<string, LayerValues>();
   private _keyCase: ConfigKeyCase = 'as-is';
-  private readonly _ota = new Map<string, unknown>();
   /** Values of keys removed from their source after a load. */
   private readonly _captured = new Map<
     string,
@@ -339,12 +293,31 @@ export class ConfigEngine {
   private _report: ConfigKeyReport[] = [];
   private _isLoaded = false;
   private _warnings: readonly string[] = [];
-  private readonly _listeners = new Map<
-    AnyClass,
-    { field: string | undefined; fn: ConfigListener }[]
-  >();
-  private readonly _audit: ConfigAuditEntry[] = [];
-  private _queue: Promise<unknown> = Promise.resolve();
+  private readonly _changes = new ChangeRegistrations((cls) => this._changeSection(cls), 'config');
+  private _view: ConfigLeyyo | undefined;
+
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  get $leyyo(): ConfigLeyyo {
+    this._view ??= {
+      useChanges: () => ({
+        sections: () =>
+          configClasses().flatMap((cls) => {
+            const section = this._changeSection(cls);
+            return section === undefined ? [] : [section];
+          }),
+        openFields: (cls, container) => this._changes.openFields(cls, container),
+        handlers: (cls, container) => this._changes.handlers(cls, container),
+        check: (container) => {
+          this._changes.check(container);
+        },
+        stage: (layer, values) => this._stage(layer, values),
+      }),
+    };
+    return this._view;
+  }
 
   /** Settings for every section: `keyCase` of `@ConfigKey()` without a name. */
   configure(settings: { readonly keyCase?: ConfigKeyCase }): this {
@@ -363,12 +336,6 @@ export class ConfigEngine {
   /** Whether sources were set (the environment and files by default). */
   get hasSources(): boolean {
     return this._sources.length > 0;
-  }
-
-  /** Adds an asynchronous source, loaded by `loadRemote` at bootstrap. */
-  useRemote(source: RemoteConfigSource): this {
-    this._remotes = [...this._remotes, source];
-    return this;
   }
 
   /** Whether `load` has run. */
@@ -404,33 +371,8 @@ export class ConfigEngine {
   }
 
   /**
-   * Loads the remote sources and rebuilds every section with their values, all or nothing.
-   * @throws {ConfigLoadError} when a remote source or a value fails.
-   */
-  async loadRemote(): Promise<void> {
-    if (this._remotes.length === 0) {
-      return;
-    }
-    const results = await Promise.allSettled(
-      this._remotes.map(async (r) => ({ name: r.name, values: flattenConfig(await r.load()) })),
-    );
-    const failed = results.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []));
-    if (failed.length > 0) {
-      throw ConfigLoadError.of(failed, 'Remote config could not be loaded');
-    }
-    const previous = this._remoteValues;
-    this._remoteValues = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
-    try {
-      this._commit(this._buildAll(this._sections().filter((s) => this._isActive(s))));
-    } catch (e) {
-      this._remoteValues = previous;
-      throw e;
-    }
-  }
-
-  /**
-   * The current values of a section; read it where it is needed instead of keeping it, so OTA
-   * changes are seen. A section defined after the load (a lazy unit) is loaded on first use.
+   * The current values of a section; read it where it is needed instead of keeping it, so
+   * changes while running are seen. A section defined after the load (a lazy unit) is loaded on first use.
    * @throws {DeveloperError} `leyyo.core.config.not-section`, `leyyo.core.config.not-loaded`,
    * `leyyo.core.config.off`.
    */
@@ -507,56 +449,35 @@ export class ConfigEngine {
     return this._report;
   }
 
-  /** The OTA changes made so far, oldest first. */
-  get audit(): readonly ConfigAuditEntry[] {
-    return this._audit;
-  }
-
   /**
-   * Listens to changes of a section (or of one field): `(next, previous)`. A listener that
-   * throws rolls the change back. Returns a function that stops listening.
+   * Listens to a section while running and lets its fields change: every field that is neither
+   * sealed nor secret. The listener (optional) takes the changed fields,
+   * `{ poolSize: { previous: 10, next: 20 } }`, once per change, after the field listeners; a throw
+   * rolls the change back. Only a config package (`@leyyo/app-config`) applies changes; without
+   * one, values stay as loaded. Returns a function that stops listening.
+   * @throws {DeveloperError} `leyyo.core.config.listen-no-section` when the section has no path.
    */
-  onChange(cls: AnyClass, listener: ConfigListener): () => void;
-  onChange(cls: AnyClass, field: string, listener: ConfigListener): () => void;
-  onChange(cls: AnyClass, a: string | ConfigListener, b?: ConfigListener): () => void {
-    const target = resolveForward(cls);
-    const entry =
-      typeof a === 'string'
-        ? { field: a as string | undefined, fn: b ?? (() => undefined) }
-        : { field: undefined, fn: a };
-    this._listeners.set(target, [...(this._listeners.get(target) ?? []), entry]);
-    return () => {
-      this._listeners.set(
-        target,
-        (this._listeners.get(target) ?? []).filter((l) => l !== entry),
-      );
-    };
+  onChange<T>(cls: ConfigClass<T>, listener?: ConfigSectionListener): () => void;
+  /**
+   * Listens to one field while running and lets it change; the listener (optional, e.g. for a
+   * field read on every use) takes `(next, previous)`.
+   * @throws {DeveloperError} `leyyo.core.config.listen-unknown-field` for a field without
+   * `@ConfigKey`, `leyyo.core.config.listen-locked-field` for a sealed or secret one.
+   */
+  onChange<T>(
+    cls: ConfigClass<T>,
+    field: keyof T & string,
+    listener?: ConfigFieldListener,
+  ): () => void;
+  onChange(
+    cls: ConfigClass,
+    a?: string | ConfigSectionListener,
+    b?: ConfigFieldListener,
+  ): () => void {
+    return typeof a === 'string'
+      ? this._changes.add(cls, a, b)
+      : this._changes.add(cls, undefined, a);
   }
-
-  /** Changes while running (see `ota.apply`). */
-  readonly ota = {
-    /**
-     * Applies a change in the config server's shape, by section path and key:
-     * `config.ota.apply({ 'mrp.work-orders': { timeout: 40 } }, { actor })`. Validate every
-     * section (only `@ConfigKey` fields without `ota: false`; secrets only in a rotation; each
-     * field's `otaTransform`, then types and validators; one problem and nothing changes) → swap
-     * the sections → notify `@OnConfigChange` methods and listeners; a failing listener rolls it
-     * back and notifies again with the old values. One change at a time; each runs in an `ota`
-     * context and leaves an audit entry.
-     * @throws {OtaRejectedError} 422 when the data of the change is wrong; nothing changed.
-     * @throws {OtaRolledBackError} when a listener failed and the change was rolled back.
-     */
-    apply: (
-      changes: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
-      options: OtaOptions,
-    ): Promise<void> => {
-      const next = this._queue.then(() =>
-        runInScope('ota', () => this._applyOta(changes, options)),
-      );
-      this._queue = next.catch(() => undefined);
-      return next;
-    },
-  };
 
   /** Sets a section's values in a test, bypassing sources and rules. Only for tests. */
   $testSet<T>(cls: ConfigClass<T>, values: Partial<T>): void {
@@ -565,22 +486,18 @@ export class ConfigEngine {
     this._off.delete(resolveForward(cls as AnyClass));
   }
 
-  /** Forgets every value, source, listener and audit entry. Only for tests. */
+  /** Forgets every value, source, layer and listener. Only for tests. */
   $testReset(): void {
     this._sources = [];
-    this._remotes = [];
-    this._remoteValues = [];
+    this._layers = new Map();
     this._keyCase = 'as-is';
-    this._ota.clear();
     this._captured.clear();
     this._instances.clear();
     this._off.clear();
     this._report = [];
     this._isLoaded = false;
     this._warnings = [];
-    this._listeners.clear();
-    this._audit.length = 0;
-    this._queue = Promise.resolve();
+    this._changes.clear();
     configCommits.fire();
   }
 
@@ -799,17 +716,15 @@ export class ConfigEngine {
   }
 
   /**
-   * Layers: sources in order, then remote values, then OTA; the last one that has the key wins.
-   * Environment keys and path keys never look alike, so both live in the same layers.
+   * Layers: sources in order, then the layers of a config package; the last one that has the key
+   * wins. Environment keys and path keys never look alike, so both live in the same layers.
    */
   private _lookup(key: string): Found | undefined {
-    if (this._ota.has(key)) {
-      return { value: this._ota.get(key), source: 'ota', rank: OTA_RANK };
-    }
-    for (let index = this._remoteValues.length - 1; index >= 0; index -= 1) {
-      const remote = this._remoteValues[index];
-      if (remote?.values.has(key) === true) {
-        return { value: remote.values.get(key), source: remote.name, rank: REMOTE_RANK + index };
+    const layers = [...this._layers];
+    for (let index = layers.length - 1; index >= 0; index -= 1) {
+      const [name, values] = layers[index] ?? ['', new Map()];
+      if (values.has(key)) {
+        return { value: values.get(key), source: name, rank: LAYER_RANK + index };
       }
     }
     for (let index = this._sources.length - 1; index >= 0; index -= 1) {
@@ -998,6 +913,9 @@ export class ConfigEngine {
         );
       }
     }
+    if (instance !== undefined && problems.length === 0) {
+      problems.push(...this._validate(section, instance as Record<string, unknown>));
+    }
     if (problems.length > 0 || instance === undefined) {
       throw MultipleError.of(problems);
     }
@@ -1107,156 +1025,114 @@ export class ConfigEngine {
     return warnings;
   }
 
-  private async _applyOta(
-    changes: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
-    options: OtaOptions,
-  ): Promise<void> {
-    // Every section is checked and built before anything changes: one refused field or invalid
-    // value and no section changes, and nothing is left behind for later rebuilds.
-    const previousOta = new Map(this._ota);
-    const staged: {
-      readonly section: Section;
-      readonly fields: readonly string[];
-      readonly previous: Record<string, unknown>;
-      readonly built: Built;
-    }[] = [];
-    let fqn = '';
-    // A broken setup (two sections with one prefix) is not a problem of the OTA data.
-    const sections = this._sections();
-    try {
-      const pending: { section: Section; fields: string[]; previous: Record<string, unknown> }[] =
-        [];
-      for (const [path, keys] of Object.entries(changes)) {
-        fqn = path;
-        const section = sections.find((s) => s.path === path);
-        if (section === undefined) {
-          throw new OtaRejectedError({ section: path, reason: 'unknown section' });
-        }
-        const previous = this.get(section.cls as ConfigClass) as Record<string, unknown>;
-        const fields: string[] = [];
-        for (const [key, value] of Object.entries(keys)) {
-          const keyField = section.keyFields.find((k) => k.key === key);
-          if (keyField === undefined) {
-            throw new OtaRejectedError({ section: path, reason: `unknown key ${key}` });
-          }
-          const isSecret = fieldMarks(section.cls, keyField.field).isSecret;
-          const isAllowed = isSecret ? options.isRotation === true : keyField.options.ota !== false;
-          if (!isAllowed) {
-            throw new OtaRejectedError({
-              section: path,
-              reason: `${key} cannot change at run time`,
-            });
-          }
-          const transform = keyField.options.otaTransform;
-          this._ota.set(
-            keyField.pathKey,
-            transform === undefined ? value : transform(value, previous[keyField.field]),
-          );
-          fields.push(keyField.field);
-        }
-        pending.push({ section, fields, previous });
-      }
-      for (const p of pending) {
-        fqn = p.section.path ?? p.section.fqn;
-        staged.push({ ...p, built: this._build(p.section) });
-      }
-    } catch (e) {
-      this._restoreOta(previousOta);
-      throw e instanceof OtaRejectedError || e instanceof DeveloperError
-        ? e
-        : OtaRejectedError.from(e, { section: fqn, reason: 'invalid value' });
-    }
-    this._commit(new Map(staged.map((s) => [s.section.cls, s.built])));
-    const applied = staged.flatMap((s) => {
-      const next = s.built.instance as Record<string, unknown>;
-      const diff = Object.fromEntries(
-        s.fields
-          .filter((name) => !Object.is(s.previous[name], next[name]))
-          .map((name) => {
-            const isSecret = fieldMarks(s.section.cls, name).isSecret;
-            return [
-              name,
-              { from: isSecret ? '***' : s.previous[name], to: isSecret ? '***' : next[name] },
-            ];
+  /** The `validate` of each `@ConfigKey` field, then the section's; a throw is a refusal. */
+  private _validate(section: Section, instance: Record<string, unknown>): ConfigValueError[] {
+    const problems: ConfigValueError[] = [];
+    for (const keyField of section.keyFields) {
+      const check = keyField.options.validate;
+      if (check !== undefined && !safeCheck(check, instance[keyField.field])) {
+        problems.push(
+          new ConfigValueError({
+            key: keyField.pathKey,
+            problem: 'refused by the validate of its @ConfigKey',
+            section: section.fqn,
+            hint: 'The author of the section checks this value with the validate of @ConfigKey, at the load and before a change while running.',
+            fix: `Give ${keyField.pathKey} a value its validate accepts, or leave it unset for the field's default.`,
           }),
-      );
-      return Object.keys(diff).length === 0 ? [] : [{ ...s, next, diff }];
-    });
-    const audit = (outcome: ConfigAuditEntry['outcome']): void => {
-      for (const a of applied) {
-        this._audit.push({
-          at: new Date(),
-          actor: options.actor,
-          reason: options.reason,
-          section: a.section.fqn,
-          changes: a.diff,
-          outcome,
-          correlationId: callScope()?.correlationId,
-        });
-        const fields = {
-          section: a.section.fqn,
-          actor: options.actor,
-          reason: options.reason,
-          changes: a.diff,
-        };
-        if (outcome === 'applied') {
-          logger.named('leyyo.core.Config').info('config changed', fields);
-        } else {
-          logger.named('leyyo.core.Config').warn('config change rolled back', fields);
-        }
+        );
       }
-    };
-    const notified: (() => Promise<void>)[] = [];
-    try {
-      for (const a of applied) {
-        fqn = a.section.path ?? a.section.fqn;
-        for (const call of this._calls(a.section.cls, Object.keys(a.diff), options)) {
-          await call(a.next, a.previous);
-          notified.push(() => call(a.previous, a.next));
-        }
-      }
-    } catch (e) {
-      this._restoreOta(previousOta);
-      this._commit(new Map(staged.map((s) => [s.section.cls, this._build(s.section)])));
-      for (const undo of notified.reverse()) {
-        await undo().catch(() => undefined);
-      }
-      audit('rolled-back');
-      throw OtaRolledBackError.from(e, { section: fqn });
     }
-    audit('applied');
-  }
-
-  private _restoreOta(previous: ReadonlyMap<string, unknown>): void {
-    this._ota.clear();
-    for (const [k, v] of previous) {
-      this._ota.set(k, v);
-    }
-  }
-
-  /** Hook methods first (container order), then listeners in the order they were added. */
-  private _calls(
-    cls: AnyClass,
-    changed: readonly string[],
-    options: OtaOptions,
-  ): ((next: Record<string, unknown>, previous: Record<string, unknown>) => Promise<void>)[] {
-    const container = options.container ?? globalContainer;
-    const hooks = container.order(container.classesBy(onConfigChangeDefinition)).flatMap((host) =>
-      changeHooksOf(host)
-        .filter((h) => resolveForward(resolveKey(h.section) as AnyClass) === cls)
-        .map((h) => async (next: Record<string, unknown>, previous: Record<string, unknown>) => {
-          const instance = container.get(host) as Record<string, unknown>;
-          await (instance[h.member] as ConfigListener).call(instance, next, previous);
+    const check = configOptionsOf(section.cls)?.validate;
+    if (problems.length === 0 && check !== undefined && !safeCheck(check, instance)) {
+      problems.push(
+        new ConfigValueError({
+          key: section.path ?? section.prefix,
+          problem: 'refused by the validate of its section',
+          section: section.fqn,
+          hint: 'The author of the section checks its values together with the validate of @Config, at the load and before a change while running.',
+          fix: `Give the fields of ${section.fqn} values its validate accepts together.`,
         }),
-    );
-    const listeners = (this._listeners.get(cls) ?? [])
-      .filter((l) => l.field === undefined || changed.includes(l.field))
-      .map((l) => async (next: Record<string, unknown>, previous: Record<string, unknown>) => {
-        await (l.field === undefined
-          ? l.fn(next, previous)
-          : l.fn(next[l.field], previous[l.field]));
-      });
-    return [...hooks, ...listeners];
+      );
+    }
+    return problems;
+  }
+
+  /** A section a change may name: one with a path, with its `@ConfigKey` fields. */
+  private _changeSection(cls: AnyClass): ChangeSection | undefined {
+    if (configOptionsOf(cls) === undefined) {
+      return undefined;
+    }
+    const section = this._describe(cls);
+    if (section.path === undefined) {
+      return undefined;
+    }
+    return {
+      cls: section.cls,
+      name: section.path,
+      fqn: section.fqn,
+      fields: section.keyFields.map((k) => {
+        const marks = fieldMarks(section.cls, k.field);
+        return { field: k.field, key: k.key, isSealed: marks.isSealed, isSecret: marks.isSecret };
+      }),
+    };
+  }
+
+  /**
+   * Builds the sections that `values` names with them in `layer`; a key that is no section path
+   * (an environment key) rebuilds every active section. Nothing changes until `commit`.
+   */
+  private _stage(
+    layer: string,
+    values: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
+  ): ChangeStage {
+    const flat = flattenConfig(values);
+    const sections = this._sections().filter((s) => this._isActive(s));
+    const roots = Object.keys(values);
+    const targets = roots.every((r) => sections.some((s) => s.path === r))
+      ? sections.filter((s) => s.path !== undefined && roots.includes(s.path))
+      : sections;
+    const next = new Map(this._layers);
+    next.set(layer, new Map([...(this._layers.get(layer) ?? []), ...flat]));
+    const saved = this._layers;
+    let built: Map<AnyClass, Built>;
+    this._layers = next;
+    try {
+      built = this._buildAll(targets);
+    } finally {
+      this._layers = saved;
+    }
+    const staged = [...built].flatMap(([cls, b]) => {
+      const previous = this._instances.get(cls);
+      return previous === undefined || b.instance === undefined
+        ? []
+        : [{ cls, previous, next: b.instance }];
+    });
+    return {
+      sections: staged,
+      commit: () => {
+        // Only the keys of this change: another section may have changed the layer meanwhile.
+        const current = new Map(this._layers.get(layer) ?? []);
+        const before = new Map([...flat.keys()].map((k) => [k, current.get(k)] as const));
+        const had = new Set([...flat.keys()].filter((k) => current.has(k)));
+        for (const [k, v] of flat) {
+          current.set(k, v);
+        }
+        this._layers.set(layer, current);
+        this._commit(built);
+        return () => {
+          const now = new Map(this._layers.get(layer) ?? []);
+          for (const [k, v] of before) {
+            if (had.has(k)) {
+              now.set(k, v);
+            } else {
+              now.delete(k);
+            }
+          }
+          this._layers.set(layer, now);
+          this._commit(this._buildAll(targets));
+        };
+      },
+    };
   }
 }
 
@@ -1275,7 +1151,7 @@ function keyOfPath(path: string, pathKey: ReadonlyMap<string, string>): string {
   return path;
 }
 
-function safeCheck(check: ClearEnvCheck, value: unknown): boolean {
+function safeCheck<V>(check: ((value: V) => boolean) | ClearEnvCheck, value: V): boolean {
   try {
     return check(value);
   } catch {

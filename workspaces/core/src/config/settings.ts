@@ -1,7 +1,5 @@
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
-import { callScope, runInScope } from '../handler/scope.ts';
-import { logger } from '../log/logger.ts';
 import { parseInput, ValidationError } from '../pipeline/input.ts';
 import { fieldsOf } from '../pipeline/rules.ts';
 import { builtin } from '../registry/builtins.ts';
@@ -9,32 +7,30 @@ import { peekFqn, setFqn } from '../registry/fqn.ts';
 import { resolveForward } from '../registry/forward.ts';
 import { packageAssets } from '../registry/package-assets.ts';
 import { registry, type AnyClass, type UniversalDecorator } from '../registry/registry.ts';
-import { fieldMarks, type ConfigClass } from './decorators.ts';
 import {
-  ConfigLoadError,
-  ConfigValueError,
-  OtaRejectedError,
-  OtaRolledBackError,
-  type ConfigAuditEntry,
-  type ConfigListener,
-} from './engine.ts';
+  ChangeRegistrations,
+  type ChangeAccess,
+  type ChangeSection,
+  type ChangeStage,
+  type ConfigFieldListener,
+  type ConfigSectionListener,
+} from './changes.ts';
+import { fieldMarks, type ConfigClass } from './decorators.ts';
+import { ConfigLoadError, ConfigValueError } from './engine.ts';
 
 /** Values by settings FQN and field: `{ "leyyo.entity.WorkerSettings": { "batchSize": 500 } }`. */
 export type SettingsValues = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
-/** An asynchronous source of settings (a settings server), loaded at bootstrap. */
-export interface RemoteSettingsSource {
-  /** Shown in the audit and in errors. */
-  readonly name: string;
-  /** The values, by settings FQN and field. */
-  load(): Promise<SettingsValues>;
-}
-
-/** Who changes settings while running, and why. */
-export interface SettingsChangeOptions {
-  /** Who made the change, e.g. a user or a system. */
-  readonly actor: string;
-  readonly reason?: string;
+/**
+ * The members of `SettingsEngine` only leyyo packages use: its `$leyyo` view.
+ * @internal
+ */
+export interface SettingsLeyyo {
+  /**
+   * Gives a config package what it needs to change settings while running (`@leyyo/app-config`).
+   * Nothing calls it in the core: without such a package, settings stay as they were loaded.
+   */
+  useChanges(): ChangeAccess;
 }
 
 const settingsDef = builtin('leyyo.core.Settings', () =>
@@ -52,8 +48,9 @@ const settingsDef = builtin('leyyo.core.Settings', () =>
  * batch sizes), e.g. `@Settings(FQN.of('WorkerSettings')) class WorkerSettings { @Field('integer')
  * batchSize = 500 }`. Unlike `@Config` they are never read from the environment and hold no
  * secrets; every field has its default in code. Layers, later wins: the default in code, the
- * packages' `assets/settings/default.json`, the application's, a settings server, OTA. A file
- * holds them by FQN: `{ "<fqn>": { "batchSize": 200 } }`. Read them with `settings.get(Cls)`.
+ * packages' `assets/settings/default.json`, the application's, values given to `settings.load`,
+ * then the layers of a config package (a settings server, changes while running). A file holds
+ * them by FQN: `{ "<fqn>": { "batchSize": 200 } }`. Read them with `settings.get(Cls)`.
  */
 export const Settings = settingsDef.factory(
   (fqn: string): UniversalDecorator =>
@@ -65,7 +62,7 @@ export const Settings = settingsDef.factory(
     },
 );
 
-/** A layer of values: the files of one folder, a settings server, or OTA. */
+/** A layer of values: the files of one folder, the values of the load, or a config package's. */
 interface Layer {
   readonly name: string;
   readonly values: SettingsValues;
@@ -74,8 +71,8 @@ interface Layer {
 /** The state that builds the settings; a change replaces one part of it. */
 interface State {
   readonly files: readonly Layer[];
-  readonly remote: readonly Layer[];
-  readonly ota: SettingsValues;
+  /** Values given to `load`, then the layers of a config package by name, later wins. */
+  readonly layers: readonly Layer[];
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -93,25 +90,44 @@ function merge(base: unknown, over: unknown): unknown {
   return out;
 }
 
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
-
-const log = logger.named('leyyo.core.Settings');
-
 /**
  * The settings of the process (`@Settings` classes): built from their layers, checked with their
- * types and validators, frozen and swapped as a whole. A change (a file, a settings server, OTA)
- * is all or nothing: one problem and nothing changes; listeners see every section that changed, and
- * a failing listener rolls the change back. See `settings`.
+ * types and validators, frozen and swapped as a whole; one problem and nothing changes. They stay
+ * as loaded unless a config package changes them while running. See `settings`.
  */
 export class SettingsEngine {
-  private _state: State = { files: [], remote: [], ota: {} };
-  private _remotes: readonly RemoteSettingsSource[] = [];
+  private _state: State = { files: [], layers: [] };
   private _instances = new Map<AnyClass, object>();
   private _isLoaded = false;
   private _warnings: readonly string[] = [];
-  private readonly _listeners = new Map<AnyClass, ConfigListener[]>();
-  private readonly _audit: ConfigAuditEntry[] = [];
-  private _queue: Promise<unknown> = Promise.resolve();
+  private readonly _changes = new ChangeRegistrations(
+    (cls) => this._changeSection(cls),
+    'settings',
+  );
+  private _view: SettingsLeyyo | undefined;
+
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  get $leyyo(): SettingsLeyyo {
+    this._view ??= {
+      useChanges: () => ({
+        sections: () =>
+          this._classes().flatMap((cls) => {
+            const section = this._changeSection(cls);
+            return section === undefined ? [] : [section];
+          }),
+        openFields: (cls, container) => this._changes.openFields(cls, container),
+        handlers: (cls, container) => this._changes.handlers(cls, container),
+        check: (container) => {
+          this._changes.check(container);
+        },
+        stage: (layer, values) => this._stage(layer, values),
+      }),
+    };
+    return this._view;
+  }
 
   /** Whether `load` has run. */
   get isLoaded(): boolean {
@@ -123,48 +139,28 @@ export class SettingsEngine {
     return this._warnings;
   }
 
-  /** The changes made while running (files, settings servers, OTA), oldest first. */
-  get audit(): readonly ConfigAuditEntry[] {
-    return this._audit;
-  }
-
   /**
-   * Reads the asset files and builds every section, all or nothing; returns the warnings.
+   * Reads the asset files and builds every section, all or nothing; returns the warnings. `values`
+   * (by FQN and field) come above the files, e.g. the settings of a test.
    * @throws {ConfigLoadError} with one error per problem; {DeveloperError}
    * `leyyo.core.assets.invalid-file`, `leyyo.core.settings.no-default`, `leyyo.core.settings.secret`.
    */
-  load(): readonly string[] {
-    const state = { ...this._state, files: this._readFiles() };
+  load(options: { readonly values?: SettingsValues } = {}): readonly string[] {
+    const state: State = {
+      files: this._readFiles(),
+      layers:
+        options.values === undefined
+          ? this._state.layers
+          : [
+              { name: 'load', values: options.values },
+              ...this._state.layers.filter((l) => l.name !== 'load'),
+            ],
+    };
     this._instances = this._buildAll(state);
     this._state = state;
     this._isLoaded = true;
     this._warnings = this._unknown(state);
     return this._warnings;
-  }
-
-  /** Adds a settings server, loaded by `loadRemote`. */
-  useRemote(source: RemoteSettingsSource): this {
-    this._remotes = [...this._remotes, source];
-    return this;
-  }
-
-  /**
-   * Loads the settings servers and applies their values, all or nothing.
-   * @throws {ConfigLoadError} when a server or a value fails.
-   */
-  async loadRemote(): Promise<void> {
-    if (this._remotes.length === 0) {
-      return;
-    }
-    const results = await Promise.allSettled(
-      this._remotes.map(async (r) => ({ name: r.name, values: await r.load() })),
-    );
-    const failed = results.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []));
-    if (failed.length > 0) {
-      throw ConfigLoadError.of(failed, 'Remote settings could not be loaded');
-    }
-    const remote = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
-    await this._change((s) => ({ ...s, remote }), { actor: 'remote' }, false);
   }
 
   /**
@@ -199,64 +195,32 @@ export class SettingsEngine {
   }
 
   /**
-   * Listens to changes of a section: `(next, previous)`. A listener that throws rolls the change
-   * back. Returns a function that stops listening.
+   * Listens to settings while running and lets every field that is not sealed change; the
+   * listener (optional) takes the changed fields, `{ batchSize: { previous: 500, next: 300 } }`,
+   * after the field listeners. Only a config package (`@leyyo/app-config`) applies changes;
+   * without one, settings stay as loaded. Returns a function that stops listening.
+   * @throws {DeveloperError} `leyyo.core.config.listen-no-section` for a class without `@Settings`.
    */
-  onChange(cls: AnyClass, listener: ConfigListener): () => void {
-    const target = resolveForward(cls);
-    this._listeners.set(target, [...(this._listeners.get(target) ?? []), listener]);
-    return () => {
-      this._listeners.set(
-        target,
-        (this._listeners.get(target) ?? []).filter((l) => l !== listener),
-      );
-    };
-  }
-
-  /** Changes while running. */
-  readonly ota = {
-    /**
-     * Applies a change by FQN and field: `settings.ota.apply({ '<fqn>': { batchSize: 200 } },
-     * { actor })`. Fields of objects are merged; a later OTA of the same field wins. One change at
-     * a time, in an `ota` context, with an audit entry.
-     * @throws {OtaRejectedError} 422 for an unknown section or field, or a value that does not
-     * fit; nothing changed. {OtaRolledBackError} when a listener failed and it was rolled back.
-     */
-    apply: (changes: SettingsValues, options: SettingsChangeOptions): Promise<void> =>
-      this._change(
-        (s) => {
-          const known = this._classes();
-          for (const [fqn, fields] of Object.entries(changes)) {
-            const cls = known.find((c) => peekFqn(c) === fqn);
-            if (cls === undefined) {
-              throw new OtaRejectedError({ section: fqn, reason: 'unknown section' });
-            }
-            const names = fieldsOf(cls).map((f) => f.name);
-            const unknown = Object.keys(fields).find((k) => !names.includes(k));
-            if (unknown !== undefined) {
-              throw new OtaRejectedError({ section: fqn, reason: `unknown key ${unknown}` });
-            }
-          }
-          return { ...s, ota: merge(s.ota, changes) as SettingsValues };
-        },
-        options,
-        true,
-      ),
-  };
-
+  onChange<T>(cls: ConfigClass<T>, listener?: ConfigSectionListener): () => void;
   /**
-   * Applies the asset files again whenever one changes (e.g. a Kubernetes ConfigMap update), like
-   * an OTA change by `file`; a file that fails is logged and the settings stay as they are.
-   * Returns a function that stops watching.
+   * Listens to one field while running and lets it change; the listener (optional) takes
+   * `(next, previous)`.
+   * @throws {DeveloperError} `leyyo.core.config.listen-unknown-field`,
+   * `leyyo.core.config.listen-locked-field`.
    */
-  watch(): () => void {
-    return packageAssets.watch('settings', () => {
-      this._change((s) => ({ ...s, files: this._readFiles() }), { actor: 'file' }, false).catch(
-        (e: unknown) => {
-          log.error('settings files could not be applied', BaseError.cast(e));
-        },
-      );
-    });
+  onChange<T>(
+    cls: ConfigClass<T>,
+    field: keyof T & string,
+    listener?: ConfigFieldListener,
+  ): () => void;
+  onChange(
+    cls: ConfigClass,
+    a?: string | ConfigSectionListener,
+    b?: ConfigFieldListener,
+  ): () => void {
+    return typeof a === 'string'
+      ? this._changes.add(cls, a, b)
+      : this._changes.add(cls, undefined, a);
   }
 
   /** Sets a section's values in a test, bypassing the layers and rules. Only for tests. */
@@ -265,16 +229,13 @@ export class SettingsEngine {
     this._instances.set(resolveForward(cls as AnyClass), Object.freeze(instance));
   }
 
-  /** Forgets every value, server, listener and audit entry. Only for tests. */
+  /** Forgets every value, layer and listener. Only for tests. */
   $testReset(): void {
-    this._state = { files: [], remote: [], ota: {} };
-    this._remotes = [];
+    this._state = { files: [], layers: [] };
     this._instances = new Map();
     this._isLoaded = false;
     this._warnings = [];
-    this._listeners.clear();
-    this._audit.length = 0;
-    this._queue = Promise.resolve();
+    this._changes.clear();
   }
 
   private _classes(): readonly AnyClass[] {
@@ -364,7 +325,7 @@ export class SettingsEngine {
       }
       raw = merge(raw, { [field.name]: merge({}, defaults[field.name]) });
     }
-    for (const layer of [...state.files, ...state.remote, { name: 'ota', values: state.ota }]) {
+    for (const layer of [...state.files, ...state.layers]) {
       const values = layer.values[fqn];
       if (values !== undefined) {
         raw = merge(raw, values);
@@ -382,7 +343,7 @@ export class SettingsEngine {
             key,
             problem: item.message,
             section: fqn,
-            hint: 'The layers of settings (code, files, settings servers, OTA) are merged and checked against the field types.',
+            hint: 'The layers of settings (code, files, settings servers, changes while running) are merged and checked against the field types.',
             fix: `Correct the value of ${key} in the settings files or the settings server, or remove it for the default in code.`,
           });
         }),
@@ -390,95 +351,93 @@ export class SettingsEngine {
     }
   }
 
-  /**
-   * Builds every section from the next state, swaps the ones that changed and tells their
-   * listeners; a failing listener restores the previous state. One change at a time. A value of
-   * an OTA change that does not fit is the caller's mistake (`OtaRejectedError`).
-   */
-  private _change(
-    next: (state: State) => State,
-    options: SettingsChangeOptions,
-    isOta: boolean,
-  ): Promise<void> {
-    const run = this._queue.then(() => runInScope('ota', () => this._apply(next, options, isOta)));
-    this._queue = run.catch(() => undefined);
-    return run;
+  /** A section a change may name: every `@Settings` class, by its FQN, with its fields. */
+  private _changeSection(cls: AnyClass): ChangeSection | undefined {
+    if (registry.decoratorsOf(cls, { def: settingsDef }).length === 0) {
+      return undefined;
+    }
+    return {
+      cls,
+      name: peekFqn(cls) ?? cls.name,
+      fqn: peekFqn(cls) ?? cls.name,
+      fields: fieldsOf(cls).map((f) => ({
+        field: f.name,
+        key: f.name,
+        isSealed: fieldMarks(cls, f.name).isSealed,
+        isSecret: false,
+      })),
+    };
   }
 
-  private async _apply(
-    next: (state: State) => State,
-    options: SettingsChangeOptions,
-    isOta: boolean,
-  ): Promise<void> {
-    const previousState = this._state;
-    let state: State;
-    let built: Map<AnyClass, object>;
-    try {
-      state = next(previousState);
-      built = this._buildAll(state);
-    } catch (e) {
-      throw !isOta || e instanceof OtaRejectedError || e instanceof DeveloperError
-        ? e
-        : OtaRejectedError.from(e, { section: '', reason: 'invalid value' });
+  /**
+   * Builds the sections named by `values` (by FQN and field) with them in `layer`; a field
+   * replaces the layer's value of that field. Nothing changes until `commit`.
+   */
+  private _stage(layer: string, values: SettingsValues): ChangeStage {
+    if (!this._isLoaded) {
+      this.load();
     }
-    const previous = this._instances;
-    const changed = [...built].flatMap(([cls, instance]) => {
-      const before = previous.get(cls) as Record<string, unknown> | undefined;
-      const after = instance as Record<string, unknown>;
-      if (before === undefined) {
-        return [];
-      }
-      const diff = Object.fromEntries(
-        Object.keys(after)
-          .filter((k) => !same(before[k], after[k]))
-          .map((k) => [k, { from: before[k], to: after[k] }]),
+    const known = this._classes();
+    const targets = known.filter((c) => Object.hasOwn(values, peekFqn(c) ?? ''));
+    const withValues = (base: readonly Layer[]): Layer[] => {
+      const found = base.find((l) => l.name === layer);
+      const merged: Record<string, Record<string, unknown>> = Object.fromEntries(
+        Object.entries(found?.values ?? {}).map(([k, v]) => [k, { ...v }]),
       );
-      return Object.keys(diff).length === 0 ? [] : [{ cls, before, after, diff }];
-    });
-    this._state = state;
-    this._instances = built;
-    const audit = (outcome: ConfigAuditEntry['outcome']): void => {
-      for (const c of changed) {
-        const section = peekFqn(c.cls) ?? c.cls.name;
-        this._audit.push({
-          at: new Date(),
-          actor: options.actor,
-          reason: options.reason,
-          section,
-          changes: c.diff,
-          outcome,
-          correlationId: callScope()?.correlationId,
-        });
-        const fields = { section, actor: options.actor, reason: options.reason, changes: c.diff };
-        if (outcome === 'applied') {
-          log.info('settings changed', fields);
-        } else {
-          log.warn('settings change rolled back', fields);
-        }
+      for (const [fqn, fields] of Object.entries(values)) {
+        merged[fqn] = { ...merged[fqn], ...fields };
       }
+      const next = { name: layer, values: merged };
+      return found === undefined ? [...base, next] : base.map((l) => (l.name === layer ? next : l));
     };
-    const notified: (() => Promise<void>)[] = [];
-    let section = '';
-    try {
-      for (const c of changed) {
-        section = peekFqn(c.cls) ?? c.cls.name;
-        for (const listener of this._listeners.get(c.cls) ?? []) {
-          await listener(c.after, c.before);
-          notified.push(async () => {
-            await listener(c.before, c.after);
-          });
+    const built = this._buildAll(
+      { ...this._state, layers: withValues(this._state.layers) },
+      targets,
+    );
+    const sections = [...built].flatMap(([cls, next]) => {
+      const previous = this._instances.get(cls);
+      return previous === undefined ? [] : [{ cls, previous, next }];
+    });
+    return {
+      sections,
+      commit: () => {
+        // Only the fields of this change: another section may have changed the layer meanwhile.
+        const before = this._state;
+        this._state = { ...before, layers: withValues(before.layers) };
+        const previous = new Map(sections.map((s) => [s.cls, s.previous] as const));
+        for (const [cls, next] of built) {
+          this._instances.set(cls, next);
         }
-      }
-    } catch (e) {
-      this._state = previousState;
-      this._instances = previous;
-      for (const undo of notified.reverse()) {
-        await undo().catch(() => undefined);
-      }
-      audit('rolled-back');
-      throw OtaRolledBackError.from(e, { section });
-    }
-    audit('applied');
+        return () => {
+          const now = this._state.layers.find((l) => l.name === layer);
+          const old = before.layers.find((l) => l.name === layer);
+          const restored: Record<string, Record<string, unknown>> = Object.fromEntries(
+            Object.entries(now?.values ?? {}).map(([k, v]) => [k, { ...v }]),
+          );
+          for (const [fqn, fields] of Object.entries(values)) {
+            const kept: Record<string, unknown> = { ...restored[fqn] };
+            for (const field of Object.keys(fields)) {
+              const oldValues = old?.values[fqn];
+              if (oldValues !== undefined && Object.hasOwn(oldValues, field)) {
+                kept[field] = oldValues[field];
+              } else {
+                Reflect.deleteProperty(kept, field);
+              }
+            }
+            restored[fqn] = kept;
+          }
+          this._state = {
+            ...this._state,
+            layers: this._state.layers.map((l) =>
+              l.name === layer ? { name: layer, values: restored } : l,
+            ),
+          };
+          for (const [cls, instance] of previous) {
+            this._instances.set(cls, instance);
+          }
+        };
+      },
+    };
   }
 }
 

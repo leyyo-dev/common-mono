@@ -8,6 +8,11 @@ import type { Container } from '../di/container.ts';
 export interface LifecycleExtension {
   /** The FQN of the extension, for logs and for adding it once. */
   readonly name: string;
+  /**
+   * Runs at the bootstrap stage, before the container creates its instances, e.g. to load values
+   * from a remote source; a throw fails the start. Optional.
+   */
+  bootstrap?(): Promise<void>;
   /** Attaches the extension to the instances of the container; returns what detaches it. */
   attach(container: Container): () => void;
 }

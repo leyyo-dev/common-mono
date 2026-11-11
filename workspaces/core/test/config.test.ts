@@ -17,11 +17,10 @@ import {
   InjectConfig,
   OnConfigChange,
   ConfigKey,
-  OtaRejectedError,
-  OtaRolledBackError,
   parseInput,
   Port,
   redact,
+  Sealed,
   Secret,
   Url,
   type ConfigSource,
@@ -77,6 +76,17 @@ class DbConfig {
 @Config('config.test.Cache', { prefix: 'CACHET', switchable: true })
 class CacheConfig {
   @Field('text') @Url({ protocols: ['redis'] }) url = 'redis://localhost';
+}
+
+@Config('config.test.Guarded', {
+  prefix: 'GUARDED',
+  path: 'config.test.guarded',
+  validate: (v) => Number(v['size']) % 2 === 0,
+})
+class GuardedConfig {
+  @Field('integer') @ConfigKey({ validate: (v) => Number(v) <= 100 }) size = 10;
+  @Field('text') @ConfigKey() @Sealed() url = 'redis://localhost';
+  @Field('text') @ConfigKey() @Sealed() @Secret() key = 'k';
 }
 
 const ReplicaDb = forkConfig(DbConfig, 'config.test.ReplicaDb', {
@@ -201,146 +211,128 @@ describe('[13.1] loading', () => {
   });
 });
 
-describe('[13.2] OTA and listeners', () => {
+describe('[13.2] listeners and changes', () => {
   const load = () => {
     config.load({ sources: [source('env', base())] });
   };
+  const changes = () => config.$leyyo.useChanges();
 
-  it('[13.2.1] changes allowed fields, notifies listeners and keeps an audit', async () => {
-    load();
-    const seen: string[] = [];
-    const stop = config.onChange(DbConfig, (next, previous) => {
-      seen.push(
-        `section ${String((previous as DbConfig).poolSize)}->${String((next as DbConfig).poolSize)}`,
-      );
-    });
-    config.onChange(DbConfig, 'poolSize', (value) => {
-      seen.push(`field ${String(value)}`);
-    });
-    await config.ota.apply(
-      { 'config.test.db': { poolSize: '20' } },
-      { actor: 'ops', reason: 'load' },
-    );
-    expect(config.get(DbConfig).poolSize).toBe(20);
-    expect(seen).toEqual(['section 10->20', 'field 20']);
-    expect(config.audit.at(-1)).toMatchObject({
-      actor: 'ops',
-      outcome: 'applied',
-      changes: { poolSize: { from: 10, to: 20 } },
-    });
-    expect(config.report().find((r) => r.key === 'config.test.db.poolSize')?.source).toBe('ota');
-    stop();
-    // The same value again changes nothing and notifies nobody.
-    await config.ota.apply({ 'config.test.db': { poolSize: 20 } }, { actor: 'ops' });
-    expect(seen).toHaveLength(2);
-  });
-
-  it('[13.2.2] refuses fields without @ConfigKey, secrets outside a rotation and invalid values', async () => {
-    load();
-    await expect(
-      config.ota.apply({ 'config.test.db': { port: 1 } }, { actor: 'x' }),
-    ).rejects.toThrow(OtaRejectedError);
-    await expect(
-      config.ota.apply({ 'config.test.db': { password: 'new' } }, { actor: 'x' }),
-    ).rejects.toThrow(OtaRejectedError);
-    await config.ota.apply(
-      { 'config.test.db': { password: 'rotated' } },
-      { actor: 'vault', isRotation: true },
-    );
-    expect(config.get(DbConfig).password).toBe('rotated');
-    expect(config.audit.at(-1)?.changes).toEqual({ password: { from: '***', to: '***' } });
-    await expect(
-      config.ota.apply({ 'config.test.db': { poolSize: 'many' } }, { actor: 'x' }),
-    ).rejects.toThrow(OtaRejectedError);
-    expect(config.get(DbConfig).poolSize).toBe(10);
-  });
-
-  it('[13.2.3] a failing listener rolls the change back and notifies again', async () => {
-    load();
-    const calls: number[] = [];
-    @Injectable()
-    class Pool {
-      @OnConfigChange(DbConfig) resize(next: DbConfig): void {
-        calls.push(next.poolSize);
-      }
-    }
-    config.onChange(DbConfig, 'poolSize', (value) => {
-      if (value === 99) {
-        throw new Error('cannot resize');
-      }
-    });
-    const container = new Container({ classes: [Pool] });
-    await expect(
-      config.ota.apply({ 'config.test.db': { poolSize: 99 } }, { actor: 'x', container }),
-    ).rejects.toThrow(OtaRolledBackError);
-    expect(config.get(DbConfig).poolSize).toBe(10);
-    expect(calls).toEqual([99, 10]);
-    expect(config.audit.at(-1)?.outcome).toBe('rolled-back');
-  });
-
-  it('[13.2.4] @InjectConfig always reads the current values', async () => {
+  it('[13.2.4] @InjectConfig always reads the current values', () => {
     load();
     class Uses {
       @InjectConfig(DbConfig) accessor db!: DbConfig;
     }
     const uses = new Uses();
     expect(uses.db.poolSize).toBe(10);
-    await config.ota.apply({ 'config.test.db': { poolSize: 30 } }, { actor: 'x' });
+    changes()
+      .stage('change', { 'config.test.db': { poolSize: 30 } })
+      .commit();
     expect(uses.db.poolSize).toBe(30);
   });
-  it('[13.2.5] a refused change leaves nothing behind, in any section', async () => {
+
+  it('[13.2.7] listening opens fields: a field, or every field of a section but sealed and secret ones', () => {
     load();
-    await expect(
-      config.ota.apply({ 'config.test.db': { poolSize: 50, port: 1 } }, { actor: 'x' }),
-    ).rejects.toThrow(OtaRejectedError);
-    await expect(
-      config.ota.apply(
-        { 'config.test.db': { poolSize: 40 }, 'config.test.replica-db': { poolSize: 'bad' } },
-        { actor: 'x' },
-      ),
-    ).rejects.toThrow(OtaRejectedError);
-    expect(config.get(DbConfig).poolSize).toBe(10);
-    // A later rebuild must not pick up a value of a refused change.
-    await config.ota.apply(
-      { 'config.test.db': { password: 'rotated' } },
-      { actor: 'vault', isRotation: true },
-    );
-    expect(config.get(DbConfig).poolSize).toBe(10);
-    expect(config.audit).toHaveLength(1);
+    expect(changes().openFields(DbConfig).size).toBe(0);
+    const stopField = config.onChange(DbConfig, 'poolSize');
+    expect([...changes().openFields(DbConfig)]).toEqual(['poolSize']);
+    stopField();
+    config.onChange(GuardedConfig, () => undefined);
+    expect([...changes().openFields(GuardedConfig)]).toEqual(['size']);
+    expect(
+      changes()
+        .sections()
+        .find((s) => s.name === 'config.test.guarded')?.fields,
+    ).toEqual([
+      { field: 'size', key: 'size', isSealed: false, isSecret: false },
+      { field: 'url', key: 'url', isSealed: true, isSecret: false },
+      { field: 'key', key: 'key', isSealed: true, isSecret: true },
+    ]);
   });
 
-  it('[13.2.6] wrong OTA data is a 422 validation error, never one of the developer', async () => {
+  it('[13.2.8] listening to a sealed, secret or unknown field, or to a section without a path, is a developer error', () => {
     load();
-    let error: unknown;
-    try {
-      await config.ota.apply({ 'config.test.db': { poolSize: 'many' } }, { actor: 'x' });
-    } catch (e) {
-      error = e;
+    expect(codeOf(() => config.onChange(GuardedConfig, 'url'))).toBe(
+      'leyyo.core.config.listen-locked-field',
+    );
+    expect(codeOf(() => config.onChange(DbConfig, 'password'))).toBe(
+      'leyyo.core.config.listen-locked-field',
+    );
+    expect(codeOf(() => config.onChange(DbConfig, 'port'))).toBe(
+      'leyyo.core.config.listen-unknown-field',
+    );
+    expect(codeOf(() => config.onChange(CacheConfig))).toBe('leyyo.core.config.listen-no-section');
+    @Injectable()
+    class Watcher {
+      @OnConfigChange(GuardedConfig, 'key') rotate(): void {
+        // never called
+      }
     }
-    expect(error).toBeInstanceOf(OtaRejectedError);
-    expect((error as OtaRejectedError).group).toBe('validation');
-    expect((error as OtaRejectedError).params).toMatchObject({
-      $status: 422,
-      section: 'config.test.db',
+    const container = new Container({ classes: [Watcher] });
+    expect(
+      codeOf(() => {
+        changes().check(container);
+      }),
+    ).toBe('leyyo.core.config.listen-locked-field');
+  });
+
+  it('[13.2.9] a stage builds and checks, nothing changes until commit, and undo puts it back', () => {
+    load();
+    const stage = changes().stage('change', { 'config.test.db': { poolSize: '20' } });
+    expect(
+      stage.sections.map((s) => [(s.previous as DbConfig).poolSize, (s.next as DbConfig).poolSize]),
+    ).toEqual([[10, 20]]);
+    expect(config.get(DbConfig).poolSize).toBe(10);
+    const undo = stage.commit();
+    expect(config.get(DbConfig).poolSize).toBe(20);
+    expect(config.report().find((r) => r.key === 'config.test.db.poolSize')?.source).toBe('change');
+    undo();
+    expect(config.get(DbConfig).poolSize).toBe(10);
+    expect(() => changes().stage('change', { 'config.test.db': { poolSize: 'many' } })).toThrow(
+      ConfigLoadError,
+    );
+  });
+
+  it('[13.2.10] handlers: field listeners first, then the section, @OnConfigChange methods included', async () => {
+    load();
+    const seen: string[] = [];
+    @Injectable()
+    class Pool {
+      @OnConfigChange(DbConfig) resize(c: Record<string, { next: unknown }>): void {
+        seen.push(`hook ${Object.keys(c).join(',')}`);
+      }
+    }
+    const container = new Container({ classes: [Pool] });
+    config.onChange(DbConfig, (c) => {
+      seen.push(`section ${String(c['poolSize']?.previous)}->${String(c['poolSize']?.next)}`);
     });
+    config.onChange(DbConfig, 'poolSize', (next, previous) => {
+      seen.push(`field ${String(previous)}->${String(next)}`);
+    });
+    const handlers = changes().handlers(DbConfig, container);
+    expect(handlers.map((h) => h.field)).toEqual(['poolSize', undefined, undefined]);
+    for (const h of handlers) {
+      await h.run({ poolSize: { previous: 10, next: 20 } });
+    }
+    expect(seen).toEqual(['field 10->20', 'hook poolSize', 'section 10->20']);
+  });
+
+  it('[13.2.11] validate of @ConfigKey and of the section run at the load', () => {
+    expect(() =>
+      config.load({
+        sources: [source('env', { ...base(), GUARDED_SIZE: '500' })],
+      }),
+    ).toThrow(ConfigLoadError);
+    expect(() =>
+      config.load({
+        sources: [source('env', { ...base(), GUARDED_SIZE: '7' })],
+      }),
+    ).toThrow(ConfigLoadError);
+    config.load({ sources: [source('env', { ...base(), GUARDED_SIZE: '8' })] });
+    expect(config.get(GuardedConfig).size).toBe(8);
   });
 });
 
 describe('[13.3] remote sources and common values', () => {
-  it('[13.3.1] remote values win over local ones; a failing remote fails the load', async () => {
-    config.load({ sources: [source('env', base())] });
-    config.useRemote({
-      name: 'vault',
-      load: () => Promise.resolve({ DBT_PASSWORD: 'from-vault' }),
-    });
-    await config.loadRemote();
-    expect(config.get(DbConfig).password).toBe('from-vault');
-    expect(config.report().find((r) => r.key === 'DBT_PASSWORD')?.source).toBe('vault');
-    config.useRemote({ name: 'broken', load: () => Promise.reject(new Error('down')) });
-    await expect(config.loadRemote()).rejects.toThrow(ConfigLoadError);
-    expect(config.get(DbConfig).password).toBe('from-vault');
-  });
-
   it('[13.3.2] reads the common values under their usual names', () => {
     config.load({
       sources: [

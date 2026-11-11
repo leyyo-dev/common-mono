@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { Container, Lifecycle, lifecycleExtensions, Registry } from '@leyyo/core';
 
 describe('[44.1] lifecycle extensions', () => {
-  it('[44.1.1] attach after the bootstrap hooks, detach at stop; one name is added once', async () => {
+  it('[44.1.1] bootstrap before the container, attach after the bootstrap hooks, detach at stop; one name is added once', async () => {
     const calls: string[] = [];
     const extension = {
       name: 'test.extensions.Probe',
+      bootstrap: () => {
+        calls.push('bootstrap');
+        return Promise.resolve();
+      },
       attach: (container: Container) => {
         calls.push(`attach ${String(container instanceof Container)}`);
         return () => {
@@ -22,6 +26,6 @@ describe('[44.1] lifecycle extensions', () => {
     });
     await lifecycle.start();
     await lifecycle.stop();
-    expect(calls).toEqual(['attach true', 'detach']);
+    expect(calls).toEqual(['bootstrap', 'attach true', 'detach']);
   });
 });
