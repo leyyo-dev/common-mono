@@ -5,11 +5,10 @@ import type { LogFormat } from '../log/record.ts';
 
 /**
  * Log settings from the environment: `LOG_LEVEL` for every logger (levels per logger name come
- * from a log package, `logger.useRules`), `LOG_FORMAT`
- * (`json` or `text`; `text` on a developer machine by default), `LOG_PII_KEYS` (more keys masked
- * everywhere), the size limits (`LOG_MAX_STRING`, `LOG_MAX_ITEMS`, `LOG_MAX_KEYS`, `LOG_MAX_DEPTH`, `LOG_MAX_LINE`) and the
- * stack shortening (`LOG_SHORTCUTS="m=mercedes"`, `LOG_STACK_PREFIXES`, `LOG_STACK_COMPACT`,
- * `LOG_STACK_STRIP_DIRS`). Code wins over them.
+ * from a log package, `logger.useRules`), `LOG_FORMAT` (`json` or `text`; `text` on a developer
+ * machine by default), `LOG_PII_KEYS` (more keys masked everywhere) and the size limits
+ * (`LOG_MAX_STRING`, `LOG_MAX_ITEMS`, `LOG_MAX_KEYS`, `LOG_MAX_DEPTH`, `LOG_MAX_LINE`). Stack
+ * shortening comes from a log package (`logger.useStackShaper`). Code wins over them.
  */
 @Config('leyyo.core.LogConfig', { prefix: 'LOG' })
 export class LogConfig {
@@ -21,9 +20,4 @@ export class LogConfig {
   @Field('integer | undefined') maxKeys: number | undefined;
   @Field('integer | undefined') maxDepth: number | undefined;
   @Field('integer | undefined') maxLine: number | undefined;
-  /** Letter → npm scope without `@`: `m=mercedes` writes `@mercedes/` as `#m/` in stacks. */
-  @Field('Record<text, text>') shortcuts: Record<string, string> = {};
-  @Field('List<text>') stackPrefixes: string[] = [];
-  @Field('boolean') stackCompact = true;
-  @Field('List<text> | undefined') stackStripDirs: string[] | undefined;
 }

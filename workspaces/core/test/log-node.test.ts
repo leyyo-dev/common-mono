@@ -46,11 +46,10 @@ const profile = defineAslRules<{ email: string; tenant: string }>('node.test.Pro
 });
 
 describe('[22.1] logging on Node', () => {
-  it('[22.1.1] importing leyyo/core attaches no writer and shortens the working directory', () => {
+  it('[22.1.1] importing leyyo/core attaches no writer', () => {
     // Before any reset: the state the import left; lines go to the console.
     expect(provider.report()['log-writer']).toBeUndefined();
     expect(logger.writer).toBeUndefined();
-    expect(logger.stackLegend()).toContain(`~=${process.cwd()}/`);
     logger.$testReset();
   });
 

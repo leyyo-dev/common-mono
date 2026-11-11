@@ -465,35 +465,23 @@ describe('[14.1] logger', () => {
     expect(Object.keys(root)).not.toContain(String(ERROR_LOGGED));
   });
 
-  it('[14.1.17] stacks are shortened: project, node_modules, scopes, dist and src, internal frames', () => {
+  it('[14.1.17] stacks are written as they are, or shaped by a stack package', () => {
     const lines = logger.$testCapture();
-    logger.addStackPrefix('/srv/app');
-    logger.addShortcut('m', 'mercedes');
-    expect(() => logger.addShortcut('m', 'other')).toThrow('#m already stands for @mercedes');
-    expect(() => logger.addShortcut('l', 'leyyo')).toThrow('other than leyyo');
     const error = new BaseError('boom');
-    error.stack = [
-      'BaseError: boom',
-      '    at OrderService.save (file:///srv/app/dist/orders/service.js:42:7)',
-      '    at handle (/srv/app/node_modules/@mercedes/api-service/dist/orders/x.js:5:1)',
-      '    at core (/srv/app/node_modules/@leyyo/core/dist/handler/compile.js:9:2)',
-      '    at Router.handle (/srv/app/node_modules/express/lib/router/index.js:5:1)',
-      '    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)',
-      '    at /srv/app/src/main.ts:3:1',
-    ].join('\n');
+    error.stack = ['BaseError: boom', '    at /srv/app/src/main.ts:3:1'].join('\n');
     logger.error('failed', error);
-    expect(lines[0]?.error?.stack).toBe(
-      [
-        'BaseError: boom',
-        '    at OrderService.save (~/orders/service:42:7)',
-        '    at handle ($/#m/api-service/orders/x:5:1)',
-        '    at core ($/#_/core/handler/compile:9:2)',
-        '    at Router.handle ($/express/lib/router/index.js:5:1)',
-        '    at ~/main:3:1',
-      ].join('\n'),
+    expect(lines[0]?.error?.stack).toBe(error.stack);
+    logger.useStackShaper((stack) => stack.replaceAll('/srv/app/src/', '~/'));
+    // An error is written with its stack once; a new one shows the shaping.
+    const again = new BaseError('boom');
+    again.stack = error.stack;
+    logger.error('failed again', again);
+    expect(lines[1]?.error?.stack).toBe(['BaseError: boom', '    at ~/main.ts:3:1'].join('\n'));
+    expect(() => logger.useStackShaper((stack) => stack)).toThrow(
+      expect.objectContaining({ code: 'leyyo.core.log.already-set' }) as Error,
     );
-    expect(logger.stackLegend()).toBe('~=/srv/app/, $=node_modules, #m=@mercedes, #_=@leyyo');
   });
+
   it('[14.1.18] a level that is off is one empty function, switched by OTA and the config', () => {
     const log = logger.named('test.log.Switch');
     // A switch is built on its first use after a change; isEnabled builds it.
@@ -587,15 +575,14 @@ describe('[14.2] what the core logs', () => {
     await lifecycle.stop();
     expect(lines.map((l) => l.message)).toEqual([
       'config loaded',
-      'log stack shortcuts',
       'providers',
       'no security layer',
       'application started',
       'lifecycle hook failed',
       'application stopped',
     ]);
-    expect(lines[3]).toMatchObject({ level: 'warn' });
-    expect(lines[5]).toMatchObject({
+    expect(lines[2]).toMatchObject({ level: 'warn' });
+    expect(lines[4]).toMatchObject({
       level: 'error',
       logger: 'leyyo.core.Lifecycle',
       fields: { stage: 'shutdown', member: 'close' },

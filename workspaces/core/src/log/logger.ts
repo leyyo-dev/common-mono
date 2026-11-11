@@ -13,7 +13,6 @@ import { isLevelOn, type LineLevel, type LogLevel } from './level.ts';
 import { lineToJson, LogWriterProvider, type LogLine } from './provider.ts';
 import type { LogContext, LogFormat, LogRecord } from './record.ts';
 import { leyyoObject, LogSchemaProvider, type ContextReader } from './schema.ts';
-import { StackShortener } from './stack.ts';
 import { renderText } from './text.ts';
 import {
   BUILTIN_PII_KEYS,
@@ -88,23 +87,18 @@ interface LogState {
   readonly codePiiKeys: Set<string>;
   limits: Partial<LogLimits> | undefined;
   /** Letter → npm scope without `@`. */
-  readonly shortcuts: Map<string, string>;
-  readonly stackPrefixes: string[];
-  stackCompact: boolean | undefined;
-  stackStripDirs: readonly string[] | undefined;
+  /** Shapes the stacks of errors in lines (a stack package); without it they stay as they are. */
+  stackShaper: ((stack: string) => string) | undefined;
   valueCache: { version: number; settings: LogConfig | undefined; values: ValueSetup } | undefined;
 }
 
 /** How values of a line are built, for the settings of one version. */
 interface ValueSetup {
   readonly options: LogValueOptions;
-  readonly shortener: StackShortener;
 }
 
 const NO_ERROR = Symbol('no-error');
 const MAX_HELD = 1000;
-const SHORTCUT_LETTER = /^[a-z]$/;
-const SCOPE_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 const LIMIT_KEYS = ['maxString', 'maxItems', 'maxKeys', 'maxDepth', 'maxLine'] as const;
 
 const DURATION_LEVELS: Readonly<Record<DurationKind, LineLevel>> = {
@@ -530,33 +524,12 @@ function valueSetup(state: LogState): ValueSetup {
       limits[key] = value;
     }
   }
-  const letters = new Map<string, string>(Object.entries(settings?.shortcuts ?? {}));
-  for (const [letter, scope] of state.shortcuts) {
-    letters.set(letter, scope);
-  }
-  const scopes = new Map<string, string>();
-  for (const [letter, scope] of letters) {
-    if (SHORTCUT_LETTER.test(letter) && SCOPE_NAME.test(scope) && scope !== 'leyyo') {
-      scopes.set(`@${scope}`, `#${letter}`);
-    }
-  }
-  scopes.set('@leyyo', '#_');
-  const prefixes = [...(settings?.stackPrefixes ?? []), ...state.stackPrefixes]
-    .map((prefix) => (prefix.endsWith('/') ? prefix : `${prefix}/`))
-    .sort((a, b) => b.length - a.length);
-  const shortener = new StackShortener({
-    prefixes,
-    isCompact: state.stackCompact ?? settings?.stackCompact ?? true,
-    scopes,
-    stripDirs: state.stackStripDirs ?? settings?.stackStripDirs ?? ['dist', 'src'],
-  });
   const values: ValueSetup = {
     options: {
       isPiiKey: (key) => keys.has(key),
       limits: limits as unknown as LogLimits,
-      shortenStack: (stack) => shortener.shorten(stack),
+      shortenStack: state.stackShaper ?? ((stack) => stack),
     },
-    shortener,
   };
   state.valueCache = { version: state.version, settings, values };
   return values;
@@ -808,82 +781,17 @@ export class RootLogger extends Logger {
   }
 
   /**
-   * Writes an npm scope as a letter in stacks: `addShortcut('m', 'mercedes')` writes
-   * `@mercedes/` as `#m/`; `@leyyo` is always `#_`.
-   * @throws {DeveloperError} `leyyo.core.log.invalid-shortcut`, `leyyo.core.log.duplicate-shortcut`.
+   * Takes what shapes the stacks of errors in lines (a stack package: shorter paths, no internal
+   * frames), once at startup; without it stacks are written as they are.
+   * @throws {DeveloperError} `leyyo.core.log.already-set` when one is set.
    */
-  addShortcut(letter: string, scope: string): this {
-    const name = scope.startsWith('@') ? scope.slice(1) : scope;
-    if (!SHORTCUT_LETTER.test(letter) || !SCOPE_NAME.test(name) || name === 'leyyo') {
-      throw new DeveloperError(
-        'leyyo.core.log.invalid-shortcut',
-        'A stack shortcut is one letter a-z for an npm scope other than leyyo',
-        {
-          letter,
-          scope,
-          hint: 'Stacks write a scope as #<letter>/; #_ is kept for @leyyo, and longer marks would not be short.',
-          fix: "Give one lowercase letter and a scope name: logger.addShortcut('m', 'mercedes').",
-        },
-      );
+  useStackShaper(shaper: (stack: string) => string): this {
+    if (this._rootState.stackShaper !== undefined) {
+      throw alreadySet('stack shaper', 'useStackShaper');
     }
-    const shortcuts = this._rootState.shortcuts;
-    const taken = [...shortcuts].find(([l, s]) => l === letter || s === name);
-    if (taken !== undefined) {
-      throw new DeveloperError(
-        'leyyo.core.log.duplicate-shortcut',
-        `#${taken[0]} already stands for @${taken[1]}`,
-        {
-          letter,
-          scope: name,
-          hint: 'A shortcut stands for one scope and a scope has one shortcut, so stacks read back without doubt.',
-          fix: `Keep the shortcut #${taken[0]} for @${taken[1]}, or give @${name} a letter no other scope has.`,
-        },
-      );
-    }
-    shortcuts.set(letter, name);
+    this._rootState.stackShaper = shaper;
     bump(this._rootState);
     return this;
-  }
-
-  /** Adds a path prefix of the project, written as `~/` in stacks (the working directory is added by default). */
-  addStackPrefix(prefix: string): this {
-    if (prefix !== '' && !this._rootState.stackPrefixes.includes(prefix)) {
-      this._rootState.stackPrefixes.push(prefix);
-      bump(this._rootState);
-    }
-    return this;
-  }
-
-  /**
-   * Sets in code, once, whether `node_modules/` is written as `$/` (true by default).
-   * @throws {DeveloperError} `leyyo.core.log.already-set`.
-   */
-  setStackCompact(isCompact: boolean): this {
-    if (this._rootState.stackCompact !== undefined) {
-      throw alreadySet('stack compact setting', 'setStackCompact');
-    }
-    this._rootState.stackCompact = isCompact;
-    bump(this._rootState);
-    return this;
-  }
-
-  /**
-   * Sets in code, once, the folders dropped at the start of the project's and the scoped
-   * packages' stack paths (`dist` and `src` by default; never `bin`).
-   * @throws {DeveloperError} `leyyo.core.log.already-set`.
-   */
-  setStackStripDirs(dirs: readonly string[]): this {
-    if (this._rootState.stackStripDirs !== undefined) {
-      throw alreadySet('stack strip folders', 'setStackStripDirs');
-    }
-    this._rootState.stackStripDirs = [...dirs];
-    bump(this._rootState);
-    return this;
-  }
-
-  /** What the stack shortcuts stand for: `~=/srv/app/, $=node_modules, #m=@mercedes, #_=@leyyo`. */
-  stackLegend(): string {
-    return valueSetup(this._rootState).shortener.legend();
   }
 
   /** The names of the loggers used so far, sorted; the hub declares them. */
@@ -905,7 +813,6 @@ export class RootLogger extends Logger {
   verify(): void {
     const state = this._rootState;
     const problems: string[] = [];
-    const settings = logSettings();
     const format = effectiveFormat(state);
     const schema = effectiveSchema(state);
     const writer = state.writer ?? CONSOLE_OUTPUT;
@@ -913,12 +820,6 @@ export class RootLogger extends Logger {
       const what = format === 'json' ? `json in schema "${schema.tech}"` : format;
       problems.push(`log writer "${writer.label}" cannot write ${what}`);
     }
-    for (const [letter, scope] of Object.entries(settings?.shortcuts ?? {})) {
-      if (!SHORTCUT_LETTER.test(letter) || !SCOPE_NAME.test(scope) || scope === 'leyyo') {
-        problems.push(`LOG_SHORTCUTS entry "${letter}=${scope}" is not a letter a-z for a scope`);
-      }
-    }
-    this.named('leyyo.core.Logger').info('log stack shortcuts', { legend: this.stackLegend() });
     if (problems.length === 0) {
       return;
     }
@@ -995,10 +896,7 @@ export class RootLogger extends Logger {
     state.lines = 0;
     state.codePiiKeys.clear();
     state.limits = undefined;
-    state.shortcuts.clear();
-    state.stackPrefixes.length = 0;
-    state.stackCompact = undefined;
-    state.stackStripDirs = undefined;
+    state.stackShaper = undefined;
     state.valueCache = undefined;
   }
 }
@@ -1027,10 +925,7 @@ function createState(): LogState {
     lines: 0,
     codePiiKeys: new Set(),
     limits: undefined,
-    shortcuts: new Map(),
-    stackPrefixes: [],
-    stackCompact: undefined,
-    stackStripDirs: undefined,
+    stackShaper: undefined,
     valueCache: undefined,
   };
 }
