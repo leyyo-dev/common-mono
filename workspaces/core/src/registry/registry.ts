@@ -1,6 +1,7 @@
 import pkg from '../../package.json' with { type: 'json' };
 import { DeveloperError } from '../errors/base.error.ts';
 import { setupError } from '../lifecycle/setup.ts';
+import { classSource } from './class-source.ts';
 import { isValidFqn, peekFqn } from './fqn.ts';
 import { resolveForward } from './forward.ts';
 import { stereotypes, type StereotypeKind } from './stereotype.ts';
@@ -880,6 +881,7 @@ export class Registry {
     if (context.kind === 'class') {
       if (def.stereotype !== undefined) {
         stereotypes.$leyyo.mark(value as AnyClass, def.stereotype);
+        classSource.capture(value as AnyClass);
       }
       const link = (cls: AnyClass): void => {
         this.link(cls);

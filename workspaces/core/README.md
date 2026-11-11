@@ -229,6 +229,25 @@ developer machine prints them under the error:
 The JSON log keeps `where`, `hint` and `fix` as fields. They never hold values that may be
 personal data or secrets: keys, field paths and type names only.
 
+### Developer warnings
+
+A `DeveloperWarning` has the same parts for a recommendation the code does not follow; it never
+extends `Error` and is never thrown. `developerWarnings.warn(key, message, { hint, fix })` logs it
+at `warn`, once per key and place, and the text log prints the same block:
+
+```text
+12:03:40.120 WARN  leyyo.core.DeveloperWarning  developer warning
+  DeveloperWarning [leyyo.core.size.endpoints, developer]: OrderController has 14 endpoints, more than 10
+    where: src/orders/order.controller.ts:12
+    why:   A class with few endpoints stays easy to read, test and secure (leyyo sty.3.1).
+    fix:   Move some endpoints of OrderController into a child class, e.g. a child controller; ...
+```
+
+At startup the core warns about the application's classes that are too large (the leyyo
+`sty.3`): more than 10 endpoints in a class that holds them, more than 10 public methods in a
+service. A class with `// claude-ignore sty.3 -- reason` above it or its decorators is left out;
+`leyyo doctor` runs the same checks on the sources.
+
 ## Only the application attaches
 
 Providers and the named instances of the pools (brokers, SQL connections, caches, document stores)

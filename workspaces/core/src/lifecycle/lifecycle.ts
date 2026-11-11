@@ -16,6 +16,7 @@ import { fieldGuard, permissionCheck } from '../auth/auth.ts';
 import { config as globalConfig, type ConfigEngine } from '../config/engine.ts';
 import { settings as globalSettings, type SettingsEngine } from '../config/settings.ts';
 import { finishSetup } from './setup.ts';
+import { sizeCheck } from './size-check.ts';
 import { lifecycleExtensions } from './extensions.ts';
 import { hub } from '../hook/hub.ts';
 
@@ -216,6 +217,8 @@ export class Lifecycle {
       await hub.start();
       // Classes loaded after the lock (ready hooks, deferred loads) are checked before running.
       this._registry.check();
+      // Recommendations only: a class too large is warned about, the start goes on.
+      sizeCheck.run();
       finishSetup();
       this._moveTo('running');
       provider.print();

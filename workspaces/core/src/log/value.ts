@@ -1,4 +1,5 @@
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { DeveloperWarning } from '../errors/developer-warning.ts';
 import { kindTool } from '../errors/kind.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import { knownPii } from '../pipeline/known-pii.ts';
@@ -116,7 +117,7 @@ export interface LoggedCause {
 export interface LoggedError {
   /** The class name (a third-party `class X extends Error` without its own name gives `X`). */
   readonly name: string;
-  /** The key of a developer error (`code`); other errors have none. */
+  /** The key of a developer error (`code`) or a developer warning; other errors have none. */
   readonly code?: string;
   readonly message: string;
   /** Params of a BaseError without the reserved `$` keys, masked like the fields of a line. */
@@ -125,7 +126,7 @@ export interface LoggedError {
   readonly stack?: string;
   /** Wrapped errors, nearest first: `$causes` of a BaseError, `cause` of any other error. */
   readonly causes?: readonly LoggedCause[];
-  /** The line of the application's code a developer error points at (`DeveloperError.where`). */
+  /** The line of the application's code a developer error or warning points at (`where`). */
   readonly where?: string;
   /** Group of the error (`developer`, `validation`, `security`...), when it has one. */
   readonly group?: string;
@@ -190,6 +191,24 @@ export function toLoggedError(
   track: LogValueTrack,
   isNested = false,
 ): LoggedError {
+  if (error instanceof DeveloperWarning) {
+    // Never thrown, so no stack and no causes: the key, the guide and the place.
+    const params = toLogFields(
+      Object.fromEntries(
+        Object.entries(error.params).filter(([key]) => !key.startsWith('$') && key !== 'where'),
+      ),
+      options,
+      track,
+    );
+    return {
+      name: error.name,
+      code: error.key,
+      ...(error.where === undefined ? {} : { where: error.where }),
+      group: error.group,
+      message: cut(maskText(error.message), options, track),
+      ...(params === undefined ? {} : { params }),
+    };
+  }
   if (!(error instanceof Error)) {
     // `JSON.stringify` gives `undefined` for `undefined` and functions.
     const json = JSON.stringify(toLogValue(error, options, track)) as string | undefined;

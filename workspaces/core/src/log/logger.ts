@@ -9,6 +9,7 @@ import { tracing } from '../asl/tracing.ts';
 import { provider } from '../provider/pool.ts';
 import { nameOf } from '../registry/fqn.ts';
 import { LogConfig } from '../config/log.config.ts';
+import { DeveloperWarning } from '../errors/developer-warning.ts';
 import { isLevelOn, type LineLevel, type LogLevel } from './level.ts';
 import { lineToJson, LogWriterProvider, type LogLine } from './provider.ts';
 import type { LogContext, LogFormat, LogRecord } from './record.ts';
@@ -328,10 +329,14 @@ export class Logger {
       [error, fields] = args;
     } else if (args.length === 1) {
       const [arg] = args;
-      // Objects and functions are fields; an error or a thrown value of another kind is the error.
+      // Objects and functions are fields; an error, a developer warning or a thrown value of
+      // another kind is the error.
       const isFields =
         typeof arg === 'function' ||
-        (typeof arg === 'object' && arg !== null && !(arg instanceof Error));
+        (typeof arg === 'object' &&
+          arg !== null &&
+          !(arg instanceof Error) &&
+          !(arg instanceof DeveloperWarning));
       if (isFields) {
         fields = arg;
       } else {
