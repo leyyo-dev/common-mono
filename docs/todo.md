@@ -80,9 +80,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
     the group must also be given another way (package.json, config), the monorepo only a
     default. The first user:
     entity-mono todo [17].
-- [36][mid] Add a field resolver to field access (the user, 2026-11-11): `@Facet(name)` marks a
-  field whose view / set / update / clear is decided by a registered resolver (by data, not by
-  code), closed when no resolver allows it. The `Can*` / `Deny*` rules stay as they are.
 - [37][mid] Add the claim decorators (the user, 2026-11-11): `@AllowClaim(name, ...values)`,
   `@DenyClaim(name, ...values)`, `@RequireClaim(name)`, `@SkipClaim(name)` and
   `@CheckClaim(name, predicate)` on `AUTH_CLAIMS` (not tied to JWT).
