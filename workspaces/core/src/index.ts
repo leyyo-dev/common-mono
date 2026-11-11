@@ -12,6 +12,12 @@ export {
   setErrorWatcher,
 } from './errors/base.error.ts';
 export { DeveloperWarning } from './errors/developer-warning.ts';
+export {
+  connections,
+  type Connection,
+  type Connections,
+  type ConnectionSpec,
+} from './provider/connections.ts';
 export { developerWarnings, type DeveloperWarnings } from './log/developer-warnings.ts';
 export { BUILTIN_ERROR_GROUPS, defineErrorGroup, isErrorGroup } from './errors/group.ts';
 export { MultipleError } from './errors/multiple.error.ts';

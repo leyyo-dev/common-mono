@@ -492,8 +492,7 @@ The central application names the errors it wants to hear of (to send a message,
 
 ### 6.9 Not on the hub (2026-11-10)
 
-- The packages and versions of a service: `/infra/info` of leyyo/app-mono gives them (todo [33]
-  of `docs/todo.md`); one-copy keeps one copy of a package per process.
+- The packages and versions of a service: `/infra/info` of leyyo/app-mono gives them (its todo [6]); one-copy keeps one copy of a package per process.
 - The state of the dependencies (a database, a cache, a broker, another service down or back):
   the health endpoints of `/infra` give it, with or without Kubernetes.
 - Tracing or debugging one route or one user on demand: a named logger per small class, its level

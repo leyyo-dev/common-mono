@@ -248,6 +248,21 @@ At startup the core warns about the application's classes that are too large (th
 service. A class with `// claude-ignore sty.3 -- reason` above it or its decorators is left out;
 `leyyo doctor` runs the same checks on the sources.
 
+## Required and optional connections
+
+Every connection of a data source (a database, a cache, a broker) is required, caches too; its
+setup says `.optional()` on purpose. The hosts of the packages open them through
+`connections.open({ area, name, open, unavailable })`:
+
+- A required connection that cannot open stops the start, as before.
+- An optional one is logged once as `connection down`, tried again in the background (1 s,
+  doubling up to 30 s) and logged once as `connection back`. Meanwhile its operations fail at
+  once with the area's unavailable error (`assertUp()`), without waiting for a network timeout.
+- An operation reports its result (`report(error?)`): an unavailable error marks the connection
+  down, a success marks it up; only the changes are logged.
+- The packages that take a connection from the pool tell who uses it (`use('OrderRepo')`);
+  `/infra/ready` of `@leyyo/app-infra` shows `required` and `usedBy` for each connection.
+
 ## Only the application attaches
 
 Providers and the named instances of the pools (brokers, SQL connections, caches, document stores)
