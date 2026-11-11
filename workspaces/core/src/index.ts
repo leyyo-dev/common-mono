@@ -399,23 +399,35 @@ export {
   type PipelineConfig,
 } from './handler/pipeline.ts';
 export {
-  ApiKey,
   AUTH_CLAIMS,
+  AUTH_SCHEME,
+  AUTH_TOKEN,
+  fieldGuard,
+  GROUPS,
+  PERMISSIONS,
+  permissionCheck,
+  ROLES,
+  type AccessCaller,
+  type FieldGuard,
+  type FieldGuardHook,
+  type PermissionCheck,
+  type PermissionHook,
+  type PermissionQuery,
+} from './auth/auth.ts';
+export {
+  ApiKey,
   Authenticate,
   CheckAudience,
   CheckIssuer,
   DenyGroup,
   DenyPermission,
   DenyRole,
-  GROUPS,
   HasGroup,
   HasPermission,
   HasRole,
   LoadPermissions,
-  PERMISSIONS,
   Public,
   RequireScope,
-  ROLES,
 } from './security/security.ts';
 export {
   Allow,
@@ -444,7 +456,6 @@ export {
   FieldAccessDeniedError,
   FieldAccessEngine,
   Key,
-  type AccessCaller,
   type FieldAccessRule,
   type FieldOperation,
 } from './pipeline/access.ts';

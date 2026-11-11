@@ -9,23 +9,11 @@
 
 import { DeveloperError } from '../errors/base.error.ts';
 import { ForbiddenError, UnauthorizedError } from '../errors/http.errors.ts';
-import { token } from '../di/token.ts';
 import { builtin } from '../registry/builtins.ts';
 import { registry } from '../registry/registry.ts';
 import type { HandlerContext } from '../handler/context.ts';
 import { defineCheck, type CheckFailure } from '../handler/middleware.ts';
-
-/** Claims of the caller (e.g. of a verified JWT), written by `@Authenticate`'s callback. */
-export const AUTH_CLAIMS = token<Readonly<Record<string, unknown>>>('leyyo.core.AuthClaims');
-/** Permissions of the caller, granted by IAM; written by `@LoadPermissions`'s callback. */
-export const PERMISSIONS = token<readonly string[]>('leyyo.core.Permissions');
-/** Roles of the caller, granted by IAM; written by `@LoadPermissions`'s callback. */
-export const ROLES = token<readonly string[]>('leyyo.core.Roles');
-/**
- * User groups of the caller: what the user is part of (a team, a department), not what IAM
- * grants. Written with the user's identity, by `@Authenticate`'s callback (e.g. from a claim).
- */
-export const GROUPS = token<readonly string[]>('leyyo.core.Groups');
+import { AUTH_CLAIMS, GROUPS, PERMISSIONS, ROLES } from '../auth/auth.ts';
 
 /**
  * Contexts with a caller: incoming work that can carry credentials.

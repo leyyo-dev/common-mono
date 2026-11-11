@@ -3,8 +3,7 @@ import { DeveloperError } from '../errors/base.error.ts';
 import { ErrorDef } from '../errors/error-def.ts';
 import { builtin } from '../registry/builtins.ts';
 import { registry, type AnyClass, type DecoratorDef } from '../registry/registry.ts';
-import { callScope } from '../handler/scope.ts';
-import { GROUPS, PERMISSIONS, ROLES } from '../security/security.ts';
+import { callerOfScope, fieldGuard, type AccessCaller } from '../auth/auth.ts';
 
 /**
  * Field-level rules: who may see a field, and who may set, update or clear it. Policies decide
@@ -32,13 +31,6 @@ export interface FieldAccessRule {
   readonly permission?: readonly string[];
   readonly role?: readonly string[];
   readonly group?: readonly string[];
-}
-
-/** The caller as field rules see it; read from the active call when not given. */
-export interface AccessCaller {
-  readonly permissions?: readonly string[] | undefined;
-  readonly roles?: readonly string[] | undefined;
-  readonly groups?: readonly string[] | undefined;
 }
 
 /** The caller may not write some fields of the input; only the field names are given. */
@@ -212,6 +204,12 @@ export class FieldAccessEngine {
     };
   }
 
+  /** Whether the field has view rules, so it may be left out for some callers. */
+  mayHide(cls: AnyClass, field: string): boolean {
+    const rules = this.rulesOf(cls).get(field);
+    return rules !== undefined && (rules.allow.has('view') || rules.deny.has('view'));
+  }
+
   /**
    * The operation a change of a field is: `set` (it was empty), `update` (it had another value),
    * `clear` (it becomes empty), or none when the value stays.
@@ -284,20 +282,12 @@ export class FieldAccessEngine {
   }
 
   private _callerOf(caller: AccessCaller | undefined): AccessCaller {
-    if (caller !== undefined) {
-      return caller;
-    }
-    const scope = callScope();
-    if (scope?.isActive !== true) {
-      return {};
-    }
-    return {
-      permissions: scope.find(PERMISSIONS),
-      roles: scope.find(ROLES),
-      groups: scope.find(GROUPS),
-    };
+    return caller ?? callerOfScope();
   }
 }
 
 /** The field rules of the process. */
 export const fieldAccess = new FieldAccessEngine();
+
+// The core's field rules answer the output pipeline until a security package sets its own hook.
+fieldGuard.useDefault(fieldAccess);

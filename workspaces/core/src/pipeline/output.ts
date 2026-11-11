@@ -4,7 +4,7 @@ import { List } from '../types/list.ts';
 import type { TypeNode } from '../types/node.ts';
 import { resolveType } from '../types/type-registry.ts';
 import { runPipes } from './input.ts';
-import { fieldAccess, type AccessCaller } from './access.ts';
+import { fieldGuard, type AccessCaller } from '../auth/auth.ts';
 import { knownPii } from './known-pii.ts';
 import type { RuleSet } from './rule-set.ts';
 import { definePipe, fieldsOf, isDto, REMOVE, type FieldSpec } from './rules.ts';
@@ -210,7 +210,7 @@ function copy(
   const fields = dto ? new Map(fieldsOf(cls as AnyClass).map((f) => [f.name, f])) : undefined;
   // Logs see every field; only responses follow the caller's field rules.
   const isVisible =
-    dto && mode === 'response' ? fieldAccess.viewerOf(cls as AnyClass, options.caller) : undefined;
+    dto && mode === 'response' ? fieldGuard.viewerOf(cls as AnyClass, options.caller) : undefined;
   for (const key of Object.keys(value)) {
     const item = copy((value as Record<string, unknown>)[key], mode, seen, options);
     const field: FieldSpec | undefined = fields?.get(key);

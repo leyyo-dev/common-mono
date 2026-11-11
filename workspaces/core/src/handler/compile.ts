@@ -24,7 +24,7 @@ import { pipeline as globalPipeline, type PipelineSettings } from './pipeline.ts
 import { serialize, toErrorResult, type HandlerResult } from './result.ts';
 import { callScope, runInScope } from './scope.ts';
 import { logger } from '../log/logger.ts';
-import { GROUPS, PERMISSIONS, ROLES } from '../security/security.ts';
+import { GROUPS, PERMISSIONS, ROLES } from '../auth/auth.ts';
 
 /** Options of `compileHandler`. */
 export interface CompileOptions {

@@ -1,0 +1,207 @@
+/**
+ * The caller as the call's context holds it, and the questions other packages ask about it. This
+ * is the only part of security that lives in the core: what a security package writes into the
+ * call (the scheme, the claims, the token, the permissions, roles and groups) and two hooks that
+ * answer for it (`permissionCheck`, `fieldGuard`). A package that needs to know about the caller
+ * reads these and never depends on how they were loaded.
+ */
+
+import { DeveloperError } from '../errors/base.error.ts';
+import { token } from '../di/token.ts';
+import { callScope } from '../handler/scope.ts';
+import type { AnyClass } from '../registry/registry.ts';
+
+/** The authentication scheme the caller used (`jwt`, `api-key`...), written by the security package. */
+export const AUTH_SCHEME = token<string>('leyyo.core.AuthScheme');
+/** Claims of the caller (e.g. of a verified JWT), written by `@Authenticate`'s callback. */
+export const AUTH_CLAIMS = token<Readonly<Record<string, unknown>>>('leyyo.core.AuthClaims');
+/**
+ * The credential the caller sent (e.g. the raw JWT), for passing it on to another service; a
+ * secret, never logged.
+ */
+export const AUTH_TOKEN = token<string>('leyyo.core.AuthToken');
+/** Permissions of the caller, granted by IAM; written by `@LoadPermissions`'s callback. */
+export const PERMISSIONS = token<readonly string[]>('leyyo.core.Permissions');
+/** Roles of the caller, granted by IAM; written by `@LoadPermissions`'s callback. */
+export const ROLES = token<readonly string[]>('leyyo.core.Roles');
+/**
+ * User groups of the caller: what the user is part of (a team, a department), not what IAM
+ * grants. Written by the security package, with the user's identity or the permissions.
+ */
+export const GROUPS = token<readonly string[]>('leyyo.core.Groups');
+
+/** The caller as field rules see it; read from the active call when not given. */
+export interface AccessCaller {
+  readonly permissions?: readonly string[] | undefined;
+  readonly roles?: readonly string[] | undefined;
+  readonly groups?: readonly string[] | undefined;
+}
+
+/**
+ * The caller of the active call: its permissions, roles and groups; empty outside a call.
+ * @internal
+ */
+export function callerOfScope(): AccessCaller {
+  const scope = callScope();
+  if (scope?.isActive !== true) {
+    return {};
+  }
+  return {
+    permissions: scope.find(PERMISSIONS),
+    roles: scope.find(ROLES),
+    groups: scope.find(GROUPS),
+  };
+}
+
+/** Options of `permissionCheck.has`. */
+export interface PermissionQuery {
+  /**
+   * The answer when no hook is set or the hook does not decide (`undefined`): `true` by default,
+   * so an application without security is not restricted. Give `false` where the permission
+   * opens a protection (changing an immutable field).
+   */
+  readonly fallback?: boolean;
+}
+
+/**
+ * Decides whether the caller of the active call may do `action` on `resource` (an FQN, or
+ * `undefined` for an action of the service); `undefined` leaves it to the fallback.
+ */
+export type PermissionHook = (action: string, resource: string | undefined) => boolean | undefined;
+
+/**
+ * Asks whether the caller may do something, for packages that need a permission (an entity
+ * package opening an immutable field). How permissions are named and compared belongs to the
+ * hook, set by a security package; without one every question gets its fallback, silently.
+ */
+export interface PermissionCheck {
+  /** Whether a hook is set. */
+  readonly hasHook: boolean;
+  /**
+   * Whether the caller of the active call may do `action` on `resource`: the hook's answer, or
+   * the fallback (`true` by default) when there is no hook or it does not decide.
+   */
+  has(action: string, resource?: string, query?: PermissionQuery): boolean;
+  /**
+   * Sets the hook, once at startup.
+   * @throws {DeveloperError} `leyyo.core.permission-check.hook-set` when one is already set.
+   */
+  use(hook: PermissionHook): void;
+  /** Removes the hook. Only for tests. */
+  $testReset(): void;
+}
+
+class PermissionCheckImpl implements PermissionCheck {
+  private _hook: PermissionHook | undefined;
+
+  get hasHook(): boolean {
+    return this._hook !== undefined;
+  }
+
+  has(action: string, resource?: string, query: PermissionQuery = {}): boolean {
+    return this._hook?.(action, resource) ?? query.fallback ?? true;
+  }
+
+  use(hook: PermissionHook): void {
+    if (this._hook !== undefined) {
+      throw new DeveloperError(
+        'leyyo.core.permission-check.hook-set',
+        'permissionCheck already has a hook',
+        {
+          hint: 'One security package answers the permission questions of the process; two would contradict each other.',
+          fix: 'Keep one permissionCheck.use(...): remove the second call, or attach only one security provider.',
+        },
+      );
+    }
+    this._hook = hook;
+  }
+
+  $testReset(): void {
+    this._hook = undefined;
+  }
+}
+
+/** The permission questions of the process. */
+export const permissionCheck: PermissionCheck = new PermissionCheckImpl();
+
+/** Answers which fields of a class a caller may see; set by a security package. */
+export interface FieldGuardHook {
+  /**
+   * Whether the caller may see each field of the class, the rules read once; the output pipeline
+   * uses it for every DTO instance it copies.
+   */
+  viewerOf(cls: AnyClass, caller: AccessCaller): (field: string) => boolean;
+  /**
+   * Whether the field may be left out for some callers, e.g. so a GraphQL schema makes it
+   * nullable.
+   */
+  mayHide(cls: AnyClass, field: string): boolean;
+}
+
+/**
+ * Which fields of a response the caller may see. The core's output pipeline asks it; without a
+ * hook every field is sent and none may be hidden.
+ */
+export interface FieldGuard {
+  /** Whether a hook is set (the core's own field rules count until a package replaces them). */
+  readonly hasHook: boolean;
+  /** Whether the caller (the active call's when not given) may see each field of the class. */
+  viewerOf(cls: AnyClass, caller?: AccessCaller): (field: string) => boolean;
+  /** Whether the field may be left out for some callers. */
+  mayHide(cls: AnyClass, field: string): boolean;
+  /**
+   * Sets the hook, once at startup; it replaces the core's own field rules.
+   * @throws {DeveloperError} `leyyo.core.field-guard.hook-set` when a package already set one.
+   */
+  use(hook: FieldGuardHook): void;
+  /**
+   * Sets the hook used until a package sets one with `use`.
+   * @internal
+   */
+  useDefault(hook: FieldGuardHook): void;
+  /** Back to the default hook. Only for tests. */
+  $testReset(): void;
+}
+
+class FieldGuardImpl implements FieldGuard {
+  private _hook: FieldGuardHook | undefined;
+  private _default: FieldGuardHook | undefined;
+
+  get hasHook(): boolean {
+    return this._current() !== undefined;
+  }
+
+  viewerOf(cls: AnyClass, caller?: AccessCaller): (field: string) => boolean {
+    const hook = this._current();
+    return hook === undefined ? () => true : hook.viewerOf(cls, caller ?? callerOfScope());
+  }
+
+  mayHide(cls: AnyClass, field: string): boolean {
+    return this._current()?.mayHide(cls, field) ?? false;
+  }
+
+  use(hook: FieldGuardHook): void {
+    if (this._hook !== undefined) {
+      throw new DeveloperError('leyyo.core.field-guard.hook-set', 'fieldGuard already has a hook', {
+        hint: 'One security package decides which fields a caller sees; two would contradict each other.',
+        fix: 'Keep one fieldGuard.use(...): remove the second call, or attach only one security provider.',
+      });
+    }
+    this._hook = hook;
+  }
+
+  useDefault(hook: FieldGuardHook): void {
+    this._default = hook;
+  }
+
+  $testReset(): void {
+    this._hook = undefined;
+  }
+
+  private _current(): FieldGuardHook | undefined {
+    return this._hook ?? this._default;
+  }
+}
+
+/** The field visibility of the process. */
+export const fieldGuard: FieldGuard = new FieldGuardImpl();
