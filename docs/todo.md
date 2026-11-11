@@ -45,12 +45,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### hub
 
-- [29][mid] Finish the call endpoints of `docs/hooks.md` section 9 (reported since 2026-11-11 by
-  leyyo/server-mono, http-mono, grpc-mono and websocket-mono):
-  - Decide how a WebSocket event is written as a target (the bare type, or joined to the path);
-    leyyo/websocket-mono reports only the path today.
-  - Give the clients the service they call (`remote`): `@Remote` of leyyo/http-mono and the gRPC
-    clients know only their name and address today.
 - [32][low] Answer a `@Render` route that is off for maintenance with an HTML body (the user,
   2026-11-10): 503 with the page the command brings, or the application's maintenance template;
   after todo [27].
