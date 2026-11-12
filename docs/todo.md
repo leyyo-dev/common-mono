@@ -48,12 +48,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
     the group must also be given another way (package.json, config), the monorepo only a
     default. The first user:
     entity-mono todo [17].
-- [41][mid] Authorize lists in the query (the user, 2026-11-11): `@Authorize` filters a list after
-  loading it, which breaks `limit`, `offset` and `total`. Add `@AuthorizeQuery(action)` that
-  adds the caller's conditions to the list query (entity-mono todo [18]) and
-  `@AuthorizeRecord(action)` for one record; `@Authorize` stays for single results. The provider
-  of record checks and filters reads the record markers (`recordMarking.of(cls)` of
-  `@leyyo/security` 0.1.10: owner, parent, classification, boundaries, contains).
 
 ## Phase 4
 
