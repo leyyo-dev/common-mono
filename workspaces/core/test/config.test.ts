@@ -345,6 +345,7 @@ describe('[13.3] remote sources and common values', () => {
           NODE_NAME: 'node-1',
           POD_NAMESPACE: 'orders',
           POD_IP: '10.0.0.7',
+          TITLE: 'Orders service',
         }),
       ],
     });
@@ -358,6 +359,7 @@ describe('[13.3] remote sources and common values', () => {
       nodeName: 'node-1',
       podNamespace: 'orders',
       podIp: '10.0.0.7',
+      title: 'Orders service',
     });
     expect(() =>
       config.load({ sources: [source('env', { ...base(), NODE_ENV: 'prod', TZ: 'Mars/Base' })] }),

@@ -226,7 +226,7 @@ schema)`: a typed getter per field, `set` casts to the field's type, rules `defa
   section first (one problem and nothing changes), swaps, notifies, rolls back on a failing listener (notifying again), runs one at a time in an
   `ota` context and keeps `config.audit`. Cleared values are kept inside the engine so later
   rebuilds still have them. `CommonConfig` (NODE_ENV, DEPLOY_ENV, REGION, TZ, IS_LOCAL,
-  GIT_COMMIT, BUILD_TIME, and NODE_NAME, POD_NAMESPACE, POD_IP of the Downward API); validators `@Port`, `@Url`, `@Email`, `@Host`. The lifecycle loads
+  GIT_COMMIT, BUILD_TIME, TITLE, and NODE_NAME, POD_NAMESPACE, POD_IP of the Downward API); validators `@Port`, `@Url`, `@Email`, `@Host`. The lifecycle loads
   config at its config stage and remote sources at bootstrap. leyyo/node: `envSource`
   (case-insensitive on Windows, clears every spelling), `fileSource` (`config/default.json`,
   `config/<env>.json`, nested keys, arrays as lists, `${VAR}`), `systemInfo`; importing it

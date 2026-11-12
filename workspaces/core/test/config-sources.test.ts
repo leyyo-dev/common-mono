@@ -76,8 +76,9 @@ describe('[21.2] system values', () => {
     expect(info.serviceName).toBe('core');
     const pkg = JSON.parse(
       readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'),
-    ) as { version: string };
+    ) as { version: string; description: string };
     expect(info.version).toBe(pkg.version);
+    expect(info.description).toBe(pkg.description);
   });
 
   it('[21.2.2] knows the version of @leyyo/core', () => {

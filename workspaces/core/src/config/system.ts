@@ -10,6 +10,8 @@ export interface SystemInfo {
   /** The name without its npm scope, e.g. `foobar-service`. */
   readonly serviceName: string | undefined;
   readonly version: string | undefined;
+  /** The `description` of the application's package.json. */
+  readonly description: string | undefined;
   /** The version of `@leyyo/core` the process runs on. */
   readonly coreVersion: string | undefined;
   readonly nodeVersion: string;
@@ -24,7 +26,14 @@ export interface SystemInfo {
  * The application's package.json: the first one upwards from the main script, skipping
  * `node_modules`, so a test runner's own package.json is not taken.
  */
-function findPackage(from: string | undefined): { name?: string; version?: string } | undefined {
+/** The fields of a package.json that the system reads. */
+interface PackageJson {
+  name?: string;
+  version?: string;
+  description?: string;
+}
+
+function findPackage(from: string | undefined): PackageJson | undefined {
   for (let dir = from; dir !== undefined && dir !== dirname(dir); dir = dirname(dir)) {
     if (dir.split(sep).includes('node_modules')) {
       continue;
@@ -32,7 +41,7 @@ function findPackage(from: string | undefined): { name?: string; version?: strin
     const file = join(dir, 'package.json');
     if (existsSync(file)) {
       try {
-        return JSON.parse(readFileSync(file, 'utf8')) as { name?: string; version?: string };
+        return JSON.parse(readFileSync(file, 'utf8')) as PackageJson;
       } catch {
         return undefined;
       }
@@ -62,6 +71,7 @@ export function readSystemInfo(main: string | undefined = process.argv[1]): Syst
     name,
     serviceName: name?.replace(/^@[^/]+\//, ''),
     version: pkg?.version ?? process.env['npm_package_version'],
+    description: pkg?.description ?? process.env['npm_package_description'],
     coreVersion: readCoreVersion(),
     nodeVersion: process.versions.node,
     platform: process.platform,
