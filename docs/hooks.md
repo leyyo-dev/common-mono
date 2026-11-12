@@ -515,6 +515,22 @@ key prefix of a cache: the wrong value always belongs to a record.
 - Off by default, like the reader commands (7.4):
   `{ "leyyo.entity.EntityCacheSettings": { "canClearFromHub": true } }`.
 
+### 6.11 API documents (2026-11-12)
+
+`apiDocHub.join()` of `@leyyo/doc` (leyyo/doc-mono) registers the `api-doc` area: at start it
+sends every API document of the service upstream, so the central application shows the HTTP
+routes and the events of every service in one place, and, from the AsyncAPI documents, who writes
+and who reads a topic, a queue or a channel across them, next to the messaging endpoints of
+section 7.
+
+| Channel            | Direction | Data                                                                  |
+| ------------------ | --------- | --------------------------------------------------------------------- |
+| `api-doc.declared` | upstream  | `{ service, documents: [{ name, tech, mediaType, path, document }] }` |
+
+`tech` is the format (`openapi`, `asyncapi`); `path` is where the service serves the document, or
+missing when it only builds it. Nothing goes up without a document. A document is built once, at
+start; a large one needs a transport that takes its size (a Kafka message is 1 MB by default).
+
 ## 7. Messaging endpoints (decided 2026-11-10)
 
 The messaging areas (broker, queue, pubsub, mqtt) tell the central application more than their
