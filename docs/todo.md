@@ -8,8 +8,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### db-manager
 
-- [1][low] Add transactions, streams and batches to leyyo/sql-mono (its `docs/todo.md`).
-
 ### cli
 
 - [4][low] Write `leyyo migrate nest` (user, 2026-11-08): a ts-morph codemod from NestJS to
