@@ -16,6 +16,7 @@ import {
   Cookie,
   declaredSourcesOf,
   Delete,
+  EventStream,
   Get,
   Header,
   HttpApi,
@@ -163,6 +164,31 @@ describe('[1.1] contract', () => {
   it('[1.1.5] paths join without empty parts', () => {
     expect(joinPath('/orders', '/:id')).toBe('/orders/:id');
     expect(joinPath('', '')).toBe('/');
+  });
+
+  it('[1.1.6] an event stream route carries its options; wrong ones are refused', () => {
+    @HttpApi('/feeds')
+    class FeedApi {
+      @Get('/orders')
+      @EventStream({ id: 'seq', event: 'order-changed', retryMs: 3000 })
+      @Output(OrderDto)
+      orders(): AsyncIterable<OrderDto> {
+        return contract();
+      }
+
+      @Get('/one')
+      @Output(OrderDto)
+      one(): Promise<OrderDto> {
+        return contract();
+      }
+    }
+    expect(routesOf(FeedApi).map((r) => r.eventStream)).toEqual([
+      { id: 'seq', event: 'order-changed', retryMs: 3000 },
+      undefined,
+    ]);
+    for (const wrong of [{ event: 'error' }, { event: 'Order' }, { id: ' ' }, { retryMs: 0 }]) {
+      expect(thrown(() => EventStream(wrong)).code).toBe('leyyo.http.invalid-event-stream');
+    }
   });
 });
 

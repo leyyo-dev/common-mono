@@ -9,6 +9,8 @@ export type { HttpPaging } from './list.ts';
 export {
   contract,
   Delete,
+  EVENT_STREAM_DEFAULTS,
+  EventStream,
   Get,
   HTTP_CONTEXTS,
   HttpApi,
@@ -20,6 +22,7 @@ export {
   Status,
   Throws,
   type ErrorClass,
+  type EventStreamOptions,
   type HttpMethod,
   type HttpRoute,
   type RouteOptions,

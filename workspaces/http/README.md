@@ -70,9 +70,31 @@ export class OrderApi {
 | `@Path`, `@Query`, `@Header(name?)`, `@Body`, `@Upload(options)` | where a field of the input is                                                    |
 | `@Status(code)`                                                  | the success status, when not the default                                         |
 | `@Throws(...errors)`                                             | the errors the route can answer with                                             |
+| `@EventStream(options)`                                          | the route answers server-sent events, one per item of `@Output`                  |
 | `contract(input)`                                                | the body of a contract method; the server overrides it, the client never runs it |
 | `HttpList<T>`, `PageQuery`, `HttpFile`                           | list answers, paging, uploaded files                                             |
 | `routesOf(cls)`, `sourcesOf(route, cls)`                         | the routes of a class, the source of every field                                 |
 
 A field without a source decorator is a path parameter when the path has one of its name,
 otherwise in the query for `GET` and `DELETE` and in the body for the others.
+
+An event stream route returns an async iterable; each item, checked by `@Output`, is the data of
+one event. `@EventStream({ id: 'seq', event: 'order-changed', retryMs: 3000, keepAliveMs })`
+takes the event id from a field of each item, names every event, tells clients how long to wait
+before they connect again, and sends a comment after `keepAliveMs` (15 seconds) without an event.
+A client that connects again sends the last id in `Last-Event-ID`; the input reads it with
+`@Header('Last-Event-ID')`:
+
+```ts
+class OrderFeedQuery {
+  @Header('Last-Event-ID') @Field('text | undefined') lastEventId?: string;
+}
+
+@Get('/feed')
+@EventStream({ id: 'seq' })
+@Input(OrderFeedQuery)
+@Output(OrderChanged)
+feed(input: OrderFeedQuery): AsyncIterable<OrderChanged> {
+  return contract(input);
+}
+```

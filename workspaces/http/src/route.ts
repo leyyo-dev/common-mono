@@ -143,6 +143,65 @@ const statusDef = builtin('leyyo.http.Status', () =>
 /** The status of a successful call when it is not the default (201 for POST, 204 when empty, 200). */
 export const Status = statusDef.factory((status: number) => statusDef.decorate(status));
 
+/** Options of `@EventStream`. */
+export interface EventStreamOptions {
+  /**
+   * The field of each item that is its event id (`id:`), which a client sends back in
+   * `Last-Event-ID` when it connects again; no ids without it.
+   */
+  readonly id?: string;
+  /** The name of every event (`event:`); `message` (none written) without it. */
+  readonly event?: string;
+  /** How long a client waits before it connects again (`retry:`), sent once at the start. */
+  readonly retryMs?: number;
+  /** A comment line is sent after this long without an event, so proxies keep the answer open. */
+  readonly keepAliveMs?: number;
+}
+
+/** The SSE defaults: a keep-alive every 15 seconds. */
+export const EVENT_STREAM_DEFAULTS = Object.freeze({ keepAliveMs: 15_000 });
+
+const EVENT = /^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$/;
+
+const eventStreamDef = builtin('leyyo.http.EventStream', () =>
+  registry.define<EventStreamOptions>({
+    fqn: 'leyyo.http.EventStream',
+    targets: ['method'],
+    contexts: HTTP_CONTEXTS,
+    tags: ['http'],
+    validate: (options) => {
+      const ms = [options.retryMs, options.keepAliveMs].filter((v) => v !== undefined);
+      if (
+        (options.event !== undefined &&
+          (!EVENT.test(options.event) || options.event === 'error')) ||
+        options.id?.trim() === '' ||
+        ms.some((v) => !Number.isInteger(v) || v <= 0)
+      ) {
+        throw new DeveloperError(
+          'leyyo.http.invalid-event-stream',
+          '@EventStream takes a field for ids, a dotted kebab-case event name other than error and positive times',
+          {
+            ...options,
+            hint: 'The id is a field of each item; the event name is kept for EventSource listeners, error belongs to failures; the times are milliseconds.',
+            fix: "@EventStream({ id: 'seq', event: 'order-changed', retryMs: 3000 })",
+          },
+        );
+      }
+    },
+  }),
+);
+
+/**
+ * The route answers server-sent events (`text/event-stream`): the handler returns an async
+ * iterable, each item through `@Output` (the type of one item) is the data of one event. The
+ * client sends `Last-Event-ID` when it connects again; the route reads it with
+ * `@Header('Last-Event-ID')` on a field of its input. The remote of `@leyyo/http` reads it as an
+ * async iterable and connects again with the last id when the connection breaks.
+ */
+export const EventStream = eventStreamDef.factory((options: EventStreamOptions = {}) =>
+  eventStreamDef.decorate(options),
+);
+
 /** A class of errors a route can answer with. */
 export type ErrorClass = abstract new (...args: never[]) => BaseError;
 
@@ -193,8 +252,11 @@ export interface HttpRoute {
   readonly input: TypeNode | undefined;
   /** The DTO class of the input (the base class of a generic one), whose fields have sources. */
   readonly inputClass: AnyClass | undefined;
+  /** The type of the answer; of one event of an event stream. */
   readonly output: TypeNode | undefined;
   readonly throws: readonly ErrorClass[];
+  /** `@EventStream`: the route answers server-sent events; `undefined` for one answer. */
+  readonly eventStream: EventStreamOptions | undefined;
 }
 
 /** The class of a type input: the class itself, or the class named by its FQN. */
@@ -257,6 +319,8 @@ export function routesOf(cls: AnyClass, basePath = ''): readonly HttpRoute[] {
         throws: entries
           .filter((x) => x.member === member && x.def.isA(throwsDef))
           .flatMap((x) => x.options as readonly ErrorClass[]),
+        eventStream: entries.find((x) => x.member === member && x.def.isA(eventStreamDef))
+          ?.options as EventStreamOptions | undefined,
       };
     });
 }
