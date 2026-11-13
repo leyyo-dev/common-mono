@@ -36,8 +36,6 @@ page):
 
 ### cqrs and event sourcing
 
-- [14][low] Add CQRS: commands and queries with their handlers, apart from each other (user,
-  2026-11-06).
 - [15][nth] Add event sourcing: the state of a record built from its stored events, with
   snapshots.
 
