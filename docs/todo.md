@@ -24,9 +24,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### http next providers
 
-- [9][low] Add retries outside `@Remote` to leyyo/http-mono (its `docs/todo.md`); streams both
-  ways are done (2026-11-13).
-
 ### server next
 
 ### templates
