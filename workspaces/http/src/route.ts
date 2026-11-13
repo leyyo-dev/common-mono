@@ -143,6 +143,37 @@ const statusDef = builtin('leyyo.http.Status', () =>
 /** The status of a successful call when it is not the default (201 for POST, 204 when empty, 200). */
 export const Status = statusDef.factory((status: number) => statusDef.decorate(status));
 
+const versionDef = builtin('leyyo.http.Version', () =>
+  registry.define<number>({
+    fqn: 'leyyo.http.Version',
+    targets: ['method'],
+    contexts: HTTP_CONTEXTS,
+    tags: ['http'],
+    validate: (version) => {
+      if (!Number.isInteger(version) || version < 1 || version > 999_999_999) {
+        throw new DeveloperError(
+          'leyyo.http.invalid-version',
+          `@Version takes a whole number from 1, not ${String(version)}`,
+          {
+            version,
+            hint: 'A route version is named in the media type (application/json; version=2); routes without @Version are version 1.',
+            fix: 'Give a whole number from 2 for a new version of a route, e.g. @Version(2); leave @Version out for version 1.',
+          },
+        );
+      }
+    },
+  }),
+);
+
+/**
+ * The version of a route: `@Version(2)`. Routes of one method and path may coexist in several
+ * versions; the client names the version in its media types (`Accept: application/json;
+ * version=2`, and `Content-Type` for the body), and the answer names it in its `Content-Type`. A
+ * route without it is version 1, which is never written, so clients that name no version keep
+ * getting version 1 (`mediaVersion`).
+ */
+export const Version = versionDef.factory((version: number) => versionDef.decorate(version));
+
 /** Options of `@EventStream`. */
 export interface EventStreamOptions {
   /**
@@ -249,6 +280,8 @@ export interface HttpRoute {
   readonly params: readonly string[];
   /** `@Status`, if given. */
   readonly status: number | undefined;
+  /** `@Version`; 1 without it. */
+  readonly version: number;
   readonly input: TypeNode | undefined;
   /** The DTO class of the input (the base class of a generic one), whose fields have sources. */
   readonly inputClass: AnyClass | undefined;
@@ -313,6 +346,9 @@ export function routesOf(cls: AnyClass, basePath = ''): readonly HttpRoute[] {
           .map((s) => s.slice(1)),
         status: entries.find((x) => x.member === member && x.def.isA(statusDef))?.options as
           number | undefined,
+        version:
+          (entries.find((x) => x.member === member && x.def.isA(versionDef))?.options as
+            number | undefined) ?? 1,
         input: nodeOf(input),
         inputClass: classOf(input),
         output: nodeOf(typeOf(member, Output)),

@@ -33,9 +33,14 @@ import {
   Status,
   Throws,
   Upload,
+  Version,
+  mediaVersion,
+  UnacceptableVersionError,
+  UnsupportedVersionError,
   type HttpFile,
   type HttpRoute,
 } from '@leyyo/common-http';
+import en from '../src/assets/i18n/en.json' with { type: 'json' };
 
 @ErrorDef({ message: 'Order {{orderId}} is locked' })
 class OrderLockedError extends ConflictError {}
@@ -284,5 +289,109 @@ describe('[1.5] stereotypes', () => {
 
   it('[1.5.2] contract files are *.api.ts', () => {
     expect(stereotypes.info('contract').suffix).toBe('api');
+  });
+});
+
+describe('[1.6] versions', () => {
+  const pick = (accept: string | undefined, contentType?: string, versions = [1, 2]): number =>
+    mediaVersion.pick({ method: 'GET', path: '/orders', versions, accept, contentType });
+  const refused = (fn: () => unknown): unknown => {
+    try {
+      fn();
+    } catch (e) {
+      return e;
+    }
+    return undefined;
+  };
+
+  it('[1.6.1] a route is version 1 without @Version; one method and path may have several', () => {
+    @HttpApi('/orders')
+    class OrderApi {
+      @Get('/:orderId')
+      @Input(OrderIdDto)
+      @Output(OrderDto)
+      one(input: OrderIdDto): Promise<OrderDto> {
+        return contract(input);
+      }
+
+      @Get('/:orderId')
+      @Version(2)
+      @Input(OrderIdDto)
+      @Output(OrderDto)
+      oneV2(input: OrderIdDto): Promise<OrderDto> {
+        return contract(input);
+      }
+    }
+    expect(routesOf(OrderApi).map((r) => [r.member, r.path, r.version])).toEqual([
+      ['one', '/orders/:orderId', 1],
+      ['oneV2', '/orders/:orderId', 2],
+    ]);
+    for (const wrong of [0, 1.5, -2]) {
+      expect(thrown(() => Version(wrong)).code).toBe('leyyo.http.invalid-version');
+    }
+  });
+
+  it('[1.6.2] Accept: no version means 1; the best q the route has wins; q=0 refuses', () => {
+    expect(pick(undefined)).toBe(1);
+    expect(pick('')).toBe(1);
+    expect(pick('application/json')).toBe(1);
+    expect(pick('application/json; version=2')).toBe(2);
+    expect(pick('application/json;version="2"')).toBe(2);
+    expect(pick('application/json; version=3, application/json;q=0.5')).toBe(1);
+    expect(pick('application/json;q=0.5, application/json; version=2')).toBe(2);
+    expect(pick('application/json; version=2, application/json;q=0.5', undefined, [1])).toBe(1);
+    expect(pick('text/event-stream; version=2')).toBe(2);
+    expect(pick('application/problem+json; version=2')).toBe(2);
+    // The version of another format is its own: Prometheus asks text/plain; version=0.0.4.
+    expect(pick('text/plain; version=0.0.4, */*;q=0.1', undefined, [1])).toBe(1);
+    const none = refused(() => pick('application/json; version=3'));
+    expect(none).toBeInstanceOf(UnacceptableVersionError);
+    expect((none as UnacceptableVersionError).params).toMatchObject({
+      method: 'GET',
+      path: '/orders',
+      version: '3',
+      versions: '1, 2',
+    });
+    expect(refused(() => pick('application/json; version=1;q=0, */*'))).toBeInstanceOf(
+      UnacceptableVersionError,
+    );
+    expect(refused(() => pick('application/json', undefined, [2]))).toBeInstanceOf(
+      UnacceptableVersionError,
+    );
+    expect(refused(() => pick('application/json; version=v2'))).toBeInstanceOf(
+      UnacceptableVersionError,
+    );
+  });
+
+  it('[1.6.3] Content-Type: the body version wins; 415 when the route lacks it, 406 when Accept refuses it', () => {
+    expect(pick(undefined, 'application/json; version=2')).toBe(2);
+    expect(pick('application/json', 'application/json; charset=utf-8; version=2')).toBe(2);
+    expect(pick('application/json; version=2', 'application/json')).toBe(2);
+    expect(pick(undefined, 'multipart/form-data; boundary=x')).toBe(1);
+    const unsupported = refused(() => pick(undefined, 'application/json; version=3'));
+    expect(unsupported).toBeInstanceOf(UnsupportedVersionError);
+    expect((unsupported as UnsupportedVersionError).params['$status']).toBe(415);
+    const unacceptable = refused(() =>
+      pick('application/json; version=1', 'application/json; version=2'),
+    );
+    expect(unacceptable).toBeInstanceOf(UnacceptableVersionError);
+    expect((unacceptable as UnacceptableVersionError).params['$status']).toBe(406);
+  });
+
+  it('[1.6.4] a media type names versions from 2; version 1 is never written', () => {
+    expect(mediaVersion.of('application/json; charset=utf-8', 1)).toBe(
+      'application/json; charset=utf-8',
+    );
+    expect(mediaVersion.of('application/json; charset=utf-8', 2)).toBe(
+      'application/json; charset=utf-8; version=2',
+    );
+    expect(mediaVersion.ofContentType('application/json; version=2')).toBe('2');
+    expect(mediaVersion.ofContentType('text/plain; version=0.0.4')).toBeUndefined();
+  });
+
+  it('[1.6.5] every error class has an en text', () => {
+    const errors = (en as Record<string, Record<string, string> | undefined>)['leyyo.http.error'];
+    const classes = [UnacceptableVersionError, UnsupportedVersionError];
+    expect(Object.keys(errors ?? {}).sort()).toEqual(classes.map((c) => c.name).sort());
   });
 });

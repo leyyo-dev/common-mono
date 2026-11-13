@@ -738,6 +738,14 @@ defaultName)` turns what `.configure(...)` takes into `SourceSettings` (the opti
   `httpClientSuite`; `httpClients` keeps the clients the application attaches
   (`new HttpClient({ name, baseUrl }).attach()`), `get` / `find` / `list` (`prv.6.4`). The
   propagated context fields and `traceparent` go out through `propagation` of the core.
+- **API versions by media type** (2026-11-13, todo [13] of 2026-11-06): `@Version(n)` of
+  `@leyyo/common-http` (1 without it; one method and path in several versions); the client names
+  the version in `Accept` and the body's in `Content-Type` (`application/json; version=2`), the
+  answer in its `Content-Type`, version 1 never written; `mediaVersion.pick` chooses (415
+  `UnsupportedVersionError`, 406 `UnacceptableVersionError`); the rules are in the README of
+  `workspaces/http`. `@leyyo/server` (leyyo/server-mono) serves the versions of a path through
+  one route, the remote of leyyo/http-mono sends them, the OpenAPI document of leyyo/doc-mono
+  shows them as media types of one operation.
 
 ## Build-time checks (for `@leyyo/build`)
 

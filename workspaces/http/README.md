@@ -71,9 +71,11 @@ export class OrderApi {
 | `@Status(code)`                                                  | the success status, when not the default                                         |
 | `@Throws(...errors)`                                             | the errors the route can answer with                                             |
 | `@EventStream(options)`                                          | the route answers server-sent events, one per item of `@Output`                  |
+| `@Version(n)`                                                    | the version of the route; 1 without it                                           |
 | `contract(input)`                                                | the body of a contract method; the server overrides it, the client never runs it |
 | `HttpList<T>`, `PageQuery`, `HttpFile`                           | list answers, paging, uploaded files                                             |
 | `routesOf(cls)`, `sourcesOf(route, cls)`                         | the routes of a class, the source of every field                                 |
+| `mediaVersion`                                                   | reads and writes the version of a media type, picks the version of a request     |
 
 A field without a source decorator is a path parameter when the path has one of its name,
 otherwise in the query for `GET` and `DELETE` and in the body for the others.
@@ -98,3 +100,52 @@ feed(input: OrderFeedQuery): AsyncIterable<OrderChanged> {
   return contract(input);
 }
 ```
+
+## Versions
+
+A route that changes in a way old clients cannot take gets a new version next to the old one: the
+same method and path, another method of the contract with `@Version(2)`. A route without
+`@Version` is version 1.
+
+```ts
+@Get('/:orderId')
+@Input(OrderIdDto)
+@Output(OrderDto)
+one(input: OrderIdDto): Promise<OrderDto> {
+  return contract(input);
+}
+
+@Get('/:orderId')
+@Version(2)
+@Input(OrderIdDto)
+@Output(OrderV2Dto)
+oneV2(input: OrderIdDto): Promise<OrderV2Dto> {
+  return contract(input);
+}
+```
+
+The version travels in the media types, never in the path or a header of its own (decided
+2026-11-06; the rules below 2026-11-13, `mediaVersion`):
+
+- The client names it in `Accept` for the answer (`application/json; version=2`) and in
+  `Content-Type` for the body. No version means version 1, so clients written before versioning
+  never break.
+- Only the media types the server writes itself carry a version of ours: `application/json`,
+  `application/*+json`, NDJSON and `text/event-stream`. The `version` of another type
+  (Prometheus' `text/plain; version=0.0.4`) is that format's own and is ignored; such a range
+  takes version 1.
+- `Accept` may offer several: `application/json; version=2, application/json;q=0.5` takes
+  version 2 and falls back to version 1. The best `q` the route has wins, ties in written order;
+  `q=0` refuses a version. A missing or empty `Accept` takes version 1.
+- The version of the body wins when `Content-Type` names one: the route must have it, else 415
+  (`UnsupportedVersionError`). An `Accept` that names versions must take it too, else 406; an
+  `Accept` that names none (`application/json`, `*/*`) gets the answer in the body's version. A
+  `Content-Type` without a version names nothing; the version comes from `Accept` then.
+- A version the route does not have is 406 (`UnacceptableVersionError`), also for a route with
+  one version: a route that has only version 2 answers 406 to a client that names none.
+- The answer names its version in its `Content-Type` (`application/json; charset=utf-8;
+version=2`), for JSON and the streams the server writes. Version 1 is never written, so the
+  answers of version 1 stay byte for byte as they were; a client reads no version as 1. A body
+  the handler types itself (`setContentType`, a download, a rendered page) keeps its type.
+- Error answers have no version: their body is the same in every version.
+- Topics of brokers keep `dataVersion` in the message (`nam.9.2`); this is HTTP only.

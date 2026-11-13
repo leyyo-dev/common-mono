@@ -1,0 +1,6 @@
+{
+  "leyyo.http.error": {
+    "UnacceptableVersionError": "{{method}} {{path}} has no answer of version {{version}}; it has {{versions}}",
+    "UnsupportedVersionError": "{{method}} {{path}} takes no body of version {{version}}; it has {{versions}}"
+  }
+}
