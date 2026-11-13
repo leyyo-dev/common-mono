@@ -29,15 +29,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### server next
 
-Decided on 2026-11-06 (where each goes):
-
-- [13][low] Add API versioning by media type (user, 2026-11-06): `application/json; version=2` in
-  `Content-Type` (the body) and `Accept` (the answer); the answer names its version in its
-  `Content-Type`; no version means 1, so old clients never break. A route declares its version in
-  the contract of `@leyyo/common-http` (`@Version(2)`); `@leyyo/server` picks the route by it (an
-  unknown version is 406 for `Accept`, 415 for `Content-Type`); the remote of leyyo/http-mono
-  sends it; the OpenAPI document shows each version. Topics keep `dataVersion` (`nam.9.2`).
-
 ### templates
 
 Asked by the user on 2026-11-10 (the controllers answer JSON, text and files today, no rendered
