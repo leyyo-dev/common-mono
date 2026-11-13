@@ -470,11 +470,11 @@ The central application names the errors it wants to hear of (to send a message,
 { "on": ["company.product.NotFoundError", "company.invoice.*"], "off": ["leyyo.*"] }
 ```
 
-| Channel                | Direction  | Data                                                                         |
-| ---------------------- | ---------- | ---------------------------------------------------------------------------- |
-| `errors.watch-changed` | downstream | `ErrorWatch`: `on` turns names on, `off` turns them off; either may be empty |
-| `errors.watched`       | request    | `{ service }`, answered with the names on: `{ on: [...], off: [] }`          |
-| `errors.raised`        | upstream   | `ErrorRaised`: service, pod, name, message, params, correlation id, time     |
+| Channel                | Direction  | Data                                                                                            |
+| ---------------------- | ---------- | ----------------------------------------------------------------------------------------------- |
+| `errors.watch-changed` | downstream | `ErrorWatch`: `on` turns names on, `off` turns them off; either may be empty                    |
+| `errors.watched`       | request    | `{ service }`, answered with the names on: `{ on: [...], off: [] }`                             |
+| `errors.raised`        | upstream   | `ErrorRaised`: service, pod, `PublicError` (name, message, params, items), correlation id, time |
 
 - A name is an error's FQN (its class name without one), a prefix ending with `.*` over whole
   parts (`company.invoice.*`), or `*`. `service` limits a change to one service; `version`, when
@@ -482,8 +482,11 @@ The central application names the errors it wants to hear of (to send a message,
 - A watched error goes up when it is created (`new`, `from`, `cast`), once per error; an error
   revived from another service does not, its own service told of it. An error made from one told of
   already (`from` over it, at any depth; `cast` returns it as it is) is the same error and is not
-  told again, like the short second line of the log. Its params go as they leave
-  the service (`toPublicJSON`); its sensitive values never.
+  told again, like the short second line of the log. It goes as it leaves the service
+  (`PublicError` of `toPublicJSON`: the items of a `MultipleError` too, told once it holds them);
+  its sensitive values never. Its message is in the service's own language, not the caller's, and
+  its fields follow the events of the platform (`correlationId`, `at`), not the body of an error
+  answer (`ErrorResponse`), which clients read.
 - While nothing is watched an error costs one `undefined` check; whether a class is watched is
   decided once per class until the names change.
 - The names hold until the next change (sticky); a pod takes them at start
