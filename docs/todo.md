@@ -22,24 +22,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### iam-manager
 
-- [8][mid] Write the security middleware again in `@leyyo/security` of leyyo/security-mono (moved
-  out of leyyo/core on 2026-11-11, the core keeps the caller's values and the `permissionCheck` /
-  `fieldGuard` hooks): `@Authenticate` (with the schemes of `authSchemes`), `@CheckIssuer`, `@CheckAudience`,
-  `@RequireScope`, `@LoadPermissions`, the permission, role and group checks, `@Public`.
-  - Their stereotypes, an idea to settle then: `check:security` and `enricher:security`, a
-    `policy` kind for `@Policy` classes, an `access` kind for the field access decorators.
-  - Permission names `<scope>:<action>` (the user, 2026-11-10): `glo:` for every service, a
-    project group's name for the services of that group (`gateway` for `gateway-service` and
-    `gateway-manager`), an entity for one entity. In code `this:<action>` stands for the group of
-    the service, so the code stays the same in every service of the group, while IAM and the
-    token always hold the full name (`gateway:set-immutable`). Not `self:`, which usually means
-    the caller's own data. Where a service takes its group from is open (postponed by the user,
-    2026-11-10): the monorepo's project name was proposed, written into the manifest by the
-    build, since a running image has no monorepo. Not every team uses a monorepo (the user), so
-    the group must also be given another way (package.json, config), the monorepo only a
-    default. The first user:
-    entity-mono todo [17].
-
 ## Phase 4
 
 ### http next providers
