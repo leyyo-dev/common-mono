@@ -443,3 +443,25 @@ describe('[20.5] call outcome', () => {
     ]);
   });
 });
+
+describe('[20.6] render', () => {
+  it('[20.6.1] fields marked render are listed for templates; never with pii', () => {
+    const shop = defineAslRules<{ tenantName: string; email: string }>('test.render.Ctx', {
+      tenantName: { type: 'text', render: true },
+      email: { type: 'text', pii: true },
+    });
+    expect(shop.fields).toHaveLength(2);
+    expect(
+      $leyyoAslFieldsWhere('render')
+        .filter((f) => f.token.fqn.startsWith('test.render.'))
+        .map((f) => f.token.fqn),
+    ).toEqual(['test.render.Ctx.tenantName']);
+    expect(
+      codeOf(() =>
+        defineAslRules<{ email: string }>('test.render.Bad', {
+          email: { type: 'text', pii: true, render: true },
+        }),
+      ),
+    ).toBe('leyyo.core.asl.render-pii');
+  });
+});

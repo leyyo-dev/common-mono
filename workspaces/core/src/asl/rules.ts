@@ -17,6 +17,11 @@ export interface AslFieldRule {
   readonly pii?: boolean;
   /** Carried to remote calls (clients write it into their requests). */
   readonly propagate?: boolean;
+  /**
+   * Readable by templates (the `context` helper of `@leyyo/template`): a value a rendered text may
+   * show, such as a tenant's name. Off by default; never with `pii` (the user, 2026-11-10).
+   */
+  readonly render?: boolean;
   /** Context kinds it may be set in, e.g. `['event']` for a topic; every kind when left out. */
   readonly kinds?: readonly AslKind[];
   /**
@@ -65,10 +70,11 @@ export type AslRuleSet<T> = AslRuleSetBase<T> & { readonly [K in keyof T]: T[K] 
 const ruleSets: AslRuleSetBase<unknown>[] = [];
 
 /**
- * Fields of every rule set marked `pii` or `propagate`, e.g. for a logger or an HTTP client.
+ * Fields of every rule set marked `pii`, `propagate` or `render`, e.g. for a logger, an HTTP
+ * client or a template.
  * @internal
  */
-export function $leyyoAslFieldsWhere(flag: 'pii' | 'propagate'): readonly AslField[] {
+export function $leyyoAslFieldsWhere(flag: 'pii' | 'propagate' | 'render'): readonly AslField[] {
   return ruleSets.flatMap((set) => set.fields.filter((f) => f.rule[flag] === true));
 }
 
@@ -108,7 +114,8 @@ export function aslAttributeFields(): readonly AslField[] {
  * ctx.set('tenantId', 't1');
  * ctx.tenantId; // 't1'
  * ```
- * @throws {DeveloperError} `leyyo.core.fqn.invalid` for a malformed FQN or field name.
+ * @throws {DeveloperError} `leyyo.core.fqn.invalid` for a malformed FQN or field name,
+ * `leyyo.core.asl.render-pii` for a field marked both `render` and `pii`.
  */
 export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet<T> {
   if (!isValidFqn(fqn)) {
@@ -122,6 +129,17 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
     ([name, given]) => {
       const rule: AslFieldRule =
         typeof given === 'object' && 'type' in given ? given : { type: given };
+      if (rule.render === true && rule.pii === true) {
+        throw new DeveloperError(
+          'leyyo.core.asl.render-pii',
+          `${fqn}.${name} is personal data and cannot be shown by templates`,
+          {
+            key: `${fqn}.${name}`,
+            hint: 'render lets a rendered text (a page, an email) show the value; personal data never leaves that way.',
+            fix: `Remove render (or pii) from ${name}; give a template what it may show in its data.`,
+          },
+        );
+      }
       return { name, token: token<unknown>(`${fqn}.${name}`), rule };
     },
   );

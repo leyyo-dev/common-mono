@@ -18,15 +18,6 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### errors
 
-- [25][mid] Answer the errors of a `@Render` route with an HTML page (the user, 2026-11-10),
-  after `@Render` of todo [27]. The error filters, the status text and the RFC 9457 filter are
-  in `@leyyo/server` 4.1.46 (HTTP only, decided by the user, 2026-11-11); what is left:
-  - A plain page of Leyyo with the fields of `ErrorResponse` (the name, the message, the
-    correlation, the time), every value escaped, written by `@leyyo/server` itself, so it needs
-    no engine of leyyo/template-mono ([26]); the error template of [27] replaces it.
-  - Only on a `@Render` route (decided by the user, 2026-11-10); every other error is JSON,
-    whatever `Accept` says, also a route that is not found.
-
 ## Phase 3
 
 ### iam-manager
@@ -76,64 +67,6 @@ Decided on 2026-11-06 (where each goes):
 
 Asked by the user on 2026-11-10 (the controllers answer JSON, text and files today, no rendered
 page):
-
-- [26][low] Create leyyo/template-mono: the `template` area and its engines as providers. The
-  name is `template`, not `view` or `render`: the same engines write pages, the bodies of emails
-  (leyyo/email-mono), messages and generated files.
-  - `@leyyo/template` in `workspaces/base`: the area, its contract (a template by its name and
-    the data, the text back) and a memory provider for tests. No workspace is named `template`
-    (`ast.2.1`).
-  - The engines, in this order: `@leyyo/template-mustache` (the format of the texts of
-    leyyo/i18n-mono; the contract settles with it), `@leyyo/template-nunjucks` (layouts, macros,
-    filters), `@leyyo/template-handlebars` (the `hbs` templates of NestJS projects move as they
-    are), `@leyyo/template-liquid` (templates edited by someone who is not a developer),
-    `@leyyo/template-pug`.
-  - No EJS and no Eta (decided 2026-11-10): their templates run any JavaScript; a template
-    gets only the data it is given. The area is open, an application may write its own provider;
-    the README says why.
-  - Every provider escapes HTML by default, whatever the engine's own default is.
-  - Templates are files of `src/assets/templates/` (`ast.2.1`), read from `dist/assets`; texts
-    come from `texts.find` of `@leyyo/common-i18n`, in the caller's language.
-- [27][low] Add `@Render` to leyyo/server-mono, next to `@Download`, on the `template` area of
-  [26]: `@Render('order-detail')` gives the answer of the handler (after `@Output`) to the
-  template and answers `text/html`. It works on the handler context, so on every provider
-  (Express, Fastify, serverless).
-  - What a template gets (talked over 2026-11-10): one object with fixed roots, never the answer
-    spread at the root: `data` (the answer of the handler after `@Output`), `ctx` (the fields of
-    the context that may leave the service) and `app` (the service). An array is `data` like an
-    object, and no field of an answer meets a name of Leyyo. The error template gets the same
-    object with `error` in place of `data`.
-  - `@Output` is required on a `@Render` route (a developer error at startup without it), so a
-    template sees what the API would send as JSON, nothing else.
-  - A handler answers a DTO, an array of DTOs or nothing (a page of texts only). A `Buffer`, a
-    `Uint8Array`, a stream, a ready string or a single value (a number, a boolean) is a
-    developer error; `@Render` never goes with `@Download`, a stream or `setContentType`.
-  - `app` is a standard structure of Leyyo (the name, the version, the environment; from
-    `serviceInfoReader` of leyyo/app-mono, narrower than `/infra/info`) that the application
-    may extend or change (the user, 2026-11-10): once at the setup, merged over the defaults,
-    plain values only. What changes per call belongs to `data` or `ctx`.
-  - `ctx`: the application already declares its context fields (`defineAslRules`, `ctx.5`). A
-    field goes to templates when its declaration says so, next to `propagate` (`render: true`,
-    the user, 2026-11-10; off by default; the correlation id and the language of Leyyo are on). A `pii`
-    field with it is a developer error.
-  - A template calls nothing: no globals and no asynchronous filters of an engine are open to
-    the application; texts come through a helper of Leyyo (`texts.find`, the caller's
-    language), dates stay ISO texts and are formatted by helpers of Leyyo (the caller's
-    language and time zone).
-  - Later: the CSRF token of `@leyyo/caller-csrf` for pages with forms; the name of the user
-    in `ctx` (the authentication of leyyo/security-mono is ready); a template picked by the answer, as `fileName` of `@Download`.
-  - An error template (the user, 2026-11-10): when a `@Render` route fails, the server renders
-    it in place of the error body, with the status of the error. It is a ready error filter of
-    [25], not a mechanism of its own: the filter takes the context of the call (ASL) and the
-    error and gives the template its data.
-  - Decided by the user (2026-11-10): the template sees only what may leave the service. The
-    ready filter gives it the error as the `ErrorResponse` of [25] (never the
-    stack, the cause or `sensitive`) and of the context the fields that may leave the service
-    (the correlation id, the language). An application that wants more writes its own filter.
-  - Without an error template, or when it fails itself, the standard error body is answered and
-    the failure is logged; an error page never hides the error.
-  - Later: a template per status or per error name (`404`, `RecordNotFoundError`); a redirect
-    (`@Redirect`) and static files, which the page of leyyo/doc-mono's todo [4] needs too.
 
 ### cqrs and event sourcing
 
