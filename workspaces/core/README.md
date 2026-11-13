@@ -156,6 +156,12 @@ Big objects of a transport (the request, the message, the connection) never go i
 they stay in the handler context with `ctx.setLocal(HTTP_REQUEST, request)`, which `ctx.get` and
 `ctx.find` read first.
 
+Every transport with a caller's request also sets `CALL_REQUEST` (`CallRequest`: the headers, the
+query and the client's address): the HTTP server for each call, the WebSocket server for each
+message, from the upgrade request of its connection. Middleware that reads credentials or the
+caller's headers (the schemes of `@Authenticate`, the caller enrichers) reads only it, so it works
+on every such transport and depends on none.
+
 ## Across services
 
 Transports carry two things of a context to the next service; services never write them:
