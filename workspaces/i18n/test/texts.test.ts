@@ -8,6 +8,7 @@ import {
   DeveloperError,
   errorTexts,
   ErrorDef,
+  languagePolicy,
   NotFoundError,
   packageAssets,
   packageGuard,
@@ -35,6 +36,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  languagePolicy.$testReset();
   texts.$testReset();
   packageAssets.$testReset();
   packageGuard.$testReset('@test/shop');
@@ -187,9 +189,15 @@ describe('[1.6] fallback chain', () => {
       closed: 'Fechado',
       'open#hint': 'Not paid yet',
     });
-    // The locale of the call is the default language of a lookup.
+    // The locale of the call is the default language of a lookup; a locale package's policy
+    // lets the call carry it.
+    languagePolicy.use({
+      accept: (tag) => tag,
+      negotiate: (header) => header,
+      languageOf: (tag) => new Intl.Locale(tag).language,
+    });
     await runInScope('test', () => {
-      callLanguage.setLocale('pt-BR-x-legal');
+      callLanguage.set('pt-BR-x-legal');
       expect(texts.find('test.shop.OrderStatus', 'open')).toBe('Em aberto (jurídico)');
       return Promise.resolve();
     });

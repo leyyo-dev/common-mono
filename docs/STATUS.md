@@ -628,11 +628,14 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   `leyyo.http.invalid-cookie`, a second source on the field the usual conflict. leyyo/server-mono
   reads it (and writes cookies); the remote client of leyyo/http-mono decides whether it sends it.
 - **Call language and error texts** (`workspaces/core/src/asl/language.ts`): `callLanguage` (the
-  context field `leyyo.core.Call.language`, propagated): `set(tag)` canonical BCP 47
-  (`leyyo.core.language.invalid` otherwise), `value` (falls back to `default`, `en` unless
-  `setDefault`), `given`; `setLocale(tag)` sets the full locale too (`leyyo.core.Call.locale`,
-  `locale` falls back to `value`) and its language subtag as the language (2026-11-14, for
-  `@leyyo/i18n-locale`). `errorTexts.use(source)` sets the process's `ErrorTextSource`;
+  context field `leyyo.core.Call.language`, propagated): `set(tag)` takes the tag the language
+  policy accepts (`leyyo.core.language.invalid` otherwise) and writes it as the locale
+  (`leyyo.core.Call.locale`) and its language subtag as the language; `value` (falls back to
+  `default`, `en` unless `setDefault`), `given`, `locale` (falls back to `value`).
+  `languagePolicy` (`asl/language-policy.ts`, 2026-11-14): `accept(tag)`, `negotiate(header)`,
+  `languageOf(tag)`; the default takes ISO 639-1 languages only (`tr-TR` → `tr`), a locale package
+  (`@leyyo/i18n-locale`) calls `use(policy)` once (`leyyo.core.language-policy.repeated` for a
+  second). `setLocale` is gone: `set` is the one entry point. `errorTexts.use(source)` sets the process's `ErrorTextSource`;
   `errorTexts.localize(error, language?)` answers the message in the call's language, the error's
   own message without a text. `@leyyo/caller-language` (leyyo/caller-mono) writes the language,
   the error answers of leyyo/server-mono read it.

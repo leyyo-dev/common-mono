@@ -219,12 +219,19 @@ runs a unit of work without `compileHandler` (a GraphQL operation) starts and en
 `callLanguage` holds the language of the running call; a caller middleware sets it from
 `Accept-Language` (`callLanguage.set('tr-TR')`), everything else reads `callLanguage.value`, which
 falls back to the default (`en`, or `callLanguage.setDefault('tr')` at startup). It lives in the
-context as `leyyo.core.Call.language`.
+context as `leyyo.core.Call.language`, the full tag as `leyyo.core.Call.locale`.
 
-A locale package (`@leyyo/i18n-locale` of leyyo/i18n-mono) sets the full locale with
-`callLanguage.setLocale('zh-Hant-TW')`: `value` is then its language (`zh`), `locale` the locale
-(`leyyo.core.Call.locale`). Texts, error texts and formats read `callLanguage.locale`, which is
-`value` when no locale was set; code that knows only languages keeps reading `value`.
+`languagePolicy` decides which tags a call can carry. `callLanguage.set(tag)` asks it
+(`languagePolicy.accept(tag)`): the accepted tag becomes `callLanguage.locale`, its language subtag
+`callLanguage.value`; a tag the policy refuses is a `DeveloperError`
+(`leyyo.core.language.invalid`). Middlewares pick a caller's tag with
+`languagePolicy.negotiate(acceptLanguage)` (by `q`, then by order). The default policy takes ISO
+639-1 languages only: `tr-TR` gives `tr`, `fil` is refused. A locale package
+(`@leyyo/i18n-locale` of leyyo/i18n-mono) puts its own in place once at startup
+(`languagePolicy.use(policy)`; a second one is `leyyo.core.language-policy.repeated`), and calls
+then carry `pt-BR`, `zh-Hant` or `en-x-foo-bar` in `locale` and `pt`, `zh`, `en` in `value`.
+Texts, error texts, formats and `Content-Language` read `callLanguage.locale`; code that knows
+only languages keeps reading `value`.
 
 `errorTexts` is the process's error text source: set it once (`errorTexts.use(source)`, e.g. a
 `MapErrorTextSource`), and `errorTexts.localize(error)` answers the error's message in the call's

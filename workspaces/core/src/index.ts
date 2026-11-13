@@ -560,6 +560,11 @@ export {
 export { CommonConfig, EnvironmentItems, type Environment } from './config/common.ts';
 export { LogConfig } from './config/log.config.ts';
 export { callLanguage, errorTexts, type CallLanguage, type ErrorTexts } from './asl/language.ts';
+export {
+  languagePolicy,
+  type LanguagePolicy,
+  type LanguagePolicyHook,
+} from './asl/language-policy.ts';
 export { LanguageCodeItems, type LanguageCode } from './asl/language-code.ts';
 export {
   appCall,

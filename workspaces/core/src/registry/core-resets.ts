@@ -2,6 +2,7 @@ import { asl } from '../asl/asl.ts';
 import { fieldGuard, permissionCheck } from '../auth/auth.ts';
 import { correlation } from '../asl/correlation.ts';
 import { callLanguage, errorTexts } from '../asl/language.ts';
+import { languagePolicy } from '../asl/language-policy.ts';
 import { tracing } from '../asl/tracing.ts';
 import { config } from '../config/engine.ts';
 import { settings } from '../config/settings.ts';
@@ -34,6 +35,9 @@ testResets.register('leyyo.core.tracing', () => {
 });
 testResets.register('leyyo.core.call-language', () => {
   callLanguage.$testReset();
+});
+testResets.register('leyyo.core.language-policy', () => {
+  languagePolicy.$testReset();
 });
 testResets.register('leyyo.core.error-texts', () => {
   errorTexts.$testReset();

@@ -1,5 +1,6 @@
 import { DeveloperError, type BaseError } from '../errors/base.error.ts';
 import { formatErrorText, localizeError, type ErrorTextSource } from '../errors/i18n.ts';
+import { languagePolicy } from './language-policy.ts';
 import { defineAslRules } from './rules.ts';
 
 /**
@@ -23,26 +24,20 @@ export interface CallLanguage {
   /** The language when a call sets none: `en` unless set in code at startup. */
   readonly default: string;
   /**
-   * The full locale of the running call (`zh-Hant-TW`, `pt-BR-x-legal`), set by `setLocale` (a
-   * locale package such as `@leyyo/i18n-locale`); `value` when the call set none. Texts and
-   * formats that know locales read it; everything else reads `value`.
+   * The full locale of the running call as the language policy accepted it (`zh-Hant-TW`,
+   * `pt-BR-x-legal` with `@leyyo/i18n-locale`; the language with the default policy); `value`
+   * when the call set none. Texts, formats and `Content-Language` read it; everything else reads
+   * `value`.
    */
   readonly locale: string;
   /**
-   * Sets the language of the running call, a BCP 47 tag (`tr`, `tr-TR`), written canonical; a
-   * locale set before is dropped.
-   * @throws {DeveloperError} `leyyo.core.language.invalid` for a malformed tag,
+   * Sets the language of the running call: the tag the language policy accepts for `tag`
+   * (`languagePolicy.accept`) becomes `locale`, its language subtag `value` (`tr-TR` gives `tr`
+   * with the default policy; `zh-Hant-TW` gives `zh` and `zh-Hant-TW` with `@leyyo/i18n-locale`).
+   * @throws {DeveloperError} `leyyo.core.language.invalid` for a tag the policy does not accept,
    * `leyyo.core.asl.no-context` outside a call.
    */
   set(language: string): void;
-  /**
-   * Sets the locale of the running call, a BCP 47 tag written canonical (`zh-Hant-TW`,
-   * `pt-BR-x-legal`), and its language subtag as the language (`zh`): `value` gives the
-   * language, `locale` the locale.
-   * @throws {DeveloperError} `leyyo.core.language.invalid` for a malformed tag,
-   * `leyyo.core.asl.no-context` outside a call.
-   */
-  setLocale(locale: string): void;
   /**
    * Sets the default language, once at startup.
    * @throws {DeveloperError} `leyyo.core.language.invalid` for a malformed tag.
@@ -72,12 +67,19 @@ class CallLanguageImpl implements CallLanguage {
   }
 
   set(language: string): void {
-    call.setAll({ language: this._canonical(language), locale: undefined });
-  }
-
-  setLocale(locale: string): void {
-    const canonical = this._canonical(locale);
-    call.setAll({ language: new Intl.Locale(canonical).language, locale: canonical });
+    const accepted = languagePolicy.accept(language);
+    if (accepted === undefined) {
+      throw new DeveloperError(
+        'leyyo.core.language.invalid',
+        `Not a language the service accepts: ${language}`,
+        {
+          language,
+          hint: 'The language policy (languagePolicy) decides which tags a call can carry, so texts, formats and Content-Language agree; the default takes ISO 639-1 languages only.',
+          fix: "Pass a tag the policy accepts, such as 'tr' or 'tr-TR'; a middleware that reads Accept-Language passes only what languagePolicy.negotiate answered, or sets none. Regions, scripts and custom locales need a locale package (locales.attach() of @leyyo/i18n-locale).",
+        },
+      );
+    }
+    call.setAll({ language: languagePolicy.languageOf(accepted), locale: accepted });
   }
 
   setDefault(language: string): void {
@@ -100,7 +102,7 @@ class CallLanguageImpl implements CallLanguage {
       throw new DeveloperError('leyyo.core.language.invalid', `Not a language tag: ${language}`, {
         language,
         hint: 'The language is a BCP 47 tag, so texts and formats of every package can find it.',
-        fix: "Pass a tag such as 'tr' or 'tr-TR': callLanguage.set('tr-TR'); a middleware that reads Accept-Language passes only a tag it parsed, or sets none.",
+        fix: "Pass a tag such as 'tr' or 'tr-TR': callLanguage.setDefault('tr').",
       });
     }
     return canonical;
