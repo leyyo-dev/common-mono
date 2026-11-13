@@ -2,9 +2,13 @@ import { DeveloperError, type BaseError } from '../errors/base.error.ts';
 import { formatErrorText, localizeError, type ErrorTextSource } from '../errors/i18n.ts';
 import { defineAslRules } from './rules.ts';
 
-/** The context field of the call's language; its token is `leyyo.core.Call.language`. */
-const call = defineAslRules<{ language: string }>('leyyo.core.Call', {
+/**
+ * The context fields of the call's language and locale; their tokens are
+ * `leyyo.core.Call.language` and `leyyo.core.Call.locale`.
+ */
+const call = defineAslRules<{ language: string; locale: string | undefined }>('leyyo.core.Call', {
   language: { type: 'text', propagate: true },
+  locale: { type: 'text', propagate: true },
 });
 
 /**
@@ -19,11 +23,26 @@ export interface CallLanguage {
   /** The language when a call sets none: `en` unless set in code at startup. */
   readonly default: string;
   /**
-   * Sets the language of the running call, a BCP 47 tag (`tr`, `tr-TR`), written canonical.
+   * The full locale of the running call (`zh-Hant-TW`, `pt-BR-x-legal`), set by `setLocale` (a
+   * locale package such as `@leyyo/i18n-locale`); `value` when the call set none. Texts and
+   * formats that know locales read it; everything else reads `value`.
+   */
+  readonly locale: string;
+  /**
+   * Sets the language of the running call, a BCP 47 tag (`tr`, `tr-TR`), written canonical; a
+   * locale set before is dropped.
    * @throws {DeveloperError} `leyyo.core.language.invalid` for a malformed tag,
    * `leyyo.core.asl.no-context` outside a call.
    */
   set(language: string): void;
+  /**
+   * Sets the locale of the running call, a BCP 47 tag written canonical (`zh-Hant-TW`,
+   * `pt-BR-x-legal`), and its language subtag as the language (`zh`): `value` gives the
+   * language, `locale` the locale.
+   * @throws {DeveloperError} `leyyo.core.language.invalid` for a malformed tag,
+   * `leyyo.core.asl.no-context` outside a call.
+   */
+  setLocale(locale: string): void;
   /**
    * Sets the default language, once at startup.
    * @throws {DeveloperError} `leyyo.core.language.invalid` for a malformed tag.
@@ -48,8 +67,17 @@ class CallLanguageImpl implements CallLanguage {
     return this._default;
   }
 
+  get locale(): string {
+    return call.locale ?? this.value;
+  }
+
   set(language: string): void {
-    call.set('language', this._canonical(language));
+    call.setAll({ language: this._canonical(language), locale: undefined });
+  }
+
+  setLocale(locale: string): void {
+    const canonical = this._canonical(locale);
+    call.setAll({ language: new Intl.Locale(canonical).language, locale: canonical });
   }
 
   setDefault(language: string): void {
@@ -92,8 +120,8 @@ export interface ErrorTexts {
   /** Sets the text source of the process, e.g. a `MapErrorTextSource` filled from files. */
   use(source: ErrorTextSource): void;
   /**
-   * The message of `error` in `language` (the language of the running call by default); its own
-   * message when there is no source or no text.
+   * The message of `error` in `language` (the locale of the running call by default,
+   * `callLanguage.locale`); its own message when there is no source or no text.
    */
   localize(error: BaseError, language?: string): string;
   /** Drops the text source. Only for tests. */
@@ -111,7 +139,7 @@ class ErrorTextsImpl implements ErrorTexts {
     this._source = source;
   }
 
-  localize(error: BaseError, language: string = callLanguage.value): string {
+  localize(error: BaseError, language: string = callLanguage.locale): string {
     return this._source === undefined
       ? formatErrorText(error.message, error.params)
       : localizeError(error, language, this._source);

@@ -55,14 +55,18 @@ Reading:
 ```ts
 import { texts } from '@leyyo/common-i18n';
 
-texts.find('leyyo.entity.OnDelete', 'mark'); // in the language of the call
+texts.find('leyyo.entity.OnDelete', 'mark'); // in the locale of the call (callLanguage.locale)
 texts.find('leyyo.entity.OnDelete', 'mark#hint', { language: 'tr' }); // a variation, never the plain text
 texts.find('leyyo.entity.error', 'RecordNotFoundError', { params: { entity: 'order', id: 7 } });
 ```
 
-- A language falls back to its base language (`tr-TR` → `tr`), nothing further.
+- A language falls back to its base language (`tr-TR` → `tr`), nothing further, unless a fallback
+  chain is set: `texts.useFallback((language) => [...])` gives the languages to look in, best
+  first. `@leyyo/i18n-locale` of leyyo/i18n-mono sets it for regions, scripts and custom locales
+  (`pt-BR-x-legal` → `pt-BR` → `pt` → the default language); their texts are files of their own,
+  `assets/i18n/pt-BR.json`, holding only what differs.
 - Below a root, objects group keys: an entity's `{ "meta": { "title": "Order" } }` is the key
-  `meta.title`. `texts.entries(root)` lists every text of a root, the language over its base.
+  `meta.title`. `texts.entries(root)` lists every text of a root, each from the best language of the chain.
 - Importing the package makes it the error text source of leyyo/core (`errorTexts`), unless the
   application set another one: an error class `leyyo.entity.RecordNotFoundError` is written with the
   text `RecordNotFoundError` of the root `leyyo.entity.error`.

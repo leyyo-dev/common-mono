@@ -165,3 +165,40 @@ describe('[1.5] watched sources', () => {
     expect(isStopped).toBe(true);
   });
 });
+
+describe('[1.6] fallback chain', () => {
+  it('[1.6.1] a chain set at startup decides where a text is looked for', async () => {
+    write('app', 'pt-BR-x-legal', { 'test.shop.OrderStatus': { open: 'Em aberto (jurídico)' } });
+    write('app', 'pt', { 'test.shop.OrderStatus': { open: 'Aberto', closed: 'Fechado' } });
+    texts.useFallback((language) =>
+      language === 'pt-BR-x-legal' ? [language, 'pt-BR', 'pt', 'en'] : [language, 'en'],
+    );
+    expect(texts.find('test.shop.OrderStatus', 'open', { language: 'pt-BR-x-legal' })).toBe(
+      'Em aberto (jurídico)',
+    );
+    expect(texts.find('test.shop.OrderStatus', 'closed', { language: 'pt-BR-x-legal' })).toBe(
+      'Fechado',
+    );
+    expect(texts.find('test.shop.OrderStatus', 'open#hint', { language: 'pt-BR-x-legal' })).toBe(
+      'Not paid yet',
+    );
+    expect(texts.entries('test.shop.OrderStatus', { language: 'pt-BR-x-legal' })).toEqual({
+      open: 'Em aberto (jurídico)',
+      closed: 'Fechado',
+      'open#hint': 'Not paid yet',
+    });
+    // The locale of the call is the default language of a lookup.
+    await runInScope('test', () => {
+      callLanguage.setLocale('pt-BR-x-legal');
+      expect(texts.find('test.shop.OrderStatus', 'open')).toBe('Em aberto (jurídico)');
+      return Promise.resolve();
+    });
+    texts.useFallback(undefined);
+    expect(texts.find('test.shop.OrderStatus', 'closed', { language: 'pt-BR-x-legal' })).toBe(
+      'Fechado',
+    );
+    expect(
+      texts.find('test.shop.OrderStatus', 'open#hint', { language: 'pt-BR-x-legal' }),
+    ).toBeUndefined();
+  });
+});

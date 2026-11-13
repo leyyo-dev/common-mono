@@ -630,7 +630,9 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
 - **Call language and error texts** (`workspaces/core/src/asl/language.ts`): `callLanguage` (the
   context field `leyyo.core.Call.language`, propagated): `set(tag)` canonical BCP 47
   (`leyyo.core.language.invalid` otherwise), `value` (falls back to `default`, `en` unless
-  `setDefault`), `given`. `errorTexts.use(source)` sets the process's `ErrorTextSource`;
+  `setDefault`), `given`; `setLocale(tag)` sets the full locale too (`leyyo.core.Call.locale`,
+  `locale` falls back to `value`) and its language subtag as the language (2026-11-14, for
+  `@leyyo/i18n-locale`). `errorTexts.use(source)` sets the process's `ErrorTextSource`;
   `errorTexts.localize(error, language?)` answers the message in the call's language, the error's
   own message without a text. `@leyyo/caller-language` (leyyo/caller-mono) writes the language,
   the error answers of leyyo/server-mono read it.

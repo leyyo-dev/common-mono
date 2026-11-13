@@ -32,7 +32,7 @@ export interface RemoteTextSource {
 
 /** How a text is found and filled. */
 export interface TextOptions {
-  /** The language; the language of the running call (`callLanguage`) by default. */
+  /** The language or locale; the locale of the running call (`callLanguage.locale`) by default. */
   readonly language?: string;
   /** Values of the `{{name}}` placeholders. */
   readonly params?: Readonly<Record<string, unknown>>;
@@ -56,15 +56,23 @@ export interface Texts {
   /** The languages that have texts, sorted. */
   readonly languages: readonly string[];
   /**
-   * The text of `key` under `root`, filled with `params`: in the language, else in its base
-   * language (`tr-TR` → `tr`); `undefined` when neither has it. Loads the files on first use.
+   * The text of `key` under `root`, filled with `params`: in the first language of the fallback
+   * chain that has it (by default the language, then its base language: `tr-TR` → `tr`);
+   * `undefined` when none has it. Loads the files on first use.
    */
   find(root: string, key: string, options?: TextOptions): string | undefined;
   /**
-   * Every text under `root` by key (`property.title`), in the language over its base language;
-   * unfilled. Empty when there is none.
+   * Every text under `root` by key (`property.title`), each from the first language of the
+   * fallback chain that has it; unfilled. Empty when there is none.
    */
   entries(root: string, options?: Omit<TextOptions, 'params'>): Readonly<Record<string, string>>;
+  /**
+   * Sets the fallback chain: the languages a text is looked for in, best first, for a language
+   * or locale. `undefined` goes back to the default, the language and its base language
+   * (`tr-TR` → `tr`). A locale package sets it at startup (`@leyyo/i18n-locale`:
+   * `pt-BR-x-legal` → `pt-BR` → `pt` → the default language).
+   */
+  useFallback(chain: ((language: string) => readonly string[]) | undefined): void;
   /**
    * Reads the asset files again.
    * @throws {DeveloperError} `leyyo.core.assets.invalid-file`, `leyyo.i18n.invalid-file`.
@@ -93,7 +101,7 @@ export interface Texts {
    * `leyyo.entity.error`.
    */
   readonly errorSource: ErrorTextSource;
-  /** Forgets every text, server and change. Only for tests. */
+  /** Forgets every text, server, change and the fallback chain. Only for tests. */
   $testReset(): void;
 }
 
@@ -112,6 +120,7 @@ class TextsImpl implements Texts {
   private _stops: readonly (() => void)[] = [];
   private _merged = new Map<string, Map<string, string>>();
   private _isLoaded = false;
+  private _chain: ((language: string) => readonly string[]) | undefined;
 
   readonly errorSource: ErrorTextSource = {
     text: (key, locale) => {
@@ -148,7 +157,7 @@ class TextsImpl implements Texts {
 
   find(root: string, key: string, options: TextOptions = {}): string | undefined {
     this._ensure();
-    const text = this._lookup(root, key, options.language ?? callLanguage.value);
+    const text = this._lookup(root, key, options.language ?? callLanguage.locale);
     return text === undefined || options.params === undefined
       ? text
       : formatErrorText(text, options.params);
@@ -159,12 +168,11 @@ class TextsImpl implements Texts {
     options: Omit<TextOptions, 'params'> = {},
   ): Readonly<Record<string, string>> {
     this._ensure();
-    const language = options.language ?? callLanguage.value;
-    const base = language.split('-')[0] ?? language;
+    const chain = this._chainOf(options.language ?? callLanguage.locale);
     const prefix = `${root}${SEPARATOR}`;
     const out: Record<string, string> = {};
-    // The base language first, so the language's own texts win.
-    for (const lang of base === language ? [language] : [base, language]) {
+    // The last of the chain first, so the better languages win.
+    for (const lang of [...chain].reverse()) {
       for (const [k, v] of this._merged.get(lang) ?? []) {
         if (k.startsWith(prefix)) {
           out[k.slice(prefix.length)] = v;
@@ -172,6 +180,10 @@ class TextsImpl implements Texts {
       }
     }
     return out;
+  }
+
+  useFallback(chain: ((language: string) => readonly string[]) | undefined): void {
+    this._chain = chain;
   }
 
   load(): void {
@@ -224,6 +236,7 @@ class TextsImpl implements Texts {
     this._stops = [];
     this._merged = new Map();
     this._isLoaded = false;
+    this._chain = undefined;
   }
 
   private _ensure(): void {
@@ -234,8 +247,22 @@ class TextsImpl implements Texts {
 
   private _lookup(root: string, key: string, language: string): string | undefined {
     const at = `${root}${SEPARATOR}${key}`;
+    for (const lang of this._chainOf(language)) {
+      const text = this._merged.get(lang)?.get(at);
+      if (text !== undefined) {
+        return text;
+      }
+    }
+    return undefined;
+  }
+
+  /** The languages to look in for `language`, best first. */
+  private _chainOf(language: string): readonly string[] {
+    if (this._chain !== undefined) {
+      return this._chain(language);
+    }
     const base = language.split('-')[0] ?? language;
-    return this._merged.get(language)?.get(at) ?? this._merged.get(base)?.get(at);
+    return base === language ? [language] : [language, base];
   }
 
   /** Every file as a layer of its language; a package's files come before the application's. */

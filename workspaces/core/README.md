@@ -221,9 +221,14 @@ runs a unit of work without `compileHandler` (a GraphQL operation) starts and en
 falls back to the default (`en`, or `callLanguage.setDefault('tr')` at startup). It lives in the
 context as `leyyo.core.Call.language`.
 
+A locale package (`@leyyo/i18n-locale` of leyyo/i18n-mono) sets the full locale with
+`callLanguage.setLocale('zh-Hant-TW')`: `value` is then its language (`zh`), `locale` the locale
+(`leyyo.core.Call.locale`). Texts, error texts and formats read `callLanguage.locale`, which is
+`value` when no locale was set; code that knows only languages keeps reading `value`.
+
 `errorTexts` is the process's error text source: set it once (`errorTexts.use(source)`, e.g. a
 `MapErrorTextSource`), and `errorTexts.localize(error)` answers the error's message in the call's
-language, or its own message when there is no text.
+locale, or its own message when there is no text.
 
 ## Developer errors that guide
 

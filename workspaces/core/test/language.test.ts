@@ -44,6 +44,23 @@ describe('[28.1] the language of the call', () => {
       expect(() => {
         callLanguage.set('x y');
       }).toThrow(DeveloperError);
+      expect(() => {
+        callLanguage.setLocale('en-Foo-Bar');
+      }).toThrow(DeveloperError);
+    });
+  });
+
+  it('[28.1.3] a locale keeps its language apart; set drops it', () => {
+    expect(callLanguage.locale).toBe('en');
+    asl.$test({}, () => {
+      callLanguage.setLocale('zh-hant-tw');
+      expect(callLanguage.value).toBe('zh');
+      expect(callLanguage.locale).toBe('zh-Hant-TW');
+      callLanguage.setLocale('pt-BR-X-Legal');
+      expect(callLanguage.value).toBe('pt');
+      expect(callLanguage.locale).toBe('pt-BR-x-legal');
+      callLanguage.set('tr');
+      expect(callLanguage.locale).toBe('tr');
     });
   });
 });
@@ -63,6 +80,10 @@ describe('[28.2] error texts of the process', () => {
       callLanguage.set('tr-TR');
       expect(errorTexts.localize(error)).toBe('7 numaralı sipariş kilitli');
       expect(errorTexts.localize(error, 'en')).toBe('Order 7 is locked');
+      // The locale of the call is looked up, its base language behind it.
+      callLanguage.setLocale('tr-TR');
+      expect(callLanguage.value).toBe('tr');
+      expect(errorTexts.localize(error)).toBe('7 numaralı sipariş kilitli');
     });
   });
 });
