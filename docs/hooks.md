@@ -644,7 +644,7 @@ The central application turns routes of a service off and on again (leyyo/server
 | `http.maintenance-off` | downstream | `HttpMaintenanceCommand`                                              |
 | `http.maintenances`    | request    | `{ service, pod }`, answered `{ commands: HttpMaintenanceCommand[] }` |
 
-- `HttpMaintenanceCommand`: `{ service?, pod?, controller?, method?, path?, reason?, until?, by? }`.
+- `HttpMaintenanceCommand`: `{ service?, pod?, controller?, method?, path?, reason?, until?, by?, page? }`.
   `controller` is the FQN of the controller, `path` the route's template with the context path,
   the form of the call endpoints (section 9); a field left out matches every route.
 - A route that is off answers 503 `leyyo.http.RouteMaintenanceError`, shown with its `reason` and
@@ -654,7 +654,10 @@ The central application turns routes of a service off and on again (leyyo/server
 - Leyyo's own routes (a controller whose FQN starts with `leyyo.`: the probes, the metrics, the
   hooks) are never turned off.
 - Off by default: `HTTP_MAINTENANCE_CAN_SWITCH_FROM_HUB=true` turns the channels on.
-- A `@Render` route answers JSON too until todo [32].
+- A `@Render` route (`@leyyo/server-render`) answers HTML while it is off: `page` of the command
+  (the central application's HTML, never in a JSON answer or in the params), else the
+  application's maintenance template (`maintenance` of `@Render` or `httpRender.configure`, with
+  `{ error }`), else its error page or the plain page of Leyyo. Every other route answers JSON.
 
 ## 9. Call endpoints (decided 2026-11-10, built 2026-11-11)
 
