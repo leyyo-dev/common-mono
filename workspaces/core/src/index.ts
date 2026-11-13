@@ -671,7 +671,7 @@ export {
   type EnvSourceOptions,
   type FileSourceOptions,
 } from './config/sources.ts';
-export { readSystemInfo, systemInfo, type SystemInfo } from './config/system.ts';
+export { readProject, readSystemInfo, systemInfo, type SystemInfo } from './config/system.ts';
 export { handleUncaught, $leyyoUncaughtHandler, type UncaughtOptions } from './log/uncaught.ts';
 
 // The resets of the singletons above, for testResets.$testRun() of a test kit.

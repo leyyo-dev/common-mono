@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   Config,
@@ -8,6 +9,7 @@ import {
   envSource,
   Field,
   fileSource,
+  readProject,
   readSystemInfo,
   Secret,
   systemInfo,
@@ -86,5 +88,36 @@ describe('[21.2] system values', () => {
       readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'),
     ) as { version: string };
     expect(systemInfo.coreVersion).toBe(pkg.version);
+  });
+
+  it('[21.2.3] the project group: leyyo.project, else the monorepo, else the manifest', () => {
+    const root = mkdtempSync(join(tmpdir(), 'leyyo-project-'));
+    const write = (file: string, json: unknown): void => {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), JSON.stringify(json));
+    };
+    try {
+      write('gateway-mono/package.json', { name: '@x/gateway-mono', workspaces: ['ws/*'] });
+      write('gateway-mono/ws/service/package.json', { name: '@x/gateway-service' });
+      write('gateway-mono/ws/manager/package.json', { name: '@x/m', leyyo: { project: 'ops' } });
+      write('image/package.json', { name: '@x/gateway-service' });
+      write('image/dist/leyyo.manifest.json', { project: 'gateway' });
+      write('plain/package.json', { name: '@x/plain' });
+      write('other/package.json', { name: '@x/other', workspaces: ['a'] });
+      write('other/a/package.json', { name: '@x/a' });
+      expect(readProject(join(root, 'gateway-mono/ws/service'))).toBe('gateway');
+      expect(readProject(join(root, 'gateway-mono/ws/manager'))).toBe('ops');
+      expect(readProject(join(root, 'image'))).toBe('gateway');
+      expect(readProject(join(root, 'plain'))).toBeUndefined();
+      expect(readProject(join(root, 'other/a'))).toBeUndefined();
+      expect(readSystemInfo(join(root, 'gateway-mono/ws/service/dist/main.js')).project).toBe(
+        'gateway',
+      );
+      expect(readSystemInfo(join(import.meta.dirname, '..', 'src', 'index.ts')).project).toBe(
+        'common',
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

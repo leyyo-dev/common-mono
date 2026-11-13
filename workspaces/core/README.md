@@ -177,6 +177,16 @@ Transports carry two things of a context to the next service; services never wri
   `traceparent` of the active span, `propagation.fromHeaders` keeps the caller's as the parent of
   the call's span.
 
+## The project group
+
+`systemInfo.project` is the project group of the application: the services of one group share
+it (`gateway` for `gateway-service` and `gateway-manager`), so code names permissions of its group
+as `this:<action>` and the security package reads them as `<project>:<action>`.
+`readProject(dir)` takes the first that is given: `"leyyo": { "project": "gateway" }` in the
+package.json (a package outside a monorepo, or one of another group), the monorepo it is built in
+(`{name}` of `{name}-mono`), or `project` of `dist/leyyo.manifest.json`, which the build
+(`@leyyo/build`) writes, since a running image has no monorepo.
+
 ## Traces
 
 `tracing` gives every handler call a span when a tracing package has plugged in its tracer
