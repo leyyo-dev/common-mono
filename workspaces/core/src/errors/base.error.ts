@@ -33,6 +33,15 @@ export function setErrorWatcher(hear: ((error: BaseError) => void) | undefined):
   watcher = hear;
 }
 
+/**
+ * Tells the watcher of an error made outside the constructor, `from` and `cast`, once it is
+ * complete (`MultipleError.of`, after its items).
+ * @internal
+ */
+export function hearError(error: BaseError): void {
+  watcher?.(error);
+}
+
 function initializeError(
   err: BaseError,
   ctor: ErrorClass,

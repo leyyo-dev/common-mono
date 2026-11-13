@@ -1,5 +1,5 @@
 import { kindTool, type ErrorClass } from './kind.ts';
-import { assignItems, createError, BaseError } from './base.error.ts';
+import { assignItems, createError, BaseError, hearError } from './base.error.ts';
 import { paramTool } from './params.ts';
 import { stackTool } from './stack.ts';
 import type { ErrorParams, PublicError, SerializedMultipleError } from './types.ts';
@@ -32,6 +32,8 @@ export class MultipleError extends BaseError {
     const err = createError(this, message, explicitParams, boundary);
     assignItems(err, items, boundary, explicitParams);
     stackTool.defineLazy(err, boundary);
+    // Heard once it holds its items, so a watcher sees them.
+    hearError(err);
     return err;
   }
 

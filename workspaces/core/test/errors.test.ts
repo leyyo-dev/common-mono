@@ -5,6 +5,7 @@ import {
   BaseError,
   DeveloperError,
   MultipleError,
+  setErrorWatcher,
   type ErrorParams,
   type SerializedError,
   type SerializedMultipleError,
@@ -651,5 +652,24 @@ describe('[2.9] untrusted keys', () => {
     assert.equal((err.sensitive as { polluted?: unknown }).polluted, undefined);
     assert.equal(Object.getPrototypeOf(err.sensitive), Object.prototype);
     assert.ok(Object.hasOwn(err.sensitive, '__proto__'));
+  });
+});
+
+describe('[2.10] watcher', () => {
+  test('[2.10.1] a multiple error is heard once, with its items', () => {
+    const heard: BaseError[] = [];
+    setErrorWatcher((e) => heard.push(e));
+    try {
+      const multiple = MultipleError.of([new BaseError('a'), new BaseError('b')]);
+      const told = heard.filter((e) => e instanceof MultipleError);
+      assert.equal(told.length, 1);
+      assert.equal(told[0], multiple);
+      assert.deepEqual(
+        told[0].items.map((i) => i.message),
+        ['a', 'b'],
+      );
+    } finally {
+      setErrorWatcher(undefined);
+    }
   });
 });
