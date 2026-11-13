@@ -634,17 +634,21 @@ describe('[1.11] categories, tags, contexts and lookup', () => {
     expect(codeOfDefine({ fqn: 'test.x.B', targets: ['class'], category: 'system' })).toBe(
       'leyyo.core.decorator.reserved-category',
     );
-    expect(codeOfDefine({ fqn: 'test.x.C', targets: ['class'], contexts: ['grpc'] })).toBe(
+    expect(codeOfDefine({ fqn: 'test.x.C', targets: ['class'], contexts: ['grpc-client'] })).toBe(
       'leyyo.core.decorator.unknown-context',
     );
     expect(codeOfDefine({ fqn: 'test.x.D', targets: ['class'], category: 'middleware' })).toBe(
       'leyyo.core.decorator.no-context',
     );
     reg.defineCategory('entity');
-    reg.defineContext('grpc');
+    reg.defineContext('grpc-client');
     expect(
-      reg.define({ fqn: 'test.x.E', targets: ['class'], category: 'entity', contexts: ['grpc'] })
-        .category,
+      reg.define({
+        fqn: 'test.x.E',
+        targets: ['class'],
+        category: 'entity',
+        contexts: ['grpc-client'],
+      }).category,
     ).toBe('entity');
   });
 

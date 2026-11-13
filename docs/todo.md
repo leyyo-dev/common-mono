@@ -36,8 +36,6 @@ Decided on 2026-11-06 (where each goes):
 - [11][low] Add Server-Sent Events: a streamed route (`text/event-stream`, `Last-Event-ID`) marked
   in the contract of leyyo/common-mono's `@leyyo/common-http`, served by `@leyyo/server`, read by
   the remote of leyyo/http-mono.
-- [12][low] Run `@RateLimit` of `@leyyo/caller-limit` (done for HTTP on 2026-11-09) in the ws,
-  graphql and grpc contexts too.
 - [13][low] Add API versioning by media type (user, 2026-11-06): `application/json; version=2` in
   `Content-Type` (the body) and `Accept` (the answer); the answer names its version in its
   `Content-Type`; no version means 1, so old clients never break. A route declares its version in

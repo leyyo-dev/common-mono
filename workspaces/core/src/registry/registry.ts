@@ -43,14 +43,17 @@ export const BUILTIN_CATEGORIES: readonly string[] = Object.freeze([
 ]);
 
 /**
- * Where a decorator takes part when handlers run: incoming (`http`, `graphql`, `ws`, `event`,
- * `cron`, `cli`) or outgoing (`http-client`, `event-publisher`) work. Transport packages add
- * theirs with `defineContext`.
+ * Where a decorator takes part when handlers run: incoming (`http`, `graphql`, `ws`, `grpc`,
+ * `event`, `cron`, `cli`) or outgoing (`http-client`, `event-publisher`) work. Every incoming
+ * context with a caller is here, so middleware packages (security, caller) name them without
+ * loading the transport; transport packages add their others with `defineContext`
+ * (`grpc-client`).
  */
 export const BUILTIN_CONTEXTS: readonly string[] = Object.freeze([
   'http',
   'graphql',
   'ws',
+  'grpc',
   'event',
   'cron',
   'cli',
@@ -574,7 +577,7 @@ export class Registry {
     this._categories.add(name);
   }
 
-  /** Adds a context, e.g. `grpc` of a transport package. */
+  /** Adds a context, e.g. `grpc-client` of a transport package. */
   defineContext(name: string): void {
     this._contexts.add(name);
   }
