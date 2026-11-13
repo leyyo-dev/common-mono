@@ -17,6 +17,12 @@ export interface HookOptions {
   readonly timeoutMs?: number;
   /** Runs after the hooks of the same stage of these classes, whatever the dependency order says. */
   readonly after?: readonly KeyRef[];
+  /**
+   * Runs before the hooks of the same stage of these classes, whatever the dependency order says:
+   * a class that adds to another's work (routes to a server that listens in the same stage) says
+   * so itself, without the other knowing it. A class missing from the container is ignored.
+   */
+  readonly before?: readonly KeyRef[];
 }
 
 /** A hook of a class: the method to call and its options. */

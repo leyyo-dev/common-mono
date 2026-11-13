@@ -1,7 +1,12 @@
 import { stereotypes } from '../registry/stereotype.ts';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { ErrorDef } from '../errors/error-def.ts';
-import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
+import {
+  container as globalContainer,
+  keyLabel,
+  type Container,
+  type KeyRef,
+} from '../di/container.ts';
 import { overridesOf } from '../di/override.ts';
 import { resolveKey } from '../di/token.ts';
 import { resolveForward } from '../registry/forward.ts';
@@ -516,13 +521,14 @@ export class Lifecycle {
     const withHooks = ordered.filter((cls) => hooksOf(cls, stage).length > 0);
     const base = isStopping ? [...withHooks].reverse() : withHooks;
     const constraints: OrderConstraint<AnyClass>[] = base.flatMap((cls) =>
-      hooksOf(cls, stage).flatMap((hook) =>
-        (hook.options.after ?? []).map((ref) => ({
-          before: resolveForward(resolveKey(ref)) as AnyClass,
-          after: cls,
-          source: `@${stage} ${keyLabel(cls)}.${hook.member}`,
-        })),
-      ),
+      hooksOf(cls, stage).flatMap((hook) => {
+        const source = `@${stage} ${keyLabel(cls)}.${hook.member}`;
+        const other = (ref: KeyRef): AnyClass => resolveForward(resolveKey(ref)) as AnyClass;
+        return [
+          ...(hook.options.after ?? []).map((ref) => ({ before: other(ref), after: cls, source })),
+          ...(hook.options.before ?? []).map((ref) => ({ before: cls, after: other(ref), source })),
+        ];
+      }),
     );
     for (const cls of stableTopologicalSort(base, constraints)) {
       for (const hook of hooksOf(cls, stage)) {

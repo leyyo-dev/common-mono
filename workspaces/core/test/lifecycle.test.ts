@@ -128,6 +128,33 @@ describe('[7.1] start and stop', () => {
     lifecycle.$testReset();
     expect(lifecycle.state).toBe('define');
   });
+
+  it('[7.1.5] `before` puts a hook ahead of another class, which need not know it', async () => {
+    const log: string[] = [];
+    @Injectable()
+    class Server {
+      @OnReady() listen(): void {
+        log.push('listen');
+      }
+    }
+    @Injectable()
+    class Routes {
+      @OnReady({ before: [Server] }) add(): void {
+        log.push('routes');
+      }
+    }
+    @Injectable()
+    class Missing {}
+    @Injectable()
+    class Lonely {
+      @OnReady({ before: [Missing] }) run(): void {
+        log.push('lonely');
+      }
+    }
+    const { lifecycle } = setup([Server, Routes, Lonely]);
+    await lifecycle.start();
+    expect(log).toEqual(['routes', 'listen', 'lonely']);
+  });
 });
 
 describe('[7.2] failures', () => {

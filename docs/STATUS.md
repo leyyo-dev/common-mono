@@ -87,7 +87,7 @@ params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
   Lifecycle: `define → config → bootstrap → lock → ready → running → draining → shutdown`
   (+ `failed`), invalid transitions throw. `@OnBootstrap/@OnReady/@OnDrain/@OnShutdown` (only in
   `@Injectable` classes, public instance methods; their classes are eager), dependency order at
-  start, reverse at stop, `after` overrides, per-hook timeout and a total stop limit. Start stops
+  start, reverse at stop, `after` and `before` override it, per-hook timeout and a total stop limit. Start stops
   at the first failure, shuts down what was created and ends in `failed`; stop never throws and
   returns reports. Signals are not handled in core. The Phase 0 sample decorators
   (`@Component`, `@Trace`, `@Clamp`) were removed; the playground shows DI and lifecycle.
