@@ -364,7 +364,8 @@ describe('[13.3] remote sources and common values', () => {
     const common = config.get(CommonConfig);
     expect(common).toMatchObject({
       nodeEnv: 'production',
-      deployEnv: 'development',
+      // DEPLOY_ENV is not set, so it takes NODE_ENV.
+      deployEnv: 'production',
       tz: 'Europe/Istanbul',
       isLocal: true,
       gitCommit: 'abc1234',
@@ -378,6 +379,25 @@ describe('[13.3] remote sources and common values', () => {
         sources: [testTool.source({ ...base(), NODE_ENV: 'prod', TZ: 'Mars/Base' }, 'env')],
       }),
     ).toThrow(ConfigLoadError);
+  });
+
+  it('[13.3.3] NODE_ENV and DEPLOY_ENV stand in for each other', () => {
+    const envs = (env: Record<string, string>): readonly [string, string] => {
+      config.load({ sources: [testTool.source({ ...base(), ...env }, 'env')] });
+      const common = config.get(CommonConfig);
+      return [common.nodeEnv, common.deployEnv];
+    };
+    expect(envs({ NODE_ENV: 'production' })).toEqual(['production', 'production']);
+    expect(envs({ DEPLOY_ENV: 'staging' })).toEqual(['staging', 'staging']);
+    // A blank value is unset.
+    expect(envs({ NODE_ENV: ' ', DEPLOY_ENV: 'test' })).toEqual(['test', 'test']);
+    expect(envs({})).toEqual(['development', 'development']);
+    // Both set: each keeps its own, and differing on purpose is no warning.
+    expect(envs({ NODE_ENV: 'production', DEPLOY_ENV: 'staging' })).toEqual([
+      'production',
+      'staging',
+    ]);
+    expect(config.warnings).toEqual([]);
   });
 });
 

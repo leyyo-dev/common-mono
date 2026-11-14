@@ -1,6 +1,6 @@
 import { Field } from '../pipeline/rules.ts';
 import { defineValidator } from '../pipeline/rules.ts';
-import { Config } from './decorators.ts';
+import { Alias, Config } from './decorators.ts';
 import type { Environment } from './environment.ts';
 
 const TimeZone = defineValidator({
@@ -29,8 +29,10 @@ const GitCommit = defineValidator({
  */
 @Config('leyyo.core.CommonConfig', { prefix: '' })
 export class CommonConfig {
-  @Field('leyyo.core.Environment') nodeEnv: Environment = 'development';
-  @Field('leyyo.core.Environment') deployEnv: Environment = 'development';
+  /** `NODE_ENV`; when it is not set, `DEPLOY_ENV`; `development` when neither is. */
+  @Field('leyyo.core.Environment') @Alias('DEPLOY_ENV') nodeEnv: Environment = 'development';
+  /** `DEPLOY_ENV`; when it is not set, `NODE_ENV`; `development` when neither is. */
+  @Field('leyyo.core.Environment') @Alias('NODE_ENV') deployEnv: Environment = 'development';
   @Field('text | undefined') region: string | undefined;
   @Field('text') @TimeZone() tz = 'UTC';
   @Field('boolean') isLocal = false;

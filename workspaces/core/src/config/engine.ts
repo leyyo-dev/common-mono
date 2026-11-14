@@ -853,7 +853,12 @@ export class ConfigEngine {
       }
       pathKey.set(`$.${plan.path.join('.')}`, plan.key);
       const { found: given, alias, shadowed } = this._lookupPlan(plan);
-      if (shadowed !== undefined) {
+      // Two keys that are each other's alias stand in for each other when one is missing; set
+      // both, they may differ on purpose (NODE_ENV and DEPLOY_ENV), so that is no warning.
+      const isMutual = section.keys.some(
+        (other) => other.key === shadowed && other.aliases.includes(plan.key),
+      );
+      if (shadowed !== undefined && !isMutual) {
         warnings.push(`${plan.key} and its alias ${shadowed} differ; ${plan.key} is used`);
       }
       if (given === undefined) {
