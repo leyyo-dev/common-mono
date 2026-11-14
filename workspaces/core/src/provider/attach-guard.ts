@@ -12,7 +12,9 @@ export interface AttachCheck {
   readonly owner: string;
   /**
    * The check runs where a setup is created: the first package in the stack is the driver's or the
-   * provider's `create` and its frames in a row are skipped, so the caller is the one that called it.
+   * provider's `create` and its frames in a row are skipped, with the frames of its chain
+   * (`packageGuard.chainOf`: a driver built on another driver, `buildsOn` of its guard), so the
+   * caller is the one that called it.
    */
   readonly skipCreator?: boolean;
 }
@@ -66,31 +68,48 @@ export class AttachGuard {
   }
 
   /**
-   * The package of the first frame outside the core, the pool's package and the packages that
-   * attach for the application; none for the app.
+   * The package of the first frame outside the core, the pool's package, the packages that attach
+   * for the application and the creating chain; none for the app. The creating chain is a run of
+   * packages, each in the chain of one before it (`packageGuard.chainOf`); it starts with the first
+   * package found when `skipCreator` is set, or else with a package that builds on the pool's
+   * package (a driver's setup overriding `attach()`, `buildsOn` of its guard).
    */
   private _callerPackage(owner: string, skipCreator: boolean): string | undefined {
-    // The package of the `create` that made the setup; its frames in a row are skipped.
-    let creator: string | undefined;
+    // The packages of the creating chain met so far, in the order of the stack.
+    const creators: string[] = [];
     const holder: { stack?: string } = {};
     // The frames of the core (this guard included) and of the pool are skipped below.
     Error.captureStackTrace(holder);
     for (const { file } of fileFramesOf(holder.stack)) {
       const name = packageGuard.packageOf(file);
-      if (
-        name === '@leyyo/core' ||
-        name === owner ||
-        (name !== undefined && FOR_APPLICATION.has(name))
-      ) {
+      if (name === undefined) {
+        return undefined;
+      }
+      if (name === '@leyyo/core' || name === owner || FOR_APPLICATION.has(name)) {
         continue;
       }
-      if (skipCreator && name !== undefined && (creator === undefined || creator === name)) {
-        creator = name;
+      if (this._isCreator(name, creators, owner, skipCreator)) {
+        if (!creators.includes(name)) {
+          creators.push(name);
+        }
         continue;
       }
       return name;
     }
     return undefined;
+  }
+
+  /** Whether the frames of `name` belong to the creating chain met so far (`_callerPackage`). */
+  private _isCreator(
+    name: string,
+    creators: readonly string[],
+    owner: string,
+    skipCreator: boolean,
+  ): boolean {
+    if (creators.length === 0) {
+      return skipCreator || (name !== owner && packageGuard.chainOf(name).has(owner));
+    }
+    return creators.some((creator) => packageGuard.chainOf(creator).has(name));
   }
 }
 

@@ -332,6 +332,22 @@ owner })`, which refuses:
   `import.meta.url`): `leyyo.core.pool.attach-from-package`. A callback of the application that a
   package calls is the application's own code and may attach.
 
+A setup is checked where it is created too: the frames of the driver whose `create` made it are
+skipped, so the caller is the one that called `create`. A driver built on another driver (its setup
+extends the other's) declares the packages it builds on in its guard, so their frames in a row count
+as one creator; a driver whose setup overrides a method of the pool's setup (`attach()`) lists the
+pool's package too:
+
+```ts
+packageGuard.register('@leyyo/newsql-cockroachdb', import.meta.url, {
+  buildsOn: ['@leyyo/sql-postgres', '@leyyo/sql'],
+});
+```
+
+`packageGuard.chainOf(name)` gives the package, the packages it builds on and those that build on
+it, each way to its end; never its siblings, so another driver on the same base is still refused,
+like any third package.
+
 ## Test helpers
 
 `@leyyo/core/testing` holds helpers for the tests of every leyyo package and application. It

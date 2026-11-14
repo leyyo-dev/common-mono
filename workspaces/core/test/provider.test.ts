@@ -183,10 +183,28 @@ describe('[15.1] provider pool', () => {
   });
 });
 
+// The fake packages of a driver built on another driver (`test/fixtures/chain`).
+const CHAIN = ['@test/chain-pool', '@test/chain-base', '@test/chain-ext', '@test/chain-third'];
+const REFUSED: unknown = expect.objectContaining({ code: 'leyyo.core.pool.attach-from-package' });
+
+function chainUrl(name: string): string {
+  return new URL(`./fixtures/chain/${name}/${name}.ts`, import.meta.url).href;
+}
+
+// The pool, the base driver and the third package; the driver on the driver registers per test.
+function registerChain(): void {
+  packageGuard.register('@test/chain-pool', chainUrl('pool'));
+  packageGuard.register('@test/chain-base', chainUrl('base'));
+  packageGuard.register('@test/chain-third', chainUrl('third'));
+}
+
 describe('[15.2] only the application attaches', () => {
   afterEach(() => {
     clearTestAreas();
     packageGuard.$testReset('@test/attacher');
+    for (const name of CHAIN) {
+      packageGuard.$testReset(name);
+    }
   });
 
   it('[15.2.1] an attach while the container creates an instance is refused, also in a fork', () => {
@@ -262,5 +280,47 @@ describe('[15.2] only the application attaches', () => {
     } finally {
       packageGuard.$testReset('@leyyo/test');
     }
+  });
+
+  it('[15.2.6] without buildsOn, two drivers in a row are two packages: the outer one is refused', async () => {
+    const { createExt } = await import('./fixtures/chain/ext/ext.ts');
+    registerChain();
+    packageGuard.register('@test/chain-ext', chainUrl('ext'));
+    expect(() => createExt('no-chain')).toThrow(
+      expect.objectContaining({
+        code: 'leyyo.core.pool.attach-from-package',
+        params: expect.objectContaining({ package: '@test/chain-ext' }) as unknown,
+      }),
+    );
+  });
+
+  it('[15.2.7] with buildsOn, creates from both drivers pass; the application creates and attaches', async () => {
+    const { createBase } = await import('./fixtures/chain/base/base.ts');
+    const { createExt } = await import('./fixtures/chain/ext/ext.ts');
+    registerChain();
+    packageGuard.register('@test/chain-ext', chainUrl('ext'), {
+      buildsOn: ['@test/chain-base', '@test/chain-pool'],
+    });
+    expect(createBase('base').attach()).toBe('base');
+    // The driver on the driver creates, and its attach() override sits in the stack.
+    expect(createExt('ext').attach()).toBe('ext');
+  });
+
+  it('[15.2.8] with buildsOn, a third package is refused: its creates and its attaches', async () => {
+    const { createExt } = await import('./fixtures/chain/ext/ext.ts');
+    const { attachHere, createBaseHere, createExtHere } =
+      await import('./fixtures/chain/third/third.ts');
+    registerChain();
+    packageGuard.register('@test/chain-ext', chainUrl('ext'), {
+      buildsOn: ['@test/chain-base', '@test/chain-pool'],
+    });
+    expect(() => createExtHere('third-ext')).toThrow(REFUSED);
+    expect(() => createBaseHere('third-base')).toThrow(REFUSED);
+    expect(() => attachHere(createExt('lent'))).toThrow(
+      expect.objectContaining({
+        code: 'leyyo.core.pool.attach-from-package',
+        params: expect.objectContaining({ package: '@test/chain-third' }) as unknown,
+      }),
+    );
   });
 });

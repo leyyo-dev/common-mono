@@ -13,6 +13,13 @@ export interface PackageRegisterOptions {
    * the main script (`systemInfo.name`) is the application.
    */
   readonly isApplication?: boolean;
+  /**
+   * The packages whose setup classes this package's setups extend: a driver built on another driver
+   * (`@leyyo/sql-postgres`) and, when its setup overrides a method of the pool's setup
+   * (`attach()`), the pool's package (`@leyyo/sql`). Their frames and this package's in a row are
+   * one creator for `attachGuard` (`chainOf`).
+   */
+  readonly buildsOn?: readonly string[];
 }
 
 /** The global key of a registered package. */
@@ -32,11 +39,15 @@ export class PackageGuard {
    */
   private readonly _dirs = new Map<string, readonly string[]>();
 
+  /** The packages each package builds on, as its guard gave them (`buildsOn`). */
+  private readonly _bases = new Map<string, readonly string[]>();
+
   /**
    * Registers `packageName`; called once in the entry point of the package, with its own name.
    * A package that ships assets (texts, settings) gives `import.meta.url` of its guard file too:
    * its `assets` folder is the one next to that file (see `packageAssets`). An application that
-   * registers its own guard is no package: its files stay the application's (`options`).
+   * registers its own guard is no package: its files stay the application's (`options`). A driver
+   * whose setups extend another package's gives `buildsOn` (`options`).
    * @throws {DeveloperError} `leyyo.core.package.duplicate` when a copy is already registered, also
    * one of the same version.
    */
@@ -55,6 +66,9 @@ export class PackageGuard {
       );
     }
     global[key] = true;
+    if (options.buildsOn !== undefined && options.buildsOn.length > 0) {
+      this._bases.set(packageName, [...options.buildsOn]);
+    }
     if (moduleUrl !== undefined) {
       packageAssets.add(packageName, moduleUrl);
       // The application's own files belong to no package: its assets are found, its code is its own.
@@ -96,11 +110,48 @@ export class PackageGuard {
     return found;
   }
 
+  /**
+   * The chain of `packageName`: itself, the packages it builds on and the packages that build on it
+   * (`buildsOn`), each direction followed to its end; never its siblings (another driver on the same
+   * base). Only `buildsOn` of registered guards is known.
+   */
+  chainOf(packageName: string): ReadonlySet<string> {
+    const chain = new Set<string>([packageName]);
+    for (const name of this._walk(packageName, (n) => this._bases.get(n) ?? [])) {
+      chain.add(name);
+    }
+    const extenders = (n: string): string[] =>
+      [...this._bases].filter(([, bases]) => bases.includes(n)).map(([name]) => name);
+    for (const name of this._walk(packageName, extenders)) {
+      chain.add(name);
+    }
+    return chain;
+  }
+
   /** Only for tests: forgets `packageName`, so a fresh copy can be imported. */
   $testReset(packageName: string): void {
     Reflect.deleteProperty(globalThis, keyOf(packageName));
     this._dirs.delete(packageName);
+    this._bases.delete(packageName);
     packageAssets.$testReset(packageName);
+  }
+
+  /** The packages reached from `start` (itself left out) by following `next`. */
+  private _walk(start: string, next: (name: string) => readonly string[]): string[] {
+    const reached: string[] = [];
+    const seen = new Set<string>([start]);
+    const queue = [start];
+    // The loop also visits the names pushed while it runs.
+    for (const current of queue) {
+      for (const name of next(current)) {
+        if (!seen.has(name)) {
+          seen.add(name);
+          reached.push(name);
+          queue.push(name);
+        }
+      }
+    }
+    return reached;
   }
 }
 

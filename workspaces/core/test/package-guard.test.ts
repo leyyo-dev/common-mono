@@ -69,6 +69,29 @@ describe('[24.1] package guard', () => {
       ).toBeUndefined();
     },
   );
+
+  it('[24.1.6] chainOf: the packages built on and building on, each way to its end; no siblings', () => {
+    const names = ['@leyyo/test-pool', '@leyyo/test-base', '@leyyo/test-ext', '@leyyo/test-side'];
+    try {
+      packageGuard.register('@leyyo/test-pool');
+      packageGuard.register('@leyyo/test-base', undefined, { buildsOn: ['@leyyo/test-pool'] });
+      packageGuard.register('@leyyo/test-ext', undefined, { buildsOn: ['@leyyo/test-base'] });
+      packageGuard.register('@leyyo/test-side', undefined, { buildsOn: ['@leyyo/test-base'] });
+      expect([...packageGuard.chainOf('@leyyo/test-ext')].sort()).toEqual([
+        '@leyyo/test-base',
+        '@leyyo/test-ext',
+        '@leyyo/test-pool',
+      ]);
+      expect([...packageGuard.chainOf('@leyyo/test-pool')].sort()).toEqual([...names].sort());
+      expect([...packageGuard.chainOf('@leyyo/test-other')]).toEqual(['@leyyo/test-other']);
+      packageGuard.$testReset('@leyyo/test-ext');
+      expect(packageGuard.chainOf('@leyyo/test-ext').size).toBe(1);
+    } finally {
+      for (const name of names) {
+        packageGuard.$testReset(name);
+      }
+    }
+  });
 });
 
 describe('[24.2] test stage', () => {
