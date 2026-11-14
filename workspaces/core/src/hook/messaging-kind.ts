@@ -1,5 +1,3 @@
-import { defineLiteral } from '../types/type-registry.ts';
-
 // samet-define:literal
 const ITEMS = ['declared', 'observed', 'assigned', 'paused', 'resumed'] as const;
 /**
@@ -10,5 +8,3 @@ const ITEMS = ['declared', 'observed', 'assigned', 'paused', 'resumed'] as const
 export type MessagingKind = (typeof ITEMS)[number];
 /** Every kind of an endpoint report. */
 export const MessagingKindItems: readonly [MessagingKind, ...MessagingKind[]] = ITEMS;
-
-defineLiteral([...MessagingKindItems], 'leyyo.core.MessagingKind');

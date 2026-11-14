@@ -1,10 +1,10 @@
-import { stereotypes } from '../registry/stereotype.ts';
-import { findByFqn, setFqn } from '../registry/fqn.ts';
+import { setFqn } from '../registry/fqn.ts';
 import { registry, type DecoratorDef } from '../registry/registry.ts';
 import { kindTool, type ErrorClass } from './kind.ts';
 import { createError, defineHidden, DeveloperError, BaseError } from './base.error.ts';
 import { assertErrorGroup } from './group.ts';
 import { MultipleError } from './multiple.error.ts';
+import { errorPool } from './error-pool.ts';
 import { errorServices } from './error-services.ts';
 import type { ErrorParams, ErrorResponse, PublicError } from './types.ts';
 
@@ -30,36 +30,6 @@ export interface ErrorDefOptions {
   readonly isShown?: boolean;
 }
 
-/**
- * Registered error classes, looked up when an error received from another service is revived.
- * Only registered classes are revived; anything else becomes a plain BaseError.
- */
-class ErrorPool {
-  private readonly _byName = new Map<string, ErrorClass>();
-
-  /** Registers `ctor` under its name. */
-  register(ctor: ErrorClass): void {
-    this._byName.set(ctor.name, ctor);
-    stereotypes.$leyyo.mark(ctor, 'error');
-  }
-
-  /** Finds a registered error class by FQN, then by name. */
-  find(key: string): ErrorClass | undefined {
-    const byFqn = findByFqn(key);
-    if (typeof byFqn === 'function' && this._byName.get(byFqn.name) === byFqn) {
-      return byFqn as ErrorClass;
-    }
-    return this._byName.get(key);
-  }
-
-  /** All registered error classes. */
-  get classes(): readonly ErrorClass[] {
-    return [...new Set(this._byName.values())];
-  }
-}
-
-/** Shared pool of the error classes registered with `@ErrorDef` (and the built-in ones). */
-export const errorPool = new ErrorPool();
 errorPool.register(BaseError);
 errorPool.register(MultipleError);
 errorPool.register(DeveloperError);

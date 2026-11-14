@@ -1,18 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  asl,
-  config,
-  ConfigLoadError,
-  correlation,
-  DeveloperError,
-  type ConfigSource,
-} from '@leyyo/core';
-
-const source = (values: Record<string, string>): ConfigSource => ({
-  name: 'test',
-  keys: () => Object.keys(values),
-  get: (key) => values[key],
-});
+import { asl, config, ConfigLoadError, correlation, DeveloperError } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 
 afterEach(() => {
   correlation.$testReset();
@@ -42,11 +30,11 @@ describe('[27.1] correlation header', () => {
   });
 
   it('[27.1.3] the environment renames it or turns it off', () => {
-    config.load({ sources: [source({ CORRELATION_HEADER: 'X-Request-Id' })] });
+    config.load({ sources: [testTool.source({ CORRELATION_HEADER: 'X-Request-Id' })] });
     expect(correlation.header).toBe('X-Request-Id');
     expect(correlation.fromHeaders({ 'x-request-id': 'r1', 'correlation-id': 'c1' })).toBe('r1');
     config.$testReset();
-    config.load({ sources: [source({ CORRELATION: 'off' })] });
+    config.load({ sources: [testTool.source({ CORRELATION: 'off' })] });
     expect(correlation.header).toBeUndefined();
     expect(correlation.fromHeaders({ 'correlation-id': 'c1' })).toBeUndefined();
     const headers: Record<string, string> = {};
@@ -56,13 +44,13 @@ describe('[27.1] correlation header', () => {
     });
     expect(headers).toEqual({});
     config.$testReset();
-    expect(() => config.load({ sources: [source({ CORRELATION_HEADER: 'bad name' })] })).toThrow(
-      ConfigLoadError,
-    );
+    expect(() =>
+      config.load({ sources: [testTool.source({ CORRELATION_HEADER: 'bad name' })] }),
+    ).toThrow(ConfigLoadError);
   });
 
   it('[27.1.4] code wins over the environment', () => {
-    config.load({ sources: [source({ CORRELATION_HEADER: 'X-Request-Id' })] });
+    config.load({ sources: [testTool.source({ CORRELATION_HEADER: 'X-Request-Id' })] });
     correlation.configure({ header: 'Trace-Id' });
     expect(correlation.header).toBe('Trace-Id');
     correlation.configure({ isEnabled: false });
@@ -70,6 +58,14 @@ describe('[27.1] correlation header', () => {
     expect(() => {
       correlation.configure({ header: 'a b' });
     }).toThrow(DeveloperError);
+  });
+
+  it('[27.1.5] writing replaces a spelling of the header in another case', () => {
+    const headers: Record<string, string> = { 'correlation-id': 'stale', Other: 'kept' };
+    asl.$test({ correlationId: 'run-8' }, () => {
+      correlation.toHeaders(headers);
+    });
+    expect(headers).toEqual({ 'Correlation-Id': 'run-8', Other: 'kept' });
   });
 });
 

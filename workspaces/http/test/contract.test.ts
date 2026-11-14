@@ -10,6 +10,7 @@ import {
   parseInput,
   stereotypes,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   Body,
   contract,
@@ -109,16 +110,6 @@ class OrderApi {
   }
 }
 
-/** The error `fn` throws; a test without one fails here. */
-function thrown(fn: () => unknown): DeveloperError {
-  try {
-    fn();
-  } catch (e) {
-    return e as DeveloperError;
-  }
-  throw new DeveloperError('test.no-error', 'nothing was thrown');
-}
-
 describe('[1.1] contract', () => {
   it('[1.1.1] routes carry the base path, method, parameters, status, errors and types', () => {
     const routes = routesOf(OrderApi);
@@ -144,12 +135,12 @@ describe('[1.1] contract', () => {
       }
       return routesOf(Both);
     };
-    expect(thrown(twoSources).code).toBe('leyyo.core.decorator.conflict');
-    expect(thrown(() => Get('orders/x y')).code).toBe('leyyo.http.invalid-path');
-    expect(thrown(() => contract()).code).toBe('leyyo.http.not-implemented');
-    expect(thrown(() => Status(404)).code).toBe('leyyo.http.invalid-status');
-    expect(thrown(() => Header('Bad Header')).code).toBe('leyyo.http.invalid-header');
-    expect(thrown(() => Upload({ maxSizeBytes: 0 })).code).toBe('leyyo.http.invalid-upload');
+    expect(testTool.codeOf(twoSources)).toBe('leyyo.core.decorator.conflict');
+    expect(testTool.codeOf(() => Get('orders/x y'))).toBe('leyyo.http.invalid-path');
+    expect(testTool.codeOf(() => contract())).toBe('leyyo.http.not-implemented');
+    expect(testTool.codeOf(() => Status(404))).toBe('leyyo.http.invalid-status');
+    expect(testTool.codeOf(() => Header('Bad Header'))).toBe('leyyo.http.invalid-header');
+    expect(testTool.codeOf(() => Upload({ maxSizeBytes: 0 }))).toBe('leyyo.http.invalid-upload');
   });
 
   it('[1.1.3] a list sends only the paging it is given; an unpaged list sends an empty pagination', () => {
@@ -192,7 +183,7 @@ describe('[1.1] contract', () => {
       undefined,
     ]);
     for (const wrong of [{ event: 'error' }, { event: 'Order' }, { id: ' ' }, { retryMs: 0 }]) {
-      expect(thrown(() => EventStream(wrong)).code).toBe('leyyo.http.invalid-event-stream');
+      expect(testTool.codeOf(() => EventStream(wrong))).toBe('leyyo.http.invalid-event-stream');
     }
   });
 });
@@ -238,7 +229,7 @@ describe('[1.2] sources', () => {
     if (route === undefined) {
       throw new DeveloperError('test.no-route', 'LineApi has no route');
     }
-    expect(thrown(() => sourcesOf(route, Lost)).code).toBe('leyyo.http.unknown-path-param');
+    expect(testTool.codeOf(() => sourcesOf(route, Lost))).toBe('leyyo.http.unknown-path-param');
   });
 });
 
@@ -266,15 +257,15 @@ describe('[1.4] cookies', () => {
   });
 
   it('[1.4.2] a bad cookie name and a second source are developer errors', () => {
-    expect(thrown(() => Cookie('bad name')).code).toBe('leyyo.http.invalid-cookie');
-    expect(thrown(() => Cookie('a;b')).code).toBe('leyyo.http.invalid-cookie');
+    expect(testTool.codeOf(() => Cookie('bad name'))).toBe('leyyo.http.invalid-cookie');
+    expect(testTool.codeOf(() => Cookie('a;b'))).toBe('leyyo.http.invalid-cookie');
     expect(
-      thrown(() => {
+      testTool.codeOf(() => {
         class Both {
           @Cookie() @Query() @Field('text') token!: string;
         }
         return declaredSourcesOf(Both);
-      }).code,
+      }),
     ).toBe('leyyo.core.decorator.conflict');
   });
 });
@@ -327,7 +318,7 @@ describe('[1.6] versions', () => {
       ['oneV2', '/orders/:orderId', 2],
     ]);
     for (const wrong of [0, 1.5, -2]) {
-      expect(thrown(() => Version(wrong)).code).toBe('leyyo.http.invalid-version');
+      expect(testTool.codeOf(() => Version(wrong))).toBe('leyyo.http.invalid-version');
     }
   });
 
@@ -393,5 +384,13 @@ describe('[1.6] versions', () => {
     const errors = (en as Record<string, Record<string, string> | undefined>)['leyyo.http.error'];
     const classes = [UnacceptableVersionError, UnsupportedVersionError];
     expect(Object.keys(errors ?? {}).sort()).toEqual(classes.map((c) => c.name).sort());
+  });
+
+  it('[1.6.6] q=0 of another media type refuses no version', () => {
+    expect(pick('application/json, text/html;q=0', undefined, [1])).toBe(1);
+    expect(pick('application/json;version=2, */*;q=0')).toBe(2);
+    expect(refused(() => pick('application/json;q=0', undefined, [1]))).toBeInstanceOf(
+      UnacceptableVersionError,
+    );
   });
 });

@@ -1,12 +1,5 @@
-import { defineLiteral } from '../types/type-registry.ts';
 import type { LineLevel } from './level.ts';
 import type { LoggedError } from './value.ts';
-
-/** How a line is written: `json` for machines, `text` for people. The values of `LOG_FORMAT`. */
-export const LogFormatItems = ['json', 'text'] as const;
-/** One of `LogFormatItems`. */
-export type LogFormat = (typeof LogFormatItems)[number];
-defineLiteral([...LogFormatItems], 'leyyo.core.LogFormat');
 
 /** The context of a line, read from the call scope. */
 export interface LogContext {

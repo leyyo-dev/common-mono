@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   asl,
   defineAslRules,
@@ -45,12 +45,16 @@ const profile = defineAslRules<{ email: string; tenant: string }>('node.test.Pro
   tenant: 'text',
 });
 
+afterEach(() => {
+  logger.$testReset();
+  knownPii.$testReset();
+});
+
 describe('[22.1] logging on Node', () => {
   it('[22.1.1] importing leyyo/core attaches no writer', () => {
     // Before any reset: the state the import left; lines go to the console.
     expect(provider.report()['log-writer']).toBeUndefined();
     expect(logger.writer).toBeUndefined();
-    logger.$testReset();
   });
 
   it('[22.1.3] personal data of the context is masked by the schema and learned for bare values', () => {
@@ -74,8 +78,6 @@ describe('[22.1] logging on Node', () => {
     });
     expect(lines[0]?.mapped).toEqual({ email: '[Redacted]', tenant: 't1' });
     expect(lines[0]?.fields).toEqual({ contact: '[Redacted]' });
-    knownPii.$testReset();
-    logger.$testReset();
   });
 
   it('[22.1.4] an uncaught error is written as fatal, the writer flushed, then the process ends', async () => {
@@ -91,6 +93,5 @@ describe('[22.1] logging on Node', () => {
       error: { message: 'lost promise' },
     });
     expect(codes).toEqual([3]);
-    logger.$testReset();
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { testTool } from '@leyyo/core/testing';
 import { runDemo } from '../src/demo.ts';
 import { parseEnv } from '../src/env.ts';
 
@@ -20,5 +21,6 @@ describe('[1.1] playground', () => {
       VOLUME: 5,
     });
     expect(() => parseEnv({ VOLUME: '99' })).toThrow('Invalid environment');
+    expect(testTool.codeOf(() => parseEnv({ VOLUME: '99' }))).toBe('playground.env.invalid');
   });
 });

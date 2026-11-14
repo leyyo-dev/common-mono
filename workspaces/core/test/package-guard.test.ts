@@ -1,7 +1,18 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestStage, DeveloperError, packageGuard, systemInfo } from '@leyyo/core';
 
+// The packages the tests below register; each test starts without them.
+const registered = ['@leyyo/test-guard', '@leyyo/test-app', '@leyyo/test-lib'];
+const mainName = systemInfo.name;
+const isMainFree = mainName !== undefined && !packageGuard.has(mainName);
+
 describe('[24.1] package guard', () => {
+  afterEach(() => {
+    for (const name of [...registered, ...(isMainFree ? [mainName] : [])]) {
+      packageGuard.$testReset(name);
+    }
+  });
+
   it('[24.1.1] leyyo/core sets its key on globalThis under the shared symbol', () => {
     expect((globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/core/registry')]).toBe(true);
     expect(packageGuard.has('@leyyo/core')).toBe(true);
@@ -27,7 +38,7 @@ describe('[24.1] package guard', () => {
     packageGuard.$testReset('@leyyo/test-guard');
     expect(packageGuard.has('@leyyo/test-guard')).toBe(false);
     packageGuard.register('@leyyo/test-guard');
-    packageGuard.$testReset('@leyyo/test-guard');
+    expect(packageGuard.has('@leyyo/test-guard')).toBe(true);
   });
 
   it('[24.1.4] the application registers its guard: its assets are found, its files are its own', () => {
@@ -43,21 +54,21 @@ describe('[24.1] package guard', () => {
     expect(packageGuard.packageOf(new URL('./fixtures/lib/src/x.ts', import.meta.url).href)).toBe(
       '@leyyo/test-lib',
     );
-    packageGuard.$testReset('@leyyo/test-app');
-    packageGuard.$testReset('@leyyo/test-lib');
   });
 
-  it('[24.1.5] without the option, the package of the main script is the application', () => {
-    const name = systemInfo.name;
-    if (name === undefined || packageGuard.has(name)) {
-      return;
-    }
-    packageGuard.register(name, new URL('./fixtures/main/src/guard.ts', import.meta.url).href);
-    expect(
-      packageGuard.packageOf(new URL('./fixtures/main/src/main.ts', import.meta.url).href),
-    ).toBeUndefined();
-    packageGuard.$testReset(name);
-  });
+  // Runs only where the main script belongs to a package that has not registered itself.
+  it.runIf(isMainFree)(
+    '[24.1.5] without the option, the package of the main script is the application',
+    () => {
+      packageGuard.register(
+        mainName ?? '',
+        new URL('./fixtures/main/src/guard.ts', import.meta.url).href,
+      );
+      expect(
+        packageGuard.packageOf(new URL('./fixtures/main/src/main.ts', import.meta.url).href),
+      ).toBeUndefined();
+    },
+  );
 });
 
 describe('[24.2] test stage', () => {

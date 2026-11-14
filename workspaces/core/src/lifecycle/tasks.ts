@@ -46,8 +46,11 @@ export interface Tasks {
    * do not mount them then.
    */
   readonly isTask: boolean;
-  /** Starts the next lifecycle as a run of `name`, without exiting. Only for tests. */
-  $testRequest(name: string, args?: readonly string[]): void;
+  /**
+   * Starts the next lifecycle as a run of `name`, without exiting unless `shouldExit` (a test
+   * that stubs `process.exit`). Only for tests.
+   */
+  $testRequest(name: string, args?: readonly string[], shouldExit?: boolean): void;
   /**
    * Forgets the request; the tasks stay, as the modules that defined them are not loaded again.
    * Only for tests.
@@ -95,8 +98,8 @@ class TasksImpl implements Tasks {
     return this._requested !== undefined;
   }
 
-  $testRequest(name: string, args: readonly string[] = []): void {
-    this._requested = { name, args, shouldExit: false };
+  $testRequest(name: string, args: readonly string[] = [], shouldExit = false): void {
+    this._requested = { name, args, shouldExit };
   }
 
   $testReset(): void {

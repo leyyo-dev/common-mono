@@ -3,6 +3,7 @@ import { builtin } from '../registry/builtins.ts';
 import { linkReplacement, resolveForward } from '../registry/forward.ts';
 import { registry, type AnyClass, type UniversalDecorator } from '../registry/registry.ts';
 import { injectableDef, type InjectableOptions } from './container.ts';
+import { extendsClass } from '../constants.ts';
 
 /** One overridden class, as `overridesOf` answers it. */
 export interface OverrideInfo {
@@ -131,17 +132,4 @@ function install(target: AnyClass, overrider: AnyClass): void {
   }
   linkReplacement(target, overrider);
   overrides.push({ target, overrider, members });
-}
-
-function extendsClass(cls: AnyClass, base: AnyClass): boolean {
-  for (
-    let c: unknown = Object.getPrototypeOf(cls);
-    typeof c === 'function' && c !== Function.prototype;
-    c = Object.getPrototypeOf(c)
-  ) {
-    if (c === base) {
-      return true;
-    }
-  }
-  return false;
 }

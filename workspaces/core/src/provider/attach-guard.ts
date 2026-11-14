@@ -1,6 +1,7 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import { isCreatingInstance } from '../di/container.ts';
 import { packageGuard } from '../registry/package-guard.ts';
+import { fileFramesOf } from '../errors/developer-where.ts';
 
 /** What an attach is about: its kind, its name and the package whose setup attaches it. */
 export interface AttachCheck {
@@ -22,9 +23,6 @@ export interface AttachCheck {
  * skipped like the core's, so the caller found is the test itself.
  */
 const FOR_APPLICATION: ReadonlySet<string> = new Set(['@leyyo/test']);
-
-/** A frame of the stack: `at fn (path:1:2)` or `at path:1:2`. */
-const FRAME = /^\s*at (?:.*? \()?(.+?):\d+:\d+\)?$/;
 
 /**
  * Keeps attaching to the application (`prv.6.5`, `prv.6.6`): every pool (providers, brokers, SQL
@@ -77,11 +75,7 @@ export class AttachGuard {
     const holder: { stack?: string } = {};
     // The frames of the core (this guard included) and of the pool are skipped below.
     Error.captureStackTrace(holder);
-    for (const line of (holder.stack ?? '').split('\n').slice(1)) {
-      const file = FRAME.exec(line)?.[1];
-      if (file === undefined || file.startsWith('node:') || !/^(file:|\/|[A-Za-z]:\\)/.test(file)) {
-        continue;
-      }
+    for (const { file } of fileFramesOf(holder.stack)) {
       const name = packageGuard.packageOf(file);
       if (
         name === '@leyyo/core' ||

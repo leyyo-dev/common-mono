@@ -229,10 +229,19 @@ const dtoDef = builtin('leyyo.core.Dto', () =>
 
 /**
  * Declares a field of a DTO class with its type, e.g. `@Field('integer') age!: number`,
- * `@Field(AddressDto) address!: AddressDto`. The type is required: there is no runtime type
- * information in standard decorators.
+ * `@Field(AddressDto) address!: AddressDto`. Standard decorators carry no runtime type
+ * information, so the type is written as an argument: `@Field()` is filled from the TypeScript
+ * type by `leyyo fill`, and fails as the class is defined while it is still empty.
  */
-export const Field = fieldDef.factory((type: FieldType) => fieldDef.decorate({ type }));
+export const Field = fieldDef.factory((type?: FieldType) => {
+  if (type === undefined) {
+    throw new DeveloperError('leyyo.core.dto.no-type', '@Field() has no type yet', {
+      hint: 'Standard decorators carry no runtime type information; @Field() is a placeholder that leyyo fill replaces with the TypeScript type of the field.',
+      fix: "Run leyyo fill in the project, or write the type yourself: @Field('Record<string, number>').",
+    });
+  }
+  return fieldDef.decorate({ type });
+});
 
 /** Options of a DTO class; a class with `@Field`s is a DTO also without it. */
 export const Dto = dtoDef.factory((options?: DtoOptions) => dtoDef.decorate(options));

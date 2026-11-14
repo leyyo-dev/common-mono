@@ -4,6 +4,7 @@ import { testResets } from '../registry/test-resets.ts';
 import type { CallKind } from './call-kind.ts';
 import type { CallRole } from './call-role.ts';
 import { hub } from './hub.ts';
+import { EndpointMemory, type RememberedEndpoint } from './endpoint-memory.ts';
 
 /**
  * An endpoint of a call area as it is reported (`docs/hooks.md`, section 9): a route a service
@@ -70,27 +71,27 @@ export interface CallEndpointTool {
   $testReset(): void;
 }
 
-/** The refresh of declared and used endpoints. */
-const REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
-
 /** One endpoint the tool remembers. */
-interface Known {
+interface Known extends RememberedEndpoint {
   readonly input: CallEndpointInput;
-  isDeclared: boolean;
   /** Declared, but not sent yet: the hub had no transport. */
   isPending: boolean;
-  isObserved: boolean;
-  isUsed: boolean;
 }
 
 const log = logger.named('leyyo.core.CallEndpoints');
 
 class CallEndpointToolImpl implements CallEndpointTool {
-  private readonly _known = new Map<string, Known>();
-  private _timer: ReturnType<typeof setInterval> | undefined;
+  private readonly _memory = new EndpointMemory<Known>({
+    declared: (known) => {
+      known.isPending = !this._send(known.input, 'declared');
+    },
+    observed: (known) => {
+      this._send(known.input, 'observed');
+    },
+  });
 
   get declared(): readonly CallEndpointInput[] {
-    return [...this._known.values()].filter((k) => k.isDeclared).map((k) => k.input);
+    return this._memory.values.filter((k) => k.isDeclared).map((k) => k.input);
   }
 
   declare(input: CallEndpointInput): void {
@@ -103,18 +104,14 @@ class CallEndpointToolImpl implements CallEndpointTool {
 
   observer(input: CallEndpointInput): () => void {
     const known = this._remember(input);
-    return () => {
-      known.isUsed = true;
-      if (!known.isObserved) {
-        known.isObserved = true;
-        this._send(known.input, 'observed');
-      }
-    };
+    return this._memory.observer(known, () => {
+      this._send(known.input, 'observed');
+    });
   }
 
   /** Sends the endpoints declared before the hub had a transport; the hub's start calls it. */
   flush(): void {
-    for (const known of this._known.values()) {
+    for (const known of this._memory.values) {
       if (known.isPending) {
         known.isPending = !this._send(known.input, 'declared');
       }
@@ -122,15 +119,11 @@ class CallEndpointToolImpl implements CallEndpointTool {
   }
 
   $testRefresh(): void {
-    this._refresh();
+    this._memory.refresh();
   }
 
   $testReset(): void {
-    this._known.clear();
-    if (this._timer !== undefined) {
-      clearInterval(this._timer);
-      this._timer = undefined;
-    }
+    this._memory.clear();
   }
 
   private _remember(input: CallEndpointInput): Known {
@@ -141,30 +134,14 @@ class CallEndpointToolImpl implements CallEndpointTool {
       input.target,
       input.remote ?? '',
       input.source ?? '',
-    ].join('\u0000');
-    let known = this._known.get(key);
-    if (known === undefined) {
-      known = { input, isDeclared: false, isPending: false, isObserved: false, isUsed: false };
-      this._known.set(key, known);
-      this._timer ??= setInterval(() => {
-        this._refresh();
-      }, REFRESH_MS);
-      this._timer.unref();
-    }
-    return known;
-  }
-
-  /** Sends the declared endpoints again, and the observed ones used since the last refresh. */
-  private _refresh(): void {
-    for (const known of this._known.values()) {
-      if (known.isDeclared) {
-        known.isPending = !this._send(known.input, 'declared');
-      }
-      if (known.isObserved && known.isUsed) {
-        this._send(known.input, 'observed');
-      }
-      known.isUsed = false;
-    }
+    ];
+    return this._memory.remember(key, () => ({
+      input,
+      isDeclared: false,
+      isPending: false,
+      isObserved: false,
+      isUsed: false,
+    }));
   }
 
   /** Sends one report; `false` when the hub has no transport for it. */
@@ -181,14 +158,20 @@ class CallEndpointToolImpl implements CallEndpointTool {
       kind,
       at: new Date().toISOString(),
     };
-    // Never in the way: the call goes on whether this is sent or not.
-    transport.send(`${input.area}.endpoint-${kind}`, endpoint).catch((e: unknown) => {
+    // Never in the way: the call goes on whether this is sent or not, also when the transport
+    // throws at once or returns no promise.
+    const failed = (e: unknown): void => {
       log.warn('a call endpoint could not be reported', {
         area: input.area,
         target: input.target,
         cause: e,
       });
-    });
+    };
+    try {
+      Promise.resolve(transport.send(`${input.area}.endpoint-${kind}`, endpoint)).catch(failed);
+    } catch (e) {
+      failed(e);
+    }
     return true;
   }
 }

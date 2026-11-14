@@ -6,8 +6,8 @@ import {
   DeveloperError,
   Field,
   sourceSettings,
-  type ConfigSource,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 
 interface DriverOptions {
   readonly host: string;
@@ -24,22 +24,6 @@ class OtherConfig implements DriverOptions {
 }
 
 const owner = (name: string) => ({ area: 'test', name });
-
-/** A config source of fixed values. */
-const env = (values: Record<string, string>): ConfigSource => ({
-  name: 'env',
-  keys: () => Object.keys(values),
-  get: (key) => values[key],
-});
-
-const codeOf = (fn: () => unknown): string | undefined => {
-  try {
-    fn();
-  } catch (e) {
-    return e instanceof DeveloperError ? e.code : `not-developer-error: ${String(e)}`;
-  }
-  return undefined;
-};
 
 afterEach(() => {
   config.$testReset();
@@ -88,7 +72,9 @@ describe('[35.1] settings of a data source', () => {
 
   it('[35.1.3] a reference needs a driver with a config', () => {
     expect(
-      codeOf(() => sourceSettings.of('source.test.DriverConfig', undefined, owner('main'), 'main')),
+      testTool.codeOf(() =>
+        sourceSettings.of('source.test.DriverConfig', undefined, owner('main'), 'main'),
+      ),
     ).toBe('leyyo.test.no-config');
   });
 
@@ -99,7 +85,9 @@ describe('[35.1] settings of a data source', () => {
       owner('main'),
       'main',
     );
-    config.load({ sources: [env({ ST_DRIVER_HOST: 'db.local', ST_OTHER_HOST: 'x' })] });
+    config.load({
+      sources: [testTool.source({ ST_DRIVER_HOST: 'db.local', ST_OTHER_HOST: 'x' }, 'env')],
+    });
     expect(sourceSettings.read(settings, owner('main'))).toMatchObject({
       config: { host: 'db.local' },
     });
@@ -107,6 +95,8 @@ describe('[35.1] settings of a data source', () => {
       options: { host: 'a' },
     });
     const wrong = { ref: OtherConfig, own: DriverConfig, section: DriverConfig };
-    expect(codeOf(() => sourceSettings.read(wrong, owner('main')))).toBe('leyyo.test.wrong-config');
+    expect(testTool.codeOf(() => sourceSettings.read(wrong, owner('main')))).toBe(
+      'leyyo.test.wrong-config',
+    );
   });
 });

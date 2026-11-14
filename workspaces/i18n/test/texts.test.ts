@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,7 +13,9 @@ import {
   packageAssets,
   packageGuard,
   runInScope,
+  testResets,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { texts } from '@leyyo/common-i18n';
 
 let root = '';
@@ -93,19 +95,16 @@ describe('[1.2] layers', () => {
 
   it('[1.2.3] a changed file is read again while watching', async () => {
     texts.load();
-    const stop = texts.watch();
+    onTestFinished(texts.watch());
     // The file watcher needs a moment before it sees changes, more under a loaded test run.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await testTool.settle(100);
     write('package', 'en', { 'test.shop.OrderStatus': { open: 'Ready' } });
-    for (
-      let waited = 0;
-      waited < 3000 && texts.find('test.shop.OrderStatus', 'open', { language: 'en' }) !== 'Ready';
-      waited += 50
-    ) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    stop();
-    expect(texts.find('test.shop.OrderStatus', 'open', { language: 'en' })).toBe('Ready');
+    await vi.waitFor(
+      () => {
+        expect(texts.find('test.shop.OrderStatus', 'open', { language: 'en' })).toBe('Ready');
+      },
+      { timeout: 3000, interval: 50 },
+    );
   });
 });
 
@@ -161,8 +160,9 @@ describe('[1.5] watched sources', () => {
     expect(errorTexts.localize(new LockedError(), 'en')).toBe('Locked');
     text = 'Locked by another user';
     changed?.();
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(errorTexts.localize(new LockedError(), 'en')).toBe('Locked by another user');
+    await vi.waitFor(() => {
+      expect(errorTexts.localize(new LockedError(), 'en')).toBe('Locked by another user');
+    });
     texts.$testReset();
     expect(isStopped).toBe(true);
   });
@@ -208,5 +208,12 @@ describe('[1.6] fallback chain', () => {
     expect(
       texts.find('test.shop.OrderStatus', 'open#hint', { language: 'pt-BR-x-legal' }),
     ).toBeUndefined();
+  });
+});
+
+describe('[1.7] test resets', () => {
+  it('[1.7.1] the reset of every state keeps the texts of the files as the error source', async () => {
+    await testResets.$testRun();
+    expect(errorTexts.source).toBe(texts.errorSource);
   });
 });

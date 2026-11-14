@@ -8,6 +8,7 @@ import {
   type DecoratorRef,
   type UniversalDecorator,
 } from './registry.ts';
+import { extendsClass } from '../constants.ts';
 
 /** The class a rule builds on: an empty one, or the class of the rules before it. */
 export type RuleBase = new () => object;
@@ -134,20 +135,6 @@ export function rulesOf(cls: abstract new (...args: never[]) => unknown): readon
     }
   }
   return found;
-}
-
-/** Whether `cls` extends `base`, directly or through other classes. */
-function extendsClass(cls: RuleBase, base: RuleBase): boolean {
-  for (
-    let c: unknown = Object.getPrototypeOf(cls);
-    typeof c === 'function' && c !== Function.prototype;
-    c = Object.getPrototypeOf(c)
-  ) {
-    if (c === base) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function markOf(value: unknown): RuleMark | undefined {

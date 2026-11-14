@@ -3,7 +3,6 @@
 Leyyo monorepo. Every sub-project lives in `workspaces/` and is listed in the root `workspaces` field in build order: `workspaces/core` (`@leyyo/core`), `workspaces/http` (`@leyyo/common-http`, the HTTP contract shared by the server of leyyo/server-mono and the remote client of leyyo/http-mono), `workspaces/i18n` (`@leyyo/common-i18n`, the texts of the `assets/i18n` files) and `workspaces/playground` (`@leyyo/playground`, private).
 The core holds no provider classes, only the areas: without an attached log writer lines go to the console, without a schema JSON lines have the core's own `leyyo` shape. The log providers live in leyyo/log-mono; the HTTP server (`@leyyo/server`) and its providers in leyyo/server-mono. Every package is for Node.js only (the leyyo `web` rule): front ends share only types with the backend and never run this code, so nothing here is kept browser-safe.
 Workspaces refer to each other with `"*"`. The developer tools (bump, commit, publish, banner) come from the global leyyo CLI (`npm i -g @leyyo/cli-runner`); nothing a CI runs needs it.
-`look/` and `projects/` hold legacy Leyyo code: reference only, excluded from tooling, never modified.
 
 ## Language
 
@@ -52,6 +51,8 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
 
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`. `describe`/`it`/`expect` are imported explicitly.
 - Test names carry a hierarchical id, e.g. `[1.4.2] rejects a decorator on a wrong target`.
+- Shared helpers come from `@leyyo/core/testing` (`testTool`: config sources, `errorOf`, `codeOf`, `settle`, a recording transport, a lifecycle of its own, `envOf`); never copy them into a test file. It imports no test runner.
+- Clean up in `afterEach` / `onTestFinished` (resets, watchers, temp folders), never on the last line of a test; wait for a condition with `vi.waitFor`, not a fixed sleep.
 - Vitest transforms `.ts` files with esbuild (`vitest.config.ts`); Vite's default transformer does not handle TC39 decorators.
 - `npm run test:dist` tests the built `dist/` output (after `npm run build`).
 - Test runs are quiet: console output, where log lines go without a writer, shows only for failing tests. A test of a writer gives it a target of its own.

@@ -168,6 +168,21 @@ describe('[38.1] the call scope', () => {
       expect.stringMatching(/^release \d+$/),
     ]);
   });
+
+  it('[38.1.7] a reader that stops early runs fail, not complete, then release; the source stops', async () => {
+    const result = await compileHandler(OrderHost, 'stream', { container: scope() }).invoke(
+      undefined,
+    );
+    for await (const item of result.ok ? (result.stream ?? []) : []) {
+      expect(typeof item).toBe('number');
+      break;
+    }
+    expect(events).toEqual([
+      expect.stringMatching(/^use \d+$/),
+      expect.stringMatching(/^fail \d+ The reader stopped the stream before its end$/),
+      expect.stringMatching(/^release \d+$/),
+    ]);
+  });
 });
 
 describe('[38.2] misuse', () => {

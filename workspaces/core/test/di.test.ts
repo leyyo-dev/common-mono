@@ -16,24 +16,7 @@ import {
   token,
   Token,
 } from '@leyyo/core';
-
-const codeOf = (fn: () => unknown): string | undefined => {
-  try {
-    fn();
-  } catch (e) {
-    return e instanceof DeveloperError ? e.code : `not-developer-error: ${String(e)}`;
-  }
-  return undefined;
-};
-
-const errorOf = async (promise: Promise<unknown>): Promise<unknown> => {
-  try {
-    await promise;
-  } catch (e) {
-    return e;
-  }
-  return undefined;
-};
+import { testTool } from '@leyyo/core/testing';
 
 describe('[6.1] tokens and keys', () => {
   it('[6.1.1] a token carries its FQN and is unique', () => {
@@ -42,12 +25,12 @@ describe('[6.1] tokens and keys', () => {
     expect(url.fqn).toBe('di-test.tokens.Url');
     expect(getFqn(url)).toBe('di-test.tokens.Url');
     expect(String(url)).toBe('Token(di-test.tokens.Url)');
-    expect(codeOf(() => token('di-test.tokens.Url'))).toBe('leyyo.core.fqn.duplicated');
+    expect(testTool.codeOf(() => token('di-test.tokens.Url'))).toBe('leyyo.core.fqn.duplicated');
   });
 
   it('[6.1.2] rejects a key that is neither a class nor a token', () => {
     const c = new Container();
-    expect(codeOf(() => c.get(lazyRef(() => 'x' as unknown as Token<string>)))).toBe(
+    expect(testTool.codeOf(() => c.get(lazyRef(() => 'x' as unknown as Token<string>)))).toBe(
       'leyyo.core.di.invalid-key',
     );
   });
@@ -87,7 +70,7 @@ describe('[6.2] providers', () => {
     const c = new Container();
     c.provide(NAME, { useValue: 'a' });
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         c.provide(NAME, { useValue: 'b' });
       }),
     ).toBe('leyyo.core.di.duplicate-provider');
@@ -116,7 +99,7 @@ describe('[6.2] providers', () => {
     c.lock();
     expect(c.isLocked).toBe(true);
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         c.provide(token('di-test.providers.Late'), { useValue: 1 });
       }),
     ).toBe('leyyo.core.di.locked');
@@ -175,7 +158,7 @@ describe('[6.3] @Injectable and injection', () => {
   });
 
   it('[6.3.4] inject() works only while the container creates an instance', () => {
-    expect(codeOf(() => inject(Later))).toBe('leyyo.core.di.no-context');
+    expect(testTool.codeOf(() => inject(Later))).toBe('leyyo.core.di.no-context');
   });
 
   it('[6.3.5] rejects constructors that take parameters', () => {
@@ -184,7 +167,7 @@ describe('[6.3] @Injectable and injection', () => {
       constructor(readonly name: string) {}
     }
     const c = new Container({ classes: [WithArgs] });
-    expect(codeOf(() => c.get(WithArgs))).toBe('leyyo.core.di.constructor-params');
+    expect(testTool.codeOf(() => c.get(WithArgs))).toBe('leyyo.core.di.constructor-params');
   });
 
   it('[6.3.6] an abstract class is provided by the class that declares it', () => {
@@ -201,7 +184,7 @@ describe('[6.3] @Injectable and injection', () => {
     expect(c.get(Cache).read()).toBe('memory');
     expect(c.get(Cache)).toBe(c.get(MemoryCache));
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         c.provide(Cache, { useClass: MemoryCache });
       }),
     ).toBe('leyyo.core.di.duplicate-provider');
@@ -216,7 +199,7 @@ describe('[6.3] @Injectable and injection', () => {
     @Injectable({ provide: Store })
     class Second extends Store {}
     const c = new Container({ classes: [First, Second] });
-    expect(codeOf(() => c.get(Store))).toBe('leyyo.core.di.duplicate-provider');
+    expect(testTool.codeOf(() => c.get(Store))).toBe('leyyo.core.di.duplicate-provider');
   });
 
   it('[6.3.8] an assigned accessor wins over injection', () => {
@@ -234,7 +217,7 @@ describe('[6.3] @Injectable and injection', () => {
   });
 
   it('[6.3.9] @Inject rejects a value that is not a key', () => {
-    expect(codeOf(() => Inject('Repo' as unknown as Token<string>))).toBe(
+    expect(testTool.codeOf(() => Inject('Repo' as unknown as Token<string>))).toBe(
       'leyyo.core.di.invalid-key',
     );
   });
@@ -272,7 +255,7 @@ describe('[6.4] async providers and bootstrap', () => {
       },
       deps: [CONN],
     });
-    expect(codeOf(() => c.get(CACHE))).toBe('leyyo.core.di.not-ready');
+    expect(testTool.codeOf(() => c.get(CACHE))).toBe('leyyo.core.di.not-ready');
     await c.init();
     expect(c.get(CACHE)).toBe('cache(conn(db://x))');
     expect(order).toEqual(['conn', 'cache']);
@@ -286,7 +269,7 @@ describe('[6.4] async providers and bootstrap', () => {
     c.provide(A, { useFactory: () => Promise.reject(new Error('a down')) });
     c.provide(B, { useFactory: () => Promise.reject(new Error('b down')) });
     c.provide(C, { useFactory: (a: string) => a, deps: [A] });
-    const error = await errorOf(c.init());
+    const error = await testTool.rejectionOf(c.init());
     expect(error).toBeInstanceOf(MultipleError);
     const items = (error as MultipleError).items;
     expect(items).toHaveLength(2);
@@ -304,7 +287,7 @@ describe('[6.4] async providers and bootstrap', () => {
     const c = new Container();
     c.provide(X, { useFactory: (y: number) => (calls += y), deps: [Y] });
     c.provide(Y, { useFactory: (x: number) => (calls += x), deps: [X] });
-    const error = await errorOf(c.init());
+    const error = await testTool.rejectionOf(c.init());
     expect(error).toBeInstanceOf(DeveloperError);
     expect((error as DeveloperError).code).toBe('leyyo.core.di.cycle');
     expect((error as DeveloperError).params['chain']).toEqual([
@@ -333,7 +316,57 @@ describe('[6.4] async providers and bootstrap', () => {
     const T = token<number>('di-test.async.Transient');
     const c = new Container();
     c.provide(T, { useFactory: () => Promise.resolve(1), scope: 'transient' });
-    expect(codeOf(() => c.get(T))).toBe('leyyo.core.di.async-transient');
+    expect(testTool.codeOf(() => c.get(T))).toBe('leyyo.core.di.async-transient');
+  });
+
+  it('[6.4.6] a key provided by a transient class gives a new instance every time', () => {
+    abstract class Clock {
+      abstract now(): number;
+    }
+    @Injectable({ provide: Clock, scope: 'transient' })
+    class FakeClock extends Clock {
+      now(): number {
+        return 1;
+      }
+    }
+    const c = new Container({ classes: [FakeClock] });
+    expect(c.get(Clock)).not.toBe(c.get(Clock));
+  });
+
+  it('[6.4.7] init keeps the scope of a factory dependency and refuses a captured call scope', async () => {
+    const MADE = token<object>('di-test.async.Made');
+    const USER = token<object>('di-test.async.User');
+    const c = new Container();
+    c.provide(MADE, { useFactory: () => ({}), scope: 'transient' });
+    c.provide(USER, { useFactory: (made: object) => Promise.resolve({ made }), deps: [MADE] });
+    await c.init();
+    expect(c.get(MADE)).not.toBe(c.get(MADE));
+    const noop = (): undefined => undefined;
+    const CALL = token<object>('di-test.async.CallScoped');
+    const HOLDER = token<object>('di-test.async.Holder');
+    const d = new Container();
+    d.provide(CALL, {
+      useFactory: () => ({ complete: noop, fail: noop, release: noop }),
+      scope: 'call',
+    });
+    d.provide(HOLDER, { useFactory: (call: object) => Promise.resolve({ call }), deps: [CALL] });
+    const error = await testTool.rejectionOf(d.init());
+    expect(error).toBeInstanceOf(MultipleError);
+    expect((error as MultipleError).items.map((e) => (e as DeveloperError).code)).toEqual([
+      'leyyo.core.di.call-scope-captured',
+    ]);
+  });
+
+  it('[6.4.8] an instance a factory made reads its @Inject accessors from that container', () => {
+    const NAME = token<string>('di-test.async.Name');
+    class Greeter {
+      @Inject(NAME) accessor name!: string;
+    }
+    const GREETER = token<Greeter>('di-test.async.Greeter');
+    const c = new Container();
+    c.provide(NAME, { useValue: 'own' });
+    c.provide(GREETER, { useFactory: () => new Greeter() });
+    expect(c.get(GREETER).name).toBe('own');
   });
 });
 

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   checkRevivable,
   config,
-  type ConfigSource,
   defineErrorGroup,
   errorServices,
   isErrorGroup,
@@ -25,6 +24,7 @@ import {
   type ErrorParams,
   type ErrorResponse,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 
 @ErrorDef({ fqn: 'test.ConflictError', status: 409 })
 class ConflictError extends BaseError {}
@@ -195,6 +195,22 @@ describe('[3.3] reviveError', () => {
     expect(problems.join('\n')).toMatch(/own fields outside params .*extra/);
     expect(problems.join('\n')).toMatch(/revived as BaseError instead of FieldError/);
   });
+
+  it('[3.3.6] two classes of one name in two packages revive into their own class', () => {
+    const first = (() => {
+      @ErrorDef({ fqn: 'com.first.SameNameError' })
+      class SameNameError extends BaseError {}
+      return SameNameError;
+    })();
+    const second = (() => {
+      @ErrorDef({ fqn: 'com.second.SameNameError' })
+      class SameNameError extends BaseError {}
+      return SameNameError;
+    })();
+    expect(reviveError(new first('one').toPublicJSON())).toBeInstanceOf(first);
+    expect(reviveError(new second('two').toPublicJSON())).toBeInstanceOf(second);
+    expect(errorPool.find('com.first.SameNameError')).toBe(first);
+  });
 });
 
 describe('[3.4] i18n', () => {
@@ -289,11 +305,6 @@ describe('[3.6] error answers', () => {
     }
     return result.body;
   };
-  const source = (values: Record<string, unknown>): ConfigSource => ({
-    name: 'env',
-    keys: () => Object.keys(values),
-    get: (key) => values[key],
-  });
 
   afterEach(() => {
     config.$testReset();
@@ -333,10 +344,10 @@ describe('[3.6] error answers', () => {
       params: {},
       services: ['a', 'b'],
     });
-    config.load({ sources: [source({ ERRORS_SERVICES_MAX: '2' })] });
+    config.load({ sources: [testTool.source({ ERRORS_SERVICES_MAX: '2' }, 'env')] });
     expect(bodyOf(revived).services).toEqual(['b', own]);
     config.$testReset();
-    config.load({ sources: [source({ ERRORS_SERVICES_MAX: '0' })] });
+    config.load({ sources: [testTool.source({ ERRORS_SERVICES_MAX: '0' }, 'env')] });
     expect(bodyOf(revived)).not.toHaveProperty('services');
   });
 

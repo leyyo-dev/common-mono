@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import type { EventEmitter } from 'node:events';
+import fs, { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { DeveloperError, packageAssets, packageGuard } from '@leyyo/core';
+import { DeveloperError, logger, packageAssets, packageGuard } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 
 const roots: string[] = [];
 
@@ -22,6 +25,8 @@ afterEach(() => {
   packageAssets.$testReset();
   packageGuard.$testReset('@test/a');
   packageGuard.$testReset('@test/b');
+  packageGuard.$testReset('@test/watch-error');
+  logger.$testReset();
   for (const dir of roots.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -83,18 +88,50 @@ describe('[29.2] watching', () => {
     packageAssets.useAppDir(join(a.dir, 'none'));
     let calls = 0;
     const stop = packageAssets.watch('settings', () => calls++, 200);
+    onTestFinished(stop);
     // The file watcher needs a moment before it sees changes, more under a loaded test run.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await testTool.settle(100);
     writeFileSync(join(a.dir, 'assets/settings/default.json'), '{"a":1}');
     writeFileSync(join(a.dir, 'assets/settings/default.json'), '{"a":2}');
-    for (let waited = 0; waited < 3000 && calls === 0; waited += 50) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await vi.waitFor(
+      () => {
+        expect(calls).toBeGreaterThan(0);
+      },
+      { timeout: 3000, interval: 50 },
+    );
+    // Nothing more comes: longer than the 200 ms of the burst.
+    await testTool.settle(400);
     expect(calls).toBe(1);
     stop();
     writeFileSync(join(a.dir, 'assets/settings/default.json'), '{"a":3}');
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await testTool.settle(300);
     expect(calls).toBe(1);
+  });
+
+  it('[29.2.2] a watcher that fails is logged and closed; the process goes on', async () => {
+    const a = folder({ 'settings/default.json': '{}' });
+    packageGuard.register('@test/watch-error', a.url);
+    packageAssets.useAppDir(join(a.dir, 'none'));
+    const records = logger.$testCapture();
+    const emitters: EventEmitter[] = [];
+    const real = fs.watch;
+    const spy = vi.spyOn(fs, 'watch').mockImplementation((...args: Parameters<typeof fs.watch>) => {
+      const watcher = real(...args);
+      emitters.push(watcher);
+      return watcher;
+    });
+    syncBuiltinESMExports();
+    const stop = packageAssets.watch('settings', () => undefined);
+    onTestFinished(stop);
+    spy.mockRestore();
+    syncBuiltinESMExports();
+    expect(emitters.length).toBeGreaterThan(0);
+    expect(() => emitters[0]?.emit('error', new Error('ENOENT'))).not.toThrow();
+    await vi.waitFor(
+      () => {
+        expect(records.map((r) => r.message)).toContain('asset folder watch stopped');
+      },
+      { timeout: 1000, interval: 20 },
+    );
   });
 });

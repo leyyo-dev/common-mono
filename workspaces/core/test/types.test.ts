@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { DeveloperError } from '@leyyo/core';
 import {
   asType,
   assertType,
@@ -24,20 +23,11 @@ import {
   TypeMismatchError,
   TypeSyntaxError,
 } from '@leyyo/core';
-
-/** Error of `fn`, or a failure when it does not throw. */
-function errorOf(fn: () => unknown): unknown {
-  try {
-    fn();
-  } catch (error) {
-    return error;
-  }
-  throw new Error('expected an error');
-}
+import { testTool } from '@leyyo/core/testing';
 
 /** Paths and expected types of a failed cast. */
 function issuesOf(fn: () => unknown): string[] {
-  const error = errorOf(fn);
+  const error = testTool.errorOf(fn);
   expect(error).toBeInstanceOf(TypeCheckError);
   return (error as TypeCheckError).items.map(
     (item) => `${item.path} ${String(item.params['expected'])}`,
@@ -101,7 +91,7 @@ describe('[5.1] parser', () => {
       ['-x', 1],
     ];
     for (const [text, column] of cases) {
-      const error = errorOf(() => parseType(text));
+      const error = testTool.errorOf(() => parseType(text));
       expect(error, text).toBeInstanceOf(TypeSyntaxError);
       expect((error as TypeSyntaxError).params['column'], text).toBe(column);
       expect((error as TypeSyntaxError).params['$code']).toBeUndefined();
@@ -165,9 +155,9 @@ describe('[5.3] scalars', () => {
     expect(cast('12', 'number')).toBe(12);
     expect(cast('12', 'integer')).toBe(12);
     expect(issuesOf(() => cast('12.5', 'integer'))).toEqual(['$ integer']);
-    expect((errorOf(() => cast(1.5, 'integer')) as TypeCheckError).items[0]?.params['reason']).toBe(
-      'not an integer',
-    );
+    expect(
+      (testTool.errorOf(() => cast(1.5, 'integer')) as TypeCheckError).items[0]?.params['reason'],
+    ).toBe('not an integer');
   });
 
   it('[5.3.2] string accepts scalars and an entity reference by id', () => {
@@ -181,7 +171,7 @@ describe('[5.3] scalars', () => {
     expect(cast('  hello ', 'text')).toBe('hello');
     expect(isType('hello', 'text')).toBe(true);
     expect(isType(' hello', 'text')).toBe(false);
-    const error = errorOf(() => cast('   ', 'text')) as TypeCheckError;
+    const error = testTool.errorOf(() => cast('   ', 'text')) as TypeCheckError;
     expect(error.items[0]?.params['reason']).toBe('empty');
     expect(cast('   ', 'text | undefined')).toBeUndefined();
   });
@@ -301,21 +291,20 @@ describe('[5.5] enums, literals and classes', () => {
     });
     expect(cast(4, 'Even')).toBe(4);
     expect(isType(3, 'com.test.types.Even')).toBe(false);
-    const codeOf = (fn: () => unknown): string => (errorOf(fn) as DeveloperError).code;
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         defineType({ name: 'Even', apply: (value) => value });
       }),
     ).toBe('leyyo.core.type.invalid-name');
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         defineType({ name: 'com.test.types.Even', apply: (value) => value });
       }),
     ).toBe('leyyo.core.type.duplicate');
     defineType({ name: 'com.other.Even', apply: (value) => value });
-    expect(codeOf(() => cast(1, 'Even'))).toBe('leyyo.core.type.ambiguous');
-    expect(codeOf(() => cast(1, 'Nope'))).toBe('leyyo.core.type.unknown');
-    expect(codeOf(() => cast([], 'Map<string>'))).toBe('leyyo.core.type.arity');
+    expect(testTool.codeOf(() => cast(1, 'Even'))).toBe('leyyo.core.type.ambiguous');
+    expect(testTool.codeOf(() => cast(1, 'Nope'))).toBe('leyyo.core.type.unknown');
+    expect(testTool.codeOf(() => cast([], 'Map<string>'))).toBe('leyyo.core.type.arity');
   });
 });
 

@@ -80,6 +80,8 @@ const VERSION = /^[1-9][0-9]{0,8}$/;
 interface MediaRange {
   readonly version: string | undefined;
   readonly q: number;
+  /** The type is one of ours (`VERSIONED`); only these refuse a version with `q=0`. */
+  readonly isOurs: boolean;
 }
 
 class MediaVersionImpl implements MediaVersion {
@@ -98,7 +100,10 @@ class MediaVersionImpl implements MediaVersion {
     if (ranges.length === 0) {
       return { versions: ['1'], isNamed: false };
     }
-    const refused = new Set(ranges.filter((r) => r.q <= 0).map((r) => r.version ?? '1'));
+    // `text/html;q=0` refuses HTML, not version 1 of our types.
+    const refused = new Set(
+      ranges.filter((r) => r.q <= 0 && r.isOurs).map((r) => r.version ?? '1'),
+    );
     const taken = ranges
       .filter((r) => r.q > 0)
       // A stable sort: ranges of the same q keep their written order.
@@ -153,8 +158,9 @@ class MediaVersionImpl implements MediaVersion {
       }),
     );
     const q = params.has('q') ? Number(params.get('q')) : 1;
-    const version = VERSIONED.test(type.trim().toLowerCase()) ? params.get('version') : undefined;
-    return { version: version === '' ? undefined : version, q: Number.isNaN(q) ? 1 : q };
+    const isOurs = VERSIONED.test(type.trim().toLowerCase());
+    const version = isOurs ? params.get('version') : undefined;
+    return { version: version === '' ? undefined : version, q: Number.isNaN(q) ? 1 : q, isOurs };
   }
 }
 

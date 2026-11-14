@@ -1,5 +1,6 @@
 import type { Token } from '../di/token.ts';
-import { Provider, ProviderSetup } from '../provider/pool.ts';
+import { Provider } from '../provider/provider.ts';
+import { ProviderSetup } from '../provider/setup.ts';
 import type { LogRecord } from './record.ts';
 import type { REDACTED } from './value.ts';
 

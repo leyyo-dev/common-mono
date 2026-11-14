@@ -4,6 +4,7 @@ import { DeveloperError } from '../errors/base.error.ts';
 import { isValidFqn, setFqn } from '../registry/fqn.ts';
 import { token, type Token } from '../di/token.ts';
 import { asl, type AslKind } from './asl.ts';
+import { noContextError } from './no-context.ts';
 
 /** Rules of one context field. */
 export interface AslFieldRule {
@@ -11,11 +12,21 @@ export interface AslFieldRule {
   readonly type: TypeInput;
   /** Value read when the field is not set. */
   readonly default?: unknown;
-  /** Can be set once per context (identity, tenant): a later `set` throws. */
+  /**
+   * Can be set once per context (identity, tenant): a later `set` throws. A value suggested by the
+   * caller (inbound baggage) does not count: the first local set replaces it and freezes the field.
+   */
   readonly setOnce?: boolean;
-  /** Personal data: masked wherever context values leave (logs, error params). */
+  /**
+   * Personal data: masked wherever context values leave (logs, error params); never with
+   * `propagate`, `render` or `attribute`.
+   */
   readonly pii?: boolean;
-  /** Carried to remote calls (clients write it into their requests). */
+  /**
+   * Carried to remote calls (clients write it into their requests, in the `baggage` header). A
+   * value read from an incoming call is only a suggestion: a local set replaces it, also of a
+   * `setOnce` field. Never with `pii`.
+   */
   readonly propagate?: boolean;
   /**
    * Readable by templates (the `context` helper of `@leyyo/template`): a value a rendered text may
@@ -26,7 +37,7 @@ export interface AslFieldRule {
   readonly kinds?: readonly AslKind[];
   /**
    * The OpenTelemetry attribute the value is written to on the span of the call (`http.route`,
-   * `messaging.destination.name`); a field without one is not written. Personal data never is.
+   * `messaging.destination.name`); a field without one is not written. Never with `pii`.
    */
   readonly attribute?: string;
 }
@@ -78,27 +89,48 @@ export function $leyyoAslFieldsWhere(flag: 'pii' | 'propagate' | 'render'): read
   return ruleSets.flatMap((set) => set.fields.filter((f) => f.rule[flag] === true));
 }
 
+/** A field marked `propagate` and how a value suggested by the caller is stored. */
+export interface AslPropagatedField {
+  readonly field: AslField;
+  /**
+   * Stores a value read from an incoming call in the inbound layer of the active context, after
+   * the checks of the field (type, kinds) and its inbound filter; never freezes it.
+   * @throws {DeveloperError} the errors of `set`, except `set-once`.
+   */
+  suggest(value: unknown): void;
+}
+
+/** Fields marked `propagate` with their `suggest`, in the order of their rule sets. */
+const propagated: AslPropagatedField[] = [];
+
+/** Filters of values suggested by the caller, by field token; see `aslInboundFilter`. */
+const inboundFilters = new Map<Token<unknown>, (value: unknown) => unknown>();
+
 /**
- * The fields marked `propagate`, each with the rule set that writes it after its checks.
+ * The fields marked `propagate`, each with the `suggest` that stores an incoming value.
  * @internal
  */
-export function aslPropagatedFields(): readonly {
-  readonly field: AslField;
-  readonly ruleSet: AslRuleSetBase<unknown>;
-}[] {
-  return ruleSets.flatMap((ruleSet) =>
-    ruleSet.fields.filter((f) => f.rule.propagate === true).map((field) => ({ field, ruleSet })),
-  );
+export function aslPropagatedFields(): readonly AslPropagatedField[] {
+  return propagated;
 }
 
 /**
- * The fields with an OpenTelemetry `attribute` that are not personal data, for the span of a call.
+ * Sets the filter of a propagated field's incoming values, applied after the cast: it answers the
+ * value to keep or `undefined` to drop it (e.g. the language of the call checked by the language
+ * policy, as a local set is).
+ * @internal
+ */
+export function aslInboundFilter(key: Token<unknown>, filter: (value: unknown) => unknown): void {
+  inboundFilters.set(key, filter);
+}
+
+/**
+ * The fields with an OpenTelemetry `attribute`, for the span of a call; none is personal data
+ * (`defineAslRules` refuses it).
  * @internal
  */
 export function aslAttributeFields(): readonly AslField[] {
-  return ruleSets.flatMap((set) =>
-    set.fields.filter((f) => f.rule.attribute !== undefined && f.rule.pii !== true),
-  );
+  return ruleSets.flatMap((set) => set.fields.filter((f) => f.rule.attribute !== undefined));
 }
 
 /**
@@ -115,7 +147,8 @@ export function aslAttributeFields(): readonly AslField[] {
  * ctx.tenantId; // 't1'
  * ```
  * @throws {DeveloperError} `leyyo.core.fqn.invalid` for a malformed FQN or field name,
- * `leyyo.core.asl.render-pii` for a field marked both `render` and `pii`.
+ * `leyyo.core.asl.render-pii`, `leyyo.core.asl.propagate-pii` or `leyyo.core.asl.attribute-pii`
+ * for a field marked `pii` and `render`, `propagate` or `attribute`.
  */
 export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet<T> {
   if (!isValidFqn(fqn)) {
@@ -140,12 +173,38 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
           },
         );
       }
+      if (rule.propagate === true && rule.pii === true) {
+        throw new DeveloperError(
+          'leyyo.core.asl.propagate-pii',
+          `${fqn}.${name} is personal data and cannot be carried to remote calls`,
+          {
+            key: `${fqn}.${name}`,
+            hint: 'propagate writes the value into the baggage header of every outgoing call and event, where proxies, brokers and other services see and log it; personal data never leaves that way.',
+            fix: `Remove propagate (or pii) from ${name}; pass personal data in the body of the calls that need it.`,
+          },
+        );
+      }
+      if (rule.attribute !== undefined && rule.pii === true) {
+        throw new DeveloperError(
+          'leyyo.core.asl.attribute-pii',
+          `${fqn}.${name} is personal data and cannot be a span attribute`,
+          {
+            key: `${fqn}.${name}`,
+            hint: 'attribute writes the value on the span of every call, which the tracer exports; personal data never leaves that way.',
+            fix: `Remove attribute (or pii) from ${name}.`,
+          },
+        );
+      }
       return { name, token: token<unknown>(`${fqn}.${name}`), rule };
     },
   );
   const byName = new Map(fields.map((f) => [f.name, f]));
   /** Checks a value against the rules of its field and casts it; writes nothing. */
-  const check = (name: string, value: unknown): { field: AslField; value: unknown } => {
+  const check = (
+    name: string,
+    value: unknown,
+    inbound = false,
+  ): { field: AslField; value: unknown } => {
     const where = `${fqn}.${name}`;
     const field = byName.get(name);
     if (field === undefined) {
@@ -156,15 +215,7 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
       });
     }
     if (asl.kind === undefined) {
-      throw new DeveloperError(
-        'leyyo.core.asl.no-context',
-        `set ${field.token.fqn} needs an active context (asl.run)`,
-        {
-          action: `set ${field.token.fqn}`,
-          hint: 'The context lives in async local storage; outside asl.run(...) (or a handler call, which runs in one) there is none to use.',
-          fix: `Set ${field.token.fqn} inside a unit of work: asl.run('app', () => ...) for startup code, or from a handler; in tests asl.$test({}, () => ...).`,
-        },
-      );
+      throw noContextError(`set ${field.token.fqn}`);
     }
     const kinds = field.rule.kinds;
     if (kinds !== undefined && !kinds.includes(asl.kind)) {
@@ -180,7 +231,7 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
         },
       );
     }
-    if (asl.$leyyo.isFrozen(field.token)) {
+    if (!inbound && asl.$leyyo.isFrozen(field.token)) {
       throw new DeveloperError(
         'leyyo.core.asl.set-once',
         `${field.token.fqn} can be set only once in a context`,
@@ -233,6 +284,24 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
   for (const field of fields) {
     if (field.rule.pii === true) {
       asl.$leyyo.markPii(field.token);
+    }
+  }
+  for (const field of fields) {
+    if (field.rule.propagate === true) {
+      propagated.push({
+        field,
+        suggest: (value) => {
+          const checked = check(field.name, value, true);
+          const filter = inboundFilters.get(field.token);
+          const kept =
+            filter === undefined || checked.value === undefined
+              ? checked.value
+              : filter(checked.value);
+          if (kept !== undefined) {
+            asl.$leyyo.suggest(field.token, kept);
+          }
+        },
+      });
     }
   }
   ruleSets.push(set);

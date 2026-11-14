@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { DeveloperError } from '@leyyo/core';
 import {
   Container,
@@ -8,6 +8,7 @@ import {
   LifecycleHookError,
   LifecycleTimeoutError,
   lazyRef,
+  logger,
   OnBootstrap,
   OnDrain,
   OnReady,
@@ -17,15 +18,7 @@ import {
   token,
   type AnyClass,
 } from '@leyyo/core';
-
-const errorOf = async (promise: Promise<unknown>): Promise<unknown> => {
-  try {
-    await promise;
-  } catch (e) {
-    return e;
-  }
-  return undefined;
-};
+import { testTool } from '@leyyo/core/testing';
 
 /** A lifecycle over a container that sees only `classes`, with a registry of its own. */
 function setup(classes: readonly AnyClass[], hookTimeoutMs?: number) {
@@ -38,6 +31,10 @@ function setup(classes: readonly AnyClass[], hookTimeoutMs?: number) {
   });
   return { container, registry, lifecycle };
 }
+
+afterEach(() => {
+  logger.$testReset();
+});
 
 describe('[7.1] start and stop', () => {
   it('[7.1.1] runs hooks in dependency order at start and in reverse order at stop', async () => {
@@ -120,10 +117,10 @@ describe('[7.1] start and stop', () => {
 
   it('[7.1.4] rejects invalid transitions', async () => {
     const { lifecycle } = setup([]);
-    const early = await errorOf(lifecycle.stop());
+    const early = await testTool.rejectionOf(lifecycle.stop());
     expect((early as DeveloperError).code).toBe('leyyo.core.lifecycle.invalid-transition');
     await lifecycle.start();
-    const again = await errorOf(lifecycle.start());
+    const again = await testTool.rejectionOf(lifecycle.start());
     expect((again as DeveloperError).code).toBe('leyyo.core.lifecycle.invalid-transition');
     lifecycle.$testReset();
     expect(lifecycle.state).toBe('define');
@@ -174,7 +171,7 @@ describe('[7.2] failures', () => {
       }
     }
     const { lifecycle } = setup([Pool, Broken]);
-    const error = await errorOf(lifecycle.start());
+    const error = await testTool.rejectionOf(lifecycle.start());
     expect(error).toBeInstanceOf(LifecycleHookError);
     expect((error as LifecycleHookError).message).toBe('bootstrap hook Broken.open failed');
     expect(lifecycle.state).toBe('failed');
@@ -189,7 +186,7 @@ describe('[7.2] failures', () => {
       }
     }
     const { lifecycle } = setup([Slow]);
-    const error = await errorOf(lifecycle.start());
+    const error = await testTool.rejectionOf(lifecycle.start());
     expect(error).toBeInstanceOf(LifecycleTimeoutError);
     expect((error as LifecycleTimeoutError).params['timeoutMs']).toBe(20);
   });
@@ -224,6 +221,18 @@ describe('[7.2] failures', () => {
     container.provide(DB, { useFactory: () => Promise.reject(new Error('db down')) });
     await expect(lifecycle.start()).rejects.toThrow('Providers could not be resolved');
     expect(lifecycle.state).toBe('failed');
+  });
+
+  it('[7.2.5] a second start fails without leaving the logger holding lines', async () => {
+    const { lifecycle } = setup([]);
+    await lifecycle.start();
+    const records = logger.$testCapture();
+    expect(await testTool.rejectionOf(lifecycle.start())).toMatchObject({
+      code: 'leyyo.core.lifecycle.invalid-transition',
+    });
+    logger.named('test.lifecycle').info('after the second start');
+    expect(records.map((r) => r.message)).toContain('after the second start');
+    await lifecycle.stop();
   });
 });
 

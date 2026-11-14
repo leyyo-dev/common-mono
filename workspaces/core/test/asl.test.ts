@@ -12,7 +12,6 @@ import {
   defineAslRules,
   defineEndpoint,
   defineHost,
-  DeveloperError,
   Injectable,
   Lifecycle,
   OnBootstrap,
@@ -21,15 +20,7 @@ import {
   token,
   type HandlerContext,
 } from '@leyyo/core';
-
-const codeOf = (fn: () => unknown): string | undefined => {
-  try {
-    fn();
-  } catch (e) {
-    return e instanceof DeveloperError ? e.code : `not-developer-error: ${String(e)}`;
-  }
-  return undefined;
-};
+import { testTool } from '@leyyo/core/testing';
 
 const TENANT = token<string>('node-test.Tenant');
 const COUNTER = token<Promise<number>>('node-test.Counter');
@@ -100,11 +91,11 @@ describe('[20.1] contexts', () => {
 
   it('[20.1.4] needs a context to write, binds callbacks, memoizes per context', async () => {
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         asl.set(TENANT, 'x');
       }),
     ).toBe('leyyo.core.asl.no-context');
-    expect(codeOf(() => asl.get(TENANT))).toBe('leyyo.core.asl.no-context');
+    expect(testTool.codeOf(() => asl.get(TENANT))).toBe('leyyo.core.asl.no-context');
     const bound = asl.run('http', () => {
       asl.set(TENANT, 'bound');
       return asl.bind(() => asl.find(TENANT));
@@ -118,13 +109,27 @@ describe('[20.1] contexts', () => {
     await asl.run('http', async () => {
       const [a, b] = await Promise.all([asl.memo(COUNTER, counted), asl.memo(COUNTER, counted)]);
       expect([a, b]).toEqual([1, 1]);
-      expect(codeOf(() => asl.get(token('node-test.Missing')))).toBe(
+      expect(testTool.codeOf(() => asl.get(token('node-test.Missing')))).toBe(
         'leyyo.core.asl.missing-value',
       );
       expect(asl.snapshot()).toMatchObject({ kind: 'http', contextPath: [2] });
     });
     expect(calls).toBe(1);
     expect(asl.snapshot()).toEqual({});
+  });
+
+  it('[20.1.5] memo forgets a promise that rejected, so the next call computes again', async () => {
+    const KEY = token<Promise<number>>('node-test.MemoRetry');
+    let calls = 0;
+    const flaky = (): Promise<number> => {
+      calls += 1;
+      return calls === 1 ? Promise.reject(new BaseError('down')) : Promise.resolve(calls);
+    };
+    await asl.run('http', async () => {
+      await expect(asl.memo(KEY, flaky)).rejects.toThrow('down');
+      expect(await asl.memo(KEY, flaky)).toBe(2);
+      expect(await asl.memo(KEY, flaky)).toBe(2);
+    });
   });
 });
 
@@ -154,7 +159,7 @@ describe('[20.2] rule sets', () => {
       expect(asl.find(ctx.tokens.quota)).toBe(5);
       expect(ctx.tokens.tenantId.fqn).toBe('node-test.Ctx.tenantId');
       expect(
-        codeOf(() => {
+        testTool.codeOf(() => {
           ctx.set('quota', 'many' as unknown as number);
         }),
       ).toBe('leyyo.core.asl.invalid-value');
@@ -165,19 +170,19 @@ describe('[20.2] rule sets', () => {
     asl.run('http', () => {
       ctx.set('tenantId', 't1');
       expect(
-        codeOf(() => {
+        testTool.codeOf(() => {
           ctx.set('tenantId', 't2');
         }),
       ).toBe('leyyo.core.asl.set-once');
       asl.fork('ws', () => {
         expect(
-          codeOf(() => {
+          testTool.codeOf(() => {
             ctx.set('tenantId', 't3');
           }),
         ).toBe('leyyo.core.asl.set-once');
       });
       expect(
-        codeOf(() => {
+        testTool.codeOf(() => {
           ctx.set('topic', 'orders.created');
         }),
       ).toBe('leyyo.core.asl.wrong-kind');
@@ -313,21 +318,21 @@ describe('[20.4] call fields', () => {
       shop.setAll({ shopId: 's1', count: 2 });
       expect([shop.shopId, shop.count]).toEqual(['s1', 2]);
       expect(
-        codeOf(() => {
+        testTool.codeOf(() => {
           shop.setAll({ shopId: 's2', count: 'x' as never });
         }),
       ).toBe('leyyo.core.asl.invalid-value');
       expect(shop.shopId).toBe('s1');
       shop.set('locked', 'a');
       expect(
-        codeOf(() => {
+        testTool.codeOf(() => {
           shop.setAll({ shopId: 's3', locked: 'b' });
         }),
       ).toBe('leyyo.core.asl.set-once');
       expect(shop.shopId).toBe('s1');
     });
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         shop.setAll({ shopId: 's4' });
       }),
     ).toBe('leyyo.core.asl.no-context');
@@ -373,12 +378,12 @@ describe('[20.4] call fields', () => {
     });
     asl.run('http', () => {
       expect(
-        codeOf(() => {
+        testTool.codeOf(() => {
           messaging.set('destination', 'x');
         }),
       ).toBe('leyyo.core.asl.wrong-kind');
       expect(
-        codeOf(() => {
+        testTool.codeOf(() => {
           cliCall.set('command', 'x');
         }),
       ).toBe('leyyo.core.asl.wrong-kind');
@@ -457,11 +462,30 @@ describe('[20.6] render', () => {
         .map((f) => f.token.fqn),
     ).toEqual(['test.render.Ctx.tenantName']);
     expect(
-      codeOf(() =>
+      testTool.codeOf(() =>
         defineAslRules<{ email: string }>('test.render.Bad', {
           email: { type: 'text', pii: true, render: true },
         }),
       ),
     ).toBe('leyyo.core.asl.render-pii');
+  });
+});
+
+describe('[20.7] personal data', () => {
+  it('[20.7.1] a pii field is never propagated nor a span attribute', () => {
+    expect(
+      testTool.codeOf(() =>
+        defineAslRules<{ email: string }>('test.pii.Propagated', {
+          email: { type: 'text', pii: true, propagate: true },
+        }),
+      ),
+    ).toBe('leyyo.core.asl.propagate-pii');
+    expect(
+      testTool.codeOf(() =>
+        defineAslRules<{ email: string }>('test.pii.Attribute', {
+          email: { type: 'text', pii: true, attribute: 'user.email' },
+        }),
+      ),
+    ).toBe('leyyo.core.asl.attribute-pii');
   });
 });

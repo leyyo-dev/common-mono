@@ -5,11 +5,7 @@ import { definePipe } from '../pipeline/rules.ts';
 import { builtin } from '../registry/builtins.ts';
 import { setFqn } from '../registry/fqn.ts';
 import { registry, type AnyClass, type UniversalDecorator } from '../registry/registry.ts';
-
-/** How `@ConfigKey()` turns a field's name into its key: `maxBatch` as is, or `max-batch`... */
-export const ConfigKeyCaseItems = ['as-is', 'kebab', 'snake', 'upper-snake'] as const;
-/** One of `ConfigKeyCaseItems`. */
-export type ConfigKeyCase = (typeof ConfigKeyCaseItems)[number];
+import { ConfigKeyCaseItems, type ConfigKeyCase } from './config-key-case.ts';
 
 /** Options of `@Config`. */
 export interface ConfigOptions {
@@ -18,7 +14,10 @@ export interface ConfigOptions {
    * `DB_POOL_SIZE`. Empty only for the built-in common section.
    */
   readonly prefix: string;
-  /** `<PREFIX>=off` turns the whole section off: nothing is read, `config.isEnabled` is false. */
+  /**
+   * `<PREFIX>=off` turns the whole section off: nothing is read, `config.isEnabled` is false. A
+   * blank `<PREFIX>=` is unset (on).
+   */
   readonly switchable?: boolean;
   /**
    * The section's name in a config server and in JSON config files: the root key of

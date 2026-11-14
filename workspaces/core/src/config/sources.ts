@@ -54,6 +54,19 @@ export interface FileSourceOptions {
 const VAR = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 
 /**
+ * The environment whose config file is read: `DEPLOY_ENV`, else `NODE_ENV`; a blank value is
+ * unset, so `DEPLOY_ENV=` never hides `NODE_ENV`.
+ */
+export function deployEnvironment(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  for (const value of [env['DEPLOY_ENV'], env['NODE_ENV']]) {
+    if (value !== undefined && value.trim() !== '') {
+      return value.trim();
+    }
+  }
+  return undefined;
+}
+
+/**
  * JSON files as a config source: `<dir>/default.json`, then `<dir>/<environment>.json` (later
  * wins); missing files are skipped. They have the config server's shape, by section path and
  * key: `{ "mrp.work-orders": { "timeout": 34 } }` fills the `@ConfigKey` fields of the section

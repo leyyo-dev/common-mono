@@ -15,9 +15,9 @@ import {
   Output,
   renderText,
   testResets,
-  type ConfigSource,
 } from '@leyyo/core';
 import { Config } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 
 afterEach(async () => {
   await testResets.$testRun();
@@ -55,18 +55,6 @@ class Right {
 @Config('guide-test.ShopConfig', { prefix: 'SHOP' })
 class ShopConfig {
   @Field('integer') limit = 10;
-}
-
-/** The developer error `fn` throws. */
-function thrown(fn: () => unknown): DeveloperError {
-  try {
-    fn();
-  } catch (e) {
-    if (e instanceof DeveloperError) {
-      return e;
-    }
-  }
-  throw new DeveloperError('guide-test.nothing-thrown');
 }
 
 describe('[40.1] developer errors that guide', () => {
@@ -108,11 +96,7 @@ describe('[40.1] developer errors that guide', () => {
 
   it('[40.1.4] a config load lists every key and its problem in fix, never a value', () => {
     const values: Record<string, unknown> = { SHOP_LIMIT: 'many' };
-    const source: ConfigSource = {
-      name: 'test',
-      keys: () => Object.keys(values),
-      get: (key) => values[key],
-    };
+    const source = testTool.source(values);
     let error: unknown;
     try {
       config.load({ sources: [source] });
@@ -128,7 +112,7 @@ describe('[40.1] developer errors that guide', () => {
 
   it('[40.1.5] a dependency cycle tells which accessor breaks it', () => {
     const container = new Container({ classes: [Left, Right] });
-    const error = thrown(() => container.get(Left));
+    const error = testTool.errorOf(() => container.get(Left)) as DeveloperError;
     expect(error.code).toBe('leyyo.core.di.cycle');
     expect(String(error.params['fix'])).toContain('accessor');
     expect(error.params['hint']).toBeTypeOf('string');

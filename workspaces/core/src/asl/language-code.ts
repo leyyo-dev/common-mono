@@ -1,5 +1,3 @@
-import { defineLiteral } from '../types/type-registry.ts';
-
 // samet-define:literal
 const ITEMS = [
   'aa',
@@ -193,5 +191,3 @@ const ITEMS = [
 export type LanguageCode = (typeof ITEMS)[number];
 /** Every language code of ISO 639-1, without the withdrawn ones (`iw`, `in`, `ji`, `mo`, `sh`). */
 export const LanguageCodeItems: readonly [LanguageCode, ...LanguageCode[]] = ITEMS;
-
-defineLiteral([...LanguageCodeItems], 'leyyo.core.LanguageCode');

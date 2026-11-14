@@ -6,43 +6,20 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ## Phase 2
 
-### db-manager
-
 ### cli
 
 - [4][low] Write `leyyo migrate nest` (user, 2026-11-08): a ts-morph codemod from NestJS to
   Leyyo, a report first (`--dry-run`); after the refactor, grown while the NestJS projects move to
   impala-rd (its `docs/todo.md`).
 
-### errors
-
-## Phase 3
-
-### iam-manager
-
 ## Phase 4
-
-### http next providers
-
-### server next
-
-### templates
-
-Asked by the user on 2026-11-10 (the controllers answer JSON, text and files today, no rendered
-page):
 
 ### cqrs and event sourcing
 
 - [15][nth] Add event sourcing: the state of a record built from its stored events, with
   snapshots.
 
-## Phase 5
-
-The settings and config server is leyyo/app-mono's todo [4].
-
-## Phase 6 (last)
-
-Documentation and adoption, after the platform itself (user, 2026-11-06):
+## Phase 6 (last): documentation and adoption, after the platform itself (user, 2026-11-06)
 
 - [20][low] Write detailed examples: an example service built on every part (the former
   "starter").

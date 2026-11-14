@@ -1,7 +1,11 @@
 import { DeveloperError, type BaseError } from '../errors/base.error.ts';
-import { formatErrorText, localizeError, type ErrorTextSource } from '../errors/i18n.ts';
+import {
+  formatErrorText,
+  localizeError,
+  type ErrorTextSource,
+} from '../errors/error-text-source.ts';
 import { languagePolicy } from './language-policy.ts';
-import { defineAslRules } from './rules.ts';
+import { aslInboundFilter, defineAslRules } from './rules.ts';
 
 /**
  * The context fields of the call's language and locale; their tokens are
@@ -11,6 +15,15 @@ const call = defineAslRules<{ language: string; locale: string | undefined }>('l
   language: { type: 'text', propagate: true },
   locale: { type: 'text', propagate: true },
 });
+
+/** The accepted tag of a value from an incoming call; `undefined` drops it, as `set` refuses it. */
+const acceptInbound = (value: unknown): string | undefined =>
+  typeof value === 'string' ? languagePolicy.accept(value) : undefined;
+aslInboundFilter(call.tokens.language, (value) => {
+  const accepted = acceptInbound(value);
+  return accepted === undefined ? undefined : languagePolicy.languageOf(accepted);
+});
+aslInboundFilter(call.tokens.locale, acceptInbound);
 
 /**
  * The language of the running call, e.g. found by a caller middleware from `Accept-Language`;

@@ -1,5 +1,6 @@
 import { asl } from '../asl/asl.ts';
 import { token, type Token } from '../di/token.ts';
+import { isPlainObject } from '../constants.ts';
 
 const READ = Symbol('leyyo.core.dynamic');
 
@@ -30,7 +31,7 @@ class DynamicOptions {
     if (Array.isArray(options)) {
       return options.some((v) => this.has(v));
     }
-    return this._isPlain(options) && Object.values(options).some((v) => this.has(v));
+    return isPlainObject(options) && Object.values(options).some((v) => this.has(v));
   }
 
   /**
@@ -64,7 +65,7 @@ class DynamicOptions {
     if (Array.isArray(options)) {
       return options.map((v) => this._resolve(v));
     }
-    if (this._isPlain(options)) {
+    if (isPlainObject(options)) {
       return Object.fromEntries(
         Object.entries(options).map(([k, v]) => [k, this._resolve(v)] as const),
       );
@@ -74,14 +75,6 @@ class DynamicOptions {
 
   private _isDynamic(value: unknown): value is DynamicValue {
     return typeof value === 'object' && value !== null && READ in value;
-  }
-
-  private _isPlain(value: unknown): value is Record<string, unknown> {
-    if (typeof value !== 'object' || value === null) {
-      return false;
-    }
-    const proto: unknown = Object.getPrototypeOf(value);
-    return proto === Object.prototype || proto === null;
   }
 }
 

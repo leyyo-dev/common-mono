@@ -40,6 +40,7 @@
     "RequestTimeoutError": "Request Timeout",
     "RuleViolationError": "Rule violation",
     "ServiceUnavailableError": "Service Unavailable",
+    "StreamStoppedError": "The reader stopped the stream before its end",
     "TooEarlyError": "Too Early",
     "TooManyRequestsError": "Too Many Requests",
     "UnauthorizedError": "Unauthorized",
@@ -267,6 +268,22 @@
   "leyyo.core.MessagingKind": {
     "declared": "Declared",
     "observed": "Observed",
-    "assigned": "Assigned"
+    "assigned": "Assigned",
+    "paused": "Paused",
+    "resumed": "Resumed"
+  },
+  "leyyo.core.ConfigKeyCase": {
+    "as-is": "As is",
+    "kebab": "Kebab case",
+    "snake": "Snake case",
+    "upper-snake": "Upper snake case"
+  },
+  "leyyo.core.CallKind": {
+    "declared": "Declared",
+    "observed": "Observed"
+  },
+  "leyyo.core.CallRole": {
+    "server": "Server",
+    "client": "Client"
   }
 }

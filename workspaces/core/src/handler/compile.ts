@@ -1,6 +1,7 @@
 import { callHandler } from '../asl/call.ctx.ts';
 import { tracing, type TraceSpan } from '../asl/tracing.ts';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { ErrorDef } from '../errors/error-def.ts';
 import { CALL_INSTANCES, CallInstances } from '../di/call-instances.ts';
 import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
 import { parseInput } from '../pipeline/input.ts';
@@ -11,12 +12,7 @@ import { cast, toNode } from '../types/cast.ts';
 import { TypeCheckError } from '../types/errors.ts';
 import type { TypeNode } from '../types/node.ts';
 import { HandlerContext } from './context.ts';
-import {
-  Duration,
-  durationLimits as durationTool,
-  type DurationKind,
-  type DurationLimits,
-} from './duration.ts';
+import { Duration, durationLimits, type DurationKind, type DurationLimits } from './duration.ts';
 import { contextOf, endpointOf, VIEW, type IoOptions } from './endpoint.ts';
 import { ruleSets, type RuleSet } from '../pipeline/rule-set.ts';
 import { MiddlewareDef, requireCallback, type MiddlewareKind } from './middleware.ts';
@@ -280,6 +276,7 @@ export function compileHandler(
         /** Writes the outcome, logs a failure once and reports the duration. */
         const finish = (
           ended: HandlerResult,
+          isStopped = false,
         ): { durationMs: number; durationKind: DurationKind } => {
           if (callScope()?.isActive === true) {
             callHandler.setAll(
@@ -290,11 +287,12 @@ export function compileHandler(
           }
           tracing.end(span, ended.ok ? undefined : ended.error);
           const durationMs = ctx.elapsedMs;
-          const durationKind = durationTool.classify(durationMs, limits);
+          const durationKind = durationLimits.classify(durationMs, limits);
           if (!ended.ok) {
-            // Logged once, here where the call ends; client errors (4xx) only at debug.
+            // Logged once, here where the call ends; client errors (4xx) and a reader that went
+            // away (no fault of the service) only at debug.
             const fields = { context, target: where, status: ended.status };
-            if (ended.status >= 500) {
+            if (ended.status >= 500 && !isStopped) {
               log.error('handler failed', ended.error, fields);
             } else {
               log.debug('handler refused the call', ended.error, fields);
@@ -304,7 +302,12 @@ export function compileHandler(
           if (settings.onDuration === undefined) {
             log.duration('handler finished', durationMs, durationKind, { context, target: where });
           } else {
-            settings.onDuration(report);
+            // A failing report never fails the call nor skips the release.
+            try {
+              settings.onDuration(report);
+            } catch (e) {
+              log.error('onDuration failed', e, { context, target: where });
+            }
           }
           return { durationMs, durationKind };
         };
@@ -313,18 +316,21 @@ export function compileHandler(
           // the call's context, which the stream keeps while the transport reads it.
           const bind = <A extends unknown[], R>(fn: (...args: A) => R): ((...args: A) => R) =>
             scope?.bind?.(fn) ?? fn;
-          const stream = followStream(result.stream, bind, async (error) => {
+          const stream = followStream(result.stream, bind, async (error, isStopped) => {
+            // A reader that stopped early got part of the stream: the call never completes then.
             const ended = await settle(
-              error === undefined
-                ? { ok: true, body: undefined }
-                : toErrorResult(error, callScope()?.correlationId),
+              isStopped
+                ? toErrorResult(new StreamStoppedError(), callScope()?.correlationId)
+                : error === undefined
+                  ? { ok: true, body: undefined }
+                  : toErrorResult(error, callScope()?.correlationId),
             );
-            finish(ended);
+            finish(ended, isStopped);
             if (options.deferRelease !== true) {
               await release();
             }
             // A failing `complete` ends the stream with its error, as its last item.
-            if (error === undefined && !ended.ok) {
+            if (!isStopped && error === undefined && !ended.ok) {
               throw ended.error;
             }
           });
@@ -432,7 +438,7 @@ function planLimits(cls: AnyClass, member: string, settings: PipelineSettings): 
   const entries = registry.decoratorsOf(cls, { def: registry.get(Duration) });
   const of = (m: string | undefined): DurationLimits | undefined =>
     entries.findLast((e) => e.member === m)?.options as DurationLimits | undefined;
-  return durationTool.merge(settings.durationLimits, of(undefined), of(member));
+  return durationLimits.merge(settings.durationLimits, of(undefined), of(member));
 }
 
 /**
@@ -500,14 +506,25 @@ async function* mapItems(
 }
 
 /**
+ * The reader of a stream stopped before its end (a client that went away, a `break`), so the
+ * call ran `fail` instead of `complete` of its call-scoped instances. It has no status: it is never
+ * answered, the reader is gone.
+ */
+@ErrorDef({
+  message: 'The reader stopped the stream before its end',
+  fqn: 'leyyo.core.StreamStoppedError',
+})
+export class StreamStoppedError extends BaseError {}
+
+/**
  * The stream a transport reads: every step runs in the call's context; the end (the last item,
- * an error, or the reader stopping early) is reported once to `end`. A failing step ends the
- * stream with the error as a `BaseError`.
+ * an error, or the reader stopping early, with `isStopped`) is reported once to `end`. A failing
+ * step ends the stream with the error as a `BaseError`.
  */
 function followStream(
   source: AsyncIterable<unknown>,
   bind: <A extends unknown[], R>(fn: (...args: A) => R) => (...args: A) => R,
-  end: (error: unknown) => void | Promise<void>,
+  end: (error: unknown, isStopped: boolean) => void | Promise<void>,
 ): AsyncIterable<unknown> {
   // Bound now, in the call's context: the reader asks for the iterator later, outside it.
   const inCall = bind(<R>(fn: () => R): R => fn());
@@ -515,10 +532,10 @@ function followStream(
     [Symbol.asyncIterator](): AsyncIterator<unknown> {
       const iterator = inCall(() => source[Symbol.asyncIterator]());
       let isEnded = false;
-      const finish = async (error?: unknown): Promise<void> => {
+      const finish = async (error?: unknown, isStopped = false): Promise<void> => {
         if (!isEnded) {
           isEnded = true;
-          await end(error);
+          await end(error, isStopped);
         }
       };
       return {
@@ -537,8 +554,17 @@ function followStream(
           }),
         return: () =>
           inCall(async (): Promise<IteratorResult<unknown>> => {
-            await finish();
-            await iterator.return?.();
+            // The source stops first (its `finally` runs), whatever the end does.
+            let failure: unknown;
+            try {
+              await iterator.return?.();
+            } catch (e) {
+              failure = e;
+            }
+            await finish(undefined, true);
+            if (failure !== undefined) {
+              throw BaseError.cast(failure);
+            }
             return { done: true, value: undefined };
           }),
       };

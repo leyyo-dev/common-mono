@@ -157,13 +157,20 @@ export class HookSet<H extends object> {
         log.warn('a hook event could not be built', { area: this._area, event, cause: e });
         continue;
       }
-      const sent =
-        entry.transport !== undefined
-          ? entry.transport.send(`${this._area}.${kebab(event)}`, data)
-          : this._call(entry.hook, event, data);
-      sent.catch((e: unknown) => {
+      // A transport that throws at once or returns no promise never reaches the caller.
+      const { transport } = entry;
+      const failed = (e: unknown): void => {
         log.warn('a hook failed', { area: this._area, event, cause: e });
-      });
+      };
+      try {
+        Promise.resolve(
+          transport !== undefined
+            ? transport.send(`${this._area}.${kebab(event)}`, data)
+            : this._call(entry.hook, event, data),
+        ).catch(failed);
+      } catch (e) {
+        failed(e);
+      }
     }
   }
 

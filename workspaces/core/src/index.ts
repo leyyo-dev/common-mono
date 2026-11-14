@@ -67,19 +67,14 @@ export {
   UriTooLongError,
   VariantAlsoNegotiatesError,
 } from './errors/http.errors.ts';
-export {
-  checkRevivable,
-  ErrorDef,
-  errorPool,
-  reviveError,
-  type ErrorDefOptions,
-} from './errors/error-def.ts';
+export { checkRevivable, ErrorDef, reviveError, type ErrorDefOptions } from './errors/error-def.ts';
+export { errorPool, type ErrorPool } from './errors/error-pool.ts';
 export {
   formatErrorText,
   localizeError,
   MapErrorTextSource,
   type ErrorTextSource,
-} from './errors/i18n.ts';
+} from './errors/error-text-source.ts';
 export type { ErrorClass } from './errors/kind.ts';
 export { errorServices, type ErrorServices } from './errors/error-services.ts';
 export { ErrorsConfig } from './errors/errors.config.ts';
@@ -289,9 +284,8 @@ export {
   type TypeInput,
 } from './types/cast.ts';
 export { classNode, classOfNode } from './types/type-registry.ts';
+export { Catalog, catalog } from './catalog/catalog.ts';
 export {
-  Catalog,
-  catalog,
   defineUnit,
   Unit,
   UnitLoadError,
@@ -387,6 +381,7 @@ export {
   type HandlerPlan,
   type InvokeResult,
   type PlannedMiddleware,
+  StreamStoppedError,
 } from './handler/compile.ts';
 export {
   defineCheck,
@@ -444,18 +439,17 @@ export {
   configOptionsOf,
   forkConfig,
   ConfigKey,
-  ConfigKeyCaseItems,
   OnConfigChange,
   Sealed,
   Secret,
   type ClearEnvCheck,
   type ConfigClass,
   type ConfigRef,
-  type ConfigKeyCase,
   type ConfigKeyOptions,
   type ConfigOptions,
   type SecretOptions,
 } from './config/decorators.ts';
+export { ConfigKeyCaseItems, type ConfigKeyCase } from './config/config-key-case.ts';
 export { HookSet, type HookEmitScope, type HookSetLeyyo } from './hook/hook-set.ts';
 export {
   messagingHookTool,
@@ -557,7 +551,8 @@ export {
   type SettingsLeyyo,
   type SettingsValues,
 } from './config/settings.ts';
-export { CommonConfig, EnvironmentItems, type Environment } from './config/common.ts';
+export { CommonConfig } from './config/common.ts';
+export { EnvironmentItems, type Environment } from './config/environment.ts';
 export { LogConfig } from './config/log.config.ts';
 export { callLanguage, errorTexts, type CallLanguage, type ErrorTexts } from './asl/language.ts';
 export {
@@ -598,8 +593,10 @@ export {
   type Tracing,
   type TraceSpan,
 } from './asl/tracing.ts';
-export { LogLevelItems, type LineLevel, type LogLevel } from './log/level.ts';
-export { LogFormatItems, type LogContext, type LogFormat, type LogRecord } from './log/record.ts';
+export { type LineLevel } from './log/level.ts';
+export { LogLevelItems, type LogLevel } from './log/log-level.ts';
+export { LogFormatItems, type LogFormat } from './log/log-format.ts';
+export { type LogContext, type LogRecord } from './log/record.ts';
 export {
   LogWriterProvider,
   LogWriterSetup,
@@ -630,14 +627,13 @@ export {
 export { InjectLogger } from './log/inject.ts';
 export {
   BUILTIN_PROVIDER_AREAS,
-  Provider,
   provider,
   ProviderPool,
-  ProviderSetup,
   type ProviderAreaSpec,
   type ProviderClass,
-  type ProviderFactory,
 } from './provider/pool.ts';
+export { Provider } from './provider/provider.ts';
+export { ProviderSetup, type ProviderFactory } from './provider/setup.ts';
 export { AttachGuard, attachGuard, type AttachCheck } from './provider/attach-guard.ts';
 export {
   BUILTIN_PII_KEYS,
@@ -669,9 +665,12 @@ export {
   type AslRuleSetBase,
   type AslSchema,
 } from './asl/rules.ts';
+// The literals get their FQNs before the config is installed (its fields name them).
+import './literals.ts';
 import './config/install.ts';
 export {
   envSource,
+  deployEnvironment,
   fileSource,
   type EnvSourceOptions,
   type FileSourceOptions,

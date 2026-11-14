@@ -682,6 +682,26 @@ export class Container {
     this._instances.set(key, value);
   }
 
+  /** The scope of a key, following aliases; values are singletons. */
+  private _scopeOf(key: InjectionKey): Scope {
+    const seen = new Set<InjectionKey>();
+    let entry = this._entryOf(key);
+    while (entry?.kind === 'alias' && !seen.has(entry.target)) {
+      seen.add(entry.target);
+      entry = this._entryOf(entry.target);
+    }
+    return entry === undefined || entry.kind === 'value' || entry.kind === 'alias'
+      ? 'singleton'
+      : entry.scope;
+  }
+
+  /** Marks the container that made an instance, so `inject()` in it finds this container. */
+  private _own(value: unknown): void {
+    if (typeof value === 'object' && value !== null) {
+      owners.set(value, this);
+    }
+  }
+
   private _create(key: InjectionKey, entry: Entry): unknown {
     if (entry.kind === 'value') {
       return entry.value;
@@ -710,7 +730,10 @@ export class Container {
       case 'alias': {
         this._addEdge(key, entry.target);
         const value = this.get(entry.target);
-        this._store(key, value);
+        // Kept only for a singleton target; a transient or call-scoped one is asked every time.
+        if (this._scopeOf(entry.target) === 'singleton') {
+          this._store(key, value);
+        }
         return value;
       }
       case 'class':
@@ -764,6 +787,7 @@ export class Container {
     });
     const result = entry.factory(...args);
     if (!isThenable(result)) {
+      this._own(result);
       if (entry.scope === 'singleton') {
         this._store(key, result);
       } else if (entry.scope === 'call') {
@@ -784,6 +808,7 @@ export class Container {
     }
     const pending = Promise.resolve(result).then(
       (value) => {
+        this._own(value);
         this._store(key, value);
         return value;
       },
@@ -802,7 +827,9 @@ export class Container {
       return this._instances.get(key);
     }
     const entry = this._entryOf(key);
-    if (entry?.kind !== 'factory') {
+    // Only an async singleton waits here; any other scope takes the synchronous path, which keeps
+    // its scope (and refuses an async factory that is not a singleton).
+    if (entry?.kind !== 'factory' || entry.scope !== 'singleton') {
       return this.get(key);
     }
     let pending = this._pending.get(key);
@@ -811,12 +838,14 @@ export class Container {
         const args = await Promise.all(
           entry.deps.map((dep) => {
             const target = this._target(dep);
+            this._checkCapture(key, target);
             this._addEdge(key, target);
             return this._resolveAsync(target);
           }),
         );
         try {
           const value = await entry.factory(...args);
+          this._own(value);
           this._store(key, value);
           return value;
         } catch (e) {

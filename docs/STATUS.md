@@ -203,7 +203,10 @@ container })` checks everything once (method, endpoint decorator, host, matching
   `set` / `find` / `get` / `has` by token, `memo` (once per context, promises shared),
   `snapshot`, `$test(options, fn)` (a `test` context with values). `defineAslRules<T>(fqn,
 schema)`: a typed getter per field, `set` casts to the field's type, rules `default`,
-  `setOnce` (also in forks), `pii`, `propagate` (`$leyyoAslFieldsWhere`), `kinds`; each field is a
+  `setOnce` (also in forks), `pii`, `propagate` (`$leyyoAslFieldsWhere`), `kinds`; `pii` is
+  refused with `render`, `propagate` or `attribute` (`leyyo.core.asl.render-pii`, `propagate-pii`,
+  `attribute-pii`); values from inbound baggage live in an inbound layer of the context (read when
+  no local value is set, never frozen, replaced by the first local set); each field is a
   token `<fqn>.<name>`. Core: `CallScope` / `setCallScope` / `runInScope`; importing leyyo/node
   plugs ASL in, so every handler call runs in its own context, `HandlerContext.set/find/get` go
   to ASL, lifecycle start and stop run in an `app` context, and error bodies carry
@@ -216,9 +219,10 @@ schema)`: a typed getter per field, `set` casts to the field's type, rules `defa
   NODE/NPM/YARN/PNPM; one prefix and one key per section (`forkConfig` for a second copy).
   `config.load({ sources })` layers field defaults < sources in order < remote sources
   (`useRemote`, `loadRemote` at bootstrap) < OTA, all or nothing (`ConfigLoadError` with one
-  `ConfigValueError` per key, values never shown); strings become lists (`;`), maps
-  (`k=v;k2=v2`) and numbers (`1_000`; leading zeros refused); `PREFIX=off` switches a
-  section off; warnings for unknown keys of a prefix; `report()` (filled, default, empty, off,
+  `ConfigValueError` per key, values never shown); strings become lists (`;`, empty items left
+  out), maps (`k=v;k2=v2`) and numbers (`1_000`; leading zeros refused); `PREFIX=off` switches a
+  section off (a blank `PREFIX=` is unset: on); a blank `DEPLOY_ENV` is unset, so `NODE_ENV`
+  picks the config file; warnings for unknown keys of a prefix; `report()` (filled, default, empty, off,
   removed; source). `@Secret` (masked in logs, not in reports or errors, cleared from the
   environment by default, changed only by a rotation), `@ClearEnv(check?)`, `@ConfigKey` (see Phase 3-5 below; it replaced `@Ota`),
   `@InjectConfig` (always current), `config.onChange(cls[, field], fn)`,

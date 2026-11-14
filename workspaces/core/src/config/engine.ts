@@ -25,10 +25,10 @@ import {
   keyOfName,
   type ClearEnvCheck,
   type ConfigClass,
-  type ConfigKeyCase,
   type ConfigKeyOptions,
   type ConfigRef,
 } from './decorators.ts';
+import type { ConfigKeyCase } from './config-key-case.ts';
 
 /**
  * A synchronous source of raw config values by key, e.g. the environment or files. Keys are
@@ -169,12 +169,6 @@ interface Built {
   readonly warnings: readonly string[];
 }
 
-const toSnake = (name: string): string =>
-  name
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/([A-Z])([A-Z][a-z])/g, '$1_$2')
-    .toUpperCase();
-
 function refName(node: TypeNode): string | undefined {
   if (node.kind === 'ref') {
     return node.name;
@@ -239,7 +233,11 @@ function prepare(raw: unknown, field: FieldSpec, key: string): unknown {
   }
   const name = refName(field.node);
   if (name !== undefined && ['Array', 'List', 'Set'].includes(name)) {
-    const items = raw === '' ? [] : raw.split(';').map((item) => item.trim());
+    // Empty items (`80;443;`, `a;;b`) are left out, like the items of a map.
+    const items = raw
+      .split(';')
+      .map((item) => item.trim())
+      .filter((item) => item !== '');
     return isNumeric(argName(field.node, 0))
       ? items.map((item, i) => normalizeNumber(item, `${key}[${String(i)}]`))
       : items;
@@ -383,7 +381,8 @@ export class ConfigEngine {
       return loaded as T;
     }
     const section = this._sectionOf(target);
-    const instance = this._loadLate(section);
+    // A section switched off stays off until the next load; it is not built again on every read.
+    const instance = this._off.has(section.cls) ? undefined : this._loadLate(section);
     if (instance === undefined) {
       throw new DeveloperError(
         'leyyo.core.config.off',
@@ -620,9 +619,14 @@ export class ConfigEngine {
     ): void => {
       const defaults = new (owner as unknown as new () => Record<string, unknown>)();
       for (const field of fieldsOf(owner)) {
-        const key = prefix === '' ? toSnake(field.name) : `${prefix}_${toSnake(field.name)}`;
+        const key =
+          prefix === ''
+            ? keyOfName(field.name, 'upper-snake')
+            : `${prefix}_${keyOfName(field.name, 'upper-snake')}`;
         const fallbackKey =
-          fallback === undefined ? undefined : `${fallback}_${toSnake(field.name)}`;
+          fallback === undefined
+            ? undefined
+            : `${fallback}_${keyOfName(field.name, 'upper-snake')}`;
         const nested = dtoOf(field.node);
         if (nested === undefined) {
           const marks = fieldMarks(owner, field.name);
@@ -785,7 +789,8 @@ export class ConfigEngine {
           warnings: [],
         };
       }
-      if (text !== undefined && text !== 'on') {
+      // A blank switch (`DB=`) is unset: the section is on.
+      if (text !== undefined && text !== '' && text !== 'on') {
         throw new ConfigValueError({
           key: section.prefix,
           problem: 'must be on or off',

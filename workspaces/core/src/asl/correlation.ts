@@ -108,6 +108,13 @@ class CorrelationImpl implements Correlation {
     const name = this.header;
     const id = asl.correlationId;
     if (name !== undefined && id !== undefined) {
+      // One header: a spelling of another case (`request-id` for `Request-Id`) is replaced.
+      const lower = name.toLowerCase();
+      for (const key of Object.keys(headers)) {
+        if (key !== name && key.toLowerCase() === lower) {
+          Reflect.deleteProperty(headers, key);
+        }
+      }
       headers[name] = id;
     }
   }

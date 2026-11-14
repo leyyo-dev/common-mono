@@ -36,15 +36,7 @@ import {
   TypeMismatchError,
   ValidationError,
 } from '@leyyo/core';
-
-const errorOf = (fn: () => unknown): unknown => {
-  try {
-    fn();
-  } catch (e) {
-    return e;
-  }
-  return undefined;
-};
+import { testTool } from '@leyyo/core/testing';
 
 defineType({
   name: 'pipelinetest.Email',
@@ -118,7 +110,9 @@ describe('[9.1] DTO cast', () => {
   });
 
   it('[9.1.2] reports every wrong field with its path', () => {
-    const error = errorOf(() => cast({ name: 5, age: 'x', address: {}, tags: [] }, UserDto));
+    const error = testTool.errorOf(() =>
+      cast({ name: 5, age: 'x', address: {}, tags: [] }, UserDto),
+    );
     expect(error).toBeInstanceOf(TypeCheckError);
     expect((error as TypeCheckError).items.map((item) => item.path)).toEqual([
       '$.age',
@@ -135,7 +129,7 @@ describe('[9.1] DTO cast', () => {
       @Field('integer') id!: number;
     }
     expect(cast({ id: 1, extra: 2 }, Loose)).toEqual(Object.assign(new Loose(), { id: 1 }));
-    const error = errorOf(() => cast({ id: 1, extra: 2 }, Strict)) as TypeCheckError;
+    const error = testTool.errorOf(() => cast({ id: 1, extra: 2 }, Strict)) as TypeCheckError;
     expect(error.items[0]?.params).toMatchObject({ path: '$.extra', reason: 'unknown field' });
   });
 
@@ -162,7 +156,7 @@ describe('[9.1] DTO cast', () => {
       @Field('integer') id!: number;
       constructor(readonly seed: number) {}
     }
-    expect((errorOf(() => cast({ id: 1 }, WithArgs)) as DeveloperError).code).toBe(
+    expect((testTool.errorOf(() => cast({ id: 1 }, WithArgs)) as DeveloperError).code).toBe(
       'leyyo.core.dto.constructor-params',
     );
     expect(() => {
@@ -187,7 +181,7 @@ describe('[9.2] input pipeline', () => {
   });
 
   it('[9.2.2] collects type problems and rule violations into one error', () => {
-    const error = errorOf(() =>
+    const error = testTool.errorOf(() =>
       parseInput({ name: ' ab ', age: 'x', address: { city: 'R' }, tags: [] }, UserDto),
     );
     expect(error).toBeInstanceOf(ValidationError);
@@ -218,7 +212,7 @@ describe('[9.2] input pipeline', () => {
     class Target {
       @Field('text') @Broken() value!: string;
     }
-    const error = errorOf(() => parseInput({ value: 'x' }, Target)) as DeveloperError;
+    const error = testTool.errorOf(() => parseInput({ value: 'x' }, Target)) as DeveloperError;
     expect(error).toBeInstanceOf(DeveloperError);
     expect(error.code).toBe('leyyo.core.pipe.failed');
   });
@@ -354,10 +348,12 @@ describe('[9.5] rule definitions', () => {
         }
       },
     });
-    const bad = errorOf(() => MaxLength(-1)) as DeveloperError;
+    const bad = testTool.errorOf(() => MaxLength(-1)) as DeveloperError;
     expect(bad).toBeInstanceOf(DeveloperError);
     expect(bad.code).toBe('pipeline-test.max-length.invalid');
-    expect((errorOf(() => Pad(0)) as DeveloperError).code).toBe('pipeline-test.pad.invalid');
+    expect((testTool.errorOf(() => Pad(0)) as DeveloperError).code).toBe(
+      'pipeline-test.pad.invalid',
+    );
     class Target {
       @Field('text') @MaxLength(5) @Pad(3) name!: string;
     }
@@ -381,7 +377,7 @@ describe('[9.6] rule scopes', () => {
       >;
       @Field('Record<text, text>') @MinLength.values(3) notes!: Record<string, string>;
     }
-    const error = errorOf(() =>
+    const error = testTool.errorOf(() =>
       parseInput(
         {
           tags: ['ab', 'a'],
@@ -413,7 +409,9 @@ describe('[9.6] rule scopes', () => {
       @Field('text[]') @MinLength(2) @MinLength.items(3) tags!: string[];
     }
     expect(parseInput<Target>({ tags: ['abc', 'def'] }, Target).tags).toEqual(['abc', 'def']);
-    const error = errorOf(() => parseInput({ tags: ['abc', 'de'] }, Target)) as ValidationError;
+    const error = testTool.errorOf(() =>
+      parseInput({ tags: ['abc', 'de'] }, Target),
+    ) as ValidationError;
     expect((error.items as RuleViolationError[]).map((e) => e.path)).toEqual(['$.tags[1]']);
     const validators = fieldsOf(Target)[0]?.validators ?? [];
     expect(validators.map((v) => [v.scope, v.options])).toEqual([
@@ -458,16 +456,16 @@ describe('[9.6] rule scopes', () => {
     class Target {
       @Field('text') @MinLength.items(2) name!: string;
     }
-    const mismatch = errorOf(() => fieldsOf(Target)) as DeveloperError;
+    const mismatch = testTool.errorOf(() => fieldsOf(Target)) as DeveloperError;
     expect(mismatch.code).toBe('leyyo.core.rule.scope-mismatch');
     expect(mismatch.params).toMatchObject({ scope: 'items', type: 'text' });
     class Keyed {
       @Field('text[]') @MinLength.keys(2) tags!: string[];
     }
-    expect((errorOf(() => fieldsOf(Keyed)) as DeveloperError).code).toBe(
+    expect((testTool.errorOf(() => fieldsOf(Keyed)) as DeveloperError).code).toBe(
       'leyyo.core.rule.scope-mismatch',
     );
-    expect((errorOf(() => Secret.items()) as DeveloperError).code).toBe(
+    expect((testTool.errorOf(() => Secret.items()) as DeveloperError).code).toBe(
       'leyyo.core.rule.scope-not-allowed',
     );
   });
@@ -571,7 +569,7 @@ describe('[9.8] dynamic options', () => {
     }
     expect(parseInput<Title>({ title: 'abc' }, Title).title).toBe('abc');
     max = 2;
-    const error = errorOf(() => parseInput({ title: 'abc' }, Title));
+    const error = testTool.errorOf(() => parseInput({ title: 'abc' }, Title));
     expect((error as ValidationError).items[0]?.params['max']).toBe(2);
     const field = fieldsOf(Title)[0];
     const rule = field?.validators[0];
@@ -593,7 +591,7 @@ describe('[9.8] dynamic options', () => {
     });
     max = 5;
     cut = 1;
-    expect(errorOf(() => parseInput({ count: 7, codes: [] }, Range))).toBeInstanceOf(
+    expect(testTool.errorOf(() => parseInput({ count: 7, codes: [] }, Range))).toBeInstanceOf(
       ValidationError,
     );
     expect(parseInput<Range>({ count: 5, codes: ['abc'] }, Range).codes).toEqual(['a']);
@@ -604,7 +602,7 @@ describe('[9.8] dynamic options', () => {
     class Late {
       @Field('text') @MaxLen(dynamic(() => max)) title!: string;
     }
-    expect(errorOf(() => parseInput({ title: 'a' }, Late))).toMatchObject({
+    expect(testTool.errorOf(() => parseInput({ title: 'a' }, Late))).toMatchObject({
       code: 'pipeline-test.dynamic.invalid-max',
     });
     max = 1;
@@ -681,14 +679,14 @@ describe('[9.9] rules outside a DTO and the root path', () => {
     class OrderDto {
       @Field('pipelinetest.outside.LineDto[]') lines!: LineDto[];
     }
-    const error = errorOf(() =>
+    const error = testTool.errorOf(() =>
       parseInput({ lines: [{ qty: 0 }, { qty: 'x' }] }, OrderDto, { path: '$.order' }),
     );
     expect((error as ValidationError).items.map((i) => i.params['path']).sort()).toEqual([
       '$.order.lines[0].qty',
       '$.order.lines[1].qty',
     ]);
-    const castError = errorOf(() => cast('x', 'integer', { path: '$.limit' }));
+    const castError = testTool.errorOf(() => cast('x', 'integer', { path: '$.limit' }));
     expect((castError as TypeCheckError).items[0]?.params['path']).toBe('$.limit');
     expect(() => cast(1, 'integer', { path: 'limit' })).toThrow(DeveloperError);
   });

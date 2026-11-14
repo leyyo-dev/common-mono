@@ -1,3 +1,4 @@
+import { DeveloperError } from '@leyyo/core';
 import { z } from 'zod';
 
 const schema = z.object({
@@ -10,11 +11,17 @@ const schema = z.object({
 /** Validated environment of the playground. */
 export type Env = z.infer<typeof schema>;
 
-/** Validates the environment variables; on failure throws one error that lists every problem. */
+/**
+ * Validates the environment variables; on failure throws one error that lists every problem.
+ * @throws {DeveloperError} `playground.env.invalid` with every problem in its message.
+ */
 export function parseEnv(source: NodeJS.ProcessEnv): Env {
   const result = schema.safeParse(source);
   if (!result.success) {
-    throw new Error(`Invalid environment:\n${z.prettifyError(result.error)}`);
+    throw new DeveloperError(
+      'playground.env.invalid',
+      `Invalid environment:\n${z.prettifyError(result.error)}`,
+    );
   }
   return result.data;
 }

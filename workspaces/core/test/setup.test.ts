@@ -1,27 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   $testResetSetup,
-  Container,
   DeveloperError,
   Injectable,
   isSetupDone,
   LateSetupError,
-  Lifecycle,
   OnReady,
   Registry,
   setupError,
-  type AnyClass,
 } from '@leyyo/core';
-
-/** The error `fn` throws; a test without one fails here. */
-function thrown(fn: () => unknown): DeveloperError {
-  try {
-    fn();
-  } catch (e) {
-    return e as DeveloperError;
-  }
-  throw new DeveloperError('test.no-error', 'nothing was thrown');
-}
+import { testTool } from '@leyyo/core/testing';
 
 /** A registry of its own with two field markers and a class marker. */
 function decorators() {
@@ -40,10 +28,6 @@ function decorators() {
   };
 }
 
-function lifecycleOf(classes: readonly AnyClass[] = []) {
-  return new Lifecycle({ container: new Container({ classes }), registry: new Registry() });
-}
-
 afterEach(() => {
   $testResetSetup();
 });
@@ -60,7 +44,7 @@ describe('[17.1] decorator conflicts', () => {
     class Together {
       @A() @B() x?: string;
     }
-    const error = thrown(() => reg.decoratorsOf(Together));
+    const error = testTool.errorOf(() => reg.decoratorsOf(Together)) as DeveloperError;
     expect(error.code).toBe('leyyo.core.decorator.conflict');
     expect(error.params).toMatchObject({
       decorators: ['setup-test.A', 'setup-test.B'],
@@ -74,7 +58,7 @@ describe('[17.1] decorator conflicts', () => {
       }
       return Defined;
     };
-    expect(thrown(define).code).toBe('leyyo.core.decorator.conflict');
+    expect(testTool.codeOf(define)).toBe('leyyo.core.decorator.conflict');
   });
 
   it('[17.1.2] an FQN is optional: it holds once that decorator exists, also for aliases', () => {
@@ -90,7 +74,7 @@ describe('[17.1] decorator conflicts', () => {
     class Both {
       @A() @Alias() x?: string;
     }
-    expect(thrown(() => reg.decoratorsOf(Both)).code).toBe('leyyo.core.decorator.conflict');
+    expect(testTool.codeOf(() => reg.decoratorsOf(Both))).toBe('leyyo.core.decorator.conflict');
   });
 
   it('[17.1.3] a new conflict is checked at once on the classes known so far, assigned ones too', () => {
@@ -99,21 +83,21 @@ describe('[17.1] decorator conflicts', () => {
       @A() @B() x?: string;
     }
     reg.decoratorsOf(Known);
-    expect(thrown(() => a.conflicts(b)).code).toBe('leyyo.core.decorator.conflict');
+    expect(testTool.codeOf(() => a.conflicts(b))).toBe('leyyo.core.decorator.conflict');
     const other = decorators();
     class Assigned {
       x?: string;
     }
     other.reg.assign(Assigned, other.a, undefined, { member: 'x', kind: 'field' });
     other.reg.assign(Assigned, other.b, undefined, { member: 'x', kind: 'field' });
-    expect(thrown(() => other.a.conflicts(other.B)).code).toBe('leyyo.core.decorator.conflict');
+    expect(testTool.codeOf(() => other.a.conflicts(other.B))).toBe('leyyo.core.decorator.conflict');
   });
 
   it('[17.1.4] refuses a conflict with itself or an alias of it, and an invalid FQN', () => {
     const { a } = decorators();
     const alias = a.alias({ fqn: 'setup-test.AAlias' });
-    expect(thrown(() => a.conflicts(alias)).code).toBe('leyyo.core.decorator.self-conflict');
-    expect(thrown(() => a.conflicts('not a fqn')).code).toBe('leyyo.core.fqn.invalid');
+    expect(testTool.codeOf(() => a.conflicts(alias))).toBe('leyyo.core.decorator.self-conflict');
+    expect(testTool.codeOf(() => a.conflicts('not a fqn'))).toBe('leyyo.core.fqn.invalid');
   });
 });
 
@@ -123,7 +107,7 @@ describe('[17.2] the end of the setup', () => {
     const before = setupError('setup-test.broken', 'broken', { n: 1 });
     expect(before).toBeInstanceOf(DeveloperError);
     expect(before).not.toBeInstanceOf(LateSetupError);
-    await lifecycleOf().start();
+    await testTool.lifecycle().start();
     expect(isSetupDone()).toBe(true);
     const after = setupError('setup-test.broken', 'broken', { n: 1 });
     expect(after).toBeInstanceOf(LateSetupError);
@@ -134,7 +118,7 @@ describe('[17.2] the end of the setup', () => {
     class Late {
       @A() @B() x?: string;
     }
-    expect(thrown(() => reg.decoratorsOf(Late))).toBeInstanceOf(LateSetupError);
+    expect(testTool.errorOf(() => reg.decoratorsOf(Late))).toBeInstanceOf(LateSetupError);
   });
 
   it('[17.2.2] the start waits for deferred loads and fails with their error', async () => {
@@ -149,7 +133,7 @@ describe('[17.2] the end of the setup', () => {
         });
       }
     }
-    const lifecycle = lifecycleOf([Reports]);
+    const lifecycle = testTool.lifecycle([Reports]);
     await lifecycle.start();
     order.push('running');
     expect(order).toEqual(['loaded', 'running']);
@@ -162,7 +146,7 @@ describe('[17.2] the end of the setup', () => {
         );
       }
     }
-    const failing = lifecycleOf([Broken]);
+    const failing = testTool.lifecycle([Broken]);
     const error = await failing.start().then(
       () => undefined,
       (e: unknown) => e as DeveloperError,

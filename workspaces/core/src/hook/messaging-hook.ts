@@ -6,6 +6,7 @@ import type { MessagingKind } from './messaging-kind.ts';
 import { messagingPolicyTool, type MessagingPolicy } from './messaging-policy.ts';
 import type { MessagingRole } from './messaging-role.ts';
 import type { SourceHook } from './source-hook.ts';
+import { EndpointMemory, type RememberedEndpoint } from './endpoint-memory.ts';
 
 /** An endpoint of a messaging area as it is reported (`docs/hooks.md`, section 7). */
 export interface MessagingEndpoint {
@@ -110,16 +111,10 @@ export interface MessagingHookTool {
   $testReset(): void;
 }
 
-/** The refresh of declared and used endpoints. */
-const REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
-
 /** One endpoint the tool remembers. */
-interface Known {
+interface Known extends RememberedEndpoint {
   readonly hooks: HookSet<MessagingHook>;
   readonly input: MessagingEndpointInput;
-  isDeclared: boolean;
-  isObserved: boolean;
-  isUsed: boolean;
   details: string | undefined;
 }
 
@@ -134,8 +129,14 @@ export function useEverySource(set: HookSet<MessagingHook>): void {
 }
 
 class MessagingHookToolImpl implements MessagingHookTool {
-  private readonly _known = new Map<string, Known>();
-  private _timer: ReturnType<typeof setInterval> | undefined;
+  private readonly _memory = new EndpointMemory<Known>({
+    declared: (known) => {
+      this._send(known, 'endpointDeclared', 'declared');
+    },
+    observed: (known) => {
+      this._send(known, 'endpointObserved', 'observed');
+    },
+  });
 
   declared(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): void {
     const known = this._remember(hooks, input);
@@ -147,13 +148,9 @@ class MessagingHookToolImpl implements MessagingHookTool {
 
   observer(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): () => void {
     const known = this._remember(hooks, input);
-    return () => {
-      known.isUsed = true;
-      if (!known.isObserved) {
-        known.isObserved = true;
-        this._send(known, 'endpointObserved', 'observed');
-      }
-    };
+    return this._memory.observer(known, () => {
+      this._send(known, 'endpointObserved', 'observed');
+    });
   }
 
   assigned(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): void {
@@ -182,7 +179,7 @@ class MessagingHookToolImpl implements MessagingHookTool {
   }
 
   $testRefresh(): void {
-    this._refresh();
+    this._memory.refresh();
   }
 
   private _sendChange(
@@ -207,48 +204,20 @@ class MessagingHookToolImpl implements MessagingHookTool {
   }
 
   $testReset(): void {
-    this._known.clear();
+    this._memory.clear();
     messagingPolicyTool.$testReset();
-    if (this._timer !== undefined) {
-      clearInterval(this._timer);
-      this._timer = undefined;
-    }
   }
 
   private _remember(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): Known {
-    const key = [input.area, input.source, input.role, input.target, input.group ?? ''].join(
-      '\u0000',
-    );
-    let known = this._known.get(key);
-    if (known === undefined) {
-      known = {
-        hooks,
-        input,
-        isDeclared: false,
-        isObserved: false,
-        isUsed: false,
-        details: undefined,
-      };
-      this._known.set(key, known);
-      this._timer ??= setInterval(() => {
-        this._refresh();
-      }, REFRESH_MS);
-      this._timer.unref();
-    }
-    return known;
-  }
-
-  /** Sends the declared endpoints again, and the observed ones used since the last refresh. */
-  private _refresh(): void {
-    for (const known of this._known.values()) {
-      if (known.isDeclared) {
-        this._send(known, 'endpointDeclared', 'declared');
-      }
-      if (known.isObserved && known.isUsed) {
-        this._send(known, 'endpointObserved', 'observed');
-      }
-      known.isUsed = false;
-    }
+    const key = [input.area, input.source, input.role, input.target, input.group ?? ''];
+    return this._memory.remember(key, () => ({
+      hooks,
+      input,
+      isDeclared: false,
+      isObserved: false,
+      isUsed: false,
+      details: undefined,
+    }));
   }
 
   private _send(

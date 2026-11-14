@@ -8,50 +8,10 @@ import {
   type MessagingReaderCommand,
   systemInfo,
   testResets,
-  type ConfigSource,
   type HookTransport,
   type HubTopics,
 } from '@leyyo/core';
-
-const source = (values: Record<string, string>): ConfigSource => ({
-  name: 'test',
-  keys: () => Object.keys(values),
-  get: (key) => values[key],
-});
-
-/** A transport in memory: what was sent, what was asked, and the channels listened to. */
-class FakeTransport implements HookTransport {
-  readonly sent: { channel: string; data: object }[] = [];
-  readonly asked: string[] = [];
-  readonly handlers = new Map<string, (data: unknown) => Promise<void>>();
-  readonly modes = new Map<string, string | undefined>();
-  answer: unknown = undefined;
-
-  send(channel: string, data: object): Promise<void> {
-    this.sent.push({ channel, data });
-    return Promise.resolve();
-  }
-
-  request<R>(channel: string): Promise<R> {
-    this.asked.push(channel);
-    return this.answer instanceof Error
-      ? Promise.reject(this.answer)
-      : Promise.resolve(this.answer as R);
-  }
-
-  consume(
-    channel: string,
-    handler: (data: unknown) => Promise<void>,
-    options?: { mode?: 'shared' | 'broadcast' },
-  ): Promise<() => Promise<void>> {
-    this.handlers.set(channel, handler);
-    this.modes.set(channel, options?.mode);
-    return Promise.resolve(() => {
-      this.handlers.delete(channel);
-      return Promise.resolve();
-    });
-  }
-}
+import { testTool } from '@leyyo/core/testing';
 
 afterEach(async () => {
   await hub.stop();
@@ -61,10 +21,10 @@ afterEach(async () => {
 describe('[42.1] the hub', () => {
   it('[42.1.1] without a transport nothing starts; a second transport is refused', async () => {
     await hub.start();
-    const transport = new FakeTransport();
+    const transport = testTool.transport();
     hub.use(transport);
     expect(() => {
-      hub.use(new FakeTransport());
+      hub.use(testTool.transport());
     }).toThrow(DeveloperError);
     expect(() => {
       hub.area({ name: 'calls' });
@@ -160,16 +120,16 @@ describe('[42.2] domain topics', () => {
 
 describe('[42.3] areas on their own', () => {
   it('[42.3.1] an area takes its own transport and topic source, the others the default', async () => {
-    config.load({ sources: [source({})] });
-    const central = new FakeTransport();
-    const own = new FakeTransport();
+    config.load({ sources: [testTool.source({})] });
+    const central = testTool.transport();
+    const own = testTool.transport();
     hub.use(central);
     hub.area({ name: 'test-own', declare: () => ({ own: true }) });
     hub.use(own, { areas: ['test-own'] });
     expect(hub.transportOf('test-own')).toBe(own);
     expect(hub.transportOf('config')).toBe(central);
     expect(() => {
-      hub.use(new FakeTransport(), { areas: ['test-own'] });
+      hub.use(testTool.transport(), { areas: ['test-own'] });
     }).toThrow(DeveloperError);
     const pairs = new FakeTopics();
     const texts = new FakeTopics();
@@ -254,10 +214,10 @@ describe('[42.5] reader commands', () => {
 
 describe('[42.7] call endpoints', () => {
   it('[42.7.1] a declared endpoint goes up once, or at the start when the hub had no transport', async () => {
-    config.load({ sources: [source({})] });
+    config.load({ sources: [testTool.source({})] });
     const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
     callEndpointTool.declare({ ...route, target: '/orders-api/orders/:orderId' });
-    const central = new FakeTransport();
+    const central = testTool.transport();
     hub.use(central);
     callEndpointTool.declare({ ...route, target: '/orders-api/orders' });
     callEndpointTool.declare({ ...route, target: '/orders-api/orders' });
@@ -289,7 +249,7 @@ describe('[42.7] call endpoints', () => {
   });
 
   it('[42.7.2] the first call is observed; the refresh sends the declared and the used ones again', () => {
-    const central = new FakeTransport();
+    const central = testTool.transport();
     hub.use(central);
     const client = {
       area: 'grpc',
@@ -308,5 +268,21 @@ describe('[42.7] call endpoints', () => {
     callEndpointTool.$testRefresh();
     expect(channels()).toHaveLength(2);
     expect(Object.keys(central.sent[0]?.data ?? {})).not.toContain('count');
+  });
+
+  it('[42.7.3] a transport that throws at once or returns no promise never fails the call', async () => {
+    const broken: HookTransport = {
+      send: () => {
+        throw new Error('sync');
+      },
+      request: () => Promise.reject(new Error('no request')),
+      consume: () => Promise.resolve(() => Promise.resolve()),
+    };
+    hub.use(broken);
+    const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
+    expect(() => {
+      callEndpointTool.declare({ ...route, target: '/broken-api/orders' });
+    }).not.toThrow();
+    await testTool.settle();
   });
 });

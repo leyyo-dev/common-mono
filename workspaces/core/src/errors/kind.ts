@@ -23,6 +23,7 @@ class KindTool {
   /** The BaseError class; available once `base.error.ts` is loaded. */
   get baseErrorClass(): ErrorClass {
     if (this._baseErrorClass === undefined) {
+      // eslint-disable-next-line no-restricted-syntax -- BaseError and DeveloperError are not loaded yet here (they register through this tool)
       throw new Error('BaseError is not registered yet');
     }
     return this._baseErrorClass;

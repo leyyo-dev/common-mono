@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { List } from '@leyyo/core';
 import {
   asl,
   BaseError,
+  config,
+  logger,
+  StreamStoppedError,
   callHandler,
   ForbiddenError,
   HandlerTimeoutError,
@@ -21,7 +24,6 @@ import {
   defineEndpoint,
   defineHost,
   defineValidator,
-  DeveloperError,
   Field,
   HandlerContext,
   Input,
@@ -31,6 +33,7 @@ import {
   type AnyClass,
   type PublicError,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 
 const controllerDef = defineHost({ fqn: 'handler-test.Controller', context: 'http' });
 const Controller = controllerDef.factory(() => controllerDef.decorate());
@@ -114,14 +117,10 @@ function plan(member: string, cls: AnyClass = OrderController) {
   return compileHandler(cls, member, { container: new Container({ classes: [cls] }) });
 }
 
-const codeOf = (fn: () => unknown): string | undefined => {
-  try {
-    fn();
-  } catch (e) {
-    return e instanceof DeveloperError ? e.code : `not-developer-error: ${String(e)}`;
-  }
-  return undefined;
-};
+afterEach(() => {
+  config.$testReset();
+  logger.$testReset();
+});
 
 describe('[10.1] compiled handlers', () => {
   it('[10.1.1] runs input pipeline, handler, output whitelist, response pipes and serialization', async () => {
@@ -198,10 +197,10 @@ describe('[10.1] compiled handlers', () => {
         // never called
       }
     }
-    expect(codeOf(() => plan('missing'))).toBe('leyyo.core.handler.not-a-method');
-    expect(codeOf(() => plan('plain'))).toBe('leyyo.core.handler.no-endpoint');
-    expect(codeOf(() => plan('run', NoHost))).toBe('leyyo.core.handler.no-host');
-    expect(codeOf(() => plan('run', Mixed))).toBe('leyyo.core.handler.wrong-host');
+    expect(testTool.codeOf(() => plan('missing'))).toBe('leyyo.core.handler.not-a-method');
+    expect(testTool.codeOf(() => plan('plain'))).toBe('leyyo.core.handler.no-endpoint');
+    expect(testTool.codeOf(() => plan('run', NoHost))).toBe('leyyo.core.handler.no-host');
+    expect(testTool.codeOf(() => plan('run', Mixed))).toBe('leyyo.core.handler.wrong-host');
   });
 });
 
@@ -209,7 +208,7 @@ describe('[10.2] context and serialization', () => {
   it('[10.2.1] keeps typed values and tells when one is missing', () => {
     const ctx = new HandlerContext({ context: 'http', host: OrderController, member: 'x', raw: 1 });
     expect(ctx.find(TRACE)).toBeUndefined();
-    expect(codeOf(() => ctx.get(TRACE))).toBe('leyyo.core.handler.missing-value');
+    expect(testTool.codeOf(() => ctx.get(TRACE))).toBe('leyyo.core.handler.missing-value');
     ctx.set(TRACE, 'abc');
     expect(ctx.get(TRACE)).toBe('abc');
     expect(ctx.elapsedMs).toBeGreaterThanOrEqual(0);
@@ -423,10 +422,10 @@ describe('[10.3] middleware', () => {
         // never called
       }
     }
-    expect(codeOf(() => plan('a', Broken))).toBe('leyyo.core.middleware.no-callback');
-    expect(codeOf(() => plan('b', Broken))).toBe('leyyo.core.middleware.wrong-context');
+    expect(testTool.codeOf(() => plan('a', Broken))).toBe('leyyo.core.middleware.no-callback');
+    expect(testTool.codeOf(() => plan('b', Broken))).toBe('leyyo.core.middleware.wrong-context');
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         roleDef.setCallback(() => true);
       }),
     ).toBe('leyyo.core.middleware.callback-set');
@@ -574,6 +573,87 @@ describe('[10.4] streams', () => {
     }
     expect(items).toEqual([{ n: 1 }]);
     expect(error).toBeInstanceOf(ForbiddenError);
+  });
+
+  it('[10.4.4] a throwing onDuration is logged; the call still answers and releases', async () => {
+    const pipeline = new PipelineSettings();
+    pipeline.configure({
+      onDuration: () => {
+        throw new BaseError('report broke');
+      },
+    });
+    @Controller()
+    class Plain {
+      @Post('/plain')
+      plain(): string {
+        return 'answer';
+      }
+    }
+    const records = logger.$testCapture();
+    const plan = compileHandler(Plain, 'plain', {
+      container: new Container({ classes: [Plain] }),
+      pipeline,
+    });
+    expect(await plan.invoke(undefined)).toMatchObject({ ok: true, body: 'answer' });
+    const result = await compileHandler(StreamController, 'lines', {
+      container: new Container({ classes: [StreamController] }),
+      pipeline,
+    }).invoke(undefined);
+    expect(await read(result.ok ? result.stream : undefined)).toHaveLength(3);
+    expect(records.filter((r) => r.message === 'onDuration failed')).toHaveLength(2);
+    expect(records.some((r) => r.message === 'onDuration failed')).toBe(true);
+  });
+
+  it('[10.4.5] a reader that stops early stops the source first', async () => {
+    let isClosed = false;
+    @Controller()
+    class Closing {
+      @Post('/closing')
+      async *closing(): AsyncGenerator<number> {
+        try {
+          await Promise.resolve();
+          yield 1;
+          yield 2;
+        } finally {
+          isClosed = true;
+        }
+      }
+    }
+    const result = await compileHandler(Closing, 'closing', {
+      container: new Container({ classes: [Closing] }),
+      pipeline: new PipelineSettings(),
+    }).invoke(undefined);
+    for await (const item of (result.ok ? result.stream : undefined) ?? []) {
+      expect(item).toBe(1);
+      break;
+    }
+    expect(isClosed).toBe(true);
+    // Never answered (the reader is gone), so it carries no status.
+    expect(new StreamStoppedError().params['$status']).toBeUndefined();
+  });
+
+  it('[10.4.6] a reader that stops early is logged at debug, never as a failure of the service', async () => {
+    const records = logger.$testCapture();
+    config.load({
+      sources: [
+        {
+          name: 'env',
+          keys: () => ['LOG_LEVEL'],
+          get: (key) => (key === 'LOG_LEVEL' ? 'debug' : undefined),
+        },
+      ],
+    });
+    const result = await planOf('lines').invoke(undefined);
+    for await (const item of (result.ok ? result.stream : undefined) ?? []) {
+      expect(item).toMatchObject({ n: 1 });
+      break;
+    }
+    const ends = records.filter(
+      (r) => r.message === 'handler failed' || r.message === 'handler refused the call',
+    );
+    expect(ends.map((r) => `${r.level} ${r.message} ${r.error?.name ?? ''}`)).toEqual([
+      'debug handler refused the call StreamStoppedError',
+    ]);
   });
 });
 

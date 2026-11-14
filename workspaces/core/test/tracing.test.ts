@@ -89,7 +89,7 @@ const Route = routeDef.factory((path: string) => routeDef.decorate(path));
 
 const shop = defineAslRules<{ route: string; userId: string; note: string }>('tracing-test.Shop', {
   route: { type: 'text', attribute: 'http.route' },
-  userId: { type: 'text', attribute: 'user.id', pii: true },
+  userId: { type: 'text', pii: true },
   note: 'text',
 });
 

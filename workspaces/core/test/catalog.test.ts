@@ -9,15 +9,7 @@ import {
   UnitLoadError,
   type AnyClass,
 } from '@leyyo/core';
-
-const errorOf = async (promise: Promise<unknown>): Promise<unknown> => {
-  try {
-    await promise;
-  } catch (e) {
-    return e;
-  }
-  return undefined;
-};
+import { testTool } from '@leyyo/core/testing';
 
 /** A container that sees only the named classes, and a lifecycle over it. */
 function setup(...names: string[]) {
@@ -111,7 +103,7 @@ describe('[8.1] catalog and loading', () => {
     const first = top.load(options);
     expect(top.load(options)).toBe(first);
     // base's entry defines no target, so base fails and top stops before importing its entries.
-    const error = await errorOf(first);
+    const error = await testTool.rejectionOf(first);
     expect((error as DeveloperError).code).toBe('leyyo.core.unit.entry-missing');
     expect(order).toEqual(['base']);
     expect(base.state).toBe('failed');
@@ -119,7 +111,7 @@ describe('[8.1] catalog and loading', () => {
   });
 
   it('[8.1.5] resolve() rejects an FQN that no unit lists', async () => {
-    const error = await errorOf(catalog.resolve('unit-test.catalog.Nowhere'));
+    const error = await testTool.rejectionOf(catalog.resolve('unit-test.catalog.Nowhere'));
     expect((error as DeveloperError).code).toBe('leyyo.core.catalog.unknown-entry');
   });
 });
@@ -135,7 +127,7 @@ describe('[8.2] failures', () => {
     });
     const { container, lifecycle, options } = setup('Pool', 'Broken');
     await lifecycle.start();
-    const error = await errorOf(unit.load(options));
+    const error = await testTool.rejectionOf(unit.load(options));
     expect(error).toBeInstanceOf(UnitLoadError);
     expect((error as UnitLoadError).message).toBe(
       'Unit unit-test.catalog.Broken could not be loaded',
@@ -156,7 +148,7 @@ describe('[8.2] failures', () => {
     const unit = defineUnit('unit-test.catalog.Plain', {
       entries: { 'unit-test.plain.Value': () => import('./fixtures/unit-plain.ts') },
     });
-    const error = await errorOf(unit.load(setup().options));
+    const error = await testTool.rejectionOf(unit.load(setup().options));
     expect((error as DeveloperError).code).toBe('leyyo.core.unit.entry-missing');
   });
 
@@ -169,7 +161,7 @@ describe('[8.2] failures', () => {
       deps: [() => left],
       entries: {},
     });
-    const error = await errorOf(left.load(setup().options));
+    const error = await testTool.rejectionOf(left.load(setup().options));
     expect((error as DeveloperError).code).toBe('leyyo.core.unit.cycle');
   });
 
@@ -178,7 +170,7 @@ describe('[8.2] failures', () => {
     const { lifecycle, options } = setup();
     await lifecycle.start();
     await lifecycle.stop();
-    const error = await errorOf(unit.load(options));
+    const error = await testTool.rejectionOf(unit.load(options));
     expect((error as DeveloperError).code).toBe('leyyo.core.unit.lifecycle-busy');
   });
 
@@ -186,7 +178,7 @@ describe('[8.2] failures', () => {
     const unit = defineUnit('unit-test.catalog.Missing', {
       entries: { 'unit-test.missing.Thing': () => Promise.reject(new Error('module not found')) },
     });
-    const error = await errorOf(unit.load(setup().options));
+    const error = await testTool.rejectionOf(unit.load(setup().options));
     expect(error).toBeInstanceOf(UnitLoadError);
   });
 });

@@ -1,8 +1,8 @@
 import { MAX_CAUSE_DEPTH, MAX_CAUSE_SCAN } from './constants.ts';
 import { developerWhere } from './developer-where.ts';
-import { formatErrorText } from './i18n.ts';
+import { formatErrorText } from './error-text-source.ts';
 import { kindTool, type ErrorClass } from './kind.ts';
-import { paramTool, setOwn } from './params.ts';
+import { paramTool, setOwn } from './param-tool.ts';
 import { peekFqn } from '../registry/fqn.ts';
 import { stackTool, type StackBoundary } from './stack.ts';
 import type { ErrorParams, PublicError, SerializedError } from './types.ts';
@@ -17,10 +17,6 @@ export function defineHidden(target: object, key: PropertyKey, value: unknown): 
   });
 }
 
-/**
- * Fills in an error instance: name, params with the class defaults, sensitive values and a lazy
- * stack. Shared by the constructor and by `createError`, so both paths produce the same object.
- */
 /** What hears every error the application creates; set by a package that watches errors. */
 let watcher: ((error: BaseError) => void) | undefined;
 
@@ -42,6 +38,10 @@ export function hearError(error: BaseError): void {
   watcher?.(error);
 }
 
+/**
+ * Fills in an error instance: name, params with the class defaults, sensitive values and a lazy
+ * stack. Shared by the constructor and by `createError`, so both paths produce the same object.
+ */
 function initializeError(
   err: BaseError,
   ctor: ErrorClass,

@@ -7,7 +7,6 @@ import {
   config,
   ConfigLoadError,
   Container,
-  DeveloperError,
   Email,
   Field,
   fieldsOf,
@@ -23,37 +22,8 @@ import {
   Sealed,
   Secret,
   Url,
-  type ConfigSource,
 } from '@leyyo/core';
-
-interface FakeSource extends ConfigSource {
-  readonly cleared: string[];
-}
-
-function source(name: string, values: Record<string, unknown>): FakeSource {
-  const cleared: string[] = [];
-  return {
-    name,
-    cleared,
-    keys: () => Object.keys(values),
-    get: (key) => values[key],
-    clear: (keys) => {
-      cleared.push(...keys);
-      for (const key of keys) {
-        Reflect.deleteProperty(values, key);
-      }
-    },
-  };
-}
-
-const codeOf = (fn: () => unknown): string | undefined => {
-  try {
-    fn();
-  } catch (e) {
-    return e instanceof DeveloperError ? e.code : `not-developer-error: ${String(e)}`;
-  }
-  return undefined;
-};
+import { testTool } from '@leyyo/core/testing';
 
 class PoolConfig {
   @Field('integer') max = 10;
@@ -108,8 +78,8 @@ beforeEach(() => {
 
 describe('[13.1] loading', () => {
   it('[13.1.1] layers defaults, files and the environment, nested sections included', () => {
-    const file = source('file', { ...base(), DBT_PORT: '6000', DBT_POOL_MAX: '20' });
-    const env = source('env', { DBT_PORT: '7000' });
+    const file = testTool.source({ ...base(), DBT_PORT: '6000', DBT_POOL_MAX: '20' }, 'file');
+    const env = testTool.source({ DBT_PORT: '7000' }, 'env');
     config.load({ sources: [file, env] });
     const db = config.get(DbConfig);
     expect(db).toBeInstanceOf(DbConfig);
@@ -128,8 +98,11 @@ describe('[13.1] loading', () => {
   });
 
   it('[13.1.2] collects every problem by key and changes nothing on failure', () => {
-    config.load({ sources: [source('env', base())] });
-    const bad = source('env', { DBT_HOST: '256.1.1.1', DBT_PORT: '70000', DBT_PASSWORD: '' });
+    config.load({ sources: [testTool.source(base(), 'env')] });
+    const bad = testTool.source(
+      { DBT_HOST: '256.1.1.1', DBT_PORT: '70000', DBT_PASSWORD: '' },
+      'env',
+    );
     let error: unknown;
     try {
       config.load({ sources: [bad] });
@@ -147,12 +120,15 @@ describe('[13.1] loading', () => {
   it('[13.1.3] reads lists, maps and numbers with digit separators from strings', () => {
     config.load({
       sources: [
-        source('env', {
-          ...base(),
-          DBT_REPLICAS: 'r1; r2;r3',
-          DBT_LIMITS: 'read=1_000;write=5',
-          DBT_POOL_IDLE_MS: '60_000',
-        }),
+        testTool.source(
+          {
+            ...base(),
+            DBT_REPLICAS: 'r1; r2;r3',
+            DBT_LIMITS: 'read=1_000;write=5',
+            DBT_POOL_IDLE_MS: '60_000',
+          },
+          'env',
+        ),
       ],
     });
     const db = config.get(DbConfig);
@@ -160,41 +136,43 @@ describe('[13.1] loading', () => {
     expect(db.limits).toEqual({ read: 1000, write: 5 });
     expect(db.pool.idleMs).toBe(60_000);
     expect(() =>
-      config.load({ sources: [source('env', { ...base(), DBT_PORT: '0080' })] }),
+      config.load({ sources: [testTool.source({ ...base(), DBT_PORT: '0080' }, 'env')] }),
     ).toThrow(ConfigLoadError);
   });
 
   it('[13.1.4] switches a section off and on', () => {
-    config.load({ sources: [source('env', { ...base(), CACHET: 'off' })] });
+    config.load({ sources: [testTool.source({ ...base(), CACHET: 'off' }, 'env')] });
     expect(config.isEnabled(CacheConfig)).toBe(false);
-    expect(codeOf(() => config.get(CacheConfig))).toBe('leyyo.core.config.off');
+    expect(testTool.codeOf(() => config.get(CacheConfig))).toBe('leyyo.core.config.off');
     expect(config.report().find((r) => r.key === 'CACHET_URL')?.status).toBe('off');
-    config.load({ sources: [source('env', { ...base(), CACHET: 'on' })] });
+    config.load({ sources: [testTool.source({ ...base(), CACHET: 'on' }, 'env')] });
     expect(config.get(CacheConfig).url).toBe('redis://localhost');
-    expect(() => config.load({ sources: [source('env', { ...base(), CACHET: 'maybe' })] })).toThrow(
-      ConfigLoadError,
-    );
+    expect(() =>
+      config.load({ sources: [testTool.source({ ...base(), CACHET: 'maybe' }, 'env')] }),
+    ).toThrow(ConfigLoadError);
   });
 
   it('[13.1.5] warns about keys of a prefix that no field reads', () => {
-    const warnings = config.load({ sources: [source('env', { ...base(), DBT_PORTT: '1' })] });
+    const warnings = config.load({
+      sources: [testTool.source({ ...base(), DBT_PORTT: '1' }, 'env')],
+    });
     expect(warnings).toEqual(['DBT_PORTT (env) matches no config field']);
     expect(config.warnings).toEqual(warnings);
   });
 
   it('[13.1.6] masks secrets in logs and clears marked keys after a successful load', () => {
-    const env = source('env', { ...base(), DBT_TOKEN: 'tmp-1' });
+    const env = testTool.source({ ...base(), DBT_TOKEN: 'tmp-1' }, 'env');
     config.load({ sources: [env] });
     const db = config.get(DbConfig);
     expect(db.password).toBe('s3cret');
     expect(db.token).toBe('tmp-1');
     expect((redact(db) as DbConfig).password).toBe('***');
-    expect(env.cleared.sort()).toEqual(['DBT_PASSWORD', 'DBT_REPLICA_PASSWORD', 'DBT_TOKEN']);
+    expect([...env.cleared].sort()).toEqual(['DBT_PASSWORD', 'DBT_REPLICA_PASSWORD', 'DBT_TOKEN']);
     expect(config.report().find((r) => r.key === 'DBT_PASSWORD')?.status).toBe('removed');
   });
 
   it('[13.1.7] forks a section under its own prefix; refuses bad or shared prefixes', () => {
-    config.load({ sources: [source('env', base())] });
+    config.load({ sources: [testTool.source(base(), 'env')] });
     expect(config.get(ReplicaDb).host).toBe('replica.local');
     expect(config.get(DbConfig).host).toBe('db.local');
     expect(() => {
@@ -207,13 +185,42 @@ describe('[13.1] loading', () => {
   });
 
   it('[13.1.8] refuses to read before the load', () => {
-    expect(codeOf(() => config.get(DbConfig))).toBe('leyyo.core.config.not-loaded');
+    expect(testTool.codeOf(() => config.get(DbConfig))).toBe('leyyo.core.config.not-loaded');
+  });
+
+  it('[13.1.9] a blank switch is unset (on); empty list items are left out', () => {
+    config.load({
+      sources: [testTool.source({ ...base(), CACHET: '', DBT_REPLICAS: 'a;;b;' }, 'env')],
+    });
+    expect(config.isEnabled(CacheConfig)).toBe(true);
+    expect(config.get(DbConfig).replicas).toEqual(['a', 'b']);
+  });
+
+  it('[13.1.10] reading a section switched off builds nothing again', () => {
+    let reads = 0;
+    const values: Record<string, unknown> = { ...base(), CACHET: 'off' };
+    config.load({
+      sources: [
+        {
+          name: 'env',
+          keys: () => Object.keys(values),
+          get: (key) => {
+            reads += 1;
+            return values[key];
+          },
+        },
+      ],
+    });
+    expect(testTool.codeOf(() => config.get(CacheConfig))).toBe('leyyo.core.config.off');
+    const after = reads;
+    expect(testTool.codeOf(() => config.get(CacheConfig))).toBe('leyyo.core.config.off');
+    expect(reads).toBe(after);
   });
 });
 
 describe('[13.2] listeners and changes', () => {
   const load = () => {
-    config.load({ sources: [source('env', base())] });
+    config.load({ sources: [testTool.source(base(), 'env')] });
   };
   const changes = () => config.$leyyo.useChanges();
 
@@ -251,16 +258,18 @@ describe('[13.2] listeners and changes', () => {
 
   it('[13.2.8] listening to a sealed, secret or unknown field, or to a section without a path, is a developer error', () => {
     load();
-    expect(codeOf(() => config.onChange(GuardedConfig, 'url'))).toBe(
+    expect(testTool.codeOf(() => config.onChange(GuardedConfig, 'url'))).toBe(
       'leyyo.core.config.listen-locked-field',
     );
-    expect(codeOf(() => config.onChange(DbConfig, 'password'))).toBe(
+    expect(testTool.codeOf(() => config.onChange(DbConfig, 'password'))).toBe(
       'leyyo.core.config.listen-locked-field',
     );
-    expect(codeOf(() => config.onChange(DbConfig, 'port'))).toBe(
+    expect(testTool.codeOf(() => config.onChange(DbConfig, 'port'))).toBe(
       'leyyo.core.config.listen-unknown-field',
     );
-    expect(codeOf(() => config.onChange(CacheConfig))).toBe('leyyo.core.config.listen-no-section');
+    expect(testTool.codeOf(() => config.onChange(CacheConfig))).toBe(
+      'leyyo.core.config.listen-no-section',
+    );
     @Injectable()
     class Watcher {
       @OnConfigChange(GuardedConfig, 'key') rotate(): void {
@@ -269,7 +278,7 @@ describe('[13.2] listeners and changes', () => {
     }
     const container = new Container({ classes: [Watcher] });
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         changes().check(container);
       }),
     ).toBe('leyyo.core.config.listen-locked-field');
@@ -319,15 +328,15 @@ describe('[13.2] listeners and changes', () => {
   it('[13.2.11] validate of @ConfigKey and of the section run at the load', () => {
     expect(() =>
       config.load({
-        sources: [source('env', { ...base(), GUARDED_SIZE: '500' })],
+        sources: [testTool.source({ ...base(), GUARDED_SIZE: '500' }, 'env')],
       }),
     ).toThrow(ConfigLoadError);
     expect(() =>
       config.load({
-        sources: [source('env', { ...base(), GUARDED_SIZE: '7' })],
+        sources: [testTool.source({ ...base(), GUARDED_SIZE: '7' }, 'env')],
       }),
     ).toThrow(ConfigLoadError);
-    config.load({ sources: [source('env', { ...base(), GUARDED_SIZE: '8' })] });
+    config.load({ sources: [testTool.source({ ...base(), GUARDED_SIZE: '8' }, 'env')] });
     expect(config.get(GuardedConfig).size).toBe(8);
   });
 });
@@ -336,17 +345,20 @@ describe('[13.3] remote sources and common values', () => {
   it('[13.3.2] reads the common values under their usual names', () => {
     config.load({
       sources: [
-        source('env', {
-          ...base(),
-          NODE_ENV: 'production',
-          TZ: 'Europe/Istanbul',
-          IS_LOCAL: 'true',
-          GIT_COMMIT: 'abc1234',
-          NODE_NAME: 'node-1',
-          POD_NAMESPACE: 'orders',
-          POD_IP: '10.0.0.7',
-          TITLE: 'Orders service',
-        }),
+        testTool.source(
+          {
+            ...base(),
+            NODE_ENV: 'production',
+            TZ: 'Europe/Istanbul',
+            IS_LOCAL: 'true',
+            GIT_COMMIT: 'abc1234',
+            NODE_NAME: 'node-1',
+            POD_NAMESPACE: 'orders',
+            POD_IP: '10.0.0.7',
+            TITLE: 'Orders service',
+          },
+          'env',
+        ),
       ],
     });
     const common = config.get(CommonConfig);
@@ -362,7 +374,9 @@ describe('[13.3] remote sources and common values', () => {
       title: 'Orders service',
     });
     expect(() =>
-      config.load({ sources: [source('env', { ...base(), NODE_ENV: 'prod', TZ: 'Mars/Base' })] }),
+      config.load({
+        sources: [testTool.source({ ...base(), NODE_ENV: 'prod', TZ: 'Mars/Base' }, 'env')],
+      }),
     ).toThrow(ConfigLoadError);
   });
 });

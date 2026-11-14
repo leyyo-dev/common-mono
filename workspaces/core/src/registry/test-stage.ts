@@ -12,7 +12,7 @@ export interface TestStage<K, V> {
   has(key: K): boolean;
 }
 
-class MapTestStage<K, V> implements TestStage<K, V> {
+class TestStageImpl<K, V> implements TestStage<K, V> {
   private readonly _staged = new Map<K, V>();
 
   stage(key: K, value: V): void {
@@ -32,5 +32,5 @@ class MapTestStage<K, V> implements TestStage<K, V> {
 
 /** Creates a new, empty store for staged records; every caller gets its own. */
 export function createTestStage<K, V>(): TestStage<K, V> {
-  return new MapTestStage<K, V>();
+  return new TestStageImpl<K, V>();
 }

@@ -1,4 +1,4 @@
-import { setOwn } from '../errors/params.ts';
+import { setOwn } from '../errors/param-tool.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import { List } from '../types/list.ts';
 import type { TypeNode } from '../types/node.ts';

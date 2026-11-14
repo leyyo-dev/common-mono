@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BaseError,
   compileHandler,
@@ -35,10 +35,10 @@ import {
   type LogWriterOptions,
   type Logger,
   type CallScope,
-  type ConfigSource,
   type Token,
   type LogLevel,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 
 /** A writer of these tests: keeps every line, as `level text` when `withLevel` is set. */
 class ArrayWriterProvider extends LogWriterProvider<string[]> {
@@ -101,14 +101,11 @@ class MapSchemaProvider extends LogSchemaProvider<MapTarget> {
   }
 }
 
-function source(values: Record<string, unknown>): ConfigSource {
-  return { name: 'env', keys: () => Object.keys(values), get: (key) => values[key] };
-}
-
 afterEach(() => {
   logger.$testReset();
   config.$testReset();
   setCallScope(undefined);
+  knownPii.$testReset();
 });
 
 class Customer {
@@ -181,7 +178,7 @@ describe('[14.1] logger', () => {
 
   it('[14.1.5] levels: the general level, the rules of a log package by name, rebuilt on change', () => {
     const lines = logger.$testCapture();
-    config.load({ sources: [source({ LOG_LEVEL: 'warn' })] });
+    config.load({ sources: [testTool.source({ LOG_LEVEL: 'warn' }, 'env')] });
     const levels = new Map<string, LogLevel>([['test.log.Loud', 'debug']]);
     logger.useRules({ levelOf: (name) => levels.get(name), piiKeys: () => [] });
     logger.info('root info');
@@ -285,7 +282,7 @@ describe('[14.1] logger', () => {
   it('[14.1.8] the format from env, then code once; one schema; JSON never lost', () => {
     const written: string[] = [];
     ArrayWriterProvider.create(written).attach();
-    config.load({ sources: [source({ LOG_FORMAT: 'json' })] });
+    config.load({ sources: [testTool.source({ LOG_FORMAT: 'json' }, 'env')] });
     expect(logger.format).toBe('json');
     logger.info('as json', { a: 1 });
     expect(JSON.parse(written[0] ?? '')).toMatchObject({
@@ -332,12 +329,12 @@ describe('[14.1] logger', () => {
       }
     }
     JsonOnly.create().attach();
-    config.load({ sources: [source({ LOG_FORMAT: 'json' })] });
+    config.load({ sources: [testTool.source({ LOG_FORMAT: 'json' }, 'env')] });
     expect(() => {
       logger.verify();
     }).toThrow('log writer "elastic" cannot write json in schema "leyyo"');
     config.$testReset();
-    config.load({ sources: [source({ LOG_FORMAT: 'json', IS_LOCAL: 'true' })] });
+    config.load({ sources: [testTool.source({ LOG_FORMAT: 'json', IS_LOCAL: 'true' }, 'env')] });
     expect(() => {
       logger.verify();
     }).not.toThrow();
@@ -387,7 +384,7 @@ describe('[14.1] logger', () => {
 
   it('[14.1.13] PII keys: built in, env, code and the rules of a log package', () => {
     const lines = logger.$testCapture();
-    config.load({ sources: [source({ LOG_PII_KEYS: 'iban' })] });
+    config.load({ sources: [testTool.source({ LOG_PII_KEYS: 'iban' }, 'env')] });
     logger.addPiiKeys(['Email']);
     logger.useRules({ levelOf: () => undefined, piiKeys: () => ['phone'] });
     logger.info('keys', { email: 'a@b.c', iban: 'TR00', phone: '555', password: 'x', name: 'Ada' });
@@ -422,7 +419,6 @@ describe('[14.1] logger', () => {
       code: '48213',
       other: 'ada@example.org',
     });
-    knownPii.$testReset();
   });
 
   it('[14.1.15] values are cut to the limits and the line is marked truncated', () => {
@@ -504,15 +500,110 @@ describe('[14.1] logger', () => {
     log.debug('shown');
     level = undefined;
     logger.rulesChanged();
-    config.load({ sources: [source({ LOG_LEVEL: 'warn' })] });
+    config.load({ sources: [testTool.source({ LOG_LEVEL: 'warn' }, 'env')] });
     expect(log.isEnabled('info')).toBe(false);
     expect(log.info).toBe(log.debug);
-    config.load({ sources: [source({ LOG_LEVEL: 'trace' })] });
+    config.load({ sources: [testTool.source({ LOG_LEVEL: 'trace' }, 'env')] });
     log.trace('traced');
     expect(lines.filter((l) => l.logger === 'test.log.Switch').map((l) => l.message)).toEqual([
       'shown',
       'traced',
     ]);
+  });
+
+  it('[14.1.19] the method of a level is bound, so it may be passed on', async () => {
+    const lines = logger.$testCapture();
+    const log = logger.named('test.log.Bound');
+    const { error, info } = log;
+    expect(() => {
+      info('detached info');
+    }).not.toThrow();
+    await Promise.reject(new BaseError('rejected')).catch(error);
+    expect(lines.filter((l) => l.logger === 'test.log.Bound').map((l) => l.level)).toEqual([
+      'info',
+      'error',
+    ]);
+  });
+
+  it('[14.1.20] an explicit undefined second argument is no fields and no error', () => {
+    const lines = logger.$testCapture();
+    const fields: Record<string, unknown> | undefined = undefined;
+    logger.named('test.log.Undefined').info('no fields', fields);
+    const [line] = lines.filter((l) => l.logger === 'test.log.Undefined');
+    expect(line?.error).toBeUndefined();
+    expect(line?.fields).toBeUndefined();
+  });
+
+  it('[14.1.21] a value that throws while it is read never makes the log call throw', () => {
+    const lines = logger.$testCapture();
+    const log = logger.named('test.log.Throwing');
+    const getter = {
+      get boom(): string {
+        throw new BaseError('getter');
+      },
+    };
+    const proxy = new Proxy(
+      {},
+      {
+        ownKeys: () => {
+          throw new BaseError('proxy');
+        },
+      },
+    );
+    const badError = new BaseError('hidden');
+    Object.defineProperty(badError, 'message', {
+      get: () => {
+        throw new BaseError('message');
+      },
+    });
+    expect(() => {
+      log.info('getter', { getter });
+      log.info('proxy', { proxy });
+      log.error('bad error', badError);
+    }).not.toThrow();
+    logger.useStackShaper(() => {
+      throw new BaseError('shaper');
+    });
+    expect(() => {
+      log.error('shaped', new BaseError('with a stack'));
+    }).not.toThrow();
+    expect(lines.filter((l) => l.logger === 'test.log.Throwing').map((l) => l.message)).toEqual([
+      'getter',
+      'proxy',
+      'bad error',
+      'shaped',
+    ]);
+  });
+
+  it('[14.1.22] lines a writer throws on go to the console and are counted as failed', () => {
+    class Failing extends LogWriterProvider<undefined> {
+      readonly formats: readonly LogFormat[] = ['json', 'text'];
+      readonly native = undefined;
+      static create(): LogWriterSetup<Failing> {
+        return new LogWriterSetup(undefined, () => new Failing());
+      }
+      protected constructor() {
+        super('failing', undefined);
+      }
+      protected write(): void {
+        throw new BaseError('writer down');
+      }
+    }
+    Failing.create().attach();
+    const printed: string[] = [];
+    const warn = vi.spyOn(console, 'warn').mockImplementation((text: unknown) => {
+      printed.push(`warn ${String(text)}`);
+    });
+    const out = vi.spyOn(console, 'log').mockImplementation((text: unknown) => {
+      printed.push(`log ${String(text)}`);
+    });
+    logger.info('first');
+    logger.info('second');
+    warn.mockRestore();
+    out.mockRestore();
+    expect(logger.status()).toEqual({ lines: 0, failed: 2 });
+    expect(printed.filter((p) => p.includes('log writer failed'))).toHaveLength(1);
+    expect(printed.filter((p) => p.includes('first') || p.includes('second'))).toHaveLength(2);
   });
 });
 
@@ -544,7 +635,7 @@ describe('[14.2] what the core logs', () => {
 
   it('[14.2.1] a 5xx call at error, a 4xx call at debug, every call with its duration', async () => {
     const lines = logger.$testCapture();
-    config.load({ sources: [source({ LOG_LEVEL: 'debug' })] });
+    config.load({ sources: [testTool.source({ LOG_LEVEL: 'debug' }, 'env')] });
     await plan('crash').invoke(undefined);
     await plan('refuse').invoke(undefined);
     await plan('ok').invoke(undefined);
@@ -598,7 +689,7 @@ describe('[14.2] what the core logs', () => {
       }
     }
     ArrayWriterProvider.create(written).attach();
-    config.load({ sources: [source({ LOG_FORMAT: 'text' })] });
+    config.load({ sources: [testTool.source({ LOG_FORMAT: 'text' }, 'env')] });
     const lifecycle = new Lifecycle({
       container: new Container({ classes: [Starter] }),
       registry: new Registry(),

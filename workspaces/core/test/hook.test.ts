@@ -22,12 +22,11 @@ import {
   messagingPolicyTool,
   type MessagingHook,
   type MessagingPolicy,
-  type ConfigSource,
-  type HookTransport,
   type SourceClosed,
   type SourceHook,
   type SourceOpened,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 
 @Config('hook.test.PoolConfig', { prefix: 'HT_POOL' })
 class PoolConfig {
@@ -57,31 +56,11 @@ class FakeDriver {
 
 const KEY = { id: 'k1', secret: 'hook-test-key' };
 
-/** A config source of fixed values. */
-const env = (values: Record<string, string>): ConfigSource => ({
-  name: 'env',
-  keys: () => Object.keys(values),
-  get: (key) => values[key],
-});
-
-/** Waits until the hooks' calls, which are not awaited, ran. */
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
-
-/** A transport that keeps what it is sent. */
-function fakeTransport(sent: { channel: string; data: object }[]): HookTransport {
-  return {
-    send: (channel, data) => {
-      sent.push({ channel, data });
-      return Promise.resolve();
-    },
-    request: () => Promise.reject(new Error('no request')),
-    consume: () => Promise.resolve(() => Promise.resolve()),
-  };
-}
-
 afterEach(() => {
   config.$testReset();
   sourceHooks.$testReset();
+  hub.$testReset();
+  messagingHookTool.$testReset();
 });
 
 describe('[36.1] digests', () => {
@@ -107,7 +86,7 @@ describe('[36.2] hook sets', () => {
       built += 1;
       return {};
     });
-    await settle();
+    await testTool.settle();
     expect(hooks.isEmpty).toBe(true);
     expect(built).toBe(0);
   });
@@ -117,10 +96,10 @@ describe('[36.2] hook sets', () => {
     const got: object[] = [];
     const sent: { channel: string; data: object }[] = [];
     hooks.add({ opened: (e) => void got.push(e) });
-    hooks.add(fakeTransport(sent));
+    hooks.add(testTool.transport(sent));
     hooks.$leyyo.emit('opened', () => ({ a: 1 }));
     hooks.$leyyo.emit('runStarted', () => ({ b: 2 }));
-    await settle();
+    await testTool.settle();
     expect(got).toEqual([{ a: 1 }]);
     expect(sent).toEqual([
       { channel: 'test.opened', data: { a: 1 } },
@@ -142,7 +121,7 @@ describe('[36.2] hook sets', () => {
     expect(() => {
       hooks.$leyyo.emit('opened', () => ({ a: 1 }));
     }).not.toThrow();
-    await settle();
+    await testTool.settle();
     expect(got).toEqual([{ a: 1 }]);
   });
 
@@ -152,12 +131,12 @@ describe('[36.2] hook sets', () => {
     const sent: { channel: string; data: object }[] = [];
     hooks.add({
       opened: async (e) => {
-        await settle();
+        await testTool.settle();
         got.push(e);
       },
     });
     hooks.add({ closed: () => undefined });
-    hooks.add(fakeTransport(sent));
+    hooks.add(testTool.transport(sent));
     await hooks.$leyyo.deliver('opened', () => ({ a: 1 }));
     expect(got).toEqual([{ a: 1 }]);
     expect(sent).toEqual([{ channel: 'test.opened', data: { a: 1 } }]);
@@ -182,6 +161,29 @@ describe('[36.2] hook sets', () => {
       );
     expect(error).toBeInstanceOf(MultipleError);
     expect((error as MultipleError).items).toHaveLength(2);
+  });
+
+  it('[36.2.6] a transport that throws at once or returns no promise never reaches the caller', async () => {
+    const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
+    const got: object[] = [];
+    hooks.add({
+      send: () => {
+        throw new Error('sync');
+      },
+      request: () => Promise.reject(new Error('no request')),
+      consume: () => Promise.resolve(() => Promise.resolve()),
+    });
+    hooks.add({
+      send: () => undefined as unknown as Promise<void>,
+      request: () => Promise.reject(new Error('no request')),
+      consume: () => Promise.resolve(() => Promise.resolve()),
+    });
+    hooks.add({ opened: (e) => void got.push(e) });
+    expect(() => {
+      hooks.$leyyo.emit('opened', () => ({ a: 1 }));
+    }).not.toThrow();
+    await testTool.settle();
+    expect(got).toEqual([{ a: 1 }]);
   });
 });
 
@@ -212,7 +214,7 @@ describe('[36.3] data-source events', () => {
       options,
       library: { ssl: true },
     });
-    await settle();
+    await testTool.settle();
     const [event] = got;
     expect(event).toMatchObject({
       area: 'test',
@@ -232,7 +234,9 @@ describe('[36.3] data-source events', () => {
   });
 
   it('[36.3.2] without a key secrets are left out; a config names its section and keys', async () => {
-    config.load({ sources: [env({ HT_DRIVER_HOST: 'db', HT_DRIVER_PASSWORD: 'p' })] });
+    config.load({
+      sources: [testTool.source({ HT_DRIVER_HOST: 'db', HT_DRIVER_PASSWORD: 'p' }, 'env')],
+    });
     const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
     const got: SourceOpened[] = [];
     hooks.add({ opened: (e) => void got.push(e) });
@@ -253,7 +257,7 @@ describe('[36.3] data-source events', () => {
       options,
       library: undefined,
     });
-    await settle();
+    await testTool.settle();
     const [event] = got;
     expect(event?.given).toBe('config');
     expect(event?.hasNative).toBe(false);
@@ -275,7 +279,7 @@ describe('[36.3] data-source events', () => {
       name: 'main',
       openedAt: Date.now() - 50,
     });
-    await settle();
+    await testTool.settle();
     expect(got[0]?.openMs).toBeGreaterThanOrEqual(50);
     expect(got[0]?.name).toBe('main');
   });
@@ -355,7 +359,7 @@ describe('[36.5] the origin of source events', () => {
       name: 'main',
       openedAt: Date.now(),
     });
-    await settle();
+    await testTool.settle();
     expect(got).toHaveLength(2);
     for (const event of got) {
       expect(event.service).toBe(systemInfo.serviceName ?? 'unknown');
@@ -386,9 +390,9 @@ describe('[36.6] hooks of every source and of one connection', () => {
     const got: string[] = [];
     const sent: { channel: string; data: object }[] = [];
     sourceHooks.hook(recorder(got, 'every'));
-    sourceHooks.hook(fakeTransport(sent));
+    sourceHooks.hook(testTool.transport(sent));
     open(new HookSet<SourceHook>('test', '@leyyo/core'));
-    await settle();
+    await testTool.settle();
     expect(got).toEqual(['every']);
     expect(sent.map((s) => s.channel)).toEqual(['test.opened']);
   });
@@ -402,7 +406,7 @@ describe('[36.6] hooks of every source and of one connection', () => {
     own.add(recorder(got, 'own'));
     open(area, own);
     open(area);
-    await settle();
+    await testTool.settle();
     expect(got).toEqual(['own', 'every', 'area']);
   });
 
@@ -414,7 +418,7 @@ describe('[36.6] hooks of every source and of one connection', () => {
     const own = new HookSet<SourceHook>('test', '@leyyo/core');
     own.add(recorder(got, 'own'));
     open(area, own);
-    await settle();
+    await testTool.settle();
     expect(got).toEqual(['every']);
   });
 
@@ -426,33 +430,32 @@ describe('[36.6] hooks of every source and of one connection', () => {
       built += 1;
       return {};
     });
-    await settle();
+    await testTool.settle();
     expect(built).toBe(0);
   });
 
   it('[36.6.5] the hub sends the events of every source through the transport of the area sources', async () => {
     const central: { channel: string; data: object }[] = [];
     const registry: { channel: string; data: object }[] = [];
-    hub.use(fakeTransport(central));
+    hub.use(testTool.transport(central));
     open(new HookSet<SourceHook>('test', '@leyyo/core'));
-    await settle();
+    await testTool.settle();
     expect(central.map((s) => s.channel)).toEqual(['test.opened']);
     hub.$testReset();
     sourceHooks.$testReset();
-    hub.use(fakeTransport(central));
-    hub.use(fakeTransport(registry), { areas: ['sources'] });
+    hub.use(testTool.transport(central));
+    hub.use(testTool.transport(registry), { areas: ['sources'] });
     open(new HookSet<SourceHook>('test', '@leyyo/core'));
-    await settle();
+    await testTool.settle();
     expect(central).toHaveLength(1);
     expect(registry.map((s) => s.channel)).toEqual(['test.opened']);
-    hub.$testReset();
   });
 });
 
 describe('[36.7] messaging endpoints', () => {
   it('[36.7.1] endpoints go up once, the refresh sends the declared and the used ones again', async () => {
     const sent: { channel: string; data: object }[] = [];
-    sourceHooks.hook(fakeTransport(sent));
+    sourceHooks.hook(testTool.transport(sent));
     const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
     const input = {
       area: 'broker',
@@ -472,7 +475,7 @@ describe('[36.7] messaging endpoints', () => {
     messagingHookTool.assigned(area, { ...input, details: { partitions: [0, 3] } });
     messagingHookTool.assigned(area, { ...input, details: { partitions: [0, 3] } });
     messagingHookTool.assigned(area, { ...input, details: { partitions: [1] } });
-    await settle();
+    await testTool.settle();
     expect(sent.map((s) => s.channel)).toEqual([
       'broker.endpoint-declared',
       'broker.endpoint-observed',
@@ -488,7 +491,7 @@ describe('[36.7] messaging endpoints', () => {
     expect(sent[3]?.data).toMatchObject({ kind: 'assigned', details: { partitions: [1] } });
     sent.length = 0;
     messagingHookTool.$testRefresh();
-    await settle();
+    await testTool.settle();
     expect(sent.map((s) => s.channel)).toEqual([
       'broker.endpoint-declared',
       'broker.endpoint-observed',
@@ -496,12 +499,11 @@ describe('[36.7] messaging endpoints', () => {
     sent.length = 0;
     messagingHookTool.$testRefresh();
     idle();
-    await settle();
+    await testTool.settle();
     expect(sent.map((s) => `${s.channel} ${(s.data as { target: string }).target}`)).toEqual([
       'broker.endpoint-declared orders.order-created',
       'broker.endpoint-observed orders.order-paid',
     ]);
-    messagingHookTool.$testReset();
   });
 });
 
@@ -557,7 +559,7 @@ describe('[36.8] messaging policies', () => {
 
   it('[36.8.3] endpoint reports carry the policy and say when the service is outside it', async () => {
     const sent: { channel: string; data: object }[] = [];
-    sourceHooks.hook(fakeTransport(sent));
+    sourceHooks.hook(testTool.transport(sent));
     const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
     messagingHookTool.declared(area, {
       area: 'broker',
@@ -567,20 +569,19 @@ describe('[36.8] messaging policies', () => {
       target: policy.target,
       policy,
     });
-    await settle();
+    await testTool.settle();
     expect(sent[0]?.data).toMatchObject({
       target: 'orders.order-created',
       policy: { owner: 'order-service', isSensitive: true, category: 'order' },
       isOutsidePolicy: true,
     });
-    messagingHookTool.$testReset();
   });
 });
 
 describe('[36.10] paused and resumed readers', () => {
   it('[36.10.1] the new state goes up with the reason and the sender of the command', async () => {
     const sent: { channel: string; data: object }[] = [];
-    sourceHooks.hook(fakeTransport(sent));
+    sourceHooks.hook(testTool.transport(sent));
     const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
     const input = {
       area: 'broker',
@@ -592,7 +593,7 @@ describe('[36.10] paused and resumed readers', () => {
     } as const;
     messagingHookTool.paused(area, input, { reason: 'downstream is down', by: 'ops' });
     messagingHookTool.resumed(area, input, {});
-    await settle();
+    await testTool.settle();
     expect(sent.map((s) => s.channel)).toEqual([
       'broker.endpoint-paused',
       'broker.endpoint-resumed',

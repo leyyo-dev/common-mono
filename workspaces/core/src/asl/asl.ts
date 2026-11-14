@@ -4,6 +4,7 @@ import { DeveloperError } from '../errors/base.error.ts';
 import { knownPii } from '../pipeline/known-pii.ts';
 import { setCallScope, type CallScope } from '../handler/scope.ts';
 import type { Token } from '../di/token.ts';
+import { noContextError } from './no-context.ts';
 
 /** Kinds of contexts: the handler contexts (`http`, `event`...), `app` for startup and `test`. */
 export type AslKind = string;
@@ -17,7 +18,10 @@ interface Frame {
   contextId: ContextId;
   readonly parentIds: readonly ContextId[] | undefined;
   correlationId: string;
+  /** Values set in this service (`asl.set`, a rule set); they win over `inbound`. */
   readonly values: Map<Token<unknown>, unknown>;
+  /** Values suggested by the caller (`propagation.fromHeaders`); read only where no local one is. */
+  readonly inbound: Map<Token<unknown>, unknown>;
   readonly memo: Map<Token<unknown>, unknown>;
   readonly frozen: Set<Token<unknown>>;
 }
@@ -53,6 +57,11 @@ export interface AslLeyyo {
   freeze(key: Token<unknown>): void;
   /** Whether a key of the active context is frozen; `false` outside a context. */
   isFrozen(key: Token<unknown>): boolean;
+  /**
+   * Stores a value suggested by the caller (inbound baggage) in the inbound layer of the active
+   * context: read only while no local value is set, never frozen, replaced by the first local set.
+   */
+  suggest(key: Token<unknown>, value: unknown): void;
 }
 
 /**
@@ -78,6 +87,10 @@ export class Asl implements CallScope {
         this._freeze(key);
       },
       isFrozen: (key) => this._storage.getStore()?.frozen.has(key) ?? false,
+      suggest: (key, value) => {
+        this._frame(`suggest ${key.fqn}`).inbound.set(key, value);
+        this._learn(key, value);
+      },
     };
     return this._view;
   }
@@ -161,6 +174,7 @@ export class Asl implements CallScope {
       parentIds: undefined,
       correlationId: options.correlationId ?? this._nextCorrelationId(),
       values: new Map(options.values),
+      inbound: new Map(),
       memo: new Map(),
       frozen: new Set(),
     };
@@ -186,6 +200,7 @@ export class Asl implements CallScope {
       parentIds: Object.freeze([...(parent.parentIds ?? []), parent.contextId]),
       correlationId: parent.correlationId,
       values: new Map(parent.values),
+      inbound: new Map(parent.inbound),
       memo: new Map(),
       frozen: new Set(parent.frozen),
     };
@@ -248,14 +263,23 @@ export class Asl implements CallScope {
     this._frame(`freeze ${key.fqn}`).frozen.add(key);
   }
 
-  /** The value of the active context, or `undefined` (also outside any context). */
+  /**
+   * The value of the active context, or `undefined` (also outside any context): the local value
+   * when one was set, else the one the caller suggested (inbound baggage).
+   */
   find<T>(key: Token<T>): T | undefined {
-    return this._storage.getStore()?.values.get(key) as T | undefined;
+    const frame = this._storage.getStore();
+    if (frame === undefined) {
+      return undefined;
+    }
+    return (frame.values.has(key) ? frame.values.get(key) : frame.inbound.get(key)) as
+      T | undefined;
   }
 
-  /** Whether the active context holds the key. */
+  /** Whether the active context holds the key, set locally or suggested by the caller. */
   has(key: Token<unknown>): boolean {
-    return this._storage.getStore()?.values.has(key) ?? false;
+    const frame = this._storage.getStore();
+    return frame !== undefined && (frame.values.has(key) || frame.inbound.has(key));
   }
 
   /**
@@ -264,25 +288,35 @@ export class Asl implements CallScope {
    */
   get<T>(key: Token<T>): T {
     const frame = this._frame(`get ${key.fqn}`);
-    if (!frame.values.has(key)) {
+    if (!frame.values.has(key) && !frame.inbound.has(key)) {
       throw new DeveloperError('leyyo.core.asl.missing-value', `${key.fqn} is not set`, {
         key: key.fqn,
         hint: 'asl.get(...) needs the value; nothing set it in the active context or in a parent one.',
         fix: `Use asl.find(${key.fqn}) when it may be missing, or set it earlier in the call: asl.set(token, value).`,
       });
     }
-    return frame.values.get(key) as T;
+    return (frame.values.has(key) ? frame.values.get(key) : frame.inbound.get(key)) as T;
   }
 
   /**
    * Computes a value once per context and keeps it there (also a pending promise, so parallel
-   * callers share it), e.g. the permissions of the caller.
+   * callers share it), e.g. the permissions of the caller. A promise that rejects is dropped, so
+   * the next call computes it again.
    * @throws {DeveloperError} `leyyo.core.asl.no-context` outside a context.
    */
   memo<T>(key: Token<T>, compute: () => T): T {
     const frame = this._frame(`memo ${key.fqn}`);
     if (!frame.memo.has(key)) {
-      frame.memo.set(key, compute());
+      const value = compute();
+      frame.memo.set(key, value);
+      if (value instanceof Promise) {
+        value.catch(() => {
+          // Only the failed promise is forgotten, never a later one.
+          if (frame.memo.get(key) === value) {
+            frame.memo.delete(key);
+          }
+        });
+      }
     }
     return frame.memo.get(key) as T;
   }
@@ -298,7 +332,7 @@ export class Asl implements CallScope {
       contextId: frame.contextId,
       contextPath: this.contextPath,
       correlationId: frame.correlationId,
-      values: Object.fromEntries([...frame.values].map(([k, v]) => [k.fqn, v])),
+      values: Object.fromEntries([...frame.inbound, ...frame.values].map(([k, v]) => [k.fqn, v])),
     });
   }
 
@@ -320,15 +354,7 @@ export class Asl implements CallScope {
   private _frame(action: string): Frame {
     const frame = this._storage.getStore();
     if (frame === undefined) {
-      throw new DeveloperError(
-        'leyyo.core.asl.no-context',
-        `${action} needs an active context (asl.run)`,
-        {
-          action,
-          hint: 'The context lives in async local storage; outside asl.run(...) (or a handler call, which runs in one) there is none to use.',
-          fix: `Call ${action} inside a unit of work: asl.run('app', () => ...) for startup code, or from a handler; in tests asl.$test({}, () => ...).`,
-        },
-      );
+      throw noContextError(action);
     }
     return frame;
   }

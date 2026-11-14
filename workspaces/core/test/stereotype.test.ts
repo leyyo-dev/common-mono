@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { DeveloperError } from '@leyyo/core';
 import {
   BaseError,
   Config,
@@ -34,18 +33,7 @@ import {
   Stereotypes,
   stereotypes,
 } from '@leyyo/core';
-
-const errorOf = (fn: () => unknown): unknown => {
-  try {
-    fn();
-  } catch (e) {
-    return e;
-  }
-  return undefined;
-};
-
-const keyOf = (fn: () => unknown): string | undefined =>
-  (errorOf(fn) as DeveloperError | undefined)?.code;
+import { testTool } from '@leyyo/core/testing';
 
 declare module '@leyyo/core' {
   interface StereotypeMap {
@@ -71,21 +59,23 @@ describe('[32.1] the stereotype registry', () => {
     own.define('test-cache', { description: 'A cache connection', overrides: ['service'] });
     expect(own.has('test-cache')).toBe(true);
     expect(
-      keyOf(() => {
+      testTool.codeOf(() => {
         own.define('test-cache', { description: 'x' });
       }),
     ).toBe('leyyo.core.stereotype.duplicate');
     expect(
-      keyOf(() => {
+      testTool.codeOf(() => {
         own.define('TestCache' as never, { description: 'x' });
       }),
     ).toBe('leyyo.core.stereotype.invalid-kind');
     expect(
-      keyOf(() => {
+      testTool.codeOf(() => {
         own.define('test-listener', { description: 'x', overrides: ['nothing' as never] });
       }),
     ).toBe('leyyo.core.stereotype.unknown');
-    expect(keyOf(() => own.info('nothing' as never))).toBe('leyyo.core.stereotype.unknown');
+    expect(testTool.codeOf(() => own.info('nothing' as never))).toBe(
+      'leyyo.core.stereotype.unknown',
+    );
   });
 
   it('[32.1.3] mark gives a role; of, is, list and report read it', () => {
@@ -136,13 +126,13 @@ describe('[32.1] the stereotype registry', () => {
     expect(own.of(B)?.kind).toBe('config');
     own.$leyyo.mark(C, 'service');
     expect(
-      keyOf(() => {
+      testTool.codeOf(() => {
         own.$leyyo.mark(C, 'error');
       }),
     ).toBe('leyyo.core.stereotype.conflict');
     expect(own.list().length).toBe(3);
     expect(
-      keyOf(() => {
+      testTool.codeOf(() => {
         own.$leyyo.mark(
           class D {
             readonly id = 1;
@@ -171,7 +161,7 @@ describe('[32.1] the stereotype registry', () => {
       readonly id = 1;
     }
     expect(
-      keyOf(() => {
+      testTool.codeOf(() => {
         own.$leyyo.mark(A, 'dto', { sub: 'entity' });
       }),
     ).toBe('leyyo.core.stereotype.unknown-sub');
@@ -179,17 +169,17 @@ describe('[32.1] the stereotype registry', () => {
     own.$leyyo.mark(A, 'dto', { sub: 'entity' });
     expect(own.of(A)?.sub).toBe('entity');
     expect(
-      keyOf(() => {
+      testTool.codeOf(() => {
         own.defineSub('dto', 'entity');
       }),
     ).toBe('leyyo.core.stereotype.duplicate');
     expect(
-      keyOf(() => {
+      testTool.codeOf(() => {
         own.defineSub('provider', 'x');
       }),
     ).toBe('leyyo.core.stereotype.open-subs');
     expect(
-      keyOf(() => {
+      testTool.codeOf(() => {
         own.defineSub('dto', 'Bad');
       }),
     ).toBe('leyyo.core.stereotype.invalid-kind');
@@ -208,7 +198,7 @@ describe('[32.1] the stereotype registry', () => {
     own.$leyyo.mark(A, 'dto');
     expect(own.of(A)?.sub).toBe('entity');
     expect(
-      keyOf(() => {
+      testTool.codeOf(() => {
         own.$leyyo.mark(A, 'dto', { sub: 'partial' });
       }),
     ).toBe('leyyo.core.stereotype.conflict');
@@ -259,7 +249,7 @@ describe('[32.2] roles given by the decorators', () => {
     const def = registry.define({ fqn: 'com.test.stereo.Marker', targets: ['method'] });
     expect(stereotypes.of(def)?.kind).toBe('decorator');
     expect(
-      keyOf(() =>
+      testTool.codeOf(() =>
         registry.define({
           fqn: 'com.test.stereo.BadRole',
           targets: ['method'],
@@ -268,7 +258,7 @@ describe('[32.2] roles given by the decorators', () => {
       ),
     ).toBe('leyyo.core.decorator.stereotype-not-class');
     expect(
-      keyOf(() =>
+      testTool.codeOf(() =>
         registry.define({
           fqn: 'com.test.stereo.UnknownRole',
           targets: ['class'],

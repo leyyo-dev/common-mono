@@ -105,7 +105,8 @@ export class PackageAssets {
   /**
    * Calls `listener` when a file of a kind changes, once for a burst of changes. The folders are
    * watched, not the files, so a Kubernetes ConfigMap update (a symbolic link swapped) is seen too;
-   * only folders that exist when it starts are watched. The listener handles its own failures.
+   * only folders that exist when it starts are watched. The listener handles its own failures; a
+   * folder whose watch fails (removed) is logged and no longer watched.
    * Returns a function that stops watching.
    */
   watch(kind: string, listener: () => void, delayMs = 100): () => void {
@@ -120,6 +121,17 @@ export class PackageAssets {
         clearTimeout(timer);
         timer = setTimeout(listener, delayMs);
         timer.unref();
+      });
+      // A folder removed while watched (a ConfigMap taken away) ends this watcher, never the
+      // process; the logger is loaded then, as it imports this module itself.
+      watcher.on('error', (e) => {
+        watcher.close();
+        void import('../log/logger.ts').then(({ logger }) => {
+          logger.named('leyyo.core.PackageAssets').warn('asset folder watch stopped', {
+            dir,
+            cause: e,
+          });
+        });
       });
       // Watching never keeps the process alive.
       watcher.unref();

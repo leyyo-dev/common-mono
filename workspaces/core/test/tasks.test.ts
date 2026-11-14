@@ -1,27 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  Container,
   DeveloperError,
   Injectable,
-  Lifecycle,
   OnBootstrap,
   OnReady,
   OnShutdown,
-  Registry,
+  logger,
   tasks,
   testResets,
-  type AnyClass,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 
 afterEach(async () => {
   vi.restoreAllMocks();
   await testResets.$testRun();
 });
-
-/** A lifecycle over a container that sees only `classes`, with a registry of its own. */
-function lifecycleOf(classes: readonly AnyClass[]): Lifecycle {
-  return new Lifecycle({ container: new Container({ classes }), registry: new Registry() });
-}
 
 /** The developer error `work` fails with. */
 async function failure(work: () => unknown): Promise<DeveloperError> {
@@ -79,7 +72,7 @@ describe('[47.1] tasks', () => {
     });
     tasks.$testRequest('tasks-test.run', ['--dry-run']);
     expect(tasks.isTask).toBe(true);
-    const lifecycle = lifecycleOf([Store]);
+    const lifecycle = testTool.lifecycle([Store]);
     await lifecycle.start();
     expect(steps).toEqual(['bootstrap', 'task --dry-run', 'shutdown']);
     expect(lifecycle.state).toBe('shutdown');
@@ -92,12 +85,12 @@ describe('[47.1] tasks', () => {
       run: () => Promise.resolve(),
     });
     tasks.$testRequest('tasks-test.missing');
-    const error = await failure(() => lifecycleOf([]).start());
+    const error = await failure(() => testTool.lifecycle([]).start());
     expect(error.code).toBe('leyyo.core.task.unknown');
     expect(error.params['known']).toContain('tasks-test.listed');
     const written = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     tasks.$testRequest('list');
-    await lifecycleOf([]).start();
+    await testTool.lifecycle([]).start();
     expect(String(written.mock.calls[0]?.[0])).toMatch(/tasks-test\.listed\s+Listed/);
   });
 
@@ -118,9 +111,34 @@ describe('[47.1] tasks', () => {
       run: () => Promise.reject(new DeveloperError('tasks-test.broken')),
     });
     tasks.$testRequest('tasks-test.fails');
-    const lifecycle = lifecycleOf([Store]);
+    const lifecycle = testTool.lifecycle([Store]);
     expect((await failure(() => lifecycle.start())).code).toBe('tasks-test.broken');
     expect(steps).toEqual(['bootstrap', 'shutdown']);
     expect(lifecycle.state).toBe('failed');
+  });
+
+  it('[47.1.5] a run that exits flushes the logger first, after a success and after a failure', async () => {
+    const steps: string[] = [];
+    vi.spyOn(logger, 'flush').mockImplementation(() => {
+      steps.push('flush');
+      return Promise.resolve();
+    });
+    vi.spyOn(process, 'exit').mockImplementation((code) => {
+      steps.push(`exit ${String(code)}`);
+      return undefined as never;
+    });
+    tasks.define({ name: 'tasks-test.exits', description: 'Exits', run: () => Promise.resolve() });
+    tasks.$testRequest('tasks-test.exits', [], true);
+    await testTool.lifecycle([]).start();
+    expect(steps).toEqual(['flush', 'exit 0']);
+    steps.length = 0;
+    tasks.define({
+      name: 'tasks-test.exits-failing',
+      description: 'Fails and exits',
+      run: () => Promise.reject(new DeveloperError('tasks-test.broken')),
+    });
+    tasks.$testRequest('tasks-test.exits-failing', [], true);
+    await failure(() => testTool.lifecycle([]).start());
+    expect(steps).toEqual(['flush', 'exit 1']);
   });
 });

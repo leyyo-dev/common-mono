@@ -1,0 +1,252 @@
+import {
+  Container,
+  DeveloperError,
+  Lifecycle,
+  Registry,
+  type AnyClass,
+  type ConfigSource,
+  type HookConsumeOptions,
+  type HookTransport,
+  type LifecycleOptions,
+} from '../index.ts';
+
+/** A config source of `testTool.source(...)`: the raw values and the keys it was asked to clear. */
+export interface TestConfigSource extends ConfigSource {
+  /** Keys removed by `clear` (`@ClearEnv`, secrets), in the order they were cleared. */
+  readonly cleared: readonly string[];
+}
+
+/** One event a recording transport was sent. */
+export interface SentEvent {
+  /** The channel it was sent to. */
+  readonly channel: string;
+  /** The event itself. */
+  readonly data: object;
+}
+
+/**
+ * A hook transport in memory (`testTool.transport()`): it keeps what it is sent, what it is
+ * asked and the channels listened to; `deliver` plays the other side of a consumed channel.
+ */
+export interface RecordingTransport extends HookTransport {
+  /** Every event sent, in order. */
+  readonly sent: SentEvent[];
+  /** The channels asked with `request`, in order. */
+  readonly asked: string[];
+  /** The handler of each consumed channel; removed when the consumer stops. */
+  readonly handlers: Map<string, (data: unknown) => Promise<void>>;
+  /** The mode each channel was consumed with (`undefined`: the transport's default). */
+  readonly modes: Map<string, HookConsumeOptions['mode']>;
+  /** What `request` answers: the value as it is (`undefined` by default), a rejection when it is an `Error`. */
+  answer: unknown;
+  /**
+   * Gives `data` to the handler of `channel`, as the other side would.
+   * @throws {DeveloperError} `leyyo.core.testing.not-consumed` when nobody consumes the channel.
+   */
+  deliver(channel: string, data: unknown): Promise<void>;
+}
+
+/** Test helpers without a test runner: they work under Vitest, `node:test` or any other. */
+export interface TestTool {
+  /**
+   * A config source of raw values by key, named `test` by default
+   * (`config.load({ sources: [...] })`). It reads `values` live, so a test may change them
+   * between loads; `clear` deletes keys from `values`, as `envSource` does from the environment,
+   * and records them in `cleared`. Without values it is an empty source: every key falls back to
+   * its default.
+   */
+  source(values?: Record<string, unknown>, name?: string): TestConfigSource;
+  /** What `work` throws, or `undefined` when it returns. */
+  errorOf(work: () => unknown): unknown;
+  /**
+   * What a promise rejects with, or what `work` throws or its promise rejects with; `undefined`
+   * when it fulfils.
+   */
+  rejectionOf(work: Promise<unknown> | (() => unknown)): Promise<unknown>;
+  /**
+   * The key (`code`) of the `DeveloperError` that `work` throws; `undefined` when it returns.
+   * Another error gives `not-developer-error: <the error>`, so an assertion shows what it was.
+   */
+  codeOf(work: () => unknown): string | undefined;
+  /** `codeOf` of what a promise or `work` rejects with. */
+  rejectionCodeOf(work: Promise<unknown> | (() => unknown)): Promise<string | undefined>;
+  /** Resolves after `ms` milliseconds (`0` by default: after the timers queued so far). */
+  settle(ms?: number): Promise<void>;
+  /** Resolves after the I/O callbacks and promise jobs queued so far (`setImmediate`). */
+  flush(): Promise<void>;
+  /**
+   * A new hook transport in memory. A list given as `sent` receives the sent events too, so a
+   * test may keep its own list.
+   */
+  transport(sent?: SentEvent[]): RecordingTransport;
+  /**
+   * A lifecycle over a container that sees only `classes`, with a registry of its own; other
+   * options (`hookTimeoutMs`, `config`, ...) are passed on.
+   */
+  lifecycle(
+    classes?: readonly AnyClass[],
+    options?: Omit<LifecycleOptions, 'container' | 'registry'>,
+  ): Lifecycle;
+  /**
+   * The non-empty variables that start with `<prefix>_`, keyed by the rest of the name in
+   * camelCase (`LLM_OPENAI_EMBEDDING_MODEL` -> `embeddingModel`); the values stay texts. A suite
+   * that needs a server runs when its keys are there: `testTool.envOf('GRAPHDB_NEO4J').url`.
+   * Reads `process.env` unless `env` is given.
+   */
+  envOf(
+    prefix: string,
+    env?: Readonly<Record<string, string | undefined>>,
+  ): Readonly<Record<string, string>>;
+}
+
+class RecordingTransportImpl implements RecordingTransport {
+  readonly sent: SentEvent[] = [];
+  readonly asked: string[] = [];
+  readonly handlers = new Map<string, (data: unknown) => Promise<void>>();
+  readonly modes = new Map<string, HookConsumeOptions['mode']>();
+  answer: unknown = undefined;
+
+  constructor(private readonly _also: SentEvent[] | undefined) {}
+
+  send(channel: string, data: object): Promise<void> {
+    this.sent.push({ channel, data });
+    this._also?.push({ channel, data });
+    return Promise.resolve();
+  }
+
+  request<R>(channel: string): Promise<R> {
+    this.asked.push(channel);
+    return this.answer instanceof Error
+      ? Promise.reject(this.answer)
+      : Promise.resolve(this.answer as R);
+  }
+
+  consume(
+    channel: string,
+    handler: (data: unknown) => Promise<void>,
+    options?: HookConsumeOptions,
+  ): Promise<() => Promise<void>> {
+    this.handlers.set(channel, handler);
+    this.modes.set(channel, options?.mode);
+    return Promise.resolve(() => {
+      if (this.handlers.get(channel) === handler) {
+        this.handlers.delete(channel);
+      }
+      return Promise.resolve();
+    });
+  }
+
+  deliver(channel: string, data: unknown): Promise<void> {
+    const handler = this.handlers.get(channel);
+    if (handler === undefined) {
+      return Promise.reject(
+        new DeveloperError('leyyo.core.testing.not-consumed', 'Nobody consumes the channel', {
+          channel,
+        }),
+      );
+    }
+    return handler(data);
+  }
+}
+
+class TestToolImpl implements TestTool {
+  source(values: Record<string, unknown> = {}, name = 'test'): TestConfigSource {
+    const cleared: string[] = [];
+    return {
+      name,
+      cleared,
+      keys: () => Object.keys(values),
+      get: (key) => (Object.hasOwn(values, key) ? values[key] : undefined),
+      clear: (keys) => {
+        for (const key of keys) {
+          cleared.push(key);
+          Reflect.deleteProperty(values, key);
+        }
+      },
+    };
+  }
+
+  errorOf(work: () => unknown): unknown {
+    try {
+      work();
+    } catch (e) {
+      return e;
+    }
+    return undefined;
+  }
+
+  async rejectionOf(work: Promise<unknown> | (() => unknown)): Promise<unknown> {
+    try {
+      await (typeof work === 'function' ? work() : work);
+    } catch (e) {
+      return e;
+    }
+    return undefined;
+  }
+
+  codeOf(work: () => unknown): string | undefined {
+    return this._codeOfError(this.errorOf(work));
+  }
+
+  async rejectionCodeOf(work: Promise<unknown> | (() => unknown)): Promise<string | undefined> {
+    return this._codeOfError(await this.rejectionOf(work));
+  }
+
+  settle(ms = 0): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  flush(): Promise<void> {
+    return new Promise((resolve) => setImmediate(resolve));
+  }
+
+  transport(sent?: SentEvent[]): RecordingTransport {
+    return new RecordingTransportImpl(sent);
+  }
+
+  lifecycle(
+    classes: readonly AnyClass[] = [],
+    options: Omit<LifecycleOptions, 'container' | 'registry'> = {},
+  ): Lifecycle {
+    return new Lifecycle({
+      ...options,
+      container: new Container({ classes }),
+      registry: new Registry(),
+    });
+  }
+
+  envOf(
+    prefix: string,
+    env: Readonly<Record<string, string | undefined>> = process.env,
+  ): Readonly<Record<string, string>> {
+    const start = `${prefix}_`;
+    const found: Record<string, string> = {};
+    for (const [key, value] of Object.entries(env)) {
+      if (key.startsWith(start) && value !== undefined && value !== '') {
+        found[this._camel(key.slice(start.length))] = value;
+      }
+    }
+    return found;
+  }
+
+  /** The key of a developer error; a marker naming any other thrown value. */
+  private _codeOfError(error: unknown): string | undefined {
+    if (error === undefined || error instanceof DeveloperError) {
+      return error?.code;
+    }
+    const text = error instanceof Error ? error.toString() : JSON.stringify(error);
+    return `not-developer-error: ${text}`;
+  }
+
+  /** `EMBEDDING_MODEL` -> `embeddingModel`. */
+  private _camel(key: string): string {
+    return key.toLowerCase().replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+  }
+}
+
+/**
+ * Test helpers of `@leyyo/core/testing`, with no test runner behind them: config sources, what a
+ * call throws, waiting for queued work, a recording hook transport, a lifecycle of its own and
+ * the keys of a server suite.
+ */
+export const testTool: TestTool = new TestToolImpl();

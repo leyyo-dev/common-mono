@@ -9,6 +9,7 @@ import type { AnyClass } from '../registry/registry.ts';
 import { HookSet, type HookEmitScope } from './hook-set.ts';
 import type { DigestKey, HookAddOptions, HookTransport } from './hook-transport.ts';
 import { useEverySource, type MessagingHook } from './messaging-hook.ts';
+import { isPlainObject } from '../constants.ts';
 
 /**
  * A secret as it leaves the process: the HMAC-SHA256 of it with the hook's key. One-way, so
@@ -163,12 +164,6 @@ export interface SourceHookTool {
   digest(secret: string, key: DigestKey): SecretDigest;
 }
 
-const isPlain = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' &&
-  value !== null &&
-  !Array.isArray(value) &&
-  (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
-
 const isScalar = (value: unknown): boolean =>
   value === null || ['string', 'number', 'boolean'].includes(typeof value);
 
@@ -285,7 +280,7 @@ class SourceHookToolImpl implements SourceHookTool {
         } else {
           omitted.push(at);
         }
-      } else if (isPlain(value)) {
+      } else if (isPlainObject(value)) {
         out[name] = this._fieldsOf(value, this._nestedOf(cls, name), key, at, omitted);
       } else {
         omitted.push(at);

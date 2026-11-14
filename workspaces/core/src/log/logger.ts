@@ -10,9 +10,11 @@ import { provider } from '../provider/pool.ts';
 import { nameOf } from '../registry/fqn.ts';
 import { LogConfig } from '../config/log.config.ts';
 import { DeveloperWarning } from '../errors/developer-warning.ts';
-import { isLevelOn, type LineLevel, type LogLevel } from './level.ts';
+import { isLevelOn, type LineLevel } from './level.ts';
+import type { LogFormat } from './log-format.ts';
+import type { LogLevel } from './log-level.ts';
 import { lineToJson, LogWriterProvider, type LogLine } from './provider.ts';
-import type { LogContext, LogFormat, LogRecord } from './record.ts';
+import type { LogContext, LogRecord } from './record.ts';
 import { leyyoObject, LogSchemaProvider, type ContextReader } from './schema.ts';
 import { renderText } from './text.ts';
 import {
@@ -59,8 +61,10 @@ export interface PiiKey {
 
 /** What the logger has done so far. */
 export interface LogStatus {
-  /** Lines handed to the providers. */
+  /** Lines the writer took. */
   readonly lines: number;
+  /** Lines the writer threw on; they went to the console instead. */
+  readonly failed: number;
 }
 
 /** What lines are written to: an attached writer, the console, or the records of a test. */
@@ -85,6 +89,8 @@ interface LogState {
   held: LogRecord[] | undefined;
   readonly warned: Set<string>;
   lines: number;
+  /** Lines the writer threw on (written to the console instead). */
+  failed: number;
   readonly codePiiKeys: Set<string>;
   limits: Partial<LogLimits> | undefined;
   /** Letter → npm scope without `@`. */
@@ -187,6 +193,8 @@ export class Logger {
   private readonly _fields: LogFields;
   private readonly _tags: readonly string[];
   private _sw: LevelSwitch | undefined;
+  /** The methods of the levels bound to this logger, for the switch functions they were made of. */
+  private _bound: { fns: LevelSwitch['fns']; methods: Record<LineLevel, LogMethod> } | undefined;
 
   /** @internal */
   constructor(
@@ -236,32 +244,32 @@ export class Logger {
 
   /** Writes at `trace`: very detailed flow; never on in production. Nothing when it is off. */
   get trace(): LogMethod {
-    return this._switch().fns.trace;
+    return this._method('trace');
   }
 
   /** Writes at `debug`: details for troubleshooting; off in production. */
   get debug(): LogMethod {
-    return this._switch().fns.debug;
+    return this._method('debug');
   }
 
   /** Writes at `info`: important business and lifecycle events. */
   get info(): LogMethod {
-    return this._switch().fns.info;
+    return this._method('info');
   }
 
   /** Writes at `warn`: something unexpected that was handled. */
   get warn(): LogMethod {
-    return this._switch().fns.warn;
+    return this._method('warn');
   }
 
   /** Writes at `error`: a unit of work failed and needs attention; with the error that made it fail. */
   get error(): LogMethod {
-    return this._switch().fns.error;
+    return this._method('error');
   }
 
   /** Writes at `fatal`: the process cannot go on; with the error that ends it. */
   get fatal(): LogMethod {
-    return this._switch().fns.fatal;
+    return this._method('fatal');
   }
 
   /**
@@ -272,6 +280,23 @@ export class Logger {
     this._write(DURATION_LEVELS[kind], message, fields === undefined ? [] : [fields], durationMs);
   }
 
+  /**
+   * The method of a level bound to this logger, so it may be passed on (`promise.catch(log.error)`);
+   * the bound methods are made once per state of the switch.
+   */
+  private _method(level: LineLevel): LogMethod {
+    const fns = this._switch().fns;
+    if (this._bound?.fns !== fns) {
+      const methods = {} as Record<LineLevel, LogMethod>;
+      for (const item of LINE_LEVELS) {
+        const fn = fns[item];
+        methods[item] = fn === NOOP ? NOOP : fn.bind(this);
+      }
+      this._bound = { fns, methods };
+    }
+    return this._bound.methods[level];
+  }
+
   /** The switch of this logger's name, found once and kept. */
   private _switch(): LevelSwitch {
     this._sw ??= switchOf(this._state, this.name ?? '');
@@ -280,7 +305,7 @@ export class Logger {
 
   /** Writes a line of a level that is on; the writers of the switches call it. */
   private _line(level: LineLevel, message: string, args: readonly unknown[]): void {
-    emit(this._state, this._build(level, message, args, undefined));
+    emit(this._state, this._safeBuild(level, message, args, undefined));
   }
 
   static {
@@ -314,7 +339,38 @@ export class Logger {
     if (!this.isEnabled(level)) {
       return;
     }
-    emit(this._state, this._build(level, message, args, durationMs));
+    emit(this._state, this._safeBuild(level, message, args, durationMs));
+  }
+
+  /**
+   * `_build`, never throwing: a value that throws while it is read (a getter, a Proxy, the stack
+   * shaper, the message of an error) gives a minimal line with the problem, so a log call never
+   * breaks its caller.
+   */
+  private _safeBuild(
+    level: LineLevel,
+    message: string,
+    args: readonly unknown[],
+    durationMs: number | undefined,
+  ): LogRecord {
+    try {
+      return this._build(level, message, args, durationMs);
+    } catch (e) {
+      let name: string | undefined;
+      try {
+        name = this.name;
+      } catch {
+        name = undefined;
+      }
+      return {
+        level,
+        time: new Date(),
+        ...(name === undefined ? {} : { logger: name }),
+        message,
+        ...(durationMs === undefined ? {} : { durationMs }),
+        problems: [`build: ${describeThrown(e)}`],
+      };
+    }
   }
 
   private _build(
@@ -327,7 +383,8 @@ export class Logger {
     let fields: unknown;
     if (args.length >= 2) {
       [error, fields] = args;
-    } else if (args.length === 1) {
+    } else if (args.length === 1 && args[0] !== undefined) {
+      // An explicit `undefined` (`log.info('msg', maybeFields)`) is no fields and no error.
       const [arg] = args;
       // Objects and functions are fields; an error, a developer warning or a thrown value of
       // another kind is the error.
@@ -350,7 +407,7 @@ export class Logger {
       try {
         fields = (fields as () => unknown)();
       } catch (e) {
-        problems.push(`fields: ${e instanceof Error ? e.message : String(e)}`);
+        problems.push(`fields: ${describeThrown(e)}`);
         fields = undefined;
       }
     }
@@ -579,10 +636,44 @@ function deliver(state: LogState, record: LogRecord): void {
       warnOnce(state, writer, format, schema);
       CONSOLE_OUTPUT.$leyyo.accept(line, 'text');
     }
-  } catch {
-    // A broken writer must not break the caller.
+    state.lines += 1;
+  } catch (e) {
+    // A broken writer must not break the caller, nor lose the line: it goes to the console.
+    state.failed += 1;
+    writerFailed(state, writer, line, e);
   }
-  state.lines += 1;
+}
+
+/** Writes a line the writer threw on to the console; warns once per writer. */
+function writerFailed(state: LogState, writer: LineWriter, line: LogLine, error: unknown): void {
+  try {
+    const key = `failed/${writer.label}`;
+    if (!state.warned.has(key)) {
+      state.warned.add(key);
+      const record: LogRecord = {
+        level: 'warn',
+        time: new Date(),
+        logger: 'leyyo.core.Logger',
+        message: 'log writer failed; its lines are written to the console',
+        fields: { writer: writer.label, error: describeThrown(error) },
+      };
+      CONSOLE_OUTPUT.$leyyo.accept(toLine(record, LEYYO_SHAPE), 'text');
+    }
+    if (writer !== CONSOLE_OUTPUT) {
+      CONSOLE_OUTPUT.$leyyo.accept(line, 'text');
+    }
+  } catch {
+    // The console itself failed; nothing is left to write to.
+  }
+}
+
+/** The message of a thrown value, never throwing itself. */
+function describeThrown(e: unknown): string {
+  try {
+    return e instanceof Error ? e.message : String(e);
+  } catch {
+    return 'unreadable error';
+  }
 }
 
 function warnOnce(
@@ -848,7 +939,7 @@ export class RootLogger extends Logger {
 
   /** What the logger has done so far. */
   status(): LogStatus {
-    return { lines: this._rootState.lines };
+    return { lines: this._rootState.lines, failed: this._rootState.failed };
   }
 
   /**
@@ -899,6 +990,7 @@ export class RootLogger extends Logger {
     state.held = undefined;
     state.warned.clear();
     state.lines = 0;
+    state.failed = 0;
     state.codePiiKeys.clear();
     state.limits = undefined;
     state.stackShaper = undefined;
@@ -928,6 +1020,7 @@ function createState(): LogState {
     held: undefined,
     warned: new Set(),
     lines: 0,
+    failed: 0,
     codePiiKeys: new Set(),
     limits: undefined,
     stackShaper: undefined,

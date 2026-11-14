@@ -1,8 +1,8 @@
-import { DeveloperError } from '../errors/base.error.ts';
 import { asl } from './asl.ts';
 import type { HeaderBag } from './correlation.ts';
 import { aslPropagatedFields } from './rules.ts';
 import { tracing } from './tracing.ts';
+import { noContextError } from './no-context.ts';
 
 /** The W3C Baggage header; OpenTelemetry carries its own entries in it too. */
 const HEADER = 'baggage';
@@ -24,8 +24,15 @@ export interface Propagation {
    */
   toHeaders(headers: Record<string, string>): void;
   /**
-   * Sets the propagated fields found in incoming headers into the active context, through their
-   * rules (type, kinds, set once); an unknown key or a value that breaks a rule is skipped.
+   * Reads the propagated fields found in incoming headers into the inbound layer of the active
+   * context, through the checks of their rules (type, kinds) and their inbound filters (the
+   * language of the call goes through the language policy); an unknown key or a value that breaks
+   * a rule is skipped.
+   *
+   * Call it only for a trusted source (a call from inside the platform): the values are what the
+   * caller claims. They are overridable suggestions, read only while the service has set no value
+   * of its own: a local set replaces them, the first one of a `setOnce` field too (and only that
+   * freezes it). Until replaced they are carried on to the next hop by `toHeaders`.
    * @throws {DeveloperError} `leyyo.core.asl.no-context` outside a context.
    */
   fromHeaders(headers: HeaderBag): void;
@@ -68,14 +75,9 @@ class PropagationImpl implements Propagation {
 
   fromHeaders(headers: HeaderBag): void {
     if (asl.kind === undefined) {
-      throw new DeveloperError(
-        'leyyo.core.asl.no-context',
-        'propagation.fromHeaders needs an active context (asl.run)',
-        {
-          action: 'propagation.fromHeaders',
-          hint: 'The context lives in async local storage; outside asl.run(...) (or a handler call, which runs in one) there is none to use.',
-          fix: "Start the call's context first, then read the headers in it: asl.run(kind, () => { propagation.fromHeaders(headers); ... }).",
-        },
+      throw noContextError(
+        'propagation.fromHeaders',
+        "Start the call's context first, then read the headers in it: asl.run(kind, () => { propagation.fromHeaders(headers); ... }).",
       );
     }
     // The caller's trace context, the parent of this call's span.
@@ -95,7 +97,7 @@ class PropagationImpl implements Propagation {
       }
       try {
         const value: unknown = JSON.parse(decodeURIComponent(pair.slice(at + 1).trim()));
-        found.ruleSet.set(found.field.name as never, value);
+        found.suggest(value);
       } catch {
         // A value from outside that does not fit its field is not carried on.
       }

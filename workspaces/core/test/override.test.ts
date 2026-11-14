@@ -14,19 +14,11 @@ import {
   registry,
   resolveForward,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 
 afterEach(() => {
   logger.$testReset();
 });
-
-const errorOf = (fn: () => unknown): unknown => {
-  try {
-    fn();
-  } catch (e) {
-    return e;
-  }
-  return undefined;
-};
 
 describe('[26.1] overriding a library class', () => {
   it('[26.1.1] the container creates the overrider wherever the target is asked for', () => {
@@ -107,7 +99,7 @@ describe('[26.1] overriding a library class', () => {
         return 0;
       }
     }
-    const notOverridable = errorOf(() => {
+    const notOverridable = testTool.errorOf(() => {
       @Overrider(Locked)
       class Bad extends Locked {
         override close(): number {
@@ -117,7 +109,7 @@ describe('[26.1] overriding a library class', () => {
       return Bad;
     });
     expect((notOverridable as DeveloperError).code).toBe('leyyo.core.override.not-overridable');
-    const notExtending = errorOf(() => {
+    const notExtending = testTool.errorOf(() => {
       @Overrider(Locked)
       class Other {
         open(): number {
@@ -130,7 +122,7 @@ describe('[26.1] overriding a library class', () => {
     @Overrider(Locked)
     class First extends Locked {}
     expect(First).toBeDefined();
-    const twice = errorOf(() => {
+    const twice = testTool.errorOf(() => {
       @Overrider(Locked)
       class Second extends Locked {}
       return Second;

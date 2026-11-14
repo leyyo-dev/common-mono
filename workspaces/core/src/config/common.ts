@@ -1,13 +1,7 @@
 import { Field } from '../pipeline/rules.ts';
 import { defineValidator } from '../pipeline/rules.ts';
-import { defineLiteral } from '../types/type-registry.ts';
 import { Config } from './decorators.ts';
-
-/** Deployment environments; the values of `NODE_ENV` and `DEPLOY_ENV`. */
-export const EnvironmentItems = ['production', 'development', 'staging', 'test'] as const;
-/** One of `EnvironmentItems`. */
-export type Environment = (typeof EnvironmentItems)[number];
-defineLiteral([...EnvironmentItems], 'leyyo.core.Environment');
+import type { Environment } from './environment.ts';
 
 const TimeZone = defineValidator({
   fqn: 'leyyo.core.TimeZone',

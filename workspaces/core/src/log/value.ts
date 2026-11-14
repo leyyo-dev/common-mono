@@ -140,7 +140,7 @@ export interface LoggedError {
  * A value as it is written to a log: the log copy of DTOs (`@Pii`, `@Secret`, `@Exclude`), then
  * plain JSON-ready data with personal data keys, known personal data values and credentials
  * masked, cut to the limits. Never throws: cycles become `[Circular]`, values nested too deep
- * `[Deep]`.
+ * `[Deep]`, a value that throws while it is read `[Unreadable]`.
  * @internal
  */
 export function toLogValue(
@@ -154,7 +154,12 @@ export function toLogValue(
   } catch {
     copy = value;
   }
-  return toPlain(copy, [], 0, options, track);
+  try {
+    return toPlain(copy, [], 0, options, track);
+  } catch {
+    // A getter, a Proxy or the stack shaper threw while the value was read.
+    return '[Unreadable]';
+  }
 }
 
 /**

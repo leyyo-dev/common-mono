@@ -11,7 +11,6 @@ import {
   defineHost,
   defineValidator,
   defineView,
-  DeveloperError,
   Exclude,
   Expose,
   Field,
@@ -34,15 +33,7 @@ import {
   Input,
   PipelineSettings,
 } from '@leyyo/core';
-
-const codeOf = (fn: () => unknown): string | undefined => {
-  try {
-    fn();
-  } catch (e) {
-    return e instanceof DeveloperError ? e.code : `not-developer-error: ${String(e)}`;
-  }
-  return undefined;
-};
+import { testTool } from '@leyyo/core/testing';
 
 const UserView = defineView(true, 'dto.test.UserView', 'public', 'self', 'admin');
 const ReportView = defineView('dto.test.ReportView', 'summary', 'full');
@@ -85,14 +76,16 @@ describe('[12.1] rule sets', () => {
   });
 
   it('[12.1.2] refuses a second default, a duplicate, empty or dotted keys', () => {
-    expect(codeOf(() => defineView(true, 'dto.test.Other', 'a'))).toBe(
+    expect(testTool.codeOf(() => defineView(true, 'dto.test.Other', 'a'))).toBe(
       'leyyo.core.rule-set.second-default',
     );
-    expect(codeOf(() => defineView('dto.test.UserView', 'a'))).toBe(
+    expect(testTool.codeOf(() => defineView('dto.test.UserView', 'a'))).toBe(
       'leyyo.core.rule-set.duplicate',
     );
-    expect(codeOf(() => defineView('dto.test.Empty'))).toBe('leyyo.core.rule-set.invalid');
-    expect(codeOf(() => defineView('dto.test.Dotted', 'a.b'))).toBe('leyyo.core.rule-set.invalid');
+    expect(testTool.codeOf(() => defineView('dto.test.Empty'))).toBe('leyyo.core.rule-set.invalid');
+    expect(testTool.codeOf(() => defineView('dto.test.Dotted', 'a.b'))).toBe(
+      'leyyo.core.rule-set.invalid',
+    );
   });
 
   it('[12.1.3] resolves a set by itself, its FQN, the default or none', () => {
@@ -101,10 +94,10 @@ describe('[12.1] rule sets', () => {
     expect(ruleSets.resolve('view', true, 'x')).toBe(UserView);
     expect(ruleSets.resolve('group', true, 'x')).toBe(Step);
     expect(ruleSets.resolve('view', false, 'x')).toBeUndefined();
-    expect(codeOf(() => ruleSets.resolve('view', 'dto.test.Missing', 'x'))).toBe(
+    expect(testTool.codeOf(() => ruleSets.resolve('view', 'dto.test.Missing', 'x'))).toBe(
       'leyyo.core.rule-set.unknown',
     );
-    expect(codeOf(() => ruleSets.resolve('group', UserView, 'x'))).toBe(
+    expect(testTool.codeOf(() => ruleSets.resolve('group', UserView, 'x'))).toBe(
       'leyyo.core.rule-set.wrong-kind',
     );
   });
@@ -128,7 +121,9 @@ describe('[12.2] views', () => {
     class BadView {
       @Field('text') @Expose(UserView, 'root' as 'admin') secret!: string;
     }
-    expect(codeOf(() => cast({ secret: 'x' }, BadView))).toBe('leyyo.core.rule-set.unknown-key');
+    expect(testTool.codeOf(() => cast({ secret: 'x' }, BadView))).toBe(
+      'leyyo.core.rule-set.unknown-key',
+    );
     class Unbound {
       @Field('text') @Expose(false, 'beta') flag!: string;
     }
@@ -163,7 +158,9 @@ describe('[12.2] views', () => {
       ctx.set(VIEW, 'admin');
     });
     expect(asAdmin).toMatchObject({ body: { name: 'Ann', phone: '555', note: 'n' } });
-    expect(codeOf(() => compileHandler(UserApi, 'typo'))).toBe('leyyo.core.rule-set.unknown-key');
+    expect(testTool.codeOf(() => compileHandler(UserApi, 'typo'))).toBe(
+      'leyyo.core.rule-set.unknown-key',
+    );
   });
 });
 
@@ -208,7 +205,7 @@ describe('[12.3] groups and conditions', () => {
         // never called
       }
     }
-    expect(codeOf(() => compileHandler(CompanyApi, 'create'))).toBe(
+    expect(testTool.codeOf(() => compileHandler(CompanyApi, 'create'))).toBe(
       'leyyo.core.rule-set.unknown-key',
     );
   });
@@ -240,7 +237,7 @@ describe('[12.4] mapped types', () => {
     expect(Object.keys(cast<NameDto>({ name: 'Ann' }, NameDto))).toEqual(['age', 'name']);
     expect(cast<PublicDto>({ name: 'Ann' }, PublicDto).age).toBe(18);
     expect(() => parseInput({ name: 'A' }, NameDto)).toThrow(ValidationError);
-    expect(codeOf(() => PickType(CreateUserDto, ['nope' as 'name']))).toBe(
+    expect(testTool.codeOf(() => PickType(CreateUserDto, ['nope' as 'name']))).toBe(
       'leyyo.core.dto.unknown-field',
     );
   });
@@ -253,7 +250,7 @@ describe('[12.4] mapped types', () => {
     const signup = cast<SignupDto>({ name: 'Ann', email: 'a@b.c', city: 'Rome' }, SignupDto);
     expect(signup.city).toBe('Rome');
     expect(signup.age).toBe(18);
-    expect(codeOf(() => IntersectionType(CreateUserDto, CreateUserDto))).toBe(
+    expect(testTool.codeOf(() => IntersectionType(CreateUserDto, CreateUserDto))).toBe(
       'leyyo.core.dto.field-conflict',
     );
   });
@@ -297,8 +294,8 @@ describe('[12.5] generic DTOs', () => {
       generic(PageDto, generic(PageDto, ItemDto)),
     );
     expect(nested.items[0]?.items[0]).toBeInstanceOf(ItemDto);
-    expect(codeOf(() => cast({ items: [] }, PageDto))).toBe('leyyo.core.type.arity');
-    expect(codeOf(() => generic('string[]', ItemDto))).toBe('leyyo.core.type.not-generic');
+    expect(testTool.codeOf(() => cast({ items: [] }, PageDto))).toBe('leyyo.core.type.arity');
+    expect(testTool.codeOf(() => generic('string[]', ItemDto))).toBe('leyyo.core.type.not-generic');
   });
 
   it('[12.5.3] a subclass fixes the parameter with bind and is used without arguments', () => {
@@ -318,7 +315,13 @@ describe('[12.5] generic DTOs', () => {
   });
 
   it('[12.5.5] type parameters are unique PascalCase names', () => {
-    expect(codeOf(() => Dto({ params: ['t'] }))).toBe('leyyo.core.dto.invalid-param');
-    expect(codeOf(() => Dto({ params: ['T', 'T'] }))).toBe('leyyo.core.dto.invalid-param');
+    expect(testTool.codeOf(() => Dto({ params: ['t'] }))).toBe('leyyo.core.dto.invalid-param');
+    expect(testTool.codeOf(() => Dto({ params: ['T', 'T'] }))).toBe('leyyo.core.dto.invalid-param');
+  });
+});
+
+describe('[12.6] fields without a type', () => {
+  it('[12.6.1] @Field() fails until leyyo fill writes the type', () => {
+    expect(testTool.codeOf(() => Field())).toBe('leyyo.core.dto.no-type');
   });
 });

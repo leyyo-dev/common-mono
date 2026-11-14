@@ -2,6 +2,7 @@ import { List } from '../types/list.ts';
 import type { TypeNode } from '../types/node.ts';
 import { getTypeTag, tagType } from '../types/tag.ts';
 import type { PathSegment } from '../types/walk.ts';
+import { isPlainObject } from '../constants.ts';
 
 /**
  * What a validator or pipe of a field applies to: the value itself (`self`), every item of an
@@ -57,14 +58,6 @@ function entrySegment(scope: 'keys' | 'values', key: unknown, index: number): Pa
     return { key: index };
   }
   return typeof key === 'string' || typeof key === 'number' ? key : index;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false;
-  }
-  const proto = Object.getPrototypeOf(value) as object | null;
-  return proto === null || proto === Object.prototype;
 }
 
 /** Copies the logical type tag of `source` to `target` and returns `target`. */

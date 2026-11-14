@@ -17,6 +17,9 @@
 🟩 dto
 🟩 validation
 🟩 config
+🟩 nodejs
+🟩 async-local-storage
+🟩 context
 
 🟦 typescript
 
@@ -126,7 +129,10 @@ async *feed(): AsyncGenerator<OrderDto> {
 
 The call ends with its stream: the outcome (`callHandler.isOk`...), the log line of a failure and
 the duration come when the last item is read, when an item fails (the stream then throws a
-`BaseError`) or when the reader stops early.
+`BaseError`) or when the reader stops early. A reader that stops early got only part of the
+stream, so the call is not a success: its source stops first, then the call-scoped instances get
+`fail` with a `StreamStoppedError` (no status: the reader is gone, nothing is answered) instead
+of `complete`, and are released.
 
 ## What a call knows about itself
 
@@ -171,8 +177,18 @@ Transports carry two things of a context to the next service; services never wri
   brokers and pub/sub (always `correlation-id`).
 - The fields marked `propagate`: `propagation.toHeaders(headers)` writes them into the W3C
   `baggage` header, one entry per field (its FQN, its value as percent-encoded JSON), after the
-  entries already there; `propagation.fromHeaders(headers)`, inside the new context, sets the ones
-  it knows through their rules and skips the rest. The same header serves HTTP and events.
+  entries already there; `propagation.fromHeaders(headers)`, inside the new context, reads the ones
+  it knows through the checks of their rules (type, kinds) and skips the rest. The same header
+  serves HTTP and events. A transport calls `fromHeaders` only for a trusted source.
+- Values read from the baggage are suggestions, kept in an inbound layer of the context: a field
+  reads the local value when the service set one, else the inbound one, else its default, and
+  `toHeaders` carries an inbound value on to the next hop until a local one replaces it. An
+  inbound value never freezes a `setOnce` field: the first local set (the tenant or the caller
+  identity written by the authentication) replaces it and only then freezes the field. The call's
+  language and locale from the baggage go through the language policy like `callLanguage.set`;
+  a tag it does not accept is dropped.
+- Personal data never travels this way: `defineAslRules` refuses a field marked both `pii` and
+  `propagate` (`leyyo.core.asl.propagate-pii`).
 - The trace context, when a tracer is plugged in (below): `propagation.toHeaders` writes the W3C
   `traceparent` of the active span, `propagation.fromHeaders` keeps the caller's as the parent of
   the call's span.
@@ -194,7 +210,8 @@ package.json (a package outside a monorepo, or one of another group), the monore
 nothing happens and nothing is loaded. `compileHandler` starts the span after the transport's
 `prepare` (which reads the caller's `traceparent`), runs the handler with it active, so the spans
 of the libraries below it are its children, and ends it with the outcome. The span's attributes
-are the call fields whose rule names an OpenTelemetry `attribute`, never personal data:
+are the call fields whose rule names an OpenTelemetry `attribute`, never personal data
+(`defineAslRules` refuses `attribute` with `pii`: `leyyo.core.asl.attribute-pii`):
 
 ```ts
 export const httpCall = defineAslRules<HttpCallFields>('leyyo.server.HttpCall', {
@@ -314,3 +331,38 @@ owner })`, which refuses:
 - an attach from the code of another package (one registered with its guard's
   `import.meta.url`): `leyyo.core.pool.attach-from-package`. A callback of the application that a
   package calls is the application's own code and may attach.
+
+## Test helpers
+
+`@leyyo/core/testing` holds helpers for the tests of every leyyo package and application. It
+imports no test runner, so it works under Vitest, `node:test` or any other; it is never loaded by
+`@leyyo/core` itself.
+
+```ts
+import { testTool } from '@leyyo/core/testing';
+```
+
+| Helper                                      | What it gives                                                                                                                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `testTool.source(values?, name?)`           | a config source of raw values (`test` by default); without values an empty one. It reads `values` live; `clear` deletes from them and records the keys in `cleared` |
+| `testTool.errorOf(work)`                    | what `work` throws, or `undefined`                                                                                                                                  |
+| `testTool.rejectionOf(promise \| work)`     | what a promise rejects with (or `work` throws or rejects with), or `undefined`                                                                                      |
+| `testTool.codeOf(work)`                     | the key of the `DeveloperError` that `work` throws; `not-developer-error: ...` for another error, `undefined` when it returns                                       |
+| `testTool.rejectionCodeOf(promise \| work)` | the same for a rejection                                                                                                                                            |
+| `testTool.settle(ms?)`                      | waits `ms` milliseconds (`0`: after the timers queued so far)                                                                                                       |
+| `testTool.flush()`                          | waits for the I/O callbacks queued so far (`setImmediate`)                                                                                                          |
+| `testTool.transport(sent?)`                 | a hook transport in memory: `sent`, `asked`, `handlers`, `modes`, an `answer` for `request`, `deliver(channel, data)`                                               |
+| `testTool.lifecycle(classes?, options?)`    | a lifecycle over a container that sees only `classes`, with a registry of its own                                                                                   |
+| `testTool.envOf(prefix, env?)`              | the non-empty variables `<PREFIX>_*`, keyed in camelCase (`GRAPHDB_NEO4J_URL` → `url`); a server suite runs when its keys are set                                   |
+
+```ts
+config.load({ sources: [testTool.source({ ORDERS_PAGE_SIZE: '30' })] });
+expect(testTool.codeOf(() => Config('bad name'))).toBe('leyyo.core.fqn.invalid');
+expect(await testTool.rejectionOf(store.open())).toBeInstanceOf(StoreUnavailableError);
+
+const sent: SentEvent[] = [];
+hooks.add(testTool.transport(sent));
+
+const neo4j = testTool.envOf('GRAPHDB_NEO4J');
+describe.runIf(neo4j['url'] !== undefined)('[3.1] on a server', () => { ... });
+```

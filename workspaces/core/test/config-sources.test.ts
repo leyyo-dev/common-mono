@@ -6,6 +6,7 @@ import {
   Config,
   config,
   ConfigKey,
+  deployEnvironment,
   envSource,
   Field,
   fileSource,
@@ -66,6 +67,12 @@ describe('[21.1] sources', () => {
     expect(source.get('NODE_TEST_HOST')).toBe('lower');
     source.clear?.(['NODE_TEST_API_KEY']);
     expect(env).toEqual({ node_test_host: 'lower' });
+  });
+
+  it('[21.1.4] a blank DEPLOY_ENV is unset, so NODE_ENV picks the file of the environment', () => {
+    expect(deployEnvironment({ DEPLOY_ENV: '', NODE_ENV: 'staging' })).toBe('staging');
+    expect(deployEnvironment({ DEPLOY_ENV: ' ', NODE_ENV: '' })).toBeUndefined();
+    expect(deployEnvironment({ DEPLOY_ENV: 'qa', NODE_ENV: 'production' })).toBe('qa');
   });
 });
 

@@ -1,5 +1,6 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import { isValidFqn, peekFqn } from './fqn.ts';
+import { KEBAB_CASE } from '../constants.ts';
 
 /**
  * The stereotypes known to the type system. A package adds its own by module augmentation, next to
@@ -100,8 +101,6 @@ interface Mark {
   readonly kind: StereotypeKind;
   readonly sub: string | undefined;
 }
-
-const KIND = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 const BUILTIN: readonly (readonly [StereotypeKind, StereotypeInfo])[] = [
   ['service', { description: 'A class the container creates', suffix: 'service' }],
@@ -332,7 +331,7 @@ export class Stereotypes {
 
   /** @internal */
   private _assertKind(name: string): void {
-    if (!KIND.test(name)) {
+    if (!KEBAB_CASE.test(name)) {
       throw new DeveloperError(
         'leyyo.core.stereotype.invalid-kind',
         `A stereotype and its sub-kinds are kebab-case, not "${name}"`,

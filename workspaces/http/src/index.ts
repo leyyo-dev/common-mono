@@ -1,7 +1,5 @@
-// @leyyo/core first: it loads the Symbol.metadata polyfill the decorators below need.
-import { packageGuard } from '@leyyo/core';
-
-packageGuard.register('@leyyo/common-http', import.meta.url);
+// First: a second copy of the package fails before any of its definitions are made.
+import './guard.ts';
 
 export { isHttpFile, type HttpFile } from './file.ts';
 export {

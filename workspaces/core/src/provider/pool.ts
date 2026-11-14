@@ -1,7 +1,8 @@
 import { stereotypes } from '../registry/stereotype.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import type { RootLogger } from '../log/logger.ts';
-import { attachGuard } from './attach-guard.ts';
+import { KEBAB_CASE } from '../constants.ts';
+import type { Provider } from './provider.ts';
 
 /**
  * The areas Leyyo defines (or will), each with its own abstract provider class; an application or
@@ -17,152 +18,6 @@ export const BUILTIN_PROVIDER_AREAS: readonly string[] = Object.freeze([
   'grpc-server',
   'grpc-client',
 ]);
-
-const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
-
-/**
- * Base of every provider: what runs the application (an HTTP framework, a WebSocket server) or
- * does a local job for it (a log writer, a log schema). Each area has its own abstract subclass
- * (`LogWriterProvider`, ...), defined with `provider.defineArea`. A provider is never created with
- * `new`: `XProvider.create(name?)` gives its setup, whose `attach()` creates it and adds it to the
- * pool. Remote systems (databases, caches, brokers...) are not providers.
- */
-export abstract class Provider<N = unknown> {
-  /** The area, e.g. `log-writer`, `http-server`. */
-  abstract readonly area: string;
-  /** The technology, e.g. `pino`, `fastify`. */
-  readonly tech: string;
-  /** Unique within the area; the technology by default (`default` in an area with several). */
-  readonly name: string;
-  /** The library's object, for what it can do beyond Leyyo. */
-  abstract readonly native: N;
-
-  /**
-   * Takes the technology and the name the setup was given; only the setup creates providers.
-   * @throws {DeveloperError} `leyyo.core.provider.invalid-name` for a name that is not kebab-case.
-   */
-  protected constructor(tech: string, name?: string) {
-    const label = name ?? tech;
-    if (!KEBAB.test(tech) || !KEBAB.test(label)) {
-      throw new DeveloperError(
-        'leyyo.core.provider.invalid-name',
-        `Provider technology and name must be kebab-case: ${tech}, ${label}`,
-        {
-          tech,
-          name: label,
-          hint: 'Provider names are part of labels and lookups (provider.get(Class, name)); kebab-case keeps them one form everywhere.',
-          fix: "Give the setup a kebab-case name, e.g. XProvider.named('orders-admin'); a provider class passes a kebab-case technology to super(tech, name).",
-        },
-      );
-    }
-    this.tech = tech;
-    this.name = label;
-  }
-
-  /**
-   * The setup of a provider with a name: `FastifyProvider.named('admin').http({ ... })`; the same
-   * as `create(name)`. Without a name a provider is set up with `create()`.
-   */
-  static named<S>(this: { create(name?: string): S }, name: string): S {
-    return this.create(name);
-  }
-
-  /** `tech`, or `tech:name` when the name differs: `postgres:replica`. */
-  get label(): string {
-    return this.name === this.tech ? this.tech : `${this.tech}:${this.name}`;
-  }
-}
-
-/** Creates the provider from the options its setup collected. */
-export type ProviderFactory<P extends Provider, O extends object> = (
-  options: Readonly<Partial<O>>,
-  name: string | undefined,
-) => P;
-
-/**
- * The setup of a provider: only setup methods and `attach()`. Each area adds its method
- * (`.http(...)`, `.writer(...)`), each technology its own (`.fastify(...)`, `.pino(...)`); every
- * method returns the setup, so they chain, and is called at most once. `attach()` is optional: it
- * creates the provider there and returns it; a setup left without it is attached when the
- * application starts. After that, a setup method is a developer error.
- */
-export class ProviderSetup<P extends Provider, O extends object = object> {
-  private readonly _name: string | undefined;
-  private readonly _create: ProviderFactory<P, O>;
-  private readonly _options: Partial<O> = {};
-  private _isUsed = false;
-
-  /**
-   * Takes the name given to `create` and how the provider is made; a provider class passes a
-   * closure that calls its protected constructor.
-   */
-  constructor(name: string | undefined, create: ProviderFactory<P, O>) {
-    attachGuard.check({
-      kind: 'provider',
-      name: name ?? 'main',
-      owner: '@leyyo/core',
-      skipCreator: true,
-    });
-    this._name = name;
-    this._create = create;
-    provider.$leyyo.track(this);
-  }
-
-  /**
-   * Creates the provider and adds it to the pool; returns it.
-   * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction` and
-   * `leyyo.core.pool.attach-from-package` (`attachGuard`), `leyyo.core.provider.attached` for a second call, the checks of the
-   * area (`provider.$leyyo.attach`) and `leyyo.core.provider.missing-options` when the provider needs an
-   * option that was not given.
-   */
-  attach(): P {
-    attachGuard.check({ kind: 'provider', name: this._name ?? 'main', owner: '@leyyo/core' });
-    const created = this._build();
-    provider.$leyyo.attach(created);
-    return created;
-  }
-
-  /**
-   * Stores the options of one setup method; each method may be called once, before `attach`.
-   * @throws {DeveloperError} `leyyo.core.provider.repeated-option`, `leyyo.core.provider.attached`.
-   */
-  protected set<K extends keyof O>(key: K, value: O[K]): this {
-    this._assertOpen();
-    if (Object.hasOwn(this._options, key)) {
-      throw new DeveloperError(
-        'leyyo.core.provider.repeated-option',
-        `.${String(key)}() can be called once on a provider setup`,
-        {
-          method: String(key),
-          hint: 'Each setup method sets one group of options; a second call would silently replace the first.',
-          fix: `Pass all the options in one .${String(key)}({ ... }) call; for a second provider, start a new setup with XProvider.named('other-name').`,
-        },
-      );
-    }
-    this._options[key] = value;
-    return this;
-  }
-
-  private _build(): P {
-    this._assertOpen();
-    this._isUsed = true;
-    provider.$leyyo.untrack(this);
-    return this._create(this._options, this._name);
-  }
-
-  private _assertOpen(): void {
-    if (this._isUsed) {
-      throw new DeveloperError(
-        'leyyo.core.provider.attached',
-        'This provider setup is already attached; create a new one',
-        {
-          hint: 'A setup creates one provider at attach(); after it, its options and attach() no longer reach anything.',
-          fix: "Set every option before attach(), and start a new setup for another provider: XProvider.create() or XProvider.named('other-name').",
-        },
-      );
-    }
-  }
-}
 
 /** A provider class (of an area, or a technology); its constructor is protected, so only its prototype is typed. */
 // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- `instanceof` needs a Function; the prototype carries the type
@@ -236,7 +91,7 @@ export class ProviderPool {
    * @throws {DeveloperError} `leyyo.core.provider.invalid-area`, `leyyo.core.provider.duplicate-area`.
    */
   defineArea<P extends Provider>(spec: ProviderAreaSpec<P>): void {
-    if (!KEBAB.test(spec.area)) {
+    if (!KEBAB_CASE.test(spec.area)) {
       throw new DeveloperError(
         'leyyo.core.provider.invalid-area',
         `Provider area "${spec.area}" must be kebab-case`,

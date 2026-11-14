@@ -1,5 +1,7 @@
-import { Provider, ProviderSetup } from '../provider/pool.ts';
-import type { LogFormat, LogRecord } from './record.ts';
+import { Provider } from '../provider/provider.ts';
+import { ProviderSetup } from '../provider/setup.ts';
+import type { LogFormat } from './log-format.ts';
+import type { LogRecord } from './record.ts';
 
 /** A line on its way to the providers: the record, and its JSON and text forms, each built once. */
 export interface LogLine {

@@ -185,10 +185,11 @@ export class Lifecycle {
 
   private async _start(): Promise<void> {
     const started = performance.now();
-    // Lines written while starting wait until the log providers and format are known.
-    logger.$leyyo.hold();
+    // A second start fails here, before anything is held: the logger never stays holding.
     this._moveTo('config');
     try {
+      // Lines written while starting wait until the log providers and format are known.
+      logger.$leyyo.hold();
       if (!this._config.isLoaded) {
         this._config.load();
         this._logConfig();
@@ -250,6 +251,8 @@ export class Lifecycle {
       this._state = 'failed';
       if (tasks.requested?.shouldExit === true) {
         log().error('task failed', e, { task: tasks.requested.name });
+        // An asynchronous writer still holds the lines; exiting now would lose them.
+        await logger.flush();
         process.exit(1);
       }
       throw e;
@@ -291,6 +294,7 @@ export class Lifecycle {
     await this._shutdownCreated();
     this._state = 'shutdown';
     if (request.shouldExit) {
+      await logger.flush();
       process.exit(0);
     }
   }
@@ -464,10 +468,17 @@ export class Lifecycle {
     }
   }
 
-  /** Removes the listeners of `_attachListeners`, after the drain hooks. */
+  /**
+   * Removes the listeners of `_attachListeners`, after the drain hooks. A detach that throws is
+   * logged and the others still run, so the stop and the shutdown hooks go on.
+   */
   private _detachListeners(): void {
     for (const stop of this._listenerStops.splice(0)) {
-      stop();
+      try {
+        stop();
+      } catch (e) {
+        log().error('listener detach failed', e);
+      }
     }
   }
 

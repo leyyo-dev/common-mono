@@ -5,42 +5,12 @@ import {
   Config,
   config,
   ConfigLoadError,
-  DeveloperError,
   Field,
   forkConfig,
   Host,
   Secret,
-  type ConfigSource,
 } from '@leyyo/core';
-
-interface FakeSource extends ConfigSource {
-  readonly cleared: string[];
-}
-
-function source(name: string, values: Record<string, unknown>): FakeSource {
-  const cleared: string[] = [];
-  return {
-    name,
-    cleared,
-    keys: () => Object.keys(values),
-    get: (key) => values[key],
-    clear: (keys) => {
-      cleared.push(...keys);
-      for (const key of keys) {
-        Reflect.deleteProperty(values, key);
-      }
-    },
-  };
-}
-
-const codeOf = (fn: () => unknown): string | undefined => {
-  try {
-    fn();
-  } catch (e) {
-    return e instanceof DeveloperError ? e.code : `not-developer-error: ${String(e)}`;
-  }
-  return undefined;
-};
+import { testTool } from '@leyyo/core/testing';
 
 /** A driver's config: required keys, asked for only when the driver reads it. */
 @Config('alias.test.SqlPg', { prefix: 'AT_SQL_PG', onDemand: true })
@@ -76,18 +46,18 @@ beforeEach(() => {
 
 describe('[34.1] sections on demand', () => {
   it('[34.1.1] load skips them, so their required keys are not needed', () => {
-    expect(config.load({ sources: [source('env', {})] })).toEqual([]);
+    expect(config.load({ sources: [testTool.source({}, 'env')] })).toEqual([]);
     expect(config.report().some((r) => r.section === 'alias.test.SqlPg')).toBe(false);
   });
 
   it('[34.1.2] the first read builds them, all problems at once', () => {
     config.load({
-      sources: [source('env', { AT_SQL_PG_HOST: 'db.local', AT_SQL_PG_PASSWORD: 'p' })],
+      sources: [testTool.source({ AT_SQL_PG_HOST: 'db.local', AT_SQL_PG_PASSWORD: 'p' }, 'env')],
     });
     expect(config.get(SqlPgConfig)).toMatchObject({ host: 'db.local', port: 5432 });
     expect(config.report().find((r) => r.key === 'AT_SQL_PG_HOST')?.status).toBe('filled');
     config.$testReset();
-    config.load({ sources: [source('env', {})] });
+    config.load({ sources: [testTool.source({}, 'env')] });
     let error: unknown;
     try {
       config.get(SqlPgConfig);
@@ -101,7 +71,7 @@ describe('[34.1] sections on demand', () => {
   });
 
   it('[34.1.3] clear their secrets when they are built', () => {
-    const env = source('env', { AT_SQL_PG_HOST: 'db.local', AT_SQL_PG_PASSWORD: 'p' });
+    const env = testTool.source({ AT_SQL_PG_HOST: 'db.local', AT_SQL_PG_PASSWORD: 'p' }, 'env');
     config.load({ sources: [env] });
     expect(env.cleared).toEqual([]);
     expect(config.get(SqlPgConfig).password).toBe('p');
@@ -110,19 +80,19 @@ describe('[34.1] sections on demand', () => {
 
   it('[34.1.4] once read, the next load rebuilds them', () => {
     config.load({
-      sources: [source('env', { AT_SQL_PG_HOST: 'a.local', AT_SQL_PG_PASSWORD: 'p' })],
+      sources: [testTool.source({ AT_SQL_PG_HOST: 'a.local', AT_SQL_PG_PASSWORD: 'p' }, 'env')],
     });
     config.get(SqlPgConfig);
     config.load({
-      sources: [source('env', { AT_SQL_PG_HOST: 'b.local', AT_SQL_PG_PASSWORD: 'p' })],
+      sources: [testTool.source({ AT_SQL_PG_HOST: 'b.local', AT_SQL_PG_PASSWORD: 'p' }, 'env')],
     });
     expect(config.get(SqlPgConfig).host).toBe('b.local');
-    expect(() => config.load({ sources: [source('env', {})] })).toThrow(ConfigLoadError);
+    expect(() => config.load({ sources: [testTool.source({}, 'env')] })).toThrow(ConfigLoadError);
   });
 
   it('[34.1.5] a fork stays on demand; nothing is read before the load', () => {
-    expect(codeOf(() => config.get(VectorPgConfig))).toBe('leyyo.core.config.not-loaded');
-    config.load({ sources: [source('env', {})] });
+    expect(testTool.codeOf(() => config.get(VectorPgConfig))).toBe('leyyo.core.config.not-loaded');
+    config.load({ sources: [testTool.source({}, 'env')] });
     expect(config.report().some((r) => r.section === 'alias.test.VectorPg')).toBe(false);
   });
 });
@@ -131,7 +101,10 @@ describe('[34.2] aliases', () => {
   it('[34.2.1] are read in order when the key itself is not set; the report names them', () => {
     config.load({
       sources: [
-        source('env', { AT_PGHOST: 'pg.local', AT_DB_PORT: '6000', AT_SQL_PG_PASSWORD: 'p' }),
+        testTool.source(
+          { AT_PGHOST: 'pg.local', AT_DB_PORT: '6000', AT_SQL_PG_PASSWORD: 'p' },
+          'env',
+        ),
       ],
     });
     expect(config.get(SqlPgConfig)).toMatchObject({ host: 'pg.local', port: 6000 });
@@ -145,12 +118,15 @@ describe('[34.2] aliases', () => {
     config.$testReset();
     config.load({
       sources: [
-        source('env', {
-          AT_VECTOR_PG_HOST: 'v.local',
-          AT_VECTOR_PG_PASSWORD: 'p',
-          AT_PGPORT: '7000',
-          AT_DB_PORT: '6000',
-        }),
+        testTool.source(
+          {
+            AT_VECTOR_PG_HOST: 'v.local',
+            AT_VECTOR_PG_PASSWORD: 'p',
+            AT_PGPORT: '7000',
+            AT_DB_PORT: '6000',
+          },
+          'env',
+        ),
       ],
     });
     expect(config.get(VectorPgConfig).port).toBe(7000);
@@ -158,7 +134,7 @@ describe('[34.2] aliases', () => {
 
   it('[34.2.2] the key itself wins; a different alias value is a warning without values', () => {
     const warnings = config.load({
-      sources: [source('env', { AT_SEARCH_TIMEOUT_MS: '3000', AT_DB_TIMEOUT_MS: '9000' })],
+      sources: [testTool.source({ AT_SEARCH_TIMEOUT_MS: '3000', AT_DB_TIMEOUT_MS: '9000' }, 'env')],
     });
     expect(config.get(SearchConfig).timeoutMs).toBe(3000);
     expect(warnings).toEqual([
@@ -166,7 +142,9 @@ describe('[34.2] aliases', () => {
     ]);
     expect(
       config.load({
-        sources: [source('env', { AT_SEARCH_TIMEOUT_MS: '9000', AT_DB_TIMEOUT_MS: '9000' })],
+        sources: [
+          testTool.source({ AT_SEARCH_TIMEOUT_MS: '9000', AT_DB_TIMEOUT_MS: '9000' }, 'env'),
+        ],
       }),
     ).toEqual([]);
   });
@@ -174,12 +152,15 @@ describe('[34.2] aliases', () => {
   it("[34.2.3] may be another section's own key and be shared by several sections", () => {
     config.load({
       sources: [
-        source('env', {
-          AT_SQL_PG_HOST: 'db.local',
-          AT_SQL_PG_PASSWORD: 'p',
-          AT_VECTOR_PG_PASSWORD: 'p',
-          AT_DB_TIMEOUT_MS: '4000',
-        }),
+        testTool.source(
+          {
+            AT_SQL_PG_HOST: 'db.local',
+            AT_SQL_PG_PASSWORD: 'p',
+            AT_VECTOR_PG_PASSWORD: 'p',
+            AT_DB_TIMEOUT_MS: '4000',
+          },
+          'env',
+        ),
       ],
     });
     expect(config.get(SearchConfig)).toMatchObject({ host: 'db.local', timeoutMs: 4000 });
@@ -189,18 +170,20 @@ describe('[34.2] aliases', () => {
   });
 
   it('[34.2.4] are not followed further', () => {
-    config.load({ sources: [source('env', { AT_PGHOST: 'pg.local' })] });
+    config.load({ sources: [testTool.source({ AT_PGHOST: 'pg.local' }, 'env')] });
     // SearchConfig.host has the alias AT_SQL_PG_HOST, whose own alias AT_PGHOST is not read.
     expect(config.get(SearchConfig).host).toBeUndefined();
   });
 
   it('[34.2.5] count as known keys, also when they look like a prefix', () => {
-    expect(config.load({ sources: [source('env', { AT_SEARCH_OLD_MIRROR: 'x' })] })).toEqual([]);
+    expect(
+      config.load({ sources: [testTool.source({ AT_SEARCH_OLD_MIRROR: 'x' }, 'env')] }),
+    ).toEqual([]);
     expect(config.get(SearchConfig).mirror).toBe('x');
   });
 
   it('[34.2.6] a cleared alias keeps its value for the other fields that share it', () => {
-    const env = source('env', { AT_TEMP_TOKEN: 't' });
+    const env = testTool.source({ AT_TEMP_TOKEN: 't' }, 'env');
     config.load({ sources: [env] });
     expect(config.get(SearchConfig)).toMatchObject({ token: 't', tokenCopy: 't' });
     expect(env.cleared).toEqual(['AT_TEMP_TOKEN']);
@@ -211,10 +194,10 @@ describe('[34.2] aliases', () => {
   });
 
   it('[34.2.7] refuses names that are not environment keys', () => {
-    expect(codeOf(() => Alias())).toBe('leyyo.core.config.empty-alias');
-    expect(codeOf(() => Alias('a.b'))).toBe('leyyo.core.config.invalid-alias');
-    expect(codeOf(() => Alias('9X'))).toBe('leyyo.core.config.invalid-alias');
-    expect(codeOf(() => Alias('X', 'X'))).toBe('leyyo.core.config.repeated-alias');
+    expect(testTool.codeOf(() => Alias())).toBe('leyyo.core.config.empty-alias');
+    expect(testTool.codeOf(() => Alias('a.b'))).toBe('leyyo.core.config.invalid-alias');
+    expect(testTool.codeOf(() => Alias('9X'))).toBe('leyyo.core.config.invalid-alias');
+    expect(testTool.codeOf(() => Alias('X', 'X'))).toBe('leyyo.core.config.repeated-alias');
   });
   it('[34.2.8] a fallback prefix comes after the aliases and never reaches a secret', () => {
     const values = {
@@ -223,7 +206,7 @@ describe('[34.2] aliases', () => {
       AT_SQL_PG_PASSWORD: 'p',
       AT_SEARCH_PG_PASSWORD: 's',
     };
-    config.load({ sources: [source('env', { ...values })] });
+    config.load({ sources: [testTool.source({ ...values }, 'env')] });
     expect(config.get(SearchPgConfig)).toMatchObject({
       host: 'db.local',
       port: 6000,
@@ -233,19 +216,19 @@ describe('[34.2] aliases', () => {
       'AT_SQL_PG_HOST',
     );
     config.$testReset();
-    config.load({ sources: [source('env', { ...values, AT_PGPORT: '7000' })] });
+    config.load({ sources: [testTool.source({ ...values, AT_PGPORT: '7000' }, 'env')] });
     expect(config.get(SearchPgConfig).port).toBe(7000);
     config.$testReset();
     const withoutOwn = Object.fromEntries(
       Object.entries(values).filter(([key]) => key !== 'AT_SEARCH_PG_PASSWORD'),
     );
-    config.load({ sources: [source('env', withoutOwn)] });
+    config.load({ sources: [testTool.source(withoutOwn, 'env')] });
     expect(() => config.get(SearchPgConfig)).toThrow(ConfigLoadError);
   });
 
   it('[34.2.9] refuses a fallback that is not a prefix or is the own one', () => {
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         @Config('alias.test.SelfFallback', { prefix: 'AT_SELF', fallback: 'AT_SELF' })
         class SelfFallback {
           @Field('text') x = 'y';
@@ -262,7 +245,9 @@ describe('[34.3] setup mistakes (last: they stay registered)', () => {
     class LeakConfig {
       @Field('text | undefined') @Alias('AT_SQL_PG_PASSWORD') copy: string | undefined;
     }
-    expect(codeOf(() => config.load({ sources: [] }))).toBe('leyyo.core.config.alias-to-secret');
+    expect(testTool.codeOf(() => config.load({ sources: [] }))).toBe(
+      'leyyo.core.config.alias-to-secret',
+    );
     expect(LeakConfig).toBeDefined();
   });
 
@@ -271,7 +256,9 @@ describe('[34.3] setup mistakes (last: they stay registered)', () => {
     class SecretAliasConfig {
       @Field('text') @Secret() @Alias('AT_PGPASSWORD') password!: string;
     }
-    expect(codeOf(() => config.load({ sources: [] }))).toBe('leyyo.core.config.secret-alias');
+    expect(testTool.codeOf(() => config.load({ sources: [] }))).toBe(
+      'leyyo.core.config.secret-alias',
+    );
     expect(SecretAliasConfig).toBeDefined();
   });
 });
@@ -285,12 +272,14 @@ describe('[34.4] references to sections', () => {
   });
 
   it('[34.4.2] refuse what is no section', () => {
-    expect(codeOf(() => config.classOf('alias.test.Nothing'))).toBe(
+    expect(testTool.codeOf(() => config.classOf('alias.test.Nothing'))).toBe(
       'leyyo.core.config.unknown-ref',
     );
     class Plain {
       readonly isPlain = true;
     }
-    expect(codeOf(() => config.classOf(() => Plain))).toBe('leyyo.core.config.unknown-ref');
+    expect(testTool.codeOf(() => config.classOf(() => Plain))).toBe(
+      'leyyo.core.config.unknown-ref',
+    );
   });
 });
