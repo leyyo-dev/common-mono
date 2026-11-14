@@ -61,7 +61,11 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
 
 `npm run check` must pass (typecheck, lint, format check, knip, tests).
 
-Every commit raises the version, the same in every workspace: `leyyo commit "<message>"` raises the build number when needed (`leyyo bump minor` and the like for a bigger step). The pre-commit hook (`leyyo guard`) refuses a commit whose version is not greater than the one in `HEAD`.
+Packages version on their own: every commit raises the version of each package it changes and leaves
+the others as they are. Stage the files (`git add`), then `leyyo commit "<message>"` raises the
+build number of the changed packages when needed (`leyyo bump minor -w <workspace>` and the like for
+a bigger step). The pre-commit hook (`leyyo guard`) refuses a commit that leaves a changed package
+at its version in `HEAD` or moves the version of a package that did not change.
 
 ## Notes from the todo (2026-11-09)
 

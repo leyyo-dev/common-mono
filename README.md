@@ -25,7 +25,7 @@
 
 # @leyyo/common-mono
 
-Monorepo of the Leyyo platform. The components are published to npm on their own; all workspaces share one version.
+Monorepo of the Leyyo platform. The components are published to npm on their own; each workspace versions on its own.
 
 | Workspace  | Folder                  | Package              | Runs in                                   |
 | ---------- | ----------------------- | -------------------- | ----------------------------------------- |

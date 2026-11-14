@@ -36,7 +36,7 @@ Decisions that shape everything:
   leyyo/cli-mono.
 - The repo is `leyyo/common-mono` (renamed from common-bundle on 25 Oct). It follows the org's
   monorepo layout; its packages keep their own names (`@leyyo/core`, not `@leyyo/common-js`).
-- All workspaces share one version. The developer tools come from the global leyyo CLI
+- Each workspace versions on its own. The developer tools come from the global leyyo CLI
   (`npm i -g @leyyo/cli-runner`, leyyo/cli-mono): `leyyo bump` raises every workspace at once,
   `leyyo commit "<message>"` adds, raises the build number when needed and commits, `leyyo
 publish` pushes, tests, builds and publishes what the registry lacks (Verdaccio by default),
