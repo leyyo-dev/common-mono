@@ -133,11 +133,29 @@ export interface FieldGuardHook {
    * nullable.
    */
   mayHide(cls: AnyClass, field: string): boolean;
+  /**
+   * Throws when the caller may not make the change: each field of `input` that differs from
+   * `previous` (`undefined` for a new record) is set, updated or cleared. A hook that only hides
+   * fields leaves it out, and every write is allowed.
+   */
+  authorize?(
+    cls: AnyClass,
+    previous: object | undefined,
+    input: object,
+    caller: AccessCaller,
+  ): void;
 }
 
 /**
- * Which fields of a response the caller may see. The core's output pipeline asks it; without a
- * hook every field is sent and none may be hidden.
+ * The kinds of a call that a caller makes from outside the service; their writes follow the field
+ * rules even without credentials (a public route cannot write a protected field).
+ */
+const CALLER_KINDS: readonly string[] = ['http', 'graphql', 'ws', 'grpc'];
+
+/**
+ * Which fields of a response the caller may see, and which fields a caller may write. The core's
+ * output pipeline asks it, stores ask it before they write; without a hook every field is sent and
+ * written, and none may be hidden.
  */
 export interface FieldGuard {
   /** Whether a hook is set. */
@@ -146,6 +164,16 @@ export interface FieldGuard {
   viewerOf(cls: AnyClass, caller?: AccessCaller): (field: string) => boolean;
   /** Whether the field may be left out for some callers. */
   mayHide(cls: AnyClass, field: string): boolean;
+  /**
+   * Checks a write of a record of `cls` against the field rules, for the caller of the active
+   * call: `previous` is the record as it is (`undefined` when it is created), `input` the fields
+   * written. Only a caller's call is checked: one from outside the service (HTTP, GraphQL,
+   * WebSocket, gRPC) or one that authenticated (an event with a token); jobs, tasks, the startup
+   * and events of other services without a token write as the system.
+   * @throws {BaseError} The hook's error (`FieldAccessDeniedError` of `@leyyo/security`, 403) when a
+   * field may not be written.
+   */
+  authorizeWrite(cls: AnyClass, previous: object | undefined, input: object): void;
   /**
    * Sets the hook, once at startup.
    * @throws {DeveloperError} `leyyo.core.field-guard.hook-set` when a package already set one.
@@ -169,6 +197,19 @@ class FieldGuardImpl implements FieldGuard {
 
   mayHide(cls: AnyClass, field: string): boolean {
     return this._hook?.mayHide(cls, field) ?? false;
+  }
+
+  authorizeWrite(cls: AnyClass, previous: object | undefined, input: object): void {
+    const hook = this._hook;
+    const scope = callScope();
+    if (hook?.authorize === undefined || scope?.isActive !== true) {
+      return;
+    }
+    const isCaller =
+      CALLER_KINDS.includes(scope.kind ?? '') || scope.find(AUTH_SCHEME) !== undefined;
+    if (isCaller) {
+      hook.authorize(cls, previous, input, callerOfScope());
+    }
   }
 
   use(hook: FieldGuardHook): void {

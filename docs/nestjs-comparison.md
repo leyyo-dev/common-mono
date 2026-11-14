@@ -27,8 +27,9 @@ conflicts and stereotype checked centrally, so misuse fails at startup instead o
 
 TC39 has no parameter decorators and no runtime types. Leyyo takes types from its own type system
 (`@Field('text | undefined')`, FQNs) and from the compile-time manifest of `@leyyo/build`
-(ts-morph), which the build writes today; filling in FQNs and `@Field` types from the TypeScript
-source is the build's planned job, so the developer writes a type once. Where Nest relies on the
+(ts-morph). The developer writes a type once: `leyyo fill` fills an empty `@Field()` from the
+TypeScript type of its field (classes by their FQNs) and `@Dto()` of a generic DTO with its
+parameters, and `@Fqn(FQN)` adds the class name to the project's FQN scope. Where Nest relies on the
 compiler's metadata, Leyyo relies on its own build step.
 
 ## 2. Decorators as a platform
@@ -506,7 +507,7 @@ Where Nest is easier:
   and a single input DTO.
 - **Number of concepts:** stereotypes, units and the catalog, the provider chain
   (`create().configure().attach()`), rule sets, call scope, hook sets. Each has a reason, and many
-  stay out of sight in daily code (FQNs and types from the build, stereotypes from the decorators,
+  stay out of sight in daily code (FQNs and types from `leyyo fill`, stereotypes from the decorators,
   units only when lazy loading is wanted), but the whole is a lot to learn.
 - **Performance:** neither side has a benchmark. Lazy units and no `reflect-metadata` should help
   Leyyo's cold start on paper; it is not measured yet.
@@ -560,11 +561,10 @@ the technical side in place, it is the work that raises the likelihood most.
 
 ## Still being built
 
-| Item                                                                 | Where                              |
-| -------------------------------------------------------------------- | ---------------------------------- |
-| FQNs and `@Field` types filled in by the build                       | leyyo/cli-mono (`@leyyo/build`)    |
-| Catalogs (units) generated from the manifest                         | leyyo/cli-mono `docs/todo.md` [1]  |
-| GraphQL: the SDL file from the CLI, the Angular client, field access | leyyo/graphql-mono `docs/todo.md`  |
-| Event sourcing                                                       | `docs/todo.md` [15]                |
-| `leyyo migrate nest` (a ts-morph codemod)                            | `docs/todo.md` [4], leyyo/cli-mono |
-| Benchmarks against Nest                                              | none yet                           |
+| Item                                                   | Where                              |
+| ------------------------------------------------------ | ---------------------------------- |
+| Catalogs (units) generated from the manifest           | leyyo/cli-mono `docs/todo.md` [1]  |
+| GraphQL: the SDL file from the CLI, the Angular client | leyyo/graphql-mono `docs/todo.md`  |
+| Event sourcing                                         | `docs/todo.md` [15]                |
+| `leyyo migrate nest` (a ts-morph codemod)              | `docs/todo.md` [4], leyyo/cli-mono |
+| Benchmarks against Nest                                | none yet                           |
