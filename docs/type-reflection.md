@@ -1,0 +1,618 @@
+# Type reflection
+
+Talked over with the user on 2026-11-15; the work is todo [62] here, [4] of leyyo/cli-mono and [9]
+of leyyo/rule-mono, all `hot`.
+
+TypeScript erases types, and TC39 decorators emit no type metadata: at runtime `iban: Iban` and
+`iban: string` are the same. Leyyo fills the gap at build time. Two ways live side by side
+(decided 2026-11-15): `@Field` with `leyyo fill` as today, and, for a class marked `@Infer`, a
+generated `types.json` with no `@Field` at all.
+
+## What exists
+
+- `@Field(type)` of leyyo/core (`workspaces/core/src/pipeline/rules.ts`) carries a field's type: a
+  type expression (`@Field('Record<string, number>')`, `@Field('integer')`), a class
+  (`@Field(AddressDto)`) or a lazy reference. `@Dto({ params: ['T'] })` declares type parameters.
+- The expression is resolved lazily: the `node` getter of the field's spec (`FieldSpec`) turns it
+  into a type node at its first use.
+- `leyyo fill` (leyyo/cli-mono, `fillTypes` of `@leyyo/cli-manifest`, on ts-morph) writes the
+  TypeScript type into an empty `@Field()`, replacing the names of the package and of its
+  dependencies by their FQNs from their manifests, and reports mismatches. It already unwraps
+  `Readonly<T>` and the `readonly` operator, maps `ReadonlyArray`, `ReadonlyMap`, `ReadonlySet` to
+  `Array`, `Map`, `Set` and `Date` to `date`.
+- The manifest (`leyyo-build manifest`) lists the entries of a package with their FQNs and the
+  fields with their type expressions; the object catalog of portal (`docs/products.md`) is built on
+  it.
+
+## `@Infer`: types from TypeScript, opt in per class (user, 2026-11-15)
+
+```ts
+@Infer()
+class OrderDto {
+  iban!: Iban;
+  email?: Email;
+  lines!: OrderLine[];
+}
+```
+
+- `@Infer()` on a class turns it on: its fields' types come from their TypeScript types, through
+  `types.json`; nothing is written into the source. Without it a class works as today, with
+  `@Field`.
+- The type is written once, in TypeScript, so it can no longer drift from a `@Field`; narrowings
+  such as `integer` and `text` are written as `Integer` and `PlainText`.
+- It is a DTO: `@Infer` implies the `dto` stereotype, and the class's TypeScript type parameters
+  take the place of `@Dto({ params })`.
+- Its fields are its public instance fields; a `@Field(type)` on one of them is still allowed and
+  wins over the generated record (a type TypeScript cannot say, a value the scanner cannot
+  resolve). A type given by hand that the registry does not know is an error, as today.
+- Migration is per class, never at once: `@Field` is used about 1,940 times in some 300 files of
+  more than 30 repositories (2026-11-15). `leyyo doctor` can offer a class for `@Infer` (drop its
+  `@Field`s, add the decorator) when the generated record matches what its `@Field`s say.
+- A project setting can later make `@Infer` the default for every DTO; not before the migration.
+
+### `types.json`
+
+- `leyyo gen` (grown from `fillTypes`) writes `src/assets/leyyo/types.json` for the `@Infer`
+  classes and the shapes they refer to; it is committed and the build copies it to `dist/assets/`.
+  It is data, not code: the package only registers its assets, as it does today
+  (`packageGuard.register(name, import.meta.url)`).
+  ```json
+  {
+    "com.company.OrderDto": {
+      "fields": {
+        "iban": { "type": "leyyo.rule.IsIban" },
+        "email": { "type": "leyyo.core.Email | undefined" },
+        "lines": { "type": "Array<com.company.OrderLine>" }
+      }
+    }
+  }
+  ```
+  The `type` is the same type expression `@Field` takes, so the core parses both alike.
+- Keyed by FQN and referring by FQN, never by a class: no import, no import cycle, no load order;
+  an interface with no class (a nested `Address`) is a shape under its own FQN.
+- Kept fresh: `npm run check` runs `leyyo gen --check`, which fails on an out-of-date file (the
+  pattern of the gRPC contract); `leyyo gen --watch` while developing; the tests generate it
+  first, so they never run on stale records.
+
+### Lazy
+
+Nothing is read at startup.
+
+| What                                     | When                                                     | How often                |
+| ---------------------------------------- | -------------------------------------------------------- | ------------------------ |
+| a package's `types.json` read and parsed | the first time an `@Infer` class of that package is used | once per package         |
+| a field's expression resolved            | its first use (the `node` getter, as today)              | once per field, memoized |
+| a class's pipes and validators built     | the first time the DTO is checked                        | once per class, memoized |
+
+- From an FQN to its package: `defineFqnScope` ties its scope to the package; a lookup takes the
+  longest matching scope.
+- The read is synchronous and happens once (single flight), so the pipeline stays synchronous.
+- An optional warm-up setting reads the files at start; the default never changes.
+- A missing `types.json` or a missing record of an `@Infer` class is a developer error at its first
+  use: on a developer machine logged as `error` and written to `.TODO.md`; on a server only that
+  operation fails; the application never stops.
+
+## Interfaces: no class at all (user, 2026-11-15)
+
+A DTO may be a plain interface; most of the time a developer then writes no class.
+
+```ts
+// in {name}-types, shared with the front end
+export interface CreateOrderDto {
+  iban: Iban<{ countries: ['TR'] }>;
+  name: PlainText<{ max: 200 }>;
+  age?: Integer<{ min: 18 }>;
+  lines: OrderLine[];
+}
+```
+
+- Why: the DTO goes into the monorepo's `{name}-types` package, which holds types only and which
+  the front end already uses; one interface is what Angular sends and what the backend checks,
+  with no class and interface pair. Values stay plain objects, as they come from JSON (no `new`, no
+  conversion into an instance). It is the far end of todo [61].
+- The runtime finds an interface through what uses it, since an interface leaves no trace:
+  `leyyo gen` records the signature of every handler (input, output) by FQN, and a handler reads
+  its record lazily at its first call.
+  ```ts
+  class OrderController {
+    @Post('/orders')
+    create(input: CreateOrderDto): Promise<Order> { ... }
+  }
+  ```
+  `com.company.OrderController.create` gets `com.company.CreateOrderDto` in, `com.company.Order`
+  out. The same holds for event payloads, gRPC messages and GraphQL inputs.
+- An interface's FQN is derived from the scope and the export name (the object catalog's rule,
+  `docs/products.md`); its shape is written in `types.json` of its package, also of a `-types`
+  package.
+- What a class says with decorators goes to two places:
+  - Options that can be written as literals go into the type, as type arguments of the format
+    type (`Format<F, O>`), which the scanner reads into the rule's options (typia's way); most
+    common rules fit, as in the example above.
+  - What does not fit a type (a function such as `ValidateIf`, views, groups) goes into a typed
+    companion, registered by FQN and read lazily; its keys are `keyof` the interface, so a wrong
+    field name is a compile error:
+    ```ts
+    defineShape<CreateOrderDto>('com.company.CreateOrderDto', {
+      password: [Exclude()],
+      taxNumber: [ValidateIf((i) => i.type === 'company')],
+    });
+    ```
+  - The FQN cannot be read from `T` at runtime, and a wrong one would tie the rules to nothing
+    without a word (fixed 2026-11-15). So it is written by the CLI like `@Field()`:
+    `defineShape<CreateOrderDto>({ ... })` gets its FQN from `leyyo fill`, and `leyyo gen` warns
+    when a written FQN is not the one derived from `T`.
+- Extended interfaces are known (user, 2026-11-15). TypeScript's checker gives the inherited
+  members; the record keeps the parents as references, never a flattened copy, so a parent's
+  companion rules and its catalog object stay one:
+  `{ "extends": ["com.company.BaseDto", "com.company.Audited"], "fields": { ... } }`.
+  - Several parents (`interface A extends B, C`), generic parents with their type arguments
+    resolved (`interface OrderPage extends RemoteResponse<Order>`), and an interface extending a
+    class (its `FieldSpec`, with its `@Field`s and decorators).
+  - A field the child declares again wins over the parent's (a narrower `status: 'active'` over
+    `status: OrderStatus`); a parent's companion rule of that field is replaced only when the child
+    gives its own.
+  - Declaration merging (two `interface X` of one name) is merged by the checker, as TypeScript
+    does.
+  - A parent with no FQN (a library's, with no manifest) is flattened into the child with a
+    warning: an interface has no decorators to lose.
+  - A class's `implements` inherits nothing and is not followed.
+- Type aliases are known the same way (user, 2026-11-15), except function types:
+  - an object type (`type CreateOrderDto = { iban: Iban; ... }`) is a shape like an interface, with
+    an FQN from the scope and the export name;
+  - an intersection (`type OrderView = Order & { lines: OrderLine[] }`) keeps its named parts as
+    references (like `extends`) and its own members as fields;
+  - a union of object types is a union of shapes; with a discriminant (a literal field in every
+    member, `type Payment = Card | Transfer` on `kind`) the member is picked by it and OpenAPI gets
+    `oneOf` with a `discriminator`; without one no rule is implied for the union and a warning asks
+    for a discriminant (fixed 2026-11-15: trying every member costs a check per member on every
+    call and may match more than one);
+  - generic aliases (`type Page<T> = { items: T[]; total: number }`) with their arguments resolved
+    where they are used; an alias of an alias is followed to its end;
+  - a function type (`type Handler = (input: X) => Y`) is never a shape; a field of a function type
+    is not data and is left out with a warning.
+- Stay classes: `@Settings` and config (defaults such as `port = 3000`, changes while running),
+  errors (told apart by their class, `instanceof`), DTOs with behavior (methods, getters, computed
+  fields), rules and mixins.
+- Levels side by side, all resolved into the same type expressions and merged in the same
+  `FieldSpec`: a class with `@Field` (today), a class with `@Infer`, a plain interface or type alias.
+
+## Libraries (user, 2026-11-15)
+
+Every package keeps its own records: a library built with Leyyo publishes its
+`dist/assets/leyyo/types.json` (with its manifest and catalog) in its npm package, also a
+types-only `-types` package. A library never copies the records of its dependencies.
+
+- Build time: a type of a dependency is found in that dependency's manifest in `node_modules`, as
+  `leyyo fill` does today (`dependencyManifests`), and referred to by its FQN
+  (`com.acme.orders.Order`). The record also writes which package each foreign scope comes from:
+  `"packages": { "com.acme.orders": "@acme/orders-types" }`.
+- An application merges (fixed 2026-11-15): `leyyo gen` of an application (`x-bare-app`,
+  `x-nest-app`) starts from its handlers, settings and events, follows every FQN they refer to
+  through its dependencies' records, and writes only those reachable records into one
+  `leyyo.types.json`. Never everything: a big dependency tree would make the first read parse
+  shapes the application never uses.
+  - The same file in development, tests, servers and bundles (esbuild, serverless), so there is no
+    special case for bundles, where `import.meta.url` and package resolution no longer find a
+    package's assets.
+  - FQNs are unique (namespaces), so merging only puts keys side by side.
+  - `leyyo gen --check` fails when a dependency changed and the file was not generated again.
+- Elsewhere (a library's own tests, a script run from its sources), each package's file is read:
+  - a package whose code is loaded registers itself as today
+    (`packageGuard.register(name, import.meta.url)`); an FQN goes to the longest matching scope,
+    its package, and that package's `types.json`, read lazily;
+  - a types-only package (used with `import type`, never loaded, so never registered) is resolved
+    by Node.js from the place of the package that refers to it
+    (`createRequire(import.meta.url).resolve('<name>/package.json')`), which follows hoisting and
+    pnpm's links; a package that cannot be resolved is a developer error at its first use.
+- A library with no Leyyo records (type-fest and the like): its types are flattened into the
+  record that uses them, with a warning, or handled by the project's `ignore` / `replace`.
+- Every file carries its format version (`"format": 1`) and its package's name and version (a
+  merged file, those of every package in it); a file of a newer format than the runtime knows is a
+  clear developer error, never read wrongly.
+- Records are data: reading another package's records never runs its code.
+
+## Errors and warnings (user, 2026-11-15)
+
+- `leyyo fill` and `leyyo gen` never fail. What they cannot fill or find wrong is a warning, never
+  an error (`leyyo gen --check` fails only on an out-of-date file).
+- A type given by hand that the type registry does not know is an error, as it is today: an empty
+  `@Field()` as the class is defined (`leyyo.core.dto.no-type`), an unknown name
+  (`leyyo.core.type.unknown`), a short name that fits several types
+  (`leyyo.core.type.ambiguous`).
+
+## What it adds
+
+| Subject        | Today                           | With this design                                                                 |
+| -------------- | ------------------------------- | -------------------------------------------------------------------------------- |
+| format types   | `@IsIban()` by hand             | `iban: Iban`, its expression `leyyo.rule.IsIban`, its pipe and validator implied |
+| literals       | `@IsIn(RgbColorItems)` by hand  | implied by `@Field('com.x.RgbColor')`                                            |
+| utility types  | not written                     | `Partial`, `Required`, `Pick`, `Omit`, `NonNullable`, `A & B` in the expression  |
+| nested types   | `Record`, `Array`, `Map`, `Set` | every level checked, with its path                                               |
+| wrappers       | `Readonly` only                 | the full list below, and the project's own                                       |
+| mixins         | rules inherit their `@Field`s   | the CLI also fills the fields of a rule's class                                  |
+| interfaces     | a DTO is a class                | a plain interface, found through the handlers that use it                        |
+| redundant code |                                 | warnings                                                                         |
+
+## Format types (leyyo/rule-mono and the core)
+
+- Format types live in `@leyyo/rule-types` (decided 2026-11-15, see "Where the types live"), as
+  top-level names since they are a field's type (`Iban`, `Email`); they share the FQN of their
+  validator, so the catalog shows one object.
+- Which formats are branded (fixed 2026-11-15): a format with a canonical form, which its pipe
+  turns a value into (`Iban`, `PhoneNumber`, `Email`, `IsoDate`, `Uuid`), is branded, since a value
+  of it is a checked and normalized one; what only constrains a value it does not change
+  (`PlainText`, `Integer`, `Natural`, `Percent`, `Cased`, every `leyyo.*` tag) is not, and a plain
+  value is assignable. The catalog shows which.
+- Branded, with the validator's FQN as the brand (decided 2026-11-15):
+  ```ts
+  export type Iban = Format<'leyyo.rule.IsIban'>; // string & { readonly [format]: 'leyyo.rule.IsIban' }
+  ```
+  - The compiler catches an unchecked `string` or a value of another format put into the field;
+    an `Iban` is usable as a `string` everywhere.
+  - `leyyo fill` and `leyyo gen` read the brand and write its FQN: `iban: Iban` gets
+    `@Field('leyyo.rule.IsIban')`, or that expression in `types.json` for an `@Infer` class.
+    The type registry resolves a validator's FQN as a format type: a string, with that validator
+    and its canonical pipe implied.
+  - Values come from the pipeline (pipe, then validator), `iban.parse(x)` in code,
+    `iban.of('TR33...')` in tests; a repository brands what it reads from the database.
+  - Only types, so `import type` erases them (todo [61]).
+- Any scope can define its own: `defineValidator({ fqn: 'com.acme.IsTaxNumber', ... })` and
+  `type TaxNumber = Format<'com.acme.IsTaxNumber'>`.
+- The type is the canonical form the validator accepts (an IBAN in its electronic form, a phone
+  number in E.164); the printed form (groups of four, a national phone form) is display only.
+- The canonical pipe of a format, where one exists, is named on the validator's definition by its
+  FQN; the type implies the pipe, then the validator. Pipes are idempotent (rule-mono), so a pipe
+  running twice is harmless.
+- Front ends and `-types` packages take them from `@leyyo/rule-types`, which has no runtime code
+  and no dependency.
+- Names never equal a name of JavaScript or the DOM: `WebUrl`, not `Url`; `LocaleTag`, not
+  `Locale` (`Intl.Locale`); `IsoDate`, never `Date`; `PhoneNumber` like `IsPhoneNumber`.
+- Personal data (`Email`, `PhoneNumber`, `Iban`, `CardNumber`, `PassportNumber`) is marked `pii` on
+  its catalog object, for masking.
+
+## Naming of value types (user, 2026-11-15)
+
+- PascalCase, top-level, for every value type: `Email`, `Iban`, `Slug`, `PlainText<{ max: 200 }>`,
+  `Integer<{ min: 18 }>`, `Natural`, `Percent`, `Money`, `Cased<'camel'>`. A field is camelCase and
+  its type PascalCase, so `email: Email` reads apart; lowercase types were weighed and dropped,
+  since `email: email` reads as one thing twice.
+- The `leyyo` namespace is for rules only (`leyyo.MaxLength`, `leyyo.Trim`, `leyyo.Strict`), whose
+  names (`Min`, `Max`, `Trim`, `Unique`) are too common to stand alone.
+- A name that equals a global of JavaScript, TypeScript or the DOM gets a word that says what it is
+  instead (the rule `ngc.4.8` of the Angular rules, for every value type):
+  | Would clash | With                                    | Name                   |
+  | ----------- | --------------------------------------- | ---------------------- |
+  | `Text`      | the DOM's text node                     | `PlainText`            |
+  | `Url`       | the DOM's `URL` (only the case differs) | `WebUrl`               |
+  | `Date`      | JavaScript                              | `IsoDate`              |
+  | `File`      | the DOM                                 | `FileName`, `FilePath` |
+  | `Range`     | the DOM                                 | `NumberRange`          |
+  | `Duration`  | `Temporal.Duration` to come             | `IsoDuration`          |
+  | `Locale`    | `Intl.Locale`                           | `LocaleTag`            |
+- A test of `@leyyo/rule-types` reads every global name of TypeScript's `lib.es*.d.ts` and
+  `lib.dom.d.ts` and fails when an export of the package equals one, ignoring case (`Url` /
+  `URL`); `leyyo gen` gives the same check, as a warning, to a project's own format types.
+- Case formats are one type with a parameter, never one type per case: `Cased<'camel'>`,
+  `Cased<'kebab'>`, `Cased<'const'>`, on `IsCase` of `@leyyo/text-case`. Not `CamelCase`: a
+  PascalCase type over a string reads as a transformer, like `Uppercase<S>` and type-fest's
+  `CamelCase<S>`, and would clash with the latter. Nothing outside leyyo/text-mono uses `CaseType`
+  (2026-11-15), so its values change freely.
+- `Cased` only checks; `ToCase` is not implied, since turning `"Foo Bar"` into `"fooBar"` would make
+  a wrong input another valid value. Who wants it writes `Cased<'camel'> & leyyo.ToCase<'camel'>`.
+
+### The cases (user, 2026-11-15)
+
+| Name                   | Example   | Aliases                                  |
+| ---------------------- | --------- | ---------------------------------------- |
+| `camel`                | `fooBar`  |                                          |
+| `pascal`               | `FooBar`  |                                          |
+| `snake`                | `foo_bar` | `underscore`                             |
+| `const`                | `FOO_BAR` | `screaming`                              |
+| `kebab`                | `foo-bar` | `dash`                                   |
+| `cobol`                | `FOO-BAR` |                                          |
+| `train`                | `Foo-Bar` | `header` (the form of HTTP header names) |
+| `ada`                  | `Foo_Bar` |                                          |
+| `title` (was `header`) | `Foo Bar` | `label`                                  |
+| `sentence`             | `Foo bar` |                                          |
+| `regular`              | `foo bar` |                                          |
+| `dot` (new)            | `foo.bar` |                                          |
+| `colon` (new)          | `foo:bar` |                                          |
+| `path` (new)           | `foo/bar` | `slash`                                  |
+
+- An alias is accepted wherever a case is (`Cased<'dash'>`, `IsCase('dash')`); the catalog, OpenAPI,
+  messages and the records the CLI writes always use the name (`kebab`).
+- Not `upper` for `const` (it reads as `FOOBAR` and as `IsUppercase`), not `under-score` (one word),
+  not `urn` for `colon` (a URN has its own form, `urn:nid:nss`, and its own format type).
+
+### Names of parts (user, 2026-11-15)
+
+Our own names are parts joined by a separator, and a part is kebab-case. The separator is `.`,
+except for Redis keys:
+
+| Name                       | Example                             | Separator | Why                                                                                                   |
+| -------------------------- | ----------------------------------- | --------- | ----------------------------------------------------------------------------------------------------- |
+| Kafka topic (`nam.9.1`)    | `orders.order-created`              | `.`       | Kafka takes only `[a-zA-Z0-9._-]`                                                                     |
+| consumer group (`nam.9.6`) | `billing-service.invoice-generator` | `.`       | the same characters as topics                                                                         |
+| i18n key (`ng.10.8`)       | `sales-ui.order.status`             | `.`       | read as a JSON path                                                                                   |
+| Redis key (`nam.11.1`)     | `user-service:session:42`           | `:`       | Redis' own convention, its tools (RedisInsight groups by `:`), and the global rule; kept (2026-11-15) |
+
+- These are the global naming rules already; no new rule is needed.
+- `DotParts` checks parts of kebab-case joined by `.`; the named formats build on it with their own
+  rules and keep an FQN of their own, so the catalog, the documents and the messages name them:
+  - `KafkaTopic`: two parts, never ending in `.dlq` (only the Kafka library makes those);
+  - `ConsumerGroup`: two parts (the three-part broadcast group is the library's);
+  - `I18nKey`: three parts or more;
+  - `RedisKey`: parts joined by `:`, three or more, the last one free (an id); keys are built,
+    never split again, and scanned by the prefix before the last part.
+- Not parts: an FQN (reverse domain, its last part may be PascalCase) has its own validator; a URN
+  keeps `:` by its standard; env variables (`Cased<'const'>`), HTTP header names (`Cased<'train'>`)
+  are plain cases, and `MetricName` is `Cased<'snake'>` with the `_total` rule of counters.
+
+## Primitives and formats (user, 2026-11-15)
+
+- The primitives of the type expression are the kinds JavaScript has at runtime: `string`,
+  `number`, `boolean`, `bigint`, `date`, with `any` and `undefined`; the containers (`List`,
+  `Array`, `Record`, `Map`, `Set`) stay built-ins too.
+- Everything else is a format with an FQN, resolved one way: a primitive, a pipe, a validator.
+  | Type        | Primitive                                       | Pipe                  | Validator      |
+  | ----------- | ----------------------------------------------- | --------------------- | -------------- |
+  | `PlainText` | `string`                                        | trim                  | not empty      |
+  | `Integer`   | `number` (its cast already reads numeric texts) |                       | a safe integer |
+  | `Email`     | `string`                                        |                       | the email form |
+  | `Iban`      | `string`                                        | no spaces, upper case | the IBAN check |
+- The built-ins `text` and `integer` of the core are removed and become the formats
+  `leyyo.core.PlainText` and `leyyo.core.Integer`. A codemod of the CLI changes their uses
+  (`@Field('text')` 940 times, `@Field('integer')` 463 times, and the core's own uses in asl,
+  config and cast; 2026-11-15); `@Infer` classes and interfaces need nothing written.
+- A format's `json-schema` part may set the schema's `type`, so `Integer` gives `type: integer`,
+  not `number`.
+- `Integer` is a safe integer (`Number.isSafeInteger`, up to ±2⁵³ − 1); larger values (some
+  Snowflake ids, big amounts) are `bigint` or a text format. Its JSDoc and its catalog object say
+  so.
+
+## Rules as types: tags (user, 2026-11-15)
+
+For interfaces and type aliases, the rules a class puts on with decorators are written as empty
+marker interfaces, typia's way. A tag has the name and the FQN of its validator or pipe, under the
+`leyyo` namespace of `@leyyo/rule-types`:
+
+```ts
+// @leyyo/rule-types
+export namespace leyyo {
+  export interface MaxLength<N extends number> {
+    readonly [ruleTag]?: { fqn: 'leyyo.rule.MaxLength'; options: N };
+  }
+}
+```
+
+### Where the types live (user, 2026-11-15)
+
+- `@leyyo/rule-types`: the tags, the format types and `Format<F, O>`; no dependency,
+  environment-agnostic. A `-types` package and an Angular application depend on it without pulling
+  a Node.js package. Its only runtime values are the lists of its literals (`CaseTypeItems`).
+- `CaseType` (the literal of the cases) moves from `@leyyo/text-case` into `@leyyo/rule-types`,
+  so `Cased<T>` is checked at compile time and `@leyyo/text-case` takes it from there: the tool
+  depends on the types, never the other way (decided 2026-11-15).
+- The tags are under the `leyyo` namespace (`import type { leyyo } from '@leyyo/rule-types'`):
+  - no clash with TypeScript (`Lowercase`, `Uppercase`, `Capitalize` are its global types), other
+    libraries (`Min`, `Max`, `Trim`, `Unique`, `Strict`, `Default`) or the user's own types;
+  - a reader sees at once that `leyyo.X` is a rule;
+  - the decorators keep their names (`@MaxLength(200)`, `@Strict()`), a value apart from the tag;
+  - another scope puts its own tags under its own namespace (`acme.TaxRule<...>`, FQN
+    `com.acme.TaxRule`), so the owner of a rule is read from the code.
+- Not `$leyyo`: in the core it means the members only Leyyo packages use (`@internal`,
+  `registry.$leyyo`, `ruleSets.$leyyo`), and `$` names are the developer's. Not `tags`: the
+  registry already has `tags` (`registry.define({ tags: ['view'] })`). Not `rules`: the mixin
+  function of the core (`rules(A(), B())`).
+- A tag and its decorator are tied by their shared FQN, not by a shared file.
+
+- Field rules join the field's type with `&`:
+  ```ts
+  interface CreateUserDto {
+    name: string & leyyo.Trim & leyyo.MaxLength<200>;
+    age: number & leyyo.Min<18> & leyyo.Max<120>;
+    labels: string[] & leyyo.MinItems<1> & leyyo.Unique;
+  }
+  ```
+- The tag's member is optional, so a plain `'abc'` is assignable: a tag constrains, it never brands
+  (only formats with a canonical form are branded, see "Format types").
+- The scanner reads each part of the intersection, its FQN and its literal arguments, into a rule
+  and its options.
+- Pipes run in order, and TypeScript may reorder an intersection, so pipe tags are read in their
+  written order from the syntax, through aliases too. The pipes that are not idempotent
+  (`Multiply`, `Divide`, `Escape`, `Unescape`, `Substring`, `Extract`) get a warning as tags.
+- Which rules fit (2026-11-15, 144 validators and pipes in the core and leyyo/rule-mono): every
+  validator and pipe with literal options or none (numbers, texts, lists and objects, dates,
+  equality, `Pii`; `Trim`, `Lowercase`, `Round`, `PadStart`, `Replace`, `Sort`, `Default`, ...).
+  Not needed: `IsIn` (a literal type), `IsInstanceOf` / `NotInstanceOf` (the field's type), the
+  `Is*` format validators and `Email`, `Url`, `Host`, `Port` (the format types; `Iban<O>` is
+  `string & IsIban<O>`). Not fitting, they need a runtime value: `ValidateIf`, message functions,
+  views and groups; they go into `defineShape`.
+
+### Class-level rules
+
+There are no class-level validators today: every validator targets fields (`targets: ['field']`);
+the object validators (`RequiresAny`, `RequiresEvery`, `BanKeysAny`, `BanKeysEvery`, `SortedKeys`)
+check an object-valued field, and `@ValidateIf` is the only rule that looks at the whole input.
+
+- An interface takes class-level rules by extending marker interfaces; the scanner writes them as
+  rules of the DTO, not as parents:
+  ```ts
+  interface ContactDto extends leyyo.RequiresAny<['email', 'phone']>, leyyo.Strict {
+    email?: Email;
+    phone?: PhoneNumber;
+  }
+  ```
+- So the two ways do not drift apart, a class gets the same rules as class decorators:
+  `@RequiresAny('email', 'phone')` on the class (the object validators gaining `class` among their
+  targets), `@Strict()`, `@AllowExtraProperties()`.
+
+## Implied rules and the one place they are read
+
+- The field's spec (`FieldSpec`) merges the explicit decorators and the rules its type implies (a
+  format's pipe and validator, a literal's list), built at the class's first use and memoized. The
+  pipeline, leyyo/doc-mono (OpenAPI: the validator's `json-schema` part, `format: iban`, and its
+  `sample` values), AsyncAPI, GraphQL, the asserts and the catalog read the spec, never the
+  decorators' metadata directly; a reader that does is moved first.
+- An explicit decorator with options replaces the implied rule (`@IsIban({ countries: ['TR'] })`
+  puts the narrowed rule into the schema, never `format: iban` twice).
+
+## Nested types
+
+The type expression is recursive, so nested forms keep their rules at every level:
+`Record<Language, Array<Email>>` is an object whose keys are checked against the literal
+`Language` and whose values are arrays of checked emails.
+
+- OpenAPI follows:
+  ```yaml
+  type: object
+  propertyNames: { enum: [tr, en] }
+  additionalProperties: { type: array, items: { type: string, format: email } }
+  ```
+- TypeScript's meaning is kept: `Record` over a literal union needs every key; `Partial<Record<...>>`
+  makes them optional; `Record<string, ...>` takes any key.
+- The runtime checks every level: a key outside the literal, a missing key of a full `Record`, an
+  item that is not an email; the path of the error names the level (`field.tr[2]`).
+- What the core's walker (`types/walk.ts`) cannot walk yet is a part of [62].
+
+## Utility types (user, 2026-11-15)
+
+- Class DTOs have them already in the core: `PartialType`, `PickType`, `OmitType`,
+  `IntersectionType` (`pipeline/mapped.ts`). Interfaces and type aliases use TypeScript's own.
+- Supported in the expression, since they change the check: `Partial`, `Required`, `Pick`, `Omit`,
+  `NonNullable`, `Record` and intersections (`A & B`).
+- Over a DTO they stay references, never a flattened copy, so the explicit decorators of the
+  source keep working: `@Field('Partial<com.company.CreateOrderDto>')`; a `Pick` / `Omit` with its
+  keys. The usual case is an update DTO: every rule of the create DTO, every field optional.
+- Front ends compose backend types the same way (`Pick`, `Omit`, `&`, the Angular rules).
+
+## TypeScript's types, one by one (user, 2026-11-15)
+
+| What                    | Types                                                                                                                                                                      | Done with them                                                                 |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| ignored                 | `Readonly`, `readonly`, `ReadonlyArray`, `readonly T[]`, `ReadonlySet`, `ReadonlyMap`, `NoInfer`, `Promise`, `PromiseLike`, `Awaited`, `ThisType`, `as const`, `satisfies` | unwrapped, what they wrap is written                                           |
+| supported               | `Partial`, `Required`, `Pick`, `Omit`, `Record`, `NonNullable`, `A & B`                                                                                                    | as above, over a DTO as references                                             |
+| supported               | `Exclude`, `Extract`                                                                                                                                                       | narrow a literal union into a shorter list (`Exclude<OrderStatus, 'deleted'>`) |
+| supported               | `keyof Order`                                                                                                                                                              | a literal of the field names (sort and filter fields, `pag`)                   |
+| supported               | `Order['status']`, `(typeof ITEMS)[number]`                                                                                                                                | the field's type; Leyyo's literal pattern                                      |
+| supported               | `Uppercase`, `Lowercase`, `Capitalize`, `Uncapitalize`                                                                                                                     | over a literal, the changed list; over `string`, `IsUppercase` / `IsLowercase` |
+| supported               | simple template literals (`` `order-${string}` ``, `` `${number}px` ``)                                                                                                    | a `Matches` pattern                                                            |
+| resolved by the checker | `ReturnType`, `Parameters`, `InstanceType`, `ConstructorParameters`, a conditional or mapped type of a filled generic                                                      | the concrete type is written                                                   |
+| left out (not data)     | fields of a function type, `ThisParameterType`, `OmitThisParameter`, symbol keys, `unique symbol`, `never`                                                                 | with a warning; a format type's symbol is read only to know the format         |
+| unresolved              | `any`, `unknown`, `object`, `{}`, conditional or mapped types over a type parameter never filled, `infer`, template literals no pattern can say                            | a warning; a type by hand is asked for                                         |
+| built-in objects        | `Date`, `bigint`, `Uint8Array`, `Buffer`, `URL`, `RegExp`, `Map`, `Set`                                                                                                    | built-ins of the expression (below); others unresolved                         |
+
+## Wrappers and built-in types (user, 2026-11-15)
+
+- Wrappers that change nothing at runtime are unwrapped by `leyyo fill` and `leyyo gen`, which write what they
+  wrap: `Readonly<T>` and `readonly`, `ReadonlyArray`, `readonly T[]`, `ReadonlySet`, `ReadonlyMap`,
+  `NoInfer<T>`; `Promise<T>`, `PromiseLike<T>` and `Awaited<T>` in signatures.
+- Built-in types of JavaScript, the DOM and Node.js have no FQN and no catalog entry; they map to a
+  built-in of the expression (`Date` to `date`, `bigint`, `Uint8Array` / `Buffer` to binary,
+  `URL`); one they do not know is a warning.
+
+## The project's settings (user, 2026-11-15)
+
+A developer tells `leyyo fill` and `leyyo gen` about types Leyyo does not know: their own, or a library's. Leyyo
+keeps its own lists (above); a project's lists add to them and never need a change in Leyyo. They
+are build-time settings, so they live in `package.json`:
+
+```json
+"leyyo": {
+  "fill": {
+    "ignore": ["com.acme.MyReadonly", { "type": "com.acme.MyType", "arg": 1 }, "type-fest#ReadonlyDeep"],
+    "replace": {
+      "WeakSet": "Set",
+      "com.acme.Money": "string",
+      "decimal.js#Decimal": "leyyo.rule.IsDecimal"
+    }
+  }
+}
+```
+
+- `ignore`: generics that change nothing at runtime; their type argument is written
+  instead (the first one, or the one `arg` names).
+- `replace`: a type written as another one, keeping its type arguments (`WeakSet<T>` is a
+  `Set<T>`); the target is a built-in, a DTO's FQN or a format's FQN (so a library's `Decimal` is
+  checked by a validator).
+- A type is named by its FQN (the project's own types), by `package#Export` (a library's, which has
+  no FQN), or by its plain name (a built-in type).
+- Order: `replace`, then `ignore`, then Leyyo's own lists; a project's entry wins over Leyyo's for
+  the same type.
+- In a monorepo the root's settings apply to every workspace, and a workspace adds its own.
+- A name that never matched gets a warning, so stale entries are found.
+
+## Mixins (user, 2026-11-15)
+
+- In Leyyo a mixin is a rule: `defineRule(fqn, (params, Base) => class extends Base { ... })`,
+  combined with `rules(A(), B())`. The classes that extend it inherit its decorators, its `@Field`s
+  among them, so the runtime needs nothing new.
+- `leyyo fill` fills the `@Field()`s of a rule's class expression too (`leyyo gen` its record when it is `@Infer`), with its type parameters as
+  the class's; a class extending `Crud({ entity: Order })` resolves the rule's `T` to `Order`.
+- Mixin interfaces, an interface merged with a class of the same name to type what a mixin adds
+  (`interface OrderController extends CrudApi<Order> {}`), carry no decorators; their fields come
+  from the rule's class. A pair of the class / interface patterns (`docs/products.md`) is not made
+  of them.
+
+## Safety (user, 2026-11-15)
+
+- Unknown fields: the core has `@Dto({ extra })` with `strip` (the default) and `reject`
+  (`pipeline/dto.ts`). It becomes three modes (user, 2026-11-15):
+  | Mode                   | Marker of an interface               | Class                                                   | Fields the DTO does not declare                                                                                                 |
+  | ---------------------- | ------------------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+  | default                | none                                 | none                                                    | dropped, never an error; a `warn` log with the DTO's FQN and the extra keys (never their values), at most once per DTO a minute |
+  | `AllowExtraProperties` | `extends leyyo.AllowExtraProperties` | `@AllowExtraProperties()` or `@Dto({ extra: 'allow' })` | kept as they came, unchecked; OpenAPI `additionalProperties: true`                                                              |
+  | `Strict`               | `extends leyyo.Strict`               | `@Strict()` or `@Dto({ extra: 'reject' })`              | the `unknown field` violation; OpenAPI `additionalProperties: false`                                                            |
+  - The warning is limited by time per DTO, never by remembering the key sets seen: a client
+    sending new keys on every call would grow such a set without end (fixed 2026-11-15).
+  - Keeping extras opens the door to mass assignment; `AllowExtraProperties` is for pass-through
+    data (metadata, a payload carried on), never for a record that is written as it comes.
+  - The default may be changed per application in its settings (a `Strict` default for an
+    internal API); a DTO's own marker wins.
+- Depth: the walker already stops at 64 levels (`maxDepth` of `types/walk.ts`). Added: a limit of
+  items for arrays, sets, maps and records, and of keys for objects, with a default and an option,
+  so a huge body cannot tie up a service; recursive types (`children: TreeNode[]`) are resolved
+  through lazy references, never in a loop.
+
+## What a class gives, for interfaces (user, 2026-11-15)
+
+- Defaults: in the options of a format type, filled by a pipe when the value is missing:
+  `limit?: Integer<{ min: 1, max: 100, default: 10 }>`.
+- Marker types: `Secret<T>` (masked in logs and answers, the type of `@Secret()`), `ServerSet<T>`
+  (`id`, `createdAt`: set by the server, ignored in input, `readOnly: true` in OpenAPI), so a
+  create and a read DTO need no `Omit` each time.
+- JSDoc tags: `@deprecated` (OpenAPI `deprecated: true`, the catalog, radar), `@example` (the
+  examples of the documents), `@since` (the catalog's version).
+
+## From the same records (user, 2026-11-15)
+
+- Front-end checks, later (todo [66]): `types.json` published with a `-types` package lets Angular
+  check a form with the same rules (`formOf<CreateOrderDto>()`, a typed `FormGroup`); needs
+  browser copies of the format checks (the rule packages are Node.js only). Goes with Precognition
+  (leyyo/rule-mono [8]).
+- Test data: no new generator. `SampleBuilder` of `@leyyo/doc` (leyyo/doc-mono) already builds
+  values from a JSON Schema and the validators' `sample` parts, with `seed: 'random'` for test data
+  and mock servers; `sampleOf<CreateOrderDto>()` is a thin entry over it, on the DTO's schema
+  (user, 2026-11-15).
+- Mobile, last (todo [67]): the Dart models of the monorepo rules generated from `types.json`
+  instead of quicktype, with their checks.
+- Compiled checks (todo [65]): a class's rules compiled into one function at first use (as ajv and
+  typia do), faster than walking field by field; fits the lazy design.
+
+## Warnings of `leyyo fill` and `leyyo gen`
+
+- Redundant validator: an explicit validator without options (or with only default options) that
+  the type already implies (`email: Email` with `@Email()`, `color: RgbColor` with
+  `@IsIn(RgbColorItems)`); "do not write it". `leyyo doctor --fix` removes it.
+- Redundant pipe: only when it is safe, the explicit pipe being the field's only pipe or standing
+  where the implied one runs (first); otherwise nothing is said, since pipes run in order and
+  removing one may move it. `--fix` never removes a pipe.
+- Mismatch: `email: Email` with `@IsIban()`; a filled `@Field` that no longer matches the
+  TypeScript type (reported today).
+- Unresolved: what TypeScript's checker cannot turn into concrete members (a conditional or mapped
+  type over a type parameter that is never filled, template literal types beyond a literal list),
+  `any` / `unknown`, a name without an FQN or without a manifest; the field is left for a type by
+  hand.
+- A union of formats (`Iban | Email`) implies no rule; a warning says so.
+- An ESLint rule would need typescript-eslint's type information (slow, heavy to set up);
+  the CLI comes first.

@@ -19,10 +19,217 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 - [15][nth] Add event sourcing: the state of a record built from its stored events, with
   snapshots.
 
+## From Spring (user, 2026-11-15)
+
+What Spring has and Leyyo lacks. The method decorators below (`@CircuitBreaker`, `@Retryable`,
+`@Transactional`, `@Cacheable`) wrap any service method, not only handlers: today
+`defineInterceptor` wraps handlers only.
+
+- [42][mid] Add schema migrations and data migrations (Flyway / Liquibase): versioned SQL or TS
+  steps, a `leyyo migrate` command and a run at start, for the `sql-*` drivers (leyyo/sql-mono,
+  leyyo/cli-mono).
+  - Model factories (Laravel): a factory per entity builds valid records with fake values
+    (`userFactory.count(10).create()`), with states (`.trashed()`), for tests and demos
+    (leyyo/test-mono).
+  - Seeders (Laravel `db:seed`): the starting data of an environment, run by a command and
+    once per version, next to the migrations.
+  - When several pods start together, only one runs the migrations and the seeders; the others
+    wait until it is done. The lock is the database's own (PostgreSQL advisory lock, MySQL
+    `GET_LOCK`, SQL Server `sp_getapplock`, Oracle `DBMS_LOCK`), held by the migration tool, not a
+    general lock API (none is needed elsewhere, decided 2026-11-15: the scheduler claims its runs,
+    records use `_revision`).
+- [43][hot] Add a circuit breaker (Resilience4j): `@CircuitBreaker` on service methods and on the
+  calls of `@leyyo/http` and `@Remote`.
+- [44][hot] Add `@Retryable` on service methods, on `@leyyo/util-retry`.
+- [45][hot] Add a declarative `@Transactional` on service methods, with propagation
+  (`required`, `requires-new`, ...) and isolation, over `db.transaction` and the unit of work of
+  the `call` scope.
+- [46][mid] Add `@Cacheable` (and its eviction) on service methods, on `@leyyo/cache-aside`.
+- [47][low] Add a state machine (Spring Statemachine): states, transitions and guards, tied to an
+  entity's status field.
+- [48][mid] Add a saga / process manager: a business process over several services with
+  compensating steps, on cqrs and the outbox (leyyo/cqrs-mono).
+
+## From .NET (user, 2026-11-15)
+
+- [49][mid] Add a data protection area (ASP.NET Core Data Protection API): a key ring with
+  rotation, kept in a store, that encrypts and decrypts cookies, tokens and sensitive fields.
+
+## From Laravel (user, 2026-11-15)
+
+- [50][mid] Add a local development environment that starts a service with everything it needs
+  in one command (`leyyo dev`), perhaps in a monorepo of its own.
+  - Laravel Sail: `sail up` starts the app, MySQL, Redis, Mailpit, ... in Docker from the
+    project's `docker-compose.yml`.
+  - .NET Aspire: an AppHost in C# lists the services and the containers
+    (`builder.AddPostgres("db")`, `builder.AddProject<Api>().WithReference(db)`); one run starts
+    them, passes the connection strings to the services and shows their logs, traces and metrics
+    on a dashboard.
+  - Leyyo: the containers of the docker catalog (`my-*`, never a compose file) started from what
+    the service's manifest says it uses, their values given to its `.env`, the services of the
+    playbook started together, and their OpenTelemetry traces on a local dashboard.
+
+## Comparisons with other frameworks (user, 2026-11-15)
+
+Done so far: NestJS (`docs/nestjs-comparison.md`), Spring, ASP.NET Core and Laravel (the sections
+above).
+
+- [51][nth] Compare Leyyo with the other frameworks and add what is worth taking to this list, in
+  this order:
+  - ABP Framework (.NET): multi-tenancy, audit log, settings, feature management per tenant or
+    plan, permissions, ready modules.
+  - Quarkus and Micronaut (Java): Dev Services (containers started from the dependencies),
+    continuous testing, DI, AOP and HTTP clients generated at build time.
+  - Dapr and Encore: building blocks with swappable drivers, workflows; infrastructure declared in
+    code, typed calls between services, a local dashboard.
+  - AdonisJS (Node.js, close to Laravel), Moleculer (microservices, resilience built in),
+    LoopBack 4, FeathersJS.
+  - Django (the admin panel), Ruby on Rails, Phoenix (channels, Presence, supervision trees),
+    Axon Framework (CQRS, event sourcing, sagas), Temporal (durable workflows), go-kit and
+    Kratos.
+
+## Type reflection (user, 2026-11-15)
+
+The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, the format types
+[9] of leyyo/rule-mono.
+
+- [62][hot] Add `@Infer` and the runtime of the type reflection: `@Infer()` on a class (implying
+  `dto`, its TypeScript type parameters instead of `@Dto({ params })`) takes its fields' types from
+  `src/assets/leyyo/types.json`, keyed by FQN, read lazily (per package at first use, single
+  flight, an optional warm-up; `defineFqnScope` tying its scope to the package), a `@Field(type)`
+  on a field still winning; without `@Infer` a class keeps `@Field` as today. The type registry
+  resolving a validator's FQN as a format type (its canonical pipe and validator implied) and a
+  literal's FQN with its list implied; `Partial`, `Required`, `Pick`, `Omit`, `NonNullable`, `&`
+  in the type expression, over a DTO as references; nested forms walked at every level with the
+  error's path; the format types of the core's validators (`Email`, `WebUrl`, `Host`, `Port`)
+  and their tags in `@leyyo/rule-types` (leyyo/rule-mono [9]), read by FQN; `FieldSpec` merging explicit and implied rules (an explicit one with options
+  replacing the implied one), and every reader on it (the pipeline, leyyo/doc-mono, AsyncAPI,
+  GraphQL, the asserts); a missing record a developer error at its first use, never stopping the
+  application. The design is `docs/type-reflection.md`. Plain interfaces as DTOs:
+  a handler reading its signature's record (input, output by FQN) at its first call, the same for
+  event payloads, gRPC messages and GraphQL inputs; `defineShape<T>(fqn, { ... })` for what a type
+  cannot say (views, groups, `ValidateIf`), keyed by `keyof T`. Safety and the class's
+  extras for interfaces: `extra` (`strip` default, `reject`) on `@Infer` and `defineShape` as on
+  `@Dto`; limits of items and keys besides the 64 levels of depth; `ServerSet<T>` and `Secret<T>`
+  marker types; defaults from a format type's options. Three modes for fields a DTO does not
+  declare: the default drops them with a `warn` log (keys only, at most once per DTO a
+  minute, never a set of the keys seen),
+  `AllowExtraProperties` keeps them, `Strict` rejects them; as interface markers, class decorators
+  and `@Dto({ extra: 'allow' | 'reject' })`, the default settable per application. The built-ins `text` and
+  `integer` removed for the formats `leyyo.core.PlainText` and `leyyo.core.Integer` (the type
+  expression keeps only `string`, `number`, `boolean`, `bigint`, `date`, `any`, `undefined` and the
+  containers), with the core's own uses in asl, config and cast moved; a format's `json-schema`
+  part able to set `type` (`Integer` gives `type: integer`). An application reading its one merged
+  `leyyo.types.json`; elsewhere records of other packages: a loaded package through its registration, a types-only package resolved by Node.js
+  from the referring package (the record's `packages` map of scopes), each read lazily from its own
+  `types.json`; the format version and the package's name and version checked.
+  - Test data through `SampleBuilder` of `@leyyo/doc`, no new generator (`sampleOf<T>()`, a thin
+    entry on the DTO's schema).
+- [64][hot] Find every package's assets in a bundle (esbuild, serverless): today a package's
+  folder is `assets` next to its guard file (`registry/package-assets.ts`), and in a bundle every
+  package's `import.meta.url` is the bundle, so all packages point to one `assets` folder and their
+  `i18n/*.json` and `settings/default.json` clash or are missing. `leyyo build` (leyyo/cli-mono
+  [6]) copies them into a folder per package (`assets/@leyyo/core/...`) next to the bundle, and
+  `packageAssets` reads them there when it runs from a bundle.
+- [65][hot] Compile a class's checks into one function at its first use (as ajv and typia do),
+  instead of walking it field by field; fits the lazy design (`docs/type-reflection.md`).
+- [66][low] Check Angular forms with the rules of the records of a `-types` package
+  (`formOf<T>()`, a typed `FormGroup`), with browser copies of the format checks; with
+  Precognition (leyyo/rule-mono [8]). Postponed (user, 2026-11-15).
+
+## Developer warnings (user, 2026-11-15)
+
+- [63][mid] Make `DeveloperWarning` with `@Suppress` the one way of developer warnings.
+  - Every warning about a mistake a developer fixes is a `DeveloperWarning` with a dot-case key
+    (lowercase words joined by `.`, no `-`): the plain `warn` logs of the lifecycle become
+    `leyyo.core.settings.unmatched` ("settings match no class"), `leyyo.core.config.unmatched`
+    ("config key matches no field"), `leyyo.core.security.none` ("no security layer"),
+    `leyyo.core.override.empty` ("overrider writes no member of its target"). Runtime states stay
+    plain `warn` logs (connection down, probe timed out, asset folder watch stopped, lifecycle unit
+    reports dropped).
+  - `@Suppress(key, reason)` on a class or a method, read from its decorator metadata (no source
+    file, so it works from `dist` and in bundles): `developerWarnings` checks it before logging,
+    and a silenced warning is logged at `debug` with its reason. Only `DeveloperWarning`s can be
+    silenced.
+  - The startup size check (`lifecycle/size-check.ts`: 10 public methods of a service, 10
+    endpoints of a class) is removed: it reads every class's source file at startup for a result
+    that changes nothing at runtime. It moves to `leyyo/max-methods` and `leyyo/max-endpoints` of
+    `@leyyo/cli-eslint` (leyyo/cli-mono [5]); the core no longer reads `claude-ignore` markers, and
+    the classes that carry `claude-ignore sty.3` are moved to ESLint's disable comment.
+  - The keys of `DeveloperError` stay kebab (`leyyo.core.dto.no-type`); only warnings take dot
+    case.
+
+## Products (user, 2026-11-15)
+
+Applications of Leyyo itself, designed like the impala-rd ones (backend services and Angular UIs)
+but built in leyyo on Leyyo's own packages; each on its own subdomain of the corporate domain (not
+chosen yet, written `{domain}` here). The design, their links and the open questions are in
+`docs/products.md`. The site (`{domain}`, `docs.{domain}`) is [22] and [23].
+
+- [52][low] Build `portal-mono`, the shared base of the products: one machine-readable list of
+  the Leyyo packages (purpose, peers, area, kind) that radar, market, studio and the site all
+  read, the accounts and teams, and the Angular shell (`portal-ng`). Sign-in (`id.{domain}`) and
+  authorization are impala-rd's OIDC server and IAM, not written in leyyo (user, 2026-11-15); the
+  gateway is at `api.{domain}`. One monorepo per product besides it (`docs/products.md`).
+- [53][low] Build radar (`radar.{domain}`, `radar-mono`): a developer adds projects by their
+  `package.json` name with their `@leyyo/*` packages, or pastes a `package.json` /
+  `dependencies` / `package-lock.json`; only the `@leyyo/*` entries are kept. Notifies of new
+  features, version raises (by semver part, against the declared range), vulnerabilities,
+  deprecated and migrated packages, compatibility (which packages to raise together), `engines`
+  and peer changes, end of support and yanked versions; by email, webhook, Slack/Teams, RSS, with
+  digests and snoozing; `leyyo doctor` can sync a project from CI with a token.
+- [54][low] Build market (`market.{domain}`, `market-mono`): a catalog of community npm packages
+  built on Leyyo (plugins) and of apps in git repositories (showcase); metadata read from npm or
+  the repository, never code run; a `leyyo` field in `package.json` (`provides`, `area`, `name`)
+  for plugin manifests, `leyyo-plugin` keyword for discovery; badges `official`, `verified`,
+  `unverified`; compatibility from the peer ranges, OSV scan, reports and takedown. "hub" is not
+  a possible name (`@leyyo/app-hub`).
+- [55][low] Build studio (`studio.{domain}`, `studio-mono`): build a project by drag and drop
+  (a blueprint; not "playbook", which is leyyo/playbook-mono); the blueprint is a manifest that the
+  same generator as `leyyo new` / `leyyo generate` turns into code, as a zip or with
+  `leyyo new --from <blueprint-id>`; community plugins of market in its palette.
+- [56][low] Decide whether to run an own npm registry (`registry.{domain}`): build-number and
+  beta versions for early users, a mirror of npmjs, closed distribution of paid packages. If so,
+  write it as a Leyyo service (tokens from `id`, tarballs on leyyo/bucket-mono, publish events to
+  radar) instead of a hosted Verdaccio.
+- [57][low] Add a status page (`status.{domain}`) once radar's API or studio are used from outside:
+  the state of every product, incidents, planned maintenance, subscriptions; on infrastructure
+  apart from the products (Uptime Kuma, Gatus or Upptime).
+- [58][low] Decide how paid packages are sold: a public package with a license key checked at
+  runtime (no registry needed), or closed distribution through the registry of [56]; and, for paid
+  plugins of others in market, whether market takes the payment and issues the license.
+- [59][low] Build the object catalog of portal: every enum, literal, decorator, class, error,
+  config schema, i18n catalog, bundle and the like as an object with its FQN, per package version;
+  `dist/leyyo.catalog.json` written at build from the TypeScript compiler and a dump of the
+  registry; FQNs of non-class objects derived from the scope and the export name, `@fqn` /
+  `@movedFrom` only for renames, the build failing on two objects with one name in a scope; API
+  differences between versions for radar (`docs/products.md`, "The object catalog"); a class
+  and its interface one object with one FQN, paired by the patterns the project chose,
+  one or more of `i-prefix`, `like-suffix`, `impl-suffix`, `interface-suffix`, `default-prefix`,
+  given in `defineFqnScope(..., { pairs: [...] })`, where `@Fqn` takes `Impl` off the class name
+  and a `default-prefix` class gives its FQN itself (`@Fqn(FQN.of('Order'))`, the extractor warning
+  when it is missing); names off the pattern only warned about (an
+  ESLint `warn`, the extractor, `leyyo doctor`), never an error; they just make no pair.
+- [60][low] Add namespaces to portal: an account owns FQN scope roots and npm scopes, proven by a
+  DNS TXT record, GitHub (`io.github.<user>`) or npm; `leyyo.*` and `@leyyo` reserved; needed
+  before the first publish, not to sign up; the catalog and market accept objects only under owned
+  scopes, `leyyo new` only warns (`docs/products.md`, "Namespaces").
+- [61][low] Lead the users of Leyyo to literals instead of enums and interfaces instead of classes
+  (types only, erased by `import type`): `type-only` / `runtime` marks in the catalog, interface
+  first in the documents, `leyyo generate` and studio writing only literals and interfaces,
+  `leyyo doctor` reporting enums, value imports of types and class imports where an interface
+  exists, `consistent-type-imports` and no enums in the ESLint config of `leyyo new`
+  (`docs/products.md`, "Literals over enums, interfaces over classes").
+
 ## Phase 6 (last): documentation and adoption, after the platform itself (user, 2026-11-06)
 
+- [67][low] Generate the Dart models of the monorepo rules from `types.json` instead of quicktype,
+  with their checks; last of all (user, 2026-11-15).
 - [20][low] Write detailed examples: an example service built on every part (the former
   "starter").
 - [21][low] Write a playbook: how to build, run and operate a Leyyo service, decision by decision.
 - [22][low] Build the corporate website of Leyyo.
+  - A product of its own (see "Products"): `{domain}` and `docs.{domain}` (documents per major
+    version), Angular with prerendered pages; radar's notifications link to its changelog and
+    migration pages, its tutorials open their blueprint in studio.
 - [23][low] Write tutorials and a getting-started guide.
