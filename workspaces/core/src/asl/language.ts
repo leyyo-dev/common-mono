@@ -37,6 +37,12 @@ export interface CallLanguage {
   /** The language when a call sets none: `en` unless set in code at startup. */
   readonly default: string;
   /**
+   * The default as the language policy accepted it (`en-GB`, `zh-Hant-TW` with
+   * `@leyyo/i18n-locale`): the `locale` outside a call; `default` is its language subtag. The
+   * fallback chains of texts end with it.
+   */
+  readonly defaultLocale: string;
+  /**
    * The full locale of the running call as the language policy accepted it (`zh-Hant-TW`,
    * `pt-BR-x-legal` with `@leyyo/i18n-locale`; the language with the default policy); `value`
    * when the call set none. Texts, formats and `Content-Language` read it; everything else reads
@@ -78,6 +84,10 @@ class CallLanguageImpl implements CallLanguage {
 
   get default(): string {
     return this._default;
+  }
+
+  get defaultLocale(): string {
+    return this._defaultLocale;
   }
 
   get locale(): string {

@@ -101,6 +101,18 @@ describe('[28.1] the language of the call', () => {
       assert.equal(callLanguage.locale, 'pt-BR');
     });
   });
+
+  test('[28.1.5] defaultLocale keeps the default as accepted, also inside a call', () => {
+    assert.equal(callLanguage.defaultLocale, 'en');
+    languagePolicy.use(anyLocale);
+    callLanguage.setDefault('en-gb');
+    assert.equal(callLanguage.default, 'en');
+    assert.equal(callLanguage.defaultLocale, 'en-GB');
+    asl.$test({}, () => {
+      callLanguage.set('pt-BR');
+      assert.equal(callLanguage.defaultLocale, 'en-GB');
+    });
+  });
 });
 
 describe('[28.2] error texts of the process', () => {

@@ -2,8 +2,8 @@ import { AssertionError } from 'node:assert';
 
 /** A value inside `expected` that matches by a rule instead of by equality (`testMatch.anyOf`, ...). */
 export interface TestMatcher {
-  /** Whether `actual` matches. */
-  matches(actual: unknown): boolean;
+  /** Whether `actual` matches; `isPartial` inside `like`, where nested objects match partially. */
+  matches(actual: unknown, isPartial: boolean): boolean;
   /** How the matcher reads in a failure message. */
   readonly description: string;
 }
@@ -18,7 +18,8 @@ export interface TestMatch {
   /**
    * Deep equality without prototypes: a class instance equals a plain object or array with the
    * same fields, keys holding `undefined` are left out, dates compare by time, maps and sets by
-   * their entries, errors by their name and message. Matchers may stand anywhere in `expected`.
+   * their entries in any order, errors by their name and message. Matchers may stand anywhere in
+   * `expected`.
    */
   same(actual: unknown, expected: unknown, message?: string): void;
   /**
@@ -37,7 +38,11 @@ export interface TestMatch {
   anyOf(type: abstract new (...args: never[]) => unknown): TestMatcher;
   /** A matcher of a string that matches `pattern`, or contains it when it is a string. */
   text(pattern: RegExp | string): TestMatcher;
-  /** A matcher of an array that has every one of `items` (each matched as in `same`), in any order. */
+  /**
+   * A matcher of an array that has every one of `items`, in any order: each matched as in `same`,
+   * or as in `like` when the matcher stands inside `like` (Vitest's `arrayContaining` of
+   * `objectContaining`).
+   */
   someOf(items: readonly unknown[]): TestMatcher;
 }
 
@@ -91,16 +96,19 @@ class TestMatchImpl implements TestMatch {
   }
 
   someOf(items: readonly unknown[]): TestMatcher {
-    return this._marker(`someOf(${String(items.length)} items)`, (actual) =>
+    return this._marker(`someOf(${String(items.length)} items)`, (actual, isPartial) =>
       Array.isArray(actual)
         ? items.every((item) =>
-            actual.some((a) => this._compare(a, item, '', false, 0) === undefined),
+            actual.some((a) => this._compare(a, item, '', isPartial, 0) === undefined),
           )
         : false,
     );
   }
 
-  private _marker(description: string, matches: (actual: unknown) => boolean): TestMatcher {
+  private _marker(
+    description: string,
+    matches: (actual: unknown, isPartial: boolean) => boolean,
+  ): TestMatcher {
     const marker: Marked = { [MATCHER]: true, description, matches };
     return marker;
   }
@@ -129,7 +137,9 @@ class TestMatchImpl implements TestMatch {
   ): string | undefined {
     const at = path === '' ? '(root)' : path;
     if (this._isMarker(expected)) {
-      return expected.matches(actual) ? undefined : `${at}: expected ${expected.description}`;
+      return expected.matches(actual, isPartial)
+        ? undefined
+        : `${at}: expected ${expected.description}`;
     }
     if (Object.is(actual, expected)) {
       return undefined;
@@ -154,12 +164,7 @@ class TestMatchImpl implements TestMatch {
         : `${at}: ${this._show(actual)} is not ${String(expected)}`;
     }
     if (expected instanceof Map || expected instanceof Set) {
-      const pairs = (v: unknown): unknown[] =>
-        v instanceof Map ? [...v.entries()] : v instanceof Set ? [...v.values()] : [];
-      if (!(actual instanceof Map) && !(actual instanceof Set)) {
-        return `${at}: ${this._show(actual)} is not a ${expected.constructor.name}`;
-      }
-      return this._compare(pairs(actual), pairs(expected), path, false, depth + 1);
+      return this._compareUnordered(actual, expected, at, depth);
     }
     if (Array.isArray(expected)) {
       if (!Array.isArray(actual)) {
@@ -215,6 +220,39 @@ class TestMatchImpl implements TestMatch {
         false,
         depth + 1,
       );
+    }
+    return undefined;
+  }
+
+  /**
+   * A map or a set: the same size, and every entry of `expected` matched by one entry of `actual`
+   * not taken yet, in any order (as Vitest's `toEqual`); map entries compare as `[key, value]`.
+   */
+  private _compareUnordered(
+    actual: object,
+    expected: Map<unknown, unknown> | Set<unknown>,
+    at: string,
+    depth: number,
+  ): string | undefined {
+    const isSameKind = expected instanceof Map ? actual instanceof Map : actual instanceof Set;
+    if (!isSameKind) {
+      return `${at}: ${this._show(actual)} is not a ${expected.constructor.name}`;
+    }
+    const entries = (v: Map<unknown, unknown> | Set<unknown>): unknown[] =>
+      v instanceof Map ? [...v.entries()] : [...v.values()];
+    const left = entries(actual as Map<unknown, unknown> | Set<unknown>);
+    const want = entries(expected);
+    if (left.length !== want.length) {
+      return `${at}: size ${String(left.length)} is not ${String(want.length)}`;
+    }
+    for (const item of want) {
+      const index = left.findIndex(
+        (a) => this._compare(a, item, '', false, depth + 1) === undefined,
+      );
+      if (index < 0) {
+        return `${at}: has no entry like ${this._show(item)}`;
+      }
+      left.splice(index, 1);
     }
     return undefined;
   }

@@ -282,4 +282,36 @@ describe('[48.7] matching like toEqual and toMatchObject', () => {
       testMatch.same(['a'], testMatch.someOf(['b']));
     });
   });
+
+  test('[48.7.6] maps and sets compare in any order; someOf inside like matches its items partially', () => {
+    assert.doesNotThrow(() => {
+      testMatch.same(new Set(['b', 'a', { id: 1 }]), new Set([{ id: 1 }, 'a', 'b']));
+      testMatch.same(
+        new Map<string, number>([
+          ['y', 2],
+          ['x', 1],
+        ]),
+        new Map<string, number>([
+          ['x', 1],
+          ['y', 2],
+        ]),
+      );
+      testMatch.like(
+        [
+          { id: 1, role: 'reader', extra: true },
+          { id: 2, role: 'writer' },
+        ],
+        testMatch.someOf([{ role: 'writer' }, { role: 'reader' }]),
+      );
+    });
+    assert.throws(() => {
+      testMatch.same(new Set(['a']), new Set(['a', 'b']));
+    });
+    assert.throws(() => {
+      testMatch.same(new Set(['a', 'c']), new Set(['a', 'b']));
+    });
+    assert.throws(() => {
+      testMatch.same([{ id: 1, extra: true }], testMatch.someOf([{ id: 1 }]));
+    });
+  });
 });
