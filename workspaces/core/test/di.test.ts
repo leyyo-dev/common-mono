@@ -1,4 +1,4 @@
-import { describe, test } from 'vitest';
+import { describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   Container,
@@ -419,6 +419,32 @@ describe('[6.4] async providers and bootstrap', () => {
       timeoutMs: 30,
     });
     assert.equal(c.get(FAST), 'fast');
+  });
+
+  test('[6.4.10] an async value that settles after its time limit is disposed, never stored', async () => {
+    const LATE = token<object>('di-test.async.Late');
+    let isDisposed = false;
+    const late = {
+      [Symbol.asyncDispose]: (): Promise<void> => {
+        isDisposed = true;
+        return Promise.resolve();
+      },
+    };
+    const c = new Container();
+    c.provide(LATE, {
+      useFactory: () =>
+        new Promise<object>((resolve) =>
+          setTimeout(() => {
+            resolve(late);
+          }, 60),
+        ),
+    });
+    const error = await testTool.rejectionOf(c.init(undefined, { factoryTimeoutMs: 20 }));
+    assert.ok(error instanceof MultipleError);
+    await vi.waitFor(() => {
+      assert.ok(isDisposed);
+    });
+    assert.ok(!c.isResolved(LATE));
   });
 });
 

@@ -314,12 +314,23 @@ setup says `.optional()` on purpose. The hosts of the packages open them through
 
 - A required connection that cannot open stops the start, as before.
 - An optional one is logged once as `connection down`, tried again in the background (1 s,
-  doubling up to 30 s) and logged once as `connection back`. Meanwhile its operations fail at
+  doubling up to 30 s, each wait with equal jitter: a random value between half of the step and
+  the step, so pods that lost the same server do not come back to it at the same moment) and
+  logged once as `connection back`. Meanwhile its operations fail at
   once with the area's unavailable error (`assertUp()`), without waiting for a network timeout.
 - An operation reports its result (`report(error?)`): an unavailable error marks the connection
   down, a success marks it up; only the changes are logged.
 - The packages that take a connection from the pool tell who uses it (`use('OrderRepo')`);
   `/infra/ready` of `@leyyo/app-infra` shows `required` and `usedBy` for each connection.
+
+## Network error codes
+
+`networkErrors` holds the one table of the codes of Node.js for a server that cannot be reached
+or a connection that broke (`ECONNREFUSED`, `ECONNRESET`, `ETIMEDOUT`, `ENOTFOUND`, `EAI_AGAIN`,
+`EPIPE`, ..., and undici's `UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`).
+`networkErrors.codeOf(e)` finds the code on the error, in its `cause` chain (`fetch failed`) or in
+the `errors` of an `AggregateError`, at most 5 levels deep; a driver maps such an error to its
+unavailable error: `networkErrors.isNetwork(e) ? SqlUnavailableError.from(e) : e`.
 
 ## Only the application attaches
 

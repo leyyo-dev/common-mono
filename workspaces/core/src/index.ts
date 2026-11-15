@@ -591,9 +591,9 @@ export {
   type CliCallFields,
   type MessagingFields,
 } from './asl/call.ctx.ts';
+export { CorrelationConfig } from './config/correlation.config.ts';
 export {
   correlation,
-  CorrelationConfig,
   type Correlation,
   type CorrelationOptions,
   type HeaderBag,
@@ -656,6 +656,7 @@ export {
 export { Provider } from './provider/provider.ts';
 export { ProviderSetup, type ProviderFactory } from './provider/setup.ts';
 export { AttachGuard, attachGuard, type AttachCheck } from './provider/attach-guard.ts';
+export { networkErrors, type NetworkErrors } from './provider/network-errors.ts';
 export {
   BUILTIN_PII_KEYS,
   DEFAULT_LOG_LIMITS,

@@ -3,11 +3,8 @@ import { DeveloperError } from '../errors/base.error.ts';
 import { ServiceUnavailableError } from '../errors/http.errors.ts';
 import { logger } from '../log/logger.ts';
 import { ConnectionsConfig, DEFAULT_PROBE_TIMEOUT_MS } from '../config/connections.config.ts';
+import { RetryBackoff } from './retry-backoff.ts';
 
-/** The first wait before a down connection is tried again; it doubles up to `MAX_RETRY_MS`. */
-const FIRST_RETRY_MS = 1000;
-/** The longest wait between two tries of a down connection. */
-const MAX_RETRY_MS = 30_000;
 /** The longest delay a timer of Node waits; a longer one fires after 1 ms. */
 const MAX_TIMER_MS = 2_147_483_647;
 
@@ -94,7 +91,8 @@ class ConnectionImpl implements Connection {
   private readonly _users: string[] = [];
   private _isUp = true;
   private _timer: ReturnType<typeof setTimeout> | undefined;
-  private _waitMs = FIRST_RETRY_MS;
+  /** The jittered waits between its tries. */
+  private readonly _backoff = new RetryBackoff();
   private _isStopped = false;
   /** Whether a try is running; no second one starts meanwhile. */
   private _isTrying = false;
@@ -166,7 +164,7 @@ class ConnectionImpl implements Connection {
   /** Lets it be tried again after `halt`; its host opens it again. */
   resume(): void {
     this._isStopped = false;
-    this._waitMs = FIRST_RETRY_MS;
+    this._backoff.reset();
   }
 
   /** Stops its tries. */
@@ -183,7 +181,7 @@ class ConnectionImpl implements Connection {
       return;
     }
     this._isUp = true;
-    this._waitMs = FIRST_RETRY_MS;
+    this._backoff.reset();
     if (this._timer !== undefined) {
       clearTimeout(this._timer);
       this._timer = undefined;
@@ -198,10 +196,9 @@ class ConnectionImpl implements Connection {
     this._timer = setTimeout(() => {
       this._timer = undefined;
       void this._try();
-    }, this._waitMs);
+    }, this._backoff.next());
     // A try never keeps the process alive.
     this._timer.unref();
-    this._waitMs = Math.min(this._waitMs * 2, MAX_RETRY_MS);
   }
 
   /**

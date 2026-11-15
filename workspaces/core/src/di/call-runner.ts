@@ -60,7 +60,7 @@ class CallRunnerImpl implements CallRunner {
     for (const failure of failures) {
       logger
         .named('leyyo.core.CallRunner')
-        .error(`call-scoped ${method} failed`, BaseError.cast(failure));
+        .error('call-scoped hook failed', BaseError.cast(failure), { method });
     }
   }
 }

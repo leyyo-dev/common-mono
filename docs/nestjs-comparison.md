@@ -317,7 +317,7 @@ draining → shutdown` (and `failed`).
 - Hooks run in dependency order (reverse at stop), with timeouts and reports; a stuck hook is
   named.
 - **Optional connections:** a connection set up with `.optional()` that cannot open does not stop
-  the start; it is retried in the background (1 s doubling to 30 s; a try that takes longer than
+  the start; it is retried in the background (1 s doubling to 30 s with jitter; a try that takes longer than
   `CONNECTIONS_PROBE_TIMEOUT_MS`, 10 s, is logged and given up), its operations fail at once
   with the area's unavailable error instead of a network timeout, and `/infra/ready` shows
   `required` and `usedBy` per connection. Nest's terminus only reports health.

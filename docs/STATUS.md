@@ -79,7 +79,10 @@ params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
   Constructors take no parameters (TC39 has no parameter decorators; the manifest may infer later).
   `container.provide(key, { useValue | useClass | useFactory + deps })`; async factories are
   resolved at `init()` in parallel after their deps, failures collected into one `MultipleError`
-  of `ProviderError`s; factory cycles found with Tarjan (`stronglyConnected`, `cycleIn`) before
+  of `ProviderError`s (a factory that passes `factoryTimeoutMs` fails with
+  `ProviderTimeoutError`; its value, when it settles later, is never stored and is disposed
+  through `Symbol.asyncDispose` / `Symbol.dispose` when it has one, else logged, 2026-11-16);
+  factory cycles found with Tarjan (`stronglyConnected`, `cycleIn`) before
   any factory runs. `fork(Base, fqn)` makes a separate injectable subclass. `container.order()`
   sorts keys after their (transitive) deps. `new Container({ classes })` limits discovery (tests).
   `$testOverride`/`$testReset`. Registry: definitions may `replace` the decorated value;
@@ -633,7 +636,8 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   and warns for an overrider that writes no member. Plain fields cannot be overridden (no
   instance exists when the class is checked; use `accessor`); static members are out of scope; a
   hand-written `new PriceService()` still makes the original.
-- **Correlation header** (`workspaces/core/src/asl/correlation.ts`): `CorrelationConfig`
+- **Correlation header** (`workspaces/core/src/asl/correlation.ts`; its config section in
+  `src/config/correlation.config.ts`): `CorrelationConfig`
   (`CORRELATION_HEADER`, `Correlation-Id` by default; `CORRELATION=off` turns the header off,
   the context keeps its id for the logs) and `correlation` for every transport:
   `fromHeaders(headers)` (any case, well-formed ids only: word characters, `.`, `:`, `-`, at most

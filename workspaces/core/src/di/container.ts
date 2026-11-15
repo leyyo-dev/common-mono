@@ -842,25 +842,52 @@ export class Container {
 
   /**
    * The value of a factory, or a `ProviderTimeoutError` once its time limit passed; a factory
-   * that never settles cannot hold the start. Its late value is never stored.
+   * that never settles cannot hold the start. Its late value is never stored: it is disposed
+   * when it arrives (`_disposeLate`), so a client that connected too late leaves no open socket.
    */
   private async _withinTime(key: InjectionKey, result: unknown): Promise<unknown> {
     if (!isThenable(result)) {
       return result;
     }
     const timeoutMs = this._factoryTimeoutMs;
+    const value = Promise.resolve(result);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
         reject(new ProviderTimeoutError({ provider: keyLabel(key), timeoutMs }));
+        // The factory's own failure was reported by the race; only a late value is handled.
+        value.then((late) => this._disposeLate(key, late)).catch(() => undefined);
       }, timeoutMs);
       // Node keeps the process alive for a pending timer; browsers have no unref.
       (timer as { unref?: () => void } | undefined)?.unref?.();
     });
     try {
-      return await Promise.race([Promise.resolve(result), timeout]);
+      return await Promise.race([value, timeout]);
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Disposes the value of an async factory that settled after its time limit: it is never stored
+   * or handed out, so nothing else would close it. A value with `Symbol.asyncDispose` or
+   * `Symbol.dispose` (explicit resource management) is disposed; any other value is only logged.
+   * Never throws.
+   */
+  private async _disposeLate(key: InjectionKey, late: unknown): Promise<void> {
+    const { logger } = await import('../log/logger.ts');
+    const log = logger.named('leyyo.core.Container');
+    const provider = keyLabel(key);
+    const dispose = disposerOf(late);
+    if (dispose === undefined) {
+      log.warn('async provider settled after its time limit; its value is dropped', { provider });
+      return;
+    }
+    try {
+      await dispose();
+      log.warn('async provider settled after its time limit; its value is disposed', { provider });
+    } catch (e) {
+      log.warn('late async provider value could not be disposed', e, { provider });
     }
   }
 
@@ -900,6 +927,16 @@ export class Container {
     }
     return pending;
   }
+}
+
+/** The dispose function of a value (`Symbol.asyncDispose`, else `Symbol.dispose`), bound to it. */
+function disposerOf(value: unknown): (() => unknown) | undefined {
+  if ((typeof value !== 'object' && typeof value !== 'function') || value === null) {
+    return undefined;
+  }
+  const target = value as Partial<Record<symbol, unknown>>;
+  const dispose = target[Symbol.asyncDispose] ?? target[Symbol.dispose];
+  return typeof dispose === 'function' ? () => (dispose as () => unknown).call(value) : undefined;
 }
 
 function normalize<T>(provider: ProviderSpec<T>): Entry {

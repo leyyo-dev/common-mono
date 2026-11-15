@@ -9,6 +9,7 @@ import {
   testResets,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
+import { RetryBackoff } from '../src/provider/retry-backoff.ts';
 
 afterEach(async () => {
   vi.useRealTimers();
@@ -229,5 +230,36 @@ describe('[46.1] connections', () => {
     testMatch.same(probes, 1);
     await vi.advanceTimersByTimeAsync(60_000);
     assert.ok(probes >= 2);
+  });
+});
+
+describe('[46.2] retry backoff', () => {
+  test('[46.2.1] waits between half of the step and the step; the step doubles up to 30 s', () => {
+    const lowest = new RetryBackoff(() => 0);
+    testMatch.same(
+      Array.from({ length: 7 }, () => lowest.next()),
+      [500, 1000, 2000, 4000, 8000, 15_000, 15_000],
+    );
+    const highest = new RetryBackoff(() => 0.999_999);
+    testMatch.same(
+      Array.from({ length: 7 }, () => highest.next()),
+      [1000, 2000, 4000, 8000, 16_000, 30_000, 30_000],
+    );
+  });
+
+  test('[46.2.2] reset starts from the first step again', () => {
+    const backoff = new RetryBackoff(() => 0);
+    backoff.next();
+    backoff.next();
+    backoff.reset();
+    assert.equal(backoff.next(), 500);
+  });
+
+  test('[46.2.3] the default waits differ between instances (jitter)', () => {
+    const waits = new Set(Array.from({ length: 20 }, () => new RetryBackoff().next()));
+    assert.ok(waits.size > 1);
+    for (const wait of waits) {
+      assert.ok(wait >= 500 && wait <= 1000);
+    }
   });
 });

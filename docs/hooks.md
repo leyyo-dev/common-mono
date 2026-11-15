@@ -213,7 +213,11 @@ sqls.hook(transport, { digestKey }); // any area takes a transport as it takes a
     that stops while handling loses its items). Concurrent polls of one group are served one
     after the other, never with the same items. A group the server has not seen yet starts where
     a first `broadcast` poll starts. `instance` is for the server's bookkeeping (who took what);
-    it does not change the answer.
+    it does not change the answer. The protocol has no acknowledgement, so the HTTP transport of
+    leyyo/http-mono (`httpHookTransport`) keeps a `shared` item it got: a failing handler is tried
+    again `handlerRetries` times (2 by default; waits from 100 ms, doubling, ended by a stop), and
+    an item whose last try fails is logged at `error` as lost. Delivery stays at most once per
+    group; a `broadcast` handler is tried once (audit 3, 2.3, 2026-11-15).
 - **Errors of a request.** The other side may refuse a request; the transport then rejects with
   the error. Over HTTP the answer is an error status with the body every Leyyo error has, revived
   as the HTTP client revives any known error. Over the broker the reply is an envelope:
@@ -322,6 +326,15 @@ interface SchedulerCommands {
   `stop-all`, `start-all`, `cancel-run` and `clear-run` need the service, or every service that
   consumes the channel runs them. The broker plug and `runCommand` follow the same rule; the HTTP
   routes take no target, they are the service itself.
+- Every command that comes over a transport goes through one router of leyyo/scheduler-mono
+  (`SchedulerCommands`, `commands.ts`), which opens it with `hubSigning.open(channel, data,
+hubSigning.keysOf())`, the hub's own keys (`HUB_VERIFY_KEY` or `HUB_SIGNING_KEY`, section 6.12),
+  before anything else: with a key set, an unsigned or badly signed command is dropped and warned
+  about at most once a minute per channel and reason; without a key every command is taken, its
+  signature removed. `stop-all`, `start-all` and `trigger-job`, which could reach every service,
+  are dropped with a warning when they name no `service` (`SCHEDULER_TARGETED_CHANNELS`); before
+  2026-11-15 any holder of a `HOOK_TOKENS` token could send `scheduler.stop-all {}` to every
+  service (audit 3, 5.1).
 - Importing `@leyyo/scheduler` (e.g. only to read `SCHEDULER_COMMAND_CHANNELS` and the command
   types) starts nothing: without a job and a timing provider the scheduler opens no store, starts
   no timer or heartbeat, announces nothing and consumes no command channel.
@@ -424,7 +437,8 @@ stopped. `hub.start()` as a whole has the time of a lifecycle hook: after it the
 (`hub start timed out; it goes on in the background`), so a hub that never answers cannot hold
 the application (2026-11-15).
 A channel that cannot be consumed at start is tried again in the background (1 s, doubling up to
-30 s, an unref'd timer) until it is consumed; `hub.stop()` ends the tries (2026-11-15). The
+30 s, each wait with equal jitter between half of the step and the step (2026-11-16), an unref'd
+timer) until it is consumed; `hub.stop()` ends the tries (2026-11-15). The
 lifecycle gives `hub.stop()` at most a hook's time (10 s by default) inside the stop deadline,
 and logs `hub stop timed out` when it takes longer.
 
@@ -459,7 +473,7 @@ and come through a second side of the hub:
   again and moves it to its dead letters at last): `hub.need(area, topic, listener, { mode })`;
   each mode is a consumer of its own (`<service>.hub-topics.<pod>`, `<service>.hub-topics`);
 - a subscribe or a stop that fails is logged for its source and mode, the others go on, and the
-  hub tries the whole sync again (1 s, doubling up to 30 s) until every consumer follows the
+  hub tries the whole sync again (1 s, doubling up to 30 s, with the same jitter) until every consumer follows the
   needs; a consumer whose stop failed is kept until a stop succeeds, so `hub.stop()` can still
   stop it (2026-11-15).
 
@@ -485,11 +499,11 @@ The central application names the errors it wants to hear of (to send a message,
 { "on": ["company.product.NotFoundError", "company.invoice.*"], "off": ["leyyo.*"] }
 ```
 
-| Channel                | Direction  | Data                                                                                            |
-| ---------------------- | ---------- | ----------------------------------------------------------------------------------------------- |
-| `errors.watch-changed` | downstream | `ErrorWatch`: `on` turns names on, `off` turns them off; either may be empty                    |
-| `errors.watched`       | request    | `{ service }`, answered with the names on: `{ on: [...], off: [] }`                             |
-| `errors.raised`        | upstream   | `ErrorRaised`: service, pod, `PublicError` (name, message, params, items), correlation id, time |
+| Channel                | Direction  | Data                                                                                                                                                       |
+| ---------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `errors.watch-changed` | downstream | `ErrorWatch`: `on` turns names on, `off` turns them off; either may be empty                                                                               |
+| `errors.watched`       | request    | `{ service }`, answered with the names on: `{ on: [...], off: [] }`                                                                                        |
+| `errors.raised`        | upstream   | `ErrorRaised`: service, pod, `PublicError` (name, message, params, items), correlation id, time; for a window of errors of one name, `count` and `firstAt` |
 
 - A name is an error's FQN (its class name without one), a prefix ending with `.*` over whole
   parts (`company.invoice.*`), or `*`. `service` limits a change to one service; `version`, when
@@ -629,6 +643,19 @@ change itself swallowed because it was written after the change, or `errors.watc
   them with `hubSigning.openReport(channel, data)`. HMAC is symmetric: every service holds the
   report key, so one service can still sign as another; the key only keeps out who has none.
   Without it the upstream messages go unsigned, as before.
+- **The reports of the areas** (audit 3, 3.2, 2026-11-15): what the areas of `@leyyo/app-hub`
+  send up themselves, `config.results` and `errors.raised`, goes through
+  `hubSigning.signReport(channel, data)` before `transport.send`, like the declarations and
+  resyncs the core sends. Before, with `HUB_REPORT_KEY` set, the central application refused them
+  as unsigned and the config results and watched errors were lost silently. A key too short to
+  sign with fails only the report, logged as a failed send.
+- **The hook server** of leyyo/playbook-mono (the central application over HTTP, audit 3, 5.1,
+  2026-11-15) reserves the channels it writes itself, the commands (`scheduler.stop-all`, ...):
+  a service's post to one is refused (`HookChannelReservedError`, 403), so no service can slip a
+  command into them for the others to poll. Only an operator credential (`HOOK_OPERATOR_TOKENS`,
+  `HOOK_OPERATOR_API_KEYS`; the panel) passes the routes that queue a command; the services' own
+  `HOOK_TOKENS` / `HOOK_API_KEYS` get 401 there. With `HUB_SIGNING_KEY` set it signs every command
+  it writes and every object it answers a request with.
 - **Domain topics** (`{entity}.pair-changed`, the i18n topics) that services publish to each other
   are not signed: every consumer would hold the key it checks with and could sign with it too, so
   a signature would add work to every event and protect against nobody inside. The broker's ACLs

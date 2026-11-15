@@ -1,34 +1,16 @@
-import { Config } from '../config/decorators.ts';
+import {
+  CorrelationConfig,
+  DEFAULT_CORRELATION_HEADER,
+  HEADER_NAME,
+} from '../config/correlation.config.ts';
 import { config } from '../config/engine.ts';
 import { DeveloperError } from '../errors/base.error.ts';
-import { Field, defineValidator } from '../pipeline/rules.ts';
 import { asl } from './asl.ts';
 
-/**
- * An HTTP header name (RFC 9110 token).
- * @see RFC 9110
- */
-const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 /** What a correlation id read from outside may hold; anything else gets a new id. */
 const CORRELATION_ID = /^[\w.:-]{1,128}$/;
-const DEFAULT_HEADER = 'Correlation-Id';
 /** The header of events (`ctx.4.2`): fixed, lower case, never renamed or turned off. */
 const EVENT_HEADER = 'correlation-id';
-
-const HeaderName = defineValidator({
-  fqn: 'leyyo.core.HeaderName',
-  message: 'Must be an HTTP header name',
-  check: (value) => (typeof value === 'string' && HEADER_NAME.test(value) ? undefined : {}),
-});
-
-/**
- * Where the correlation id travels: `CORRELATION_HEADER` (`Correlation-Id` by default);
- * `CORRELATION=off` turns the header off, while every context still has an id for the logs.
- */
-@Config('leyyo.core.CorrelationConfig', { prefix: 'CORRELATION', switchable: true })
-export class CorrelationConfig {
-  @Field('text') @HeaderName() header = DEFAULT_HEADER;
-}
 
 /** Settings given in code; they win over the environment. */
 export interface CorrelationOptions {
@@ -82,7 +64,7 @@ class CorrelationImpl implements Correlation {
       return this._options.header;
     }
     if (!config.isLoaded) {
-      return DEFAULT_HEADER;
+      return DEFAULT_CORRELATION_HEADER;
     }
     return config.isEnabled(CorrelationConfig) ? config.get(CorrelationConfig).header : undefined;
   }

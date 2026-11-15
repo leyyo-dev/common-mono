@@ -5,6 +5,7 @@ import { config } from '../config/engine.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import { systemInfo } from '../config/system.ts';
 import { attachGuard } from '../provider/attach-guard.ts';
+import { RetryBackoff } from '../provider/retry-backoff.ts';
 import { testResets } from '../registry/test-resets.ts';
 import { logger } from '../log/logger.ts';
 import type { DigestKey, HookConsumeOptions, HookTransport } from './hook-transport.ts';
@@ -176,10 +177,6 @@ const DROP_WARN_MS = 60_000;
 /** The key of the default in the maps of transports and topic sources. */
 const DEFAULT = '';
 
-/** The first wait before a failed subscription or channel is tried again; it doubles up to `MAX_RETRY_MS`. */
-const FIRST_RETRY_MS = 1000;
-/** The longest wait between two tries of a failed subscription or channel. */
-const MAX_RETRY_MS = 30_000;
 /** The longest delay of a Node.js timer; a longer one fires at once. */
 const MAX_TIMER_MS = 2_147_483_647;
 
@@ -192,11 +189,12 @@ interface HubCallParams {
 
 /**
  * Plans the next try of what failed (the subscriptions of the topics, the channels of the areas)
- * with a growing wait: one timer at a time, which never keeps the process alive.
+ * with a growing, jittered wait (`RetryBackoff`): one timer at a time, which never keeps the
+ * process alive.
  */
 class HubRetry {
   private _timer: ReturnType<typeof setTimeout> | undefined;
-  private _waitMs = FIRST_RETRY_MS;
+  private readonly _backoff = new RetryBackoff();
 
   constructor(private readonly _run: () => void) {}
 
@@ -208,17 +206,16 @@ class HubRetry {
     this._timer = setTimeout(() => {
       this._timer = undefined;
       this._run();
-    }, this._waitMs);
+    }, this._backoff.next());
     // Node keeps the process alive for a pending timer; browsers have no unref.
     (this._timer as { unref?: () => void }).unref?.();
-    this._waitMs = Math.min(this._waitMs * 2, MAX_RETRY_MS);
   }
 
   /** Drops the planned try and starts the waits from the first again. */
   clear(): void {
     clearTimeout(this._timer);
     this._timer = undefined;
-    this._waitMs = FIRST_RETRY_MS;
+    this._backoff.reset();
   }
 }
 

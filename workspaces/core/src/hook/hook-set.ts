@@ -155,13 +155,13 @@ export class HookSet<H extends object> {
       try {
         data = build(entry.digestKey);
       } catch (e) {
-        log.warn('a hook event could not be built', { area: this._area, event, cause: e });
+        log.warn('a hook event could not be built', e, { area: this._area, event });
         continue;
       }
       // A transport that throws at once or returns no promise never reaches the caller.
       const { transport } = entry;
       const failed = (e: unknown): void => {
-        log.warn('a hook failed', { area: this._area, event, cause: e });
+        log.warn('a hook failed', e, { area: this._area, event });
       };
       try {
         Promise.resolve(

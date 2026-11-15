@@ -165,10 +165,9 @@ class CallEndpointToolImpl implements CallEndpointTool {
     // Never in the way: the call goes on whether this is sent or not, also when the transport
     // throws at once or returns no promise.
     const failed = (e: unknown): void => {
-      log.warn('a call endpoint could not be reported', {
+      log.warn('a call endpoint could not be reported', e, {
         area: input.area,
         target: input.target,
-        cause: e,
       });
     };
     try {
