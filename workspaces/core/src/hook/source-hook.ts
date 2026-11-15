@@ -61,7 +61,10 @@ export interface SourceOpened {
   readonly hasNative: boolean;
   /** The connection of another driver it uses, when it shares one (`dsr.5.5`). */
   readonly sharedWith?: { readonly area: string; readonly name: string };
-  /** When it opened, ISO 8601, UTC. */
+  /**
+   * When it opened, ISO 8601, UTC.
+   * @see ISO 8601
+   */
   readonly openedAt: string;
 }
 
@@ -74,7 +77,10 @@ export interface SourceClosed {
   readonly area: string;
   readonly tech: string;
   readonly name: string;
-  /** When it closed, ISO 8601, UTC. */
+  /**
+   * When it closed, ISO 8601, UTC.
+   * @see ISO 8601
+   */
   readonly closedAt: string;
   /** How long it was open. */
   readonly openMs: number;

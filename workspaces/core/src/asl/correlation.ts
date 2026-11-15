@@ -4,7 +4,10 @@ import { DeveloperError } from '../errors/base.error.ts';
 import { Field, defineValidator } from '../pipeline/rules.ts';
 import { asl } from './asl.ts';
 
-/** An HTTP header name (RFC 9110 token). */
+/**
+ * An HTTP header name (RFC 9110 token).
+ * @see RFC 9110
+ */
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 /** What a correlation id read from outside may hold; anything else gets a new id. */
 const CORRELATION_ID = /^[\w.:-]{1,128}$/;

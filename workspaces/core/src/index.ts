@@ -506,6 +506,8 @@ export {
   MIN_HUB_KEY_BYTES,
   type HubOpened,
   type HubRefusal,
+  type HubEd25519Signature,
+  type HubMacSignature,
   type HubSignature,
   type HubSigning,
   type HubSigningKeys,

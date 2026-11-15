@@ -15,6 +15,7 @@ import {
   type HubTopics,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
+import { generateKeyPairSync } from 'node:crypto';
 
 afterEach(async () => {
   vi.useRealTimers();
@@ -655,5 +656,90 @@ describe('[42.9] signed messages', () => {
     config.$testReset();
     const unsigned = await declaredOf('sig-i', { HUB_SIGNING_KEY: KEY });
     testMatch.same(unsigned, { readers: ['x'] });
+  });
+
+  test('[42.9.8] an Ed25519 pair: the central application signs with the private key, a service checks with the public key only', async () => {
+    const pair = generateKeyPairSync('ed25519');
+    const privatePem = pair.privateKey.export({ type: 'pkcs8', format: 'pem' });
+    const publicPem = pair.publicKey.export({ type: 'spki', format: 'pem' });
+    const signed = hubSigning.sign(
+      'sig-j.changed',
+      { version: 1, on: ['a'] },
+      { current: privatePem },
+    );
+    testMatch.like(signed, { $signature: { keyId: hubSigning.keyIdOf(publicPem) } });
+    assert.equal(hubSigning.keyIdOf(privatePem), hubSigning.keyIdOf(publicPem));
+    config.load({
+      sources: [testTool.source({ HUB_VERIFY_KEY: publicPem, IS_LOCAL: 'true' }, 'env')],
+    });
+    const { applied, transport } = areaOf('sig-j');
+    await hub.start();
+    await transport.deliver('sig-j.changed', { ...signed, on: ['*'] });
+    await transport.deliver(
+      'sig-j.changed',
+      hubSigning.sign('sig-j.changed', { version: 1 }, { current: KEY }),
+    );
+    // A shared key's MAC under the pair's id is no downgrade either.
+    await transport.deliver('sig-j.changed', {
+      version: 1,
+      on: ['a'],
+      $signature: { keyId: signed.$signature.keyId, at: signed.$signature.at, mac: 'x' },
+    });
+    testMatch.same(applied, []);
+    await transport.deliver('sig-j.changed', signed);
+    await transport.deliver('sig-j.changed', signed);
+    testMatch.same(applied, [{ version: 1, on: ['a'] }]);
+    assert.throws(
+      () => hubSigning.sign('sig-j.changed', { version: 2 }, { current: publicPem }),
+      testMatch.error({ code: 'leyyo.core.hub.public-signing-key' }),
+    );
+  });
+
+  test('[42.9.9] a PEM with escaped line breaks is read; a PEM that is not Ed25519 stops the start', async () => {
+    const pair = generateKeyPairSync('ed25519');
+    const escaped = pair.privateKey
+      .export({ type: 'pkcs8', format: 'pem' })
+      .replaceAll('\n', '\\n');
+    config.load({
+      sources: [testTool.source({ HUB_SIGNING_KEY: escaped, IS_LOCAL: 'true' }, 'env')],
+    });
+    const { applied, transport } = areaOf('sig-k');
+    await hub.start();
+    await transport.deliver('sig-k.changed', hubSigning.sign('sig-k.changed', { version: 1 }));
+    testMatch.same(applied, [{ version: 1 }]);
+    await hub.stop();
+    hub.$testReset();
+    config.$testReset();
+    const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({
+      type: 'spki',
+      format: 'pem',
+    });
+    config.load({ sources: [testTool.source({ HUB_VERIFY_KEY: rsa }, 'env')] });
+    areaOf('sig-l');
+    await assert.rejects(
+      hub.start(),
+      testMatch.error({ code: 'leyyo.core.hub.signing-key-invalid' }),
+    );
+  });
+
+  test('[42.9.10] a shared key for commands is warned about outside local runs; a public key is not', async () => {
+    const publicPem = generateKeyPairSync('ed25519').publicKey.export({
+      type: 'spki',
+      format: 'pem',
+    });
+    const warningsOf = async (values: Record<string, string>): Promise<number> => {
+      config.load({ sources: [testTool.source(values, 'env')] });
+      const lines = logger.$testCapture();
+      areaOf(`sig-m${String(Object.keys(values).length)}`);
+      await hub.start();
+      await hub.stop();
+      hub.$testReset();
+      config.$testReset();
+      return lines.filter(
+        (l) => l.message === 'the hub checks downstream messages with a shared key',
+      ).length;
+    };
+    assert.equal(await warningsOf({ HUB_SIGNING_KEY: KEY }), 1);
+    assert.equal(await warningsOf({ HUB_SIGNING_KEY: KEY, HUB_VERIFY_KEY: publicPem }), 0);
   });
 });

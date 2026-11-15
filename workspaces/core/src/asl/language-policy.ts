@@ -4,6 +4,7 @@ import { DeveloperError } from '../errors/base.error.ts';
  * Which language tags a service accepts and how it picks one for a caller. leyyo/core has a
  * default (ISO 639-1 languages only); a locale package such as `@leyyo/i18n-locale` puts its own
  * in place with `languagePolicy.use(...)`, so every transport and `callLanguage.set` agree.
+ * @see ISO 639-1
  */
 export interface LanguagePolicy {
   /**
@@ -38,10 +39,16 @@ export interface LanguagePolicyHook extends LanguagePolicy {
   $testReset(): void;
 }
 
-/** A two-letter language subtag of ISO 639-1. */
+/**
+ * A two-letter language subtag of ISO 639-1.
+ * @see ISO 639-1
+ */
 const ISO_639_1 = /^[a-z]{2}$/;
 
-/** The default policy: ISO 639-1 languages only, a longer tag taken as its language. */
+/**
+ * The default policy: ISO 639-1 languages only, a longer tag taken as its language.
+ * @see ISO 639-1
+ */
 class IsoLanguagePolicyImpl implements LanguagePolicy {
   accept(tag: string): string | undefined {
     const language = this._canonical(tag)?.split('-')[0];
@@ -66,7 +73,10 @@ class IsoLanguagePolicyImpl implements LanguagePolicy {
     return tag.split('-')[0] ?? tag;
   }
 
-  /** The canonical form of a BCP 47 tag, lower case language first; `undefined` when malformed. */
+  /**
+   * The canonical form of a BCP 47 tag, lower case language first; `undefined` when malformed.
+   * @see BCP 47
+   */
   private _canonical(tag: string): string | undefined {
     try {
       return Intl.getCanonicalLocales(tag)[0];

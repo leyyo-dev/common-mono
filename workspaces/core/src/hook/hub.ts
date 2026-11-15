@@ -51,7 +51,8 @@ export interface HubArea {
   readonly resync?: HubResync;
   /**
    * The keys of the area's own (`HUB_<AREA>_SIGNING_KEY` of its config section), when it has
-   * any; `HUB_SIGNING_KEY` otherwise. With a key, the hub drops every message of the area's
+   * any; `HUB_VERIFY_KEY`, else `HUB_SIGNING_KEY` otherwise. A key is a public (or private)
+   * Ed25519 key in PEM, or a shared HMAC secret. With a key, the hub drops every message of the area's
    * channels and resync answers without a valid signature before the area sees it (`docs/hooks.md`,
    * section 6.12). An own key only separates areas that different publishers publish.
    */
@@ -669,20 +670,30 @@ class HubImpl implements Hub {
    */
   private _checkSigning(): void {
     let isUnsigned = false;
+    let isShared = false;
     for (const area of this._areas.values()) {
       const listens = (area.channels?.length ?? 0) > 0 || area.resync !== undefined;
       if (!listens || this.transportOf(area.name) === undefined) {
         continue;
       }
-      if (hubSigning.keysOf(area.signingKeys?.()).current === undefined) {
+      const current = hubSigning.keysOf(area.signingKeys?.()).current;
+      if (current === undefined) {
         isUnsigned = true;
+      } else if (!hubSigning.isKeyPair(current)) {
+        isShared = true;
       }
     }
     const isLocal = config.isLoaded && config.get(CommonConfig).isLocal;
     if (isUnsigned && config.isLoaded && !isLocal) {
       log.warn('the hub takes downstream messages without a signature', {
         hint: 'Anyone who can publish to the hub transport can change levels, watched errors or config values.',
-        fix: 'Set HUB_SIGNING_KEY (32 bytes or more) and sign the messages of the central application.',
+        fix: 'Set HUB_VERIFY_KEY to the public Ed25519 key of the central application, which signs with its private key (HUB_SIGNING_KEY).',
+      });
+    }
+    if (isShared && config.isLoaded && !isLocal) {
+      log.warn('the hub checks downstream messages with a shared key', {
+        hint: 'Every service that holds an HMAC key can sign commands with it: one leaked pod can silence the logs or change config values of all.',
+        fix: 'Give the central application an Ed25519 private key (HUB_SIGNING_KEY, PEM) and the services only its public key (HUB_VERIFY_KEY).',
       });
     }
   }

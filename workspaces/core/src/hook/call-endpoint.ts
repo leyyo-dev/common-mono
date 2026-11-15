@@ -37,7 +37,10 @@ export interface CallEndpoint {
   /** A client's: the name of its connection (a pool of clients), when it has one. */
   readonly source?: string;
   readonly kind: CallKind;
-  /** When it was reported, ISO 8601. */
+  /**
+   * When it was reported, ISO 8601.
+   * @see ISO 8601
+   */
   readonly at: string;
 }
 

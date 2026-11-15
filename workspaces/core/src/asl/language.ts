@@ -135,7 +135,10 @@ class CallLanguageImpl implements CallLanguage {
     this._defaultLocale = 'en';
   }
 
-  /** The canonical form of a BCP 47 tag (`tr-tr` → `tr-TR`). */
+  /**
+   * The canonical form of a BCP 47 tag (`tr-tr` → `tr-TR`).
+   * @see BCP 47
+   */
   private _canonical(language: string): string {
     let canonical: string | undefined;
     try {

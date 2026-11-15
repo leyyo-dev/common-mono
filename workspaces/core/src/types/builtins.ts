@@ -252,6 +252,10 @@ function keyed(
   };
 }
 
+/**
+ * The built-in types; a `date` is read from a number or from an ISO 8601 text.
+ * @see ISO 8601
+ */
 const BUILTINS: readonly TypeDef[] = [
   { name: 'unknown', apply: (value) => value },
   { name: 'any', apply: (value) => value },

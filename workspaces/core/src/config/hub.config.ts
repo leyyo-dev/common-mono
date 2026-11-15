@@ -12,9 +12,12 @@ export const DEFAULT_SIGNATURE_MAX_AGE_MS = 300_000;
 @Config('leyyo.core.HubConfig', { prefix: 'HUB' })
 export class HubConfig {
   /**
-   * `HUB_SIGNING_KEY`: the key every downstream message of the hub is signed with (HMAC-SHA256),
-   * at least 32 bytes. With it, a message without a valid signature is dropped; without it, the
-   * messages are taken as they come (a warning at start outside local runs).
+   * `HUB_SIGNING_KEY`: the key the central application signs the downstream messages of the hub
+   * with: the private key of an Ed25519 pair in PEM (`\\n` for its line breaks is fine), or a
+   * shared HMAC-SHA256 secret of at least 32 bytes. A service sets `HUB_VERIFY_KEY` instead; with
+   * a shared secret every service that holds it could forge commands (a warning at start outside
+   * local runs).
+   * @see RFC 8032
    */
   @Field('text | undefined') @Secret() signingKey: string | undefined;
   /**
@@ -22,6 +25,16 @@ export class HubConfig {
    * runs; remove it once every publisher signs with the new key.
    */
   @Field('text | undefined') @Secret() previousSigningKey: string | undefined;
+  /**
+   * `HUB_VERIFY_KEY`: the public key of the central application's Ed25519 pair, in PEM, that a
+   * service checks the downstream messages of the hub with; it cannot sign, so no service can
+   * forge a command. With it (or `HUB_SIGNING_KEY`), a message without a valid signature is
+   * dropped; without either, the messages are taken as they come (a warning at start outside
+   * local runs).
+   */
+  @Field('text | undefined') verifyKey: string | undefined;
+  /** `HUB_PREVIOUS_VERIFY_KEY`: the public key before `HUB_VERIFY_KEY`, while a rotation runs. */
+  @Field('text | undefined') previousVerifyKey: string | undefined;
   /**
    * `HUB_REPORT_KEY`: the key a service signs what it sends up with (its events, declarations,
    * endpoints, resync requests), at least 32 bytes; the central application checks them with it.

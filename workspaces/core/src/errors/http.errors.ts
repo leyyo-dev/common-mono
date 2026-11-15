@@ -6,6 +6,7 @@ import { ErrorDef } from './error-def.ts';
  * status itself, so handlers answer it with 500; it is for `instanceof` checks and as a fallback,
  * never thrown bare. A case that callers must recognize gets a subclass of the matching class
  * (`class OrderLockedError extends LockedError {}`), which inherits the status.
+ * @see RFC 9110 15
  */
 @ErrorDef({ fqn: 'leyyo.core.HttpError' })
 export class HttpError extends BaseError {}

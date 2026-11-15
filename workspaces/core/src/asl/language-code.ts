@@ -187,7 +187,11 @@ const ITEMS = [
 /**
  * A language code of ISO 639-1, two lowercase letters (`tr`, `en`): the languages texts are
  * written in. Regions and scripts (`pt-BR`, `zh-Hant`) come later.
+ * @see ISO 639-1
  */
 export type LanguageCode = (typeof ITEMS)[number];
-/** Every language code of ISO 639-1, without the withdrawn ones (`iw`, `in`, `ji`, `mo`, `sh`). */
+/**
+ * Every language code of ISO 639-1, without the withdrawn ones (`iw`, `in`, `ji`, `mo`, `sh`).
+ * @see ISO 639-1
+ */
 export const LanguageCodeItems: readonly [LanguageCode, ...LanguageCode[]] = ITEMS;

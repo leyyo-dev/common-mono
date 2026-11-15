@@ -71,6 +71,7 @@ function isIpv6(value: string): boolean {
  * whose last label is all digits is refused, so a broken IPv4 address such as `256.1.1.1` does
  * not pass as a name. Its JSON Schema is any of the `hostname` (RFC 1123), `ipv4` and `ipv6`
  * formats.
+ * @see RFC 1123
  */
 export const Host = defineValidator({
   fqn: 'leyyo.core.Host',

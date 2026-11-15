@@ -40,12 +40,16 @@ export interface FieldSource extends UploadOptions {
 }
 
 const HEADER = /^[A-Za-z0-9-]+$/;
-/** A cookie name: an RFC 6265 token. */
+/**
+ * A cookie name: an RFC 6265 token.
+ * @see RFC 6265
+ */
 const COOKIE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
 /**
  * The rules every source decorator shares: its category, tags and the check of its options. Each
  * source is defined on its own below, so the build reads its FQN and targets.
+ * @see RFC 6265
  */
 const SOURCE_RULES: Pick<DecoratorSpec<SourceOptions>, 'category' | 'tags' | 'validate'> = {
   category: 'field',

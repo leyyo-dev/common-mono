@@ -41,7 +41,10 @@ export interface MessagingEndpoint {
   /** Why and by whom a reader was paused or resumed (`kind` `paused`, `resumed`). */
   readonly change?: { readonly reason?: string; readonly by?: string };
   readonly kind: MessagingKind;
-  /** When it was reported, ISO 8601. */
+  /**
+   * When it was reported, ISO 8601.
+   * @see ISO 8601
+   */
   readonly at: string;
 }
 

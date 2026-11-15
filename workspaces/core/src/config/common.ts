@@ -3,6 +3,10 @@ import { defineValidator } from '../pipeline/rules.ts';
 import { Alias, Config } from './decorators.ts';
 import type { Environment } from './environment.ts';
 
+/**
+ * An IANA time zone name that `Intl` knows (`Europe/Istanbul`).
+ * @see IANA Time Zone Database
+ */
 const TimeZone = defineValidator({
   fqn: 'leyyo.core.TimeZone',
   message: 'Must be an IANA time zone',
@@ -37,7 +41,10 @@ export class CommonConfig {
   @Field('text') @TimeZone() tz = 'UTC';
   @Field('boolean') isLocal = false;
   @Field('text | undefined') @GitCommit() gitCommit: string | undefined;
-  /** ISO 8601 with a time zone. */
+  /**
+   * ISO 8601 with a time zone.
+   * @see ISO 8601
+   */
   @Field('date | undefined') buildTime: Date | undefined;
   /**
    * The readable name of the application (`Foobar service`): the description of its API document

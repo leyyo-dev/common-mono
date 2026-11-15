@@ -581,6 +581,22 @@ change itself swallowed because it was written after the change, or `errors.watc
   within that window is refused again (at most 10,000 kept), and the areas still skip a version
   they applied already. MACs are compared in constant time (`timingSafeEqual`).
 
+- **Ed25519 for the commands (decided 2026-11-15).** An HMAC key is shared: every service that
+  checks the commands with it could sign them too, so one leaked pod could silence the logs or
+  change the config of all. The central application therefore signs with the private key of an
+  Ed25519 pair (RFC 8032; `HUB_SIGNING_KEY`, PEM) and the services hold only its public key
+  (`HUB_VERIFY_KEY`, PEM; `HUB_PREVIOUS_VERIFY_KEY` while a rotation runs), which cannot sign. Its
+  signature is `{ keyId, at, sig }`, Ed25519 over the same fields with the scheme
+  `leyyo.hub.ed25519.v1`; `keyId` is taken from the SHA-256 of the public key (DER), the same for
+  both halves of the pair. A key of one kind never takes a signature of the other, so a message
+  cannot be downgraded to a MAC. The kind of a key is read from it: a PEM is Ed25519 (`\n` for its
+  line breaks is fine, as environment variables often carry them; another key type is
+  `leyyo.core.hub.signing-key-invalid` at start), anything else a shared secret. A shared secret
+  still works for the commands, with a warning at start outside local runs; it stays the right
+  tool where every party both signs and checks (the reports up, `HUB_REPORT_KEY`; the pods of the
+  pub/sub relay of leyyo/websocket-mono). Create a pair with
+  `openssl genpkey -algorithm ed25519 -out hub.pem` and `openssl pkey -in hub.pem -pubout`; keep the
+  private key only in the Secret of the central application.
 - **Keys and rotation.** `keyId` is the first 16 hex characters of the key's SHA-256, so no id has
   to be configured. `HUB_PREVIOUS_SIGNING_KEY` is accepted next to `HUB_SIGNING_KEY` while a
   rotation runs: set the new key as the current one and the old as the previous in the services,
