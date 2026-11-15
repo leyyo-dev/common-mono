@@ -1,4 +1,4 @@
-import { afterEach, describe, test, vi } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   callEndpointTool,
@@ -13,6 +13,7 @@ import {
   testResets,
   type HookTransport,
   type HubTopics,
+  type LogRecord,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { generateKeyPairSync } from 'node:crypto';
@@ -479,6 +480,108 @@ describe('[42.8] retries', () => {
     await hub.stop();
     await vi.advanceTimersByTimeAsync(60_000);
     assert.equal(consumes, 1);
+  });
+
+  test('[42.8.5] a transport that never answers cannot hold the start; a late consumer is stopped', async () => {
+    vi.useFakeTimers();
+    const lines = logger.$testCapture();
+    const recording = testTool.transport();
+    let lateStops = 0;
+    let answerLate: ((stop: () => Promise<void>) => void) | undefined;
+    const never = new Promise<never>(() => undefined);
+    const transport: HookTransport = {
+      send: () => never,
+      request: () => never,
+      consume: (channel, handler, options) => {
+        if (answerLate === undefined) {
+          return new Promise((resolve) => {
+            answerLate = resolve;
+          });
+        }
+        return recording.consume(channel, handler, options);
+      },
+    };
+    hub.area({
+      name: 'test-hang',
+      declare: () => ({ service: 'orders' }),
+      channels: [{ channel: 'test-hang.changed', mode: 'broadcast', apply: () => undefined }],
+      resync: {
+        channel: 'test-hang.state',
+        isOn: () => true,
+        request: () => ({}),
+        apply: () => undefined,
+      },
+    });
+    hub.use(transport, { areas: ['test-hang'] });
+    let isStarted = false;
+    const starting = hub.start().then(() => {
+      isStarted = true;
+    });
+    // Consume, request and send: 10 seconds each by default (HUB_CALL_TIMEOUT_MS).
+    await vi.advanceTimersByTimeAsync(30_000);
+    await starting;
+    assert.equal(isStarted, true);
+    const timedOut = (message: string): LogRecord | undefined =>
+      lines.find((l) => l.message === message && l.error?.name === 'HubTimeoutError');
+    testMatch.like(timedOut('a hub channel could not be listened to')?.error?.params, {
+      step: 'consume',
+      area: 'test-hang',
+      channel: 'test-hang.changed',
+      timeoutMs: 10_000,
+    });
+    // The channel is tried again a second after the start.
+    await vi.advanceTimersByTimeAsync(1000);
+    testMatch.like(timedOut('the hub state could not be taken at start')?.error?.params, {
+      step: 'request',
+      channel: 'test-hang.state',
+    });
+    testMatch.like(timedOut('a hub declaration could not be sent')?.error?.params, {
+      step: 'send',
+      channel: 'test-hang.declared',
+    });
+    // The background try consumed the channel; the first consume answering now is stopped.
+    assert.equal(recording.handlers.has('test-hang.changed'), true);
+    answerLate?.(() => {
+      lateStops += 1;
+      return Promise.resolve();
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    assert.equal(lateStops, 1);
+    assert.ok(
+      lines.some(
+        (l) => l.message === 'a hub call answered after its time limit; what it opened is stopped',
+      ),
+    );
+  });
+
+  test('[42.8.6] a subscribe that never answers is given up at HUB_CALL_TIMEOUT_MS and tried again', async () => {
+    vi.useFakeTimers();
+    config.load({ sources: [testTool.source({ HUB_CALL_TIMEOUT_MS: '20' })] });
+    onTestFinished(() => {
+      config.$testReset();
+    });
+    const lines = logger.$testCapture();
+    let subscribes = 0;
+    hub.useTopics({
+      subscribe: () => {
+        subscribes += 1;
+        return subscribes === 1
+          ? new Promise<never>(() => undefined)
+          : Promise.resolve(() => Promise.resolve());
+      },
+    });
+    hub.need('entity', 'com.acme.brand.pair-changed', () => undefined);
+    await hub.whenSynced();
+    const starting = hub.start();
+    await vi.advanceTimersByTimeAsync(20);
+    await starting;
+    const warned = lines.find((l) => l.message === 'the hub topics could not be subscribed');
+    testMatch.like(warned?.error, { name: 'HubTimeoutError', params: { step: 'subscribe' } });
+    testMatch.same(hub.topics, []);
+    // The retry waits a second.
+    await vi.advanceTimersByTimeAsync(1000);
+    await hub.whenSynced();
+    testMatch.same(hub.topics, ['com.acme.brand.pair-changed']);
   });
 });
 

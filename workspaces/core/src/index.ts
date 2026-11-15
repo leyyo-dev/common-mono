@@ -80,6 +80,7 @@ export { errorServices, type ErrorServices } from './errors/error-services.ts';
 export { ErrorsConfig } from './config/errors.config.ts';
 export { ConnectionsConfig } from './config/connections.config.ts';
 export { HubConfig } from './config/hub.config.ts';
+export { DEFAULT_STOP_TIMEOUT_MS, LifecycleConfig } from './config/lifecycle.config.ts';
 export type {
   ErrorItem,
   ErrorParams,
@@ -216,6 +217,7 @@ export {
 } from './lifecycle/lifecycle.ts';
 export { LifecycleHookError } from './lifecycle/lifecycle-hook.error.ts';
 export { LifecycleTimeoutError } from './lifecycle/lifecycle-timeout.error.ts';
+export { HubTimeoutError } from './hook/hub-timeout.error.ts';
 export { $testResetSetup, isSetupDone, setupError } from './lifecycle/setup.ts';
 export {
   lifecycleExtensions,

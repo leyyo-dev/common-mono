@@ -4,6 +4,9 @@ import { Field } from '../pipeline/rules.ts';
 /** How old a signed hub message may be by default (`HUB_SIGNATURE_MAX_AGE_MS`): 5 minutes. */
 export const DEFAULT_SIGNATURE_MAX_AGE_MS = 300_000;
 
+/** How long one call of the hub to its transport may take by default (`HUB_CALL_TIMEOUT_MS`): 10 seconds. */
+export const DEFAULT_HUB_CALL_TIMEOUT_MS = 10_000;
+
 /**
  * The settings of the hub, read from `HUB_*`: the key its downstream messages are signed with
  * (`docs/hooks.md` of leyyo/common-mono, section 6.12) and the key of what services send up. An area may have a key of its own
@@ -49,4 +52,12 @@ export class HubConfig {
    * older message is a replay and dropped.
    */
   @Field('integer') signatureMaxAgeMs = DEFAULT_SIGNATURE_MAX_AGE_MS;
+  /**
+   * `HUB_CALL_TIMEOUT_MS`: how long one call of the hub to its transport or topic source may take
+   * (consuming a channel, the resync request, a declaration, subscribing the topics, stopping a
+   * consumer). A call that takes longer is logged with its area and channel and the start goes
+   * on: a channel or a subscription is tried again in the background, the state comes with the
+   * next change. A generous ceiling that only stops waiting forever; `0` turns it off.
+   */
+  @Field('integer') callTimeoutMs = DEFAULT_HUB_CALL_TIMEOUT_MS;
 }

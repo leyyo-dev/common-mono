@@ -27,6 +27,10 @@ import { lifecycleExtensions } from './extensions.ts';
 import { hub } from '../hook/hub.ts';
 import { LifecycleHookError } from './lifecycle-hook.error.ts';
 import { LifecycleTimeoutError } from './lifecycle-timeout.error.ts';
+import { DEFAULT_STOP_TIMEOUT_MS, LifecycleConfig } from '../config/lifecycle.config.ts';
+
+/** The longest timer of Node.js. */
+const MAX_STOP_TIMEOUT_MS = 2_147_483_647;
 
 /**
  * Stages of the application, in order. `config` is reserved for the config engine.
@@ -75,8 +79,8 @@ export interface LifecycleOptions {
   /** Time limit of each hook unless the hook sets its own; 10 seconds by default. */
   readonly hookTimeoutMs?: number;
   /**
-   * Time limit of the whole shutdown (the hub's stop, the drain and shutdown hooks); 30 seconds by
-   * default. The hub's stop has at most a hook's time; the last log flush gets what is left, at
+   * Time limit of the whole shutdown (the hub's stop, the drain and shutdown hooks); without it
+   * `LIFECYCLE_STOP_TIMEOUT_MS` of the loaded config, 30 seconds by default. The hub's stop has at most a hook's time; the last log flush gets what is left, at
    * least a second (or this limit, when it is shorter).
    */
   readonly stopTimeoutMs?: number;
@@ -146,7 +150,7 @@ export class Lifecycle {
   private readonly _container: Container;
   private readonly _registry: Registry;
   private readonly _hookTimeoutMs: number;
-  private readonly _stopTimeoutMs: number;
+  private readonly _givenStopTimeoutMs: number | undefined;
   private readonly _config: ConfigEngine;
   private readonly _settings: SettingsEngine;
   /** What removes the extensions attached at start. */
@@ -163,12 +167,29 @@ export class Lifecycle {
   /** Loads started before `running`; the start waits for them. */
   private _pending: Promise<unknown>[] = [];
 
+  /**
+   * The time limit of the shutdown: the option, else `LIFECYCLE_STOP_TIMEOUT_MS` once the config
+   * is loaded (read when it is needed, so a shutdown uses the value of the running config), else
+   * the default.
+   */
+  private get _stopTimeoutMs(): number {
+    if (this._givenStopTimeoutMs !== undefined) {
+      return this._givenStopTimeoutMs;
+    }
+    const ms = this._config.isLoaded
+      ? this._config.get(LifecycleConfig).stopTimeoutMs
+      : DEFAULT_STOP_TIMEOUT_MS;
+    return Number.isInteger(ms) && ms >= 1 && ms <= MAX_STOP_TIMEOUT_MS
+      ? ms
+      : DEFAULT_STOP_TIMEOUT_MS;
+  }
+
   /** Creates a lifecycle; see `LifecycleOptions`. */
   constructor(options: LifecycleOptions = {}) {
     this._container = options.container ?? globalContainer;
     this._registry = options.registry ?? globalRegistry;
     this._hookTimeoutMs = options.hookTimeoutMs ?? 10_000;
-    this._stopTimeoutMs = options.stopTimeoutMs ?? 30_000;
+    this._givenStopTimeoutMs = options.stopTimeoutMs;
     this._maxUnitReports = Math.max(0, options.maxUnitReports ?? DEFAULT_MAX_UNIT_REPORTS);
     this._config = options.config ?? globalConfig;
     this._settings = options.settings ?? globalSettings;
@@ -249,7 +270,7 @@ export class Lifecycle {
       await this._runStage('ready', targets, false, Number.POSITIVE_INFINITY);
       await this._settlePending();
       // The hub starts last: the connections its transport uses are open by now.
-      await hub.start();
+      await this._startHub();
       // Classes loaded after the lock (ready hooks, deferred loads) are checked before running.
       this._registry.check();
       // Recommendations only: a class too large is warned about, the start goes on.
@@ -484,6 +505,39 @@ export class Lifecycle {
       'log flush timed out',
     );
     return reports;
+  }
+
+  /**
+   * Starts the hub within a hook's time. The hub is not needed to serve: a transport that does
+   * not answer must not keep the application from starting, so after the time it is logged and
+   * the start goes on while the hub keeps starting in the background (its channels and topics are
+   * tried again there). A failure before the time (a signing key that is too short) stops the
+   * start.
+   */
+  private async _startHub(): Promise<void> {
+    const timeoutMs = this._hookTimeoutMs;
+    const starting = hub.start();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => {
+        resolve('timeout');
+      }, timeoutMs);
+      // Node keeps the process alive for a pending timer; browsers have no unref.
+      (timer as { unref?: () => void } | undefined)?.unref?.();
+    });
+    try {
+      const result = await Promise.race([starting.then(() => 'done' as const), timeout]);
+      if (result === 'timeout') {
+        log().warn('hub start timed out; it goes on in the background', {
+          timeoutMs: Math.round(timeoutMs),
+        });
+        starting.catch((e: unknown) => {
+          log().error('hub start failed', e);
+        });
+      }
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** The time of the last log flush before a task's process ends: the stop time, a second at least. */

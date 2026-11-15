@@ -1,5 +1,6 @@
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { CommonConfig } from '../config/common.ts';
+import { DEFAULT_HUB_CALL_TIMEOUT_MS, HubConfig } from '../config/hub.config.ts';
 import { config } from '../config/engine.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import { systemInfo } from '../config/system.ts';
@@ -9,6 +10,7 @@ import { logger } from '../log/logger.ts';
 import type { DigestKey, HookConsumeOptions, HookTransport } from './hook-transport.ts';
 import { sourceHooks } from './source-hook.ts';
 import { hubSigning, type HubRefusal, type HubSigningKeys } from './hub-signing.ts';
+import { HubTimeoutError } from './hub-timeout.error.ts';
 
 /** A downstream channel of an area: what comes down, and what the area does with it. */
 export interface HubChannel {
@@ -178,6 +180,15 @@ const DEFAULT = '';
 const FIRST_RETRY_MS = 1000;
 /** The longest wait between two tries of a failed subscription or channel. */
 const MAX_RETRY_MS = 30_000;
+/** The longest delay of a Node.js timer; a longer one fires at once. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+/** What a call of the hub to its transport or topic source was for, in its logs and timeout error. */
+interface HubCallParams {
+  /** `consume`, `request`, `send`, `subscribe` or `stop`. */
+  readonly step: string;
+  readonly [key: string]: unknown;
+}
 
 /**
  * Plans the next try of what failed (the subscriptions of the topics, the channels of the areas)
@@ -539,14 +550,23 @@ class HubImpl implements Hub {
       if (current !== undefined) {
         // Kept until its stop succeeds, so a later try (or `hub.stop`) can still stop it; a new
         // consumer next to it would hear its topics twice.
-        await current.stop();
+        await this._bounded(current.stop(), { step: 'stop', mode, topics: current.topics });
         byMode.delete(mode);
       }
       if (topics.length > 0) {
-        const stop = await source.subscribe(
-          topics,
-          (topic, key, data) => this._hear(source, mode, topic, key, data),
-          { mode },
+        const params = { step: 'subscribe', mode, topics };
+        const stop = await this._bounded(
+          source.subscribe(
+            topics,
+            (topic, key, data) => this._hear(source, mode, topic, key, data),
+            {
+              mode,
+            },
+          ),
+          params,
+          (late) => {
+            this._stopLate(late, params);
+          },
         );
         byMode.set(mode, { stop, topics });
       }
@@ -603,8 +623,9 @@ class HubImpl implements Hub {
     channel: HubChannel,
   ): Promise<boolean> {
     const generation = this._generation;
+    const params = { step: 'consume', area: area.name, channel: channel.channel };
     try {
-      const stop = await transport.consume(
+      const consumed = transport.consume(
         channel.channel,
         async (data) => {
           try {
@@ -621,6 +642,11 @@ class HubImpl implements Hub {
         },
         { mode: channel.mode },
       );
+      // A consume that answers after its time limit is stopped: the background tries consume the
+      // channel again, and two consumers would apply every item twice.
+      const stop = await this._bounded(consumed, params, (late) => {
+        this._stopLate(late, params);
+      });
       if (generation === this._generation) {
         this._stops.push(stop);
       } else {
@@ -732,6 +758,66 @@ class HubImpl implements Hub {
   }
 
   /**
+   * Waits for a call to the transport or the topic source at most `HUB_CALL_TIMEOUT_MS`; a call
+   * that takes longer rejects with a `HubTimeoutError` carrying `params`, so a transport that
+   * never answers cannot hold the start. A value that comes after the time limit goes to `onLate`
+   * (what it opened is stopped there); a late failure is ignored, it was reported as the timeout.
+   */
+  private _bounded<T>(
+    work: Promise<T>,
+    params: HubCallParams,
+    onLate?: (value: T) => void,
+  ): Promise<T> {
+    const timeoutMs = this._callTimeoutMs();
+    // A transport that returns no promise is treated like one that answered at once.
+    const answer = Promise.resolve(work);
+    if (timeoutMs === 0) {
+      return answer;
+    }
+    return new Promise<T>((resolve, reject) => {
+      let isLate = false;
+      const timer = setTimeout(() => {
+        isLate = true;
+        reject(new HubTimeoutError({ ...params, timeoutMs }));
+      }, timeoutMs);
+      // Node keeps the process alive for a pending timer; browsers have no unref.
+      (timer as { unref?: () => void }).unref?.();
+      answer.then(
+        (value) => {
+          if (isLate) {
+            onLate?.(value);
+            return;
+          }
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (e: unknown) => {
+          if (!isLate) {
+            clearTimeout(timer);
+            reject(BaseError.cast(e));
+          }
+        },
+      );
+    });
+  }
+
+  /** `HUB_CALL_TIMEOUT_MS`, the default before the config is loaded; `0` turns the limit off. */
+  private _callTimeoutMs(): number {
+    const ms = config.isLoaded ? config.get(HubConfig).callTimeoutMs : DEFAULT_HUB_CALL_TIMEOUT_MS;
+    return ms <= 0 ? 0 : Math.min(ms, MAX_TIMER_MS);
+  }
+
+  /** Stops what a call opened after its time limit (a consumer, a subscription); logs both. */
+  private _stopLate(stop: () => Promise<void>, params: HubCallParams): void {
+    log.warn('a hub call answered after its time limit; what it opened is stopped', params);
+    void Promise.resolve()
+      .then(stop)
+      .catch((e: unknown) => {
+        log.warn('a hub channel could not be stopped', BaseError.cast(e), params);
+      });
+  }
+
+  /**
    * Listens first, then takes the state, then declares, so nothing that comes down is missed. A
    * channel that cannot be consumed is tried again in the background (`_retryChannels`).
    */
@@ -747,9 +833,12 @@ class HubImpl implements Hub {
     const resync = area.resync;
     if (resync?.isOn() === true) {
       try {
-        const answer = await transport.request(
-          resync.channel,
-          hubSigning.signReport(resync.channel, resync.request()),
+        const answer = await this._bounded(
+          transport.request(
+            resync.channel,
+            hubSigning.signReport(resync.channel, resync.request()),
+          ),
+          { step: 'request', area: area.name, channel: resync.channel },
         );
         const opened = this._open(area, resync.channel, answer);
         if (opened.ok) {
@@ -767,12 +856,15 @@ class HubImpl implements Hub {
       try {
         // The version of the service goes with every declaration (`docs/hooks.md`, section 6.5).
         const channel = `${area.name}.declared`;
-        await transport.send(
-          channel,
-          hubSigning.signReport(channel, {
-            ...declaration,
-            ...(systemInfo.version === undefined ? {} : { serviceVersion: systemInfo.version }),
-          }),
+        await this._bounded(
+          transport.send(
+            channel,
+            hubSigning.signReport(channel, {
+              ...declaration,
+              ...(systemInfo.version === undefined ? {} : { serviceVersion: systemInfo.version }),
+            }),
+          ),
+          { step: 'send', area: area.name, channel },
         );
       } catch (e) {
         log.warn('a hub declaration could not be sent', BaseError.cast(e), { area: area.name });

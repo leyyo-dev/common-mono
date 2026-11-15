@@ -1,7 +1,8 @@
-import { afterEach, describe, test, vi } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
 import {
+  config,
   Container,
   hub,
   Inject,
@@ -275,6 +276,41 @@ describe('[7.2] failures', () => {
       (error as { items: unknown[] }).items.some((i) => i instanceof ProviderTimeoutError),
       true,
     );
+  });
+
+  test('[7.2.8] a hub that never starts cannot hold the start: it is logged and goes on in the background', async () => {
+    hub.useTopics({ subscribe: () => new Promise<never>(() => undefined) });
+    hub.need('test-lifecycle', 'com.acme.brand.pair-changed', () => undefined);
+    const records = logger.$testCapture();
+    const { lifecycle } = setup([], 50);
+    const started = performance.now();
+    await lifecycle.start();
+    assert.ok(performance.now() - started < 1000);
+    assert.equal(lifecycle.state, 'running');
+    testMatch.like(
+      records.find((r) => r.message === 'hub start timed out; it goes on in the background'),
+      { level: 'warn', fields: { timeoutMs: 50 } },
+    );
+    await lifecycle.stop();
+  });
+
+  test('[7.2.9] LIFECYCLE_STOP_TIMEOUT_MS of the loaded config limits the stop, also a drain hook with a longer limit', async () => {
+    config.load({ sources: [testTool.source({ LIFECYCLE_STOP_TIMEOUT_MS: '100' }, 'env')] });
+    onTestFinished(() => {
+      config.$testReset();
+    });
+    @Injectable()
+    class SlowDrain {
+      @OnDrain({ timeoutMs: 600_000 }) drain(): Promise<void> {
+        return new Promise<void>(() => undefined);
+      }
+    }
+    const { lifecycle } = setup([SlowDrain]);
+    await lifecycle.start();
+    const started = performance.now();
+    await lifecycle.stop();
+    assert.ok(performance.now() - started < 2000);
+    assert.equal(lifecycle.state, 'shutdown');
   });
 });
 

@@ -14,6 +14,7 @@
     "HandlerTimeoutError": "The call took longer than {{timeoutMs}} ms",
     "HttpError": "Http",
     "HttpVersionNotSupportedError": "HTTP Version Not Supported",
+    "HubTimeoutError": "The hub {{step}} did not answer within {{timeoutMs}} ms",
     "InsufficientStorageError": "Insufficient Storage",
     "InternalServerError": "Internal Server Error",
     "LengthRequiredError": "Length Required",

@@ -416,6 +416,13 @@ Local events live only in memory: what must not be lost stays on the broker.
 At start, area by area: it listens to the downstream channels (`mode: broadcast` or `shared`),
 asks for the state over the request channel when the area's setting says so, then sends
 `{area}.declared`, with `serviceVersion`, the version of the service. A failure is logged and the start goes on. Without a transport nothing runs.
+Every call of the hub to its transport or topic source (consuming a channel, the resync request, a
+declaration, subscribing, stopping a consumer) is limited by `HUB_CALL_TIMEOUT_MS` (10 s by
+default, `0` turns it off): a call that takes longer is a `HubTimeoutError`, logged with its area
+and channel, and tried again in the background like a failure; a consumer that answers late is
+stopped. `hub.start()` as a whole has the time of a lifecycle hook: after it the start goes on
+(`hub start timed out; it goes on in the background`), so a hub that never answers cannot hold
+the application (2026-11-15).
 A channel that cannot be consumed at start is tried again in the background (1 s, doubling up to
 30 s, an unref'd timer) until it is consumed; `hub.stop()` ends the tries (2026-11-15). The
 lifecycle gives `hub.stop()` at most a hook's time (10 s by default) inside the stop deadline,
