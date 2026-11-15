@@ -1,4 +1,4 @@
-import { afterEach, describe, test, vi } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
 import {
@@ -96,6 +96,21 @@ describe('[22.1] logging on Node', () => {
       error: { message: 'lost promise' },
     });
     testMatch.same(codes, [3]);
+  });
+
+  test('[22.1.5] a flush that throws still ends the process, and the handler never rejects', async () => {
+    logger.$testReset();
+    logger.$testCapture();
+    const flush = vi.spyOn(logger, 'flush').mockImplementation(() => {
+      throw new Error('writer broken');
+    });
+    onTestFinished(() => {
+      flush.mockRestore();
+    });
+    const codes: number[] = [];
+    const handle = $leyyoUncaughtHandler({ exit: (code) => codes.push(code) });
+    await handle('exception', new Error('boom'));
+    testMatch.same(codes, [1]);
   });
 });
 

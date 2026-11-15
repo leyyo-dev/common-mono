@@ -1,4 +1,4 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   checkRevivable,
@@ -10,6 +10,7 @@ import {
   DeveloperError,
   ErrorDef,
   errorPool,
+  errorTexts,
   findByFqn,
   formatErrorText,
   InvalidValueError,
@@ -271,6 +272,19 @@ describe('[3.4] i18n', () => {
     const violation = new RuleViolationError('Too short', { rule: 'test.MinLength', min: 3 });
     assert.equal(localizeError(violation, 'tr', source), 'En az 3 karakter');
   });
+
+  test('[3.4.5] formatErrorText never throws: bigints as digits, a cycle or a bare object as its tag', () => {
+    const cycle: Record<string, unknown> = {};
+    cycle['self'] = cycle;
+    const bare = Object.create(null) as object;
+    assert.equal(formatErrorText('{{n}}', { n: { id: 10n } }), '{"id":"10"}');
+    assert.equal(formatErrorText('{{c}}', { c: cycle }), '[object Object]');
+    assert.equal(
+      formatErrorText('{{b}} {{l}}', { b: bare, l: [cycle, 2n] }),
+      '{} [object Object], 2',
+    );
+    assert.equal(new BaseError('Order {{o}}', { o: cycle }).message, 'Order [object Object]');
+  });
 });
 
 describe('[3.5] error groups', () => {
@@ -406,6 +420,18 @@ describe('[3.6] error answers', () => {
     assert.equal(bodyOf(new LongOffError({ until: 'noon' })).message, 'Off until noon');
     assert.equal(bodyOf(new HiddenOffError()).name, 'InternalError');
     assert.equal(bodyOf(new ServiceUnavailableError()).name, 'InternalError');
+  });
+
+  test("[3.6.8] a text source that throws answers with the error's own message", () => {
+    errorTexts.use({
+      text: () => {
+        throw new BaseError('broken texts');
+      },
+    });
+    onTestFinished(() => {
+      errorTexts.$testReset();
+    });
+    assert.equal(bodyOf(new OrderLockedError(7, 'ann')).message, 'Order 7 is locked by ann');
   });
 });
 

@@ -7,6 +7,7 @@ import { DEFAULT_SERVICES_MAX, ErrorsConfig } from '../config/errors.config.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import type { ErrorResponse, PublicError } from '../errors/types.ts';
 import { List } from '../types/list.ts';
+import { logger } from '../log/logger.ts';
 
 /**
  * Turns a handler's output into plain JSON-ready data: DTO instances and other objects become
@@ -129,16 +130,31 @@ export function toErrorResult(thrown: unknown, correlationId?: string): HandlerR
 /** The public JSON of `error`, its message and its items' in the language of the running call. */
 function localized(error: BaseError): PublicError {
   const json = error.toPublicJSON();
-  const message = errorTexts.localize(error);
+  const message = messageOf(error);
   if (!(error instanceof MultipleError) || json.items === undefined) {
     return { ...json, message };
   }
   const leaves = error.leaves;
   const items = json.items.map((item, index) => {
     const leaf = leaves[index];
-    return leaf === undefined ? item : { ...item, message: errorTexts.localize(leaf) };
+    return leaf === undefined ? item : { ...item, message: messageOf(leaf) };
   });
   return { ...json, message, items };
+}
+
+/**
+ * The message of `error` in the language of the call, or its own message when the text source
+ * fails: making the answer of an error must never fail the call itself.
+ */
+function messageOf(error: BaseError): string {
+  try {
+    return errorTexts.localize(error);
+  } catch (e) {
+    logger.named('leyyo.core.ErrorTexts').warn('an error text could not be made', e, {
+      name: error.name,
+    });
+    return error.message;
+  }
 }
 
 /**

@@ -50,11 +50,27 @@ export function formatErrorText(template: string, params: ErrorParams): string {
       return placeholder;
     }
     const value = params[key];
-    if (Array.isArray(value)) {
-      return value.map(String).join(', ');
-    }
-    return typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
+    return Array.isArray(value) ? value.map(paramText).join(', ') : paramText(value);
   });
+}
+
+/**
+ * The text of one param: objects as JSON (bigints as digits). It never throws, because it runs
+ * where an error is built or answered: a cycle, a throwing getter or an object without a
+ * prototype gives its tag (`[object Object]`) instead.
+ */
+function paramText(value: unknown): string {
+  if (typeof value !== 'object' || value === null) {
+    return String(value);
+  }
+  try {
+    const json = JSON.stringify(value, (_key, item: unknown) =>
+      typeof item === 'bigint' ? item.toString() : item,
+    ) as string | undefined;
+    return json ?? Object.prototype.toString.call(value);
+  } catch {
+    return Object.prototype.toString.call(value);
+  }
 }
 
 /**

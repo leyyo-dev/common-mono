@@ -22,14 +22,21 @@ export function $leyyoUncaughtHandler(
 ): (kind: 'exception' | 'rejection', error: unknown) => Promise<void> {
   const exit = options.exit ?? ((code: number) => process.exit(code));
   return async (kind, error) => {
-    logger
-      .named('leyyo.core.Process')
-      .fatal(kind === 'exception' ? 'uncaught exception' : 'unhandled rejection', error);
-    const timeout = new Promise<void>((resolve) => {
-      setTimeout(resolve, options.flushTimeoutMs ?? 2000).unref();
-    });
-    await Promise.race([logger.flush(), timeout]);
-    exit(options.exitCode ?? 1);
+    // The process ends whatever the writer does: a line or a flush that throws must not reject
+    // this handler, or its rejection would run it again, line after line, and never exit.
+    try {
+      logger
+        .named('leyyo.core.Process')
+        .fatal(kind === 'exception' ? 'uncaught exception' : 'unhandled rejection', error);
+      const timeout = new Promise<void>((resolve) => {
+        setTimeout(resolve, options.flushTimeoutMs ?? 2000).unref();
+      });
+      await Promise.race([Promise.resolve().then(() => logger.flush()), timeout]);
+    } catch {
+      // Nothing is left to report it to.
+    } finally {
+      exit(options.exitCode ?? 1);
+    }
   };
 }
 

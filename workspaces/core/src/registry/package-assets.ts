@@ -117,21 +117,30 @@ export class PackageAssets {
       if (!existsSync(dir)) {
         continue;
       }
-      const watcher = watch(dir, () => {
-        clearTimeout(timer);
-        timer = setTimeout(listener, delayMs);
-        timer.unref();
-      });
+      let watcher: FSWatcher;
+      try {
+        watcher = watch(dir, () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            // A listener that throws would end the process from this timer.
+            try {
+              listener();
+            } catch (e) {
+              this._warn('asset change listener failed', e, dir);
+            }
+          }, delayMs);
+          timer.unref();
+        });
+      } catch (e) {
+        // ENOSPC (the inotify limit), EMFILE, EPERM: the folder is not watched, the start goes on.
+        this._warn('asset folder not watched', e, dir);
+        continue;
+      }
       // A folder removed while watched (a ConfigMap taken away) ends this watcher, never the
-      // process; the logger is loaded then, as it imports this module itself.
+      // process.
       watcher.on('error', (e) => {
         watcher.close();
-        void import('../log/logger.ts').then(({ logger }) => {
-          logger.named('leyyo.core.PackageAssets').warn('asset folder watch stopped', {
-            dir,
-            cause: e,
-          });
-        });
+        this._warn('asset folder watch stopped', e, dir);
       });
       // Watching never keeps the process alive.
       watcher.unref();
@@ -143,6 +152,13 @@ export class PackageAssets {
         watcher.close();
       }
     };
+  }
+
+  /** Logs a failed watch; the logger is loaded then, as it imports this module itself. */
+  private _warn(message: string, e: unknown, dir: string): void {
+    void import('../log/logger.ts').then(({ logger }) => {
+      logger.named('leyyo.core.PackageAssets').warn(message, e, { dir });
+    });
   }
 
   /** Forgets the folders of `packageName`, or of every package and the application. Only for tests. */

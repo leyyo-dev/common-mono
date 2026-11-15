@@ -144,4 +144,30 @@ describe('[29.2] watching', () => {
       { timeout: 1000, interval: 20 },
     );
   });
+
+  test('[29.2.3] a folder that cannot be watched (ENOSPC) is logged and skipped; the start goes on', async () => {
+    const a = folder({ 'settings/default.json': '{}' });
+    packageGuard.register('@test/watch-limit', a.url);
+    packageAssets.useAppDir(join(a.dir, 'none'));
+    const records = logger.$testCapture();
+    const spy = vi.spyOn(fs, 'watch').mockImplementation(() => {
+      throw new Error('ENOSPC: System limit for number of file watchers reached');
+    });
+    syncBuiltinESMExports();
+    onTestFinished(() => {
+      spy.mockRestore();
+      syncBuiltinESMExports();
+    });
+    let stop: (() => void) | undefined;
+    assert.doesNotThrow(() => {
+      stop = packageAssets.watch('settings', () => undefined);
+    });
+    stop?.();
+    await vi.waitFor(
+      () => {
+        assert.ok(records.map((r) => r.message).includes('asset folder not watched'));
+      },
+      { timeout: 1000, interval: 20 },
+    );
+  });
 });
