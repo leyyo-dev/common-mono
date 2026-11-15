@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
   BaseError,
   compileHandler,
@@ -38,7 +39,7 @@ import {
   type Token,
   type LogLevel,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 /** A writer of these tests: keeps every line, as `level text` when `withLevel` is set. */
 class ArrayWriterProvider extends LogWriterProvider<string[]> {
@@ -115,39 +116,39 @@ class Customer {
 }
 
 describe('[14.1] logger', () => {
-  it('[14.1.1] writes lines at or above the level, with the logger name and fields', () => {
+  test('[14.1.1] writes lines at or above the level, with the logger name and fields', () => {
     const lines = logger.$testCapture();
     const log = logger.named('test.log.Orders').child({ module: 'orders' });
     log.debug('not written');
     log.info('order created', { orderId: 7 });
-    expect(log.isEnabled('debug')).toBe(false);
-    expect(log.isEnabled('warn')).toBe(true);
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({
+    assert.equal(log.isEnabled('debug'), false);
+    assert.equal(log.isEnabled('warn'), true);
+    assert.equal(lines.length, 1);
+    testMatch.like(lines[0], {
       level: 'info',
       logger: 'test.log.Orders',
       message: 'order created',
       fields: { module: 'orders', orderId: 7 },
     });
-    expect(lines[0]?.time).toBeInstanceOf(Date);
-    expect(lines[0]?.context).toBeUndefined();
+    assert.ok(lines[0]?.time instanceof Date);
+    assert.equal(lines[0].context, undefined);
   });
 
-  it('[14.1.2] takes the error second and the fields third; a thrown value of any kind is the error', () => {
+  test('[14.1.2] takes the error second and the fields third; a thrown value of any kind is the error', () => {
     const lines = logger.$testCapture();
     logger.error('failed', new BaseError('Boom', { orderId: 1, $code: 'test.boom' }), { step: 2 });
     logger.warn('odd', 'just a string');
     logger.error('plain', new TypeError('bad input'));
-    expect(lines[0]).toMatchObject({
+    testMatch.like(lines[0], {
       fields: { step: 2 },
       error: { name: 'BaseError', message: 'Boom', params: { orderId: 1 } },
     });
-    expect(lines[0]?.error?.stack).toContain('Boom');
-    expect(lines[1]?.error).toEqual({ name: 'unknown', message: 'just a string' });
-    expect(lines[2]?.error).toMatchObject({ name: 'TypeError', message: 'bad input' });
+    assert.ok(lines[0]?.error?.stack?.includes('Boom') === true);
+    testMatch.same(lines[1]?.error, { name: 'unknown', message: 'just a string' });
+    testMatch.like(lines[2]?.error, { name: 'TypeError', message: 'bad input' });
   });
 
-  it('[14.1.3] masks DTO rules, sensitive keys, credentials and sensitive error values', () => {
+  test('[14.1.3] masks DTO rules, sensitive keys, credentials and sensitive error values', () => {
     const lines = logger.$testCapture();
     const customer = Object.assign(new Customer(), { name: 'Ada', email: 'a@b.c', pin: '1234' });
     const cyclic: Record<string, unknown> = { id: 1 };
@@ -159,24 +160,27 @@ describe('[14.1] logger', () => {
       cyclic,
     });
     logger.error('denied', new BaseError('Denied', { userId: 3, $sensitive: { token: 'x' } }));
-    expect(lines[0]?.fields).toEqual({
+    testMatch.same(lines[0]?.fields, {
       customer: { name: 'Ada', email: '***', pin: '***' },
       headers: { Authorization: '[Redacted]', accept: 'json' },
       note: '[Redacted]',
       cyclic: { id: 1, self: '[Circular]' },
     });
-    expect(JSON.stringify(lines[1])).not.toContain('"x"');
-    expect(lines[1]?.error?.params).toEqual({ userId: 3 });
+    assert.ok(!JSON.stringify(lines[1]).includes('"x"'));
+    testMatch.same(lines[1]?.error?.params, { userId: 3 });
   });
 
-  it('[14.1.4] carries the group of the error', () => {
+  test('[14.1.4] carries the group of the error', () => {
     const lines = logger.$testCapture();
     logger.error('mistake', new DeveloperError('test.dev', 'wrong setup'));
     logger.warn('denied', new BaseError('Forbidden', { $group: 'security' }));
-    expect(lines.map((l) => l.error?.group)).toEqual(['developer', 'security']);
+    testMatch.same(
+      lines.map((l) => l.error?.group),
+      ['developer', 'security'],
+    );
   });
 
-  it('[14.1.5] levels: the general level, the rules of a log package by name, rebuilt on change', () => {
+  test('[14.1.5] levels: the general level, the rules of a log package by name, rebuilt on change', () => {
     const lines = logger.$testCapture();
     config.load({ sources: [testTool.source({ LOG_LEVEL: 'warn' }, 'env')] });
     const levels = new Map<string, LogLevel>([['test.log.Loud', 'debug']]);
@@ -184,18 +188,22 @@ describe('[14.1] logger', () => {
     logger.info('root info');
     logger.named('test.log.Loud').debug('loud debug');
     logger.named('test.log.Quiet').warn('quiet warn');
-    expect(logger.levelOf('test.log.Loud')).toBe('debug');
-    expect(logger.levelOf('test.log.Quiet')).toBe('warn');
+    assert.equal(logger.levelOf('test.log.Loud'), 'debug');
+    assert.equal(logger.levelOf('test.log.Quiet'), 'warn');
     levels.set('test.log.Quiet', 'error');
     logger.rulesChanged();
     logger.named('test.log.Quiet').warn('quiet warn again');
-    expect(lines.map((l) => l.message)).toEqual(['loud debug', 'quiet warn']);
-    expect(() => logger.useRules({ levelOf: () => undefined, piiKeys: () => [] })).toThrow(
-      expect.objectContaining({ code: 'leyyo.core.log.already-set' }) as Error,
+    testMatch.same(
+      lines.map((l) => l.message),
+      ['loud debug', 'quiet warn'],
+    );
+    assert.throws(
+      () => logger.useRules({ levelOf: () => undefined, piiKeys: () => [] }),
+      testMatch.error({ code: 'leyyo.core.log.already-set' }),
     );
   });
 
-  it('[14.1.6] the schema maps context values; personal data masked, a throwing mapping noted', () => {
+  test('[14.1.6] the schema maps context values; personal data masked, a throwing mapping noted', () => {
     const lines = logger.$testCapture();
     const tenant = token<string>('test.log.tenant');
     const email = token<string>('test.log.email');
@@ -231,18 +239,18 @@ describe('[14.1] logger', () => {
     logger.info('in context');
     isBroken = true;
     logger.info('broken mapping');
-    expect(lines[0]?.context).toEqual({
+    testMatch.same(lines[0]?.context, {
       kind: 'http',
       contextId: 4,
       contextPath: [1, 4],
       correlationId: 'corr-1',
     });
-    expect(lines[0]?.mapped).toEqual({ tenant: 't1', email: '[Redacted]' });
-    expect(lines[1]?.problems).toEqual(['mapContext: no tenant']);
-    expect(lines[1]?.message).toBe('broken mapping');
+    testMatch.same(lines[0]?.mapped, { tenant: 't1', email: '[Redacted]' });
+    testMatch.same(lines[1]?.problems, ['mapContext: no tenant']);
+    assert.equal(lines[1]?.message, 'broken mapping');
   });
 
-  it('[14.1.7] one writer per process, with its own text line; a failing writer never throws', () => {
+  test('[14.1.7] one writer per process, with its own text line; a failing writer never throws', () => {
     const written: string[] = [];
     logger.setFormat('text');
     ArrayWriterProvider.create(written, true)
@@ -254,11 +262,11 @@ describe('[14.1] logger', () => {
     logger.named('test.log.Sink').debug('quiet');
     logger.warn('careful');
     logger.tagged('audit').info('user deleted');
-    expect(written).toEqual(['warn warn|careful|', 'info info|user deleted|audit']);
-    expect(logger.status().lines).toBe(2);
-    expect(() => ArrayWriterProvider.create([], false, 'second').attach()).toThrow(
-      'already has a provider (array)',
-    );
+    testMatch.same(written, ['warn warn|careful|', 'info info|user deleted|audit']);
+    assert.equal(logger.status().lines, 2);
+    assert.throws(() => ArrayWriterProvider.create([], false, 'second').attach(), {
+      message: /already has a provider \(array\)/,
+    });
     class Broken extends LogWriterProvider<undefined> {
       readonly formats: readonly LogFormat[] = ['json', 'text'];
       readonly native = undefined;
@@ -274,18 +282,18 @@ describe('[14.1] logger', () => {
     }
     logger.$testReset();
     Broken.create().attach();
-    expect(() => {
+    assert.doesNotThrow(() => {
       logger.error('still fine');
-    }).not.toThrow();
+    });
   });
 
-  it('[14.1.8] the format from env, then code once; one schema; JSON never lost', () => {
+  test('[14.1.8] the format from env, then code once; one schema; JSON never lost', () => {
     const written: string[] = [];
     ArrayWriterProvider.create(written).attach();
     config.load({ sources: [testTool.source({ LOG_FORMAT: 'json' }, 'env')] });
-    expect(logger.format).toBe('json');
+    assert.equal(logger.format, 'json');
     logger.info('as json', { a: 1 });
-    expect(JSON.parse(written[0] ?? '')).toMatchObject({
+    testMatch.like(JSON.parse(written[0] ?? ''), {
       level: 'info',
       message: 'as json',
       fields: { a: 1 },
@@ -299,20 +307,20 @@ describe('[14.1] logger', () => {
       }
     }
     Odd.createOdd().attach();
-    expect(logger.schema).toBeInstanceOf(Odd);
+    assert.ok(logger.schema instanceof Odd);
     logger.info('odd line');
-    expect(JSON.parse(written[1] ?? '')).toMatchObject({
+    testMatch.like(JSON.parse(written[1] ?? ''), {
       message: 'odd line',
       problems: ['[Unserializable log line]'],
     });
-    expect(() => MapSchemaProvider.create().attach()).toThrow('already has a provider');
+    assert.throws(() => MapSchemaProvider.create().attach(), { message: /already has a provider/ });
     logger.setFormat('text');
-    expect(() => logger.setFormat('json')).toThrow('only once');
+    assert.throws(() => logger.setFormat('json'), { message: /only once/ });
     logger.info('as text');
-    expect(written[2]).toMatch(/INFO {3}as text$/);
+    assert.match(written[2] ?? '', /INFO {3}as text$/);
   });
 
-  it('[14.1.9] an unsupported format fails at start on a server; on a developer machine text is written', () => {
+  test('[14.1.9] an unsupported format fails at start on a server; on a developer machine text is written', () => {
     const lines: string[] = [];
     class JsonOnly extends LogWriterProvider<undefined> {
       readonly formats: readonly LogFormat[] = ['json'];
@@ -330,17 +338,20 @@ describe('[14.1] logger', () => {
     }
     JsonOnly.create().attach();
     config.load({ sources: [testTool.source({ LOG_FORMAT: 'json' }, 'env')] });
-    expect(() => {
-      logger.verify();
-    }).toThrow('log writer "elastic" cannot write json in schema "leyyo"');
+    assert.throws(
+      () => {
+        logger.verify();
+      },
+      { message: /log writer "elastic" cannot write json in schema "leyyo"/ },
+    );
     config.$testReset();
     config.load({ sources: [testTool.source({ LOG_FORMAT: 'json', IS_LOCAL: 'true' }, 'env')] });
-    expect(() => {
+    assert.doesNotThrow(() => {
       logger.verify();
-    }).not.toThrow();
+    });
   });
 
-  it('[14.1.10] lazy fields run only when the line is written; a throwing one is noted', () => {
+  test('[14.1.10] lazy fields run only when the line is written; a throwing one is noted', () => {
     const lines = logger.$testCapture();
     let calls = 0;
     const fields = () => {
@@ -352,12 +363,12 @@ describe('[14.1] logger', () => {
     logger.info('broken', () => {
       throw new BaseError('no dump');
     });
-    expect(calls).toBe(1);
-    expect(lines[0]?.fields).toEqual({ heavy: 'x' });
-    expect(lines[1]?.problems).toEqual(['fields: no dump']);
+    assert.equal(calls, 1);
+    testMatch.same(lines[0]?.fields, { heavy: 'x' });
+    testMatch.same(lines[1]?.problems, ['fields: no dump']);
   });
 
-  it('[14.1.11] the text line: one line per record, line breaks of values escaped', () => {
+  test('[14.1.11] the text line: one line per record, line breaks of values escaped', () => {
     const text = renderText({
       level: 'warn',
       time: new Date(2026, 9, 26, 14, 3, 12, 345),
@@ -368,28 +379,29 @@ describe('[14.1] logger', () => {
       context: { kind: 'http', contextId: 4, correlationId: 'ab12cd34ef' },
       mapped: { labels: { tenant: 't1' } },
     });
-    expect(text).toBe(
+    assert.equal(
+      text,
       '14:03:12.345  WARN   Orders  saved\\nFAKE LINE  note="a\\r\\nb" id=7  labels.tenant=t1  3ms  http#4·ab12cd34',
     );
-    expect(text.split('\n')).toHaveLength(1);
+    assert.equal(text.split('\n').length, 1);
   });
 
-  it('[14.1.12] @InjectLogger names the logger after the class', () => {
+  test('[14.1.12] @InjectLogger names the logger after the class', () => {
     @Fqn('test.log.Injected')
     class Injected {
       @InjectLogger() accessor log!: Logger;
     }
-    expect(new Injected().log.name).toBe('test.log.Injected');
+    assert.equal(new Injected().log.name, 'test.log.Injected');
   });
 
-  it('[14.1.13] PII keys: built in, env, code and the rules of a log package', () => {
+  test('[14.1.13] PII keys: built in, env, code and the rules of a log package', () => {
     const lines = logger.$testCapture();
     config.load({ sources: [testTool.source({ LOG_PII_KEYS: 'iban' }, 'env')] });
     logger.addPiiKeys(['Email']);
     logger.useRules({ levelOf: () => undefined, piiKeys: () => ['phone'] });
     logger.info('keys', { email: 'a@b.c', iban: 'TR00', phone: '555', password: 'x', name: 'Ada' });
     const line = lines.find((l) => l.message === 'keys');
-    expect(line?.fields).toEqual({
+    testMatch.same(line?.fields, {
       email: '[Redacted]',
       iban: '[Redacted]',
       phone: '[Redacted]',
@@ -397,15 +409,13 @@ describe('[14.1] logger', () => {
       name: 'Ada',
     });
     const sources = new Map(logger.piiKeys().map((k) => [k.key, k.source]));
-    expect([
-      sources.get('password'),
-      sources.get('iban'),
-      sources.get('email'),
-      sources.get('phone'),
-    ]).toEqual(['builtin', 'env', 'code', 'rules']);
+    testMatch.same(
+      [sources.get('password'), sources.get('iban'), sources.get('email'), sources.get('phone')],
+      ['builtin', 'env', 'code', 'rules'],
+    );
   });
 
-  it('[14.1.14] values once seen as personal data are masked bare too, but not numbers', () => {
+  test('[14.1.14] values once seen as personal data are masked bare too, but not numbers', () => {
     const lines = logger.$testCapture();
     knownPii.$testReset();
     class Signup {
@@ -414,27 +424,27 @@ describe('[14.1] logger', () => {
     }
     parseInput({ email: 'ada@example.com', pin: '48213' }, Signup);
     logger.info('bare', { contact: 'ada@example.com', code: '48213', other: 'ada@example.org' });
-    expect(lines[0]?.fields).toEqual({
+    testMatch.same(lines[0]?.fields, {
       contact: '[Redacted]',
       code: '48213',
       other: 'ada@example.org',
     });
   });
 
-  it('[14.1.15] values are cut to the limits and the line is marked truncated', () => {
+  test('[14.1.15] values are cut to the limits and the line is marked truncated', () => {
     const lines = logger.$testCapture();
     logger.setLimits({ maxString: 5, maxItems: 2, maxKeys: 2 });
-    expect(() => logger.setLimits({ maxDepth: 3 })).toThrow('only once');
+    assert.throws(() => logger.setLimits({ maxDepth: 3 }), { message: /only once/ });
     logger.info('big', { text: 'abcdefgh', list: [1, 2, 3, 4] });
     logger.info('wide', { a: 1, b: 2, c: 3 });
     logger.info('small', { a: 1 });
-    expect(lines[0]?.fields).toEqual({ text: 'abcde…[+3 chars]', list: [1, 2, '[+2 more]'] });
-    expect(lines[0]?.truncated).toBe(true);
-    expect(lines[1]?.fields).toEqual({ a: 1, b: 2, '…': '[+1 keys]' });
-    expect(lines[2]?.truncated).toBeUndefined();
+    testMatch.same(lines[0]?.fields, { text: 'abcde…[+3 chars]', list: [1, 2, '[+2 more]'] });
+    assert.equal(lines[0]?.truncated, true);
+    testMatch.same(lines[1]?.fields, { a: 1, b: 2, '…': '[+1 keys]' });
+    assert.equal(lines[2]?.truncated, undefined);
   });
 
-  it('[14.1.16] an error logged twice is short the second time; causes and aggregates are written', () => {
+  test('[14.1.16] an error logged twice is short the second time; causes and aggregates are written', () => {
     const lines = logger.$testCapture();
     const root = new BaseError('db down', { $code: 'test.db' });
     class SaveError extends BaseError {}
@@ -445,40 +455,44 @@ describe('[14.1] logger', () => {
     const native = new Error('outer', { cause: new Error('inner', { cause: 'text cause' }) });
     logger.error('native', native);
     logger.error('many', new AggregateError([new Error('a'), new Error('b')], 'both failed'));
-    expect(lines[1]?.error?.causes).toEqual([
+    testMatch.same(lines[1]?.error?.causes, [
       { name: 'BaseError', message: 'db down', alreadyLogged: true },
     ]);
-    expect(lines[2]?.error).toEqual({
+    testMatch.same(lines[2]?.error, {
       name: 'BaseError',
       message: 'db down',
       alreadyLogged: { logger: 'test.log.Repo', count: 2 },
     });
-    expect(lines[3]?.error?.causes).toEqual([
+    testMatch.same(lines[3]?.error?.causes, [
       { name: 'Error', message: 'inner' },
       { name: 'unknown', message: 'text cause' },
     ]);
-    expect(lines[4]?.error?.items?.map((i) => i.message)).toEqual(['a', 'b']);
-    expect(Object.keys(root)).not.toContain(String(ERROR_LOGGED));
+    testMatch.same(
+      lines[4]?.error?.items?.map((i) => i.message),
+      ['a', 'b'],
+    );
+    assert.ok(!Object.keys(root).includes(String(ERROR_LOGGED)));
   });
 
-  it('[14.1.17] stacks are written as they are, or shaped by a stack package', () => {
+  test('[14.1.17] stacks are written as they are, or shaped by a stack package', () => {
     const lines = logger.$testCapture();
     const error = new BaseError('boom');
     error.stack = ['BaseError: boom', '    at /srv/app/src/main.ts:3:1'].join('\n');
     logger.error('failed', error);
-    expect(lines[0]?.error?.stack).toBe(error.stack);
+    assert.equal(lines[0]?.error?.stack, error.stack);
     logger.useStackShaper((stack) => stack.replaceAll('/srv/app/src/', '~/'));
     // An error is written with its stack once; a new one shows the shaping.
     const again = new BaseError('boom');
     again.stack = error.stack;
     logger.error('failed again', again);
-    expect(lines[1]?.error?.stack).toBe(['BaseError: boom', '    at ~/main.ts:3:1'].join('\n'));
-    expect(() => logger.useStackShaper((stack) => stack)).toThrow(
-      expect.objectContaining({ code: 'leyyo.core.log.already-set' }) as Error,
+    assert.equal(lines[1]?.error?.stack, ['BaseError: boom', '    at ~/main.ts:3:1'].join('\n'));
+    assert.throws(
+      () => logger.useStackShaper((stack) => stack),
+      testMatch.error({ code: 'leyyo.core.log.already-set' }),
     );
   });
 
-  it('[14.1.18] a level that is off is one empty function, switched by OTA and the config', () => {
+  test('[14.1.18] a level that is off is one empty function, switched by OTA and the config', () => {
     const log = logger.named('test.log.Switch');
     // A switch is built on its first use after a change; isEnabled builds it.
     const built = (): typeof log => {
@@ -486,8 +500,8 @@ describe('[14.1] logger', () => {
       return log;
     };
     // The default level is info: trace and debug share the empty method, info writes.
-    expect(built().debug).toBe(log.trace);
-    expect(log.info).not.toBe(log.debug);
+    assert.equal(built().debug, log.trace);
+    assert.notEqual(log.info, log.debug);
     const lines = logger.$testCapture();
     log.debug('hidden');
     let level: LogLevel | undefined = 'debug';
@@ -496,45 +510,45 @@ describe('[14.1] logger', () => {
       piiKeys: () => [],
     });
     logger.rulesChanged();
-    expect(built().debug).not.toBe(log.trace);
+    assert.notEqual(built().debug, log.trace);
     log.debug('shown');
     level = undefined;
     logger.rulesChanged();
     config.load({ sources: [testTool.source({ LOG_LEVEL: 'warn' }, 'env')] });
-    expect(log.isEnabled('info')).toBe(false);
-    expect(log.info).toBe(log.debug);
+    assert.equal(log.isEnabled('info'), false);
+    assert.equal(log.info, log.debug);
     config.load({ sources: [testTool.source({ LOG_LEVEL: 'trace' }, 'env')] });
     log.trace('traced');
-    expect(lines.filter((l) => l.logger === 'test.log.Switch').map((l) => l.message)).toEqual([
-      'shown',
-      'traced',
-    ]);
+    testMatch.same(
+      lines.filter((l) => l.logger === 'test.log.Switch').map((l) => l.message),
+      ['shown', 'traced'],
+    );
   });
 
-  it('[14.1.19] the method of a level is bound, so it may be passed on', async () => {
+  test('[14.1.19] the method of a level is bound, so it may be passed on', async () => {
     const lines = logger.$testCapture();
     const log = logger.named('test.log.Bound');
     const { error, info } = log;
-    expect(() => {
+    assert.doesNotThrow(() => {
       info('detached info');
-    }).not.toThrow();
+    });
     await Promise.reject(new BaseError('rejected')).catch(error);
-    expect(lines.filter((l) => l.logger === 'test.log.Bound').map((l) => l.level)).toEqual([
-      'info',
-      'error',
-    ]);
+    testMatch.same(
+      lines.filter((l) => l.logger === 'test.log.Bound').map((l) => l.level),
+      ['info', 'error'],
+    );
   });
 
-  it('[14.1.20] an explicit undefined second argument is no fields and no error', () => {
+  test('[14.1.20] an explicit undefined second argument is no fields and no error', () => {
     const lines = logger.$testCapture();
     const fields: Record<string, unknown> | undefined = undefined;
     logger.named('test.log.Undefined').info('no fields', fields);
     const [line] = lines.filter((l) => l.logger === 'test.log.Undefined');
-    expect(line?.error).toBeUndefined();
-    expect(line?.fields).toBeUndefined();
+    assert.equal(line?.error, undefined);
+    assert.equal(line?.fields, undefined);
   });
 
-  it('[14.1.21] a value that throws while it is read never makes the log call throw', () => {
+  test('[14.1.21] a value that throws while it is read never makes the log call throw', () => {
     const lines = logger.$testCapture();
     const log = logger.named('test.log.Throwing');
     const getter = {
@@ -556,26 +570,24 @@ describe('[14.1] logger', () => {
         throw new BaseError('message');
       },
     });
-    expect(() => {
+    assert.doesNotThrow(() => {
       log.info('getter', { getter });
       log.info('proxy', { proxy });
       log.error('bad error', badError);
-    }).not.toThrow();
+    });
     logger.useStackShaper(() => {
       throw new BaseError('shaper');
     });
-    expect(() => {
+    assert.doesNotThrow(() => {
       log.error('shaped', new BaseError('with a stack'));
-    }).not.toThrow();
-    expect(lines.filter((l) => l.logger === 'test.log.Throwing').map((l) => l.message)).toEqual([
-      'getter',
-      'proxy',
-      'bad error',
-      'shaped',
-    ]);
+    });
+    testMatch.same(
+      lines.filter((l) => l.logger === 'test.log.Throwing').map((l) => l.message),
+      ['getter', 'proxy', 'bad error', 'shaped'],
+    );
   });
 
-  it('[14.1.22] lines a writer throws on go to the console and are counted as failed', () => {
+  test('[14.1.22] lines a writer throws on go to the console and are counted as failed', () => {
     class Failing extends LogWriterProvider<undefined> {
       readonly formats: readonly LogFormat[] = ['json', 'text'];
       readonly native = undefined;
@@ -601,9 +613,28 @@ describe('[14.1] logger', () => {
     logger.info('second');
     warn.mockRestore();
     out.mockRestore();
-    expect(logger.status()).toEqual({ lines: 0, failed: 2 });
-    expect(printed.filter((p) => p.includes('log writer failed'))).toHaveLength(1);
-    expect(printed.filter((p) => p.includes('first') || p.includes('second'))).toHaveLength(2);
+    testMatch.same(logger.status(), { lines: 0, failed: 2 });
+    assert.equal(printed.filter((p) => p.includes('log writer failed')).length, 1);
+    assert.equal(printed.filter((p) => p.includes('first') || p.includes('second')).length, 2);
+  });
+
+  test('[14.1.23] known personal data keeps neither huge values nor plain words, and is capped in size', () => {
+    knownPii.$testReset();
+    knownPii.add('x'.repeat(1_000_000));
+    assert.equal(knownPii.has('x'.repeat(1_000_000)), false);
+    knownPii.add('error');
+    knownPii.add('internal');
+    assert.equal(knownPii.has('error'), false);
+    assert.equal(knownPii.has('internal'), false);
+    knownPii.add('ada@example.com');
+    assert.equal(knownPii.has('ada@example.com'), true);
+    for (let i = 0; i < 10_000; i++) {
+      knownPii.add(`${'p'.repeat(200)}-${String(i)}@x`);
+    }
+    assert.ok(knownPii.size <= 10_000);
+    assert.ok(knownPii.bytes <= 1_048_576);
+    assert.equal(knownPii.has(`${'p'.repeat(200)}-9999@x`), true);
+    assert.equal(knownPii.has('ada@example.com'), false);
   });
 });
 
@@ -633,26 +664,26 @@ describe('[14.2] what the core logs', () => {
       container: new Container({ classes: [LogController] }),
     });
 
-  it('[14.2.1] a 5xx call at error, a 4xx call at debug, every call with its duration', async () => {
+  test('[14.2.1] a 5xx call at error, a 4xx call at debug, every call with its duration', async () => {
     const lines = logger.$testCapture();
     config.load({ sources: [testTool.source({ LOG_LEVEL: 'debug' }, 'env')] });
     await plan('crash').invoke(undefined);
     await plan('refuse').invoke(undefined);
     await plan('ok').invoke(undefined);
     const failed = lines.find((l) => l.message === 'handler failed');
-    expect(failed).toMatchObject({
+    testMatch.like(failed, {
       level: 'error',
       logger: 'LogController',
       error: { code: 'test.log.crash', group: 'developer' },
       fields: { context: 'http', status: 500 },
     });
-    expect(lines.find((l) => l.message === 'handler refused the call')?.level).toBe('debug');
+    assert.equal(lines.find((l) => l.message === 'handler refused the call')?.level, 'debug');
     const durations = lines.filter((l) => l.message === 'handler finished');
-    expect(durations).toHaveLength(3);
-    expect(durations[0]?.durationMs).toBeGreaterThanOrEqual(0);
+    assert.equal(durations.length, 3);
+    assert.ok((durations[0]?.durationMs ?? -1) >= 0);
   });
 
-  it('[14.2.2] the lifecycle logs its start, its stop and a failing stop hook', async () => {
+  test('[14.2.2] the lifecycle logs its start, its stop and a failing stop hook', async () => {
     const lines = logger.$testCapture();
     @Injectable()
     class Closer {
@@ -664,23 +695,26 @@ describe('[14.2] what the core logs', () => {
     const lifecycle = new Lifecycle({ container, registry: new Registry() });
     await lifecycle.start();
     await lifecycle.stop();
-    expect(lines.map((l) => l.message)).toEqual([
-      'config loaded',
-      'providers',
-      'no security layer',
-      'application started',
-      'lifecycle hook failed',
-      'application stopped',
-    ]);
-    expect(lines[2]).toMatchObject({ level: 'warn' });
-    expect(lines[4]).toMatchObject({
+    testMatch.same(
+      lines.map((l) => l.message),
+      [
+        'config loaded',
+        'providers',
+        'no security layer',
+        'application started',
+        'lifecycle hook failed',
+        'application stopped',
+      ],
+    );
+    testMatch.like(lines[2], { level: 'warn' });
+    testMatch.like(lines[4], {
       level: 'error',
       logger: 'leyyo.core.Lifecycle',
       fields: { stage: 'shutdown', member: 'close' },
     });
   });
 
-  it('[14.2.3] lines written while the application starts wait for the log setup', async () => {
+  test('[14.2.3] lines written while the application starts wait for the log setup', async () => {
     const written: string[] = [];
     @Injectable()
     class Starter {
@@ -696,11 +730,14 @@ describe('[14.2] what the core logs', () => {
     });
     logger.$leyyo.hold();
     logger.info('before the setup');
-    expect(written).toHaveLength(0);
+    assert.equal(written.length, 0);
     logger.$leyyo.release();
     await lifecycle.start();
     await lifecycle.stop();
-    expect(written[0]).toContain('before the setup');
-    expect(written.some((t) => t.includes('booting'))).toBe(true);
+    assert.ok(written[0]?.includes('before the setup') === true);
+    assert.equal(
+      written.some((t) => t.includes('booting')),
+      true,
+    );
   });
 });

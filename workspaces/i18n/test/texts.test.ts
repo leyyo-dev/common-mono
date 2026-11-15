@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, onTestFinished, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,7 +16,7 @@ import {
   runInScope,
   testResets,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { texts } from '@leyyo/common-i18n';
 
 let root = '';
@@ -46,25 +47,27 @@ afterEach(() => {
 });
 
 describe('[1.1] finding', () => {
-  it('[1.1.1] finds a text by root and key in a language, then in its base language', () => {
-    expect(texts.languages).toEqual(['en', 'tr']);
-    expect(texts.find('test.shop.OrderStatus', 'open', { language: 'en' })).toBe('Open');
-    expect(texts.find('test.shop.OrderStatus', 'open', { language: 'tr-TR' })).toBe('Açık');
-    expect(texts.find('test.shop.OrderStatus', 'closed', { language: 'tr' })).toBeUndefined();
-    expect(texts.find('test.shop.OrderStatus', 'open', { language: 'de' })).toBeUndefined();
+  test('[1.1.1] finds a text by root and key in a language, then in its base language', () => {
+    testMatch.same(texts.languages, ['en', 'tr']);
+    assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'en' }), 'Open');
+    assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'tr-TR' }), 'Açık');
+    assert.equal(texts.find('test.shop.OrderStatus', 'closed', { language: 'tr' }), undefined);
+    assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'de' }), undefined);
   });
 
-  it('[1.1.2] a variation is its own key and never falls back to the plain text', () => {
-    expect(texts.find('test.shop.OrderStatus', 'open#hint', { language: 'en' })).toBe(
+  test('[1.1.2] a variation is its own key and never falls back to the plain text', () => {
+    assert.equal(
+      texts.find('test.shop.OrderStatus', 'open#hint', { language: 'en' }),
       'Not paid yet',
     );
-    expect(texts.find('test.shop.OrderStatus', 'closed#hint', { language: 'en' })).toBeUndefined();
+    assert.equal(texts.find('test.shop.OrderStatus', 'closed#hint', { language: 'en' }), undefined);
   });
 
-  it('[1.1.3] fills params and takes the language of the call', async () => {
+  test('[1.1.3] fills params and takes the language of the call', async () => {
     await runInScope('test', () => {
       callLanguage.set('en-GB');
-      expect(texts.find('test.shop.error', 'OrderMissingError', { params: { id: 7 } })).toBe(
+      assert.equal(
+        texts.find('test.shop.error', 'OrderMissingError', { params: { id: 7 } }),
         'Order 7 was not found',
       );
       return Promise.resolve();
@@ -73,27 +76,27 @@ describe('[1.1] finding', () => {
 });
 
 describe('[1.2] layers', () => {
-  it('[1.2.1] the application, a text server and OTA win in that order', async () => {
+  test('[1.2.1] the application, a text server and OTA win in that order', async () => {
     write('app', 'en', { 'test.shop.OrderStatus': { open: 'Opened', closed: 'Done' } });
     texts.useRemote({
       name: 'server',
       load: () => Promise.resolve({ en: { 'test.shop.OrderStatus': { closed: 'Finished' } } }),
     });
     await texts.loadRemote();
-    expect(texts.find('test.shop.OrderStatus', 'open', { language: 'en' })).toBe('Opened');
-    expect(texts.find('test.shop.OrderStatus', 'closed', { language: 'en' })).toBe('Finished');
+    assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'en' }), 'Opened');
+    assert.equal(texts.find('test.shop.OrderStatus', 'closed', { language: 'en' }), 'Finished');
     texts.ota.apply('en', { 'test.shop.OrderStatus': { closed: 'Shut' } }, { actor: 'ops' });
-    expect(texts.find('test.shop.OrderStatus', 'closed', { language: 'en' })).toBe('Shut');
+    assert.equal(texts.find('test.shop.OrderStatus', 'closed', { language: 'en' }), 'Shut');
   });
 
-  it('[1.2.2] a file that is not roots of texts is a developer error', () => {
+  test('[1.2.2] a file that is not roots of texts is a developer error', () => {
     write('app', 'en', { 'test.shop.OrderStatus': { open: 1 } });
-    expect(() => {
+    assert.throws(() => {
       texts.load();
-    }).toThrow(DeveloperError);
+    }, DeveloperError);
   });
 
-  it('[1.2.3] a changed file is read again while watching', async () => {
+  test('[1.2.3] a changed file is read again while watching', async () => {
     texts.load();
     onTestFinished(texts.watch());
     // The file watcher needs a moment before it sees changes, more under a loaded test run.
@@ -101,7 +104,7 @@ describe('[1.2] layers', () => {
     write('package', 'en', { 'test.shop.OrderStatus': { open: 'Ready' } });
     await vi.waitFor(
       () => {
-        expect(texts.find('test.shop.OrderStatus', 'open', { language: 'en' })).toBe('Ready');
+        assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'en' }), 'Ready');
       },
       { timeout: 3000, interval: 50 },
     );
@@ -109,18 +112,18 @@ describe('[1.2] layers', () => {
 });
 
 describe('[1.3] errors', () => {
-  it('[1.3.1] errors are written with the text of their class under <package>.error', () => {
+  test('[1.3.1] errors are written with the text of their class under <package>.error', () => {
     @ErrorDef({ fqn: 'test.shop.OrderMissingError', message: 'order missing' })
     class OrderMissingError extends NotFoundError {}
-    expect(errorTexts.source).toBe(texts.errorSource);
+    assert.equal(errorTexts.source, texts.errorSource);
     const error = new OrderMissingError({ id: 9 });
-    expect(errorTexts.localize(error, 'en')).toBe('Order 9 was not found');
-    expect(errorTexts.localize(error, 'tr')).toBe('order missing');
+    assert.equal(errorTexts.localize(error, 'en'), 'Order 9 was not found');
+    assert.equal(errorTexts.localize(error, 'tr'), 'order missing');
   });
 });
 
 describe('[1.4] groups', () => {
-  it('[1.4.1] objects below a root group keys, and entries lists a root over the base language', () => {
+  test('[1.4.1] objects below a root group keys, and entries lists a root over the base language', () => {
     write('package', 'en', {
       'test.shop.Order': {
         meta: { title: 'Order', 'title#plural': 'Orders' },
@@ -128,19 +131,19 @@ describe('[1.4] groups', () => {
       },
     });
     write('app', 'en-GB', { 'test.shop.Order': { property: { total: 'Sum' } } });
-    expect(texts.find('test.shop.Order', 'meta.title#plural', { language: 'en' })).toBe('Orders');
-    expect(texts.entries('test.shop.Order', { language: 'en-GB' })).toEqual({
+    assert.equal(texts.find('test.shop.Order', 'meta.title#plural', { language: 'en' }), 'Orders');
+    testMatch.same(texts.entries('test.shop.Order', { language: 'en-GB' }), {
       'meta.title': 'Order',
       'meta.title#plural': 'Orders',
       'property.total': 'Sum',
       'property.number': 'Number',
     });
-    expect(texts.entries('test.shop.Nothing', { language: 'en' })).toEqual({});
+    testMatch.same(texts.entries('test.shop.Nothing', { language: 'en' }), {});
   });
 });
 
 describe('[1.5] watched sources', () => {
-  it('[1.5.1] a source that tells of a change is loaded again; reset stops watching', async () => {
+  test('[1.5.1] a source that tells of a change is loaded again; reset stops watching', async () => {
     @ErrorDef({ fqn: 'test.live.LockedError', message: 'locked' })
     class LockedError extends NotFoundError {}
     let text = 'Locked';
@@ -157,34 +160,37 @@ describe('[1.5] watched sources', () => {
       },
     });
     await texts.loadRemote();
-    expect(errorTexts.localize(new LockedError(), 'en')).toBe('Locked');
+    assert.equal(errorTexts.localize(new LockedError(), 'en'), 'Locked');
     text = 'Locked by another user';
     changed?.();
     await vi.waitFor(() => {
-      expect(errorTexts.localize(new LockedError(), 'en')).toBe('Locked by another user');
+      assert.equal(errorTexts.localize(new LockedError(), 'en'), 'Locked by another user');
     });
     texts.$testReset();
-    expect(isStopped).toBe(true);
+    assert.equal(isStopped, true);
   });
 });
 
 describe('[1.6] fallback chain', () => {
-  it('[1.6.1] a chain set at startup decides where a text is looked for', async () => {
+  test('[1.6.1] a chain set at startup decides where a text is looked for', async () => {
     write('app', 'pt-BR-x-legal', { 'test.shop.OrderStatus': { open: 'Em aberto (jurídico)' } });
     write('app', 'pt', { 'test.shop.OrderStatus': { open: 'Aberto', closed: 'Fechado' } });
     texts.useFallback((language) =>
       language === 'pt-BR-x-legal' ? [language, 'pt-BR', 'pt', 'en'] : [language, 'en'],
     );
-    expect(texts.find('test.shop.OrderStatus', 'open', { language: 'pt-BR-x-legal' })).toBe(
+    assert.equal(
+      texts.find('test.shop.OrderStatus', 'open', { language: 'pt-BR-x-legal' }),
       'Em aberto (jurídico)',
     );
-    expect(texts.find('test.shop.OrderStatus', 'closed', { language: 'pt-BR-x-legal' })).toBe(
+    assert.equal(
+      texts.find('test.shop.OrderStatus', 'closed', { language: 'pt-BR-x-legal' }),
       'Fechado',
     );
-    expect(texts.find('test.shop.OrderStatus', 'open#hint', { language: 'pt-BR-x-legal' })).toBe(
+    assert.equal(
+      texts.find('test.shop.OrderStatus', 'open#hint', { language: 'pt-BR-x-legal' }),
       'Not paid yet',
     );
-    expect(texts.entries('test.shop.OrderStatus', { language: 'pt-BR-x-legal' })).toEqual({
+    testMatch.same(texts.entries('test.shop.OrderStatus', { language: 'pt-BR-x-legal' }), {
       open: 'Em aberto (jurídico)',
       closed: 'Fechado',
       'open#hint': 'Not paid yet',
@@ -198,22 +204,24 @@ describe('[1.6] fallback chain', () => {
     });
     await runInScope('test', () => {
       callLanguage.set('pt-BR-x-legal');
-      expect(texts.find('test.shop.OrderStatus', 'open')).toBe('Em aberto (jurídico)');
+      assert.equal(texts.find('test.shop.OrderStatus', 'open'), 'Em aberto (jurídico)');
       return Promise.resolve();
     });
     texts.useFallback(undefined);
-    expect(texts.find('test.shop.OrderStatus', 'closed', { language: 'pt-BR-x-legal' })).toBe(
+    assert.equal(
+      texts.find('test.shop.OrderStatus', 'closed', { language: 'pt-BR-x-legal' }),
       'Fechado',
     );
-    expect(
+    assert.equal(
       texts.find('test.shop.OrderStatus', 'open#hint', { language: 'pt-BR-x-legal' }),
-    ).toBeUndefined();
+      undefined,
+    );
   });
 });
 
 describe('[1.7] test resets', () => {
-  it('[1.7.1] the reset of every state keeps the texts of the files as the error source', async () => {
+  test('[1.7.1] the reset of every state keeps the texts of the files as the error source', async () => {
     await testResets.$testRun();
-    expect(errorTexts.source).toBe(texts.errorSource);
+    assert.equal(errorTexts.source, texts.errorSource);
   });
 });

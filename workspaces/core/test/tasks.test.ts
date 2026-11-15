@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
   DeveloperError,
   Injectable,
@@ -9,7 +10,7 @@ import {
   tasks,
   testResets,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -29,26 +30,28 @@ async function failure(work: () => unknown): Promise<DeveloperError> {
 }
 
 describe('[47.1] tasks', () => {
-  it('[47.1.1] a task has a dotted kebab-case name, once', async () => {
+  test('[47.1.1] a task has a dotted kebab-case name, once', async () => {
     tasks.define({ name: 'tasks-test.first', description: 'First', run: () => Promise.resolve() });
-    expect(tasks.find('tasks-test.first')?.description).toBe('First');
-    expect(
+    assert.equal(tasks.find('tasks-test.first')?.description, 'First');
+    assert.equal(
       (
         await failure(() => {
           tasks.define({ name: 'Bad', description: '', run: () => Promise.resolve() });
         })
       ).code,
-    ).toBe('leyyo.core.task.invalid-name');
-    expect(
+      'leyyo.core.task.invalid-name',
+    );
+    assert.equal(
       (
         await failure(() => {
           tasks.define({ name: 'tasks-test.first', description: '', run: () => Promise.resolve() });
         })
       ).code,
-    ).toBe('leyyo.core.task.duplicate');
+      'leyyo.core.task.duplicate',
+    );
   });
 
-  it('[47.1.2] a run opens the bootstrap stage only, runs the task and shuts down', async () => {
+  test('[47.1.2] a run opens the bootstrap stage only, runs the task and shuts down', async () => {
     const steps: string[] = [];
     @Injectable()
     class Store {
@@ -71,14 +74,14 @@ describe('[47.1] tasks', () => {
       },
     });
     tasks.$testRequest('tasks-test.run', ['--dry-run']);
-    expect(tasks.isTask).toBe(true);
+    assert.equal(tasks.isTask, true);
     const lifecycle = testTool.lifecycle([Store]);
     await lifecycle.start();
-    expect(steps).toEqual(['bootstrap', 'task --dry-run', 'shutdown']);
-    expect(lifecycle.state).toBe('shutdown');
+    testMatch.same(steps, ['bootstrap', 'task --dry-run', 'shutdown']);
+    assert.equal(lifecycle.state, 'shutdown');
   });
 
-  it('[47.1.3] an unknown task fails the start; list prints the tasks', async () => {
+  test('[47.1.3] an unknown task fails the start; list prints the tasks', async () => {
     tasks.define({
       name: 'tasks-test.listed',
       description: 'Listed',
@@ -86,15 +89,15 @@ describe('[47.1] tasks', () => {
     });
     tasks.$testRequest('tasks-test.missing');
     const error = await failure(() => testTool.lifecycle([]).start());
-    expect(error.code).toBe('leyyo.core.task.unknown');
-    expect(error.params['known']).toContain('tasks-test.listed');
+    assert.equal(error.code, 'leyyo.core.task.unknown');
+    assert.ok((error.params['known'] as readonly string[]).includes('tasks-test.listed'));
     const written = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     tasks.$testRequest('list');
     await testTool.lifecycle([]).start();
-    expect(String(written.mock.calls[0]?.[0])).toMatch(/tasks-test\.listed\s+Listed/);
+    assert.match(String(written.mock.calls[0]?.[0]), /tasks-test\.listed\s+Listed/);
   });
 
-  it('[47.1.4] a failing task fails the start after shutting down', async () => {
+  test('[47.1.4] a failing task fails the start after shutting down', async () => {
     const steps: string[] = [];
     @Injectable()
     class Store {
@@ -112,12 +115,12 @@ describe('[47.1] tasks', () => {
     });
     tasks.$testRequest('tasks-test.fails');
     const lifecycle = testTool.lifecycle([Store]);
-    expect((await failure(() => lifecycle.start())).code).toBe('tasks-test.broken');
-    expect(steps).toEqual(['bootstrap', 'shutdown']);
-    expect(lifecycle.state).toBe('failed');
+    assert.equal((await failure(() => lifecycle.start())).code, 'tasks-test.broken');
+    testMatch.same(steps, ['bootstrap', 'shutdown']);
+    assert.equal(lifecycle.state, 'failed');
   });
 
-  it('[47.1.5] a run that exits flushes the logger first, after a success and after a failure', async () => {
+  test('[47.1.5] a run that exits flushes the logger first, after a success and after a failure', async () => {
     const steps: string[] = [];
     vi.spyOn(logger, 'flush').mockImplementation(() => {
       steps.push('flush');
@@ -130,7 +133,7 @@ describe('[47.1] tasks', () => {
     tasks.define({ name: 'tasks-test.exits', description: 'Exits', run: () => Promise.resolve() });
     tasks.$testRequest('tasks-test.exits', [], true);
     await testTool.lifecycle([]).start();
-    expect(steps).toEqual(['flush', 'exit 0']);
+    testMatch.same(steps, ['flush', 'exit 0']);
     steps.length = 0;
     tasks.define({
       name: 'tasks-test.exits-failing',
@@ -139,6 +142,6 @@ describe('[47.1] tasks', () => {
     });
     tasks.$testRequest('tasks-test.exits-failing', [], true);
     await failure(() => testTool.lifecycle([]).start());
-    expect(steps).toEqual(['flush', 'exit 1']);
+    testMatch.same(steps, ['flush', 'exit 1']);
   });
 });

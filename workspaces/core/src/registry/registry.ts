@@ -44,16 +44,18 @@ export const BUILTIN_CATEGORIES: readonly string[] = Object.freeze([
 
 /**
  * Where a decorator takes part when handlers run: incoming (`http`, `graphql`, `ws`, `grpc`,
- * `event`, `cron`, `cli`) or outgoing (`http-client`, `event-publisher`) work. Every incoming
- * context with a caller is here, so middleware packages (security, caller) name them without
- * loading the transport; transport packages add their others with `defineContext`
- * (`grpc-client`).
+ * `mqtt`, `event`, `cron`, `cli`) or outgoing (`http-client`, `event-publisher`) work. Every
+ * incoming context with a caller is here, so middleware packages (security, caller) name them
+ * without loading the transport; transport packages add their others with `defineContext`
+ * (`grpc-client`). `mqtt` is a message of a device or another outside caller: its writes follow
+ * the field rules (`fieldGuard.authorizeWrite`), unlike an `event` of the service's own broker.
  */
 export const BUILTIN_CONTEXTS: readonly string[] = Object.freeze([
   'http',
   'graphql',
   'ws',
   'grpc',
+  'mqtt',
   'event',
   'cron',
   'cli',
@@ -148,7 +150,7 @@ type Listener = (event: ApplyEvent) => void;
 export interface ClearRule {
   readonly defs: readonly DecoratorRef[];
   readonly tags: readonly string[];
-  readonly all: boolean;
+  readonly isAll: boolean;
   /** Only the inherited decorators of this member (`IgnoreRules`); every member when left out. */
   readonly member?: { readonly name: string; readonly isStatic: boolean };
 }
@@ -515,7 +517,7 @@ export class Registry {
   private readonly _contexts = new Set(BUILTIN_CONTEXTS);
   /** Pairs of decorators that cannot share a target; the second side may be an FQN not defined yet. */
   private readonly _conflicts: (readonly [DecoratorRef, DecoratorRef | string])[] = [];
-  private _locked = false;
+  private _isLocked = false;
   private _view: RegistryLeyyo | undefined;
 
   /**
@@ -736,13 +738,13 @@ export class Registry {
 
   /** Whether `lock()` has been called. */
   get isLocked(): boolean {
-    return this._locked;
+    return this._isLocked;
   }
 
   /** Called at the end of startup: external assignment closes; constraints of known classes are checked. */
   lock(): void {
     this.check();
-    this._locked = true;
+    this._isLocked = true;
   }
 
   /**
@@ -750,7 +752,7 @@ export class Registry {
    * the modules defined stays. Only for tests.
    */
   $testUnlock(): void {
-    this._locked = false;
+    this._isLocked = false;
   }
 
   /**
@@ -928,7 +930,7 @@ export class Registry {
   ): void {
     const owner = resolveForward(cls);
     const where = location(owner, target?.member);
-    if (this._locked) {
+    if (this._isLocked) {
       throw new DeveloperError(
         'leyyo.core.registry.locked',
         `Registry is locked; @${def.fqn} cannot be assigned to ${where}`,
@@ -1301,7 +1303,7 @@ function clears(rule: ClearRule, entry: DecoratorEntry): boolean {
     return false;
   }
   return (
-    rule.all ||
+    rule.isAll ||
     rule.defs.some((d) => entry.def.isA(d)) ||
     rule.tags.some((t) => entry.def.tags.includes(t))
   );

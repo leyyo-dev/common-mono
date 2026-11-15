@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import {
   asl,
   BaseError,
@@ -127,47 +129,47 @@ afterEach(async () => {
 });
 
 describe('[39.1] tracing', () => {
-  it('[39.1.1] does nothing without a tracer', async () => {
+  test('[39.1.1] does nothing without a tracer', async () => {
     const result = await plan('ok').invoke({});
-    expect(result.ok).toBe(true);
-    expect(tracing.isOn).toBe(false);
-    expect(seenIds).toEqual([undefined]);
-    expect(outgoing).toEqual([{}]);
+    assert.equal(result.ok, true);
+    assert.equal(tracing.isOn, false);
+    testMatch.same(seenIds, [undefined]);
+    testMatch.same(outgoing, [{}]);
   });
 
-  it('[39.1.2] a handler call gets a span with the call fields that name an attribute', async () => {
+  test('[39.1.2] a handler call gets a span with the call fields that name an attribute', async () => {
     const tracer = new FakeTracer();
     tracing.use(tracer);
     const result = await plan('ok').invoke({});
-    expect(result.ok).toBe(true);
-    expect(tracer.spans).toHaveLength(1);
+    assert.equal(result.ok, true);
+    assert.equal(tracer.spans.length, 1);
     const [span] = tracer.spans;
-    expect(span?.name.endsWith('ShopController.ok')).toBe(true);
-    expect(span?.kind).toBe('http');
-    expect(span?.isEnded).toBe(true);
-    expect(span?.attributes?.['http.route']).toBe('/ok');
-    expect(span?.attributes?.['user.id']).toBeUndefined();
-    expect(span?.attributes?.['code.function.name']).toBe(span?.name);
-    expect(span?.attributes?.['ctx.kind']).toBe('http');
-    expect(typeof span?.attributes?.['ctx.correlationId']).toBe('string');
-    expect(Object.values(span?.attributes ?? {})).not.toContain('not an attribute');
+    assert.equal(span?.name.endsWith('ShopController.ok'), true);
+    assert.equal(span.kind, 'http');
+    assert.equal(span.isEnded, true);
+    assert.equal(span.attributes?.['http.route'], '/ok');
+    assert.equal(span.attributes['user.id'], undefined);
+    assert.equal(span.attributes['code.function.name'], span.name);
+    assert.equal(span.attributes['ctx.kind'], 'http');
+    assert.equal(typeof span.attributes['ctx.correlationId'], 'string');
+    assert.ok(!Object.values(span.attributes ?? {}).includes('not an attribute'));
   });
 
-  it('[39.1.3] the span is active in the handler: log ids and the outgoing traceparent', async () => {
+  test('[39.1.3] the span is active in the handler: log ids and the outgoing traceparent', async () => {
     const tracer = new FakeTracer();
     tracing.use(tracer);
     await plan('ok').invoke({});
-    expect(seenIds).toEqual([tracer.spans[0]?.ids]);
-    expect(outgoing[0]?.['traceparent']).toBe(`00-${'t'.repeat(32)}-${'0'.repeat(15)}1-01`);
+    testMatch.same(seenIds, [tracer.spans[0]?.ids]);
+    assert.equal(outgoing[0]?.['traceparent'], `00-${'t'.repeat(32)}-${'0'.repeat(15)}1-01`);
   });
 
-  it('[39.1.4] the traceparent read by propagation.fromHeaders is the parent of the first span only', async () => {
+  test('[39.1.4] the traceparent read by propagation.fromHeaders is the parent of the first span only', async () => {
     const tracer = new FakeTracer();
     tracing.use(tracer);
     await plan('ok').invoke({}, () => {
       propagation.fromHeaders({ traceparent: 'from-caller' });
     });
-    expect(tracer.spans[0]?.parent).toBe('remote:from-caller');
+    assert.equal(tracer.spans[0]?.parent, 'remote:from-caller');
     await asl.$test({}, async () => {
       propagation.fromHeaders({ traceparent: 'outer' });
       const outer = tracing.start('outer');
@@ -178,36 +180,39 @@ describe('[39.1] tracing', () => {
       });
       tracing.end(outer);
     });
-    expect(tracer.spans.map((s) => [s.name, s.parent])).toEqual([
-      [tracer.spans[0]?.name, 'remote:from-caller'],
-      ['outer', 'remote:outer'],
-      ['inner', 'outer'],
-    ]);
+    testMatch.same(
+      tracer.spans.map((s) => [s.name, s.parent]),
+      [
+        [tracer.spans[0].name, 'remote:from-caller'],
+        ['outer', 'remote:outer'],
+        ['inner', 'outer'],
+      ],
+    );
   });
 
-  it('[39.1.5] a failed call ends its span with the error', async () => {
+  test('[39.1.5] a failed call ends its span with the error', async () => {
     const tracer = new FakeTracer();
     tracing.use(tracer);
     const result = await plan('fail').invoke({});
-    expect(result.ok).toBe(false);
+    assert.equal(result.ok, false);
     const [span] = tracer.spans;
-    expect(span?.error?.message).toBe('Locked');
-    expect(span?.attributes?.['error.type']).toBe('BaseError');
+    assert.equal(span?.error?.message, 'Locked');
+    assert.equal(span.attributes?.['error.type'], 'BaseError');
   });
 
-  it('[39.1.6] a second tracer is refused; the reset unplugs it', async () => {
+  test('[39.1.6] a second tracer is refused; the reset unplugs it', async () => {
     const tracer = new FakeTracer();
     tracing.use(tracer);
     tracing.use(tracer);
-    expect(() => {
+    assert.throws(() => {
       tracing.use(new FakeTracer());
-    }).toThrow(DeveloperError);
+    }, DeveloperError);
     await testResets.$testRun();
-    expect(tracing.isOn).toBe(false);
-    expect(tracing.start('outside')).toBeUndefined();
+    assert.equal(tracing.isOn, false);
+    assert.equal(tracing.start('outside'), undefined);
   });
 
-  it('[39.1.7] log lines written in a span carry its ids', async () => {
+  test('[39.1.7] log lines written in a span carry its ids', async () => {
     const tracer = new FakeTracer();
     tracing.use(tracer);
     const lines = logger.$testCapture();
@@ -221,11 +226,11 @@ describe('[39.1] tracing', () => {
       log.info('outside');
       tracing.end(span);
     });
-    expect(lines[0]?.context).toMatchObject({
+    testMatch.like(lines[0]?.context, {
       traceId: 't'.repeat(32),
       spanId: '0'.repeat(15) + '1',
     });
-    expect(lines[1]?.context?.traceId).toBeUndefined();
+    assert.equal(lines[1]?.context?.traceId, undefined);
   });
 });
 
@@ -261,21 +266,24 @@ class PlainSchemaProvider extends LogSchemaProvider<{ value(name: string, value:
 }
 
 describe('[39.2] call attributes, one name for logs and traces', () => {
-  it('[39.2.1] a log line carries the call attributes; personal data never', async () => {
+  test('[39.2.1] a log line carries the call attributes; personal data never', async () => {
     const lines = logger.$testCapture();
     await asl.$test({}, () => {
       shop.setAll({ route: '/ok', userId: 'u-1', note: 'plain' });
       logger.named('tracing-test').info('in a call');
       return Promise.resolve();
     });
-    expect(lines[0]?.attributes).toMatchObject({ 'http.route': '/ok' });
-    expect(lines[0]?.attributes).not.toHaveProperty('user.id');
-    expect(callAttributes.fields()).toContainEqual({ attribute: 'http.route', type: 'text' });
-    expect(callAttributes.attributeOf(shop.tokens.route)).toBe('http.route');
-    expect(callAttributes.attributeOf(shop.tokens.note)).toBeUndefined();
+    testMatch.like(lines[0]?.attributes, { 'http.route': '/ok' });
+    assert.ok(!Object.hasOwn(lines[0]?.attributes ?? {}, 'user.id'));
+    testMatch.same(
+      callAttributes.fields(),
+      testMatch.someOf([{ attribute: 'http.route', type: 'text' }]),
+    );
+    assert.equal(callAttributes.attributeOf(shop.tokens.route), 'http.route');
+    assert.equal(callAttributes.attributeOf(shop.tokens.note), undefined);
   });
 
-  it('[39.2.2] mapping a field that names an attribute again is refused on the line', async () => {
+  test('[39.2.2] mapping a field that names an attribute again is refused on the line', async () => {
     PlainSchemaProvider.create({
       context: (read, to) => {
         to.value('route', read(shop.tokens.route));
@@ -287,7 +295,7 @@ describe('[39.2] call attributes, one name for logs and traces', () => {
       logger.named('tracing-test').info('mapped twice');
       return Promise.resolve();
     });
-    expect(lines[0]?.problems?.[0]).toContain('written to every line as "http.route"');
-    expect(lines[0]?.attributes).toMatchObject({ 'http.route': '/ok' });
+    assert.ok(lines[0]?.problems?.[0]?.includes('written to every line as "http.route"'));
+    testMatch.like(lines[0]?.attributes, { 'http.route': '/ok' });
   });
 });

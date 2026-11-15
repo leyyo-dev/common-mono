@@ -176,7 +176,7 @@ function choiceType<V extends string | number>(
       if (values.includes(value as V)) {
         return value;
       }
-      if (ctx.lenient && (typeof value === 'string' || typeof value === 'number')) {
+      if (ctx.isLenient && (typeof value === 'string' || typeof value === 'number')) {
         const text = String(value).trim();
         // The value written as text ("1" for a numeric enum), then a key or an alternative.
         const byValue = values.find((item) => String(item) === text);

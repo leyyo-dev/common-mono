@@ -1,15 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
 import {
   catalog,
   Container,
   defineUnit,
   Lifecycle,
+  logger,
   Registry,
   UnitLoadError,
   type AnyClass,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 /** A container that sees only the named classes, and a lifecycle over it. */
 function setup(...names: string[]) {
@@ -21,25 +23,29 @@ function setup(...names: string[]) {
 const greeterModule = () => import('./fixtures/unit-greeter.ts');
 
 describe('[8.1] catalog and loading', () => {
-  it('[8.1.1] knows the entries of a unit before anything is loaded', () => {
+  test('[8.1.1] knows the entries of a unit before anything is loaded', () => {
     const unit = defineUnit('unit-test.catalog.Known', {
       entries: { 'unit-test.catalog.known.Thing': () => Promise.resolve() },
     });
-    expect(catalog.unitOf('unit-test.catalog.known.Thing')).toBe(unit);
-    expect(catalog.units).toContain(unit);
-    expect(unit.state).toBe('defined');
-    expect(unit.entries).toEqual(['unit-test.catalog.known.Thing']);
-    expect(() =>
-      defineUnit('unit-test.catalog.Other', {
-        entries: { 'unit-test.catalog.known.Thing': () => Promise.resolve() },
-      }),
-    ).toThrow('unit-test.catalog.known.Thing is listed by units');
-    expect(() =>
-      defineUnit('unit-test.catalog.Bad', { entries: { 'not a name': () => Promise.resolve() } }),
-    ).toThrow('Invalid entry FQN "not a name"');
+    assert.equal(catalog.unitOf('unit-test.catalog.known.Thing'), unit);
+    assert.ok(catalog.units.includes(unit));
+    assert.equal(unit.state, 'defined');
+    testMatch.same(unit.entries, ['unit-test.catalog.known.Thing']);
+    assert.throws(
+      () =>
+        defineUnit('unit-test.catalog.Other', {
+          entries: { 'unit-test.catalog.known.Thing': () => Promise.resolve() },
+        }),
+      { message: /unit-test\.catalog\.known\.Thing is listed by units/ },
+    );
+    assert.throws(
+      () =>
+        defineUnit('unit-test.catalog.Bad', { entries: { 'not a name': () => Promise.resolve() } }),
+      { message: /Invalid entry FQN "not a name"/ },
+    );
   });
 
-  it('[8.1.2] a unit loaded before the start joins the start', async () => {
+  test('[8.1.2] a unit loaded before the start joins the start', async () => {
     const { greeterLog, GREETING, Greeter } = await greeterModule();
     greeterLog.length = 0;
     const unit = defineUnit('unit-test.catalog.Early', {
@@ -50,16 +56,16 @@ describe('[8.1] catalog and loading', () => {
     });
     const { container, lifecycle, options } = setup('Greeter');
     await unit.load(options);
-    expect(unit.state).toBe('ready');
-    expect(greeterLog).toEqual([]);
+    assert.equal(unit.state, 'ready');
+    testMatch.same(greeterLog, []);
     await lifecycle.start();
-    expect(greeterLog).toEqual(['bootstrap early']);
-    expect(container.get(Greeter).greeting).toBe('early');
+    testMatch.same(greeterLog, ['bootstrap early']);
+    assert.equal(container.get(Greeter).greeting, 'early');
     await lifecycle.stop();
-    expect(greeterLog).toEqual(['bootstrap early', 'shutdown greeter']);
+    testMatch.same(greeterLog, ['bootstrap early', 'shutdown greeter']);
   });
 
-  it('[8.1.3] a unit loaded while running resolves its providers and runs its hooks at once', async () => {
+  test('[8.1.3] a unit loaded while running resolves its providers and runs its hooks at once', async () => {
     const lateModule = () => import('./fixtures/unit-late.ts');
     const unit = defineUnit('unit-test.catalog.Late', {
       entries: { 'unit-test.late.LateGreeter': lateModule },
@@ -70,17 +76,17 @@ describe('[8.1] catalog and loading', () => {
     });
     const { container, lifecycle, options } = setup('LateGreeter');
     await lifecycle.start();
-    expect(container.isLocked).toBe(true);
+    assert.equal(container.isLocked, true);
     const target = await catalog.resolve('unit-test.late.LateGreeter', options);
     const { lateLog } = await lateModule();
-    expect(unit.state).toBe('ready');
-    expect(lateLog).toEqual(['bootstrap late']);
-    expect(container.isResolved(target as AnyClass)).toBe(true);
+    assert.equal(unit.state, 'ready');
+    testMatch.same(lateLog, ['bootstrap late']);
+    assert.equal(container.isResolved(target as AnyClass), true);
     await lifecycle.stop();
-    expect(lateLog).toEqual(['bootstrap late', 'shutdown late']);
+    testMatch.same(lateLog, ['bootstrap late', 'shutdown late']);
   });
 
-  it('[8.1.4] loads dependencies first and shares one load between callers', async () => {
+  test('[8.1.4] loads dependencies first and shares one load between callers', async () => {
     const order: string[] = [];
     const base = defineUnit('unit-test.catalog.Base', {
       entries: {
@@ -101,23 +107,23 @@ describe('[8.1] catalog and loading', () => {
     });
     const { options } = setup();
     const first = top.load(options);
-    expect(top.load(options)).toBe(first);
+    assert.equal(top.load(options), first);
     // base's entry defines no target, so base fails and top stops before importing its entries.
     const error = await testTool.rejectionOf(first);
-    expect((error as DeveloperError).code).toBe('leyyo.core.unit.entry-missing');
-    expect(order).toEqual(['base']);
-    expect(base.state).toBe('failed');
-    expect(top.state).toBe('failed');
+    assert.equal((error as DeveloperError).code, 'leyyo.core.unit.entry-missing');
+    testMatch.same(order, ['base']);
+    assert.equal(base.state, 'failed');
+    assert.equal(top.state, 'failed');
   });
 
-  it('[8.1.5] resolve() rejects an FQN that no unit lists', async () => {
+  test('[8.1.5] resolve() rejects an FQN that no unit lists', async () => {
     const error = await testTool.rejectionOf(catalog.resolve('unit-test.catalog.Nowhere'));
-    expect((error as DeveloperError).code).toBe('leyyo.core.catalog.unknown-entry');
+    assert.equal((error as DeveloperError).code, 'leyyo.core.catalog.unknown-entry');
   });
 });
 
 describe('[8.2] failures', () => {
-  it('[8.2.1] a failing hook hides the unit, shuts down what it created, and a retry works', async () => {
+  test('[8.2.1] a failing hook hides the unit, shuts down what it created, and a retry works', async () => {
     const brokenModule = () => import('./fixtures/unit-broken.ts');
     const unit = defineUnit('unit-test.catalog.Broken', {
       entries: {
@@ -128,31 +134,29 @@ describe('[8.2] failures', () => {
     const { container, lifecycle, options } = setup('Pool', 'Broken');
     await lifecycle.start();
     const error = await testTool.rejectionOf(unit.load(options));
-    expect(error).toBeInstanceOf(UnitLoadError);
-    expect((error as UnitLoadError).message).toBe(
-      'Unit unit-test.catalog.Broken could not be loaded',
-    );
-    expect(unit.state).toBe('failed');
+    assert.ok(error instanceof UnitLoadError);
+    assert.equal(error.message, 'Unit unit-test.catalog.Broken could not be loaded');
+    assert.equal(unit.state, 'failed');
     const { brokenLog, brokenSwitch, Broken } = await brokenModule();
-    expect(brokenLog).toEqual(['pool closed']);
-    expect(container.has(Broken)).toBe(false);
+    testMatch.same(brokenLog, ['pool closed']);
+    assert.equal(container.has(Broken), false);
 
     brokenSwitch.shouldFail = false;
     await unit.load(options);
-    expect(unit.state).toBe('ready');
-    expect(container.has(Broken)).toBe(true);
-    expect(brokenLog).toEqual(['pool closed', 'broken started']);
+    assert.equal(unit.state, 'ready');
+    assert.equal(container.has(Broken), true);
+    testMatch.same(brokenLog, ['pool closed', 'broken started']);
   });
 
-  it('[8.2.2] an entry whose module defines no target with its FQN fails the load', async () => {
+  test('[8.2.2] an entry whose module defines no target with its FQN fails the load', async () => {
     const unit = defineUnit('unit-test.catalog.Plain', {
       entries: { 'unit-test.plain.Value': () => import('./fixtures/unit-plain.ts') },
     });
     const error = await testTool.rejectionOf(unit.load(setup().options));
-    expect((error as DeveloperError).code).toBe('leyyo.core.unit.entry-missing');
+    assert.equal((error as DeveloperError).code, 'leyyo.core.unit.entry-missing');
   });
 
-  it('[8.2.3] reports units that depend on each other', async () => {
+  test('[8.2.3] reports units that depend on each other', async () => {
     const left = defineUnit('unit-test.catalog.Left', {
       deps: [() => right],
       entries: {},
@@ -162,23 +166,47 @@ describe('[8.2] failures', () => {
       entries: {},
     });
     const error = await testTool.rejectionOf(left.load(setup().options));
-    expect((error as DeveloperError).code).toBe('leyyo.core.unit.cycle');
+    assert.equal((error as DeveloperError).code, 'leyyo.core.unit.cycle');
   });
 
-  it('[8.2.4] refuses to load after the application stopped', async () => {
+  test('[8.2.4] refuses to load after the application stopped', async () => {
     const unit = defineUnit('unit-test.catalog.TooLate', { entries: {} });
     const { lifecycle, options } = setup();
     await lifecycle.start();
     await lifecycle.stop();
     const error = await testTool.rejectionOf(unit.load(options));
-    expect((error as DeveloperError).code).toBe('leyyo.core.unit.lifecycle-busy');
+    assert.equal((error as DeveloperError).code, 'leyyo.core.unit.lifecycle-busy');
   });
 
-  it('[8.2.5] wraps an import failure', async () => {
+  test('[8.2.5] wraps an import failure', async () => {
     const unit = defineUnit('unit-test.catalog.Missing', {
       entries: { 'unit-test.missing.Thing': () => Promise.reject(new Error('module not found')) },
     });
     const error = await testTool.rejectionOf(unit.load(setup().options));
-    expect(error).toBeInstanceOf(UnitLoadError);
+    assert.ok(error instanceof UnitLoadError);
+  });
+
+  test('[8.2.6] a unit that keeps failing keeps a bounded number of reports; the rest is counted and logged', async () => {
+    const unit = defineUnit('unit-test.catalog.Retried', {
+      entries: { 'unit-test.retried.Failing': () => import('./fixtures/unit-retried.ts') },
+    });
+    const container = new Container({ classes: (cls: AnyClass) => cls.name === 'Failing' });
+    const lifecycle = new Lifecycle({ container, registry: new Registry(), maxUnitReports: 5 });
+    const lines = logger.$testCapture();
+    try {
+      await lifecycle.start();
+      const started = lifecycle.reports.length;
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        await testTool.rejectionOf(unit.load({ container, lifecycle }));
+      }
+      assert.equal(lifecycle.reports.length, started + 5);
+      assert.ok(lifecycle.droppedReports > 15);
+      assert.equal(lines.filter((l) => l.message === 'lifecycle unit reports dropped').length, 1);
+      // The stop's reports are kept beside them.
+      const stopped = await lifecycle.stop();
+      assert.equal(lifecycle.reports.length, started + 5 + stopped.length);
+    } finally {
+      logger.$testReset();
+    }
   });
 });

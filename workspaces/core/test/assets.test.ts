@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import type { EventEmitter } from 'node:events';
 import fs, { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
@@ -6,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DeveloperError, logger, packageAssets, packageGuard } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 const roots: string[] = [];
 
@@ -33,7 +34,7 @@ afterEach(() => {
 });
 
 describe('[29.1] reading', () => {
-  it('[29.1.1] reads the packages as they registered, then the application', () => {
+  test('[29.1.1] reads the packages as they registered, then the application', () => {
     const a = folder({ 'i18n/en.json': '{"x":1}', 'i18n/tr.json': '{"x":2}' });
     const b = folder({ 'i18n/en.json': '{"x":3}' });
     const app = folder({ 'i18n/en.json': '{"x":4}', 'i18n/notes.txt': 'skipped' });
@@ -42,24 +43,33 @@ describe('[29.1] reading', () => {
     packageAssets.useAppDir(join(app.dir, 'assets'));
     // @leyyo/core registers its own texts too; the order of the test packages is what counts.
     const read = packageAssets.read('i18n').filter((f) => f.origin !== '@leyyo/core');
-    expect(read.map((f) => [f.origin, f.name, f.value])).toEqual([
-      ['@test/a', 'en.json', { x: 1 }],
-      ['@test/a', 'tr.json', { x: 2 }],
-      ['@test/b', 'en.json', { x: 3 }],
-      ['app', 'en.json', { x: 4 }],
-    ]);
-    expect(packageAssets.read('i18n', 'tr.json').map((f) => f.origin)).toEqual(['@test/a']);
-    expect(packageAssets.read('settings')).toEqual([]);
+    testMatch.same(
+      read.map((f) => [f.origin, f.name, f.value]),
+      [
+        ['@test/a', 'en.json', { x: 1 }],
+        ['@test/a', 'tr.json', { x: 2 }],
+        ['@test/b', 'en.json', { x: 3 }],
+        ['app', 'en.json', { x: 4 }],
+      ],
+    );
+    testMatch.same(
+      packageAssets.read('i18n', 'tr.json').map((f) => f.origin),
+      ['@test/a'],
+    );
+    testMatch.same(packageAssets.read('settings'), []);
   });
 
-  it('[29.1.2] a folder that is both a package and the application is read once', () => {
+  test('[29.1.2] a folder that is both a package and the application is read once', () => {
     const a = folder({ 'i18n/en.json': '{}' });
     packageGuard.register('@test/a', a.url);
     packageAssets.useAppDir(join(a.dir, 'assets'));
-    expect(packageAssets.folders().map((f) => f.origin)).toEqual(['@test/a']);
+    testMatch.same(
+      packageAssets.folders().map((f) => f.origin),
+      ['@test/a'],
+    );
   });
 
-  it('[29.1.3] a file that is not JSON is a developer error with its path', () => {
+  test('[29.1.3] a file that is not JSON is a developer error with its path', () => {
     const a = folder({ 'i18n/en.json': '{ nope' });
     packageGuard.register('@test/a', a.url);
     packageAssets.useAppDir(join(a.dir, 'none'));
@@ -71,18 +81,18 @@ describe('[29.1] reading', () => {
         return e;
       }
     })();
-    expect(error).toBeInstanceOf(DeveloperError);
-    expect((error as DeveloperError).code).toBe('leyyo.core.assets.invalid-file');
-    expect((error as DeveloperError).params['origin']).toBe('@test/a');
+    assert.ok(error instanceof DeveloperError);
+    assert.equal(error.code, 'leyyo.core.assets.invalid-file');
+    assert.equal(error.params['origin'], '@test/a');
   });
 
-  it('[29.1.4] the application folder defaults to assets next to the main script', () => {
-    expect(packageAssets.appDir).toBe(join(process.argv[1] ?? '', '..', 'assets'));
+  test('[29.1.4] the application folder defaults to assets next to the main script', () => {
+    assert.equal(packageAssets.appDir, join(process.argv[1] ?? '', '..', 'assets'));
   });
 });
 
 describe('[29.2] watching', () => {
-  it('[29.2.1] calls the listener once for a burst of changes, and stops', async () => {
+  test('[29.2.1] calls the listener once for a burst of changes, and stops', async () => {
     const a = folder({ 'settings/default.json': '{}' });
     packageGuard.register('@test/a', a.url);
     packageAssets.useAppDir(join(a.dir, 'none'));
@@ -95,20 +105,20 @@ describe('[29.2] watching', () => {
     writeFileSync(join(a.dir, 'assets/settings/default.json'), '{"a":2}');
     await vi.waitFor(
       () => {
-        expect(calls).toBeGreaterThan(0);
+        assert.ok(calls > 0);
       },
       { timeout: 3000, interval: 50 },
     );
     // Nothing more comes: longer than the 200 ms of the burst.
     await testTool.settle(400);
-    expect(calls).toBe(1);
+    assert.equal(calls, 1);
     stop();
     writeFileSync(join(a.dir, 'assets/settings/default.json'), '{"a":3}');
     await testTool.settle(300);
-    expect(calls).toBe(1);
+    assert.equal(calls, 1);
   });
 
-  it('[29.2.2] a watcher that fails is logged and closed; the process goes on', async () => {
+  test('[29.2.2] a watcher that fails is logged and closed; the process goes on', async () => {
     const a = folder({ 'settings/default.json': '{}' });
     packageGuard.register('@test/watch-error', a.url);
     packageAssets.useAppDir(join(a.dir, 'none'));
@@ -125,11 +135,11 @@ describe('[29.2] watching', () => {
     onTestFinished(stop);
     spy.mockRestore();
     syncBuiltinESMExports();
-    expect(emitters.length).toBeGreaterThan(0);
-    expect(() => emitters[0]?.emit('error', new Error('ENOENT'))).not.toThrow();
+    assert.ok(emitters.length > 0);
+    assert.doesNotThrow(() => emitters[0]?.emit('error', new Error('ENOENT')));
     await vi.waitFor(
       () => {
-        expect(records.map((r) => r.message)).toContain('asset folder watch stopped');
+        assert.ok(records.map((r) => r.message).includes('asset folder watch stopped'));
       },
       { timeout: 1000, interval: 20 },
     );

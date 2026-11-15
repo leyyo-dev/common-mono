@@ -2,13 +2,9 @@
 import './guard.ts';
 
 export { isHttpFile, type HttpFile } from './file.ts';
-export {
-  mediaVersion,
-  UnacceptableVersionError,
-  UnsupportedVersionError,
-  type MediaVersion,
-  type VersionChoice,
-} from './media-version.ts';
+export { mediaVersion, type MediaVersion, type VersionChoice } from './media-version.ts';
+export { UnacceptableVersionError } from './unacceptable-version.error.ts';
+export { UnsupportedVersionError } from './unsupported-version.error.ts';
 export { HttpList, HttpPagination, PAGE_LIMITS, PageQuery } from './list.ts';
 export type { HttpPaging } from './list.ts';
 export {

@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import {
   asl,
   BaseError,
@@ -96,15 +98,15 @@ afterEach(() => {
 });
 
 describe('[38.1] the call scope', () => {
-  it('[38.1.1] one instance per call, shared inside it; complete then release after a success', async () => {
+  test('[38.1.1] one instance per call, shared inside it; complete then release after a success', async () => {
     const plan = compileHandler(OrderHost, 'twice', { container: scope() });
     const first = await plan.invoke(undefined);
     const second = await plan.invoke(undefined);
-    expect(first).toMatchObject({ ok: true });
+    testMatch.like(first, { ok: true });
     const [a, b] = (first.ok ? first.body : []) as number[];
-    expect(a).toBe(b);
-    expect(second.ok && (second.body as number[])[0]).not.toBe(a);
-    expect(events.slice(0, 4)).toEqual([
+    assert.equal(a, b);
+    assert.notEqual(second.ok && (second.body as number[])[0], a);
+    testMatch.same(events.slice(0, 4), [
       `use ${String(a)}`,
       `use ${String(a)}`,
       `complete ${String(a)}`,
@@ -112,87 +114,91 @@ describe('[38.1] the call scope', () => {
     ]);
   });
 
-  it('[38.1.2] a failed call runs fail with its error, then release', async () => {
+  test('[38.1.2] a failed call runs fail with its error, then release', async () => {
     const result = await compileHandler(OrderHost, 'broken', { container: scope() }).invoke(
       undefined,
     );
-    expect(result.ok).toBe(false);
-    expect(events).toEqual([
-      expect.stringMatching(/^use \d+$/),
-      expect.stringMatching(/^fail \d+ /),
-      expect.stringMatching(/^release \d+$/),
+    assert.equal(result.ok, false);
+    testMatch.same(events, [
+      testMatch.text(/^use \d+$/),
+      testMatch.text(/^fail \d+ /),
+      testMatch.text(/^release \d+$/),
     ]);
   });
 
-  it('[38.1.3] a call that never reads it creates nothing and runs no method', async () => {
+  test('[38.1.3] a call that never reads it creates nothing and runs no method', async () => {
     const before = created;
     await compileHandler(OrderHost, 'untouched', { container: scope() }).invoke(undefined);
-    expect(created).toBe(before);
-    expect(events).toEqual([]);
+    assert.equal(created, before);
+    testMatch.same(events, []);
   });
 
-  it('[38.1.4] a failing complete fails the call, runs fail on it, and still releases', async () => {
+  test('[38.1.4] a failing complete fails the call, runs fail on it, and still releases', async () => {
     const result = await compileHandler(OrderHost, 'commitFails', { container: scope() }).invoke(
       undefined,
     );
-    expect(result.ok).toBe(false);
-    expect(events).toEqual([
-      expect.stringMatching(/^use \d+$/),
-      expect.stringMatching(/^fail \d+ commit failed$/),
-      expect.stringMatching(/^release \d+$/),
+    assert.equal(result.ok, false);
+    testMatch.same(events, [
+      testMatch.text(/^use \d+$/),
+      testMatch.text(/^fail \d+ commit failed$/),
+      testMatch.text(/^release \d+$/),
     ]);
   });
 
-  it('[38.1.5] with deferRelease the transport releases, after the answer', async () => {
+  test('[38.1.5] with deferRelease the transport releases, after the answer', async () => {
     const result = await compileHandler(OrderHost, 'twice', {
       container: scope(),
       deferRelease: true,
     }).invoke(undefined);
-    expect(events.some((e) => e.startsWith('release'))).toBe(false);
+    assert.equal(
+      events.some((e) => e.startsWith('release')),
+      false,
+    );
     await result.release?.();
-    expect(events.at(-1)).toMatch(/^release \d+$/);
+    assert.match(events.at(-1) ?? '', /^release \d+$/);
   });
 
-  it('[38.1.6] a stream completes and releases when it ends', async () => {
+  test('[38.1.6] a stream completes and releases when it ends', async () => {
     const result = await compileHandler(OrderHost, 'stream', { container: scope() }).invoke(
       undefined,
     );
-    expect(events).toEqual([]);
+    testMatch.same(events, []);
     const items: unknown[] = [];
     for await (const item of result.ok ? (result.stream ?? []) : []) {
       items.push(item);
     }
-    expect(items).toHaveLength(2);
-    expect(events.slice(-2)).toEqual([
-      expect.stringMatching(/^complete \d+$/),
-      expect.stringMatching(/^release \d+$/),
+    assert.equal(items.length, 2);
+    testMatch.same(events.slice(-2), [
+      testMatch.text(/^complete \d+$/),
+      testMatch.text(/^release \d+$/),
     ]);
   });
 
-  it('[38.1.7] a reader that stops early runs fail, not complete, then release; the source stops', async () => {
+  test('[38.1.7] a reader that stops early runs fail, not complete, then release; the source stops', async () => {
     const result = await compileHandler(OrderHost, 'stream', { container: scope() }).invoke(
       undefined,
     );
     for await (const item of result.ok ? (result.stream ?? []) : []) {
-      expect(typeof item).toBe('number');
+      assert.equal(typeof item, 'number');
       break;
     }
-    expect(events).toEqual([
-      expect.stringMatching(/^use \d+$/),
-      expect.stringMatching(/^fail \d+ The reader stopped the stream before its end$/),
-      expect.stringMatching(/^release \d+$/),
+    testMatch.same(events, [
+      testMatch.text(/^use \d+$/),
+      testMatch.text(/^fail \d+ The reader stopped the stream before its end$/),
+      testMatch.text(/^release \d+$/),
     ]);
   });
 });
 
 describe('[38.2] misuse', () => {
-  it('[38.2.1] read outside a handler call is a developer error', () => {
-    expect(() => scope().get(UnitOfWork)).toThrow(
-      expect.objectContaining({ code: 'leyyo.core.di.call-scope-outside-call' }),
+  test('[38.2.1] read outside a handler call is a developer error', () => {
+    assert.throws(
+      () => scope().get(UnitOfWork),
+      testMatch.error({ code: 'leyyo.core.di.call-scope-outside-call' }),
     );
   });
 
-  it('[38.2.2] a singleton taking it with inject() is a developer error', async () => {
+  test('[38.2.2] a singleton taking it with inject() is a developer error', async () => {
     @Injectable()
     class Keeper {
       readonly work = inject(UnitOfWork);
@@ -209,30 +215,30 @@ describe('[38.2] misuse', () => {
     const result = await compileHandler(KeeperHost, 'keep', {
       container: new Container({ classes: [KeeperHost, Keeper, UnitOfWork] }),
     }).invoke(undefined);
-    expect(result.ok).toBe(false);
-    expect(!result.ok && result.error.code).toBe('leyyo.core.di.call-scope-captured');
+    assert.equal(result.ok, false);
+    assert.equal(result.error.code, 'leyyo.core.di.call-scope-captured');
   });
 
-  it('[38.2.3] only a class implementing CallScoped takes the call scope', () => {
+  test('[38.2.3] only a class implementing CallScoped takes the call scope', () => {
     // @ts-expect-error -- a call-scoped class needs complete(), fail() and release()
     @Injectable({ scope: 'call' })
     class Plain {}
-    expect(typeof Plain).toBe('function');
+    assert.equal(typeof Plain, 'function');
   });
 });
 
 describe('[38.3] callRunner', () => {
-  it('[38.3.1] runs work as a call: complete then release after a success', async () => {
+  test('[38.3.1] runs work as a call: complete then release after a success', async () => {
     const container = scope();
     const id = await callRunner.run('cron', () => container.get(OrderService).work.use());
-    expect(events).toEqual([
+    testMatch.same(events, [
       `use ${String(id)}`,
       `complete ${String(id)}`,
       `release ${String(id)}`,
     ]);
   });
 
-  it('[38.3.2] a failure runs fail and release, and is thrown as a BaseError', async () => {
+  test('[38.3.2] a failure runs fail and release, and is thrown as a BaseError', async () => {
     const container = scope();
     const error: unknown = await callRunner
       .run('cron', () => {
@@ -240,41 +246,44 @@ describe('[38.3] callRunner', () => {
         throw new Error('job broke');
       })
       .catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(BaseError);
-    expect(events).toEqual([
-      expect.stringMatching(/^use \d+$/),
-      expect.stringMatching(/^fail \d+ job broke$/),
-      expect.stringMatching(/^release \d+$/),
+    assert.ok(error instanceof BaseError);
+    testMatch.same(events, [
+      testMatch.text(/^use \d+$/),
+      testMatch.text(/^fail \d+ job broke$/),
+      testMatch.text(/^release \d+$/),
     ]);
   });
 });
 
 describe('[38.4] transports that open the context themselves', () => {
-  it('[38.4.1] a joined call owns the instances when its context has none (a message)', async () => {
+  test('[38.4.1] a joined call owns the instances when its context has none (a message)', async () => {
     const plan = compileHandler(OrderHost, 'twice', { container: scope(), joinScope: true });
     const result = await asl.run('http', () => plan.invoke(undefined));
-    expect(result.ok).toBe(true);
-    expect(events.slice(-2)).toEqual([
-      expect.stringMatching(/^complete \d+$/),
-      expect.stringMatching(/^release \d+$/),
+    assert.equal(result.ok, true);
+    testMatch.same(events.slice(-2), [
+      testMatch.text(/^complete \d+$/),
+      testMatch.text(/^release \d+$/),
     ]);
   });
 
-  it('[38.4.2] joined calls share the instances of a context that has them (an operation)', async () => {
+  test('[38.4.2] joined calls share the instances of a context that has them (an operation)', async () => {
     const plan = compileHandler(OrderHost, 'twice', { container: scope(), joinScope: true });
     const ids = await callRunner.run('http', async () => {
       const first = await plan.invoke(undefined);
       const second = await plan.invoke(undefined);
-      expect(events.some((e) => e.startsWith('complete'))).toBe(false);
+      assert.equal(
+        events.some((e) => e.startsWith('complete')),
+        false,
+      );
       return [first, second].map((r) => (r.ok ? (r.body as number[])[0] : 0));
     });
-    expect(ids[0]).toBe(ids[1]);
-    expect(events.filter((e) => e.startsWith('release'))).toHaveLength(1);
+    assert.equal(ids[0], ids[1]);
+    assert.equal(events.filter((e) => e.startsWith('release')).length, 1);
   });
 });
 
 describe('[38.5] a result that carries its failure', () => {
-  it('[38.5.1] failureOf turns complete into fail and still answers the result', async () => {
+  test('[38.5.1] failureOf turns complete into fail and still answers the result', async () => {
     const container = scope();
     const result = await callRunner.run(
       'graphql',
@@ -283,11 +292,11 @@ describe('[38.5] a result that carries its failure', () => {
         failureOf: (r) => (r.errors.length > 0 ? new BaseError('operation had errors') : undefined),
       },
     );
-    expect(result.errors).toEqual(['field broke']);
-    expect(events).toEqual([
-      expect.stringMatching(/^use \d+$/),
-      expect.stringMatching(/^fail \d+ operation had errors$/),
-      expect.stringMatching(/^release \d+$/),
+    testMatch.same(result.errors, ['field broke']);
+    testMatch.same(events, [
+      testMatch.text(/^use \d+$/),
+      testMatch.text(/^fail \d+ operation had errors$/),
+      testMatch.text(/^release \d+$/),
     ]);
   });
 });

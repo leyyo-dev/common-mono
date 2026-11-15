@@ -1,3 +1,5 @@
+import { logger } from '../log/logger.ts';
+
 /** What an endpoint tool remembers of each endpoint it reported. */
 export interface RememberedEndpoint {
   /** Declared in code; sent again at every refresh. */
@@ -20,6 +22,16 @@ export interface EndpointResend<K extends RememberedEndpoint> {
 const REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
+ * How many endpoints a memory keeps: generous for templates (routes, methods, topics); only filled-in
+ * targets (a topic per tenant or device) pass it.
+ */
+const MAX_ENDPOINTS = 10_000;
+/** How often endpoints left out of a full memory are logged at most. */
+const DROP_LOG_INTERVAL_MS = 60_000;
+
+const log = logger.named('leyyo.core.EndpointMemory');
+
+/**
  * The endpoints a hook tool reported (call endpoints, messaging endpoints), by key, with the
  * weekly refresh that sends them again, so a central registry that lost them learns them back.
  * Shared by `callEndpointTool` and `messagingHookTool`.
@@ -27,8 +39,19 @@ const REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
 export class EndpointMemory<K extends RememberedEndpoint> {
   private readonly _known = new Map<string, K>();
   private _timer: ReturnType<typeof setInterval> | undefined;
+  private _dropped = 0;
+  private _droppedLoggedAt: number | undefined;
 
-  constructor(private readonly _resend: EndpointResend<K>) {}
+  /** Takes how endpoints are sent again, and how many it keeps (10,000 by default). */
+  constructor(
+    private readonly _resend: EndpointResend<K>,
+    private readonly _maxEndpoints = MAX_ENDPOINTS,
+  ) {}
+
+  /** Endpoints left out because the memory was full: reported once, never refreshed. */
+  get dropped(): number {
+    return this._dropped;
+  }
 
   /** Every remembered endpoint. */
   get values(): readonly K[] {
@@ -37,13 +60,19 @@ export class EndpointMemory<K extends RememberedEndpoint> {
 
   /**
    * The endpoint of `key` (its parts are joined), made with `create` the first time; the first
-   * one starts the refresh timer, which never holds the process open.
+   * one starts the refresh timer, which never holds the process open. A full memory keeps no new
+   * endpoint: it is made for the caller only, counted in `dropped` and logged at most once a
+   * minute, so targets filled in per call cannot grow it for the life of the process.
    */
   remember(key: readonly string[], create: () => K): K {
     const joined = key.join('\u0000');
     let known = this._known.get(joined);
     if (known === undefined) {
       known = create();
+      if (this._known.size >= this._maxEndpoints) {
+        this._drop(key);
+        return known;
+      }
       this._known.set(joined, known);
       this._timer ??= setInterval(() => {
         this.refresh();
@@ -83,9 +112,27 @@ export class EndpointMemory<K extends RememberedEndpoint> {
   /** Forgets every endpoint and stops the refresh. */
   clear(): void {
     this._known.clear();
+    this._dropped = 0;
+    this._droppedLoggedAt = undefined;
     if (this._timer !== undefined) {
       clearInterval(this._timer);
       this._timer = undefined;
+    }
+  }
+
+  private _drop(key: readonly string[]): void {
+    this._dropped += 1;
+    const now = Date.now();
+    if (
+      this._droppedLoggedAt === undefined ||
+      now - this._droppedLoggedAt >= DROP_LOG_INTERVAL_MS
+    ) {
+      this._droppedLoggedAt = now;
+      log.warn('endpoint memory is full; new endpoints are not remembered', {
+        kept: this._maxEndpoints,
+        dropped: this._dropped,
+        area: key[0] ?? '',
+      });
     }
   }
 }

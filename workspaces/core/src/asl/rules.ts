@@ -203,7 +203,7 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
   const check = (
     name: string,
     value: unknown,
-    inbound = false,
+    isInbound = false,
   ): { field: AslField; value: unknown } => {
     const where = `${fqn}.${name}`;
     const field = byName.get(name);
@@ -231,7 +231,7 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
         },
       );
     }
-    if (!inbound && asl.$leyyo.isFrozen(field.token)) {
+    if (!isInbound && asl.$leyyo.isFrozen(field.token)) {
       throw new DeveloperError(
         'leyyo.core.asl.set-once',
         `${field.token.fqn} can be set only once in a context`,

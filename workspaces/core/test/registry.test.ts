@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
   ClearProto,
   ClosedForAssign,
@@ -19,7 +20,7 @@ import {
   setFqn,
   stableTopologicalSort,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 /** Each test uses its own registry so that the global registry stays clean. */
 function setup() {
@@ -47,7 +48,7 @@ function setup() {
 }
 
 describe('[1.1] FQN', () => {
-  it('[1.1.1] assigns, finds and keeps names unique', () => {
+  test('[1.1.1] assigns, finds and keeps names unique', () => {
     class A {
       id = 'a';
     }
@@ -56,56 +57,60 @@ describe('[1.1] FQN', () => {
     }
     setFqn(A, 'com.test.fqn.A');
     setFqn(A, 'com.test.fqn.A');
-    expect(getFqn(A)).toBe('com.test.fqn.A');
-    expect(findByFqn('com.test.fqn.A')).toBe(A);
-    expect(
+    assert.equal(getFqn(A), 'com.test.fqn.A');
+    assert.equal(findByFqn('com.test.fqn.A'), A);
+    assert.equal(
       testTool.codeOf(() => {
         setFqn(B, 'com.test.fqn.A');
       }),
-    ).toBe('leyyo.core.fqn.duplicated');
-    expect(
+      'leyyo.core.fqn.duplicated',
+    );
+    assert.equal(
       testTool.codeOf(() => {
         setFqn(A, 'com.test.fqn.Other');
       }),
-    ).toBe('leyyo.core.fqn.reassigned');
-    expect(
+      'leyyo.core.fqn.reassigned',
+    );
+    assert.equal(
       testTool.codeOf(() => {
         setFqn(B, 'not valid!');
       }),
-    ).toBe('leyyo.core.fqn.invalid');
+      'leyyo.core.fqn.invalid',
+    );
   });
 
-  it('[1.1.2] names anonymous functions without touching existing names', () => {
+  test('[1.1.2] names anonymous functions without touching existing names', () => {
     const named = function named() {
       return 1;
     };
     const anonymous = [(): number => 1][0] as () => number;
-    expect(ensureName(named)).toBe('named');
-    expect(ensureName(anonymous, 'Fork')).toMatch(/^Fork\$\d+$/);
-    expect(anonymous.name).toMatch(/^Fork\$\d+$/);
+    assert.equal(ensureName(named), 'named');
+    assert.match(ensureName(anonymous, 'Fork'), /^Fork\$\d+$/);
+    assert.match(anonymous.name, /^Fork\$\d+$/);
   });
 
-  it('[1.1.3] @Fqn names a class and errors show it', () => {
+  test('[1.1.3] @Fqn names a class and errors show it', () => {
     @Fqn('com.test.fqn.Decorated')
     class Decorated {}
-    expect(getFqn(Decorated)).toBe('com.test.fqn.Decorated');
+    assert.equal(getFqn(Decorated), 'com.test.fqn.Decorated');
   });
 
-  it('[1.1.4] a target read without an FQN cannot get one later', () => {
+  test('[1.1.4] a target read without an FQN cannot get one later', () => {
     class Late {
       id = 'late';
     }
-    expect(getFqn(Late)).toBeUndefined();
-    expect(
+    assert.equal(getFqn(Late), undefined);
+    assert.equal(
       testTool.codeOf(() => {
         setFqn(Late, 'com.test.fqn.Late');
       }),
-    ).toBe('leyyo.core.fqn.read-before-set');
-    expect(getFqn(Late)).toBeUndefined();
+      'leyyo.core.fqn.read-before-set',
+    );
+    assert.equal(getFqn(Late), undefined);
   });
 
-  it('[1.1.5] a static block reading its own FQN is caught at definition', () => {
-    expect(
+  test('[1.1.5] a static block reading its own FQN is caught at definition', () => {
+    assert.equal(
       testTool.codeOf(() => {
         @Fqn('com.test.fqn.EarlyReader')
         class EarlyReader {
@@ -113,10 +118,11 @@ describe('[1.1] FQN', () => {
         }
         return EarlyReader;
       }),
-    ).toBe('leyyo.core.fqn.read-before-set');
+      'leyyo.core.fqn.read-before-set',
+    );
   });
 
-  it('[1.1.6] nameOf gives the FQN, else the name, also for instances and anonymous classes', () => {
+  test('[1.1.6] nameOf gives the FQN, else the name, also for instances and anonymous classes', () => {
     @Fqn('com.test.fqn.Named')
     class Named {
       id = 'n';
@@ -129,35 +135,36 @@ describe('[1.1] FQN', () => {
         id = 'x';
       },
     ][0] as new () => object;
-    expect(nameOf(Named)).toBe('com.test.fqn.Named');
-    expect(nameOf(new Named())).toBe('com.test.fqn.Named');
-    expect(nameOf(Plain)).toBe('Plain');
-    expect(nameOf(anonymous)).toMatch(/^Anonymous\$\d+$/);
-    expect(nameOf({})).toBe('Object');
-    expect(nameOf(Object.create(null) as object)).toBe('Object');
+    assert.equal(nameOf(Named), 'com.test.fqn.Named');
+    assert.equal(nameOf(new Named()), 'com.test.fqn.Named');
+    assert.equal(nameOf(Plain), 'Plain');
+    assert.match(nameOf(anonymous), /^Anonymous\$\d+$/);
+    assert.equal(nameOf({}), 'Object');
+    assert.equal(nameOf(Object.create(null) as object), 'Object');
   });
 });
 
 describe('[1.2] forwarding', () => {
-  it('[1.2.1] resolves chains to the latest replacement and back to the original', () => {
+  test('[1.2.1] resolves chains to the latest replacement and back to the original', () => {
     const a = {};
     const b = {};
     const c = {};
     linkReplacement(a, b);
     linkReplacement(b, c);
-    expect(resolveForward(a)).toBe(c);
-    expect(resolveOriginal(c)).toBe(a);
-    expect(
+    assert.equal(resolveForward(a), c);
+    assert.equal(resolveOriginal(c), a);
+    assert.equal(
       testTool.codeOf(() => {
         linkReplacement(c, a);
       }),
-    ).toBe('leyyo.core.forward.cycle');
+      'leyyo.core.forward.cycle',
+    );
   });
 });
 
 describe('[1.3] stable topological sort', () => {
-  it('[1.3.1] keeps the written order where unconstrained', () => {
-    expect(stableTopologicalSort(['a', 'b', 'c', 'd'], [{ before: 'd', after: 'b' }])).toEqual([
+  test('[1.3.1] keeps the written order where unconstrained', () => {
+    testMatch.same(stableTopologicalSort(['a', 'b', 'c', 'd'], [{ before: 'd', after: 'b' }]), [
       'a',
       'c',
       'd',
@@ -165,11 +172,11 @@ describe('[1.3] stable topological sort', () => {
     ]);
   });
 
-  it('[1.3.2] ignores constraints on missing items (optional dependencies)', () => {
-    expect(stableTopologicalSort(['a', 'b'], [{ before: 'x', after: 'a' }])).toEqual(['a', 'b']);
+  test('[1.3.2] ignores constraints on missing items (optional dependencies)', () => {
+    testMatch.same(stableTopologicalSort(['a', 'b'], [{ before: 'x', after: 'a' }]), ['a', 'b']);
   });
 
-  it('[1.3.3] reports a cycle with the source of each constraint', () => {
+  test('[1.3.3] reports a cycle with the source of each constraint', () => {
     let error: unknown;
     try {
       stableTopologicalSort(
@@ -182,15 +189,15 @@ describe('[1.3] stable topological sort', () => {
     } catch (e) {
       error = e;
     }
-    expect(error).toBeInstanceOf(DeveloperError);
-    expect((error as DeveloperError).code).toBe('leyyo.core.order.cycle');
-    expect((error as DeveloperError).message).toContain('a → b (app)');
-    expect((error as DeveloperError).message).toContain('b → a (pkg-x)');
+    assert.ok(error instanceof DeveloperError);
+    assert.equal(error.code, 'leyyo.core.order.cycle');
+    assert.ok(error.message.includes('a → b (app)'));
+    assert.ok(error.message.includes('b → a (pkg-x)'));
   });
 });
 
 describe('[1.4] decorator definition', () => {
-  it('[1.4.1] records entries and answers queries', () => {
+  test('[1.4.1] records entries and answers queries', () => {
     const { reg, Controller, Get, Required } = setup();
 
     @Controller.decorate()
@@ -204,16 +211,16 @@ describe('[1.4] decorator definition', () => {
       }
     }
 
-    expect(reg.has(Users, Controller)).toBe(true);
-    expect(reg.has(Users, Get, 'list')).toBe(true);
-    expect(reg.decoratorsOf(Users, { def: Get })[0]?.options).toBe('/users');
-    expect(reg.classesBy(Controller)).toEqual([Users]);
-    expect(reg.membersBy(Users, 'validator')).toEqual(['name']);
-    expect(reg.membersBy(Users, 'route')).toEqual(['list']);
-    expect(new Users().list()).toEqual(['']);
+    assert.equal(reg.has(Users, Controller), true);
+    assert.equal(reg.has(Users, Get, 'list'), true);
+    assert.equal(reg.decoratorsOf(Users, { def: Get })[0]?.options, '/users');
+    testMatch.same(reg.classesBy(Controller), [Users]);
+    testMatch.same(reg.membersBy(Users, 'validator'), ['name']);
+    testMatch.same(reg.membersBy(Users, 'route'), ['list']);
+    testMatch.same(new Users().list(), ['']);
   });
 
-  it('[1.4.2] rejects a decorator on a wrong target with its location', () => {
+  test('[1.4.2] rejects a decorator on a wrong target with its location', () => {
     const { Get } = setup();
     let error: unknown;
     try {
@@ -222,48 +229,53 @@ describe('[1.4] decorator definition', () => {
         @Get.decorate('/x')
         field = 1;
       }
-      expect(Wrong).toBeDefined();
+      assert.notEqual(Wrong, undefined);
     } catch (e) {
       error = e;
     }
-    expect((error as DeveloperError).code).toBe('leyyo.core.decorator.invalid-target');
-    expect((error as DeveloperError).message).toContain('field');
+    assert.equal((error as DeveloperError).code, 'leyyo.core.decorator.invalid-target');
+    assert.ok((error as DeveloperError).message.includes('field'));
   });
 
-  it('[1.4.3] enforces once/multiple', () => {
+  test('[1.4.3] enforces once/multiple', () => {
     const { Controller, Tag } = setup();
-    expect(
+    assert.equal(
       testTool.codeOf(() => {
         @Controller.decorate()
         @Controller.decorate()
         class Twice {}
         return Twice;
       }),
-    ).toBe('leyyo.core.decorator.repeated');
-    expect(
+      'leyyo.core.decorator.repeated',
+    );
+    assert.equal(
       testTool.codeOf(() => {
         @Tag.decorate('a')
         @Tag.decorate('b')
         class Tagged {}
         return Tagged;
       }),
-    ).toBeUndefined();
+      undefined,
+    );
   });
 
-  it('[1.4.4] rejects duplicate definitions and invalid names', () => {
+  test('[1.4.4] rejects duplicate definitions and invalid names', () => {
     const { reg } = setup();
-    expect(testTool.codeOf(() => reg.define({ fqn: 'test.Controller', targets: ['class'] }))).toBe(
+    assert.equal(
+      testTool.codeOf(() => reg.define({ fqn: 'test.Controller', targets: ['class'] })),
       'leyyo.core.decorator.duplicate-definition',
     );
-    expect(testTool.codeOf(() => reg.define({ fqn: 'bad name', targets: ['class'] }))).toBe(
+    assert.equal(
+      testTool.codeOf(() => reg.define({ fqn: 'bad name', targets: ['class'] })),
       'leyyo.core.fqn.invalid',
     );
-    expect(testTool.codeOf(() => reg.define({ fqn: 'test.Empty', targets: [] }))).toBe(
+    assert.equal(
+      testTool.codeOf(() => reg.define({ fqn: 'test.Empty', targets: [] })),
       'leyyo.core.decorator.no-target',
     );
   });
 
-  it('[1.4.5] validates options through the whole alias chain', () => {
+  test('[1.4.5] validates options through the whole alias chain', () => {
     const reg = new Registry();
     const Max = reg.define<number>({
       fqn: 'test.Max',
@@ -274,13 +286,13 @@ describe('[1.4] decorator definition', () => {
         }
       },
     });
-    expect(() => Max.decorate(-1)).toThrow(RangeError);
-    expect(() => Max.decorate(5)).not.toThrow();
+    assert.throws(() => Max.decorate(-1), RangeError);
+    assert.doesNotThrow(() => Max.decorate(5));
   });
 });
 
 describe('[1.5] inheritance', () => {
-  it('[1.5.1] override hides the parent entry on the same member; inherit keeps both; none drops', () => {
+  test('[1.5.1] override hides the parent entry on the same member; inherit keeps both; none drops', () => {
     const { reg, Get, Controller, Tag, Local } = setup();
 
     @Controller.decorate()
@@ -301,14 +313,20 @@ describe('[1.5] inheritance', () => {
       }
     }
 
-    expect(reg.decoratorsOf(Child, { def: Get }).map((e) => e.options)).toEqual(['/child']);
-    expect(reg.decoratorsOf(Child, { def: Tag }).map((e) => e.options)).toEqual(['base', 'child']);
-    expect(reg.decoratorsOf(Child, { def: Local })).toEqual([]);
-    expect(reg.decoratorsOf(Base, { def: Local })).toHaveLength(1);
-    expect(new Child().find()).toBe('child');
+    testMatch.same(
+      reg.decoratorsOf(Child, { def: Get }).map((e) => e.options),
+      ['/child'],
+    );
+    testMatch.same(
+      reg.decoratorsOf(Child, { def: Tag }).map((e) => e.options),
+      ['base', 'child'],
+    );
+    testMatch.same(reg.decoratorsOf(Child, { def: Local }), []);
+    assert.equal(reg.decoratorsOf(Base, { def: Local }).length, 1);
+    assert.equal(new Child().find(), 'child');
   });
 
-  it('[1.5.2] ClearProto removes inherited decorators: all, by decorator, by group', () => {
+  test('[1.5.2] ClearProto removes inherited decorators: all, by decorator, by group', () => {
     const { reg, Controller, Required, Tag } = setup();
 
     @Controller.decorate()
@@ -327,14 +345,17 @@ describe('[1.5] inheritance', () => {
     @ClearProto({ tags: ['validator'] })
     class ClearValidators extends Base {}
 
-    expect(reg.decoratorsOf(ClearAll).map((e) => e.def.fqn)).toEqual(['leyyo.core.ClearProto']);
-    expect(reg.has(ClearTag, Tag)).toBe(false);
-    expect(reg.has(ClearTag, Controller)).toBe(true);
-    expect(reg.membersBy(ClearValidators, 'validator')).toEqual([]);
-    expect(reg.has(ClearValidators, Tag)).toBe(true);
+    testMatch.same(
+      reg.decoratorsOf(ClearAll).map((e) => e.def.fqn),
+      ['leyyo.core.ClearProto'],
+    );
+    assert.equal(reg.has(ClearTag, Tag), false);
+    assert.equal(reg.has(ClearTag, Controller), true);
+    testMatch.same(reg.membersBy(ClearValidators, 'validator'), []);
+    assert.equal(reg.has(ClearValidators, Tag), true);
   });
 
-  it('[1.5.3] a repeated overriding decorator keeps every use of one class', () => {
+  test('[1.5.3] a repeated overriding decorator keeps every use of one class', () => {
     const { reg } = setup();
     const Header = reg.define<string>({
       fqn: 'test.Header',
@@ -357,23 +378,25 @@ describe('[1.5] inheritance', () => {
       }
     }
 
-    expect(
+    testMatch.same(
       reg
         .decoratorsOf(Base, { def: Header })
         .map((e) => e.options)
         .sort(),
-    ).toEqual(['a', 'b']);
-    expect(
+      ['a', 'b'],
+    );
+    testMatch.same(
       reg
         .decoratorsOf(Child, { def: Header })
         .map((e) => e.options)
         .sort(),
-    ).toEqual(['c', 'd']);
+      ['c', 'd'],
+    );
   });
 });
 
 describe('[1.6] alias + extend', () => {
-  it('[1.6.1] an alias is found by queries on the original and carries defaults', () => {
+  test('[1.6.1] an alias is found by queries on the original and carries defaults', () => {
     const reg = new Registry();
     const Log = reg.define<{ level: string; channel: string }>({
       fqn: 'test.Log',
@@ -397,28 +420,33 @@ describe('[1.6] alias + extend', () => {
       }
     }
 
-    expect(reg.decoratorsOf(Service, { def: Log }).map((e) => e.options)).toEqual([
-      { level: 'info', channel: 'audit' },
-      { level: 'warn', channel: 'audit' },
-    ]);
-    expect(Audit.isA(Log)).toBe(true);
-    expect(Log.isA(Audit)).toBe(false);
-    expect(reg.membersBy(Service, 'audit')).toEqual(['save', 'remove']);
+    testMatch.same(
+      reg.decoratorsOf(Service, { def: Log }).map((e) => e.options),
+      [
+        { level: 'info', channel: 'audit' },
+        { level: 'warn', channel: 'audit' },
+      ],
+    );
+    assert.equal(Audit.isA(Log), true);
+    assert.equal(Log.isA(Audit), false);
+    testMatch.same(reg.membersBy(Service, 'audit'), ['save', 'remove']);
   });
 
-  it('[1.6.2] an alias can only narrow', () => {
+  test('[1.6.2] an alias can only narrow', () => {
     const reg = new Registry();
     const OnMethod = reg.define({ fqn: 'test.OnMethod', targets: ['method'] });
-    expect(
+    assert.equal(
       testTool.codeOf(() => OnMethod.alias({ fqn: 'test.Wider', targets: ['method', 'class'] })),
-    ).toBe('leyyo.core.decorator.alias-widens');
-    expect(testTool.codeOf(() => OnMethod.alias({ fqn: 'test.Repeat', repeat: 'multiple' }))).toBe(
+      'leyyo.core.decorator.alias-widens',
+    );
+    assert.equal(
+      testTool.codeOf(() => OnMethod.alias({ fqn: 'test.Repeat', repeat: 'multiple' })),
       'leyyo.core.decorator.alias-widens',
     );
     const ClassOnly = reg
       .define({ fqn: 'test.Both', targets: ['class', 'method'] })
       .alias({ fqn: 'test.ClassOnly', targets: ['class'] });
-    expect(
+    assert.equal(
       testTool.codeOf(() => {
         class X {
           @ClassOnly.decorate()
@@ -428,12 +456,13 @@ describe('[1.6] alias + extend', () => {
         }
         return X;
       }),
-    ).toBe('leyyo.core.decorator.invalid-target');
+      'leyyo.core.decorator.invalid-target',
+    );
   });
 });
 
 describe('[1.7] class requirements', () => {
-  it('[1.7.1] a member decorator that requires @Controller fails in a plain class, with location', () => {
+  test('[1.7.1] a member decorator that requires @Controller fails in a plain class, with location', () => {
     const { reg, Get } = setup();
 
     let error: unknown;
@@ -450,11 +479,11 @@ describe('[1.7] class requirements', () => {
     } catch (e) {
       error = e;
     }
-    expect((error as DeveloperError).code).toBe('leyyo.core.decorator.requires-class');
-    expect((error as DeveloperError).message).toContain('com.test.req.ReportService.export');
+    assert.equal((error as DeveloperError).code, 'leyyo.core.decorator.requires-class');
+    assert.ok((error as DeveloperError).message.includes('com.test.req.ReportService.export'));
   });
 
-  it('[1.7.2] the requirement is satisfied through inheritance', () => {
+  test('[1.7.2] the requirement is satisfied through inheritance', () => {
     const { reg, Controller, Get } = setup();
 
     @Controller.decorate()
@@ -466,10 +495,10 @@ describe('[1.7] class requirements', () => {
       }
     }
 
-    expect(reg.has(Child, Get)).toBe(true);
+    assert.equal(reg.has(Child, Get), true);
   });
 
-  it('[1.7.3] member-only classes are checked when first queried', () => {
+  test('[1.7.3] member-only classes are checked when first queried', () => {
     const { reg, Get } = setup();
     class MemberOnly {
       @Get.decorate('/m')
@@ -477,14 +506,15 @@ describe('[1.7] class requirements', () => {
         return 'ok';
       }
     }
-    expect(testTool.codeOf(() => reg.decoratorsOf(MemberOnly))).toBe(
+    assert.equal(
+      testTool.codeOf(() => reg.decoratorsOf(MemberOnly)),
       'leyyo.core.decorator.requires-class',
     );
   });
 });
 
 describe('[1.8] events', () => {
-  it('[1.8.1] listeners receive past and future applications, including aliases', () => {
+  test('[1.8.1] listeners receive past and future applications, including aliases', () => {
     const reg = new Registry();
     const Mark = reg.define<string>({ fqn: 'test.Mark', targets: ['class'] });
     const Special = Mark.alias({ fqn: 'test.Special' });
@@ -504,13 +534,13 @@ describe('[1.8] events', () => {
     @Mark.decorate('ignored')
     class After {}
 
-    expect(seen).toEqual(['early:Early', 'late:Late']);
-    expect([Early, Late, After]).toHaveLength(3);
+    testMatch.same(seen, ['early:Early', 'late:Late']);
+    assert.equal([Early, Late, After].length, 3);
   });
 });
 
 describe('[1.9] external assignment and lock', () => {
-  it('[1.9.1] assigns decorators to classes it does not own', () => {
+  test('[1.9.1] assigns decorators to classes it does not own', () => {
     const { reg, Controller, Get } = setup();
     class ThirdParty {
       find(): string {
@@ -520,15 +550,18 @@ describe('[1.9] external assignment and lock', () => {
     reg.assign(ThirdParty, Controller, undefined);
     reg.assign(ThirdParty, Get, '/third', { member: 'find', kind: 'method' });
 
-    expect(reg.decoratorsOf(ThirdParty).map((e) => [e.def.fqn, e.origin])).toEqual([
-      ['test.Controller', 'assigned'],
-      ['test.Get', 'assigned'],
-    ]);
-    expect(reg.classesBy(Controller)).toContain(ThirdParty);
-    expect(new ThirdParty().find()).toBe('x');
+    testMatch.same(
+      reg.decoratorsOf(ThirdParty).map((e) => [e.def.fqn, e.origin]),
+      [
+        ['test.Controller', 'assigned'],
+        ['test.Get', 'assigned'],
+      ],
+    );
+    assert.ok(reg.classesBy(Controller).includes(ThirdParty));
+    assert.equal(new ThirdParty().find(), 'x');
   });
 
-  it('[1.9.2] refuses classes closed for assignment, wrong targets and a locked registry', () => {
+  test('[1.9.2] refuses classes closed for assignment, wrong targets and a locked registry', () => {
     const { reg, Controller, Get } = setup();
 
     @ClosedForAssign()
@@ -537,26 +570,29 @@ describe('[1.9] external assignment and lock', () => {
       id = 'open';
     }
 
-    expect(
+    assert.equal(
       testTool.codeOf(() => {
         reg.assign(Closed, Controller, undefined);
       }),
-    ).toBe('leyyo.core.decorator.closed');
-    expect(
+      'leyyo.core.decorator.closed',
+    );
+    assert.equal(
       testTool.codeOf(() => {
         reg.assign(Open, Get, '/x');
       }),
-    ).toBe('leyyo.core.decorator.invalid-target');
+      'leyyo.core.decorator.invalid-target',
+    );
     reg.lock();
-    expect(reg.isLocked).toBe(true);
-    expect(
+    assert.equal(reg.isLocked, true);
+    assert.equal(
       testTool.codeOf(() => {
         reg.assign(Open, Controller, undefined);
       }),
-    ).toBe('leyyo.core.registry.locked');
+      'leyyo.core.registry.locked',
+    );
   });
 
-  it('[1.9.3] lock checks the requirements of known classes', () => {
+  test('[1.9.3] lock checks the requirements of known classes', () => {
     const { reg, Controller, Get } = setup();
     class Plain {
       run(): string {
@@ -564,41 +600,43 @@ describe('[1.9] external assignment and lock', () => {
       }
     }
     reg.assign(Plain, Get, '/plain', { member: 'run', kind: 'method' });
-    expect(
+    assert.equal(
       testTool.codeOf(() => {
         reg.lock();
       }),
-    ).toBe('leyyo.core.decorator.requires-class');
+      'leyyo.core.decorator.requires-class',
+    );
     reg.assign(Plain, Controller, undefined);
-    expect(
+    assert.equal(
       testTool.codeOf(() => {
         reg.lock();
       }),
-    ).toBeUndefined();
+      undefined,
+    );
   });
 });
 
 describe('[1.10] single copy', () => {
-  it('[1.10.1] the global registry is shared through globalThis and versioned', () => {
+  test('[1.10.1] the global registry is shared through globalThis and versioned', () => {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
       version: string;
     };
     const slot = (
       globalThis as Record<symbol, { version: string; registry: Registry } | undefined>
     )[Symbol.for('leyyo.core.registry')];
-    expect(CORE_VERSION).toBe(pkg.version);
-    expect(slot?.registry).toBe(registry);
-    expect(slot?.version).toBe(CORE_VERSION);
+    assert.equal(CORE_VERSION, pkg.version);
+    assert.equal(slot?.registry, registry);
+    assert.equal(slot.version, CORE_VERSION);
   });
 
-  it('[1.10.2] built-in decorators live in the global registry', () => {
-    expect(registry.getDefinition('leyyo.core.ClearProto')).toBeDefined();
-    expect(registry.getDefinition('leyyo.core.Fqn')).toBeDefined();
+  test('[1.10.2] built-in decorators live in the global registry', () => {
+    assert.notEqual(registry.getDefinition('leyyo.core.ClearProto'), undefined);
+    assert.notEqual(registry.getDefinition('leyyo.core.Fqn'), undefined);
   });
 });
 
 describe('[1.11] categories, tags, contexts and lookup', () => {
-  it('[1.11.1] a definition has one category, any tags and optional contexts', () => {
+  test('[1.11.1] a definition has one category, any tags and optional contexts', () => {
     const reg = new Registry();
     const Plain = reg.define({ fqn: 'test.lookup.Plain', targets: ['class'] });
     const Check = reg.define({
@@ -608,61 +646,68 @@ describe('[1.11] categories, tags, contexts and lookup', () => {
       tags: ['security'],
       contexts: ['http', 'ws'],
     });
-    expect(Plain.category).toBe('marker');
-    expect(Plain.contexts).toBeUndefined();
-    expect(Check.category).toBe('middleware');
-    expect(Check.tags).toEqual(['security']);
-    expect(reg.definitions({ tags: ['security'] })).toEqual([Check]);
-    expect(reg.definitions({ category: 'middleware' })).toEqual([Check]);
-    expect(reg.definitions({ context: 'http-client' })).toEqual([Plain]);
-    expect(reg.definitions({ context: 'ws' })).toEqual([Plain, Check]);
+    assert.equal(Plain.category, 'marker');
+    assert.equal(Plain.contexts, undefined);
+    assert.equal(Check.category, 'middleware');
+    testMatch.same(Check.tags, ['security']);
+    testMatch.same(reg.definitions({ tags: ['security'] }), [Check]);
+    testMatch.same(reg.definitions({ category: 'middleware' }), [Check]);
+    testMatch.same(reg.definitions({ context: 'http-client' }), [Plain]);
+    testMatch.same(reg.definitions({ context: 'ws' }), [Plain, Check]);
   });
 
-  it('[1.11.2] rejects unknown and reserved categories, unknown contexts, middleware without contexts', () => {
+  test('[1.11.2] rejects unknown and reserved categories, unknown contexts, middleware without contexts', () => {
     const reg = new Registry();
     const codeOfDefine = (spec: Parameters<Registry['define']>[0]) =>
       testTool.codeOf(() => reg.define(spec));
-    expect(codeOfDefine({ fqn: 'test.x.A', targets: ['class'], category: 'entity' })).toBe(
+    assert.equal(
+      codeOfDefine({ fqn: 'test.x.A', targets: ['class'], category: 'entity' }),
       'leyyo.core.decorator.unknown-category',
     );
-    expect(codeOfDefine({ fqn: 'test.x.B', targets: ['class'], category: 'system' })).toBe(
+    assert.equal(
+      codeOfDefine({ fqn: 'test.x.B', targets: ['class'], category: 'system' }),
       'leyyo.core.decorator.reserved-category',
     );
-    expect(codeOfDefine({ fqn: 'test.x.C', targets: ['class'], contexts: ['grpc-client'] })).toBe(
+    assert.equal(
+      codeOfDefine({ fqn: 'test.x.C', targets: ['class'], contexts: ['grpc-client'] }),
       'leyyo.core.decorator.unknown-context',
     );
-    expect(codeOfDefine({ fqn: 'test.x.D', targets: ['class'], category: 'middleware' })).toBe(
+    assert.equal(
+      codeOfDefine({ fqn: 'test.x.D', targets: ['class'], category: 'middleware' }),
       'leyyo.core.decorator.no-context',
     );
     reg.defineCategory('entity');
     reg.defineContext('grpc-client');
-    expect(
+    assert.equal(
       reg.define({
         fqn: 'test.x.E',
         targets: ['class'],
         category: 'entity',
         contexts: ['grpc-client'],
       }).category,
-    ).toBe('entity');
+      'entity',
+    );
   });
 
-  it('[1.11.3] finds a definition by its decorator function or its FQN', () => {
+  test('[1.11.3] finds a definition by its decorator function or its FQN', () => {
     const reg = new Registry();
     const def = reg.define<string>({ fqn: 'test.lookup.Named', targets: ['class'] });
     const Named = def.factory((name: string) => def.decorate(name));
-    expect(reg.get(Named)).toBe(def);
-    expect(reg.get('test.lookup.Named')).toBe(def);
-    expect(reg.find('test.lookup.Missing')).toBeUndefined();
-    expect(reg.find((() => undefined) as unknown as typeof Named)).toBeUndefined();
-    expect(testTool.codeOf(() => reg.get('test.lookup.Missing'))).toBe(
+    assert.equal(reg.get(Named), def);
+    assert.equal(reg.get('test.lookup.Named'), def);
+    assert.equal(reg.find('test.lookup.Missing'), undefined);
+    assert.equal(reg.find((() => undefined) as unknown as typeof Named), undefined);
+    assert.equal(
+      testTool.codeOf(() => reg.get('test.lookup.Missing')),
       'leyyo.core.decorator.unknown',
     );
-    expect(registry.get(Fqn).category).toBe('system');
-    expect(registry.get(ClearProto).fqn).toBe('leyyo.core.ClearProto');
+    assert.equal(registry.get(Fqn).category, 'system');
+    assert.equal(registry.get(ClearProto).fqn, 'leyyo.core.ClearProto');
   });
 
-  it('[1.11.4] system decorators cannot be aliased; decorators with own work cannot be assigned', () => {
-    expect(testTool.codeOf(() => registry.get(Fqn).alias({ fqn: 'test.lookup.MyFqn' }))).toBe(
+  test('[1.11.4] system decorators cannot be aliased; decorators with own work cannot be assigned', () => {
+    assert.equal(
+      testTool.codeOf(() => registry.get(Fqn).alias({ fqn: 'test.lookup.MyFqn' })),
       'leyyo.core.decorator.system-alias',
     );
     const reg = new Registry();
@@ -674,14 +719,15 @@ describe('[1.11] categories, tags, contexts and lookup', () => {
     class Target {
       id = 1;
     }
-    expect(
+    assert.equal(
       testTool.codeOf(() => {
         reg.assign(Target, Working, undefined);
       }),
-    ).toBe('leyyo.core.decorator.not-assignable');
+      'leyyo.core.decorator.not-assignable',
+    );
   });
 
-  it('[1.11.5] an alias keeps the category and can only narrow contexts', () => {
+  test('[1.11.5] an alias keeps the category and can only narrow contexts', () => {
     const reg = new Registry();
     const Base = reg.define({
       fqn: 'test.lookup.Base',
@@ -690,33 +736,40 @@ describe('[1.11] categories, tags, contexts and lookup', () => {
       contexts: ['http', 'ws'],
     });
     const HttpOnly = Base.alias({ fqn: 'test.lookup.HttpOnly', contexts: ['http'], tags: ['x'] });
-    expect(HttpOnly.category).toBe('middleware');
-    expect(HttpOnly.contexts).toEqual(['http']);
-    expect(HttpOnly.tags).toEqual(['x']);
-    expect(
+    assert.equal(HttpOnly.category, 'middleware');
+    testMatch.same(HttpOnly.contexts, ['http']);
+    testMatch.same(HttpOnly.tags, ['x']);
+    assert.equal(
       testTool.codeOf(() => Base.alias({ fqn: 'test.lookup.Wider', contexts: ['cron'] })),
-    ).toBe('leyyo.core.decorator.alias-widens');
+      'leyyo.core.decorator.alias-widens',
+    );
   });
 });
 
 describe('[1.12] project FQN scope', () => {
-  it('[1.12.1] builds FQNs from one prefix, also for narrower scopes', () => {
+  test('[1.12.1] builds FQNs from one prefix, also for narrower scopes', () => {
     const FQN = defineFqnScope('test.scope.sales');
-    expect(FQN.of('UserService')).toBe('test.scope.sales.UserService');
-    expect(FQN.sub('orders').of('Item')).toBe('test.scope.sales.orders.Item');
-    expect(String(FQN)).toBe('test.scope.sales');
-    expect(testTool.codeOf(() => defineFqnScope('not valid'))).toBe('leyyo.core.fqn.invalid');
-    expect(testTool.codeOf(() => FQN.of('has space'))).toBe('leyyo.core.fqn.invalid');
+    assert.equal(FQN.of('UserService'), 'test.scope.sales.UserService');
+    assert.equal(FQN.sub('orders').of('Item'), 'test.scope.sales.orders.Item');
+    assert.equal(String(FQN), 'test.scope.sales');
+    assert.equal(
+      testTool.codeOf(() => defineFqnScope('not valid')),
+      'leyyo.core.fqn.invalid',
+    );
+    assert.equal(
+      testTool.codeOf(() => FQN.of('has space')),
+      'leyyo.core.fqn.invalid',
+    );
   });
 
-  it('[1.12.2] @Fqn with a scope adds the class name', () => {
+  test('[1.12.2] @Fqn with a scope adds the class name', () => {
     const FQN = defineFqnScope('test.scope.billing');
     @Fqn(FQN)
     class InvoiceService {
       id = 1;
     }
-    expect(getFqn(InvoiceService)).toBe('test.scope.billing.InvoiceService');
-    expect(findByFqn('test.scope.billing.InvoiceService')).toBe(InvoiceService);
-    expect(() => Fqn('')).toThrow('@Fqn requires a non-empty name');
+    assert.equal(getFqn(InvoiceService), 'test.scope.billing.InvoiceService');
+    assert.equal(findByFqn('test.scope.billing.InvoiceService'), InvoiceService);
+    assert.throws(() => Fqn(''), { message: /@Fqn requires a non-empty name/ });
   });
 });

@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
 import {
   Container,
+  hub,
   Inject,
   Injectable,
   Lifecycle,
@@ -13,12 +15,13 @@ import {
   OnDrain,
   OnReady,
   OnShutdown,
+  ProviderTimeoutError,
   Registry,
   registry,
   token,
   type AnyClass,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 /** A lifecycle over a container that sees only `classes`, with a registry of its own. */
 function setup(classes: readonly AnyClass[], hookTimeoutMs?: number) {
@@ -33,11 +36,13 @@ function setup(classes: readonly AnyClass[], hookTimeoutMs?: number) {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  hub.$testReset();
   logger.$testReset();
 });
 
 describe('[7.1] start and stop', () => {
-  it('[7.1.1] runs hooks in dependency order at start and in reverse order at stop', async () => {
+  test('[7.1.1] runs hooks in dependency order at start and in reverse order at stop', async () => {
     const log: string[] = [];
     @Injectable()
     class Db {
@@ -65,14 +70,14 @@ describe('[7.1] start and stop', () => {
       }
     }
     const { lifecycle, registry, container } = setup([Api, Db]);
-    expect(lifecycle.state).toBe('define');
+    assert.equal(lifecycle.state, 'define');
     await lifecycle.start();
-    expect(lifecycle.state).toBe('running');
-    expect(registry.isLocked).toBe(true);
-    expect(container.isLocked).toBe(true);
+    assert.equal(lifecycle.state, 'running');
+    assert.equal(registry.isLocked, true);
+    assert.equal(container.isLocked, true);
     const reports = await lifecycle.stop();
-    expect(lifecycle.state).toBe('shutdown');
-    expect(log).toEqual([
+    assert.equal(lifecycle.state, 'shutdown');
+    testMatch.same(log, [
       'bootstrap db',
       'bootstrap api',
       'ready db',
@@ -80,15 +85,14 @@ describe('[7.1] start and stop', () => {
       'shutdown api',
       'shutdown db',
     ]);
-    expect(reports.map((r) => `${r.stage} ${r.target}.${r.member}`)).toEqual([
-      'drain Api.drain',
-      'shutdown Api.close',
-      'shutdown Db.close',
-    ]);
-    expect(lifecycle.reports).toHaveLength(6);
+    testMatch.same(
+      reports.map((r) => `${r.stage} ${r.target}.${r.member}`),
+      ['drain Api.drain', 'shutdown Api.close', 'shutdown Db.close'],
+    );
+    assert.equal(lifecycle.reports.length, 6);
   });
 
-  it('[7.1.2] `after` overrides the dependency order within a stage', async () => {
+  test('[7.1.2] `after` overrides the dependency order within a stage', async () => {
     const log: string[] = [];
     @Injectable()
     class First {
@@ -104,29 +108,29 @@ describe('[7.1] start and stop', () => {
     }
     const { lifecycle } = setup([First, Second]);
     await lifecycle.start();
-    expect(log).toEqual(['second', 'first']);
+    testMatch.same(log, ['second', 'first']);
   });
 
-  it('[7.1.3] stop() returns the same result when called again', async () => {
+  test('[7.1.3] stop() returns the same result when called again', async () => {
     const { lifecycle } = setup([]);
     await lifecycle.start();
     const first = lifecycle.stop();
-    expect(lifecycle.stop()).toBe(first);
+    assert.equal(lifecycle.stop(), first);
     await first;
   });
 
-  it('[7.1.4] rejects invalid transitions', async () => {
+  test('[7.1.4] rejects invalid transitions', async () => {
     const { lifecycle } = setup([]);
     const early = await testTool.rejectionOf(lifecycle.stop());
-    expect((early as DeveloperError).code).toBe('leyyo.core.lifecycle.invalid-transition');
+    assert.equal((early as DeveloperError).code, 'leyyo.core.lifecycle.invalid-transition');
     await lifecycle.start();
     const again = await testTool.rejectionOf(lifecycle.start());
-    expect((again as DeveloperError).code).toBe('leyyo.core.lifecycle.invalid-transition');
+    assert.equal((again as DeveloperError).code, 'leyyo.core.lifecycle.invalid-transition');
     lifecycle.$testReset();
-    expect(lifecycle.state).toBe('define');
+    assert.equal(lifecycle.state, 'define');
   });
 
-  it('[7.1.5] `before` puts a hook ahead of another class, which need not know it', async () => {
+  test('[7.1.5] `before` puts a hook ahead of another class, which need not know it', async () => {
     const log: string[] = [];
     @Injectable()
     class Server {
@@ -150,12 +154,12 @@ describe('[7.1] start and stop', () => {
     }
     const { lifecycle } = setup([Server, Routes, Lonely]);
     await lifecycle.start();
-    expect(log).toEqual(['routes', 'listen', 'lonely']);
+    testMatch.same(log, ['routes', 'listen', 'lonely']);
   });
 });
 
 describe('[7.2] failures', () => {
-  it('[7.2.1] a failing bootstrap hook ends in `failed` after shutting down what was created', async () => {
+  test('[7.2.1] a failing bootstrap hook ends in `failed` after shutting down what was created', async () => {
     const log: string[] = [];
     @Injectable()
     class Pool {
@@ -172,13 +176,13 @@ describe('[7.2] failures', () => {
     }
     const { lifecycle } = setup([Pool, Broken]);
     const error = await testTool.rejectionOf(lifecycle.start());
-    expect(error).toBeInstanceOf(LifecycleHookError);
-    expect((error as LifecycleHookError).message).toBe('bootstrap hook Broken.open failed');
-    expect(lifecycle.state).toBe('failed');
-    expect(log).toEqual(['pool closed']);
+    assert.ok(error instanceof LifecycleHookError);
+    assert.equal(error.message, 'bootstrap hook Broken.open failed');
+    assert.equal(lifecycle.state, 'failed');
+    testMatch.same(log, ['pool closed']);
   });
 
-  it('[7.2.2] a hook that runs out of time fails with a timeout error', async () => {
+  test('[7.2.2] a hook that runs out of time fails with a timeout error', async () => {
     @Injectable()
     class Slow {
       @OnBootstrap({ timeoutMs: 20 }) wait(): Promise<void> {
@@ -187,11 +191,11 @@ describe('[7.2] failures', () => {
     }
     const { lifecycle } = setup([Slow]);
     const error = await testTool.rejectionOf(lifecycle.start());
-    expect(error).toBeInstanceOf(LifecycleTimeoutError);
-    expect((error as LifecycleTimeoutError).params['timeoutMs']).toBe(20);
+    assert.ok(error instanceof LifecycleTimeoutError);
+    assert.equal(error.params['timeoutMs'], 20);
   });
 
-  it('[7.2.3] shutdown keeps going after a failed hook and reports it', async () => {
+  test('[7.2.3] shutdown keeps going after a failed hook and reports it', async () => {
     const log: string[] = [];
     @Injectable()
     class Store {
@@ -209,55 +213,99 @@ describe('[7.2] failures', () => {
     const { lifecycle } = setup([Store, Worker]);
     await lifecycle.start();
     const reports = await lifecycle.stop();
-    expect(log).toEqual(['store closed']);
-    expect(reports[0]?.error).toBeInstanceOf(LifecycleHookError);
-    expect(reports[1]?.error).toBeUndefined();
-    expect(lifecycle.state).toBe('shutdown');
+    testMatch.same(log, ['store closed']);
+    assert.ok(reports[0]?.error instanceof LifecycleHookError);
+    assert.equal(reports[1]?.error, undefined);
+    assert.equal(lifecycle.state, 'shutdown');
   });
 
-  it('[7.2.4] provider failures stop the start', async () => {
+  test('[7.2.4] provider failures stop the start', async () => {
     const DB = token<string>('lifecycle-test.Db');
     const { lifecycle, container } = setup([]);
     container.provide(DB, { useFactory: () => Promise.reject(new Error('db down')) });
-    await expect(lifecycle.start()).rejects.toThrow('Providers could not be resolved');
-    expect(lifecycle.state).toBe('failed');
+    await assert.rejects(lifecycle.start(), { message: /Providers could not be resolved/ });
+    assert.equal(lifecycle.state, 'failed');
   });
 
-  it('[7.2.5] a second start fails without leaving the logger holding lines', async () => {
+  test('[7.2.5] a second start fails without leaving the logger holding lines', async () => {
     const { lifecycle } = setup([]);
     await lifecycle.start();
     const records = logger.$testCapture();
-    expect(await testTool.rejectionOf(lifecycle.start())).toMatchObject({
+    testMatch.like(await testTool.rejectionOf(lifecycle.start()), {
       code: 'leyyo.core.lifecycle.invalid-transition',
     });
     logger.named('test.lifecycle').info('after the second start');
-    expect(records.map((r) => r.message)).toContain('after the second start');
+    assert.ok(records.map((r) => r.message).includes('after the second start'));
     await lifecycle.stop();
+  });
+
+  test('[7.2.6] a hub that never stops and a flush that never ends cannot hold the stop', async () => {
+    hub.useTopics({
+      subscribe: () => Promise.resolve(() => new Promise<void>(() => undefined)),
+    });
+    hub.need('test-lifecycle', 'com.acme.brand.pair-changed', () => undefined);
+    const flush = vi.spyOn(logger, 'flush').mockReturnValue(new Promise<void>(() => undefined));
+    const lifecycle = new Lifecycle({
+      container: new Container({ classes: [] }),
+      registry: new Registry(),
+      hookTimeoutMs: 50,
+      stopTimeoutMs: 200,
+    });
+    await lifecycle.start();
+    const records = logger.$testCapture();
+    const started = performance.now();
+    await lifecycle.stop();
+    assert.ok(performance.now() - started < 1000);
+    assert.ok(flush.mock.calls.length > 0);
+    assert.equal(lifecycle.state, 'shutdown');
+    testMatch.same(
+      records.map((r) => r.message),
+      testMatch.someOf(['hub stop timed out', 'log flush timed out']),
+    );
+  });
+
+  test('[7.2.7] an async provider that never settles fails the start at the hook time limit', async () => {
+    const STUCK = token<string>('lifecycle-test.Stuck');
+    const { lifecycle, container } = setup([], 30);
+    container.provide(STUCK, { useFactory: () => new Promise<string>(() => undefined) });
+    const error = await testTool.rejectionOf(lifecycle.start());
+    assert.equal(lifecycle.state, 'failed');
+    assert.ok(String((error as Error).stack).includes('lifecycle-test.Stuck'));
+    assert.equal(
+      (error as { items: unknown[] }).items.some((i) => i instanceof ProviderTimeoutError),
+      true,
+    );
   });
 });
 
 describe('[7.3] hook definitions', () => {
-  it('[7.3.1] hooks are only allowed in @Injectable classes', () => {
+  test('[7.3.1] hooks are only allowed in @Injectable classes', () => {
     class Plain {
       @OnBootstrap() start(): void {
         // never called
       }
     }
-    expect(() => registry.decoratorsOf(Plain)).toThrow(
-      '@leyyo.core.OnBootstrap can be used only in classes marked with @leyyo.core.Injectable: Plain.start',
-    );
+    assert.throws(() => registry.decoratorsOf(Plain), {
+      message:
+        /@leyyo\.core\.OnBootstrap can be used only in classes marked with @leyyo\.core\.Injectable: Plain\.start/,
+    });
   });
 
-  it('[7.3.2] rejects a non-positive timeout and a static hook', () => {
-    expect(() => OnReady({ timeoutMs: 0 })).toThrow('@OnReady timeoutMs must be a positive number');
-    expect(() => {
-      @Injectable()
-      class Statics {
-        @OnShutdown() static close(): void {
-          // never called
+  test('[7.3.2] rejects a non-positive timeout and a static hook', () => {
+    assert.throws(() => OnReady({ timeoutMs: 0 }), {
+      message: /@OnReady timeoutMs must be a positive number/,
+    });
+    assert.throws(
+      () => {
+        @Injectable()
+        class Statics {
+          @OnShutdown() static close(): void {
+            // never called
+          }
         }
-      }
-      return Statics;
-    }).toThrow('@OnShutdown must be on a public instance method: close');
+        return Statics;
+      },
+      { message: /@OnShutdown must be on a public instance method: close/ },
+    );
   });
 });

@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,24 +45,24 @@ afterEach(() => {
 });
 
 describe('[30.1] layers', () => {
-  it('[30.1.1] without files every field has its default in code', () => {
-    expect(settings.get(WorkerSettings)).toEqual({
+  test('[30.1.1] without files every field has its default in code', () => {
+    testMatch.same(settings.get(WorkerSettings), {
       batchSize: 500,
       pauseMs: 0,
       topics: ['a'],
       limits: { read: 10, write: 5 },
     });
-    expect(Object.isFrozen(settings.get(WorkerSettings))).toBe(true);
+    assert.equal(Object.isFrozen(settings.get(WorkerSettings)), true);
   });
 
-  it('[30.1.2] the package file, then the application file; objects merge, lists replace', () => {
+  test('[30.1.2] the package file, then the application file; objects merge, lists replace', () => {
     write('package', {
       'test.settings.WorkerSettings': { batchSize: 200, topics: ['b', 'c'], limits: { read: 20 } },
       'test.settings.Unknown': { x: 1 },
     });
     write('app', { 'test.settings.WorkerSettings': { batchSize: 100, limits: { write: 1 } } });
-    expect(settings.load()).toEqual(['settings test.settings.Unknown matches no @Settings class']);
-    expect(settings.get(WorkerSettings)).toEqual({
+    testMatch.same(settings.load(), ['settings test.settings.Unknown matches no @Settings class']);
+    testMatch.same(settings.get(WorkerSettings), {
       batchSize: 100,
       pauseMs: 0,
       topics: ['b', 'c'],
@@ -68,7 +70,7 @@ describe('[30.1] layers', () => {
     });
   });
 
-  it('[30.1.3] a value that does not fit fails the load with its key', () => {
+  test('[30.1.3] a value that does not fit fails the load with its key', () => {
     write('app', { 'test.settings.WorkerSettings': { batchSize: 'many' } });
     const error = (() => {
       try {
@@ -78,53 +80,53 @@ describe('[30.1] layers', () => {
         return e;
       }
     })();
-    expect(error).toBeInstanceOf(ConfigLoadError);
-    expect((error as ConfigLoadError).items[0]?.params['key']).toBe(
-      'test.settings.WorkerSettings.batchSize',
-    );
+    assert.ok(error instanceof ConfigLoadError);
+    assert.equal(error.items[0]?.params['key'], 'test.settings.WorkerSettings.batchSize');
   });
 
-  it('[30.1.5] values given to the load win over the files', () => {
+  test('[30.1.5] values given to the load win over the files', () => {
     write('app', { 'test.settings.WorkerSettings': { batchSize: 100, pauseMs: 3 } });
     settings.load({ values: { 'test.settings.WorkerSettings': { batchSize: 50 } } });
-    expect(settings.get(WorkerSettings)).toMatchObject({ batchSize: 50, pauseMs: 3 });
+    testMatch.like(settings.get(WorkerSettings), { batchSize: 50, pauseMs: 3 });
   });
 });
 
 describe('[30.2] changes', () => {
-  it('[30.2.5] a stage of a config package changes nothing until commit; undo puts it back', () => {
+  test('[30.2.5] a stage of a config package changes nothing until commit; undo puts it back', () => {
     settings.load();
     const access = settings.$leyyo.useChanges();
-    expect(access.openFields(WorkerSettings).size).toBe(0);
+    assert.equal(access.openFields(WorkerSettings).size, 0);
     settings.onChange(WorkerSettings, 'batchSize');
-    expect([...access.openFields(WorkerSettings)]).toEqual(['batchSize']);
+    testMatch.same([...access.openFields(WorkerSettings)], ['batchSize']);
     const stage = access.stage('change', { 'test.settings.WorkerSettings': { batchSize: 300 } });
-    expect(settings.get(WorkerSettings).batchSize).toBe(500);
+    assert.equal(settings.get(WorkerSettings).batchSize, 500);
     const undo = stage.commit();
-    expect(settings.get(WorkerSettings).batchSize).toBe(300);
+    assert.equal(settings.get(WorkerSettings).batchSize, 300);
     undo();
-    expect(settings.get(WorkerSettings).batchSize).toBe(500);
-    expect(() =>
-      access.stage('change', { 'test.settings.WorkerSettings': { batchSize: 'x' } }),
-    ).toThrow(ConfigLoadError);
+    assert.equal(settings.get(WorkerSettings).batchSize, 500);
+    assert.throws(
+      () => access.stage('change', { 'test.settings.WorkerSettings': { batchSize: 'x' } }),
+      ConfigLoadError,
+    );
   });
 });
 
 describe('[30.3] rules', () => {
-  it('[30.3.1] a class without @Settings is a developer error', () => {
+  test('[30.3.1] a class without @Settings is a developer error', () => {
     class Plain {
       readonly size = 1;
     }
-    expect(() => settings.get(Plain)).toThrow(DeveloperError);
+    assert.throws(() => settings.get(Plain), DeveloperError);
   });
 
-  it('[30.3.2] every field has a default in code', () => {
+  test('[30.3.2] every field has a default in code', () => {
     @Settings('test.settings.NoDefault')
     class NoDefault {
       @Field('integer') size!: number;
     }
-    expect(() => settings.get(NoDefault)).toThrow(
-      expect.objectContaining({ code: 'leyyo.core.settings.no-default' }) as Error,
+    assert.throws(
+      () => settings.get(NoDefault),
+      testMatch.error({ code: 'leyyo.core.settings.no-default' }),
     );
   });
 });

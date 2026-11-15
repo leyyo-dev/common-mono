@@ -1,24 +1,5 @@
-import { ErrorDef, NotAcceptableError, UnsupportedMediaTypeError } from '@leyyo/core';
-
-/**
- * The client asked for an answer in a version the route does not have (`Accept: application/json;
- * version=3`), or refused every version it has. 406.
- */
-@ErrorDef({
-  message: '{{method}} {{path}} has no answer of version {{version}}; it has {{versions}}',
-  fqn: 'leyyo.http.UnacceptableVersionError',
-})
-export class UnacceptableVersionError extends NotAcceptableError {}
-
-/**
- * The client sent a body of a version the route does not have (`Content-Type: application/json;
- * version=3`). 415.
- */
-@ErrorDef({
-  message: '{{method}} {{path}} takes no body of version {{version}}; it has {{versions}}',
-  fqn: 'leyyo.http.UnsupportedVersionError',
-})
-export class UnsupportedVersionError extends UnsupportedMediaTypeError {}
+import { UnacceptableVersionError } from './unacceptable-version.error.ts';
+import { UnsupportedVersionError } from './unsupported-version.error.ts';
 
 /** What `mediaVersion.pick` chooses from. */
 export interface VersionChoice {

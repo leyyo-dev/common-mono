@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
   asl,
   compileHandler,
@@ -17,7 +18,7 @@ import {
   testResets,
 } from '@leyyo/core';
 import { Config } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 afterEach(async () => {
   await testResets.$testRun();
@@ -58,15 +59,15 @@ class ShopConfig {
 }
 
 describe('[40.1] developer errors that guide', () => {
-  it('[40.1.1] where is the line of the code that made it; a given where wins', () => {
+  test('[40.1.1] where is the line of the code that made it; a given where wins', () => {
     const made = new DeveloperError('guide-test.wrong', 'Wrong', { option: 'x' });
-    expect(made.where).toMatch(/test[\\/]developer-guide\.test\.ts:\d+$/);
-    expect(made.params).not.toHaveProperty('where');
+    assert.match(made.where ?? '', /test[\\/]developer-guide\.test\.ts:\d+$/);
+    assert.ok(!('where' in made.params));
     const given = new DeveloperError('guide-test.wrong', 'Wrong', { where: 'a.ts:3 -> b.ts:9' });
-    expect(given.where).toBe('a.ts:3 -> b.ts:9');
+    assert.equal(given.where, 'a.ts:3 -> b.ts:9');
   });
 
-  it('[40.1.2] the text log prints where, why and the lines of fix under the error', () => {
+  test('[40.1.2] the text log prints where, why and the lines of fix under the error', () => {
     const lines = logger.$testCapture();
     logger.named('guide-test').error(
       'setup failed',
@@ -76,25 +77,24 @@ describe('[40.1] developer errors that guide', () => {
       }),
     );
     const text = renderText(lines[0] ?? { level: 'info', time: new Date(), message: '' });
-    expect(text).toMatch(/\n {4}where: (.*[\\/])?test[\\/]developer-guide\.test\.ts:\d+\n/);
-    expect(text).toContain('\n    why:   The rule in one sentence.\n');
-    expect(text).toContain('\n    fix:   Do this:\n           foo();');
-    expect(lines[0]?.error?.params).toMatchObject({ hint: 'The rule in one sentence.' });
+    assert.match(text, /\n {4}where: (.*[\\/])?test[\\/]developer-guide\.test\.ts:\d+\n/);
+    assert.ok(text.includes('\n    why:   The rule in one sentence.\n'));
+    assert.ok(text.includes('\n    fix:   Do this:\n           foo();'));
+    testMatch.like(lines[0]?.error?.params, { hint: 'The rule in one sentence.' });
   });
 
-  it('[40.1.3] a wrong @Output names the fields and their types, never the values', async () => {
+  test('[40.1.3] a wrong @Output names the fields and their types, never the values', async () => {
     const plan = compileHandler(OrderController, 'get', {
       container: new Container({ classes: [OrderController] }),
     });
     const result = await asl.run('test', () => plan.invoke({}));
-    expect(result.ok).toBe(false);
-    const error = result.ok ? undefined : result.error;
-    expect(error?.params['mismatches']).toEqual(['$.total: expected number, got string']);
-    expect(String(error?.params['fix'])).toContain('$.total: expected number, got string');
-    expect(String(error?.params['fix'])).not.toContain('twelve');
+    assert.equal(result.ok, false);
+    testMatch.same(result.error.params['mismatches'], ['$.total: expected number, got string']);
+    assert.ok(String(result.error.params['fix']).includes('$.total: expected number, got string'));
+    assert.ok(!String(result.error.params['fix']).includes('twelve'));
   });
 
-  it('[40.1.4] a config load lists every key and its problem in fix, never a value', () => {
+  test('[40.1.4] a config load lists every key and its problem in fix, never a value', () => {
     const values: Record<string, unknown> = { SHOP_LIMIT: 'many' };
     const source = testTool.source(values);
     let error: unknown;
@@ -104,17 +104,17 @@ describe('[40.1] developer errors that guide', () => {
     } catch (e) {
       error = e;
     }
-    expect(error).toBeInstanceOf(ConfigLoadError);
-    const fix = String((error as ConfigLoadError).params['fix']);
-    expect(fix).toContain('SHOP_LIMIT');
-    expect(fix).not.toContain('many');
+    assert.ok(error instanceof ConfigLoadError);
+    const fix = String(error.params['fix']);
+    assert.ok(fix.includes('SHOP_LIMIT'));
+    assert.ok(!fix.includes('many'));
   });
 
-  it('[40.1.5] a dependency cycle tells which accessor breaks it', () => {
+  test('[40.1.5] a dependency cycle tells which accessor breaks it', () => {
     const container = new Container({ classes: [Left, Right] });
     const error = testTool.errorOf(() => container.get(Left)) as DeveloperError;
-    expect(error.code).toBe('leyyo.core.di.cycle');
-    expect(String(error.params['fix'])).toContain('accessor');
-    expect(error.params['hint']).toBeTypeOf('string');
+    assert.equal(error.code, 'leyyo.core.di.cycle');
+    assert.ok(String(error.params['fix']).includes('accessor'));
+    assert.equal(typeof error.params['hint'], 'string');
   });
 });

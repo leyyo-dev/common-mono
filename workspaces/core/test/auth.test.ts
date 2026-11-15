@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import type { DeveloperError } from '@leyyo/core';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import {
   asl,
   AUTH_SCHEME,
@@ -23,64 +24,67 @@ afterEach(() => {
 });
 
 describe('[43.1] permissionCheck', () => {
-  it('[43.1.1] without a hook it answers true, silently', () => {
-    expect(permissionCheck.hasHook).toBe(false);
-    expect(permissionCheck.has('set-immutable', 'billing.Invoice')).toBe(true);
+  test('[43.1.1] without a hook it answers true, silently', () => {
+    assert.equal(permissionCheck.hasHook, false);
+    assert.equal(permissionCheck.has('set-immutable', 'billing.Invoice'), true);
   });
 
-  it('[43.1.2] without a hook it answers the fallback given', () => {
-    expect(permissionCheck.has('set-immutable', 'billing.Invoice', { fallback: false })).toBe(
+  test('[43.1.2] without a hook it answers the fallback given', () => {
+    assert.equal(
+      permissionCheck.has('set-immutable', 'billing.Invoice', { fallback: false }),
       false,
     );
   });
 
-  it('[43.1.3] a hook decides; undefined leaves it to the fallback', () => {
+  test('[43.1.3] a hook decides; undefined leaves it to the fallback', () => {
     permissionCheck.use((action, resource) =>
       action === 'confirm' ? resource === 'billing.Invoice' : undefined,
     );
-    expect(permissionCheck.hasHook).toBe(true);
-    expect(permissionCheck.has('confirm', 'billing.Invoice')).toBe(true);
-    expect(permissionCheck.has('confirm', 'billing.Order', { fallback: true })).toBe(false);
-    expect(permissionCheck.has('archive', 'billing.Invoice', { fallback: false })).toBe(false);
+    assert.equal(permissionCheck.hasHook, true);
+    assert.equal(permissionCheck.has('confirm', 'billing.Invoice'), true);
+    assert.equal(permissionCheck.has('confirm', 'billing.Order', { fallback: true }), false);
+    assert.equal(permissionCheck.has('archive', 'billing.Invoice', { fallback: false }), false);
   });
 
-  it('[43.1.4] a second hook is a developer error', () => {
+  test('[43.1.4] a second hook is a developer error', () => {
     permissionCheck.use(() => true);
-    expect(() => {
-      permissionCheck.use(() => false);
-    }).toThrow(
-      expect.objectContaining({ code: 'leyyo.core.permission-check.hook-set' }) as DeveloperError,
+    assert.throws(
+      () => {
+        permissionCheck.use(() => false);
+      },
+      testMatch.error({ code: 'leyyo.core.permission-check.hook-set' }),
     );
   });
 });
 
 describe('[43.2] fieldGuard', () => {
-  it('[43.2.1] without a hook every field is sent and none may be hidden', () => {
-    expect(fieldGuard.hasHook).toBe(false);
-    expect(fieldGuard.mayHide(Payslip, 'salary')).toBe(false);
+  test('[43.2.1] without a hook every field is sent and none may be hidden', () => {
+    assert.equal(fieldGuard.hasHook, false);
+    assert.equal(fieldGuard.mayHide(Payslip, 'salary'), false);
     asl.run('http', () => {
       asl.set(PERMISSIONS, []);
-      expect(fieldGuard.viewerOf(Payslip)('salary')).toBe(true);
+      assert.equal(fieldGuard.viewerOf(Payslip)('salary'), true);
     });
   });
 
-  it('[43.2.2] a hook decides which fields a caller sees', () => {
+  test('[43.2.2] a hook decides which fields a caller sees', () => {
     const hook: FieldGuardHook = {
       viewerOf: () => (field) => field !== 'name',
       mayHide: (_cls, field) => field === 'name',
     };
     fieldGuard.use(hook);
-    expect(fieldGuard.viewerOf(Payslip, {})('salary')).toBe(true);
-    expect(fieldGuard.viewerOf(Payslip, {})('name')).toBe(false);
-    expect(fieldGuard.mayHide(Payslip, 'salary')).toBe(false);
+    assert.equal(fieldGuard.viewerOf(Payslip, {})('salary'), true);
+    assert.equal(fieldGuard.viewerOf(Payslip, {})('name'), false);
+    assert.equal(fieldGuard.mayHide(Payslip, 'salary'), false);
   });
 
-  it('[43.2.3] a second hook is a developer error', () => {
+  test('[43.2.3] a second hook is a developer error', () => {
     fieldGuard.use({ viewerOf: () => () => true, mayHide: () => false });
-    expect(() => {
-      fieldGuard.use({ viewerOf: () => () => true, mayHide: () => false });
-    }).toThrow(
-      expect.objectContaining({ code: 'leyyo.core.field-guard.hook-set' }) as DeveloperError,
+    assert.throws(
+      () => {
+        fieldGuard.use({ viewerOf: () => () => true, mayHide: () => false });
+      },
+      testMatch.error({ code: 'leyyo.core.field-guard.hook-set' }),
     );
   });
 });
@@ -102,17 +106,17 @@ describe('[43.3] fieldGuard.authorizeWrite', () => {
     asked.length = 0;
   });
 
-  it('[43.3.1] without a hook, or a hook that only hides fields, every write passes', () => {
-    expect(() => {
+  test('[43.3.1] without a hook, or a hook that only hides fields, every write passes', () => {
+    assert.doesNotThrow(() => {
       asl.run('http', write);
-    }).not.toThrow();
+    });
     fieldGuard.use({ viewerOf: () => () => true, mayHide: () => false });
-    expect(() => {
+    assert.doesNotThrow(() => {
       asl.run('http', write);
-    }).not.toThrow();
+    });
   });
 
-  it('[43.3.2] checks the calls of a caller from outside, with the caller of the call', () => {
+  test('[43.3.2] checks the calls of a caller from outside, with the caller of the call', () => {
     fieldGuard.use(writeHook);
     for (const kind of ['http', 'graphql', 'ws', 'grpc']) {
       asl.run(kind, () => {
@@ -120,33 +124,44 @@ describe('[43.3] fieldGuard.authorizeWrite', () => {
         write();
       });
     }
-    expect(asked).toHaveLength(4);
-    expect(asked[0]).toBe('{"previous":{"salary":1},"input":{"salary":2},"roles":["hr"]}');
+    assert.equal(asked.length, 4);
+    assert.equal(asked[0], '{"previous":{"salary":1},"input":{"salary":2},"roles":["hr"]}');
   });
 
-  it('[43.3.3] an event is checked only when it authenticated; system work never', () => {
+  test('[43.3.3] an event is checked only when it authenticated; system work never', () => {
     fieldGuard.use(writeHook);
     write();
     asl.run('event', write);
     asl.run('cron', write);
     asl.run('app', write);
-    expect(asked).toEqual([]);
+    testMatch.same(asked, []);
     asl.run('event', () => {
       asl.set(AUTH_SCHEME, 'jwt');
       write();
     });
-    expect(asked).toHaveLength(1);
+    assert.equal(asked.length, 1);
   });
 
-  it("[43.3.4] the hook's refusal reaches the writer", () => {
+  test("[43.3.4] the hook's refusal reaches the writer", () => {
     fieldGuard.use({
       ...writeHook,
       authorize: () => {
         throw new ForbiddenError();
       },
     });
-    expect(() => {
+    assert.throws(() => {
       asl.run('http', write);
-    }).toThrow(ForbiddenError);
+    }, ForbiddenError);
+  });
+
+  test('[43.3.5] an MQTT message is a caller from outside; work started in another kind is system', () => {
+    fieldGuard.use(writeHook);
+    asl.run('mqtt', write);
+    assert.equal(asked.length, 1);
+    // A context of another kind opened inside a caller's call starts again, as the system.
+    asl.run('http', () => {
+      asl.run('cron', write);
+    });
+    assert.equal(asked.length, 1);
   });
 });

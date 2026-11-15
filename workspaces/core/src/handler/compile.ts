@@ -1,7 +1,6 @@
 import { callHandler } from '../asl/call.ctx.ts';
 import { tracing, type TraceSpan } from '../asl/tracing.ts';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
-import { ErrorDef } from '../errors/error-def.ts';
 import { CALL_INSTANCES, CallInstances } from '../di/call-instances.ts';
 import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
 import { parseInput } from '../pipeline/input.ts';
@@ -9,7 +8,7 @@ import { transform } from '../pipeline/output.ts';
 import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
 import { registry, type AnyClass, type DecoratorEntry } from '../registry/registry.ts';
 import { cast, toNode } from '../types/cast.ts';
-import { TypeCheckError } from '../types/errors.ts';
+import { TypeCheckError } from '../types/type-check.error.ts';
 import type { TypeNode } from '../types/node.ts';
 import { HandlerContext } from './context.ts';
 import { Duration, durationLimits, type DurationKind, type DurationLimits } from './duration.ts';
@@ -21,6 +20,7 @@ import { serialize, toErrorResult, type HandlerResult } from './result.ts';
 import { callScope, runInScope } from './scope.ts';
 import { logger } from '../log/logger.ts';
 import { GROUPS, PERMISSIONS, ROLES } from '../auth/auth.ts';
+import { StreamStoppedError } from './stream-stopped.error.ts';
 
 /** Options of `compileHandler`. */
 export interface CompileOptions {
@@ -392,8 +392,8 @@ function planMiddleware(
   const publicAt = registry.decoratorsOf(cls, { tags: ['opens-security'] });
   const isPublicMethod = publicAt.some((e) => e.member === member);
   const isPublicClass = publicAt.some((e) => e.member === undefined);
-  const keep = (dropSecurity: boolean) => (m: PlannedMiddleware) =>
-    !dropSecurity || !m.def.tags.includes('security');
+  const keep = (shouldDropSecurity: boolean) => (m: PlannedMiddleware) =>
+    !shouldDropSecurity || !m.def.tags.includes('security');
   const list: PlannedMiddleware[] = [
     ...settings.middleware
       .filter((m) => (m.def.contexts ?? []).includes(context))
@@ -504,17 +504,6 @@ async function* mapItems(
     yield map(item);
   }
 }
-
-/**
- * The reader of a stream stopped before its end (a client that went away, a `break`), so the
- * call ran `fail` instead of `complete` of its call-scoped instances. It has no status: it is never
- * answered, the reader is gone.
- */
-@ErrorDef({
-  message: 'The reader stopped the stream before its end',
-  fqn: 'leyyo.core.StreamStoppedError',
-})
-export class StreamStoppedError extends BaseError {}
 
 /**
  * The stream a transport reads: every step runs in the call's context; the end (the last item,

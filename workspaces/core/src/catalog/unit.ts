@@ -1,6 +1,5 @@
 import { stereotypes } from '../registry/stereotype.ts';
-import { BaseError, DeveloperError } from '../errors/base.error.ts';
-import { ErrorDef } from '../errors/error-def.ts';
+import { DeveloperError } from '../errors/base.error.ts';
 import {
   container as globalContainer,
   type Container,
@@ -11,6 +10,7 @@ import { lifecycle as globalLifecycle, type Lifecycle } from '../lifecycle/lifec
 import { findByFqn, isValidFqn, setFqn } from '../registry/fqn.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import { catalog } from './catalog.ts';
+import { UnitLoadError } from './unit-load.error.ts';
 
 /** Stages of a unit: `defined → loading → resolving → ready`, or `failed` (a later load retries). */
 export type UnitState = 'defined' | 'loading' | 'resolving' | 'ready' | 'failed';
@@ -42,13 +42,6 @@ export interface UnitLoadOptions {
   readonly container?: Container;
   readonly lifecycle?: Lifecycle;
 }
-
-/** A unit could not be loaded: an entry failed to import, a provider or a hook failed. */
-@ErrorDef({
-  message: 'Unit {{unit}} could not be loaded',
-  fqn: 'leyyo.core.UnitLoadError',
-})
-export class UnitLoadError extends BaseError {}
 
 /** Units each loading unit is waiting for; used to find dependency cycles between loads. */
 const waits = new Map<Unit, Set<Unit>>();

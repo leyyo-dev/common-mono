@@ -1,6 +1,5 @@
 import { ErrorDef } from '../errors/error-def.ts';
 import { BaseError } from '../errors/base.error.ts';
-import { MultipleError } from '../errors/multiple.error.ts';
 
 /**
  * One value does not match its type. Only type names are kept in params; the value itself goes to
@@ -34,15 +33,4 @@ export class TypeMismatchError extends BaseError {
   get path(): string {
     return this.params['path'] as string;
   }
-}
-
-/** A value does not match its type; `items` holds one `TypeMismatchError` per wrong field. */
-@ErrorDef({
-  status: 422,
-  message: 'Value does not match {{type}}',
-  group: 'validation',
-})
-export class TypeCheckError extends MultipleError {
-  /** The mismatches, one per wrong field. */
-  declare readonly items: TypeMismatchError[];
 }

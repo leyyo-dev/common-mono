@@ -1,5 +1,4 @@
-import { BaseError, DeveloperError } from '../errors/base.error.ts';
-import { ErrorDef } from '../errors/error-def.ts';
+import { DeveloperError } from '../errors/base.error.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import { builtin } from '../registry/builtins.ts';
 import { peekFqn } from '../registry/fqn.ts';
@@ -16,6 +15,8 @@ import {
   type InjectionKey,
   type LazyRef,
 } from './token.ts';
+import { ProviderError } from './provider.error.ts';
+import { ProviderTimeoutError } from './provider-timeout.error.ts';
 
 /** A key or a lazy reference to one. */
 export type KeyRef<T = unknown> = InjectionKey<T> | LazyRef<InjectionKey<T>>;
@@ -68,6 +69,21 @@ export interface InitScope {
   readonly classes?: readonly AnyClass[];
 }
 
+/** Options of `init`. */
+export interface InitOptions {
+  /**
+   * How long each async singleton factory may take; one that takes longer fails the init with a
+   * `ProviderTimeoutError` naming it. The lifecycle passes its hook time limit; 10 seconds by
+   * default.
+   */
+  readonly factoryTimeoutMs?: number;
+}
+
+/** The time an async singleton factory may take by default (as a lifecycle hook). */
+const DEFAULT_FACTORY_TIMEOUT_MS = 10_000;
+/** The longest delay a timer of Node waits; a longer one fires after 1 ms. */
+const MAX_TIMER_MS = 2_147_483_647;
+
 /** Options of a container. */
 export interface ContainerOptions {
   /**
@@ -93,13 +109,6 @@ type Entry =
       readonly deps: readonly KeyRef[];
       readonly scope: Scope;
     };
-
-/** A provider failed while it was being resolved. */
-@ErrorDef({
-  message: 'Provider {{provider}} could not be resolved',
-  fqn: 'leyyo.core.ProviderError',
-})
-export class ProviderError extends BaseError {}
 
 /**
  * Definition of `@Injectable`.
@@ -260,7 +269,9 @@ export class Container {
   private readonly _resolving: InjectionKey[] = [];
   /** Targets of units that failed to load; the container acts as if they did not exist. */
   private readonly _hidden = new Set<object>();
-  private _locked = false;
+  private _isLocked = false;
+  /** The time limit of an async singleton factory; the last `init` sets it. */
+  private _factoryTimeoutMs = DEFAULT_FACTORY_TIMEOUT_MS;
   private _view: ContainerLeyyo | undefined;
 
   /**
@@ -300,12 +311,12 @@ export class Container {
 
   /** Whether `lock()` has been called. */
   get isLocked(): boolean {
-    return this._locked;
+    return this._isLocked;
   }
 
   /** Called at the lock stage of the lifecycle: `provide` is closed from then on. */
   lock(): void {
-    this._locked = true;
+    this._isLocked = true;
   }
 
   /**
@@ -327,7 +338,7 @@ export class Container {
 
   private _register<T>(key: InjectionKey<T>, provider: ProviderSpec<T>, isLate: boolean): void {
     const target = this._target(key);
-    if (this._locked && !isLate) {
+    if (this._isLocked && !isLate) {
       throw new DeveloperError(
         'leyyo.core.di.locked',
         `Container is locked; ${keyLabel(target)} cannot be provided`,
@@ -452,11 +463,16 @@ export class Container {
   /**
    * Bootstrap of the container: resolves every singleton factory (async ones in parallel, each
    * after its dependencies) and creates the eager instances. Failures are collected into one
-   * error. With a scope (a loaded unit), only its keys and classes are bootstrapped.
+   * error. With a scope (a loaded unit), only its keys and classes are bootstrapped. Each factory
+   * has `options.factoryTimeoutMs` (10 seconds by default) to settle.
    * @throws {DeveloperError} `leyyo.core.di.cycle` when factory dependencies form a cycle.
-   * @throws {MultipleError} with one `ProviderError` per failed provider.
+   * @throws {MultipleError} with one `ProviderError` per failed provider (a
+   * `ProviderTimeoutError` for one that ran out of time).
    */
-  async init(scope?: InitScope): Promise<void> {
+  async init(scope?: InitScope, options: InitOptions = {}): Promise<void> {
+    if (options.factoryTimeoutMs !== undefined) {
+      this._factoryTimeoutMs = Math.min(Math.max(options.factoryTimeoutMs, 0), MAX_TIMER_MS);
+    }
     const inScope = (key: InjectionKey): boolean =>
       scope === undefined ||
       (scope.keys ?? []).some((k) => this._target(k) === key) ||
@@ -567,7 +583,7 @@ export class Container {
     this._pending.clear();
     this._edges.clear();
     this._resolving.length = 0;
-    this._locked = false;
+    this._isLocked = false;
   }
 
   private _target<T>(key: KeyRef<T>): InjectionKey<T> {
@@ -806,20 +822,46 @@ export class Container {
         },
       );
     }
-    const pending = Promise.resolve(result).then(
+    const pending = this._withinTime(key, result).then(
       (value) => {
         this._own(value);
         this._store(key, value);
         return value;
       },
       (e: unknown) => {
-        throw ProviderError.from(e, { provider: keyLabel(key) });
+        throw e instanceof ProviderTimeoutError
+          ? e
+          : ProviderError.from(e, { provider: keyLabel(key) });
       },
     );
     // The bootstrap reports the failure; keep it from being an unhandled rejection meanwhile.
     pending.catch(() => undefined);
     this._pending.set(key, pending);
     throw notReady(key);
+  }
+
+  /**
+   * The value of a factory, or a `ProviderTimeoutError` once its time limit passed; a factory
+   * that never settles cannot hold the start. Its late value is never stored.
+   */
+  private async _withinTime(key: InjectionKey, result: unknown): Promise<unknown> {
+    if (!isThenable(result)) {
+      return result;
+    }
+    const timeoutMs = this._factoryTimeoutMs;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new ProviderTimeoutError({ provider: keyLabel(key), timeoutMs }));
+      }, timeoutMs);
+      // Node keeps the process alive for a pending timer; browsers have no unref.
+      (timer as { unref?: () => void } | undefined)?.unref?.();
+    });
+    try {
+      return await Promise.race([Promise.resolve(result), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private async _resolveAsync(key: InjectionKey): Promise<unknown> {
@@ -844,12 +886,14 @@ export class Container {
           }),
         );
         try {
-          const value = await entry.factory(...args);
+          const value = await this._withinTime(key, entry.factory(...args));
           this._own(value);
           this._store(key, value);
           return value;
         } catch (e) {
-          throw ProviderError.from(e, { provider: keyLabel(key) });
+          throw e instanceof ProviderTimeoutError
+            ? e
+            : ProviderError.from(e, { provider: keyLabel(key) });
         }
       })();
       this._pending.set(key, pending);

@@ -77,7 +77,7 @@ generic controller loses its route decorators in subclasses or needs hand-writte
 **Leyyo:** `defineRule(fqn, (params, Base) => class extends Base { ... })` makes a parametric base
 class whose decorators (routes, fields, injections) every class that extends it inherits:
 `class OrderController extends Crud({ entity: Order }) {}`. `rules(A(), B())` combines several,
-each on the ones before (a mixin); `rulesOf(cls)` lists them; `preset(Field('text'),
+each on the ones before (a mixin); `rulesOf(cls)` lists them; `Preset(Field('text'),
 MaxLength(200))` is several decorators as one. Ready-made rules such as a CRUD controller belong to
 the packages of their decorators.
 
@@ -317,7 +317,8 @@ draining → shutdown` (and `failed`).
 - Hooks run in dependency order (reverse at stop), with timeouts and reports; a stuck hook is
   named.
 - **Optional connections:** a connection set up with `.optional()` that cannot open does not stop
-  the start; it is retried in the background (1 s doubling to 30 s), its operations fail at once
+  the start; it is retried in the background (1 s doubling to 30 s; a try that takes longer than
+  `CONNECTIONS_PROBE_TIMEOUT_MS`, 10 s, is logged and given up), its operations fail at once
   with the area's unavailable error instead of a network timeout, and `/infra/ready` shows
   `required` and `usedBy` per connection. Nest's terminus only reports health.
 - **Tasks:** `leyyo run entity.schema` starts the application to the bootstrap stage, runs the

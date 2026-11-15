@@ -1,7 +1,9 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import {
   Config,
   config,
@@ -32,7 +34,7 @@ afterEach(() => {
 });
 
 describe('[21.1] sources', () => {
-  it('[21.1.1] reads files (environment file last), lists and ${VAR}, then the environment wins', () => {
+  test('[21.1.1] reads files (environment file last), lists and ${VAR}, then the environment wins', () => {
     const env: Record<string, string | undefined> = {
       NODE_TEST_DOMAIN: 'example.com',
       NODE_TEST_HOST: 'env.local',
@@ -42,7 +44,7 @@ describe('[21.1] sources', () => {
       sources: [fileSource({ dir, environment: 'staging', env }), envSource({ env })],
     });
     const service = config.get(ServiceConfig);
-    expect(service).toMatchObject({
+    testMatch.like(service, {
       host: 'env.local',
       port: 6100,
       tags: ['a', 'b'],
@@ -50,54 +52,54 @@ describe('[21.1] sources', () => {
       apiKey: 'k-1',
     });
     // The secret is gone from the environment once loaded.
-    expect(env['NODE_TEST_API_KEY']).toBeUndefined();
-    expect(env['NODE_TEST_HOST']).toBe('env.local');
+    assert.equal(env['NODE_TEST_API_KEY'], undefined);
+    assert.equal(env['NODE_TEST_HOST'], 'env.local');
   });
 
-  it('[21.1.2] refuses a file that names an unknown variable', () => {
-    expect(() => fileSource({ dir, env: {} })).toThrow('NODE_TEST_DOMAIN');
+  test('[21.1.2] refuses a file that names an unknown variable', () => {
+    assert.throws(() => fileSource({ dir, env: {} }), { message: /NODE_TEST_DOMAIN/ });
   });
 
-  it('[21.1.3] reads keys case-insensitively when asked and clears every spelling', () => {
+  test('[21.1.3] reads keys case-insensitively when asked and clears every spelling', () => {
     const env: Record<string, string | undefined> = {
       node_test_host: 'lower',
       Node_Test_Api_Key: 'k',
     };
     const source = envSource({ env, caseInsensitive: true });
-    expect(source.get('NODE_TEST_HOST')).toBe('lower');
+    assert.equal(source.get('NODE_TEST_HOST'), 'lower');
     source.clear?.(['NODE_TEST_API_KEY']);
-    expect(env).toEqual({ node_test_host: 'lower' });
+    testMatch.same(env, { node_test_host: 'lower' });
   });
 
-  it('[21.1.4] a blank DEPLOY_ENV is unset, so NODE_ENV picks the file of the environment', () => {
-    expect(deployEnvironment({ DEPLOY_ENV: '', NODE_ENV: 'staging' })).toBe('staging');
-    expect(deployEnvironment({ DEPLOY_ENV: ' ', NODE_ENV: '' })).toBeUndefined();
-    expect(deployEnvironment({ DEPLOY_ENV: 'qa', NODE_ENV: 'production' })).toBe('qa');
+  test('[21.1.4] a blank DEPLOY_ENV is unset, so NODE_ENV picks the file of the environment', () => {
+    assert.equal(deployEnvironment({ DEPLOY_ENV: '', NODE_ENV: 'staging' }), 'staging');
+    assert.equal(deployEnvironment({ DEPLOY_ENV: ' ', NODE_ENV: '' }), undefined);
+    assert.equal(deployEnvironment({ DEPLOY_ENV: 'qa', NODE_ENV: 'production' }), 'qa');
   });
 });
 
 describe('[21.2] system values', () => {
-  it('[21.2.1] reads the package of the main script and the process', () => {
-    expect(systemInfo.pid).toBe(process.pid);
-    expect(systemInfo.nodeVersion).toBe(process.versions.node);
+  test('[21.2.1] reads the package of the main script and the process', () => {
+    assert.equal(systemInfo.pid, process.pid);
+    assert.equal(systemInfo.nodeVersion, process.versions.node);
     const info = readSystemInfo(join(import.meta.dirname, '..', 'src', 'index.ts'));
-    expect(info.name).toBe('@leyyo/core');
-    expect(info.serviceName).toBe('core');
+    assert.equal(info.name, '@leyyo/core');
+    assert.equal(info.serviceName, 'core');
     const pkg = JSON.parse(
       readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'),
     ) as { version: string; description: string };
-    expect(info.version).toBe(pkg.version);
-    expect(info.description).toBe(pkg.description);
+    assert.equal(info.version, pkg.version);
+    assert.equal(info.description, pkg.description);
   });
 
-  it('[21.2.2] knows the version of @leyyo/core', () => {
+  test('[21.2.2] knows the version of @leyyo/core', () => {
     const pkg = JSON.parse(
       readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'),
     ) as { version: string };
-    expect(systemInfo.coreVersion).toBe(pkg.version);
+    assert.equal(systemInfo.coreVersion, pkg.version);
   });
 
-  it('[21.2.3] the project group: leyyo.project, else the monorepo, else the manifest', () => {
+  test('[21.2.3] the project group: leyyo.project, else the monorepo, else the manifest', () => {
     const root = mkdtempSync(join(tmpdir(), 'leyyo-project-'));
     const write = (file: string, json: unknown): void => {
       mkdirSync(dirname(join(root, file)), { recursive: true });
@@ -112,15 +114,17 @@ describe('[21.2] system values', () => {
       write('plain/package.json', { name: '@x/plain' });
       write('other/package.json', { name: '@x/other', workspaces: ['a'] });
       write('other/a/package.json', { name: '@x/a' });
-      expect(readProject(join(root, 'gateway-mono/ws/service'))).toBe('gateway');
-      expect(readProject(join(root, 'gateway-mono/ws/manager'))).toBe('ops');
-      expect(readProject(join(root, 'image'))).toBe('gateway');
-      expect(readProject(join(root, 'plain'))).toBeUndefined();
-      expect(readProject(join(root, 'other/a'))).toBeUndefined();
-      expect(readSystemInfo(join(root, 'gateway-mono/ws/service/dist/main.js')).project).toBe(
+      assert.equal(readProject(join(root, 'gateway-mono/ws/service')), 'gateway');
+      assert.equal(readProject(join(root, 'gateway-mono/ws/manager')), 'ops');
+      assert.equal(readProject(join(root, 'image')), 'gateway');
+      assert.equal(readProject(join(root, 'plain')), undefined);
+      assert.equal(readProject(join(root, 'other/a')), undefined);
+      assert.equal(
+        readSystemInfo(join(root, 'gateway-mono/ws/service/dist/main.js')).project,
         'gateway',
       );
-      expect(readSystemInfo(join(import.meta.dirname, '..', 'src', 'index.ts')).project).toBe(
+      assert.equal(
+        readSystemInfo(join(import.meta.dirname, '..', 'src', 'index.ts')).project,
         'common',
       );
     } finally {

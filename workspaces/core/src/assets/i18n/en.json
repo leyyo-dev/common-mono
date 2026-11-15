@@ -34,6 +34,7 @@
     "PreconditionFailedError": "Precondition Failed",
     "PreconditionRequiredError": "Precondition Required",
     "ProviderError": "Provider {{provider}} could not be resolved",
+    "ProviderTimeoutError": "Provider {{provider}} did not finish within {{timeoutMs}} ms",
     "ProxyAuthenticationRequiredError": "Proxy Authentication Required",
     "RangeNotSatisfiableError": "Range Not Satisfiable",
     "RequestHeaderFieldsTooLargeError": "Request Header Fields Too Large",

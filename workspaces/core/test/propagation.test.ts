@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import { asl, callLanguage, DeveloperError, defineAslRules, propagation } from '@leyyo/core';
 
 interface TradeCtx {
@@ -16,21 +18,21 @@ const trade = defineAslRules<TradeCtx>('test.propagation.Ctx', {
 });
 
 describe('[33.1] propagation', () => {
-  it('[33.1.1] writes the propagated fields as baggage, after the entries already there', async () => {
+  test('[33.1.1] writes the propagated fields as baggage, after the entries already there', async () => {
     const headers: Record<string, string> = { Baggage: 'other=1' };
     await asl.$test({}, () => {
       trade.setAll({ locale: 'tr, en', tenantId: 't-1', secret: 'no' });
       propagation.toHeaders(headers);
       return Promise.resolve();
     });
-    expect(propagation.header).toBe('baggage');
-    expect(headers).toEqual({
+    assert.equal(propagation.header, 'baggage');
+    testMatch.same(headers, {
       baggage:
         'other=1,test.propagation.Ctx.locale=%22tr%2C%20en%22,test.propagation.Ctx.tenantId=%22t-1%22',
     });
   });
 
-  it('[33.1.2] reads them back through their rules; unknown and broken entries are skipped', async () => {
+  test('[33.1.2] reads them back through their rules; unknown and broken entries are skipped', async () => {
     const seen: Record<string, unknown> = {};
     await asl.$test({}, () => {
       propagation.fromHeaders({
@@ -48,7 +50,7 @@ describe('[33.1] propagation', () => {
       });
       return Promise.resolve();
     });
-    expect(seen).toEqual({
+    testMatch.same(seen, {
       locale: 'tr',
       attempts: undefined,
       secret: undefined,
@@ -56,39 +58,39 @@ describe('[33.1] propagation', () => {
     });
   });
 
-  it('[33.1.3] nothing is written without values; reading needs a context', () => {
+  test('[33.1.3] nothing is written without values; reading needs a context', () => {
     const headers: Record<string, string> = {};
     propagation.toHeaders(headers);
-    expect(headers).toEqual({});
-    expect(() => {
+    testMatch.same(headers, {});
+    assert.throws(() => {
       propagation.fromHeaders({ baggage: 'test.propagation.Ctx.locale=%22tr%22' });
-    }).toThrow(DeveloperError);
+    }, DeveloperError);
   });
 
-  it('[33.1.4] an inbound value is a suggestion: the first local set of a setOnce field replaces it', () => {
+  test('[33.1.4] an inbound value is a suggestion: the first local set of a setOnce field replaces it', () => {
     const headers: Record<string, string> = {};
     let late: string | undefined;
     asl.$test({}, () => {
       propagation.fromHeaders({ baggage: 'test.propagation.Ctx.tenantId=%22t-client%22' });
-      expect(trade.tenantId).toBe('t-client');
-      expect(asl.has(trade.tokens.tenantId)).toBe(true);
+      assert.equal(trade.tenantId, 't-client');
+      assert.equal(asl.has(trade.tokens.tenantId), true);
       const carried: Record<string, string> = {};
       propagation.toHeaders(carried);
-      expect(carried['baggage']).toBe('test.propagation.Ctx.tenantId=%22t-client%22');
+      assert.equal(carried['baggage'], 'test.propagation.Ctx.tenantId=%22t-client%22');
       trade.set('tenantId', 't-auth');
-      expect(trade.tenantId).toBe('t-auth');
-      expect(() => {
+      assert.equal(trade.tenantId, 't-auth');
+      assert.throws(() => {
         trade.set('tenantId', 't-other');
-      }).toThrow(DeveloperError);
+      }, DeveloperError);
       propagation.fromHeaders({ baggage: 'test.propagation.Ctx.tenantId=%22t-late%22' });
       late = trade.tenantId;
       propagation.toHeaders(headers);
     });
-    expect(late).toBe('t-auth');
-    expect(headers).toEqual({ baggage: 'test.propagation.Ctx.tenantId=%22t-auth%22' });
+    assert.equal(late, 't-auth');
+    testMatch.same(headers, { baggage: 'test.propagation.Ctx.tenantId=%22t-auth%22' });
   });
 
-  it('[33.1.5] the language and locale from baggage go through the language policy', () => {
+  test('[33.1.5] the language and locale from baggage go through the language policy', () => {
     const seen: (string | undefined)[] = [];
     asl.$test({}, () => {
       propagation.fromHeaders({
@@ -104,6 +106,6 @@ describe('[33.1] propagation', () => {
       callLanguage.set('de');
       seen.push(callLanguage.given, callLanguage.locale);
     });
-    expect(seen).toEqual([undefined, 'en', 'tr', 'tr', 'de', 'de']);
+    testMatch.same(seen, [undefined, 'en', 'tr', 'tr', 'de', 'de']);
   });
 });

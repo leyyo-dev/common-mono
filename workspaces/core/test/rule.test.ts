@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import {
   ClearProto,
   defineRule,
@@ -12,7 +14,7 @@ import {
   Container,
   Injectable,
   parseInput,
-  preset,
+  Preset,
   registry,
   rules,
   rulesOf,
@@ -69,39 +71,39 @@ const routesOf = (cls: abstract new () => unknown): (string | undefined)[] =>
     .map((e) => `${e.member ?? ''} ${String(e.options)}`);
 
 describe('[25.1] class rules', () => {
-  it('[25.1.1] a class that extends a rule inherits its members and decorators', () => {
+  test('[25.1.1] a class that extends a rule inherits its members and decorators', () => {
     class OrderController extends Crud({ path: '/orders' }) {}
-    expect(new OrderController().list()).toEqual(['a']);
-    expect(routesOf(OrderController)).toEqual(['list /orders', 'get /orders/:id']);
-    expect(rulesOf(OrderController)).toEqual([
+    testMatch.same(new OrderController().list(), ['a']);
+    testMatch.same(routesOf(OrderController), ['list /orders', 'get /orders/:id']);
+    testMatch.same(rulesOf(OrderController), [
       { fqn: 'rule-test.Crud', params: { path: '/orders' } },
     ]);
-    expect(Crud.fqn).toBe('rule-test.Crud');
+    assert.equal(Crud.fqn, 'rule-test.Crud');
   });
 
-  it('[25.1.2] every use builds its own class with its own params', () => {
+  test('[25.1.2] every use builds its own class with its own params', () => {
     class A extends Crud({ path: '/a' }) {}
     class B extends Crud({ path: '/b' }) {}
-    expect(Object.getPrototypeOf(A)).not.toBe(Object.getPrototypeOf(B));
-    expect(routesOf(B)).toEqual(['list /b', 'get /b/:id']);
+    assert.notEqual(Object.getPrototypeOf(A), Object.getPrototypeOf(B));
+    testMatch.same(routesOf(B), ['list /b', 'get /b/:id']);
   });
 
-  it('[25.1.3] rules() combines rules, each on the ones before it', () => {
+  test('[25.1.3] rules() combines rules, each on the ones before it', () => {
     class NoteController extends rules(Crud({ path: '/notes' }), Audit()) {}
     const note = new NoteController();
-    expect(note.get()).toBe('one');
-    expect(note.history()).toBe('h');
-    expect(rulesOf(NoteController).map((r) => r.fqn)).toEqual([
-      'rule-test.Crud',
-      'rule-test.Audit',
-    ]);
-    expect(registry.decoratorsOf(NoteController, { def: Tag }).map((e) => e.options)).toEqual([
-      'read',
-      'audit',
-    ]);
+    assert.equal(note.get(), 'one');
+    assert.equal(note.history(), 'h');
+    testMatch.same(
+      rulesOf(NoteController).map((r) => r.fqn),
+      ['rule-test.Crud', 'rule-test.Audit'],
+    );
+    testMatch.same(
+      registry.decoratorsOf(NoteController, { def: Tag }).map((e) => e.options),
+      ['read', 'audit'],
+    );
   });
 
-  it('[25.1.4] wrong rules and parts are refused', () => {
+  test('[25.1.4] wrong rules and parts are refused', () => {
     const Broken = defineRule(
       'rule-test.Broken',
       () =>
@@ -109,15 +111,15 @@ describe('[25.1] class rules', () => {
           readonly x = 1;
         },
     );
-    expect(() => Broken()).toThrow(DeveloperError);
+    assert.throws(() => Broken(), DeveloperError);
     class Plain {
       readonly y = 2;
     }
-    expect(() => rules(Plain)).toThrow(DeveloperError);
-    expect(() => defineRule('not valid fqn', (_o, Base) => Base)).toThrow(DeveloperError);
+    assert.throws(() => rules(Plain), DeveloperError);
+    assert.throws(() => defineRule('not valid fqn', (_o, Base) => Base), DeveloperError);
   });
 
-  it('[25.1.5] a rule may hold fields and injections', () => {
+  test('[25.1.5] a rule may hold fields and injections', () => {
     @Injectable()
     class Clock {
       now(): number {
@@ -134,27 +136,33 @@ describe('[25.1] class rules', () => {
     @Injectable()
     class Job extends Timed() {}
     const container = new Container({ classes: [Clock, Job] });
-    expect(container.get(Job).clock.now()).toBe(1);
-    expect(container.get(Job).early.now()).toBe(1);
+    assert.equal(container.get(Job).clock.now(), 1);
+    assert.equal(container.get(Job).early.now(), 1);
   });
 });
 
 describe('[25.2] presets', () => {
-  it('[25.2.1] a preset applies its decorators as written', () => {
-    const Title = preset(Field('text'), MaxLen(3));
-    const Name = (max: number) => preset(Field('text'), MaxLen(max));
+  test('[25.2.1] a preset applies its decorators as written', () => {
+    const Title = Preset(Field('text'), MaxLen(3));
+    const Name = (max: number) => Preset(Field('text'), MaxLen(max));
     class Dto {
       @Title title!: string;
       @Name(5) owner!: string;
     }
     const [title, owner] = fieldsOf(Dto);
-    expect(title?.validators.map((v) => v.options)).toEqual([3]);
-    expect(owner?.validators.map((v) => v.options)).toEqual([5]);
-    expect(parseInput<Dto>({ title: 'abc', owner: 'x' }, Dto).title).toBe('abc');
-    expect(() => parseInput({ title: 'abcd', owner: 'x' }, Dto)).toThrow(ValidationError);
+    testMatch.same(
+      title?.validators.map((v) => v.options),
+      [3],
+    );
+    testMatch.same(
+      owner?.validators.map((v) => v.options),
+      [5],
+    );
+    assert.equal(parseInput<Dto>({ title: 'abc', owner: 'x' }, Dto).title, 'abc');
+    assert.throws(() => parseInput({ title: 'abcd', owner: 'x' }, Dto), ValidationError);
   });
 
-  it('[25.2.2] replaced methods, accessors and field initializers are chained', () => {
+  test('[25.2.2] replaced methods, accessors and field initializers are chained', () => {
     const calls: string[] = [];
     const wrap =
       (name: string) =>
@@ -168,27 +176,27 @@ describe('[25.2] presets', () => {
       init: (v) => v * 2,
     });
     class Target {
-      @preset(wrap('a'), wrap('b')) run(): string {
+      @Preset(wrap('a'), wrap('b')) run(): string {
         return 'ran';
       }
 
-      @preset(plus(1), plus(10)) count = 1;
+      @Preset(plus(1), plus(10)) count = 1;
 
-      @preset(double, plus(0)) accessor size = 3;
+      @Preset(double, plus(0)) accessor size = 3;
 
-      @preset() plain = 'p';
+      @Preset() plain = 'p';
     }
     const target = new Target();
-    expect(target.run()).toBe('ran');
-    expect(calls).toEqual(['a', 'b']);
-    expect(target.count).toBe(12);
-    expect(target.size).toBe(6);
-    expect(target.plain).toBe('p');
+    assert.equal(target.run(), 'ran');
+    testMatch.same(calls, ['a', 'b']);
+    assert.equal(target.count, 12);
+    assert.equal(target.size, 6);
+    assert.equal(target.plain, 'p');
   });
 });
 
 describe('[25.3] IgnoreRules', () => {
-  it('[25.3.1] drops the given inherited decorators of one member, or all of them', () => {
+  test('[25.3.1] drops the given inherited decorators of one member, or all of them', () => {
     class Reader extends Crud({ path: '/r' }) {
       @IgnoreRules(Route$) override list(): string[] {
         return super.list();
@@ -198,26 +206,26 @@ describe('[25.3] IgnoreRules', () => {
         return super.get();
       }
     }
-    expect(routesOf(Reader)).toEqual([]);
-    expect(registry.decoratorsOf(Reader, { def: Tag })).toEqual([]);
+    testMatch.same(routesOf(Reader), []);
+    testMatch.same(registry.decoratorsOf(Reader, { def: Tag }), []);
     class Half extends Crud({ path: '/h' }) {
       @IgnoreRules(Tag) override get(): string {
         return super.get();
       }
     }
-    expect(routesOf(Half)).toEqual(['list /h', 'get /h/:id']);
-    expect(registry.decoratorsOf(Half, { def: Tag })).toEqual([]);
+    testMatch.same(routesOf(Half), ['list /h', 'get /h/:id']);
+    testMatch.same(registry.decoratorsOf(Half, { def: Tag }), []);
   });
 
-  it('[25.3.2] other members and own decorators stay; ClearProto still works', () => {
+  test('[25.3.2] other members and own decorators stay; ClearProto still works', () => {
     class Own extends Crud({ path: '/o' }) {
       @IgnoreRules() @Route$('/own') override list(): string[] {
         return [];
       }
     }
-    expect(routesOf(Own)).toEqual(['get /o/:id', 'list /own']);
+    testMatch.same(routesOf(Own), ['get /o/:id', 'list /own']);
     @ClearProto()
     class Bare extends Crud({ path: '/b' }) {}
-    expect(routesOf(Bare)).toEqual([]);
+    testMatch.same(routesOf(Bare), []);
   });
 });

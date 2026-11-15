@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import {
   asl,
   defineAslRules,
@@ -51,18 +53,18 @@ afterEach(() => {
 });
 
 describe('[22.1] logging on Node', () => {
-  it('[22.1.1] importing leyyo/core attaches no writer', () => {
+  test('[22.1.1] importing leyyo/core attaches no writer', () => {
     // Before any reset: the state the import left; lines go to the console.
-    expect(provider.report()['log-writer']).toBeUndefined();
-    expect(logger.writer).toBeUndefined();
+    assert.equal(provider.report()['log-writer'], undefined);
+    assert.equal(logger.writer, undefined);
   });
 
-  it('[22.1.3] personal data of the context is masked by the schema and learned for bare values', () => {
+  test('[22.1.3] personal data of the context is masked by the schema and learned for bare values', () => {
     logger.$testReset();
     knownPii.$testReset();
     const lines = logger.$testCapture();
-    expect(asl.isPii(profile.tokens.email)).toBe(true);
-    expect(asl.isPii(profile.tokens.tenant)).toBe(false);
+    assert.equal(asl.isPii(profile.tokens.email), true);
+    assert.equal(asl.isPii(profile.tokens.tenant), false);
     NamedSchemaProvider.create()
       .schema({
         context: (read, to) => {
@@ -76,22 +78,22 @@ describe('[22.1] logging on Node', () => {
       profile.set('tenant', 't1');
       logger.info('signed in', { contact: 'ada@example.com' });
     });
-    expect(lines[0]?.mapped).toEqual({ email: '[Redacted]', tenant: 't1' });
-    expect(lines[0]?.fields).toEqual({ contact: '[Redacted]' });
+    testMatch.same(lines[0]?.mapped, { email: '[Redacted]', tenant: 't1' });
+    testMatch.same(lines[0]?.fields, { contact: '[Redacted]' });
   });
 
-  it('[22.1.4] an uncaught error is written as fatal, the writer flushed, then the process ends', async () => {
+  test('[22.1.4] an uncaught error is written as fatal, the writer flushed, then the process ends', async () => {
     logger.$testReset();
     const lines = logger.$testCapture();
     const codes: number[] = [];
     const handle = $leyyoUncaughtHandler({ exitCode: 3, exit: (code) => codes.push(code) });
     await handle('rejection', new Error('lost promise'));
-    expect(lines[0]).toMatchObject({
+    testMatch.like(lines[0], {
       level: 'fatal',
       logger: 'leyyo.core.Process',
       message: 'unhandled rejection',
       error: { message: 'lost promise' },
     });
-    expect(codes).toEqual([3]);
+    testMatch.same(codes, [3]);
   });
 });

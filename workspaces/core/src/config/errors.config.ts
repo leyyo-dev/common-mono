@@ -1,4 +1,4 @@
-import { Config } from '../config/decorators.ts';
+import { Config } from './decorators.ts';
 import { Field } from '../pipeline/rules.ts';
 
 /** The services an error answer lists by default (`ERRORS_SERVICES_MAX`). */

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import type { List } from '@leyyo/core';
 import {
   asl,
@@ -33,7 +34,7 @@ import {
   type AnyClass,
   type PublicError,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 const controllerDef = defineHost({ fqn: 'handler-test.Controller', context: 'http' });
 const Controller = controllerDef.factory(() => controllerDef.decorate());
@@ -123,14 +124,17 @@ afterEach(() => {
 });
 
 describe('[10.1] compiled handlers', () => {
-  it('[10.1.1] runs input pipeline, handler, output whitelist, response pipes and serialization', async () => {
+  test('[10.1.1] runs input pipeline, handler, output whitelist, response pipes and serialization', async () => {
     const create = plan('create');
-    expect(create.context).toBe('http');
-    expect(create.endpoints.map((e) => e.options)).toEqual(['/orders']);
+    assert.equal(create.context, 'http');
+    testMatch.same(
+      create.endpoints.map((e) => e.options),
+      ['/orders'],
+    );
     const result = await create.invoke({ code: 'ab', quantity: '3' }, (ctx) => {
       ctx.set(TRACE, 't1');
     });
-    expect(result).toMatchObject({
+    testMatch.like(result, {
       ok: true,
       durationKind: 'expected',
       body: {
@@ -142,50 +146,47 @@ describe('[10.1] compiled handlers', () => {
     });
   });
 
-  it('[10.1.2] answers invalid input with a 422 that lists every problem', async () => {
+  test('[10.1.2] answers invalid input with a 422 that lists every problem', async () => {
     const result = await plan('create').invoke({ code: '', quantity: 'x' });
-    expect(result.ok).toBe(false);
-    if (result.ok) {
-      return;
-    }
-    expect(result.status).toBe(422);
-    expect(result.body.name).toBe('leyyo.core.ValidationError');
-    expect(result.body.params['$code']).toBeUndefined();
-    expect(result.body.items?.map((item: PublicError) => item.params['path'])).toEqual([
-      '$.code',
-      '$.quantity',
-    ]);
+    assert.equal(result.ok, false);
+    assert.equal(result.status, 422);
+    assert.equal(result.body.name, 'leyyo.core.ValidationError');
+    assert.equal(result.body.params['$code'], undefined);
+    testMatch.same(
+      result.body.items?.map((item: PublicError) => item.params['path']),
+      ['$.code', '$.quantity'],
+    );
   });
 
-  it('[10.1.3] keeps 4xx errors and hides 5xx ones', async () => {
+  test('[10.1.3] keeps 4xx errors and hides 5xx ones', async () => {
     const conflict = await plan('conflict').invoke(undefined);
-    expect(conflict).toMatchObject({
+    testMatch.like(conflict, {
       ok: false,
       status: 409,
       body: { message: 'Order is locked', params: { $code: 'handler-test.locked' } },
     });
     const crash = await plan('crash').invoke(undefined);
-    expect(crash).toMatchObject({ ok: false, status: 500, body: { message: 'Internal error' } });
-    expect(JSON.stringify(crash.ok ? undefined : crash.body)).not.toContain('hunter2');
+    testMatch.like(crash, { ok: false, status: 500, body: { message: 'Internal error' } });
+    assert.ok(!JSON.stringify(crash.ok ? undefined : crash.body).includes('hunter2'));
   });
 
-  it('[10.1.4] a result that does not fit @Output is a 500', async () => {
+  test('[10.1.4] a result that does not fit @Output is a 500', async () => {
     const result = await plan('wrongOutput').invoke(undefined);
-    expect(result).toMatchObject({
+    testMatch.like(result, {
       ok: false,
       status: 500,
       body: { name: 'InternalError', params: {} },
     });
   });
 
-  it('[10.1.5] without @Input the handler gets the raw input', async () => {
-    expect(await plan('raw').invoke({ a: 1 })).toMatchObject({
+  test('[10.1.5] without @Input the handler gets the raw input', async () => {
+    testMatch.like(await plan('raw').invoke({ a: 1 }), {
       ok: true,
       body: { echo: { a: 1 } },
     });
   });
 
-  it('[10.1.6] refuses what is not an endpoint of a matching host', () => {
+  test('[10.1.6] refuses what is not an endpoint of a matching host', () => {
     @Listener()
     class Mixed {
       @Post('/x') run(): void {
@@ -197,25 +198,40 @@ describe('[10.1] compiled handlers', () => {
         // never called
       }
     }
-    expect(testTool.codeOf(() => plan('missing'))).toBe('leyyo.core.handler.not-a-method');
-    expect(testTool.codeOf(() => plan('plain'))).toBe('leyyo.core.handler.no-endpoint');
-    expect(testTool.codeOf(() => plan('run', NoHost))).toBe('leyyo.core.handler.no-host');
-    expect(testTool.codeOf(() => plan('run', Mixed))).toBe('leyyo.core.handler.wrong-host');
+    assert.equal(
+      testTool.codeOf(() => plan('missing')),
+      'leyyo.core.handler.not-a-method',
+    );
+    assert.equal(
+      testTool.codeOf(() => plan('plain')),
+      'leyyo.core.handler.no-endpoint',
+    );
+    assert.equal(
+      testTool.codeOf(() => plan('run', NoHost)),
+      'leyyo.core.handler.no-host',
+    );
+    assert.equal(
+      testTool.codeOf(() => plan('run', Mixed)),
+      'leyyo.core.handler.wrong-host',
+    );
   });
 });
 
 describe('[10.2] context and serialization', () => {
-  it('[10.2.1] keeps typed values and tells when one is missing', () => {
+  test('[10.2.1] keeps typed values and tells when one is missing', () => {
     const ctx = new HandlerContext({ context: 'http', host: OrderController, member: 'x', raw: 1 });
-    expect(ctx.find(TRACE)).toBeUndefined();
-    expect(testTool.codeOf(() => ctx.get(TRACE))).toBe('leyyo.core.handler.missing-value');
+    assert.equal(ctx.find(TRACE), undefined);
+    assert.equal(
+      testTool.codeOf(() => ctx.get(TRACE)),
+      'leyyo.core.handler.missing-value',
+    );
     ctx.set(TRACE, 'abc');
-    expect(ctx.get(TRACE)).toBe('abc');
-    expect(ctx.elapsedMs).toBeGreaterThanOrEqual(0);
+    assert.equal(ctx.get(TRACE), 'abc');
+    assert.ok(ctx.elapsedMs >= 0);
   });
 
-  it('[10.2.2] turns values into plain JSON-ready data and refuses cycles', () => {
-    expect(
+  test('[10.2.2] turns values into plain JSON-ready data and refuses cycles', () => {
+    testMatch.same(
       serialize({
         big: 10n,
         map: new Map([['k', new Set([1, 2])]]),
@@ -223,10 +239,11 @@ describe('[10.2] context and serialization', () => {
         when: new Date(Number.NaN),
         list: [undefined, () => 1],
       }),
-    ).toEqual({ big: '10', map: { k: [1, 2] }, when: null, list: [null, null] });
+      { big: '10', map: { k: [1, 2] }, when: null, list: [null, null] },
+    );
     const loop: Record<string, unknown> = {};
     loop['self'] = loop;
-    expect(() => serialize(loop)).toThrow('Output has a circular reference');
+    assert.throws(() => serialize(loop), { message: /Output has a circular reference/ });
   });
 });
 
@@ -332,21 +349,24 @@ function securePlan(member: string, settings = new PipelineSettings()) {
 }
 
 describe('[10.3] middleware', () => {
-  it('[10.3.1] runs app, class and method middleware in order, each kind at its stage', async () => {
+  test('[10.3.1] runs app, class and method middleware in order, each kind at its stage', async () => {
     const settings = new PipelineSettings().use(traceDef, 'app').use(cronOnlyDef);
     const secure = securePlan('secure', settings);
-    expect(secure.middleware.map((m) => `${m.scope} ${m.def.fqn}`)).toEqual([
-      'app handler-test.Trace',
-      'class handler-test.Identify',
-      'class handler-test.Trace',
-      'method handler-test.Role',
-      'method handler-test.Role',
-      'method handler-test.Trace',
-    ]);
+    testMatch.same(
+      secure.middleware.map((m) => `${m.scope} ${m.def.fqn}`),
+      [
+        'app handler-test.Trace',
+        'class handler-test.Identify',
+        'class handler-test.Trace',
+        'method handler-test.Role',
+        'method handler-test.Role',
+        'method handler-test.Trace',
+      ],
+    );
     calls.length = 0;
     const result = await secure.invoke({ user: 'ann', roles: ['editor', 'active'] });
-    expect(result).toMatchObject({ ok: true, body: { user: 'ann' } });
-    expect(calls).toEqual([
+    testMatch.like(result, { ok: true, body: { user: 'ann' } });
+    testMatch.same(calls, [
       'identify',
       'role admin|editor',
       'role active',
@@ -360,52 +380,52 @@ describe('[10.3] middleware', () => {
     ]);
   });
 
-  it('[10.3.2] values of one check are or-ed, stacked checks are and-ed', async () => {
+  test('[10.3.2] values of one check are or-ed, stacked checks are and-ed', async () => {
     const secure = securePlan('secure');
-    expect((await secure.invoke({ roles: ['admin', 'active'] })).ok).toBe(true);
-    expect(await secure.invoke({ roles: ['admin'] })).toMatchObject({
+    assert.equal((await secure.invoke({ roles: ['admin', 'active'] })).ok, true);
+    testMatch.like(await secure.invoke({ roles: ['admin'] }), {
       ok: false,
       status: 403,
       body: { name: 'leyyo.core.ForbiddenError', message: 'Forbidden' },
     });
-    expect((await secure.invoke({ roles: ['active'] })).ok).toBe(false);
+    assert.equal((await secure.invoke({ roles: ['active'] })).ok, false);
   });
 
-  it('[10.3.3] an input-stage check sees the validated DTO', async () => {
+  test('[10.3.3] an input-stage check sees the validated DTO', async () => {
     const own = securePlan('own');
-    expect((await own.invoke({ user: 'AB', code: 'ab', quantity: 1 })).ok).toBe(true);
-    expect(await own.invoke({ user: 'CD', code: 'ab', quantity: 1 })).toMatchObject({
+    assert.equal((await own.invoke({ user: 'AB', code: 'ab', quantity: 1 })).ok, true);
+    testMatch.like(await own.invoke({ user: 'CD', code: 'ab', quantity: 1 }), {
       status: 403,
       body: { name: 'NotYoursError', message: 'Not yours' },
     });
     // Invalid input stops before the input-stage check.
-    expect(await own.invoke({ user: 'AB', code: 'ab', quantity: 'x' })).toMatchObject({
+    testMatch.like(await own.invoke({ user: 'AB', code: 'ab', quantity: 'x' }), {
       status: 422,
     });
   });
 
-  it('[10.3.4] @Timeout ends a slow call with a 504', async () => {
+  test('[10.3.4] @Timeout ends a slow call with a 504', async () => {
     const slow = await securePlan('slow').invoke(undefined);
-    expect(slow).toMatchObject({ ok: false, status: 504 });
-    expect(slow.ok ? undefined : slow.error).toBeInstanceOf(HandlerTimeoutError);
+    testMatch.like(slow, { ok: false, status: 504 });
+    assert.ok((slow.ok ? undefined : slow.error) instanceof HandlerTimeoutError);
   });
 
-  it('[10.3.5] merges time limits and reports every call', async () => {
+  test('[10.3.5] merges time limits and reports every call', async () => {
     const reports: DurationReport[] = [];
     const settings = new PipelineSettings().configure({
       durationLimits: { warnMs: 1000, errorMs: 5000 },
       onDuration: (report) => reports.push(report),
     });
     const measured = securePlan('measured', settings);
-    expect(measured.durationLimits).toEqual({ expectedMs: 1, warnMs: 1000, errorMs: 5000 });
+    testMatch.same(measured.durationLimits, { expectedMs: 1, warnMs: 1000, errorMs: 5000 });
     const result = await measured.invoke(undefined);
-    expect(result.durationKind).toBe('info');
-    expect(reports).toHaveLength(1);
-    expect(reports[0]).toMatchObject({ context: 'http', target: 'SecureController.measured' });
-    expect(reports[0]?.kind).toBe('info');
+    assert.equal(result.durationKind, 'info');
+    assert.equal(reports.length, 1);
+    testMatch.like(reports[0], { context: 'http', target: 'SecureController.measured' });
+    assert.equal(reports[0]?.kind, 'info');
   });
 
-  it('[10.3.6] refuses middleware without a callback or of another context', () => {
+  test('[10.3.6] refuses middleware without a callback or of another context', () => {
     const noCallbackDef = defineCheck({
       fqn: 'handler-test.NoCallback',
       contexts: ['http'],
@@ -422,16 +442,23 @@ describe('[10.3] middleware', () => {
         // never called
       }
     }
-    expect(testTool.codeOf(() => plan('a', Broken))).toBe('leyyo.core.middleware.no-callback');
-    expect(testTool.codeOf(() => plan('b', Broken))).toBe('leyyo.core.middleware.wrong-context');
-    expect(
+    assert.equal(
+      testTool.codeOf(() => plan('a', Broken)),
+      'leyyo.core.middleware.no-callback',
+    );
+    assert.equal(
+      testTool.codeOf(() => plan('b', Broken)),
+      'leyyo.core.middleware.wrong-context',
+    );
+    assert.equal(
       testTool.codeOf(() => {
         roleDef.setCallback(() => true);
       }),
-    ).toBe('leyyo.core.middleware.callback-set');
+      'leyyo.core.middleware.callback-set',
+    );
   });
 
-  it('[10.3.7] a check can be called directly, as an if', async () => {
+  test('[10.3.7] a check can be called directly, as an if', async () => {
     const ctx = new HandlerContext({
       context: 'http',
       host: SecureController,
@@ -439,23 +466,26 @@ describe('[10.3] middleware', () => {
       raw: 1,
     });
     ctx.set(ROLES, ['admin']);
-    expect(await registry.get(Role).invoke(ctx, ['admin'])).toBe(true);
-    expect(await registry.get(Role).invoke(ctx, ['root'])).toBe(false);
+    assert.equal(await registry.get(Role).invoke(ctx, ['admin']), true);
+    assert.equal(await registry.get(Role).invoke(ctx, ['root']), false);
   });
 
-  it('[10.3.8] duration limits classify and must be ascending', () => {
+  test('[10.3.8] duration limits classify and must be ascending', () => {
     const limits = { expectedMs: 100, warnMs: 200, errorMs: 1000 };
-    expect(durationLimits.classify(50, limits)).toBe('expected');
-    expect(durationLimits.classify(150, limits)).toBe('info');
-    expect(durationLimits.classify(500, limits)).toBe('warn');
-    expect(durationLimits.classify(1500, limits)).toBe('error');
-    expect(durationLimits.classify(1500, {})).toBe('expected');
-    expect(() => {
-      durationLimits.validate({ warnMs: 200, errorMs: 100 });
-    }).toThrow('Duration limits must be positive and ascending');
+    assert.equal(durationLimits.classify(50, limits), 'expected');
+    assert.equal(durationLimits.classify(150, limits), 'info');
+    assert.equal(durationLimits.classify(500, limits), 'warn');
+    assert.equal(durationLimits.classify(1500, limits), 'error');
+    assert.equal(durationLimits.classify(1500, {}), 'expected');
+    assert.throws(
+      () => {
+        durationLimits.validate({ warnMs: 200, errorMs: 100 });
+      },
+      { message: /Duration limits must be positive and ascending/ },
+    );
   });
 
-  it('[10.3.9] tests can swap callbacks; a middleware without one cannot run', async () => {
+  test('[10.3.9] tests can swap callbacks; a middleware without one cannot run', async () => {
     const swapDef = defineEnricher({ fqn: 'handler-test.Swap', contexts: ['http'] });
     const ctx = new HandlerContext({
       context: 'http',
@@ -463,19 +493,34 @@ describe('[10.3] middleware', () => {
       member: 'x',
       raw: 1,
     });
-    await expect(swapDef.invoke(ctx, undefined)).rejects.toThrow('has no callback');
+    await assert.rejects(swapDef.invoke(ctx, undefined), { message: /has no callback/ });
     swapDef.$testSetCallback((c) => {
       c.set(USER, 'swapped');
     });
     await swapDef.invoke(ctx, undefined);
-    expect(ctx.get(USER)).toBe('swapped');
+    assert.equal(ctx.get(USER), 'swapped');
     const settings = new PipelineSettings()
       .use(swapDef)
       .configure({ durationLimits: { warnMs: 5 } });
     settings.$testReset();
-    expect(settings.middleware).toEqual([]);
-    expect(settings.durationLimits).toEqual({});
-    expect(settings.onDuration).toBeUndefined();
+    testMatch.same(settings.middleware, []);
+    testMatch.same(settings.durationLimits, {});
+    assert.equal(settings.onDuration, undefined);
+  });
+
+  test('[10.3.10] @Timeout refuses a time Node cannot wait (above 2^31-1 ms)', () => {
+    const decorate = (ms: number) => () => {
+      class Slow {
+        @Timeout(ms) run(): void {
+          // never called
+        }
+      }
+      return Slow;
+    };
+    assert.equal(testTool.codeOf(decorate(2_147_483_648)), 'leyyo.core.timeout.invalid');
+    assert.equal(testTool.codeOf(decorate(1e12)), 'leyyo.core.timeout.invalid');
+    assert.equal(testTool.codeOf(decorate(Number.POSITIVE_INFINITY)), 'leyyo.core.timeout.invalid');
+    assert.equal(typeof decorate(2_147_483_647)(), 'function');
   });
 });
 
@@ -527,20 +572,20 @@ describe('[10.4] streams', () => {
     return items;
   };
 
-  it('[10.4.1] an async iterable becomes a stream of items, each through the output pipeline', async () => {
+  test('[10.4.1] an async iterable becomes a stream of items, each through the output pipeline', async () => {
     const result = await planOf('lines').invoke(undefined, (ctx) => {
       ctx.set(LINE, 'from-call');
     });
-    expect(result).toMatchObject({ ok: true, body: undefined });
+    testMatch.like(result, { ok: true, body: undefined });
     const items = await read(result.ok ? result.stream : undefined);
-    expect(items).toEqual([
+    testMatch.same(items, [
       { secret: '***', n: 1 },
       { secret: '***', n: 2 },
       { secret: '***', n: 3 },
     ]);
   });
 
-  it('[10.4.2] each step runs in the call context; the call ends with its stream', async () => {
+  test('[10.4.2] each step runs in the call context; the call ends with its stream', async () => {
     const reports: DurationReport[] = [];
     const pipeline = new PipelineSettings();
     pipeline.configure({ onDuration: (report) => reports.push(report) });
@@ -551,16 +596,16 @@ describe('[10.4] streams', () => {
     const result = await plan.invoke(undefined, (ctx) => {
       ctx.set(LINE, 'kept');
     });
-    expect(reports).toHaveLength(0);
+    assert.equal(reports.length, 0);
     const items = await read(result.ok ? result.stream : undefined);
-    expect(items).toEqual([
+    testMatch.same(items, [
       { line: 'kept', name: 'StreamController.context' },
       { line: 'kept', name: 'StreamController.context' },
     ]);
-    expect(reports).toHaveLength(1);
+    assert.equal(reports.length, 1);
   });
 
-  it('[10.4.3] a failing item ends the stream with a BaseError', async () => {
+  test('[10.4.3] a failing item ends the stream with a BaseError', async () => {
     const result = await planOf('broken').invoke(undefined);
     const items: unknown[] = [];
     let error: unknown;
@@ -571,11 +616,11 @@ describe('[10.4] streams', () => {
     } catch (e) {
       error = e;
     }
-    expect(items).toEqual([{ n: 1 }]);
-    expect(error).toBeInstanceOf(ForbiddenError);
+    testMatch.same(items, [{ n: 1 }]);
+    assert.ok(error instanceof ForbiddenError);
   });
 
-  it('[10.4.4] a throwing onDuration is logged; the call still answers and releases', async () => {
+  test('[10.4.4] a throwing onDuration is logged; the call still answers and releases', async () => {
     const pipeline = new PipelineSettings();
     pipeline.configure({
       onDuration: () => {
@@ -594,17 +639,20 @@ describe('[10.4] streams', () => {
       container: new Container({ classes: [Plain] }),
       pipeline,
     });
-    expect(await plan.invoke(undefined)).toMatchObject({ ok: true, body: 'answer' });
+    testMatch.like(await plan.invoke(undefined), { ok: true, body: 'answer' });
     const result = await compileHandler(StreamController, 'lines', {
       container: new Container({ classes: [StreamController] }),
       pipeline,
     }).invoke(undefined);
-    expect(await read(result.ok ? result.stream : undefined)).toHaveLength(3);
-    expect(records.filter((r) => r.message === 'onDuration failed')).toHaveLength(2);
-    expect(records.some((r) => r.message === 'onDuration failed')).toBe(true);
+    assert.equal((await read(result.ok ? result.stream : undefined)).length, 3);
+    assert.equal(records.filter((r) => r.message === 'onDuration failed').length, 2);
+    assert.equal(
+      records.some((r) => r.message === 'onDuration failed'),
+      true,
+    );
   });
 
-  it('[10.4.5] a reader that stops early stops the source first', async () => {
+  test('[10.4.5] a reader that stops early stops the source first', async () => {
     let isClosed = false;
     @Controller()
     class Closing {
@@ -624,15 +672,15 @@ describe('[10.4] streams', () => {
       pipeline: new PipelineSettings(),
     }).invoke(undefined);
     for await (const item of (result.ok ? result.stream : undefined) ?? []) {
-      expect(item).toBe(1);
+      assert.equal(item, 1);
       break;
     }
-    expect(isClosed).toBe(true);
+    assert.equal(isClosed, true);
     // Never answered (the reader is gone), so it carries no status.
-    expect(new StreamStoppedError().params['$status']).toBeUndefined();
+    assert.equal(new StreamStoppedError().params['$status'], undefined);
   });
 
-  it('[10.4.6] a reader that stops early is logged at debug, never as a failure of the service', async () => {
+  test('[10.4.6] a reader that stops early is logged at debug, never as a failure of the service', async () => {
     const records = logger.$testCapture();
     config.load({
       sources: [
@@ -645,23 +693,24 @@ describe('[10.4] streams', () => {
     });
     const result = await planOf('lines').invoke(undefined);
     for await (const item of (result.ok ? result.stream : undefined) ?? []) {
-      expect(item).toMatchObject({ n: 1 });
+      testMatch.like(item, { n: 1 });
       break;
     }
     const ends = records.filter(
       (r) => r.message === 'handler failed' || r.message === 'handler refused the call',
     );
-    expect(ends.map((r) => `${r.level} ${r.message} ${r.error?.name ?? ''}`)).toEqual([
-      'debug handler refused the call StreamStoppedError',
-    ]);
+    testMatch.same(
+      ends.map((r) => `${r.level} ${r.message} ${r.error?.name ?? ''}`),
+      ['debug handler refused the call StreamStoppedError'],
+    );
   });
 });
 
 describe('[10.5] bytes in the output', () => {
-  it('[10.5.1] serialize keeps a Uint8Array and a Buffer as they are, also inside an object', () => {
+  test('[10.5.1] serialize keeps a Uint8Array and a Buffer as they are, also inside an object', () => {
     const bytes = new Uint8Array([1, 2, 3]);
-    expect(serialize(bytes)).toBe(bytes);
+    assert.equal(serialize(bytes), bytes);
     const buffer = Buffer.from('pdf');
-    expect(serialize({ file: buffer })).toEqual({ file: buffer });
+    testMatch.same(serialize({ file: buffer }), { file: buffer });
   });
 });

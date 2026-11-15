@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import type { RuleViolationError } from '@leyyo/core';
 import {
   assertType,
@@ -36,7 +37,7 @@ import {
   TypeMismatchError,
   ValidationError,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 defineType({
   name: 'pipelinetest.Email',
@@ -93,34 +94,34 @@ class UserDto {
 }
 
 describe('[9.1] DTO cast', () => {
-  it('[9.1.1] builds instances from plain objects, nested DTOs and collections', () => {
+  test('[9.1.1] builds instances from plain objects, nested DTOs and collections', () => {
     const user = cast<UserDto>(
       { name: 'Ann', address: { city: 'Rome' }, tags: 'a', nickname: 'an' },
       UserDto,
     );
-    expect(user).toBeInstanceOf(UserDto);
-    expect(user.address).toBeInstanceOf(AddressDto);
-    expect(user.tags).toBeInstanceOf(List);
-    expect(user.tags).toEqual(['a']);
+    assert.ok(user instanceof UserDto);
+    assert.ok(user.address instanceof AddressDto);
+    assert.ok(user.tags instanceof List);
+    testMatch.same(user.tags, ['a']);
     // A missing field takes the field initializer as its default.
-    expect(user.age).toBe(18);
-    expect(isType(user, UserDto)).toBe(true);
-    expect(isType({ name: 'Ann' }, UserDto)).toBe(false);
-    expect(cast('pipeline-test.UserDto', 'string')).toBe('pipeline-test.UserDto');
+    assert.equal(user.age, 18);
+    assert.equal(isType(user, UserDto), true);
+    assert.equal(isType({ name: 'Ann' }, UserDto), false);
+    assert.equal(cast('pipeline-test.UserDto', 'string'), 'pipeline-test.UserDto');
   });
 
-  it('[9.1.2] reports every wrong field with its path', () => {
+  test('[9.1.2] reports every wrong field with its path', () => {
     const error = testTool.errorOf(() =>
       cast({ name: 5, age: 'x', address: {}, tags: [] }, UserDto),
     );
-    expect(error).toBeInstanceOf(TypeCheckError);
-    expect((error as TypeCheckError).items.map((item) => item.path)).toEqual([
-      '$.age',
-      '$.address.city',
-    ]);
+    assert.ok(error instanceof TypeCheckError);
+    testMatch.same(
+      error.items.map((item) => item.path),
+      ['$.age', '$.address.city'],
+    );
   });
 
-  it('[9.1.3] strips unknown fields, or rejects them with @Dto({ extra: "reject" })', () => {
+  test('[9.1.3] strips unknown fields, or rejects them with @Dto({ extra: "reject" })', () => {
     class Loose {
       @Field('integer') id!: number;
     }
@@ -128,12 +129,12 @@ describe('[9.1] DTO cast', () => {
     class Strict {
       @Field('integer') id!: number;
     }
-    expect(cast({ id: 1, extra: 2 }, Loose)).toEqual(Object.assign(new Loose(), { id: 1 }));
+    testMatch.same(cast({ id: 1, extra: 2 }, Loose), Object.assign(new Loose(), { id: 1 }));
     const error = testTool.errorOf(() => cast({ id: 1, extra: 2 }, Strict)) as TypeCheckError;
-    expect(error.items[0]?.params).toMatchObject({ path: '$.extra', reason: 'unknown field' });
+    testMatch.like(error.items[0]?.params, { path: '$.extra', reason: 'unknown field' });
   });
 
-  it('[9.1.4] subclasses inherit fields; lazy references resolve later', () => {
+  test('[9.1.4] subclasses inherit fields; lazy references resolve later', () => {
     class Base {
       @Field('integer') id!: number;
     }
@@ -144,64 +145,71 @@ describe('[9.1] DTO cast', () => {
       @Field('boolean') isOn!: boolean;
     }
     const child = cast<Child>({ id: '1', leaf: { isOn: 'yes' } }, Child);
-    expect(child.id).toBe(1);
-    expect(child.leaf.isOn).toBe(true);
-    expect(() => {
+    assert.equal(child.id, 1);
+    assert.equal(child.leaf.isOn, true);
+    assert.doesNotThrow(() => {
       assertType(child, Child);
-    }).not.toThrow();
+    });
   });
 
-  it('[9.1.5] rejects a DTO whose constructor takes parameters, and a private field', () => {
+  test('[9.1.5] rejects a DTO whose constructor takes parameters, and a private field', () => {
     class WithArgs {
       @Field('integer') id!: number;
       constructor(readonly seed: number) {}
     }
-    expect((testTool.errorOf(() => cast({ id: 1 }, WithArgs)) as DeveloperError).code).toBe(
+    assert.equal(
+      (testTool.errorOf(() => cast({ id: 1 }, WithArgs)) as DeveloperError).code,
       'leyyo.core.dto.constructor-params',
     );
-    expect(() => {
-      class Hidden {
-        @Field('integer') #id = 0;
-        get id(): number {
-          return this.#id;
+    assert.throws(
+      () => {
+        class Hidden {
+          @Field('integer') #id = 0;
+          get id(): number {
+            return this.#id;
+          }
         }
-      }
-      return Hidden;
-    }).toThrow('@Field must be on a public instance field: #id');
+        return Hidden;
+      },
+      { message: /@Field must be on a public instance field: #id/ },
+    );
   });
 });
 
 describe('[9.2] input pipeline', () => {
-  it('[9.2.1] runs pipes and validators around the cast, in the written order', () => {
+  test('[9.2.1] runs pipes and validators around the cast, in the written order', () => {
     const user = parseInput<UserDto>(
       { name: '  ann ', address: { city: 'Rome' }, tags: [], nickname: 'a' },
       UserDto,
     );
-    expect(user.name).toBe('ANN');
+    assert.equal(user.name, 'ANN');
   });
 
-  it('[9.2.2] collects type problems and rule violations into one error', () => {
+  test('[9.2.2] collects type problems and rule violations into one error', () => {
     const error = testTool.errorOf(() =>
       parseInput({ name: ' ab ', age: 'x', address: { city: 'R' }, tags: [] }, UserDto),
     );
-    expect(error).toBeInstanceOf(ValidationError);
-    const items = (error as ValidationError).items;
-    expect(items.map((item) => [item.constructor.name, item.params['path']])).toEqual([
-      ['TypeMismatchError', '$.age'],
-      ['RuleViolationError', '$.name'],
-      ['RuleViolationError', '$.address.city'],
-      ['RuleViolationError', '$.nickname'],
-    ]);
+    assert.ok(error instanceof ValidationError);
+    const items = error.items;
+    testMatch.same(
+      items.map((item) => [item.constructor.name, item.params['path']]),
+      [
+        ['TypeMismatchError', '$.age'],
+        ['RuleViolationError', '$.name'],
+        ['RuleViolationError', '$.address.city'],
+        ['RuleViolationError', '$.nickname'],
+      ],
+    );
     const violation = items[1] as RuleViolationError;
-    expect(violation.params['rule']).toBe('pipeline-test.MinLength');
-    expect(violation.params['$code']).toBeUndefined();
-    expect(violation.message).toBe('Must be at least 3 characters');
-    expect(violation.path).toBe('$.name');
-    expect(items[0]).toBeInstanceOf(TypeMismatchError);
-    expect((error as ValidationError).params['$status']).toBe(422);
+    assert.equal(violation.params['rule'], 'pipeline-test.MinLength');
+    assert.equal(violation.params['$code'], undefined);
+    assert.equal(violation.message, 'Must be at least 3 characters');
+    assert.equal(violation.path, '$.name');
+    assert.ok(items[0] instanceof TypeMismatchError);
+    assert.equal(error.params['$status'], 422);
   });
 
-  it('[9.2.3] a pipe that throws is a developer error', () => {
+  test('[9.2.3] a pipe that throws is a developer error', () => {
     const Broken = definePipe({
       fqn: 'pipeline-test.Broken',
       mode: 'beforeValidate',
@@ -213,8 +221,8 @@ describe('[9.2] input pipeline', () => {
       @Field('text') @Broken() value!: string;
     }
     const error = testTool.errorOf(() => parseInput({ value: 'x' }, Target)) as DeveloperError;
-    expect(error).toBeInstanceOf(DeveloperError);
-    expect(error.code).toBe('leyyo.core.pipe.failed');
+    assert.ok(error instanceof DeveloperError);
+    assert.equal(error.code, 'leyyo.core.pipe.failed');
   });
 });
 
@@ -242,40 +250,40 @@ describe('[9.3] PII and output modes', () => {
     ContactDto,
   );
 
-  it('[9.3.1] masks @Pii fields by their type, by an explicit mask, or removes them', () => {
+  test('[9.3.1] masks @Pii fields by their type, by an explicit mask, or removes them', () => {
     const logged = redact(contact) as Record<string, unknown>;
-    expect(logged).toBeInstanceOf(ContactDto);
-    expect(logged['email']).toBe('j***@x.com');
-    expect(logged['others']).toEqual(['b***@y.com']);
-    expect(logged['others']).toBeInstanceOf(List);
-    expect(logged['phone']).toBe('*********4567');
-    expect(logged['secret']).toBe('***');
-    expect(Object.hasOwn(logged, 'token')).toBe(false);
+    assert.ok(logged instanceof ContactDto);
+    assert.equal(logged.email, 'j***@x.com');
+    testMatch.same(logged.others, ['b***@y.com']);
+    assert.ok(logged.others instanceof List);
+    assert.equal(logged.phone, '*********4567');
+    assert.equal(logged.secret, '***');
+    assert.equal(Object.hasOwn(logged, 'token'), false);
     // Without @Pii a value stays, even when its type has a mask.
-    expect(logged['plain']).toBe('joe@z.com');
+    assert.equal(logged.plain, 'joe@z.com');
     // The input is not changed.
-    expect(contact.email).toBe('jane@x.com');
+    assert.equal(contact.email, 'jane@x.com');
   });
 
-  it('[9.3.2] runs only the pipes of the requested mode, through nested values', () => {
+  test('[9.3.2] runs only the pipes of the requested mode, through nested values', () => {
     const wrapped = { contacts: [contact], when: new Date(0) };
     const sent = transform(wrapped, 'response') as { contacts: ContactDto[]; when: Date };
-    expect(sent.contacts[0]?.note).toBe('[hidden]');
-    expect(sent.contacts[0]?.email).toBe('jane@x.com');
-    expect(sent.when).toBe(wrapped.when);
+    assert.equal(sent.contacts[0]?.note, '[hidden]');
+    assert.equal(sent.contacts[0].email, 'jane@x.com');
+    assert.equal(sent.when, wrapped.when);
   });
 
-  it('[9.3.3] copies circular references once', () => {
+  test('[9.3.3] copies circular references once', () => {
     const node: Record<string, unknown> = { name: 'a' };
     node['self'] = node;
     const copied = redact(node) as Record<string, unknown>;
-    expect(copied).not.toBe(node);
-    expect(copied['self']).toBe(copied);
+    assert.notEqual(copied, node);
+    assert.equal(copied['self'], copied);
   });
 });
 
 describe('[9.4] masks of collections, unions and records', () => {
-  it('[9.4.1] masks items of collections and records by the item type', () => {
+  test('[9.4.1] masks items of collections and records by the item type', () => {
     class Book {
       @Field('pipelinetest.Email | undefined') @Pii() owner: string | undefined;
       @Field('pipelinetest.Email[]') @Pii() readers!: string[];
@@ -296,15 +304,15 @@ describe('[9.4] masks of collections, unions and records', () => {
       Book,
     );
     const logged = redact(book) as Book;
-    expect(logged.owner).toBe('a***@a.com');
-    expect(logged.readers).toEqual(['b***@b.com']);
-    expect(logged.byRole).toEqual({ admin: 'c***@c.com' });
-    expect(logged.codes).toEqual(new Set(['***']));
-    expect(logged.pins).toEqual(new Map([['a', '**3456']]));
-    expect(logged.short).toBe('***');
+    assert.equal(logged.owner, 'a***@a.com');
+    testMatch.same(logged.readers, ['b***@b.com']);
+    testMatch.same(logged.byRole, { admin: 'c***@c.com' });
+    testMatch.same(logged.codes, new Set(['***']));
+    testMatch.same(logged.pins, new Map([['a', '**3456']]));
+    assert.equal(logged.short, '***');
   });
 
-  it('[9.4.2] copies sets and maps that hold DTOs', () => {
+  test('[9.4.2] copies sets and maps that hold DTOs', () => {
     const contact = cast<ContactDto>(
       {
         email: 'x@y.com',
@@ -321,13 +329,13 @@ describe('[9.4] masks of collections, unions and records', () => {
       set: Set<ContactDto>;
       map: Map<string, ContactDto>;
     };
-    expect([...logged.set][0]?.email).toBe('x***@y.com');
-    expect(logged.map.get('c')?.email).toBe('x***@y.com');
+    assert.equal([...logged.set][0]?.email, 'x***@y.com');
+    assert.equal(logged.map.get('c')?.email, 'x***@y.com');
   });
 });
 
 describe('[9.5] rule definitions', () => {
-  it('[9.5.1] validate checks the options where a validator or a pipe is used', () => {
+  test('[9.5.1] validate checks the options where a validator or a pipe is used', () => {
     const MaxLength = defineValidator<number>({
       fqn: 'pipeline-test.MaxLength',
       message: 'Must be at most {{max}} characters',
@@ -349,25 +357,26 @@ describe('[9.5] rule definitions', () => {
       },
     });
     const bad = testTool.errorOf(() => MaxLength(-1)) as DeveloperError;
-    expect(bad).toBeInstanceOf(DeveloperError);
-    expect(bad.code).toBe('pipeline-test.max-length.invalid');
-    expect((testTool.errorOf(() => Pad(0)) as DeveloperError).code).toBe(
+    assert.ok(bad instanceof DeveloperError);
+    assert.equal(bad.code, 'pipeline-test.max-length.invalid');
+    assert.equal(
+      (testTool.errorOf(() => Pad(0)) as DeveloperError).code,
       'pipeline-test.pad.invalid',
     );
     class Target {
       @Field('text') @MaxLength(5) @Pad(3) name!: string;
     }
-    expect(parseInput<Target>({ name: 'a' }, Target).name).toBe('a..');
+    assert.equal(parseInput<Target>({ name: 'a' }, Target).name, 'a..');
   });
 
-  it('[9.5.2] classOfNode gives the class a type node names', () => {
-    expect(classOfNode(classNode(AddressDto))).toBe(AddressDto);
-    expect(classOfNode({ kind: 'ref', name: 'pipeline-test.Unknown', args: [] })).toBeUndefined();
+  test('[9.5.2] classOfNode gives the class a type node names', () => {
+    assert.equal(classOfNode(classNode(AddressDto)), AddressDto);
+    assert.equal(classOfNode({ kind: 'ref', name: 'pipeline-test.Unknown', args: [] }), undefined);
   });
 });
 
 describe('[9.6] rule scopes', () => {
-  it('[9.6.1] a validator checks every item, key or value, with its path', () => {
+  test('[9.6.1] a validator checks every item, key or value, with its path', () => {
     class Target {
       @Field('text[]') @MinLength.items(2) tags!: string[];
       @Field('Set<text>') @MinLength.items(2) codes!: Set<string>;
@@ -388,9 +397,9 @@ describe('[9.6] rule scopes', () => {
         Target,
       ),
     ) as ValidationError;
-    expect(error).toBeInstanceOf(ValidationError);
+    assert.ok(error instanceof ValidationError);
     const paths = (error.items as RuleViolationError[]).map((e) => e.path);
-    expect(paths).toEqual([
+    testMatch.same(paths, [
       '$.tags[1]',
       '$.codes[0]',
       '$.labels(k:0)',
@@ -401,43 +410,50 @@ describe('[9.6] rule scopes', () => {
       { tags: ['ab'], codes: ['yy'], labels: { aa: 'abc' }, notes: { n: 'abc' } },
       Target,
     );
-    expect(ok.labels.get('aa')).toBe('abc');
+    assert.equal(ok.labels.get('aa'), 'abc');
   });
 
-  it('[9.6.2] a scope and the value itself are separate rules on one field', () => {
+  test('[9.6.2] a scope and the value itself are separate rules on one field', () => {
     class Target {
       @Field('text[]') @MinLength(2) @MinLength.items(3) tags!: string[];
     }
-    expect(parseInput<Target>({ tags: ['abc', 'def'] }, Target).tags).toEqual(['abc', 'def']);
+    testMatch.same(parseInput<Target>({ tags: ['abc', 'def'] }, Target).tags, ['abc', 'def']);
     const error = testTool.errorOf(() =>
       parseInput({ tags: ['abc', 'de'] }, Target),
     ) as ValidationError;
-    expect((error.items as RuleViolationError[]).map((e) => e.path)).toEqual(['$.tags[1]']);
+    testMatch.same(
+      (error.items as RuleViolationError[]).map((e) => e.path),
+      ['$.tags[1]'],
+    );
     const validators = fieldsOf(Target)[0]?.validators ?? [];
-    expect(validators.map((v) => [v.scope, v.options])).toEqual([
-      ['self', 2],
-      ['items', 3],
-    ]);
+    testMatch.same(
+      validators.map((v) => [v.scope, v.options]),
+      [
+        ['self', 2],
+        ['items', 3],
+      ],
+    );
   });
 
-  it('[9.6.3] a pipe changes every item and keeps the kind of the collection', () => {
+  test('[9.6.3] a pipe changes every item and keeps the kind of the collection', () => {
     class Target {
       @Field('List<text>') @Trim.items() @Upper.items() tags!: List<string>;
       @Field('Set<text> | undefined') @Upper.items() codes: Set<string> | undefined;
       @Field('Record<text, text>') @Upper.keys() @Hide.values() notes!: Record<string, string>;
     }
     const value = parseInput<Target>({ tags: [' a ', 'b'], notes: { x: 'secret' } }, Target);
-    expect(value.tags).toBeInstanceOf(List);
-    expect([...value.tags]).toEqual(['A', 'B']);
-    expect(value.codes).toBeUndefined();
-    expect(Object.keys(value.notes)).toEqual(['X']);
-    expect(parseInput<Target>({ tags: [], codes: ['q'], notes: {} }, Target).codes).toEqual(
+    assert.ok(value.tags instanceof List);
+    testMatch.same([...value.tags], ['A', 'B']);
+    assert.equal(value.codes, undefined);
+    testMatch.same(Object.keys(value.notes), ['X']);
+    testMatch.same(
+      parseInput<Target>({ tags: [], codes: ['q'], notes: {} }, Target).codes,
       new Set(['Q']),
     );
-    expect(transform(value, 'response')).toMatchObject({ notes: { X: '[hidden]' } });
+    testMatch.like(transform(value, 'response'), { notes: { X: '[hidden]' } });
   });
 
-  it('[9.6.4] REMOVE leaves the item out; @Pii.items masks each item', () => {
+  test('[9.6.4] REMOVE leaves the item out; @Pii.items masks each item', () => {
     const DropEmpty = definePipe({
       fqn: 'pipeline-test.DropEmpty',
       mode: 'response',
@@ -448,54 +464,56 @@ describe('[9.6] rule scopes', () => {
       @Field('string[]') @Pii.items({ mask: 'partial' }) phones!: string[];
     }
     const value = parseInput<Target>({ tags: ['a', '', 'b'], phones: ['5551234567'] }, Target);
-    expect(transform(value, 'response')).toMatchObject({ tags: ['a', 'b'] });
-    expect(redact(value)).toMatchObject({ phones: ['******4567'] });
+    testMatch.like(transform(value, 'response'), { tags: ['a', 'b'] });
+    testMatch.like(redact(value), { phones: ['******4567'] });
   });
 
-  it('[9.6.5] a scope the field has not, or the rule does not allow, fails as the class is defined', () => {
+  test('[9.6.5] a scope the field has not, or the rule does not allow, fails as the class is defined', () => {
     class Target {
       @Field('text') @MinLength.items(2) name!: string;
     }
     const mismatch = testTool.errorOf(() => fieldsOf(Target)) as DeveloperError;
-    expect(mismatch.code).toBe('leyyo.core.rule.scope-mismatch');
-    expect(mismatch.params).toMatchObject({ scope: 'items', type: 'text' });
+    assert.equal(mismatch.code, 'leyyo.core.rule.scope-mismatch');
+    testMatch.like(mismatch.params, { scope: 'items', type: 'text' });
     class Keyed {
       @Field('text[]') @MinLength.keys(2) tags!: string[];
     }
-    expect((testTool.errorOf(() => fieldsOf(Keyed)) as DeveloperError).code).toBe(
+    assert.equal(
+      (testTool.errorOf(() => fieldsOf(Keyed)) as DeveloperError).code,
       'leyyo.core.rule.scope-mismatch',
     );
-    expect((testTool.errorOf(() => Secret.items()) as DeveloperError).code).toBe(
+    assert.equal(
+      (testTool.errorOf(() => Secret.items()) as DeveloperError).code,
       'leyyo.core.rule.scope-not-allowed',
     );
   });
 
-  it('[9.6.6] scopeNodeOf gives the type a scope sees', () => {
-    expect(scopeNodeOf(toNode('text[] | undefined'), 'items')).toEqual(toNode('text'));
-    expect(scopeNodeOf(toNode('Map<integer, date>'), 'keys')).toEqual(toNode('integer'));
-    expect(scopeNodeOf(toNode('Record<text, date>'), 'values')).toEqual(toNode('date'));
-    expect(scopeNodeOf(toNode('text | integer'), 'items')).toBeUndefined();
-    expect(scopeNodeOf(toNode('text'), 'self')).toEqual(toNode('text'));
+  test('[9.6.6] scopeNodeOf gives the type a scope sees', () => {
+    testMatch.same(scopeNodeOf(toNode('text[] | undefined'), 'items'), toNode('text'));
+    testMatch.same(scopeNodeOf(toNode('Map<integer, date>'), 'keys'), toNode('integer'));
+    testMatch.same(scopeNodeOf(toNode('Record<text, date>'), 'values'), toNode('date'));
+    assert.equal(scopeNodeOf(toNode('text | integer'), 'items'), undefined);
+    testMatch.same(scopeNodeOf(toNode('text'), 'self'), toNode('text'));
   });
 });
 
 describe('[9.7] named properties', () => {
-  it('[9.7.1] built-in and choice types give their JSON Schema', () => {
+  test('[9.7.1] built-in and choice types give their JSON Schema', () => {
     const schemaOf = (name: string): unknown =>
       resolveType(name).properties?.['json-schema']?.([], { direction: 'input' });
-    expect(schemaOf('date')).toEqual({ type: 'string', format: 'date-time' });
-    expect(schemaOf('text')).toEqual({ type: 'string', minLength: 1 });
-    expect(schemaOf('Set')).toEqual({ type: 'array', uniqueItems: true });
-    expect(schemaOf('Record')).toEqual({ type: 'object' });
-    expect(schemaOf('symbol')).toBeUndefined();
+    testMatch.same(schemaOf('date'), { type: 'string', format: 'date-time' });
+    testMatch.same(schemaOf('text'), { type: 'string', minLength: 1 });
+    testMatch.same(schemaOf('Set'), { type: 'array', uniqueItems: true });
+    testMatch.same(schemaOf('Record'), { type: 'object' });
+    assert.equal(schemaOf('symbol'), undefined);
     defineType({
       name: 'pipeline-test.Plain',
       apply: (value) => value,
     });
-    expect(schemaOf('pipeline-test.Plain')).toBeUndefined();
+    assert.equal(schemaOf('pipeline-test.Plain'), undefined);
   });
 
-  it('[9.7.2] validators and pipes give theirs with the field, the scope and the type they see', () => {
+  test('[9.7.2] validators and pipes give theirs with the field, the scope and the type they see', () => {
     const MaxItems = defineValidator<number>({
       fqn: 'pipeline-test.MaxItems',
       message: 'At most {{max}}',
@@ -528,13 +546,13 @@ describe('[9.7] named properties', () => {
         }),
       );
     };
-    expect(propertiesOf('port')).toEqual([{ minimum: 1, maximum: 65535 }]);
-    expect(propertiesOf('urls')).toEqual([
+    testMatch.same(propertiesOf('port'), [{ minimum: 1, maximum: 65535 }]);
+    testMatch.same(propertiesOf('urls'), [
       { maxItems: 2 },
       { maxLength: 5, field: 'urls' },
       { format: 'uri' },
     ]);
-    expect(propertiesOf('email')).toEqual([{ format: 'email' }, { writeOnly: true }]);
+    testMatch.same(propertiesOf('email'), [{ format: 'email' }, { writeOnly: true }]);
   });
 });
 
@@ -562,55 +580,58 @@ describe('[9.8] dynamic options', () => {
     transform: (value, length) => (typeof value === 'string' ? value.slice(0, length) : value),
   });
 
-  it('[9.8.1] a dynamic option is read when the rule runs, not when the class is defined', () => {
+  test('[9.8.1] a dynamic option is read when the rule runs, not when the class is defined', () => {
     let max = 3;
     class Title {
       @Field('text') @MaxLen(dynamic(() => max)) title!: string;
     }
-    expect(parseInput<Title>({ title: 'abc' }, Title).title).toBe('abc');
+    assert.equal(parseInput<Title>({ title: 'abc' }, Title).title, 'abc');
     max = 2;
     const error = testTool.errorOf(() => parseInput({ title: 'abc' }, Title));
-    expect((error as ValidationError).items[0]?.params['max']).toBe(2);
+    assert.equal((error as ValidationError).items[0]?.params['max'], 2);
     const field = fieldsOf(Title)[0];
     const rule = field?.validators[0];
     const schemaOf = rule?.spec.properties?.['json-schema'] as
       ((options: unknown) => unknown) | undefined;
-    expect(schemaOf?.(rule?.options)).toEqual({ maxLength: 2 });
+    testMatch.same(schemaOf?.(rule?.options), { maxLength: 2 });
   });
 
-  it('[9.8.2] inside an options object, and in pipes and scopes', () => {
+  test('[9.8.2] inside an options object, and in pipes and scopes', () => {
     let max = 10;
     let cut = 2;
     class Range {
       @Field('integer') @Between({ min: 1, max: dynamic(() => max) }) count!: number;
       @Field('text[]') @Cut.items(dynamic(() => cut)) codes!: string[];
     }
-    expect(parseInput({ count: 7, codes: ['abc', 'de'] }, Range)).toEqual({
+    testMatch.same(parseInput({ count: 7, codes: ['abc', 'de'] }, Range), {
       count: 7,
       codes: ['ab', 'de'],
     });
     max = 5;
     cut = 1;
-    expect(testTool.errorOf(() => parseInput({ count: 7, codes: [] }, Range))).toBeInstanceOf(
-      ValidationError,
+    assert.ok(
+      testTool.errorOf(() => parseInput({ count: 7, codes: [] }, Range)) instanceof ValidationError,
     );
-    expect(parseInput<Range>({ count: 5, codes: ['abc'] }, Range).codes).toEqual(['a']);
+    testMatch.same(parseInput<Range>({ count: 5, codes: ['abc'] }, Range).codes, ['a']);
   });
 
-  it('[9.8.3] the options are checked with the value read; a fixed wrong value fails at once', () => {
+  test('[9.8.3] the options are checked with the value read; a fixed wrong value fails at once', () => {
     let max = -1;
     class Late {
       @Field('text') @MaxLen(dynamic(() => max)) title!: string;
     }
-    expect(testTool.errorOf(() => parseInput({ title: 'a' }, Late))).toMatchObject({
-      code: 'pipeline-test.dynamic.invalid-max',
-    });
+    testMatch.like(
+      testTool.errorOf(() => parseInput({ title: 'a' }, Late)),
+      {
+        code: 'pipeline-test.dynamic.invalid-max',
+      },
+    );
     max = 1;
-    expect(parseInput<Late>({ title: 'a' }, Late).title).toBe('a');
-    expect(() => MaxLen(-1)).toThrow(DeveloperError);
+    assert.equal(parseInput<Late>({ title: 'a' }, Late).title, 'a');
+    assert.throws(() => MaxLen(-1), DeveloperError);
   });
 
-  it('[9.8.4] within a context the value is read once per field rule', () => {
+  test('[9.8.4] within a context the value is read once per field rule', () => {
     let reads = 0;
     class Counted {
       @Field('text[]')
@@ -626,9 +647,9 @@ describe('[9.8] dynamic options', () => {
       parseInput({ tags: ['a', 'b', 'c'] }, Counted);
       parseInput({ tags: ['d'] }, Counted);
     });
-    expect(reads).toBe(1);
+    assert.equal(reads, 1);
     parseInput({ tags: ['a', 'b'] }, Counted);
-    expect(reads).toBe(3);
+    assert.equal(reads, 3);
   });
 });
 
@@ -644,34 +665,37 @@ describe('[9.9] rules outside a DTO and the root path', () => {
     transform: (value) => (typeof value === 'string' ? value.toUpperCase() : value),
   });
 
-  it('[9.9.1] ruleOf tells what a rule decorator applies', () => {
-    expect(ruleOf(ShortText(3))).toMatchObject({ kind: 'validator', options: 3, scope: 'self' });
-    expect(ruleOf(ShortText.items(2))).toMatchObject({ kind: 'validator', scope: 'items' });
-    expect(ruleOf(Upper())).toMatchObject({ kind: 'pipe', scope: 'self' });
-    expect(ruleOf(Field('text'))).toBeUndefined();
-    expect(ruleOf('x')).toBeUndefined();
+  test('[9.9.1] ruleOf tells what a rule decorator applies', () => {
+    testMatch.like(ruleOf(ShortText(3)), { kind: 'validator', options: 3, scope: 'self' });
+    testMatch.like(ruleOf(ShortText.items(2)), { kind: 'validator', scope: 'items' });
+    testMatch.like(ruleOf(Upper()), { kind: 'pipe', scope: 'self' });
+    assert.equal(ruleOf(Field('text')), undefined);
+    assert.equal(ruleOf('x'), undefined);
   });
 
-  it('[9.9.2] checkRule answers the violations of a validator, at the given path', () => {
-    expect(checkRule(ShortText(3), 'abc')).toEqual([]);
-    expect(checkRule(ShortText(3), undefined)).toEqual([]);
+  test('[9.9.2] checkRule answers the violations of a validator, at the given path', () => {
+    testMatch.same(checkRule(ShortText(3), 'abc'), []);
+    testMatch.same(checkRule(ShortText(3), undefined), []);
     const [violation] = checkRule(ShortText(3), 'abcd', { path: '$.name' });
-    expect(violation?.params).toMatchObject({
+    testMatch.like(violation?.params, {
       max: 3,
       path: '$.name',
       rule: 'pipeline-test.outside.ShortText',
     });
-    expect(violation?.message).toBe('At most 3');
+    assert.equal(violation?.message, 'At most 3');
     const scoped = checkRule(ShortText.items(1), ['a', 'bc', 'de'], { path: '$.tags' });
-    expect(scoped.map((v) => v.params['path'])).toEqual(['$.tags[1]', '$.tags[2]']);
+    testMatch.same(
+      scoped.map((v) => v.params['path']),
+      ['$.tags[1]', '$.tags[2]'],
+    );
     let max = 1;
-    expect(checkRule(ShortText(dynamic(() => max)), 'ab')).toHaveLength(1);
+    assert.equal(checkRule(ShortText(dynamic(() => max)), 'ab').length, 1);
     max = 5;
-    expect(checkRule(ShortText(dynamic(() => max)), 'ab')).toHaveLength(0);
-    expect(() => checkRule(Upper(), 'a')).toThrow(DeveloperError);
+    assert.equal(checkRule(ShortText(dynamic(() => max)), 'ab').length, 0);
+    assert.throws(() => checkRule(Upper(), 'a'), DeveloperError);
   });
 
-  it('[9.9.3] a root path puts every issue and violation below it', () => {
+  test('[9.9.3] a root path puts every issue and violation below it', () => {
     @Fqn('pipelinetest.outside.LineDto')
     class LineDto {
       @Field('integer') @Min1() qty!: number;
@@ -682,13 +706,13 @@ describe('[9.9] rules outside a DTO and the root path', () => {
     const error = testTool.errorOf(() =>
       parseInput({ lines: [{ qty: 0 }, { qty: 'x' }] }, OrderDto, { path: '$.order' }),
     );
-    expect((error as ValidationError).items.map((i) => i.params['path']).sort()).toEqual([
+    testMatch.same((error as ValidationError).items.map((i) => i.params['path']).sort(), [
       '$.order.lines[0].qty',
       '$.order.lines[1].qty',
     ]);
     const castError = testTool.errorOf(() => cast('x', 'integer', { path: '$.limit' }));
-    expect((castError as TypeCheckError).items[0]?.params['path']).toBe('$.limit');
-    expect(() => cast(1, 'integer', { path: 'limit' })).toThrow(DeveloperError);
+    assert.equal((castError as TypeCheckError).items[0]?.params['path'], '$.limit');
+    assert.throws(() => cast(1, 'integer', { path: 'limit' }), DeveloperError);
   });
 });
 

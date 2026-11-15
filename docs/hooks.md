@@ -416,6 +416,10 @@ Local events live only in memory: what must not be lost stays on the broker.
 At start, area by area: it listens to the downstream channels (`mode: broadcast` or `shared`),
 asks for the state over the request channel when the area's setting says so, then sends
 `{area}.declared`, with `serviceVersion`, the version of the service. A failure is logged and the start goes on. Without a transport nothing runs.
+A channel that cannot be consumed at start is tried again in the background (1 s, doubling up to
+30 s, an unref'd timer) until it is consumed; `hub.stop()` ends the tries (2026-11-15). The
+lifecycle gives `hub.stop()` at most a hook's time (10 s by default) inside the stop deadline,
+and logs `hub stop timed out` when it takes longer.
 
 The first area is the logger's, in `@leyyo/core` itself:
 
@@ -446,7 +450,11 @@ and come through a second side of the hub:
   that fails is logged and the others go on), `shared` one pod of the service hears it (work on
   stored records, such as following a portion; a failure fails the message, so the broker tries it
   again and moves it to its dead letters at last): `hub.need(area, topic, listener, { mode })`;
-  each mode is a consumer of its own (`<service>.hub-topics.<pod>`, `<service>.hub-topics`).
+  each mode is a consumer of its own (`<service>.hub-topics.<pod>`, `<service>.hub-topics`);
+- a subscribe or a stop that fails is logged for its source and mode, the others go on, and the
+  hub tries the whole sync again (1 s, doubling up to 30 s) until every consumer follows the
+  needs; a consumer whose stop failed is kept until a stop succeeds, so `hub.stop()` can still
+  stop it (2026-11-15).
 
 ### 6.7 An area on its own, and the data sources (2026-11-10)
 
@@ -534,6 +542,67 @@ section 7.
 missing when it only builds it. Nothing goes up without a document. A document is built once, at
 start; a large one needs a transport that takes its size (a Kafka message is 1 MB by default).
 
+### 6.12 Signed hub messages (decided 2026-11-15)
+
+Until 2026-11-15 the downstream channels had no authentication: whoever could publish to the
+broker (or reach the hook server's channels) could send `logger.levels-changed`
+`{"levels":{"*":"silent"},"version":1}` and silence every service, with the audit line of the
+change itself swallowed because it was written after the change, or `errors.watch-changed`
+`{"on":["*"]}` and make every pod publish every error. The user decided (2026-11-15, option 1, and
+"think about per-type keys"):
+
+- **Opt-in.** The areas that change what a service does are off by default, each with a setting of
+  its own config section, like the HTTP maintenance (`HTTP_MAINTENANCE_CAN_SWITCH_FROM_HUB`) and
+  the cache clears (`canClearFromHub`): `HUB_LOGGER_CAN_SET_LEVELS`, `HUB_ERRORS_CAN_WATCH`,
+  `HUB_CONFIG_CAN_CHANGE` of `@leyyo/app-hub`. Off, the hub does not even listen to their channels
+  or ask for their state; the declarations still go up. The reader commands were opt-in already
+  (`HUB_MESSAGING_COMMANDS`).
+- **Signing in the core**, so every transport (HTTP, broker, webhook, an own one) gets it the same
+  way. With `HUB_SIGNING_KEY` set (`HubConfig` of `@leyyo/core`, `@Secret`, at least 32 bytes, a
+  `DeveloperError` `leyyo.core.hub.signing-key-short` at start otherwise), the hub opens every
+  message of an area's downstream channels and every answer of its resync before the area sees it
+  (`hubSigning.open`); a message without a valid signature is dropped and warned about at most once
+  a minute per channel and reason (`unsigned`, `malformed`, `unknown-key`, `expired`,
+  `bad-signature`, `replayed`), with the count dropped since. The publisher (the central
+  application) signs with `hubSigning.sign(channel, data)`, which adds `$signature`:
+
+  ```json
+  {
+    "levels": { "*": "debug" },
+    "version": 7,
+    "$signature": { "keyId": "3f1c9a0b7e2d4c51", "at": 1763170000000, "mac": "..." }
+  }
+  ```
+
+  The MAC is HMAC-SHA256 over `["leyyo.hub.v1", channel, version, at, keyId, payload]`, the payload
+  being the data without `$signature` as canonical JSON (the keys of every object sorted). So a
+  message can neither be changed, nor replayed on another channel, nor replayed later: `at` must be
+  within `HUB_SIGNATURE_MAX_AGE_MS` (5 minutes by default) of the pod's clock either way, a MAC seen
+  within that window is refused again (at most 10,000 kept), and the areas still skip a version
+  they applied already. MACs are compared in constant time (`timingSafeEqual`).
+
+- **Keys and rotation.** `keyId` is the first 16 hex characters of the key's SHA-256, so no id has
+  to be configured. `HUB_PREVIOUS_SIGNING_KEY` is accepted next to `HUB_SIGNING_KEY` while a
+  rotation runs: set the new key as the current one and the old as the previous in the services,
+  then switch the publisher, then remove the previous key.
+- **Per-area keys** are optional: an area may give its own (`HubArea.signingKeys()`), and the
+  areas of `@leyyo/app-hub` read `HUB_LOGGER_SIGNING_KEY`, `HUB_CONFIG_SIGNING_KEY`,
+  `HUB_ERRORS_SIGNING_KEY` (and `..._PREVIOUS_SIGNING_KEY`) from their sections; an area without
+  one uses `HUB_SIGNING_KEY`. They only add separation when different publishers publish different
+  areas (a config server holding only the config key cannot silence the logs); with one central
+  application they add keys to manage and nothing else, so one key is the default.
+- **Without a key** everything works as before; the hub logs one warning at start outside local
+  runs (`IS_LOCAL`), naming the risk.
+- **Audit before apply.** A change of the logger levels or of the watched errors writes its audit
+  line before it is applied, at `warn`, through a logger under `leyyo.audit` (tagged `audit`),
+  which the over-the-air level rules of `@leyyo/log-levels` never reach: a `*: silent` can no
+  longer hide itself or the changes after it. Only the environment (`LOG_LEVEL`, `LOG_LEVELS_RULES`)
+  or code can silence these lines.
+- **Not covered yet:** the upstream messages (`*.declared`, `errors.raised`, `config.results`, the
+  data source events) are not signed, and the domain topics (`{entity}.pair-changed`, the i18n
+  topics) that services publish to each other are not either; the broker's ACLs stay their
+  protection.
+
 ## 7. Messaging endpoints (decided 2026-11-10)
 
 The messaging areas (broker, queue, pubsub, mqtt) tell the central application more than their
@@ -596,7 +665,8 @@ export const OrderCreated = {
   application flags it.
 - `isSensitive`: the central application never shows the messages of the target, also when it reads
   their dead letters itself. `category` groups targets there.
-- It is a guardrail against mistakes, not the protection: the broker's ACLs are that.
+- It is a guardrail against mistakes, not the protection: the broker's ACLs are that. The
+  downstream messages of the hub are signed besides (section 6.12).
 - `messagingPolicyTool` of `@leyyo/core` checks it; the areas call it.
 
 ### 7.3 Stage 3: health (dropped)
@@ -677,6 +747,13 @@ reports them through the transport of the hub's area `calls` (or the default):
   context path, a gRPC method (`orders.OrderService/GetOrder`), a WebSocket path. A client gives
   the service it calls as `remote` when it knows it, and its connection as `source`.
 - An endpoint declared before the hub has a transport is sent when the hub starts.
+- A process remembers at most 10,000 endpoints (call and messaging endpoints each, for the weekly
+  refresh). Templates never come near it; only targets filled in per call (a topic per tenant or
+  device) do. Beyond it a new endpoint is reported once and not remembered, counted and logged at
+  most once a minute (`endpoint memory is full; new endpoints are not remembered`), so such
+  targets cannot grow the memory for the life of the process (2026-11-15).
+- A pause command sent again (same source, target and group) replaces the one it repeats, so the
+  pauses of an area never grow with repeated commands (2026-11-15).
 - Metadata only (section 1): no counts, durations or failures; the metrics of each package carry
   them. A call costs one boolean write (`callEndpointTool.observer`).
 - No stop event, like section 7.1: the central application ages what it has not seen for a while.

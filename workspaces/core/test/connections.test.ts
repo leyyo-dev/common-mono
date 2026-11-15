@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
+  config,
   connections,
   DeveloperError,
   logger,
   ServiceUnavailableError,
   testResets,
 } from '@leyyo/core';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 afterEach(async () => {
   vi.useRealTimers();
@@ -28,67 +31,71 @@ function spec(name: string, state: { isDown: boolean; opens: number }) {
 }
 
 describe('[46.1] connections', () => {
-  it('[46.1.1] a required connection that cannot open rethrows its error', async () => {
+  test('[46.1.1] a required connection that cannot open rethrows its error', async () => {
     const state = { isDown: true, opens: 0 };
-    await expect(connections.open(spec('main', state))).rejects.toBeInstanceOf(
-      TestUnavailableError,
-    );
-    expect(connections.find('test-area', 'main')?.isRequired).toBe(true);
+    await assert.rejects(connections.open(spec('main', state)), TestUnavailableError);
+    assert.equal(connections.find('test-area', 'main')?.isRequired, true);
   });
 
-  it('[46.1.2] an optional one is logged down once, tried again in the background and logged back', async () => {
+  test('[46.1.2] an optional one is logged down once, tried again in the background and logged back', async () => {
     vi.useFakeTimers();
     const lines = logger.$testCapture();
     const state = { isDown: true, opens: 0 };
     connections.markOptional('test-area', 'cache');
     const connection = await connections.open(spec('cache', state));
-    expect(connection.isRequired).toBe(false);
-    expect(connection.isUp).toBe(false);
-    expect(() => {
+    assert.equal(connection.isRequired, false);
+    assert.equal(connection.isUp, false);
+    assert.throws(() => {
       connection.assertUp();
-    }).toThrow(TestUnavailableError);
+    }, TestUnavailableError);
     await vi.advanceTimersByTimeAsync(1000);
     await vi.advanceTimersByTimeAsync(2000);
-    expect(state.opens).toBe(3);
+    assert.equal(state.opens, 3);
     state.isDown = false;
     await vi.advanceTimersByTimeAsync(4000);
-    expect(connection.isUp).toBe(true);
+    assert.equal(connection.isUp, true);
     connection.assertUp();
-    expect(lines.map((l) => l.message)).toEqual(['connection down', 'connection back']);
-    expect(lines[0]?.fields).toMatchObject({
+    testMatch.same(
+      lines.map((l) => l.message),
+      ['connection down', 'connection back'],
+    );
+    testMatch.like(lines[0]?.fields, {
       area: 'test-area',
       connection: 'cache',
       required: false,
     });
   });
 
-  it('[46.1.3] operations report: an unavailable error marks it down once, a success up', () => {
+  test('[46.1.3] operations report: an unavailable error marks it down once, a success up', () => {
     const lines = logger.$testCapture();
     connections.markOptional('test-area', 'cache');
     return connections.open(spec('cache', { isDown: false, opens: 0 })).then((connection) => {
       connection.report(new Error('a query failed'));
-      expect(connection.isUp).toBe(true);
+      assert.equal(connection.isUp, true);
       connection.report(new TestUnavailableError());
       connection.report(new TestUnavailableError());
-      expect(connection.isUp).toBe(false);
+      assert.equal(connection.isUp, false);
       connection.report();
-      expect(connection.isUp).toBe(true);
-      expect(lines.map((l) => l.message)).toEqual(['connection down', 'connection back']);
+      assert.equal(connection.isUp, true);
+      testMatch.same(
+        lines.map((l) => l.message),
+        ['connection down', 'connection back'],
+      );
     });
   });
 
-  it('[46.1.4] a required one down never fails fast and is not tried in the background', async () => {
+  test('[46.1.4] a required one down never fails fast and is not tried in the background', async () => {
     vi.useFakeTimers();
     const state = { isDown: false, opens: 0 };
     const connection = await connections.open(spec('main', state));
     connection.report(new TestUnavailableError());
-    expect(connection.isUp).toBe(false);
+    assert.equal(connection.isUp, false);
     connection.assertUp();
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(state.opens).toBe(1);
+    assert.equal(state.opens, 1);
   });
 
-  it('[46.1.5] users are kept once; stop ends the tries of an area', async () => {
+  test('[46.1.5] users are kept once; stop ends the tries of an area', async () => {
     vi.useFakeTimers();
     const state = { isDown: true, opens: 0 };
     connections.markOptional('test-area', 'cache');
@@ -96,23 +103,104 @@ describe('[46.1] connections', () => {
     connection.use('OrderRepo');
     connection.use('OrderRepo');
     connection.use('ItemRepo');
-    expect(connection.users).toEqual(['OrderRepo', 'ItemRepo']);
+    testMatch.same(connection.users, ['OrderRepo', 'ItemRepo']);
     connections.stop('test-area');
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(state.opens).toBe(1);
-    expect(connections.list()).toEqual([connection]);
+    assert.equal(state.opens, 1);
+    testMatch.same(connections.list(), [connection]);
   });
 
-  it('[46.1.6] a developer error of an optional connection stops the start', async () => {
+  test('[46.1.6] a developer error of an optional connection stops the start', async () => {
     connections.markOptional('test-area', 'cache');
     const wrong = new DeveloperError('test.wrong-server');
-    await expect(
+    await assert.rejects(
       connections.open({
         area: 'test-area',
         name: 'cache',
         open: () => Promise.reject(wrong),
         unavailable: () => new TestUnavailableError(),
       }),
-    ).rejects.toBe(wrong);
+      (e: unknown) => {
+        assert.equal(e, wrong);
+        return true;
+      },
+    );
+  });
+
+  test('[46.1.7] a probe that never settles times out, is logged and the tries go on', async () => {
+    vi.useFakeTimers();
+    const lines = logger.$testCapture();
+    connections.markOptional('test-area', 'cache');
+    let probes = 0;
+    let settleFirst: (() => void) | undefined;
+    const connection = await connections.open({
+      area: 'test-area',
+      name: 'cache',
+      open: () => Promise.reject(new TestUnavailableError()),
+      probe: () => {
+        probes += 1;
+        // The first probe hangs; it succeeds only after its deadline.
+        return probes === 1
+          ? new Promise<void>((resolve) => {
+              settleFirst = resolve;
+            })
+          : Promise.reject(new TestUnavailableError());
+      },
+      unavailable: () => new TestUnavailableError(),
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(probes, 1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    testMatch.same(
+      lines.map((l) => l.message),
+      ['connection down', 'connection probe timed out'],
+    );
+    testMatch.like(lines[1]?.fields, {
+      area: 'test-area',
+      connection: 'cache',
+      timeoutMs: 10_000,
+    });
+    // A late success of the abandoned probe does not mark it up: the next probe decides.
+    settleFirst?.();
+    await vi.advanceTimersByTimeAsync(0);
+    assert.equal(connection.isUp, false);
+    await vi.advanceTimersByTimeAsync(2000);
+    assert.equal(probes, 2);
+  });
+
+  test('[46.1.8] the probe deadline comes from CONNECTIONS_PROBE_TIMEOUT_MS', async () => {
+    vi.useFakeTimers();
+    config.load({ sources: [testTool.source({ CONNECTIONS_PROBE_TIMEOUT_MS: '500' }, 'env')] });
+    const lines = logger.$testCapture();
+    connections.markOptional('test-area', 'cache');
+    let probes = 0;
+    await connections.open({
+      area: 'test-area',
+      name: 'cache',
+      open: () => Promise.reject(new TestUnavailableError()),
+      probe: () => {
+        probes += 1;
+        return new Promise<void>(() => undefined);
+      },
+      unavailable: () => new TestUnavailableError(),
+    });
+    await vi.advanceTimersByTimeAsync(1500);
+    testMatch.like(lines[1]?.fields, { timeoutMs: 500 });
+    await vi.advanceTimersByTimeAsync(2500);
+    assert.equal(probes, 2);
+  });
+
+  test('[46.1.9] a connection opened again after stop is tried again in the background', async () => {
+    vi.useFakeTimers();
+    const state = { isDown: true, opens: 0 };
+    connections.markOptional('test-area', 'cache');
+    await connections.open(spec('cache', state));
+    connections.stop('test-area');
+    const connection = await connections.open(spec('cache', state));
+    assert.equal(state.opens, 2);
+    state.isDown = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(state.opens, 3);
+    assert.equal(connection.isUp, true);
   });
 });

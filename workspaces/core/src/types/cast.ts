@@ -1,6 +1,6 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import './builtins.ts';
-import { TypeCheckError } from './errors.ts';
+import { TypeCheckError } from './type-check.error.ts';
 import { formatType, refType, type TypeNode } from './node.ts';
 import { parseType } from './parser.ts';
 import { classNode, resolveType } from './type-registry.ts';

@@ -1,7 +1,4 @@
-import { UnprocessableContentError } from '../errors/http.errors.ts';
 import { DeveloperError } from '../errors/base.error.ts';
-import { ErrorDef } from '../errors/error-def.ts';
-import { MultipleError } from '../errors/multiple.error.ts';
 import type { ErrorParams } from '../errors/types.ts';
 import { toNode, type CastOptions, type TypeInput } from '../types/cast.ts';
 import { formatType } from '../types/node.ts';
@@ -19,27 +16,8 @@ import {
   type PipeMode,
 } from './rules.ts';
 import { eachScope, mapScope, scopeNodeOf } from './scope.ts';
-
-/** A value breaks a validator. Its code is the validator's FQN, also the i18n key of its text. */
-@ErrorDef({ status: 422, fqn: 'leyyo.core.RuleViolationError', group: 'validation' })
-export class RuleViolationError extends UnprocessableContentError {
-  /** Where the value is, e.g. `$.user.name`. */
-  get path(): string {
-    return this.params['path'] as string;
-  }
-}
-
-/**
- * Input does not pass the pipeline: `items` holds one `TypeMismatchError` per value of a wrong
- * type and one `RuleViolationError` per broken validator, each with its path.
- */
-@ErrorDef({
-  status: 422,
-  message: 'Input is not valid',
-  fqn: 'leyyo.core.ValidationError',
-  group: 'validation',
-})
-export class ValidationError extends MultipleError {}
+import { RuleViolationError } from './rule-violation.error.ts';
+import { ValidationError } from './validation.error.ts';
 
 /**
  * Runs pipes of one mode on a value; a pipe that throws is a mistake in its code. A pipe of the

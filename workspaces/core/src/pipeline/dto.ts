@@ -66,7 +66,7 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
       const input = value as Record<string, unknown>;
       const output = ctx.mode === 'check' ? input : create();
       const fields = fieldsOf(cls);
-      let failed = false;
+      let hasFailed = false;
       for (const field of fields) {
         const given = Object.hasOwn(input, field.name) ? input[field.name] : undefined;
         const raw = given === undefined && ctx.mode === 'cast' ? output[field.name] : given;
@@ -77,7 +77,7 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
           parent: input,
         });
         if (result === FAILED) {
-          failed = true;
+          hasFailed = true;
         } else if (ctx.mode === 'cast') {
           output[field.name] = result;
         }
@@ -86,10 +86,10 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
         const known = new Set(fields.map((f) => f.name));
         for (const key of Object.keys(input).filter((k) => !known.has(k))) {
           ctx.at(key, () => ctx.fail('nothing', input[key], 'unknown field'));
-          failed = true;
+          hasFailed = true;
         }
       }
-      return failed ? FAILED : output;
+      return hasFailed ? FAILED : output;
     },
   };
 }

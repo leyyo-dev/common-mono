@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import { Field, Secret, Settings, settings } from '@leyyo/core';
 
 afterEach(() => {
@@ -6,13 +8,14 @@ afterEach(() => {
 });
 
 describe('[31.1] secrets', () => {
-  it('[31.1.1] settings hold no secrets; they belong to @Config', () => {
+  test('[31.1.1] settings hold no secrets; they belong to @Config', () => {
     @Settings('test.settings.WithSecret')
     class WithSecret {
       @Field('text') @Secret() token = 'x';
     }
-    expect(() => settings.get(WithSecret)).toThrow(
-      expect.objectContaining({ code: 'leyyo.core.settings.secret' }) as Error,
+    assert.throws(
+      () => settings.get(WithSecret),
+      testMatch.error({ code: 'leyyo.core.settings.secret' }),
     );
   });
 });

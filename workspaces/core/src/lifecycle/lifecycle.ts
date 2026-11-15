@@ -1,6 +1,6 @@
 import { stereotypes } from '../registry/stereotype.ts';
-import { BaseError, DeveloperError } from '../errors/base.error.ts';
-import { ErrorDef } from '../errors/error-def.ts';
+import type { BaseError } from '../errors/base.error.ts';
+import { DeveloperError } from '../errors/base.error.ts';
 import {
   container as globalContainer,
   keyLabel,
@@ -25,6 +25,8 @@ import { sizeCheck } from './size-check.ts';
 import { tasks, type TaskRequest } from './tasks.ts';
 import { lifecycleExtensions } from './extensions.ts';
 import { hub } from '../hook/hub.ts';
+import { LifecycleHookError } from './lifecycle-hook.error.ts';
+import { LifecycleTimeoutError } from './lifecycle-timeout.error.ts';
 
 /**
  * Stages of the application, in order. `config` is reserved for the config engine.
@@ -72,30 +74,33 @@ export interface LifecycleOptions {
   readonly registry?: Registry;
   /** Time limit of each hook unless the hook sets its own; 10 seconds by default. */
   readonly hookTimeoutMs?: number;
-  /** Time limit of the whole shutdown (drain and shutdown hooks); 30 seconds by default. */
+  /**
+   * Time limit of the whole shutdown (the hub's stop, the drain and shutdown hooks); 30 seconds by
+   * default. The hub's stop has at most a hook's time; the last log flush gets what is left, at
+   * least a second (or this limit, when it is shorter).
+   */
   readonly stopTimeoutMs?: number;
+  /**
+   * How many reports of hooks run for units loaded while the application runs (`unit.load()`, its
+   * retries after a failure) are kept; 200 by default. The reports of the start and the stop are
+   * always kept; beyond the limit the oldest unit report goes, counted in `droppedReports` and
+   * logged at most once a minute.
+   */
+  readonly maxUnitReports?: number;
   /** Config loaded at the config stage; the global one by default. */
   readonly config?: ConfigEngine;
   /** Settings loaded at the config stage; the global ones by default. */
   readonly settings?: SettingsEngine;
 }
 
-/** A lifecycle hook threw. */
-@ErrorDef({
-  message: '{{stage}} hook {{target}}.{{member}} failed',
-  fqn: 'leyyo.core.LifecycleHookError',
-})
-export class LifecycleHookError extends BaseError {}
-
-/** A lifecycle hook did not finish within its time limit. */
-@ErrorDef({
-  message: '{{stage}} hook {{target}}.{{member}} did not finish within {{timeoutMs}} ms',
-  fqn: 'leyyo.core.LifecycleTimeoutError',
-})
-export class LifecycleTimeoutError extends BaseError {}
-
 const ALL_STAGES: readonly HookStage[] = ['bootstrap', 'ready', 'drain', 'shutdown'];
 const STOP_STAGES: readonly HookStage[] = ['drain', 'shutdown'];
+/** The least time the last log flush of a stop gets, even after slow hooks. */
+const FLUSH_MIN_MS = 1000;
+/** The default of `maxUnitReports`. */
+const DEFAULT_MAX_UNIT_REPORTS = 200;
+/** How often dropped unit reports are logged at most. */
+const DROP_LOG_INTERVAL_MS = 60_000;
 
 /**
  * The members of `Lifecycle` only leyyo packages use: its `$leyyo` view.
@@ -147,6 +152,12 @@ export class Lifecycle {
   /** What removes the extensions attached at start. */
   private _listenerStops: (() => void)[] = [];
   private readonly _reports: HookReport[] = [];
+  /** Reports of units loaded while running: the only ones `maxUnitReports` drops. */
+  private readonly _unitReports = new WeakSet<HookReport>();
+  private _unitReportCount = 0;
+  private readonly _maxUnitReports: number;
+  private _droppedReports = 0;
+  private _dropLoggedAt: number | undefined;
   private _state: LifecycleState = 'define';
   private _stopping: Promise<readonly HookReport[]> | undefined;
   /** Loads started before `running`; the start waits for them. */
@@ -158,6 +169,7 @@ export class Lifecycle {
     this._registry = options.registry ?? globalRegistry;
     this._hookTimeoutMs = options.hookTimeoutMs ?? 10_000;
     this._stopTimeoutMs = options.stopTimeoutMs ?? 30_000;
+    this._maxUnitReports = Math.max(0, options.maxUnitReports ?? DEFAULT_MAX_UNIT_REPORTS);
     this._config = options.config ?? globalConfig;
     this._settings = options.settings ?? globalSettings;
   }
@@ -167,9 +179,17 @@ export class Lifecycle {
     return this._state;
   }
 
-  /** Results of every hook called so far, in call order. */
+  /**
+   * Results of the hooks called so far, in call order: every hook of the start and the stop, and
+   * the last `maxUnitReports` of units loaded while running.
+   */
   get reports(): readonly HookReport[] {
     return this._reports;
+  }
+
+  /** Reports of units loaded while running that `maxUnitReports` dropped. */
+  get droppedReports(): number {
+    return this._droppedReports;
   }
 
   /**
@@ -206,7 +226,8 @@ export class Lifecycle {
       for (const extension of lifecycleExtensions.list()) {
         await extension.bootstrap?.();
       }
-      await this._container.init();
+      // An async provider that never settles cannot hold the start: it has the time of a hook.
+      await this._container.init(undefined, { factoryTimeoutMs: this._hookTimeoutMs });
       // Every class with a hook is eager: a lazy one would miss its hooks.
       const targets = this._targets(ALL_STAGES);
       for (const cls of targets) {
@@ -401,8 +422,8 @@ export class Lifecycle {
     for (const cls of targets) {
       this._container.get(cls);
     }
-    await this._runStage('bootstrap', targets, false, Number.POSITIVE_INFINITY);
-    await this._runStage('ready', targets, false, Number.POSITIVE_INFINITY);
+    await this._runStage('bootstrap', targets, false, Number.POSITIVE_INFINITY, true);
+    await this._runStage('ready', targets, false, Number.POSITIVE_INFINITY, true);
   }
 
   /**
@@ -413,36 +434,87 @@ export class Lifecycle {
     const targets = this._withHooks(classes, STOP_STAGES).filter((cls) =>
       this._container.isResolved(cls),
     );
-    await this._runStage('shutdown', targets, true, performance.now() + this._stopTimeoutMs).catch(
-      () => undefined,
-    );
+    await this._runStage(
+      'shutdown',
+      targets,
+      true,
+      performance.now() + this._stopTimeoutMs,
+      true,
+    ).catch(() => undefined);
   }
 
   /** Back to `define` with no reports. Only for tests. */
   $testReset(): void {
     this._state = 'define';
     this._reports.length = 0;
+    this._unitReportCount = 0;
+    this._droppedReports = 0;
+    this._dropLoggedAt = undefined;
     this._stopping = undefined;
   }
 
   private async _stop(): Promise<readonly HookReport[]> {
-    const from = this._reports.length;
+    // Unit reports dropped meanwhile would shift an index: the stop's reports are the new ones.
+    const before = new Set(this._reports);
     this._moveTo('draining');
-    await hub.stop();
+    // The deadline covers the hub too: a channel or consumer that never stops cannot hold it.
     const deadline = performance.now() + this._stopTimeoutMs;
+    await this._within(
+      hub.stop(),
+      Math.min(this._hookTimeoutMs, this._stopTimeoutMs),
+      'hub stop timed out',
+    );
     const targets = this._targets(STOP_STAGES).filter((cls) => this._container.isResolved(cls));
     await this._runStage('drain', targets, true, deadline);
     this._detachListeners();
     await this._runStage('shutdown', targets, true, deadline);
     this._moveTo('shutdown');
-    const reports = this._reports.slice(from);
+    const reports = this._reports.filter((r) => !before.has(r));
     log().info('application stopped', {
       hooks: reports.length,
       failed: reports.filter((r) => r.error !== undefined).length,
     });
-    // The last step: asynchronous providers write what they still hold.
-    await logger.flush();
+    // The last step: asynchronous providers write what they still hold, within what is left of the
+    // deadline, but never less than a second (or the whole stop time, when it is shorter), so the
+    // last lines get a chance even after slow hooks.
+    await this._within(
+      logger.flush(),
+      Math.max(deadline - performance.now(), Math.min(FLUSH_MIN_MS, this._stopTimeoutMs)),
+      'log flush timed out',
+    );
     return reports;
+  }
+
+  /**
+   * Waits for a step of the stop at most `timeoutMs`; when it takes longer, logs `timeoutMessage`
+   * and goes on. Never throws: a failure of the step is logged as well.
+   */
+  private async _within(
+    work: Promise<void>,
+    timeoutMs: number,
+    timeoutMessage: string,
+  ): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(
+        () => {
+          resolve('timeout');
+        },
+        Math.max(0, timeoutMs),
+      );
+      // Node keeps the process alive for a pending timer; browsers have no unref.
+      (timer as { unref?: () => void } | undefined)?.unref?.();
+    });
+    try {
+      const result = await Promise.race([work.then(() => 'done' as const), timeout]);
+      if (result === 'timeout') {
+        log().warn(timeoutMessage, { timeoutMs: Math.round(timeoutMs) });
+      }
+    } catch (e) {
+      log().error('lifecycle stop step failed', e, { step: timeoutMessage });
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** Logs the warnings and a summary of the config report once, after the load. */
@@ -485,11 +557,14 @@ export class Lifecycle {
   /** After a failed start: shuts down the instances created so far, never throws. */
   private async _shutdownCreated(): Promise<void> {
     this._detachListeners();
-    await hub.stop();
-    const targets = this._targets(STOP_STAGES).filter((cls) => this._container.isResolved(cls));
-    await this._runStage('shutdown', targets, true, performance.now() + this._stopTimeoutMs).catch(
-      () => undefined,
+    const deadline = performance.now() + this._stopTimeoutMs;
+    await this._within(
+      hub.stop(),
+      Math.min(this._hookTimeoutMs, this._stopTimeoutMs),
+      'hub stop timed out',
     );
+    const targets = this._targets(STOP_STAGES).filter((cls) => this._container.isResolved(cls));
+    await this._runStage('shutdown', targets, true, deadline).catch(() => undefined);
   }
 
   private _moveTo(next: LifecycleState): void {
@@ -528,6 +603,7 @@ export class Lifecycle {
     ordered: readonly AnyClass[],
     isStopping: boolean,
     deadline: number,
+    isUnit = false,
   ): Promise<void> {
     const withHooks = ordered.filter((cls) => hooksOf(cls, stage).length > 0);
     const base = isStopping ? [...withHooks].reverse() : withHooks;
@@ -549,7 +625,7 @@ export class Lifecycle {
           Math.min(hook.options.timeoutMs ?? this._hookTimeoutMs, remaining),
         );
         const report = await this._invoke(stage, cls, hook.member, timeoutMs);
-        this._reports.push(report);
+        this._addReport(report, isUnit);
         if (report.error !== undefined) {
           if (!isStopping) {
             // Thrown to the caller of `start`, which handles (and logs) it.
@@ -563,6 +639,34 @@ export class Lifecycle {
           });
         }
       }
+    }
+  }
+
+  /**
+   * Keeps a report. Unit reports are kept up to `maxUnitReports`: a unit that keeps failing to load
+   * must not grow the list for the whole life of the process; the oldest goes, counted and logged.
+   */
+  private _addReport(report: HookReport, isUnit: boolean): void {
+    this._reports.push(report);
+    if (!isUnit) {
+      return;
+    }
+    this._unitReports.add(report);
+    this._unitReportCount += 1;
+    if (this._unitReportCount <= this._maxUnitReports) {
+      return;
+    }
+    const oldest = this._reports.findIndex((r) => this._unitReports.has(r));
+    this._reports.splice(oldest, 1);
+    this._unitReportCount -= 1;
+    this._droppedReports += 1;
+    const now = Date.now();
+    if (this._dropLoggedAt === undefined || now - this._dropLoggedAt >= DROP_LOG_INTERVAL_MS) {
+      this._dropLoggedAt = now;
+      log().warn('lifecycle unit reports dropped', {
+        dropped: this._droppedReports,
+        kept: this._maxUnitReports,
+      });
     }
   }
 

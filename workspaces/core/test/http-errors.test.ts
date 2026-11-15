@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import {
   BaseError,
   ConflictError,
@@ -18,49 +20,49 @@ import {
 } from '@leyyo/core';
 
 describe('[23.1] HTTP errors', () => {
-  it('[23.1.1] one class per status, with its code, message and status', () => {
+  test('[23.1.1] one class per status, with its code, message and status', () => {
     const error = new NotFoundError({ entity: 'order', id: 7 });
-    expect(error).toBeInstanceOf(HttpError);
-    expect(error).toBeInstanceOf(BaseError);
-    expect(error.message).toBe('Not Found');
-    expect(error.params).toMatchObject({ $status: 404, entity: 'order' });
-    expect(error.params['$code']).toBeUndefined();
-    expect(error.code).toBe('NotFoundError');
-    expect(new ContentTooLargeError().params['$status']).toBe(413);
-    expect(new UnprocessableContentError().params['$status']).toBe(422);
+    assert.ok(error instanceof HttpError);
+    assert.ok(error instanceof BaseError);
+    assert.equal(error.message, 'Not Found');
+    testMatch.like(error.params, { $status: 404, entity: 'order' });
+    assert.equal(error.params['$code'], undefined);
+    assert.equal(error.code, 'NotFoundError');
+    assert.equal(new ContentTooLargeError().params['$status'], 413);
+    assert.equal(new UnprocessableContentError().params['$status'], 422);
     for (const [status, cls] of HTTP_ERROR_CLASSES) {
-      expect(new cls().params['$status']).toBe(status);
+      assert.equal(new cls().params['$status'], status);
     }
   });
 
-  it('[23.1.2] the registry finds the class of a status; others have none', () => {
-    expect(httpErrorRegistry.find(409)).toBe(ConflictError);
-    expect(httpErrorRegistry.find(418)).toBeUndefined();
-    expect(httpErrorRegistry.find(200)).toBeUndefined();
+  test('[23.1.2] the registry finds the class of a status; others have none', () => {
+    assert.equal(httpErrorRegistry.find(409), ConflictError);
+    assert.equal(httpErrorRegistry.find(418), undefined);
+    assert.equal(httpErrorRegistry.find(200), undefined);
     const ErrorClass = httpErrorRegistry.find(599) ?? HttpError;
-    expect(new ErrorClass().params['$status']).toBeUndefined();
+    assert.equal(new ErrorClass().params['$status'], undefined);
   });
 
-  it('[23.1.3] security and connection statuses carry their group', () => {
-    expect(new UnauthorizedError().group).toBe('security');
-    expect(new ForbiddenError().group).toBe('security');
-    expect(new ServiceUnavailableError().group).toBe('connection');
-    expect(new UnprocessableContentError().group).toBe('validation');
+  test('[23.1.3] security and connection statuses carry their group', () => {
+    assert.equal(new UnauthorizedError().group, 'security');
+    assert.equal(new ForbiddenError().group, 'security');
+    assert.equal(new ServiceUnavailableError().group, 'connection');
+    assert.equal(new UnprocessableContentError().group, 'validation');
   });
 
-  it('[23.1.4] a subclass inherits the status; it is found by its FQN or name, never a code', () => {
+  test('[23.1.4] a subclass inherits the status; it is found by its FQN or name, never a code', () => {
     @ErrorDef({ fqn: 'test.http.OrderLockedError', message: 'Order {{orderId}} is locked' })
     class OrderLockedError extends LockedError {}
     const error = new OrderLockedError({ orderId: 3 });
-    expect(error).toBeInstanceOf(LockedError);
-    expect(error.params['$status']).toBe(423);
-    expect(error.message).toBe('Order 3 is locked');
-    expect(errorPool.find('test.http.OrderLockedError')).toBe(OrderLockedError);
-    expect(errorPool.find('leyyo.core.LockedError')).toBe(LockedError);
+    assert.ok(error instanceof LockedError);
+    assert.equal(error.params['$status'], 423);
+    assert.equal(error.message, 'Order 3 is locked');
+    assert.equal(errorPool.find('test.http.OrderLockedError'), OrderLockedError);
+    assert.equal(errorPool.find('leyyo.core.LockedError'), LockedError);
   });
 
-  it('[23.1.5] the core errors with a status extend the matching class', () => {
-    expect(new RuleViolationError({ path: '$.name' })).toBeInstanceOf(UnprocessableContentError);
-    expect(new RuleViolationError({ path: '$.name' }).params['$code']).toBeUndefined();
+  test('[23.1.5] the core errors with a status extend the matching class', () => {
+    assert.ok(new RuleViolationError({ path: '$.name' }) instanceof UnprocessableContentError);
+    assert.equal(new RuleViolationError({ path: '$.name' }).params['$code'], undefined);
   });
 });

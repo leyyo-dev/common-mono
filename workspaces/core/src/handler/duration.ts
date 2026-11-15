@@ -1,16 +1,8 @@
 import { DeveloperError } from '../errors/base.error.ts';
-import { ErrorDef } from '../errors/error-def.ts';
-import { GatewayTimeoutError } from '../errors/http.errors.ts';
 import { builtin } from '../registry/builtins.ts';
 import { BUILTIN_CONTEXTS, registry } from '../registry/registry.ts';
 import { defineInterceptor } from './middleware.ts';
-
-/** A handler call took longer than its `@Timeout`. */
-@ErrorDef({
-  message: 'The call took longer than {{timeoutMs}} ms',
-  fqn: 'leyyo.core.HandlerTimeoutError',
-})
-export class HandlerTimeoutError extends GatewayTimeoutError {}
+import { HandlerTimeoutError } from './handler-timeout.error.ts';
 
 /**
  * Time limits of a handler or an outgoing call, all optional and ascending: above `expectedMs`
@@ -113,18 +105,26 @@ export const Duration = durationDef.factory((limits: DurationLimits) =>
   durationDef.decorate(limits),
 );
 
+/** The longest delay a timer of Node waits (2^31-1 ms); a longer one fires after 1 ms. */
+const MAX_TIMER_MS = 2_147_483_647;
+
 const timeoutDef = builtin('leyyo.core.Timeout', () =>
   defineInterceptor<number>({
     fqn: 'leyyo.core.Timeout',
     contexts: BUILTIN_CONTEXTS,
     inherit: 'override',
     validate: (ms) => {
-      if (!Number.isFinite(ms) || ms <= 0) {
-        throw new DeveloperError('leyyo.core.timeout.invalid', '@Timeout needs a positive time', {
-          timeoutMs: ms,
-          hint: '@Timeout fails a call that runs longer than its milliseconds; zero, a negative or a non-finite time cannot be waited.',
-          fix: 'Give a positive number of milliseconds, e.g. @Timeout(5000), or remove @Timeout for no limit.',
-        });
+      // Above 2^31-1 ms Node turns the delay of a timer into 1 ms: every call would fail at once.
+      if (!Number.isFinite(ms) || ms <= 0 || ms > MAX_TIMER_MS) {
+        throw new DeveloperError(
+          'leyyo.core.timeout.invalid',
+          `@Timeout needs a positive time up to 2147483647 ms`,
+          {
+            timeoutMs: ms,
+            hint: `@Timeout fails a call that runs longer than its milliseconds; zero, a negative, a non-finite time or one above 2147483647 ms (about 24.8 days, the longest timer of Node) cannot be waited.`,
+            fix: 'Give a positive number of milliseconds, e.g. @Timeout(5000), or remove @Timeout for no limit.',
+          },
+        );
       }
     },
     callback: async (_ctx: unknown, ms: number, call: () => Promise<unknown>) => {

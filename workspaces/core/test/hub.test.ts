@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
   callEndpointTool,
   config,
   DeveloperError,
   hub,
+  hubSigning,
+  logger,
   messagingCommandTool,
   type MessagingReaderCommand,
   systemInfo,
@@ -11,24 +14,25 @@ import {
   type HookTransport,
   type HubTopics,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 afterEach(async () => {
+  vi.useRealTimers();
   await hub.stop();
   await testResets.$testRun();
 });
 
 describe('[42.1] the hub', () => {
-  it('[42.1.1] without a transport nothing starts; a second transport is refused', async () => {
+  test('[42.1.1] without a transport nothing starts; a second transport is refused', async () => {
     await hub.start();
     const transport = testTool.transport();
     hub.use(transport);
-    expect(() => {
+    assert.throws(() => {
       hub.use(testTool.transport());
-    }).toThrow(DeveloperError);
-    expect(() => {
+    }, DeveloperError);
+    assert.throws(() => {
       hub.area({ name: 'calls' });
-    }).toThrow(DeveloperError);
+    }, DeveloperError);
   });
 });
 
@@ -70,7 +74,7 @@ class FakeTopics implements HubTopics {
 }
 
 describe('[42.2] domain topics', () => {
-  it('[42.2.1] a topic needed twice is one subscription; it stops with the last need', async () => {
+  test('[42.2.1] a topic needed twice is one subscription; it stops with the last need', async () => {
     const topics = new FakeTopics();
     hub.useTopics(topics);
     const heard: string[] = [];
@@ -81,15 +85,15 @@ describe('[42.2] domain topics', () => {
     const stopB = hub.need('i18n', 'com.acme.order-status.i18n-catalog-changed', (d) => {
       heard.push(`b:${String(d)}`);
     });
-    expect(topics.subscriptions).toEqual([]);
+    testMatch.same(topics.subscriptions, []);
     await hub.start();
-    expect(hub.topics).toEqual(['com.acme.order-status.i18n-catalog-changed']);
+    testMatch.same(hub.topics, ['com.acme.order-status.i18n-catalog-changed']);
     await topics.publish('com.acme.order-status.i18n-catalog-changed', 'x');
     const stopC = hub.need('entity', 'com.acme.brand.pair-changed', () => {
       throw new Error('broken listener');
     });
     await hub.whenSynced();
-    expect(hub.topics).toEqual([
+    testMatch.same(hub.topics, [
       'com.acme.brand.pair-changed',
       'com.acme.order-status.i18n-catalog-changed',
     ]);
@@ -101,36 +105,36 @@ describe('[42.2] domain topics', () => {
     stopB();
     stopC();
     await hub.whenSynced();
-    expect(hub.topics).toEqual([]);
-    expect(heard).toEqual(['a:x', 'b:x', 'b:z']);
-    expect(topics.subscriptions).toHaveLength(2);
+    testMatch.same(hub.topics, []);
+    testMatch.same(heard, ['a:x', 'b:x', 'b:z']);
+    assert.equal(topics.subscriptions.length, 2);
   });
 
-  it('[42.2.2] without useTopics needs are kept and nothing is heard', async () => {
+  test('[42.2.2] without useTopics needs are kept and nothing is heard', async () => {
     const stop = hub.need('entity', 'com.acme.brand.pair-changed', () => undefined);
     await hub.start();
-    expect(hub.topics).toEqual([]);
+    testMatch.same(hub.topics, []);
     stop();
-    expect(() => {
+    assert.throws(() => {
       hub.useTopics(new FakeTopics());
       hub.useTopics(new FakeTopics());
-    }).toThrow(DeveloperError);
+    }, DeveloperError);
   });
 });
 
 describe('[42.3] areas on their own', () => {
-  it('[42.3.1] an area takes its own transport and topic source, the others the default', async () => {
+  test('[42.3.1] an area takes its own transport and topic source, the others the default', async () => {
     config.load({ sources: [testTool.source({})] });
     const central = testTool.transport();
     const own = testTool.transport();
     hub.use(central);
     hub.area({ name: 'test-own', declare: () => ({ own: true }) });
     hub.use(own, { areas: ['test-own'] });
-    expect(hub.transportOf('test-own')).toBe(own);
-    expect(hub.transportOf('config')).toBe(central);
-    expect(() => {
+    assert.equal(hub.transportOf('test-own'), own);
+    assert.equal(hub.transportOf('config'), central);
+    assert.throws(() => {
       hub.use(testTool.transport(), { areas: ['test-own'] });
-    }).toThrow(DeveloperError);
+    }, DeveloperError);
     const pairs = new FakeTopics();
     const texts = new FakeTopics();
     hub.useTopics(pairs);
@@ -143,13 +147,16 @@ describe('[42.3] areas on their own', () => {
       heard.push(`text:${String(d)}`);
     });
     await hub.start();
-    expect(own.sent.map((s) => s.channel)).toEqual(['test-own.declared']);
-    expect(pairs.subscriptions).toEqual([['com.acme.brand.pair-changed']]);
-    expect(texts.subscriptions).toEqual([['com.acme.brand.i18n-catalog-changed']]);
+    testMatch.same(
+      own.sent.map((s) => s.channel),
+      ['test-own.declared'],
+    );
+    testMatch.same(pairs.subscriptions, [['com.acme.brand.pair-changed']]);
+    testMatch.same(texts.subscriptions, [['com.acme.brand.i18n-catalog-changed']]);
     await pairs.publish('com.acme.brand.pair-changed', 1);
     await texts.publish('com.acme.brand.i18n-catalog-changed', 2);
-    expect(heard).toEqual(['pair:1', 'text:2']);
-    expect(hub.topics).toEqual([
+    testMatch.same(heard, ['pair:1', 'text:2']);
+    testMatch.same(hub.topics, [
       'com.acme.brand.i18n-catalog-changed',
       'com.acme.brand.pair-changed',
     ]);
@@ -157,7 +164,7 @@ describe('[42.3] areas on their own', () => {
 });
 
 describe('[42.4] shared needs', () => {
-  it('[42.4.1] a shared need has a consumer of its own and its failures fail the message', async () => {
+  test('[42.4.1] a shared need has a consumer of its own and its failures fail the message', async () => {
     const topics = new FakeTopics();
     hub.useTopics(topics);
     hub.need('entity', 'com.acme.brand.pair-changed', () => {
@@ -172,18 +179,24 @@ describe('[42.4] shared needs', () => {
       { mode: 'shared' },
     );
     await hub.start();
-    expect([...topics.modes].sort()).toEqual(['broadcast', 'shared']);
-    await expect(
-      topics.handlers.get('broadcast')?.('com.acme.brand.pair-changed', undefined, {}),
-    ).resolves.toBeUndefined();
-    await expect(
-      topics.handlers.get('shared')?.('com.acme.brand.portion-changed', undefined, {}),
-    ).rejects.toThrow('database down');
+    testMatch.same([...topics.modes].sort(), ['broadcast', 'shared']);
+    const broadcast = topics.handlers.get('broadcast');
+    const shared = topics.handlers.get('shared');
+    assert.ok(broadcast !== undefined && shared !== undefined);
+    await assert.doesNotReject(async () => {
+      await broadcast('com.acme.brand.pair-changed', undefined, {});
+    });
+    await assert.rejects(
+      async () => {
+        await shared('com.acme.brand.portion-changed', undefined, {});
+      },
+      { message: /database down/ },
+    );
   });
 });
 
 describe('[42.5] reader commands', () => {
-  it('[42.5.2] without a package that brings commands nothing pauses; a brought pause holds until a resume', async () => {
+  test('[42.5.2] without a package that brings commands nothing pauses; a brought pause holds until a resume', async () => {
     const calls: string[] = [];
     const control = {
       pause: (c: MessagingReaderCommand) => void calls.push(`pause ${c.target ?? '*'}`),
@@ -193,27 +206,43 @@ describe('[42.5] reader commands', () => {
     messagingCommandTool.register('testq', control);
     messagingCommandTool.$leyyo.onRegister((area) => heard.push(area));
     messagingCommandTool.register('testr', control);
-    expect(heard).toEqual(expect.arrayContaining(['testq', 'testr']));
+    testMatch.same(heard, testMatch.someOf(['testq', 'testr']));
     const reader = { source: 'main', target: 'jobs.b' };
-    expect(messagingCommandTool.pauseOf('testq', reader)).toBeUndefined();
+    assert.equal(messagingCommandTool.pauseOf('testq', reader), undefined);
     await messagingCommandTool.$leyyo.pause('testq', { target: 'jobs.b', reason: 'down' });
     await messagingCommandTool.$leyyo.pause('testq', {
       service: 'another-service',
       target: 'jobs.c',
     });
-    expect(messagingCommandTool.pauseOf('testq', reader)?.reason).toBe('down');
-    expect(messagingCommandTool.matches({ pod: 'another-pod' }, reader)).toBe(false);
-    expect(
+    assert.equal(messagingCommandTool.pauseOf('testq', reader)?.reason, 'down');
+    assert.equal(messagingCommandTool.matches({ pod: 'another-pod' }, reader), false);
+    assert.equal(
       messagingCommandTool.matches({ service: systemInfo.serviceName ?? 'unknown' }, reader),
-    ).toBe(true);
+      true,
+    );
     await messagingCommandTool.$leyyo.resume('testq', { target: 'jobs.b' });
-    expect(messagingCommandTool.pauseOf('testq', reader)).toBeUndefined();
-    expect(calls).toEqual(['pause jobs.b', 'resume jobs.b']);
+    assert.equal(messagingCommandTool.pauseOf('testq', reader), undefined);
+    testMatch.same(calls, ['pause jobs.b', 'resume jobs.b']);
+  });
+
+  test('[42.5.3] a pause sent again replaces the one it repeats', async () => {
+    const control = { pause: () => undefined, resume: () => undefined };
+    messagingCommandTool.register('tests', control);
+    const reader = { source: 'main', target: 'jobs.d' };
+    for (let index = 0; index < 1000; index += 1) {
+      await messagingCommandTool.$leyyo.pause('tests', {
+        target: 'jobs.d',
+        reason: `try ${String(index)}`,
+      });
+    }
+    assert.equal(messagingCommandTool.pauseOf('tests', reader)?.reason, 'try 999');
+    await messagingCommandTool.$leyyo.resume('tests', { target: 'jobs.d' });
+    assert.equal(messagingCommandTool.pauseOf('tests', reader), undefined);
   });
 });
 
 describe('[42.7] call endpoints', () => {
-  it('[42.7.1] a declared endpoint goes up once, or at the start when the hub had no transport', async () => {
+  test('[42.7.1] a declared endpoint goes up once, or at the start when the hub had no transport', async () => {
     config.load({ sources: [testTool.source({})] });
     const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
     callEndpointTool.declare({ ...route, target: '/orders-api/orders/:orderId' });
@@ -225,12 +254,10 @@ describe('[42.7] call endpoints', () => {
       central.sent
         .filter((s) => s.channel === 'http.endpoint-declared')
         .map((s) => (s.data as { target: string }).target);
-    expect(declared()).toEqual(['/orders-api/orders']);
+    testMatch.same(declared(), ['/orders-api/orders']);
     await hub.start();
-    expect(declared()).toEqual(['/orders-api/orders', '/orders-api/orders/:orderId']);
-    expect(
-      central.sent.findLast((s) => s.channel === 'http.endpoint-declared')?.data,
-    ).toMatchObject({
+    testMatch.same(declared(), ['/orders-api/orders', '/orders-api/orders/:orderId']);
+    testMatch.like(central.sent.findLast((s) => s.channel === 'http.endpoint-declared')?.data, {
       service: systemInfo.serviceName ?? 'unknown',
       pod: systemInfo.hostname,
       area: 'http',
@@ -238,17 +265,18 @@ describe('[42.7] call endpoints', () => {
       method: 'GET',
       kind: 'declared',
     });
-    expect(
+    assert.equal(
       (
         central.sent.find((s) => s.channel === 'http.endpoint-declared')?.data as {
           serviceVersion?: string;
         }
       ).serviceVersion,
-    ).toBe(systemInfo.version);
-    expect(callEndpointTool.declared).toHaveLength(2);
+      systemInfo.version,
+    );
+    assert.equal(callEndpointTool.declared.length, 2);
   });
 
-  it('[42.7.2] the first call is observed; the refresh sends the declared and the used ones again', () => {
+  test('[42.7.2] the first call is observed; the refresh sends the declared and the used ones again', () => {
     const central = testTool.transport();
     hub.use(central);
     const client = {
@@ -262,15 +290,15 @@ describe('[42.7] call endpoints', () => {
     called();
     called();
     const channels = (): string[] => central.sent.map((s) => s.channel);
-    expect(channels()).toEqual(['grpc.endpoint-observed']);
+    testMatch.same(channels(), ['grpc.endpoint-observed']);
     callEndpointTool.$testRefresh();
-    expect(channels()).toEqual(['grpc.endpoint-observed', 'grpc.endpoint-observed']);
+    testMatch.same(channels(), ['grpc.endpoint-observed', 'grpc.endpoint-observed']);
     callEndpointTool.$testRefresh();
-    expect(channels()).toHaveLength(2);
-    expect(Object.keys(central.sent[0]?.data ?? {})).not.toContain('count');
+    assert.equal(channels().length, 2);
+    assert.ok(!Object.keys(central.sent[0]?.data ?? {}).includes('count'));
   });
 
-  it('[42.7.3] a transport that throws at once or returns no promise never fails the call', async () => {
+  test('[42.7.3] a transport that throws at once or returns no promise never fails the call', async () => {
     const broken: HookTransport = {
       send: () => {
         throw new Error('sync');
@@ -280,9 +308,326 @@ describe('[42.7] call endpoints', () => {
     };
     hub.use(broken);
     const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
-    expect(() => {
+    assert.doesNotThrow(() => {
       callEndpointTool.declare({ ...route, target: '/broken-api/orders' });
-    }).not.toThrow();
+    });
     await testTool.settle();
+  });
+
+  test('[42.7.4] the memory keeps at most 10,000 endpoints; the rest is counted and logged', () => {
+    const lines = logger.$testCapture();
+    const route = {
+      area: 'http',
+      tech: 'node',
+      role: 'client' as const,
+      method: 'GET',
+    };
+    for (let index = 0; index < 10_050; index += 1) {
+      callEndpointTool.declare({ ...route, target: `/orders-api/orders/${String(index)}` });
+    }
+    assert.equal(callEndpointTool.declared.length, 10_000);
+    const full = lines.filter(
+      (l) => l.message === 'endpoint memory is full; new endpoints are not remembered',
+    );
+    assert.equal(full.length, 1);
+    testMatch.like(full[0]?.fields, { kept: 10_000, dropped: 1, area: 'http' });
+  });
+});
+
+/** A topic source whose subscribe and stop fail while told to. */
+class FlakyTopics implements HubTopics {
+  readonly failSubscribe = new Set<string>();
+  failStop = false;
+  readonly live = new Map<string, readonly string[]>();
+  subscribes = 0;
+
+  subscribe(
+    topics: readonly string[],
+    _handler: (topic: string, key: string | undefined, data: unknown) => Promise<void>,
+    options: { mode: string },
+  ): Promise<() => Promise<void>> {
+    this.subscribes += 1;
+    if (this.failSubscribe.has(options.mode)) {
+      return Promise.reject(new Error('broker down'));
+    }
+    this.live.set(options.mode, topics);
+    return Promise.resolve(() => {
+      if (this.failStop) {
+        return Promise.reject(new Error('stop failed'));
+      }
+      this.live.delete(options.mode);
+      return Promise.resolve();
+    });
+  }
+}
+
+describe('[42.8] retries', () => {
+  test('[42.8.1] a failed subscribe fails only its mode and is tried again with a backoff', async () => {
+    vi.useFakeTimers();
+    const lines = logger.$testCapture();
+    const topics = new FlakyTopics();
+    topics.failSubscribe.add('broadcast');
+    hub.useTopics(topics);
+    hub.need('entity', 'com.acme.brand.pair-changed', () => undefined);
+    hub.need('entity', 'com.acme.brand.portion-changed', () => undefined, { mode: 'shared' });
+    await hub.start();
+    testMatch.same([...topics.live.keys()], ['shared']);
+    const warned = (): unknown[] =>
+      lines.filter((l) => l.message === 'the hub topics could not be subscribed');
+    assert.ok(warned().length > 0);
+    assert.equal(
+      lines.every((l) => l.fields?.['mode'] === 'broadcast'),
+      true,
+    );
+    // Nothing calls need() again: the timer alone tries the failed mode again.
+    const before = topics.subscribes;
+    await vi.advanceTimersByTimeAsync(1000);
+    await hub.whenSynced();
+    assert.equal(topics.subscribes, before + 1);
+    topics.failSubscribe.clear();
+    await vi.advanceTimersByTimeAsync(2000);
+    await hub.whenSynced();
+    testMatch.same([...topics.live.keys()].sort(), ['broadcast', 'shared']);
+    testMatch.same(hub.topics, ['com.acme.brand.pair-changed', 'com.acme.brand.portion-changed']);
+    // Once it follows every need, nothing is tried again.
+    await vi.advanceTimersByTimeAsync(60_000);
+    assert.equal(topics.subscribes, before + 2);
+  });
+
+  test('[42.8.2] a consumer whose stop fails is kept, tried again and stopped by hub.stop', async () => {
+    vi.useFakeTimers();
+    const topics = new FlakyTopics();
+    hub.useTopics(topics);
+    const stopNeed = hub.need('entity', 'com.acme.brand.pair-changed', () => undefined);
+    await hub.start();
+    topics.failStop = true;
+    stopNeed();
+    await hub.whenSynced();
+    testMatch.same(hub.topics, ['com.acme.brand.pair-changed']);
+    assert.equal(topics.live.has('broadcast'), true);
+    topics.failStop = false;
+    await hub.stop();
+    assert.equal(topics.live.size, 0);
+    testMatch.same(hub.topics, []);
+    // Stopped: no retry is left behind.
+    assert.equal(vi.getTimerCount(), 0);
+  });
+
+  test('[42.8.3] a channel that could not be consumed at start is tried again until it is', async () => {
+    vi.useFakeTimers();
+    const lines = logger.$testCapture();
+    const recording = testTool.transport();
+    let failures = 2;
+    const transport: HookTransport = {
+      send: (channel, data) => recording.send(channel, data),
+      request: (channel, data) => recording.request(channel, data),
+      consume: (channel, handler, options) =>
+        failures-- > 0
+          ? Promise.reject(new Error('central app down'))
+          : recording.consume(channel, handler, options),
+    };
+    const applied: unknown[] = [];
+    hub.area({
+      name: 'test-retry',
+      channels: [
+        {
+          channel: 'test-retry.changed',
+          mode: 'broadcast',
+          apply: (data) => {
+            applied.push(data);
+          },
+        },
+      ],
+    });
+    hub.use(transport, { areas: ['test-retry'] });
+    await hub.start();
+    assert.equal(recording.handlers.has('test-retry.changed'), false);
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(recording.handlers.has('test-retry.changed'), false);
+    await vi.advanceTimersByTimeAsync(2000);
+    assert.equal(recording.handlers.has('test-retry.changed'), true);
+    await recording.deliver('test-retry.changed', 7);
+    testMatch.same(applied, [7]);
+    assert.equal(
+      lines.filter((l) => l.message === 'a hub channel could not be listened to').length,
+      2,
+    );
+    await hub.stop();
+    assert.equal(recording.handlers.has('test-retry.changed'), false);
+  });
+
+  test('[42.8.4] hub.stop ends the retries of the channels', async () => {
+    vi.useFakeTimers();
+    let consumes = 0;
+    hub.area({
+      name: 'test-retry-stop',
+      channels: [{ channel: 'test-retry-stop.changed', mode: 'broadcast', apply: () => undefined }],
+    });
+    hub.use(
+      {
+        send: () => Promise.resolve(),
+        request: () => Promise.reject(new Error('no request')),
+        consume: () => {
+          consumes += 1;
+          return Promise.reject(new Error('central app down'));
+        },
+      },
+      { areas: ['test-retry-stop'] },
+    );
+    await hub.start();
+    await hub.stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    assert.equal(consumes, 1);
+  });
+});
+
+describe('[42.9] signed messages', () => {
+  const KEY = 'k'.repeat(32);
+  const OLD = 'o'.repeat(40);
+  const AREA_KEY = 'a'.repeat(48);
+
+  afterEach(() => {
+    config.$testReset();
+  });
+
+  /** An area that records what it applies, on a transport of its own. */
+  const areaOf = (
+    name: string,
+    signingKey?: string,
+  ): { applied: unknown[]; transport: ReturnType<typeof testTool.transport> } => {
+    const applied: unknown[] = [];
+    const transport = testTool.transport();
+    hub.area({
+      name,
+      channels: [
+        {
+          channel: `${name}.changed`,
+          mode: 'broadcast',
+          apply: (data) => {
+            applied.push(data);
+          },
+        },
+      ],
+      ...(signingKey === undefined ? {} : { signingKeys: () => ({ current: signingKey }) }),
+    });
+    hub.use(transport, { areas: [name] });
+    return { applied, transport };
+  };
+
+  test('[42.9.1] with HUB_SIGNING_KEY an unsigned message is dropped, a signed one applied without its signature', async () => {
+    config.load({ sources: [testTool.source({ HUB_SIGNING_KEY: KEY, IS_LOCAL: 'true' }, 'env')] });
+    const lines = logger.$testCapture();
+    const { applied, transport } = areaOf('sig-a');
+    await hub.start();
+    await transport.deliver('sig-a.changed', { levels: { '*': 'silent' }, version: 1 });
+    testMatch.same(applied, []);
+    assert.equal(
+      lines.some(
+        (l) =>
+          l.message === 'a hub message without a valid signature is dropped' &&
+          l.fields?.['reason'] === 'unsigned',
+      ),
+      true,
+    );
+    await transport.deliver(
+      'sig-a.changed',
+      hubSigning.sign('sig-a.changed', { version: 2, on: ['x'] }),
+    );
+    testMatch.same(applied, [{ version: 2, on: ['x'] }]);
+  });
+
+  test('[42.9.2] a changed payload, another channel, an old signature and a replay are dropped', async () => {
+    config.load({ sources: [testTool.source({ HUB_SIGNING_KEY: KEY, IS_LOCAL: 'true' }, 'env')] });
+    const { applied, transport } = areaOf('sig-b');
+    await hub.start();
+    const signed = hubSigning.sign('sig-b.changed', { version: 1, on: ['a'] });
+    await transport.deliver('sig-b.changed', { ...signed, on: ['*'] });
+    await transport.deliver(
+      'sig-b.changed',
+      hubSigning.sign('sig-other.changed', { version: 1, on: ['a'] }),
+    );
+    await transport.deliver(
+      'sig-b.changed',
+      hubSigning.sign('sig-b.changed', { version: 1 }, undefined, Date.now() - 301_000),
+    );
+    await transport.deliver(
+      'sig-b.changed',
+      hubSigning.sign('sig-b.changed', { version: 1 }, { current: 'z'.repeat(32) }),
+    );
+    testMatch.same(applied, []);
+    await transport.deliver('sig-b.changed', signed);
+    await transport.deliver('sig-b.changed', signed);
+    testMatch.same(applied, [{ version: 1, on: ['a'] }]);
+  });
+
+  test('[42.9.3] the previous key is taken while a rotation runs; an area key replaces the default', async () => {
+    config.load({
+      sources: [
+        testTool.source(
+          { HUB_SIGNING_KEY: KEY, HUB_PREVIOUS_SIGNING_KEY: OLD, IS_LOCAL: 'true' },
+          'env',
+        ),
+      ],
+    });
+    const plain = areaOf('sig-c');
+    const own = areaOf('sig-d', AREA_KEY);
+    await hub.start();
+    await plain.transport.deliver(
+      'sig-c.changed',
+      hubSigning.sign('sig-c.changed', { version: 1 }, { current: OLD }),
+    );
+    testMatch.same(plain.applied, [{ version: 1 }]);
+    await own.transport.deliver('sig-d.changed', hubSigning.sign('sig-d.changed', { version: 1 }));
+    testMatch.same(own.applied, []);
+    await own.transport.deliver(
+      'sig-d.changed',
+      hubSigning.sign('sig-d.changed', { version: 2 }, { current: AREA_KEY }),
+    );
+    testMatch.same(own.applied, [{ version: 2 }]);
+  });
+
+  test('[42.9.4] a key under 32 bytes stops the start', async () => {
+    config.load({ sources: [testTool.source({ HUB_SIGNING_KEY: 'short' }, 'env')] });
+    areaOf('sig-e');
+    await assert.rejects(hub.start(), DeveloperError);
+  });
+
+  test('[42.9.5] without a key messages are taken as they come, with one warning outside local runs', async () => {
+    config.load({ sources: [testTool.source({}, 'env')] });
+    const lines = logger.$testCapture();
+    const { applied, transport } = areaOf('sig-f');
+    await hub.start();
+    await transport.deliver('sig-f.changed', { version: 1 });
+    testMatch.same(applied, [{ version: 1 }]);
+    assert.equal(
+      lines.filter((l) => l.message === 'the hub takes downstream messages without a signature')
+        .length,
+      1,
+    );
+  });
+
+  test('[42.9.6] the answer of a resync is checked too', async () => {
+    config.load({ sources: [testTool.source({ HUB_SIGNING_KEY: KEY, IS_LOCAL: 'true' }, 'env')] });
+    const answers: unknown[] = [];
+    const transport = testTool.transport();
+    hub.area({
+      name: 'sig-g',
+      resync: {
+        channel: 'sig-g.state',
+        isOn: () => true,
+        request: () => ({}),
+        apply: (answer) => {
+          answers.push(answer);
+        },
+      },
+    });
+    hub.use(transport, { areas: ['sig-g'] });
+    transport.answer = { version: 3 };
+    await hub.start();
+    testMatch.same(answers, []);
+    await hub.stop();
+    transport.answer = hubSigning.sign('sig-g.state', { version: 4 });
+    await hub.start();
+    testMatch.same(answers, [{ version: 4 }]);
   });
 });

@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import {
   config,
   container,
@@ -16,9 +18,10 @@ describe('[37.1] testResets', () => {
     await testResets.$testRun();
   });
 
-  it('[37.1.1] the resets of @leyyo/core are registered', () => {
-    expect(testResets.names).toEqual(
-      expect.arrayContaining([
+  test('[37.1.1] the resets of @leyyo/core are registered', () => {
+    testMatch.same(
+      testResets.names,
+      testMatch.someOf([
         'leyyo.core.container',
         'leyyo.core.lifecycle',
         'leyyo.core.config',
@@ -28,7 +31,7 @@ describe('[37.1] testResets', () => {
     );
   });
 
-  it('[37.1.2] resets run the last registered first, a name given again replaces its reset', async () => {
+  test('[37.1.2] resets run the last registered first, a name given again replaces its reset', async () => {
     const order: string[] = [];
     testResets.register('test.a', () => {
       order.push('a1');
@@ -41,10 +44,10 @@ describe('[37.1] testResets', () => {
       order.push('a2');
     });
     await testResets.$testRun();
-    expect(order).toEqual(['b', 'a2']);
+    testMatch.same(order, ['b', 'a2']);
   });
 
-  it('[37.1.3] a failing reset does not stop the others; the failures come together', async () => {
+  test('[37.1.3] a failing reset does not stop the others; the failures come together', async () => {
     const order: string[] = [];
     testResets.register('test.a', () => {
       order.push('a');
@@ -56,21 +59,21 @@ describe('[37.1] testResets', () => {
       () => undefined,
       (e: unknown) => e,
     );
-    expect(err).toBeInstanceOf(MultipleError);
-    expect((err as MultipleError).params).toMatchObject({ names: ['test.b'] });
-    expect(order).toEqual(['a']);
+    assert.ok(err instanceof MultipleError);
+    testMatch.like(err.params, { names: ['test.b'] });
+    testMatch.same(order, ['a']);
   });
 
-  it('[37.1.4] one run puts the container, the lifecycle, the registry lock and config back', async () => {
+  test('[37.1.4] one run puts the container, the lifecycle, the registry lock and config back', async () => {
     const answer = token<number>('test.resets.answer');
     container.provide(answer, { useValue: 42 });
     await lifecycle.start();
-    expect(lifecycle.state).toBe('running');
+    assert.equal(lifecycle.state, 'running');
     await lifecycle.stop();
     await testResets.$testRun();
-    expect(container.has(answer)).toBe(false);
-    expect(lifecycle.state).toBe('define');
-    expect(config.isLoaded).toBe(false);
-    expect(registry.isLocked).toBe(false);
+    assert.equal(container.has(answer), false);
+    assert.equal(lifecycle.state, 'define');
+    assert.equal(config.isLoaded, false);
+    assert.equal(registry.isLocked, false);
   });
 });

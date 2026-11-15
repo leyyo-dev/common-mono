@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
   checkRevivable,
   config,
@@ -24,7 +25,7 @@ import {
   type ErrorParams,
   type ErrorResponse,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 @ErrorDef({ fqn: 'test.ConflictError', status: 409 })
 class ConflictError extends BaseError {}
@@ -54,149 +55,153 @@ class FieldError extends BaseError {
 }
 
 describe('[3.1] custom constructors', () => {
-  it('[3.1.1] a subclass constructor builds message and params', () => {
+  test('[3.1.1] a subclass constructor builds message and params', () => {
     const err = new OrderLockedError(42, 'ali');
-    expect(err).toBeInstanceOf(ConflictError);
-    expect(err.name).toBe('OrderLockedError');
-    expect(err.message).toBe('Order 42 is locked by ali');
-    expect(err.params).toEqual({
+    assert.ok(err instanceof ConflictError);
+    assert.equal(err.name, 'OrderLockedError');
+    assert.equal(err.message, 'Order 42 is locked by ali');
+    testMatch.same(err.params, {
       orderId: 42,
       lockedBy: 'ali',
       $status: 409,
     });
-    expect(err.orderId).toBe(42);
-    expect(err.code).toBe('OrderLockedError');
+    assert.equal(err.orderId, 42);
+    assert.equal(err.code, 'OrderLockedError');
   });
 
-  it('[3.1.2] from/cast hydrate the class without running its constructor', () => {
+  test('[3.1.2] from/cast hydrate the class without running its constructor', () => {
     const err = OrderLockedError.from(new Error('db said no'), { orderId: 7, lockedBy: 'veli' });
-    expect(err).toBeInstanceOf(OrderLockedError);
-    expect(err.orderId).toBe(7);
-    expect(err.message).toBe('Order 7 is locked by veli');
-    expect(err.$causes).toHaveLength(1);
+    assert.ok(err instanceof OrderLockedError);
+    assert.equal(err.orderId, 7);
+    assert.equal(err.message, 'Order 7 is locked by veli');
+    assert.equal(err.$causes.length, 1);
   });
 
-  it('[3.1.3] createError gives the same shape as the constructor', () => {
+  test('[3.1.3] createError gives the same shape as the constructor', () => {
     const viaCtor = new OrderLockedError(1, 'a');
     const viaHydration = createError(OrderLockedError, undefined, { orderId: 1, lockedBy: 'a' });
-    expect(viaHydration.toPublicJSON()).toEqual(viaCtor.toPublicJSON());
-    expect(Object.keys(viaHydration)).toEqual(Object.keys(viaCtor));
+    testMatch.same(viaHydration.toPublicJSON(), viaCtor.toPublicJSON());
+    testMatch.same(Object.keys(viaHydration), Object.keys(viaCtor));
   });
 
-  it('[3.1.4] DeveloperError takes a code, a message and params', () => {
+  test('[3.1.4] DeveloperError takes a code, a message and params', () => {
     const err = new DeveloperError('leyyo.test.wrong', 'Wrong usage', { option: 'x' });
-    expect(err.code).toBe('leyyo.test.wrong');
-    expect(err.params).toEqual({ option: 'x', $code: 'leyyo.test.wrong' });
+    assert.equal(err.code, 'leyyo.test.wrong');
+    testMatch.same(err.params, { option: 'x', $code: 'leyyo.test.wrong' });
     const wrapped = DeveloperError.from(new Error('inner'), 'Bad config', {
       $code: 'leyyo.test.cfg',
     });
-    expect(wrapped).toBeInstanceOf(DeveloperError);
-    expect(wrapped.code).toBe('leyyo.test.cfg');
+    assert.ok(wrapped instanceof DeveloperError);
+    assert.equal(wrapped.code, 'leyyo.test.cfg');
   });
 
-  it('[3.1.5] code falls back to the name', () => {
-    expect(new InvalidValueError().code).toBe('InvalidValueError');
-    expect(new InvalidValueError().message).toBe('Invalid value');
+  test('[3.1.5] code falls back to the name', () => {
+    assert.equal(new InvalidValueError().code, 'InvalidValueError');
+    assert.equal(new InvalidValueError().message, 'Invalid value');
   });
 
-  it('[3.1.6] a hydrated MultipleError always has items', () => {
+  test('[3.1.6] a hydrated MultipleError always has items', () => {
     const err = MultipleError.from(new Error('x'));
-    expect(err.items).toEqual([]);
-    expect(err.toJSON().items).toEqual([]);
+    testMatch.same(err.items, []);
+    testMatch.same(err.toJSON().items, []);
   });
 });
 
 describe('[3.2] @ErrorDef', () => {
-  it('[3.2.1] sets status and message as class defaults, inherited ones kept; no code', () => {
-    expect(ConflictError.defParams).toEqual({ $status: 409 });
-    expect(OrderLockedError.defParams).toEqual({ $status: 409 });
-    expect(OrderLockedError.defMessage).toBe('Order {{orderId}} is locked by {{lockedBy}}');
+  test('[3.2.1] sets status and message as class defaults, inherited ones kept; no code', () => {
+    testMatch.same(ConflictError.defParams, { $status: 409 });
+    testMatch.same(OrderLockedError.defParams, { $status: 409 });
+    assert.equal(OrderLockedError.defMessage, 'Order {{orderId}} is locked by {{lockedBy}}');
   });
 
-  it('[3.2.2] registers the class by name and FQN', () => {
-    expect(errorPool.find('sales.order.locked')).toBeUndefined();
-    expect(errorPool.find('OrderLockedError')).toBe(OrderLockedError);
-    expect(errorPool.find('com.yelmer.sales.OrderLockedError')).toBe(OrderLockedError);
-    expect(findByFqn('com.yelmer.sales.OrderLockedError')).toBe(OrderLockedError);
-    expect(errorPool.classes).toContain(ConflictError);
+  test('[3.2.2] registers the class by name and FQN', () => {
+    assert.equal(errorPool.find('sales.order.locked'), undefined);
+    assert.equal(errorPool.find('OrderLockedError'), OrderLockedError);
+    assert.equal(errorPool.find('com.yelmer.sales.OrderLockedError'), OrderLockedError);
+    assert.equal(findByFqn('com.yelmer.sales.OrderLockedError'), OrderLockedError);
+    assert.ok(errorPool.classes.includes(ConflictError));
   });
 
-  it('[3.2.3] merges an own static defParams with the decorator params', () => {
+  test('[3.2.3] merges an own static defParams with the decorator params', () => {
     @ErrorDef({ status: 400, params: { field: 'email' } })
     class EmailError extends BaseError {
       static override readonly defParams: ErrorParams = { $code: 'test.email', field: 'x' };
     }
-    expect(new EmailError().params).toEqual({ $code: 'test.email', field: 'email', $status: 400 });
+    testMatch.same(new EmailError().params, { $code: 'test.email', field: 'email', $status: 400 });
   });
 
-  it('[3.2.5] rejects classes that are not BaseErrors and invalid status', () => {
-    expect(() => {
-      @ErrorDef({ fqn: 'test.Plain' })
-      class Plain {
-        readonly value = 1;
-      }
-      return Plain;
-    }).toThrow(/BaseError subclasses/);
-    expect(() => ErrorDef({ status: 4.5 })).toThrow(
-      expect.objectContaining({ code: 'leyyo.core.error-def.invalid-status' }),
+  test('[3.2.5] rejects classes that are not BaseErrors and invalid status', () => {
+    assert.throws(
+      () => {
+        @ErrorDef({ fqn: 'test.Plain' })
+        class Plain {
+          readonly value = 1;
+        }
+        return Plain;
+      },
+      { message: /BaseError subclasses/ },
+    );
+    assert.throws(
+      () => ErrorDef({ status: 4.5 }),
+      testMatch.error({ code: 'leyyo.core.error-def.invalid-status' }),
     );
   });
 });
 
 describe('[3.3] reviveError', () => {
-  it('[3.3.1] revives a registered class from its public JSON', () => {
+  test('[3.3.1] revives a registered class from its public JSON', () => {
     const json = JSON.parse(
       JSON.stringify(new OrderLockedError(5, 'can').toPublicJSON()),
     ) as ReturnType<BaseError['toPublicJSON']>;
     const err = reviveError(json);
-    expect(err).toBeInstanceOf(OrderLockedError);
-    expect((err as OrderLockedError).orderId).toBe(5);
-    expect(err.message).toBe('Order 5 is locked by can');
-    expect(err.stack).toMatch(/^OrderLockedError: Order 5/);
+    assert.ok(err instanceof OrderLockedError);
+    assert.equal(err.orderId, 5);
+    assert.equal(err.message, 'Order 5 is locked by can');
+    assert.match(err.stack ?? '', /^OrderLockedError: Order 5/);
   });
 
-  it('[3.3.2] an unknown error becomes a BaseError keeping its name and code', () => {
+  test('[3.3.2] an unknown error becomes a BaseError keeping its name and a 4xx status, never its code', () => {
     const err = reviveError({
       name: 'RemoteOnlyError',
       message: 'remote',
       params: { $code: 'remote.only', $status: 418 },
     });
-    expect(err.constructor).toBe(BaseError);
-    expect(err.name).toBe('RemoteOnlyError');
-    expect(err.code).toBe('remote.only');
-    expect(err.params['$status']).toBe(418);
+    assert.equal(err.constructor, BaseError);
+    assert.equal(err.name, 'RemoteOnlyError');
+    assert.equal(err.code, 'RemoteOnlyError');
+    assert.equal(err.params['$status'], 418);
   });
 
-  it('[3.3.3] never accepts sensitive values and keeps received params as they are', () => {
+  test('[3.3.3] never accepts sensitive values or reserved params; the class decides its status', () => {
     const err = reviveError({
       name: 'ConflictError',
       message: 'm',
-      params: { $code: 'test.conflict', $status: 499, $sensitive: { token: 'x' } },
+      params: { $code: 'test.conflict', $status: 499, $sensitive: { token: 'x' }, id: 3 },
     });
-    expect(err).toBeInstanceOf(ConflictError);
-    expect(err.params).toEqual({ $code: 'test.conflict', $status: 499 });
-    expect(err.sensitive).toEqual({});
+    assert.ok(err instanceof ConflictError);
+    testMatch.same(err.params, { id: 3, $status: 409 });
+    testMatch.same(err.sensitive, {});
   });
 
-  it('[3.3.4] revives MultipleError items', () => {
+  test('[3.3.4] revives MultipleError items', () => {
     const multiple = MultipleError.of([new ConflictError(), new OrderLockedError(1, 'a')]);
     const err = reviveError(multiple.toPublicJSON());
-    expect(err).toBeInstanceOf(MultipleError);
-    const items = (err as MultipleError).items;
-    expect(items[0]).toBeInstanceOf(ConflictError);
-    expect(items[1]).toBeInstanceOf(OrderLockedError);
-    expect(err.params['$status']).toBe(409);
+    assert.ok(err instanceof MultipleError);
+    const items = err.items;
+    assert.ok(items[0] instanceof ConflictError);
+    assert.ok(items[1] instanceof OrderLockedError);
+    assert.equal(err.params['$status'], 409);
   });
 
-  it('[3.3.5] checkRevivable passes for well-formed errors and reports field state', () => {
-    expect(checkRevivable(new OrderLockedError(3, 'x'))).toEqual([]);
-    expect(checkRevivable(MultipleError.of([new ConflictError()]))).toEqual([]);
+  test('[3.3.5] checkRevivable passes for well-formed errors and reports field state', () => {
+    testMatch.same(checkRevivable(new OrderLockedError(3, 'x')), []);
+    testMatch.same(checkRevivable(MultipleError.of([new ConflictError()])), []);
     const problems = checkRevivable(new FieldError('kept'));
-    expect(problems.join('\n')).toMatch(/own fields outside params .*extra/);
-    expect(problems.join('\n')).toMatch(/revived as BaseError instead of FieldError/);
+    assert.match(problems.join('\n'), /own fields outside params .*extra/);
+    assert.match(problems.join('\n'), /revived as BaseError instead of FieldError/);
   });
 
-  it('[3.3.6] two classes of one name in two packages revive into their own class', () => {
+  test('[3.3.6] two classes of one name in two packages revive into their own class', () => {
     const first = (() => {
       @ErrorDef({ fqn: 'com.first.SameNameError' })
       class SameNameError extends BaseError {}
@@ -207,9 +212,9 @@ describe('[3.3] reviveError', () => {
       class SameNameError extends BaseError {}
       return SameNameError;
     })();
-    expect(reviveError(new first('one').toPublicJSON())).toBeInstanceOf(first);
-    expect(reviveError(new second('two').toPublicJSON())).toBeInstanceOf(second);
-    expect(errorPool.find('com.first.SameNameError')).toBe(first);
+    assert.ok(reviveError(new first('one').toPublicJSON()) instanceof first);
+    assert.ok(reviveError(new second('two').toPublicJSON()) instanceof second);
+    assert.equal(errorPool.find('com.first.SameNameError'), first);
   });
 });
 
@@ -222,77 +227,87 @@ describe('[3.4] i18n', () => {
     },
   });
 
-  it('[3.4.1] formatErrorText fills placeholders and leaves unknown ones', () => {
-    expect(formatErrorText('{{a}} / {{ b }} / {{c}}', { a: 1, b: [2, 3] })).toBe(
+  test('[3.4.1] formatErrorText fills placeholders and leaves unknown ones', () => {
+    assert.equal(
+      formatErrorText('{{a}} / {{ b }} / {{c}}', { a: 1, b: [2, 3] }),
       '1 / 2, 3 / {{c}}',
     );
-    expect(formatErrorText('{{o}}', { o: { x: 1 } })).toBe('{"x":1}');
+    assert.equal(formatErrorText('{{o}}', { o: { x: 1 } }), '{"x":1}');
   });
 
-  it('[3.4.2] looks up by FQN, then name, then falls back to the message', () => {
-    expect(localizeError(new OrderLockedError(9, 'ayşe'), 'tr-TR', texts)).toBe(
+  test('[3.4.2] looks up by FQN, then name, then falls back to the message', () => {
+    assert.equal(
+      localizeError(new OrderLockedError(9, 'ayşe'), 'tr-TR', texts),
       '9 numaralı sipariş ayşe tarafından kilitli',
     );
     class ConflictError extends BaseError {}
-    expect(localizeError(new ConflictError('Conflict'), 'tr', texts)).toBe('Çakışma');
-    expect(localizeError(new BaseError('Conflict', { $code: 'ConflictError' }), 'tr', texts)).toBe(
+    assert.equal(localizeError(new ConflictError('Conflict'), 'tr', texts), 'Çakışma');
+    assert.equal(
+      localizeError(new BaseError('Conflict', { $code: 'ConflictError' }), 'tr', texts),
       'Conflict',
     );
-    expect(localizeError(new InvalidValueError(), 'tr', texts)).toBe('Invalid value');
+    assert.equal(localizeError(new InvalidValueError(), 'tr', texts), 'Invalid value');
   });
 
-  it('[3.4.3] texts can be replaced at runtime', () => {
+  test('[3.4.3] texts can be replaced at runtime', () => {
     const source = new MapErrorTextSource();
     source.set('de', { 'test.ConflictError': 'Konflikt' });
-    expect(localizeError(new ConflictError(), 'de', source)).toBe('Konflikt');
+    assert.equal(localizeError(new ConflictError(), 'de', source), 'Konflikt');
     source.clear('de');
-    expect(localizeError(new ConflictError(), 'de', source)).toBe('');
+    assert.equal(localizeError(new ConflictError(), 'de', source), '');
   });
 
-  it('[3.4.4] a developer error by its key, a rule violation by its validator', () => {
+  test('[3.4.4] a developer error by its key, a rule violation by its validator', () => {
     const source = new MapErrorTextSource({
       tr: {
         'test.key': 'Anahtar {{name}}',
         'test.MinLength': 'En az {{min}} karakter',
       },
     });
-    expect(localizeError(new DeveloperError('test.key', { name: 'x' }), 'tr', source)).toBe(
+    assert.equal(
+      localizeError(new DeveloperError('test.key', { name: 'x' }), 'tr', source),
       'Anahtar x',
     );
     const violation = new RuleViolationError('Too short', { rule: 'test.MinLength', min: 3 });
-    expect(localizeError(violation, 'tr', source)).toBe('En az 3 karakter');
+    assert.equal(localizeError(violation, 'tr', source), 'En az 3 karakter');
   });
 });
 
 describe('[3.5] error groups', () => {
-  it('[3.5.1] a group is inherited and a subclass overrides it', () => {
+  test('[3.5.1] a group is inherited and a subclass overrides it', () => {
     @ErrorDef({ group: 'connection' })
     class ParentError extends BaseError {}
     class ChildError extends ParentError {}
     class OtherError extends ParentError {
       static override readonly defGroup: string = 'security';
     }
-    expect(new ParentError().group).toBe('connection');
-    expect(new ChildError().group).toBe('connection');
-    expect(new OtherError().group).toBe('security');
-    expect(new BaseError('plain').group).toBeUndefined();
-    expect(new DeveloperError('test.dev', 'mistake').group).toBe('developer');
-    expect(new InvalidValueError().group).toBe('validation');
-    expect(new ChildError().toJSON().group).toBe('connection');
+    assert.equal(new ParentError().group, 'connection');
+    assert.equal(new ChildError().group, 'connection');
+    assert.equal(new OtherError().group, 'security');
+    assert.equal(new BaseError('plain').group, undefined);
+    assert.equal(new DeveloperError('test.dev', 'mistake').group, 'developer');
+    assert.equal(new InvalidValueError().group, 'validation');
+    assert.equal(new ChildError().toJSON().group, 'connection');
   });
 
-  it('[3.5.2] `$group` of an error overrides its class; unknown groups are refused', () => {
-    expect(new BaseError('denied', { $group: 'security' }).group).toBe('security');
-    expect(() => {
-      @ErrorDef({ group: 'nope' })
-      class NopeError extends BaseError {}
-      return NopeError;
-    }).toThrow('Error group "nope" is not defined');
+  test('[3.5.2] `$group` of an error overrides its class; unknown groups are refused', () => {
+    assert.equal(new BaseError('denied', { $group: 'security' }).group, 'security');
+    assert.throws(
+      () => {
+        @ErrorDef({ group: 'nope' })
+        class NopeError extends BaseError {}
+        return NopeError;
+      },
+      { message: /Error group "nope" is not defined/ },
+    );
     defineErrorGroup('billing');
-    expect(isErrorGroup('billing')).toBe(true);
-    expect(() => {
-      defineErrorGroup('Billing');
-    }).toThrow('kebab-case');
+    assert.equal(isErrorGroup('billing'), true);
+    assert.throws(
+      () => {
+        defineErrorGroup('Billing');
+      },
+      { message: /kebab-case/ },
+    );
   });
 });
 
@@ -310,21 +325,21 @@ describe('[3.6] error answers', () => {
     config.$testReset();
   });
 
-  it('[3.6.1] the body carries the FQN, the time, the correlation id and this service', () => {
+  test('[3.6.1] the body carries the FQN, the time, the correlation id and this service', () => {
     const before = Date.now();
     const body = bodyOf(new OrderLockedError(7, 'ann'), 'corr-1');
-    expect(body).toMatchObject({
+    testMatch.like(body, {
       name: 'com.yelmer.sales.OrderLockedError',
       message: 'Order 7 is locked by ann',
       params: { orderId: 7, lockedBy: 'ann' },
       correlation: 'corr-1',
       services: [own],
     });
-    expect(body.time).toBeGreaterThanOrEqual(before);
-    expect(body).not.toHaveProperty('correlationId');
+    assert.ok(body.time >= before);
+    assert.ok(!('correlationId' in body));
   });
 
-  it('[3.6.2] an error passed on as it is adds this service; one thrown as another starts again', () => {
+  test('[3.6.2] an error passed on as it is adds this service; one thrown as another starts again', () => {
     const revived = reviveError({
       name: 'com.yelmer.sales.OrderLockedError',
       message: 'Order 7 is locked by ann',
@@ -332,12 +347,12 @@ describe('[3.6] error answers', () => {
       time: 1,
       services: ['stock-service', 'order-service'],
     });
-    expect(errorServices.find(revived)).toEqual(['stock-service', 'order-service']);
-    expect(bodyOf(revived).services).toEqual(['stock-service', 'order-service', own]);
-    expect(bodyOf(InvalidValueError.from(revived)).services).toEqual([own]);
+    testMatch.same(errorServices.find(revived), ['stock-service', 'order-service']);
+    testMatch.same(bodyOf(revived).services, ['stock-service', 'order-service', own]);
+    testMatch.same(bodyOf(InvalidValueError.from(revived)).services, [own]);
   });
 
-  it('[3.6.3] ERRORS_SERVICES_MAX keeps the last services, 0 leaves the list out', () => {
+  test('[3.6.3] ERRORS_SERVICES_MAX keeps the last services, 0 leaves the list out', () => {
     const revived = reviveError({
       name: 'test.ConflictError',
       message: 'conflict',
@@ -345,45 +360,142 @@ describe('[3.6] error answers', () => {
       services: ['a', 'b'],
     });
     config.load({ sources: [testTool.source({ ERRORS_SERVICES_MAX: '2' }, 'env')] });
-    expect(bodyOf(revived).services).toEqual(['b', own]);
+    testMatch.same(bodyOf(revived).services, ['b', own]);
     config.$testReset();
     config.load({ sources: [testTool.source({ ERRORS_SERVICES_MAX: '0' }, 'env')] });
-    expect(bodyOf(revived)).not.toHaveProperty('services');
+    assert.ok(!('services' in bodyOf(revived)));
   });
 
-  it('[3.6.4] items go one level: a nested multiple error gives its own items', () => {
+  test('[3.6.4] items go one level: a nested multiple error gives its own items', () => {
     const inner = MultipleError.of([new ConflictError('b'), new ConflictError('c')]);
     const outer = MultipleError.of([new ConflictError('a'), inner]);
     const body = bodyOf(outer);
-    expect(body.items?.map((i) => i.message)).toEqual(['a', 'b', 'c']);
-    expect(body.items?.every((i) => !('items' in i))).toBe(true);
+    testMatch.same(
+      body.items?.map((i) => i.message),
+      ['a', 'b', 'c'],
+    );
+    assert.equal(
+      body.items?.every((i) => !('items' in i)),
+      true,
+    );
   });
 
-  it('[3.6.5] a 5xx hides the error but keeps the time and the services', () => {
+  test('[3.6.5] a 5xx hides the error but keeps the time and the services', () => {
     const body = bodyOf(new BaseError('secret'));
-    expect(body).toMatchObject({ name: 'InternalError', message: 'Internal error', params: {} });
-    expect(body.services).toEqual([own]);
-    expect(typeof body.time).toBe('number');
+    testMatch.like(body, { name: 'InternalError', message: 'Internal error', params: {} });
+    testMatch.same(body.services, [own]);
+    assert.equal(typeof body.time, 'number');
   });
 
-  it('[3.6.6] an unknown name keeps its name on the way back out', () => {
+  test('[3.6.6] an unknown name keeps its name on the way back out', () => {
     const revived = reviveError({ name: 'com.other.GoneError', message: 'gone', params: {} });
-    expect(revived.toPublicJSON().name).toBe('com.other.GoneError');
+    assert.equal(revived.toPublicJSON().name, 'com.other.GoneError');
   });
 
-  it('[3.6.7] a shown 5xx answers as it is; its subclasses too, unless they hide it again', () => {
+  test('[3.6.7] a shown 5xx answers as it is; its subclasses too, unless they hide it again', () => {
     @ErrorDef({ message: 'Off until {{until}}', isShown: true, fqn: 'test.errors.OffError' })
     class OffError extends ServiceUnavailableError {}
     class LongOffError extends OffError {}
     @ErrorDef({ isShown: false })
     class HiddenOffError extends OffError {}
-    expect(bodyOf(new OffError({ until: 'noon' }))).toMatchObject({
+    testMatch.like(bodyOf(new OffError({ until: 'noon' })), {
       name: 'test.errors.OffError',
       message: 'Off until noon',
       params: { until: 'noon', $status: 503 },
     });
-    expect(bodyOf(new LongOffError({ until: 'noon' })).message).toBe('Off until noon');
-    expect(bodyOf(new HiddenOffError()).name).toBe('InternalError');
-    expect(bodyOf(new ServiceUnavailableError()).name).toBe('InternalError');
+    assert.equal(bodyOf(new LongOffError({ until: 'noon' })).message, 'Off until noon');
+    assert.equal(bodyOf(new HiddenOffError()).name, 'InternalError');
+    assert.equal(bodyOf(new ServiceUnavailableError()).name, 'InternalError');
+  });
+});
+
+describe('[3.7] errors from other services', () => {
+  const resultOf = (thrown: unknown): { status: number; name: string } => {
+    const result = toErrorResult(thrown);
+    if (result.ok) {
+      throw new BaseError('expected a failed result');
+    }
+    return { status: result.status, name: result.body.name };
+  };
+
+  test('[3.7.1] a peer never picks the status, the group or the code of a known class', () => {
+    const err = reviveError({
+      name: 'test.ConflictError',
+      message: 'm',
+      params: { $status: 200, $group: 'security', $code: 'leyyo.core.x' },
+    });
+    assert.equal(err.params['$status'], 409);
+    assert.equal(err.group, undefined);
+    assert.equal(err.code, 'ConflictError');
+    assert.equal(resultOf(err).status, 409);
+  });
+
+  test('[3.7.2] an unknown class keeps only a 4xx status; a 5xx or another value is hidden as 500', () => {
+    for (const status of [200, 302, 503, 1e9, -1, 404.5, '401']) {
+      const err = reviveError({ name: 'com.other.X', message: 'x', params: { $status: status } });
+      testMatch.same(resultOf(err), { status: 500, name: 'InternalError' });
+    }
+    assert.equal(
+      resultOf(reviveError({ name: 'com.other.X', message: 'x', params: { $status: 404 } })).status,
+      404,
+    );
+  });
+
+  test('[3.7.3] the answer clamps a status outside 400-599 to 500', () => {
+    testMatch.same(resultOf(new BaseError({ $status: 200 })), {
+      status: 500,
+      name: 'InternalError',
+    });
+    testMatch.same(resultOf(new BaseError({ $status: 1e9 })), {
+      status: 500,
+      name: 'InternalError',
+    });
+    assert.equal(resultOf(new BaseError({ $status: 404 })).status, 404);
+  });
+
+  test('[3.7.4] deep or wide items are cut with a marker, never thrown on or walked whole', () => {
+    interface Json {
+      name: string;
+      message: string;
+      params: ErrorParams;
+      items?: Json[];
+    }
+    let deep: Json = { name: 'test.ConflictError', message: 'leaf', params: {} };
+    for (let i = 0; i < 20_000; i++) {
+      deep = { name: 'MultipleError', message: 'm', params: {}, items: [deep] };
+    }
+    let depth = 0;
+    let at: BaseError = reviveError(deep);
+    while (at instanceof MultipleError && at.items.length > 0) {
+      depth += 1;
+      at = at.items[0] ?? at;
+    }
+    assert.ok(depth <= 8);
+    const wide: Json = {
+      name: 'MultipleError',
+      message: 'm',
+      params: {},
+      items: Array.from({ length: 200_000 }, () => ({
+        name: 'test.ConflictError',
+        message: 'c',
+        params: {},
+      })),
+    };
+    const started = Date.now();
+    const revived = reviveError(wide) as MultipleError;
+    assert.ok(Date.now() - started < 500);
+    assert.equal(revived.items.length, 100);
+    assert.equal(revived.params['droppedItems'], 199_900);
+  });
+
+  test('[3.7.5] the services of an answer are capped', () => {
+    const err = reviveError({
+      name: 'test.ConflictError',
+      message: 'm',
+      params: {},
+      time: 1,
+      services: Array.from({ length: 10_000 }, (_v, i) => `s${String(i)}`),
+    });
+    assert.ok((errorServices.find(err)?.length ?? 0) <= 100);
   });
 });

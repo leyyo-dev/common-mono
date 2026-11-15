@@ -1,8 +1,8 @@
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { configCommits } from './commit-signal.ts';
-import { ErrorDef } from '../errors/error-def.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
-import { parseInput, ValidationError } from '../pipeline/input.ts';
+import { parseInput } from '../pipeline/input.ts';
+import { ValidationError } from '../pipeline/validation.error.ts';
 import { fieldsOf, type FieldSpec } from '../pipeline/rules.ts';
 import { peekFqn } from '../registry/fqn.ts';
 import { resolveForward } from '../registry/forward.ts';
@@ -29,6 +29,8 @@ import {
   type ConfigRef,
 } from './decorators.ts';
 import type { ConfigKeyCase } from './config-key-case.ts';
+import { ConfigLoadError } from './config-load.error.ts';
+import { ConfigValueError } from './config-value.error.ts';
 
 /**
  * A synchronous source of raw config values by key, e.g. the environment or files. Keys are
@@ -78,23 +80,6 @@ export interface ConfigKeyReport {
   /** The `@Alias` key that gave the value, when the key itself was not set. */
   readonly alias?: string;
 }
-
-/** Config could not be loaded; `items` holds one error per problem, by key. */
-@ErrorDef({
-  message: 'Config could not be loaded',
-  fqn: 'leyyo.core.ConfigLoadError',
-  // A configuration mistake: the deployment has to be fixed.
-  group: 'developer',
-})
-export class ConfigLoadError extends MultipleError {}
-
-/** One key has a value that does not fit. Its value is never shown: it may be a secret. */
-@ErrorDef({
-  message: '{{key}}: {{problem}}',
-  fqn: 'leyyo.core.ConfigValueError',
-  group: 'developer',
-})
-export class ConfigValueError extends BaseError {}
 
 /** A key with the field it fills. */
 interface KeyPlan {

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
   Config,
   config,
@@ -7,7 +8,7 @@ import {
   Field,
   sourceSettings,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 interface DriverOptions {
   readonly host: string;
@@ -30,24 +31,24 @@ afterEach(() => {
 });
 
 describe('[35.1] settings of a data source', () => {
-  it('[35.1.1] an object is the options; a reference reads the own section under the default name', () => {
+  test('[35.1.1] an object is the options; a reference reads the own section under the default name', () => {
     const options = sourceSettings.of<DriverOptions, DriverOptions>(
       { host: 'a' },
       DriverConfig,
       owner('main'),
       'main',
     );
-    expect(options).toEqual({ options: { host: 'a' }, own: DriverConfig });
+    testMatch.same(options, { options: { host: 'a' }, own: DriverConfig });
     const byRef = sourceSettings.of<DriverOptions, DriverOptions>(
       'source.test.DriverConfig',
       DriverConfig,
       owner('main'),
       'main',
     );
-    expect(byRef).toMatchObject({ own: DriverConfig, section: DriverConfig });
+    testMatch.like(byRef, { own: DriverConfig, section: DriverConfig });
   });
 
-  it('[35.1.2] another name reads a fork with the name in its prefix, made once', () => {
+  test('[35.1.2] another name reads a fork with the name in its prefix, made once', () => {
     const one = sourceSettings.of<DriverOptions, DriverOptions>(
       DriverConfig,
       DriverConfig,
@@ -63,22 +64,23 @@ describe('[35.1] settings of a data source', () => {
     if (!('section' in one) || !('section' in two)) {
       throw new DeveloperError('test.no-section');
     }
-    expect(one.section).toBe(two.section);
-    expect(configOptionsOf(one.section)).toMatchObject({
+    assert.equal(one.section, two.section);
+    testMatch.like(configOptionsOf(one.section), {
       prefix: 'ST_DRIVER_READ_REPLICA',
       onDemand: true,
     });
   });
 
-  it('[35.1.3] a reference needs a driver with a config', () => {
-    expect(
+  test('[35.1.3] a reference needs a driver with a config', () => {
+    assert.equal(
       testTool.codeOf(() =>
         sourceSettings.of('source.test.DriverConfig', undefined, owner('main'), 'main'),
       ),
-    ).toBe('leyyo.test.no-config');
+      'leyyo.test.no-config',
+    );
   });
 
-  it('[35.1.4] reads the values after the load; another section is refused', () => {
+  test('[35.1.4] reads the values after the load; another section is refused', () => {
     const settings = sourceSettings.of<DriverOptions, DriverOptions>(
       'source.test.DriverConfig',
       DriverConfig,
@@ -88,14 +90,15 @@ describe('[35.1] settings of a data source', () => {
     config.load({
       sources: [testTool.source({ ST_DRIVER_HOST: 'db.local', ST_OTHER_HOST: 'x' }, 'env')],
     });
-    expect(sourceSettings.read(settings, owner('main'))).toMatchObject({
+    testMatch.like(sourceSettings.read(settings, owner('main')), {
       config: { host: 'db.local' },
     });
-    expect(sourceSettings.read({ options: { host: 'a' } }, owner('main'))).toEqual({
+    testMatch.same(sourceSettings.read({ options: { host: 'a' } }, owner('main')), {
       options: { host: 'a' },
     });
     const wrong = { ref: OtherConfig, own: DriverConfig, section: DriverConfig };
-    expect(testTool.codeOf(() => sourceSettings.read(wrong, owner('main')))).toBe(
+    assert.equal(
+      testTool.codeOf(() => sourceSettings.read(wrong, owner('main'))),
       'leyyo.test.wrong-config',
     );
   });

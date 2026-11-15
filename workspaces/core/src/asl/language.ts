@@ -52,8 +52,11 @@ export interface CallLanguage {
    */
   set(language: string): void;
   /**
-   * Sets the default language, once at startup.
-   * @throws {DeveloperError} `leyyo.core.language.invalid` for a malformed tag.
+   * Sets the default language, once at startup, through the language policy like `set`: the tag it
+   * accepts is the `locale` outside a call, its language subtag the `default` and `value`
+   * (`tr-TR` gives `tr` with the default policy).
+   * @throws {DeveloperError} `leyyo.core.language.invalid` for a malformed tag or one the policy
+   * does not accept.
    */
   setDefault(language: string): void;
   /** Back to `en` as the default. Only for tests. */
@@ -62,6 +65,8 @@ export interface CallLanguage {
 
 class CallLanguageImpl implements CallLanguage {
   private _default = 'en';
+  /** The default as the policy accepted it (`zh-Hant-TW`), the locale outside a call. */
+  private _defaultLocale = 'en';
 
   get value(): string {
     return call.language ?? this._default;
@@ -76,7 +81,7 @@ class CallLanguageImpl implements CallLanguage {
   }
 
   get locale(): string {
-    return call.locale ?? this.value;
+    return call.locale ?? call.language ?? this._defaultLocale;
   }
 
   set(language: string): void {
@@ -96,11 +101,28 @@ class CallLanguageImpl implements CallLanguage {
   }
 
   setDefault(language: string): void {
-    this._default = this._canonical(language);
+    // Through the policy like a call's language, so the default is a language the service accepts
+    // and `value` is its language subtag in and outside calls.
+    this._canonical(language);
+    const accepted = languagePolicy.accept(language);
+    if (accepted === undefined) {
+      throw new DeveloperError(
+        'leyyo.core.language.invalid',
+        `Not a language the service accepts: ${language}`,
+        {
+          language,
+          hint: 'The default language is taken like the language of a call: the language policy (languagePolicy) decides which tags the service accepts; the default takes ISO 639-1 languages only.',
+          fix: "Pass a tag the policy accepts: callLanguage.setDefault('tr'). For regions, scripts and custom locales attach a locale package (locales.attach() of @leyyo/i18n-locale) first.",
+        },
+      );
+    }
+    this._default = languagePolicy.languageOf(accepted);
+    this._defaultLocale = accepted;
   }
 
   $testReset(): void {
     this._default = 'en';
+    this._defaultLocale = 'en';
   }
 
   /** The canonical form of a BCP 47 tag (`tr-tr` → `tr-TR`). */

@@ -50,15 +50,19 @@ export interface MessagingFields {
   readonly attempt: number;
 }
 
-/** The message of the running `event` context: `messaging.destination`, `messaging.attempt`. */
+/** The message of the running `event` or `mqtt` context: `messaging.destination`, `messaging.attempt`. */
 export const messaging: AslRuleSet<MessagingFields> = defineAslRules<MessagingFields>(
   'leyyo.core.Messaging',
   {
-    system: { type: 'text', kinds: ['event'], attribute: 'messaging.system' },
-    destination: { type: 'text', kinds: ['event'], attribute: 'messaging.destination.name' },
-    group: { type: 'text', kinds: ['event'], attribute: 'messaging.consumer.group.name' },
-    messageId: { type: 'text', kinds: ['event'], attribute: 'messaging.message.id' },
-    attempt: { type: 'integer', kinds: ['event'] },
+    system: { type: 'text', kinds: ['event', 'mqtt'], attribute: 'messaging.system' },
+    destination: {
+      type: 'text',
+      kinds: ['event', 'mqtt'],
+      attribute: 'messaging.destination.name',
+    },
+    group: { type: 'text', kinds: ['event', 'mqtt'], attribute: 'messaging.consumer.group.name' },
+    messageId: { type: 'text', kinds: ['event', 'mqtt'], attribute: 'messaging.message.id' },
+    attempt: { type: 'integer', kinds: ['event', 'mqtt'] },
   },
 );
 

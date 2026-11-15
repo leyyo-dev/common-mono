@@ -1,6 +1,7 @@
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
-import { parseInput, ValidationError } from '../pipeline/input.ts';
+import { parseInput } from '../pipeline/input.ts';
+import { ValidationError } from '../pipeline/validation.error.ts';
 import { fieldsOf } from '../pipeline/rules.ts';
 import { builtin } from '../registry/builtins.ts';
 import { peekFqn, setFqn } from '../registry/fqn.ts';
@@ -16,7 +17,8 @@ import {
   type ConfigSectionListener,
 } from './changes.ts';
 import { fieldMarks, type ConfigClass } from './decorators.ts';
-import { ConfigLoadError, ConfigValueError } from './engine.ts';
+import { ConfigLoadError } from './config-load.error.ts';
+import { ConfigValueError } from './config-value.error.ts';
 
 /** Values by settings FQN and field: `{ "leyyo.entity.WorkerSettings": { "batchSize": 500 } }`. */
 export type SettingsValues = Readonly<Record<string, Readonly<Record<string, unknown>>>>;

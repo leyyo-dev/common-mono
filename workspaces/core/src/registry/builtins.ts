@@ -28,7 +28,7 @@ const clearProto = builtin('leyyo.core.ClearProto', () =>
       registry.$leyyo.addClearRule(context.metadata, {
         defs: options?.decorators ?? [],
         tags: options?.tags ?? [],
-        all: options?.decorators === undefined && options?.tags === undefined,
+        isAll: options?.decorators === undefined && options?.tags === undefined,
       });
     },
   }),

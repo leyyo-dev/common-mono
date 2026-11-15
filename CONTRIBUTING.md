@@ -49,9 +49,9 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
 
 ## Tests
 
-- Vitest; tests live in each package's `test/` folder as `*.test.ts`. `describe`/`it`/`expect` are imported explicitly.
+- Vitest; tests live in each package's `test/` folder as `*.test.ts`. `describe`/`test` are imported from `vitest` explicitly (never `it`); assertions use `node:assert` (`import { strict as assert } from 'node:assert'`), and `testMatch` of `@leyyo/core/testing` where it has no form: `same` (equality without prototypes), `like` (a partial match that reads getters), `error` (for `assert.throws`/`rejects`) and the matchers `anyOf`, `text`, `someOf`. Never Vitest's `expect`; ESLint asks for `test` and for an assertion in every test.
 - Test names carry a hierarchical id, e.g. `[1.4.2] rejects a decorator on a wrong target`.
-- Shared helpers come from `@leyyo/core/testing` (`testTool`: config sources, `errorOf`, `codeOf`, `settle`, a recording transport, a lifecycle of its own, `envOf`); never copy them into a test file. It imports no test runner.
+- Shared helpers come from `@leyyo/core/testing` (`testTool`: config sources, `errorOf`, `codeOf`, `settle`, a recording transport, a lifecycle of its own, `envOf`; `testMatch`); never copy them into a test file. It imports no test runner.
 - Clean up in `afterEach` / `onTestFinished` (resets, watchers, temp folders), never on the last line of a test; wait for a condition with `vi.waitFor`, not a fixed sleep.
 - Vitest transforms `.ts` files with esbuild (`vitest.config.ts`); Vite's default transformer does not handle TC39 decorators.
 - `npm run test:dist` tests the built `dist/` output (after `npm run build`).

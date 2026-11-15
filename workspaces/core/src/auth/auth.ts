@@ -148,9 +148,15 @@ export interface FieldGuardHook {
 
 /**
  * The kinds of a call that a caller makes from outside the service; their writes follow the field
- * rules even without credentials (a public route cannot write a protected field).
+ * rules even without credentials (a public route cannot write a protected field). MQTT messages
+ * come from devices and other callers outside, so `mqtt` is one of them.
+ *
+ * The kind is that of the context the write runs in: work started in a context of another kind
+ * from inside a caller's call (`callRunner.run('cron', ...)` or `asl.run('event', ...)` in an
+ * HTTP handler) starts a new context and writes as the system. Start such work only for what the
+ * system does on its own; what the caller asked for stays in the caller's context (or a fork).
  */
-const CALLER_KINDS: readonly string[] = ['http', 'graphql', 'ws', 'grpc'];
+const CALLER_KINDS: readonly string[] = ['http', 'graphql', 'ws', 'grpc', 'mqtt'];
 
 /**
  * Which fields of a response the caller may see, and which fields a caller may write. The core's
@@ -168,8 +174,10 @@ export interface FieldGuard {
    * Checks a write of a record of `cls` against the field rules, for the caller of the active
    * call: `previous` is the record as it is (`undefined` when it is created), `input` the fields
    * written. Only a caller's call is checked: one from outside the service (HTTP, GraphQL,
-   * WebSocket, gRPC) or one that authenticated (an event with a token); jobs, tasks, the startup
-   * and events of other services without a token write as the system.
+   * WebSocket, gRPC, MQTT) or one that authenticated (an event with a token); jobs, tasks, the
+   * startup and events of other services without a token write as the system, and so does work
+   * started in a context of another kind from inside a caller's call (`callRunner.run('cron',
+   * ...)` in an HTTP handler).
    * @throws {BaseError} The hook's error (`FieldAccessDeniedError` of `@leyyo/security`, 403) when a
    * field may not be written.
    */

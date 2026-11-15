@@ -77,7 +77,9 @@ export {
 } from './errors/error-text-source.ts';
 export type { ErrorClass } from './errors/kind.ts';
 export { errorServices, type ErrorServices } from './errors/error-services.ts';
-export { ErrorsConfig } from './errors/errors.config.ts';
+export { ErrorsConfig } from './config/errors.config.ts';
+export { ConnectionsConfig } from './config/connections.config.ts';
+export { HubConfig } from './config/hub.config.ts';
 export type {
   ErrorItem,
   ErrorParams,
@@ -153,7 +155,7 @@ export {
 export {
   defineRule,
   IgnoreRules,
-  preset,
+  Preset,
   rules,
   rulesOf,
   type ClassRule,
@@ -177,10 +179,10 @@ export {
   container,
   inject,
   Injectable,
-  ProviderError,
   type ClassProvider,
   type ContainerOptions,
   type FactoryProvider,
+  type InitOptions,
   type InitScope,
   type InjectableFactory,
   type InjectableOptions,
@@ -189,6 +191,8 @@ export {
   type Scope,
   type ValueProvider,
 } from './di/container.ts';
+export { ProviderError } from './di/provider.error.ts';
+export { ProviderTimeoutError } from './di/provider-timeout.error.ts';
 export { fork, Inject } from './di/decorators.ts';
 export type { CallScoped } from './di/call-instances.ts';
 export { callRunner, type CallRunner, type CallRunOptions } from './di/call-runner.ts';
@@ -206,12 +210,12 @@ export {
 export {
   Lifecycle,
   lifecycle,
-  LifecycleHookError,
-  LifecycleTimeoutError,
   type HookReport,
   type LifecycleOptions,
   type LifecycleState,
 } from './lifecycle/lifecycle.ts';
+export { LifecycleHookError } from './lifecycle/lifecycle-hook.error.ts';
+export { LifecycleTimeoutError } from './lifecycle/lifecycle-timeout.error.ts';
 export { $testResetSetup, isSetupDone, setupError } from './lifecycle/setup.ts';
 export {
   lifecycleExtensions,
@@ -237,10 +241,12 @@ export {
   type TypeNode,
   type UnionNode,
 } from './types/node.ts';
-export { parseType, TypeSyntaxError } from './types/parser.ts';
+export { parseType } from './types/parser.ts';
+export { TypeSyntaxError } from './types/type-syntax.error.ts';
 export { List, type ListPredicate } from './types/list.ts';
 export { asType, cloneTagged, getTypeTag, tagType, TYPE_TAG } from './types/tag.ts';
-export { TypeCheckError, TypeMismatchError } from './types/errors.ts';
+export { TypeCheckError } from './types/type-check.error.ts';
+export { TypeMismatchError } from './types/type-mismatch.error.ts';
 export {
   FAILED,
   formatPath,
@@ -288,12 +294,12 @@ export { Catalog, catalog } from './catalog/catalog.ts';
 export {
   defineUnit,
   Unit,
-  UnitLoadError,
   type UnitLoadOptions,
   type UnitScope,
   type UnitSpec,
   type UnitState,
 } from './catalog/unit.ts';
+export { UnitLoadError } from './catalog/unit-load.error.ts';
 export { dynamic } from './pipeline/dynamic.ts';
 export {
   defineValidator,
@@ -347,11 +353,11 @@ export {
 export {
   checkRule,
   parseInput,
-  RuleViolationError,
-  ValidationError,
   type CheckRuleOptions,
   type ParseOptions,
 } from './pipeline/input.ts';
+export { RuleViolationError } from './pipeline/rule-violation.error.ts';
+export { ValidationError } from './pipeline/validation.error.ts';
 export {
   Pii,
   redact,
@@ -381,8 +387,8 @@ export {
   type HandlerPlan,
   type InvokeResult,
   type PlannedMiddleware,
-  StreamStoppedError,
 } from './handler/compile.ts';
+export { StreamStoppedError } from './handler/stream-stopped.error.ts';
 export {
   defineCheck,
   defineEnricher,
@@ -400,12 +406,12 @@ export {
 export {
   Duration,
   durationLimits,
-  HandlerTimeoutError,
   Timeout,
   type DurationKind,
   type DurationLimits,
   type DurationReport,
 } from './handler/duration.ts';
+export { HandlerTimeoutError } from './handler/handler-timeout.error.ts';
 export {
   pipeline,
   PipelineSettings,
@@ -495,6 +501,16 @@ export {
   type HubUseOptions,
 } from './hook/hub.ts';
 export {
+  hubSigning,
+  HUB_SIGNATURE_FIELD,
+  MIN_HUB_KEY_BYTES,
+  type HubOpened,
+  type HubRefusal,
+  type HubSignature,
+  type HubSigning,
+  type HubSigningKeys,
+} from './hook/hub-signing.ts';
+export {
   isHookTransport,
   type DigestKey,
   type HookAddOptions,
@@ -525,14 +541,14 @@ export {
 export {
   config,
   ConfigEngine,
-  ConfigLoadError,
-  ConfigValueError,
   flattenConfig,
   type ConfigKeyReport,
   type ConfigKeyStatus,
   type ConfigLeyyo,
   type ConfigSource,
 } from './config/engine.ts';
+export { ConfigLoadError } from './config/config-load.error.ts';
+export { ConfigValueError } from './config/config-value.error.ts';
 export type {
   ChangeAccess,
   ChangeField,

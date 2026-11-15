@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import type { ValidationError } from '@leyyo/core';
 import {
   ClearEnv,
@@ -23,7 +24,7 @@ import {
   Secret,
   Url,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 class PoolConfig {
   @Field('integer') max = 10;
@@ -77,27 +78,27 @@ beforeEach(() => {
 });
 
 describe('[13.1] loading', () => {
-  it('[13.1.1] layers defaults, files and the environment, nested sections included', () => {
+  test('[13.1.1] layers defaults, files and the environment, nested sections included', () => {
     const file = testTool.source({ ...base(), DBT_PORT: '6000', DBT_POOL_MAX: '20' }, 'file');
     const env = testTool.source({ DBT_PORT: '7000' }, 'env');
     config.load({ sources: [file, env] });
     const db = config.get(DbConfig);
-    expect(db).toBeInstanceOf(DbConfig);
-    expect(db.host).toBe('db.local');
-    expect(db.port).toBe(7000);
-    expect(db.pool.max).toBe(20);
-    expect(db.pool.idleMs).toBe(30_000);
-    expect(Object.isFrozen(db)).toBe(true);
-    expect(Object.isFrozen(db.pool)).toBe(true);
+    assert.ok(db instanceof DbConfig);
+    assert.equal(db.host, 'db.local');
+    assert.equal(db.port, 7000);
+    assert.equal(db.pool.max, 20);
+    assert.equal(db.pool.idleMs, 30_000);
+    assert.equal(Object.isFrozen(db), true);
+    assert.equal(Object.isFrozen(db.pool), true);
     const report = new Map(config.report().map((r) => [r.key, r]));
-    expect(report.get('DBT_PORT')).toMatchObject({ status: 'filled', source: 'env' });
-    expect(report.get('DBT_POOL_MAX')).toMatchObject({ status: 'filled', source: 'file' });
-    expect(report.get('DBT_POOL_IDLE_MS')).toMatchObject({ status: 'default' });
-    expect(report.get('DBT_TOKEN')).toMatchObject({ status: 'empty' });
-    expect(JSON.stringify(config.report())).not.toContain('s3cret');
+    testMatch.like(report.get('DBT_PORT'), { status: 'filled', source: 'env' });
+    testMatch.like(report.get('DBT_POOL_MAX'), { status: 'filled', source: 'file' });
+    testMatch.like(report.get('DBT_POOL_IDLE_MS'), { status: 'default' });
+    testMatch.like(report.get('DBT_TOKEN'), { status: 'empty' });
+    assert.ok(!JSON.stringify(config.report()).includes('s3cret'));
   });
 
-  it('[13.1.2] collects every problem by key and changes nothing on failure', () => {
+  test('[13.1.2] collects every problem by key and changes nothing on failure', () => {
     config.load({ sources: [testTool.source(base(), 'env')] });
     const bad = testTool.source(
       { DBT_HOST: '256.1.1.1', DBT_PORT: '70000', DBT_PASSWORD: '' },
@@ -109,15 +110,24 @@ describe('[13.1] loading', () => {
     } catch (e) {
       error = e;
     }
-    expect(error).toBeInstanceOf(ConfigLoadError);
-    const messages = (error as ConfigLoadError).items.map((i) => i.message);
-    expect(messages.some((m) => m.startsWith('DBT_HOST:'))).toBe(true);
-    expect(messages.some((m) => m.startsWith('DBT_PORT:'))).toBe(true);
-    expect(messages.some((m) => m.startsWith('DBT_PASSWORD:'))).toBe(true);
-    expect(config.get(DbConfig).host).toBe('db.local');
+    assert.ok(error instanceof ConfigLoadError);
+    const messages = error.items.map((i) => i.message);
+    assert.equal(
+      messages.some((m) => m.startsWith('DBT_HOST:')),
+      true,
+    );
+    assert.equal(
+      messages.some((m) => m.startsWith('DBT_PORT:')),
+      true,
+    );
+    assert.equal(
+      messages.some((m) => m.startsWith('DBT_PASSWORD:')),
+      true,
+    );
+    assert.equal(config.get(DbConfig).host, 'db.local');
   });
 
-  it('[13.1.3] reads lists, maps and numbers with digit separators from strings', () => {
+  test('[13.1.3] reads lists, maps and numbers with digit separators from strings', () => {
     config.load({
       sources: [
         testTool.source(
@@ -132,71 +142,82 @@ describe('[13.1] loading', () => {
       ],
     });
     const db = config.get(DbConfig);
-    expect(db.replicas).toEqual(['r1', 'r2', 'r3']);
-    expect(db.limits).toEqual({ read: 1000, write: 5 });
-    expect(db.pool.idleMs).toBe(60_000);
-    expect(() =>
-      config.load({ sources: [testTool.source({ ...base(), DBT_PORT: '0080' }, 'env')] }),
-    ).toThrow(ConfigLoadError);
+    testMatch.same(db.replicas, ['r1', 'r2', 'r3']);
+    testMatch.same(db.limits, { read: 1000, write: 5 });
+    assert.equal(db.pool.idleMs, 60_000);
+    assert.throws(
+      () => config.load({ sources: [testTool.source({ ...base(), DBT_PORT: '0080' }, 'env')] }),
+      ConfigLoadError,
+    );
   });
 
-  it('[13.1.4] switches a section off and on', () => {
+  test('[13.1.4] switches a section off and on', () => {
     config.load({ sources: [testTool.source({ ...base(), CACHET: 'off' }, 'env')] });
-    expect(config.isEnabled(CacheConfig)).toBe(false);
-    expect(testTool.codeOf(() => config.get(CacheConfig))).toBe('leyyo.core.config.off');
-    expect(config.report().find((r) => r.key === 'CACHET_URL')?.status).toBe('off');
+    assert.equal(config.isEnabled(CacheConfig), false);
+    assert.equal(
+      testTool.codeOf(() => config.get(CacheConfig)),
+      'leyyo.core.config.off',
+    );
+    assert.equal(config.report().find((r) => r.key === 'CACHET_URL')?.status, 'off');
     config.load({ sources: [testTool.source({ ...base(), CACHET: 'on' }, 'env')] });
-    expect(config.get(CacheConfig).url).toBe('redis://localhost');
-    expect(() =>
-      config.load({ sources: [testTool.source({ ...base(), CACHET: 'maybe' }, 'env')] }),
-    ).toThrow(ConfigLoadError);
+    assert.equal(config.get(CacheConfig).url, 'redis://localhost');
+    assert.throws(
+      () => config.load({ sources: [testTool.source({ ...base(), CACHET: 'maybe' }, 'env')] }),
+      ConfigLoadError,
+    );
   });
 
-  it('[13.1.5] warns about keys of a prefix that no field reads', () => {
+  test('[13.1.5] warns about keys of a prefix that no field reads', () => {
     const warnings = config.load({
       sources: [testTool.source({ ...base(), DBT_PORTT: '1' }, 'env')],
     });
-    expect(warnings).toEqual(['DBT_PORTT (env) matches no config field']);
-    expect(config.warnings).toEqual(warnings);
+    testMatch.same(warnings, ['DBT_PORTT (env) matches no config field']);
+    testMatch.same(config.warnings, warnings);
   });
 
-  it('[13.1.6] masks secrets in logs and clears marked keys after a successful load', () => {
+  test('[13.1.6] masks secrets in logs and clears marked keys after a successful load', () => {
     const env = testTool.source({ ...base(), DBT_TOKEN: 'tmp-1' }, 'env');
     config.load({ sources: [env] });
     const db = config.get(DbConfig);
-    expect(db.password).toBe('s3cret');
-    expect(db.token).toBe('tmp-1');
-    expect((redact(db) as DbConfig).password).toBe('***');
-    expect([...env.cleared].sort()).toEqual(['DBT_PASSWORD', 'DBT_REPLICA_PASSWORD', 'DBT_TOKEN']);
-    expect(config.report().find((r) => r.key === 'DBT_PASSWORD')?.status).toBe('removed');
+    assert.equal(db.password, 's3cret');
+    assert.equal(db.token, 'tmp-1');
+    assert.equal((redact(db) as DbConfig).password, '***');
+    testMatch.same([...env.cleared].sort(), ['DBT_PASSWORD', 'DBT_REPLICA_PASSWORD', 'DBT_TOKEN']);
+    assert.equal(config.report().find((r) => r.key === 'DBT_PASSWORD')?.status, 'removed');
   });
 
-  it('[13.1.7] forks a section under its own prefix; refuses bad or shared prefixes', () => {
+  test('[13.1.7] forks a section under its own prefix; refuses bad or shared prefixes', () => {
     config.load({ sources: [testTool.source(base(), 'env')] });
-    expect(config.get(ReplicaDb).host).toBe('replica.local');
-    expect(config.get(DbConfig).host).toBe('db.local');
-    expect(() => {
-      @Config('config.test.Bad', { prefix: 'npm' })
-      class Bad {
-        @Field('text') x = 'y';
-      }
-      return Bad;
-    }).toThrow('UPPER_SNAKE_CASE');
+    assert.equal(config.get(ReplicaDb).host, 'replica.local');
+    assert.equal(config.get(DbConfig).host, 'db.local');
+    assert.throws(
+      () => {
+        @Config('config.test.Bad', { prefix: 'npm' })
+        class Bad {
+          @Field('text') x = 'y';
+        }
+        return Bad;
+      },
+      { message: /UPPER_SNAKE_CASE/ },
+    );
   });
 
-  it('[13.1.8] refuses to read before the load', () => {
-    expect(testTool.codeOf(() => config.get(DbConfig))).toBe('leyyo.core.config.not-loaded');
+  test('[13.1.8] refuses to read before the load', () => {
+    assert.equal(
+      testTool.codeOf(() => config.get(DbConfig)),
+      'leyyo.core.config.not-loaded',
+    );
   });
 
-  it('[13.1.9] a blank switch is unset (on); empty list items are left out', () => {
+  test('[13.1.9] a blank switch is unset (on); empty list items are left out', () => {
     config.load({
       sources: [testTool.source({ ...base(), CACHET: '', DBT_REPLICAS: 'a;;b;' }, 'env')],
     });
-    expect(config.isEnabled(CacheConfig)).toBe(true);
-    expect(config.get(DbConfig).replicas).toEqual(['a', 'b']);
+    assert.equal(config.isEnabled(CacheConfig), true);
+    testMatch.same(config.get(DbConfig).replicas, ['a', 'b']);
   });
 
-  it('[13.1.10] reading a section switched off builds nothing again', () => {
+  test('[13.1.10] reading a section switched off builds nothing again', () => {
     let reads = 0;
     const values: Record<string, unknown> = { ...base(), CACHET: 'off' };
     config.load({
@@ -211,10 +232,16 @@ describe('[13.1] loading', () => {
         },
       ],
     });
-    expect(testTool.codeOf(() => config.get(CacheConfig))).toBe('leyyo.core.config.off');
+    assert.equal(
+      testTool.codeOf(() => config.get(CacheConfig)),
+      'leyyo.core.config.off',
+    );
     const after = reads;
-    expect(testTool.codeOf(() => config.get(CacheConfig))).toBe('leyyo.core.config.off');
-    expect(reads).toBe(after);
+    assert.equal(
+      testTool.codeOf(() => config.get(CacheConfig)),
+      'leyyo.core.config.off',
+    );
+    assert.equal(reads, after);
   });
 });
 
@@ -224,50 +251,55 @@ describe('[13.2] listeners and changes', () => {
   };
   const changes = () => config.$leyyo.useChanges();
 
-  it('[13.2.4] @InjectConfig always reads the current values', () => {
+  test('[13.2.4] @InjectConfig always reads the current values', () => {
     load();
     class Uses {
       @InjectConfig(DbConfig) accessor db!: DbConfig;
     }
     const uses = new Uses();
-    expect(uses.db.poolSize).toBe(10);
+    assert.equal(uses.db.poolSize, 10);
     changes()
       .stage('change', { 'config.test.db': { poolSize: 30 } })
       .commit();
-    expect(uses.db.poolSize).toBe(30);
+    assert.equal(uses.db.poolSize, 30);
   });
 
-  it('[13.2.7] listening opens fields: a field, or every field of a section but sealed and secret ones', () => {
+  test('[13.2.7] listening opens fields: a field, or every field of a section but sealed and secret ones', () => {
     load();
-    expect(changes().openFields(DbConfig).size).toBe(0);
+    assert.equal(changes().openFields(DbConfig).size, 0);
     const stopField = config.onChange(DbConfig, 'poolSize');
-    expect([...changes().openFields(DbConfig)]).toEqual(['poolSize']);
+    testMatch.same([...changes().openFields(DbConfig)], ['poolSize']);
     stopField();
     config.onChange(GuardedConfig, () => undefined);
-    expect([...changes().openFields(GuardedConfig)]).toEqual(['size']);
-    expect(
+    testMatch.same([...changes().openFields(GuardedConfig)], ['size']);
+    testMatch.same(
       changes()
         .sections()
         .find((s) => s.name === 'config.test.guarded')?.fields,
-    ).toEqual([
-      { field: 'size', key: 'size', isSealed: false, isSecret: false },
-      { field: 'url', key: 'url', isSealed: true, isSecret: false },
-      { field: 'key', key: 'key', isSealed: true, isSecret: true },
-    ]);
+      [
+        { field: 'size', key: 'size', isSealed: false, isSecret: false },
+        { field: 'url', key: 'url', isSealed: true, isSecret: false },
+        { field: 'key', key: 'key', isSealed: true, isSecret: true },
+      ],
+    );
   });
 
-  it('[13.2.8] listening to a sealed, secret or unknown field, or to a section without a path, is a developer error', () => {
+  test('[13.2.8] listening to a sealed, secret or unknown field, or to a section without a path, is a developer error', () => {
     load();
-    expect(testTool.codeOf(() => config.onChange(GuardedConfig, 'url'))).toBe(
+    assert.equal(
+      testTool.codeOf(() => config.onChange(GuardedConfig, 'url')),
       'leyyo.core.config.listen-locked-field',
     );
-    expect(testTool.codeOf(() => config.onChange(DbConfig, 'password'))).toBe(
+    assert.equal(
+      testTool.codeOf(() => config.onChange(DbConfig, 'password')),
       'leyyo.core.config.listen-locked-field',
     );
-    expect(testTool.codeOf(() => config.onChange(DbConfig, 'port'))).toBe(
+    assert.equal(
+      testTool.codeOf(() => config.onChange(DbConfig, 'port')),
       'leyyo.core.config.listen-unknown-field',
     );
-    expect(testTool.codeOf(() => config.onChange(CacheConfig))).toBe(
+    assert.equal(
+      testTool.codeOf(() => config.onChange(CacheConfig)),
       'leyyo.core.config.listen-no-section',
     );
     @Injectable()
@@ -277,31 +309,37 @@ describe('[13.2] listeners and changes', () => {
       }
     }
     const container = new Container({ classes: [Watcher] });
-    expect(
+    assert.equal(
       testTool.codeOf(() => {
         changes().check(container);
       }),
-    ).toBe('leyyo.core.config.listen-locked-field');
+      'leyyo.core.config.listen-locked-field',
+    );
   });
 
-  it('[13.2.9] a stage builds and checks, nothing changes until commit, and undo puts it back', () => {
+  test('[13.2.9] a stage builds and checks, nothing changes until commit, and undo puts it back', () => {
     load();
     const stage = changes().stage('change', { 'config.test.db': { poolSize: '20' } });
-    expect(
+    testMatch.same(
       stage.sections.map((s) => [(s.previous as DbConfig).poolSize, (s.next as DbConfig).poolSize]),
-    ).toEqual([[10, 20]]);
-    expect(config.get(DbConfig).poolSize).toBe(10);
+      [[10, 20]],
+    );
+    assert.equal(config.get(DbConfig).poolSize, 10);
     const undo = stage.commit();
-    expect(config.get(DbConfig).poolSize).toBe(20);
-    expect(config.report().find((r) => r.key === 'config.test.db.poolSize')?.source).toBe('change');
+    assert.equal(config.get(DbConfig).poolSize, 20);
+    assert.equal(
+      config.report().find((r) => r.key === 'config.test.db.poolSize')?.source,
+      'change',
+    );
     undo();
-    expect(config.get(DbConfig).poolSize).toBe(10);
-    expect(() => changes().stage('change', { 'config.test.db': { poolSize: 'many' } })).toThrow(
+    assert.equal(config.get(DbConfig).poolSize, 10);
+    assert.throws(
+      () => changes().stage('change', { 'config.test.db': { poolSize: 'many' } }),
       ConfigLoadError,
     );
   });
 
-  it('[13.2.10] handlers: field listeners first, then the section, @OnConfigChange methods included', async () => {
+  test('[13.2.10] handlers: field listeners first, then the section, @OnConfigChange methods included', async () => {
     load();
     const seen: string[] = [];
     @Injectable()
@@ -318,31 +356,38 @@ describe('[13.2] listeners and changes', () => {
       seen.push(`field ${String(previous)}->${String(next)}`);
     });
     const handlers = changes().handlers(DbConfig, container);
-    expect(handlers.map((h) => h.field)).toEqual(['poolSize', undefined, undefined]);
+    testMatch.same(
+      handlers.map((h) => h.field),
+      ['poolSize', undefined, undefined],
+    );
     for (const h of handlers) {
       await h.run({ poolSize: { previous: 10, next: 20 } });
     }
-    expect(seen).toEqual(['field 10->20', 'hook poolSize', 'section 10->20']);
+    testMatch.same(seen, ['field 10->20', 'hook poolSize', 'section 10->20']);
   });
 
-  it('[13.2.11] validate of @ConfigKey and of the section run at the load', () => {
-    expect(() =>
-      config.load({
-        sources: [testTool.source({ ...base(), GUARDED_SIZE: '500' }, 'env')],
-      }),
-    ).toThrow(ConfigLoadError);
-    expect(() =>
-      config.load({
-        sources: [testTool.source({ ...base(), GUARDED_SIZE: '7' }, 'env')],
-      }),
-    ).toThrow(ConfigLoadError);
+  test('[13.2.11] validate of @ConfigKey and of the section run at the load', () => {
+    assert.throws(
+      () =>
+        config.load({
+          sources: [testTool.source({ ...base(), GUARDED_SIZE: '500' }, 'env')],
+        }),
+      ConfigLoadError,
+    );
+    assert.throws(
+      () =>
+        config.load({
+          sources: [testTool.source({ ...base(), GUARDED_SIZE: '7' }, 'env')],
+        }),
+      ConfigLoadError,
+    );
     config.load({ sources: [testTool.source({ ...base(), GUARDED_SIZE: '8' }, 'env')] });
-    expect(config.get(GuardedConfig).size).toBe(8);
+    assert.equal(config.get(GuardedConfig).size, 8);
   });
 });
 
 describe('[13.3] remote sources and common values', () => {
-  it('[13.3.2] reads the common values under their usual names', () => {
+  test('[13.3.2] reads the common values under their usual names', () => {
     config.load({
       sources: [
         testTool.source(
@@ -362,7 +407,7 @@ describe('[13.3] remote sources and common values', () => {
       ],
     });
     const common = config.get(CommonConfig);
-    expect(common).toMatchObject({
+    testMatch.like(common, {
       nodeEnv: 'production',
       // DEPLOY_ENV is not set, so it takes NODE_ENV.
       deployEnv: 'production',
@@ -374,30 +419,32 @@ describe('[13.3] remote sources and common values', () => {
       podIp: '10.0.0.7',
       title: 'Orders service',
     });
-    expect(() =>
-      config.load({
-        sources: [testTool.source({ ...base(), NODE_ENV: 'prod', TZ: 'Mars/Base' }, 'env')],
-      }),
-    ).toThrow(ConfigLoadError);
+    assert.throws(
+      () =>
+        config.load({
+          sources: [testTool.source({ ...base(), NODE_ENV: 'prod', TZ: 'Mars/Base' }, 'env')],
+        }),
+      ConfigLoadError,
+    );
   });
 
-  it('[13.3.3] NODE_ENV and DEPLOY_ENV stand in for each other', () => {
+  test('[13.3.3] NODE_ENV and DEPLOY_ENV stand in for each other', () => {
     const envs = (env: Record<string, string>): readonly [string, string] => {
       config.load({ sources: [testTool.source({ ...base(), ...env }, 'env')] });
       const common = config.get(CommonConfig);
       return [common.nodeEnv, common.deployEnv];
     };
-    expect(envs({ NODE_ENV: 'production' })).toEqual(['production', 'production']);
-    expect(envs({ DEPLOY_ENV: 'staging' })).toEqual(['staging', 'staging']);
+    testMatch.same(envs({ NODE_ENV: 'production' }), ['production', 'production']);
+    testMatch.same(envs({ DEPLOY_ENV: 'staging' }), ['staging', 'staging']);
     // A blank value is unset.
-    expect(envs({ NODE_ENV: ' ', DEPLOY_ENV: 'test' })).toEqual(['test', 'test']);
-    expect(envs({})).toEqual(['development', 'development']);
+    testMatch.same(envs({ NODE_ENV: ' ', DEPLOY_ENV: 'test' }), ['test', 'test']);
+    testMatch.same(envs({}), ['development', 'development']);
     // Both set: each keeps its own, and differing on purpose is no warning.
-    expect(envs({ NODE_ENV: 'production', DEPLOY_ENV: 'staging' })).toEqual([
+    testMatch.same(envs({ NODE_ENV: 'production', DEPLOY_ENV: 'staging' }), [
       'production',
       'staging',
     ]);
-    expect(config.warnings).toEqual([]);
+    testMatch.same(config.warnings, []);
   });
 });
 
@@ -417,10 +464,10 @@ describe('[13.4] built-in validators', () => {
     }
   };
 
-  it('[13.4.1] accept good values and refuse bad ones', () => {
-    expect(fails({ host: '10.0.0.1' })).toEqual([]);
-    expect(fails({ host: '::1' })).toEqual([]);
-    expect(fails({ port: 70000, url: 'http://x.io', email: 'nope', host: '256.1.1.1' })).toEqual([
+  test('[13.4.1] accept good values and refuse bad ones', () => {
+    testMatch.same(fails({ host: '10.0.0.1' }), []);
+    testMatch.same(fails({ host: '::1' }), []);
+    testMatch.same(fails({ port: 70000, url: 'http://x.io', email: 'nope', host: '256.1.1.1' }), [
       '$.port',
       '$.url',
       '$.email',
@@ -428,7 +475,7 @@ describe('[13.4] built-in validators', () => {
     ]);
   });
 
-  it('[13.4.2] give their JSON Schema; protocols of a URL become a pattern', () => {
+  test('[13.4.2] give their JSON Schema; protocols of a URL become a pattern', () => {
     class Schemas {
       @Field('text') @Url() any = 'x://y';
       @Field('text') @Url({ protocols: ['https', 'http', 'git+ssh'] }) web = 'https://x.io';
@@ -440,13 +487,16 @@ describe('[13.4] built-in validators', () => {
         ((options: unknown) => unknown) | undefined;
       return make?.(rule?.options);
     };
-    expect(schemaOf('any')).toEqual({ format: 'uri' });
+    testMatch.same(schemaOf('any'), { format: 'uri' });
     const web = schemaOf('web') as { readonly pattern: string };
-    expect(web).toEqual({ format: 'uri', pattern: '^(https|http|git\\+ssh):' });
+    testMatch.same(web, { format: 'uri', pattern: '^(https|http|git\\+ssh):' });
     const pattern = new RegExp(web.pattern, 'u');
-    expect(['https://x.io', 'git+ssh://h/r'].every((v) => pattern.test(v))).toBe(true);
-    expect(pattern.test('ftp://x.io')).toBe(false);
-    expect(schemaOf('host')).toEqual({
+    assert.equal(
+      ['https://x.io', 'git+ssh://h/r'].every((v) => pattern.test(v)),
+      true,
+    );
+    assert.equal(pattern.test('ftp://x.io'), false);
+    testMatch.same(schemaOf('host'), {
       anyOf: [{ format: 'hostname' }, { format: 'ipv4' }, { format: 'ipv6' }],
     });
   });

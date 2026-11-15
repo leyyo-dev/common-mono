@@ -1,5 +1,5 @@
 import { DeveloperError, type BaseError } from '../errors/base.error.ts';
-import { TypeMismatchError } from './errors.ts';
+import { TypeMismatchError } from './type-mismatch.error.ts';
 import {
   formatType,
   refType,
@@ -192,7 +192,7 @@ export class WalkContext {
   }
 
   /** Lenient conversions are allowed: cast mode and not strict. */
-  get lenient(): boolean {
+  get isLenient(): boolean {
     return this.mode === 'cast' && !this.strict;
   }
 
@@ -392,7 +392,7 @@ export class WalkContext {
     if (Object.is(value, expected)) {
       return value;
     }
-    if (this.lenient) {
+    if (this.isLenient) {
       const raw = Array.isArray(value) && value.length === 1 ? (value[0] as unknown) : value;
       if (Object.is(raw, expected)) {
         return expected;
@@ -421,13 +421,13 @@ export class WalkContext {
     }
     const output: unknown[] = [];
     this.remember(value, node, this.mode === 'cast' ? output : value);
-    let failed = false;
+    let hasFailed = false;
     for (const [index, item] of items.entries()) {
       const result = this.visit((value as unknown[])[index], item, index);
-      failed ||= result === FAILED;
+      hasFailed ||= result === FAILED;
       output.push(result);
     }
-    if (failed) {
+    if (hasFailed) {
       return FAILED;
     }
     if (this.mode === 'check') {
@@ -445,7 +445,7 @@ export class WalkContext {
         return this.mode === 'check' ? value : this.visit(value, item);
       }
     }
-    if (this.lenient) {
+    if (this.isLenient) {
       for (const item of items) {
         const converted = this.trial(() => this.visit(value, item));
         if (converted.ok) {

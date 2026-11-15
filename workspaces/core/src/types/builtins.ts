@@ -74,7 +74,9 @@ export function parseNumber(value: unknown): number | undefined {
 
 /** In lenient mode a one-item array stands for its item (`?id=1` parsed as `['1']`). */
 function unwrapSingle(value: unknown, ctx: WalkContext): unknown {
-  return ctx.lenient && Array.isArray(value) && value.length === 1 ? (value[0] as unknown) : value;
+  return ctx.isLenient && Array.isArray(value) && value.length === 1
+    ? (value[0] as unknown)
+    : value;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -98,7 +100,7 @@ function scalar(
       if (is(value)) {
         return value;
       }
-      if (ctx.lenient) {
+      if (ctx.isLenient) {
         const converted = convert(unwrapSingle(value, ctx));
         if (converted !== undefined && is(converted)) {
           return converted;
@@ -141,7 +143,7 @@ function itemsOf(
   if (exact(value)) {
     return [...(value as Iterable<unknown>)];
   }
-  if (!ctx.lenient) {
+  if (!ctx.isLenient) {
     return undefined;
   }
   if (Array.isArray(value) || value instanceof Set) {
@@ -167,13 +169,13 @@ function collection(
         return ctx.fail(`${name}<…>`, value);
       }
       const results: unknown[] = [];
-      let failed = false;
+      let hasFailed = false;
       for (const [index, item] of items.entries()) {
         const result = ctx.visit(item, itemType, index);
-        failed ||= result === FAILED;
+        hasFailed ||= result === FAILED;
         results.push(result);
       }
-      if (failed) {
+      if (hasFailed) {
         return FAILED;
       }
       if (ctx.mode === 'check') {
@@ -197,7 +199,7 @@ function entriesOf(
       ? [...(value as Map<unknown, unknown>)]
       : Object.entries(value as object);
   }
-  if (!ctx.lenient) {
+  if (!ctx.isLenient) {
     return undefined;
   }
   if (value instanceof Map) {
@@ -222,7 +224,7 @@ function keyed(
         return ctx.fail(`${name}<…>`, value);
       }
       const results: [unknown, unknown][] = [];
-      let failed = false;
+      let hasFailed = false;
       for (const [index, [key, item]] of entries.entries()) {
         // Record keys are always strings in JS; they are read leniently (`"1"` for `number`).
         const keyResult =
@@ -234,10 +236,10 @@ function keyed(
           valueType,
           typeof key === 'string' || typeof key === 'number' ? key : index,
         );
-        failed ||= keyResult === FAILED || itemResult === FAILED;
+        hasFailed ||= keyResult === FAILED || itemResult === FAILED;
         results.push([keyResult, itemResult]);
       }
-      if (failed) {
+      if (hasFailed) {
         return FAILED;
       }
       if (ctx.mode === 'check') {
@@ -259,7 +261,7 @@ const BUILTINS: readonly TypeDef[] = [
       // An empty query parameter or form field, or null, means "not given".
       const isEmpty =
         value === null || (typeof value === 'string' && value.trim() === '') || value === undefined;
-      return value === undefined || (ctx.lenient && isEmpty)
+      return value === undefined || (ctx.isLenient && isEmpty)
         ? undefined
         : ctx.fail('undefined', value);
     },

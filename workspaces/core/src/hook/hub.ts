@@ -1,4 +1,6 @@
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { CommonConfig } from '../config/common.ts';
+import { config } from '../config/engine.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import { systemInfo } from '../config/system.ts';
 import { attachGuard } from '../provider/attach-guard.ts';
@@ -6,6 +8,7 @@ import { testResets } from '../registry/test-resets.ts';
 import { logger } from '../log/logger.ts';
 import type { DigestKey, HookConsumeOptions, HookTransport } from './hook-transport.ts';
 import { sourceHooks } from './source-hook.ts';
+import { hubSigning, type HubRefusal, type HubSigningKeys } from './hub-signing.ts';
 
 /** A downstream channel of an area: what comes down, and what the area does with it. */
 export interface HubChannel {
@@ -46,6 +49,13 @@ export interface HubArea {
   declare?(): object | undefined;
   readonly channels?: readonly HubChannel[];
   readonly resync?: HubResync;
+  /**
+   * The keys of the area's own (`HUB_<AREA>_SIGNING_KEY` of its config section), when it has
+   * any; `HUB_SIGNING_KEY` otherwise. With a key, the hub drops every message of the area's
+   * channels and resync answers without a valid signature before the area sees it (`docs/hooks.md`,
+   * section 6.12). An own key only separates areas that different publishers publish.
+   */
+  signingKeys?(): HubSigningKeys | undefined;
 }
 
 /** Hears a domain topic: the data and the key of each message. */
@@ -157,8 +167,55 @@ export interface Hub {
 
 const log = logger.named('leyyo.core.Hub');
 
+/** How often a dropped message of one channel and one reason is warned about at most. */
+const DROP_WARN_MS = 60_000;
+
 /** The key of the default in the maps of transports and topic sources. */
 const DEFAULT = '';
+
+/** The first wait before a failed subscription or channel is tried again; it doubles up to `MAX_RETRY_MS`. */
+const FIRST_RETRY_MS = 1000;
+/** The longest wait between two tries of a failed subscription or channel. */
+const MAX_RETRY_MS = 30_000;
+
+/**
+ * Plans the next try of what failed (the subscriptions of the topics, the channels of the areas)
+ * with a growing wait: one timer at a time, which never keeps the process alive.
+ */
+class HubRetry {
+  private _timer: ReturnType<typeof setTimeout> | undefined;
+  private _waitMs = FIRST_RETRY_MS;
+
+  constructor(private readonly _run: () => void) {}
+
+  /** Plans a try, unless one is planned already. */
+  schedule(): void {
+    if (this._timer !== undefined) {
+      return;
+    }
+    this._timer = setTimeout(() => {
+      this._timer = undefined;
+      this._run();
+    }, this._waitMs);
+    // Node keeps the process alive for a pending timer; browsers have no unref.
+    (this._timer as { unref?: () => void }).unref?.();
+    this._waitMs = Math.min(this._waitMs * 2, MAX_RETRY_MS);
+  }
+
+  /** Drops the planned try and starts the waits from the first again. */
+  clear(): void {
+    clearTimeout(this._timer);
+    this._timer = undefined;
+    this._waitMs = FIRST_RETRY_MS;
+  }
+}
+
+/** A downstream channel that could not be consumed yet, with the transport it is consumed on. */
+interface FailedChannel {
+  readonly transport: HookTransport;
+  readonly area: HubArea;
+  readonly channel: HubChannel;
+}
 
 /** One consumer of a topic source and the topics it reads. */
 interface Subscription {
@@ -178,6 +235,18 @@ class HubImpl implements Hub {
   private _isStarted = false;
   private _sync: Promise<void> = Promise.resolve();
   private _isForwarding = false;
+  /** Counts the starts and stops; a consume that resolves after a stop is stopped at once. */
+  private _generation = 0;
+  /** The channels that could not be consumed, tried again in the background. */
+  private _failedChannels: FailedChannel[] = [];
+  private readonly _topicRetry = new HubRetry(() => {
+    this._resync();
+  });
+  private readonly _channelRetry = new HubRetry(() => {
+    void this._retryChannels();
+  });
+  /** Channel NUL reason → when it was warned about last and how many were dropped since. */
+  private _drops = new Map<string, { at: number; count: number }>();
 
   /**
    * The transport `sourceHooks` sends to: the events of every data source (`sql.opened`,
@@ -309,11 +378,16 @@ class HubImpl implements Hub {
       return;
     }
     this._isStarted = true;
+    this._generation += 1;
+    this._checkSigning();
     for (const area of this._areas.values()) {
       const transport = this.transportOf(area.name);
       if (transport !== undefined) {
         await this._startArea(transport, area);
       }
+    }
+    if (this._failedChannels.length > 0) {
+      this._channelRetry.schedule();
     }
     this._resync();
     await this._sync;
@@ -321,8 +395,13 @@ class HubImpl implements Hub {
 
   async stop(): Promise<void> {
     this._isStarted = false;
+    this._generation += 1;
+    this._failedChannels = [];
+    this._channelRetry.clear();
     this._resync();
     await this._sync;
+    // A consumer that could not be stopped stays in `_subscriptions`; nothing tries it again now.
+    this._topicRetry.clear();
     const stops = this._stops.splice(0);
     await Promise.all(
       stops.map(async (stop) => {
@@ -344,6 +423,12 @@ class HubImpl implements Hub {
     this._subscriptions = new Map();
     this._isStarted = false;
     this._sync = Promise.resolve();
+    this._generation += 1;
+    this._failedChannels = [];
+    this._channelRetry.clear();
+    this._topicRetry.clear();
+    this._drops = new Map();
+    hubSigning.$testReset();
   }
 
   /** Keeps a transport or a topic source as the default or for its areas, once each. */
@@ -382,6 +467,8 @@ class HubImpl implements Hub {
   /**
    * Subscribes the topics needed now, one consumer per topic source, one change at a time; never
    * awaited by a listener, since the consumer that runs a listener stops when the topics change.
+   * A source and mode that fails is logged and the others go on; while the hub runs, the whole
+   * sync is tried again with a growing wait until every source and mode follows the needs.
    */
   private _resync(): void {
     this._sync = this._sync
@@ -400,10 +487,25 @@ class HubImpl implements Hub {
             }
           }
         }
+        let failures = 0;
         for (const source of new Set([...this._subscriptions.keys(), ...wanted.keys()])) {
           for (const mode of ['broadcast', 'shared'] as const) {
-            await this._follow(source, mode, [...(wanted.get(source)?.get(mode) ?? [])].sort());
+            const topics = [...(wanted.get(source)?.get(mode) ?? [])].sort();
+            try {
+              await this._follow(source, mode, topics);
+            } catch (e) {
+              failures += 1;
+              log.warn('the hub topics could not be subscribed', BaseError.cast(e), {
+                mode,
+                topics,
+              });
+            }
           }
+        }
+        if (failures === 0) {
+          this._topicRetry.clear();
+        } else if (this._isStarted) {
+          this._topicRetry.schedule();
         }
       })
       .catch((e: unknown) => {
@@ -431,20 +533,27 @@ class HubImpl implements Hub {
     if ((current?.topics ?? []).join(' ') === topics.join(' ')) {
       return;
     }
-    byMode.delete(mode);
-    await current?.stop();
-    if (topics.length > 0) {
-      const stop = await source.subscribe(
-        topics,
-        (topic, key, data) => this._hear(source, mode, topic, key, data),
-        { mode },
-      );
-      byMode.set(mode, { stop, topics });
-    }
-    if (byMode.size === 0) {
-      this._subscriptions.delete(source);
-    } else {
-      this._subscriptions.set(source, byMode);
+    try {
+      if (current !== undefined) {
+        // Kept until its stop succeeds, so a later try (or `hub.stop`) can still stop it; a new
+        // consumer next to it would hear its topics twice.
+        await current.stop();
+        byMode.delete(mode);
+      }
+      if (topics.length > 0) {
+        const stop = await source.subscribe(
+          topics,
+          (topic, key, data) => this._hear(source, mode, topic, key, data),
+          { mode },
+        );
+        byMode.set(mode, { stop, topics });
+      }
+    } finally {
+      if (byMode.size === 0) {
+        this._subscriptions.delete(source);
+      } else {
+        this._subscriptions.set(source, byMode);
+      }
     }
   }
 
@@ -481,38 +590,156 @@ class HubImpl implements Hub {
     }
   }
 
-  /** Listens first, then takes the state, then declares, so nothing that comes down is missed. */
+  /**
+   * Consumes a downstream channel; a failure is logged and the channel is kept for the background
+   * tries.
+   * @returns Whether it is consumed (or the hub stopped meanwhile, so it needs nothing more).
+   */
+  private async _listen(
+    transport: HookTransport,
+    area: HubArea,
+    channel: HubChannel,
+  ): Promise<boolean> {
+    const generation = this._generation;
+    try {
+      const stop = await transport.consume(
+        channel.channel,
+        async (data) => {
+          try {
+            const opened = this._open(area, channel.channel, data);
+            if (!opened.ok) {
+              return;
+            }
+            await channel.apply(opened.data);
+          } catch (e) {
+            log.error('a hub item could not be applied', BaseError.cast(e), {
+              channel: channel.channel,
+            });
+          }
+        },
+        { mode: channel.mode },
+      );
+      if (generation === this._generation) {
+        this._stops.push(stop);
+      } else {
+        // The hub stopped while the consume was on its way: nobody would stop it later.
+        await stop().catch((e: unknown) => {
+          log.warn('a hub channel could not be stopped', BaseError.cast(e), {
+            channel: channel.channel,
+          });
+        });
+      }
+      return true;
+    } catch (e) {
+      log.warn('a hub channel could not be listened to', BaseError.cast(e), {
+        channel: channel.channel,
+      });
+      return false;
+    }
+  }
+
+  /** Tries the channels that could not be consumed again; plans the next try for those still failing. */
+  private async _retryChannels(): Promise<void> {
+    const generation = this._generation;
+    const failed = this._failedChannels.splice(0);
+    const left: FailedChannel[] = [];
+    for (const item of failed) {
+      if (generation !== this._generation) {
+        return;
+      }
+      if (!(await this._listen(item.transport, item.area, item.channel))) {
+        left.push(item);
+      }
+    }
+    if (generation !== this._generation) {
+      return;
+    }
+    this._failedChannels.push(...left);
+    if (this._failedChannels.length === 0) {
+      this._channelRetry.clear();
+    } else {
+      this._channelRetry.schedule();
+    }
+  }
+
+  /**
+   * Checks the keys at start (a short one stops it) and warns once, outside local runs, when the
+   * downstream messages are taken without a signature.
+   */
+  private _checkSigning(): void {
+    let isUnsigned = false;
+    for (const area of this._areas.values()) {
+      const listens = (area.channels?.length ?? 0) > 0 || area.resync !== undefined;
+      if (!listens || this.transportOf(area.name) === undefined) {
+        continue;
+      }
+      if (hubSigning.keysOf(area.signingKeys?.()).current === undefined) {
+        isUnsigned = true;
+      }
+    }
+    const isLocal = config.isLoaded && config.get(CommonConfig).isLocal;
+    if (isUnsigned && config.isLoaded && !isLocal) {
+      log.warn('the hub takes downstream messages without a signature', {
+        hint: 'Anyone who can publish to the hub transport can change levels, watched errors or config values.',
+        fix: 'Set HUB_SIGNING_KEY (32 bytes or more) and sign the messages of the central application.',
+      });
+    }
+  }
+
+  /**
+   * The data of a downstream message without its signature, when its signature holds (or no key
+   * is set); a refused message is warned about, at most once a minute per channel and reason.
+   */
+  private _open(
+    area: HubArea,
+    channel: string,
+    data: unknown,
+  ): { ok: true; data: unknown } | { ok: false } {
+    const opened = hubSigning.open(channel, data, hubSigning.keysOf(area.signingKeys?.()));
+    if (opened.ok) {
+      return opened;
+    }
+    this._warnDrop(channel, opened.reason);
+    return { ok: false };
+  }
+
+  private _warnDrop(channel: string, reason: HubRefusal): void {
+    const key = `${channel}\u0000${reason}`;
+    const now = Date.now();
+    const drop = this._drops.get(key);
+    if (drop !== undefined && now - drop.at < DROP_WARN_MS) {
+      drop.count += 1;
+      return;
+    }
+    this._drops.set(key, { at: now, count: 0 });
+    log.warn('a hub message without a valid signature is dropped', {
+      channel,
+      reason,
+      ...(drop === undefined || drop.count === 0 ? {} : { droppedSince: drop.count }),
+    });
+  }
+
+  /**
+   * Listens first, then takes the state, then declares, so nothing that comes down is missed. A
+   * channel that cannot be consumed is tried again in the background (`_retryChannels`).
+   */
   private async _startArea(transport: HookTransport, area: HubArea): Promise<void> {
     for (const channel of area.channels ?? []) {
       if (channel.isOn?.() === false) {
         continue;
       }
-      try {
-        this._stops.push(
-          await transport.consume(
-            channel.channel,
-            async (data) => {
-              try {
-                await channel.apply(data);
-              } catch (e) {
-                log.error('a hub item could not be applied', BaseError.cast(e), {
-                  channel: channel.channel,
-                });
-              }
-            },
-            { mode: channel.mode },
-          ),
-        );
-      } catch (e) {
-        log.warn('a hub channel could not be listened to', BaseError.cast(e), {
-          channel: channel.channel,
-        });
+      if (!(await this._listen(transport, area, channel))) {
+        this._failedChannels.push({ transport, area, channel });
       }
     }
     const resync = area.resync;
     if (resync?.isOn() === true) {
       try {
-        await resync.apply(await transport.request(resync.channel, resync.request()));
+        const answer = await transport.request(resync.channel, resync.request());
+        const opened = this._open(area, resync.channel, answer);
+        if (opened.ok) {
+          await resync.apply(opened.data);
+        }
       } catch (e) {
         // The pod starts with its own state; the next change brings it on.
         log.warn('the hub state could not be taken at start', BaseError.cast(e), {

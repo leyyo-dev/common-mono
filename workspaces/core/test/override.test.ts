@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
 import {
   Container,
@@ -14,14 +15,14 @@ import {
   registry,
   resolveForward,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 afterEach(() => {
   logger.$testReset();
 });
 
 describe('[26.1] overriding a library class', () => {
-  it('[26.1.1] the container creates the overrider wherever the target is asked for', () => {
+  test('[26.1.1] the container creates the overrider wherever the target is asked for', () => {
     @Injectable()
     class PriceService {
       @Overridable() calculate(amount: number): number {
@@ -53,21 +54,24 @@ describe('[26.1] overriding a library class', () => {
     }
     const container = new Container({ classes: [PriceService, Checkout] });
     const prices = container.get(PriceService);
-    expect(prices).toBeInstanceOf(MyPriceService);
-    expect(prices.calculate(1.4)).toBe(2);
-    expect(prices.currency).toBe('TRY');
-    expect(container.get(Checkout).prices).toBe(prices);
-    expect(container.get(Checkout).early).toBe(prices);
-    expect(new PriceService().currency).toBe('EUR');
-    expect(resolveForward(PriceService)).toBe(MyPriceService);
-    expect(overridesOf().find((o) => o.target === PriceService)).toEqual({
-      target: PriceService,
-      overrider: MyPriceService,
-      members: ['calculate', 'currency'],
-    });
+    assert.ok(prices instanceof MyPriceService);
+    assert.equal(prices.calculate(1.4), 2);
+    assert.equal(prices.currency, 'TRY');
+    assert.equal(container.get(Checkout).prices, prices);
+    assert.equal(container.get(Checkout).early, prices);
+    assert.equal(new PriceService().currency, 'EUR');
+    assert.equal(resolveForward(PriceService), MyPriceService);
+    testMatch.same(
+      overridesOf().find((o) => o.target === PriceService),
+      {
+        target: PriceService,
+        overrider: MyPriceService,
+        members: ['calculate', 'currency'],
+      },
+    );
   });
 
-  it('[26.1.2] @Overridable on the class allows every member; decorators of the target stay', () => {
+  test('[26.1.2] @Overridable on the class allows every member; decorators of the target stay', () => {
     const markDef = registry.define({ fqn: 'override-test.Mark', targets: ['method'] });
     const Mark = markDef.factory(() => markDef.decorate());
     @Overridable()
@@ -83,13 +87,14 @@ describe('[26.1] overriding a library class', () => {
         return 'fake';
       }
     }
-    expect(new Container({ classes: [Mailer] }).get(Mailer).send()).toBe('fake');
-    expect(registry.decoratorsOf(FakeMailer, { def: markDef }).map((e) => e.member)).toEqual([
-      'send',
-    ]);
+    assert.equal(new Container({ classes: [Mailer] }).get(Mailer).send(), 'fake');
+    testMatch.same(
+      registry.decoratorsOf(FakeMailer, { def: markDef }).map((e) => e.member),
+      ['send'],
+    );
   });
 
-  it('[26.1.3] members that are not overridable, a class that does not extend, a second overrider', () => {
+  test('[26.1.3] members that are not overridable, a class that does not extend, a second overrider', () => {
     class Locked {
       @Overridable() open(): number {
         return 1;
@@ -108,7 +113,7 @@ describe('[26.1] overriding a library class', () => {
       }
       return Bad;
     });
-    expect((notOverridable as DeveloperError).code).toBe('leyyo.core.override.not-overridable');
+    assert.equal((notOverridable as DeveloperError).code, 'leyyo.core.override.not-overridable');
     const notExtending = testTool.errorOf(() => {
       @Overrider(Locked)
       class Other {
@@ -118,19 +123,19 @@ describe('[26.1] overriding a library class', () => {
       }
       return Other;
     });
-    expect((notExtending as DeveloperError).code).toBe('leyyo.core.override.not-extending');
+    assert.equal((notExtending as DeveloperError).code, 'leyyo.core.override.not-extending');
     @Overrider(Locked)
     class First extends Locked {}
-    expect(First).toBeDefined();
+    assert.notEqual(First, undefined);
     const twice = testTool.errorOf(() => {
       @Overrider(Locked)
       class Second extends Locked {}
       return Second;
     });
-    expect((twice as DeveloperError).code).toBe('leyyo.core.override.twice');
+    assert.equal((twice as DeveloperError).code, 'leyyo.core.override.twice');
   });
 
-  it('[26.1.4] the start logs the overrides and warns for an overrider that writes nothing', async () => {
+  test('[26.1.4] the start logs the overrides and warns for an overrider that writes nothing', async () => {
     @Injectable()
     class Quiet {
       @Overridable() run(): number {
@@ -147,12 +152,18 @@ describe('[26.1] overriding a library class', () => {
     await lifecycle.start();
     await lifecycle.stop();
     const overrides = lines.find((l) => l.message === 'overrides');
-    expect(overrides?.fields?.['overrides']).toContainEqual({
-      target: 'Quiet',
-      overrider: 'Same',
-      members: [],
-    });
-    expect(lines.some((l) => l.level === 'warn' && l.fields?.['overrider'] === Same.name)).toBe(
+    testMatch.same(
+      overrides?.fields?.['overrides'],
+      testMatch.someOf([
+        {
+          target: 'Quiet',
+          overrider: 'Same',
+          members: [],
+        },
+      ]),
+    );
+    assert.equal(
+      lines.some((l) => l.level === 'warn' && l.fields?.['overrider'] === Same.name),
       true,
     );
   });

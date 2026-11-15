@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
   asl,
   callLanguage,
@@ -34,112 +35,132 @@ afterEach(() => {
 });
 
 describe('[28.1] the language of the call', () => {
-  it('[28.1.1] the call sets it; the default answers when it does not', () => {
-    expect(callLanguage.value).toBe('en');
-    expect(callLanguage.given).toBeUndefined();
+  test('[28.1.1] the call sets it; the default answers when it does not', () => {
+    assert.equal(callLanguage.value, 'en');
+    assert.equal(callLanguage.given, undefined);
     asl.$test({}, () => {
-      expect(callLanguage.value).toBe('en');
+      assert.equal(callLanguage.value, 'en');
       callLanguage.set('tr-tr');
-      expect(callLanguage.value).toBe('tr');
-      expect(callLanguage.given).toBe('tr');
+      assert.equal(callLanguage.value, 'tr');
+      assert.equal(callLanguage.given, 'tr');
     });
-    expect(callLanguage.value).toBe('en');
+    assert.equal(callLanguage.value, 'en');
     callLanguage.setDefault('de');
-    expect(callLanguage.default).toBe('de');
-    expect(callLanguage.value).toBe('de');
+    assert.equal(callLanguage.default, 'de');
+    assert.equal(callLanguage.value, 'de');
   });
 
-  it('[28.1.2] a malformed tag and a set outside a call are developer errors', () => {
-    expect(() => {
+  test('[28.1.2] a malformed tag and a set outside a call are developer errors', () => {
+    assert.throws(() => {
       callLanguage.setDefault('not a tag!');
-    }).toThrow(DeveloperError);
-    expect(() => {
+    }, DeveloperError);
+    assert.throws(() => {
       callLanguage.set('tr');
-    }).toThrow(DeveloperError);
+    }, DeveloperError);
     asl.$test({}, () => {
-      expect(() => {
+      assert.throws(() => {
         callLanguage.set('x y');
-      }).toThrow(DeveloperError);
-      expect(() => {
+      }, DeveloperError);
+      assert.throws(() => {
         callLanguage.set('en-Foo-Bar');
-      }).toThrow(DeveloperError);
+      }, DeveloperError);
     });
   });
 
-  it('[28.1.3] a locale keeps its language apart under a policy that accepts locales', () => {
-    expect(callLanguage.locale).toBe('en');
+  test('[28.1.3] a locale keeps its language apart under a policy that accepts locales', () => {
+    assert.equal(callLanguage.locale, 'en');
     languagePolicy.use(anyLocale);
     asl.$test({}, () => {
       callLanguage.set('zh-hant-tw');
-      expect(callLanguage.value).toBe('zh');
-      expect(callLanguage.locale).toBe('zh-Hant-TW');
+      assert.equal(callLanguage.value, 'zh');
+      assert.equal(callLanguage.locale, 'zh-Hant-TW');
       callLanguage.set('pt-BR-X-Legal');
-      expect(callLanguage.value).toBe('pt');
-      expect(callLanguage.locale).toBe('pt-BR-x-legal');
+      assert.equal(callLanguage.value, 'pt');
+      assert.equal(callLanguage.locale, 'pt-BR-x-legal');
       callLanguage.set('tr');
-      expect(callLanguage.locale).toBe('tr');
+      assert.equal(callLanguage.locale, 'tr');
+    });
+  });
+
+  test('[28.1.4] the default goes through the policy: its language as the value, refused tags refused', () => {
+    callLanguage.setDefault('tr-TR');
+    assert.equal(callLanguage.default, 'tr');
+    assert.equal(callLanguage.value, 'tr');
+    assert.equal(callLanguage.locale, 'tr');
+    assert.throws(() => {
+      callLanguage.setDefault('tlh');
+    }, DeveloperError);
+    assert.equal(callLanguage.default, 'tr');
+    languagePolicy.use(anyLocale);
+    callLanguage.setDefault('zh-hant-tw');
+    assert.equal(callLanguage.default, 'zh');
+    assert.equal(callLanguage.locale, 'zh-Hant-TW');
+    asl.$test({}, () => {
+      assert.equal(callLanguage.value, 'zh');
+      callLanguage.set('pt-BR');
+      assert.equal(callLanguage.locale, 'pt-BR');
     });
   });
 });
 
 describe('[28.2] error texts of the process', () => {
-  it('[28.2.1] the error in the language of the call, its own message without a text', () => {
+  test('[28.2.1] the error in the language of the call, its own message without a text', () => {
     const error = new OrderLockedError({ orderId: 7 });
-    expect(errorTexts.localize(error)).toBe('Order 7 is locked');
+    assert.equal(errorTexts.localize(error), 'Order 7 is locked');
     errorTexts.use(
       new MapErrorTextSource({
         tr: { 'language-test.OrderLockedError': '{{orderId}} numaralı sipariş kilitli' },
       }),
     );
-    expect(errorTexts.source).toBeDefined();
-    expect(errorTexts.localize(error)).toBe('Order 7 is locked');
+    assert.notEqual(errorTexts.source, undefined);
+    assert.equal(errorTexts.localize(error), 'Order 7 is locked');
     asl.$test({}, () => {
       callLanguage.set('tr-TR');
-      expect(errorTexts.localize(error)).toBe('7 numaralı sipariş kilitli');
-      expect(errorTexts.localize(error, 'en')).toBe('Order 7 is locked');
+      assert.equal(errorTexts.localize(error), '7 numaralı sipariş kilitli');
+      assert.equal(errorTexts.localize(error, 'en'), 'Order 7 is locked');
       // The default policy keeps the language of the tag only.
-      expect(callLanguage.value).toBe('tr');
-      expect(callLanguage.locale).toBe('tr');
-      expect(errorTexts.localize(error)).toBe('7 numaralı sipariş kilitli');
+      assert.equal(callLanguage.value, 'tr');
+      assert.equal(callLanguage.locale, 'tr');
+      assert.equal(errorTexts.localize(error), '7 numaralı sipariş kilitli');
     });
   });
 });
 
 describe('[28.3] the language policy', () => {
-  it('[28.3.1] the default accepts ISO 639-1 languages only, a longer tag as its language', () => {
-    expect(languagePolicy.isUsed).toBe(false);
-    expect(languagePolicy.accept('tr-TR')).toBe('tr');
-    expect(languagePolicy.accept('zh-Hant-TW')).toBe('zh');
-    expect(languagePolicy.accept('EN')).toBe('en');
-    expect(languagePolicy.accept('fil')).toBeUndefined();
-    expect(languagePolicy.accept('x y')).toBeUndefined();
-    expect(languagePolicy.languageOf('tr')).toBe('tr');
+  test('[28.3.1] the default accepts ISO 639-1 languages only, a longer tag as its language', () => {
+    assert.equal(languagePolicy.isUsed, false);
+    assert.equal(languagePolicy.accept('tr-TR'), 'tr');
+    assert.equal(languagePolicy.accept('zh-Hant-TW'), 'zh');
+    assert.equal(languagePolicy.accept('EN'), 'en');
+    assert.equal(languagePolicy.accept('fil'), undefined);
+    assert.equal(languagePolicy.accept('x y'), undefined);
+    assert.equal(languagePolicy.languageOf('tr'), 'tr');
     asl.$test({}, () => {
       callLanguage.set('pt-BR');
-      expect(callLanguage.value).toBe('pt');
-      expect(callLanguage.locale).toBe('pt');
-      expect(() => {
+      assert.equal(callLanguage.value, 'pt');
+      assert.equal(callLanguage.locale, 'pt');
+      assert.throws(() => {
         callLanguage.set('fil');
-      }).toThrow(DeveloperError);
+      }, DeveloperError);
     });
   });
 
-  it('[28.3.2] the default negotiates Accept-Language by q, then by order', () => {
-    expect(languagePolicy.negotiate('fil, en;q=0.5, tr-TR;q=0.8, *, de;q=0')).toBe('tr');
-    expect(languagePolicy.negotiate('en;q=0.5, de')).toBe('de');
-    expect(languagePolicy.negotiate('fil, *')).toBeUndefined();
-    expect(languagePolicy.negotiate('')).toBeUndefined();
+  test('[28.3.2] the default negotiates Accept-Language by q, then by order', () => {
+    assert.equal(languagePolicy.negotiate('fil, en;q=0.5, tr-TR;q=0.8, *, de;q=0'), 'tr');
+    assert.equal(languagePolicy.negotiate('en;q=0.5, de'), 'de');
+    assert.equal(languagePolicy.negotiate('fil, *'), undefined);
+    assert.equal(languagePolicy.negotiate(''), undefined);
   });
 
-  it('[28.3.3] use puts a policy in place once; a second one is a developer error', () => {
+  test('[28.3.3] use puts a policy in place once; a second one is a developer error', () => {
     languagePolicy.use(anyLocale);
-    expect(languagePolicy.isUsed).toBe(true);
-    expect(languagePolicy.current).toBe(anyLocale);
-    expect(languagePolicy.accept('pt-br')).toBe('pt-BR');
-    expect(() => {
+    assert.equal(languagePolicy.isUsed, true);
+    assert.equal(languagePolicy.current, anyLocale);
+    assert.equal(languagePolicy.accept('pt-br'), 'pt-BR');
+    assert.throws(() => {
       languagePolicy.use(anyLocale);
-    }).toThrow(DeveloperError);
+    }, DeveloperError);
     languagePolicy.$testReset();
-    expect(languagePolicy.accept('pt-br')).toBe('pt');
+    assert.equal(languagePolicy.accept('pt-br'), 'pt');
   });
 });

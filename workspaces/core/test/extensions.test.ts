@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import {
   Container,
   DeveloperError,
@@ -15,7 +17,7 @@ afterEach(() => {
 });
 
 describe('[44.1] lifecycle extensions', () => {
-  it('[44.1.1] bootstrap before the container, attach after the bootstrap hooks, detach at stop; one name is added once', async () => {
+  test('[44.1.1] bootstrap before the container, attach after the bootstrap hooks, detach at stop; one name is added once', async () => {
     const calls: string[] = [];
     const extension = {
       name: 'test.extensions.Probe',
@@ -32,17 +34,17 @@ describe('[44.1] lifecycle extensions', () => {
     };
     lifecycleExtensions.add(extension);
     lifecycleExtensions.add(extension);
-    expect(lifecycleExtensions.list().filter((e) => e.name === extension.name)).toHaveLength(1);
+    assert.equal(lifecycleExtensions.list().filter((e) => e.name === extension.name).length, 1);
     const lifecycle = new Lifecycle({
       container: new Container({ classes: [] }),
       registry: new Registry(),
     });
     await lifecycle.start();
     await lifecycle.stop();
-    expect(calls).toEqual(['bootstrap', 'attach true', 'detach']);
+    testMatch.same(calls, ['bootstrap', 'attach true', 'detach']);
   });
 
-  it('[44.1.2] a detach that throws is logged; the stop still runs the shutdown hooks and ends', async () => {
+  test('[44.1.2] a detach that throws is logged; the stop still runs the shutdown hooks and ends', async () => {
     let isBroken = true;
     lifecycleExtensions.add({
       name: 'test.extensions.Broken',
@@ -67,8 +69,11 @@ describe('[44.1] lifecycle extensions', () => {
     });
     await lifecycle.start();
     await lifecycle.stop();
-    expect(lifecycle.state).toBe('shutdown');
-    expect(steps).toEqual(['shutdown']);
-    expect(records.some((r) => r.message === 'listener detach failed')).toBe(true);
+    assert.equal(lifecycle.state, 'shutdown');
+    testMatch.same(steps, ['shutdown']);
+    assert.equal(
+      records.some((r) => r.message === 'listener detach failed'),
+      true,
+    );
   });
 });

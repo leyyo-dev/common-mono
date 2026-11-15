@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import {
   defineEndpoint,
   defineHost,
@@ -278,86 +280,87 @@ function sizeWarnings(): Map<string, DeveloperWarning> {
 }
 
 describe('[45.1] developer warnings', () => {
-  it('[45.1.1] where is the line of the code that made it; a given where wins; never an Error', () => {
+  test('[45.1.1] where is the line of the code that made it; a given where wins; never an Error', () => {
     const made = new DeveloperWarning('warning-test.wide', 'Wide', { size: 3 });
-    expect(made.where).toMatch(/test[\\/]developer-warning\.test\.ts:\d+$/);
-    expect(made.message).toBe('Wide');
-    expect(made.key).toBe('warning-test.wide');
-    expect(made).not.toBeInstanceOf(Error);
-    expect(new DeveloperWarning('warning-test.wide').message).toBe('warning-test.wide');
-    expect(new DeveloperWarning('warning-test.wide', { where: 'a.ts:3' }).where).toBe('a.ts:3');
+    assert.match(made.where ?? '', /test[\\/]developer-warning\.test\.ts:\d+$/);
+    assert.equal(made.message, 'Wide');
+    assert.equal(made.key, 'warning-test.wide');
+    assert.ok(!(made instanceof Error));
+    assert.equal(new DeveloperWarning('warning-test.wide').message, 'warning-test.wide');
+    assert.equal(new DeveloperWarning('warning-test.wide', { where: 'a.ts:3' }).where, 'a.ts:3');
   });
 
-  it('[45.1.2] emit logs at warn once per key and place', () => {
+  test('[45.1.2] emit logs at warn once per key and place', () => {
     const lines = logger.$testCapture();
     const warning = new DeveloperWarning('warning-test.wide', 'Wide', { where: 'a.ts:3' });
-    expect(developerWarnings.emit(warning)).toBe(true);
-    expect(developerWarnings.emit(warning)).toBe(false);
-    expect(
+    assert.equal(developerWarnings.emit(warning), true);
+    assert.equal(developerWarnings.emit(warning), false);
+    assert.equal(
       developerWarnings.emit(
         new DeveloperWarning('warning-test.wide', 'Wide', { where: 'b.ts:1' }),
       ),
-    ).toBe(true);
-    expect(lines).toHaveLength(2);
-    expect(lines[0]?.level).toBe('warn');
-    expect(lines[0]?.logger).toBe('leyyo.core.DeveloperWarning');
-    expect(lines[0]?.error).toMatchObject({
+      true,
+    );
+    assert.equal(lines.length, 2);
+    assert.equal(lines[0]?.level, 'warn');
+    assert.equal(lines[0].logger, 'leyyo.core.DeveloperWarning');
+    testMatch.like(lines[0].error, {
       name: 'DeveloperWarning',
       code: 'warning-test.wide',
       group: 'developer',
       where: 'a.ts:3',
     });
-    expect(lines[0]?.error?.stack).toBeUndefined();
-    expect(lines[0]?.error?.params?.['where']).toBeUndefined();
+    assert.equal(lines[0].error?.stack, undefined);
+    assert.equal(lines[0].error?.params?.['where'], undefined);
   });
 
-  it('[45.1.3] the text log prints it as the block of a developer error', () => {
+  test('[45.1.3] the text log prints it as the block of a developer error', () => {
     const lines = logger.$testCapture();
     developerWarnings.warn('warning-test.block', 'Too wide', {
       hint: 'The rule in one sentence.',
       fix: 'Do this:\nfoo();',
     });
     const text = renderText(lines[0] ?? { level: 'info', time: new Date(), message: '' });
-    expect(text).toContain('WARN ');
-    expect(text).toContain('DeveloperWarning [warning-test.block, developer]: Too wide');
-    expect(text).toMatch(/\n {4}where: (.*[\\/])?test[\\/]developer-warning\.test\.ts:\d+\n/);
-    expect(text).toContain('\n    why:   The rule in one sentence.\n');
-    expect(text).toContain('\n    fix:   Do this:\n           foo();');
+    assert.ok(text.includes('WARN '));
+    assert.ok(text.includes('DeveloperWarning [warning-test.block, developer]: Too wide'));
+    assert.match(text, /\n {4}where: (.*[\\/])?test[\\/]developer-warning\.test\.ts:\d+\n/);
+    assert.ok(text.includes('\n    why:   The rule in one sentence.\n'));
+    assert.ok(text.includes('\n    fix:   Do this:\n           foo();'));
   });
 });
 
 describe('[45.2] size recommendations at startup', () => {
-  it('[45.2.1] a host with more than 10 endpoints is warned, at the line of its class', () => {
+  test('[45.2.1] a host with more than 10 endpoints is warned, at the line of its class', () => {
     const warning = sizeWarnings().get(WideController.name);
-    expect(warning?.key).toBe('leyyo.core.size.endpoints');
-    expect(warning?.message).toBe('WideController has 11 endpoints, more than 10');
-    expect(warning?.where).toMatch(/test[\\/]developer-warning\.test\.ts:\d+$/);
-    const line = Number(warning?.where?.split(':').pop());
-    expect(line).toBeGreaterThan(20);
+    assert.equal(warning?.key, 'leyyo.core.size.endpoints');
+    assert.equal(warning.message, 'WideController has 11 endpoints, more than 10');
+    assert.match(warning.where ?? '', /test[\\/]developer-warning\.test\.ts:\d+$/);
+    const line = Number(warning.where?.split(':').pop());
+    assert.ok(line > 20);
   });
 
-  it('[45.2.2] 10 endpoints are fine; two routes on one method are one endpoint', () => {
-    expect(sizeWarnings().has(FullController.name)).toBe(false);
+  test('[45.2.2] 10 endpoints are fine; two routes on one method are one endpoint', () => {
+    assert.equal(sizeWarnings().has(FullController.name), false);
   });
 
-  it('[45.2.3] a service with more than 10 public methods is warned', () => {
+  test('[45.2.3] a service with more than 10 public methods is warned', () => {
     const warning = sizeWarnings().get(WideService.name);
-    expect(warning?.key).toBe('leyyo.core.size.methods');
-    expect(warning?.params['count']).toBe(11);
+    assert.equal(warning?.key, 'leyyo.core.size.methods');
+    assert.equal(warning.params['count'], 11);
   });
 
-  it('[45.2.4] private, $test methods and accessors are not counted', () => {
-    expect(sizeWarnings().has(NarrowService.name)).toBe(false);
+  test('[45.2.4] private, $test methods and accessors are not counted', () => {
+    assert.equal(sizeWarnings().has(NarrowService.name), false);
   });
 
-  it('[45.2.5] claude-ignore sty.3 above the class excuses it; another scope does not', () => {
+  test('[45.2.5] claude-ignore sty.3 above the class excuses it; another scope does not', () => {
     const found = sizeWarnings();
-    expect(found.has(ExcusedService.name)).toBe(false);
-    expect(found.has(OtherScopeService.name)).toBe(true);
+    assert.equal(found.has(ExcusedService.name), false);
+    assert.equal(found.has(OtherScopeService.name), true);
   });
 
-  it('[45.2.6] a second run warns no more', () => {
+  test('[45.2.6] a second run warns no more', () => {
     sizeWarnings();
-    expect(sizeWarnings().size).toBe(0);
+    assert.equal(sizeWarnings().size, 0);
   });
 });

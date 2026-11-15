@@ -1,0 +1,265 @@
+import { AssertionError } from 'node:assert';
+
+/** A value inside `expected` that matches by a rule instead of by equality (`testMatch.anyOf`, ...). */
+export interface TestMatcher {
+  /** Whether `actual` matches. */
+  matches(actual: unknown): boolean;
+  /** How the matcher reads in a failure message. */
+  readonly description: string;
+}
+
+/**
+ * Comparisons of `node:assert` style for what `node:assert` has no form of: equality that ignores
+ * prototypes (Vitest's `toEqual`), a partial match that also reads errors by their fields (Vitest's
+ * `toMatchObject`), and matchers used inside an expected value. Every check throws an
+ * `AssertionError` with the path of the first difference, as `node:assert` does.
+ */
+export interface TestMatch {
+  /**
+   * Deep equality without prototypes: a class instance equals a plain object or array with the
+   * same fields, keys holding `undefined` are left out, dates compare by time, maps and sets by
+   * their entries, errors by their name and message. Matchers may stand anywhere in `expected`.
+   */
+  same(actual: unknown, expected: unknown, message?: string): void;
+  /**
+   * A partial match: every key of an object in `expected` must match the value at that key of
+   * `actual` (read as a property, so getters and an error's `message`, `name`, `code`, `params`
+   * count); arrays must have the same length and match item by item; anything else compares like
+   * `same`. Matchers may stand anywhere in `expected`.
+   */
+  like(actual: unknown, expected: unknown, message?: string): void;
+  /**
+   * A check for `assert.throws(fn, check)` and `assert.rejects(p, check)`: it answers `true` when
+   * the error matches `expected` as in `like`, and throws an `AssertionError` otherwise.
+   */
+  error(expected: object): (error: unknown) => true;
+  /** A matcher of any value made by `type` (`instanceof`), or of that primitive type. */
+  anyOf(type: abstract new (...args: never[]) => unknown): TestMatcher;
+  /** A matcher of a string that matches `pattern`, or contains it when it is a string. */
+  text(pattern: RegExp | string): TestMatcher;
+  /** A matcher of an array that has every one of `items` (each matched as in `same`), in any order. */
+  someOf(items: readonly unknown[]): TestMatcher;
+}
+
+const MATCHER: unique symbol = Symbol('leyyo.core.testing.matcher');
+
+interface Marked extends TestMatcher {
+  readonly [MATCHER]: true;
+}
+
+/** The most levels a comparison goes into before it gives up (cycles, very deep values). */
+const MAX_DEPTH = 64;
+
+class TestMatchImpl implements TestMatch {
+  same(actual: unknown, expected: unknown, message?: string): void {
+    const problem = this._compare(actual, expected, '', false, 0);
+    if (problem !== undefined) {
+      this._fail(actual, expected, problem, message, 'same');
+    }
+  }
+
+  like(actual: unknown, expected: unknown, message?: string): void {
+    const problem = this._compare(actual, expected, '', true, 0);
+    if (problem !== undefined) {
+      this._fail(actual, expected, problem, message, 'like');
+    }
+  }
+
+  error(expected: object): (error: unknown) => true {
+    return (error: unknown): true => {
+      this.like(error, expected, 'the error does not match');
+      return true;
+    };
+  }
+
+  anyOf(type: abstract new (...args: never[]) => unknown): TestMatcher {
+    const primitive = this._primitiveOf(type);
+    return this._marker(`anyOf(${type.name})`, (actual) =>
+      primitive === undefined
+        ? actual instanceof type
+        : typeof actual === primitive || actual instanceof type,
+    );
+  }
+
+  text(pattern: RegExp | string): TestMatcher {
+    return this._marker(
+      `text(${String(pattern)})`,
+      (actual) =>
+        typeof actual === 'string' &&
+        (typeof pattern === 'string' ? actual.includes(pattern) : new RegExp(pattern).test(actual)),
+    );
+  }
+
+  someOf(items: readonly unknown[]): TestMatcher {
+    return this._marker(`someOf(${String(items.length)} items)`, (actual) =>
+      Array.isArray(actual)
+        ? items.every((item) =>
+            actual.some((a) => this._compare(a, item, '', false, 0) === undefined),
+          )
+        : false,
+    );
+  }
+
+  private _marker(description: string, matches: (actual: unknown) => boolean): TestMatcher {
+    const marker: Marked = { [MATCHER]: true, description, matches };
+    return marker;
+  }
+
+  private _isMarker(value: unknown): value is Marked {
+    return typeof value === 'object' && value !== null && MATCHER in value;
+  }
+
+  private _primitiveOf(type: unknown): string | undefined {
+    if (type === String) return 'string';
+    if (type === Number) return 'number';
+    if (type === Boolean) return 'boolean';
+    if (type === BigInt) return 'bigint';
+    if (type === Symbol) return 'symbol';
+    if (type === Function) return 'function';
+    return undefined;
+  }
+
+  /** The first difference as a path and a reason, or `undefined` when they match. */
+  private _compare(
+    actual: unknown,
+    expected: unknown,
+    path: string,
+    isPartial: boolean,
+    depth: number,
+  ): string | undefined {
+    const at = path === '' ? '(root)' : path;
+    if (this._isMarker(expected)) {
+      return expected.matches(actual) ? undefined : `${at}: expected ${expected.description}`;
+    }
+    if (Object.is(actual, expected)) {
+      return undefined;
+    }
+    if (depth > MAX_DEPTH) {
+      return `${at}: deeper than ${String(MAX_DEPTH)} levels`;
+    }
+    if (typeof expected !== 'object' || expected === null) {
+      return `${at}: ${this._show(actual)} is not ${this._show(expected)}`;
+    }
+    if (typeof actual !== 'object' || actual === null) {
+      return `${at}: ${this._show(actual)} is not an object`;
+    }
+    if (expected instanceof Date) {
+      return actual instanceof Date && actual.getTime() === expected.getTime()
+        ? undefined
+        : `${at}: ${this._show(actual)} is not the date ${expected.toISOString()}`;
+    }
+    if (expected instanceof RegExp) {
+      return actual instanceof RegExp && String(actual) === String(expected)
+        ? undefined
+        : `${at}: ${this._show(actual)} is not ${String(expected)}`;
+    }
+    if (expected instanceof Map || expected instanceof Set) {
+      const pairs = (v: unknown): unknown[] =>
+        v instanceof Map ? [...v.entries()] : v instanceof Set ? [...v.values()] : [];
+      if (!(actual instanceof Map) && !(actual instanceof Set)) {
+        return `${at}: ${this._show(actual)} is not a ${expected.constructor.name}`;
+      }
+      return this._compare(pairs(actual), pairs(expected), path, false, depth + 1);
+    }
+    if (Array.isArray(expected)) {
+      if (!Array.isArray(actual)) {
+        return `${at}: ${this._show(actual)} is not an array`;
+      }
+      if (actual.length !== expected.length) {
+        return `${at}: length ${String(actual.length)} is not ${String(expected.length)}`;
+      }
+      for (let index = 0; index < expected.length; index++) {
+        const problem = this._compare(
+          actual[index],
+          expected[index],
+          `${path}[${String(index)}]`,
+          isPartial,
+          depth + 1,
+        );
+        if (problem !== undefined) {
+          return problem;
+        }
+      }
+      return undefined;
+    }
+    const keys = this._keysOf(expected);
+    if (!isPartial) {
+      const extra = this._keysOf(actual).filter(
+        (k) => !keys.includes(k) && this._read(actual, k) !== undefined,
+      );
+      if (extra.length > 0 && !(actual instanceof Error)) {
+        return `${at}: has ${extra.map((k) => this._join(path, k)).join(', ')} not expected`;
+      }
+    }
+    for (const key of keys) {
+      const want = this._read(expected, key);
+      if (!isPartial && want === undefined && this._read(actual, key) === undefined) {
+        continue;
+      }
+      const problem = this._compare(
+        this._read(actual, key),
+        want,
+        this._join(path, key),
+        isPartial,
+        depth + 1,
+      );
+      if (problem !== undefined) {
+        return problem;
+      }
+    }
+    if (!isPartial && actual instanceof Error && expected instanceof Error) {
+      return this._compare(
+        { name: actual.name, message: actual.message },
+        { name: expected.name, message: expected.message },
+        path,
+        false,
+        depth + 1,
+      );
+    }
+    return undefined;
+  }
+
+  /** The keys an expected or actual value is compared by: its own enumerable string keys. */
+  private _keysOf(value: object): string[] {
+    return Object.keys(value);
+  }
+
+  /** A property of a value, read as a property so getters and an error's fields count. */
+  private _read(value: object, key: string): unknown {
+    return (value as Record<string, unknown>)[key];
+  }
+
+  private _join(path: string, key: string): string {
+    return path === '' ? key : `${path}.${key}`;
+  }
+
+  private _show(value: unknown): string {
+    if (typeof value === 'string') {
+      return JSON.stringify(value);
+    }
+    if (typeof value === 'object' && value !== null) {
+      return value.constructor === Object || Array.isArray(value)
+        ? '[object]'
+        : `[${value.constructor.name}]`;
+    }
+    return String(value);
+  }
+
+  private _fail(
+    actual: unknown,
+    expected: unknown,
+    problem: string,
+    message: string | undefined,
+    operator: string,
+  ): never {
+    throw new AssertionError({
+      message: message === undefined ? problem : `${message}: ${problem}`,
+      actual,
+      expected,
+      operator,
+    });
+  }
+}
+
+/** The comparisons of `@leyyo/core/testing` that `node:assert` lacks. */
+export const testMatch: TestMatch = new TestMatchImpl();

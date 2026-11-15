@@ -1,11 +1,15 @@
+import { config } from '../config/engine.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { ServiceUnavailableError } from '../errors/http.errors.ts';
 import { logger } from '../log/logger.ts';
+import { ConnectionsConfig, DEFAULT_PROBE_TIMEOUT_MS } from '../config/connections.config.ts';
 
 /** The first wait before a down connection is tried again; it doubles up to `MAX_RETRY_MS`. */
 const FIRST_RETRY_MS = 1000;
 /** The longest wait between two tries of a down connection. */
 const MAX_RETRY_MS = 30_000;
+/** The longest delay a timer of Node waits; a longer one fires after 1 ms. */
+const MAX_TIMER_MS = 2_147_483_647;
 
 /** How a host opens one connection of its area. */
 export interface ConnectionSpec {
@@ -92,6 +96,8 @@ class ConnectionImpl implements Connection {
   private _timer: ReturnType<typeof setTimeout> | undefined;
   private _waitMs = FIRST_RETRY_MS;
   private _isStopped = false;
+  /** Whether a try is running; no second one starts meanwhile. */
+  private _isTrying = false;
 
   constructor(spec: ConnectionSpec, isRequired: boolean) {
     this.area = spec.area;
@@ -134,6 +140,10 @@ class ConnectionImpl implements Connection {
    */
   markDown(error: unknown): void {
     if (!this._isUp) {
+      // Already down and logged; a connection opened again after `halt` is tried again.
+      if (!this.isRequired) {
+        this._schedule();
+      }
       return;
     }
     this._isUp = false;
@@ -145,6 +155,12 @@ class ConnectionImpl implements Connection {
     if (!this.isRequired) {
       this._schedule();
     }
+  }
+
+  /** Lets it be tried again after `halt`; its host opens it again. */
+  resume(): void {
+    this._isStopped = false;
+    this._waitMs = FIRST_RETRY_MS;
   }
 
   /** Stops its tries. */
@@ -170,7 +186,7 @@ class ConnectionImpl implements Connection {
   }
 
   private _schedule(): void {
-    if (this._isStopped || this._timer !== undefined) {
+    if (this._isStopped || this._isTrying || this._timer !== undefined) {
       return;
     }
     this._timer = setTimeout(() => {
@@ -182,12 +198,47 @@ class ConnectionImpl implements Connection {
     this._waitMs = Math.min(this._waitMs * 2, MAX_RETRY_MS);
   }
 
+  /**
+   * Tries it once, within the probe deadline (`CONNECTIONS_PROBE_TIMEOUT_MS`), and plans the next
+   * try unless it is back. A try that takes longer is logged and given up: its late result is
+   * never looked at, so a driver without a timeout of its own never stops the tries.
+   */
   private async _try(): Promise<void> {
-    try {
-      await (this._spec.probe ?? this._spec.open)();
+    const timeoutMs = probeTimeoutMs();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    this._isTrying = true;
+    // A probe that throws at once is a failed try too; `then` handles its rejection, so a probe
+    // given up never becomes an unhandled rejection.
+    const probe = Promise.resolve()
+      .then(() => (this._spec.probe ?? this._spec.open)())
+      .then(
+        () => 'up' as const,
+        () => 'down' as const,
+      );
+    const deadline = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => {
+        resolve('timeout');
+      }, timeoutMs);
+      // A try never keeps the process alive.
+      timer.unref();
+    });
+    const result = await Promise.race([probe, deadline]);
+    clearTimeout(timer);
+    this._isTrying = false;
+    // A probe given up stays out of the race: its late result is never looked at.
+    if (result === 'up') {
       this._markUp();
-    } catch {
-      // Still down: logged when it went down, tried again later.
+      return;
+    }
+    if (result === 'timeout') {
+      log().warn('connection probe timed out', {
+        area: this.area,
+        connection: this.name,
+        timeoutMs,
+      });
+    }
+    // Still down (unless an operation reported it up meanwhile): tried again later.
+    if (!this._isUp) {
       this._schedule();
     }
   }
@@ -211,6 +262,9 @@ class ConnectionsImpl implements Connections {
     if (connection === undefined) {
       connection = new ConnectionImpl(spec, !this._optional.has(key));
       this._connections.set(key, connection);
+    } else {
+      // Opened again after `stop(area)`: its tries may run again.
+      connection.resume();
     }
     try {
       await spec.open();
@@ -252,6 +306,14 @@ class ConnectionsImpl implements Connections {
   private _key(area: string, name: string): string {
     return `${area}\u0000${name}`;
   }
+}
+
+/** The deadline of a background try: `CONNECTIONS_PROBE_TIMEOUT_MS`, the default before the load. */
+function probeTimeoutMs(): number {
+  const ms = config.isLoaded
+    ? config.get(ConnectionsConfig).probeTimeoutMs
+    : DEFAULT_PROBE_TIMEOUT_MS;
+  return Math.min(Math.max(ms, 1), MAX_TIMER_MS);
 }
 
 /** The logger of the connections; read when it writes, so its name is never cached. */

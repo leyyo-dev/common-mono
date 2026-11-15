@@ -87,7 +87,10 @@ params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
   Lifecycle: `define → config → bootstrap → lock → ready → running → draining → shutdown`
   (+ `failed`), invalid transitions throw. `@OnBootstrap/@OnReady/@OnDrain/@OnShutdown` (only in
   `@Injectable` classes, public instance methods; their classes are eager), dependency order at
-  start, reverse at stop, `after` and `before` override it, per-hook timeout and a total stop limit. Start stops
+  start, reverse at stop, `after` and `before` override it, per-hook timeout and a total stop limit
+  (the stop deadline also covers `hub.stop()`, at most a hook's time, and the last `logger.flush()`;
+  each async singleton factory of `container.init` has the hook time and fails the start with a
+  `ProviderTimeoutError` naming it, 2026-11-15). Start stops
   at the first failure, shuts down what was created and ends in `failed`; stop never throws and
   returns reports. Signals are not handled in core. The Phase 0 sample decorators
   (`@Component`, `@Trace`, `@Clamp`) were removed; the playground shows DI and lifecycle.
@@ -105,6 +108,11 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
   providers and instances dropped (`forget`), entry targets hidden (`hide`), state `failed`,
   error wrapped in `UnitLoadError`; the next `load()` retries. Container `classes` may now be a
   predicate.
+  Hook reports of units loaded while running (`lifecycle.join` / `leave`, every failed retry of
+  `unit.load()` adds some) are kept up to `LifecycleOptions.maxUnitReports` (200 by default); the
+  oldest goes, counted in `lifecycle.droppedReports` and logged at most once a minute
+  (`lifecycle unit reports dropped`). The reports of the start and the stop are always kept
+  (2026-11-15).
 
 - **Phase 2c-1, DTOs, rules and PII** (`workspaces/core/src/pipeline`): `@Field(type)` on public
   instance fields (type required: an expression, a class or a `lazyRef`), `@Dto({ extra:
@@ -158,7 +166,8 @@ container })` checks everything once (method, endpoint decorator, host, matching
   context) → class → method middleware (written order, scopes add up, `after` ordering),
   refuses missing callbacks and middleware of another context, and runs enrichers → request
   checks → input pipeline → input checks → interceptors ⟲ handler. `@Timeout(ms)` (504) is a
-  built-in interceptor. Duration: `DurationLimits { expectedMs, warnMs, errorMs }`,
+  built-in interceptor (1 to 2^31-1 ms; a longer time is `leyyo.core.timeout.invalid`, since Node
+  would fire the timer after 1 ms). Duration: `DurationLimits { expectedMs, warnMs, errorMs }`,
   `durationLimits.classify/merge/validate`, `@Duration` on classes and methods,
   `pipeline.configure({ durationLimits, onDuration })`; every call is measured end to end and
   `invoke` returns `durationMs` and `durationKind`.
@@ -606,7 +615,7 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   whose decorators (routes, fields, injections) the classes that extend it inherit
   (`class OrderController extends Crud({ ... }) {}`); `rules(A(), B())` combines several, each
   built on the ones before it (the `@Mixin` of the plan); `rulesOf(cls)` lists the rules of a
-  class. `preset(Field('text'), MaxLength(200))` is many decorators as one, in written order,
+  class. `Preset(Field('text'), MaxLength(200))` is many decorators as one, in written order,
   chaining replaced methods, accessors and field initializers. `@IgnoreRules(Get, Output)` /
   `@IgnoreRules()` drops decorators one member inherits (a member-level `ClearProto`). Not ported:
   the rule hub that built classes from option objects (a rule is code), `@RuleType` (types come

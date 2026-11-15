@@ -3,7 +3,7 @@ import { config } from '../config/engine.ts';
 import { systemInfo } from '../config/system.ts';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { errorServices } from '../errors/error-services.ts';
-import { DEFAULT_SERVICES_MAX, ErrorsConfig } from '../errors/errors.config.ts';
+import { DEFAULT_SERVICES_MAX, ErrorsConfig } from '../config/errors.config.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import type { ErrorResponse, PublicError } from '../errors/types.ts';
 import { List } from '../types/list.ts';
@@ -85,7 +85,7 @@ export type HandlerResult =
     }
   | {
       readonly ok: false;
-      /** HTTP-like status: `$status` of the error, else 500. */
+      /** HTTP-like status: `$status` of the error when it is 400-599, else 500. */
       readonly status: number;
       /** The body of the error answer (`ErrorResponse`). */
       readonly body: ErrorResponse;
@@ -104,7 +104,12 @@ export type HandlerResult =
 export function toErrorResult(thrown: unknown, correlationId?: string): HandlerResult {
   const error = BaseError.cast(thrown);
   const declared = error.params['$status'];
-  const status = typeof declared === 'number' ? declared : 500;
+  // Only an error status leaves: a `$status` of 200, 302 or 1e9 (an error revived from a peer, a
+  // param set by hand) would answer success or break the transport, so it is a hidden 500.
+  const status =
+    typeof declared === 'number' && Number.isInteger(declared) && declared >= 400 && declared <= 599
+      ? declared
+      : 500;
   const around = {
     time: Date.now(),
     ...(correlationId === undefined ? {} : { correlation: correlationId }),

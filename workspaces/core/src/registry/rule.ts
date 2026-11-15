@@ -155,15 +155,15 @@ type PresetPart = (value: never, context: never) => unknown;
 
 /**
  * Many member or class decorators as one, applied as if they were written in this order:
- * `const Title = preset(Field('text'), Trim(), MinLength(3), MaxLength(200))`, used as `@Title`.
- * A parametric one is a function: `const Name = (max: number) => preset(Field('text'), MaxLength(max))`.
+ * `const Title = Preset(Field('text'), Trim(), MinLength(3), MaxLength(200))`, used as `@Title`.
+ * A parametric one is a function: `const Name = (max: number) => Preset(Field('text'), MaxLength(max))`.
  * Replaced values (methods, accessors) and field initializers are chained as TC39 chains them.
  */
-export function preset(...decorators: readonly PresetPart[]): UniversalDecorator {
+export function Preset(...decorators: readonly PresetPart[]): UniversalDecorator {
   // Typed like every leyyo decorator; at run time it returns the replacement TC39 expects.
   const decorator = (value: unknown, context: DecoratorContext): unknown => {
     let current = value;
-    let changed = false;
+    let isChanged = false;
     const inits: ((this: unknown, v: unknown) => unknown)[] = [];
     // Written decorators apply bottom-up; the last one first.
     for (const decorator of [...decorators].reverse()) {
@@ -180,10 +180,10 @@ export function preset(...decorators: readonly PresetPart[]): UniversalDecorator
         if (part.init !== undefined) {
           inits.push(part.init);
         }
-        changed = true;
+        isChanged = true;
       } else {
         current = result;
-        changed = true;
+        isChanged = true;
       }
     }
     const init =
@@ -196,11 +196,11 @@ export function preset(...decorators: readonly PresetPart[]): UniversalDecorator
       return init;
     }
     if (context.kind === 'accessor') {
-      return changed || init !== undefined
+      return isChanged || init !== undefined
         ? { ...(current as object), ...(init === undefined ? {} : { init }) }
         : undefined;
     }
-    return changed ? current : undefined;
+    return isChanged ? current : undefined;
   };
   return decorator as UniversalDecorator;
 }
@@ -225,7 +225,7 @@ const ignoreRules = builtin('leyyo.core.IgnoreRules', () =>
       registry.$leyyo.addClearRule(context.metadata, {
         defs: options.decorators,
         tags: [],
-        all: options.decorators.length === 0,
+        isAll: options.decorators.length === 0,
         member: {
           name: typeof context.name === 'symbol' ? context.name.toString() : context.name,
           isStatic: context.static,

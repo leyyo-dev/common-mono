@@ -86,7 +86,11 @@ class MessagingCommandToolImpl implements MessagingCommandTool {
       if (control === undefined || !this._isForMe(command)) {
         return;
       }
-      const paused = this._paused.get(area) ?? [];
+      // A pause sent again (a control plane that repeats its commands) replaces the one it
+      // repeats, so the list holds one pause per reader it names and never grows with repeats.
+      const same = (p: MessagingReaderCommand): boolean =>
+        p.source === command.source && p.target === command.target && p.group === command.group;
+      const paused = (this._paused.get(area) ?? []).filter((p) => !same(p));
       paused.push(command);
       this._paused.set(area, paused);
       await control.pause(command);

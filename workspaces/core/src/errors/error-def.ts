@@ -1,7 +1,7 @@
 import { setFqn } from '../registry/fqn.ts';
 import { registry, type DecoratorDef } from '../registry/registry.ts';
 import { kindTool, type ErrorClass } from './kind.ts';
-import { createError, defineHidden, DeveloperError, BaseError } from './base.error.ts';
+import { assignItems, createError, defineHidden, DeveloperError, BaseError } from './base.error.ts';
 import { assertErrorGroup } from './group.ts';
 import { MultipleError } from './multiple.error.ts';
 import { errorPool } from './error-pool.ts';
@@ -117,35 +117,92 @@ export const ErrorDef = errorDef.factory((options: ErrorDefOptions = {}) =>
   errorDef.decorate(options),
 );
 
+/** How deep the items of a revived `MultipleError` go; deeper ones are dropped. */
+const REVIVE_MAX_DEPTH = 8;
+/** How many items a revived error holds in all, at every depth; more are dropped. */
+const REVIVE_MAX_ITEMS = 100;
+/** How many services of an answer a revived error keeps, the last ones. */
+const REVIVE_MAX_SERVICES = 100;
+
 /**
  * Revives an error from its public JSON (`toPublicJSON`) or an error answer, e.g. one returned by
  * another service. The class is looked up by FQN, then by name; only registered classes are used,
  * otherwise a BaseError carrying the received name is returned. The class constructor is not run.
- * The `services` of an answer stay with the error (`errorServices`), so passing it on as it is
- * adds this service to them.
+ *
+ * What comes from another service is not trusted: `$sensitive` and every reserved `$` param
+ * (`$status`, `$group`, `$code`, ...) are dropped, so the status, group and code come from the
+ * revived class; only a `DeveloperError` keeps its key (`$code`), and an unknown class keeps a
+ * received `$status` of 400-499 (a client error passes on; anything else is a hidden 500). A
+ * `MultipleError` holds at most `REVIVE_MAX_ITEMS` items in all, `REVIVE_MAX_DEPTH` levels deep;
+ * the error whose items were cut says how many in its `droppedItems` param. The `services` of an
+ * answer (the last 100) stay with the error (`errorServices`), so passing it on
+ * as it is adds this service to them.
  */
 export function reviveError(json: PublicError | ErrorResponse): BaseError {
-  const params: ErrorParams = { ...json.params };
-  // Never accept sensitive values from the outside.
-  delete params['$sensitive'];
+  return revive(json, 0, { left: REVIVE_MAX_ITEMS });
+}
+
+function revive(
+  json: PublicError | ErrorResponse,
+  depth: number,
+  budget: { left: number },
+): BaseError {
   const found = errorPool.find(json.name);
   const ctor = found ?? BaseError;
-  // Received params are already final; do not let the local defaults change them.
+  // The class defaults (its `$status` among them), never the peer's reserved params.
   const err = createError(ctor, json.message, {}, reviveError);
+  const received: unknown = json.params;
+  const params: ErrorParams = {};
+  if (typeof received === 'object' && received !== null && !Array.isArray(received)) {
+    for (const [key, value] of Object.entries(received)) {
+      if (!key.startsWith('$')) {
+        Object.defineProperty(params, key, {
+          value,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+      }
+    }
+    const status = (received as ErrorParams)['$status'];
+    if (
+      found === undefined &&
+      Number.isInteger(status) &&
+      (status as number) >= 400 &&
+      (status as number) < 500
+    ) {
+      params['$status'] = status;
+    }
+    const code = (received as ErrorParams)['$code'];
+    if (err instanceof DeveloperError && typeof code === 'string') {
+      params['$code'] = code;
+    }
+  }
+  for (const key of Object.keys(err.params)) {
+    if (key.startsWith('$') && !Object.hasOwn(params, key)) {
+      params[key] = err.params[key];
+    }
+  }
   err.params = params;
   if (found === undefined) {
     defineHidden(err, 'name', json.name);
   }
   const services = (json as Partial<ErrorResponse>).services;
   if (Array.isArray(services) && services.every((i) => typeof i === 'string')) {
-    errorServices.set(err, services);
+    errorServices.set(err, services.slice(-REVIVE_MAX_SERVICES));
   }
   if (kindTool.isMultiple(err)) {
-    defineHidden(
-      err,
-      'items',
-      (json.items ?? []).map((item) => reviveError(item)),
+    const given = (Array.isArray(json.items) ? (json.items as unknown[]) : []).filter(
+      (i): i is PublicError =>
+        typeof i === 'object' && i !== null && typeof (i as PublicError).name === 'string',
     );
+    const taken = depth + 1 >= REVIVE_MAX_DEPTH ? 0 : Math.min(given.length, budget.left);
+    budget.left -= taken;
+    const items = given.slice(0, taken).map((item) => revive(item, depth + 1, budget));
+    if (taken < given.length) {
+      err.params['droppedItems'] = given.length - taken;
+    }
+    assignItems(err, items, reviveError);
   }
   return err;
 }
