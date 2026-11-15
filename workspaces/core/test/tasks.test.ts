@@ -144,4 +144,23 @@ describe('[47.1] tasks', () => {
     await failure(() => testTool.lifecycle([]).start());
     testMatch.same(steps, ['flush', 'exit 1']);
   });
+
+  test('[47.1.6] a flush that never ends cannot keep the process of a task alive', async () => {
+    const steps: string[] = [];
+    vi.spyOn(logger, 'flush').mockImplementation(() => new Promise<void>(() => undefined));
+    vi.spyOn(process, 'exit').mockImplementation((code) => {
+      steps.push(`exit ${String(code)}`);
+      return undefined as never;
+    });
+    tasks.define({
+      name: 'tasks-test.stuck',
+      description: 'Stuck flush',
+      run: () => Promise.resolve(),
+    });
+    tasks.$testRequest('tasks-test.stuck', [], true);
+    const startedAt = Date.now();
+    await testTool.lifecycle([], { stopTimeoutMs: 200 }).start();
+    testMatch.same(steps, ['exit 0']);
+    assert.ok(Date.now() - startedAt < 5_000);
+  });
 });

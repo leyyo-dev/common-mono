@@ -272,8 +272,9 @@ export class Lifecycle {
       this._state = 'failed';
       if (tasks.requested?.shouldExit === true) {
         log().error('task failed', e, { task: tasks.requested.name });
-        // An asynchronous writer still holds the lines; exiting now would lose them.
-        await logger.flush();
+        // An asynchronous writer still holds the lines; exiting now would lose them. A flush that
+        // never ends (a stuck transport) must not keep the task's process alive.
+        await this._within(logger.flush(), this._flushTimeoutMs(), 'log flush timed out');
         process.exit(1);
       }
       throw e;
@@ -315,7 +316,7 @@ export class Lifecycle {
     await this._shutdownCreated();
     this._state = 'shutdown';
     if (request.shouldExit) {
-      await logger.flush();
+      await this._within(logger.flush(), this._flushTimeoutMs(), 'log flush timed out');
       process.exit(0);
     }
   }
@@ -483,6 +484,11 @@ export class Lifecycle {
       'log flush timed out',
     );
     return reports;
+  }
+
+  /** The time of the last log flush before a task's process ends: the stop time, a second at least. */
+  private _flushTimeoutMs(): number {
+    return Math.max(this._stopTimeoutMs, FLUSH_MIN_MS);
   }
 
   /**

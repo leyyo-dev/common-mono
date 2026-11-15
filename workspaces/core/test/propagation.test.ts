@@ -1,7 +1,14 @@
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
-import { asl, callLanguage, DeveloperError, defineAslRules, propagation } from '@leyyo/core';
+import {
+  asl,
+  aslInboundFilter,
+  callLanguage,
+  DeveloperError,
+  defineAslRules,
+  propagation,
+} from '@leyyo/core';
 
 interface TradeCtx {
   locale: string;
@@ -107,5 +114,22 @@ describe('[33.1] propagation', () => {
       seen.push(callLanguage.given, callLanguage.locale);
     });
     testMatch.same(seen, [undefined, 'en', 'tr', 'tr', 'de', 'de']);
+  });
+
+  test('[33.1.6] an inbound filter of a field keeps, changes or drops the values from baggage', () => {
+    const shop = defineAslRules<{ region: string }>('test.propagation.Shop', {
+      region: { type: 'text', propagate: true },
+    });
+    aslInboundFilter(shop.tokens.region, (value) =>
+      value === 'eu' || value === 'us' ? value.toUpperCase() : undefined,
+    );
+    const seen: (string | undefined)[] = [];
+    for (const region of ['eu', 'mars']) {
+      asl.$test({}, () => {
+        propagation.fromHeaders({ baggage: `test.propagation.Shop.region=%22${region}%22` });
+        seen.push(shop.region);
+      });
+    }
+    testMatch.same(seen, ['EU', undefined]);
   });
 });

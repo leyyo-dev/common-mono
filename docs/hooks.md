@@ -598,10 +598,19 @@ change itself swallowed because it was written after the change, or `errors.watc
   which the over-the-air level rules of `@leyyo/log-levels` never reach: a `*: silent` can no
   longer hide itself or the changes after it. Only the environment (`LOG_LEVEL`, `LOG_LEVELS_RULES`)
   or code can silence these lines.
-- **Not covered yet:** the upstream messages (`*.declared`, `errors.raised`, `config.results`, the
-  data source events) are not signed, and the domain topics (`{entity}.pair-changed`, the i18n
-  topics) that services publish to each other are not either; the broker's ACLs stay their
-  protection.
+- **Upstream messages** (decided 2026-11-15): what a service sends up (`*.declared`, the resync
+  requests, the call endpoints, the events of hook sets: `errors.raised`, `config.results`, the
+  data source events) is signed with `HUB_REPORT_KEY` (`HUB_PREVIOUS_REPORT_KEY` while a rotation
+  runs), a key apart from `HUB_SIGNING_KEY`: a service never holds the key of the commands it
+  takes, so a broken service cannot send commands to the others. The central application checks
+  them with `hubSigning.openReport(channel, data)`. HMAC is symmetric: every service holds the
+  report key, so one service can still sign as another; the key only keeps out who has none.
+  Without it the upstream messages go unsigned, as before.
+- **Domain topics** (`{entity}.pair-changed`, the i18n topics) that services publish to each other
+  are not signed: every consumer would hold the key it checks with and could sign with it too, so
+  a signature would add work to every event and protect against nobody inside. The broker's ACLs
+  are their protection: only the publishing service may write a topic, every service may read
+  the topics it consumes.
 
 ## 7. Messaging endpoints (decided 2026-11-10)
 

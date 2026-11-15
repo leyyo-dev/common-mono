@@ -254,6 +254,7 @@ class HubImpl implements Hub {
    * a connection opened before the hub starts is reported too.
    */
   private readonly _sourcesForwarder: HookTransport = {
+    // What `sourceHooks` sends is signed there already (`HookSet`).
     send: (channel, data) => this.transportOf('sources')?.send(channel, data) ?? Promise.resolve(),
     request: <R>(channel: string, data?: object): Promise<R> => {
       const transport = this.transportOf('sources');
@@ -735,7 +736,10 @@ class HubImpl implements Hub {
     const resync = area.resync;
     if (resync?.isOn() === true) {
       try {
-        const answer = await transport.request(resync.channel, resync.request());
+        const answer = await transport.request(
+          resync.channel,
+          hubSigning.signReport(resync.channel, resync.request()),
+        );
         const opened = this._open(area, resync.channel, answer);
         if (opened.ok) {
           await resync.apply(opened.data);
@@ -751,10 +755,14 @@ class HubImpl implements Hub {
     if (declaration !== undefined) {
       try {
         // The version of the service goes with every declaration (`docs/hooks.md`, section 6.5).
-        await transport.send(`${area.name}.declared`, {
-          ...declaration,
-          ...(systemInfo.version === undefined ? {} : { serviceVersion: systemInfo.version }),
-        });
+        const channel = `${area.name}.declared`;
+        await transport.send(
+          channel,
+          hubSigning.signReport(channel, {
+            ...declaration,
+            ...(systemInfo.version === undefined ? {} : { serviceVersion: systemInfo.version }),
+          }),
+        );
       } catch (e) {
         log.warn('a hub declaration could not be sent', BaseError.cast(e), { area: area.name });
       }

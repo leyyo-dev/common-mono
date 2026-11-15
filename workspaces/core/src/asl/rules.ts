@@ -115,10 +115,10 @@ export function aslPropagatedFields(): readonly AslPropagatedField[] {
 }
 
 /**
- * Sets the filter of a propagated field's incoming values, applied after the cast: it answers the
- * value to keep or `undefined` to drop it (e.g. the language of the call checked by the language
- * policy, as a local set is).
- * @internal
+ * Sets the filter of a propagated field's incoming values (`propagation.fromHeaders`), applied
+ * after the cast: it answers the value to keep or `undefined` to drop it, e.g. a language checked
+ * by the language policy as a local set is: `aslInboundFilter(ctx.tokens.language, (v) => ...)`.
+ * Set it once, next to the rule set; a later call replaces the field's filter.
  */
 export function aslInboundFilter(key: Token<unknown>, filter: (value: unknown) => unknown): void {
   inboundFilters.set(key, filter);

@@ -70,6 +70,24 @@ export interface HubSigning {
    * and not seen before. Never throws for the message's sake: a refusal names its reason.
    */
   open(channel: string, data: unknown, keys: HubSigningKeys, now?: number): HubOpened;
+  /**
+   * The keys of what services send up: `HUB_REPORT_KEY` and `HUB_PREVIOUS_REPORT_KEY`; none while
+   * the config is not loaded.
+   * @throws {DeveloperError} `leyyo.core.hub.signing-key-short` for a key under 32 bytes.
+   */
+  reportKeysOf(): HubSigningKeys;
+  /**
+   * `data` signed for `channel` with `HUB_REPORT_KEY` when it is set, as it is otherwise: what a
+   * service sends up (its events, declarations, endpoints, resync requests). The hub, the hook
+   * sets and the call endpoints sign with it on their own.
+   * @throws {DeveloperError} `leyyo.core.hub.signing-key-short` for a key under 32 bytes.
+   */
+  signReport<T extends object>(channel: string, data: T, now?: number): T;
+  /**
+   * Checks what a service sent up, on the central side, with the report keys: as `open` with
+   * `reportKeysOf()`.
+   */
+  openReport(channel: string, data: unknown, now?: number): HubOpened;
   /** The id of a key, as signatures carry it. */
   keyIdOf(secret: string): string;
   /** Forgets the signatures seen. Only for tests. */
@@ -173,6 +191,23 @@ class HubSigningImpl implements HubSigning {
     return { ok: true, data: payload, isSigned: true };
   }
 
+  reportKeysOf(): HubSigningKeys {
+    // Never HUB_SIGNING_KEY in its place: a service must not hold the key of the commands.
+    return this._reportKeys(this._settings());
+  }
+
+  signReport<T extends object>(channel: string, data: T, now: number = Date.now()): T {
+    const keys = this.reportKeysOf();
+    if (keys.current === undefined || !isPlainObject(data)) {
+      return data;
+    }
+    return this.sign(channel, data, keys, now);
+  }
+
+  openReport(channel: string, data: unknown, now: number = Date.now()): HubOpened {
+    return this.open(channel, data, this.reportKeysOf(), now);
+  }
+
   keyIdOf(secret: string): string {
     let id = this._keyIds.get(secret);
     if (id === undefined) {
@@ -266,6 +301,18 @@ class HubSigningImpl implements HubSigning {
       hint: 'A short HMAC key can be guessed; whoever has it can silence the logs or change config values of every service.',
       fix: 'Use 32 random bytes or more, e.g. `openssl rand -base64 48`, for HUB_SIGNING_KEY and the area keys (HUB_<AREA>_SIGNING_KEY).',
     });
+  }
+
+  /** The report keys of the config, checked. */
+  private _reportKeys(settings: HubConfig | undefined): HubSigningKeys {
+    const current = settings?.reportKey;
+    const previous = settings?.previousReportKey;
+    this._check(current);
+    this._check(previous);
+    return {
+      ...(current === undefined || current === '' ? {} : { current }),
+      ...(previous === undefined || previous === '' ? {} : { previous }),
+    };
   }
 
   private _settings(): HubConfig | undefined {

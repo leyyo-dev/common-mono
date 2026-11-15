@@ -675,6 +675,7 @@ export {
 } from './asl/asl.ts';
 export {
   $leyyoAslFieldsWhere,
+  aslInboundFilter,
   defineAslRules,
   type AslField,
   type AslFieldRule,

@@ -186,7 +186,9 @@ Transports carry two things of a context to the next service; services never wri
   inbound value never freezes a `setOnce` field: the first local set (the tenant or the caller
   identity written by the authentication) replaces it and only then freezes the field. The call's
   language and locale from the baggage go through the language policy like `callLanguage.set`;
-  a tag it does not accept is dropped.
+  a tag it does not accept is dropped. Other fields get such a check with
+  `aslInboundFilter(ruleSet.tokens.field, (value) => kept ?? undefined)`, set next to their rule
+  set.
 - Personal data never travels this way: `defineAslRules` refuses a field marked both `pii` and
   `propagate` (`leyyo.core.asl.propagate-pii`).
 - The trace context, when a tracer is plugged in (below): `propagation.toHeaders` writes the W3C

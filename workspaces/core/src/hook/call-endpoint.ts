@@ -4,6 +4,7 @@ import { testResets } from '../registry/test-resets.ts';
 import type { CallKind } from './call-kind.ts';
 import type { CallRole } from './call-role.ts';
 import { hub } from './hub.ts';
+import { hubSigning } from './hub-signing.ts';
 import { EndpointMemory, type RememberedEndpoint } from './endpoint-memory.ts';
 
 /**
@@ -168,7 +169,10 @@ class CallEndpointToolImpl implements CallEndpointTool {
       });
     };
     try {
-      Promise.resolve(transport.send(`${input.area}.endpoint-${kind}`, endpoint)).catch(failed);
+      const channel = `${input.area}.endpoint-${kind}`;
+      Promise.resolve(transport.send(channel, hubSigning.signReport(channel, endpoint))).catch(
+        failed,
+      );
     } catch (e) {
       failed(e);
     }

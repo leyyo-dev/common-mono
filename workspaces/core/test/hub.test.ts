@@ -630,4 +630,30 @@ describe('[42.9] signed messages', () => {
     await hub.start();
     testMatch.same(answers, [{ version: 4 }]);
   });
+
+  test('[42.9.7] what a service sends up is signed with HUB_REPORT_KEY, never HUB_SIGNING_KEY; without it it goes unsigned', async () => {
+    const REPORT = 'r'.repeat(40);
+    const declaredOf = async (name: string, values: Record<string, string>): Promise<unknown> => {
+      config.load({ sources: [testTool.source({ IS_LOCAL: 'true', ...values }, 'env')] });
+      const transport = testTool.transport();
+      hub.area({ name, declare: () => ({ readers: ['x'] }) });
+      hub.use(transport, { areas: [name] });
+      await hub.start();
+      await hub.stop();
+      hub.$testReset();
+      config.$testReset();
+      return transport.sent.find((e) => e.channel === `${name}.declared`)?.data;
+    };
+    const signed = await declaredOf('sig-h', { HUB_SIGNING_KEY: KEY, HUB_REPORT_KEY: REPORT });
+    testMatch.like(signed, { readers: ['x'], $signature: { keyId: hubSigning.keyIdOf(REPORT) } });
+    config.load({ sources: [testTool.source({ HUB_REPORT_KEY: REPORT }, 'env')] });
+    testMatch.like(hubSigning.openReport('sig-h.declared', signed), { ok: true, isSigned: true });
+    testMatch.like(hubSigning.openReport('sig-h.declared', { readers: ['x'] }), {
+      ok: false,
+      reason: 'unsigned',
+    });
+    config.$testReset();
+    const unsigned = await declaredOf('sig-i', { HUB_SIGNING_KEY: KEY });
+    testMatch.same(unsigned, { readers: ['x'] });
+  });
 });

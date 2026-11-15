@@ -1,6 +1,7 @@
 import { MultipleError } from '../errors/multiple.error.ts';
 import { attachGuard } from '../provider/attach-guard.ts';
 import { logger } from '../log/logger.ts';
+import { hubSigning } from './hub-signing.ts';
 import {
   isHookTransport,
   type DigestKey,
@@ -165,13 +166,18 @@ export class HookSet<H extends object> {
       try {
         Promise.resolve(
           transport !== undefined
-            ? transport.send(`${this._area}.${kebab(event)}`, data)
+            ? this._sendSigned(transport, `${this._area}.${kebab(event)}`, data)
             : this._call(entry.hook, event, data),
         ).catch(failed);
       } catch (e) {
         failed(e);
       }
     }
+  }
+
+  /** Sends an event up, signed with `HUB_REPORT_KEY` when it is set (`hubSigning.signReport`). */
+  private _sendSigned(transport: HookTransport, channel: string, data: object): unknown {
+    return transport.send(channel, hubSigning.signReport(channel, data));
   }
 
   private async _deliver(
@@ -183,7 +189,7 @@ export class HookSet<H extends object> {
       this._targets(scope).map(async (entry) => {
         const data = build(entry.digestKey);
         await (entry.transport !== undefined
-          ? entry.transport.send(`${this._area}.${kebab(event)}`, data)
+          ? this._sendSigned(entry.transport, `${this._area}.${kebab(event)}`, data)
           : this._call(entry.hook, event, data));
       }),
     );
