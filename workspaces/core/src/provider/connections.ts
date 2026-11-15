@@ -98,6 +98,12 @@ class ConnectionImpl implements Connection {
   private _isStopped = false;
   /** Whether a try is running; no second one starts meanwhile. */
   private _isTrying = false;
+  /**
+   * A try given up at its deadline that has not settled yet, and when it was given up. No new try
+   * starts while it runs, up to `GIVEN_UP_WAITS` deadlines: a second open on a driver without a
+   * timeout of its own would make a second client and leak one.
+   */
+  private _givenUp: { readonly probe: Promise<'up' | 'down'>; readonly at: number } | undefined;
 
   constructor(spec: ConnectionSpec, isRequired: boolean) {
     this.area = spec.area;
@@ -200,11 +206,21 @@ class ConnectionImpl implements Connection {
 
   /**
    * Tries it once, within the probe deadline (`CONNECTIONS_PROBE_TIMEOUT_MS`), and plans the next
-   * try unless it is back. A try that takes longer is logged and given up: its late result is
-   * never looked at, so a driver without a timeout of its own never stops the tries.
+   * try unless it is back. A try that takes longer is logged and given up, so a driver without a
+   * timeout of its own never stops the tries; no new try starts until it settles, and when it
+   * opens the connection after all, the connection is up.
    */
   private async _try(): Promise<void> {
     const timeoutMs = probeTimeoutMs();
+    if (this._givenUp !== undefined) {
+      if (Date.now() - this._givenUp.at < GIVEN_UP_WAITS * timeoutMs) {
+        // The try given up is still running: wait for it instead of opening again.
+        this._schedule();
+        return;
+      }
+      // It never settles: a new try, so the connection is not left down for good.
+      this._givenUp = undefined;
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     this._isTrying = true;
     // A probe that throws at once is a failed try too; `then` handles its rejection, so a probe
@@ -225,7 +241,6 @@ class ConnectionImpl implements Connection {
     const result = await Promise.race([probe, deadline]);
     clearTimeout(timer);
     this._isTrying = false;
-    // A probe given up stays out of the race: its late result is never looked at.
     if (result === 'up') {
       this._markUp();
       return;
@@ -235,6 +250,17 @@ class ConnectionImpl implements Connection {
         area: this.area,
         connection: this.name,
         timeoutMs,
+      });
+      const givenUp = { probe, at: Date.now() };
+      this._givenUp = givenUp;
+      void probe.then((late) => {
+        if (this._givenUp === givenUp) {
+          this._givenUp = undefined;
+        }
+        // It opened the connection after all.
+        if (late === 'up' && !this._isStopped) {
+          this._markUp();
+        }
       });
     }
     // Still down (unless an operation reported it up meanwhile): tried again later.
@@ -307,6 +333,12 @@ class ConnectionsImpl implements Connections {
     return `${area}\u0000${name}`;
   }
 }
+
+/**
+ * How many probe deadlines a try given up is waited for before a new try starts anyway (a driver
+ * whose open never settles would otherwise keep the connection down for good).
+ */
+const GIVEN_UP_WAITS = 5;
 
 /** The deadline of a background try: `CONNECTIONS_PROBE_TIMEOUT_MS`, the default before the load. */
 function probeTimeoutMs(): number {

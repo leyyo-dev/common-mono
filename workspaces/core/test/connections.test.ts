@@ -127,7 +127,7 @@ describe('[46.1] connections', () => {
     );
   });
 
-  test('[46.1.7] a probe that never settles times out, is logged and the tries go on', async () => {
+  test('[46.1.7] a probe that times out is logged; no other try runs while it is out, its late success brings it up', async () => {
     vi.useFakeTimers();
     const lines = logger.$testCapture();
     connections.markOptional('test-area', 'cache');
@@ -160,12 +160,13 @@ describe('[46.1] connections', () => {
       connection: 'cache',
       timeoutMs: 10_000,
     });
-    // A late success of the abandoned probe does not mark it up: the next probe decides.
+    // No second open while the first is out: a driver without a timeout would leak a client.
+    await vi.advanceTimersByTimeAsync(4000);
+    assert.equal(probes, 1);
+    // The probe given up opens the connection after all: it is up.
     settleFirst?.();
     await vi.advanceTimersByTimeAsync(0);
-    assert.equal(connection.isUp, false);
-    await vi.advanceTimersByTimeAsync(2000);
-    assert.equal(probes, 2);
+    assert.equal(connection.isUp, true);
   });
 
   test('[46.1.8] the probe deadline comes from CONNECTIONS_PROBE_TIMEOUT_MS', async () => {
@@ -186,8 +187,9 @@ describe('[46.1] connections', () => {
     });
     await vi.advanceTimersByTimeAsync(1500);
     testMatch.like(lines[1]?.fields, { timeoutMs: 500 });
-    await vi.advanceTimersByTimeAsync(2500);
-    assert.equal(probes, 2);
+    // A try given up is waited for five deadlines (2.5 seconds here), then tried again.
+    await vi.advanceTimersByTimeAsync(10_000);
+    assert.ok(probes >= 2);
   });
 
   test('[46.1.9] a connection opened again after stop is tried again in the background', async () => {
@@ -202,5 +204,30 @@ describe('[46.1] connections', () => {
     await vi.advanceTimersByTimeAsync(1000);
     assert.equal(state.opens, 3);
     assert.equal(connection.isUp, true);
+  });
+
+  test('[46.1.10] a probe that never settles is waited for five deadlines, then the tries go on', async () => {
+    vi.useFakeTimers();
+    logger.$testCapture();
+    connections.markOptional('test-area', 'cache');
+    let probes = 0;
+    await connections.open({
+      area: 'test-area',
+      name: 'cache',
+      open: () => Promise.reject(new TestUnavailableError()),
+      probe: () => {
+        probes += 1;
+        return probes === 1
+          ? new Promise<void>(() => undefined)
+          : Promise.reject(new TestUnavailableError());
+      },
+      unavailable: () => new TestUnavailableError(),
+    });
+    await vi.advanceTimersByTimeAsync(11_000);
+    testMatch.same(probes, 1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    testMatch.same(probes, 1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    assert.ok(probes >= 2);
   });
 });
