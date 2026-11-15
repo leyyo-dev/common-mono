@@ -6,6 +6,16 @@ export { mediaVersion, type MediaVersion, type VersionChoice } from './media-ver
 export { UnacceptableVersionError } from './unacceptable-version.error.ts';
 export { UnsupportedVersionError } from './unsupported-version.error.ts';
 export { HttpList, HttpPagination, PAGE_LIMITS, PageQuery } from './list.ts';
+export {
+  HttpFilterCondition,
+  HttpFilterOrder,
+  HttpFilterRequest,
+  httpListFilter,
+  type HttpFilterField,
+  type HttpFilterFieldType,
+  type HttpFilterFields,
+  type HttpListFilter,
+} from './list-filter.ts';
 export type { HttpPaging } from './list.ts';
 export {
   contract,

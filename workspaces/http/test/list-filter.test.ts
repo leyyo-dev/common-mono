@@ -1,0 +1,73 @@
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { BadRequestError } from '@leyyo/core';
+import { testMatch } from '@leyyo/core/testing';
+import {
+  HttpFilterRequest,
+  httpListFilter,
+  PageQuery,
+  type HttpFilterFields,
+} from '@leyyo/common-http';
+
+interface Order {
+  readonly id: number;
+  readonly title: string;
+  readonly isPaid: boolean;
+  readonly total?: number;
+}
+
+const ORDERS: readonly Order[] = [
+  { id: 1, title: 'Lamp', isPaid: true, total: 30 },
+  { id: 2, title: 'desk', isPaid: false, total: 120 },
+  { id: 3, title: 'Desk lamp', isPaid: true },
+];
+
+const FIELDS: HttpFilterFields<Order> = {
+  id: { type: 'number', of: (o) => o.id },
+  title: { type: 'text', of: (o) => o.title },
+  isPaid: { type: 'boolean', of: (o) => o.isPaid },
+  total: { type: 'number', of: (o) => o.total },
+};
+
+const requestOf = (fields: Partial<HttpFilterRequest>): HttpFilterRequest =>
+  Object.assign(new HttpFilterRequest(), fields);
+
+describe('[3.1] the list filter of the pag rule', () => {
+  test('[3.1.1] a search, conditions and a sort; a missing value comes last, first when descending (as in PostgreSQL)', () => {
+    const ids = (input: HttpFilterRequest): number[] =>
+      httpListFilter.apply(ORDERS, input, FIELDS).map((o) => o.id);
+    testMatch.same(ids(requestOf({ query: 'DESK' })), [2, 3]);
+    testMatch.same(ids(requestOf({ where: [{ name: 'isPaid', op: 'true' }] })), [1, 3]);
+    testMatch.same(
+      ids(requestOf({ where: [{ name: 'total', op: 'between', values: [20, 100] }] })),
+      [1],
+    );
+    testMatch.same(
+      ids(requestOf({ where: [{ name: 'title', op: 'not-starts', values: ['D'] }] })),
+      [1, 2],
+    );
+    testMatch.same(ids(requestOf({ orderBy: [{ name: 'total', direction: 'desc' }] })), [3, 2, 1]);
+    testMatch.same(ids(requestOf({ orderBy: [{ name: 'total', direction: 'asc' }] })), [1, 2, 3]);
+  });
+
+  test('[3.1.2] a field, an operator, values or a direction the list does not take is a 400', () => {
+    for (const input of [
+      requestOf({ where: [{ name: 'secret', op: 'eq', values: [1] }] }),
+      requestOf({ where: [{ name: 'title', op: 'matches', values: ['.*'] }] }),
+      requestOf({ where: [{ name: 'id', op: 'eq', values: ['1'] }] }),
+      requestOf({ where: [{ name: 'id', op: 'between', values: [1] }] }),
+      requestOf({ where: [{ name: '__proto__', op: 'eq', values: [1] }] }),
+      requestOf({ orderBy: [{ name: 'id', direction: 'up' }] }),
+    ]) {
+      assert.throws(() => httpListFilter.apply(ORDERS, input, FIELDS), BadRequestError);
+    }
+  });
+
+  test('[3.1.3] a page is { items, pagination } with the paging used and the total', () => {
+    const paging = Object.assign(new PageQuery(), { limit: 2, offset: 1 });
+    testMatch.like(httpListFilter.page(ORDERS, paging), {
+      items: [{ id: 2 }, { id: 3 }],
+      pagination: { limit: 2, offset: 1, total: 3 },
+    });
+  });
+});

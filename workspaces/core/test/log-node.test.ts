@@ -1,10 +1,11 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
 import {
   asl,
   defineAslRules,
   knownPii,
+  LogDropReport,
   logger,
   LogSchemaProvider,
   LogSchemaSetup,
@@ -95,5 +96,33 @@ describe('[22.1] logging on Node', () => {
       error: { message: 'lost promise' },
     });
     testMatch.same(codes, [3]);
+  });
+});
+
+describe('[22.2] drops of a writer', () => {
+  test('[22.2.1] the first drop is reported on stderr at once, later ones a minute later, and all are counted', () => {
+    vi.useFakeTimers();
+    const written: string[] = [];
+    const write = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      written.push(String(chunk));
+      return true;
+    });
+    try {
+      const report = new LogDropReport('test-writer', false);
+      report.add(2, 20, 1000);
+      report.add(1, 10, 1000);
+      testMatch.same(report.counts, { lines: 3, bytes: 30 });
+      assert.equal(written.length, 1);
+      assert.match(written[0] ?? '', /\[test-writer\] log stream too slow.*2 lines \(20 bytes\)/);
+      vi.advanceTimersByTime(60_000);
+      assert.equal(written.length, 2);
+      assert.match(written[1] ?? '', /1 lines \(10 bytes\) dropped since the last report, 3 lines/);
+      const silent = new LogDropReport('stderr-writer', true);
+      silent.add(1, 1, 10);
+      assert.equal(written.length, 2);
+    } finally {
+      write.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

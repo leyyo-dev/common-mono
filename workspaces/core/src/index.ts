@@ -628,6 +628,7 @@ export {
   type LogSchemaSetupOptions,
 } from './log/schema.ts';
 export { renderText } from './log/text.ts';
+export { LogDropReport, type LogDroppedLines } from './log/drop-report.ts';
 export {
   logger,
   Logger,
