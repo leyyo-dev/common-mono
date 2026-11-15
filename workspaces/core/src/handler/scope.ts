@@ -16,7 +16,10 @@ export interface CallScope {
   readonly contextId?: string | number | undefined;
   /** The ids of the enclosing contexts followed by the active one, if the scope tracks them. */
   readonly contextPath?: readonly (string | number)[] | undefined;
-  /** Whether a key holds personal data, which is masked wherever context values leave (logs). */
+  /**
+   * Whether a key holds personal data, which is masked wherever context values leave (logs).
+   * @see GDPR
+   */
   isPii?(key: Token<unknown>): boolean;
   /** Runs `fn` in a new context of the kind (`http`, `event`, `app`...). */
   run<R>(kind: string, fn: () => R): R;

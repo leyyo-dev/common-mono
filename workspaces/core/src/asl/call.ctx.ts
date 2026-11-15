@@ -5,6 +5,7 @@ import { defineAslRules, type AslRuleSet } from './rules.ts';
  * OpenTelemetry semantic conventions where they have one, so logs, metrics and traces use the
  * same words. None of the call fields is propagated: they describe the call this process runs,
  * not the ones it makes.
+ * @see OpenTelemetry Semantic Conventions
  */
 export interface CallHandlerFields {
   /** The handler: its host class (FQN or name) and method, e.g. `com.acme.OrderController.create`. */

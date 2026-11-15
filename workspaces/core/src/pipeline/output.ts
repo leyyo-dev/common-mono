@@ -93,6 +93,7 @@ function maskByType(value: unknown, node: TypeNode): unknown {
 /**
  * Marks a field as personal data: in the `log` mode (logs, error params) its value is masked by
  * the mask of its type, unless `mask` says otherwise. Empty values stay as they are.
+ * @see GDPR
  */
 export const Pii = definePipe<PiiOptions | undefined>({
   fqn: 'leyyo.core.Pii',

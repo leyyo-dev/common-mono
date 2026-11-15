@@ -38,6 +38,7 @@ export interface AslFieldRule {
   /**
    * The OpenTelemetry attribute the value is written to on the span of the call (`http.route`,
    * `messaging.destination.name`); a field without one is not written. Never with `pii`.
+   * @see OpenTelemetry Semantic Conventions
    */
   readonly attribute?: string;
 }

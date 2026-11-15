@@ -19,6 +19,7 @@ export interface CallAttributeField {
  * take them from: a field whose rule names an `attribute` (`route: { type: 'text', attribute:
  * 'http.route' }`) is written under that name to every log line and to the span of the call,
  * never under another; personal data never is.
+ * @see OpenTelemetry Semantic Conventions
  */
 export interface CallAttributes {
   /** The attributes of the active context; empty outside one. */
@@ -70,5 +71,8 @@ class CallAttributesImpl implements CallAttributes {
   }
 }
 
-/** The call fields under their OpenTelemetry names: `callAttributes.read()`. */
+/**
+ * The call fields under their OpenTelemetry names: `callAttributes.read()`.
+ * @see OpenTelemetry Semantic Conventions
+ */
 export const callAttributes: CallAttributes = new CallAttributesImpl();

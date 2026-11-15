@@ -18,6 +18,7 @@ const NUMBERS_ONLY = /^[\d\s+\-().]+$/;
  * nor one plain lower case word are kept, so short, numeric or common values never mask unrelated
  * fields, and a caller who sends huge or common values as personal data neither fills the memory
  * nor blinds the logs.
+ * @see GDPR
  */
 export class KnownPii {
   private readonly _values = new Map<string, number>();

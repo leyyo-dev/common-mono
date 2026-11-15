@@ -46,6 +46,8 @@ export interface CallTracer {
  * Traces of calls: a span per handler call and per GraphQL operation, with the call fields that
  * name an OpenTelemetry `attribute`, and the trace context carried in the headers that
  * `propagation` reads and writes. Nothing happens until a tracer is plugged in.
+ * @see OpenTelemetry Specification
+ * @see W3C Trace Context
  */
 export interface Tracing {
   /** Whether a tracer is plugged in. */
