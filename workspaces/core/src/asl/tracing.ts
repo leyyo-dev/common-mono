@@ -85,6 +85,8 @@ const PARENT = token<unknown>('leyyo.core.TraceParent');
 
 class TracingImpl implements Tracing {
   private _tracer: CallTracer | undefined;
+  /** The messages already warned about, so a broken tracer is told once, not with every call. */
+  private readonly _warned = new Set<string>();
 
   get isOn(): boolean {
     return this._tracer !== undefined;
@@ -115,7 +117,13 @@ class TracingImpl implements Tracing {
       // (the resolvers of a GraphQL operation) are children of the active span.
       scope.set(PARENT, undefined);
     }
-    return this._tracer.start(name, scope.kind ?? 'call', parent);
+    // A tracer that throws never fails the call: it runs without a span.
+    try {
+      return this._tracer.start(name, scope.kind ?? 'call', parent);
+    } catch (e) {
+      this._warn('a span could not be started; the call runs without it', e);
+      return undefined;
+    }
   }
 
   end(span: TraceSpan | undefined, error?: BaseError): void {
@@ -133,7 +141,13 @@ class TracingImpl implements Tracing {
         attributes['ctx.correlationId'] = scope.correlationId;
       }
     }
-    span.end(attributes, error);
+    // Called where a call ends, also on its error path: a tracer that throws never replaces the
+    // outcome of the call.
+    try {
+      span.end(attributes, error);
+    } catch (e) {
+      this._warn('a span could not be ended', e);
+    }
   }
 
   extract(headers: HeaderBag): void {
@@ -157,6 +171,23 @@ class TracingImpl implements Tracing {
 
   $testReset(): void {
     this._tracer = undefined;
+    this._warned.clear();
+  }
+
+  /**
+   * Warns once per message about a tracer that threw; the logger is loaded then, as it imports
+   * this module itself.
+   */
+  private _warn(message: string, e: unknown): void {
+    if (this._warned.has(message)) {
+      return;
+    }
+    this._warned.add(message);
+    void import('../log/logger.ts')
+      .then(({ logger }) => {
+        logger.named('leyyo.core.Tracing').warn(message, e);
+      })
+      .catch(() => undefined);
   }
 }
 

@@ -25,13 +25,7 @@ class DynamicOptions {
 
   /** Whether `options` holds a dynamic value, at its top or in a plain object or array. */
   has(options: unknown): boolean {
-    if (this._isDynamic(options)) {
-      return true;
-    }
-    if (Array.isArray(options)) {
-      return options.some((v) => this.has(v));
-    }
-    return isPlainObject(options) && Object.values(options).some((v) => this.has(v));
+    return this._has(options, new Set());
   }
 
   /**
@@ -58,19 +52,43 @@ class DynamicOptions {
     return resolved;
   }
 
-  private _resolve(options: unknown): unknown {
+  /** `has` over the objects on the current path only, so a cycle ends the walk. */
+  private _has(options: unknown, path: Set<object>): boolean {
+    if (this._isDynamic(options)) {
+      return true;
+    }
+    if (!Array.isArray(options) && !isPlainObject(options)) {
+      return false;
+    }
+    if (path.has(options)) {
+      return false;
+    }
+    path.add(options);
+    const values: unknown[] = Array.isArray(options) ? options : Object.values(options);
+    const found = values.some((v) => this._has(v, path));
+    path.delete(options);
+    return found;
+  }
+
+  /** `options` with their dynamic values read; an object met again on its own path is kept as it is. */
+  private _resolve(options: unknown, path = new Set<object>()): unknown {
     if (this._isDynamic(options)) {
       return options[READ]();
     }
-    if (Array.isArray(options)) {
-      return options.map((v) => this._resolve(v));
+    if (!Array.isArray(options) && !isPlainObject(options)) {
+      return options;
     }
-    if (isPlainObject(options)) {
-      return Object.fromEntries(
-        Object.entries(options).map(([k, v]) => [k, this._resolve(v)] as const),
-      );
+    if (path.has(options)) {
+      return options;
     }
-    return options;
+    path.add(options);
+    const resolved = Array.isArray(options)
+      ? options.map((v) => this._resolve(v, path))
+      : Object.fromEntries(
+          Object.entries(options).map(([k, v]) => [k, this._resolve(v, path)] as const),
+        );
+    path.delete(options);
+    return resolved;
   }
 
   private _isDynamic(value: unknown): value is DynamicValue {

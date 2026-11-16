@@ -221,6 +221,21 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   exists, `consistent-type-imports` and no enums in the ESLint config of `leyyo new`
   (`docs/products.md`, "Literals over enums, interfaces over classes").
 
+## From the audit (user, 2026-11-16)
+
+- [68][mid] Add an **acknowledgement to the hook protocol** (`docs/hooks.md` section 3): a
+  `shared` consumer acknowledges each item once its handler ran, and the server gives an
+  unacknowledged item to another instance after a lease, so delivery becomes at least once per
+  group. Today http-mono's `httpHookTransport` retries a failing handler (`handlerRetries`) and
+  then logs the item as lost; the hook server is in leyyo/playbook-mono.
+- [69][mid] Keep **the trust of inbound baggage in one place**: `propagation.fromHeaders` takes
+  the trust decision itself (or a core config section owns the default), instead of every inbound
+  transport reading its own flag (`SERVER_IS_BAGGAGE_TRUSTED`, `GRPC_SERVER_IS_BAGGAGE_TRUSTED`,
+  graphql-ws and grpc-web following the HTTP server).
+- [70][mid] Give **`followStream.return`** a grace: race the inner `return()` against a short
+  wait, so a stream source that ignores the abort signal can't keep a subscription's clean-up
+  pending (graphql-mono waits at most 1 s on its own today).
+
 ## Phase 6 (last): documentation and adoption, after the platform itself (user, 2026-11-06)
 
 - [67][low] Generate the Dart models of the monorepo rules from `types.json` instead of quicktype,

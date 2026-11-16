@@ -8,4 +8,5 @@ export {
   type TestConfigSource,
   type TestTool,
 } from './test-tool.ts';
+export type { MetricCall, RecordedMetric, RecordingInfra } from './recording-infra.ts';
 export { testMatch, type TestMatch, type TestMatcher } from './test-match.ts';

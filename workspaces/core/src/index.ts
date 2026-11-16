@@ -19,6 +19,23 @@ export {
   type Connections,
   type ConnectionSpec,
 } from './provider/connections.ts';
+export {
+  healthChecks,
+  type HealthBackend,
+  type HealthChecks,
+  type HealthCheckSpec,
+} from './infra/health-checks.ts';
+export {
+  metricFactory,
+  type MetricBackend,
+  type MetricCounter,
+  type MetricFactory,
+  type MetricGauge,
+  type MetricHistogram,
+  type MetricLabels,
+  type MetricSpec,
+} from './infra/metric-factory.ts';
+export { drainNeeds, type DrainBackend, type DrainNeeds } from './infra/drain-needs.ts';
 export { developerWarnings, type DeveloperWarnings } from './log/developer-warnings.ts';
 export { BUILTIN_ERROR_GROUPS, defineErrorGroup, isErrorGroup } from './errors/group.ts';
 export { MultipleError } from './errors/multiple.error.ts';

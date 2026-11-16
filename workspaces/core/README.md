@@ -323,6 +323,43 @@ setup says `.optional()` on purpose. The hosts of the packages open them through
 - The packages that take a connection from the pool tell who uses it (`use('OrderRepo')`);
   `/infra/ready` of `@leyyo/app-infra` shows `required` and `usedBy` for each connection.
 
+## Health checks, metrics and drain needs
+
+A package that talks to an outside system (a database, a broker, a transport server) gives the
+service a health check and metrics through three small contracts of the core, never through
+`@leyyo/app-infra` itself (the leyyo `prd.3.5` rule): `@leyyo/app-infra` of leyyo/app-mono plugs
+its health service, its metrics and its shutdown into them when the application imports it.
+Without it they do nothing, and nothing is loaded:
+
+```ts
+import { drainNeeds, healthChecks, metricFactory } from '@leyyo/core';
+
+const published = metricFactory.createCounter({
+  name: 'broker_messages_published_total',
+  help: 'Messages published to a topic',
+  labelNames: ['connection', 'topic'],
+});
+published.inc({ connection: 'main', topic: 'orders.order-created' });
+
+if (!healthChecks.has('broker-main')) {
+  healthChecks.register({ name: 'broker-main', critical: false, check: () => broker.ping() });
+}
+drainNeeds.need('scheduler', 60_000);
+const serving = await healthChecks.isReady(); // UP or DEGRADED; true without a health package
+```
+
+- The order of the imports does not matter: what a package registered, created or told before
+  the backend was plugged in is handed to it then (`use(backend)`). Values measured before are
+  lost.
+- `healthChecks.register` takes lowercase kebab-case names, once per process
+  (`leyyo.core.health-checks.invalid-name`, `.duplicate`); `metricFactory` takes snake_case
+  metric and label names, a name once (`leyyo.core.metric-factory.invalid-name`, `.duplicate`).
+- One backend each: plugging in another one is `leyyo.core.health-checks.taken`,
+  `leyyo.core.metric-factory.taken`, `leyyo.core.drain-needs.taken`; the same one again does
+  nothing.
+- Tests plug in a recording fake, `testTool.infra()` of `@leyyo/core/testing`, and reset the core
+  after each test (`testResets.$testRun()`, or `$testReset()` of the three).
+
 ## Network error codes
 
 `networkErrors` holds the one table of the codes of Node.js for a server that cannot be reached
@@ -371,18 +408,19 @@ imports no test runner, so it works under Vitest, `node:test` or any other; it i
 import { testTool } from '@leyyo/core/testing';
 ```
 
-| Helper                                      | What it gives                                                                                                                                                       |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `testTool.source(values?, name?)`           | a config source of raw values (`test` by default); without values an empty one. It reads `values` live; `clear` deletes from them and records the keys in `cleared` |
-| `testTool.errorOf(work)`                    | what `work` throws, or `undefined`                                                                                                                                  |
-| `testTool.rejectionOf(promise \| work)`     | what a promise rejects with (or `work` throws or rejects with), or `undefined`                                                                                      |
-| `testTool.codeOf(work)`                     | the key of the `DeveloperError` that `work` throws; `not-developer-error: ...` for another error, `undefined` when it returns                                       |
-| `testTool.rejectionCodeOf(promise \| work)` | the same for a rejection                                                                                                                                            |
-| `testTool.settle(ms?)`                      | waits `ms` milliseconds (`0`: after the timers queued so far)                                                                                                       |
-| `testTool.flush()`                          | waits for the I/O callbacks queued so far (`setImmediate`)                                                                                                          |
-| `testTool.transport(sent?)`                 | a hook transport in memory: `sent`, `asked`, `handlers`, `modes`, an `answer` for `request`, `deliver(channel, data)`                                               |
-| `testTool.lifecycle(classes?, options?)`    | a lifecycle over a container that sees only `classes`, with a registry of its own                                                                                   |
-| `testTool.envOf(prefix, env?)`              | the non-empty variables `<PREFIX>_*`, keyed in camelCase (`GRAPHDB_NEO4J_URL` → `url`); a server suite runs when its keys are set                                   |
+| Helper                                      | What it gives                                                                                                                                                                                 |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `testTool.source(values?, name?)`           | a config source of raw values (`test` by default); without values an empty one. It reads `values` live; `clear` deletes from them and records the keys in `cleared`                           |
+| `testTool.errorOf(work)`                    | what `work` throws, or `undefined`                                                                                                                                                            |
+| `testTool.rejectionOf(promise \| work)`     | what a promise rejects with (or `work` throws or rejects with), or `undefined`                                                                                                                |
+| `testTool.codeOf(work)`                     | the key of the `DeveloperError` that `work` throws; `not-developer-error: ...` for another error, `undefined` when it returns                                                                 |
+| `testTool.rejectionCodeOf(promise \| work)` | the same for a rejection                                                                                                                                                                      |
+| `testTool.settle(ms?)`                      | waits `ms` milliseconds (`0`: after the timers queued so far)                                                                                                                                 |
+| `testTool.flush()`                          | waits for the I/O callbacks queued so far (`setImmediate`)                                                                                                                                    |
+| `testTool.transport(sent?)`                 | a hook transport in memory: `sent`, `asked`, `handlers`, `modes`, an `answer` for `request`, `deliver(channel, data)`                                                                         |
+| `testTool.infra()`                          | health, metrics and drain needs in memory, plugged into `healthChecks`, `metricFactory` and `drainNeeds`: `checks`, `metrics` (each with its `calls`), `needs`, a settable readiness `status` |
+| `testTool.lifecycle(classes?, options?)`    | a lifecycle over a container that sees only `classes`, with a registry of its own                                                                                                             |
+| `testTool.envOf(prefix, env?)`              | the non-empty variables `<PREFIX>_*`, keyed in camelCase (`GRAPHDB_NEO4J_URL` → `url`); a server suite runs when its keys are set                                                             |
 
 ```ts
 config.load({ sources: [testTool.source({ ORDERS_PAGE_SIZE: '30' })] });

@@ -1,9 +1,10 @@
 import { strict as assert } from 'node:assert';
 import { inspect } from 'node:util';
-import { describe, test } from 'vitest';
+import { describe, test, vi } from 'vitest';
 import {
   BaseError,
   DeveloperError,
+  logger,
   MultipleError,
   setErrorWatcher,
   type ErrorParams,
@@ -670,6 +671,34 @@ describe('[2.10] watcher', () => {
       );
     } finally {
       setErrorWatcher(undefined);
+    }
+  });
+
+  test('[2.10.2] a watcher that throws never replaces the error being made; warned once', async () => {
+    const lines = logger.$testCapture();
+    setErrorWatcher(() => {
+      throw new TypeError('watcher is broken');
+    });
+    try {
+      const made = new UserNotFoundError('missing');
+      const cast = DbError.cast(new Error('socket closed'));
+      const from = ServiceError.from(made);
+      assert.ok(made instanceof UserNotFoundError);
+      assert.ok(cast instanceof DbError);
+      assert.ok(from instanceof ServiceError);
+      await vi.waitFor(() => {
+        assert.ok(
+          lines.some((l) => l.message === 'an error watcher failed; the error goes on as it is'),
+        );
+      });
+      assert.equal(
+        lines.filter((l) => l.message === 'an error watcher failed; the error goes on as it is')
+          .length,
+        1,
+      );
+    } finally {
+      setErrorWatcher(undefined);
+      logger.$testReset();
     }
   });
 });

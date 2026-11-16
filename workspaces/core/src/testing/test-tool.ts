@@ -9,6 +9,7 @@ import {
   type HookTransport,
   type LifecycleOptions,
 } from '../index.ts';
+import { RecordingInfraImpl, type RecordingInfra } from './recording-infra.ts';
 
 /** A config source of `testTool.source(...)`: the raw values and the keys it was asked to clear. */
 export interface TestConfigSource extends ConfigSource {
@@ -79,6 +80,13 @@ export interface TestTool {
    * test may keep its own list.
    */
   transport(sent?: SentEvent[]): RecordingTransport;
+  /**
+   * Health, metrics and drain needs in memory, plugged into `healthChecks`, `metricFactory` and
+   * `drainNeeds` of the core in place of `@leyyo/app-infra`; what was registered, created or told
+   * before is handed to it at once. Reset the core after the test (`testResets.$testRun()`).
+   * @throws {DeveloperError} the `taken` keys of the three when a backend is plugged in already.
+   */
+  infra(): RecordingInfra;
   /**
    * A lifecycle over a container that sees only `classes`, with a registry of its own; other
    * options (`hookTimeoutMs`, `config`, ...) are passed on.
@@ -202,6 +210,10 @@ class TestToolImpl implements TestTool {
 
   transport(sent?: SentEvent[]): RecordingTransport {
     return new RecordingTransportImpl(sent);
+  }
+
+  infra(): RecordingInfra {
+    return new RecordingInfraImpl().plug();
   }
 
   lifecycle(

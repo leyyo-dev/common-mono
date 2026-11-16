@@ -751,6 +751,13 @@ defaultName)` turns what `.configure(...)` takes into `SourceSettings` (the opti
   The tracer is `@leyyo/app-otel` of leyyo/app-mono: OTel SDK 3, the instrumentations of
   `auto-instrumentations-node` (sync loader hooks of `import-in-the-middle`), the OTLP exporter and
   the `OTEL_*` keys; metrics stay on the Prometheus endpoint, which the Collector scrapes.
+- **Health checks, metrics and drain needs** (`workspaces/core/src/infra/`, 2026-11-16):
+  `healthChecks` (`register`, `has`, `isReady`), `metricFactory` (`createCounter`,
+  `createHistogram`, `createGauge`) and `drainNeeds` (`need`), each with `use(backend)` (one
+  backend; `taken` for another one), `isOn` and `$testReset`; no-ops without a backend, and what
+  came before a backend is handed to it when it is plugged in. `@leyyo/app-infra` plugs in its
+  `health`, `metrics` and `shutdown` when it is imported, so the packages of the outside systems
+  stop importing it (`prd.3.5`); `testTool.infra()` is their recording fake.
 - **One name for logs and traces** (2026-11-09): `callAttributes` reads the call fields whose
   rule names an `attribute`; the logger writes them to every line (`LogRecord.attributes`, ECS
   fields typed in its template) and `tracing` to the span, with `ctx.kind` and

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
 import {
@@ -231,6 +231,50 @@ describe('[39.1] tracing', () => {
       spanId: '0'.repeat(15) + '1',
     });
     assert.equal(lines[1]?.context?.traceId, undefined);
+  });
+
+  test('[39.1.8] a tracer that throws never fails the call nor replaces its error; warned once', async () => {
+    const lines = logger.$testCapture();
+    const broken: CallTracer = {
+      start: () => ({
+        within: (fn) => fn(),
+        end: () => {
+          throw new BaseError('exporter is gone');
+        },
+      }),
+      inject: () => undefined,
+      extract: () => undefined,
+      activeIds: () => undefined,
+    };
+    tracing.use(broken);
+    const ok = await plan('ok').invoke({});
+    assert.equal(ok.ok, true);
+    const failed = await plan('fail').invoke({});
+    assert.ok(!failed.ok);
+    assert.equal(failed.error.message, 'Locked');
+    await vi.waitFor(() => {
+      assert.ok(lines.some((l) => l.message === 'a span could not be ended'));
+    });
+    assert.equal(lines.filter((l) => l.message === 'a span could not be ended').length, 1);
+  });
+
+  test('[39.1.9] a tracer whose start throws lets the call run without a span', async () => {
+    const lines = logger.$testCapture();
+    tracing.use({
+      start: () => {
+        throw new BaseError('no tracer provider');
+      },
+      inject: () => undefined,
+      extract: () => undefined,
+      activeIds: () => undefined,
+    });
+    const result = await plan('ok').invoke({});
+    assert.equal(result.ok, true);
+    await vi.waitFor(() => {
+      assert.ok(
+        lines.some((l) => l.message === 'a span could not be started; the call runs without it'),
+      );
+    });
   });
 });
 

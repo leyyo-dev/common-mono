@@ -38,6 +38,7 @@ import {
   ValidationError,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
+import { dynamicOptions } from '../src/pipeline/dynamic.ts';
 
 defineType({
   name: 'pipelinetest.Email',
@@ -650,6 +651,23 @@ describe('[9.8] dynamic options', () => {
     assert.equal(reads, 1);
     parseInput({ tags: ['a', 'b'] }, Counted);
     assert.equal(reads, 3);
+  });
+
+  test('[9.8.5] options that refer to themselves end the walk instead of overflowing the stack', () => {
+    const plain: Record<string, unknown> = { min: 1 };
+    plain['self'] = plain;
+    const list: unknown[] = [1];
+    list.push(list);
+    assert.equal(dynamicOptions.has(plain), false);
+    assert.equal(dynamicOptions.has(list), false);
+    assert.equal(dynamicOptions.read(plain, undefined), plain);
+
+    const withDynamic: Record<string, unknown> = { max: dynamic(() => 7) };
+    withDynamic['self'] = withDynamic;
+    assert.equal(dynamicOptions.has(withDynamic), true);
+    const resolved = dynamicOptions.read<Record<string, unknown>>(withDynamic, undefined);
+    assert.equal(resolved['max'], 7);
+    assert.equal(resolved['self'], withDynamic);
   });
 });
 

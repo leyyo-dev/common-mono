@@ -14,6 +14,9 @@ import { $testResetSetup } from '../lifecycle/setup.ts';
 import { tasks } from '../lifecycle/tasks.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
 import { logger } from '../log/logger.ts';
+import { drainNeeds } from '../infra/drain-needs.ts';
+import { healthChecks } from '../infra/health-checks.ts';
+import { metricFactory } from '../infra/metric-factory.ts';
 import { knownPii } from '../pipeline/known-pii.ts';
 import { connections } from '../provider/connections.ts';
 import { provider } from '../provider/pool.ts';
@@ -56,6 +59,15 @@ testResets.register('leyyo.core.tasks', () => {
 });
 testResets.register('leyyo.core.connections', () => {
   connections.$testReset();
+});
+testResets.register('leyyo.core.health-checks', () => {
+  healthChecks.$testReset();
+});
+testResets.register('leyyo.core.metric-factory', () => {
+  metricFactory.$testReset();
+});
+testResets.register('leyyo.core.drain-needs', () => {
+  drainNeeds.$testReset();
 });
 testResets.register('leyyo.core.developer-warnings', () => {
   developerWarnings.$testReset();

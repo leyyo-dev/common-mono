@@ -1,4 +1,5 @@
 import { AssertionError } from 'node:assert';
+import { Buffer } from 'node:buffer';
 
 /** A value inside `expected` that matches by a rule instead of by equality (`testMatch.anyOf`, ...). */
 export interface TestMatcher {
@@ -18,8 +19,8 @@ export interface TestMatch {
   /**
    * Deep equality without prototypes: a class instance equals a plain object or array with the
    * same fields, keys holding `undefined` are left out, dates compare by time, maps and sets by
-   * their entries in any order, errors by their name and message. Matchers may stand anywhere in
-   * `expected`.
+   * their entries in any order, errors by their name and message, typed arrays (a `Buffer` too)
+   * by their elements and `DataView`s by their bytes. Matchers may stand anywhere in `expected`.
    */
   same(actual: unknown, expected: unknown, message?: string): void;
   /**
@@ -166,6 +167,9 @@ class TestMatchImpl implements TestMatch {
     if (expected instanceof Map || expected instanceof Set) {
       return this._compareUnordered(actual, expected, at, depth);
     }
+    if (ArrayBuffer.isView(expected) && ArrayBuffer.isView(actual)) {
+      return this._compareViews(actual, expected, path, isPartial);
+    }
     if (Array.isArray(expected)) {
       if (!Array.isArray(actual)) {
         return `${at}: ${this._show(actual)} is not an array`;
@@ -189,8 +193,10 @@ class TestMatchImpl implements TestMatch {
     }
     const keys = this._keysOf(expected);
     if (!isPartial) {
+      // A set, so a large object is checked in linear time.
+      const known = new Set(keys);
       const extra = this._keysOf(actual).filter(
-        (k) => !keys.includes(k) && this._read(actual, k) !== undefined,
+        (k) => !known.has(k) && this._read(actual, k) !== undefined,
       );
       if (extra.length > 0 && !(actual instanceof Error)) {
         return `${at}: has ${extra.map((k) => this._join(path, k)).join(', ')} not expected`;
@@ -255,6 +261,72 @@ class TestMatchImpl implements TestMatch {
       left.splice(index, 1);
     }
     return undefined;
+  }
+
+  /**
+   * Two typed arrays (a `Buffer` is a `Uint8Array`) or two `DataView`s, in linear time. Typed
+   * arrays compare by their elements, as the keys `0`, `1`, ... did before: `same` asks for the
+   * same length, `like` for at least the length of `expected`. Two arrays of the same element type
+   * whose bytes are equal match at once; otherwise the elements are compared one by one with
+   * `Object.is`, which also finds the first difference. `DataView`s compare by their bytes.
+   */
+  private _compareViews(
+    actual: ArrayBufferView,
+    expected: ArrayBufferView,
+    path: string,
+    isPartial: boolean,
+  ): string | undefined {
+    const at = path === '' ? '(root)' : path;
+    if (expected instanceof DataView || actual instanceof DataView) {
+      if (!(expected instanceof DataView && actual instanceof DataView)) {
+        return `${at}: ${this._show(actual)} is not a ${expected.constructor.name}`;
+      }
+      return this._compareBytes(this._bytesOf(actual), this._bytesOf(expected), path, isPartial);
+    }
+    const left = actual as unknown as ArrayLike<unknown>;
+    const want = expected as unknown as ArrayLike<unknown>;
+    if (isPartial ? left.length < want.length : left.length !== want.length) {
+      return `${at}: length ${String(left.length)} is not ${String(want.length)}`;
+    }
+    const isSameKind =
+      Object.prototype.toString.call(actual) === Object.prototype.toString.call(expected);
+    if (isSameKind) {
+      const size =
+        want.length * (expected as unknown as { BYTES_PER_ELEMENT: number }).BYTES_PER_ELEMENT;
+      const a = this._bytesOf(actual).subarray(0, size);
+      if (Buffer.compare(a, this._bytesOf(expected)) === 0) {
+        return undefined;
+      }
+    }
+    for (let index = 0; index < want.length; index++) {
+      if (!Object.is(left[index], want[index])) {
+        return `${this._join(path, String(index))}: ${this._show(left[index])} is not ${this._show(want[index])}`;
+      }
+    }
+    return undefined;
+  }
+
+  /** Two byte lists: the same length (`like`: at least that of `expected`), then byte by byte. */
+  private _compareBytes(
+    actual: Uint8Array,
+    expected: Uint8Array,
+    path: string,
+    isPartial: boolean,
+  ): string | undefined {
+    const at = path === '' ? '(root)' : path;
+    if (isPartial ? actual.length < expected.length : actual.length !== expected.length) {
+      return `${at}: byte length ${String(actual.length)} is not ${String(expected.length)}`;
+    }
+    if (Buffer.compare(actual.subarray(0, expected.length), expected) === 0) {
+      return undefined;
+    }
+    const index = expected.findIndex((b, i) => b !== actual[i]);
+    return `${at}: byte ${String(index)} is ${String(actual[index])}, not ${String(expected[index])}`;
+  }
+
+  /** The bytes a view covers, without a copy. */
+  private _bytesOf(view: ArrayBufferView): Uint8Array {
+    return new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
   }
 
   /** The keys an expected or actual value is compared by: its own enumerable string keys. */

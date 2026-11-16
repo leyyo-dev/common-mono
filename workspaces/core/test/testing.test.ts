@@ -7,6 +7,34 @@ afterEach(() => {
   config.$testReset();
 });
 
+/** The fastest of three runs of `work` in milliseconds: the run least disturbed by other load. */
+function bestMs(work: () => void): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (let run = 0; run < 3; run++) {
+    const startedAt = performance.now();
+    work();
+    best = Math.min(best, performance.now() - startedAt);
+  }
+  return best;
+}
+
+/**
+ * Asserts that work over an input 10 times as large costs about 10 times as much, not the 100
+ * times of quadratic work. Compared with each other on the same machine, the two runs keep the
+ * proof under load, where a fixed time limit fails; the bound (30 times, plus 50 ms of noise) is
+ * generous for linear work and far below quadratic. `small` runs four times, `large` three.
+ */
+function assertLinear(small: () => void, large: () => void): void {
+  // Warms the code up, so the first measured run is not the one that compiles it.
+  small();
+  const smallMs = bestMs(small);
+  const largeMs = bestMs(large);
+  assert.ok(
+    largeMs < smallMs * 30 + 50,
+    `10 times the input took ${largeMs.toFixed(1)} ms against ${smallMs.toFixed(1)} ms`,
+  );
+}
+
 describe('[48.1] config sources', () => {
   test('[48.1.1] an empty source gives no keys and is named test', () => {
     const source = testTool.source();
@@ -313,5 +341,87 @@ describe('[48.7] matching like toEqual and toMatchObject', () => {
     assert.throws(() => {
       testMatch.same([{ id: 1, extra: true }], testMatch.someOf([{ id: 1 }]));
     });
+  });
+
+  test('[48.7.7] typed arrays and DataViews compare in linear time, by element and by byte', () => {
+    const size = 256 * 1024;
+    const bytesOf = (n: number): Uint8Array => new Uint8Array(n).map((_v, index) => index % 251);
+    const bytes = bytesOf(size);
+    const compare = (given: Uint8Array): void => {
+      const n = given.length;
+      testMatch.same(new Uint8Array(given), given);
+      testMatch.same(Buffer.from(given), given);
+      testMatch.like(new Uint8Array(given), given.subarray(0, n / 2));
+      testMatch.same(new DataView(given.buffer), new DataView(new Uint8Array(given).buffer));
+      const changed = new Uint8Array(given);
+      changed[n - 1] = 7;
+      assert.throws(
+        () => {
+          testMatch.same({ body: changed }, { body: given });
+        },
+        { message: new RegExp(`body\\.${String(n - 1)}: 7 is not`) },
+      );
+    };
+    const large = bytesOf(size * 10);
+    assertLinear(
+      () => {
+        compare(bytes);
+      },
+      () => {
+        compare(large);
+      },
+    );
+    const changed = new Uint8Array(bytes);
+    changed[size - 1] = 7;
+    // Elements, not bytes: the same bytes of another element type are other values.
+    assert.throws(() => {
+      testMatch.same(new Int8Array([-1]), new Uint8Array([255]));
+    });
+    testMatch.same(new Float64Array([Number.NaN]), new Float64Array([Number.NaN]));
+    assert.throws(() => {
+      testMatch.same(new Float64Array([-0]), new Float64Array([0]));
+    });
+    assert.throws(() => {
+      testMatch.same(bytes.subarray(1), bytes);
+    }, /length/);
+    assert.throws(
+      () => {
+        testMatch.same(new DataView(changed.buffer), new DataView(bytes.buffer));
+      },
+      new RegExp(`byte ${String(size - 1)}`),
+    );
+    // Another kind of value still compares by its keys, as before.
+    testMatch.same([1, 2], new Uint8Array([1, 2]));
+  });
+
+  test('[48.7.8] a large object checks its keys in linear time', () => {
+    const objectOf = (n: number): Record<string, number> => {
+      const made: Record<string, number> = {};
+      for (let index = 0; index < n; index++) {
+        made[`k${String(index)}`] = index;
+      }
+      return made;
+    };
+    // The copies are made before the clock runs: copying 100 000 keys is not what is measured.
+    const comparerOf = (n: number): (() => void) => {
+      const expected = objectOf(n);
+      const copies = Array.from({ length: 4 }, () => ({ ...expected }));
+      const longer = Array.from({ length: 4 }, () => ({ ...expected, more: 1 }));
+      let run = 0;
+      return () => {
+        const copy = copies[run] ?? {};
+        const more = longer[run] ?? {};
+        run++;
+        testMatch.same(copy, expected);
+        testMatch.like(more, expected);
+        assert.throws(
+          () => {
+            testMatch.same(more, expected);
+          },
+          { message: /has more not expected/ },
+        );
+      };
+    };
+    assertLinear(comparerOf(10_000), comparerOf(100_000));
   });
 });

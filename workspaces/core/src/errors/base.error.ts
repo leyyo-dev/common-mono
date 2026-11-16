@@ -27,6 +27,37 @@ let watcher: ((error: BaseError) => void) | undefined;
  */
 export function setErrorWatcher(hear: ((error: BaseError) => void) | undefined): void {
   watcher = hear;
+  hasWatcherFailed = false;
+}
+
+/** Whether a failure of the current watcher was warned about already. */
+let hasWatcherFailed = false;
+
+/**
+ * Tells the watcher of an error. It runs inside the constructor, `from` and `cast`: a watcher that
+ * throws never replaces the error being made; its failure is warned about once per watcher.
+ */
+function tellWatcher(error: BaseError): void {
+  const hear = watcher;
+  if (hear === undefined) {
+    return;
+  }
+  try {
+    hear(error);
+  } catch (e) {
+    if (hasWatcherFailed) {
+      return;
+    }
+    hasWatcherFailed = true;
+    // The logger is loaded then: it imports this module itself.
+    void import('../log/logger.ts')
+      .then(({ logger }) => {
+        logger
+          .named('leyyo.core.ErrorWatcher')
+          .warn('an error watcher failed; the error goes on as it is', e);
+      })
+      .catch(() => undefined);
+  }
 }
 
 /**
@@ -35,7 +66,7 @@ export function setErrorWatcher(hear: ((error: BaseError) => void) | undefined):
  * @internal
  */
 export function hearError(error: BaseError): void {
-  watcher?.(error);
+  tellWatcher(error);
 }
 
 /**
@@ -123,7 +154,7 @@ export class BaseError extends Error {
     const [message, ownParams] = paramTool.splitArgs(messageOrParams, params);
     super(message ?? new.target.defMessage ?? '');
     initializeError(this, new.target, ownParams, new.target);
-    watcher?.(this);
+    tellWatcher(this);
   }
 
   /** Stable, machine-readable code: `$code` when given, otherwise the error name. Also the i18n key. */
@@ -242,7 +273,7 @@ function wrapError<T extends BaseError>(
       },
       boundary,
     );
-    watcher?.(plain);
+    tellWatcher(plain);
     return plain;
   }
 
@@ -307,7 +338,7 @@ function wrapError<T extends BaseError>(
   }
   err.$causes = limitCauses(causes);
   stackTool.defineLazy(err, boundary, error);
-  watcher?.(err);
+  tellWatcher(err);
   return err;
 }
 
