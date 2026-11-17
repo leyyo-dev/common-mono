@@ -510,6 +510,8 @@ export {
   type VariantRules,
   type VariantValue,
 } from './pipeline/variant-resolver.ts';
+export { unionMembers, type HeldMember, type UnionMembers } from './types/union-members.ts';
+export { formatPrimitiveOf } from './pipeline/rules.ts';
 export {
   Alias,
   ClearEnv,

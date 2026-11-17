@@ -21,6 +21,7 @@ import {
 } from '../types/type-registry.ts';
 import { peekFqn, setFqn } from '../registry/fqn.ts';
 import { typeRecords, type TypeRecord, type TypeRecordField } from './type-records.ts';
+import { unionMembers } from '../types/union-members.ts';
 import type { ExtraMode } from './extra-mode.ts';
 import { classOfNode } from '../types/type-registry.ts';
 import { ruleSets, type RuleSet, type RuleSetKind, type RuleSetRef } from './rule-set.ts';
@@ -964,7 +965,10 @@ function buildField(
   let node: TypeNode | undefined;
   // Read once: a wrapper (a field's own discriminator) gives the node an identity of its own.
   const nodeOf = (): TypeNode =>
-    (node ??= wrapFieldNode(toNode(isLazyRef(type) ? type.get() : type), own, where, marks));
+    (node ??= checkHeldMembers(
+      wrapFieldNode(toNode(isLazyRef(type) ? type.get() : type), own, where, marks),
+      where,
+    ));
   let implied: ImpliedRules | undefined;
   const impliedOf = (): ImpliedRules =>
     (implied ??= impliedRules(nodeOf, fieldValidators, fieldPipes, formatOptions));
@@ -1072,6 +1076,44 @@ function formatValidatorOf(fqn: string): ValidatorSpec<unknown> | undefined {
     }
   }
   return undefined;
+}
+
+/**
+ * The primitive a format type casts to (`leyyo.core.Integer` → `number`, `leyyo.core.Email` →
+ * `string`), by the validator of its FQN; `undefined` for a name that is no format of the process.
+ */
+export function formatPrimitiveOf(name: string): string | undefined {
+  const spec = formatValidatorOf(name);
+  return spec === undefined ? undefined : (spec.primitive ?? 'string');
+}
+
+/**
+ * Refuses a union with a member another member holds (`string | Email`, `List<T> | T[]`): the held
+ * member is never picked, so its rules never run.
+ * @throws {DeveloperError} `leyyo.core.type.held-member`.
+ */
+function checkHeldMembers(node: TypeNode, where: string): TypeNode {
+  const held = unionMembers.heldOf(node, formatPrimitiveOf);
+  if (held === undefined) {
+    return node;
+  }
+  throw new DeveloperError(
+    'leyyo.core.type.held-member',
+    held.reason === 'format'
+      ? `${held.member} is part of ${held.holder}, so ${held.union} is ${held.holder}`
+      : `${held.member} and ${held.holder} are one type in ${held.union}`,
+    {
+      where,
+      union: held.union,
+      member: held.member,
+      holder: held.holder,
+      hint: 'A union takes the first member a value fits; a member inside another is never taken, so its rules never run.',
+      fix:
+        held.reason === 'format'
+          ? `Write ${held.holder} alone, or drop ${held.holder}: ${held.rest}.`
+          : `Keep one of ${held.member} and ${held.holder}.`,
+    },
+  );
 }
 
 /** The pipe of an FQN in the `self` scope, if one is defined. */
