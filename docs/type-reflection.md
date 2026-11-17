@@ -35,6 +35,13 @@ generated `types.json` with no `@Field` at all.
   DTOs walked as one DTO with the fields of all (before, each member dropped the fields of the
   others); the `rules` of a record (the tags) in their written order; an optional object or list
   that is there walked as its type, so its problems keep their own paths.
+- Built 2026-11-17 (step 3, the core): a record without a class is a shape, cast to a plain object
+  of its fields (`shapeClassOf`, a class made once for the walk); `defineShape<T>(fqn, { ... })`
+  puts decorators on its fields; validators with `targets: ['field', 'class']` on a class and the
+  `rules` of a record check the whole value after its fields (`classRulesOf`; `RequiresAny`,
+  `RequiresEvery`, `BanKeysAny`, `BanKeysEvery` of leyyo/rule-mono; `SortedKeys` is a pipe and
+  stays on fields); `fieldsOfNode` for the readers. The readers of the other repositories and the
+  handler signatures are [107].
 
 ## `@Infer`: types from TypeScript, opt in per class (user, 2026-11-15)
 

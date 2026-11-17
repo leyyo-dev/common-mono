@@ -93,21 +93,13 @@ above).
 The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, the format types
 [9] of leyyo/rule-mono.
 
-- [62][hot] Type reflection, step 1 of [62], [102]-[106] ([102] done 2026-11-17), what is left (the
-  rest built 2026-11-17: `@Infer`, `typeRecords`, format types by a validator's FQN with the
-  canonical pipe implied): read `types.json` per package at the first use of a type of that package,
-  tied by `defineFqnScope` (today every file is read at the first lookup); the warm-up as a setting
-  (`typeRecords.warmUp()` exists); a missing record on a developer machine logged as `error` and
-  written to `.TODO.md` (g:tdo.1.2) once the core has a writer for it; the `primitive` of the
+- [62][hot] Type reflection, step 1 of [62], [102]-[107] ([102], [103] done 2026-11-17), what is
+  left (the rest built 2026-11-17: `@Infer`, `typeRecords`, format types by a validator's FQN with
+  the canonical pipe implied): read `types.json` per package at the first use of a type of that
+  package, tied by `defineFqnScope` (today every file is read at the first lookup); the warm-up as a
+  setting (`typeRecords.warmUp()` exists); a missing record on a developer machine logged as `error`
+  and written to `.TODO.md` (g:tdo.1.2) once the core has a writer for it; the `primitive` of the
   rule-mono formats that are not texts (`IsLatitude`, `IsLongitude`).
-- [103][hot] Type reflection, step 3 in the core (split by the user, 2026-11-17): a plain interface
-  or type alias named by its FQN resolves from its record as a shape (a cast gives a plain object
-  with only the declared fields, no `new`; user, 2026-11-17); `defineShape<T>(fqn, { ... })` for
-  what a type cannot say (views, groups, `ValidateIf`), keyed by `keyof T`, its FQN written by
-  `leyyo fill`; class-level rules run on the whole input: the object validators of leyyo/rule-mono
-  (`RequiresAny`, `RequiresEvery`, `BanKeysAny`, `BanKeysEvery`, `SortedKeys`) with `class` among
-  their targets as class decorators, and the `rules` of a record (a marker interface,
-  `leyyo.RequiresAny<[...]>`); a reader API for shapes (`fieldsOf` of a node).
 - [107][hot] Type reflection, step 3 outside the core (after leyyo/cli-mono [14]): a handler reading
   its signature's record (input, output by FQN) at its first call, the same for event payloads, gRPC
   messages and GraphQL inputs; every reader of fields on the shapes too (leyyo/doc-mono, AsyncAPI,
