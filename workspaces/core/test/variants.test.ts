@@ -17,7 +17,11 @@ import {
   serialize,
   registry,
   ValidationError,
+  parseType,
+  refType,
+  variantResolver,
   variants,
+  type VariantField,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
@@ -321,5 +325,38 @@ describe('[54.6] a field on the wire only', () => {
     const made = new Bus();
     made.passengers = 9;
     testMatch.same(serialize(made), { passengers: 9, kind: 'bus' });
+  });
+});
+
+describe('[54.7] the resolver alone', () => {
+  test('[54.7.1] resolves members from their fields and the rules, without classes', () => {
+    const member = (name: string, fields: Record<string, VariantField>) => ({
+      node: refType(name),
+      fields: new Map(Object.entries(fields)),
+    });
+    const rules = { values: new Map(), keys: new Map() };
+    const found = variantResolver.resolve(
+      parseType('x.Car | x.Bus'),
+      [
+        member('x.Car', { type: { isOptional: false, literals: ['car'] } }),
+        member('x.Bus', { passengers: { isOptional: false, literals: undefined } }),
+      ],
+      rules,
+    );
+    assert.ok(found.by === 'key');
+    testMatch.same([...found.keys.keys()], ['type', 'passengers']);
+    assert.equal(
+      codeOf(() =>
+        variantResolver.resolve(
+          parseType('x.Car | x.Van'),
+          [
+            member('x.Car', { model: { isOptional: false, literals: undefined } }),
+            member('x.Van', { model: { isOptional: false, literals: undefined } }),
+          ],
+          rules,
+        ),
+      ),
+      'leyyo.core.variants.indistinct',
+    );
   });
 });
