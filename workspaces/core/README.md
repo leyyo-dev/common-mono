@@ -449,6 +449,34 @@ variants.defineKeys({ passengers: Bus, capacity: Van });     // by a key only th
 
 The design is in `docs/type-reflection.md` of leyyo/common-mono, "Unions".
 
+## Rules said twice
+
+`leyyo gen` and `leyyo fill` warn on what a field says twice: a validator its format implies, a
+rule its format covers (`@Trim()` on a `PlainText` field), a limit given by a format option and by
+a rule (`PlainText<{ max: 200 }>` with `@MaxLength(200)`), two rules that are the same. Whoever
+writes a rule or a format tells how it relates to others; nothing of it changes what runs:
+
+```ts
+defineValidator({
+  fqn: 'com.acme.IsTrimmed',
+  // ...
+  sameAs: ['leyyo.rule.Trim'], // the same rule as another
+  coveredBy: ['leyyo.core.PlainText'], // formats that apply it already
+});
+defineValidator({
+  fqn: 'com.acme.Slug',
+  // ...
+  covers: { rules: ['leyyo.rule.Trim'], options: { max: 'leyyo.rule.MaxLength' } },
+});
+
+// for rules of other packages, from outside
+ruleRelations.equate('com.other.NoEdges', 'leyyo.rule.Trim');
+ruleRelations.cover('com.other.Code', { rules: ['leyyo.rule.IsUppercase'] });
+```
+
+The manifest of a package carries them, so the CLI sees the relations of packages it does not
+import.
+
 ## Test helpers
 
 `@leyyo/core/testing` holds helpers for the tests of every leyyo package and application. It
