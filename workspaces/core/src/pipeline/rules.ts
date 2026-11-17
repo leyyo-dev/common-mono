@@ -14,8 +14,9 @@ import {
 } from '../registry/registry.ts';
 import { toNode, type TypeInput } from '../types/cast.ts';
 import { resolveType, setFormatTypeProvider } from '../types/type-registry.ts';
-import { peekFqn } from '../registry/fqn.ts';
+import { peekFqn, setFqn } from '../registry/fqn.ts';
 import { typeRecords, type TypeRecord } from './type-records.ts';
+import { classOfNode } from '../types/type-registry.ts';
 import { ruleSets, type RuleSet, type RuleSetKind, type RuleSetRef } from './rule-set.ts';
 import { formatType, type TypeNode } from '../types/node.ts';
 import type { TypeDef, TypePropertyContext, WalkContext } from '../types/walk.ts';
@@ -108,6 +109,12 @@ export interface ValidatorSpec<O> {
    * `MinLength.items(3)`, `.keys(3)`, `.values(3)`; another use fails as the class is defined.
    */
   readonly scopes?: readonly RuleScope[];
+  /**
+   * Where the validator may be written: on a field (the default) and, for one that checks a whole
+   * object (`RequiresAny`), on a class too; then it checks the input object of the DTO after its
+   * fields.
+   */
+  readonly targets?: readonly ('field' | 'class')[];
   /**
    * The primitive a format type of this validator casts to (`leyyo.rule.IsIban` → `string`,
    * `leyyo.core.Port` → `number`), when a type expression names the validator's FQN; `string` by
@@ -426,7 +433,14 @@ function defineRule<O, S extends RuleSpecBase<O>>(
     const def = builtin(fqn, () =>
       registry.define<O>({
         fqn,
-        targets: ['field'],
+        targets:
+          category === 'validator' && scope === 'self'
+            ? [
+                ...((spec as { readonly targets?: readonly ('field' | 'class')[] }).targets ?? [
+                  'field',
+                ]),
+              ]
+            : ['field'],
         category,
         // Options with a dynamic value are checked when the rule runs, with the value read.
         ...(spec.validate === undefined
@@ -552,7 +566,7 @@ export function genericsOf(cls: AnyClass): DtoGenerics {
       const params = [...new Set(generics.flatMap((g) => g.params))];
       return { params: params.filter((p) => !bound.has(p)), bound };
     }
-    // An @Infer class has its TypeScript type parameters in its record instead of @Dto({ params }).
+    // An @Infer class and a shape have their TypeScript type parameters in their records.
     const params = own?.params ?? inferredRecordOf(c as AnyClass)?.params;
     if (params !== undefined) {
       return { params: params.filter((p) => !bound.has(p)), bound };
@@ -567,6 +581,10 @@ export function genericsOf(cls: AnyClass): DtoGenerics {
  * `leyyo.core.types.no-record` when no `types.json` has its record.
  */
 function inferredRecordOf(cls: AnyClass): TypeRecord | undefined {
+  const shape = shapeFqns.get(cls);
+  if (shape !== undefined) {
+    return typeRecords.get(shape, cls.name);
+  }
   if (registry.decoratorsOf(cls, { def: inferDef }).length === 0) {
     return undefined;
   }
@@ -588,6 +606,157 @@ function recordFieldsOf(record: TypeRecord, depth = 0): TypeRecord['fields'] {
     return parent === undefined ? [] : Object.entries(recordFieldsOf(parent, depth + 1));
   });
   return { ...Object.fromEntries(inherited), ...record.fields };
+}
+
+/** The rules of the fields of a shape that its type cannot say, by field name. */
+export type ShapeRules<T> = Readonly<
+  Partial<Record<keyof T & string, readonly UniversalDecorator[]>>
+>;
+
+/** The classes made for shapes, by FQN, and their FQNs. */
+const shapeClasses = new Map<string, AnyClass>();
+const shapeFqns = new WeakMap<AnyClass, string>();
+/** The rules of `defineShape`, by FQN, until the shape is made. */
+const shapeRules = new Map<
+  string,
+  Readonly<Record<string, readonly UniversalDecorator[] | undefined>>
+>();
+
+/**
+ * Gives the fields of a shape (a plain interface or type alias that is a DTO) what its type cannot
+ * say: views, groups, `ValidateIf`, any decorator of a field, keyed by `keyof T`:
+ * `defineShape<CreateOrderDto>('com.acme.CreateOrderDto', { password: [Exclude()] })`. The FQN is
+ * written by `leyyo fill` (`defineShape<T>({ ... })` gets it), never derived from `T`, which does
+ * not exist at runtime. Call it while the modules load, before the shape is used.
+ * @throws {DeveloperError} `leyyo.core.shape.no-fqn` without an FQN, `leyyo.core.shape.late` after
+ * the shape was used, `leyyo.core.shape.repeated` for a second call of one FQN.
+ */
+export function defineShape<T>(fqnOrRules: string | ShapeRules<T>, rules?: ShapeRules<T>): void {
+  if (typeof fqnOrRules !== 'string') {
+    throw new DeveloperError('leyyo.core.shape.no-fqn', 'defineShape() has no FQN yet', {
+      hint: 'The rules of a shape are found by its FQN; leyyo fill writes it from the type argument.',
+      fix: "Run leyyo fill, or write the FQN yourself: defineShape<CreateOrderDto>('com.acme.CreateOrderDto', { ... }).",
+    });
+  }
+  const fqn = fqnOrRules;
+  if (shapeClasses.has(fqn)) {
+    throw new DeveloperError('leyyo.core.shape.late', `${fqn} was used before defineShape`, {
+      type: fqn,
+      hint: 'The fields of a shape are built at its first use; rules given later would be lost.',
+      fix: `Call defineShape for ${fqn} in a module that loads before the shape is used (next to its types).`,
+    });
+  }
+  if (shapeRules.has(fqn)) {
+    throw new DeveloperError('leyyo.core.shape.repeated', `defineShape of ${fqn} is called twice`, {
+      type: fqn,
+      hint: 'One shape has one set of rules.',
+      fix: `Merge the two defineShape calls of ${fqn} into one.`,
+    });
+  }
+  shapeRules.set(fqn, rules ?? {});
+}
+
+/**
+ * The class that stands for a shape: made once, at its first use, when a record has the FQN and no
+ * class does; its fields come from the record, the rules of `defineShape` are its decorators.
+ */
+export function shapeClassOf(fqn: string): AnyClass | undefined {
+  let cls = shapeClasses.get(fqn);
+  if (cls !== undefined) {
+    return cls;
+  }
+  if (typeRecords.find(fqn) === undefined) {
+    return undefined;
+  }
+  const name = fqn.slice(fqn.lastIndexOf('.') + 1);
+  // eslint-disable-next-line @typescript-eslint/no-extraneous-class -- a shape has no members; its fields come from its record
+  const made = { [name]: class {} }[name];
+  if (made === undefined) {
+    return undefined;
+  }
+  cls = made;
+  const metadata: DecoratorMetadataObject = Object.create(null) as DecoratorMetadataObject;
+  Object.defineProperty(cls, Symbol.metadata, { value: metadata });
+  for (const [field, decorators] of Object.entries(shapeRules.get(fqn) ?? {})) {
+    for (const decorator of decorators ?? []) {
+      // The TC39 protocol of a field decorator, as if the shape were a class written in source.
+      const context = {
+        kind: 'field',
+        name: field,
+        static: false,
+        private: false,
+        metadata,
+        access: { has: () => false, get: () => undefined, set: () => undefined },
+        addInitializer: () => undefined,
+      } as unknown as ClassFieldDecoratorContext;
+      (decorator as (value: undefined, context: ClassFieldDecoratorContext) => unknown)(
+        undefined,
+        context,
+      );
+    }
+  }
+  shapeClasses.set(fqn, cls);
+  shapeFqns.set(cls, fqn);
+  setFqn(cls, fqn);
+  stereotypes.$leyyo.mark(cls, 'dto', { sub: 'shape' });
+  return cls;
+}
+
+/** Whether the class stands for a shape, whose values are plain objects. */
+export function isShape(cls: AnyClass): boolean {
+  return shapeFqns.has(cls);
+}
+
+/**
+ * The fields of the DTO a type node names: a class with `@Field`s or `@Infer`, or a shape by its
+ * FQN; `undefined` for any other type. For the readers of fields (documents, schemas).
+ */
+export function fieldsOfNode(node: TypeNode): readonly FieldSpec[] | undefined {
+  if (node.kind !== 'ref') {
+    return undefined;
+  }
+  const cls = classOfNode(node) ?? shapeClassOf(node.name);
+  return cls !== undefined && isDto(cls) ? fieldsOf(cls) : undefined;
+}
+
+const classRuleCache = new WeakMap<AnyClass, readonly FieldValidator[]>();
+
+/**
+ * The class-level rules of a DTO: validators written on the class (`@RequiresAny('email',
+ * 'phone')`) and the `rules` of its record; they check the whole input object after its fields.
+ * @throws {DeveloperError} `leyyo.core.types.unknown-rule` for a record rule no validator has.
+ */
+export function classRulesOf(cls: AnyClass): readonly FieldValidator[] {
+  let rules = classRuleCache.get(cls);
+  if (rules === undefined) {
+    const written = registry
+      .decoratorsOf(cls)
+      .filter((e) => e.kind === 'class')
+      .flatMap((e) => {
+        const validator = specOf(validators, e);
+        return validator === undefined ? [] : [withOptions(validator, e.options)];
+      });
+    const recorded = (inferredRecordOf(cls)?.rules ?? []).map((rule) => {
+      const spec = formatValidatorOf(rule.fqn);
+      if (spec === undefined) {
+        throw new DeveloperError(
+          'leyyo.core.types.unknown-rule',
+          `${cls.name} names a rule that is not defined: ${rule.fqn}`,
+          {
+            class: cls.name,
+            rule: rule.fqn,
+            hint: 'A marker interface of a type (leyyo.RequiresAny<[...]>) names its validator by FQN; the package that defines it is not loaded.',
+            fix: `Import the package of ${rule.fqn} (e.g. @leyyo/rule-validator) before the type is used, or run leyyo gen again.`,
+          },
+        );
+      }
+      spec.validate?.(rule.options);
+      return { spec, scope: 'self' as const, options: rule.options };
+    });
+    rules = [...recorded, ...written];
+    classRuleCache.set(cls, rules);
+  }
+  return rules;
 }
 
 /** Whether the class declares (or inherits, also from a mapped type) `@Field`s. */
@@ -840,6 +1009,10 @@ const formatTypes = new Map<string, TypeDef | undefined>();
 // A type expression may name a validator's FQN: the type casts to the validator's primitive, and
 // the field gets the validator (and its canonical pipe) implied (`impliedRules`).
 setFormatTypeProvider((name) => {
+  // A shape: its class is made now; the type of a DTO class comes from the class then.
+  if (formatValidatorOf(name) === undefined && shapeClassOf(name) !== undefined) {
+    return resolveType(name);
+  }
   if (!formatTypes.has(name)) {
     const spec = formatValidatorOf(name);
     const primitive = spec === undefined ? undefined : resolveType(spec.primitive ?? 'string');

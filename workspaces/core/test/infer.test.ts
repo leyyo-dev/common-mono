@@ -4,9 +4,16 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  Exclude,
   Field,
   Fqn,
   Infer,
+  classRulesOf,
+  defineShape,
+  defineValidator,
+  fieldsOfNode,
+  refType,
+  shapeClassOf,
   Url,
   ValidationError,
   fieldsOf,
@@ -324,6 +331,140 @@ describe('[53.4] rules of a record', () => {
     assert.equal(
       testTool.codeOf(() => fieldsOf(Odd)),
       'leyyo.core.types.unknown-rule',
+    );
+  });
+});
+
+describe('[53.5] shapes', () => {
+  test('[53.5.1] an interface named by its FQN casts to a plain object of its fields', () => {
+    useRecords({
+      'com.acme.shape.CreateOrder': {
+        fields: { id: { type: 'string' }, total: { type: 'number' } },
+      },
+    });
+    class Request {
+      @Field('com.acme.shape.CreateOrder') body!: { id: string; total: number };
+    }
+    const body = parseInput<Request>({ body: { id: 'a', total: 2, extra: true } }, Request).body;
+    assert.equal(Object.getPrototypeOf(body), Object.prototype);
+    testMatch.same(body, { id: 'a', total: 2 });
+    testMatch.same(
+      pathsOf(() => parseInput({ body: { id: 'a', total: 'x' } }, Request)),
+      ['$.body.total'],
+    );
+  });
+
+  test('[53.5.2] defineShape adds what the type cannot say', () => {
+    useRecords({
+      'com.acme.shape.Account': {
+        fields: { name: { type: 'string' }, password: { type: 'string' } },
+      },
+    });
+    defineShape<{ name: string; password: string }>('com.acme.shape.Account', {
+      password: [Exclude()],
+    });
+    const shape = shapeClassOf('com.acme.shape.Account');
+    assert.ok(shape !== undefined);
+    testMatch.same(
+      fieldsOf(shape).map((f) => [f.name, f.exclude]),
+      [
+        ['name', false],
+        ['password', true],
+      ],
+    );
+  });
+
+  test('[53.5.3] defineShape without an FQN, after a use, or twice is a developer error', () => {
+    useRecords({ 'com.acme.shape.Used': { fields: { a: { type: 'string' } } } });
+    assert.equal(
+      testTool.codeOf(() => {
+        defineShape<{ a: string }>({ a: [] });
+      }),
+      'leyyo.core.shape.no-fqn',
+    );
+    shapeClassOf('com.acme.shape.Used');
+    assert.equal(
+      testTool.codeOf(() => {
+        defineShape<{ a: string }>('com.acme.shape.Used', { a: [] });
+      }),
+      'leyyo.core.shape.late',
+    );
+    defineShape<{ a: string }>('com.acme.shape.Twice', { a: [] });
+    assert.equal(
+      testTool.codeOf(() => {
+        defineShape<{ a: string }>('com.acme.shape.Twice', { a: [] });
+      }),
+      'leyyo.core.shape.repeated',
+    );
+  });
+
+  test('[53.5.4] fieldsOfNode reads the fields of a class or a shape', () => {
+    useRecords({ 'com.acme.shape.Reader': { fields: { a: { type: 'string' } } } });
+    testMatch.same(
+      fieldsOfNode(refType('com.acme.shape.Reader'))?.map((f) => f.name),
+      ['a'],
+    );
+    testMatch.same(
+      fieldsOfNode(refType('com.acme.ops.Line'))?.map((f) => f.name),
+      ['sku', 'quantity'],
+    );
+    assert.equal(fieldsOfNode(refType('string')), undefined);
+  });
+});
+
+/** A validator that checks a whole object: at least one of the keys has a value. */
+const HasAny = defineValidator<readonly string[]>({
+  fqn: 'com.acme.test.HasAny',
+  targets: ['field', 'class'],
+  message: 'Needs one of {{keys}}',
+  check: (value, keys) =>
+    keys.some((k) => (value as Record<string, unknown> | undefined)?.[k] !== undefined)
+      ? undefined
+      : { keys: keys.join(', ') },
+});
+
+describe('[53.6] class-level rules', () => {
+  test('[53.6.1] a validator with the class target checks the whole input of the DTO', () => {
+    @HasAny(['email', 'phone'])
+    class Contact {
+      @Field('string | undefined') email?: string;
+      @Field('string | undefined') phone?: string;
+    }
+    testMatch.same(parseInput<Contact>({ phone: '1' }, Contact).phone, '1');
+    testMatch.same(
+      pathsOf(() => parseInput({}, Contact)),
+      ['$'],
+    );
+    testMatch.same(
+      classRulesOf(Contact).map((r) => r.spec.fqn),
+      ['com.acme.test.HasAny'],
+    );
+  });
+
+  test('[53.6.2] the rules of a record check the whole value of a shape', () => {
+    useRecords({
+      'com.acme.shape.Reach': {
+        fields: { email: { type: 'string | undefined' }, phone: { type: 'string | undefined' } },
+        rules: [{ fqn: 'com.acme.test.HasAny', options: ['email', 'phone'] }],
+      },
+    });
+    class Request {
+      @Field('com.acme.shape.Reach') reach!: object;
+    }
+    testMatch.same(
+      pathsOf(() => parseInput({ reach: {} }, Request)),
+      ['$.reach'],
+    );
+  });
+
+  test('[53.6.3] a validator without the class target cannot be put on a class', () => {
+    assert.equal(
+      testTool.codeOf(() => {
+        @Url()
+        class Wrong {}
+        return Wrong;
+      }),
+      'leyyo.core.decorator.invalid-target',
     );
   });
 });

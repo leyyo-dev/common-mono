@@ -100,14 +100,18 @@ The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, t
   (`typeRecords.warmUp()` exists); a missing record on a developer machine logged as `error` and
   written to `.TODO.md` (g:tdo.1.2) once the core has a writer for it; the `primitive` of the
   rule-mono formats that are not texts (`IsLatitude`, `IsLongitude`).
-- [103][hot] Type reflection, step 3, plain interfaces and type aliases as DTOs: a handler reading
+- [103][hot] Type reflection, step 3 in the core (split by the user, 2026-11-17): a plain interface
+  or type alias named by its FQN resolves from its record as a shape (a cast gives a plain object
+  with only the declared fields, no `new`; user, 2026-11-17); `defineShape<T>(fqn, { ... })` for
+  what a type cannot say (views, groups, `ValidateIf`), keyed by `keyof T`, its FQN written by
+  `leyyo fill`; class-level rules run on the whole input: the object validators of leyyo/rule-mono
+  (`RequiresAny`, `RequiresEvery`, `BanKeysAny`, `BanKeysEvery`, `SortedKeys`) with `class` among
+  their targets as class decorators, and the `rules` of a record (a marker interface,
+  `leyyo.RequiresAny<[...]>`); a reader API for shapes (`fieldsOf` of a node).
+- [107][hot] Type reflection, step 3 outside the core (after leyyo/cli-mono [14]): a handler reading
   its signature's record (input, output by FQN) at its first call, the same for event payloads, gRPC
-  messages and GraphQL inputs; `defineShape<T>(fqn, { ... })` for what a type cannot say (views,
-  groups, `ValidateIf`), keyed by `keyof T`; class-level rules run on the whole input: the object
-  validators of leyyo/rule-mono (`RequiresAny`, `RequiresEvery`, `BanKeysAny`, `BanKeysEvery`,
-  `SortedKeys`) with `class` among their targets as class decorators, and as marker interfaces
-  (`leyyo.RequiresAny<[...]>`; moved from leyyo/rule-mono [9], user, 2026-11-17); every reader on
-  `FieldSpec` (the pipeline, leyyo/doc-mono, AsyncAPI, GraphQL, the asserts).
+  messages and GraphQL inputs; every reader of fields on the shapes too (leyyo/doc-mono, AsyncAPI,
+  GraphQL, the asserts of leyyo/rule-mono).
 - [104][hot] Type reflection, step 4, safety: three modes for fields a DTO does not declare (the
   default drops them with a `warn` log, keys only, at most once per DTO a minute, never a set of the
   keys seen; `AllowExtraProperties` keeps them; `Strict` rejects them), as interface markers, class

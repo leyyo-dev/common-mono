@@ -167,7 +167,14 @@ describe('[32.1] the stereotype registry', () => {
 
   test('[32.1.6] sub-kinds: listed ones are checked, others are added with defineSub', () => {
     const own = new Stereotypes();
-    testMatch.same(own.subsOf('dto'), ['partial', 'required', 'pick', 'omit', 'intersection']);
+    testMatch.same(own.subsOf('dto'), [
+      'partial',
+      'required',
+      'pick',
+      'omit',
+      'intersection',
+      'shape',
+    ]);
     assert.equal(own.subsOf('provider'), undefined);
     class A {
       readonly id = 1;

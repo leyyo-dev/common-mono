@@ -3,7 +3,8 @@ import type { AnyClass } from '../registry/registry.ts';
 import { setClassTypeProvider } from '../types/type-registry.ts';
 import { substituteType, type TypeNode } from '../types/node.ts';
 import { FAILED, type TypeDef } from '../types/walk.ts';
-import { dtoOptionsOf, fieldsOf, genericsOf, isDto } from './rules.ts';
+import { RuleViolationError } from './rule-violation.error.ts';
+import { classRulesOf, dtoOptionsOf, fieldsOf, genericsOf, isDto, isShape } from './rules.ts';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -11,12 +12,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * Type of a DTO class: cast builds a new instance from a plain object (or another instance) and
- * walks every `@Field` with its type; check verifies an instance and its fields. Field initializers
+ * walks every `@Field` with its type, then runs the rules of the class on the whole object (a
+ * shape gives a plain object instead of an instance); check verifies an instance and its fields. Field initializers
  * are the defaults of missing fields. A generic DTO takes its type arguments from each use and
  * puts them into its field types.
  */
 function dtoType(cls: AnyClass, name: string): TypeDef {
+  // A shape (an interface or a type alias) has plain objects as values: no class, no `new`.
+  const shape = isShape(cls);
   const create = (): Record<string, unknown> => {
+    if (shape) {
+      return {};
+    }
     if (cls.length > 0) {
       throw new DeveloperError(
         'leyyo.core.dto.constructor-params',
@@ -60,7 +67,7 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
     name,
     params: params.length,
     apply(value, args, ctx) {
-      if (ctx.mode === 'check' ? !(value instanceof cls) : !isRecord(value)) {
+      if (ctx.mode === 'check' && !shape ? !(value instanceof cls) : !isRecord(value)) {
         return ctx.fail(name, value);
       }
       const input = value as Record<string, unknown>;
@@ -87,6 +94,22 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
         for (const key of Object.keys(input).filter((k) => !known.has(k))) {
           ctx.at(key, () => ctx.fail('nothing', input[key], 'unknown field'));
           hasFailed = true;
+        }
+      }
+      // The rules of the class check the whole object once its fields are right.
+      if (!hasFailed && ctx.mode === 'cast') {
+        for (const rule of classRulesOf(cls)) {
+          const params = rule.spec.check(output, rule.options, ctx);
+          if (params !== undefined) {
+            ctx.violation(
+              new RuleViolationError(rule.spec.message, {
+                ...params,
+                path: ctx.path,
+                rule: rule.spec.fqn,
+              }),
+            );
+            hasFailed = true;
+          }
         }
       }
       return hasFailed ? FAILED : output;

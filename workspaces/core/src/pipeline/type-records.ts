@@ -18,6 +18,8 @@ export interface TypeRecord {
   readonly params?: readonly string[];
   readonly extends?: readonly string[];
   readonly fields: Readonly<Record<string, TypeRecordField>>;
+  /** Class-level rules on the whole value (a marker interface: `leyyo.RequiresAny<[...]>`). */
+  readonly rules?: readonly { readonly fqn: string; readonly options?: unknown }[];
 }
 
 /**
