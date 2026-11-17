@@ -1,4 +1,4 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -721,6 +721,74 @@ describe('[53.10] files of packages and of the application', () => {
     const error = await start({ LIFECYCLE_SHOULD_WARM_UP_TYPES: 'true' });
     assert.ok(error instanceof DeveloperError);
     assert.equal(error.code, 'leyyo.core.types.version');
+  });
+});
+
+describe('[53.12] types-only packages', () => {
+  /** An application file that refers to `@acme/orders-types`, installed next to it at `version`. */
+  function useReferred(version: string): void {
+    const file = useRecords({ 'com.acme.app.Cart': { fields: { a: { type: 'string' } } } });
+    const root = join(file, '..', '..');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        version: 1,
+        package: { name: 'app' },
+        packages: { 'com.acme.orders': '@acme/orders-types' },
+        versions: { '@acme/orders-types': '2.1.0' },
+        types: {
+          'com.acme.app.Cart': { fields: { a: { type: 'string' } } },
+          'com.acme.orders.Order': { fields: { mine: { type: 'string' } } },
+        },
+      }),
+    );
+    const dir = join(root, 'node_modules', '@acme', 'orders-types');
+    mkdirSync(join(dir, 'dist', 'assets', 'leyyo'), { recursive: true });
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({ name: '@acme/orders-types', version }),
+    );
+    writeFileSync(
+      join(dir, 'dist', 'assets', 'leyyo', 'types.json'),
+      JSON.stringify({
+        version: 1,
+        package: { name: '@acme/orders-types' },
+        packages: {},
+        types: {
+          'com.acme.orders.Order': { fields: { theirs: { type: 'string' } } },
+          'com.acme.orders.Line': { fields: { qty: { type: 'number' } } },
+        },
+      }),
+    );
+    typeRecords.$testReset();
+  }
+
+  test('[53.12.1] a package that never registers is found from the package that refers to it', () => {
+    useReferred('2.3.0');
+    testMatch.same(Object.keys(typeRecords.find('com.acme.orders.Line')?.fields ?? {}), ['qty']);
+    // The referring layers keep their own records of the same FQN.
+    testMatch.same(Object.keys(typeRecords.find('com.acme.orders.Order')?.fields ?? {}), ['mine']);
+  });
+
+  test('[53.12.2] a package of another major version than the file was written against is a warning', () => {
+    const printed: string[] = [];
+    const spies = (['warn', 'log'] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation((text: unknown) => {
+        printed.push(String(text));
+      }),
+    );
+    try {
+      useReferred('2.3.0');
+      typeRecords.warmUp();
+      assert.equal(printed.filter((p) => p.includes('another major version')).length, 0);
+      useReferred('3.0.0');
+      typeRecords.warmUp();
+      assert.equal(printed.filter((p) => p.includes('another major version')).length, 1);
+    } finally {
+      for (const spy of spies) {
+        spy.mockRestore();
+      }
+    }
   });
 });
 

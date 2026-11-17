@@ -65,6 +65,14 @@ generated `types.json` with no `@Field` at all.
 - Dropped 2026-11-17 (the user): reading `types.json` per package at the first use of one of its
   types. An application reads only its merged file, and an FQN scope knows its prefix but not its
   package; every file is read once, at the first lookup that needs a record.
+- Built 2026-11-17 ([106]): without an application's merged file (a library's tests), a
+  types-only package that never registers is found from the package that refers to it, through
+  the `packages` map of its record and Node.js's `node_modules` lookup; its records never replace
+  those of the layers. `leyyo gen` writes the installed version of each referred package
+  (`versions`), and another major version at runtime is a warning (not the exact version:
+  `types.json` is not rewritten on every build, so its own `package.version` lags behind).
+  `sampleOf(CreateOrderDto)` of `@leyyo/doc` gives test data over `SampleBuilder`; it takes the
+  class (or an FQN, then `unknown`), since a type argument alone does not reach the runtime.
 - Done 2026-11-17 (step 5, second half): every repository rewritten with `leyyo codemod formats`
   and published; the built-in names `text` and `integer` are gone from the type expression
   (leyyo/core 2.0.16). The two formats stay built-in types under their FQNs (a trimmed, non-empty

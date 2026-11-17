@@ -1,5 +1,8 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { DeveloperError } from '../errors/base.error.ts';
-import { packageAssets } from '../registry/package-assets.ts';
+import type { RootLogger } from '../log/logger.ts';
+import { packageAssets, type AssetFile } from '../registry/package-assets.ts';
 
 /** The layout version of `types.json` this core reads (`TYPES_VERSION` of `leyyo gen`). */
 export const TYPE_RECORDS_VERSION = 1;
@@ -37,6 +40,8 @@ export interface TypeRecord {
  * `leyyo gen`), keyed by FQN. Nothing is read at startup: the files are read once, at the first
  * lookup (or `warmUp`), the application's last, so its records win. An application's merged file
  * (`merged: true`) is the only one read then, the same in development, tests, servers and bundles.
+ * Without one (a library's tests), a types-only package that never registers is found from the
+ * package that refers to it (its `packages` map), as Node.js finds a dependency.
  */
 export interface TypeRecords {
   /** The record of a type, or `undefined` when no file has one. */
@@ -64,6 +69,10 @@ export interface HandlerSignature {
 interface TypesFile {
   readonly version?: unknown;
   readonly package?: { readonly name?: unknown };
+  /** The package of each FQN scope the records refer to: `{ 'com.acme.orders': '@acme/orders-types' }`. */
+  readonly packages?: Readonly<Record<string, string>>;
+  /** The version of each of those packages when the file was written. */
+  readonly versions?: Readonly<Record<string, string>>;
   /** The file of an application with every record it reaches: the only file read then. */
   readonly merged?: unknown;
   readonly types?: Readonly<Record<string, TypeRecord>>;
@@ -114,8 +123,19 @@ class TypeRecordsImpl implements TypeRecords {
       const merged = files.find(
         (f) => f.origin === 'app' && (f.value as TypesFile).merged === true,
       );
-      for (const file of merged === undefined ? files : [merged]) {
+      const queue = [...(merged === undefined ? files : [merged])];
+      const seen = new Set(queue.map((f) => f.origin));
+      const referredFiles = new Set<AssetFile>();
+      for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
         const content = file.value as TypesFile;
+        if (merged === undefined) {
+          // A types-only package never registers: it is found from the package that refers to it.
+          for (const referred of this._referred(file, content, seen)) {
+            seen.add(referred.origin);
+            referredFiles.add(referred);
+            queue.push(referred);
+          }
+        }
         const owner = content.package?.name;
         if (file.origin !== 'app' && typeof owner === 'string' && owner !== file.origin) {
           throw new DeveloperError(
@@ -143,16 +163,96 @@ class TypeRecordsImpl implements TypeRecords {
             },
           );
         }
+        // A referred file is read after the layers, so it never replaces their records.
+        const isReferred = referredFiles.has(file);
         for (const [fqn, record] of Object.entries(content.types ?? {})) {
-          records.set(fqn, record);
+          if (!isReferred || !records.has(fqn)) {
+            records.set(fqn, record);
+          }
         }
         for (const [key, signature] of Object.entries(content.handlers ?? {})) {
-          this._handlers.set(key, signature);
+          if (!isReferred || !this._handlers.has(key)) {
+            this._handlers.set(key, signature);
+          }
         }
       }
       this._records = records;
     }
     return this._records;
+  }
+
+  /**
+   * The files of the packages `content` refers to (its `packages` map) that did not register,
+   * resolved by Node.js's lookup from the referring file: `node_modules/<package>` in its folder
+   * or one above. A package of another major version than the one the file was written against is
+   * a warning: its records may differ from what the referring package expects.
+   */
+  private _referred(file: AssetFile, content: TypesFile, seen: ReadonlySet<string>): AssetFile[] {
+    const out: AssetFile[] = [];
+    for (const name of new Set(Object.values(content.packages ?? {}))) {
+      if (seen.has(name)) {
+        continue;
+      }
+      const dir = this._installedDir(dirname(file.path), name);
+      if (dir === undefined) {
+        continue;
+      }
+      const installed = (
+        JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
+          version?: unknown;
+        }
+      ).version;
+      const expected = content.versions?.[name];
+      if (
+        typeof installed === 'string' &&
+        expected !== undefined &&
+        installed.split('.')[0] !== expected.split('.')[0]
+      ) {
+        this._logger()
+          ?.named('leyyo.core.TypeRecords')
+          .warn('type records of another major version', {
+            package: name,
+            installed,
+            expected,
+            referredBy: file.origin,
+            fix: `Install a ${expected.split('.')[0] ?? ''}.x version of ${name}, or run leyyo gen in ${file.origin} against the installed one.`,
+          });
+      }
+      for (const folder of ['dist', 'src']) {
+        const path = join(dir, folder, 'assets', 'leyyo', 'types.json');
+        if (existsSync(path)) {
+          out.push({
+            origin: name,
+            name: 'types.json',
+            path,
+            value: JSON.parse(readFileSync(path, 'utf8')),
+          });
+          break;
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The logger of the process, read from `globalThis` when it writes: importing it here would load
+   * the logger in the middle of the pipeline's modules (an import cycle).
+   */
+  private _logger(): RootLogger | undefined {
+    return (globalThis as Record<symbol, RootLogger | undefined>)[Symbol.for('leyyo.core.logger')];
+  }
+
+  /** The folder of a package installed for `from`: `node_modules/<name>` there or above. */
+  private _installedDir(from: string, name: string): string | undefined {
+    for (let at = resolve(from); ; at = dirname(at)) {
+      const candidate = join(at, 'node_modules', name);
+      if (existsSync(join(candidate, 'package.json'))) {
+        return candidate;
+      }
+      if (dirname(at) === at) {
+        return undefined;
+      }
+    }
   }
 }
 

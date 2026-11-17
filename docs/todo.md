@@ -98,11 +98,6 @@ The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, t
   with the canonical pipe implied, `LIFECYCLE_SHOULD_WARM_UP_TYPES`, the `number` primitive of
   `IsLatitude` and `IsLongitude`): a missing record on a developer machine logged as `error` and
   written to `.TODO.md` (g:tdo.1.2) once the core has a writer for it.
-- [106][hot] Type reflection, step 6, what is left (done 2026-11-17: an application's merged file is
-  the only one read; a package's file must name its package): outside an application (a library's
-  tests), the records of a types-only package that never registers, resolved by Node.js from the
-  referring package through the record's `packages` map; the version of the package checked; test
-  data through `SampleBuilder` of `@leyyo/doc` (`sampleOf<T>()`, leyyo/doc-mono).
 - [64][hot] Find every package's assets in a bundle (esbuild, serverless): today a package's
   folder is `assets` next to its guard file (`registry/package-assets.ts`), and in a bundle every
   package's `import.meta.url` is the bundle, so all packages point to one `assets` folder and their
