@@ -35,7 +35,8 @@ export interface TypeRecord {
 /**
  * The type records of the packages and of the application (`assets/leyyo/types.json`, written by
  * `leyyo gen`), keyed by FQN. Nothing is read at startup: the files are read once, at the first
- * lookup (or `warmUp`), the application's last, so its records win.
+ * lookup (or `warmUp`), the application's last, so its records win. An application's merged file
+ * (`merged: true`) is the only one read then, the same in development, tests, servers and bundles.
  */
 export interface TypeRecords {
   /** The record of a type, or `undefined` when no file has one. */
@@ -54,6 +55,9 @@ export interface TypeRecords {
 /** The parsed content of one `types.json`. */
 interface TypesFile {
   readonly version?: unknown;
+  readonly package?: { readonly name?: unknown };
+  /** The file of an application with every record it reaches: the only file read then. */
+  readonly merged?: unknown;
   readonly types?: Readonly<Record<string, TypeRecord>>;
 }
 
@@ -89,8 +93,27 @@ class TypeRecordsImpl implements TypeRecords {
   private _load(): ReadonlyMap<string, TypeRecord> {
     if (this._records === undefined) {
       const records = new Map<string, TypeRecord>();
-      for (const file of packageAssets.read('leyyo', 'types.json')) {
+      const files = packageAssets.read('leyyo', 'types.json');
+      // An application's merged file holds what it needs, so a bundle needs no other file.
+      const merged = files.find(
+        (f) => f.origin === 'app' && (f.value as TypesFile).merged === true,
+      );
+      for (const file of merged === undefined ? files : [merged]) {
         const content = file.value as TypesFile;
+        const owner = content.package?.name;
+        if (file.origin !== 'app' && typeof owner === 'string' && owner !== file.origin) {
+          throw new DeveloperError(
+            'leyyo.core.types.other-package',
+            `The types.json of ${file.origin} is of ${owner}`,
+            {
+              file: file.path,
+              package: file.origin,
+              owner,
+              hint: 'Each package ships the records leyyo gen wrote for it; this file was copied from another package.',
+              fix: `Run leyyo gen in ${file.origin} and build it again.`,
+            },
+          );
+        }
         if (content.version !== TYPE_RECORDS_VERSION) {
           throw new DeveloperError(
             'leyyo.core.types.version',

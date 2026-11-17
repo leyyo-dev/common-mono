@@ -112,12 +112,11 @@ The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, t
   (the formats become plain string and number formats with a trim pipe and a not-empty /
   safe-integer validator; empty text then a rule violation, not a type mismatch). Done in two steps
   so no repository breaks in between (Claude, 2026-11-17, on the user's go-ahead to decide).
-- [106][hot] Type reflection, step 6: an application reading its one merged `leyyo.types.json`;
-  elsewhere the records of other packages: a loaded package through its registration, a
-  types-only package resolved by Node.js from the referring package (the record's `packages` map of
-  scopes), each read lazily from its own `types.json`; the format version and the package's name
-  and version checked. Test data through `SampleBuilder` of `@leyyo/doc` (`sampleOf<T>()`, a thin
-  entry on the DTO's schema).
+- [106][hot] Type reflection, step 6, what is left (done 2026-11-17: an application's merged file is
+  the only one read; a package's file must name its package): outside an application (a library's
+  tests), the records of a types-only package that never registers, resolved by Node.js from the
+  referring package through the record's `packages` map; the version of the package checked; test
+  data through `SampleBuilder` of `@leyyo/doc` (`sampleOf<T>()`, leyyo/doc-mono).
 - [64][hot] Find every package's assets in a bundle (esbuild, serverless): today a package's
   folder is `assets` next to its guard file (`registry/package-assets.ts`), and in a bundle every
   package's `import.meta.url` is the bundle, so all packages point to one `assets` folder and their
@@ -331,6 +330,43 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 - [101][low] The **pools reach their internals through a `$leyyo` view** (y:nam.1.6), not by casting
   to the Impl (`brokers as BrokerPoolImpl` in `setup.ts` and `host.ts`); the 17 `pool.ts` files stop
   exporting `XPoolImpl` (C7, the user, 2026-11-17).
+
+## From the NestJS comparison (user, 2026-11-17)
+
+- [108][hot] **Cache the reflection on the call-scope path**: every read of a call-scoped accessor
+  (`di/decorators.ts` near 38) runs `owner.get(key)` and `isCallScoped(key)`
+  (`di/container.ts` near 296), each going `_entryOf` → `_discover` → `decoratorsOf` →
+  `registry._effective` (`registry/registry.ts` near 1237), which rebuilds the prototype chain and
+  its filtered arrays on every call; an abstract key scans `registry.classesBy(injectableDef)` every
+  time (`container.ts` near 620). Cache the entry and the scope per class, frozen at `lock`;
+  `CallInstances.find` (`di/call-instances.ts` near 39) becomes a `Map` lookup.
+- [109][hot] **Create the handler's logger once**: `invoke` (`handler/compile.ts`) calls
+  `logger.named(cls)` on every call (`log/logger.ts` near 222 makes a new `Logger`); take it in
+  `compileHandler`. Check the other per-call allocations of `invoke` (the interceptor chain built
+  with `reduceRight`, the `settle` / `release` / `finish` closures, `new Map(fieldsOf(...))` per
+  object in `output.ts` near 211) for what can move to compile time.
+- [110][hot] **Wrap service methods, not only handlers**: `defineInterceptor` wraps handlers
+  only, while [43]-[46] (`@CircuitBreaker`, `@Retryable`, `@Transactional`, `@Cacheable`) need to
+  wrap any method of an `@Injectable`. Build that once (a method interceptor of the registry, with
+  its order and its context), then [43]-[46] are built on it instead of each wrapping methods its
+  own way.
+- [111][hot] **Sweep every repository for the process-ending family** of leyyo/server-mono [30] and
+  leyyo/scheduler-mono [14]: a `void` promise without a final catch, an `on('upgrade')`,
+  `on('error')` or stream listener without a try/catch, a timer callback that can reject. Each
+  found case fails the operation and logs it, never the process.
+- [112][hot] **Decide the test isolation of the core**: about 50 module-level singletons
+  (`container`, `registry`, `lifecycle`, `config`, `asl`, ...), 36 `globalThis` uses and 29
+  `Symbol.for` keys; tests depend on `$testReset` in 35 files. Decide whether a test (or a second
+  application in one process) may get its own container and registry, or whether the global model
+  stays and the test kit's resets are the one way; write the decision in the design.
+- [113][hot] **Guard the `Symbol.metadata` polyfill** (`polyfill.ts`): it must be the first
+  import, and a library that sets another `Symbol.metadata` before it splits the metadata silently.
+  Check at the first decorator that `Symbol.metadata` is the one the core set (or that metadata
+  written by the core is readable), and fail with a developer error otherwise.
+- [114][hot] **Keep the claims of `docs/nestjs-comparison.md` to what is measured**: "ahead in
+  correctness", the cold start "on paper" and the throughput of the call scope stay claims until
+  [78] runs; show the test kit (`useTestApp`, `app.call`) and DI in the example it quotes
+  (leyyo/playbook-mono [6]); name the build step (`leyyo fill`, `leyyo gen`) as required.
 
 ## Phase 6 (last): documentation and adoption, after the platform itself (user, 2026-11-06)
 

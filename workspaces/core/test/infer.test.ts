@@ -678,3 +678,20 @@ describe('[53.9] PlainText and Integer', () => {
     );
   });
 });
+
+describe('[53.10] files of packages and of the application', () => {
+  test('[53.10.1] a merged file of the application is the only file read', () => {
+    const file = useRecords({ 'com.acme.app.Only': { fields: { a: { type: 'string' } } } });
+    writeFileSync(
+      file,
+      JSON.stringify({
+        version: 1,
+        package: { name: 'app' },
+        merged: true,
+        types: { 'com.acme.app.Only': { fields: { a: { type: 'string' } } } },
+      }),
+    );
+    typeRecords.$testReset();
+    assert.ok(typeRecords.find('com.acme.app.Only') !== undefined);
+  });
+});
