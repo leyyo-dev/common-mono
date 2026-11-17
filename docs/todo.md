@@ -98,8 +98,10 @@ The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, t
   with the canonical pipe implied, `LIFECYCLE_SHOULD_WARM_UP_TYPES`, the `number` primitive of
   `IsLatitude` and `IsLongitude`): a missing record on a developer machine logged as `error` and
   written to `.TODO.md` (g:tdo.1.2) once the core has a writer for it.
-- [65][hot] Compile a class's checks into one function at its first use (as ajv and typia do),
-  instead of walking it field by field; fits the lazy design (`docs/type-reflection.md`).
+- [65][nth] Compile a class's checks into one function at its first use (as ajv and typia do),
+  instead of walking it field by field; fits the lazy design (`docs/type-reflection.md`). Measured
+  2026-11-18: `parseInput` of a DTO with 7 fields and a list of 5 items takes 28.5 µs a call, about
+  class-validator's; worth it only with a measured need (user, `nth`).
 - [66][low] Check Angular forms with the rules of the records of a `-types` package
   (`formOf<T>()`, a typed `FormGroup`), with browser copies of the format checks; with
   Precognition (leyyo/rule-mono [8]). Postponed (user, 2026-11-15).
