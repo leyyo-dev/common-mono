@@ -443,14 +443,16 @@ function defineRule<O, S extends RuleSpecBase<O>>(
 /**
  * Defines a validator decorator for DTO fields, e.g.
  * `const MinLength = defineValidator<number>({ fqn, message, check })`, used as `@MinLength(3)`
- * or, on the items of a collection, `@MinLength.items(3)`.
+ * or, on the items of a collection, `@MinLength.items(3)`. The options type is never inferred from
+ * the spec: without `<O>` the validator takes no options (`IsEmpty()`), so `IsEmpty(3)` does not
+ * compile.
  */
-export function defineValidator<O = undefined>(spec: ValidatorSpec<O>): RuleFactory<O> {
+export function defineValidator<O = undefined>(spec: ValidatorSpec<NoInfer<O>>): RuleFactory<O> {
   return defineRule<O, ValidatorSpec<O>>(spec, 'validator', validators);
 }
 
 /** Defines a pipe decorator for DTO fields; it runs in the mode of its definition. */
-export function definePipe<O = undefined>(spec: PipeSpec<O>): RuleFactory<O> {
+export function definePipe<O = undefined>(spec: PipeSpec<NoInfer<O>>): RuleFactory<O> {
   return defineRule<O, PipeSpec<O>>(spec, 'pipe', pipes);
 }
 

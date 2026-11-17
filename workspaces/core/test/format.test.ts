@@ -1,4 +1,4 @@
-import { describe, test } from 'vitest';
+import { describe, expectTypeOf, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
 import {
@@ -52,5 +52,12 @@ describe('[52.2] defineFormat', () => {
   test('[52.2.4] a format without a pipe checks the value as it is', () => {
     const plain = defineFormat<string>({ validator: Email });
     testMatch.same(plain.parse('a@B.CO'), 'a@B.CO');
+  });
+});
+
+describe('[52.3] options of a rule without options', () => {
+  test('[52.3.1] a validator defined without <O> takes no options', () => {
+    expectTypeOf<Parameters<typeof Email>>().toEqualTypeOf<[options?: undefined]>();
+    expectTypeOf<Parameters<typeof ToEmail>>().toEqualTypeOf<[options?: undefined]>();
   });
 });
