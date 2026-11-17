@@ -272,6 +272,9 @@ export class ConfigEngine {
     string,
     { readonly value: unknown; readonly source: string }
   >();
+  /** Values given in code with `enrich`: under the sources, or over them when fixed. */
+  private readonly _enriched = new Map<string, unknown>();
+  private readonly _fixed = new Map<string, unknown>();
   private readonly _instances = new Map<AnyClass, object>();
   private readonly _off = new Set<AnyClass>();
   private _report: ConfigKeyReport[] = [];
@@ -307,6 +310,28 @@ export class ConfigEngine {
   configure(settings: { readonly keyCase?: ConfigKeyCase }): this {
     if (settings.keyCase !== undefined) {
       this._keyCase = settings.keyCase;
+    }
+    return this;
+  }
+
+  /**
+   * Values of keys given in code, as the environment would give them (`'10.0.12.0/24;loopback'`,
+   * `'20'`, `'on'`): for the settings a company always uses the same way, so no deployment has to
+   * set them. They are read and checked like the environment's. By default they stand under every
+   * source (the environment and the files win, so a deployment can still change them); with
+   * `isFixed` they stand over the sources, and only a config package's layers win over them.
+   * Call it while the modules load, before `load`; later calls add to earlier ones.
+   * @example
+   * config.enrich({ CALLER_GATEWAY_HEADER: 'X-Caller-Info' });
+   * config.enrich({ CALLER_GATEWAY_TRUSTED_PROXIES: '10.0.12.0/24' }, { isFixed: true });
+   */
+  enrich(
+    values: Readonly<Record<string, string | number | boolean>>,
+    options: { readonly isFixed?: boolean } = {},
+  ): this {
+    const target = options.isFixed === true ? this._fixed : this._enriched;
+    for (const [key, value] of Object.entries(values)) {
+      target.set(key, typeof value === 'string' ? value : String(value));
     }
     return this;
   }
@@ -477,6 +502,8 @@ export class ConfigEngine {
     this._layers = new Map();
     this._keyCase = 'as-is';
     this._captured.clear();
+    this._enriched.clear();
+    this._fixed.clear();
     this._instances.clear();
     this._off.clear();
     this._report = [];
@@ -706,8 +733,9 @@ export class ConfigEngine {
   }
 
   /**
-   * Layers: sources in order, then the layers of a config package; the last one that has the key
-   * wins. Environment keys and path keys never look alike, so both live in the same layers.
+   * Layers: the values of `enrich`, the sources in order, the fixed values of `enrich`, then the
+   * layers of a config package; the last one that has the key wins. Environment keys and path
+   * keys never look alike, so both live in the same layers.
    */
   private _lookup(key: string): Found | undefined {
     const layers = [...this._layers];
@@ -717,6 +745,9 @@ export class ConfigEngine {
         return { value: values.get(key), source: name, rank: LAYER_RANK + index };
       }
     }
+    if (this._fixed.has(key)) {
+      return { value: this._fixed.get(key), source: 'code (fixed)', rank: this._sources.length };
+    }
     for (let index = this._sources.length - 1; index >= 0; index -= 1) {
       const source = this._sources[index];
       const value = source?.get(key);
@@ -725,7 +756,12 @@ export class ConfigEngine {
       }
     }
     const captured = this._captured.get(key);
-    return captured === undefined ? undefined : { ...captured, rank: -1 };
+    if (captured !== undefined) {
+      return { ...captured, rank: -1 };
+    }
+    return this._enriched.has(key)
+      ? { value: this._enriched.get(key), source: 'code', rank: -2 }
+      : undefined;
   }
 
   private _sourceOf(name: string): ConfigSource | undefined {
@@ -1016,6 +1052,12 @@ export class ConfigEngine {
         if (!known.has(key) && prefixes.some((p) => key.startsWith(p))) {
           warnings.push(`${key} (${source.name}) matches no config field`);
         }
+      }
+    }
+    // A key given in code is meant for a field; one that matches none is a typo.
+    for (const key of [...this._enriched.keys(), ...this._fixed.keys()]) {
+      if (!known.has(key)) {
+        warnings.push(`${key} (code) matches no config field`);
       }
     }
     return warnings;

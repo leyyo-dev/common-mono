@@ -502,3 +502,35 @@ describe('[13.4] built-in validators', () => {
     });
   });
 });
+
+describe('[13.5] values given in code', () => {
+  test('[13.5.1] enrich gives a key as the environment would; the environment still wins', () => {
+    config.enrich({ ...(base() as Record<string, string>), DBT_PORT: '6000', DBT_POOL_SIZE: 20 });
+    config.load({ sources: [testTool.source({ DBT_PORT: '7000' }, 'env')] });
+    const db = config.get(DbConfig);
+    testMatch.same([db.host, db.port, db.poolSize], ['db.local', 7000, 20]);
+  });
+
+  test('[13.5.2] a fixed value wins over the environment and the files', () => {
+    config.enrich(base() as Record<string, string>);
+    config.enrich({ DBT_PORT: '6000' }, { isFixed: true });
+    config.load({
+      sources: [
+        testTool.source({ DBT_PORT: '5000' }, 'file'),
+        testTool.source({ DBT_PORT: '7000' }, 'env'),
+      ],
+    });
+    assert.equal(config.get(DbConfig).port, 6000);
+  });
+
+  test('[13.5.3] a value given in code is checked like the environment', () => {
+    config.enrich({ ...(base() as Record<string, string>), DBT_PORT: 'many' });
+    assert.ok(testTool.errorOf(() => config.load({ sources: [] })) instanceof ConfigLoadError);
+  });
+
+  test('[13.5.4] a key given in code that no field reads is a warning', () => {
+    config.enrich({ ...(base() as Record<string, string>), DBT_PROT: '1' });
+    const warnings = config.load({ sources: [] });
+    assert.ok(warnings.includes('DBT_PROT (code) matches no config field'));
+  });
+});
