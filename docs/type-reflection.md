@@ -777,10 +777,12 @@ passengers: Bus, capacity: Truck })`; the conflict rules above apply.
   was dropped, since keys are used on their own when no field is common, and choosing keys over a
   common field has no case. The map is checked against the union of `@Field` and against the
   computed keys, like `@Discriminator`.
-- `DiscriminatedKeys<{ type: Car; passengers: Bus; capacity: Truck }>` (expanding to
-  `Car | Bus | Truck`, adding no field) is not made yet: the keys are computed from the types, so
-  it would only override or document them; Claude's suggestion is to add it at the first need
-  (not decided).
+- In TypeScript, `vehicle: DiscriminatedKeys<{ type: Car; passengers: Bus; capacity: Truck }>`:
+  the field `type` there means `Car`, `passengers` means `Bus`, `capacity` means `Truck`. It
+  expands to `Car | Bus | Truck` (adding no field: the keys are in the members), `leyyo gen` reads
+  the map from the type argument, so it works for interfaces and type aliases. Made with [121]
+  (user, 2026-11-17); it overrides the computed keys or writes them out, under the same conflict
+  rules.
 - Its one risk is a later change: a field added to another member (`capacity` on `Bus`) makes two
   members alike. `leyyo gen` reports it at build time and the core at the start, so it never breaks
   silently. A field on the wire (`variants.define('kind', ...)`) does not have this risk; it stays
