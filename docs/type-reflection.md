@@ -748,8 +748,9 @@ against the TypeScript types, the core against the records and the `@Field`s at 
 
 A field the member does not declare at all is no conflict: it is a field on the wire only
 (`variants.define('kind', ...)` for types without `kind`). A key of `defineKeys` must be a required
-field of its member. Built 2026-11-17 in the core (`pipeline/variants.ts`); open: a wire-only field
-is dropped from input by the extra mode and is not written into the output yet.
+field of its member. Built 2026-11-17 in the core (`pipeline/variants.ts`). A wire-only field stays on the picked
+value of the input (the extra mode would drop it) and `serialize` writes it for every instance of
+the type (2026-11-18).
 
 Two kinds of conflict (user, 2026-11-17): a conflict of declarations is always a developer error
 (the code is wrong); a value that fits no member or more than one (a request with no key, or with

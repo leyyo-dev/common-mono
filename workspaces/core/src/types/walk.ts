@@ -20,7 +20,14 @@ export type UnionPicker = (
   node: TypeNode,
   members: readonly TypeNode[],
   ctx: WalkContext,
-) => { readonly member: TypeNode } | { readonly failed: Visited } | undefined;
+) =>
+  | {
+      readonly member: TypeNode;
+      /** A field on the wire only: the member does not declare it, the picked value keeps it. */
+      readonly keep?: { readonly field: string; readonly value: unknown };
+    }
+  | { readonly failed: Visited }
+  | undefined;
 
 let unionPicker: UnionPicker | undefined;
 
@@ -510,7 +517,20 @@ export class WalkContext {
     if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
       const picked = unionPicker?.(value, node, present, this);
       if (picked !== undefined) {
-        return 'member' in picked ? this.visit(value, picked.member) : picked.failed;
+        if (!('member' in picked)) {
+          return picked.failed;
+        }
+        const result = this.visit(value, picked.member);
+        // The member drops the field it does not declare; it tells the member, so it stays.
+        if (
+          picked.keep !== undefined &&
+          this.mode === 'cast' &&
+          typeof result === 'object' &&
+          result !== null
+        ) {
+          (result as Record<string, unknown>)[picked.keep.field] = picked.keep.value;
+        }
+        return result;
       }
     }
     // A member the value already matches wins, so `string | number` keeps "12" a string.

@@ -8,6 +8,8 @@ import { MultipleError } from '../errors/multiple.error.ts';
 import type { ErrorResponse, PublicError } from '../errors/types.ts';
 import { List } from '../types/list.ts';
 import { logger } from '../log/logger.ts';
+import { variants } from '../pipeline/variants.ts';
+import type { AnyClass } from '../registry/registry.ts';
 
 /**
  * Turns a handler's output into plain JSON-ready data: DTO instances and other objects become
@@ -60,12 +62,22 @@ function toPlain(value: unknown, path: Set<object>): unknown {
     }
     const entries =
       value instanceof Map ? [...(value as Map<unknown, unknown>)] : Object.entries(value);
-    return Object.fromEntries(
+    const plain: Record<string, unknown> = Object.fromEntries(
       entries.flatMap(([key, item]) => {
-        const plain = toPlain(item, path);
-        return plain === undefined ? [] : [[String(key), plain]];
+        const converted = toPlain(item, path);
+        return converted === undefined ? [] : [[String(key), converted]];
       }),
     );
+    // A field on the wire only (`variants.define('kind', ...)` for a type without `kind`).
+    const cls = (value as { constructor?: unknown }).constructor;
+    if (typeof cls === 'function' && cls !== Object && !(value instanceof Map)) {
+      for (const rule of variants.of(cls as AnyClass)) {
+        if ('field' in rule && !(rule.field in plain)) {
+          plain[rule.field] = rule.value;
+        }
+      }
+    }
+    return plain;
   } finally {
     path.delete(value);
   }

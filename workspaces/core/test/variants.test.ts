@@ -14,6 +14,7 @@ import {
   typeRecords,
   fieldsOf,
   parseInput,
+  serialize,
   registry,
   ValidationError,
   variants,
@@ -306,5 +307,19 @@ describe('[54.5] from type records', () => {
       typeRecords.$testReset();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('[54.6] a field on the wire only', () => {
+  test('[54.6.1] the field stays in the input and is written into the output', () => {
+    variants.define('kind', undefined, { bus: Bus, van: Van });
+    class Depot {
+      @Field('com.acme.var.Bus | com.acme.var.Van') vehicle!: Bus | Van;
+    }
+    const depot = parseInput<Depot>({ vehicle: { kind: 'van', capacity: 3 } }, Depot);
+    testMatch.same(serialize(depot.vehicle), { capacity: 3, kind: 'van' });
+    const made = new Bus();
+    made.passengers = 9;
+    testMatch.same(serialize(made), { passengers: 9, kind: 'bus' });
   });
 });

@@ -430,7 +430,13 @@ class VariantsImpl implements Variants {
     node: TypeNode,
     members: readonly TypeNode[],
     ctx: WalkContext,
-  ): { readonly member: TypeNode } | { readonly failed: Visited } | undefined {
+  ):
+    | {
+        readonly member: TypeNode;
+        readonly keep?: { readonly field: string; readonly value: unknown };
+      }
+    | { readonly failed: Visited }
+    | undefined {
     const resolution = this._resolve(node, members);
     if (resolution === undefined) {
       return undefined;
@@ -443,7 +449,10 @@ class VariantsImpl implements Variants {
           ? resolution.members.get(given)
           : undefined;
       if (member !== undefined) {
-        return { member };
+        const cls = member.kind === 'ref' ? classOfNode(member) : undefined;
+        const declares =
+          cls === undefined || fieldsOf(cls).some((f) => f.name === resolution.field);
+        return declares ? { member } : { member, keep: { field: resolution.field, value: given } };
       }
       const known = [...resolution.members.keys()].map((v) => JSON.stringify(v)).join(', ');
       return {
