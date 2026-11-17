@@ -599,3 +599,48 @@ describe('[53.7] undeclared fields, limits and marks', () => {
     );
   });
 });
+
+describe('[53.8] union aliases', () => {
+  test('[53.8.1] a discriminant picks the member; a wrong one is reported at its field', () => {
+    useRecords({
+      'com.acme.pay.Card': {
+        fields: { kind: { type: "'card'" }, number: { type: 'string' } },
+      },
+      'com.acme.pay.Transfer': {
+        fields: { kind: { type: "'transfer'" }, iban: { type: 'string' } },
+      },
+      'com.acme.pay.Payment': {
+        alias: 'com.acme.pay.Card | com.acme.pay.Transfer',
+        discriminant: 'kind',
+      },
+    });
+    class Checkout {
+      @Field('com.acme.pay.Payment') payment!: Record<string, unknown>;
+    }
+    testMatch.same(
+      parseInput<Checkout>({ payment: { kind: 'transfer', iban: 'TR1', number: 'x' } }, Checkout)
+        .payment,
+      { kind: 'transfer', iban: 'TR1' },
+    );
+    testMatch.same(
+      pathsOf(() => parseInput({ payment: { kind: 'cash' } }, Checkout)),
+      ['$.payment.kind'],
+    );
+    testMatch.same(
+      pathsOf(() => parseInput({ payment: { kind: 'card' } }, Checkout)),
+      ['$.payment.number'],
+    );
+  });
+
+  test('[53.8.2] without a discriminant the members are tried in turn', () => {
+    useRecords({
+      'com.acme.pay.A': { fields: { a: { type: 'string' } } },
+      'com.acme.pay.B': { fields: { b: { type: 'number' } } },
+      'com.acme.pay.AorB': { alias: 'com.acme.pay.A | com.acme.pay.B' },
+    });
+    class Holder {
+      @Field('com.acme.pay.AorB') value!: Record<string, unknown>;
+    }
+    testMatch.same(parseInput<Holder>({ value: { b: 2 } }, Holder).value, { b: 2 });
+  });
+});

@@ -15,7 +15,7 @@ import {
 import { toNode, type TypeInput } from '../types/cast.ts';
 import { resolveType, setFormatTypeProvider } from '../types/type-registry.ts';
 import { peekFqn, setFqn } from '../registry/fqn.ts';
-import { typeRecords, type TypeRecord } from './type-records.ts';
+import { typeRecords, type TypeRecord, type TypeRecordField } from './type-records.ts';
 import type { ExtraMode } from './extra-mode.ts';
 import { classOfNode } from '../types/type-registry.ts';
 import { ruleSets, type RuleSet, type RuleSetKind, type RuleSetRef } from './rule-set.ts';
@@ -651,12 +651,12 @@ function inferredRecordOf(cls: AnyClass): TypeRecord | undefined {
 }
 
 /** The fields of a record with those of the records it extends first; a field of its own wins. */
-function recordFieldsOf(record: TypeRecord, depth = 0): TypeRecord['fields'] {
+function recordFieldsOf(record: TypeRecord, depth = 0): Readonly<Record<string, TypeRecordField>> {
   const inherited = (record.extends ?? []).flatMap((fqn) => {
     const parent = depth < 16 ? typeRecords.find(fqn) : undefined;
     return parent === undefined ? [] : Object.entries(recordFieldsOf(parent, depth + 1));
   });
-  return { ...Object.fromEntries(inherited), ...record.fields };
+  return { ...Object.fromEntries(inherited), ...(record.fields ?? {}) };
 }
 
 /** The rules of the fields of a shape that its type cannot say, by field name. */
@@ -716,7 +716,8 @@ export function shapeClassOf(fqn: string): AnyClass | undefined {
   if (cls !== undefined) {
     return cls;
   }
-  if (typeRecords.find(fqn) === undefined) {
+  const record = typeRecords.find(fqn);
+  if (record === undefined || record.alias !== undefined) {
     return undefined;
   }
   const name = fqn.slice(fqn.lastIndexOf('.') + 1);
@@ -1085,7 +1086,53 @@ const formatTypes = new Map<string, TypeDef | undefined>();
 
 // A type expression may name a validator's FQN: the type casts to the validator's primitive, and
 // the field gets the validator (and its canonical pipe) implied (`impliedRules`).
+/**
+ * The type of a type alias of a union (`type Payment = Card | Transfer`): with a discriminant the
+ * member is picked by the literal of that field (`kind: 'card'`), so a value matches one member
+ * only; without one, the members are tried as any union.
+ */
+function aliasType(name: string, record: TypeRecord): TypeDef {
+  let node: TypeNode | undefined;
+  const nodeOf = (): TypeNode => (node ??= toNode(record.alias ?? 'unknown'));
+  return {
+    name,
+    apply(value, _args, ctx) {
+      const union = nodeOf();
+      const key = record.discriminant;
+      if (key === undefined || typeof value !== 'object' || value === null) {
+        return ctx.visit(value, union);
+      }
+      const given = (value as Record<string, unknown>)[key];
+      const members = union.kind === 'union' ? union.items : [union];
+      for (const member of members) {
+        const field =
+          member.kind === 'ref'
+            ? recordFieldsOf(typeRecords.find(member.name) ?? { fields: {} })[key]
+            : undefined;
+        const literal = field === undefined ? undefined : toNode(field.type);
+        if (literal?.kind === 'literal' && literal.value === given) {
+          return ctx.visit(value, member);
+        }
+      }
+      return ctx.at(key, () =>
+        ctx.fail(name, given, `no member has ${key} ${JSON.stringify(given)}`),
+      );
+    },
+  };
+}
+
+const aliasTypes = new Map<string, TypeDef>();
+
 setFormatTypeProvider((name) => {
+  const record = formatValidatorOf(name) === undefined ? typeRecords.find(name) : undefined;
+  if (record?.alias !== undefined) {
+    let def = aliasTypes.get(name);
+    if (def === undefined) {
+      def = aliasType(name, record);
+      aliasTypes.set(name, def);
+    }
+    return def;
+  }
   // A shape: its class is made now; the type of a DTO class comes from the class then.
   if (formatValidatorOf(name) === undefined && shapeClassOf(name) !== undefined) {
     return resolveType(name);

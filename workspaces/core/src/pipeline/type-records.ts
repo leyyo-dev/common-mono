@@ -21,7 +21,11 @@ export interface TypeRecordField {
 export interface TypeRecord {
   readonly params?: readonly string[];
   readonly extends?: readonly string[];
-  readonly fields: Readonly<Record<string, TypeRecordField>>;
+  /** A type alias of a union: its type expression; such a record has no fields. */
+  readonly alias?: string;
+  /** The field whose literal tells the members of a union apart (`kind`). */
+  readonly discriminant?: string;
+  readonly fields?: Readonly<Record<string, TypeRecordField>>;
   /** What it does with undeclared input fields (`leyyo.Strict`, `leyyo.AllowExtraProperties`). */
   readonly extra?: 'strip' | 'allow' | 'reject';
   /** Class-level rules on the whole value (a marker interface: `leyyo.RequiresAny<[...]>`). */

@@ -48,6 +48,12 @@ generated `types.json` with no `@Field` at all.
   `INPUT_MAX_KEYS` 1,000, `INPUT_MAX_DEPTH` 64), applied by `parseInput` only; `@ServerSet` and
   `ServerSet<T>` (input value ignored), `Secret<T>` (the `Secret` pipe), the `default` of a
   format's options filling a missing value.
+- Built 2026-11-17 (leyyo/cli-mono step C): `leyyo gen` records the shapes of a package (exported
+  interfaces with their parents, tags and markers; object, intersection and union aliases; the
+  prefix of a types-only package from `"leyyo": { "fqn" }` of its package.json), the signatures
+  of its routes and transport handlers (`handlers`, by `{class FQN}.{method}`), and `leyyo fill`
+  writes the FQN of `defineShape<T>`. The core reads a union alias by its discriminant. A parent
+  with type arguments is not recorded yet.
 
 ## `@Infer`: types from TypeScript, opt in per class (user, 2026-11-15)
 
