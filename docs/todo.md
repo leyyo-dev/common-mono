@@ -406,11 +406,12 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [121][hot] Build the discriminators of `docs/type-reflection.md` ("Unions"): the member's own
   literal field read with the type checker (other files and packages, parent types, enum members,
   literals by value; replaces `discriminantOf` of leyyo/cli-mono, which reads the same file only
-  and takes the first candidate); `defineVariants(field, list, map)` read by `leyyo gen` from the
-  source and registered by the core; `@Discriminator(field, map?)`; `Discriminated<field, map>` in
+  and takes the first candidate); `variants.define(field, list, map)` read by `leyyo gen` from the
+  source and registered by the core (one class: `Variants` / `variants`, `define`, `defineKeys`,
+  `of`; what `$testReset` clears is to be decided); `@Discriminator(field, map?)`; `Discriminated<field, map>` in
   `@leyyo/rule-types` (leyyo/rule-mono); a union's field chosen among its members' (several common
   fields: the union names one, else an error with the candidates); members told apart by a required
-  key of their own when no field is common (`by: 'key'`, `defineVariants.byKey`); conflicts (same: fine, different: a
+  key of their own when no field is common (`by: 'key'`, `variants.defineKeys`); conflicts (same: fine, different: a
   developer error, no silent precedence) checked by `leyyo gen` and at the start, a late
   registration a `LateSetupError`; the input walk, OpenAPI `oneOf` with `discriminator` and
   `mapping` (leyyo/doc-mono), `SampleBuilder` and GraphQL unions (leyyo/graphql-mono) from the same

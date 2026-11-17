@@ -698,7 +698,7 @@ one central place, so a union needs no annotation wherever it is used:
   members, literals compared by value.
 - A central file, for members whose type has no such field or cannot be changed (another
   package's type, a field only on the wire):
-  `defineVariants('type', VehicleKind, { car: Car, truck: 'com.other.Truck' })`. A member is a class
+  `variants.define('type', VehicleKind, { car: Car, truck: 'com.other.Truck' })`. A member is a class
   or an FQN (interfaces have no runtime value). The arguments are literals, so `leyyo gen` reads
   the call from the source and the core registers it at runtime: one source, two readers. With an
   enum or a literal list as the second argument, the mapping is checked to be complete (a value
@@ -714,6 +714,12 @@ one central place, so a union needs no annotation wherever it is used:
 - No default from the class name (`Car` → `'car'`): renaming a class would change the wire value
   silently, and minifiers rename classes.
 
+The registrations are one class with one instance (user, 2026-11-17): `Variants` /
+`VariantsImpl` / `variants` of the core. `define(field, list, map)` by a field, `defineKeys(map)`
+by the keys, `of(type)` the rules of a type (`[{ field: 'type', value: 'car' }]`), and
+`$testReset` for tests (what it clears, all or one type, is the developer's to say). Registrations
+come before the lifecycle locks, like decorators.
+
 Choosing the field of a union:
 
 - A type may have values for several fields (`type` for `Fleet = Car | Truck`, `fuel` for
@@ -727,14 +733,14 @@ Choosing the field of a union:
 Conflicts (user, 2026-11-17): two declarations that say the same (a member's literal field and a
 `Discriminated<>` with the same value) are fine (`leyyo doctor` may note the redundant one). Two
 that differ are a developer error: a local declaration against a member's rule (another field or
-value), a member's literal field against its `defineVariants`, two `defineVariants` for one type
+value), a member's literal field against its `variants.define`, two `variants.define` for one type
 and field with different values, and two members of one union with the same value. No silent
 precedence (a local declaration winning over a global one): who wins would have to be read from
 the code. If one type must go with two values on the same field (`'car'` to an outside API, `'cr'`
 inside), an explicit option of the local declaration is added then (`{ override: true }`).
 
 Where they are checked: `leyyo gen` reports them at build time (it sees every declaration
-statically), and the core at the start (the decorators and `defineVariants` register at runtime,
+statically), and the core at the start (the decorators and `variants.define` register at runtime,
 and a published record may be stale), never at the first call. Registrations follow the registry:
 after the lifecycle locks, a late one is a `LateSetupError`.
 
@@ -756,8 +762,8 @@ type by it.
   (`passengers` and `capacity`) an error naming both members, never a silent pick.
 - Used on its own for a union with no common field. A member without a required field of its own
   (one whose fields are a subset of another's) is a problem of `leyyo gen` and a developer error
-  at the start: declare a field (`defineVariants`) or the keys.
-- Declared by hand when the computed keys do not fit: `defineVariants.byKey({ type: Car,
+  at the start: declare a field (`variants.define`) or the keys.
+- Declared by hand when the computed keys do not fit: `variants.defineKeys({ type: Car,
 passengers: Bus, capacity: Truck })`; the conflict rules above apply.
 - What matters is that the runtime finds the member: once picked, the value is walked as that
   member (its fields, validators, pipes, extra mode) and its problems name that member's fields.
@@ -765,7 +771,7 @@ passengers: Bus, capacity: Truck })`; the conflict rules above apply.
   2026-11-17).
 - Its one risk is a later change: a field added to another member (`capacity` on `Bus`) makes two
   members alike. `leyyo gen` reports it at build time and the core at the start, so it never breaks
-  silently. A field on the wire (`defineVariants('kind', ...)`) does not have this risk; it stays
+  silently. A field on the wire (`variants.define('kind', ...)`) does not have this risk; it stays
   an option, with no note pressing for it.
 
 ### Members that hold each other
