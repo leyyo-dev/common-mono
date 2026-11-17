@@ -29,6 +29,7 @@ import { LifecycleHookError } from './lifecycle-hook.error.ts';
 import { LifecycleTimeoutError } from './lifecycle-timeout.error.ts';
 import { DEFAULT_STOP_TIMEOUT_MS, LifecycleConfig } from '../config/lifecycle.config.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
+import { variants } from '../pipeline/variants.ts';
 
 /** The longest timer of Node.js. */
 const MAX_STOP_TIMEOUT_MS = 2_147_483_647;
@@ -277,6 +278,8 @@ export class Lifecycle {
       await this._startHub();
       // Classes loaded after the lock (ready hooks, deferred loads) are checked before running.
       this._registry.check();
+      // A union whose members cannot be told apart fails the start, not the first call.
+      variants.check(this._registry);
       // Recommendations only: a class too large is warned about, the start goes on.
       sizeCheck.run();
       finishSetup();

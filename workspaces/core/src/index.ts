@@ -490,6 +490,16 @@ export {
   type TypeRecords,
 } from './pipeline/type-records.ts';
 export {
+  Discriminator,
+  DiscriminatorKeys,
+  variants,
+  type VariantMember,
+  type VariantRule,
+  type Variants,
+  type VariantValue,
+  type VariantValues,
+} from './pipeline/variants.ts';
+export {
   Alias,
   ClearEnv,
   Config,

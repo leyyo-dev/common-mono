@@ -9,6 +9,7 @@ import {
   Container,
   DeveloperError,
   Lifecycle,
+  Registry,
   classOfNode,
   Dto,
   Exclude,
@@ -638,7 +639,7 @@ describe('[53.8] union aliases', () => {
     );
   });
 
-  test('[53.8.2] without a discriminant the members are tried in turn', () => {
+  test('[53.8.2] without a discriminant the members are told apart by their keys', () => {
     useRecords({
       'com.acme.pay.A': { fields: { a: { type: 'string' } } },
       'com.acme.pay.B': { fields: { b: { type: 'number' } } },
@@ -707,7 +708,10 @@ describe('[53.10] files of packages and of the application', () => {
       config.$testReset();
       config.load({ sources: [testTool.source(env, 'env')] });
       typeRecords.$testReset();
-      const lifecycle = new Lifecycle({ container: new Container({ classes: [] }) });
+      const lifecycle = new Lifecycle({
+        container: new Container({ classes: [] }),
+        registry: new Registry(),
+      });
       try {
         await lifecycle.start();
         await lifecycle.stop();

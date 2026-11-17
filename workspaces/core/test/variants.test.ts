@@ -1,0 +1,246 @@
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import {
+  DeveloperError,
+  Discriminator,
+  DiscriminatorKeys,
+  Field,
+  Fqn,
+  fieldsOf,
+  parseInput,
+  registry,
+  ValidationError,
+  variants,
+} from '@leyyo/core';
+import { testMatch, testTool } from '@leyyo/core/testing';
+
+afterEach(() => {
+  variants.$testReset();
+  registry.$testUnlock();
+});
+
+/** The paths of the problems of a validation error. */
+function pathsOf(run: () => unknown): readonly string[] {
+  const error = testTool.errorOf(run);
+  assert.ok(error instanceof ValidationError);
+  return error.items.map((i) => String((i as { params: Record<string, unknown> }).params['path']));
+}
+
+/** The code of the developer error a parse throws. */
+function codeOf(run: () => unknown): string | undefined {
+  const error = testTool.errorOf(run);
+  return error instanceof DeveloperError ? error.code : undefined;
+}
+
+@Fqn('com.acme.var.Car')
+class Car {
+  @Field("'car'") type = 'car' as const;
+  @Field('string') model!: string;
+}
+
+@Fqn('com.acme.var.Truck')
+class Truck {
+  @Field("'truck'") type = 'truck' as const;
+  @Field('number') load!: number;
+}
+
+@Fqn('com.acme.var.Bus')
+class Bus {
+  @Field('number') passengers!: number;
+}
+
+@Fqn('com.acme.var.Van')
+class Van {
+  @Field('number') capacity!: number;
+}
+
+@Fqn('com.acme.var.Plain')
+class Plain {
+  @Field('string') model!: string;
+}
+
+describe('[54.1] by a field', () => {
+  test('[54.1.1] the members’ own literal fields pick the member; its rules run', () => {
+    class Garage {
+      @Field('com.acme.var.Car | com.acme.var.Truck') vehicle!: Car | Truck;
+    }
+    const garage = parseInput<Garage>({ vehicle: { type: 'truck', load: 3, model: 'x' } }, Garage);
+    assert.ok(garage.vehicle instanceof Truck);
+    testMatch.same(
+      pathsOf(() => parseInput({ vehicle: { type: 'truck' } }, Garage)),
+      ['$.vehicle.load'],
+    );
+    testMatch.same(
+      pathsOf(() => parseInput({ vehicle: { type: 'ship' } }, Garage)),
+      ['$.vehicle.type'],
+    );
+  });
+
+  test('[54.1.2] variants.define gives the value of a type with no such field', () => {
+    variants.define('kind', ['bus', 'van'], { bus: Bus, van: Van });
+    class Depot {
+      @Field('com.acme.var.Bus | com.acme.var.Van') vehicle!: Bus | Van;
+    }
+    // The field is common to both; it wins over the keys each has.
+    testMatch.same(
+      pathsOf(() => parseInput({ vehicle: { capacity: 3 } }, Depot)),
+      ['$.vehicle.kind'],
+    );
+    assert.ok(
+      parseInput<Depot>({ vehicle: { kind: 'van', capacity: 3 } }, Depot).vehicle instanceof Van,
+    );
+    testMatch.same(variants.of(Bus), [{ field: 'kind', value: 'bus' }]);
+  });
+
+  test('[54.1.3] a list of values must be mapped completely', () => {
+    assert.equal(
+      codeOf(() => {
+        variants.define('kind', ['bus', 'van'], { bus: Bus });
+      }),
+      'leyyo.core.variants.incomplete',
+    );
+  });
+
+  test('[54.1.4] two values of one field for a type are a conflict', () => {
+    variants.define('kind', undefined, { bus: Bus });
+    assert.equal(
+      codeOf(() => {
+        variants.define('kind', undefined, { coach: Bus });
+      }),
+      'leyyo.core.variants.conflict',
+    );
+  });
+
+  test('[54.1.5] a rule against the member’s own literal field is a developer error', () => {
+    variants.define('type', undefined, { sedan: Car });
+    class Lot {
+      @Field('com.acme.var.Car | com.acme.var.Truck') vehicle!: Car | Truck;
+    }
+    assert.equal(
+      codeOf(() => parseInput({ vehicle: { type: 'car' } }, Lot)),
+      'leyyo.core.variants.structure',
+    );
+  });
+});
+
+describe('[54.2] by keys', () => {
+  test('[54.2.1] a required field only one member has picks it; none or two fail the input', () => {
+    class Yard {
+      @Field('com.acme.var.Bus | com.acme.var.Van') vehicle!: Bus | Van;
+    }
+    assert.ok(parseInput<Yard>({ vehicle: { passengers: 9 } }, Yard).vehicle instanceof Bus);
+    testMatch.same(
+      pathsOf(() => parseInput({ vehicle: {} }, Yard)),
+      ['$.vehicle'],
+    );
+    testMatch.same(
+      pathsOf(() => parseInput({ vehicle: { passengers: 1, capacity: 2 } }, Yard)),
+      ['$.vehicle'],
+    );
+  });
+
+  test('[54.2.2] a member without a key of its own cannot be told apart', () => {
+    class Bad {
+      @Field('com.acme.var.Car | com.acme.var.Plain') vehicle!: Car | Plain;
+    }
+    assert.equal(
+      codeOf(() => parseInput({ vehicle: { model: 'x' } }, Bad)),
+      'leyyo.core.variants.indistinct',
+    );
+  });
+
+  test('[54.2.3] variants.defineKeys gives each type its key in every union', () => {
+    variants.defineKeys({ passengers: Bus, capacity: Bus });
+    assert.equal(
+      codeOf(() => {
+        variants.defineKeys({ passengers: Van });
+      }),
+      'leyyo.core.variants.conflict',
+    );
+    testMatch.same(variants.of(Bus), [{ key: 'passengers' }, { key: 'capacity' }]);
+  });
+});
+
+describe('[54.3] at one field', () => {
+  test('[54.3.1] @Discriminator names the field among several common ones', () => {
+    variants.define('kind', undefined, { car: Car, truck: Truck });
+    class Twice {
+      @Field('com.acme.var.Car | com.acme.var.Truck') vehicle!: Car | Truck;
+    }
+    assert.equal(
+      codeOf(() => parseInput({ vehicle: { type: 'car' } }, Twice)),
+      'leyyo.core.variants.ambiguous',
+    );
+    class Named {
+      @Field('com.acme.var.Car | com.acme.var.Truck') @Discriminator('kind') vehicle!: Car | Truck;
+    }
+    assert.ok(
+      parseInput<Named>({ vehicle: { kind: 'car', type: 'car', model: 'm' } }, Named)
+        .vehicle instanceof Car,
+    );
+  });
+
+  test('[54.3.2] the map of @Discriminator gives values; one that differs from a rule fails', () => {
+    class Mapped {
+      @Field('com.acme.var.Bus | com.acme.var.Van')
+      @Discriminator('kind', { b: Bus, v: 'com.acme.var.Van' })
+      vehicle!: Bus | Van;
+    }
+    assert.ok(
+      parseInput<Mapped>({ vehicle: { kind: 'v', capacity: 1 } }, Mapped).vehicle instanceof Van,
+    );
+    variants.define('kind', undefined, { bus: Bus });
+    class Clash {
+      @Field('com.acme.var.Bus | com.acme.var.Van')
+      @Discriminator('kind', { b: Bus, v: Van })
+      vehicle!: Bus | Van;
+    }
+    assert.equal(
+      codeOf(() => parseInput({ vehicle: { kind: 'b' } }, Clash)),
+      'leyyo.core.variants.conflict',
+    );
+  });
+
+  test('[54.3.3] @DiscriminatorKeys gives the keys at one field', () => {
+    class Keyed {
+      @Field('com.acme.var.Car | com.acme.var.Truck')
+      @DiscriminatorKeys({ model: Car, load: Truck })
+      vehicle!: Car | Truck;
+    }
+    assert.ok(
+      parseInput<Keyed>({ vehicle: { type: 'truck', load: 1 } }, Keyed).vehicle instanceof Truck,
+    );
+  });
+
+  test('[54.3.4] a discriminator on a field without a union of object types fails', () => {
+    class Lone {
+      @Field('string') @Discriminator('kind') name!: string;
+    }
+    assert.equal(
+      codeOf(() => fieldsOf(Lone)[0]?.node),
+      'leyyo.core.variants.no-union',
+    );
+  });
+});
+
+describe('[54.4] the start', () => {
+  test('[54.4.1] check finds a broken union before the first call; a late rule is refused', () => {
+    @Fqn('com.acme.var.Broken')
+    class Broken {
+      @Field('com.acme.var.Car | com.acme.var.Plain') vehicle!: Car | Plain;
+    }
+    assert.equal(typeof Broken, 'function');
+    assert.equal(
+      codeOf(() => {
+        variants.check();
+      }),
+      'leyyo.core.variants.indistinct',
+    );
+    registry.lock();
+    const late = testTool.errorOf(() => {
+      variants.defineKeys({ wheels: Bus });
+    });
+    assert.ok(late instanceof DeveloperError);
+    assert.equal(late.code, 'leyyo.core.variants.late');
+  });
+});

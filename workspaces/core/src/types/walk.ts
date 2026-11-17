@@ -11,6 +11,27 @@ import {
 import { tagType } from './tag.ts';
 import { mergedIntersection } from './type-registry.ts';
 
+/**
+ * Picks the member of a union of object types for an object value (`Car | Truck` by `type`), or
+ * answers `undefined` when the union is not one; set by the variants of the pipeline.
+ */
+export type UnionPicker = (
+  value: object,
+  node: TypeNode,
+  members: readonly TypeNode[],
+  ctx: WalkContext,
+) => { readonly member: TypeNode } | { readonly failed: Visited } | undefined;
+
+let unionPicker: UnionPicker | undefined;
+
+/**
+ * Sets how a union of object types picks its member.
+ * @internal
+ */
+export function setUnionPicker(picker: UnionPicker): void {
+  unionPicker = picker;
+}
+
 /** What the walk does with values: convert them (`cast`) or only verify them (`check`). */
 export type WalkMode = 'cast' | 'check';
 
@@ -483,6 +504,14 @@ export class WalkContext {
     const [only] = present;
     if (present.length === 1 && only !== undefined && typeof value === 'object' && value !== null) {
       return this.visit(value, only);
+    }
+    // A union of object types picks its member by a field or a key (`docs/type-reflection.md`,
+    // "Unions"), never by trying each member.
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      const picked = unionPicker?.(value, node, present, this);
+      if (picked !== undefined) {
+        return 'member' in picked ? this.visit(value, picked.member) : picked.failed;
+      }
     }
     // A member the value already matches wins, so `string | number` keeps "12" a string.
     for (const item of items) {

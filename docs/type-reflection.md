@@ -740,12 +740,16 @@ the code. If one type must go with two values on the same field (`'car'` to an o
 inside), an explicit option of the local declaration is added then (`{ override: true }`).
 
 A rule against the member's own structure is a developer error too (user, 2026-11-17): the rule
-names a field the member does not have, or has as optional (`type → Car`, but `Car` has no
-`type`); the value of the rule is not one the member's field allows (`type: 'cr'` against
+names a field the member has as optional; the value of the rule is not one the member's field allows (`type: 'cr'` against
 `type: 'car'`, or against `type: 'sedan' | 'cabriolet'`); a key of `defineKeys` is a required field
 of another member of the same union too (`passengers → Bus`, and `Truck` has `passengers`); the
 field's type cannot hold the value (an object where a literal is meant). `leyyo gen` checks them
 against the TypeScript types, the core against the records and the `@Field`s at the start.
+
+A field the member does not declare at all is no conflict: it is a field on the wire only
+(`variants.define('kind', ...)` for types without `kind`). A key of `defineKeys` must be a required
+field of its member. Built 2026-11-17 in the core (`pipeline/variants.ts`); open: a wire-only field
+is dropped from input by the extra mode and is not written into the output yet.
 
 Two kinds of conflict (user, 2026-11-17): a conflict of declarations is always a developer error
 (the code is wrong); a value that fits no member or more than one (a request with no key, or with

@@ -857,6 +857,31 @@ export function fieldsOf(cls: AnyClass): readonly FieldSpec[] {
   return fields;
 }
 
+/** Changes the type of a field by its decorators (a field's own discriminator of a union). */
+export type FieldNodeWrapper = (
+  node: TypeNode,
+  entries: readonly DecoratorEntry[],
+  where: string,
+) => TypeNode;
+
+let fieldNodeWrapper: FieldNodeWrapper | undefined;
+
+/**
+ * Sets the wrapper of field types; the variants of the pipeline set it.
+ * @internal
+ */
+export function setFieldNodeWrapper(wrapper: FieldNodeWrapper): void {
+  fieldNodeWrapper = wrapper;
+}
+
+function wrapFieldNode(
+  node: TypeNode,
+  entries: readonly DecoratorEntry[],
+  where: string,
+): TypeNode {
+  return fieldNodeWrapper === undefined ? node : fieldNodeWrapper(node, entries, where);
+}
+
 /** A rule of a field; `options` reads its dynamic values when the rule runs. */
 function withOptions<S extends RuleSpecBase<unknown>>(
   rule: ScopedSpec<S>,
@@ -928,7 +953,10 @@ function buildField(
     }
     return { set, keys: options.keys };
   };
-  const nodeOf = (): TypeNode => toNode(isLazyRef(type) ? type.get() : type);
+  let node: TypeNode | undefined;
+  // Read once: a wrapper (a field's own discriminator) gives the node an identity of its own.
+  const nodeOf = (): TypeNode =>
+    (node ??= wrapFieldNode(toNode(isLazyRef(type) ? type.get() : type), own, where));
   let implied: ImpliedRules | undefined;
   const impliedOf = (): ImpliedRules =>
     (implied ??= impliedRules(nodeOf, fieldValidators, fieldPipes, formatOptions));
