@@ -420,6 +420,35 @@ config.preset({ CALLER_GATEWAY_TRUSTED_PROXIES: '10.0.12.0/24' }, { isFixed: tru
   A key no field reads is a warning of the load.
 - Call it while the modules load, before the config is loaded.
 
+## Unions
+
+A union of object types picks its member by a field or by a key, never by trying each member, and
+then walks the value as that member (its fields, validators and pipes):
+
+```ts
+// the members' own literal fields: { type: 'car' } is a Car
+class Car { @Field("'car'") type = 'car' as const; @Field('string') model!: string; }
+
+// a rule of a type, once, for every union it is in
+variants.define('kind', VehicleKind, { bus: Bus, van: Van }); // by a field (also one on the wire only)
+variants.defineKeys({ passengers: Bus, capacity: Van });     // by a key only the type has
+
+// at one field
+@Field('com.acme.Car | com.acme.Truck') @Discriminator('type', { cr: Car, tr: Truck }) vehicle!: Car | Truck;
+```
+
+- Without a common field, each member's required field no other member has tells it.
+- Declarations that differ are a developer error at the start; a value that fits no member or more
+  than one is a validation error at its path.
+- A member another member holds is a developer error: a format with its own primitive
+  (`string | Email`, `number | Integer`) or two spellings of one type (`List<T> | T[]`).
+- JSON input never gives the `Set` of `string[] | Set<string>` or the `Map` of
+  `Record<string, T> | Map<string, T>`; they are picked only for values made in code.
+- Different formats (`Email | Phone`) are tried in the written order; a value two formats accept
+  takes the first.
+
+The design is in `docs/type-reflection.md` of leyyo/common-mono, "Unions".
+
 ## Test helpers
 
 `@leyyo/core/testing` holds helpers for the tests of every leyyo package and application. It

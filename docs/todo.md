@@ -400,13 +400,3 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   which does not exist; the test kit has `testKit.assertFailure(outcome, ErrorClass, params)`.
 - [120][mid] `docs/hooks.md` 6.1.1 and 6.3 put `localEvents` in `@leyyo/core`; it moved to
   `@leyyo/app-events` (leyyo/app-mono).
-
-## Unions (user, 2026-11-17)
-
-- [122][hot] Make a union member whose values fall inside another member a developer error: a
-  format with its own primitive (`string | Email`, `number | Integer`, `string | PlainText`) and
-  two spellings of one type (`List<T> | T[]`); reported by `leyyo gen` and `leyyo fill`
-  (leyyo/cli-mono) and by the core when it parses the type expression, with what the union means
-  and the fix. Note in the docs of unions that JSON input never gives the `Set` of
-  `string[] | Set<string>` or the `Map` of `Record | Map`, and that formats are tried in the
-  written order.

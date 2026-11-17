@@ -846,3 +846,7 @@ A member whose values all fall inside another member never gets picked, or turns
   JSON input never gives the `Set` or the `Map`.
 - Different formats (`Email | Phone`) are tried in the written order; a value two formats accept
   (a `Slug` that is also a `Username`) takes the first. This is written in the docs of unions.
+- Built 2026-11-18 (todo [122]): `unionMembers.heldOf` of the core finds them, with the primitive
+  of each format from `formatPrimitiveOf`; the core refuses them when it reads a field's type (at
+  the start), `leyyo gen` and `leyyo fill` report them (formats of the process only: core's, or a
+  package the CLI imports). The notes are in the README of `@leyyo/core`, "Unions".
