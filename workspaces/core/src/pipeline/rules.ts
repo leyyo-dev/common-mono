@@ -862,7 +862,14 @@ export type FieldNodeWrapper = (
   node: TypeNode,
   entries: readonly DecoratorEntry[],
   where: string,
+  recorded: FieldRecordMarks,
 ) => TypeNode;
+
+/** What a type record says of a field beside its type. */
+type FieldRecordMarks = Pick<
+  TypeRecordField,
+  'serverSet' | 'secret' | 'discriminator' | 'discriminatorKeys'
+>;
 
 let fieldNodeWrapper: FieldNodeWrapper | undefined;
 
@@ -878,8 +885,9 @@ function wrapFieldNode(
   node: TypeNode,
   entries: readonly DecoratorEntry[],
   where: string,
+  recorded: FieldRecordMarks,
 ): TypeNode {
-  return fieldNodeWrapper === undefined ? node : fieldNodeWrapper(node, entries, where);
+  return fieldNodeWrapper === undefined ? node : fieldNodeWrapper(node, entries, where, recorded);
 }
 
 /** A rule of a field; `options` reads its dynamic values when the rule runs. */
@@ -906,7 +914,7 @@ function buildField(
   entries: readonly DecoratorEntry[],
   formatOptions?: unknown,
   recordRules: readonly RecordRule[] = [],
-  marks: { readonly serverSet?: boolean; readonly secret?: boolean } = {},
+  marks: FieldRecordMarks = {},
 ): FieldSpec {
   const where = `${cls.name}.${name}`;
   // TC39 applies the decorators of a member bottom-up; reversing gives the written order.
@@ -956,7 +964,7 @@ function buildField(
   let node: TypeNode | undefined;
   // Read once: a wrapper (a field's own discriminator) gives the node an identity of its own.
   const nodeOf = (): TypeNode =>
-    (node ??= wrapFieldNode(toNode(isLazyRef(type) ? type.get() : type), own, where));
+    (node ??= wrapFieldNode(toNode(isLazyRef(type) ? type.get() : type), own, where, marks));
   let implied: ImpliedRules | undefined;
   const impliedOf = (): ImpliedRules =>
     (implied ??= impliedRules(nodeOf, fieldValidators, fieldPipes, formatOptions));

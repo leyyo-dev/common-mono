@@ -10,6 +10,7 @@ import { formatType, type TypeNode, type UnionNode } from '../types/node.ts';
 import { classNode, classOfNode } from '../types/type-registry.ts';
 import { setUnionPicker, type Visited, type WalkContext } from '../types/walk.ts';
 import { Field, fieldsOf, Infer, setFieldNodeWrapper, type FieldSpec } from './rules.ts';
+import type { TypeRecordField } from './type-records.ts';
 
 /** A member of a union in a declaration: its class, or its FQN (an interface, a shape). */
 export type VariantMember = AnyClass | string;
@@ -162,7 +163,9 @@ class VariantsImpl implements Variants {
 
   constructor() {
     setUnionPicker((value, node, members, ctx) => this._pick(value, node, members, ctx));
-    setFieldNodeWrapper((node, entries, where) => this._wrap(node, entries, where));
+    setFieldNodeWrapper((node, entries, where, recorded) =>
+      this._wrap(node, entries, where, recorded),
+    );
   }
 
   define(
@@ -335,14 +338,26 @@ class VariantsImpl implements Variants {
   }
 
   /** Gives a field with its own discriminator a union node of its own. */
-  private _wrap(node: TypeNode, entries: readonly DecoratorEntry[], where: string): TypeNode {
+  private _wrap(
+    node: TypeNode,
+    entries: readonly DecoratorEntry[],
+    where: string,
+    recorded: Pick<TypeRecordField, 'discriminator' | 'discriminatorKeys'>,
+  ): TypeNode {
     const entry = entries.find(
       (e) => e.def.isA(discriminatorDef) || e.def.isA(discriminatorKeysDef),
     );
-    if (entry === undefined) {
+    // A decorator, or what `leyyo gen` read from `Discriminated<>` / `DiscriminatedKeys<>`.
+    const declaration: FieldDeclaration | KeysDeclaration | undefined =
+      (entry?.options as FieldDeclaration | KeysDeclaration | undefined) ??
+      (recorded.discriminator === undefined
+        ? recorded.discriminatorKeys === undefined
+          ? undefined
+          : { keys: recorded.discriminatorKeys }
+        : { field: recorded.discriminator.field, map: recorded.discriminator.map });
+    if (declaration === undefined) {
       return node;
     }
-    const declaration = entry.options as FieldDeclaration | KeysDeclaration;
     // An object, so the check after the walk sees what the closure set.
     const state = { isPlaced: false };
     const place = (current: TypeNode): TypeNode => {

@@ -1,4 +1,7 @@
 import { afterEach, describe, test } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
 import {
   DeveloperError,
@@ -6,6 +9,9 @@ import {
   DiscriminatorKeys,
   Field,
   Fqn,
+  Infer,
+  packageAssets,
+  typeRecords,
   fieldsOf,
   parseInput,
   registry,
@@ -242,5 +248,52 @@ describe('[54.4] the start', () => {
     });
     assert.ok(late instanceof DeveloperError);
     assert.equal(late.code, 'leyyo.core.variants.late');
+  });
+});
+
+describe('[54.5] from type records', () => {
+  test('[54.5.1] the discriminator of Discriminated<> in a record applies like @Discriminator', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'leyyo-variants-'));
+    mkdirSync(join(dir, 'leyyo'));
+    writeFileSync(
+      join(dir, 'leyyo', 'types.json'),
+      JSON.stringify({
+        version: 1,
+        package: { name: 'app' },
+        types: {
+          'com.acme.var.Garage': {
+            fields: {
+              vehicle: {
+                type: 'com.acme.var.Bus | com.acme.var.Van',
+                discriminator: {
+                  field: 'kind',
+                  map: { b: 'com.acme.var.Bus', v: 'com.acme.var.Van' },
+                },
+              },
+            },
+          },
+        },
+      }),
+    );
+    packageAssets.useAppDir(dir);
+    typeRecords.$testReset();
+    try {
+      @Infer()
+      @Fqn('com.acme.var.Garage')
+      class Garage {
+        vehicle!: Bus | Van;
+      }
+      assert.ok(
+        parseInput<Garage>({ vehicle: { kind: 'v', capacity: 2 } }, Garage).vehicle instanceof Van,
+      );
+      testMatch.same(
+        pathsOf(() => parseInput({ vehicle: { kind: 'x' } }, Garage)),
+        ['$.vehicle.kind'],
+      );
+    } finally {
+      packageAssets.$testReset();
+      typeRecords.$testReset();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

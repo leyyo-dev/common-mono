@@ -18,6 +18,13 @@ export interface TypeRecordField {
   readonly serverSet?: boolean;
   /** A secret (`Secret<T>`): masked in logs and answers. */
   readonly secret?: boolean;
+  /** `Discriminated<field, map>`: the field and the value of each member's FQN. */
+  readonly discriminator?: {
+    readonly field: string;
+    readonly map: Readonly<Record<string, string>>;
+  };
+  /** `DiscriminatedKeys<map>`: the FQN of the member of each key. */
+  readonly discriminatorKeys?: Readonly<Record<string, string>>;
 }
 
 /** The record `leyyo gen` writes for one type: its fields, type parameters and parents. */
