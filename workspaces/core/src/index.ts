@@ -328,6 +328,7 @@ export {
   Expose,
   Field,
   Groups,
+  Infer,
   ValidateIf,
   fieldsOf,
   genericsOf,
@@ -458,6 +459,13 @@ export { Key } from './pipeline/key.ts';
 export { callScope, runInScope, setCallScope, type CallScope } from './handler/scope.ts';
 export { Email, Host, Port, ToEmail, Url, type UrlOptions } from './pipeline/validators.ts';
 export { defineFormat, type FormatSpec, type FormatTool } from './pipeline/format.ts';
+export {
+  typeRecords,
+  TYPE_RECORDS_VERSION,
+  type TypeRecord,
+  type TypeRecordField,
+  type TypeRecords,
+} from './pipeline/type-records.ts';
 export {
   Alias,
   ClearEnv,

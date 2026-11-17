@@ -24,6 +24,13 @@ generated `types.json` with no `@Field` at all.
   fields with their type expressions; the object catalog of portal (`docs/products.md`) is built on
   it.
 
+- Built 2026-11-17: `@leyyo/rule-types` (format types, rule tags, the options of the rules),
+  `leyyo gen` and the format types in `leyyo fill` (leyyo/cli-mono), and in the core `@Infer`,
+  `typeRecords` (every `assets/leyyo/types.json`, read once at the first lookup), a validator's FQN
+  as a format type (cast to its `primitive`, the validator and its `canonical` pipe implied on the
+  field; a validator of the same FQN on the field replaces the implied one) and `defineFormat`
+  (`iban.parse`, `iban.of`).
+
 ## `@Infer`: types from TypeScript, opt in per class (user, 2026-11-15)
 
 ```ts

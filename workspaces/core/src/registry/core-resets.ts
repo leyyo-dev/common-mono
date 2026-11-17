@@ -18,6 +18,7 @@ import { drainNeeds } from '../infra/drain-needs.ts';
 import { healthChecks } from '../infra/health-checks.ts';
 import { metricFactory } from '../infra/metric-factory.ts';
 import { knownPii } from '../pipeline/known-pii.ts';
+import { typeRecords } from '../pipeline/type-records.ts';
 import { connections } from '../provider/connections.ts';
 import { provider } from '../provider/pool.ts';
 import { registry } from './registry.ts';
@@ -27,6 +28,9 @@ import { testResets } from './test-resets.ts';
 // "setup done" last. The registry of decorators is only unlocked and the package guard is not
 // reset: they hold what the modules defined when they loaded, which a test cannot load again.
 testResets.register('leyyo.core.setup', $testResetSetup);
+testResets.register('leyyo.core.type-records', () => {
+  typeRecords.$testReset();
+});
 testResets.register('leyyo.core.asl', () => {
   asl.$testReset();
 });

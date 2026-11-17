@@ -9,6 +9,7 @@ export interface UrlOptions {
 /** An integer between 1 and 65535. */
 export const Port = defineValidator({
   fqn: 'leyyo.core.Port',
+  primitive: 'number',
   message: 'Must be a port number (1-65535)',
   check: (value) =>
     Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 65535

@@ -93,17 +93,13 @@ above).
 The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, the format types
 [9] of leyyo/rule-mono.
 
-- [62][hot] Type reflection, step 1 of [62], [102]-[106] (split by the user, 2026-11-17; the
-  design is `docs/type-reflection.md`): `@Infer()` on a class (implying `dto`, its TypeScript type
-  parameters instead of `@Dto({ params })`) takes its fields' types from
-  `src/assets/leyyo/types.json`, keyed by FQN, read lazily (per package at first use, single
-  flight, an optional warm-up; `defineFqnScope` tying its scope to the package), a `@Field(type)` on
-  a field still winning; without `@Infer` a class keeps `@Field` as today. The type registry
-  resolving a validator's FQN as a format type (its canonical pipe and validator implied) and a
-  literal's FQN with its list implied; `FieldSpec` merging explicit and implied rules (an explicit
-  one with options replacing the implied one); a missing record a developer error at its first
-  use, never stopping the application. Needs `types.json` from leyyo/cli-mono [4] and the format
-  types of leyyo/rule-mono [9].
+- [62][hot] Type reflection, step 1 of [62], [102]-[106], what is left (the rest built 2026-11-17:
+  `@Infer`, `typeRecords`, format types by a validator's FQN with the canonical pipe implied): read
+  `types.json` per package at the first use of a type of that package, tied by `defineFqnScope`
+  (today every file is read at the first lookup); the warm-up as a setting (`typeRecords.warmUp()`
+  exists); a missing record on a developer machine logged as `error` and written to `.TODO.md`
+  (g:tdo.1.2) once the core has a writer for it; the `primitive` of the rule-mono formats that are
+  not texts (`IsLatitude`, `IsLongitude`).
 - [102][hot] Type reflection, step 2: `Partial`, `Required`, `Pick`, `Omit`, `NonNullable` and `&`
   in the type expression, over a DTO as references; nested forms walked at every level with the
   error's path; the format types of the core's validators (`Email`, `WebUrl`, `Host`, `Port`) and

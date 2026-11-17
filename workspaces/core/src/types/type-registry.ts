@@ -26,6 +26,18 @@ export type ClassTypeProvider = (
 ) => TypeDef | undefined;
 let classTypeProvider: ClassTypeProvider | undefined;
 
+/** Builds the type of a format, named by the FQN of its validator (`leyyo.rule.IsIban`). */
+export type FormatTypeProvider = (name: string) => TypeDef | undefined;
+let formatTypeProvider: FormatTypeProvider | undefined;
+
+/**
+ * Sets who builds the types of formats (the pipeline does, from the validators).
+ * @internal
+ */
+export function setFormatTypeProvider(provider: FormatTypeProvider): void {
+  formatTypeProvider = provider;
+}
+
 /**
  * Sets who builds class types (the pipeline does, for DTO classes).
  * @internal
@@ -96,11 +108,16 @@ function addType(def: TypeDef): void {
 }
 
 /**
- * Finds the definition of a type name: a built-in, a registered FQN, a class with that FQN, or
- * the short name of a registered type when it is unique.
+ * Finds the definition of a type name: a built-in, a registered FQN, a class with that FQN, the
+ * FQN of a validator (a format: its primitive, the validator implied on a field), or the short
+ * name of a registered type when it is unique.
  */
 export function resolveType(name: string): TypeDef {
-  const def = builtins.get(name) ?? byFqn.get(name) ?? classType(name, unnamedClasses.get(name));
+  const def =
+    builtins.get(name) ??
+    byFqn.get(name) ??
+    classType(name, unnamedClasses.get(name)) ??
+    formatTypeProvider?.(name);
   if (def !== undefined) {
     return def;
   }

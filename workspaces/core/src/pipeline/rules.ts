@@ -13,9 +13,12 @@ import {
   type UniversalDecorator,
 } from '../registry/registry.ts';
 import { toNode, type TypeInput } from '../types/cast.ts';
+import { resolveType, setFormatTypeProvider } from '../types/type-registry.ts';
+import { peekFqn } from '../registry/fqn.ts';
+import { typeRecords, type TypeRecord } from './type-records.ts';
 import { ruleSets, type RuleSet, type RuleSetKind, type RuleSetRef } from './rule-set.ts';
 import { formatType, type TypeNode } from '../types/node.ts';
-import type { TypePropertyContext, WalkContext } from '../types/walk.ts';
+import type { TypeDef, TypePropertyContext, WalkContext } from '../types/walk.ts';
 import { dynamicOptions } from './dynamic.ts';
 import { scopeNodeOf, type RuleScope } from './scope.ts';
 
@@ -105,6 +108,12 @@ export interface ValidatorSpec<O> {
    * `MinLength.items(3)`, `.keys(3)`, `.values(3)`; another use fails as the class is defined.
    */
   readonly scopes?: readonly RuleScope[];
+  /**
+   * The primitive a format type of this validator casts to (`leyyo.rule.IsIban` → `string`,
+   * `leyyo.core.Port` → `number`), when a type expression names the validator's FQN; `string` by
+   * default.
+   */
+  readonly primitive?: 'string' | 'number' | 'boolean' | 'bigint' | 'date';
   /**
    * The FQN of the pipe that turns a value into the canonical form this validator checks, for a
    * format that has one (`leyyo.rule.ToIban` of `leyyo.rule.IsIban`). A format type of the
@@ -251,6 +260,19 @@ export const Field = fieldDef.factory((type?: FieldType) => {
 
 /** Options of a DTO class; a class with `@Field`s is a DTO also without it. */
 export const Dto = dtoDef.factory((options?: DtoOptions) => dtoDef.decorate(options));
+
+const inferDef = builtin('leyyo.core.Infer', () =>
+  registry.define({ fqn: 'leyyo.core.Infer', targets: ['class'], stereotype: 'dto' }),
+);
+
+/**
+ * Takes the types of the class's fields from their TypeScript types, with no `@Field`: `leyyo gen`
+ * writes them into `assets/leyyo/types.json` of the package, read at the first use of the class.
+ * The class is a DTO; its public instance fields are its fields, its TypeScript type parameters
+ * its `params`. A `@Field(type)` on a field still wins over the record. The class needs an FQN
+ * (`@Fqn(FQN)`), the key of its record.
+ */
+export const Infer = inferDef.factory(() => inferDef.decorate());
 
 interface KeysOptions {
   readonly ref: RuleSetRef;
@@ -530,11 +552,42 @@ export function genericsOf(cls: AnyClass): DtoGenerics {
       const params = [...new Set(generics.flatMap((g) => g.params))];
       return { params: params.filter((p) => !bound.has(p)), bound };
     }
-    if (own?.params !== undefined) {
-      return { params: own.params.filter((p) => !bound.has(p)), bound };
+    // An @Infer class has its TypeScript type parameters in its record instead of @Dto({ params }).
+    const params = own?.params ?? inferredRecordOf(c as AnyClass)?.params;
+    if (params !== undefined) {
+      return { params: params.filter((p) => !bound.has(p)), bound };
     }
   }
   return { params: [], bound };
+}
+
+/**
+ * The type record of an `@Infer` class; `undefined` for any other class.
+ * @throws {DeveloperError} `leyyo.core.types.no-fqn` when the class has no FQN,
+ * `leyyo.core.types.no-record` when no `types.json` has its record.
+ */
+function inferredRecordOf(cls: AnyClass): TypeRecord | undefined {
+  if (registry.decoratorsOf(cls, { def: inferDef }).length === 0) {
+    return undefined;
+  }
+  const fqn = peekFqn(cls);
+  if (fqn === undefined) {
+    throw new DeveloperError('leyyo.core.types.no-fqn', `@Infer class ${cls.name} has no FQN`, {
+      class: cls.name,
+      hint: 'The record of an @Infer class in types.json is keyed by the FQN of the class.',
+      fix: `Give ${cls.name} an FQN (@Fqn(FQN.of('${cls.name}'))) and run leyyo gen.`,
+    });
+  }
+  return typeRecords.get(fqn, cls.name);
+}
+
+/** The fields of a record with those of the records it extends first; a field of its own wins. */
+function recordFieldsOf(record: TypeRecord, depth = 0): TypeRecord['fields'] {
+  const inherited = (record.extends ?? []).flatMap((fqn) => {
+    const parent = depth < 16 ? typeRecords.find(fqn) : undefined;
+    return parent === undefined ? [] : Object.entries(recordFieldsOf(parent, depth + 1));
+  });
+  return { ...Object.fromEntries(inherited), ...record.fields };
 }
 
 /** Whether the class declares (or inherits, also from a mapped type) `@Field`s. */
@@ -550,9 +603,23 @@ export function fieldsOf(cls: AnyClass): readonly FieldSpec[] {
   let fields = fieldCache.get(cls);
   if (fields === undefined) {
     const entries = registry.decoratorsOf(cls);
-    const own = entries.flatMap((e) =>
-      e.def.isA(fieldDef) && e.member !== undefined ? [buildField(cls, e.member, e, entries)] : [],
+    const explicit = entries.flatMap((e) =>
+      e.def.isA(fieldDef) && e.member !== undefined
+        ? [buildField(cls, e.member, (e.options as FieldOptions).type, entries)]
+        : [],
     );
+    const record = inferredRecordOf(cls);
+    // An @Infer class takes its fields from its record, in its order; a @Field of one still wins.
+    const recorded =
+      record === undefined
+        ? []
+        : Object.entries(recordFieldsOf(record)).map(
+            ([name, field]) =>
+              explicit.find((f) => f.name === name) ??
+              buildField(cls, name, field.type, entries, field.options),
+          );
+    const recordedNames = new Set(recorded.map((f) => f.name));
+    const own = [...recorded, ...explicit.filter((f) => !recordedNames.has(f.name))];
     const ownNames = new Set(own.map((f) => f.name));
     fields = [...inheritedMappedFields(cls).filter((f) => !ownNames.has(f.name)), ...own];
     fieldCache.set(cls, fields);
@@ -584,15 +651,15 @@ function withOptions<S extends RuleSpecBase<unknown>>(
 function buildField(
   cls: AnyClass,
   name: string,
-  field: DecoratorEntry,
+  type: FieldType,
   entries: readonly DecoratorEntry[],
+  formatOptions?: unknown,
 ): FieldSpec {
   const where = `${cls.name}.${name}`;
   // TC39 applies the decorators of a member bottom-up; reversing gives the written order.
   const own = entries.filter((e) => e.member === name && e.kind === 'field').reverse();
   const fieldValidators: FieldValidator[] = [];
   const fieldPipes = new Map<PipeMode, FieldPipe[]>();
-  const type = (field.options as FieldOptions).type;
   const scopes = new Set<RuleScope>();
   for (const entry of own) {
     const validator = specOf(validators, entry);
@@ -625,19 +692,114 @@ function buildField(
     }
     return { set, keys: options.keys };
   };
+  const nodeOf = (): TypeNode => toNode(isLazyRef(type) ? type.get() : type);
+  let implied: ImpliedRules | undefined;
+  const impliedOf = (): ImpliedRules =>
+    (implied ??= impliedRules(nodeOf, fieldValidators, fieldPipes, formatOptions));
   return {
     name,
     get node(): TypeNode {
-      return toNode(isLazyRef(type) ? type.get() : type);
+      return nodeOf();
     },
-    validators: fieldValidators,
-    pipes: fieldPipes,
+    get validators(): readonly FieldValidator[] {
+      return impliedOf().validators;
+    },
+    get pipes(): ReadonlyMap<PipeMode, readonly FieldPipe[]> {
+      return impliedOf().pipes;
+    },
     expose: keysOf(exposeDef, 'view'),
     exclude: own.some((e) => e.def.isA(excludeDef)),
     groups: keysOf(groupsDef, 'group'),
     validateIf: optionOf(validateIfDef),
   };
 }
+
+/** The rules of a field with the ones its format types imply. */
+interface ImpliedRules {
+  readonly validators: readonly FieldValidator[];
+  readonly pipes: ReadonlyMap<PipeMode, readonly FieldPipe[]>;
+}
+
+/** The validator of a format FQN in the `self` scope, if one is defined. */
+function formatValidatorOf(fqn: string): ValidatorSpec<unknown> | undefined {
+  for (const { spec, scope } of validators.values()) {
+    if (scope === 'self' && spec.fqn === fqn) {
+      return spec;
+    }
+  }
+  return undefined;
+}
+
+/** The pipe of an FQN in the `self` scope, if one is defined. */
+function pipeOf(fqn: string): PipeSpec<unknown> | undefined {
+  for (const { spec, scope } of pipes.values()) {
+    if (scope === 'self' && spec.fqn === fqn) {
+      return spec;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * A field whose type names a validator's FQN (`leyyo.rule.IsIban`, also `... | undefined`) gets
+ * its canonical pipe first and the validator, with the options of the record; a validator of the
+ * same FQN written on the field replaces the implied one, so its own options win.
+ */
+function impliedRules(
+  nodeOf: () => TypeNode,
+  explicit: readonly FieldValidator[],
+  explicitPipes: ReadonlyMap<PipeMode, readonly FieldPipe[]>,
+  options: unknown,
+): ImpliedRules {
+  const node = nodeOf();
+  const members = node.kind === 'union' ? node.items : [node];
+  const formats = members.flatMap((m) => {
+    const spec = m.kind === 'ref' && m.args.length === 0 ? formatValidatorOf(m.name) : undefined;
+    return spec === undefined ? [] : [spec];
+  });
+  if (formats.length === 0) {
+    return { validators: explicit, pipes: explicitPipes };
+  }
+  const written = new Set(explicit.filter((v) => v.scope === 'self').map((v) => v.spec.fqn));
+  const added = formats
+    .filter((spec) => !written.has(spec.fqn))
+    .map((spec) => ({ spec, scope: 'self' as const, options }));
+  const pipesOut = new Map<PipeMode, readonly FieldPipe[]>(explicitPipes);
+  for (const spec of formats) {
+    const canonical = spec.canonical === undefined ? undefined : pipeOf(spec.canonical);
+    if (canonical !== undefined) {
+      const list = pipesOut.get(canonical.mode) ?? [];
+      // The canonical form first; the pipes written on the field see it.
+      pipesOut.set(canonical.mode, [
+        { spec: canonical, scope: 'self', options: undefined },
+        ...list,
+      ]);
+    }
+  }
+  return { validators: [...added, ...explicit], pipes: pipesOut };
+}
+
+const formatTypes = new Map<string, TypeDef | undefined>();
+
+// A type expression may name a validator's FQN: the type casts to the validator's primitive, and
+// the field gets the validator (and its canonical pipe) implied (`impliedRules`).
+setFormatTypeProvider((name) => {
+  if (!formatTypes.has(name)) {
+    const spec = formatValidatorOf(name);
+    const primitive = spec === undefined ? undefined : resolveType(spec.primitive ?? 'string');
+    formatTypes.set(
+      name,
+      primitive === undefined
+        ? undefined
+        : {
+            name,
+            apply: (value, _args, ctx) => primitive.apply(value, [], ctx),
+            ...(primitive.properties === undefined ? {} : { properties: primitive.properties }),
+          },
+    );
+  }
+  return formatTypes.get(name);
+});
 
 /** A rule in the `items`, `keys` or `values` scope needs a field with such parts. */
 function checkScopes(where: string, scopes: ReadonlySet<RuleScope>, nodeOf: () => TypeNode): void {
