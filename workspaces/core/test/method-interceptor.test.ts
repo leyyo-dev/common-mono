@@ -1,0 +1,95 @@
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { defineMethodInterceptor, Injectable, Container } from '@leyyo/core';
+import { testMatch } from '@leyyo/core/testing';
+
+const log: string[] = [];
+
+const outerDef = defineMethodInterceptor<string>({
+  fqn: 'com.test.mi.Outer',
+  around: (call, next) => {
+    log.push(`outer ${call.options} ${call.member}`);
+    return next();
+  },
+});
+const Outer = outerDef.factory((label: string) => outerDef.decorate(label));
+
+const retryDef = defineMethodInterceptor<number>({
+  fqn: 'com.test.mi.Retry',
+  around: async (call, next) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await next();
+      } catch (e) {
+        log.push(`retry ${String(attempt)}`);
+        if (attempt >= call.options) {
+          throw e;
+        }
+      }
+    }
+  },
+});
+const Retry = retryDef.factory((times: number) => retryDef.decorate(times));
+
+const doubleDef = defineMethodInterceptor({
+  fqn: 'com.test.mi.Double',
+  around: (call, next) => next(call.args.map((a) => (typeof a === 'number' ? a * 2 : a))),
+});
+const Double = doubleDef.factory(() => doubleDef.decorate());
+
+const innerDef = defineMethodInterceptor({
+  fqn: 'com.test.mi.AlwaysInner',
+  after: [Outer],
+  around: (_call, next) => {
+    log.push('inner');
+    return next();
+  },
+});
+const AlwaysInner = innerDef.factory(() => innerDef.decorate());
+
+describe('[57.1] method interceptors', () => {
+  test('[57.1.1] wrap a method in their written order, the first outermost; next passes arguments', () => {
+    class Calc {
+      @Outer('a') @Double() add(x: number, y: number): number {
+        log.push('add');
+        return x + y;
+      }
+    }
+    log.length = 0;
+    assert.equal(new Calc().add(1, 2), 6);
+    testMatch.same(log, ['outer a add', 'add']);
+  });
+
+  test('[57.1.2] after puts an interceptor inside another whatever the written order', () => {
+    class Svc {
+      @AlwaysInner() @Outer('b') run(): string {
+        log.push('run');
+        return 'ok';
+      }
+    }
+    log.length = 0;
+    assert.equal(new Svc().run(), 'ok');
+    testMatch.same(log, ['outer b run', 'inner', 'run']);
+  });
+
+  test('[57.1.3] an interceptor may call next again; this is the instance, also through the container', async () => {
+    @Injectable()
+    class Flaky {
+      failures = 2;
+      @Retry(3) async load(): Promise<string> {
+        await Promise.resolve();
+        if (this.failures-- > 0) {
+          throw new Error('down');
+        }
+        return 'loaded';
+      }
+    }
+    const container = new Container({ classes: [Flaky] });
+    log.length = 0;
+    assert.equal(await container.get(Flaky).load(), 'loaded');
+    testMatch.same(log, ['retry 1', 'retry 2']);
+    const once = new Flaky();
+    once.failures = 5;
+    await assert.rejects(once.load(), /down/);
+  });
+});

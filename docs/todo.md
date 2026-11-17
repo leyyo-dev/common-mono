@@ -39,12 +39,14 @@ What Spring has and Leyyo lacks. The method decorators below (`@CircuitBreaker`,
     general lock API (none is needed elsewhere, decided 2026-11-15: the scheduler claims its runs,
     records use `_revision`).
 - [43][hot] Add a circuit breaker (Resilience4j): `@CircuitBreaker` on service methods and on the
-  calls of `@leyyo/http` and `@Remote`.
-- [44][hot] Add `@Retryable` on service methods, on `@leyyo/util-retry`.
+  calls of `@leyyo/http` and `@Remote`; a `defineMethodInterceptor` of the core (built 2026-11-18,
+  [110]).
+- [44][hot] Add `@Retryable` on service methods, on `@leyyo/util-retry`; a `defineMethodInterceptor`.
 - [45][hot] Add a declarative `@Transactional` on service methods, with propagation
   (`required`, `requires-new`, ...) and isolation, over `db.transaction` and the unit of work of
-  the `call` scope.
-- [46][mid] Add `@Cacheable` (and its eviction) on service methods, on `@leyyo/cache-aside`.
+  the `call` scope; a `defineMethodInterceptor`.
+- [46][mid] Add `@Cacheable` (and its eviction) on service methods, on `@leyyo/cache-aside`; a
+  `defineMethodInterceptor`.
 - [47][low] Add a state machine (Spring Statemachine): states, transitions and guards, tied to an
   entity's status field.
 - [48][mid] Add a saga / process manager: a business process over several services with
@@ -314,11 +316,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   and the field maps of `output.ts` done 2026-11-18): the interceptor chain built with
   `reduceRight` on every call and the `settle` / `release` / `finish` closures; measure first, they
   close over the call's context.
-- [110][hot] **Wrap service methods, not only handlers**: `defineInterceptor` wraps handlers
-  only, while [43]-[46] (`@CircuitBreaker`, `@Retryable`, `@Transactional`, `@Cacheable`) need to
-  wrap any method of an `@Injectable`. Build that once (a method interceptor of the registry, with
-  its order and its context), then [43]-[46] are built on it instead of each wrapping methods its
-  own way.
 - [111][hot] **Sweep every repository for the process-ending family** of leyyo/server-mono [30] and
   leyyo/scheduler-mono [14]: a `void` promise without a final catch, an `on('upgrade')`,
   `on('error')` or stream listener without a try/catch, a timer callback that can reject. Each

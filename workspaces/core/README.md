@@ -420,6 +420,40 @@ config.preset({ CALLER_GATEWAY_TRUSTED_PROXIES: '10.0.12.0/24' }, { isFixed: tru
   A key no field reads is a warning of the load.
 - Call it while the modules load, before the config is loaded.
 
+## Wrapping methods
+
+`defineMethodInterceptor` wraps a method of any class, a service of `@Injectable` or any other,
+the way `defineInterceptor` wraps handlers; retries, circuit breakers, transactions and caching are
+built on it:
+
+```ts
+const retryDef = defineMethodInterceptor<number>({
+  fqn: 'com.acme.Retry',
+  around: async (call, next) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await next();
+      } catch (e) {
+        if (attempt >= call.options) throw e;
+      }
+    }
+  },
+});
+export const Retry = retryDef.factory((times: number) => retryDef.decorate(times));
+
+@Injectable()
+class StockService {
+  @Retry(3) async reserve(sku: string): Promise<void> { ... }
+}
+```
+
+- `call` gives the instance, its class, the method's name, the arguments and the options;
+  `next(args?)` runs the next interceptor, then the method, with other arguments when given.
+- The interceptors of one method run in their written order, the first outermost; `after: [Other]`
+  puts one inside another whatever the order. The chain is planned once per class and method.
+- The method is wrapped where the decorator is written: a subclass that overrides it writes the
+  decorators again.
+
 ## Unions
 
 A union of object types picks its member by a field or by a key, never by trying each member, and

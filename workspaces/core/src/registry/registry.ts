@@ -38,6 +38,7 @@ export const BUILTIN_CATEGORIES: readonly string[] = Object.freeze([
   'pipe',
   'validator',
   'middleware',
+  'method-interceptor',
   'policy',
   'doc',
 ]);

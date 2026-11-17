@@ -513,6 +513,11 @@ export {
 export { unionMembers, type HeldMember, type UnionMembers } from './types/union-members.ts';
 export { formatPrimitiveOf } from './pipeline/rules.ts';
 export {
+  defineMethodInterceptor,
+  type MethodCall,
+  type MethodInterceptorSpec,
+} from './di/method-interceptor.ts';
+export {
   ruleRelations,
   type CoverOf,
   type RuleCover,
