@@ -272,8 +272,8 @@ export class ConfigEngine {
     string,
     { readonly value: unknown; readonly source: string }
   >();
-  /** Values given in code with `enrich`: under the sources, or over them when fixed. */
-  private readonly _enriched = new Map<string, unknown>();
+  /** Values given in code with `preset`: under the sources, or over them when fixed. */
+  private readonly _presets = new Map<string, unknown>();
   private readonly _fixed = new Map<string, unknown>();
   private readonly _instances = new Map<AnyClass, object>();
   private readonly _off = new Set<AnyClass>();
@@ -316,20 +316,21 @@ export class ConfigEngine {
 
   /**
    * Values of keys given in code, as the environment would give them (`'10.0.12.0/24;loopback'`,
-   * `'20'`, `'on'`): for the settings a company always uses the same way, so no deployment has to
-   * set them. They are read and checked like the environment's. By default they stand under every
+   * `'20'`, `'on'`): for the settings a company always uses the same way. A company library calls
+   * it once and every project that installs the library has them, so no project and no deployment
+   * has to set them. They are read and checked like the environment's. By default they stand under every
    * source (the environment and the files win, so a deployment can still change them); with
    * `isFixed` they stand over the sources, and only a config package's layers win over them.
    * Call it while the modules load, before `load`; later calls add to earlier ones.
    * @example
-   * config.enrich({ CALLER_GATEWAY_HEADER: 'X-Caller-Info' });
-   * config.enrich({ CALLER_GATEWAY_TRUSTED_PROXIES: '10.0.12.0/24' }, { isFixed: true });
+   * config.preset({ CALLER_GATEWAY_HEADER: 'X-Caller-Info' });
+   * config.preset({ CALLER_GATEWAY_TRUSTED_PROXIES: '10.0.12.0/24' }, { isFixed: true });
    */
-  enrich(
+  preset(
     values: Readonly<Record<string, string | number | boolean>>,
     options: { readonly isFixed?: boolean } = {},
   ): this {
-    const target = options.isFixed === true ? this._fixed : this._enriched;
+    const target = options.isFixed === true ? this._fixed : this._presets;
     for (const [key, value] of Object.entries(values)) {
       target.set(key, typeof value === 'string' ? value : String(value));
     }
@@ -502,7 +503,7 @@ export class ConfigEngine {
     this._layers = new Map();
     this._keyCase = 'as-is';
     this._captured.clear();
-    this._enriched.clear();
+    this._presets.clear();
     this._fixed.clear();
     this._instances.clear();
     this._off.clear();
@@ -733,7 +734,7 @@ export class ConfigEngine {
   }
 
   /**
-   * Layers: the values of `enrich`, the sources in order, the fixed values of `enrich`, then the
+   * Layers: the values of `preset`, the sources in order, the fixed values of `preset`, then the
    * layers of a config package; the last one that has the key wins. Environment keys and path
    * keys never look alike, so both live in the same layers.
    */
@@ -746,7 +747,7 @@ export class ConfigEngine {
       }
     }
     if (this._fixed.has(key)) {
-      return { value: this._fixed.get(key), source: 'code (fixed)', rank: this._sources.length };
+      return { value: this._fixed.get(key), source: 'preset (fixed)', rank: this._sources.length };
     }
     for (let index = this._sources.length - 1; index >= 0; index -= 1) {
       const source = this._sources[index];
@@ -759,8 +760,8 @@ export class ConfigEngine {
     if (captured !== undefined) {
       return { ...captured, rank: -1 };
     }
-    return this._enriched.has(key)
-      ? { value: this._enriched.get(key), source: 'code', rank: -2 }
+    return this._presets.has(key)
+      ? { value: this._presets.get(key), source: 'preset', rank: -2 }
       : undefined;
   }
 
@@ -1055,9 +1056,9 @@ export class ConfigEngine {
       }
     }
     // A key given in code is meant for a field; one that matches none is a typo.
-    for (const key of [...this._enriched.keys(), ...this._fixed.keys()]) {
+    for (const key of [...this._presets.keys(), ...this._fixed.keys()]) {
       if (!known.has(key)) {
-        warnings.push(`${key} (code) matches no config field`);
+        warnings.push(`${key} (preset) matches no config field`);
       }
     }
     return warnings;

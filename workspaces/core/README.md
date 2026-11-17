@@ -401,21 +401,22 @@ like any third package.
 ## Config values given in code
 
 The config reads its keys from the environment and the files. A setting a company always gives
-the same way can be given in code instead, as the environment would give it, so no deployment has
-to set it:
+the same way can be given in code instead, as the environment would give it. Put the calls in a
+company library: every project that installs it has the values, so no project and no deployment
+has to set them:
 
 ```ts
 import { config } from '@leyyo/core';
 
-config.enrich({ CALLER_GATEWAY_HEADER: 'X-Caller-Info' }); // under the environment and the files
-config.enrich({ CALLER_GATEWAY_TRUSTED_PROXIES: '10.0.12.0/24' }, { isFixed: true }); // over them
+config.preset({ CALLER_GATEWAY_HEADER: 'X-Caller-Info' }); // under the environment and the files
+config.preset({ CALLER_GATEWAY_TRUSTED_PROXIES: '10.0.12.0/24' }, { isFixed: true }); // over them
 ```
 
 - The values are read and checked like the environment's: a wrong one fails the load.
 - By default the environment and the files win, so a deployment can still change a value; with
   `isFixed` the code wins over them, and only a config package (a config server) wins over it.
 - `config` is one engine per process, and every key belongs to one section (a second section with
-  the same prefix or key is refused), so a key names one field whichever package calls `enrich`.
+  the same prefix or key is refused), so a key names one field whichever package calls `preset`.
   A key no field reads is a warning of the load.
 - Call it while the modules load, before the config is loaded.
 
