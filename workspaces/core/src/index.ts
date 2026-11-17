@@ -493,6 +493,7 @@ export {
   Discriminator,
   DiscriminatorKeys,
   variants,
+  type VariantDiscriminator,
   type VariantMember,
   type VariantRule,
   type Variants,

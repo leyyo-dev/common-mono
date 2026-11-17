@@ -53,6 +53,12 @@ export interface Variants {
   /** The rules registered for a type. */
   of(type: VariantMember): readonly VariantRule[];
   /**
+   * How a union picks its member (the union of a field's `node`, so a field's own discriminator
+   * counts); `undefined` for a node that is no union of object types.
+   * @throws {DeveloperError} the problems of `docs/type-reflection.md`, "Unions".
+   */
+  discriminatorOf(node: TypeNode): VariantDiscriminator | undefined;
+  /**
    * Checks every union of object types in the fields of the DTOs `source` knows (the global
    * registry by default); the lifecycle calls it with its registry before `running`, so a broken
    * declaration fails the start, not the first call.
@@ -62,6 +68,20 @@ export interface Variants {
   /** Only for tests: forgets the rules of `type`, or every rule without it. */
   $testReset(type?: VariantMember): void;
 }
+
+/** How a union of object types picks its member, for documents and samples. */
+export type VariantDiscriminator =
+  | {
+      readonly by: 'field';
+      readonly field: string;
+      /** The member each value names. */
+      readonly members: ReadonlyMap<VariantValue, TypeNode>;
+    }
+  | {
+      readonly by: 'key';
+      /** The member each key names. */
+      readonly keys: ReadonlyMap<string, TypeNode>;
+    };
 
 /** A field's own discriminator: `@Discriminator('type', { cr: Car })`. */
 interface FieldDeclaration {
@@ -110,13 +130,7 @@ function nameOf(member: VariantMember): string {
 }
 
 /** How one union picks its member. */
-type Resolution =
-  | {
-      readonly by: 'field';
-      readonly field: string;
-      readonly members: ReadonlyMap<VariantValue, TypeNode>;
-    }
-  | { readonly by: 'key'; readonly keys: ReadonlyMap<string, TypeNode> };
+type Resolution = VariantDiscriminator;
 
 /** A member of a union with its fields. */
 interface MemberInfo {
@@ -252,6 +266,10 @@ class VariantsImpl implements Variants {
       ),
       ...[...(this._keys.get(name) ?? [])].map((key) => ({ key })),
     ];
+  }
+
+  discriminatorOf(node: TypeNode): VariantDiscriminator | undefined {
+    return node.kind === 'union' ? this._resolve(node, this._present(node.items)) : undefined;
   }
 
   check(source: Registry = registry): void {

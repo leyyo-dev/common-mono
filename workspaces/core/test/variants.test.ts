@@ -127,6 +127,17 @@ describe('[54.1] by a field', () => {
       'leyyo.core.variants.structure',
     );
   });
+
+  test('[54.1.6] discriminatorOf tells how a union picks', () => {
+    const [field] = fieldsOf(
+      class {
+        @Field('com.acme.var.Car | com.acme.var.Truck') vehicle!: Car | Truck;
+      },
+    );
+    const found = field === undefined ? undefined : variants.discriminatorOf(field.node);
+    assert.ok(found?.by === 'field');
+    testMatch.same([found.field, [...found.members.keys()]], ['type', ['car', 'truck']]);
+  });
 });
 
 describe('[54.2] by keys', () => {
