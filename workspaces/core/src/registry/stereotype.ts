@@ -109,7 +109,7 @@ const BUILTIN: readonly (readonly [StereotypeKind, StereotypeInfo])[] = [
     {
       description: 'A class whose fields carry types and rules',
       suffix: 'dto',
-      subs: ['partial', 'pick', 'omit', 'intersection'],
+      subs: ['partial', 'required', 'pick', 'omit', 'intersection'],
     },
   ],
   [

@@ -5,6 +5,7 @@ import { formatType } from '../types/node.ts';
 import { resolveType } from '../types/type-registry.ts';
 import { FAILED, WalkContext, type FieldInfo, type Visited } from '../types/walk.ts';
 import './dto.ts';
+import './dto-operators.ts';
 import { knownPii } from './known-pii.ts';
 import { dynamicOptions } from './dynamic.ts';
 import {

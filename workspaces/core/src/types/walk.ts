@@ -9,6 +9,7 @@ import {
   type TypeNode,
 } from './node.ts';
 import { tagType } from './tag.ts';
+import { mergedIntersection } from './type-registry.ts';
 
 /** What the walk does with values: convert them (`cast`) or only verify them (`check`). */
 export type WalkMode = 'cast' | 'check';
@@ -351,6 +352,12 @@ export class WalkContext {
       case 'union':
         return this._visitUnion(value, node.items, node);
       case 'intersection': {
+        // An intersection of DTOs is one DTO with the fields of all; walked member by member,
+        // each DTO would drop the fields of the others.
+        const merged = mergedIntersection(node);
+        if (merged !== undefined) {
+          return this._dispatch(value, merged);
+        }
         let current = value;
         for (const item of node.items) {
           current = this.visit(current, item);
@@ -438,6 +445,18 @@ export class WalkContext {
   }
 
   private _visitUnion(value: unknown, items: readonly TypeNode[], node: TypeNode): Visited {
+    // An optional object or list (`T | undefined`, `T | null`) that is there is a `T`: walked as
+    // one, its problems keep their own paths (`$.order.lines[0].quantity`), not the union's. A
+    // scalar keeps the trials below (a lenient `''` may mean `undefined`).
+    const present = items.filter(
+      (i) =>
+        !(i.kind === 'ref' && i.name === 'undefined') &&
+        !(i.kind === 'literal' && i.value === null),
+    );
+    const [only] = present;
+    if (present.length === 1 && only !== undefined && typeof value === 'object' && value !== null) {
+      return this.visit(value, only);
+    }
     // A member the value already matches wins, so `string | number` keeps "12" a string.
     for (const item of items) {
       const checked = this.trial(() => this.withMode('check', (ctx) => ctx.visit(value, item)));

@@ -616,7 +616,7 @@ export function fieldsOf(cls: AnyClass): readonly FieldSpec[] {
         : Object.entries(recordFieldsOf(record)).map(
             ([name, field]) =>
               explicit.find((f) => f.name === name) ??
-              buildField(cls, name, field.type, entries, field.options),
+              buildField(cls, name, field.type, entries, field.options, field.rules),
           );
     const recordedNames = new Set(recorded.map((f) => f.name));
     const own = [...recorded, ...explicit.filter((f) => !recordedNames.has(f.name))];
@@ -654,12 +654,14 @@ function buildField(
   type: FieldType,
   entries: readonly DecoratorEntry[],
   formatOptions?: unknown,
+  recordRules: readonly RecordRule[] = [],
 ): FieldSpec {
   const where = `${cls.name}.${name}`;
   // TC39 applies the decorators of a member bottom-up; reversing gives the written order.
   const own = entries.filter((e) => e.member === name && e.kind === 'field').reverse();
   const fieldValidators: FieldValidator[] = [];
   const fieldPipes = new Map<PipeMode, FieldPipe[]>();
+  addRecordRules(where, recordRules, own, fieldValidators, fieldPipes);
   const scopes = new Set<RuleScope>();
   for (const entry of own) {
     const validator = specOf(validators, entry);
@@ -712,6 +714,60 @@ function buildField(
     groups: keysOf(groupsDef, 'group'),
     validateIf: optionOf(validateIfDef),
   };
+}
+
+/** A rule of a record (a tag of the type: `leyyo.MaxLength<200>`), by FQN. */
+interface RecordRule {
+  readonly fqn: string;
+  readonly options?: unknown;
+}
+
+/**
+ * Adds the rules of a record, in their written order (pipes run in it), before the decorators of
+ * the field; a decorator of the same rule on the field wins, with its options.
+ * @throws {DeveloperError} `leyyo.core.types.unknown-rule` for an FQN no validator or pipe has.
+ */
+function addRecordRules(
+  where: string,
+  rules: readonly RecordRule[],
+  own: readonly DecoratorEntry[],
+  fieldValidators: FieldValidator[],
+  fieldPipes: Map<PipeMode, FieldPipe[]>,
+): void {
+  const written = new Set(
+    own.flatMap((e) => {
+      const spec = specOf(validators, e)?.spec ?? specOf(pipes, e)?.spec;
+      return spec === undefined ? [] : [spec.fqn];
+    }),
+  );
+  for (const rule of rules) {
+    if (written.has(rule.fqn)) {
+      continue;
+    }
+    const validator = formatValidatorOf(rule.fqn);
+    const pipe = validator === undefined ? pipeOf(rule.fqn) : undefined;
+    if (validator !== undefined) {
+      validator.validate?.(rule.options);
+      fieldValidators.push({ spec: validator, scope: 'self', options: rule.options });
+    } else if (pipe !== undefined) {
+      pipe.validate?.(rule.options);
+      fieldPipes.set(pipe.mode, [
+        ...(fieldPipes.get(pipe.mode) ?? []),
+        { spec: pipe, scope: 'self', options: rule.options },
+      ]);
+    } else {
+      throw new DeveloperError(
+        'leyyo.core.types.unknown-rule',
+        `${where} names a rule that is not defined: ${rule.fqn}`,
+        {
+          field: where,
+          rule: rule.fqn,
+          hint: 'A tag of a type (leyyo.MaxLength<200>) names its validator or pipe by FQN; the package that defines it is not loaded.',
+          fix: `Import the package of ${rule.fqn} (e.g. @leyyo/rule-validator) before the class is used, or run leyyo gen again.`,
+        },
+      );
+    }
+  }
 }
 
 /** The rules of a field with the ones its format types imply. */

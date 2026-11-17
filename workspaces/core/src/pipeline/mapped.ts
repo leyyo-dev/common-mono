@@ -41,7 +41,7 @@ function mapped<T>(
   fields: () => readonly FieldSpec[],
   bases: readonly DtoClass[],
   hasDefaults: boolean,
-  sub: 'partial' | 'pick' | 'omit' | 'intersection',
+  sub: 'partial' | 'required' | 'pick' | 'omit' | 'intersection',
 ): DtoClass<T> {
   let resolved: readonly FieldSpec[] | undefined;
   const fieldsOnce = (): readonly FieldSpec[] => (resolved ??= fields());
@@ -109,6 +109,43 @@ export function PartialType<T>(base: DtoClass<T>): DtoClass<Partial<T>> {
     false,
     'partial',
   );
+}
+
+/**
+ * A DTO with every field of `base` required: `undefined` taken out of the type of an optional
+ * field. Rules, pipes and defaults come along.
+ */
+export function RequiredType<T>(base: DtoClass<T>): DtoClass<Required<T>> {
+  return mapped(
+    `Required${base.name}`,
+    () =>
+      fieldsOf(base).map((f) =>
+        withType(f, () => withoutNothing(f.node, ['undefined']), f.validators),
+      ),
+    [base],
+    true,
+    'required',
+  );
+}
+
+/**
+ * The type without `undefined` (and without `null` when `names` has it); a union of one member
+ * becomes that member.
+ */
+export function withoutNothing(
+  node: TypeNode,
+  names: readonly ('undefined' | 'null')[] = ['undefined', 'null'],
+): TypeNode {
+  if (node.kind !== 'union') {
+    return node;
+  }
+  const kept = node.items.filter(
+    (i) =>
+      !(i.kind === 'ref' && i.name === 'undefined' && names.includes('undefined')) &&
+      !(i.kind === 'literal' && i.value === null && names.includes('null')),
+  );
+  const [only] = kept;
+  return kept.length === 1 && only !== undefined ? only : unionType(...kept);
 }
 
 /** A DTO with only the given fields of `base`, with their rules and defaults. */

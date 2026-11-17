@@ -1,7 +1,7 @@
 import { stereotypes } from '../registry/stereotype.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { findByFqn, isValidFqn, peekFqn, setFqn } from '../registry/fqn.ts';
-import { refType, type RefNode } from './node.ts';
+import { refType, type IntersectionNode, type RefNode, type TypeNode } from './node.ts';
 import type { TypeDef, WalkContext } from './walk.ts';
 
 /** Options of `defineEnum` and `defineLiteral`. */
@@ -25,6 +25,23 @@ export type ClassTypeProvider = (
   name: string,
 ) => TypeDef | undefined;
 let classTypeProvider: ClassTypeProvider | undefined;
+
+/** The node a walk uses for an intersection instead of walking its members one by one. */
+export type IntersectionProvider = (node: IntersectionNode) => TypeNode | undefined;
+let intersectionProvider: IntersectionProvider | undefined;
+
+/**
+ * Sets who merges intersections (the pipeline does: `A & B` of DTOs is one DTO).
+ * @internal
+ */
+export function setIntersectionProvider(provider: IntersectionProvider): void {
+  intersectionProvider = provider;
+}
+
+/** The merged node of an intersection, when its provider has one. */
+export function mergedIntersection(node: IntersectionNode): TypeNode | undefined {
+  return intersectionProvider?.(node);
+}
 
 /** Builds the type of a format, named by the FQN of its validator (`leyyo.rule.IsIban`). */
 export type FormatTypeProvider = (name: string) => TypeDef | undefined;

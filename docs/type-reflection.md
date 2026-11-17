@@ -30,6 +30,11 @@ generated `types.json` with no `@Field` at all.
   as a format type (cast to its `primitive`, the validator and its `canonical` pipe implied on the
   field; a validator of the same FQN on the field replaces the implied one) and `defineFormat`
   (`iban.parse`, `iban.of`).
+- Built 2026-11-17 (step 2): `Partial`, `Required`, `Pick`, `Omit` and `NonNullable` in the type
+  expression, over DTOs by FQN and nested (`Required<Pick<com.acme.OrderDto, 'id'>>`); `A & B` of
+  DTOs walked as one DTO with the fields of all (before, each member dropped the fields of the
+  others); the `rules` of a record (the tags) in their written order; an optional object or list
+  that is there walked as its type, so its problems keep their own paths.
 
 ## `@Infer`: types from TypeScript, opt in per class (user, 2026-11-15)
 

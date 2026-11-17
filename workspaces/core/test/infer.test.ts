@@ -183,3 +183,147 @@ describe('[53.2] format types', () => {
     assert.throws(() => parseInput({ port: 70000 }, Server), ValidationError);
   });
 });
+
+/** The paths of the problems of a failed parse. */
+function pathsOf(run: () => unknown): readonly string[] {
+  const error = testTool.errorOf(run);
+  assert.ok(error instanceof ValidationError);
+  return error.items.map((i) => String((i as { params: Record<string, unknown> }).params['path']));
+}
+
+@Fqn('com.acme.ops.Line')
+class Line {
+  @Field('string') sku!: string;
+  @Field('number') quantity!: number;
+}
+
+@Fqn('com.acme.ops.Order')
+class Order {
+  @Field('string') id!: string;
+  @Field('number | undefined') total?: number;
+  @Field('com.acme.ops.Line[]') lines!: Line[];
+}
+
+@Fqn('com.acme.ops.Audited')
+class Audited {
+  @Field('string') by!: string;
+}
+
+describe('[53.3] utility types in the type expression', () => {
+  test('[53.3.1] Partial makes every field of a DTO optional', () => {
+    class Patch {
+      @Field('Partial<com.acme.ops.Order>') patch!: Partial<Order>;
+    }
+    const patch = parseInput<Patch>({ patch: { total: 3 } }, Patch).patch;
+    testMatch.same([patch.id, patch.total, patch.lines], [undefined, 3, undefined]);
+  });
+
+  test('[53.3.2] Pick and Omit keep or drop the named fields', () => {
+    class Views {
+      @Field("Pick<com.acme.ops.Order, 'id' | 'total'>") pick!: Pick<Order, 'id' | 'total'>;
+      @Field("Omit<com.acme.ops.Order, 'lines'>") omit!: Omit<Order, 'lines'>;
+    }
+    const views = parseInput<Views>(
+      { pick: { id: 'a', total: 1, lines: [] }, omit: { id: 'b', lines: [] } },
+      Views,
+    );
+    assert.ok(!('lines' in views.pick) && !('lines' in views.omit));
+    testMatch.same([views.pick.id, views.pick.total, views.omit.id], ['a', 1, 'b']);
+  });
+
+  test('[53.3.3] Required takes undefined out of the optional fields', () => {
+    class Full {
+      @Field("Required<Pick<com.acme.ops.Order, 'id' | 'total'>>") full!: Required<Order>;
+    }
+    assert.ok(pathsOf(() => parseInput({ full: { id: 'a' } }, Full)).includes('$.full.total'));
+  });
+
+  test('[53.3.4] NonNullable takes undefined and null out of a type', () => {
+    class Strict {
+      @Field('NonNullable<string | undefined | null>') name!: string;
+    }
+    testMatch.same(
+      pathsOf(() => parseInput({ name: null }, Strict)),
+      ['$.name'],
+    );
+  });
+
+  test('[53.3.5] an intersection of DTOs keeps the fields of both', () => {
+    class Both {
+      @Field('com.acme.ops.Audited & Pick<com.acme.ops.Order, "id">') both!: Audited &
+        Pick<Order, 'id'>;
+    }
+    const both = parseInput<Both>({ both: { by: 'u', id: 'x', other: 1 } }, Both).both;
+    testMatch.same(Object.keys(both).sort(), ['by', 'id']);
+  });
+
+  test('[53.3.6] nested forms report their problems at their path', () => {
+    class Patch {
+      @Field('Partial<com.acme.ops.Order>') patch!: Partial<Order>;
+    }
+    testMatch.same(
+      pathsOf(() => parseInput({ patch: { lines: [{ sku: 'a', quantity: 'many' }] } }, Patch)),
+      ['$.patch.lines[0].quantity'],
+    );
+  });
+
+  test('[53.3.7] a utility type over something that is no DTO is a developer error', () => {
+    class Wrong {
+      @Field('Partial<string>') x!: string;
+    }
+    assert.equal(
+      testTool.codeOf(() => parseInput({ x: 'a' }, Wrong)),
+      'leyyo.core.type.not-dto',
+    );
+  });
+});
+
+describe('[53.4] rules of a record', () => {
+  test('[53.4.1] the rules of a record run in their order, with their options', () => {
+    useRecords({
+      'com.acme.infer.Mail': {
+        fields: {
+          email: {
+            type: 'string',
+            rules: [{ fqn: 'leyyo.core.ToEmail' }, { fqn: 'leyyo.core.Email' }],
+          },
+          site: {
+            type: 'string',
+            rules: [{ fqn: 'leyyo.core.Url', options: { protocols: ['https'] } }],
+          },
+        },
+      },
+    });
+    @Infer()
+    @Fqn('com.acme.infer.Mail')
+    class Mail {
+      email!: string;
+      site!: string;
+    }
+    testMatch.same(
+      parseInput<Mail>({ email: ' A@B.CO ', site: 'https://x.y' }, Mail).email,
+      'A@b.co',
+    );
+    testMatch.same(
+      pathsOf(() => parseInput({ email: 'a@b.co', site: 'http://x.y' }, Mail)),
+      ['$.site'],
+    );
+  });
+
+  test('[53.4.2] a rule no package defines is a developer error at the first use', () => {
+    useRecords({
+      'com.acme.infer.Odd': {
+        fields: { x: { type: 'string', rules: [{ fqn: 'com.acme.Nope' }] } },
+      },
+    });
+    @Infer()
+    @Fqn('com.acme.infer.Odd')
+    class Odd {
+      x!: string;
+    }
+    assert.equal(
+      testTool.codeOf(() => fieldsOf(Odd)),
+      'leyyo.core.types.unknown-rule',
+    );
+  });
+});

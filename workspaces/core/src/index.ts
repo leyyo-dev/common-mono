@@ -368,6 +368,7 @@ export {
   OmitType,
   PartialType,
   PickType,
+  RequiredType,
   type DtoClass,
 } from './pipeline/mapped.ts';
 export {
