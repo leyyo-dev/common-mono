@@ -156,6 +156,18 @@ function isSent(field: FieldSpec, mode: 'response' | 'log', options: ViewOptions
   return options.view !== undefined && isSameSet && expose.keys.includes(options.view);
 }
 
+/** The fields of a DTO by name, made once per class (`fieldsOf` is cached too). */
+const fieldMaps = new WeakMap<AnyClass, ReadonlyMap<string, FieldSpec>>();
+
+function fieldMapOf(cls: AnyClass): ReadonlyMap<string, FieldSpec> {
+  let map = fieldMaps.get(cls);
+  if (map === undefined) {
+    map = new Map(fieldsOf(cls).map((f) => [f.name, f]));
+    fieldMaps.set(cls, map);
+  }
+  return map;
+}
+
 /** The copy of a value for logs and error params: `@Pii` fields masked. */
 export function redact(value: unknown): unknown {
   return transform(value, 'log');
@@ -208,7 +220,7 @@ function copy(
   }
   const out = Object.create(proto) as object;
   seen.set(value, out);
-  const fields = dto ? new Map(fieldsOf(cls as AnyClass).map((f) => [f.name, f])) : undefined;
+  const fields = dto ? fieldMapOf(cls as AnyClass) : undefined;
   // Logs see every field; only responses follow the caller's field rules.
   const isVisible =
     dto && mode === 'response' ? fieldGuard.viewerOf(cls as AnyClass, options.caller) : undefined;

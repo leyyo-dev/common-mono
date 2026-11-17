@@ -269,6 +269,12 @@ export class Container {
   private readonly _resolving: InjectionKey[] = [];
   /** Targets of units that failed to load; the container acts as if they did not exist. */
   private readonly _hidden = new Set<object>();
+  /**
+   * The entries `_discover` found after the lock, so a read on the call path does not scan the
+   * registry again (an abstract key walks every `@Injectable` class). Misses are not kept: a unit
+   * loaded later may bring the class.
+   */
+  private readonly _discovered = new Map<InjectionKey, Entry>();
   private _isLocked = false;
   /** The time limit of an async singleton factory; the last `init` sets it. */
   private _factoryTimeoutMs = DEFAULT_FACTORY_TIMEOUT_MS;
@@ -505,6 +511,7 @@ export class Container {
    * @internal
    */
   private _hide(targets: readonly object[]): void {
+    this._discovered.clear();
     for (const target of targets) {
       this._hidden.add(resolveForward(target));
     }
@@ -515,6 +522,7 @@ export class Container {
    * @internal
    */
   private _reveal(targets: readonly object[]): void {
+    this._discovered.clear();
     for (const target of targets) {
       this._hidden.delete(resolveForward(target));
     }
@@ -525,6 +533,7 @@ export class Container {
    * @internal
    */
   private _forget(keys: readonly KeyRef[]): void {
+    this._discovered.clear();
     for (const key of keys) {
       const target = this._target(key);
       this._providers.delete(target);
@@ -576,6 +585,7 @@ export class Container {
 
   /** Forgets every provider, override and instance and unlocks the container. Only for tests. */
   $testReset(): void {
+    this._discovered.clear();
     this._hidden.clear();
     this._providers.clear();
     this._overrides.clear();
@@ -599,7 +609,19 @@ export class Container {
     if (this._hidden.has(key)) {
       return undefined;
     }
-    return this._overrides.get(key) ?? this._providers.get(key) ?? this._discover(key);
+    const given = this._overrides.get(key) ?? this._providers.get(key);
+    if (given !== undefined) {
+      return given;
+    }
+    const known = this._discovered.get(key);
+    if (known !== undefined) {
+      return known;
+    }
+    const found = this._discover(key);
+    if (found !== undefined && this._isLocked) {
+      this._discovered.set(key, found);
+    }
+    return found;
   }
 
   private _allEntries(): Map<InjectionKey, Entry> {

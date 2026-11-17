@@ -28,6 +28,8 @@ interface CallItem {
  */
 export class CallInstances {
   private readonly _items: CallItem[] = [];
+  /** The instances by key, for `find` on every read of a call-scoped accessor. */
+  private readonly _byKey = new Map<object, CallScoped>();
   private _isReleased = false;
 
   /** The number of instances created in the call. */
@@ -37,7 +39,7 @@ export class CallInstances {
 
   /** The instance of `key`, if the call created one. */
   find(key: object): CallScoped | undefined {
-    return this._items.find((i) => i.key === key)?.instance;
+    return this._byKey.get(key);
   }
 
   /**
@@ -68,6 +70,7 @@ export class CallInstances {
       );
     }
     this._items.push({ key, instance });
+    this._byKey.set(key, instance);
   }
 
   /**

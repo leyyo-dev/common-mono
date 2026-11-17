@@ -221,6 +221,8 @@ export function compileHandler(
     return { ok: true, body: toBody(result) };
   };
 
+  // One logger per handler: it reads the class's name when it writes, so it is made once.
+  const log = logger.named(cls);
   return {
     context,
     host: cls,
@@ -267,7 +269,6 @@ export function compileHandler(
         } catch (e) {
           result = toErrorResult(e, callScope()?.correlationId);
         }
-        const log = logger.named(cls);
         /** `complete` or `fail` of the call-scoped instances; a failing `complete` fails the call. */
         const settle = async (ended: HandlerResult): Promise<HandlerResult> => {
           if (calls === undefined || calls.size === 0) {

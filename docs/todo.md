@@ -310,18 +310,10 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 
 ## From the NestJS comparison (user, 2026-11-17)
 
-- [108][hot] **Cache the reflection on the call-scope path**: every read of a call-scoped accessor
-  (`di/decorators.ts` near 38) runs `owner.get(key)` and `isCallScoped(key)`
-  (`di/container.ts` near 296), each going `_entryOf` → `_discover` → `decoratorsOf` →
-  `registry._effective` (`registry/registry.ts` near 1237), which rebuilds the prototype chain and
-  its filtered arrays on every call; an abstract key scans `registry.classesBy(injectableDef)` every
-  time (`container.ts` near 620). Cache the entry and the scope per class, frozen at `lock`;
-  `CallInstances.find` (`di/call-instances.ts` near 39) becomes a `Map` lookup.
-- [109][hot] **Create the handler's logger once**: `invoke` (`handler/compile.ts`) calls
-  `logger.named(cls)` on every call (`log/logger.ts` near 222 makes a new `Logger`); take it in
-  `compileHandler`. Check the other per-call allocations of `invoke` (the interceptor chain built
-  with `reduceRight`, the `settle` / `release` / `finish` closures, `new Map(fieldsOf(...))` per
-  object in `output.ts` near 211) for what can move to compile time.
+- [109][hot] **Move the rest of `invoke`'s per-call work to compile time** (the handler's logger
+  and the field maps of `output.ts` done 2026-11-18): the interceptor chain built with
+  `reduceRight` on every call and the `settle` / `release` / `finish` closures; measure first, they
+  close over the call's context.
 - [110][hot] **Wrap service methods, not only handlers**: `defineInterceptor` wraps handlers
   only, while [43]-[46] (`@CircuitBreaker`, `@Retryable`, `@Transactional`, `@Cacheable`) need to
   wrap any method of an `@Injectable`. Build that once (a method interceptor of the registry, with
