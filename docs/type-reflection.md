@@ -764,7 +764,9 @@ type by it.
   (one whose fields are a subset of another's) is a problem of `leyyo gen` and a developer error
   at the start: declare a field (`variants.define`) or the keys.
 - Declared by hand when the computed keys do not fit: `variants.defineKeys({ type: Car,
-passengers: Bus, capacity: Truck })`; the conflict rules above apply.
+passengers: Bus, capacity: Truck })`. Each entry is a rule of its member, not of one union:
+  wherever `Car` is in a union, a value with `type` is a `Car` (user, 2026-11-17). Members may be
+  registered one at a time (`variants.defineKeys({ type: Car })`); the conflict rules above apply.
 - What matters is that the runtime finds the member: once picked, the value is walked as that
   member (its fields, validators, pipes, extra mode) and its problems name that member's fields.
   OpenAPI shows such a union as `oneOf` with each member's `required`, which is enough (user,
