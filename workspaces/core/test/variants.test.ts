@@ -360,3 +360,41 @@ describe('[54.7] the resolver alone', () => {
     );
   });
 });
+
+describe('[54.8] type aliases', () => {
+  test('[54.8.1] a record of type X = Discriminated<...> picks by its map', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'leyyo-variants-'));
+    mkdirSync(join(dir, 'leyyo'));
+    writeFileSync(
+      join(dir, 'leyyo', 'types.json'),
+      JSON.stringify({
+        version: 1,
+        package: { name: 'app' },
+        types: {
+          'com.acme.var.Vehicle': {
+            alias: 'com.acme.var.Bus | com.acme.var.Van',
+            discriminator: { field: 'kind', map: { b: 'com.acme.var.Bus', v: 'com.acme.var.Van' } },
+          },
+        },
+      }),
+    );
+    packageAssets.useAppDir(dir);
+    typeRecords.$testReset();
+    try {
+      class Lot {
+        @Field('com.acme.var.Vehicle') vehicle!: Bus | Van;
+      }
+      assert.ok(
+        parseInput<Lot>({ vehicle: { kind: 'b', passengers: 3 } }, Lot).vehicle instanceof Bus,
+      );
+      testMatch.same(
+        pathsOf(() => parseInput({ vehicle: { kind: 'x' } }, Lot)),
+        ['$.vehicle.kind'],
+      );
+    } finally {
+      packageAssets.$testReset();
+      typeRecords.$testReset();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

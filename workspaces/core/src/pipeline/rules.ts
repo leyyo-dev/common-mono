@@ -1137,7 +1137,14 @@ const formatTypes = new Map<string, TypeDef | undefined>();
  */
 function aliasType(name: string, record: TypeRecord): TypeDef {
   let node: TypeNode | undefined;
-  const nodeOf = (): TypeNode => (node ??= toNode(record.alias ?? 'unknown'));
+  // `type X = Discriminated<...>` carries its map like a field does.
+  const nodeOf = (): TypeNode =>
+    (node ??= wrapFieldNode(toNode(record.alias ?? 'unknown'), [], name, {
+      ...(record.discriminator === undefined ? {} : { discriminator: record.discriminator }),
+      ...(record.discriminatorKeys === undefined
+        ? {}
+        : { discriminatorKeys: record.discriminatorKeys }),
+    }));
   return {
     name,
     apply(value, _args, ctx) {

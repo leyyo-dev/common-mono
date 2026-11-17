@@ -33,8 +33,15 @@ export interface TypeRecord {
   readonly extends?: readonly string[];
   /** A type alias of a union: its type expression; such a record has no fields. */
   readonly alias?: string;
-  /** The field whose literal tells the members of a union apart (`kind`). */
+  /** The field whose literal tells the members of a union apart (`kind`); older files only. */
   readonly discriminant?: string;
+  /** `type X = Discriminated<field, map>`: the field and the FQN of each value's member. */
+  readonly discriminator?: {
+    readonly field: string;
+    readonly map: Readonly<Record<string, string>>;
+  };
+  /** `type X = DiscriminatedKeys<map>`: the FQN of each key's member. */
+  readonly discriminatorKeys?: Readonly<Record<string, string>>;
   readonly fields?: Readonly<Record<string, TypeRecordField>>;
   /** What it does with undeclared input fields (`leyyo.Strict`, `leyyo.AllowExtraProperties`). */
   readonly extra?: 'strip' | 'allow' | 'reject';
