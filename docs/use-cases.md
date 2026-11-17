@@ -4,6 +4,12 @@ The reasons behind features, written down when they were decided, so the example
 and the getting-started guide (Phase 6 of `todo.md`) can tell the story behind each API. One
 section per feature: the situation, what Leyyo offers, and why it is shaped this way.
 
+This file holds the core (`@leyyo/core`, `@leyyo/common-http`, `@leyyo/common-i18n`). Every other
+repository keeps its own `docs/use-cases.md`: app, broker, bucket, cache, caller, cli, columnar,
+cqrs, doc, document, entity, graphdb, graphql, grpc, http, i18n, legacy, llm, log, mqtt, newsql,
+orm, playbook, pubsub, queue, rule, scheduler, search, security, server, sql, template, test, text,
+timeseries, util, vector, websocket and widecolumn (each `leyyo/<name>-mono`).
+
 ## Company-wide config values in code: `config.preset` (2026-11-17)
 
 **Situation.** Some companies give a few settings the same value in every project: the header
@@ -64,3 +70,1343 @@ their options checked. `leyyo codemod formats` rewrote every repository.
 **Why.** The type is written once, in TypeScript, and the same name works in `@Field`, in
 `types.json` and in the front end's types; the full reasoning (naming, clashes with globals, safe
 integers) is in `type-reflection.md`.
+
+## Standard decorators, no `reflect-metadata`
+
+**Situation.** A team bundles its service with esbuild for a serverless function, or builds it
+with SWC for speed. Dependency injection and DTO metadata rest on the compiler writing parameter
+types into `reflect-metadata`, and that step is the first to break.
+
+**In NestJS.** Nest runs on TypeScript's experimental decorators with `emitDecoratorMetadata`.
+esbuild does not emit that metadata and SWC needs Nest's own builder setup; a dependency imported
+with `import type` or typed as an interface is `Object` at runtime, which ends in "Nest can't
+resolve dependencies of X (?)". The model is not the language standard, and Nest will have to
+leave it one day.
+
+**What Leyyo offers.** Leyyo is built on the standard TC39 decorators, with only the
+`Symbol.metadata` polyfill (`@leyyo/core` imports it first). Metadata lives in the registry, never
+in the emitted source, and types come from Leyyo's own type system and build step, not from the
+compiler's metadata.
+
+```ts
+@Injectable()
+export class OrderService {
+  @Inject(OrderRepo) accessor repo!: OrderRepo;
+}
+```
+
+**What it brings.**
+
+- Bundling, minifying and SWC change nothing: FQNs and metadata do not depend on source text.
+- No "can't resolve dependencies" from a type the compiler erased; the key is written once.
+- New projects start on the decorators the language keeps.
+
+**Why it is shaped this way.** TC39 decorators have no parameter decorators and no runtime types,
+so injection uses `accessor` fields and types are named (`@Field(...)`, FQNs) or filled by
+`leyyo fill` and `leyyo gen`. It is also why Leyyo targets new projects: an existing Nest code
+base cannot move to TC39 decorators piece by piece.
+
+## Decorators that check where they are put
+
+**Situation.** A team writes its own decorators: an audit marker, a field rule, a security check.
+Over time someone puts one on the wrong member, twice, or next to a decorator that contradicts it,
+and nothing says so until production behaves oddly.
+
+**In NestJS.** `SetMetadata`, `applyDecorators` and `createParamDecorator` write a key and nothing
+more. Nothing checks the target, repeats, inheritance or conflicts; `Reflector` reads untyped
+string keys. Contradicting decorators are silently ignored.
+
+**What Leyyo offers.** Every decorator is a definition in the registry, with its targets,
+`once` or `multiple`, inheritance, a category, tags, the contexts it runs in and its conflicts.
+Misuse fails as the class is defined or at the latest before the application reaches `running`.
+
+```ts
+const hiddenDef = registry.define({
+  fqn: 'com.acme.Hidden',
+  targets: ['field'],
+  repeat: 'once',
+  inherit: 'inherit',
+});
+hiddenDef.conflicts(Expose, 'com.acme.Visible');
+export const Hidden = hiddenDef.factory(() => hiddenDef.decorate());
+```
+
+**What it brings.**
+
+- A mistake fails at startup with a guiding developer error, never as a silent no-op.
+- Queries over every decorator (`registry.definitions(filter)`, `decoratorsOf`, `classesBy`,
+  `membersBy`, `conflictsOf`) instead of string keys.
+- A product can rename or narrow a library decorator with `def.alias(...)` (an alias can only
+  narrow targets and contexts), drop inherited decorators with `ClearProto({ tags })` or
+  `@IgnoreRules(...)`, and close a class to later assignment with `ClosedForAssign`.
+- The registry locks with the lifecycle: a decorator applied after the start is a
+  `LateSetupError`.
+
+## Parametric base classes and decorator presets
+
+**Situation.** Ten controllers share the same five CRUD routes, or ten DTOs repeat the same three
+decorators on a field. TC39 decorators cannot be copied from one class onto another, so reuse needs
+a base class that takes parameters.
+
+**In NestJS.** Nest has the `mixin()` helper, and CRUD generators such as `@nestjsx/crud`, which is
+no longer maintained. A generic controller loses its route decorators in subclasses or needs
+hand-written factories. `applyDecorators` is the counterpart of `Preset` and works as well.
+
+**What Leyyo offers.** `defineRule` makes a parametric base class whose decorators (routes,
+fields, injections) every subclass inherits; `rules(...)` stacks several, each built on the ones
+before it; `Preset` is several decorators as one.
+
+```ts
+export const Crud = defineRule('com.acme.Crud', (o: CrudOptions, Base) => {
+  class CrudApi extends Base {
+    @Get() list(): Promise<OrderDto[]> { ... }
+  }
+  return CrudApi;
+});
+
+class OrderController extends rules(Crud({ entity: OrderDto }), Audit()) {}
+
+const Title = Preset(Field('leyyo.core.PlainText'), PlainText({ max: 200 }));
+```
+
+**What it brings.**
+
+- Shared behavior is written once and stays declarative; `rulesOf(cls)` lists what a class is
+  built on.
+- Mixins are real classes, so `super`, `this` and inherited decorators work as usual.
+- `leyyo fill` fills the `@Field()`s of a rule's class too, with its type parameters resolved.
+
+**Why it is shaped this way.** A rule is code, not an options object: the legacy rule hub that
+built classes from options was not ported, and ready-made rules such as a CRUD controller belong to
+the packages of their decorators.
+
+## Names and roles every tool can read: FQNs and stereotypes
+
+**Situation.** A tool wants to list every error class of a service, a code generator wants to know
+which classes are controllers, and an error that comes back from another service must find its
+class by name. Class names are not enough: two packages may both have an `OrderDto`, and minifiers
+rename classes.
+
+**In NestJS.** There is no stable name per class beyond `constructor.name`, and no notion of a
+class's role besides the decorators the developer happens to read through `Reflector` and
+`DiscoveryService`.
+
+**What Leyyo offers.** Every class, type, error and decorator can have a fully qualified name
+(`@Fqn(scope)`, `defineFqnScope('com.acme.orders')`), and `stereotypes` records the role each class
+plays, given by its decorator, never by the developer.
+
+```ts
+stereotypes.of(OrderService); // { kind: 'service', name: 'com.acme.OrderService', ... }
+stereotypes.list('error'); // every error class with an FQN
+stereotypes.report(); // { service: 4, error: 12, 'dto:partial': 2 }
+```
+
+**What it brings.**
+
+- An FQN survives bundling and minifying and is unique across packages.
+- `leyyo generate`, `leyyo doctor`, the listings and the text checks read the roles, so the
+  structure of the code is machine-readable.
+- One target has one role; a second role that is not settled (`config` over `dto`) is a developer
+  error at once.
+
+## One copy of each package per process
+
+**Situation.** A dependency pulls in a second copy of the framework (a version range that differs,
+a linked package in development). Decorators register in one copy's registry and the application
+reads the other's.
+
+**In NestJS.** Two copies of `@nestjs/core` break silently: providers are not found, guards do not
+run, and the error points elsewhere.
+
+**What Leyyo offers.** Every Leyyo package registers itself once, first thing when it loads; a
+second copy fails at once with `leyyo.core.package.duplicate`, also for the same version.
+
+```ts
+// src/guard.ts of a package, the first import of its index.ts
+packageGuard.register('@leyyo/entity', import.meta.url);
+```
+
+**What it brings.**
+
+- A duplicate copy is found at the first import, with the package's name, not after hours of
+  debugging.
+- The same registration tells the core where the package's `assets` are (texts, settings).
+- `guardSuite` of `@leyyo/test` gives every package the same two tests for it.
+
+## Type expressions checked at every level
+
+**Situation.** An endpoint takes `Record<Language, Email[]>`: every key one of the supported
+languages, every value a list of emails. A query string says `active=false`, and the value must
+become `false`, not `true`.
+
+**In NestJS.** class-validator handles nested maps and records poorly (`@ValidateNested` and
+`@Type` are needed on every level, and forgetting one skips validation silently). The implicit
+conversion of `ValidationPipe({ transform: true })` turns the string `'false'` into `true`.
+typia checks such types as well, compiled ahead of time.
+
+**What Leyyo offers.** A field's type is a type expression the core parses (TypeScript precedence,
+built-ins, DTOs and enums by FQN) and walks in one pass: cast, check and validators, each problem
+reported with its path. Cast is lenient by default (numeric texts, boolean words) and exact with
+`strict`; a boolean is read only from fixed word lists (`TRUE_WORDS`, `FALSE_WORDS`), never guessed.
+
+```ts
+class ContactsDto {
+  @Field('Record<com.acme.Language, Array<leyyo.core.Email>>') emails!: Record<string, string[]>;
+}
+
+cast('false', 'boolean'); // false
+cast('maybe', 'boolean'); // a TypeCheckError, never true
+```
+
+**What it brings.**
+
+- No `@Type` or `@ValidateNested` to forget; nested levels are checked because the type says so.
+- One `ValidationError` holds every problem with its path (`$.emails.tr[2]`).
+- The same expression feeds OpenAPI (`propertyNames`, `additionalProperties`) and the remote client.
+
+## Generic DTOs from input to OpenAPI
+
+**Situation.** Every list endpoint answers `Page<OrderDto>`, `Page<CustomerDto>`, ... The items must
+be checked, cast and documented as what they are.
+
+**In NestJS.** TypeScript erases generics and `emitDecoratorMetadata` sees `Page<OrderDto>` as
+`Page`. `ValidationPipe` cannot check the items of a generic wrapper, and a generic answer in
+Swagger needs `@ApiExtraModels`, `getSchemaPath` and `allOf` written by hand for every use.
+
+**What Leyyo offers.** A DTO declares its type parameters, a subclass may fix some, and a use names
+its arguments; cast, validation, `@Output`, OpenAPI and the remote client read the same arguments.
+
+```ts
+@Dto({ params: ['T'] })
+export class Page<T> {
+  @Field('T[]') items: T[] = [];
+  @Field('leyyo.core.Integer') total = 0;
+}
+
+@Output(generic(Page, OrderDto)) // or the expression 'com.acme.Page<com.acme.OrderDto>'
+```
+
+**What it brings.**
+
+- `Page<OrderDto>` is checked item by item in both directions.
+- Mapped types (`PartialType`, `PickType`, ...) keep the parameters still open in their bases.
+- No per-use Swagger boilerplate.
+
+## Enums and literals known by name
+
+**Situation.** An order status is a literal union `'new' | 'paid' | 'shipped'`. The API must
+accept it, OpenAPI must list it, and a front end or an error must show each value in the caller's
+language.
+
+**In NestJS.** An enum is checked with `@IsEnum` and documented with `enum` and `enumName` of
+`@ApiProperty`; a literal union does not exist at runtime, so its values are written again with
+`@IsIn([...])`. Neither has a name the system knows or a text per value.
+
+**What Leyyo offers.** `defineEnum` and `defineLiteral` register a type with an FQN; a field names
+it like any type, without importing it. Cast accepts its values, case-insensitive, and the `alt`
+spellings.
+
+```ts
+// samet-define:literal
+const ITEMS = ['new', 'paid', 'shipped'] as const;
+export type OrderStatus = (typeof ITEMS)[number];
+export const OrderStatusItems: readonly [OrderStatus, ...OrderStatus[]] = ITEMS;
+defineLiteral(OrderStatusItems, 'com.acme.orders.OrderStatus');
+
+class OrderDto {
+  @Field('com.acme.orders.OrderStatus') status!: OrderStatus;
+}
+```
+
+**What it brings.**
+
+- The list of values is written once; validation, OpenAPI and the remote client take it from there.
+- Each value has a text in the language files under the literal's FQN, so it can be shown in the
+  caller's language.
+- No import is needed to name the type, so no import cycles between DTO files.
+
+## Interfaces and type aliases as DTOs (2026-11-15)
+
+**Situation.** A monorepo keeps its DTOs in a `-types` package that the Angular front end already
+imports. The team wants one interface for what the front end sends and what the backend checks,
+not a class on the server and an interface on the client that drift apart.
+
+**In NestJS.** Nest's own path needs a class for every DTO (class-validator and
+class-transformer read decorators on classes). nestia's `@TypedBody` with typia accepts interfaces
+and is mature and fast; it ties the project to its transformer setup.
+
+**What Leyyo offers.** A plain interface or type alias is a shape. `leyyo gen` records the shapes
+of a package and the signature of every handler in `types.json` by FQN; a handler without
+`@Input` / `@Output` reads its types from there at its first call. A class can opt in with
+`@Infer()` and drop its `@Field`s. What a type cannot say (a function, views, groups) goes into a
+typed companion, `defineShape<T>`.
+
+```ts
+// in orders-types, shared with the front end
+export interface CreateOrderDto {
+  name: PlainText<{ max: 200 }>;
+  age?: Integer<{ min: 18 }>;
+  lines: OrderLine[];
+}
+
+class OrderController {
+  @Post('/orders')
+  create(input: CreateOrderDto): Promise<Order> { ... }
+}
+
+defineShape<CreateOrderDto>('com.acme.orders.CreateOrderDto', {
+  name: [ValidateIf((i) => i.lines.length > 0)],
+});
+```
+
+**What it brings.**
+
+- One declaration for the front end and the backend; values stay plain objects as they come from
+  JSON.
+- The type is written once, in TypeScript, so it cannot drift from a `@Field`.
+- Utility types (`Partial`, `Pick`, `Omit`, `Required`, `NonNullable`, `A & B`) work over DTOs by
+  FQN, and unions are read by their discriminant.
+- Records are data keyed by FQN: no import cycles and nothing read at startup.
+
+**Why it is shaped this way.** The records are read lazily, once per package, so a large type tree
+costs nothing until a handler uses it. An application merges only the records it reaches into one
+file, so bundles need no special case. A union without a discriminant implies no rule and gets a
+warning: trying every member would cost a check per member on every call.
+
+## Rules written on the type: format types and tags (2026-11-15)
+
+**Situation.** A field is an IBAN, a name of at most 200 characters, an age of at least 18. In a
+class each needs a type decorator, a validator, a pipe and an `@ApiProperty` saying the same thing
+again.
+
+**In NestJS.** A team writes `@IsString() @MaxLength(200) @ApiProperty({ maxLength: 200 })`, three
+places for one rule. typia's tags (`string & tags.MaxLength<200>`) say it once and are mature;
+Leyyo's version adds the canonical pipe, FQNs and texts.
+
+**What Leyyo offers.** Format types with options (`PlainText<{ max: 200 }>`,
+`Integer<{ min: 18 }>`, `Iban<{ countries: ['TR'] }>` of `@leyyo/rule-types`) carry the FQN of
+their validator; the core resolves that FQN as a type, with the validator and its canonical pipe
+implied. Rules are tags joined with `&` (`string & leyyo.MaxLength<200>`). In code, `defineFormat`
+makes values of a format (`iban.parse(x)`, `iban.of('TR33...')`).
+
+```ts
+interface CreateUserDto {
+  name: PlainText<{ max: 200 }>;
+  age: Integer<{ min: 18; max: 120 }>;
+  labels: string[] & leyyo.MinItems<1> & leyyo.Unique;
+}
+```
+
+**What it brings.**
+
+- One declaration feeds the cast, the pipe, the validator, OpenAPI (`format`, `maxLength`) and
+  the catalog.
+- A branded format (`Iban`, `Email`) cannot receive an unchecked `string` at compile time.
+- `leyyo fill` and `leyyo gen` warn about a validator the type already implies.
+
+**Why it is shaped this way.** Only formats with a canonical form are branded; a constraint such as
+`PlainText` is not, so a plain value stays assignable. Names never clash with globals of
+JavaScript or the DOM (`WebUrl`, not `Url`; `IsoDate`, never `Date`), and the tags live under the
+`leyyo` namespace so `Min`, `Max` or `Trim` collide with nothing.
+
+## Input that cannot hurt the service: unknown fields and size limits (2026-11-15)
+
+**Situation.** A client sends fields the DTO does not declare: a typo, a newer client, or an
+attacker adding `isAdmin: true`. Another sends a body with a million array items or nested 500
+levels deep.
+
+**In NestJS.** `ValidationPipe({ whitelist, forbidNonWhitelisted })` strips or rejects unknown
+fields, as well as Leyyo does, but strips them without a word. Only the body size is limited; a
+small body can still hold a huge array or a deep object.
+
+**What Leyyo offers.** Three modes per DTO: by default unknown fields are dropped and their keys
+(never their values) logged at `warn` at most once a minute per DTO; `@AllowExtraProperties()`
+keeps them for pass-through data; `@Strict()` refuses them. `InputConfig` limits items per
+collection, keys per object and depth for every input.
+
+```ts
+@Strict()
+export class CreateUserDto { ... }
+```
+
+```text
+INPUT_EXTRA=strip        # strip, allow or reject when a DTO says nothing
+INPUT_MAX_ITEMS=10000    # per array, list, set, map or record
+INPUT_MAX_KEYS=1000      # per input object
+INPUT_MAX_DEPTH=64
+```
+
+**What it brings.**
+
+- A client that sends a field the server ignores is noticed in the logs, not after a support call.
+- Mass assignment is closed by default; keeping extras is a visible decision.
+- A small body cannot tie up a service by its shape.
+
+**Why it is shaped this way.** The warning is limited by time per DTO, never by remembering the key
+sets seen: a client sending new keys on every call would grow such a set without end.
+
+## Output is a whitelist
+
+**Situation.** A handler returns the user record from the database, password hash included.
+
+**In NestJS.** Output is open by default: without `ClassSerializerInterceptor` and `@Exclude` on
+the field, the hash leaves. Opting in per controller is easy to forget.
+
+**What Leyyo offers.** `@Output(type)` casts the return value to its type: an undeclared field never
+leaves, and a value that does not match the type is a developer error (`invalid-output`), not a
+silently wrong answer. `@ServerSet()` marks fields the server sets (`id`, `createdAt`), so input
+ignores them; `@Exclude()` and `@Expose(view, ...)` shape views.
+
+```ts
+@Get('/:userId')
+@Output(UserDto) // fields of UserDto only; passwordHash never leaves
+one(input: UserIdDto): Promise<UserDto> { ... }
+```
+
+**What it brings.**
+
+- A forgotten decorator cannot leak a field.
+- A create and a read DTO need no `Omit` of the server fields each time.
+- The same output pipeline runs for streams (each item) and on every transport.
+
+## One rule pipeline for input, output and logs
+
+**Situation.** A value must be trimmed before it is checked, shaped differently in the answer and
+masked in the logs. Each item of a list, or each key of a map, has its own rule.
+
+**In NestJS.** class-transformer converts and class-validator checks: two libraries and two passes
+that do not know each other. `each: true` covers array items, but not the keys and values of a map.
+Shaping the logged copy is the logger's own business (pino `redact` paths).
+
+**What Leyyo offers.** Validators and pipes (`defineValidator`, `definePipe`) run in one walk with
+pipe modes `beforeCast`, `beforeValidate`, `afterValidate`, `response` (the copy that is sent) and
+`log` (the copy that is logged). Each rule has a scope chosen at use: `.items(...)`, `.keys(...)`,
+`.values(...)`. The same rules run outside a DTO with `checkRule`.
+
+```ts
+class TagsDto {
+  @Field('Record<string, leyyo.core.PlainText>')
+  @PlainText.keys({ max: 30 })
+  @PlainText.values({ max: 200 })
+  labels!: Record<string, string>;
+}
+
+const problems = checkRule(PlainText({ max: 200 }), value, { path: '$.title' });
+```
+
+**What it brings.**
+
+- Masking and output shaping are rules too, next to the field, not a separate config.
+- Every broken part is reported with its path (`$.labels(k:0)`).
+- Each rule names its JSON Schema part, so OpenAPI shows `maxLength` or `writeOnly` without extra
+  decorators.
+
+## Rule options read from config
+
+**Situation.** The maximum length of an order title differs per customer deployment and may change
+while the service runs.
+
+**In NestJS.** Decorator options are fixed when the class loads. A limit from config needs a
+custom validator class that injects the config.
+
+**What Leyyo offers.** `dynamic(() => value)` makes any option of a validator or pipe a value read
+when the rule runs, once per field rule within a call.
+
+```ts
+class OrderDto {
+  @Field('leyyo.core.PlainText')
+  @PlainText({ max: dynamic(() => config.get(OrdersConfig).titleMax) })
+  title!: string;
+}
+```
+
+**What it brings.**
+
+- Limits follow config, and its changes while running, without custom validator classes.
+- The rule's own option check runs on the value read, so a bad config value is still caught.
+
+## Errors as classes with params, causes and a public face
+
+**Situation.** An error must tell the client what went wrong without leaking internals, keep its
+cause chain for the logs, and carry values (an order id) that a front end can put into a text.
+
+**In NestJS.** `HttpException` and its subclasses tie an error to a status; `RpcException` and
+`WsException` exist apart. Params, cause chains, groups and hiding 5xx details are the team's own
+exception filter.
+
+**What Leyyo offers.** Every error is a `BaseError` class with an FQN, typed params, causes and a
+group (`developer`, `validation`, `security`, `connection`, more with `defineErrorGroup`). One
+class per HTTP status exists (`NotFoundError`, `ConflictError`, ...); an application's error extends
+the one it means. A 5xx answer hides its details unless the class is `isShown`; `toJSON()` is for
+logs, `toPublicJSON()` for answers.
+
+```ts
+@ErrorDef({ fqn: 'com.acme.sales.OrderLockedError', message: 'Order {{orderId}} is locked' })
+export class OrderLockedError extends ConflictError {
+  constructor(orderId: number, lockedBy: string) {
+    super({ orderId, lockedBy });
+  }
+  get orderId(): number {
+    return this.params['orderId'] as number;
+  }
+}
+```
+
+**What it brings.**
+
+- Errors are told apart by class, never by codes compared as strings.
+- Internals of a 5xx never reach a client by accident.
+- The same error model on HTTP, WebSocket, gRPC, GraphQL and messages: no exception filter per
+  transport.
+
+## Errors revived across services by class
+
+**Situation.** Service A calls service B, which answers 409 with `OrderLockedError`. A wants to
+`catch` that case and retry later, not parse JSON and compare strings.
+
+**In NestJS.** Nothing carries an error between services: the caller gets JSON from axios or
+`ClientProxy` and handles it by hand.
+
+**What Leyyo offers.** `@Throws(...)` on a contract route lists its errors; the remote client
+revives an error answer by FQN, then by name (`reviveError`), into the registered class, without
+running its constructor. Reserved params from another service (`$status`, `$group`, sensitive
+values) are dropped, so status and group come from the local class. `errorServices` keeps the
+services the error went through.
+
+```ts
+try {
+  await orderRemote.lock(input);
+} catch (e) {
+  if (e instanceof OrderLockedError) { ... } // revived from B's answer
+}
+```
+
+**What it brings.**
+
+- `instanceof` works across the network; the caller's code reads like a local call.
+- What comes from outside is not trusted: no status or group can be forced by a remote body.
+- `checkRevivable(error)` tests that an error class survives the trip.
+
+## Developer errors that guide (2026-11-09)
+
+**Situation.** A newcomer forgets a `@Field`, puts a decorator on the wrong member or misses a
+provider. The stack trace points into framework code.
+
+**In NestJS.** Only a few DI and module errors list "Potential solutions"; most mistakes surface
+as a stack into Nest's internals or as a silent misbehavior.
+
+**What Leyyo offers.** A `DeveloperError` has four parts: the message with the application's own
+names, `where` (the line of the application's code, found outside leyyo and `node_modules`), `hint`
+(the rule in one sentence) and `fix` (the code to write). Every developer error of every Leyyo
+repository has them (about 830, 2026-11-09).
+
+```text
+DeveloperError [leyyo.core.handler.invalid-output, developer]: OrderController.get returned a value
+that does not match its @Output
+  where: src/orders/order.controller.ts:42
+  why:   The handler's return value is cast to its @Output type; ...
+  fix:   Fix in what OrderController.get returns, or in its @Output type:
+         $.total: expected number, got string
+```
+
+**What it brings.**
+
+- The line to change, the rule and the fix in one block; the JSON log keeps them as fields.
+- Less time on framework internals, a shorter way in for newcomers.
+- They never hold values that may be personal data or secrets: keys, paths and type names only.
+
+## Dependency injection without string tokens or `forwardRef`
+
+**Situation.** Two services need each other, a config value is injected by a string token that a
+typo breaks, and an async factory (a database pool) hangs at startup without saying which one.
+
+**In NestJS.** String tokens are common and untyped; cycles need `forwardRef(() => X)` on both
+sides and stay fragile; async providers are resolved one by one with no time limit.
+
+**What Leyyo offers.** A key is a class or a typed `token<T>(fqn)`; a string key is a developer
+error. `@Inject(X) accessor x!: X` resolves on the first read, so cycles work; `lazyRef(() => X)`
+covers an import cycle. Async factories run in parallel after their dependencies, each with
+`factoryTimeoutMs` (10 s by default), and factory cycles are found (Tarjan) before any runs.
+
+```ts
+const DB_URL = token<string>('com.acme.sales.DbUrl');
+
+@Injectable()
+class OrderService {
+  @Inject(PaymentService) accessor payments!: PaymentService; // may inject OrderService back
+  @Inject(DB_URL) accessor dbUrl!: string;
+}
+```
+
+**What it brings.**
+
+- No `forwardRef`; a test assigns the accessor directly (`service.repo = fake`).
+- A typo in a key does not compile; a hanging factory fails the start with its name
+  (`ProviderTimeoutError`).
+- `container.provide` closes at the lock: nothing is rewired while the application runs.
+
+**Why it is shaped this way.** Nest's constructor injection is shorter; the accessor names the key
+and the type in one place and needs no compiler metadata (TC39 has no parameter decorators).
+
+## A call scope that does not spread (2026-11-09)
+
+**Situation.** A unit of work, a tenant's connection or a request cache should live for exactly one
+call (an HTTP request, a message, a job) and be committed or rolled back at its end.
+
+**In NestJS.** A `REQUEST`-scoped provider makes everything that depends on it request-scoped too
+(scope bubbling): the chain up to the controller is rebuilt on every request, which costs
+throughput, and the idea is natural only for HTTP; microservices need "durable providers".
+nestjs-cls is the usual way around it.
+
+**What Leyyo offers.** `@Injectable({ scope: 'call' })` gives one instance per handler call on every
+transport, and the transport ends it with `complete`, `fail` and `release`. A singleton that reads a
+call-scoped accessor gets the current call's instance each time; nothing above it is rebuilt.
+
+```ts
+@Injectable({ scope: 'call' })
+export class UnitOfWork implements CallScoped {
+  async complete(): Promise<void> {
+    await this._tx?.commit();
+  }
+  async fail(error: BaseError): Promise<void> {
+    await this._tx?.rollback();
+  }
+  async release(): Promise<void> {
+    this._tx = undefined;
+  }
+}
+```
+
+**What it brings.**
+
+- A unit of work with commit and rollback ready on HTTP, messages, queues, gRPC, WebSocket and
+  GraphQL, not hand-built per transport.
+- Singletons stay singletons; the cost is one lookup per read.
+- A call-scoped instance read after its call ended is a developer error, not a leak;
+  `callRunner.run` gives work outside the handler pipeline a call of its own.
+
+## Replacing or copying a library class
+
+**Situation.** A library's `PriceService` is right except one method; or an application needs a
+second, separately configured instance of a library client.
+
+**In NestJS.** A provider can be overridden in a module if it is exported, or only in tests
+(`overrideProvider`). A second instance is another provider with `useClass` or `useFactory` and a
+token of its own.
+
+**What Leyyo offers.** The library marks what may be written again with `@Overridable()`; the
+application writes a subclass with `@Overrider`, and the container, `inject` and the registry use
+it wherever the library class is asked for. `fork(Base, fqn)` makes a separate injectable subclass
+with its own FQN and instance.
+
+```ts
+@Overrider(PriceService)
+class MyPriceService extends PriceService {
+  override calculate(order: Order): number {
+    return super.calculate(order) * 1.2;
+  }
+}
+
+export const ReportsDb = fork(SqlClient, 'com.acme.ReportsDb');
+```
+
+**What it brings.**
+
+- A library says on purpose what is replaceable; anything else fails as the class is defined
+  (`leyyo.core.override.not-overridable`).
+- It is a subclass, so `this`, `super` and the library's own calls between methods keep working.
+- `overridesOf()` lists the replacements, and the start logs them once.
+
+## A lifecycle with draining, ordered hooks and time limits
+
+**Situation.** In a Kubernetes rolling deploy a pod must stop taking new work, finish what runs,
+then close connections in the reverse order it opened them. A stuck shutdown hook must not hang
+the pod until it is killed.
+
+**In NestJS.** `onModuleInit`, `onApplicationBootstrap`, `onModuleDestroy`,
+`beforeApplicationShutdown`, `onApplicationShutdown`; shutdown hooks need `enableShutdownHooks()`.
+Hooks have no time limits, no reports and no draining stage.
+
+**What Leyyo offers.** An explicit state machine, `define → config → bootstrap → lock → ready →
+running → draining → shutdown` (and `failed`). Hooks run in dependency order at start and in reverse
+at stop, each with a timeout, with `after` / `before` when the order must differ; the stop has a
+total limit and never throws, it returns reports.
+
+```ts
+@Injectable()
+class OutboxWorker {
+  @OnReady() start(): void { ... }
+  @OnDrain({ timeoutMs: 20_000 }) async finish(): Promise<void> { ... }
+  @OnShutdown() close(): void { ... }
+}
+```
+
+**What it brings.**
+
+- `draining` is what a rolling deploy needs: no new work, running work finishes.
+- A stuck hook is named in the report instead of hanging the pod.
+- A start that fails at any step shuts down what was created and ends in `failed`.
+
+## Lazy units found by name
+
+**Situation.** A serverless function should not load every module at cold start, and an error
+revived from another service names a class this process has not loaded yet.
+
+**In NestJS.** `LazyModuleLoader` loads a module on demand, by an import the code writes.
+
+**What Leyyo offers.** `defineUnit(fqn, { deps, entries, setup })` lists its content by FQN up front
+and imports it on demand; `catalog.resolve(fqn)` loads the unit that holds a name. A load is all or
+nothing: a failed unit's providers are dropped and its instances shut down.
+
+```ts
+export const reportsUnit = defineUnit('com.acme.reports.ReportsUnit', {
+  entries: {
+    'com.acme.reports.ReportService': () => import('./report.service.ts'),
+    'com.acme.reports.ReportFailedError': () => import('./report-failed.error.ts'),
+  },
+});
+```
+
+**What it brings.**
+
+- The cold start loads only what the first call needs.
+- A class can be found by name before it is loaded, so revived errors and FQN lookups work.
+- A half-loaded unit never stays behind.
+
+## One middleware model on every transport
+
+**Situation.** The same authentication, tenant check and timing must run on HTTP routes, on each
+WebSocket message, on gRPC calls and on broker messages.
+
+**In NestJS.** Five concepts (middleware, guards, interceptors, pipes, exception filters), each with
+its own interface, order and scope. Middleware is HTTP only, and a guard tells transports apart
+with `ExecutionContext.switchToHttp()` / `switchToRpc()`.
+
+**What Leyyo offers.** One concept in three kinds: `defineEnricher` (adds to the context),
+`defineCheck` (yes or no, failing with its own error class, at the `request` or the `input`
+stage) and `defineInterceptor` (wraps the work). Middleware is added for the application
+(`pipeline.use`), a class or a method, and the scopes add up. The caller's request is
+`CALL_REQUEST` on every transport that has one.
+
+```ts
+const tenantCheck = defineCheck({
+  fqn: 'com.acme.TenantCheck',
+  contexts: ['http', 'ws', 'grpc'],
+  failure: ForbiddenError,
+});
+tenantCheck.setCallback((ctx) => ctx.find(CALL_REQUEST)?.headers['tenant-id'] !== undefined);
+export const TenantCheck = tenantCheck.factory(() => tenantCheck.decorate());
+```
+
+**What it brings.**
+
+- One check written once runs unchanged on every transport.
+- Middleware of another context on a handler is refused at compile time, not ignored.
+- The guard-versus-pipe ordering is settled by the stage of a check.
+
+## Time limits on every call
+
+**Situation.** A handler that sometimes takes 30 seconds should fail with 504 after 3, and slow
+calls should be visible in the logs before they become timeouts.
+
+**In NestJS.** A timeout needs a hand-written interceptor with rxjs `timeout()`; duration classes
+are the team's own metrics.
+
+**What Leyyo offers.** `@Timeout(ms)` is a built-in interceptor answering 504
+(`HandlerTimeoutError`); `@Duration({ expectedMs, warnMs, errorMs })` classifies every call, which
+is measured end to end and logged at the level of its class.
+
+```ts
+@Get('/report')
+@Timeout(3_000)
+@Duration({ warnMs: 500, errorMs: 2_000 })
+report(input: ReportQuery): Promise<ReportDto> { ... }
+```
+
+**What it brings.**
+
+- A slow call is a `warn` line before it is an incident.
+- The same limits hold on every transport; a time Node cannot wait (above 2^31-1 ms) is refused at
+  startup instead of firing after 1 ms.
+
+## A context in every call, with typed fields
+
+**Situation.** The tenant id, the caller's identity and the correlation id must be readable deep in
+a repository or a logger, in HTTP requests as well as cron jobs, broker messages and CLI commands,
+without passing them through every method.
+
+**In NestJS.** Nothing is built in; nestjs-cls is the usual answer, solid and widely used, set up
+per transport. Context values are untyped keys, and which may leave the service or be logged is the
+team's own rule.
+
+**What Leyyo offers.** `asl` is in the core: every handler call on every transport, lifecycle
+stages, jobs and commands run in their own context. `defineAslRules` gives a typed set of fields
+with rules: `setOnce`, `pii`, `propagate`, `kinds`, an OpenTelemetry `attribute` name.
+
+```ts
+interface TenantFields {
+  id: string;
+  userName: string;
+}
+
+export const tenant = defineAslRules<TenantFields>('com.acme.Tenant', {
+  id: { type: 'leyyo.core.PlainText', setOnce: true, propagate: true },
+  userName: { type: 'leyyo.core.PlainText', pii: true },
+});
+
+tenant.set('id', 't1'); // in the authentication
+tenant.id; // anywhere in the call
+```
+
+**What it brings.**
+
+- One context model for HTTP, WebSocket, gRPC, GraphQL, cron, brokers and the CLI.
+- `set` casts to the field's type; a `setOnce` field cannot be overwritten later in the call.
+- Rules that contradict are refused at definition: a field both `pii` and `propagate` (or
+  `render`, or `attribute`) is a developer error.
+
+## Context across services: correlation, baggage and traces
+
+**Situation.** A request crosses five services and a broker. Its correlation id, its tenant and
+its trace must follow it, and personal data must not.
+
+**In NestJS.** The correlation id comes from nestjs-cls or nestjs-pino and is copied into outgoing
+calls by hand; W3C baggage is written by hand; tracing comes from nestjs-otel or the OpenTelemetry
+SDK, whose attribute names differ from the log's.
+
+**What Leyyo offers.** `correlation` reads and writes one configurable header (`Correlation-Id` by
+default, `CORRELATION_HEADER`, `CORRELATION=off`). `propagation.toHeaders` writes every field marked
+`propagate` into the W3C `baggage` header and the active span's `traceparent`;
+`propagation.fromHeaders` reads them back through the fields' rules, as suggestions that a local
+value replaces. With a tracer plugged in (`@leyyo/app-otel`), every handler call gets a span whose
+attributes and the log lines' share one name per value (`callAttributes`).
+
+```ts
+const headers: Record<string, string> = {};
+propagation.toHeaders(headers); // baggage: com.acme.Tenant.id=..., traceparent: 00-...
+```
+
+**What it brings.**
+
+- The transports carry the context; services never write these headers themselves.
+- Personal data never travels: `pii` and `propagate` cannot stand on one field.
+- Logs and spans use the same OpenTelemetry names, so a log line and its trace join in Kibana or
+  any OTel backend.
+
+**Why it is shaped this way.** Inbound baggage is not trusted blindly: a value that fails its rule
+is skipped, an inbound value never freezes a `setOnce` field (the first local set does), and the
+language from the baggage goes through the language policy.
+
+## Config sections as typed classes
+
+**Situation.** A service reads thirty environment variables: numbers, lists, maps, flags. A typo
+in one, or a missing one, should stop the start with every problem listed at once, not crash at the
+first request that reads it.
+
+**In NestJS.** `@nestjs/config` reads `process.env`; validation is a Joi schema or a hand-written
+`validate` function; `registerAs` groups values without class types; lists and maps are parsed by
+hand.
+
+**What Leyyo offers.** A config section is a DTO with `@Config(fqn, { prefix })`: keys are derived
+(`<PREFIX>_<FIELD>`), strings become lists (`a;b`), maps (`k=v;k2=v2`) and numbers (`1_000`), and
+the field rules check them. `config.load()` is all or nothing, with one `ConfigValueError` per key
+(values never shown). `PREFIX=off` switches a section off; `config.report()` tells where each key
+came from.
+
+```ts
+@Config('com.acme.orders.OrdersConfig', { prefix: 'ORDERS' })
+export class OrdersConfig {
+  @Field('leyyo.core.Integer') pageSize = 20; // ORDERS_PAGE_SIZE
+  @Field('string[]') currencies: string[] = ['TRY']; // ORDERS_CURRENCIES=TRY;EUR
+  @Field('Record<string, number>') limits: Record<string, number> = {}; // ORDERS_LIMITS=a=1;b=2
+}
+
+config.get(OrdersConfig).pageSize;
+```
+
+**What it brings.**
+
+- Every problem at the start, in one error; a key of the prefix that no field reads is a warning
+  (a typo).
+- Defaults in code, files (`config/default.json`, `config/<env>.json`) and the environment in
+  layers, and `config.preset` for company-wide values.
+- One key belongs to one section, so the same name never means two things.
+
+## Secrets in config
+
+**Situation.** A database password comes from the environment. It must never appear in a log, a
+config report or an error, and a child process or a crash dump should not find it in `process.env`.
+
+**In NestJS.** `@nestjs/config` keeps secrets in `process.env` like any value; masking them in logs
+is pino `redact` paths the team maintains.
+
+**What Leyyo offers.** `@Secret()` marks a config field: masked in logs, never shown in reports or
+errors, removed from the environment after a successful load (`clearEnv: false` keeps it), changed
+only by a rotation. A secret has no aliases and no alias names its key.
+
+```ts
+@Config('com.acme.orders.PaymentConfig', { prefix: 'PAYMENT' })
+export class PaymentConfig {
+  @Field('leyyo.core.PlainText') @Secret() apiKey!: string; // PAYMENT_API_KEY
+}
+```
+
+**What it brings.**
+
+- A secret leaves the environment as soon as it is read.
+- A value seen in a secret field is masked also where it shows up bare in a log.
+- The hook protocol sends secrets only as HMAC digests, so a registry sees that two services share
+  a password without seeing it.
+
+## Driver config: aliases, fallbacks and sections read on demand
+
+**Situation.** A PostgreSQL driver should read its own `SQL_POSTGRES_HOST`, but also the standard
+`PGHOST`; a CockroachDB driver built on it should fall back to the PostgreSQL keys; and a driver
+nobody uses should not fail the start for missing keys.
+
+**In NestJS.** Each driver module has its own options and reads `process.env` its own way;
+fallback chains are code in `useFactory`.
+
+**What Leyyo offers.** `@Alias('PGHOST')` gives a field other environment keys, read in order when
+its own key is missing; `fallback: 'SQL_POSTGRES'` makes that prefix the last alias of every
+non-secret field; `onDemand: true` builds a section on its first read, with all its problems at
+once.
+
+```ts
+@Config('leyyo.sql.postgres.SqlPostgresConfig', { prefix: 'SQL_POSTGRES', onDemand: true })
+export class SqlPostgresConfig {
+  @Alias('PGHOST') @Field('leyyo.core.PlainText') host = 'localhost';
+  @Alias('PGPORT') @Field('leyyo.core.Integer') port = 5432;
+}
+```
+
+**What it brings.**
+
+- The standard variables of a tool work without a line of code.
+- A driver that is never used costs nothing at start.
+- `config.report()` says whether a value came from the key, an alias, a fallback or a default.
+
+## Settings next to config, and listeners of changes
+
+**Situation.** Some values are not deployment config but tunable behavior with sane defaults: the
+batch size of a worker, a feature threshold. They should come from files and a settings server and
+may change while the service runs.
+
+**In NestJS.** There is no distinction; reloading config while running and notifying the code are
+the team's own work.
+
+**What Leyyo offers.** `@Settings(fqn)` is a second kind next to `@Config`: never the environment,
+no secrets, a default in code for every field; layers are code, the packages' and the
+application's `assets/settings/default.json`, settings servers, then changes while running.
+`@OnConfigChange(Section, field?)` listens to changes of open fields; `@Sealed` closes a field to
+them. Applying changes while running is `@leyyo/app-config` (leyyo/app-mono): validated first,
+rolled back when a listener fails.
+
+```ts
+@Settings('com.acme.orders.WorkerSettings')
+export class WorkerSettings {
+  @Field('leyyo.core.Integer') batchSize = 500;
+}
+
+@Injectable()
+class OrderWorker {
+  @OnConfigChange(OrdersConfig, 'pageSize') onPageSize(): void { ... }
+}
+```
+
+**What it brings.**
+
+- Defaults ship with the package; a deployment changes only what differs.
+- A change while running is all or nothing and never half-applied.
+- Without `@leyyo/app-config` nothing changes after the load: the core only registers listeners.
+
+## Logs that mask personal data everywhere
+
+**Situation.** A developer logs `{ user }` while debugging, and the user's email and phone number
+land in Elasticsearch, a GDPR incident.
+
+**In NestJS.** The built-in `Logger` writes what it is given; with nestjs-pino a team lists
+`redact` paths, which miss every field not on the list and every value logged bare.
+
+**What Leyyo offers.** Masking follows the field and the type, not paths: `@Pii({ mask })` on a DTO
+field (`type`, `full`, `partial`, `remove`), `@Secret`, `@Exclude`, a built-in list of sensitive
+keys (`authorization`, `password`, `token`, ...; `LOG_PII_KEYS` adds more), Bearer, Basic and JWT
+values. `knownPii` remembers values recently seen in such a field and masks them also where they
+show up bare. Lines have size limits, an error is written in full only once, and causes are kept.
+
+```ts
+class UserDto {
+  @Field('leyyo.core.Email') @Pii() email!: string;
+  @Field('leyyo.core.PlainText') @Pii({ mask: 'partial' }) phone!: string;
+}
+
+logger.named(OrderService).info('order created', () => ({ orderId, user }));
+```
+
+**What it brings.**
+
+- A forgotten redact path does not leak; the DTO says what is personal.
+- Fields as a function are built only when the line is written.
+- Text lines on a developer machine, JSON on a server; writers and schemas (stdout, pino, ECS) are
+  providers of leyyo/log-mono.
+
+**Why it is shaped this way.** `knownPii` is a safety net, not a guarantee: values stay 10 minutes,
+at most 10,000 of them, and only strings of 5 to 256 characters that are neither digits only nor
+one plain word, so common values never blind the logs.
+
+## Optional connections and health without a hard dependency
+
+**Situation.** A cache is nice to have: when it is down the service should start anyway, fail fast
+on cache calls, and show the state on its readiness endpoint. A library that talks to a database
+wants to register a health check and metrics without forcing a metrics package on every
+application.
+
+**In NestJS.** A connection that fails at start usually fails the bootstrap; terminus reports
+health but does not change how calls behave meanwhile. A library that wants health checks depends
+on terminus.
+
+**What Leyyo offers.** Every connection is required unless its setup says `.optional()`: an optional
+one is retried in the background (1 s doubling to 30 s, with jitter) and its operations fail at once
+with the area's unavailable error. `healthChecks`, `metricFactory` and `drainNeeds` are contracts
+of the core, no-ops until `@leyyo/app-infra` plugs in.
+
+```ts
+const published = metricFactory.createCounter({
+  name: 'broker_messages_published_total',
+  help: 'Messages published to a topic',
+  labelNames: ['connection', 'topic'],
+});
+
+if (!healthChecks.has('broker-main')) {
+  healthChecks.register({ name: 'broker-main', critical: false, check: () => broker.ping() });
+}
+```
+
+**What it brings.**
+
+- A down cache does not stop a deploy, and calls fail fast instead of waiting for a network
+  timeout.
+- `/infra/ready` shows `required` and `usedBy` per connection.
+- Libraries stay light: what they register before a backend exists is handed to it later.
+
+## Tasks that run with the application's config
+
+**Situation.** Creating collections and indexes or replaying dead letters needs the service's
+config and connections, but no server should listen.
+
+**In NestJS.** A script calls `NestFactory.createApplicationContext(AppModule)`, written per task.
+
+**What Leyyo offers.** A package defines a task; `leyyo run <name>` starts the application to the
+bootstrap stage only, runs it, shuts down and exits with 1 on failure. Hosts that take messages do
+not mount in a task.
+
+```ts
+tasks.define({
+  name: 'entity.schema',
+  description: 'Creates the collections and indexes',
+  run: async (args) => { ... },
+});
+```
+
+**What it brings.**
+
+- A standard form for maintenance scripts, listed with `leyyo run`.
+- No listener consumes messages while a task runs.
+
+## Hooks to a central application, never in the way (2026-11-08, hub 2026-11-10)
+
+**Situation.** A platform team wants to know which service uses which database, with which driver
+and settings, and wants to set log levels or pause readers from one central application.
+
+**In NestJS.** Nothing exists; such a registry, remote log levels and pausing consumers are written
+per company.
+
+**What Leyyo offers.** Every area calls a hook interface at fixed points (a connection opened or
+closed, the jobs of a scheduler) with metadata only, never values of the work and never
+measurements; a hook never blocks or fails the work. The hub of `@leyyo/core` keeps the channels of
+every area in both directions over a transport the application picks (HTTP, broker, its own); only
+the application attaches it. Commands coming down are signed (Ed25519 or HMAC, `HUB_VERIFY_KEY`) and
+the areas that change behavior are opt-in.
+
+```ts
+hub.use(transport); // in the application, once
+sourceHooks.hook(transport); // every connection of every area reports through it
+```
+
+**What it brings.**
+
+- A central view of every service's connections, endpoints and jobs without code in the services.
+- Secrets leave only as HMAC digests; unsigned, expired or replayed commands are dropped.
+- A hub that never answers cannot hold the start: every call has a time limit and is retried in
+  the background.
+
+**Why it is shaped this way.** Hooks tell what exists, not how much: counts and durations are
+metrics. Sending them through hooks would make traffic grow with the work instead of with changes.
+
+## One HTTP contract for the server and the client
+
+**Situation.** Service A calls service B's REST API. B's controller and A's client must agree on
+paths, bodies, statuses and errors, and today they agree only until someone changes one side.
+
+**In NestJS.** `HttpModule` (axios) is untyped and route decorators are server metadata no client
+reads. ts-rest (with zod schemas) or nestia's SDK generation tie the two sides, from outside Nest;
+nestia does it well, by generating code.
+
+**What Leyyo offers.** `@HttpApi` and its route decorators live in `@leyyo/common-http`, which
+belongs to neither side: the controller of leyyo/server-mono extends the contract, the `@Remote`
+client of leyyo/http-mono extends the same class, both read the same registry metadata at runtime.
+
+```ts
+@HttpApi('/orders')
+export class OrderApi {
+  @Get('/:orderId')
+  @Input(OrderIdDto)
+  @Output(OrderDto)
+  @Throws(OrderLockedError)
+  one(input: OrderIdDto): Promise<OrderDto> {
+    return contract(input);
+  }
+}
+```
+
+**What it brings.**
+
+- No generation step and no second schema language: a change to the contract changes both sides.
+- Errors listed in `@Throws` are revived by class on the client and documented in OpenAPI.
+- The contract is optional: a service that nobody calls writes one `@Controller` class, as in Nest.
+
+## One input DTO with a source per field
+
+**Situation.** An endpoint takes an id from the path, paging from the query, an idempotency key from
+a header, a session from a cookie and a file upload. The client must write each in the same place.
+
+**In NestJS.** `@Param`, `@Query`, `@Body`, `@Headers` arrive as separate method parameters, each
+validated on its own; a client knows none of it.
+
+**What Leyyo offers.** One input DTO per route; each field names its source (`@Path`, `@Query`,
+`@Header(name?)`, `@Cookie(name?)`, `@Body`, `@Upload({ maxSizeBytes, types })`). A field without
+one is a path parameter when the path names it, else query for `GET` and `DELETE`, else body.
+
+```ts
+class CreateInvoiceInput {
+  @Path() @Field('leyyo.core.Integer') orderId!: number;
+  @Header('Idempotency-Key') @Field('leyyo.core.PlainText') idempotencyKey!: string;
+  @Upload({ maxSizeBytes: 5_000_000, types: ['application/pdf'] })
+  @Field('leyyo.http.HttpFile')
+  attachment!: HttpFile;
+}
+```
+
+**What it brings.**
+
+- Everything about the input is validated in one walk, with one `ValidationError`.
+- The remote client reads the same sources and writes each field where the server expects it.
+- Two sources on one field are a conflict found at startup.
+
+## Lists with paging and filters by contract
+
+**Situation.** Every list endpoint should page with `limit` and `offset`, correct out-of-range
+values instead of failing, answer `{ items, pagination }`, and accept filters without passing
+caller input into a query unchecked.
+
+**In NestJS.** Nothing is built in; each team writes its paging DTO, envelope and filter parser.
+
+**What Leyyo offers.** `PageQuery` (`limit` 1 to 100, 20 by default; `offset` from 0; corrected,
+never refused), `HttpList<T>` with `HttpList.of(items, { limit, offset, total })` and
+`HttpList.type(OrderDto)` for `@Output`, and `HttpFilterRequest` for `POST .../filter`.
+`httpListFilter.apply` filters, sorts and pages records in memory against the fields a list allows.
+
+```ts
+@Get()
+@Input(PageQuery)
+@Output(HttpList.type(OrderDto))
+list(input: PageQuery): Promise<HttpList<OrderDto>> {
+  return contract(input);
+}
+```
+
+**What it brings.**
+
+- One list shape across services and front ends.
+- A field, an operator or a value the list does not allow is a `BadRequestError`; `matches` is left
+  out, so a caller's pattern cannot make the server spend its time on one call.
+
+## API versions in the media type (2026-11-06, rules 2026-11-13)
+
+**Situation.** A route changes in a way old clients cannot take. Both versions must be served on
+the same path, and clients written before versioning must not break.
+
+**In NestJS.** Versioning supports URI, header, media type and custom strategies; Nest offers more
+strategies than Leyyo.
+
+**What Leyyo offers.** `@Version(n)` on a second method of the contract with the same method and
+path; the version travels only in the media types (`Accept: application/json; version=2`). No
+version means 1, version 1 is never written, and a version the route lacks is 406 or 415.
+
+```ts
+@Get('/:orderId')
+@Version(2)
+@Input(OrderIdDto)
+@Output(OrderV2Dto)
+oneV2(input: OrderIdDto): Promise<OrderV2Dto> {
+  return contract(input);
+}
+```
+
+**What it brings.**
+
+- Old clients keep getting byte-for-byte the same answers.
+- The server, the remote client and the OpenAPI document (one operation, several media types) read
+  the same declaration.
+
+**Why it is shaped this way.** One strategy keeps paths stable and every client the same; message
+topics keep their own `dataVersion` instead.
+
+## Texts in layers, from files to a text server
+
+**Situation.** Every package ships its texts (error messages, enum labels), the application
+overrides a few, a text server holds the translators' work, and a fix must reach running pods
+without a deploy.
+
+**In NestJS.** nestjs-i18n reads translation files, has typed keys and many language resolvers, and
+can watch local files. Texts of the packages, a remote text server and changes while running are
+the team's own work.
+
+**What Leyyo offers.** `@leyyo/common-i18n` reads `assets/i18n/{language}.json` of every package,
+then of the application, then text servers (`texts.useRemote`), then changes while running
+(`texts.ota.apply`); a later layer wins. `texts.watch()` follows a Kubernetes ConfigMap.
+
+```ts
+texts.find('leyyo.entity.OnDelete', 'mark'); // in the call's locale
+texts.find('leyyo.entity.error', 'RecordNotFoundError', { params: { entity: 'order', id: 7 } });
+texts.find('leyyo.entity.OnDelete', 'mark#hint', { language: 'tr' }); // a variation
+```
+
+**What it brings.**
+
+- A package's texts come with the package; an application overrides only what it changes.
+- A typo fixed on the text server reaches every pod while it runs.
+- A test checks that the texts of the packages are complete.
+
+## The call's language on every transport, for errors and values (2026-11-14)
+
+**Situation.** A Turkish user calls through a gateway, a broker message continues the work, and an
+error comes back. The error and the enum labels must be in Turkish at every hop.
+
+**In NestJS.** nestjs-i18n resolves the language for HTTP and has resolvers for other contexts;
+error texts and enum texts are the application's own mapping.
+
+**What Leyyo offers.** `callLanguage` holds the call's language in the context, set from
+`Accept-Language` through `languagePolicy`, and is propagated with the baggage. Importing
+`@leyyo/common-i18n` makes it the core's error text source: an error class `a.b.Name` is written
+with the text `Name` of the root `a.b.error` in the caller's language, with its params.
+`@leyyo/i18n-locale` (leyyo/i18n-mono) adds regions, scripts and fallback chains.
+
+```json
+{
+  "com.acme.sales.error": { "OrderLockedError": "{{orderId}} numaralı sipariş kilitli" },
+  "com.acme.orders.OrderStatus": { "new": "Yeni", "paid": "Ödendi" }
+}
+```
+
+**What it brings.**
+
+- Errors are translated by class, never by a code or a message.
+- The same language on HTTP, WebSocket, gRPC, messages and jobs.
+- `Content-Language` and dates, numbers and money in templates follow the same locale.
+
+## Retries, breakers, transactions and caching on methods (planned, todo [43]-[46], [110])
+
+**Situation.** A service method calls a flaky partner, writes to two tables that must commit
+together, or reads a record that rarely changes. The team wants to say so with one decorator on
+the method, not with a wrapper in every caller.
+
+**In NestJS.** Interceptors wrap handlers only. Service methods need community packages, each with
+its own model: opossum for circuit breakers, rxjs `retry` or p-retry, `@nestjs-cls/transactional`
+for transactions (mature today), `@toss/nestjs-aop` for method interceptors; Nest's own
+`CacheInterceptor` caches handler answers only.
+
+**What Leyyo plans.** First a method interceptor of the registry that wraps any method of an
+`@Injectable`, with its order and context (todo [110]); then, built on it, `@CircuitBreaker` on
+service methods and on the calls of `@leyyo/http` and `@Remote` ([43]), `@Retryable` on
+`@leyyo/util-retry` ([44]), a declarative `@Transactional` with propagation (`required`,
+`requires-new`, ...) and isolation over the unit of work of the `call` scope ([45]), and
+`@Cacheable` with its eviction on `@leyyo/cache-aside` ([46]). Not available yet.
+
+**What it will bring.**
+
+- One way to wrap a method, so the four decorators share order and context instead of each
+  wrapping methods its own way.
+- Transactions on the same call scope every transport already ends with `complete` and `fail`.
+- Retries with the jitter and `Retry-After` handling of the platform's one retry tool.
+
+## Developer warnings that can be silenced on purpose (planned, todo [63])
+
+**Situation.** The framework warns about a recommendation the code does not follow (a setting that
+matches no class, no security layer). The team decided to keep it so in one place and wants that
+one warning gone, with the reason written down.
+
+**In NestJS.** Startup warnings are plain log lines; silencing one means raising the log level.
+
+**What Leyyo offers today.** `developerWarnings.warn(key, message, { hint, fix })` logs a
+`DeveloperWarning` once per key and place, with the same `where`, `why` and `fix` block as a
+developer error.
+
+**What Leyyo plans.** Every such warning becomes a `DeveloperWarning` with a dot-case key
+(`leyyo.core.security.none`), and `@Suppress(key, reason)` on a class or a method silences it
+there: the warning is logged at `debug` with its reason. The startup size check moves to ESLint
+rules of `@leyyo/cli-eslint`. Not available yet.
+
+**What it will bring.**
+
+- An exception to a recommendation is visible in the code, with its reason, next to what it
+  concerns.
+- Runtime states (a connection down) stay plain log lines and cannot be silenced this way.
+
+## Checks compiled into one function (planned, todo [65])
+
+**Situation.** A hot endpoint takes a large DTO thousands of times a second; walking it field by
+field costs more than a compiled check would.
+
+**In NestJS.** typia compiles checks ahead of time and is faster than Leyyo's walk today.
+
+**What Leyyo plans.** A class's checks compiled into one function at its first use, as ajv and
+typia do, fitting the lazy design of the type records. Until then typia is faster. Not available
+yet.
+
+**What it will bring.**
+
+- The same rules and paths, at the speed of compiled code.
+- Nothing compiled at startup: only the DTOs that are used.
+
+## A data protection key ring (planned, todo [49])
+
+**Situation.** Cookies, tokens and sensitive fields are encrypted with a key; the key must rotate
+without breaking what was encrypted with the old one, and live in a store, not in an environment
+variable of every pod.
+
+**In NestJS.** Nothing is built in; teams use Node's `crypto` with their own key handling.
+
+**What Leyyo plans.** A data protection area after ASP.NET Core's Data Protection API: a key ring
+with rotation, kept in a store, that encrypts and decrypts cookies, tokens and sensitive fields.
+Not available yet.
+
+**What it will bring.**
+
+- Rotation as a feature, not a migration.
+- One way to protect values across the caller, security and entity packages.
+
+## At parity with NestJS
+
+Some features of these packages work about as well in Nest, natively or with a well-known package,
+and need no story of their own:
+
+- `Preset` and `applyDecorators`; view and validation groups (`defineView`, `defineGroup`) and the
+  groups of class-validator and class-transformer.
+- Mapped types (`PartialType`, `PickType`, `OmitType`, `IntersectionType`) and
+  `@nestjs/mapped-types`; Leyyo's also carry PII marks, views and groups.
+- One error class per HTTP status and Nest's built-in exceptions.
+- Logs as text on a developer machine and JSON on a server, with lines held until the setup is
+  verified, and `ConsoleLogger`'s json mode with `bufferLogs`.
+- `compileHandler` as the transport-neutral core of every handler, and Nest's enhancers.
+- File uploads with limits (`@Upload`) and Nest's `FileInterceptor`; `@Status` and `@HttpCode`.
