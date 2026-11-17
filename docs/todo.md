@@ -410,8 +410,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   source and registered by the core; `@Discriminator(field, map?)`; `Discriminated<field, map>` in
   `@leyyo/rule-types` (leyyo/rule-mono); a union's field chosen among its members' (several common
   fields: the union names one, else an error with the candidates); members told apart by a required
-  key of their own when no field is common (`by: 'key'`, `defineVariants.byKey`), with the
-  `leyyo doctor` note recommending a field for own APIs; conflicts (same: fine, different: a
+  key of their own when no field is common (`by: 'key'`, `defineVariants.byKey`); conflicts (same: fine, different: a
   developer error, no silent precedence) checked by `leyyo gen` and at the start, a late
   registration a `LateSetupError`; the input walk, OpenAPI `oneOf` with `discriminator` and
   `mapping` (leyyo/doc-mono), `SampleBuilder` and GraphQL unions (leyyo/graphql-mono) from the same

@@ -759,12 +759,14 @@ type by it.
   at the start: declare a field (`defineVariants`) or the keys.
 - Declared by hand when the computed keys do not fit: `defineVariants.byKey({ type: Car,
 passengers: Bus, capacity: Truck })`; the conflict rules above apply.
-- Its limits: OpenAPI has no `discriminator` for it (only `oneOf` with each member's `required`),
-  and a field added later to another member (`capacity` on `Bus`) breaks it for every client.
-- So for an API of one's own, the recommended way is a field on the wire
-  (`defineVariants('kind', VehicleKind, { car: Car, bus: Bus, truck: Truck })`, also without the
-  field in the TypeScript types); `leyyo doctor` suggests it for a union told apart by keys (a
-  note, not an error). The keys are the way for APIs one cannot change.
+- What matters is that the runtime finds the member: once picked, the value is walked as that
+  member (its fields, validators, pipes, extra mode) and its problems name that member's fields.
+  OpenAPI shows such a union as `oneOf` with each member's `required`, which is enough (user,
+  2026-11-17).
+- Its one risk is a later change: a field added to another member (`capacity` on `Bus`) makes two
+  members alike. `leyyo gen` reports it at build time and the core at the start, so it never breaks
+  silently. A field on the wire (`defineVariants('kind', ...)`) does not have this risk; it stays
+  an option, with no note pressing for it.
 
 ### Members that hold each other
 
