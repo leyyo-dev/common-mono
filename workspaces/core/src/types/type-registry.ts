@@ -265,6 +265,11 @@ export function classOfNode(
   if (typeof target === 'function') {
     return target as abstract new (...args: never[]) => unknown;
   }
+  // A registered type (a built-in, an enum, a literal, a defineType) is no shape: asking the
+  // records for it would read every types.json while the config loads.
+  if (builtins.has(node.name) || byFqn.has(node.name)) {
+    return undefined;
+  }
   // A shape (a plain interface named by its FQN) stands for the class made for it, so every reader
   // of DTO fields (documents, schemas, contracts) reads shapes as they read classes.
   return shapeClassProvider?.(node.name);

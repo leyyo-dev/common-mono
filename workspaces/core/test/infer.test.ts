@@ -5,6 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   AllowExtraProperties,
+  config,
+  Container,
+  DeveloperError,
+  Lifecycle,
   classOfNode,
   Dto,
   Exclude,
@@ -47,6 +51,7 @@ function useRecords(types: Readonly<Record<string, TypeRecord>>, version = 1): s
 }
 
 afterEach(() => {
+  config.$testReset();
   logger.$testReset();
   packageAssets.$testReset();
   typeRecords.$testReset();
@@ -694,6 +699,28 @@ describe('[53.10] files of packages and of the application', () => {
     );
     typeRecords.$testReset();
     assert.ok(typeRecords.find('com.acme.app.Only') !== undefined);
+  });
+
+  test('[53.10.2] LIFECYCLE_SHOULD_WARM_UP_TYPES reads the files at the start', async () => {
+    useRecords({}, 2);
+    const start = async (env: Record<string, string>): Promise<unknown> => {
+      config.$testReset();
+      config.load({ sources: [testTool.source(env, 'env')] });
+      typeRecords.$testReset();
+      const lifecycle = new Lifecycle({ container: new Container({ classes: [] }) });
+      try {
+        await lifecycle.start();
+        await lifecycle.stop();
+        return undefined;
+      } catch (e) {
+        return e;
+      }
+    };
+    // Off by default: the broken file is read only at the first lookup.
+    assert.equal(await start({}), undefined);
+    const error = await start({ LIFECYCLE_SHOULD_WARM_UP_TYPES: 'true' });
+    assert.ok(error instanceof DeveloperError);
+    assert.equal(error.code, 'leyyo.core.types.version');
   });
 });
 

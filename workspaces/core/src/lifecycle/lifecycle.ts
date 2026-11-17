@@ -28,6 +28,7 @@ import { hub } from '../hook/hub.ts';
 import { LifecycleHookError } from './lifecycle-hook.error.ts';
 import { LifecycleTimeoutError } from './lifecycle-timeout.error.ts';
 import { DEFAULT_STOP_TIMEOUT_MS, LifecycleConfig } from '../config/lifecycle.config.ts';
+import { typeRecords } from '../pipeline/type-records.ts';
 
 /** The longest timer of Node.js. */
 const MAX_STOP_TIMEOUT_MS = 2_147_483_647;
@@ -239,6 +240,9 @@ export class Lifecycle {
         for (const warning of this._settings.load()) {
           log().warn('settings match no class', { warning });
         }
+      }
+      if (this._config.get(LifecycleConfig).shouldWarmUpTypes) {
+        typeRecords.warmUp();
       }
       logger.verify();
       provider.verify();

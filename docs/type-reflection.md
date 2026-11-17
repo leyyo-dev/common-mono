@@ -57,6 +57,11 @@ generated `types.json` with no `@Field` at all.
 - Built 2026-11-17 (step 5, first half): `leyyo.core.PlainText` and `leyyo.core.Integer` as types
   (they cast as `text` and `integer`) and validators (their options; `Integer` gives `type: integer`
   in JSON Schema); `leyyo codemod formats` rewrites the decorators.
+- Built 2026-11-17 ([62]): `LIFECYCLE_SHOULD_WARM_UP_TYPES` (off by default) reads the records
+  while the application starts, so a broken file fails the start. A registered type (a built-in,
+  an enum, a literal, a `defineType`) is never looked up as a shape, so loading the config no longer
+  reads every `types.json`. `Latitude` and `Longitude` of `@leyyo/rule-types` are numbers (the
+  validators' `primitive`), a numeric text read as one.
 - Done 2026-11-17 (step 5, second half): every repository rewritten with `leyyo codemod formats`
   and published; the built-in names `text` and `integer` are gone from the type expression
   (leyyo/core 2.0.16). The two formats stay built-in types under their FQNs (a trimmed, non-empty

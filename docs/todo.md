@@ -95,11 +95,12 @@ The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, t
 
 - [62][hot] Type reflection, step 1 of [62], [102]-[106] ([102]-[104], [107] done 2026-11-17), what
   is left (the rest built 2026-11-17: `@Infer`, `typeRecords`, format types by a validator's FQN
-  with the canonical pipe implied): read `types.json` per package at the first use of a type of that
-  package, tied by `defineFqnScope` (today every file is read at the first lookup); the warm-up as a
-  setting (`typeRecords.warmUp()` exists); a missing record on a developer machine logged as `error`
-  and written to `.TODO.md` (g:tdo.1.2) once the core has a writer for it; the `primitive` of the
-  rule-mono formats that are not texts (`IsLatitude`, `IsLongitude`).
+  with the canonical pipe implied, `LIFECYCLE_SHOULD_WARM_UP_TYPES`, the `number` primitive of
+  `IsLatitude` and `IsLongitude`): read `types.json` per package at the first use of a type of that
+  package, tied by `defineFqnScope` (today every file is read at the first lookup; Claude,
+  2026-11-17, recommends dropping it: an application reads only its merged file, and a scope knows
+  its prefix but not its package); a missing record on a developer machine logged as `error` and
+  written to `.TODO.md` (g:tdo.1.2) once the core has a writer for it.
 - [106][hot] Type reflection, step 6, what is left (done 2026-11-17: an application's merged file is
   the only one read; a package's file must name its package): outside an application (a library's
   tests), the records of a types-only package that never registers, resolved by Node.js from the
@@ -389,3 +390,21 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
     version), Angular with prerendered pages; radar's notifications link to its changelog and
     migration pages, its tutorials open their blueprint in studio.
 - [23][low] Write tutorials and a getting-started guide.
+
+## Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [115][mid] `docs/hooks.md` section 7.4 joins `HUB_MESSAGING_COMMANDS` with `,` (`broker,queue`);
+  the field is a `List`, so `;` (`broker;queue`), as the app-hub README has it.
+- [116][mid] `docs/hooks.md` section 1 marks refusing routes under `/leyyo/` as to do; it is built
+  (`server-mono/workspaces/base/src/server/reserved-path.ts`).
+- [117][mid] `docs/orm-adapters.md` names the decorator `@InSearch`; leyyo/orm-mono exports
+  `Search`.
+- [118][mid] `docs/STATUS.md` (Phase 3-3) says a list answer is a plain array with `Total-Count` and
+  `Result-Offset` headers; `workspaces/http/src/list.ts` sends `{ items, pagination }` and no paging
+  headers.
+- [119][mid] `docs/nestjs-comparison.md` section 19 quotes `toFailWith(NotFoundError, { ... })`,
+  which does not exist; the test kit has `testKit.assertFailure(outcome, ErrorClass, params)`.
+- [120][mid] `docs/hooks.md` 6.1.1 and 6.3 put `localEvents` in `@leyyo/core`; it moved to
+  `@leyyo/app-events` (leyyo/app-mono).
