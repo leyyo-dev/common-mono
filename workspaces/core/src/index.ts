@@ -513,6 +513,12 @@ export {
 export { unionMembers, type HeldMember, type UnionMembers } from './types/union-members.ts';
 export { formatPrimitiveOf } from './pipeline/rules.ts';
 export {
+  ruleRelations,
+  type CoverOf,
+  type RuleCover,
+  type RuleRelations,
+} from './pipeline/rule-relations.ts';
+export {
   Alias,
   ClearEnv,
   Config,

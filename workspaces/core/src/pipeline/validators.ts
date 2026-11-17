@@ -148,6 +148,15 @@ export interface IntegerOptions {
  */
 export const PlainText = defineValidator<PlainTextOptions | undefined>({
   fqn: 'leyyo.core.PlainText',
+  // The cast trims and refuses an empty text; the options are the limits of the rule-mono rules.
+  covers: {
+    rules: ['leyyo.rule.Trim', 'leyyo.rule.NotEmpty'],
+    options: {
+      min: 'leyyo.rule.MinLength',
+      max: 'leyyo.rule.MaxLength',
+      singleLine: 'leyyo.rule.SingleLine',
+    },
+  },
   message: 'Must be a text of {{min}} to {{max}} characters on {{lines}}',
   properties: {
     'json-schema': (options) => ({
@@ -176,6 +185,7 @@ export const PlainText = defineValidator<PlainTextOptions | undefined>({
  */
 export const Integer = defineValidator<IntegerOptions | undefined>({
   fqn: 'leyyo.core.Integer',
+  covers: { options: { min: 'leyyo.rule.Min', max: 'leyyo.rule.Max' } },
   primitive: 'number',
   message: 'Must be an integer from {{min}} to {{max}}',
   properties: {

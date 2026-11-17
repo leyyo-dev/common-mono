@@ -22,6 +22,7 @@ import {
 import { peekFqn, setFqn } from '../registry/fqn.ts';
 import { typeRecords, type TypeRecord, type TypeRecordField } from './type-records.ts';
 import { unionMembers } from '../types/union-members.ts';
+import { ruleRelations, type RuleCover } from './rule-relations.ts';
 import type { ExtraMode } from './extra-mode.ts';
 import { classOfNode } from '../types/type-registry.ts';
 import { ruleSets, type RuleSet, type RuleSetKind, type RuleSetRef } from './rule-set.ts';
@@ -143,6 +144,16 @@ export interface ValidatorSpec<O> {
    * of the type it sees), later `graphql`. Callers read them through `fieldsOf(cls)`.
    */
   readonly properties?: Readonly<Record<string, RuleProperty<O>>>;
+  /**
+   * What it covers, for the warnings on what a field says twice (`ruleRelations`): the rules it
+   * applies already and the rule each option stands for (`PlainText`: `rules: ['leyyo.rule.Trim']`,
+   * `options: { max: 'leyyo.rule.MaxLength' }`). Never changes what runs.
+   */
+  readonly covers?: RuleCover;
+  /** The rules (formats) that cover this one already: `coveredBy: ['leyyo.core.PlainText']`. */
+  readonly coveredBy?: readonly string[];
+  /** The rules this one is the same as: `sameAs: ['leyyo.rule.Trim']`. */
+  readonly sameAs?: readonly string[];
 }
 
 /** Specification of a pipe, passed to `definePipe`. */
@@ -164,6 +175,12 @@ export interface PipeSpec<O> {
    * looks at `ctx.direction`.
    */
   readonly properties?: Readonly<Record<string, RuleProperty<O>>>;
+  /** What it covers, like `ValidatorSpec.covers`. */
+  readonly covers?: RuleCover;
+  /** The rules that cover this one already, like `ValidatorSpec.coveredBy`. */
+  readonly coveredBy?: readonly string[];
+  /** The rules this one is the same as, like `ValidatorSpec.sameAs`. */
+  readonly sameAs?: readonly string[];
 }
 
 /** What a pipe knows about where it runs. */
@@ -458,6 +475,9 @@ interface RuleSpecBase<O> {
   readonly fqn: string;
   readonly validate?: (options: O) => void;
   readonly scopes?: readonly RuleScope[];
+  readonly covers?: RuleCover;
+  readonly coveredBy?: readonly string[];
+  readonly sameAs?: readonly string[];
 }
 
 /**
@@ -470,6 +490,15 @@ function defineRule<O, S extends RuleSpecBase<O>>(
   specs: Map<DecoratorDef<unknown>, ScopedSpec<S>>,
 ): RuleFactory<O> {
   const allowed = spec.scopes ?? ['self', 'items', 'keys', 'values'];
+  if (spec.covers !== undefined) {
+    ruleRelations.cover(spec.fqn, spec.covers);
+  }
+  for (const covering of spec.coveredBy ?? []) {
+    ruleRelations.cover(covering, { rules: [spec.fqn] });
+  }
+  for (const same of spec.sameAs ?? []) {
+    ruleRelations.equate(spec.fqn, same);
+  }
   const factoryOf = (scope: RuleScope): RuleDecorator<O> => {
     const fqn = scope === 'self' ? spec.fqn : `${spec.fqn}.${scope}`;
     if (!allowed.includes(scope)) {
