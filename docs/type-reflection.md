@@ -42,6 +42,12 @@ generated `types.json` with no `@Field` at all.
   `RequiresEvery`, `BanKeysAny`, `BanKeysEvery` of leyyo/rule-mono; `SortedKeys` is a pipe and
   stays on fields); `fieldsOfNode` for the readers. The readers of the other repositories and the
   handler signatures are [107].
+- Built 2026-11-17 (step 4): `ExtraMode` (`strip` with a `warn` log of the keys at most once a
+  minute per DTO, `allow`, `reject`) from `@Dto({ extra })`, `@Strict`, `@AllowExtraProperties`,
+  the `extra` of a record, else `INPUT_EXTRA`; `InputConfig` (`INPUT_MAX_ITEMS` 10,000,
+  `INPUT_MAX_KEYS` 1,000, `INPUT_MAX_DEPTH` 64), applied by `parseInput` only; `@ServerSet` and
+  `ServerSet<T>` (input value ignored), `Secret<T>` (the `Secret` pipe), the `default` of a
+  format's options filling a missing value.
 
 ## `@Infer`: types from TypeScript, opt in per class (user, 2026-11-15)
 
