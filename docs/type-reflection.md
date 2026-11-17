@@ -809,6 +809,23 @@ passengers: Bus, capacity: Truck })`. Each entry is a rule of its member, not of
   silently. A field on the wire (`variants.define('kind', ...)`) does not have this risk; it stays
   an option, with no note pressing for it.
 
+### Built (2026-11-17 and 2026-11-18, todo [121])
+
+- leyyo/common-mono: `variants` (`define`, `defineKeys`, `of`, `discriminatorOf`, `check`) and
+  `variantResolver` (the pure resolution, `pipeline/variant-resolver.ts`), `@Discriminator`,
+  `@DiscriminatorKeys`, the union walk picking by a field or a key, the start check, the
+  discriminators of fields and type aliases in the records, a field on the wire only kept in the
+  input and written by `serialize`.
+- leyyo/rule-mono: `Discriminated`, `DiscriminatedKeys` in `@leyyo/rule-types`.
+- leyyo/cli-mono: `leyyo gen` records them on fields and type aliases, reads `variants.define` /
+  `defineKeys` from the source and checks every union with `variantResolver` at build time; a
+  member of an enum used as a type is its literal; the syntax-only `discriminantOf` is gone (the
+  members' records tell it). `leyyo fill` writes `@Discriminator` for a `Discriminated<>` field of
+  a `@Field` class.
+- leyyo/doc-mono: OpenAPI `oneOf` with `discriminator` and `mapping`; samples keep each member's
+  value. leyyo/graphql-mono: a GraphQL union in answers (`resolveType` by the class, the field or
+  the key); input stays JSON, since GraphQL has no input unions.
+
 ### Members that hold each other
 
 A member whose values all fall inside another member never gets picked, or turns validation off:

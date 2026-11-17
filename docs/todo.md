@@ -403,18 +403,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## Unions (user, 2026-11-17)
 
-- [121][hot] Unions, what is left of `docs/type-reflection.md` ("Unions"; built 2026-11-17: the
-  core's `variants` with `define`, `defineKeys`, `of`, `discriminatorOf`, `@Discriminator`,
-  `@DiscriminatorKeys`, picking by a field or a key, the start check; `Discriminated` and
-  `DiscriminatedKeys` in `@leyyo/rule-types` read by `leyyo gen` on fields; OpenAPI `oneOf` with
-  `discriminator` and `mapping`, and samples, in leyyo/doc-mono): in leyyo/cli-mono, `leyyo gen`
-  reading `variants.define` / `defineKeys` calls from the source and checking the conflicts at
-  build time, a type alias written as `Discriminated<>` (`type Vehicle = Discriminated<...>`), and
-  `discriminantOf` of union aliases replaced by the type checker (other files and packages, parent
-  types, enum members); `leyyo fill` writing `@Discriminator` for a `Discriminated<>` field of a
-  `@Field` class; a field on the wire only (`variants.define('kind', ...)` for types without
-  `kind`) kept through the extra mode and written into the output; GraphQL unions resolving their
-  type by it (leyyo/graphql-mono).
 - [122][hot] Make a union member whose values fall inside another member a developer error: a
   format with its own primitive (`string | Email`, `number | Integer`, `string | PlainText`) and
   two spellings of one type (`List<T> | T[]`); reported by `leyyo gen` and `leyyo fill`
