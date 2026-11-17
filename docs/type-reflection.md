@@ -679,6 +679,16 @@ are build-time settings, so they live in `package.json`:
 - An ESLint rule would need typescript-eslint's type information (slow, heavy to set up);
   the CLI comes first.
 
+## Classes a rule builds (user, 2026-11-18)
+
+`leyyo fill` reads the classes declared or returned inside functions too, so a class a rule builds
+(`defineRule(fqn, (o, Base) => { class CrudBase extends Base { ... } return CrudBase; })`) gets
+its empty `@Field()`s filled where the type is fixed. A type that names the rule's parameters or
+type parameters (`InstanceType<typeof o.entity>`) is known only per build: it is never guessed, a
+warning asks for `@Field(o.entity)` written by hand, which runs per build and so gives the right
+type (cli-mono todo [13], closed). Binding type parameters from the rule's options in the core was
+weighed and dropped: more machinery for a case written by hand in one line.
+
 ## Unions (user, 2026-11-17)
 
 Today a union takes the first member the value already matches, in the written order, then (lenient)
