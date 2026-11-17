@@ -769,6 +769,18 @@ passengers: Bus, capacity: Truck })`; the conflict rules above apply.
   member (its fields, validators, pipes, extra mode) and its problems name that member's fields.
   OpenAPI shows such a union as `oneOf` with each member's `required`, which is enough (user,
   2026-11-17).
+- At one use, next to `@Field`: `@DiscriminatorKeys({ type: Car, passengers: Bus, capacity:
+'com.acme.Truck' })` (classes or FQNs). A decorator of its own, not an overload of
+  `@Discriminator` (user, 2026-11-17): the map's keys mean another thing (field names, not values),
+  and the registry marks the two as conflicting, so both on one field fail when the class is
+  defined. The map is required: a form without it (`@DiscriminatorKeys()`, "compute the keys")
+  was dropped, since keys are used on their own when no field is common, and choosing keys over a
+  common field has no case. The map is checked against the union of `@Field` and against the
+  computed keys, like `@Discriminator`.
+- `DiscriminatedKeys<{ type: Car; passengers: Bus; capacity: Truck }>` (expanding to
+  `Car | Bus | Truck`, adding no field) is not made yet: the keys are computed from the types, so
+  it would only override or document them; Claude's suggestion is to add it at the first need
+  (not decided).
 - Its one risk is a later change: a field added to another member (`capacity` on `Bus`) makes two
   members alike. `leyyo gen` reports it at build time and the core at the start, so it never breaks
   silently. A field on the wire (`variants.define('kind', ...)`) does not have this risk; it stays
