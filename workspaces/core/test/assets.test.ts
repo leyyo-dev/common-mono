@@ -89,6 +89,25 @@ describe('[29.1] reading', () => {
   test('[29.1.4] the application folder defaults to assets next to the main script', () => {
     assert.equal(packageAssets.appDir, join(process.argv[1] ?? '', '..', 'assets'));
   });
+
+  test('[29.1.5] in a bundle every package reads its own folder of the shared assets', () => {
+    const bundle = folder({
+      '@test/a/i18n/en.json': '{"from":"a"}',
+      '@test/b/i18n/en.json': '{"from":"b"}',
+      'i18n/en.json': '{"from":"app"}',
+    });
+    packageAssets.add('@test/a', bundle.url);
+    packageAssets.add('@test/b', bundle.url);
+    packageAssets.useAppDir(join(bundle.dir, 'assets'));
+    testMatch.same(
+      packageAssets.read('i18n', 'en.json').map((f) => [f.origin, f.value]),
+      [
+        ['@test/a', { from: 'a' }],
+        ['@test/b', { from: 'b' }],
+        ['app', { from: 'app' }],
+      ],
+    );
+  });
 });
 
 describe('[29.2] watching', () => {

@@ -36,10 +36,15 @@ export class PackageAssets {
 
   /**
    * Adds the asset folder of a package: the `assets` folder next to the module of `moduleUrl`
-   * (`import.meta.url` of the package's guard file). `packageGuard.register` calls it.
+   * (`import.meta.url` of the package's guard file), or the package's own folder inside it when
+   * it runs from a bundle (`assets/@leyyo/core`). `packageGuard.register` calls it.
    */
   add(packageName: string, moduleUrl: string): void {
-    this._packages.set(packageName, join(dirname(fileURLToPath(moduleUrl)), 'assets'));
+    const assets = join(dirname(fileURLToPath(moduleUrl)), 'assets');
+    // In a bundle every package's module is the bundle, so `leyyo-build assets` puts each
+    // package's files into a folder of its own (`assets/@leyyo/core/...`); it wins when it exists.
+    const own = join(assets, ...packageName.split('/'));
+    this._packages.set(packageName, existsSync(own) ? own : assets);
   }
 
   /** Sets the application's asset folder, instead of the one next to the main script. */
