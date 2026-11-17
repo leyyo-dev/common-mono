@@ -403,19 +403,18 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## Unions (user, 2026-11-17)
 
-- [121][hot] Build the discriminators of `docs/type-reflection.md` ("Unions"): the member's own
-  literal field read with the type checker (other files and packages, parent types, enum members,
-  literals by value; replaces `discriminantOf` of leyyo/cli-mono, which reads the same file only
-  and takes the first candidate); `variants.define(field, list, map)` read by `leyyo gen` from the
-  source and registered by the core (one class: `Variants` / `variants`, `define`, `defineKeys`,
-  `of`; what `$testReset` clears is to be decided); `@Discriminator(field, map?)` and `@DiscriminatorKeys(map)` (a conflicting pair in the registry); `Discriminated<field, map>` and `DiscriminatedKeys<map>` in
-  `@leyyo/rule-types` (leyyo/rule-mono); a union's field chosen among its members' (several common
-  fields: the union names one, else an error with the candidates); members told apart by a required
-  key of their own when no field is common (`by: 'key'`, `variants.defineKeys`); conflicts (same: fine, different: a
-  developer error, no silent precedence) checked by `leyyo gen` and at the start, a late
-  registration a `LateSetupError`; the input walk, OpenAPI `oneOf` with `discriminator` and
-  `mapping` (leyyo/doc-mono), `SampleBuilder` and GraphQL unions (leyyo/graphql-mono) from the same
-  declaration.
+- [121][hot] Unions, what is left of `docs/type-reflection.md` ("Unions"; built 2026-11-17: the
+  core's `variants` with `define`, `defineKeys`, `of`, `discriminatorOf`, `@Discriminator`,
+  `@DiscriminatorKeys`, picking by a field or a key, the start check; `Discriminated` and
+  `DiscriminatedKeys` in `@leyyo/rule-types` read by `leyyo gen` on fields; OpenAPI `oneOf` with
+  `discriminator` and `mapping`, and samples, in leyyo/doc-mono): in leyyo/cli-mono, `leyyo gen`
+  reading `variants.define` / `defineKeys` calls from the source and checking the conflicts at
+  build time, a type alias written as `Discriminated<>` (`type Vehicle = Discriminated<...>`), and
+  `discriminantOf` of union aliases replaced by the type checker (other files and packages, parent
+  types, enum members); `leyyo fill` writing `@Discriminator` for a `Discriminated<>` field of a
+  `@Field` class; a field on the wire only (`variants.define('kind', ...)` for types without
+  `kind`) kept through the extra mode and written into the output; GraphQL unions resolving their
+  type by it (leyyo/graphql-mono).
 - [122][hot] Make a union member whose values fall inside another member a developer error: a
   format with its own primitive (`string | Email`, `number | Integer`, `string | PlainText`) and
   two spellings of one type (`List<T> | T[]`); reported by `leyyo gen` and `leyyo fill`
