@@ -492,22 +492,24 @@ export {
 export {
   Discriminator,
   DiscriminatorKeys,
-  variantResolver,
   variants,
+  type Variants,
+  type VariantRule,
+  type VariantValues,
+} from './pipeline/variants.ts';
+export {
+  variantResolver,
   type FieldDeclaration,
   type KeysDeclaration,
   type VariantDeclaration,
   type VariantDiscriminator,
   type VariantField,
+  type VariantMember,
   type VariantMemberInfo,
   type VariantResolver,
   type VariantRules,
-  type VariantMember,
-  type VariantRule,
-  type Variants,
   type VariantValue,
-  type VariantValues,
-} from './pipeline/variants.ts';
+} from './pipeline/variant-resolver.ts';
 export {
   Alias,
   ClearEnv,
