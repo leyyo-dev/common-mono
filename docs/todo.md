@@ -96,10 +96,7 @@ The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, t
 - [62][hot] Type reflection, step 1 of [62], [102]-[106] ([102]-[104], [107] done 2026-11-17), what
   is left (the rest built 2026-11-17: `@Infer`, `typeRecords`, format types by a validator's FQN
   with the canonical pipe implied, `LIFECYCLE_SHOULD_WARM_UP_TYPES`, the `number` primitive of
-  `IsLatitude` and `IsLongitude`): read `types.json` per package at the first use of a type of that
-  package, tied by `defineFqnScope` (today every file is read at the first lookup; Claude,
-  2026-11-17, recommends dropping it: an application reads only its merged file, and a scope knows
-  its prefix but not its package); a missing record on a developer machine logged as `error` and
+  `IsLatitude` and `IsLongitude`): a missing record on a developer machine logged as `error` and
   written to `.TODO.md` (g:tdo.1.2) once the core has a writer for it.
 - [106][hot] Type reflection, step 6, what is left (done 2026-11-17: an application's merged file is
   the only one read; a package's file must name its package): outside an application (a library's

@@ -62,6 +62,9 @@ generated `types.json` with no `@Field` at all.
   an enum, a literal, a `defineType`) is never looked up as a shape, so loading the config no longer
   reads every `types.json`. `Latitude` and `Longitude` of `@leyyo/rule-types` are numbers (the
   validators' `primitive`), a numeric text read as one.
+- Dropped 2026-11-17 (the user): reading `types.json` per package at the first use of one of its
+  types. An application reads only its merged file, and an FQN scope knows its prefix but not its
+  package; every file is read once, at the first lookup that needs a record.
 - Done 2026-11-17 (step 5, second half): every repository rewritten with `leyyo codemod formats`
   and published; the built-in names `text` and `integer` are gone from the type expression
   (leyyo/core 2.0.16). The two formats stay built-in types under their FQNs (a trimmed, non-empty
