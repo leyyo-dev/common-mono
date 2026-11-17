@@ -46,10 +46,18 @@ export interface TypeRecords {
    * @throws {DeveloperError} `leyyo.core.types.no-record` when there is none.
    */
   get(fqn: string, where: string): TypeRecord;
+  /** The signature of a handler by `{class FQN}.{method}`, for one without `@Input` / `@Output`. */
+  handler(key: string): HandlerSignature | undefined;
   /** Reads the files now instead of at the first lookup. */
   warmUp(): void;
   /** Only for tests: forgets what was read, so the files are read again. */
   $testReset(): void;
+}
+
+/** The signature of a handler `leyyo gen` read: the type expressions of its input and output. */
+export interface HandlerSignature {
+  readonly input?: string;
+  readonly output?: string;
 }
 
 /** The parsed content of one `types.json`. */
@@ -59,10 +67,17 @@ interface TypesFile {
   /** The file of an application with every record it reaches: the only file read then. */
   readonly merged?: unknown;
   readonly types?: Readonly<Record<string, TypeRecord>>;
+  readonly handlers?: Readonly<Record<string, HandlerSignature>>;
 }
 
 class TypeRecordsImpl implements TypeRecords {
   private _records: Map<string, TypeRecord> | undefined;
+  private _handlers = new Map<string, HandlerSignature>();
+
+  handler(key: string): HandlerSignature | undefined {
+    this._load();
+    return this._handlers.get(key);
+  }
 
   find(fqn: string): TypeRecord | undefined {
     return this._load().get(fqn);
@@ -87,6 +102,7 @@ class TypeRecordsImpl implements TypeRecords {
 
   $testReset(): void {
     this._records = undefined;
+    this._handlers = new Map();
   }
 
   /** Reads every `types.json` once; a later layer (the application) wins over a package. */
@@ -129,6 +145,9 @@ class TypeRecordsImpl implements TypeRecords {
         }
         for (const [fqn, record] of Object.entries(content.types ?? {})) {
           records.set(fqn, record);
+        }
+        for (const [key, signature] of Object.entries(content.handlers ?? {})) {
+          this._handlers.set(key, signature);
         }
       }
       this._records = records;

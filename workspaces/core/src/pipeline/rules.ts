@@ -13,7 +13,11 @@ import {
   type UniversalDecorator,
 } from '../registry/registry.ts';
 import { toNode, type TypeInput } from '../types/cast.ts';
-import { resolveType, setFormatTypeProvider } from '../types/type-registry.ts';
+import {
+  resolveType,
+  setFormatTypeProvider,
+  setShapeClassProvider,
+} from '../types/type-registry.ts';
 import { peekFqn, setFqn } from '../registry/fqn.ts';
 import { typeRecords, type TypeRecord, type TypeRecordField } from './type-records.ts';
 import type { ExtraMode } from './extra-mode.ts';
@@ -1122,6 +1126,9 @@ function aliasType(name: string, record: TypeRecord): TypeDef {
 }
 
 const aliasTypes = new Map<string, TypeDef>();
+
+// Readers of DTO fields find a shape's class through `classOfNode`.
+setShapeClassProvider((fqn) => shapeClassOf(fqn));
 
 setFormatTypeProvider((name) => {
   const record = formatValidatorOf(name) === undefined ? typeRecords.find(name) : undefined;

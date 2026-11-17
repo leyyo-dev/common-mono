@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   AllowExtraProperties,
+  classOfNode,
   Dto,
   Exclude,
   ServerSet,
@@ -693,5 +694,18 @@ describe('[53.10] files of packages and of the application', () => {
     );
     typeRecords.$testReset();
     assert.ok(typeRecords.find('com.acme.app.Only') !== undefined);
+  });
+});
+
+describe('[53.11] readers of shapes', () => {
+  test('[53.11.1] classOfNode gives the class of a shape, so readers read its fields', () => {
+    useRecords({ 'com.acme.read.Note': { fields: { text: { type: 'string' } } } });
+    const cls = classOfNode(refType('com.acme.read.Note'));
+    assert.ok(cls !== undefined);
+    testMatch.same(
+      fieldsOf(cls).map((f) => f.name),
+      ['text'],
+    );
+    assert.equal(classOfNode(refType('com.acme.read.Missing')), undefined);
   });
 });

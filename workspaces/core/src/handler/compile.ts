@@ -4,6 +4,8 @@ import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { CALL_INSTANCES, CallInstances } from '../di/call-instances.ts';
 import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
 import { parseInput } from '../pipeline/input.ts';
+import { typeRecords } from '../pipeline/type-records.ts';
+import { peekFqn } from '../registry/fqn.ts';
 import { transform } from '../pipeline/output.ts';
 import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
 import { registry, type AnyClass, type DecoratorEntry } from '../registry/registry.ts';
@@ -135,8 +137,20 @@ export function compileHandler(
   const settings = options.pipeline ?? globalPipeline;
   const middleware = planMiddleware(cls, member, context, settings, where);
   const limits = planLimits(cls, member, settings);
-  const inputNode = input === undefined ? undefined : toNode(input.type);
-  const outputNode = output === undefined ? undefined : toNode(output.type);
+  // Without @Input / @Output the types come from the handler's signature in types.json (leyyo
+  // gen), read at the first call, so a plain interface can be the input of a handler.
+  const fromRecord = (part: 'input' | 'output'): TypeNode | undefined => {
+    const fqn = peekFqn(cls);
+    const expression =
+      fqn === undefined ? undefined : typeRecords.handler(`${fqn}.${member}`)?.[part];
+    return expression === undefined ? undefined : toNode(expression);
+  };
+  let inputCache: TypeNode | null | undefined = input === undefined ? null : toNode(input.type);
+  let outputCache: TypeNode | null | undefined = output === undefined ? null : toNode(output.type);
+  const inputNodeOf = (): TypeNode | undefined =>
+    inputCache === null ? (inputCache = fromRecord('input')) : inputCache;
+  const outputNodeOf = (): TypeNode | undefined =>
+    outputCache === null ? (outputCache = fromRecord('output')) : outputCache;
   const groups = input?.groups;
   if (groups !== undefined) {
     ruleSets.resolve('group', input?.groupSet ?? true, where)?.check(groups, where);
@@ -162,6 +176,7 @@ export function compileHandler(
     for (const m of requestChecks) {
       await m.def.$leyyo.enforce(ctx, m.options);
     }
+    const inputNode = inputNodeOf();
     ctx.$leyyo.setInput(
       inputNode === undefined
         ? ctx.raw
@@ -190,6 +205,7 @@ export function compileHandler(
         groups: ctx.find(GROUPS),
       },
     };
+    const outputNode = outputNodeOf();
     const toBody = (value: unknown): unknown =>
       serialize(
         transform(
@@ -210,8 +226,12 @@ export function compileHandler(
     host: cls,
     member,
     endpoints,
-    input: inputNode,
-    output: outputNode,
+    get input(): TypeNode | undefined {
+      return inputNodeOf();
+    },
+    get output(): TypeNode | undefined {
+      return outputNodeOf();
+    },
     middleware,
     durationLimits: limits,
     invoke(raw, prepare) {

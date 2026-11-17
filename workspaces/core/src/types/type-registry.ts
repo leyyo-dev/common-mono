@@ -255,14 +255,31 @@ export function defineLiteral<V extends string | number>(
 }
 
 /**
- * The class a type node names (by FQN or by the synthetic name of `classNode`), if any; e.g. to
- * walk the fields of a nested DTO when building a schema.
+ * The class a type node names (by FQN or by the synthetic name of `classNode`), or the class made
+ * for a shape of that FQN, if any; e.g. to walk the fields of a nested DTO when building a schema.
  */
 export function classOfNode(
   node: RefNode,
 ): (abstract new (...args: never[]) => unknown) | undefined {
   const target = unnamedClasses.get(node.name) ?? findByFqn(node.name);
-  return typeof target === 'function'
-    ? (target as abstract new (...args: never[]) => unknown)
-    : undefined;
+  if (typeof target === 'function') {
+    return target as abstract new (...args: never[]) => unknown;
+  }
+  // A shape (a plain interface named by its FQN) stands for the class made for it, so every reader
+  // of DTO fields (documents, schemas, contracts) reads shapes as they read classes.
+  return shapeClassProvider?.(node.name);
+}
+
+/** Gives the class made for a shape, by its FQN. */
+export type ShapeClassProvider = (
+  fqn: string,
+) => (abstract new (...args: never[]) => unknown) | undefined;
+let shapeClassProvider: ShapeClassProvider | undefined;
+
+/**
+ * Sets who makes the classes of shapes (the pipeline does, from the type records).
+ * @internal
+ */
+export function setShapeClassProvider(provider: ShapeClassProvider): void {
+  shapeClassProvider = provider;
 }

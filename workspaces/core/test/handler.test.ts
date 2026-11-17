@@ -1,4 +1,7 @@
 import { afterEach, describe, test } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
 import type { List } from '@leyyo/core';
 import {
@@ -33,6 +36,9 @@ import {
   token,
   type AnyClass,
   type PublicError,
+  Fqn as FqnOfSignature,
+  packageAssets,
+  typeRecords,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
@@ -712,5 +718,40 @@ describe('[10.5] bytes in the output', () => {
     assert.equal(serialize(bytes), bytes);
     const buffer = Buffer.from('pdf');
     testMatch.same(serialize({ file: buffer }), { file: buffer });
+  });
+});
+
+describe('[10.6] signatures from types.json', () => {
+  test('[10.6.1] a handler without @Input takes its input type from its recorded signature', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'leyyo-signature-'));
+    mkdirSync(join(dir, 'leyyo'));
+    writeFileSync(
+      join(dir, 'leyyo', 'types.json'),
+      JSON.stringify({
+        version: 1,
+        package: { name: 'app' },
+        types: { 'handlertest.CreateLine': { fields: { quantity: { type: 'number' } } } },
+        handlers: { 'handler-test.LineController.create': { input: 'handlertest.CreateLine' } },
+      }),
+    );
+    packageAssets.useAppDir(dir);
+    typeRecords.$testReset();
+    try {
+      @Controller()
+      @FqnOfSignature('handler-test.LineController')
+      class LineController {
+        @Post('/lines')
+        create(input: { quantity: number }): number {
+          return input.quantity * 2;
+        }
+      }
+      const handler = plan('create', LineController);
+      testMatch.like(await handler.invoke({ quantity: '4', other: 1 }), { ok: true, body: 8 });
+      assert.equal(handler.input?.kind, 'ref');
+    } finally {
+      packageAssets.$testReset();
+      typeRecords.$testReset();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

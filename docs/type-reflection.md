@@ -58,6 +58,11 @@ generated `types.json` with no `@Field` at all.
   (they cast as `text` and `integer`) and validators (their options; `Integer` gives `type: integer`
   in JSON Schema); `leyyo codemod formats` rewrites the decorators. The built-ins are removed once
   every repository is rewritten ([105]).
+- Built 2026-11-17 (steps 6 and 3 outside the core): an application's merged `types.json`
+  (`merged: true`) is the only file read; a handler without `@Input` / `@Output` takes its types
+  from its signature in `types.json` at its first call (every transport compiles its handlers
+  through the core); `classOfNode` gives the class made for a shape, so leyyo/doc-mono, the
+  GraphQL schema, the gRPC contract, the ORM model and the asserts read shapes as classes.
 
 ## `@Infer`: types from TypeScript, opt in per class (user, 2026-11-15)
 

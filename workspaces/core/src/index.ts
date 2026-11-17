@@ -484,6 +484,7 @@ export { defineFormat, type FormatSpec, type FormatTool } from './pipeline/forma
 export {
   typeRecords,
   TYPE_RECORDS_VERSION,
+  type HandlerSignature,
   type TypeRecord,
   type TypeRecordField,
   type TypeRecords,

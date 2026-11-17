@@ -93,17 +93,13 @@ above).
 The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, the format types
 [9] of leyyo/rule-mono.
 
-- [62][hot] Type reflection, step 1 of [62], [102]-[107] ([102]-[104] done 2026-11-17), what is left
-  (the rest built 2026-11-17: `@Infer`, `typeRecords`, format types by a validator's FQN with the
-  canonical pipe implied): read `types.json` per package at the first use of a type of that package,
-  tied by `defineFqnScope` (today every file is read at the first lookup); the warm-up as a setting
-  (`typeRecords.warmUp()` exists); a missing record on a developer machine logged as `error` and
-  written to `.TODO.md` (g:tdo.1.2) once the core has a writer for it; the `primitive` of the
+- [62][hot] Type reflection, step 1 of [62], [102]-[106] ([102]-[104], [107] done 2026-11-17), what
+  is left (the rest built 2026-11-17: `@Infer`, `typeRecords`, format types by a validator's FQN
+  with the canonical pipe implied): read `types.json` per package at the first use of a type of that
+  package, tied by `defineFqnScope` (today every file is read at the first lookup); the warm-up as a
+  setting (`typeRecords.warmUp()` exists); a missing record on a developer machine logged as `error`
+  and written to `.TODO.md` (g:tdo.1.2) once the core has a writer for it; the `primitive` of the
   rule-mono formats that are not texts (`IsLatitude`, `IsLongitude`).
-- [107][hot] Type reflection, step 3 outside the core (after leyyo/cli-mono [14]): a handler reading
-  its signature's record (input, output by FQN) at its first call, the same for event payloads, gRPC
-  messages and GraphQL inputs; every reader of fields on the shapes too (leyyo/doc-mono, AsyncAPI,
-  GraphQL, the asserts of leyyo/rule-mono).
 - [105][hot] Type reflection, step 5, what is left (2026-11-17: the formats `leyyo.core.PlainText`
   and `leyyo.core.Integer` exist, cast as `text` and `integer` and check their options;
   `leyyo codemod formats` of leyyo/cli-mono rewrites the decorators): run `leyyo codemod formats`
