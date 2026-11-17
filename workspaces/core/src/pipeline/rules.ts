@@ -16,6 +16,7 @@ import { toNode, type TypeInput } from '../types/cast.ts';
 import { resolveType, setFormatTypeProvider } from '../types/type-registry.ts';
 import { peekFqn, setFqn } from '../registry/fqn.ts';
 import { typeRecords, type TypeRecord } from './type-records.ts';
+import type { ExtraMode } from './extra-mode.ts';
 import { classOfNode } from '../types/type-registry.ts';
 import { ruleSets, type RuleSet, type RuleSetKind, type RuleSetRef } from './rule-set.ts';
 import { formatType, type TypeNode } from '../types/node.ts';
@@ -33,8 +34,12 @@ export interface FieldOptions {
 
 /** Options of `@Dto`. */
 export interface DtoOptions {
-  /** What happens to input fields the class does not declare: `strip` (default) or `reject`. */
-  readonly extra?: 'strip' | 'reject';
+  /**
+   * What happens to input fields the class does not declare: `strip` (drop them, with a `warn` log
+   * of their keys), `allow` (keep them as they came) or `reject` (an error); the application's
+   * `INPUT_EXTRA` by default.
+   */
+  readonly extra?: ExtraMode;
   /**
    * Type parameters of a generic DTO, e.g. `['T']`: its fields use them (`@Field('T[]')`) and
    * every use gives their types (`'com.acme.Page<com.acme.OrderDto>'`, `generic(Page, OrderDto)`).
@@ -203,6 +208,8 @@ export interface FieldSpec {
   /** Validation groups its validators run in; `undefined`: always. */
   readonly groups: FieldKeys | undefined;
   readonly validateIf: ValidateIfFn | undefined;
+  /** Set by the server (`@ServerSet`, `ServerSet<T>`): its input value is ignored. */
+  readonly serverSet: boolean;
 }
 
 const fieldDef = builtin('leyyo.core.Field', () =>
@@ -280,6 +287,50 @@ const inferDef = builtin('leyyo.core.Infer', () =>
  * (`@Fqn(FQN)`), the key of its record.
  */
 export const Infer = inferDef.factory(() => inferDef.decorate());
+
+const strictDef = builtin('leyyo.core.Strict', () =>
+  registry.define({ fqn: 'leyyo.core.Strict', targets: ['class'] }),
+);
+const allowExtraDef = builtin('leyyo.core.AllowExtraProperties', () =>
+  registry.define({ fqn: 'leyyo.core.AllowExtraProperties', targets: ['class'] }),
+);
+const serverSetDef = builtin('leyyo.core.ServerSet', () =>
+  registry.define({ fqn: 'leyyo.core.ServerSet', targets: ['field'] }),
+);
+
+/** Refuses input fields the DTO does not declare; the same as `@Dto({ extra: 'reject' })`. */
+export const Strict = strictDef.factory(() => strictDef.decorate());
+
+/**
+ * Keeps input fields the DTO does not declare, as they came and unchecked; the same as
+ * `@Dto({ extra: 'allow' })`. For data passed on (metadata, a payload carried along), never for a
+ * record that is written as it comes: it opens the door to mass assignment.
+ */
+export const AllowExtraProperties = allowExtraDef.factory(() => allowExtraDef.decorate());
+
+/**
+ * A field the server sets (`id`, `createdAt`): its input value is ignored, so a create and a read
+ * DTO need no `Omit`; read-only in documents.
+ */
+export const ServerSet = serverSetDef.factory(() => serverSetDef.decorate());
+
+/**
+ * What the DTO does with undeclared input fields by its own word (`@Dto({ extra })`, `@Strict`,
+ * `@AllowExtraProperties`, the marker of its record); `undefined` leaves it to the application.
+ */
+export function extraModeOf(cls: AnyClass): ExtraMode | undefined {
+  const own = dtoOptionsOf(cls).extra;
+  if (own !== undefined) {
+    return own;
+  }
+  if (registry.decoratorsOf(cls, { def: strictDef }).length > 0) {
+    return 'reject';
+  }
+  if (registry.decoratorsOf(cls, { def: allowExtraDef }).length > 0) {
+    return 'allow';
+  }
+  return inferredRecordOf(cls)?.extra;
+}
 
 interface KeysOptions {
   readonly ref: RuleSetRef;
@@ -520,7 +571,7 @@ function inheritedMappedFields(cls: AnyClass): readonly FieldSpec[] {
 }
 
 /** Options of `@Dto` of the class (inherited ones included). */
-export function dtoOptionsOf(cls: AnyClass): DtoOptions {
+function dtoOptionsOf(cls: AnyClass): DtoOptions {
   const [entry] = registry.decoratorsOf(cls, { def: dtoDef });
   return (entry?.options as DtoOptions | undefined) ?? {};
 }
@@ -785,7 +836,7 @@ export function fieldsOf(cls: AnyClass): readonly FieldSpec[] {
         : Object.entries(recordFieldsOf(record)).map(
             ([name, field]) =>
               explicit.find((f) => f.name === name) ??
-              buildField(cls, name, field.type, entries, field.options, field.rules),
+              buildField(cls, name, field.type, entries, field.options, field.rules, field),
           );
     const recordedNames = new Set(recorded.map((f) => f.name));
     const own = [...recorded, ...explicit.filter((f) => !recordedNames.has(f.name))];
@@ -824,13 +875,21 @@ function buildField(
   entries: readonly DecoratorEntry[],
   formatOptions?: unknown,
   recordRules: readonly RecordRule[] = [],
+  marks: { readonly serverSet?: boolean; readonly secret?: boolean } = {},
 ): FieldSpec {
   const where = `${cls.name}.${name}`;
   // TC39 applies the decorators of a member bottom-up; reversing gives the written order.
   const own = entries.filter((e) => e.member === name && e.kind === 'field').reverse();
   const fieldValidators: FieldValidator[] = [];
   const fieldPipes = new Map<PipeMode, FieldPipe[]>();
-  addRecordRules(where, recordRules, own, fieldValidators, fieldPipes);
+  addRecordRules(
+    where,
+    [...recordRules, ...(marks.secret === true ? [{ fqn: 'leyyo.core.Secret' }] : [])],
+    own,
+    fieldValidators,
+    fieldPipes,
+  );
+  addFormatDefault(formatOptions, fieldPipes);
   const scopes = new Set<RuleScope>();
   for (const entry of own) {
     const validator = specOf(validators, entry);
@@ -882,6 +941,7 @@ function buildField(
     exclude: own.some((e) => e.def.isA(excludeDef)),
     groups: keysOf(groupsDef, 'group'),
     validateIf: optionOf(validateIfDef),
+    serverSet: marks.serverSet === true || own.some((e) => e.def.isA(serverSetDef)),
   };
 }
 
@@ -889,6 +949,23 @@ function buildField(
 interface RecordRule {
   readonly fqn: string;
   readonly options?: unknown;
+}
+
+/** Fills a missing value with the `default` of a format's options (`Integer<{ default: 10 }>`). */
+function addFormatDefault(options: unknown, fieldPipes: Map<PipeMode, FieldPipe[]>): void {
+  if (typeof options !== 'object' || options === null || !Object.hasOwn(options, 'default')) {
+    return;
+  }
+  const value = (options as { readonly default: unknown }).default;
+  const spec: PipeSpec<unknown> = {
+    fqn: 'leyyo.core.FormatDefault',
+    mode: 'beforeCast',
+    transform: (given) => (given === undefined ? value : given),
+  };
+  fieldPipes.set('beforeCast', [
+    { spec, scope: 'self', options: undefined },
+    ...(fieldPipes.get('beforeCast') ?? []),
+  ]);
 }
 
 /**

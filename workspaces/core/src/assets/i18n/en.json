@@ -287,5 +287,10 @@
   "leyyo.core.CallRole": {
     "server": "Server",
     "client": "Client"
+  },
+  "leyyo.core.ExtraMode": {
+    "strip": "Strip",
+    "allow": "Allow",
+    "reject": "Reject"
   }
 }

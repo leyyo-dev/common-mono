@@ -4,7 +4,27 @@ import { setClassTypeProvider } from '../types/type-registry.ts';
 import { substituteType, type TypeNode } from '../types/node.ts';
 import { FAILED, type TypeDef } from '../types/walk.ts';
 import { RuleViolationError } from './rule-violation.error.ts';
-import { classRulesOf, dtoOptionsOf, fieldsOf, genericsOf, isDto, isShape } from './rules.ts';
+import { logger } from '../log/logger.ts';
+import { classRulesOf, extraModeOf, fieldsOf, genericsOf, isDto, isShape } from './rules.ts';
+
+/** When the undeclared keys of a DTO were last logged, by its class; at most once a minute. */
+const extraLogged = new WeakMap<AnyClass, number>();
+const EXTRA_LOG_MS = 60_000;
+
+/** Logs the keys a DTO dropped (never their values), at most once a minute per DTO. */
+function logDropped(cls: AnyClass, name: string, keys: readonly string[]): void {
+  const now = Date.now();
+  const last = extraLogged.get(cls);
+  if (last !== undefined && now - last < EXTRA_LOG_MS) {
+    return;
+  }
+  extraLogged.set(cls, now);
+  logger.named('leyyo.core.Dto').warn('undeclared input fields were dropped', {
+    type: name,
+    keys,
+    fix: 'Declare the fields, or mark the DTO @AllowExtraProperties() or @Strict().',
+  });
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -71,11 +91,19 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
         return ctx.fail(name, value);
       }
       const input = value as Record<string, unknown>;
+      const inputKeys = Object.keys(input);
+      if (inputKeys.length > ctx.maxKeys) {
+        return ctx.fail(name, value, `more than ${String(ctx.maxKeys)} keys`);
+      }
       const output = ctx.mode === 'check' ? input : create();
       const fields = fieldsOf(cls);
       let hasFailed = false;
       for (const field of fields) {
-        const given = Object.hasOwn(input, field.name) ? input[field.name] : undefined;
+        // A field the server sets takes nothing from the input.
+        const given =
+          Object.hasOwn(input, field.name) && !(field.serverSet && ctx.mode === 'cast')
+            ? input[field.name]
+            : undefined;
         const raw = given === undefined && ctx.mode === 'cast' ? output[field.name] : given;
         const result = ctx.visitField(raw, {
           owner: cls,
@@ -89,11 +117,21 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
           output[field.name] = result;
         }
       }
-      if (ctx.mode === 'cast' && dtoOptionsOf(cls).extra === 'reject') {
+      if (ctx.mode === 'cast') {
         const known = new Set(fields.map((f) => f.name));
-        for (const key of Object.keys(input).filter((k) => !known.has(k))) {
-          ctx.at(key, () => ctx.fail('nothing', input[key], 'unknown field'));
+        const extra = inputKeys.filter((k) => !known.has(k));
+        const mode = extraModeOf(cls) ?? ctx.extra;
+        if (extra.length > 0 && mode === 'reject') {
+          for (const key of extra) {
+            ctx.at(key, () => ctx.fail('nothing', input[key], 'unknown field'));
+          }
           hasFailed = true;
+        } else if (extra.length > 0 && mode === 'allow') {
+          for (const key of extra) {
+            output[key] = input[key];
+          }
+        } else if (extra.length > 0) {
+          logDropped(cls, name, extra);
         }
       }
       // The rules of the class check the whole object once its fields are right.

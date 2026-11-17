@@ -328,8 +328,12 @@ export {
   Expose,
   Field,
   Groups,
+  AllowExtraProperties,
   Infer,
+  ServerSet,
+  Strict,
   ValidateIf,
+  extraModeOf,
   classRulesOf,
   defineShape,
   fieldsOf,
@@ -607,6 +611,8 @@ export {
 export { CommonConfig } from './config/common.ts';
 export { EnvironmentItems, type Environment } from './config/environment.ts';
 export { LogConfig } from './config/log.config.ts';
+export { InputConfig } from './config/input.config.ts';
+export { ExtraModeItems, type ExtraMode } from './pipeline/extra-mode.ts';
 export { callLanguage, errorTexts, type CallLanguage, type ErrorTexts } from './asl/language.ts';
 export {
   languagePolicy,

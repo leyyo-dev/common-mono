@@ -168,6 +168,9 @@ function collection(
       if (items === undefined) {
         return ctx.fail(`${name}<…>`, value);
       }
+      if (items.length > ctx.maxItems) {
+        return ctx.fail(`${name}<…>`, value, `more than ${String(ctx.maxItems)} items`);
+      }
       const results: unknown[] = [];
       let hasFailed = false;
       for (const [index, item] of items.entries()) {
@@ -222,6 +225,9 @@ function keyed(
       const [keyType, valueType] = args as [TypeNode, TypeNode];
       if (entries === undefined) {
         return ctx.fail(`${name}<…>`, value);
+      }
+      if (entries.length > ctx.maxItems) {
+        return ctx.fail(`${name}<…>`, value, `more than ${String(ctx.maxItems)} items`);
       }
       const results: [unknown, unknown][] = [];
       let hasFailed = false;

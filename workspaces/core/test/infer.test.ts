@@ -4,7 +4,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  AllowExtraProperties,
+  Dto,
   Exclude,
+  ServerSet,
+  Strict,
+  logger,
   Field,
   Fqn,
   Infer,
@@ -41,6 +46,7 @@ function useRecords(types: Readonly<Record<string, TypeRecord>>, version = 1): s
 }
 
 afterEach(() => {
+  logger.$testReset();
   packageAssets.$testReset();
   typeRecords.$testReset();
   for (const dir of roots.splice(0)) {
@@ -465,6 +471,131 @@ describe('[53.6] class-level rules', () => {
         return Wrong;
       }),
       'leyyo.core.decorator.invalid-target',
+    );
+  });
+});
+
+describe('[53.7] undeclared fields, limits and marks', () => {
+  test('[53.7.1] by default undeclared fields are dropped and logged by key, once a minute', () => {
+    const lines = logger.$testCapture();
+    class Plain {
+      @Field('string') name!: string;
+    }
+    const value = parseInput<Plain>({ name: 'a', role: 'admin' }, Plain);
+    assert.ok(!('role' in value));
+    parseInput({ name: 'b', other: 1 }, Plain);
+    const dropped = lines.filter((l) => l.message === 'undeclared input fields were dropped');
+    testMatch.same(
+      dropped.map((l) => l.fields?.['keys']),
+      [['role']],
+    );
+    assert.ok(!JSON.stringify(dropped).includes('admin'));
+  });
+
+  test('[53.7.2] @AllowExtraProperties keeps them, @Strict and extra reject refuse them', () => {
+    @AllowExtraProperties()
+    class Open {
+      @Field('string') name!: string;
+    }
+    @Strict()
+    class Closed {
+      @Field('string') name!: string;
+    }
+    @Dto({ extra: 'reject' })
+    class Rejecting {
+      @Field('string') name!: string;
+    }
+    testMatch.same(
+      (parseInput<Open>({ name: 'a', meta: { x: 1 } }, Open) as Open & { meta: unknown }).meta,
+      { x: 1 },
+    );
+    testMatch.same(
+      pathsOf(() => parseInput({ name: 'a', meta: 1 }, Closed)),
+      ['$.meta'],
+    );
+    testMatch.same(
+      pathsOf(() => parseInput({ name: 'a', meta: 1 }, Rejecting)),
+      ['$.meta'],
+    );
+  });
+
+  test('[53.7.3] the application default and the marker of a record decide the rest', () => {
+    useRecords({
+      'com.acme.limits.Loose': { extra: 'allow', fields: { a: { type: 'string' } } },
+    });
+    class Plain {
+      @Field('string') name!: string;
+    }
+    testMatch.same(
+      pathsOf(() => parseInput({ name: 'a', x: 1 }, Plain, { extra: 'reject' })),
+      ['$.x'],
+    );
+    class Holder {
+      @Field('com.acme.limits.Loose') loose!: Record<string, unknown>;
+    }
+    testMatch.same(parseInput<Holder>({ loose: { a: 'b', c: 1 } }, Holder).loose, {
+      a: 'b',
+      c: 1,
+    });
+  });
+
+  test('[53.7.4] too many items or keys are reported, never walked', () => {
+    class Bulk {
+      @Field('number[]') items!: number[];
+      @Field('Record<string, number>') map!: Record<string, number>;
+    }
+    testMatch.same(
+      pathsOf(() => parseInput({ items: [1, 2, 3], map: {} }, Bulk, { maxItems: 2 })),
+      ['$.items'],
+    );
+    testMatch.same(
+      pathsOf(() => parseInput({ items: [], map: {}, a: 1 }, Bulk, { maxKeys: 2 })),
+      ['$'],
+    );
+  });
+
+  test('[53.7.5] a server-set field ignores its input value', () => {
+    class Item {
+      @ServerSet() @Field('string | undefined') id?: string;
+      @Field('string') name!: string;
+    }
+    const item = parseInput<Item>({ id: 'forged', name: 'a' }, Item);
+    testMatch.same([item.id, item.name], [undefined, 'a']);
+    useRecords({
+      'com.acme.limits.Row': {
+        fields: { id: { type: 'string | undefined', serverSet: true }, name: { type: 'string' } },
+      },
+    });
+    class Holder {
+      @Field('com.acme.limits.Row') row!: { id?: string; name: string };
+    }
+    testMatch.same(parseInput<Holder>({ row: { id: 'x', name: 'n' } }, Holder).row, {
+      id: undefined,
+      name: 'n',
+    });
+  });
+
+  test('[53.7.6] a format default fills a missing value; a secret is masked in logs', () => {
+    useRecords({
+      'com.acme.limits.Page': {
+        fields: {
+          limit: { type: 'number', options: { default: 10 } },
+          token: { type: 'string | undefined', secret: true },
+        },
+      },
+    });
+    class Holder {
+      @Field('com.acme.limits.Page') page!: { limit: number; token?: string };
+    }
+    testMatch.same(parseInput<Holder>({ page: {} }, Holder).page.limit, 10);
+    const shape = shapeClassOf('com.acme.limits.Page');
+    assert.ok(shape !== undefined);
+    testMatch.same(
+      fieldsOf(shape)
+        .find((f) => f.name === 'token')
+        ?.pipes.get('log')
+        ?.map((p) => p.spec.fqn),
+      ['leyyo.core.Secret'],
     );
   });
 });

@@ -23,6 +23,7 @@ function withType(
     exclude: field.exclude,
     groups: field.groups,
     validateIf: field.validateIf,
+    serverSet: field.serverSet,
   };
 }
 

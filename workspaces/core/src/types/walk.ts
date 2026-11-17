@@ -92,6 +92,21 @@ export interface WalkOptions {
   readonly strict?: boolean;
   /** Maximum nesting depth; deeper values are reported. Defaults to 64. */
   readonly maxDepth?: number;
+  /**
+   * Most items of an array, list, set, map or record; more are reported. No limit by default;
+   * `parseInput` takes the application's `INPUT_MAX_ITEMS` (10,000 by default).
+   */
+  readonly maxItems?: number;
+  /**
+   * Most keys of an input object of a DTO; more are reported. No limit by default; `parseInput`
+   * takes the application's `INPUT_MAX_KEYS` (1,000 by default).
+   */
+  readonly maxKeys?: number;
+  /**
+   * What a DTO does with input fields it does not declare, unless it says so itself: `strip`
+   * (drop them, the default), `allow` (keep them as they came) or `reject` (an error).
+   */
+  readonly extra?: 'strip' | 'allow' | 'reject';
   /** Called for every matched value, in the order they are left. */
   readonly visitors?: readonly TypeVisitor[];
   /** Walks DTO fields; see `FieldRunner`. */
@@ -169,6 +184,12 @@ export class WalkContext {
   /** Exact types only. */
   readonly strict: boolean;
   private readonly _maxDepth: number;
+  /** Most items of a collection. */
+  readonly maxItems: number;
+  /** Most keys of a DTO's input object. */
+  readonly maxKeys: number;
+  /** What a DTO does with undeclared input fields, unless it says so itself. */
+  readonly extra: 'strip' | 'allow' | 'reject';
   private readonly _resolve: TypeResolver;
   private readonly _visitors: readonly TypeVisitor[];
   private readonly _fieldRunner: FieldRunner | undefined;
@@ -184,6 +205,9 @@ export class WalkContext {
     this.mode = mode;
     this.strict = options.strict === true;
     this._maxDepth = options.maxDepth ?? 64;
+    this.maxItems = options.maxItems ?? Number.POSITIVE_INFINITY;
+    this.maxKeys = options.maxKeys ?? Number.POSITIVE_INFINITY;
+    this.extra = options.extra ?? 'strip';
     this._resolve = resolve;
     this._visitors = options.visitors ?? [];
     this._fieldRunner = options.fieldRunner;
@@ -321,6 +345,9 @@ export class WalkContext {
     const other = new WalkContext(mode, this._resolve, {
       strict: this.strict,
       maxDepth: this._maxDepth,
+      maxItems: this.maxItems,
+      maxKeys: this.maxKeys,
+      extra: this.extra,
       path: this._root,
       ...(this._fieldRunner === undefined ? {} : { fieldRunner: this._fieldRunner }),
     });

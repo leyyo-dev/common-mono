@@ -11,6 +11,10 @@ export interface TypeRecordField {
   readonly options?: unknown;
   /** The rules of its tags, in their written order. */
   readonly rules?: readonly { readonly fqn: string; readonly options?: unknown }[];
+  /** Set by the server (`ServerSet<T>`): ignored in input, read-only in documents. */
+  readonly serverSet?: boolean;
+  /** A secret (`Secret<T>`): masked in logs and answers. */
+  readonly secret?: boolean;
 }
 
 /** The record `leyyo gen` writes for one type: its fields, type parameters and parents. */
@@ -18,6 +22,8 @@ export interface TypeRecord {
   readonly params?: readonly string[];
   readonly extends?: readonly string[];
   readonly fields: Readonly<Record<string, TypeRecordField>>;
+  /** What it does with undeclared input fields (`leyyo.Strict`, `leyyo.AllowExtraProperties`). */
+  readonly extra?: 'strip' | 'allow' | 'reject';
   /** Class-level rules on the whole value (a marker interface: `leyyo.RequiresAny<[...]>`). */
   readonly rules?: readonly { readonly fqn: string; readonly options?: unknown }[];
 }

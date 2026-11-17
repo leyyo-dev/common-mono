@@ -1,9 +1,17 @@
+import { config } from '../config/engine.ts';
+import { InputConfig } from '../config/input.config.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import type { ErrorParams } from '../errors/types.ts';
 import { toNode, type CastOptions, type TypeInput } from '../types/cast.ts';
 import { formatType } from '../types/node.ts';
 import { resolveType } from '../types/type-registry.ts';
-import { FAILED, WalkContext, type FieldInfo, type Visited } from '../types/walk.ts';
+import {
+  FAILED,
+  WalkContext,
+  type FieldInfo,
+  type Visited,
+  type WalkOptions,
+} from '../types/walk.ts';
 import './dto.ts';
 import './dto-operators.ts';
 import { knownPii } from './known-pii.ts';
@@ -73,6 +81,21 @@ export function runPipes(
 
 function specOf(field: FieldInfo): FieldSpec | undefined {
   return fieldsOf(field.owner).find((f) => f.name === field.name);
+}
+
+/** The application's input settings (`INPUT_*`), once the config is loaded. */
+function inputDefaults(): Pick<WalkOptions, 'extra' | 'maxItems' | 'maxKeys' | 'maxDepth'> {
+  if (!config.isLoaded) {
+    // The defaults of InputConfig, until the config is loaded.
+    return { extra: 'strip', maxItems: 10_000, maxKeys: 1_000, maxDepth: 64 };
+  }
+  const input = config.get(InputConfig);
+  return {
+    extra: input.extra,
+    maxItems: input.maxItems,
+    maxKeys: input.maxKeys,
+    maxDepth: input.maxDepth,
+  };
 }
 
 /** Options of `parseInput`. */
@@ -241,6 +264,7 @@ export function parseInput<T = unknown>(
   const node = toNode(type);
   const { groups, ...walkOptions } = options;
   const ctx = new WalkContext('cast', resolveType, {
+    ...inputDefaults(),
     ...walkOptions,
     fieldRunner: (raw, field, walk) => runField(raw, field, walk, groups),
   });

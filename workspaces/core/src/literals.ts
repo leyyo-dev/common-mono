@@ -10,8 +10,10 @@ import { MessagingRoleItems } from './hook/messaging-role.ts';
 import { LogFormatItems } from './log/log-format.ts';
 import { LogLevelItems } from './log/log-level.ts';
 import { defineLiteral } from './types/type-registry.ts';
+import { ExtraModeItems } from './pipeline/extra-mode.ts';
 
 defineLiteral(LanguageCodeItems, 'leyyo.core.LanguageCode');
+defineLiteral(ExtraModeItems, 'leyyo.core.ExtraMode');
 defineLiteral(ConfigKeyCaseItems, 'leyyo.core.ConfigKeyCase');
 defineLiteral(EnvironmentItems, 'leyyo.core.Environment');
 defineLiteral(CallKindItems, 'leyyo.core.CallKind');
