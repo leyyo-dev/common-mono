@@ -227,7 +227,7 @@ export interface CreateOrderDto {
     member, `type Payment = Card | Transfer` on `kind`) the member is picked by it and OpenAPI gets
     `oneOf` with a `discriminator`; without one no rule is implied for the union and a warning asks
     for a discriminant (fixed 2026-11-15: trying every member costs a check per member on every
-    call and may match more than one);
+    call and may match more than one); replaced by "Unions" below (2026-11-17);
   - generic aliases (`type Page<T> = { items: T[]; total: number }`) with their arguments resolved
     where they are used; an alias of an alias is followed to its end;
   - a function type (`type Handler = (input: X) => Y`) is never a shape; a field of a function type
@@ -678,3 +678,111 @@ are build-time settings, so they live in `package.json`:
 - A union of formats (`Iban | Email`) implies no rule; a warning says so.
 - An ESLint rule would need typescript-eslint's type information (slow, heavy to set up);
   the CLI comes first.
+
+## Unions (user, 2026-11-17)
+
+Today a union takes the first member the value already matches, in the written order, then (lenient)
+the first member it converts to (`walk.ts`, `_visitUnion`); a union alias of `@Infer` types is
+picked by a discriminant `leyyo gen` guesses from the members' literal fields (`discriminantOf`,
+the same file only, the first candidate). Both are fragile; this section replaces them.
+
+### Discriminators
+
+A union of object types (`Car | Truck | Bicycle`) is told apart by one field whose value names
+exactly one member (`type: 'car'`). The value of each member is declared once, on the member or in
+one central place, so a union needs no annotation wherever it is used:
+
+- The member's own literal field, TypeScript's discriminated union: `interface Car { type: 'car' }`,
+  `type: VehicleKind.Car`, or in a class `@Field("'car'") type = 'car' as const`. `leyyo gen` reads
+  it with the type checker: members of other files and packages, fields of parent types, enum
+  members, literals compared by value.
+- A central file, for members whose type has no such field or cannot be changed (another
+  package's type, a field only on the wire):
+  `defineVariants('type', VehicleKind, { car: Car, truck: 'com.other.Truck' })`. A member is a class
+  or an FQN (interfaces have no runtime value). The arguments are literals, so `leyyo gen` reads
+  the call from the source and the core registers it at runtime: one source, two readers. With an
+  enum or a literal list as the second argument, the mapping is checked to be complete (a value
+  without a type, or a key outside the list, is a developer error).
+- At one use, for those who prefer it: `@Discriminator('type', { cr: Car, tr: 'com.acme.Truck' })`
+  next to `@Field` (classes or FQNs as the values), and in TypeScript
+  `Discriminated<'type', { cr: Car; tr: Truck }>` (top-level, a type, not a `leyyo.*` rule). It
+  expands to `(Car & { type: 'cr' }) | (Truck & { type: 'tr' })`, so TypeScript narrows on it;
+  `leyyo gen` reads the map from the type argument, so it works for interfaces and type aliases,
+  and the members must be named, exported types (an inline object type has no FQN: a problem).
+  The positional form (`Discriminator<Car | Truck, 'type', 'cr', 'tr'>`) was dropped: TypeScript
+  does not keep the order of a union's members.
+- No default from the class name (`Car` → `'car'`): renaming a class would change the wire value
+  silently, and minifiers rename classes.
+
+Choosing the field of a union:
+
+- A type may have values for several fields (`type` for `Fleet = Car | Truck`, `fuel` for
+  `Charging = Car | Scooter`); each union picks the one field every member has a value for.
+- When several fields are common, the union names the field (`@Discriminator('fuel')`,
+  `Discriminated<'fuel', ...>`); the values still come from the members. Without it the start
+  fails with the candidates in the message, never a silent pick.
+- A field is a discriminator only when each value names one type; a field any member may hold any
+  value of (a country code on every vehicle) is plain data.
+
+Conflicts (user, 2026-11-17): two declarations that say the same (a member's literal field and a
+`Discriminated<>` with the same value) are fine (`leyyo doctor` may note the redundant one). Two
+that differ are a developer error: a local declaration against a member's rule (another field or
+value), a member's literal field against its `defineVariants`, two `defineVariants` for one type
+and field with different values, and two members of one union with the same value. No silent
+precedence (a local declaration winning over a global one): who wins would have to be read from
+the code. If one type must go with two values on the same field (`'car'` to an outside API, `'cr'`
+inside), an explicit option of the local declaration is added then (`{ override: true }`).
+
+Where they are checked: `leyyo gen` reports them at build time (it sees every declaration
+statically), and the core at the start (the decorators and `defineVariants` register at runtime,
+and a published record may be stale), never at the first call. Registrations follow the registry:
+after the lifecycle locks, a late one is a `LateSetupError`.
+
+What follows from one declaration: the input walk picks the member by the field (a wrong value is
+reported at the field); OpenAPI gets `oneOf` with `discriminator.propertyName` and `mapping`;
+`SampleBuilder` picks a member, then writes its value into the field; GraphQL unions resolve the
+type by it.
+
+### Members without a common field (user, 2026-11-17)
+
+`Car extends Vehicle { type: 'sedan' | ... }`, `Bus extends Vehicle { passengers: number }`,
+`Truck extends Vehicle { capacity: number }` share no field with a value per member.
+
+- By the key that is there, TypeScript's `'passengers' in v`: `leyyo gen` finds for each member a
+  required field no other member has (`type` for `Car`, `passengers` for `Bus`, `capacity` for
+  `Truck`; the fields of `Vehicle` are common, optional fields never count) and records
+  `discriminant: { by: 'key', keys: { type: 'Car', passengers: 'Bus', capacity: 'Truck' } }`.
+  The core picks the member whose key the value has: none is an error naming the keys, two
+  (`passengers` and `capacity`) an error naming both members, never a silent pick.
+- Used on its own for a union with no common field. A member without a required field of its own
+  (one whose fields are a subset of another's) is a problem of `leyyo gen` and a developer error
+  at the start: declare a field (`defineVariants`) or the keys.
+- Declared by hand when the computed keys do not fit: `defineVariants.byKey({ type: Car,
+passengers: Bus, capacity: Truck })`; the conflict rules above apply.
+- Its limits: OpenAPI has no `discriminator` for it (only `oneOf` with each member's `required`),
+  and a field added later to another member (`capacity` on `Bus`) breaks it for every client.
+- So for an API of one's own, the recommended way is a field on the wire
+  (`defineVariants('kind', VehicleKind, { car: Car, bus: Bus, truck: Truck })`, also without the
+  field in the TypeScript types); `leyyo doctor` suggests it for a union told apart by keys (a
+  note, not an error). The keys are the way for APIs one cannot change.
+
+### Members that hold each other
+
+A member whose values all fall inside another member never gets picked, or turns validation off:
+
+| Union                                           | Today                                                                                             |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `string \| Email \| Phone`                      | always `string`; `Email`, `Phone` and their pipes never run (TypeScript reads it as `string` too) |
+| `number \| Integer`                             | always the same number; the options of `Integer` never apply                                      |
+| `string[] \| List<string> \| Set<string>`       | `List<string>` is `string[]`: never picked; from JSON never a `Set`                               |
+| `Record<string, string> \| Map<string, string>` | from JSON never a `Map`                                                                           |
+
+- A format with its own primitive (`Email` and `string`, `Integer` and `number`, `PlainText` and
+  `string`) and two spellings of one type (`List<T>` and `T[]`) in one union are a developer
+  error: `leyyo gen` and `leyyo fill` report them, the core when it parses the type expression (at
+  the start). The message says what the union means and the fix: "`Email` is part of `string`, so
+  this union is `string`; write `string`, or drop it: `Email | Phone`."
+- Different runtime types (`string[] | Set<string>`, `Record | Map`) stay; the document notes that
+  JSON input never gives the `Set` or the `Map`.
+- Different formats (`Email | Phone`) are tried in the written order; a value two formats accept
+  (a `Slug` that is also a `Username`) takes the first. This is written in the docs of unions.

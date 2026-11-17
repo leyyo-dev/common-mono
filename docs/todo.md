@@ -400,3 +400,26 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   which does not exist; the test kit has `testKit.assertFailure(outcome, ErrorClass, params)`.
 - [120][mid] `docs/hooks.md` 6.1.1 and 6.3 put `localEvents` in `@leyyo/core`; it moved to
   `@leyyo/app-events` (leyyo/app-mono).
+
+## Unions (user, 2026-11-17)
+
+- [121][hot] Build the discriminators of `docs/type-reflection.md` ("Unions"): the member's own
+  literal field read with the type checker (other files and packages, parent types, enum members,
+  literals by value; replaces `discriminantOf` of leyyo/cli-mono, which reads the same file only
+  and takes the first candidate); `defineVariants(field, list, map)` read by `leyyo gen` from the
+  source and registered by the core; `@Discriminator(field, map?)`; `Discriminated<field, map>` in
+  `@leyyo/rule-types` (leyyo/rule-mono); a union's field chosen among its members' (several common
+  fields: the union names one, else an error with the candidates); members told apart by a required
+  key of their own when no field is common (`by: 'key'`, `defineVariants.byKey`), with the
+  `leyyo doctor` note recommending a field for own APIs; conflicts (same: fine, different: a
+  developer error, no silent precedence) checked by `leyyo gen` and at the start, a late
+  registration a `LateSetupError`; the input walk, OpenAPI `oneOf` with `discriminator` and
+  `mapping` (leyyo/doc-mono), `SampleBuilder` and GraphQL unions (leyyo/graphql-mono) from the same
+  declaration.
+- [122][hot] Make a union member whose values fall inside another member a developer error: a
+  format with its own primitive (`string | Email`, `number | Integer`, `string | PlainText`) and
+  two spellings of one type (`List<T> | T[]`); reported by `leyyo gen` and `leyyo fill`
+  (leyyo/cli-mono) and by the core when it parses the type expression, with what the union means
+  and the fix. Note in the docs of unions that JSON input never gives the `Set` of
+  `string[] | Set<string>` or the `Map` of `Record | Map`, and that formats are tried in the
+  written order.
