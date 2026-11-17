@@ -456,7 +456,8 @@ export {
 export { CALL_REQUEST, type CallRequest } from './handler/call-request.ts';
 export { Key } from './pipeline/key.ts';
 export { callScope, runInScope, setCallScope, type CallScope } from './handler/scope.ts';
-export { Email, Host, Port, Url, type UrlOptions } from './pipeline/validators.ts';
+export { Email, Host, Port, ToEmail, Url, type UrlOptions } from './pipeline/validators.ts';
+export { defineFormat, type FormatSpec, type FormatTool } from './pipeline/format.ts';
 export {
   Alias,
   ClearEnv,

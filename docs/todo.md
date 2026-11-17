@@ -93,38 +93,46 @@ above).
 The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, the format types
 [9] of leyyo/rule-mono.
 
-- [62][hot] Add `@Infer` and the runtime of the type reflection: `@Infer()` on a class (implying
-  `dto`, its TypeScript type parameters instead of `@Dto({ params })`) takes its fields' types from
+- [62][hot] Type reflection, step 1 of [62], [102]-[106] (split by the user, 2026-11-17; the
+  design is `docs/type-reflection.md`): `@Infer()` on a class (implying `dto`, its TypeScript type
+  parameters instead of `@Dto({ params })`) takes its fields' types from
   `src/assets/leyyo/types.json`, keyed by FQN, read lazily (per package at first use, single
-  flight, an optional warm-up; `defineFqnScope` tying its scope to the package), a `@Field(type)`
-  on a field still winning; without `@Infer` a class keeps `@Field` as today. The type registry
+  flight, an optional warm-up; `defineFqnScope` tying its scope to the package), a `@Field(type)` on
+  a field still winning; without `@Infer` a class keeps `@Field` as today. The type registry
   resolving a validator's FQN as a format type (its canonical pipe and validator implied) and a
-  literal's FQN with its list implied; `Partial`, `Required`, `Pick`, `Omit`, `NonNullable`, `&`
+  literal's FQN with its list implied; `FieldSpec` merging explicit and implied rules (an explicit
+  one with options replacing the implied one); a missing record a developer error at its first
+  use, never stopping the application. Needs `types.json` from leyyo/cli-mono [4] and the format
+  types of leyyo/rule-mono [9].
+- [102][hot] Type reflection, step 2: `Partial`, `Required`, `Pick`, `Omit`, `NonNullable` and `&`
   in the type expression, over a DTO as references; nested forms walked at every level with the
-  error's path; the format types of the core's validators (`Email`, `WebUrl`, `Host`, `Port`)
-  and their tags in `@leyyo/rule-types` (leyyo/rule-mono [9]), read by FQN; `FieldSpec` merging explicit and implied rules (an explicit one with options
-  replacing the implied one), and every reader on it (the pipeline, leyyo/doc-mono, AsyncAPI,
-  GraphQL, the asserts); a missing record a developer error at its first use, never stopping the
-  application. The design is `docs/type-reflection.md`. Plain interfaces as DTOs:
-  a handler reading its signature's record (input, output by FQN) at its first call, the same for
-  event payloads, gRPC messages and GraphQL inputs; `defineShape<T>(fqn, { ... })` for what a type
-  cannot say (views, groups, `ValidateIf`), keyed by `keyof T`. Safety and the class's
-  extras for interfaces: `extra` (`strip` default, `reject`) on `@Infer` and `defineShape` as on
-  `@Dto`; limits of items and keys besides the 64 levels of depth; `ServerSet<T>` and `Secret<T>`
-  marker types; defaults from a format type's options. Three modes for fields a DTO does not
-  declare: the default drops them with a `warn` log (keys only, at most once per DTO a
-  minute, never a set of the keys seen),
-  `AllowExtraProperties` keeps them, `Strict` rejects them; as interface markers, class decorators
-  and `@Dto({ extra: 'allow' | 'reject' })`, the default settable per application. The built-ins `text` and
-  `integer` removed for the formats `leyyo.core.PlainText` and `leyyo.core.Integer` (the type
-  expression keeps only `string`, `number`, `boolean`, `bigint`, `date`, `any`, `undefined` and the
-  containers), with the core's own uses in asl, config and cast moved; a format's `json-schema`
-  part able to set `type` (`Integer` gives `type: integer`). An application reading its one merged
-  `leyyo.types.json`; elsewhere records of other packages: a loaded package through its registration, a types-only package resolved by Node.js
-  from the referring package (the record's `packages` map of scopes), each read lazily from its own
-  `types.json`; the format version and the package's name and version checked.
-  - Test data through `SampleBuilder` of `@leyyo/doc`, no new generator (`sampleOf<T>()`, a thin
-    entry on the DTO's schema).
+  error's path; the format types of the core's validators (`Email`, `WebUrl`, `Host`, `Port`) and
+  the tags of `@leyyo/rule-types` read by FQN (pipe tags in their written order).
+- [103][hot] Type reflection, step 3, plain interfaces and type aliases as DTOs: a handler reading
+  its signature's record (input, output by FQN) at its first call, the same for event payloads, gRPC
+  messages and GraphQL inputs; `defineShape<T>(fqn, { ... })` for what a type cannot say (views,
+  groups, `ValidateIf`), keyed by `keyof T`; class-level rules run on the whole input: the object
+  validators of leyyo/rule-mono (`RequiresAny`, `RequiresEvery`, `BanKeysAny`, `BanKeysEvery`,
+  `SortedKeys`) with `class` among their targets as class decorators, and as marker interfaces
+  (`leyyo.RequiresAny<[...]>`; moved from leyyo/rule-mono [9], user, 2026-11-17); every reader on
+  `FieldSpec` (the pipeline, leyyo/doc-mono, AsyncAPI, GraphQL, the asserts).
+- [104][hot] Type reflection, step 4, safety: three modes for fields a DTO does not declare (the
+  default drops them with a `warn` log, keys only, at most once per DTO a minute, never a set of the
+  keys seen; `AllowExtraProperties` keeps them; `Strict` rejects them), as interface markers, class
+  decorators and `@Dto({ extra: 'allow' | 'reject' })`, the default settable per application;
+  limits of items and keys besides the 64 levels of depth; `ServerSet<T>` and `Secret<T>` marker
+  types; defaults from a format type's options.
+- [105][hot] Type reflection, step 5: the built-ins `text` and `integer` removed for the formats
+  `leyyo.core.PlainText` and `leyyo.core.Integer` (the type expression keeps only `string`,
+  `number`, `boolean`, `bigint`, `date`, `any`, `undefined` and the containers), with the core's own
+  uses in asl, config and cast moved and the codemod of leyyo/cli-mono [4] run over the
+  repositories; a format's `json-schema` part able to set `type` (`Integer` gives `type: integer`).
+- [106][hot] Type reflection, step 6: an application reading its one merged `leyyo.types.json`;
+  elsewhere the records of other packages: a loaded package through its registration, a
+  types-only package resolved by Node.js from the referring package (the record's `packages` map of
+  scopes), each read lazily from its own `types.json`; the format version and the package's name
+  and version checked. Test data through `SampleBuilder` of `@leyyo/doc` (`sampleOf<T>()`, a thin
+  entry on the DTO's schema).
 - [64][hot] Find every package's assets in a bundle (esbuild, serverless): today a package's
   folder is `assets` next to its guard file (`registry/package-assets.ts`), and in a bundle every
   package's `import.meta.url` is the bundle, so all packages point to one `assets` folder and their
@@ -292,8 +300,9 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   broker (`graceOf`), mqtt (`graceOf`) and pubsub (inline) each have a copy.
 - [90][low] One form of **logger names**: a string (grpc, legacy, cache, search, ...), the class
   (graphql) or an instance (llm, bucket, graphdb); core has both a module constant and a call per
-  write. Decide it in y:log, then the repos follow. Also the names that differ today: `leyyo.core.hooks`
-  (`hook/hook-set.ts`), i18n's `leyyo.i18n.Texts` against its reset `leyyo.common-i18n.texts`.
+  write. Decide it in y:log, then the repos follow. Also the names that differ today:
+  `leyyo.core.hooks` (`hook/hook-set.ts`), i18n's `leyyo.i18n.Texts` against its reset
+  `leyyo.common-i18n.texts`.
 - [91][low] One place for the **memory drivers**: http and llm keep theirs in `base/src/memory.ts`,
   the others in `base/src/testing/memory.ts`, legacy has none. Decide it in y:prv, then the repos
   follow.

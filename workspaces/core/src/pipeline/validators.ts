@@ -1,4 +1,4 @@
-import { defineValidator } from './rules.ts';
+import { definePipe, defineValidator } from './rules.ts';
 
 /** Options of `@Url`. */
 export interface UrlOptions {
@@ -44,9 +44,31 @@ export const Url = defineValidator<UrlOptions | undefined>({
 
 const EMAIL = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
-/** An email address (a plain form check; it does not prove the address exists). */
+/**
+ * An email address in its canonical form: no surrounding spaces, the domain in lower case. The
+ * local part keeps its case, which RFC 5321 lets a server tell apart.
+ * @see RFC 5321
+ */
+export const ToEmail = definePipe({
+  fqn: 'leyyo.core.ToEmail',
+  mode: 'beforeValidate',
+  transform: (value) => {
+    if (typeof value !== 'string') {
+      return value;
+    }
+    const text = value.trim();
+    const at = text.lastIndexOf('@');
+    return at === -1 ? text : text.slice(0, at + 1) + text.slice(at + 1).toLowerCase();
+  },
+});
+
+/**
+ * An email address (a plain form check; it does not prove the address exists). Its canonical
+ * form comes from `ToEmail`.
+ */
 export const Email = defineValidator({
   fqn: 'leyyo.core.Email',
+  canonical: 'leyyo.core.ToEmail',
   message: 'Must be an email address',
   check: (value) => (typeof value === 'string' && EMAIL.test(value) ? undefined : {}),
   properties: { 'json-schema': () => ({ format: 'email' }) },

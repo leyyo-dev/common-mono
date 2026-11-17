@@ -106,6 +106,12 @@ export interface ValidatorSpec<O> {
    */
   readonly scopes?: readonly RuleScope[];
   /**
+   * The FQN of the pipe that turns a value into the canonical form this validator checks, for a
+   * format that has one (`leyyo.rule.ToIban` of `leyyo.rule.IsIban`). A format type of the
+   * validator implies the pipe, then the validator (`docs/type-reflection.md`).
+   */
+  readonly canonical?: string;
+  /**
    * Named properties for other tools, by kebab-case name: `json-schema` (its part of the schema
    * of the type it sees), later `graphql`. Callers read them through `fieldsOf(cls)`.
    */
