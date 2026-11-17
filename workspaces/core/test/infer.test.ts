@@ -653,7 +653,7 @@ describe('[53.9] PlainText and Integer', () => {
     }
     const form = parseInput<Form>({ name: '  Ada ', age: '36' }, Form);
     testMatch.same([form.name, form.age], ['Ada', 36]);
-    testMatch.same(pathsOf(() => parseInput({ name: '  ', age: 1.5 }, Form)).sort(), [
+    testMatch.same([...pathsOf(() => parseInput({ name: '  ', age: 1.5 }, Form))].sort(), [
       '$.age',
       '$.name',
     ]);
@@ -673,7 +673,7 @@ describe('[53.9] PlainText and Integer', () => {
     }
     testMatch.same(parseInput<Holder>({ person: { name: 'Ada' } }, Holder).person.age, 20);
     testMatch.same(
-      pathsOf(() => parseInput({ person: { name: 'Adam', age: 10 } }, Holder)).sort(),
+      [...pathsOf(() => parseInput({ person: { name: 'Adam', age: 10 } }, Holder))].sort(),
       ['$.person.age', '$.person.name'],
     );
   });

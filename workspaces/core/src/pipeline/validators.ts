@@ -174,15 +174,12 @@ export const PlainText = defineValidator<PlainTextOptions | undefined>({
     if (typeof value !== 'string') {
       return undefined;
     }
-    const isShort = options?.min !== undefined && value.length < options.min;
-    const isLong = options?.max !== undefined && value.length > options.max;
-    const hasBreak = options?.singleLine === true && /[\r\n]/.test(value);
+    const { min, max, singleLine } = options ?? {};
+    const isShort = min !== undefined && value.length < min;
+    const isLong = max !== undefined && value.length > max;
+    const hasBreak = singleLine === true && /[\r\n]/.test(value);
     return isShort || isLong || hasBreak
-      ? {
-          min: options?.min ?? 1,
-          max: options?.max ?? 'any',
-          lines: options?.singleLine === true ? 'one line' : 'any lines',
-        }
+      ? { min: min ?? 1, max: max ?? 'any', lines: singleLine === true ? 'one line' : 'any lines' }
       : undefined;
   },
 });
@@ -206,8 +203,9 @@ export const Integer = defineValidator<IntegerOptions | undefined>({
     if (typeof value !== 'number') {
       return undefined;
     }
-    const isLow = options?.min !== undefined && value < options.min;
-    const isHigh = options?.max !== undefined && value > options.max;
-    return isLow || isHigh ? { min: options?.min ?? 'any', max: options?.max ?? 'any' } : undefined;
+    const { min, max } = options ?? {};
+    const isLow = min !== undefined && value < min;
+    const isHigh = max !== undefined && value > max;
+    return isLow || isHigh ? { min: min ?? 'any', max: max ?? 'any' } : undefined;
   },
 });
