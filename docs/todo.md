@@ -98,12 +98,6 @@ The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, t
   with the canonical pipe implied, `LIFECYCLE_SHOULD_WARM_UP_TYPES`, the `number` primitive of
   `IsLatitude` and `IsLongitude`): a missing record on a developer machine logged as `error` and
   written to `.TODO.md` (g:tdo.1.2) once the core has a writer for it.
-- [64][hot] Find every package's assets in a bundle (esbuild, serverless): today a package's
-  folder is `assets` next to its guard file (`registry/package-assets.ts`), and in a bundle every
-  package's `import.meta.url` is the bundle, so all packages point to one `assets` folder and their
-  `i18n/*.json` and `settings/default.json` clash or are missing. `leyyo build` (leyyo/cli-mono
-  [6]) copies them into a folder per package (`assets/@leyyo/core/...`) next to the bundle, and
-  `packageAssets` reads them there when it runs from a bundle.
 - [65][hot] Compile a class's checks into one function at its first use (as ajv and typia do),
   instead of walking it field by field; fits the lazy design (`docs/type-reflection.md`).
 - [66][low] Check Angular forms with the rules of the records of a `-types` package
