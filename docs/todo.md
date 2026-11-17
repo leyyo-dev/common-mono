@@ -400,3 +400,14 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   which does not exist; the test kit has `testKit.assertFailure(outcome, ErrorClass, params)`.
 - [120][mid] `docs/hooks.md` 6.1.1 and 6.3 put `localEvents` in `@leyyo/core`; it moved to
   `@leyyo/app-events` (leyyo/app-mono).
+
+## From the SDK list (user, 2026-11-18)
+
+- [121][low] Create **leyyo/notify-mono**: one contract for notifications beside email-mono and
+  sms-mono; push (FCM, APNs, Web Push, Expo, OneSignal) and chat (Slack, Microsoft Teams, Discord,
+  Telegram, WhatsApp Business); a notification class with its template (leyyo/template-mono), sent
+  at once or through a queue.
+- [122][low] Add a shared **cloud credentials** package: the AWS credential chain, Azure identity
+  (`DefaultAzureCredential`) and Google's application default credentials, with workload identity
+  on Kubernetes; today each aws / azure / gcp workspace (broker, bucket, search, graphdb, ...) builds
+  its own.
