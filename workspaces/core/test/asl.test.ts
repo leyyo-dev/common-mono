@@ -152,11 +152,11 @@ interface SalesCtx {
 }
 
 const ctx = defineAslRules<SalesCtx>('node-test.Ctx', {
-  tenantId: { type: 'text', setOnce: true },
-  userId: { type: 'text', setOnce: true, pii: true },
-  quota: 'integer',
-  locale: { type: 'text', default: 'tr', propagate: true },
-  topic: { type: 'text', kinds: ['event'] },
+  tenantId: { type: 'leyyo.core.PlainText', setOnce: true },
+  userId: { type: 'leyyo.core.PlainText', setOnce: true, pii: true },
+  quota: 'leyyo.core.Integer',
+  locale: { type: 'leyyo.core.PlainText', default: 'tr', propagate: true },
+  topic: { type: 'leyyo.core.PlainText', kinds: ['event'] },
 });
 
 describe('[20.2] rule sets', () => {
@@ -332,7 +332,11 @@ describe('[20.4] call fields', () => {
   test('[20.4.1] setAll checks every value first and writes none when one fails', () => {
     const shop = defineAslRules<{ shopId: string; count: number; locked: string }>(
       'node-test.Shop',
-      { shopId: 'text', count: 'integer', locked: { type: 'text', setOnce: true } },
+      {
+        shopId: 'leyyo.core.PlainText',
+        count: 'leyyo.core.Integer',
+        locked: { type: 'leyyo.core.PlainText', setOnce: true },
+      },
     );
     asl.run('http', () => {
       shop.setAll({ shopId: 's1', count: 2 });
@@ -478,8 +482,8 @@ describe('[20.5] call outcome', () => {
 describe('[20.6] render', () => {
   test('[20.6.1] fields marked render are listed for templates; never with pii', () => {
     const shop = defineAslRules<{ tenantName: string; email: string }>('test.render.Ctx', {
-      tenantName: { type: 'text', render: true },
-      email: { type: 'text', pii: true },
+      tenantName: { type: 'leyyo.core.PlainText', render: true },
+      email: { type: 'leyyo.core.PlainText', pii: true },
     });
     assert.equal(shop.fields.length, 2);
     testMatch.same(
@@ -491,7 +495,7 @@ describe('[20.6] render', () => {
     assert.equal(
       testTool.codeOf(() =>
         defineAslRules<{ email: string }>('test.render.Bad', {
-          email: { type: 'text', pii: true, render: true },
+          email: { type: 'leyyo.core.PlainText', pii: true, render: true },
         }),
       ),
       'leyyo.core.asl.render-pii',
@@ -504,7 +508,7 @@ describe('[20.7] personal data', () => {
     assert.equal(
       testTool.codeOf(() =>
         defineAslRules<{ email: string }>('test.pii.Propagated', {
-          email: { type: 'text', pii: true, propagate: true },
+          email: { type: 'leyyo.core.PlainText', pii: true, propagate: true },
         }),
       ),
       'leyyo.core.asl.propagate-pii',
@@ -512,7 +516,7 @@ describe('[20.7] personal data', () => {
     assert.equal(
       testTool.codeOf(() =>
         defineAslRules<{ email: string }>('test.pii.Attribute', {
-          email: { type: 'text', pii: true, attribute: 'user.email' },
+          email: { type: 'leyyo.core.PlainText', pii: true, attribute: 'user.email' },
         }),
       ),
       'leyyo.core.asl.attribute-pii',

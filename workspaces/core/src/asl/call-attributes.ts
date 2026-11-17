@@ -16,7 +16,7 @@ export interface CallAttributeField {
 
 /**
  * The call fields under their OpenTelemetry names, the one place both the logs and the traces
- * take them from: a field whose rule names an `attribute` (`route: { type: 'text', attribute:
+ * take them from: a field whose rule names an `attribute` (`route: { type: 'leyyo.core.PlainText', attribute:
  * 'http.route' }`) is written under that name to every log line and to the span of the call,
  * never under another; personal data never is.
  * @see OpenTelemetry Semantic Conventions

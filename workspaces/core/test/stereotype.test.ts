@@ -238,7 +238,7 @@ describe('[32.2] roles given by the decorators', () => {
     class OtherOrderService extends OrderService {}
     @Config('com.test.stereo.ShopConfig', { prefix: 'STEREO_SHOP' })
     class ShopConfig {
-      @Field('text') host!: string;
+      @Field('leyyo.core.PlainText') host!: string;
     }
     assert.equal(stereotypes.of(OrderService)?.kind, 'service');
     assert.equal(stereotypes.of(OtherOrderService)?.kind, 'overrider');
@@ -251,7 +251,7 @@ describe('[32.2] roles given by the decorators', () => {
     @Dto()
     class OrderDto {}
     class LineDto {
-      @Field('integer') count!: number;
+      @Field('leyyo.core.Integer') count!: number;
     }
     assert.equal(stereotypes.of(OrderDto)?.kind, 'dto');
     assert.equal(stereotypes.of(LineDto), undefined);
@@ -338,7 +338,7 @@ describe('[32.2] roles given by the decorators', () => {
   test('[32.2.7] @Settings makes settings, also once its fields are read', () => {
     @Settings('com.test.stereo.WorkerSettings')
     class WorkerSettings {
-      @Field('integer') batchSize = 10;
+      @Field('leyyo.core.Integer') batchSize = 10;
     }
     fieldsOf(WorkerSettings);
     assert.equal(stereotypes.of(WorkerSettings)?.kind, 'settings');
@@ -403,7 +403,9 @@ describe('[32.3] roles given by the definers', () => {
       class AuditedBase extends Base {}
       return AuditedBase;
     });
-    const ctx = defineAslRules<{ shopId: string }>('com.test.stereo.Ctx', { shopId: 'text' });
+    const ctx = defineAslRules<{ shopId: string }>('com.test.stereo.Ctx', {
+      shopId: 'leyyo.core.PlainText',
+    });
     const unit = defineUnit('com.test.stereo.Reports', { entries: {} });
     testMatch.like(stereotypes.of(Audited), {
       kind: 'rule',
@@ -438,11 +440,11 @@ describe('[32.3] roles given by the definers', () => {
 
   test('[32.3.6] mapped types are DTOs with their helper as the sub-kind', () => {
     class OrderDto {
-      @Field('text') name!: string;
-      @Field('integer') count!: number;
+      @Field('leyyo.core.PlainText') name!: string;
+      @Field('leyyo.core.Integer') count!: number;
     }
     class NoteDto {
-      @Field('text') note!: string;
+      @Field('leyyo.core.PlainText') note!: string;
     }
     testMatch.like(stereotypes.of(PartialType(OrderDto)), { kind: 'dto', sub: 'partial' });
     assert.equal(stereotypes.of(PickType(OrderDto, ['name']))?.sub, 'pick');

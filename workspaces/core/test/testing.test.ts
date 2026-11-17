@@ -46,7 +46,7 @@ describe('[48.1] config sources', () => {
   test('[48.1.2] a source reads its values live and clears them from the given values', () => {
     @Config('testing.test.Db', { prefix: 'TT_DB' })
     class DbConfig {
-      @Field('integer') port = 1;
+      @Field('leyyo.core.Integer') port = 1;
     }
     const values: Record<string, unknown> = { TT_DB_PORT: '7000', OTHER: 'x' };
     const source = testTool.source(values, 'env');

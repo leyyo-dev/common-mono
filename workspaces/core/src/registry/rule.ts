@@ -155,8 +155,8 @@ type PresetPart = (value: never, context: never) => unknown;
 
 /**
  * Many member or class decorators as one, applied as if they were written in this order:
- * `const Title = Preset(Field('text'), Trim(), MinLength(3), MaxLength(200))`, used as `@Title`.
- * A parametric one is a function: `const Name = (max: number) => Preset(Field('text'), MaxLength(max))`.
+ * `const Title = Preset(Field('leyyo.core.PlainText'), Trim(), MinLength(3), MaxLength(200))`, used as `@Title`.
+ * A parametric one is a function: `const Name = (max: number) => Preset(Field('leyyo.core.PlainText'), MaxLength(max))`.
  * Replaced values (methods, accessors) and field initializers are chained as TC39 chains them.
  */
 export function Preset(...decorators: readonly PresetPart[]): UniversalDecorator {

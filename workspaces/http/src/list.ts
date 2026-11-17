@@ -9,11 +9,11 @@ import { Query } from './source.ts';
 @Dto()
 export class HttpPagination {
   /** The limit the call used. */
-  @Field('integer | undefined') limit?: number;
+  @Field('leyyo.core.Integer | undefined') limit?: number;
   /** The offset the call really used (it may correct the asked one); `0` without an `offset`. */
-  @Field('integer | undefined') offset?: number;
+  @Field('leyyo.core.Integer | undefined') offset?: number;
   /** All records that match the search and the filters. */
-  @Field('integer | undefined') total?: number;
+  @Field('leyyo.core.Integer | undefined') total?: number;
   /** Whether more records follow, for lists that don't count their records. */
   @Field('boolean | undefined') more?: boolean;
 }
@@ -75,6 +75,6 @@ const OffsetRange = definePipe({
  * refused). Extend it with the filters: `class OrderQuery extends PageQuery { ... }`.
  */
 export class PageQuery {
-  @Query() @Field('integer') @LimitRange() limit: number = PAGE_LIMITS.default;
-  @Query() @Field('integer') @OffsetRange() offset = 0;
+  @Query() @Field('leyyo.core.Integer') @LimitRange() limit: number = PAGE_LIMITS.default;
+  @Query() @Field('leyyo.core.Integer') @OffsetRange() offset = 0;
 }

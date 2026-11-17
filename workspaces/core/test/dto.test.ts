@@ -54,11 +54,11 @@ const MinLength = defineValidator<number>({
 });
 
 class UserDto {
-  @Field('text') name!: string;
-  @Field('text') @Expose(UserView, 'admin', 'self') phone!: string;
-  @Field('text') @Expose(true, 'admin') note!: string;
-  @Field('text') @Expose('dto.test.ReportView', 'full') stats!: string;
-  @Field('text') @Exclude() passwordHash!: string;
+  @Field('leyyo.core.PlainText') name!: string;
+  @Field('leyyo.core.PlainText') @Expose(UserView, 'admin', 'self') phone!: string;
+  @Field('leyyo.core.PlainText') @Expose(true, 'admin') note!: string;
+  @Field('leyyo.core.PlainText') @Expose('dto.test.ReportView', 'full') stats!: string;
+  @Field('leyyo.core.PlainText') @Exclude() passwordHash!: string;
 }
 
 const user = cast<UserDto>(
@@ -129,14 +129,14 @@ describe('[12.2] views', () => {
 
   test('[12.2.2] rejects keys outside their set and notes unchecked ones', () => {
     class BadView {
-      @Field('text') @Expose(UserView, 'root' as 'admin') secret!: string;
+      @Field('leyyo.core.PlainText') @Expose(UserView, 'root' as 'admin') secret!: string;
     }
     assert.equal(
       testTool.codeOf(() => cast({ secret: 'x' }, BadView)),
       'leyyo.core.rule-set.unknown-key',
     );
     class Unbound {
-      @Field('text') @Expose(false, 'beta') flag!: string;
+      @Field('leyyo.core.PlainText') @Expose(false, 'beta') flag!: string;
     }
     testMatch.same(
       Object.keys(transform(cast({ flag: 'x' }, Unbound), 'response', { view: 'beta' }) as object),
@@ -179,9 +179,10 @@ describe('[12.2] views', () => {
 
 describe('[12.3] groups and conditions', () => {
   class CompanyDto {
-    @Field('text') kind!: string;
-    @Field('text | undefined') @Groups(Step, 'create') @Required() taxNo: string | undefined;
-    @Field('text | undefined')
+    @Field('leyyo.core.PlainText') kind!: string;
+    @Field('leyyo.core.PlainText | undefined') @Groups(Step, 'create') @Required() taxNo:
+      string | undefined;
+    @Field('leyyo.core.PlainText | undefined')
     @ValidateIf((input) => input['kind'] === 'company')
     @Required()
     title: string | undefined;
@@ -230,9 +231,9 @@ describe('[12.3] groups and conditions', () => {
 
 describe('[12.4] mapped types', () => {
   class CreateUserDto {
-    @Field('text') @Required() @MinLength(3) name!: string;
-    @Field('text') @Pii() email!: string;
-    @Field('integer') age = 18;
+    @Field('leyyo.core.PlainText') @Required() @MinLength(3) name!: string;
+    @Field('leyyo.core.PlainText') @Pii() email!: string;
+    @Field('leyyo.core.Integer') age = 18;
   }
 
   test('[12.4.1] PartialType makes every field optional and keeps the other rules', () => {
@@ -262,7 +263,7 @@ describe('[12.4] mapped types', () => {
 
   test('[12.4.3] IntersectionType joins two DTOs and refuses shared fields', () => {
     class AddressDto {
-      @Field('text') city!: string;
+      @Field('leyyo.core.PlainText') city!: string;
     }
     class SignupDto extends IntersectionType(CreateUserDto, AddressDto) {}
     const signup = cast<SignupDto>({ name: 'Ann', email: 'a@b.c', city: 'Rome' }, SignupDto);
@@ -276,13 +277,13 @@ describe('[12.4] mapped types', () => {
 });
 
 class ItemDto {
-  @Field('text') @MinLength(2) name!: string;
+  @Field('leyyo.core.PlainText') @MinLength(2) name!: string;
 }
 
 @Dto({ params: ['T'] })
 class PageDto<T> {
   @Field('T[]') items!: T[];
-  @Field('integer') total = 0;
+  @Field('leyyo.core.Integer') total = 0;
 }
 
 describe('[12.5] generic DTOs', () => {

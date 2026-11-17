@@ -143,8 +143,8 @@ describe('[25.1] class rules', () => {
 
 describe('[25.2] presets', () => {
   test('[25.2.1] a preset applies its decorators as written', () => {
-    const Title = Preset(Field('text'), MaxLen(3));
-    const Name = (max: number) => Preset(Field('text'), MaxLen(max));
+    const Title = Preset(Field('leyyo.core.PlainText'), MaxLen(3));
+    const Name = (max: number) => Preset(Field('leyyo.core.PlainText'), MaxLen(max));
     class Dto {
       @Title title!: string;
       @Name(5) owner!: string;

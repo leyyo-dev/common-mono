@@ -26,10 +26,10 @@ export interface CallHandlerFields {
 export const callHandler: AslRuleSet<CallHandlerFields> = defineAslRules<CallHandlerFields>(
   'leyyo.core.CallHandler',
   {
-    name: { type: 'text', attribute: 'code.function.name' },
+    name: { type: 'leyyo.core.PlainText', attribute: 'code.function.name' },
     isOk: 'boolean',
-    errorType: { type: 'text', attribute: 'error.type' },
-    errorStatus: 'integer',
+    errorType: { type: 'leyyo.core.PlainText', attribute: 'error.type' },
+    errorStatus: 'leyyo.core.Integer',
   },
 );
 
@@ -55,15 +55,27 @@ export interface MessagingFields {
 export const messaging: AslRuleSet<MessagingFields> = defineAslRules<MessagingFields>(
   'leyyo.core.Messaging',
   {
-    system: { type: 'text', kinds: ['event', 'mqtt'], attribute: 'messaging.system' },
+    system: {
+      type: 'leyyo.core.PlainText',
+      kinds: ['event', 'mqtt'],
+      attribute: 'messaging.system',
+    },
     destination: {
-      type: 'text',
+      type: 'leyyo.core.PlainText',
       kinds: ['event', 'mqtt'],
       attribute: 'messaging.destination.name',
     },
-    group: { type: 'text', kinds: ['event', 'mqtt'], attribute: 'messaging.consumer.group.name' },
-    messageId: { type: 'text', kinds: ['event', 'mqtt'], attribute: 'messaging.message.id' },
-    attempt: { type: 'integer', kinds: ['event', 'mqtt'] },
+    group: {
+      type: 'leyyo.core.PlainText',
+      kinds: ['event', 'mqtt'],
+      attribute: 'messaging.consumer.group.name',
+    },
+    messageId: {
+      type: 'leyyo.core.PlainText',
+      kinds: ['event', 'mqtt'],
+      attribute: 'messaging.message.id',
+    },
+    attempt: { type: 'leyyo.core.Integer', kinds: ['event', 'mqtt'] },
   },
 );
 
@@ -85,10 +97,10 @@ export interface CliCallFields {
 
 /** The command of the running `cli` context: `cliCall.command`, `cliCall.exitCode`. */
 export const cliCall: AslRuleSet<CliCallFields> = defineAslRules<CliCallFields>('leyyo.core.Cli', {
-  command: { type: 'text', kinds: ['cli'], attribute: 'process.command' },
-  options: { type: 'List<text>', kinds: ['cli'] },
+  command: { type: 'leyyo.core.PlainText', kinds: ['cli'], attribute: 'process.command' },
+  options: { type: 'List<leyyo.core.PlainText>', kinds: ['cli'] },
   isInteractive: { type: 'boolean', kinds: ['cli'] },
-  exitCode: { type: 'integer', kinds: ['cli'], attribute: 'process.exit.code' },
+  exitCode: { type: 'leyyo.core.Integer', kinds: ['cli'], attribute: 'process.exit.code' },
 });
 
 /** The startup or shutdown of the application. */
@@ -99,5 +111,5 @@ export interface AppCallFields {
 
 /** The stage of the running `app` context, written by the lifecycle: `appCall.stage`. */
 export const appCall: AslRuleSet<AppCallFields> = defineAslRules<AppCallFields>('leyyo.core.App', {
-  stage: { type: 'text', kinds: ['app'] },
+  stage: { type: 'leyyo.core.PlainText', kinds: ['app'] },
 });

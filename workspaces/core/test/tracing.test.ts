@@ -90,9 +90,9 @@ const routeDef = defineEndpoint<string>({ fqn: 'tracing-test.Route', context: 'h
 const Route = routeDef.factory((path: string) => routeDef.decorate(path));
 
 const shop = defineAslRules<{ route: string; userId: string; note: string }>('tracing-test.Shop', {
-  route: { type: 'text', attribute: 'http.route' },
-  userId: { type: 'text', pii: true },
-  note: 'text',
+  route: { type: 'leyyo.core.PlainText', attribute: 'http.route' },
+  userId: { type: 'leyyo.core.PlainText', pii: true },
+  note: 'leyyo.core.PlainText',
 });
 
 const seenIds: (TraceIds | undefined)[] = [];
@@ -321,7 +321,7 @@ describe('[39.2] call attributes, one name for logs and traces', () => {
     assert.ok(!Object.hasOwn(lines[0]?.attributes ?? {}, 'user.id'));
     testMatch.same(
       callAttributes.fields(),
-      testMatch.someOf([{ attribute: 'http.route', type: 'text' }]),
+      testMatch.someOf([{ attribute: 'http.route', type: 'leyyo.core.PlainText' }]),
     );
     assert.equal(callAttributes.attributeOf(shop.tokens.route), 'http.route');
     assert.equal(callAttributes.attributeOf(shop.tokens.note), undefined);

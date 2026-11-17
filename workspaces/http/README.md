@@ -41,7 +41,7 @@ import { Field, Input, Output } from '@leyyo/core';
 import { contract, Get, HttpApi, HttpList, PageQuery, Path, Throws } from '@leyyo/common-http';
 
 class OrderIdDto {
-  @Path() @Field('integer') orderId!: number;
+  @Path() @Field('leyyo.core.Integer') orderId!: number;
 }
 
 @HttpApi('/orders')
@@ -89,7 +89,7 @@ A client that connects again sends the last id in `Last-Event-ID`; the input rea
 
 ```ts
 class OrderFeedQuery {
-  @Header('Last-Event-ID') @Field('text | undefined') lastEventId?: string;
+  @Header('Last-Event-ID') @Field('leyyo.core.PlainText | undefined') lastEventId?: string;
 }
 
 @Get('/feed')

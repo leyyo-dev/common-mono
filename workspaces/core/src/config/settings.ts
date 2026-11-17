@@ -47,7 +47,7 @@ const settingsDef = builtin('leyyo.core.Settings', () =>
 
 /**
  * Declares settings: tuning values that do not depend on the environment (timeouts, retries,
- * batch sizes), e.g. `@Settings(FQN.of('WorkerSettings')) class WorkerSettings { @Field('integer')
+ * batch sizes), e.g. `@Settings(FQN.of('WorkerSettings')) class WorkerSettings { @Field('leyyo.core.Integer')
  * batchSize = 500 }`. Unlike `@Config` they are never read from the environment and hold no
  * secrets; every field has its default in code. Layers, later wins: the default in code, the
  * packages' `assets/settings/default.json`, the application's, values given to `settings.load`,

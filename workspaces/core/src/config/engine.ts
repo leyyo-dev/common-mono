@@ -196,7 +196,7 @@ function normalizeNumber(text: string, key: string): string {
   return /^[+-]?\d{1,3}(_\d{3})+(\.\d+)?$/.test(trimmed) ? trimmed.replaceAll('_', '') : trimmed;
 }
 
-/** The name of the n-th type argument of a collection node, e.g. `integer` of `List<integer>`. */
+/** The name of the n-th type argument of a collection node, e.g. `leyyo.core.Integer` of `List<leyyo.core.Integer>`. */
 function argName(node: TypeNode, index: number): string | undefined {
   const real =
     node.kind === 'union'
@@ -209,7 +209,8 @@ function argName(node: TypeNode, index: number): string | undefined {
   return arg === undefined ? undefined : refName(arg);
 }
 
-const isNumeric = (name: string | undefined): boolean => name === 'integer' || name === 'number';
+const isNumeric = (name: string | undefined): boolean =>
+  name === 'leyyo.core.Integer' || name === 'number';
 
 /** Turns a raw string into what the field's type expects: lists, maps, numbers with `_`. */
 function prepare(raw: unknown, field: FieldSpec, key: string): unknown {

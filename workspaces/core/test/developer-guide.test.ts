@@ -31,7 +31,7 @@ const Route = routeDef.factory((path: string) => routeDef.decorate(path));
 
 class OrderDto {
   @Field('number') total!: number;
-  @Field('text') code!: string;
+  @Field('leyyo.core.PlainText') code!: string;
 }
 
 @Controller()
@@ -55,7 +55,7 @@ class Right {
 
 @Config('guide-test.ShopConfig', { prefix: 'SHOP' })
 class ShopConfig {
-  @Field('integer') limit = 10;
+  @Field('leyyo.core.Integer') limit = 10;
 }
 
 describe('[40.1] developer errors that guide', () => {

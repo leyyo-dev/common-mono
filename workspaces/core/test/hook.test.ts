@@ -31,8 +31,8 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 
 @Config('hook.test.PoolConfig', { prefix: 'HT_POOL' })
 class PoolConfig {
-  @Field('integer | undefined') max: number | undefined;
-  @Field('text | undefined') @Secret() token: string | undefined;
+  @Field('leyyo.core.Integer | undefined') max: number | undefined;
+  @Field('leyyo.core.PlainText | undefined') @Secret() token: string | undefined;
 }
 
 interface DriverOptions {
@@ -45,8 +45,8 @@ interface DriverOptions {
 
 @Config('hook.test.DriverConfig', { prefix: 'HT_DRIVER', onDemand: true })
 class DriverConfig implements DriverOptions {
-  @Field('text') host!: string;
-  @Field('text | undefined') @Secret() password: string | undefined;
+  @Field('leyyo.core.PlainText') host!: string;
+  @Field('leyyo.core.PlainText | undefined') @Secret() password: string | undefined;
   @Field(PoolConfig) pool!: PoolConfig;
 }
 

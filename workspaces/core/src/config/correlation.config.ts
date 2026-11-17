@@ -23,5 +23,5 @@ const HeaderName = defineValidator({
  */
 @Config('leyyo.core.CorrelationConfig', { prefix: 'CORRELATION', switchable: true })
 export class CorrelationConfig {
-  @Field('text') @HeaderName() header = DEFAULT_CORRELATION_HEADER;
+  @Field('leyyo.core.PlainText') @HeaderName() header = DEFAULT_CORRELATION_HEADER;
 }

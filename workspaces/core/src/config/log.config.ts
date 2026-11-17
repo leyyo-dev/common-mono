@@ -14,10 +14,10 @@ import type { LogLevel } from '../log/log-level.ts';
 export class LogConfig {
   @Field('leyyo.core.LogLevel') level: LogLevel = 'info';
   @Field('leyyo.core.LogFormat | undefined') format: LogFormat | undefined;
-  @Field('List<text>') piiKeys: string[] = [];
-  @Field('integer | undefined') maxString: number | undefined;
-  @Field('integer | undefined') maxItems: number | undefined;
-  @Field('integer | undefined') maxKeys: number | undefined;
-  @Field('integer | undefined') maxDepth: number | undefined;
-  @Field('integer | undefined') maxLine: number | undefined;
+  @Field('List<leyyo.core.PlainText>') piiKeys: string[] = [];
+  @Field('leyyo.core.Integer | undefined') maxString: number | undefined;
+  @Field('leyyo.core.Integer | undefined') maxItems: number | undefined;
+  @Field('leyyo.core.Integer | undefined') maxKeys: number | undefined;
+  @Field('leyyo.core.Integer | undefined') maxDepth: number | undefined;
+  @Field('leyyo.core.Integer | undefined') maxLine: number | undefined;
 }

@@ -12,8 +12,8 @@ import { aslInboundFilter, defineAslRules } from './rules.ts';
  * `leyyo.core.Call.language` and `leyyo.core.Call.locale`.
  */
 const call = defineAslRules<{ language: string; locale: string | undefined }>('leyyo.core.Call', {
-  language: { type: 'text', propagate: true },
-  locale: { type: 'text', propagate: true },
+  language: { type: 'leyyo.core.PlainText', propagate: true },
+  locale: { type: 'leyyo.core.PlainText', propagate: true },
 });
 
 /** The accepted tag of a value from an incoming call; `undefined` drops it, as `set` refuses it. */

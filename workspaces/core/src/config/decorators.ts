@@ -132,7 +132,7 @@ const configDef = builtin('leyyo.core.Config', () =>
 /**
  * Declares a config section: a DTO whose `@Field`s are read from the config sources under
  * `<prefix>_<FIELD>` keys, e.g.
- * `@Config(FQN.of('Db'), { prefix: 'DB' }) class DbConfig { @Field('text') host!: string }`.
+ * `@Config(FQN.of('Db'), { prefix: 'DB' }) class DbConfig { @Field('leyyo.core.PlainText') host!: string }`.
  */
 export const Config = configDef.factory(
   (fqn: string, options: ConfigOptions): UniversalDecorator =>

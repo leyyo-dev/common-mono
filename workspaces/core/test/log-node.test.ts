@@ -44,8 +44,8 @@ class NamedSchemaProvider extends LogSchemaProvider<NamedTarget> {
 }
 
 const profile = defineAslRules<{ email: string; tenant: string }>('node.test.Profile', {
-  email: { type: 'text', pii: true },
-  tenant: 'text',
+  email: { type: 'leyyo.core.PlainText', pii: true },
+  tenant: 'leyyo.core.PlainText',
 });
 
 afterEach(() => {

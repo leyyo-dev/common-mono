@@ -104,15 +104,15 @@ await users.findOneBy({ id: 7 });
 
 ### Leyyo'daki fırsat
 
-Leyyo'nun DTO'larında zaten tip bilgisi var (`@Field('text')`). Leyyo'nun TC39 decorator'larıyla
+Leyyo'nun DTO'larında zaten tip bilgisi var (`@Field('leyyo.core.PlainText')`). Leyyo'nun TC39 decorator'larıyla
 yazılmış bir sınıftan `EntitySchema` otomatik üretilebilir:
 
 ```ts
 @Table('users')
 class User {
-  @PrimaryKey() @Field('integer') id!: number;
-  @Field('text') @MaxLength(100) name!: string;
-  @Field('text | undefined') email?: string;
+  @PrimaryKey() @Field('leyyo.core.Integer') id!: number;
+  @Field('leyyo.core.PlainText') @MaxLength(100) name!: string;
+  @Field('leyyo.core.PlainText | undefined') email?: string;
 }
 
 // The adapter builds the EntitySchema from these decorators.

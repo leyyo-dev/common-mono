@@ -13,6 +13,7 @@ import {
   type UniversalDecorator,
 } from '../registry/registry.ts';
 import { toNode, type TypeInput } from '../types/cast.ts';
+import { BUILTIN_TYPES } from '../types/builtins.ts';
 import {
   resolveType,
   setFormatTypeProvider,
@@ -261,7 +262,7 @@ const dtoDef = builtin('leyyo.core.Dto', () =>
 );
 
 /**
- * Declares a field of a DTO class with its type, e.g. `@Field('integer') age!: number`,
+ * Declares a field of a DTO class with its type, e.g. `@Field('leyyo.core.Integer') age!: number`,
  * `@Field(AddressDto) address!: AddressDto`. Standard decorators carry no runtime type
  * information, so the type is written as an argument: `@Field()` is filled from the TypeScript
  * type by `leyyo fill`, and fails as the class is defined while it is still empty.
@@ -1062,7 +1063,10 @@ function impliedRules(
   const members = node.kind === 'union' ? node.items : [node];
   const formats = members.flatMap((m) => {
     const spec = m.kind === 'ref' && m.args.length === 0 ? formatValidatorOf(m.name) : undefined;
-    return spec === undefined ? [] : [spec];
+    // A built-in format (`leyyo.core.PlainText`) checks itself as a type; its validator is
+    // implied only for its options.
+    const isSelfChecked = m.kind === 'ref' && BUILTIN_TYPES.includes(m.name);
+    return spec === undefined || (isSelfChecked && options === undefined) ? [] : [spec];
   });
   if (formats.length === 0) {
     return { validators: explicit, pipes: explicitPipes };

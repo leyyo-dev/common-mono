@@ -110,9 +110,9 @@ afterEach(() => {
 });
 
 class Customer {
-  @Field('text') name!: string;
-  @Field('text') @Pii({ mask: 'full' }) email!: string;
-  @Field('text') @Secret() pin!: string;
+  @Field('leyyo.core.PlainText') name!: string;
+  @Field('leyyo.core.PlainText') @Pii({ mask: 'full' }) email!: string;
+  @Field('leyyo.core.PlainText') @Secret() pin!: string;
 }
 
 describe('[14.1] logger', () => {
@@ -419,8 +419,8 @@ describe('[14.1] logger', () => {
     const lines = logger.$testCapture();
     knownPii.$testReset();
     class Signup {
-      @Field('text') @Pii() email!: string;
-      @Field('text') @Pii() pin!: string;
+      @Field('leyyo.core.PlainText') @Pii() email!: string;
+      @Field('leyyo.core.PlainText') @Pii() pin!: string;
     }
     parseInput({ email: 'ada@example.com', pin: '48213' }, Signup);
     logger.info('bare', { contact: 'ada@example.com', code: '48213', other: 'ada@example.org' });

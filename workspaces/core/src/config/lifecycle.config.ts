@@ -14,5 +14,5 @@ export class LifecycleConfig {
    * `terminationGracePeriodSeconds`) with it. Read when the shutdown starts; a value outside 1 to
    * 2147483647 (the longest timer of Node) falls back to the default.
    */
-  @Field('integer') stopTimeoutMs = DEFAULT_STOP_TIMEOUT_MS;
+  @Field('leyyo.core.Integer') stopTimeoutMs = DEFAULT_STOP_TIMEOUT_MS;
 }

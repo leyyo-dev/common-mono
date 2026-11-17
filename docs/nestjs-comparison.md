@@ -26,7 +26,7 @@ conflicts and stereotype checked centrally, so misuse fails at startup instead o
 (section 2).
 
 TC39 has no parameter decorators and no runtime types. Leyyo takes types from its own type system
-(`@Field('text | undefined')`, FQNs) and from the compile-time manifest of `@leyyo/build`
+(`@Field('leyyo.core.PlainText | undefined')`, FQNs) and from the compile-time manifest of `@leyyo/build`
 (ts-morph). The developer writes a type once: `leyyo fill` fills an empty `@Field()` from the
 TypeScript type of its field (classes by their FQNs) and `@Dto()` of a generic DTO with its
 parameters, and `@Fqn(FQN)` adds the class name to the project's FQN scope. Where Nest relies on the
@@ -77,7 +77,7 @@ generic controller loses its route decorators in subclasses or needs hand-writte
 **Leyyo:** `defineRule(fqn, (params, Base) => class extends Base { ... })` makes a parametric base
 class whose decorators (routes, fields, injections) every class that extends it inherits:
 `class OrderController extends Crud({ entity: Order }) {}`. `rules(A(), B())` combines several,
-each on the ones before (a mixin); `rulesOf(cls)` lists them; `Preset(Field('text'),
+each on the ones before (a mixin); `rulesOf(cls)` lists them; `Preset(Field('leyyo.core.PlainText'),
 MaxLength(200))` is several decorators as one. Ready-made rules such as a CRUD controller belong to
 the packages of their decorators.
 
@@ -161,7 +161,7 @@ query, body and headers arrive as separate parameters.
 - One input DTO per endpoint; each field names its source (`@Path`, `@Body`,
   `@Header('Idempotency-Key')`, `@Cookie`, `@Upload`). The same declaration tells the remote client
   where to write each field.
-- Type, cast and validation in one walk: `@Field('integer') @Min(1) @Max(99)`, with one
+- Type, cast and validation in one walk: `@Field('leyyo.core.Integer') @Min(1) @Max(99)`, with one
   `ValidationError` holding every problem at its path. Nested types are FQNs
   (`'leyyo.playbook.orders.Address[]'`); there is no `@Type` to forget.
 - `@Dto({ extra: 'strip' | 'reject' })` decides what happens to unknown input fields.

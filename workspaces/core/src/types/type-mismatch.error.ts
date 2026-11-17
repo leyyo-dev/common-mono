@@ -14,7 +14,7 @@ export class TypeMismatchError extends BaseError {
   /**
    * Creates the error.
    * @param path Where the value is, e.g. `$.user.tags[2]`.
-   * @param expected The expected type, e.g. `integer` or `'a' | 'b'`.
+   * @param expected The expected type, e.g. `leyyo.core.Integer` or `'a' | 'b'`.
    * @param actual Kind of the value found, e.g. `string`, `null`, `Map`.
    * @param value The value found; kept only in `sensitive`.
    * @param reason Extra detail, e.g. `empty`, `not an integer`.

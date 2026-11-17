@@ -1,4 +1,3 @@
-import { defineType, resolveType } from '../types/type-registry.ts';
 import { definePipe, defineValidator } from './rules.ts';
 
 /** Options of `@Url`. */
@@ -140,21 +139,8 @@ export interface IntegerOptions {
   readonly default?: number;
 }
 
-// The formats `leyyo.core.PlainText` and `leyyo.core.Integer` of `@leyyo/rule-types`: as types they
-// cast as the built-ins `text` and `integer` do (trimmed, not empty; a safe integer), as validators
-// they check their options. The built-ins go once every repository writes the formats
-// (leyyo/common-mono [105]).
-for (const [name, builtin] of [
-  ['leyyo.core.PlainText', 'text'],
-  ['leyyo.core.Integer', 'integer'],
-] as const) {
-  const base = resolveType(builtin);
-  defineType({
-    name,
-    apply: (value, args, ctx) => base.apply(value, args, ctx),
-    ...(base.properties === undefined ? {} : { properties: base.properties }),
-  });
-}
+// The formats `leyyo.core.PlainText` and `leyyo.core.Integer` of `@leyyo/rule-types` are built-in
+// types (a trimmed text that is not empty, a safe integer); as validators they check their options.
 
 /**
  * A text with no surrounding spaces and at least one character, of the given length and one line

@@ -37,10 +37,10 @@ export class CommonConfig {
   @Field('leyyo.core.Environment') @Alias('DEPLOY_ENV') nodeEnv: Environment = 'development';
   /** `DEPLOY_ENV`; when it is not set, `NODE_ENV`; `development` when neither is. */
   @Field('leyyo.core.Environment') @Alias('NODE_ENV') deployEnv: Environment = 'development';
-  @Field('text | undefined') region: string | undefined;
-  @Field('text') @TimeZone() tz = 'UTC';
+  @Field('leyyo.core.PlainText | undefined') region: string | undefined;
+  @Field('leyyo.core.PlainText') @TimeZone() tz = 'UTC';
   @Field('boolean') isLocal = false;
-  @Field('text | undefined') @GitCommit() gitCommit: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') @GitCommit() gitCommit: string | undefined;
   /**
    * ISO 8601 with a time zone.
    * @see ISO 8601
@@ -50,11 +50,11 @@ export class CommonConfig {
    * The readable name of the application (`Foobar service`): the description of its API document
    * and what a panel shows; the package.json `description` stands in when it is not set.
    */
-  @Field('text | undefined') title: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') title: string | undefined;
   /** The Kubernetes node of the pod (`spec.nodeName` through the Downward API). */
-  @Field('text | undefined') nodeName: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') nodeName: string | undefined;
   /** The namespace of the pod (`metadata.namespace` through the Downward API). */
-  @Field('text | undefined') podNamespace: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') podNamespace: string | undefined;
   /** The address of the pod (`status.podIP` through the Downward API). */
-  @Field('text | undefined') podIp: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') podIp: string | undefined;
 }

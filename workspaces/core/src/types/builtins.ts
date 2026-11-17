@@ -277,15 +277,17 @@ const BUILTINS: readonly TypeDef[] = [
     },
   },
   scalar('string', (value) => typeof value === 'string', toStringValue),
+  // The formats of `@leyyo/rule-types` `PlainText` and `Integer` (the built-ins `text` and
+  // `integer` until 2026-11-17): a trimmed text that is not empty, a safe integer.
   scalar(
-    'text',
+    'leyyo.core.PlainText',
     isText,
     (value) => toStringValue(value)?.trim(),
     (value) => (typeof value === 'string' && value.trim() === '' ? 'empty' : undefined),
   ),
   scalar('number', (value) => typeof value === 'number' && Number.isFinite(value), parseNumber),
   scalar(
-    'integer',
+    'leyyo.core.Integer',
     (value) => Number.isSafeInteger(value),
     parseNumber,
     (value) => (typeof value === 'number' && Number.isFinite(value) ? 'not an integer' : undefined),
@@ -359,10 +361,10 @@ const JSON_SCHEMAS: Readonly<Record<string, Readonly<Record<string, unknown>>>> 
   unknown: {},
   any: {},
   string: { type: 'string' },
-  // `text` is trimmed and refuses an empty value.
-  text: { type: 'string', minLength: 1 },
+  // `leyyo.core.PlainText` is trimmed and refuses an empty value.
+  'leyyo.core.PlainText': { type: 'string', minLength: 1 },
   number: { type: 'number' },
-  integer: { type: 'integer' },
+  'leyyo.core.Integer': { type: 'integer' },
   boolean: { type: 'boolean' },
   date: { type: 'string', format: 'date-time' },
   object: { type: 'object' },

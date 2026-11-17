@@ -18,10 +18,10 @@ interface TradeCtx {
 }
 
 const trade = defineAslRules<TradeCtx>('test.propagation.Ctx', {
-  locale: { type: 'text', propagate: true },
-  tenantId: { type: 'text', propagate: true, setOnce: true },
-  attempts: { type: 'integer', propagate: true },
-  secret: 'text',
+  locale: { type: 'leyyo.core.PlainText', propagate: true },
+  tenantId: { type: 'leyyo.core.PlainText', propagate: true, setOnce: true },
+  attempts: { type: 'leyyo.core.Integer', propagate: true },
+  secret: 'leyyo.core.PlainText',
 });
 
 describe('[33.1] propagation', () => {
@@ -118,7 +118,7 @@ describe('[33.1] propagation', () => {
 
   test('[33.1.6] an inbound filter of a field keeps, changes or drops the values from baggage', () => {
     const shop = defineAslRules<{ region: string }>('test.propagation.Shop', {
-      region: { type: 'text', propagate: true },
+      region: { type: 'leyyo.core.PlainText', propagate: true },
     });
     aslInboundFilter(shop.tokens.region, (value) =>
       value === 'eu' || value === 'us' ? value.toUpperCase() : undefined,

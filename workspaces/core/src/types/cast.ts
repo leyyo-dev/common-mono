@@ -60,7 +60,7 @@ function walk(
 }
 
 /**
- * Converts `value` to `type`, e.g. `cast('12', 'integer')` → `12`,
+ * Converts `value` to `type`, e.g. `cast('12', 'leyyo.core.Integer')` → `12`,
  * `cast({ a: '1' }, 'Map<string, boolean>')` → `Map { 'a' => true }`. Lenient by default
  * (numeric strings, boolean words, one-item arrays, single values for collections, `''` for
  * `undefined`); `strict: true` accepts exact types only. Inputs are never modified.

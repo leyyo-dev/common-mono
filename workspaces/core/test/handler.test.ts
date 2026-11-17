@@ -66,15 +66,15 @@ const Masked = definePipe({
 });
 
 class CreateOrderDto {
-  @Field('text') @Upper() @NotEmpty() code!: string;
-  @Field('integer') quantity!: number;
+  @Field('leyyo.core.PlainText') @Upper() @NotEmpty() code!: string;
+  @Field('leyyo.core.Integer') quantity!: number;
 }
 
 class OrderDto {
-  @Field('text') code!: string;
+  @Field('leyyo.core.PlainText') code!: string;
   @Field('date') createdAt!: Date;
-  @Field('List<text>') tags!: List<string>;
-  @Field('text') @Masked() note!: string;
+  @Field('List<leyyo.core.PlainText>') tags!: List<string>;
+  @Field('leyyo.core.PlainText') @Masked() note!: string;
 }
 
 const TRACE = token<string>('handler-test.Trace');
@@ -534,8 +534,8 @@ describe('[10.4] streams', () => {
   const LINE = token<string>('handler-test.StreamLine');
 
   class LineDto {
-    @Field('text') @Masked() secret!: string;
-    @Field('integer') n!: number;
+    @Field('leyyo.core.PlainText') @Masked() secret!: string;
+    @Field('leyyo.core.Integer') n!: number;
   }
 
   @Controller()

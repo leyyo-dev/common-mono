@@ -70,7 +70,7 @@ describe('[5.1] parser', () => {
 
   test('[5.1.3] round-trips through formatType', () => {
     for (const text of [
-      'Map<string, List<integer>>',
+      'Map<string, List<leyyo.core.Integer>>',
       "[string, 'it''s', 1, true, null]".replace("''", "\\'"),
       '(a & b) | c[][]',
       'Set<a | b>',
@@ -159,13 +159,15 @@ describe('[5.3] scalars', () => {
       assert.equal(parseNumber(value), undefined, String(value));
     }
     assert.equal(cast('12', 'number'), 12);
-    assert.equal(cast('12', 'integer'), 12);
+    assert.equal(cast('12', 'leyyo.core.Integer'), 12);
     testMatch.same(
-      issuesOf(() => cast('12.5', 'integer')),
-      ['$ integer'],
+      issuesOf(() => cast('12.5', 'leyyo.core.Integer')),
+      ['$ leyyo.core.Integer'],
     );
     assert.equal(
-      (testTool.errorOf(() => cast(1.5, 'integer')) as TypeCheckError).items[0]?.params['reason'],
+      (testTool.errorOf(() => cast(1.5, 'leyyo.core.Integer')) as TypeCheckError).items[0]?.params[
+        'reason'
+      ],
       'not an integer',
     );
   });
@@ -181,18 +183,18 @@ describe('[5.3] scalars', () => {
   });
 
   test('[5.3.3] text is trimmed and an empty text is not a text', () => {
-    assert.equal(cast('  hello ', 'text'), 'hello');
-    assert.equal(isType('hello', 'text'), true);
-    assert.equal(isType(' hello', 'text'), false);
-    const error = testTool.errorOf(() => cast('   ', 'text')) as TypeCheckError;
+    assert.equal(cast('  hello ', 'leyyo.core.PlainText'), 'hello');
+    assert.equal(isType('hello', 'leyyo.core.PlainText'), true);
+    assert.equal(isType(' hello', 'leyyo.core.PlainText'), false);
+    const error = testTool.errorOf(() => cast('   ', 'leyyo.core.PlainText')) as TypeCheckError;
     assert.equal(error.items[0]?.params['reason'], 'empty');
-    assert.equal(cast('   ', 'text | undefined'), undefined);
+    assert.equal(cast('   ', 'leyyo.core.PlainText | undefined'), undefined);
   });
 
   test('[5.3.4] an empty or null input means undefined for optional values', () => {
     assert.equal(cast('', 'number | undefined'), undefined);
-    assert.equal(cast(null, 'integer | undefined'), undefined);
-    assert.equal(cast(null, 'integer | null'), null);
+    assert.equal(cast(null, 'leyyo.core.Integer | undefined'), undefined);
+    assert.equal(cast(null, 'leyyo.core.Integer | null'), null);
     testMatch.same(
       issuesOf(() => cast('', 'number')),
       ['$ number'],
@@ -214,7 +216,7 @@ describe('[5.3] scalars', () => {
 
 describe('[5.4] collections', () => {
   test('[5.4.1] arrays, lists and sets convert their items', () => {
-    testMatch.same(cast(['1', '2'], 'integer[]'), [1, 2]);
+    testMatch.same(cast(['1', '2'], 'leyyo.core.Integer[]'), [1, 2]);
     const list = cast<List<number>>(['1'], 'List<number>');
     assert.ok(list instanceof List);
     testMatch.same([...list], [1]);
@@ -222,16 +224,16 @@ describe('[5.4] collections', () => {
   });
 
   test('[5.4.2] a single value stands for a one-item collection', () => {
-    testMatch.same(cast('5', 'integer[]'), [5]);
+    testMatch.same(cast('5', 'leyyo.core.Integer[]'), [5]);
     testMatch.same(cast('a', 'Set<string>'), new Set(['a']));
     testMatch.same(
-      issuesOf(() => cast('5', 'integer[]', { strict: true })),
+      issuesOf(() => cast('5', 'leyyo.core.Integer[]', { strict: true })),
       ['$ Array<…>'],
     );
   });
 
   test('[5.4.3] maps and records convert keys and values', () => {
-    const map = cast<Map<string, number>>({ a: '1', b: '2' }, 'Map<string, integer>');
+    const map = cast<Map<string, number>>({ a: '1', b: '2' }, 'Map<string, leyyo.core.Integer>');
     testMatch.same(
       [...map],
       [
@@ -240,20 +242,20 @@ describe('[5.4] collections', () => {
       ],
     );
     testMatch.same(cast(new Map([['x', 'yes']]), 'Record<string, boolean>'), { x: true });
-    testMatch.same(cast({ 1: 'a' }, 'Record<integer, string>'), { 1: 'a' });
+    testMatch.same(cast({ 1: 'a' }, 'Record<leyyo.core.Integer, string>'), { 1: 'a' });
   });
 
   test('[5.4.4] tuples check their length and items', () => {
-    testMatch.same(cast(['1', 'x'], '[integer, string]'), [1, 'x']);
+    testMatch.same(cast(['1', 'x'], '[leyyo.core.Integer, string]'), [1, 'x']);
     testMatch.same(
-      issuesOf(() => cast(['1'], '[integer, string]')),
-      ['$ [integer, string]'],
+      issuesOf(() => cast(['1'], '[leyyo.core.Integer, string]')),
+      ['$ [leyyo.core.Integer, string]'],
     );
   });
 
   test('[5.4.5] inputs are never modified', () => {
     const input = ['1', '2'];
-    const output = cast(input, 'integer[]');
+    const output = cast(input, 'leyyo.core.Integer[]');
     testMatch.same(input, ['1', '2']);
     assert.notEqual(output, input);
   });
@@ -364,35 +366,38 @@ describe('[5.6] errors and paths', () => {
   test('[5.6.1] collects every wrong field with its path', () => {
     const value = { a: ['1', 'x', '3'], 'b c': { d: 'nope' } };
     testMatch.same(
-      issuesOf(() => cast(value, 'Record<string, integer[] | Record<string, boolean>>')),
-      ['$.a integer[] | Record<string, boolean>', '$["b c"] integer[] | Record<string, boolean>'],
+      issuesOf(() => cast(value, 'Record<string, leyyo.core.Integer[] | Record<string, boolean>>')),
+      [
+        '$.a leyyo.core.Integer[] | Record<string, boolean>',
+        '$["b c"] leyyo.core.Integer[] | Record<string, boolean>',
+      ],
     );
     testMatch.same(
-      issuesOf(() => cast({ a: ['1', 'x', 'y'] }, 'Record<string, integer[]>')),
-      ['$.a[1] integer', '$.a[2] integer'],
+      issuesOf(() => cast({ a: ['1', 'x', 'y'] }, 'Record<string, leyyo.core.Integer[]>')),
+      ['$.a[1] leyyo.core.Integer', '$.a[2] leyyo.core.Integer'],
     );
     testMatch.same(
-      issuesOf(() => cast(new Map([[5, 1]]), 'Map<string, integer>', { strict: true })),
+      issuesOf(() => cast(new Map([[5, 1]]), 'Map<string, leyyo.core.Integer>', { strict: true })),
       ['$(k:0) string'],
     );
   });
 
   test('[5.6.2] the error is a 400 with codes, and values stay out of params', () => {
-    const result = tryCast({ password: 'secret' }, 'Record<string, integer>');
+    const result = tryCast({ password: 'secret' }, 'Record<string, leyyo.core.Integer>');
     assert.equal(result.ok, false);
     assert.equal(result.error.name, 'TypeCheckError');
     assert.equal(result.error.params['$status'], 422);
-    assert.equal(result.error.message, 'Value does not match Record<string, integer>');
+    assert.equal(result.error.message, 'Value does not match Record<string, leyyo.core.Integer>');
     const item = result.error.items[0];
     assert.ok(item instanceof TypeMismatchError);
-    assert.equal(item.message, 'Expected integer at $.password, got string');
+    assert.equal(item.message, 'Expected leyyo.core.Integer at $.password, got string');
     assert.ok(!JSON.stringify(result.error.toPublicJSON()).includes('secret'));
     testMatch.same(item.sensitive, { value: 'secret' });
   });
 
   test('[5.6.3] assertType and isType never convert', () => {
-    assert.equal(isType([1, 2], 'integer[]'), true);
-    assert.equal(isType(['1'], 'integer[]'), false);
+    assert.equal(isType([1, 2], 'leyyo.core.Integer[]'), true);
+    assert.equal(isType(['1'], 'leyyo.core.Integer[]'), false);
     assert.equal(isType(new Map([['a', 1]]), 'Map<string, number>'), true);
     assert.equal(isType(List.of(1), 'number[]'), true);
     const value: unknown = ['a'];
@@ -405,33 +410,36 @@ describe('[5.6] errors and paths', () => {
 
   test('[5.6.4] the depth limit stops deep values', () => {
     testMatch.same(
-      issuesOf(() => cast([[['1']]], 'integer[][][]', { maxDepth: 2 })),
-      ['$[0][0][0] integer'],
+      issuesOf(() => cast([[['1']]], 'leyyo.core.Integer[][][]', { maxDepth: 2 })),
+      ['$[0][0][0] leyyo.core.Integer'],
     );
   });
 
   test('[5.6.5] visitors see every matched value', () => {
     const seen: string[] = [];
-    cast({ a: '1' }, 'Record<string, integer>', {
+    cast({ a: '1' }, 'Record<string, leyyo.core.Integer>', {
       visitors: [
         (value, node, ctx) => seen.push(`${ctx.path}=${formatType(node)}:${String(value)}`),
       ],
     });
     testMatch.same(seen, [
       '$(k:0)=string:a',
-      '$.a=integer:1',
-      '$=Record<string, integer>:[object Object]',
+      '$.a=leyyo.core.Integer:1',
+      '$=Record<string, leyyo.core.Integer>:[object Object]',
     ]);
   });
 });
 
 describe('[5.7] logical type tag', () => {
   test('[5.7.1] cast tags the containers it produces, invisibly', () => {
-    const output = cast<Record<string, number>>({ a: '1' }, 'Record<string, integer>');
-    assert.equal(formatType(getTypeTag(output) ?? parseType('never')), 'Record<string, integer>');
+    const output = cast<Record<string, number>>({ a: '1' }, 'Record<string, leyyo.core.Integer>');
+    assert.equal(
+      formatType(getTypeTag(output) ?? parseType('never')),
+      'Record<string, leyyo.core.Integer>',
+    );
     testMatch.same(Object.keys(output), ['a']);
     assert.equal(JSON.stringify(output), '{"a":1}');
-    assert.notEqual(getTypeTag(cast(['1'], 'integer[]')), undefined);
+    assert.notEqual(getTypeTag(cast(['1'], 'leyyo.core.Integer[]')), undefined);
   });
 
   test('[5.7.2] tags survive cloning and work on frozen objects', () => {

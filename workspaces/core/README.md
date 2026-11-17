@@ -217,8 +217,8 @@ are the call fields whose rule names an OpenTelemetry `attribute`, never persona
 
 ```ts
 export const httpCall = defineAslRules<HttpCallFields>('leyyo.server.HttpCall', {
-  method: { type: 'text', attribute: 'http.request.method' },
-  route: { type: 'text', attribute: 'http.route' },
+  method: { type: 'leyyo.core.PlainText', attribute: 'http.request.method' },
+  route: { type: 'leyyo.core.PlainText', attribute: 'http.route' },
 });
 ```
 

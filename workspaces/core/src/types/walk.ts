@@ -41,7 +41,7 @@ export type TypeProperty = (
 ) => Readonly<Record<string, unknown>> | undefined;
 
 /**
- * Behaviour of one named type, e.g. `integer` or `Map`. `apply` checks (and in cast mode converts)
+ * Behaviour of one named type, e.g. `leyyo.core.Integer` or `Map`. `apply` checks (and in cast mode converts)
  * the value; it reports problems with `ctx.fail` and walks children with `ctx.visit`.
  */
 export interface TypeDef {

@@ -17,10 +17,13 @@ import {
 
 @Settings('test.settings.WorkerSettings')
 class WorkerSettings {
-  @Field('integer') batchSize = 500;
-  @Field('integer') pauseMs = 0;
+  @Field('leyyo.core.Integer') batchSize = 500;
+  @Field('leyyo.core.Integer') pauseMs = 0;
   @Field('string[]') topics: string[] = ['a'];
-  @Field('Record<string, integer>') limits: Record<string, number> = { read: 10, write: 5 };
+  @Field('Record<string, leyyo.core.Integer>') limits: Record<string, number> = {
+    read: 10,
+    write: 5,
+  };
 }
 
 let root = '';
@@ -122,7 +125,7 @@ describe('[30.3] rules', () => {
   test('[30.3.2] every field has a default in code', () => {
     @Settings('test.settings.NoDefault')
     class NoDefault {
-      @Field('integer') size!: number;
+      @Field('leyyo.core.Integer') size!: number;
     }
     assert.throws(
       () => settings.get(NoDefault),

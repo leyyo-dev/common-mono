@@ -8,7 +8,7 @@ import { noContextError } from './no-context.ts';
 
 /** Rules of one context field. */
 export interface AslFieldRule {
-  /** Type of the value; `set` casts to it (e.g. `"5"` from a header to `integer`). */
+  /** Type of the value; `set` casts to it (e.g. `"5"` from a header to `leyyo.core.Integer`). */
   readonly type: TypeInput;
   /** Value read when the field is not set. */
   readonly default?: unknown;
@@ -140,9 +140,9 @@ export function aslAttributeFields(): readonly AslField[] {
  *
  * ```ts
  * export const ctx = defineAslRules<SalesCtx>(FQN.of('Ctx'), {
- *   tenantId: { type: 'text', setOnce: true },
- *   locale: { type: 'text', default: 'tr', propagate: true },
- *   roles: 'List<text>',
+ *   tenantId: { type: 'leyyo.core.PlainText', setOnce: true },
+ *   locale: { type: 'leyyo.core.PlainText', default: 'tr', propagate: true },
+ *   roles: 'List<leyyo.core.PlainText>',
  * });
  * ctx.set('tenantId', 't1');
  * ctx.tenantId; // 't1'

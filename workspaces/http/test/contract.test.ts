@@ -48,26 +48,26 @@ import en from '../src/assets/i18n/en.json' with { type: 'json' };
 class OrderLockedError extends ConflictError {}
 
 class OrderDto {
-  @Field('integer') id!: number;
-  @Field('text') title!: string;
+  @Field('leyyo.core.Integer') id!: number;
+  @Field('leyyo.core.PlainText') title!: string;
 }
 
 class OrderIdDto {
-  @Path() @Field('integer') orderId!: number;
+  @Path() @Field('leyyo.core.Integer') orderId!: number;
 }
 
 class NewOrderDto {
-  @Field('text') title!: string;
-  @Header('Accept-Language') @Field('text | undefined') language?: string;
+  @Field('leyyo.core.PlainText') title!: string;
+  @Header('Accept-Language') @Field('leyyo.core.PlainText | undefined') language?: string;
 }
 
 class OrderQuery extends PageQuery {
-  @Field('text | undefined') title?: string;
+  @Field('leyyo.core.PlainText | undefined') title?: string;
 }
 
 class AvatarDto {
-  @Path() @Field('integer') orderId!: number;
-  @Body() @Field('text') caption!: string;
+  @Path() @Field('leyyo.core.Integer') orderId!: number;
+  @Body() @Field('leyyo.core.PlainText') caption!: string;
   @Upload({ maxSizeBytes: 10, types: ['image/png'] })
   @Field('leyyo.http.HttpFile')
   image!: HttpFile;
@@ -135,7 +135,7 @@ describe('[1.1] contract', () => {
   test('[1.1.2] a field has one source, paths are checked, a contract method never runs', () => {
     const twoSources = () => {
       class Both {
-        @Query() @Body() @Field('text') x!: string;
+        @Query() @Body() @Field('leyyo.core.PlainText') x!: string;
       }
       return routesOf(Both);
     };
@@ -237,7 +237,7 @@ describe('[1.2] sources', () => {
 
   test('[1.2.2] a @Path field the path lacks is a developer error', () => {
     class Lost {
-      @Path() @Field('integer') lineId!: number;
+      @Path() @Field('leyyo.core.Integer') lineId!: number;
     }
     @HttpApi('/lines')
     class LineApi {
@@ -273,8 +273,8 @@ describe('[1.3] files and paging', () => {
 describe('[1.4] cookies', () => {
   test('[1.4.1] a cookie field keeps its name as given, the field name by default', () => {
     class SessionDto {
-      @Cookie('SessionId') @Field('text') session!: string;
-      @Cookie() @Field('text | undefined') theme?: string;
+      @Cookie('SessionId') @Field('leyyo.core.PlainText') session!: string;
+      @Cookie() @Field('leyyo.core.PlainText | undefined') theme?: string;
     }
     const sources = declaredSourcesOf(SessionDto);
     testMatch.like(sources.get('session'), { source: 'cookie', key: 'SessionId' });
@@ -293,7 +293,7 @@ describe('[1.4] cookies', () => {
     assert.equal(
       testTool.codeOf(() => {
         class Both {
-          @Cookie() @Query() @Field('text') token!: string;
+          @Cookie() @Query() @Field('leyyo.core.PlainText') token!: string;
         }
         return declaredSourcesOf(Both);
       }),
