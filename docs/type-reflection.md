@@ -739,6 +739,11 @@ precedence (a local declaration winning over a global one): who wins would have 
 the code. If one type must go with two values on the same field (`'car'` to an outside API, `'cr'`
 inside), an explicit option of the local declaration is added then (`{ override: true }`).
 
+Two kinds of conflict (user, 2026-11-17): a conflict of declarations is always a developer error
+(the code is wrong); a value that fits no member or more than one (a request with no key, or with
+`passengers` and `capacity`) is a validation error of the caller (422, at the field's path, such as
+`$.vehicle`), never a developer error: the code is right, the data is not.
+
 Where they are checked: `leyyo gen` reports them at build time (it sees every declaration
 statically), and the core at the start (the decorators and `variants.define` register at runtime,
 and a published record may be stale), never at the first call. Registrations follow the registry:
@@ -758,8 +763,9 @@ type by it.
   required field no other member has (`type` for `Car`, `passengers` for `Bus`, `capacity` for
   `Truck`; the fields of `Vehicle` are common, optional fields never count) and records
   `discriminant: { by: 'key', keys: { type: 'Car', passengers: 'Bus', capacity: 'Truck' } }`.
-  The core picks the member whose key the value has: none is an error naming the keys, two
-  (`passengers` and `capacity`) an error naming both members, never a silent pick.
+  The core picks the member whose key the value has: none is a validation error naming the
+  keys, two (`passengers` and `capacity`) a validation error naming both members, never a silent
+  pick.
 - Used on its own for a union with no common field. A member without a required field of its own
   (one whose fields are a subset of another's) is a problem of `leyyo gen` and a developer error
   at the start: declare a field (`variants.define`) or the keys.
