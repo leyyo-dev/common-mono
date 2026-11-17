@@ -100,14 +100,6 @@ The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, t
   setting (`typeRecords.warmUp()` exists); a missing record on a developer machine logged as `error`
   and written to `.TODO.md` (g:tdo.1.2) once the core has a writer for it; the `primitive` of the
   rule-mono formats that are not texts (`IsLatitude`, `IsLongitude`).
-- [105][hot] Type reflection, step 5, what is left (2026-11-17: the formats `leyyo.core.PlainText`
-  and `leyyo.core.Integer` exist, cast as `text` and `integer` and check their options;
-  `leyyo codemod formats` of leyyo/cli-mono rewrites the decorators): run `leyyo codemod formats`
-  over every repository and publish them, move the core's own uses (asl, config, cast;
-  `cast(x, 'integer')`), then remove the built-ins `text` and `integer` from the type expression
-  (the formats become plain string and number formats with a trim pipe and a not-empty /
-  safe-integer validator; empty text then a rule violation, not a type mismatch). Done in two steps
-  so no repository breaks in between (Claude, 2026-11-17, on the user's go-ahead to decide).
 - [106][hot] Type reflection, step 6, what is left (done 2026-11-17: an application's merged file is
   the only one read; a package's file must name its package): outside an application (a library's
   tests), the records of a types-only package that never registers, resolved by Node.js from the

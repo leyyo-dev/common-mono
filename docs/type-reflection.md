@@ -56,8 +56,14 @@ generated `types.json` with no `@Field` at all.
   with type arguments is not recorded yet.
 - Built 2026-11-17 (step 5, first half): `leyyo.core.PlainText` and `leyyo.core.Integer` as types
   (they cast as `text` and `integer`) and validators (their options; `Integer` gives `type: integer`
-  in JSON Schema); `leyyo codemod formats` rewrites the decorators. The built-ins are removed once
-  every repository is rewritten ([105]).
+  in JSON Schema); `leyyo codemod formats` rewrites the decorators.
+- Done 2026-11-17 (step 5, second half): every repository rewritten with `leyyo codemod formats`
+  and published; the built-in names `text` and `integer` are gone from the type expression
+  (leyyo/core 2.0.16). The two formats stay built-in types under their FQNs (a trimmed, non-empty
+  text and a safe integer, cast in one step), not a string or number format with a pipe and a
+  validator: the cast already did that work, and an empty text stays a type mismatch as before
+  (Claude, on the user's go-ahead to decide). Their validators only check the options, and a field
+  without options gets no implied validator.
 - Built 2026-11-17 (steps 6 and 3 outside the core): an application's merged `types.json`
   (`merged: true`) is the only file read; a handler without `@Input` / `@Output` takes its types
   from its signature in `types.json` at its first call (every transport compiles its handlers
