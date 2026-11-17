@@ -170,7 +170,9 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   the Leyyo packages (purpose, peers, area, kind) that radar, market, studio and the site all
   read, the accounts and teams, and the Angular shell (`portal-ng`). Sign-in (`id.{domain}`) and
   authorization are impala-rd's OIDC server and IAM, not written in leyyo (user, 2026-11-15); the
-  gateway is at `api.{domain}`. One monorepo per product besides it (`docs/products.md`).
+  gateway is at `api.{domain}`. One monorepo per product besides it (`docs/products.md`). When
+  the domain is chosen, also fill `domains` in leyyo's `placeholders.md` (`bugs.email`,
+  `author.email` of g:npm).
 - [53][low] Build radar (`radar.{domain}`, `radar-mono`): a developer adds projects by their
   `package.json` name with their `@leyyo/*` packages, or pastes a `package.json` /
   `dependencies` / `package-lock.json`; only the `@leyyo/*` entries are kept. Notifies of new
@@ -235,6 +237,106 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 - [70][mid] Give **`followStream.return`** a grace: race the inner `return()` against a short
   wait, so a stream source that ignores the abort signal can't keep a subscription's clean-up
   pending (graphql-mono waits at most 1 s on its own today).
+
+## From the notes (user, 2026-11-17)
+
+- [71][mid] Check **nested DTOs in the field write check**: `fieldGuard.authorizeWrite`
+  (`core/src/auth/auth.ts`, used by leyyo/entity-mono's `repo.ts`) looks only at the top level of
+  the input (NestJS findings, 2026-11-14).
+- [72][hot] Run a **targeted pass over the defect catalog**
+  (`~/.claude/orgs/leyyo/notes/defect-catalog-2026-11-16.md`): close or fix the cells written
+  before the sweeps of 2026-11-16 that no commit obviously covers, each on every member of its
+  family:
+  - D1 `'error'` listeners of the kafka, rabbitmq, nats, gcp and azure clients; cursor streams
+  - D4 heartbeats (aws, azure, gcp, rabbitmq, bullmq, pg-boss)
+  - D19 neo4j bolt and cassandra clients reused after a timeout
+  - D21 the `_ready` caches of the drivers; OIDC / JWKS discovery
+  - D22 the invalidation subscribers (kafka, rabbitmq, cache); the kafka consumer has no `CRASH`
+    handler, so a consumer that crashes for good is never subscribed again
+  - D29 int64 in GraphQL / gRPC JSON; bigquery and victoria precision
+  - D33 message size on receive in broker, pubsub, queue, mqtt and cqrs (socket.io is done)
+  - D49 llm providers calling `fetch` directly (ollama `globalThis.fetch`)
+- [73][low] Bind the probe in `connections` (`core/src/provider/connections.ts`, near line 226):
+  `(probe ?? open)()` runs unbound, so a spec that uses `this` fails (latent; audit-3 C14).
+- [74][low] Make the published source maps work: they point to `../src/*.ts`, which `files` does
+  not ship; `inlineSources` or no maps (deep audit, group 7.4).
+- [75][low] Take the variable data out of the log messages (y:log.3.1, 26 places): mostly
+  `` `${key} of .native(...) is overridden by the options` `` in broker, columnar, legacy, mqtt,
+  pubsub, queue, search, vector and timeseries; also cli `git.ts` and scheduler `scheduler.ts`.
+- [76][low] Fix the error rules of the core: a template-literal key in
+  `config/source-settings.ts` (y:err.2.4); `LateSetupError extends DeveloperError`
+  (`errors/base.error.ts`, y:err.2.5); `setupError(code, ...)` in `lifecycle/setup.ts` takes a
+  non-literal key. The same template-literal keys in orm (`sql-type.ts`), security
+  (`record-access.ts`, `token-checks.ts`), timeseries (`driver-tool.ts`) and cli (`release.ts`).
+- [77][low] Stop the tests writing `process.env` (y:env.7.1): broker (4 files), common, newsql,
+  util; test-mono's `useTempRoot` writes `TMPDIR`.
+- [78][low] Write a benchmark of Leyyo against NestJS (NestJS findings, 2026-11-14).
+- [83][low] Give email-mono, payment-mono, sms-mono and samples-mono a first commit and a remote;
+  decide what
+  happens to the rest of the staged entries of the root `~/projects/leyyo` repo (old component
+  links).
+- [84][low] Decide about `Fener77!!` committed in 13 repos (tests, `playbook/hook/.env.example`)
+  before any of them goes public.
+- [86][low] Decide the `@leyyo` proxy of Verdaccio to npmjs while the npm scope `@leyyo` is not
+  the org's; with it, whether `create-leyyo` goes to npmjs and what happens to the 32 old
+  `@leyyo/*` packages there (deprecate or leave).
+
+- [87][low] One **probe** of a data source in `@leyyo/core` (`isConnected ? ping : connect`):
+  cache does `connect()` + `ping()`, broker's and mqtt's ping never asks the server. The bases of
+  cache, broker, mqtt, pubsub, queue and the data areas switch to it (audit of 2026-11-15, section
+  7).
+- [88][low] One **pause / resume** pattern of the messaging bases: broker and mqtt register the
+  reader before it starts, pubsub and queue after; on resume broker logs, the others throw and
+  stop. Decide it in y:prv, then broker, mqtt, pubsub and queue follow.
+- [89][low] One **handler grace** function in `@leyyo/core` (5 % of the timeout, at least 1 s):
+  broker (`graceOf`), mqtt (`graceOf`) and pubsub (inline) each have a copy.
+- [90][low] One form of **logger names**: a string (grpc, legacy, cache, search, ...), the class
+  (graphql) or an instance (llm, bucket, graphdb); core has both a module constant and a call per
+  write. Decide it in y:log, then the repos follow. Also the names that differ today: `leyyo.core.hooks`
+  (`hook/hook-set.ts`), i18n's `leyyo.i18n.Texts` against its reset `leyyo.common-i18n.texts`.
+- [91][low] One place for the **memory drivers**: http and llm keep theirs in `base/src/memory.ts`,
+  the others in `base/src/testing/memory.ts`, legacy has none. Decide it in y:prv, then the repos
+  follow.
+- [92][low] Export **`isPlainObject`** from `@leyyo/core` (in `constants.ts` today, not in the
+  index) and drop the copies: core's own files, rule-mono (`base/src/values.ts`,
+  `validator/src/values.ts`, `pipe/src/list.ts`) and util-mono (`collection`).
+- [93][low] Errors of **closing** a client are logged as `warn`, never swallowed: a helper in
+  `@leyyo/core`, then cache (`redis.ts`), document (`mongodb.ts`), widecolumn (`bigtable.ts`),
+  columnar (`clickhouse.ts`, `databricks.ts`), graphdb (`gremlin.ts`, `neo4j.ts`) and the
+  messaging repos use it: the `host.ts` of broker, pubsub, queue and mqtt (`allSettled` without a
+  log), broker's `_disconnectWithin`, kafka (`kafka.ts`) and rabbitmq (`rabbitmq.ts`); sql,
+  search, vector and timeseries already log.
+- [94][low] One classification of **node-redis errors**: the redis drivers of vector, search and
+  timeseries each map them in their own `errorClassOf`. Decide where the shared copy lives.
+- [95][low] **`testTool.until`** in `@leyyo/core/testing`: waiting for a condition, so tests stop
+  writing their own loops.
+- [96][low] **Time limits and guards of the core**: `hookTimeoutMs` has no upper bound
+  (`lifecycle/lifecycle.ts` near 191; `hooks.ts` near 52 lets `3e9` through, the timer fires after 1
+  ms); extension bootstrap and deferred loads wait without a limit (`lifecycle.ts` near 247, 376);
+  emitted hooks have none (`hook/hook-set.ts` near 148); `endpoint-memory.ts` `refresh()` re-sends
+  every endpoint in one burst; `hub-signing.ts` near 385 drops live replay entries past `MAX_SEEN`;
+  `messaging-hook.ts` near 161 `JSON.stringify` throws on a BigInt or a cycle; i18n texts load
+  lazily (`texts.ts` near 122, 242), so a bad `$i18n` file shows at the first lookup (audit 3, C7,
+  C11, C13, R2, R3, SEC3, S1).
+- [97][low] **Rule conformance of the audit**: 48 exported instances not typed with an interface
+  (g:sty.2.3; e.g. core `attach-guard.ts`, `handler/duration.ts`, app `bulk-runner.ts`); loose
+  functions in http `hook-transport.ts`, server `stream.ts`, `body.ts`, `function.ts`, playbook
+  `orders-auth.ts`, `hook-auth.ts`, `hooks.controller.ts`; `getX` that returns `undefined` (core
+  `registry.ts` `getDefinition`, queue `getJob`; g:nam.2.6); `CommonConfig` in `config/common.ts`
+  (g:fil.1.1); the playground's own `zod` and `process.env` parsing (y:zod.1.2, y:env.1.2).
+- [98][low] **More shared copies** (next to [87]-[95]): the data-source `setup.ts` skeleton
+  (`_assertOnce`, 16 repos); cache-aside in cache-mono, entity `repo.ts` and the i18n text cache;
+  the `Intl.getCanonicalLocales` wrapper (core `asl/language.ts`, rule `pipe/src/string.ts`, i18n
+  `locales.ts`); Accept-Language q-sorting (core `language-policy.ts`, i18n); the WebSocket origin
+  check (graphql `graphql-ws.ts`, websocket); cli `readJson` (`local/add`, `deps`, `doctor`,
+  `start`); the timeout race (broker `_within`, queue `within`).
+- [99][low] Add the **keyword groups** (🟩 / 🟦 / 🟥, g:rdm.2.2) after the banner of every README:
+  about 65 roots and workspaces lack them.
+- [100][low] The **`claude-ignore` parsers** refuse or warn on a marker without `-- reason` (g:ign):
+  cli `manifest/src/checks.ts` near 279, core `lifecycle/size-check.ts` near 159.
+- [101][low] The **pools reach their internals through a `$leyyo` view** (y:nam.1.6), not by casting
+  to the Impl (`brokers as BrokerPoolImpl` in `setup.ts` and `host.ts`); the 17 `pool.ts` files stop
+  exporting `XPoolImpl` (C7, the user, 2026-11-17).
 
 ## Phase 6 (last): documentation and adoption, after the platform itself (user, 2026-11-06)
 
