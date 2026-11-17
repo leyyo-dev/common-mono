@@ -644,3 +644,37 @@ describe('[53.8] union aliases', () => {
     testMatch.same(parseInput<Holder>({ value: { b: 2 } }, Holder).value, { b: 2 });
   });
 });
+
+describe('[53.9] PlainText and Integer', () => {
+  test('[53.9.1] they cast as text and integer do', () => {
+    class Form {
+      @Field('leyyo.core.PlainText') name!: string;
+      @Field('leyyo.core.Integer') age!: number;
+    }
+    const form = parseInput<Form>({ name: '  Ada ', age: '36' }, Form);
+    testMatch.same([form.name, form.age], ['Ada', 36]);
+    testMatch.same(pathsOf(() => parseInput({ name: '  ', age: 1.5 }, Form)).sort(), [
+      '$.age',
+      '$.name',
+    ]);
+  });
+
+  test('[53.9.2] their options come from the record and are checked', () => {
+    useRecords({
+      'com.acme.fmt.Person': {
+        fields: {
+          name: { type: 'leyyo.core.PlainText', options: { max: 3, singleLine: true } },
+          age: { type: 'leyyo.core.Integer', options: { min: 18, default: 20 } },
+        },
+      },
+    });
+    class Holder {
+      @Field('com.acme.fmt.Person') person!: { name: string; age: number };
+    }
+    testMatch.same(parseInput<Holder>({ person: { name: 'Ada' } }, Holder).person.age, 20);
+    testMatch.same(
+      pathsOf(() => parseInput({ person: { name: 'Adam', age: 10 } }, Holder)).sort(),
+      ['$.person.age', '$.person.name'],
+    );
+  });
+});

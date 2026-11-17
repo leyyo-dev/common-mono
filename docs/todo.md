@@ -104,11 +104,14 @@ The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, t
   its signature's record (input, output by FQN) at its first call, the same for event payloads, gRPC
   messages and GraphQL inputs; every reader of fields on the shapes too (leyyo/doc-mono, AsyncAPI,
   GraphQL, the asserts of leyyo/rule-mono).
-- [105][hot] Type reflection, step 5: the built-ins `text` and `integer` removed for the formats
-  `leyyo.core.PlainText` and `leyyo.core.Integer` (the type expression keeps only `string`,
-  `number`, `boolean`, `bigint`, `date`, `any`, `undefined` and the containers), with the core's own
-  uses in asl, config and cast moved and the codemod of leyyo/cli-mono [4] run over the
-  repositories; a format's `json-schema` part able to set `type` (`Integer` gives `type: integer`).
+- [105][hot] Type reflection, step 5, what is left (2026-11-17: the formats `leyyo.core.PlainText`
+  and `leyyo.core.Integer` exist, cast as `text` and `integer` and check their options;
+  `leyyo codemod formats` of leyyo/cli-mono rewrites the decorators): run `leyyo codemod formats`
+  over every repository and publish them, move the core's own uses (asl, config, cast;
+  `cast(x, 'integer')`), then remove the built-ins `text` and `integer` from the type expression
+  (the formats become plain string and number formats with a trim pipe and a not-empty /
+  safe-integer validator; empty text then a rule violation, not a type mismatch). Done in two steps
+  so no repository breaks in between (Claude, 2026-11-17, on the user's go-ahead to decide).
 - [106][hot] Type reflection, step 6: an application reading its one merged `leyyo.types.json`;
   elsewhere the records of other packages: a loaded package through its registration, a
   types-only package resolved by Node.js from the referring package (the record's `packages` map of

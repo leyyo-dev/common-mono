@@ -1,3 +1,4 @@
+import { defineType, resolveType } from '../types/type-registry.ts';
 import { definePipe, defineValidator } from './rules.ts';
 
 /** Options of `@Url`. */
@@ -114,5 +115,99 @@ export const Host = defineValidator({
     'json-schema': () => ({
       anyOf: [{ format: 'hostname' }, { format: 'ipv4' }, { format: 'ipv6' }],
     }),
+  },
+});
+
+/** Options of `PlainText`: its length and whether it is one line. */
+export interface PlainTextOptions {
+  /** At least this many characters. */
+  readonly min?: number;
+  /** At most this many characters. */
+  readonly max?: number;
+  /** Whether a line break is refused; `false` by default. */
+  readonly singleLine?: boolean;
+  /** Filled in when the value is missing (the format's default, read by the pipeline). */
+  readonly default?: string;
+}
+
+/** Options of `Integer`: its range. */
+export interface IntegerOptions {
+  /** The smallest value allowed. */
+  readonly min?: number;
+  /** The largest value allowed. */
+  readonly max?: number;
+  /** Filled in when the value is missing (the format's default, read by the pipeline). */
+  readonly default?: number;
+}
+
+// The formats `leyyo.core.PlainText` and `leyyo.core.Integer` of `@leyyo/rule-types`: as types they
+// cast as the built-ins `text` and `integer` do (trimmed, not empty; a safe integer), as validators
+// they check their options. The built-ins go once every repository writes the formats
+// (leyyo/common-mono [105]).
+for (const [name, builtin] of [
+  ['leyyo.core.PlainText', 'text'],
+  ['leyyo.core.Integer', 'integer'],
+] as const) {
+  const base = resolveType(builtin);
+  defineType({
+    name,
+    apply: (value, args, ctx) => base.apply(value, args, ctx),
+    ...(base.properties === undefined ? {} : { properties: base.properties }),
+  });
+}
+
+/**
+ * A text with no surrounding spaces and at least one character, of the given length and one line
+ * when asked: `PlainText<{ max: 200 }>` of `@leyyo/rule-types`.
+ */
+export const PlainText = defineValidator<PlainTextOptions | undefined>({
+  fqn: 'leyyo.core.PlainText',
+  message: 'Must be a text of {{min}} to {{max}} characters on {{lines}}',
+  properties: {
+    'json-schema': (options) => ({
+      ...(options?.min === undefined ? {} : { minLength: options.min }),
+      ...(options?.max === undefined ? {} : { maxLength: options.max }),
+      ...(options?.singleLine === true ? { pattern: '^[^\\r\\n]*$' } : {}),
+    }),
+  },
+  check: (value, options) => {
+    if (typeof value !== 'string') {
+      return undefined;
+    }
+    const isShort = options?.min !== undefined && value.length < options.min;
+    const isLong = options?.max !== undefined && value.length > options.max;
+    const hasBreak = options?.singleLine === true && /[\r\n]/.test(value);
+    return isShort || isLong || hasBreak
+      ? {
+          min: options?.min ?? 1,
+          max: options?.max ?? 'any',
+          lines: options?.singleLine === true ? 'one line' : 'any lines',
+        }
+      : undefined;
+  },
+});
+
+/**
+ * A safe integer (`Number.isSafeInteger`, up to ±2⁵³ − 1) in the given range:
+ * `Integer<{ min: 18 }>` of `@leyyo/rule-types`. Larger values are `bigint`.
+ */
+export const Integer = defineValidator<IntegerOptions | undefined>({
+  fqn: 'leyyo.core.Integer',
+  primitive: 'number',
+  message: 'Must be an integer from {{min}} to {{max}}',
+  properties: {
+    'json-schema': (options) => ({
+      type: 'integer',
+      ...(options?.min === undefined ? {} : { minimum: options.min }),
+      ...(options?.max === undefined ? {} : { maximum: options.max }),
+    }),
+  },
+  check: (value, options) => {
+    if (typeof value !== 'number') {
+      return undefined;
+    }
+    const isLow = options?.min !== undefined && value < options.min;
+    const isHigh = options?.max !== undefined && value > options.max;
+    return isLow || isHigh ? { min: options?.min ?? 'any', max: options?.max ?? 'any' } : undefined;
   },
 });

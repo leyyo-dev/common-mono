@@ -54,6 +54,10 @@ generated `types.json` with no `@Field` at all.
   of its routes and transport handlers (`handlers`, by `{class FQN}.{method}`), and `leyyo fill`
   writes the FQN of `defineShape<T>`. The core reads a union alias by its discriminant. A parent
   with type arguments is not recorded yet.
+- Built 2026-11-17 (step 5, first half): `leyyo.core.PlainText` and `leyyo.core.Integer` as types
+  (they cast as `text` and `integer`) and validators (their options; `Integer` gives `type: integer`
+  in JSON Schema); `leyyo codemod formats` rewrites the decorators. The built-ins are removed once
+  every repository is rewritten ([105]).
 
 ## `@Infer`: types from TypeScript, opt in per class (user, 2026-11-15)
 

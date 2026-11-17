@@ -57,7 +57,9 @@
     "Email": "Must be an email address",
     "Host": "Must be a host name or an IP address",
     "Port": "Must be a port number (1-65535)",
-    "Url": "Must be a URL"
+    "Url": "Must be a URL",
+    "PlainText": "Must be a text of {{min}} to {{max}} characters on {{lines}}",
+    "Integer": "Must be an integer from {{min}} to {{max}}"
   },
   "leyyo.core.Environment": {
     "production": "Production",
