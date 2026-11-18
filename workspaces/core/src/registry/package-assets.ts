@@ -161,9 +161,12 @@ export class PackageAssets {
 
   /** Logs a failed watch; the logger is loaded then, as it imports this module itself. */
   private _warn(message: string, e: unknown, dir: string): void {
-    void import('../log/logger.ts').then(({ logger }) => {
-      logger.named('leyyo.core.PackageAssets').warn(message, e, { dir });
-    });
+    // A warning that cannot be written is dropped: it runs in a watcher, never awaited.
+    void import('../log/logger.ts')
+      .then(({ logger }) => {
+        logger.named('leyyo.core.PackageAssets').warn(message, e, { dir });
+      })
+      .catch(() => undefined);
   }
 
   /** Forgets the folders of `packageName`, or of every package and the application. Only for tests. */

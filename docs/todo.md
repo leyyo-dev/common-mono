@@ -233,8 +233,7 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
     (`defunctReadTimeoutThreshold`); a low default, overridable by `.native()`.
   - D22 queue-mono pg-boss (`pgboss/src/pgboss.ts` near 651): a deleted queue is never created
     again; forget it from `_created` on `QUEUE_NOT_FOUND` / 42P01 and create it again.
-  - Hardening (low): scheduler-mono `void` promises without `.catch` (`base/src/scheduler.ts`
-    near 504, 860, 1801, 1858); server-mono `stall` of a stream with a throwing `return()`; the
+  - Hardening (low): the
     AWS `?? ''` caches of a topic ARN and a queue URL; broker-mono resume retried in the
     background; i18n-mono `serveTextPuts` at an optional start.
 - [73][low] Bind the probe in `connections` (`core/src/provider/connections.ts`, near line 226):
@@ -322,14 +321,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 
 ## From the NestJS comparison (user, 2026-11-17)
 
-- [109][hot] **Move the rest of `invoke`'s per-call work to compile time** (the handler's logger
-  and the field maps of `output.ts` done 2026-11-18): the interceptor chain built with
-  `reduceRight` on every call and the `settle` / `release` / `finish` closures; measure first, they
-  close over the call's context.
-- [111][hot] **Sweep every repository for the process-ending family** of leyyo/server-mono [30] and
-  leyyo/scheduler-mono [14]: a `void` promise without a final catch, an `on('upgrade')`,
-  `on('error')` or stream listener without a try/catch, a timer callback that can reject. Each
-  found case fails the operation and logs it, never the process.
 - [112][hot] **Decide the test isolation of the core**: about 50 module-level singletons
   (`container`, `registry`, `lifecycle`, `config`, `asl`, ...), 36 `globalThis` uses and 29
   `Symbol.for` keys; tests depend on `$testReset` in 35 files. Decide whether a test (or a second

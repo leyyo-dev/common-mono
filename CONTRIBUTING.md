@@ -77,3 +77,12 @@ at its version in `HEAD` or moves the version of a package that did not change.
   their drivers. Wide-column stores (Cassandra, ScyllaDB) live in leyyo/widecolumn-mono, not
   leyyo/document-mono.
 - NATS is a driver of leyyo/broker-mono (`workspaces/nats`), so it needs no CLI kind of its own.
+
+## Notes on the handler's per-call work (2026-11-18)
+
+- `invoke` builds the interceptor chain (`reduceRight`) and its `settle` / `release` / `finish`
+  closures on every call, on purpose. Measured 2026-11-18: a call takes 2.76 µs without
+  interceptors and 2.88 µs with three; the chain and the closures cost under 0.1 µs of it. They
+  close over the call's context, scope and span, so moving them to compile time would pass those
+  in on every call anyway; todo [109] was dropped for it (user). The handler's logger and the
+  field maps of `output.ts` are made once, at compile time.
