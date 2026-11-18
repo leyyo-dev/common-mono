@@ -292,3 +292,16 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
     reader (cast, OpenAPI, AsyncAPI, GraphQL, `leyyo gen`, the remote client) follows it.
   - A format may name its own GraphQL scalar (`Email`, with `@specifiedBy`), read by
     leyyo/graphql-mono [8].
+
+## Velo in docs and tests (user, 2026-11-18)
+
+- [125][mid] Move the examples to the Velo dictionary of leyyo/test-mono [2], once it exists, in
+  every repository:
+  - Docs (26 files today: READMEs, `docs/use-cases.md`, design docs): `com.acme.*` FQNs to
+    `velo.<service>.<Name>`, and the example domain to the bicycle shop where it reads naturally
+    (an order of a bike, `Product` → `Bike`).
+  - Tests with `acme` FQNs (37 files, 397 places today: `com.acme.sales`, `com.acme.var`,
+    `acme.orders`, `acme.shop`, ...): the FQNs to `velo.`; tests that compare an FQN inside an
+    error message change with them, and every repository's `npm run check` passes.
+  - The other tests are not rewritten in one go (984 test files): new tests use the dictionary,
+    and an old test moves to it when it changes for another reason.
