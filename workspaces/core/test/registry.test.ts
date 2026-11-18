@@ -773,3 +773,46 @@ describe('[1.12] project FQN scope', () => {
     assert.throws(() => Fqn(''), { message: /@Fqn requires a non-empty name/ });
   });
 });
+
+describe('[1.13] the symbol of the metadata', () => {
+  test('[1.13.1] a class decorated with no metadata (before the polyfill) is a developer error', () => {
+    const { Controller } = setup();
+    class Early {
+      readonly label = 'early';
+    }
+    const context = {
+      kind: 'class',
+      name: 'Early',
+      metadata: undefined,
+      addInitializer: () => undefined,
+    } as unknown as ClassDecoratorContext;
+    assert.equal(
+      testTool.codeOf(() => {
+        (Controller.decorate(undefined) as (value: unknown, context: unknown) => unknown)(
+          Early,
+          context,
+        );
+      }),
+      'leyyo.core.decorator.no-metadata',
+    );
+  });
+
+  test('[1.13.2] Symbol.metadata replaced after the core set it fails the next decorator', () => {
+    const { Controller } = setup();
+    const holder = Symbol as { metadata?: symbol | undefined };
+    const kept = holder.metadata;
+    holder.metadata = Symbol('another library');
+    try {
+      assert.equal(
+        testTool.codeOf(() => {
+          @Controller.decorate(undefined)
+          class Late {}
+          return Late;
+        }),
+        'leyyo.core.decorator.metadata-replaced',
+      );
+    } finally {
+      holder.metadata = kept;
+    }
+  });
+});

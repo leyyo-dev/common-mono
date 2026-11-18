@@ -1,7 +1,8 @@
 # Leyyo and NestJS
 
-A technical comparison of Leyyo with NestJS (v11), from a developer's point of view (2026-11-14).
-Documentation, website, ecosystem and adoption are left out on purpose. Sources: the code of
+A technical comparison of Leyyo with NestJS (v11), from a developer's point of view (written
+2026-11-14, brought up to date 2026-11-18 after the type reflection work). Documentation, website,
+ecosystem and adoption are left out on purpose. Sources: the code of
 leyyo/core, leyyo/common-i18n, leyyo/server-mono, leyyo/http-mono, leyyo/security-mono,
 leyyo/rule-mono, leyyo/test-mono, leyyo/caller-mono, leyyo/app-mono, leyyo/cli-mono and the
 `orders` service of leyyo/playbook-mono.
@@ -10,6 +11,15 @@ Leyyo is in development and not published yet; what is still being built is list
 counted as such, not as a weakness. It targets new projects: it is built on the standard TC39
 decorators, which an existing NestJS code base (experimental decorators) cannot switch to
 piecemeal.
+
+**One yardstick.** Each section compares one thing on one axis:
+
+- **Design against design:** Leyyo's model against Nest as it is normally used (the official
+  packages and the community packages most teams add), not against what Nest could be made to do.
+- **Defects against defects:** Leyyo's open audit items against Nest's everyday pitfalls (section
+  26), never Leyyo's design against Nest's bugs or the other way round.
+- **Measured against measured:** speed, cold start and throughput are claims until the benchmark
+  against Nest (`docs/todo.md` [78]) runs; the text says so where it makes one.
 
 ## 1. Decorators and metadata
 
@@ -20,7 +30,9 @@ dependency imported with `import type` or typed as an interface is `Object` at r
 familiar "Nest can't resolve dependencies of X (?)"), and the model is not the language standard.
 
 **Leyyo** uses standard TC39 decorators; no `reflect-metadata`, only the `Symbol.metadata`
-polyfill. Metadata lives on `context.metadata` and in the registry. Every decorator is a definition
+polyfill, which keeps its symbol: a class decorated before it, or a library that replaces
+`Symbol.metadata` later, is a developer error instead of metadata split silently. Metadata lives
+on `context.metadata` and in the registry. Every decorator is a definition
 (`registry.define({ fqn, targets, validate, onDecorate, replace })`) with its targets, repeats,
 conflicts and stereotype checked centrally, so misuse fails at startup instead of being ignored
 (section 2).
@@ -30,7 +42,10 @@ TC39 has no parameter decorators and no runtime types. Leyyo takes types from it
 (ts-morph). The developer writes a type once: `leyyo fill` fills an empty `@Field()` from the
 TypeScript type of its field (classes by their FQNs) and `@Dto()` of a generic DTO with its
 parameters, and `@Fqn(FQN)` adds the class name to the project's FQN scope. Where Nest relies on the
-compiler's metadata, Leyyo relies on its own build step.
+compiler's metadata, Leyyo relies on its own build step: `leyyo fill` and `leyyo gen` are part of
+the model, not an extra. What they give: a type is written once (the TypeScript type, not again
+in a decorator), and interfaces and type aliases are known at runtime (section 8), which no
+compiler setting gives Nest.
 
 ## 2. Decorators as a platform
 
@@ -97,12 +112,18 @@ the packages of their decorators.
 
 **Request scope is the largest difference.** In Nest a `REQUEST`-scoped provider makes everything
 that depends on it request-scoped too (scope bubbling): the chain up to the controller is rebuilt
-on every request, which costs throughput, and the idea is natural only for HTTP (microservices and
+on every request (each instance constructed, its dependencies resolved again), and the idea is
+natural only for HTTP (microservices and
 multi-tenancy need "durable providers"). Leyyo's `@Injectable({ scope: 'call' })` does not spread:
 a singleton reading a call-scoped accessor gets the current call's instance each time (the accessor
 never keeps it), and the transport runs its `complete`, `fail` and `release`, the same for HTTP,
 messages, queues, gRPC, WebSocket messages and GraphQL operations. A unit of work with commit and
 rollback is ready instead of hand-built.
+
+The cost, by design: Leyyo's call scope is a lookup in the call's context on each read (a map by
+key, `docs/todo.md` [108]; a resolution after the lock takes about 50 ns), and only the call-scoped
+instances themselves are built per call. Nest's rebuilds the dependency chain on every request.
+How much this is in throughput is a claim until [78] measures it.
 
 Nest's constructor injection is shorter; Leyyo's accessor names the key and the type, and a test
 can assign it directly (`service.repo = fake`).
@@ -169,6 +190,45 @@ query, body and headers arrive as separate parameters.
   match it is a developer error.
 - `@Pii` and `@Secret` mark personal data and secrets: masked in logs, and a value seen in such a
   field is masked also where it shows up bare.
+- Unknown keys follow one `ExtraMode` (`strip`, with a warning at most once a minute per DTO;
+  `allow`; `reject`), from `@Dto({ extra })`, `@Strict` or `INPUT_EXTRA`; `InputConfig` caps the
+  items, keys and depth of an input (10,000, 1,000, 64) before anything else runs. `@ServerSet`
+  fields ignore what the caller sends.
+
+### Interfaces and type aliases as DTOs (`docs/type-reflection.md`)
+
+Nest needs a class for every DTO, since class-validator and `@nestjs/swagger` read decorators of a
+class; an interface shared with the front end is written again as a class. Leyyo reads interfaces
+and type aliases as shapes: `leyyo gen` records them in `types.json` with the signatures of the
+handlers (by `{class FQN}.{method}`), and a handler takes its input and output from there at its
+first call. A shape is cast, validated and documented like a class with `@Field`s, and the value
+stays a plain object.
+
+```ts
+// in {name}-types, shared with the Angular front end
+export interface CreateOrderDto {
+  iban: Iban<{ countries: ['TR'] }>;
+  name: PlainText<{ max: 200 }>;
+  note?: string & leyyo.MaxLength<500>;
+  lines: OrderLine[];
+}
+```
+
+- Rules are written on the type: format types with options (`Iban<{ countries: ['TR'] }>`) and
+  rule tags (`string & leyyo.MaxLength<200>`) of `@leyyo/rule-types`. One declaration feeds
+  validation, pipes and OpenAPI; Nest writes `@IsString()`, `@MaxLength(200)` and
+  `@ApiProperty({ maxLength: 200 })` for the same field.
+- What a type cannot say (a function such as `ValidateIf`, views, groups) goes into
+  `defineShape<CreateOrderDto>(fqn, { ... })`, whose keys are `keyof` the interface, so a wrong
+  field name is a compile error.
+- `Partial`, `Required`, `Pick`, `Omit`, `NonNullable` and `A & B` work over DTOs by FQN and
+  nested (`Required<Pick<com.acme.OrderDto, 'id'>>`), with the rules of the fields they keep.
+- A union of objects is read by its discriminant: `@Discriminator` on a class field,
+  `Discriminated<Car | Truck, 'type'>` or `DiscriminatedKeys<...>` on a type; members that cannot
+  be told apart fail the start, and ambiguous input is a validation error (422). Nest has no
+  counterpart besides `discriminator` of class-transformer's `@Type`, for classes only.
+- `Secret<T>` masks a value like `@Secret`; `@Infer` takes the types of a class from TypeScript
+  instead of `@Field`.
 
 ## 9. Field rules: validators and pipes
 
@@ -399,7 +459,8 @@ What a Nest team writes as a few thousand lines of its own is ready.
 
 **Nest:** `Test.createTestingModule({ imports, providers }).overrideProvider(X).useValue(...)`, the
 module graph built for every test, supertest and a real server for e2e, nothing for databases or
-queues, global state leaking between tests left to the developer.
+queues. Its DI container is per test, but the `Reflect` metadata and any module-level state stay
+global; clearing them is left to the developer.
 
 **Leyyo** (`@leyyo/test`):
 
@@ -408,11 +469,21 @@ queues, global state leaking between tests left to the developer.
   server (middleware, validation, output cast); `app.inject(...)` sends to an in-memory HTTP server.
 - `remote: true`: the service's own remote client calls its in-memory server, testing the contract
   from both ends.
-- `testResets`: every package registers its reset, `stop()` runs them all.
-- Memory drivers run database tests without containers; `toFailWith(NotFoundError, { entity:
-'order' })` checks the class and params.
+- `testResets`: every package registers the reset of its singletons, `stop()` runs them all. The
+  core keeps one global model on purpose (decided 2026-11-18): Vitest gives every test file fresh
+  modules, and inside a file the resets are the one way back; a test that wants instances of its
+  own builds `new Container({ classes })`.
+- Memory drivers run database tests without containers; `testKit.assertFailure(outcome,
+NotFoundError, { entity: 'order' })` checks the class and params.
 
 ## 20. Platform areas Nest leaves to the application
+
+- **Resilience:** `@Retryable` of `@leyyo/util-retry` (backoff, `Retry-After`, which errors
+  retry), `@CircuitBreaker` of `@leyyo/util-circuit` (a count-based window, `CircuitOpenError` 503,
+  also as the `circuit` option of an `HttpClient`) and `@Transactional` of `@leyyo/sql` (an ambient
+  transaction the calls inside join). Nest has none of them built in; teams add
+  `typeorm-transactional` or the transactional plugin of `nestjs-cls`, and a retry or breaker
+  library of their choice.
 
 - **Stereotypes and hooks:** every class has a role the tools read, and every area reports what it
   has (connections, endpoints, jobs) to a central registry through hooks (`docs/hooks.md`):
@@ -502,6 +573,15 @@ Where Leyyo helps:
 - `stereotypes`, `leyyo generate` and `doctor` make the code structure machine-readable.
 - Async context, tracing, PII and config need no setup.
 
+Learning load, in two parts:
+
+- **The first endpoint:** Nest is shorter. A module, a controller with `@Body() dto` and a class
+  with class-validator decorators; Leyyo adds `@Input`, the FQN scope and the build step.
+- **A complete service:** Nest adds class-validator, class-transformer, the swagger plugin,
+  nestjs-cls, nestjs-i18n, terminus, CASL, modules with `forwardRef`, and the glue between them,
+  each with its own model. Leyyo has these in one model, so the second month is shorter than the
+  first day suggests.
+
 Where Nest is easier:
 
 - **Brevity:** constructor injection and `@Body() dto: CreateDto` are shorter than an `accessor`
@@ -510,8 +590,11 @@ Where Nest is easier:
   (`create().configure().attach()`), rule sets, call scope, hook sets. Each has a reason, and many
   stay out of sight in daily code (FQNs and types from `leyyo fill`, stereotypes from the decorators,
   units only when lazy loading is wanted), but the whole is a lot to learn.
-- **Performance:** neither side has a benchmark. Lazy units and no `reflect-metadata` should help
-  Leyyo's cold start on paper; it is not measured yet.
+- **Performance:** neither side has a benchmark ([78]). Lazy units and no `reflect-metadata`
+  should help Leyyo's cold start on paper; it is not measured yet. Measured inside Leyyo only: a
+  DI resolution after the lock takes about 50 ns, a handler call through the pipeline about 3 µs
+  without middleware, `parseInput` of a DTO with 7 fields and a list of 5 items about 28 µs
+  (about class-validator's).
 
 ## In short
 
@@ -522,8 +605,10 @@ generics, enums and literals by FQN, with typed reflection over every decorator 
 caller's language for errors and values. Its decorators are a platform of their own (targets,
 inheritance, conflicts, aliases, parametric rules), and its field rules one pipeline that covers
 input, output and logs. Its API documents (OpenAPI and AsyncAPI) come from that same metadata,
-and a service can be run from a central application (hub, config, texts). In architectural
-coherence and correctness guarantees it is ahead of Nest.
+and a service can be run from a central application (hub, config, texts). Its interfaces and
+type aliases are DTOs at runtime, with their rules written on the type. By design, more mistakes
+fail at startup than in Nest; whether Leyyo is ahead in correctness and speed in practice is a
+claim until its audit items are closed (section 26) and [78] runs.
 
 Nest makes small things short: constructor injection and fewer concepts.
 
@@ -560,6 +645,39 @@ The choice in practice turns on what this table leaves out: that people already 
 documentation. That is Phase 6 of `docs/todo.md` (documentation, examples, getting started); with
 the technical side in place, it is the work that raises the likelihood most.
 
+## 26. Defects against defects
+
+Leyyo's open audit items against Nest's everyday pitfalls, each side as it is today. The two
+lists are not paired item by item.
+
+**Nest, everyday:**
+
+- `@ValidateNested()` or `@Type(() => X)` forgotten: nested input is not checked, silently.
+- "Nest can't resolve dependencies of X (?)": a dependency imported with `import type` or typed as
+  an interface.
+- `forwardRef(() => X)` on both sides of a cycle, sensitive to the order of imports.
+- Output leaks without `ClassSerializerInterceptor` and `@Exclude` (a `password` field).
+- `REQUEST` scope bubbles up and rebuilds the chain on every request.
+- Generics in Swagger by hand (`@ApiExtraModels`, `getSchemaPath`, `allOf`).
+- `emitDecoratorMetadata` under esbuild or SWC needs its own builder setup.
+
+**Leyyo, open:**
+
+- `docs/todo.md` [72]: ten driver defects found by the audit of 2026-11-18 (NATS consumers and
+  half-open connections, the MQTT packet limit and re-subscribe, the grpc-js `'error'` listener,
+  int64 of gRPC and of `graphHttp`, the Cassandra timeout threshold, a deleted pg-boss queue, the
+  AWS `_keep` timer).
+- [70] `followStream.return` has no grace; [71] nested DTOs are not checked by the field write
+  check; [73] the probe of `connections` runs unbound.
+- leyyo/server-mono [30]: a redirect with characters above U+00FF answers 500; leyyo/scheduler-mono
+  [14]: overlapping polls of the run feed.
+- `leyyo gen` does not record a parent interface with type arguments yet.
+
+Nest's items are design pitfalls every team meets and works around; Leyyo's are defects found by
+its own audits (the process-ending family was swept and fixed on 2026-11-18, todo [111]), each with
+a fix planned. Leyyo is young: an audit finds what years of use have found in Nest, and more may
+come.
+
 ## Still being built
 
 | Item                                                   | Where                              |
@@ -568,4 +686,6 @@ the technical side in place, it is the work that raises the likelihood most.
 | GraphQL: the SDL file from the CLI, the Angular client | leyyo/graphql-mono `docs/todo.md`  |
 | Event sourcing                                         | `docs/todo.md` [15]                |
 | `leyyo migrate nest` (a ts-morph codemod)              | `docs/todo.md` [4], leyyo/cli-mono |
-| Benchmarks against Nest                                | none yet                           |
+| Benchmarks against Nest                                | `docs/todo.md` [78]                |
+| The `orders` example on DI and the test kit            | leyyo/playbook-mono [6]            |
+| Angular forms from the type records; Dart models       | `docs/todo.md` [66], [67]          |

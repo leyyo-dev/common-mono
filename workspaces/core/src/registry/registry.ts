@@ -3,6 +3,7 @@ import { DeveloperError } from '../errors/base.error.ts';
 import { setupError } from '../lifecycle/setup.ts';
 import { classSource } from './class-source.ts';
 import { isValidFqn, peekFqn } from './fqn.ts';
+import { metadataKey } from './metadata-key.ts';
 import { resolveForward } from './forward.ts';
 import { stereotypes, type StereotypeKind } from './stereotype.ts';
 
@@ -850,6 +851,7 @@ export class Registry {
     value: unknown,
     context: DecoratorContext,
   ): unknown {
+    metadataKey.check(def.fqn, context.metadata);
     const member = context.kind === 'class' ? undefined : memberName(context);
     const where = member ?? (typeof value === 'function' ? value.name : '?');
     if (!def.targets.includes(context.kind)) {

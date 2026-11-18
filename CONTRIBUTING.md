@@ -19,6 +19,10 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
 - Standard TC39 decorators only. `experimentalDecorators` and `emitDecoratorMetadata` are never enabled; `reflect-metadata` is not used.
 - `target` is never ESNext: Node does not run decorators natively, so TypeScript must transform them.
 - Metadata lives on `context.metadata`. The `@leyyo/core` entry point loads the `Symbol.metadata` polyfill as its first import; code that uses decorators imports `@leyyo/core` first.
+  The polyfill keeps the symbol it found or set; every decorator and the start check it
+  (`metadataKey`): a class decorated before the polyfill (`leyyo.core.decorator.no-metadata`) or a
+  library that replaces `Symbol.metadata` afterwards (`leyyo.core.decorator.metadata-replaced`) is a
+  developer error instead of metadata split silently between two symbols.
 - Fields whose assignments must be intercepted are declared with `accessor`.
 - Every decorator is defined through the registry (`registry.define(...)`), never as a bare function.
 
@@ -54,6 +58,15 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
 - Test names carry a hierarchical id, e.g. `[1.4.2] rejects a decorator on a wrong target`.
 - Shared helpers come from `@leyyo/core/testing` (`testTool`: config sources, `errorOf`, `codeOf`, `settle`, a recording transport, a lifecycle of its own, `envOf`; `testMatch`); never copy them into a test file. It imports no test runner.
 - Clean up in `afterEach` / `onTestFinished` (resets, watchers, temp folders), never on the last line of a test; wait for a condition with `vi.waitFor`, not a fixed sleep.
+- Test isolation (decided 2026-11-18, the user): the core keeps its process-wide singletons
+  (`container`, `registry`, `lifecycle`, `config`, `asl`, ...); there is no container or registry
+  per test and no second application in one process (one process, one application: a pod).
+  Vitest's `isolate` gives every test file fresh modules and is never turned off. Inside a file
+  the one way back to the start is `testResets.$testRun()` in `afterEach`; every new singleton
+  registers its `$testReset` there when its module loads. A test that wants instances of its own
+  builds `new Container({ classes })`; the registry and the decorators' metadata stay global,
+  as decorators run once, when a class is defined (like Nest's `Reflect` metadata; the resets
+  work like Angular's TestBed).
 - Vitest transforms `.ts` files with esbuild (`vitest.config.ts`); Vite's default transformer does not handle TC39 decorators.
 - `npm run test:dist` tests the built `dist/` output (after `npm run build`).
 - Test runs are quiet: console output, where log lines go without a writer, shows only for failing tests. A test of a writer gives it a target of its own.

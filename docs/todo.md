@@ -319,43 +319,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   to the Impl (`brokers as BrokerPoolImpl` in `setup.ts` and `host.ts`); the 17 `pool.ts` files stop
   exporting `XPoolImpl` (C7, the user, 2026-11-17).
 
-## From the NestJS comparison (user, 2026-11-17)
-
-- [112][hot] **Decide the test isolation of the core**: about 50 module-level singletons
-  (`container`, `registry`, `lifecycle`, `config`, `asl`, ...), 36 `globalThis` uses and 29
-  `Symbol.for` keys; tests depend on `$testReset` in 35 files. Decide whether a test (or a second
-  application in one process) may get its own container and registry, or whether the global model
-  stays and the test kit's resets are the one way; write the decision in the design.
-- [113][hot] **Guard the `Symbol.metadata` polyfill** (`polyfill.ts`): it must be the first
-  import, and a library that sets another `Symbol.metadata` before it splits the metadata silently.
-  Check at the first decorator that `Symbol.metadata` is the one the core set (or that metadata
-  written by the core is readable), and fail with a developer error otherwise.
-- [114][hot] **Bring `docs/nestjs-comparison.md` up to date and keep it on one yardstick**
-  (written 2026-11-14, before the type reflection work).
-  - Add what was built since (`docs/type-reflection.md`): interfaces and type aliases known at
-    runtime as shapes (`leyyo gen`, `@Infer`, `defineShape<T>`), validated and cast like a class
-    with `@Field`s, where Nest needs a class for every DTO; rules written on the type
-    (`string & leyyo.MaxLength<200>`) and format types with options (`Iban<{ countries: ['TR'] }>`)
-    of `@leyyo/rule-types`, one declaration feeding validation, pipes and OpenAPI, where Nest
-    writes `@IsString`, `@MaxLength` and `@ApiProperty({ maxLength })`; `Partial`, `Pick`, `Omit`,
-    `Required`, `NonNullable` and `A & B` over DTOs by FQN; unions read by their discriminant;
-    handler signatures recorded by FQN; `ExtraMode`, `InputConfig`, `@ServerSet`, `Secret<T>`.
-  - Compare on one axis at a time: design against design (Leyyo's model against Nest's normal
-    use), defects against defects (Leyyo's open audit items against Nest's everyday pitfalls:
-    `@ValidateNested` / `@Type` forgotten, `Can't resolve dependencies`, `forwardRef`, leaking
-    output without `ClassSerializerInterceptor`, `REQUEST` scope bubbling, generics in Swagger by
-    hand, `emitDecoratorMetadata` under esbuild / SWC).
-  - Weigh the call scope against Nest's `REQUEST` scope: Leyyo's cost is a lookup ([108]), Nest's
-    rebuilds the dependency chain on every request.
-  - Learning load in two parts: the first endpoint (Nest shorter) and a complete service (Nest
-    adds class-validator, class-transformer, the swagger plugin, nestjs-cls, nestjs-i18n,
-    terminus, CASL, modules and `forwardRef`; Leyyo has them in one model).
-  - Measured claims stay claims until [78] runs: "ahead in correctness", the cold start, the
-    throughput of the call scope.
-  - The example it quotes shows DI and the test kit (`useTestApp`, `app.call`)
-    (leyyo/playbook-mono [6]); the build step (`leyyo fill`, `leyyo gen`) is named as part of the
-    model, with what it gives (types written once, interfaces at runtime).
-
 ## Phase 6 (last): documentation and adoption, after the platform itself (user, 2026-11-06)
 
 - [67][low] Generate the Dart models of the monorepo rules from `types.json` instead of quicktype,
@@ -382,8 +345,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [118][mid] `docs/STATUS.md` (Phase 3-3) says a list answer is a plain array with `Total-Count` and
   `Result-Offset` headers; `workspaces/http/src/list.ts` sends `{ items, pagination }` and no paging
   headers.
-- [119][mid] `docs/nestjs-comparison.md` section 19 quotes `toFailWith(NotFoundError, { ... })`,
-  which does not exist; the test kit has `testKit.assertFailure(outcome, ErrorClass, params)`.
 - [120][mid] `docs/hooks.md` 6.1.1 and 6.3 put `localEvents` in `@leyyo/core`; it moved to
   `@leyyo/app-events` (leyyo/app-mono).
 
