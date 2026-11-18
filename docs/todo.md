@@ -38,6 +38,20 @@ What Spring has and Leyyo lacks. The method decorators below (`@CircuitBreaker`,
     `GET_LOCK`, SQL Server `sp_getapplock`, Oracle `DBMS_LOCK`), held by the migration tool, not a
     general lock API (none is needed elsewhere, decided 2026-11-15: the scheduler claims its runs,
     records use `_revision`).
+- [123][mid] Bring migrations to the other data source areas, after `@leyyo/sql-migrate` of
+  leyyo/sql-mono ([42], 2026-11-18): document first (MongoDB, Couchbase, Cosmos, Firestore: TS
+  steps for collections, indexes, validation rules and backfills; history in a `leyyo_migrations`
+  collection, the lock a lease document with an expiry), then widecolumn (CQL files, a lease row
+  with LWT), graphdb (Cypher / Gremlin files, constraints, indexes), columnar and newsql (SQL), and
+  search, vector, timeseries (TS steps: indexes, mappings, reindex).
+  - Move the engine of `@leyyo/sql-migrate` (steps in order, checksums, history, selection, tasks,
+    the start settings) into a shared package (`@leyyo/migrate`); each area gives its store of the
+    history, its lock and how a step runs.
+  - The CLI names the area first; without one it is `sql` (the user, 2026-11-18):
+    `leyyo migrate --postgres`, `leyyo migrate document --mongodb reports`. The postgres drivers of
+    timeseries and vector run on a sql connection, so their tables go into its sql migrations.
+  - Data changes of document records stay lazy where they can (the `upgrades` of leyyo/entity-mono
+    on read); a batch step only for indexes, collections and a backfill that must be complete.
 - [46][mid] Add `@Cacheable` (and its eviction) on service methods, on `@leyyo/cache-aside`; a
   `defineMethodInterceptor`.
 - [47][low] Add a state machine (Spring Statemachine): states, transitions and guards, tied to an
