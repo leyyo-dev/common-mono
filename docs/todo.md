@@ -42,20 +42,6 @@ What Spring has and Leyyo lacks. The method decorators below (`@CircuitBreaker`,
 - [47][low] Add a state machine (Spring Statemachine): states, transitions and guards, tied to an
   entity's status field.
 
-## From Laravel (user, 2026-11-15)
-
-- [50][mid] Add a local development environment that starts a service with everything it needs
-  in one command (`leyyo dev`), perhaps in a monorepo of its own.
-  - Laravel Sail: `sail up` starts the app, MySQL, Redis, Mailpit, ... in Docker from the
-    project's `docker-compose.yml`.
-  - .NET Aspire: an AppHost in C# lists the services and the containers
-    (`builder.AddPostgres("db")`, `builder.AddProject<Api>().WithReference(db)`); one run starts
-    them, passes the connection strings to the services and shows their logs, traces and metrics
-    on a dashboard.
-  - Leyyo: the containers of the docker catalog (`my-*`, never a compose file) started from what
-    the service's manifest says it uses, their values given to its `.env`, the services of the
-    playbook started together, and their OpenTelemetry traces on a local dashboard.
-
 ## Comparisons with other frameworks (user, 2026-11-15)
 
 Done so far: NestJS (`docs/nestjs-comparison.md`), Spring, ASP.NET Core and Laravel (the sections
