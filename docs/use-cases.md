@@ -1511,6 +1511,32 @@ of those repositories.
 - Rotation as a feature, not a migration.
 - One way to protect values across the caller and entity packages.
 
+## Context fields, config keys and error texts checked while typing (2026-11-18)
+
+**Situation.** A context field typed `'text'` (renamed to `leyyo.core.PlainText` on 2026-11-17)
+fails only when the field is first set; a required config key missing from `.env` fails the start;
+an error class without its English text answers with its own message until a test or `leyyo
+doctor` notices. All three are found late, though the editor has everything to say it at once.
+
+**In NestJS.** The editor knows the types of TypeScript and nothing more: `ConfigService` keys are
+strings, nestjs-i18n's typed keys need a generated file, and nothing ties an exception class to a
+translation.
+
+**What Leyyo offers.** The areas bring their editor features to `@leyyo/cli-ts` through
+`"leyyo": { "editor" }`: `@leyyo/core/editor` completes the types of a `defineAslRules` schema and
+warns on one nobody defines (`leyyo.ctx.type`), completes the prefix of a `@Config` section and
+warns on a required key in neither `.env` nor `.env.example` (`leyyo.env.missing`, with a fix that
+adds it); `@leyyo/common-i18n/editor` completes the roots and keys of `texts.find` and warns on an
+exported error class without its text in `en.json` (`leyyo.i18n.error-text`), with a fix that
+inserts it. They read the program, the env and text files and the manifests of the dependencies;
+nothing of the runtime is loaded into the editor.
+
+**What it brings.**
+
+- Typos of type names, env keys and text keys show where they are written, not at the start.
+- The texts of new error classes are written with the class, so `txt.1.5` holds without a round of
+  `leyyo doctor`.
+
 ## At parity with NestJS
 
 Some features of these packages work about as well in Nest, natively or with a well-known package,

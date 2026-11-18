@@ -577,6 +577,29 @@ ruleRelations.cover('com.other.Code', { rules: ['leyyo.rule.IsUppercase'] });
 The manifest of a package carries them, so the CLI sees the relations of packages it does not
 import.
 
+## Editor features (`@leyyo/core/editor`)
+
+`@leyyo/cli-ts`, the TypeScript plugin of the leyyo CLI, loads `@leyyo/core/editor` through
+`"leyyo": { "editor" }` of this package.json. Nothing to set up beyond the plugin (`leyyo editor`).
+The module loads nothing of the core (no registry, no polyfill, no config sources); it reads the
+program the editor holds, the env files and the manifests (`dist/leyyo.manifest.json`) of the
+dependencies, each file again only when it changed.
+
+| What                | Where                                                                                                                                                                                                                                                                             |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| completion          | the type of a field in `defineAslRules(fqn, { shopId: '…', size: { type: '…' } })`: the built-in types, the types the package defines (`defineLiteral`, `defineEnum`, `defineValidator`, `@Fqn` DTOs) and those of its dependencies; inside `List<…>` only the name at the cursor |
+| `leyyo.ctx.type`    | a type of a field nobody defines: a bare lower-case name that is no built-in (`'text'`, `'integer'`, now `leyyo.core.PlainText`, `leyyo.core.Integer`), or a dotted name below a namespace the editor knows all of (the package's prefix, a dependency's manifest)                |
+| completion          | `prefix` of `@Config(fqn, { prefix: '…' })` and `forkConfig`: the prefix of the class name (`OrdersDbConfig` → `ORDERS_DB`), then the prefixes of the keys of `.env` / `.env.example` no section claims                                                                           |
+| `leyyo.env.missing` | a required field of a `@Config` section (no initializer, not `?`, no `\| undefined`) whose key, `@Alias` keys and `fallback` key are in neither `.env` nor `.env.example` of the package; fix: add `KEY=` to `.env.example` (`.env` when it is the only one)                      |
+
+- The field names of a schema and of `ctx.set('…')` are left to TypeScript: `AslSchema<T>` already
+  completes and checks them.
+- A package with neither env file (a library) is not checked. `onDemand` sections, switchable
+  sections set to `off`, the common section (no prefix) and `@ConfigKey` fields of a section with a
+  `path` (they may come from the JSON files) are skipped; nested DTOs give their own keys.
+- The readers (`editorFiles`, `editorSyntax`, `editorDefinitions`, `editorManifests`) are exported
+  for the editor entries of other leyyo packages (`@leyyo/common-i18n/editor`).
+
 ## Test helpers
 
 `@leyyo/core/testing` holds helpers for the tests of every leyyo package and application. It

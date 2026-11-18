@@ -73,3 +73,18 @@ texts.find('leyyo.entity.error', 'RecordNotFoundError', { params: { entity: 'ord
 - `texts.watch()` reads the files again when one changes (a Kubernetes ConfigMap update);
   `texts.useRemote(source)` and `texts.loadRemote()` add a text server; `texts.ota.apply(language,
 entries, { actor })` changes texts while running.
+
+## Editor features (`@leyyo/common-i18n/editor`)
+
+`@leyyo/cli-ts`, the TypeScript plugin of the leyyo CLI, loads `@leyyo/common-i18n/editor` through
+`"leyyo": { "editor" }` of this package.json. It reads the text files, never the runtime texts.
+
+| What                    | Where                                                                                                                                                                                                                                          |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| completion              | `texts.find('…', '…')` and `texts.entries('…')` (`texts` of this package, under any local name): the roots, then the keys of the root (`property.title` for nested ones), from `src/assets/i18n/en.json` and the `en.json` of the dependencies |
+| `leyyo.i18n.error-text` | an exported error class (below `BaseError` of `@leyyo/core`, not a developer error) with an FQN has no text in `src/assets/i18n/en.json` under `<package FQN>.error` (`txt.1.2`, `txt.1.5`); fix: insert it                                    |
+
+The fix writes the message of `@ErrorDef` (else `defMessage`, else the words of the class name:
+`OutOfStockError` → `Out of stock`), in the order of the keys when they are sorted, indented like
+the file; a missing root or file is created. A key that is not in the files is not warned about,
+since a text server may bring it (`txt.1.8`).

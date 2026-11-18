@@ -1,0 +1,228 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { BUILTIN_TYPES } from '@leyyo/core';
+import { EDITOR_BUILTIN_TYPES, editor } from '@leyyo/core/editor';
+import { keyOfName } from '../src/config/key-name.ts';
+import { editorProject } from './fixtures/editor-project.ts';
+
+const PACKAGE = JSON.stringify({
+  name: '@velo/orders',
+  dependencies: { '@leyyo/core': '^2.0.0', '@velo/catalog': '^1.0.0' },
+});
+
+/** A dependency with a manifest: a literal, a validator and a config section. */
+const CATALOG = {
+  'node_modules/@velo/catalog/package.json': JSON.stringify({ name: '@velo/catalog' }),
+  'node_modules/@velo/catalog/dist/leyyo.manifest.json': JSON.stringify({
+    version: 1,
+    entries: [
+      { kind: 'literal', name: 'BikeKind', fqn: 'velo.catalog.BikeKind' },
+      { kind: 'validator', name: 'FrameSize', fqn: 'velo.catalog.FrameSize' },
+      {
+        kind: 'config',
+        name: 'CatalogConfig',
+        fqn: 'velo.catalog.CatalogConfig',
+        prefix: 'CATALOG',
+      },
+    ],
+  }),
+};
+
+describe('[59.1] ctx: defineAslRules', () => {
+  const ctx = [
+    "import { defineAslRules, defineLiteral } from '@leyyo/core';",
+    "import { FQN } from './fqn.ts';",
+    "export const OrderChannelItems = ['web', 'shop'] as const;",
+    "defineLiteral(OrderChannelItems, FQN.of('OrderChannel'));",
+    'interface OrderFields { shopId: string; channel: string; kind: string; size: number; legacy: string; other: string }',
+    "export const orderCtx = defineAslRules<OrderFields>(FQN.of('OrderCtx'), {",
+    "  shopId: { type: 'leyyo.core.PlainText', setOnce: true },",
+    "  channel: 'velo.orders.OrderChanel',",
+    "  kind: 'List<velo.catalog.BikeKind>',",
+    "  size: { type: 'velo.catalog.FrameSise' },",
+    "  legacy: 'text',",
+    "  other: 'velo.billing.Invoice | null',",
+    '});',
+    '',
+  ].join('\n');
+  const files = { 'package.json': PACKAGE, ...CATALOG, 'src/order.ctx.ts': ctx };
+
+  test('[59.1.1] completes the types of a schema: built-ins, own and the dependencies', () => {
+    const project = editorProject(files);
+    const at = project.at('src/order.ctx.ts', "'velo.orders.OrderChanel'", 6);
+    const names = project.completions(editor, 'src/order.ctx.ts', at);
+    assert.ok(names.includes('leyyo.core.PlainText'));
+    assert.ok(names.includes('velo.orders.OrderChannel'));
+    assert.ok(names.includes('velo.catalog.BikeKind'));
+    assert.ok(names.indexOf('velo.orders.OrderChannel') < names.indexOf('velo.catalog.BikeKind'));
+    const replaced = editor.completions?.(project.context('src/order.ctx.ts'), at)[0]?.replacement;
+    assert.deepEqual(replaced, { start: at - 5, length: 'velo.orders.OrderChanel'.length });
+    // Inside List<…> only the name at the cursor is replaced.
+    const inList = project.at('src/order.ctx.ts', 'velo.catalog.BikeKind', 3);
+    const listed = editor.completions?.(project.context('src/order.ctx.ts'), inList)[0];
+    assert.deepEqual(listed?.replacement, {
+      start: inList - 3,
+      length: 'velo.catalog.BikeKind'.length,
+    });
+    // Outside a schema nothing is added.
+    const outside = project.at('src/order.ctx.ts', "'web'", 1);
+    assert.deepEqual(project.completions(editor, 'src/order.ctx.ts', outside), []);
+  });
+
+  test('[59.1.2] warns on a type nobody defines below a known namespace', () => {
+    const project = editorProject(files);
+    assert.deepEqual(project.diagnostics(editor, 'src/order.ctx.ts'), [
+      "leyyo.ctx.type: channel of FQN.of('OrderCtx'): the type 'velo.orders.OrderChanel' is not defined in velo.orders",
+      "leyyo.ctx.type: size of FQN.of('OrderCtx'): the type 'velo.catalog.FrameSise' is not defined in velo.catalog",
+      "leyyo.ctx.type: legacy of FQN.of('OrderCtx'): 'text' is not a built-in type",
+    ]);
+  });
+
+  test('[59.1.3] the copy of the built-in types matches the registry', () => {
+    assert.deepEqual([...EDITOR_BUILTIN_TYPES], [...BUILTIN_TYPES]);
+  });
+});
+
+describe('[59.2] env: @Config against the env files', () => {
+  const dbConfig = [
+    "import { Alias, Config, ConfigKey, Field, Secret } from '@leyyo/core';",
+    "import { FQN } from '../fqn.ts';",
+    'class PoolDto {',
+    "  @Field('leyyo.core.Integer') max!: number;",
+    "  @Field('leyyo.core.Integer') min = 1;",
+    '}',
+    "@Config(FQN.of('OrdersDbConfig'), { prefix: 'ORDERS_DB', fallback: 'SQL_PG', path: 'velo.orders-db' })",
+    'export class OrdersDbConfig {',
+    "  @Field('leyyo.core.PlainText') host!: string;",
+    "  @Field('leyyo.core.Integer') port = 5432;",
+    "  @Field('leyyo.core.PlainText') @Secret() password!: string;",
+    "  @Field('leyyo.core.PlainText') @Alias('PGDATABASE') database!: string;",
+    "  @Field('leyyo.core.PlainText') user!: string;",
+    "  @Field('leyyo.core.PlainText') schema?: string;",
+    "  @Field('leyyo.core.PlainText') region!: string | undefined;",
+    "  @Field('leyyo.core.Integer') @ConfigKey() timeoutMs!: number;",
+    '  @Field(PoolDto) pool!: PoolDto;',
+    '}',
+    "@Config(FQN.of('ReportsConfig'), { prefix: 'REPORTS', onDemand: true })",
+    'export class ReportsConfig {',
+    "  @Field('leyyo.core.PlainText') bucket!: string;",
+    '}',
+    "@Config(FQN.of('MailConfig'), { prefix: 'MAIL', switchable: true })",
+    'export class MailConfig {',
+    "  @Field('leyyo.core.PlainText') host!: string;",
+    '}',
+    "@Config(FQN.of('PaymentsConfig'), { prefix: '' })",
+    'export class PaymentsConfig {}',
+    '',
+  ].join('\n');
+  const files = {
+    'package.json': PACKAGE,
+    ...CATALOG,
+    'src/config/orders-db.config.ts': dbConfig,
+    '.env': 'ORDERS_DB_HOST=db.velo.example\nPGDATABASE=orders\nMAIL=off\n',
+    '.env.example':
+      '# The orders database\nexport SQL_PG_USER=\nCATALOG_URL=\nSHOP_API_URL=\nSHOP_API_KEY=',
+  };
+
+  test('[59.2.1] warns on the required keys set in no env file, at their fields', () => {
+    const project = editorProject(files);
+    assert.deepEqual(project.diagnostics(editor, 'src/config/orders-db.config.ts'), [
+      'leyyo.env.missing: ORDERS_DB_PASSWORD is required, but set in none of .env, .env.example',
+      'leyyo.env.missing: ORDERS_DB_POOL_MAX is required, but set in none of .env, .env.example',
+    ]);
+    const found = editor.diagnostics?.(project.context('src/config/orders-db.config.ts')) ?? [];
+    assert.equal(found[1]?.start, project.at('src/config/orders-db.config.ts', 'pool!'));
+    assert.equal(found[0]?.severity, 'warning');
+  });
+
+  test('[59.2.2] the fix adds the key to .env.example', () => {
+    const project = editorProject(files);
+    const at = project.at('src/config/orders-db.config.ts', 'password!', 2);
+    const [fix] = project.fixes(editor, 'src/config/orders-db.config.ts', at);
+    assert.equal(fix?.description, 'Add ORDERS_DB_PASSWORD to .env.example');
+    assert.equal(
+      project.applied(fix, '.env.example'),
+      `${files['.env.example']}\nORDERS_DB_PASSWORD=\n`,
+    );
+    assert.deepEqual(project.fixes(editor, 'src/config/orders-db.config.ts', 0), []);
+  });
+
+  test('[59.2.3] a package without env files is not checked', () => {
+    const project = editorProject({
+      'package.json': PACKAGE,
+      'src/config/orders-db.config.ts': dbConfig,
+    });
+    assert.deepEqual(project.diagnostics(editor, 'src/config/orders-db.config.ts'), []);
+  });
+
+  test('[59.2.4] completes a prefix: the class name, then the unclaimed keys of the env files', () => {
+    const shop = [
+      "import { Config, forkConfig } from '@leyyo/core';",
+      "import { FQN } from '../fqn.ts';",
+      "@Config(FQN.of('ShopApiConfig'), { prefix: '' })",
+      'export class ShopApiConfig {}',
+      "forkConfig(ShopApiConfig, FQN.of('ReplicaShopApiConfig'), { prefix: '' });",
+      '',
+    ].join('\n');
+    const project = editorProject({ ...files, 'src/config/shop-api.config.ts': shop });
+    const at = project.at('src/config/shop-api.config.ts', "prefix: ''", 9);
+    // ORDERS_DB, MAIL (sections of the package) and CATALOG (a dependency's manifest) are taken.
+    assert.deepEqual(project.completions(editor, 'src/config/shop-api.config.ts', at), [
+      'SHOP_API',
+      'SHOP',
+      'SQL',
+      'SQL_PG',
+    ]);
+    const fork = project.at('src/config/shop-api.config.ts', "prefix: '' });", 9);
+    assert.equal(
+      project.completions(editor, 'src/config/shop-api.config.ts', fork)[0],
+      'REPLICA_SHOP_API',
+    );
+  });
+
+  test('[59.2.5] the env key of a field is the one of the config engine', () => {
+    const project = editorProject({
+      'package.json': PACKAGE,
+      '.env': '',
+      'src/config/x.config.ts': [
+        "@Config(FQN.of('XConfig'), { prefix: 'X' })",
+        'export class XConfig {',
+        "  @Field('x') maxHTTPRetries!: number;",
+        '}',
+        '',
+      ].join('\n'),
+    });
+    assert.deepEqual(project.diagnostics(editor, 'src/config/x.config.ts'), [
+      `leyyo.env.missing: X_${keyOfName('maxHTTPRetries', 'upper-snake')} is required, but set in none of .env`,
+    ]);
+  });
+});
+
+describe('[59.3] the entry module', () => {
+  test('[59.3.1] loads nothing of the core: only node:, its own folder and the pure key-name', () => {
+    const dir = fileURLToPath(new URL('../src/editor/', import.meta.url));
+    const imports = readdirSync(dir).flatMap((f) =>
+      [
+        ...readFileSync(`${dir}${f}`, 'utf8').matchAll(
+          /^import (?!type )[^;]*? from '([^']+)';/gms,
+        ),
+      ].map((m) => m[1]),
+    );
+    const outside = imports.filter(
+      (i) =>
+        i !== undefined &&
+        !i.startsWith('node:') &&
+        !i.startsWith('./') &&
+        i !== '../config/key-name.ts',
+    );
+    assert.deepEqual(outside, []);
+    assert.ok(imports.includes('../config/key-name.ts'));
+    const keyName = readFileSync(
+      fileURLToPath(new URL('../src/config/key-name.ts', import.meta.url)),
+      'utf8',
+    );
+    assert.deepEqual([...keyName.matchAll(/^import (?!type )/gm)], []);
+  });
+});

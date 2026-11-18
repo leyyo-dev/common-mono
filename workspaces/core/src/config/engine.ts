@@ -22,12 +22,12 @@ import {
   configClasses,
   configOptionsOf,
   fieldMarks,
-  keyOfName,
   type ClearEnvCheck,
   type ConfigClass,
   type ConfigKeyOptions,
   type ConfigRef,
 } from './decorators.ts';
+import { keyOfName } from './key-name.ts';
 import type { ConfigKeyCase } from './config-key-case.ts';
 import { ConfigLoadError } from './config-load.error.ts';
 import { ConfigValueError } from './config-value.error.ts';
