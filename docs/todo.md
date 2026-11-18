@@ -21,9 +21,7 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ## From Spring (user, 2026-11-15)
 
-What Spring has and Leyyo lacks. The method decorators below (`@CircuitBreaker`, `@Retryable`,
-`@Transactional`, `@Cacheable`) wrap any service method, not only handlers: today
-`defineInterceptor` wraps handlers only.
+What Spring has and Leyyo lacks.
 
 - [123][mid] Bring migrations to the other data source areas, after `@leyyo/sql-migrate` of
   leyyo/sql-mono ([42], 2026-11-18): document first (MongoDB, Couchbase, Cosmos, Firestore: TS
