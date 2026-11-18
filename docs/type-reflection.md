@@ -62,6 +62,10 @@ generated `types.json` with no `@Field` at all.
   an enum, a literal, a `defineType`) is never looked up as a shape, so loading the config no longer
   reads every `types.json`. `Latitude` and `Longitude` of `@leyyo/rule-types` are numbers (the
   validators' `primitive`), a numeric text read as one.
+- Built 2026-11-18 ([62]): a missing record (`leyyo.core.types.no-record`) is written to
+  `.TODO.md` on a developer machine (`developerTodos` of the core, g:tdo.1), once per FQN in a run,
+  and the call fails all the same: a class without its record has no known fields, so going on
+  would let input through unchecked (the user).
 - Dropped 2026-11-17 (the user): reading `types.json` per package at the first use of one of its
   types. An application reads only its merged file, and an FQN scope knows its prefix but not its
   package; every file is read once, at the first lookup that needs a record.

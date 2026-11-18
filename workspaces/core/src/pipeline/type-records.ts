@@ -69,6 +69,12 @@ export interface TypeRecords {
   handler(key: string): HandlerSignature | undefined;
   /** Reads the files now instead of at the first lookup. */
   warmUp(): void;
+  /**
+   * Calls `listener` with the error of a missing record, once per FQN in a run (the developer's
+   * to-dos of `@leyyo/core` write it to `.TODO.md`); `get` throws it all the same. A later call
+   * replaces the listener.
+   */
+  onMissing(listener: (error: DeveloperError) => void): void;
   /** Only for tests: forgets what was read, so the files are read again. */
   $testReset(): void;
 }
@@ -96,6 +102,13 @@ interface TypesFile {
 class TypeRecordsImpl implements TypeRecords {
   private _records: Map<string, TypeRecord> | undefined;
   private _handlers = new Map<string, HandlerSignature>();
+  /** The FQNs whose missing record was reported in this run. */
+  private _missing = new Set<string>();
+  private _onMissing: ((error: DeveloperError) => void) | undefined;
+
+  onMissing(listener: (error: DeveloperError) => void): void {
+    this._onMissing = listener;
+  }
 
   handler(key: string): HandlerSignature | undefined {
     this._load();
@@ -109,12 +122,23 @@ class TypeRecordsImpl implements TypeRecords {
   get(fqn: string, where: string): TypeRecord {
     const record = this.find(fqn);
     if (record === undefined) {
-      throw new DeveloperError('leyyo.core.types.no-record', `${where} has no type record`, {
-        type: fqn,
-        class: where,
-        hint: 'An @Infer class takes the types of its fields from assets/leyyo/types.json of its package, which leyyo gen writes; the file has no record of this class.',
-        fix: 'Run leyyo gen in the package of the class and ship src/assets/leyyo/types.json with it (npm run build copies it).',
-      });
+      const error = new DeveloperError(
+        'leyyo.core.types.no-record',
+        `${where} has no type record`,
+        {
+          type: fqn,
+          class: where,
+          hint: 'An @Infer class takes the types of its fields from assets/leyyo/types.json of its package, which leyyo gen writes; the file has no record of this class.',
+          fix: 'Run leyyo gen in the package of the class and ship src/assets/leyyo/types.json with it (npm run build copies it).',
+        },
+      );
+      // On a developer machine it goes to .TODO.md once per run; the call fails all the same, as
+      // a class without its record has no known fields (the user, 2026-11-18).
+      if (!this._missing.has(fqn)) {
+        this._missing.add(fqn);
+        this._onMissing?.(error);
+      }
+      throw error;
     }
     return record;
   }
@@ -126,6 +150,7 @@ class TypeRecordsImpl implements TypeRecords {
   $testReset(): void {
     this._records = undefined;
     this._handlers = new Map();
+    this._missing = new Set();
   }
 
   /** Reads every `types.json` once; a later layer (the application) wins over a package. */

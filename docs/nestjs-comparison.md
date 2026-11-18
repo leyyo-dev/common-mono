@@ -663,10 +663,6 @@ lists are not paired item by item.
 
 **Leyyo, open:**
 
-- `docs/todo.md` [72]: ten driver defects found by the audit of 2026-11-18 (NATS consumers and
-  half-open connections, the MQTT packet limit and re-subscribe, the grpc-js `'error'` listener,
-  int64 of gRPC and of `graphHttp`, the Cassandra timeout threshold, a deleted pg-boss queue, the
-  AWS `_keep` timer).
 - [70] `followStream.return` has no grace; [71] nested DTOs are not checked by the field write
   check; [73] the probe of `connections` runs unbound.
 - leyyo/server-mono [30]: a redirect with characters above U+00FF answers 500; leyyo/scheduler-mono
@@ -674,8 +670,8 @@ lists are not paired item by item.
 - `leyyo gen` does not record a parent interface with type arguments yet.
 
 Nest's items are design pitfalls every team meets and works around; Leyyo's are defects found by
-its own audits (the process-ending family was swept and fixed on 2026-11-18, todo [111]), each with
-a fix planned. Leyyo is young: an audit finds what years of use have found in Nest, and more may
+its own audits, each with a fix planned (the process-ending family, todo [111], and the ten driver
+defects of the targeted audit, todo [72], were fixed on 2026-11-18). Leyyo is young: an audit finds what years of use have found in Nest, and more may
 come.
 
 ## Still being built

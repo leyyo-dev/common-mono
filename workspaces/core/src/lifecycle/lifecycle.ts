@@ -31,6 +31,7 @@ import { DEFAULT_STOP_TIMEOUT_MS, LifecycleConfig } from '../config/lifecycle.co
 import { typeRecords } from '../pipeline/type-records.ts';
 import { variants } from '../pipeline/variants.ts';
 import { metadataKey } from '../registry/metadata-key.ts';
+import { developerTodos } from '../log/developer-todos.ts';
 
 /** The longest timer of Node.js. */
 const MAX_STOP_TIMEOUT_MS = 2_147_483_647;
@@ -237,6 +238,10 @@ export class Lifecycle {
       if (!this._config.isLoaded) {
         this._config.load();
         this._logConfig();
+      }
+      // The developer's to-dos hold the problems of this run only.
+      if (developerTodos.isOn) {
+        developerTodos.clear();
       }
       if (!this._settings.isLoaded) {
         for (const warning of this._settings.load()) {
