@@ -250,6 +250,7 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   - A product of its own (see "Products"): `{domain}` and `docs.{domain}` (documents per major
     version), Angular with prerendered pages; radar's notifications link to its changelog and
     migration pages, its tutorials open their blueprint in studio.
+  - The home page and its NestJS comparison cards, with their tags: `docs/site-home.md`.
 - [23][low] Write tutorials and a getting-started guide.
 
 ## Docs out of date (user, 2026-11-17)
@@ -295,7 +296,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## Velo in docs and tests (user, 2026-11-18)
 
-- [125][mid] Move the examples to the Velo dictionary of leyyo/test-mono [2], once it exists, in
+- [125][mid] Move the examples to the Velo dictionary (`@leyyo/test-velo` of leyyo/test-mono) in
   every repository:
   - Docs (26 files today: READMEs, `docs/use-cases.md`, design docs): `com.acme.*` FQNs to
     `velo.<service>.<Name>`, and the example domain to the bicycle shop where it reads naturally

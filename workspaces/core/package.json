@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/core",
-  "version": "2.0.43",
+  "version": "2.0.44",
   "description": "Leyyo core for Node.js: decorator registry, type system, DI, lifecycle, handler pipeline, async local storage, config, logging",
   "keywords": [
     "leyyo",
@@ -41,6 +41,11 @@
       "@leyyo/source": "./src/testing/index.ts",
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"
+    },
+    "./editor": {
+      "@leyyo/source": "./src/editor/index.ts",
+      "types": "./dist/editor/index.d.ts",
+      "default": "./dist/editor/index.js"
     }
   },
   "files": [
@@ -64,5 +69,10 @@
     "clean": "rimraf dist",
     "clean:all": "rimraf dist",
     "x:type": "tsc --noEmit"
+  },
+  "leyyo": {
+    "editor": {
+      "entry": "./dist/editor/index.js"
+    }
   }
 }
