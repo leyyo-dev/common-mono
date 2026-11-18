@@ -19,7 +19,9 @@ the comparisons with NestJS, card by card.
   The comparison cards are one data file read by the landing page and the full comparison; search
   is a static Pagefind index; the tag filter is a small script. Anything dynamic (a newsletter,
   download counts, feedback) goes to a small leyyo service on `api.leyyo.net`.
-- Hosting: Cloudflare Pages (the user, 2026-11-18; the account is open). `leyyo.net` and
+- Hosting: Cloudflare (the user, 2026-11-18). Set up 2026-11-19 as Workers Builds, not Pages: the
+  Worker `leyyo-site` serves `dist/` as static assets (`wrangler.jsonc`), built on Node.js 24
+  (`NODE_VERSION`), at `leyyo-site.mustafayelmer.workers.dev` until the domain is connected. `leyyo.net` and
   `docs.leyyo.net` are its custom domains; each major version of the docs is a build of its own
   branch.
 - The look: the brand of `docs/brand/` (Jost, blue `#4F46E5` / `#818CF8`, turquoise `#14B8A6` /
@@ -42,7 +44,7 @@ Drawn with the user on 2026-11-18, in this order:
    | Safe by default        | Nothing leaks by accident      | `security`        |
    | See production         | Logs, traces and ids that join | `observability`   |
    | Run anywhere           | Express, Fastify, Lambda…      | `portability`     |
-   | Fast cold starts       | Load only what's used          | `cold-start`      |
+   | Lean start             | Load only what's used          | `cold-start`      |
    | One way for every team | Same shapes in every service   | `standardization` |
    | Modern TypeScript      | Standard decorators, no flags  | `modernity`       |
 
@@ -78,6 +80,13 @@ The user wants the examples to hit NestJS hard. They do it by being exact:
 - Where Nest needs a community package (nestjs-i18n, nestjs-paginate, nestjs-cls, nestia, typia),
   the card says so, and the full comparison names the package.
 - What a card shows that is not built yet is marked as such, or the card waits.
+- Every card states the NestJS release its NestJS side was checked against (`nestVersion` of the
+  site's `src/data/cards.ts`, shown as "checked against NestJS 12.5"); a card is rechecked when a
+  new minor release of NestJS comes out (the user, 2026-11-19).
+- A card with a "Recheck against NestJS 12.5" note stays off the site until it is rewritten and
+  rechecked; only cards checked against 12.5 carry the label (the user, 2026-11-19).
+- No claim without a backing: no speed or cold-start numbers, and no "faster" in a title or a
+  result line, before the benchmark of todo [78] has measured it (the user, 2026-11-19).
 
 Each card: a title, one sentence of situation, NestJS and leyyo side by side (source boxes as long
 as their code, rows aligned), and one line of result under each side.
@@ -114,6 +123,8 @@ further down.
 ### 1. Output is a whitelist
 
 Tags: `security`, `short-code`.
+
+> Recheck against NestJS 12.5 (2026-11-19): NestJS 12 has `StandardSchemaSerializerInterceptor` with `@SerializeOptions({ schema })`: the output is checked against a schema, so a new field does not leak on that path. The card holds only for the class-transformer path; rewrite it or drop it. Taken off the site on 2026-11-19.
 
 Next month someone adds `resetToken` to the users table. What does `GET /users/42` send?
 
@@ -159,6 +170,8 @@ has no class to read: every column leaves, `passwordHash` included.
 ### 2. Generics that survive runtime
 
 Tags: `type-safety`, `short-code`.
+
+> Recheck against NestJS 12.5 (2026-11-19): On NestJS 12's schema path a schema function checks the items of a generic wrapper; the card holds only for class-validator.
 
 Every list answers `Page<OrderDto>`. Check the items, document them.
 
@@ -254,6 +267,8 @@ async filter(input: HttpFilterRequest): Promise<HttpList<OrderDto>> { ... }
 ### 4. Filters from the browser, safe by design
 
 Tags: `security`, `standardization`, `short-code`.
+
+> Recheck against NestJS 12.5 (2026-11-19): `@ValidateNested` / `@Type` is only the class-validator path in NestJS 12; with a schema the nested parts are checked. The site's merged card ("A full API from one entity", cards 3 and 4) was taken off the site until this card is rechecked.
 
 ```http
 POST /orders/filter?limit=20&offset=0
@@ -435,6 +450,8 @@ class.
 ### 6. One rule, written once
 
 Tags: `short-code`, `readability`.
+
+> Recheck against NestJS 12.5 (2026-11-19): With zod on NestJS 12 a rule is written once too; the difference left is OpenAPI and the canonical pipe, if any. Rework or drop.
 
 ```ts
 // NestJS: 3 places per rule
@@ -678,6 +695,8 @@ name. The leyyo text is `leyyo.core.di.cycle` of `workspaces/core/src/di/contain
 ### 12. Errors that tell you the fix
 
 Tags: `guidance`.
+
+> Recheck against NestJS 12.5 (2026-11-19): NestJS 12.5 fails the start for a guard, interceptor or pipe that cannot run; the result line about "a stack inside Nest" must say what is left.
 
 A service nobody provided.
 
@@ -969,6 +988,8 @@ A second `set('id')` is refused; `id` rides the W3C `baggage` (read only from tr
 ### 22. Metrics and traces without code
 
 Tags: `observability`, `short-code`, `standardization`.
+
+> Recheck against NestJS 12.5 (2026-11-19): NestJS 12 has `@nestjs/observe`, an SDK for the hosted NestJS Observe service; the card must name it and compare with it.
 
 ```ts
 // NestJS + @willsoto/nestjs-prometheus: metrics.interceptor.ts
@@ -1355,6 +1376,8 @@ inherit the bulk request's headers; no nested bulk, at most 50 entries, 10 at a 
 
 Tags: `short-code`, `observability`.
 
+> Recheck against NestJS 12.5 (2026-11-19): `nest new --observe` sets up tracing with an account of the hosted service; the card must say so.
+
 ```yaml
 # NestJS: docker-compose.yml, then the values copied into .env by hand,
 # docker compose up -d and nest start --watch
@@ -1384,6 +1407,8 @@ shows the traces at `http://localhost:18888`; the containers are shared across p
 ### 36. Cookies nobody can read, keys that rotate
 
 Tags: `security`, `short-code`.
+
+> Recheck against NestJS 12.5 (2026-11-19): NestJS 12.1 has signed cookies with secret rotation; only the encryption half still differs. Rework the card around encryption and the shared key ring.
 
 ```ts
 // NestJS + cookie-parser
@@ -1438,6 +1463,8 @@ Fair note: nestia's `@TypedBody` with typia accepts interfaces and is mature.
 ### 38. Test data that tests what breaks
 
 Tags: `readability`, `short-code`.
+
+> Recheck against NestJS 12.5 (2026-11-19): Check against Nest 12's `useMocker` and its Vitest support before the card is used.
 
 ```ts
 // NestJS + faker: orders.spec.ts

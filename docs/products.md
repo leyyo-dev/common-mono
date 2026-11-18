@@ -46,7 +46,7 @@ applications, and products that move at different speeds would share one check a
 | `studio-mono` | `studio-types`, `studio-contracts`, `studio-service`, `studio-ui` | studio; its code is written by the generator of leyyo/cli-mono                                        |
 
 - The site is not a monorepo but one project, leyyo/site (`x-site`; the user, 2026-11-18): a static
-  site built with Astro and Starlight, published on Cloudflare Pages, with no server code at
+  site built with Astro and Starlight, published on Cloudflare Workers (static assets), with no server code at
   runtime. Its plan and cards are in `docs/site-home.md`.
 - The products depend on `portal-types` and `portal-ng`, never on each other; their links (studio
   to radar, radar to market) go over the API or events.
