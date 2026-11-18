@@ -6,12 +6,13 @@ ones (backend services and Angular UIs) but built in leyyo on Leyyo's own packag
 
 ## The products and their hosts
 
-The corporate domain is not chosen yet; `{domain}` stands for it.
+The corporate domain is `leyyo.net` (the user, 2026-11-18; to be bought); `{domain}` stands for it
+below.
 
 | Host                       | Product                                                           | Monorepo      |
 | -------------------------- | ----------------------------------------------------------------- | ------------- |
-| `{domain}`, `www.{domain}` | site: the corporate pages, tutorials                              | `site-mono`   |
-| `docs.{domain}`            | documents per major version (`docs.{domain}/v3/...`)              | `site-mono`   |
+| `{domain}`, `www.{domain}` | site: the corporate pages, tutorials                              | `site`        |
+| `docs.{domain}`            | documents per major version (`docs.{domain}/v3/...`)              | `site`        |
 | `radar.{domain}`           | radar: notifications about the Leyyo packages a project uses      | `radar-mono`  |
 | `market.{domain}`          | market: community plugins and showcase apps                       | `market-mono` |
 | `studio.{domain}`          | studio: a project built by drag and drop (a blueprint)            | `studio-mono` |
@@ -43,8 +44,10 @@ applications, and products that move at different speeds would share one check a
 | `radar-mono`  | `radar-types`, `radar-contracts`, `radar-service`, `radar-ui`     | radar                                                                                                 |
 | `market-mono` | `market-types`, `market-contracts`, `market-service`, `market-ui` | market                                                                                                |
 | `studio-mono` | `studio-types`, `studio-contracts`, `studio-service`, `studio-ui` | studio; its code is written by the generator of leyyo/cli-mono                                        |
-| `site-mono`   | `site-ui` (prerendered), `site-contracts`                         | the site and the documents                                                                            |
 
+- The site is not a monorepo but one project, leyyo/site (`x-site`; the user, 2026-11-18): a static
+  site built with Astro and Starlight, published on Cloudflare Pages, with no server code at
+  runtime. Its plan and cards are in `docs/site-home.md`.
 - The products depend on `portal-types` and `portal-ng`, never on each other; their links (studio
   to radar, radar to market) go over the API or events.
 - `portal` may also be named `platform` or `console`; never `hub`.
