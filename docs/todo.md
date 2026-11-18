@@ -72,8 +72,6 @@ The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, t
   (`formOf<T>()`, a typed `FormGroup`), with browser copies of the format checks; with
   Precognition (leyyo/rule-mono [8]). Postponed (user, 2026-11-15).
 
-## Developer warnings (user, 2026-11-15)
-
 ## Products (user, 2026-11-15)
 
 Applications of Leyyo itself, designed like the impala-rd ones (backend services and Angular UIs)
@@ -246,11 +244,14 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 - [20][low] Write detailed examples: an example service built on every part (the former
   "starter").
 - [21][low] Write a playbook: how to build, run and operate a Leyyo service, decision by decision.
-- [22][low] Build the corporate website of Leyyo.
-  - A product of its own (see "Products"): `{domain}` and `docs.{domain}` (documents per major
-    version), Angular with prerendered pages; radar's notifications link to its changelog and
-    migration pages, its tutorials open their blueprint in studio.
-  - The home page and its NestJS comparison cards, with their tags: `docs/site-home.md`.
+- [22][low] Finish the corporate website of Leyyo in leyyo/site (Astro and Starlight, static, on
+  Cloudflare Pages; its skeleton with the landing page and six cards was built 2026-11-18).
+  - Connect the GitHub repository to Cloudflare Pages and add `leyyo.net` and `docs.leyyo.net` as
+    its domains once the domain is bought.
+  - Move the other cards of `docs/site-home.md` into `src/data/cards.ts`, after the checks listed
+    there ("Before publishing").
+  - The documents per major version (`docs.leyyo.net/v3/...`); radar's notifications link to its
+    changelog and migration pages, its tutorials open their blueprint in studio.
 - [23][low] Write tutorials and a getting-started guide.
 
 ## Docs out of date (user, 2026-11-17)
@@ -306,3 +307,12 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
     error message change with them, and every repository's `npm run check` passes.
   - The other tests are not rewritten in one go (984 test files): new tests use the dictionary,
     and an old test moves to it when it changes for another reason.
+
+## Record history (user, 2026-11-18)
+
+- [126][mid] Create **leyyo/history-mono**, an application that keeps the history of records: it
+  listens to the lifecycle events leyyo/entity-mono writes to its outbox for every entity
+  (`{entity}.record-created`, `.record-updated`, `.record-trashed`, `.record-recovered`,
+  `.record-removed`; entity-mono [27]) and stores them; the old and new values of `@InHistory`
+  fields come in the events, `@Pii` and `@Encrypted` ones encrypted with `@leyyo/protect`. Keeping
+  the history is not entity-mono's job (the user, 2026-11-18).
