@@ -25,19 +25,6 @@ What Spring has and Leyyo lacks. The method decorators below (`@CircuitBreaker`,
 `@Transactional`, `@Cacheable`) wrap any service method, not only handlers: today
 `defineInterceptor` wraps handlers only.
 
-- [42][mid] Add schema migrations and data migrations (Flyway / Liquibase): versioned SQL or TS
-  steps, a `leyyo migrate` command and a run at start, for the `sql-*` drivers (leyyo/sql-mono,
-  leyyo/cli-mono).
-  - Model factories (Laravel): a factory per entity builds valid records with fake values
-    (`userFactory.count(10).create()`), with states (`.trashed()`), for tests and demos
-    (leyyo/test-mono).
-  - Seeders (Laravel `db:seed`): the starting data of an environment, run by a command and
-    once per version, next to the migrations.
-  - When several pods start together, only one runs the migrations and the seeders; the others
-    wait until it is done. The lock is the database's own (PostgreSQL advisory lock, MySQL
-    `GET_LOCK`, SQL Server `sp_getapplock`, Oracle `DBMS_LOCK`), held by the migration tool, not a
-    general lock API (none is needed elsewhere, decided 2026-11-15: the scheduler claims its runs,
-    records use `_revision`).
 - [123][mid] Bring migrations to the other data source areas, after `@leyyo/sql-migrate` of
   leyyo/sql-mono ([42], 2026-11-18): document first (MongoDB, Couchbase, Cosmos, Firestore: TS
   steps for collections, indexes, validation rules and backfills; history in a `leyyo_migrations`
@@ -54,8 +41,6 @@ What Spring has and Leyyo lacks. The method decorators below (`@CircuitBreaker`,
     on read); a batch step only for indexes, collections and a backfill that must be complete.
 - [47][low] Add a state machine (Spring Statemachine): states, transitions and guards, tied to an
   entity's status field.
-- [48][mid] Add a saga / process manager: a business process over several services with
-  compensating steps, on cqrs and the outbox (leyyo/cqrs-mono).
 
 ## From .NET (user, 2026-11-15)
 
