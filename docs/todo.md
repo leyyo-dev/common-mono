@@ -38,9 +38,6 @@ What Spring has and Leyyo lacks. The method decorators below (`@CircuitBreaker`,
     `GET_LOCK`, SQL Server `sp_getapplock`, Oracle `DBMS_LOCK`), held by the migration tool, not a
     general lock API (none is needed elsewhere, decided 2026-11-15: the scheduler claims its runs,
     records use `_revision`).
-- [43][hot] Add a circuit breaker (Resilience4j): `@CircuitBreaker` on service methods and on the
-  calls of `@leyyo/http` and `@Remote`; a `defineMethodInterceptor` of the core (built 2026-11-18,
-  [110]).
 - [45][hot] Add a declarative `@Transactional` on service methods, with propagation
   (`required`, `requires-new`, ...) and isolation, over `db.transaction` and the unit of work of
   the `call` scope; a `defineMethodInterceptor`.
