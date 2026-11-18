@@ -317,8 +317,8 @@ types-only `-types` package. A library never copies the records of its dependenc
     an `Iban` is usable as a `string` everywhere.
   - `leyyo fill` and `leyyo gen` read the brand and write its FQN: `iban: Iban` gets
     `@Field('leyyo.rule.IsIban')`, or that expression in `types.json` for an `@Infer` class.
-    The type registry resolves a validator's FQN as a format type: a string, with that validator
-    and its canonical pipe implied.
+    The type registry resolves a validator's FQN as a format type: a value of the validator's
+    `primitive`, with that validator and its canonical pipe implied.
   - Values come from the pipeline (pipe, then validator), `iban.parse(x)` in code,
     `iban.of('TR33...')` in tests; a repository brands what it reads from the database.
   - Only types, so `import type` erases them (todo [61]).
@@ -435,6 +435,39 @@ except for Redis keys:
 - `Integer` is a safe integer (`Number.isSafeInteger`, up to ±2⁵³ − 1); larger values (some
   Snowflake ids, big amounts) are `bigint` or a text format. Its JSDoc and its catalog object say
   so.
+
+## The primitive and the wire form (user, 2026-11-18; built 2026-11-19, todo [124])
+
+- Every validator that can be a format type names its `primitive` (`'string'`, `'number'`,
+  `'boolean'`, `'bigint'`, `'date'`): one given to `defineFormat`, or named as a type in a type
+  expression or a type record. There is no default: naming one without it is a `DeveloperError`
+  (`leyyo.core.format.no-primitive`) when the type is resolved or the format defined, instead of a
+  text that is never cast (a `DateTime` format without `primitive: 'date'` would have stayed a
+  string). A validator that only sits on a field of a known type (`IsTrimmed`, `MaxLength`)
+  needs none. Changed without a transition: there were no users yet.
+- The wire form follows from the primitive, in every reader:
+  | Primitive | JavaScript | Wire (JSON)                         | JSON Schema                              |
+  | --------- | ---------- | ----------------------------------- | ---------------------------------------- |
+  | `string`  | `string`   | a text                              | `type: string`                           |
+  | `number`  | `number`   | a number                            | `type: number` (`integer` for `Integer`) |
+  | `boolean` | `boolean`  | `true` / `false`                    | `type: boolean`                          |
+  | `date`    | `Date`     | an ISO 8601 text in UTC             | `type: string, format: date-time`        |
+  | `bigint`  | `bigint`   | a decimal text (JSON has no bigint) | `type: string, pattern: ^-?[0-9]+$`      |
+- The readers, checked 2026-11-19:
+  | Reader            | Where                                                                                                                            | Follows                                                                |
+  | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+  | cast              | the built-ins of the core: a `date` from ISO 8601 text (or epoch ms), a `bigint` from a digit text or a safe integer             | yes                                                                    |
+  | answers           | `serialize` of the core: a `Date` as `toISOString()`, a `bigint` as `toString()`                                                 | yes                                                                    |
+  | OpenAPI, AsyncAPI | `SchemaBuilder` of `@leyyo/doc` reads the `json-schema` part of the type; `bigint` had none (`{}`), fixed in the core            | fixed                                                                  |
+  | GraphQL           | `@leyyo/graphql` (leyyo/graphql-mono [8]): the scalar from the format's primitive; `date` → `DateTime`, `bigint` → `Long` (text) | fixed                                                                  |
+  | `leyyo gen`       | leyyo/cli-mono writes the format's FQN, not a JavaScript type; the primitive is read through `formatPrimitiveOf`                 | yes (a TS `bigint` field type is not mapped by `leyyo fill`; reported) |
+  | the remote client | leyyo/http-mono: answers are cast as above; a request body with a `bigint` threw in `JSON.stringify`, now written as its text    | fixed                                                                  |
+- A format may name its own GraphQL scalar, `scalar: { name, specifiedBy?, description? }` on its
+  validator (`leyyo.core.Email` is `scalar Email @specifiedBy(url: ...)`, the mailbox of RFC
+  5321); it needs a primitive and a PascalCase name (`leyyo.core.format.invalid-scalar`).
+  `@leyyo/graphql` reads it; without one the scalar is the primitive's.
+- `formatOf(fqn)` gives a format's FQN, primitive and scalar, `listFormats()` every format of the
+  process (the validators with a primitive); `formatPrimitiveOf` stays for the union check.
 
 ## Rules as types: tags (user, 2026-11-15)
 

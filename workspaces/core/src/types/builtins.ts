@@ -366,6 +366,8 @@ const JSON_SCHEMAS: Readonly<Record<string, Readonly<Record<string, unknown>>>> 
   number: { type: 'number' },
   'leyyo.core.Integer': { type: 'integer' },
   boolean: { type: 'boolean' },
+  // JSON has no bigint: it travels as a decimal text (`serialize` writes it so).
+  bigint: { type: 'string', pattern: '^-?[0-9]+$' },
   date: { type: 'string', format: 'date-time' },
   object: { type: 'object' },
   Array: { type: 'array' },

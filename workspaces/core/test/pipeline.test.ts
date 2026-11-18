@@ -572,7 +572,7 @@ describe('[9.7] named properties', () => {
         }),
       );
     };
-    testMatch.same(propertiesOf('port'), [{ minimum: 1, maximum: 65535 }]);
+    testMatch.same(propertiesOf('port'), [{ type: 'integer', minimum: 1, maximum: 65535 }]);
     testMatch.same(propertiesOf('urls'), [
       { maxItems: 2 },
       { maxLength: 5, field: 'urls' },

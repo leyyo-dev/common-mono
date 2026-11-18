@@ -9,6 +9,7 @@ import type { Environment } from './environment.ts';
  */
 const TimeZone = defineValidator({
   fqn: 'leyyo.core.TimeZone',
+  primitive: 'string',
   message: 'Must be an IANA time zone',
   check: (value) => {
     try {
@@ -22,6 +23,7 @@ const TimeZone = defineValidator({
 
 const GitCommit = defineValidator({
   fqn: 'leyyo.core.GitCommit',
+  primitive: 'string',
   message: 'Must be a git commit hash (7-40 hex characters)',
   check: (value) => (typeof value === 'string' && /^[0-9a-f]{7,40}$/i.test(value) ? undefined : {}),
 });

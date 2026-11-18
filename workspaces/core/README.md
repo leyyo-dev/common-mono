@@ -549,6 +549,35 @@ variants.defineKeys({ passengers: Bus, capacity: Van });     // by a key only th
 
 The design is in `docs/type-reflection.md` of leyyo/common-mono, "Unions".
 
+## Formats and their wire form
+
+A validator that can be a format type (named as a field's type, or given to `defineFormat`) names
+the JavaScript type of its values, its `primitive`; there is no default, so one without it is a
+`DeveloperError` (`leyyo.core.format.no-primitive`). The wire form follows from it: a `date` is
+an ISO 8601 text in UTC, a `bigint` a decimal text (JSON has no bigint), the others as they are.
+
+```ts
+// Velo: the time a rental bike came back, cast from '2026-11-19T08:30:00.000Z' to a Date
+export const IsReturnTime = defineValidator({
+  fqn: 'velo.rental.IsReturnTime',
+  primitive: 'date',
+  message: 'Must be a return time',
+  check: (value) => (value instanceof Date ? undefined : {}),
+});
+
+class RentalReturnDto {
+  @Field('velo.rental.IsReturnTime') returnedAt!: Date;
+}
+```
+
+- A format may name its own GraphQL scalar, read by `@leyyo/graphql`:
+  `scalar: { name: 'Email', specifiedBy: 'https://www.rfc-editor.org/rfc/rfc5321#section-4.1.2' }`
+  on `leyyo.core.Email`.
+- `formatOf(fqn)` gives a format's FQN, primitive and scalar; `listFormats()` every format.
+
+The rule and its readers are in `docs/type-reflection.md` of leyyo/common-mono, "The primitive and
+the wire form".
+
 ## Rules said twice
 
 `leyyo gen` and `leyyo fill` warn on what a field says twice: a validator its format implies, a

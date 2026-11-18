@@ -1,9 +1,13 @@
 # Leyyo and NestJS
 
-A technical comparison of Leyyo with NestJS (v11), from a developer's point of view (written
-2026-11-14, brought up to date 2026-11-18 after the type reflection work and the method
-decorators, migrations, sagas and data protection of that day). Documentation, website, ecosystem
-and adoption are left out on purpose. Sources: the code of leyyo/core, leyyo/common-i18n,
+A technical comparison of Leyyo with NestJS 12 (12.5.1, the latest release on npm, checked
+2026-11-19; 12.0 shipped on 2026-08-27, 12.1 with built-in cookies, CSRF protection and security
+headers on 2026-09-23), from a developer's point of view (written 2026-11-14 against v11, brought
+up to date 2026-11-18 after the type reflection work and the method decorators, migrations, sagas
+and data protection of that day, and moved to NestJS 12 on 2026-11-19). The Nest side is Nest as
+its release notes (`nestjs/nest` on GitHub), its official docs (docs.nestjs.com, the migration
+guide among them) and its npm packages give it on that day. Documentation, website, ecosystem and
+adoption are left out on purpose. Sources: the code of leyyo/core, leyyo/common-i18n,
 leyyo/server-mono, leyyo/http-mono, leyyo/security-mono, leyyo/rule-mono, leyyo/test-mono,
 leyyo/caller-mono, leyyo/app-mono, leyyo/cli-mono, leyyo/util-mono, leyyo/cache-mono,
 leyyo/sql-mono, leyyo/entity-mono, leyyo/saga-mono, leyyo/protect-mono, leyyo/graphql-mono and the
@@ -27,9 +31,14 @@ piecemeal.
 
 **NestJS** runs on TypeScript's experimental decorators with `emitDecoratorMetadata` and
 `reflect-metadata`; constructor injection works because the compiler writes parameter types into
-metadata. The cost: esbuild and SWC do not emit it fully (Nest needs its own SWC builder setup), a
-dependency imported with `import type` or typed as an interface is `Object` at runtime (the
-familiar "Nest can't resolve dependencies of X (?)"), and the model is not the language standard.
+metadata. Nest 12 keeps this: the projects `nest new` generates still set `experimentalDecorators`
+and `emitDecoratorMetadata`, `@nestjs/core` and `@nestjs/common` still take `reflect-metadata` as a
+peer, and neither the v12 release notes nor the migration guide mention the standard decorators.
+The cost: esbuild and `tsx` do not emit the metadata at all and SWC needs Nest's own builder setup
+(since 12.4.1 Nest warns at startup when the metadata is missing, instead of an `undefined`
+dependency at the first request), a dependency imported with `import type` or typed as an
+interface is `Object` at runtime (the familiar "Nest can't resolve dependencies of X (?)"), and
+the model is not the language standard.
 
 **Leyyo** uses standard TC39 decorators; no `reflect-metadata`, only the `Symbol.metadata`
 polyfill, which keeps its symbol: a class decorated before it, or a library that replaces
@@ -182,11 +191,21 @@ are built on it.
 
 ## 8. DTOs, validation, conversion and output
 
-**Nest's** usual path is `class-validator` + `class-transformer` + `ValidationPipe({ whitelist,
-transform })`. Nested objects need both `@ValidateNested()` and `@Type(() => X)`, and forgetting one
-skips validation silently; conversion and validation are two libraries and two passes; output is
-open by default (without `ClassSerializerInterceptor` and `@Exclude`, a `password` leaks); path,
-query, body and headers arrive as separate parameters.
+**Nest 12** has two paths, and both are official:
+
+- **Classes** (documented first, the default the v12 announcement keeps): `class-validator` +
+  `class-transformer` + `ValidationPipe({ whitelist, transform })`. Nested objects need both
+  `@ValidateNested()` and `@Type(() => X)`, and forgetting one skips validation silently;
+  conversion and validation are two libraries and two passes.
+- **Standard Schema** (new in 12.0): `@Body({ schema })`, `@Query`, `@Param` and `@RawBody` take a
+  schema of Zod, Valibot or ArkType, checked by `StandardSchemaValidationPipe`; nesting, coercion
+  and unknown keys are the schema library's, so there is no `@Type` to forget, and the same schemas
+  feed OpenAPI. `StandardSchemaSerializerInterceptor` with `@SerializeOptions({ schema })` checks
+  and shapes the output.
+
+On both, output is open unless a serializer is set (without `ClassSerializerInterceptor` and
+`@Exclude`, or the schema serializer, a `password` leaks), and path, query, body and headers
+arrive as separate parameters.
 
 **Leyyo** (see `orders.api.ts` of leyyo/playbook-mono):
 
@@ -197,8 +216,8 @@ query, body and headers arrive as separate parameters.
   `ValidationError` holding every problem at its path. Nested types are FQNs
   (`'leyyo.playbook.orders.Address[]'`); there is no `@Type` to forget.
 - `@Dto({ extra: 'strip' | 'reject' })` decides what happens to unknown input fields.
-- `@Output` is a whitelist: an undeclared field never leaves, and a return value that does not
-  match it is a developer error.
+- `@Output` is a whitelist on every handler, without a serializer to add: an undeclared field never
+  leaves, and a return value that does not match it is a developer error.
 - `@Pii` and `@Secret` mark personal data and secrets: masked in logs, and a value seen in such a
   field is masked also where it shows up bare.
 - Unknown keys follow one `ExtraMode` (`strip`, with a warning at most once a minute per DTO;
@@ -208,8 +227,11 @@ query, body and headers arrive as separate parameters.
 
 ### Interfaces and type aliases as DTOs (`docs/type-reflection.md`)
 
-Nest needs a class for every DTO, since class-validator and `@nestjs/swagger` read decorators of a
-class; an interface shared with the front end is written again as a class. Leyyo reads interfaces
+Nest's class path needs a class for every DTO, since class-validator and `@nestjs/swagger` read
+decorators of a class; an interface shared with the front end is written again as a class. Its
+Standard Schema path needs no class: the schema is the source, and the TypeScript type is inferred
+from it (`z.infer<typeof schema>`), so what a front end shares is the schema, written in the
+schema library's language. Leyyo goes the other way: the TypeScript type is the source. It reads interfaces
 and type aliases as shapes: `leyyo gen` records them in `types.json` with the signatures of the
 handlers (by `{class FQN}.{method}`), and a handler takes its input and output from there at its
 first call. A shape is cast, validated and documented like a class with `@Field`s, and the value
@@ -227,8 +249,9 @@ export interface CreateOrderDto {
 
 - Rules are written on the type: format types with options (`Iban<{ countries: ['TR'] }>`) and
   rule tags (`string & leyyo.MaxLength<200>`) of `@leyyo/rule-types`. One declaration feeds
-  validation, pipes and OpenAPI; Nest writes `@IsString()`, `@MaxLength(200)` and
-  `@ApiProperty({ maxLength: 200 })` for the same field.
+  validation, pipes and OpenAPI; Nest's class path writes `@IsString()`, `@MaxLength(200)` and
+  `@ApiProperty({ maxLength: 200 })` for the same field, its schema path `z.string().max(200)`
+  once, in a schema beside the type rather than on it.
 - What a type cannot say (a function such as `ValidateIf`, views, groups) goes into
   `defineShape<CreateOrderDto>(fqn, { ... })`, whose keys are `keyof` the interface, so a wrong
   field name is a compile error.
@@ -242,8 +265,9 @@ export interface CreateOrderDto {
   validators and pipes), one check per value whatever the number of members. Members that cannot
   be told apart, declarations that differ or a member another member holds (`string | Email`)
   fail the start; ambiguous input is a validation error (422). OpenAPI gets `oneOf` with
-  `discriminator` and `mapping`. Nest has no counterpart besides `discriminator` of
-  class-transformer's `@Type`, for classes only, with Swagger's `oneOf` written again by hand.
+  `discriminator` and `mapping`. Nest's class path has only `discriminator` of
+  class-transformer's `@Type`, for classes, with Swagger's `oneOf` written again by hand; on its
+  schema path the library's own union does it (Zod's `z.discriminatedUnion`), by a field only.
 - `Secret<T>` masks a value like `@Secret`; `@Infer` takes the types of a class from TypeScript
   instead of `@Field`.
 
@@ -252,6 +276,9 @@ export interface CreateOrderDto {
 **Nest** (class-validator, class-transformer): custom rules through `registerDecorator` or a
 `ValidatorConstraint` class; `each: true` for array items; groups and `@Expose` groups exist but
 in two libraries that do not know each other. Decorator options are fixed when the class loads.
+On the Standard Schema path the rules are the schema library's (Zod's checks and refinements), one
+library for both conversion and checks; Leyyo takes a zod schema too (`@leyyo/rule-zod`, below),
+but its own rules add what follows.
 
 **Leyyo** (`defineValidator`, `definePipe`; leyyo/rule-mono, leyyo/text-mono):
 
@@ -283,7 +310,9 @@ in two libraries that do not know each other. Decorator options are fixed when t
 
 **Nest:** TypeScript erases generics, and `emitDecoratorMetadata` sees `Page<OrderDto>` as `Page`.
 `ValidationPipe` cannot validate the items of a generic wrapper, and a generic answer in Swagger
-needs `@ApiExtraModels` with `getSchemaPath` and `allOf` written by hand for every use.
+needs `@ApiExtraModels` with `getSchemaPath` and `allOf` written by hand for every use. On the
+Standard Schema path a generic is a function that builds a schema (`pageOf(orderSchema)`), which
+does check the items; it is a value per use, not a type the system knows by name.
 
 **Leyyo:** generics are part of the type system. A DTO declares its parameters
 (`@Dto({ params: ['T'] })`), a subclass fixes some with `bind`, mapped types keep the parameters
@@ -296,7 +325,8 @@ item in both directions.
 
 **Nest:** a TypeScript enum is checked with `@IsEnum` and documented with `enum` and `enumName` of
 `@ApiProperty`; a literal union does not exist at runtime, so its values are written again by hand
-(`@IsIn([...])`). Neither has a name the system knows, nor a text per value.
+(`@IsIn([...])`); on the Standard Schema path `z.enum([...])` gives the values and the type from
+one list. None of them has a name the system knows, nor a text per value.
 
 **Leyyo:** `defineEnum(target, fqn, { alt })` and `defineLiteral(values, fqn, { alt })` register a
 type with an FQN and the `enum` or `literal` stereotype. A field names it like any type
@@ -308,8 +338,13 @@ show it in the caller's language.
 ## 12. Errors
 
 **Nest** has `HttpException` and its subclasses, `RpcException`, `WsException`; the error is tied
-to a status and the transport is the developer's concern. Nothing carries an error between
-services: the caller gets JSON and handles it by hand.
+to a status and the transport is the developer's concern. Since 12.0 an exception takes an
+`errorCode` (`new BadRequestException('Password is too weak', { errorCode: 'WEAK_PASSWORD' })`),
+sent in the body next to `message`, `error` and `statusCode`, while `cause` stays in the logs.
+That is simple, familiar from public APIs such as Stripe's, and stable when a class is renamed.
+But it is a free string on a generic class: nothing checks it or keeps two teams from using the
+same one, its params have no type, no text is found by it, and the caller has no class to catch:
+it gets JSON and compares strings by hand.
 
 **Leyyo:** every error is a `BaseError` class with an FQN, typed params and a group (`developer`,
 `validation`, `security`, `connection`...), its text from i18n in the call's language; causes and
@@ -318,6 +353,16 @@ client revive the error by name, so the caller can test `instanceof NotFoundErro
 hides its details unless the class is marked shown. A `DeveloperError` has four parts: the
 message, `where` (the line of the application's code), `hint` (the rule) and `fix` (the code to
 write); a missing DI key shows the `provide` call to add. Nest's DI messages are far below this.
+
+Leyyo's machine-readable id is the class itself, by its FQN; no code goes on the wire. There an
+error is its name, message and params (`toPublicJSON` in `errors/base.error.ts` of leyyo/core),
+the name being the FQN of its class when it has one, else the class name; the remote client
+revives it through `errorPool.find` (`errors/error-pool.ts`), by FQN first, then by class name,
+and a name it does not know becomes a `BaseError` that keeps it. Renaming is where Nest's string
+is simpler: a class named with a full FQN (`@Fqn('com.acme.orders.OrderLockedError')`, or `fqn` of
+`@ErrorDef`) keeps its id when the class is renamed, but the usual `@Fqn(FQN)` adds the class name
+to the project's scope, so a rename changes the FQN on the wire and the root of its texts (looked
+up by FQN, then by class name), and callers on the old version no longer revive it by class.
 
 Warnings about a developer's mistake that does not stop the code (a config key that matches no
 field, an overrider that writes nothing, no security layer) are `DeveloperWarning`s with a
@@ -392,21 +437,31 @@ calls writes one class, `@Controller({ path: '/orders' })` with its routes, as i
 
 ## 15. Context, observability, config
 
-| Topic         | NestJS                                                   | Leyyo                                                                                                              |
-| ------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Async context | Not built in; `nestjs-cls`                               | `asl` in the core; every call on HTTP, WS, cron, brokers and the CLI has one                                       |
-| Correlation   | By hand                                                  | `correlation` and W3C `baggage` with field rules (`propagate`, `setOnce`, `pii`); PII never propagates             |
-| Tracing       | Community packages                                       | `@leyyo/app-otel`: a span per handler; logs and spans share the OpenTelemetry attribute names                      |
-| Logging       | Plain `Logger`; most teams add pino                      | ECS, PII masking, shortened stacks, log levels changed while running                                               |
-| Config        | `@nestjs/config` reads `process.env`; validation by hand | `@Config(fqn, { prefix })` typed classes through the `@Field` rules, `@Secret`, `@Settings`, changes while running |
+| Topic         | NestJS                                                                                           | Leyyo                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Async context | Not built in; `nestjs-cls`                                                                       | `asl` in the core; every call on HTTP, WS, cron, brokers and the CLI has one                                       |
+| Correlation   | By hand                                                                                          | `correlation` and W3C `baggage` with field rules (`propagate`, `setOnce`, `pii`); PII never propagates             |
+| Tracing       | `@nestjs/observe` (12.0), an SDK for the hosted NestJS Observe service; or OpenTelemetry by hand | `@leyyo/app-otel`: a span per handler; logs and spans share the OpenTelemetry attribute names                      |
+| Logging       | `ConsoleLogger` with JSON mode and structured params (12.0); most teams add pino                 | ECS, PII masking, shortened stacks, log levels changed while running                                               |
+| Config        | `@nestjs/config` reads `process.env`, validated by a Standard Schema (12.0)                      | `@Config(fqn, { prefix })` typed classes through the `@Field` rules, `@Secret`, `@Settings`, changes while running |
 
-What Nest adds afterwards is part of Leyyo's core.
+Nest 12's observability is new and official: `@nestjs/observe` hooks into Nest's own request
+lifecycle (the `instrument` option of `NestFactory.create`) and reports HTTP, GraphQL, gRPC,
+microservice, queue and cron work as controllers, providers and resolvers, with no collector to
+run. It reports to NestJS Observe, a hosted service with a free plan (300k events a month, 3 days,
+no logs) and paid ones; its docs say it is not a replacement for OpenTelemetry and do not say
+whether it exports OTLP to another backend. Leyyo's tracing is plain OpenTelemetry to the backend
+the team runs (`leyyo dev` starts the Aspire Dashboard for it). The async context, the correlation
+with baggage rules and the config changes while running are still part of Leyyo's core and not of
+Nest's.
 
 ## 16. Lifecycle and operations
 
 **Nest:** `onModuleInit`, `onApplicationBootstrap`, `onModuleDestroy`,
 `beforeApplicationShutdown`, `onApplicationShutdown`; the shutdown hooks need
-`enableShutdownHooks()`; no timeouts or reports for hooks.
+`enableShutdownHooks()`; no timeouts or reports for hooks. Nest 12 calls the hooks by the level of
+the module tree, its Express adapter drains running requests at shutdown, and 12.5.1 added a
+graceful shutdown to the TCP, Redis, NATS, MQTT and RabbitMQ servers.
 
 **Leyyo** is an explicit state machine: `define → config → bootstrap → lock → ready → running →
 draining → shutdown` (and `failed`).
@@ -458,10 +513,15 @@ the error model are the same everywhere.
   name, status, params and correlation; a span per operation; HTTP (`@leyyo/graphql-http`) and
   subscriptions over WebSocket (`@leyyo/graphql-ws`, graphql-transport-ws). Every service serves
   its own schema to front ends through the gateway, and services never call each other through
-  GraphQL. There is no federation or stitching today; an opt-in Apollo Federation 2 subgraph
-  (`@leyyo/graphql-federation`: `_service`, `_entities`, `@key` from the entity's id fields) is
-  planned (leyyo/graphql-mono todo [7]), for a supergraph run by an existing router; Leyyo builds
-  no router of its own.
+  GraphQL. A service may join an Apollo Federation 2 supergraph, opt-in (2026-11-19):
+  `@leyyo/graphql-federation` adds `_service` and `_entities` (`graphqlFederation.enable()`), the
+  `@key` from a reference resolver (`@GraphqlReference`, `id` by default) or `@GraphqlKey`, and the
+  other directives (`@shareable`, `@external`, `@requires`, `@provides`, `@inaccessible`, `@tag`);
+  reference resolvers run through the same pipeline and security as any resolver, one call per
+  representation (no batching yet). `leyyo-build schema` writes the subgraph's SDL for
+  `rover subgraph publish`, and a test composes subgraphs with `@apollo/composition`. The
+  supergraph is run by an existing router (Apollo Router, Cosmo, Hive Gateway); Leyyo builds no
+  router and no stitching.
 
 Nest's microservices, gateways and GraphQL module each have their own model; the same guard or
 interceptor needs a different `ExecutionContext` branch on each.
@@ -492,7 +552,18 @@ data source areas are still to come (`docs/todo.md` [123]).
 ## 18. Security
 
 **Nest:** guards and Passport strategies; for authorization only the CASL recipe of its docs; no
-field-level access.
+field-level access. Nest 12.1 added three things to the core, each opt-in:
+
+- **Cookies:** `@Cookies()`, `@SignedCookies()` and `setCookie` / `clearCookie` on the HTTP
+  adapter, the same on Express and Fastify; signed with the first of a list of secrets and checked
+  against all of them (rotation), in `cookie-signature`'s format. Signed, not encrypted: the docs
+  warn that signing protects integrity, not confidentiality.
+- **CSRF:** `app.enableCsrfProtection()`, an origin check (Fetch Metadata's `Sec-Fetch-Site`, else
+  `Origin` against `Host`, after Go 1.25's `CrossOriginProtection`) with `trustedOrigins` and
+  `exclude`; no token. Requests with neither header pass as non-browser clients, and WebSocket
+  upgrades are not checked.
+- **Security headers:** `app.useSecurityHeaders()`, helmet 8's defaults (CSP, HSTS, `nosniff`,
+  frame and referrer policies) without the package, wrong options refused at startup.
 
 **Leyyo** (`@leyyo/security` with `-jwt`, `-api-key`, `-basic`), all declarative and each opt-in:
 
@@ -507,23 +578,37 @@ field-level access.
   `@CanUpdate`, ...; gates (`@Gate('work-hours')`).
 - Conflicting decorators fail at startup (`@AllowM2m` with `@RequireAcr`); without any security
   layer the start warns.
+- Cookies, CSRF and headers, at about the level Nest 12.1 reached: `securityHeaders` of every
+  server provider (helmet's headers, off by default as a gateway in front often sets them; the
+  same on the function platforms); signed cookies with rotating secrets
+  (`CALLER_COOKIE_SECRETS`, newest first), encrypted once the key ring below is set up; CSRF as a
+  double-submit token (`@CallerCsrf()`, the `Csrf-Token` header against a signed cookie), plus an
+  origin check (`@CallerOriginCheck()`). Nest's origin check needs nothing from the front end;
+  Leyyo's token does, and in return does not rely on the browser sending `Sec-Fetch-Site` or
+  `Origin`.
 - Data protection (`@leyyo/protect`, after ASP.NET Core's Data Protection API): a key ring kept in
   the application's entity store (`@leyyo/protect-entity`), wrapped by master keys from its secrets, that rotates on its own
   (a key lives 90 days, the next is made before it is used, old payloads keep reading); protectors
   per purpose (AES-256-GCM), payloads with an end (`ttlMs`), `keyRing.revoke(id)` and
   `keyRing.rewrap()`. The cookies and CSRF tokens of leyyo/caller-mono are encrypted on it once it
   is set up, and `@Encrypted` fields of leyyo/entity-mono are stored unreadable, one tenant's value never readable in another tenant's record. Nest has
-  `cookie-parser`'s signing secrets and TypeORM transformers with one key from an environment
-  variable; rotation and purposes are the team's work.
+  the signing secrets of its 12.1 cookies (no encryption) and TypeORM transformers with one key
+  from an environment variable; a key ring, purposes and encrypted cookies are the team's work.
 
-What a Nest team writes as a few thousand lines of its own is ready.
+Since 12.1 the cookie, CSRF and header basics are no longer a difference. The token checks,
+record and field access, conflicting decorators and the key ring still are: what a Nest team
+writes there as a few thousand lines of its own is ready.
 
 ## 19. Tests
 
-**Nest:** `Test.createTestingModule({ imports, providers }).overrideProvider(X).useValue(...)`, the
-module graph built for every test, supertest and a real server for e2e, nothing for databases or
-queues. Its DI container is per test, but the `Reflect` metadata and any module-level state stay
-global; clearing them is left to the developer.
+**Nest:** `Test.createTestingModule({ imports, providers }).overrideProvider(X).useValue(...)`
+(also `overrideGuard`, `overrideInterceptor`, `overridePipe`, `overrideFilter`, `overrideModule`),
+`useMocker` for a mock of every missing dependency, `CapturingLogger` with `assertLogged`, the
+module graph built for every test, supertest (or Fastify's `inject`) and a real server for e2e,
+nothing for databases or queues. Since 12.0 a new ESM project tests on Vitest (CommonJS projects
+stay on Jest; `@nestjs/testing` is runner-agnostic), so Nest and Leyyo now share the runner. Its DI
+container is per test, but the `Reflect` metadata and any module-level state stay global; clearing
+them is left to the developer.
 
 **Leyyo** (`@leyyo/test`):
 
@@ -531,6 +616,8 @@ global; clearing them is left to the developer.
   `overrides` (`{ key, provider }` with `useValue`, `useClass` or `useFactory`, applied before the
   start) and `app.override(key, provider)` are Nest's `overrideProvider(X).useValue(...)`;
   leyyo/playbook-mono's `orders/test/fake-store.test.ts` replaces its `OrderStore` this way.
+  `vitestKit.mockOf(Class)` mocks every method of a class with `vi.fn()`; it is given by hand per
+  key, where Nest's `useMocker` mocks every missing dependency at once.
 - `app.call(OrdersController, 'one', input)` runs a handler through the whole pipeline without a
   server (middleware, checks, validation, output cast; a check that reads the HTTP request gets it
   through `prepare`); `app.inject(...)` sends to an in-memory HTTP server.
@@ -586,7 +673,9 @@ gives is covered by `overrides` above.
   metadata only, never in the way of the work.
 - **The caller** (leyyo/caller-mono): language, user agent, IP behind trusted proxies with its
   country, the calling app and its minimum version, origin, signed cookies, sessions, CSRF and rate
-  limits (HTTP, GraphQL, WebSocket, gRPC), as middleware.
+  limits (HTTP, GraphQL, WebSocket, gRPC), as middleware. Nest 12.1 has cookies and CSRF of its
+  own now (section 18); sessions, rate limits (`@nestjs/throttler`, a package of its own), the
+  caller's IP, country and app version are still outside its core.
 - **Entities** (leyyo/entity-mono): one definition drives the view, pair and portion shapes,
   cache-aside, isolation, soft delete, system fields and schema versions over SQL and document
   stores, with HTTP and GraphQL.
@@ -608,7 +697,8 @@ gives is covered by `overrides` above.
 
 ## 21. API documents
 
-**Nest:** `@nestjs/swagger` writes OpenAPI from `@ApiProperty` (or its CLI plugin); events,
+**Nest:** `@nestjs/swagger` writes OpenAPI from `@ApiProperty` (or its CLI plugin), and since 12.0
+from the Standard Schemas of the routes; events,
 queues and WebSocket messages have no document unless a community AsyncAPI package is added and
 decorated again.
 
@@ -647,22 +737,27 @@ application's own work.
 
 ## 24. Build and runtime
 
-| Topic                     | NestJS                              | Leyyo                                                  |
-| ------------------------- | ----------------------------------- | ------------------------------------------------------ |
-| Node                      | A wide range                        | `>=26`, ESM only, `.ts` extensions in relative imports |
-| Modules                   | CommonJS by default; ESM is awkward | ESM only                                               |
-| Build                     | `nest build` (tsc, webpack or SWC)  | `tsc` + `leyyo-build manifest` (ts-morph)              |
-| Bun, Deno                 | Partly                              | Node.js only                                           |
-| Bundling and minification | `emitDecoratorMetadata` can break   | Metadata does not depend on source text; FQNs survive  |
+| Topic                           | NestJS 12                                                                              | Leyyo                                                  |
+| ------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Node                            | 20.19+ or 22.12+ (the CLI's generators 22.22.3+, 24.15+ or 26+)                        | `>=26`, ESM only, `.ts` extensions in relative imports |
+| Modules                         | Packages ESM; an application CommonJS (through `require(esm)`) or ESM, `nest new` asks | ESM only                                               |
+| Build                           | `nest build` (tsc, SWC; Rspack for monorepos, webpack deprecated)                      | `tsc` + `leyyo-build manifest` (ts-morph)              |
+| Lint and tests of a new project | oxlint (Trilon's post: ESLint for CommonJS); Vitest (ESM) or Jest (CommonJS)           | ESLint with `@leyyo/cli-eslint`, Vitest                |
+| Bun, Deno                       | Partly (bun as a package manager since 12.0)                                           | Node.js only                                           |
+| Bundling and minification       | `emitDecoratorMetadata` can break; a missing one is warned at startup since 12.4.1     | Metadata does not depend on source text; FQNs survive  |
 
-For new projects the current Node and ESM are the natural choice; Leyyo does not carry CommonJS or
-older Node versions.
+With 12.0 Nest closed most of the ESM gap: its packages are ESM and a new project may be ESM from
+the start. It keeps CommonJS applications working, at a price its migration guide names: AWS
+Lambda turns `require(esm)` off on its Node 20, 22 and 24 runtimes, so a CommonJS Nest function
+needs `NODE_OPTIONS=--experimental-require-module`. Leyyo does not carry CommonJS or older Node
+versions.
 
 A bundle (esbuild, a serverless function) keeps every package's assets: `leyyo-build assets
 dist/bundle` copies the `dist/assets` of every package the application runs on into a folder per
 package (`assets/@leyyo/core/i18n/en.json`), which `packageAssets` of the core reads when it runs
 from a bundle, and the application's own assets with its merged `types.json` next to them. Nest's
-webpack build copies the assets listed in `nest-cli.json`, by hand per project.
+build copies the assets listed in `nest-cli.json`, by hand per project; 12.0 added
+`includeLibraryAssets`, which copies the assets of libraries into an application build.
 
 ## 25. Day-to-day work
 
@@ -677,12 +772,15 @@ Where Leyyo helps:
   container from its catalog (never stopping or removing one), fills the missing variables of
   `.env`, starts the Aspire Dashboard and runs the service in watch mode with OTLP pointed at it,
   so the traces show up at once; a port clash stops it before anything runs. The Nest CLI starts
-  the application only; teams keep a `docker-compose.yml` per repository and set up a trace viewer
-  by hand. Several services together are still to come (leyyo/cli-mono todo [22]).
+  the application only; teams keep a `docker-compose.yml` per repository, and traces need either
+  NestJS Observe (`nest new --observe`, hosted, with an account) or a viewer set up by hand.
+  Several services together are still to come (leyyo/cli-mono todo [22]).
 - Problems only a developer can fix land complete in `.TODO.md` on a developer machine (section
   12), not among hundreds of log lines.
 - Mistakes fail at startup, not deep at runtime: decorator conflicts, unknown auth schemes, `this:`
-  permissions without a project group.
+  permissions without a project group. Nest 12 moved this way too (opt-in route conflict checks,
+  and since 12.5 a guard, interceptor or pipe that cannot run fails the start), on its own
+  objects; it has no registry of decorator rules to check.
 - `stereotypes`, `leyyo generate` and `doctor` make the code structure machine-readable.
 - Async context, tracing, PII and config need no setup.
 
@@ -690,15 +788,20 @@ Learning load, in two parts:
 
 - **The first endpoint:** Nest is shorter. A module, a controller with `@Body() dto` and a class
   with class-validator decorators; Leyyo adds `@Input`, the FQN scope and the build step.
-- **A complete service:** Nest adds class-validator, class-transformer, the swagger plugin,
-  nestjs-cls, nestjs-i18n, terminus, CASL, modules with `forwardRef`, and the glue between them,
-  each with its own model. Leyyo has these in one model, so the second month is shorter than the
+- **A complete service:** Nest adds class-validator and class-transformer (or a Standard Schema
+  library), the swagger plugin, nestjs-cls, nestjs-i18n, terminus, CASL, modules with
+  `forwardRef`, and the glue between them, each with its own model; since 12.1 cookies, CSRF and
+  security headers are no longer on this list. Leyyo has these in one model, so the second month is shorter than the
   first day suggests.
 
 Where Nest is easier:
 
-- **Brevity:** constructor injection and `@Body() dto: CreateDto` are shorter than an `accessor`
-  and a single input DTO.
+- **Brevity:** constructor injection and `@Body() dto: CreateDto` (or `@Body({ schema })` with a
+  zod schema) are shorter than an `accessor` and a single input DTO.
+- **Error ids across renames:** Nest's `errorCode` string stays when a class is renamed; Leyyo's
+  FQN does only when it is written out in full (section 12).
+- **An observability service out of the box:** for a team that wants a hosted one, NestJS Observe
+  is a flag of `nest new`; Leyyo leaves the backend to the team (OpenTelemetry).
 - **Several applications in one process:** Nest builds a testing module per test, so two
   services can run side by side in one process and tests can run concurrently. Leyyo is one
   application per process by decision (section 19): no two services in one process for an e2e
@@ -715,9 +818,11 @@ Where Nest is easier:
 
 ## In short
 
-Leyyo takes into its core what Nest adds later (async context, typed contracts, transport-neutral
-middleware, call scope, the error model, observability, the test kit, data source abstraction) and
-runs it all through one pipeline. Its type system knows what TypeScript erases at runtime:
+Leyyo takes into its core what Nest adds later or not at all (async context, typed contracts,
+transport-neutral middleware, call scope, the error model, OpenTelemetry tracing, a test kit that
+runs handlers and contracts without a server, data source abstraction) and runs it all through one
+pipeline. Nest 12 narrowed the gap on its own terms: ESM packages, Standard Schema validation,
+an official hosted observability SDK, and since 12.1 cookies, CSRF and security headers. Its type system knows what TypeScript erases at runtime:
 generics, enums and literals by FQN, with typed reflection over every decorator and texts in the
 caller's language for errors and values. Its decorators are a platform of their own (targets,
 inheritance, conflicts, aliases, parametric rules), and its field rules one pipeline that covers
@@ -729,7 +834,8 @@ type aliases are DTOs at runtime, with their rules written on the type. By desig
 fail at startup than in Nest; whether Leyyo is ahead in correctness and speed in practice is a
 claim until its audit items are closed (section 26) and [78] runs.
 
-Nest makes small things short: constructor injection and fewer concepts.
+Nest makes small things short: constructor injection, fewer concepts, and since 12.0 a zod schema
+on `@Body`.
 
 ## Would a developer choose Leyyo?
 
@@ -742,26 +848,31 @@ differences above only (documentation, community and familiarity left out).
 | Enterprise needs: security, PII, several languages, several stores | High       | Token checks, record and field access, PII masking, a data protection key ring with `@Encrypted` fields, built-in i18n, the `dsr` pattern, migrations with locks, `@Transactional`; months of groundwork in Nest |
 | Serverless                                                         | High       | The same pipeline on Lambda, Azure and GCP; no module graph at cold start, lazy units                                                                                                                            |
 | A company that runs its services centrally                         | High       | The hub, the config server and the text server clients are ready; Nest has no counterpart                                                                                                                        |
-| A small team with one CRUD API                                     | Medium     | One class in Leyyo too, about as long as Nest, but Leyyo's strengths matter little here; a team that knows Nest stays with what it knows                                                                         |
+| A small team with one CRUD API                                     | Medium     | One class in Leyyo too, about as long as Nest, and Nest 12 with a zod schema on `@Body` is shorter still; Leyyo's strengths matter little here, and a team that knows Nest stays with what it knows              |
 | A GraphQL API for front ends                                       | High       | Resolvers on the same pipeline, batch fields, `@defer`/`@stream`, limits, subscriptions over WebSocket; Nest needs DataLoader and complexity plugins                                                             |
-| A team that needs Apollo Federation                                | Low        | No federation or stitching today; an opt-in subgraph (`@leyyo/graphql-federation`, leyyo/graphql-mono todo [7]) is planned, and the answer changes once it is built                                              |
+| A team that needs Apollo Federation                                | Medium     | An opt-in subgraph since 2026-11-19 (`@leyyo/graphql-federation`, the SDL file from `leyyo-build schema`); young next to Nest's Apollo driver, no batching of `_entities` yet, and the router is an existing one |
 | Bun, Deno, CommonJS or an older Node                               | Low        | Outside Leyyo's target                                                                                                                                                                                           |
+| A team that wants the framework's own hosted APM and deploy        | Low        | NestJS Observe and `nest deploy` (Mau) come from Nest's authors; Leyyo leaves tracing to OpenTelemetry and the backend, and deploys to Kubernetes or the function platforms                                      |
 
 What draws a developer to Leyyo: starting a new project on the standard TC39 decorators instead
-of the experimental ones Nest will have to leave; the runtime knowledge TypeScript erases
+of the experimental ones Nest 12 still runs on; the runtime knowledge TypeScript erases
 (generics, enums and literals, reflection); mistakes caught at startup with errors that guide; the
-test kit; and familiar names (`@Controller`, `@Get`, `@Injectable`) that ease a move from Nest.
+test kit (handlers and the contract without a server, memory drivers, factories); and familiar names (`@Controller`, `@Get`, `@Injectable`) that ease a move from Nest.
 
 What holds one back, technically: the number of concepts (most stay out of sight in daily code;
 `leyyo generate` and the guiding errors soften the first contact), Nest's slightly shorter
-constructor injection and `@Body() dto`, and one application per process: no two services in one
+constructor injection and `@Body() dto` (or `@Body({ schema })`), and one application per process: no two services in one
 process for an end-to-end test and no `test.concurrent` over the core's singletons (section 19).
 
 Technically, Leyyo has strong reasons to be chosen for new projects, most of all for
 microservices, serverless and enterprise needs; in most categories the comparison goes against
-Nest, which leads only in small things (slightly shorter code for a plain CRUD), in several
-applications per test process, and in GraphQL federation, which Leyyo does not have yet (planned
-as an opt-in subgraph).
+Nest, which leads only in small things (slightly shorter code for a plain CRUD, error ids that
+survive a rename), in several applications per test process, in a mature GraphQL federation
+(Leyyo's subgraph is new since 2026-11-19), and for teams that want its own hosted APM. Nest 12
+moved several rows less than its headlines suggest: Standard Schema removes the `@Type` pitfall
+and the double declaration of rules, and 12.1 closes the cookie, CSRF and header gap, but the
+decorators, the module graph, request scope, the untyped calls between services and the error
+model (one free `errorCode` string added) are those of v11.
 The choice in practice turns on what this table leaves out: that people already know Nest, and its
 documentation. That is Phase 6 of `docs/todo.md` (documentation, examples, getting started); with
 the technical side in place, it is the work that raises the likelihood most.
@@ -773,14 +884,22 @@ lists are not paired item by item.
 
 **Nest, everyday:**
 
-- `@ValidateNested()` or `@Type(() => X)` forgotten: nested input is not checked, silently.
+- `@ValidateNested()` or `@Type(() => X)` forgotten: nested input is not checked, silently. This
+  holds on the class path, still the documented default; a route validated by a Standard Schema
+  (12.0) has no such pitfall.
 - "Nest can't resolve dependencies of X (?)": a dependency imported with `import type` or typed as
   an interface.
 - `forwardRef(() => X)` on both sides of a cycle, sensitive to the order of imports.
 - Output leaks without `ClassSerializerInterceptor` and `@Exclude` (a `password` field).
 - `REQUEST` scope bubbles up and rebuilds the chain on every request.
 - Generics in Swagger by hand (`@ApiExtraModels`, `getSchemaPath`, `allOf`).
-- `emitDecoratorMetadata` under esbuild or SWC needs its own builder setup.
+- `emitDecoratorMetadata` under esbuild or SWC needs its own builder setup; `tsx` and esbuild
+  never emit it. Since 12.4.1 the start warns instead of a dependency that is `undefined` at the
+  first request.
+- `@Get(':id')` declared before `@Get('me')` shadows it on order-sensitive adapters, silently by
+  default; 12.0's `routeConflictPolicy` and `routeResolutionStrategy` catch it only when turned on.
+- A CommonJS application on AWS Lambda needs `NODE_OPTIONS=--experimental-require-module`, as
+  Lambda's Node runtimes turn off the `require(esm)` that Nest 12's packages depend on.
 
 **Leyyo, open:**
 
@@ -798,16 +917,16 @@ use have found in Nest, and more may come.
 
 ## Still being built
 
-| Item                                                                            | Where                                           |
-| ------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Catalogs (units) generated from the manifest                                    | leyyo/cli-mono `docs/todo.md` [1]               |
-| GraphQL: the federation subgraph, the SDL file from the CLI, the Angular client | leyyo/graphql-mono `docs/todo.md` [7], [1], [2] |
-| Event sourcing                                                                  | `docs/todo.md` [15]                             |
-| Migrations of the data source areas besides SQL                                 | `docs/todo.md` [123]                            |
-| A Temporal driver for sagas that wait for days                                  | leyyo/saga-mono `docs/todo.md` [5]              |
-| Master keys of the key ring in a KMS                                            | leyyo/protect-mono `docs/todo.md` [1]           |
-| `leyyo dev` for several services together                                       | leyyo/cli-mono `docs/todo.md` [22]              |
-| Checks compiled into one function (typia is faster today)                       | `docs/todo.md` [65]                             |
-| `leyyo migrate nest` (a ts-morph codemod)                                       | `docs/todo.md` [4], leyyo/cli-mono              |
-| Benchmarks against Nest                                                         | `docs/todo.md` [78]                             |
-| Angular forms from the type records; Dart models                                | `docs/todo.md` [66], [67]                       |
+| Item                                                      | Where                                 |
+| --------------------------------------------------------- | ------------------------------------- |
+| Catalogs (units) generated from the manifest              | leyyo/cli-mono `docs/todo.md` [1]     |
+| GraphQL: the Angular client                               | leyyo/graphql-mono `docs/todo.md` [2] |
+| Event sourcing                                            | `docs/todo.md` [15]                   |
+| Migrations of the data source areas besides SQL           | `docs/todo.md` [123]                  |
+| A Temporal driver for sagas that wait for days            | leyyo/saga-mono `docs/todo.md` [5]    |
+| Master keys of the key ring in a KMS                      | leyyo/protect-mono `docs/todo.md` [1] |
+| `leyyo dev` for several services together                 | leyyo/cli-mono `docs/todo.md` [22]    |
+| Checks compiled into one function (typia is faster today) | `docs/todo.md` [65]                   |
+| `leyyo migrate nest` (a ts-morph codemod)                 | `docs/todo.md` [4], leyyo/cli-mono    |
+| Benchmarks against Nest                                   | `docs/todo.md` [78]                   |
+| Angular forms from the type records; Dart models          | `docs/todo.md` [66], [67]             |

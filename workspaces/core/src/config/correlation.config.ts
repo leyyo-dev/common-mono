@@ -13,6 +13,7 @@ export const DEFAULT_CORRELATION_HEADER = 'Correlation-Id';
 
 const HeaderName = defineValidator({
   fqn: 'leyyo.core.HeaderName',
+  primitive: 'string',
   message: 'Must be an HTTP header name',
   check: (value) => (typeof value === 'string' && HEADER_NAME.test(value) ? undefined : {}),
 });

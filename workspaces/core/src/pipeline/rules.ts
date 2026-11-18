@@ -98,6 +98,31 @@ export type RuleProperty<O> = (
   ctx: RulePropertyContext,
 ) => Readonly<Record<string, unknown>> | undefined;
 
+/**
+ * The JavaScript type of a format's values. On the wire (JSON) a `date` is an ISO 8601 text in
+ * UTC and a `bigint` a decimal text, since JSON has no bigint; the others are sent as they are.
+ * @see ISO 8601
+ * @see RFC 8259 6
+ */
+export type FormatPrimitive = 'string' | 'number' | 'boolean' | 'bigint' | 'date';
+
+/** A GraphQL scalar a format names for itself: `scalar Email @specifiedBy(url: "...")`. */
+export interface FormatScalar {
+  /** The scalar's name, a GraphQL name in PascalCase (`Email`). */
+  readonly name: string;
+  /** The URL of the scalar's specification, given as `@specifiedBy(url:)`. */
+  readonly specifiedBy?: string;
+  /** The scalar's description; the validator's message otherwise. */
+  readonly description?: string;
+}
+
+/** What a format type is: its validator's FQN, its primitive and its own scalar. */
+export interface FormatInfo {
+  readonly fqn: string;
+  readonly primitive: FormatPrimitive;
+  readonly scalar?: FormatScalar;
+}
+
 /** Specification of a validator, passed to `defineValidator`. */
 export interface ValidatorSpec<O> {
   /** FQN of the validator; also the i18n key of its violations. */
@@ -129,10 +154,19 @@ export interface ValidatorSpec<O> {
   readonly targets?: readonly ('field' | 'class')[];
   /**
    * The primitive a format type of this validator casts to (`leyyo.rule.IsIban` → `string`,
-   * `leyyo.core.Port` → `number`), when a type expression names the validator's FQN; `string` by
-   * default.
+   * `leyyo.core.Port` → `number`): the JavaScript type of its values, and through it their wire
+   * form (`docs/type-reflection.md`, "Wire form"). Required on a validator that can be a format
+   * type (given to `defineFormat`, or named as a type in a type expression or a type record):
+   * there is no default, so naming one without it is a `DeveloperError`
+   * (`leyyo.core.format.no-primitive`). A validator that only sits on a field of a known type
+   * (`IsTrimmed`, `MaxLength`) needs none.
    */
-  readonly primitive?: 'string' | 'number' | 'boolean' | 'bigint' | 'date';
+  readonly primitive?: FormatPrimitive;
+  /**
+   * The GraphQL scalar of the format type, when it has one of its own (`Email`): read by
+   * `@leyyo/graphql`, which otherwise gives the scalar of the primitive. Needs a `primitive`.
+   */
+  readonly scalar?: FormatScalar;
   /**
    * The FQN of the pipe that turns a value into the canonical form this validator checks, for a
    * format that has one (`leyyo.rule.ToIban` of `leyyo.rule.IsIban`). A format type of the
@@ -570,7 +604,31 @@ function defineRule<O, S extends RuleSpecBase<O>>(
  * compile.
  */
 export function defineValidator<O = undefined>(spec: ValidatorSpec<NoInfer<O>>): RuleFactory<O> {
+  checkScalar(spec);
   return defineRule<O, ValidatorSpec<O>>(spec, 'validator', validators);
+}
+
+const SCALAR_NAME = /^[A-Z][A-Za-z0-9]*$/;
+
+/**
+ * A validator's own GraphQL scalar needs a primitive and a GraphQL name.
+ * @throws {DeveloperError} `leyyo.core.format.invalid-scalar`.
+ */
+function checkScalar(spec: ValidatorSpec<never>): void {
+  const { scalar } = spec;
+  if (scalar === undefined || (spec.primitive !== undefined && SCALAR_NAME.test(scalar.name))) {
+    return;
+  }
+  throw new DeveloperError(
+    'leyyo.core.format.invalid-scalar',
+    `The scalar ${scalar.name} of ${spec.fqn} needs a primitive and a PascalCase GraphQL name`,
+    {
+      format: spec.fqn,
+      scalar: scalar.name,
+      hint: 'A scalar of its own makes the validator a format type; its values and their wire form come from the primitive.',
+      fix: `defineValidator({ fqn: '${spec.fqn}', primitive: 'string', scalar: { name: 'Email' }, ... })`,
+    },
+  );
 }
 
 /** Defines a pipe decorator for DTO fields; it runs in the mode of its definition. */
@@ -1108,12 +1166,59 @@ function formatValidatorOf(fqn: string): ValidatorSpec<unknown> | undefined {
 }
 
 /**
+ * The primitive of a validator named as a format type; it has no default.
+ * @throws {DeveloperError} `leyyo.core.format.no-primitive` when the validator has none.
+ */
+function primitiveOfSpec(spec: ValidatorSpec<unknown>): FormatPrimitive {
+  if (spec.primitive !== undefined) {
+    return spec.primitive;
+  }
+  throw new DeveloperError(
+    'leyyo.core.format.no-primitive',
+    `${spec.fqn} is used as a format type but its validator has no primitive`,
+    {
+      format: spec.fqn,
+      hint: 'A format type casts its values to the primitive of its validator (a date, a number, ...); there is no default, so a format without one would stay a text that is never cast.',
+      fix: `Give the validator its primitive: defineValidator({ fqn: '${spec.fqn}', primitive: 'string', ... }) ('number', 'boolean', 'bigint' or 'date' for values of those types).`,
+    },
+  );
+}
+
+/**
  * The primitive a format type casts to (`leyyo.core.Integer` → `number`, `leyyo.core.Email` →
  * `string`), by the validator of its FQN; `undefined` for a name that is no format of the process.
+ * @throws {DeveloperError} `leyyo.core.format.no-primitive` for a validator without a primitive.
  */
-export function formatPrimitiveOf(name: string): string | undefined {
+export function formatPrimitiveOf(name: string): FormatPrimitive | undefined {
+  return formatOf(name)?.primitive;
+}
+
+/**
+ * The format type of a name (`leyyo.core.Email`): its FQN, primitive and own GraphQL scalar;
+ * `undefined` for a name that is no format of the process.
+ * @throws {DeveloperError} `leyyo.core.format.no-primitive` for a validator without a primitive.
+ */
+export function formatOf(name: string): FormatInfo | undefined {
   const spec = formatValidatorOf(name);
-  return spec === undefined ? undefined : (spec.primitive ?? 'string');
+  return spec === undefined ? undefined : infoOf(spec, primitiveOfSpec(spec));
+}
+
+/**
+ * Every format of the process: the validators with a primitive (the ones that can be a format
+ * type), in the order they were defined.
+ */
+export function listFormats(): readonly FormatInfo[] {
+  return [...validators.values()].flatMap(({ spec, scope }) =>
+    scope === 'self' && spec.primitive !== undefined ? [infoOf(spec, spec.primitive)] : [],
+  );
+}
+
+function infoOf(spec: ValidatorSpec<unknown>, primitive: FormatPrimitive): FormatInfo {
+  return {
+    fqn: spec.fqn,
+    primitive,
+    ...(spec.scalar === undefined ? {} : { scalar: spec.scalar }),
+  };
 }
 
 /**
@@ -1264,7 +1369,7 @@ setFormatTypeProvider((name) => {
   }
   if (!formatTypes.has(name)) {
     const spec = formatValidatorOf(name);
-    const primitive = spec === undefined ? undefined : resolveType(spec.primitive ?? 'string');
+    const primitive = spec === undefined ? undefined : resolveType(primitiveOfSpec(spec));
     formatTypes.set(
       name,
       primitive === undefined

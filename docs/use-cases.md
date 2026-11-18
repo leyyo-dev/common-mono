@@ -447,6 +447,44 @@ interface CreateUserDto {
 JavaScript or the DOM (`WebUrl`, not `Url`; `IsoDate`, never `Date`), and the tags live under the
 `leyyo` namespace so `Min`, `Max` or `Trim` collide with nothing.
 
+## A format says what its values are: the primitive and the wire form (2026-11-19)
+
+**Situation.** A rental bike of Velo comes back at a time, and a branch's ledger counts past
+2⁵³. A team writes a `ReturnTime` format and names it as a field's type; the value should be a
+`Date` in code, an ISO 8601 text in JSON, a `date-time` in OpenAPI and a `DateTime` in GraphQL.
+The ledger number should be a `bigint` in code and a text everywhere JSON carries it.
+
+**In NestJS.** The type of a value lives in three places that do not know each other:
+`@Type(() => Date)` of class-transformer for the cast, `@ApiProperty({ type: String, format:
+'date-time' })` for OpenAPI, and `@Field(() => GraphQLISODateTime)` for GraphQL. A `bigint` in an
+answer makes `JSON.stringify` throw until someone patches `BigInt.prototype.toJSON`.
+
+**What Leyyo offers.** Every validator that can be a format type names its `primitive`
+(`'date'`, `'bigint'`, ...); there is no default, so a format without one is a developer error
+when it is defined. The cast, answers, OpenAPI and AsyncAPI, GraphQL and the remote client read
+the wire form from it: a `date` an ISO 8601 text, a `bigint` a decimal text. A format may name its
+own GraphQL scalar (`Email`, with `@specifiedBy`).
+
+```ts
+const IsReturnTime = defineValidator({
+  fqn: 'velo.rental.IsReturnTime',
+  primitive: 'date',
+  message: 'Must be a return time',
+  check: (value) => (value instanceof Date ? undefined : {}),
+});
+```
+
+**What it brings.**
+
+- One declaration gives the JavaScript type and the wire form in every reader; none of them
+  guesses `string`.
+- A `bigint` never breaks an answer or a request body.
+- A format with a scalar of its own shows as that scalar in GraphQL, with the URL of its
+  specification.
+
+**Why it is shaped this way.** A default of `string` let a date format stay a text that is never
+cast, silently; a missing primitive is a mistake a developer fixes once, so it fails at once.
+
 ## Input that cannot hurt the service: unknown fields and size limits (2026-11-15)
 
 **Situation.** A client sends fields the DTO does not declare: a typo, a newer client, or an

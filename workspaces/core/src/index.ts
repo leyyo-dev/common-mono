@@ -520,7 +520,14 @@ export {
   type VariantValue,
 } from './pipeline/variant-resolver.ts';
 export { unionMembers, type HeldMember, type UnionMembers } from './types/union-members.ts';
-export { formatPrimitiveOf } from './pipeline/rules.ts';
+export {
+  formatOf,
+  formatPrimitiveOf,
+  listFormats,
+  type FormatInfo,
+  type FormatPrimitive,
+  type FormatScalar,
+} from './pipeline/rules.ts';
 export {
   defineMethodInterceptor,
   type MethodCall,

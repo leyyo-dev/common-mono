@@ -15,12 +15,13 @@ export const Port = defineValidator({
     Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 65535
       ? undefined
       : {},
-  properties: { 'json-schema': () => ({ minimum: 1, maximum: 65535 }) },
+  properties: { 'json-schema': () => ({ type: 'integer', minimum: 1, maximum: 65535 }) },
 });
 
 /** An absolute URL, optionally with one of the given protocols. */
 export const Url = defineValidator<UrlOptions | undefined>({
   fqn: 'leyyo.core.Url',
+  primitive: 'string',
   message: 'Must be a URL',
   check: (value, options) => {
     if (typeof value !== 'string' || !URL.canParse(value)) {
@@ -65,10 +66,19 @@ export const ToEmail = definePipe({
 
 /**
  * An email address (a plain form check; it does not prove the address exists). Its canonical
- * form comes from `ToEmail`.
+ * form comes from `ToEmail`. In GraphQL it is the scalar `Email`, specified by the mailbox of
+ * RFC 5321.
+ * @see RFC 5321 4.1.2
+ * @see GraphQL 3.13.4
  */
 export const Email = defineValidator({
   fqn: 'leyyo.core.Email',
+  primitive: 'string',
+  scalar: {
+    name: 'Email',
+    specifiedBy: 'https://www.rfc-editor.org/rfc/rfc5321#section-4.1.2',
+    description: 'An email address: a local part, @ and a domain in lower case',
+  },
   canonical: 'leyyo.core.ToEmail',
   message: 'Must be an email address',
   check: (value) => (typeof value === 'string' && EMAIL.test(value) ? undefined : {}),
@@ -98,6 +108,7 @@ function isIpv6(value: string): boolean {
  */
 export const Host = defineValidator({
   fqn: 'leyyo.core.Host',
+  primitive: 'string',
   message: 'Must be a host name or an IP address',
   check: (value) => {
     if (typeof value !== 'string' || value === '' || value.length > 253) {
@@ -148,6 +159,7 @@ export interface IntegerOptions {
  */
 export const PlainText = defineValidator<PlainTextOptions | undefined>({
   fqn: 'leyyo.core.PlainText',
+  primitive: 'string',
   // The cast trims and refuses an empty text; the options are the limits of the rule-mono rules.
   covers: {
     rules: ['leyyo.rule.Trim', 'leyyo.rule.NotEmpty'],

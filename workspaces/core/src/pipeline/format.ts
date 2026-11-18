@@ -3,7 +3,14 @@ import { registry } from '../registry/registry.ts';
 import { parseType } from '../types/parser.ts';
 import { checkRule } from './input.ts';
 import { RuleViolationError } from './rule-violation.error.ts';
-import { ruleOf, type PipeSpec, type RuleContext, type RuleDecorator } from './rules.ts';
+import {
+  formatOf,
+  ruleOf,
+  type FormatPrimitive,
+  type PipeSpec,
+  type RuleContext,
+  type RuleDecorator,
+} from './rules.ts';
 import { ValidationError } from './validation.error.ts';
 
 /**
@@ -33,17 +40,32 @@ export interface FormatSpec<O> {
   readonly validator: RuleDecorator<O>;
   /** The decorator factory of the canonical pipe (`ToIban`); none when the format has none. */
   readonly pipe?: RuleDecorator<undefined>;
-  /** The type expression of the values; `string` by default. */
+  /** The type expression of the values; the validator's primitive by default. */
   readonly type?: string;
 }
 
 class FormatToolImpl<T, O> implements FormatTool<T, O> {
   private readonly _pipe: PipeSpec<unknown> | undefined;
+  private readonly _primitive: FormatPrimitive;
   private _context: RuleContext | undefined;
 
   constructor(private readonly _spec: FormatSpec<O>) {
     const use = _spec.pipe === undefined ? undefined : ruleOf(_spec.pipe());
     this._pipe = use?.kind === 'pipe' ? use.spec : undefined;
+    // A format names its primitive; there is no default (`leyyo.core.format.no-primitive`).
+    const info = formatOf(this._fqn);
+    if (info === undefined) {
+      throw new DeveloperError(
+        'leyyo.core.format.not-validator',
+        'defineFormat needs the decorator factory of a validator',
+        {
+          format: this._fqn,
+          hint: 'A format is made by its validator (and its canonical pipe); the given factory is no validator defined by defineValidator.',
+          fix: 'defineFormat({ validator: IsIban, pipe: ToIban })',
+        },
+      );
+    }
+    this._primitive = info.primitive;
   }
 
   parse(value: unknown, options?: O): T {
@@ -91,7 +113,7 @@ class FormatToolImpl<T, O> implements FormatTool<T, O> {
       owner: FormatToolImpl,
       field: '$',
       scope: 'self',
-      node: parseType(this._spec.type ?? 'string'),
+      node: parseType(this._spec.type ?? this._primitive),
     };
     return this._pipe.transform(value, undefined, this._context);
   }
@@ -113,7 +135,8 @@ class FormatToolImpl<T, O> implements FormatTool<T, O> {
 }
 
 /**
- * Defines the way to make values of a format in code:
+ * Defines the way to make values of a format in code. The validator must name its `primitive`
+ * (`leyyo.core.format.no-primitive` otherwise), as every format type does:
  * `export const iban: FormatTool<Iban, IbanOptions | undefined> = defineFormat({ validator: IsIban, pipe: ToIban })`.
  * A new object on every call, one per format.
  */

@@ -5,6 +5,7 @@ import { defineValidator, Field } from '../pipeline/rules.ts';
 /** The dot-case key of a developer warning (`leyyo.core.security.none`). */
 const WarningKey = defineValidator({
   fqn: 'leyyo.core.WarningKey',
+  primitive: 'string',
   message: 'Must be the dot-case key of a developer warning',
   check: (value) => (typeof value === 'string' && DeveloperWarning.isKey(value) ? undefined : {}),
 });
