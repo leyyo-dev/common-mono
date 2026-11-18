@@ -38,9 +38,6 @@ What Spring has and Leyyo lacks. The method decorators below (`@CircuitBreaker`,
     `GET_LOCK`, SQL Server `sp_getapplock`, Oracle `DBMS_LOCK`), held by the migration tool, not a
     general lock API (none is needed elsewhere, decided 2026-11-15: the scheduler claims its runs,
     records use `_revision`).
-- [45][hot] Add a declarative `@Transactional` on service methods, with propagation
-  (`required`, `requires-new`, ...) and isolation, over `db.transaction` and the unit of work of
-  the `call` scope; a `defineMethodInterceptor`.
 - [46][mid] Add `@Cacheable` (and its eviction) on service methods, on `@leyyo/cache-aside`; a
   `defineMethodInterceptor`.
 - [47][low] Add a state machine (Spring Statemachine): states, transitions and guards, tied to an
