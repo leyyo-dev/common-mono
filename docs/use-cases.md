@@ -1315,7 +1315,32 @@ with the text `Name` of the root `a.b.error` in the caller's language, with its 
 - The same language on HTTP, WebSocket, gRPC, messages and jobs.
 - `Content-Language` and dates, numbers and money in templates follow the same locale.
 
-## Retries, breakers, transactions and caching on methods (planned, todo [43]-[46], [110])
+## Wrapping any method of a service in order
+
+**Situation.** A team wants its own behavior around service methods: an audit line, a retry for one
+partner, a timing metric. It must work on any class, not only on handlers, and several such
+decorators on one method must run in a known order.
+
+**In NestJS.** Interceptors wrap route handlers only. Service methods need `@toss/nestjs-aop` or a
+hand-written wrapper per decorator, each with its own order and its own idea of `this`.
+
+**What Leyyo offers today.** `defineMethodInterceptor({ fqn, around, after? })` defines a method
+decorator the way `defineInterceptor` defines a handler one. `around(call, next)` sees the
+instance, its class, the method's name, the arguments and the decorator's options; `next(args?)`
+runs the next interceptor, then the method, with other arguments when given, and may be called
+again (a retry).
+
+**What it brings.**
+
+- Any class: a service of `@Injectable` or a plain one; `this` is the instance, also when the
+  container built it.
+- The interceptors of one method run in their written order, the first outermost; `after: [Other]`
+  puts one inside another whatever the order.
+- The chain is planned once per class and method, not on every call.
+- The one base `@Retryable`, `@CircuitBreaker`, `@Transactional` and the planned `@Cacheable`
+  share, so they agree on order and context.
+
+## Retries, breakers, transactions and caching on methods (caching planned, todo [46])
 
 **Situation.** A service method calls a flaky partner, writes to two tables that must commit
 together, or reads a record that rarely changes. The team wants to say so with one decorator on
@@ -1326,16 +1351,18 @@ its own model: opossum for circuit breakers, rxjs `retry` or p-retry, `@nestjs-c
 for transactions (mature today), `@toss/nestjs-aop` for method interceptors; Nest's own
 `CacheInterceptor` caches handler answers only.
 
-**What Leyyo plans.** First a method interceptor of the registry that wraps any method of an
-`@Injectable`, with its order and context (todo [110]); then, built on it, `@CircuitBreaker` on
-service methods and on the calls of `@leyyo/http` and `@Remote` ([43]), `@Retryable` on
-`@leyyo/util-retry` ([44]), a declarative `@Transactional` with propagation (`required`,
-`requires-new`, ...) and isolation over the unit of work of the `call` scope ([45]), and
-`@Cacheable` with its eviction on `@leyyo/cache-aside` ([46]). Not available yet.
+**What Leyyo offers today.** Three decorators on the method interceptor above (2026-11-18):
+`@Retryable` of `@leyyo/util-retry` and `@CircuitBreaker` of `@leyyo/util-circuit` (leyyo/util-mono;
+`HttpClient` and `@Remote` take a circuit too, leyyo/http-mono), and `@Transactional` with Spring's
+propagations over an ambient transaction per connection (leyyo/sql-mono). Their stories are in the
+use cases of those repositories.
 
-**What it will bring.**
+**What Leyyo plans.** `@Cacheable` with its eviction on `@leyyo/cache-aside` ([46]). Not available
+yet.
 
-- One way to wrap a method, so the four decorators share order and context instead of each
+**What it brings.**
+
+- The decorators share the order and context of `defineMethodInterceptor` instead of each
   wrapping methods its own way.
 - Transactions on the same call scope every transport already ends with `complete` and `fail`.
 - Retries with the jitter and `Retry-After` handling of the platform's one retry tool.
