@@ -296,16 +296,17 @@ errors stay kebab (`leyyo.core.dto.no-type`), so the two are never mixed up.
 
 The core warns at start for:
 
-| Key                                   | When                                                          |
-| ------------------------------------- | ------------------------------------------------------------- |
-| `leyyo.core.settings.unmatched`       | a settings file names an FQN that no `@Settings` class has    |
-| `leyyo.core.config.unmatched`         | a key with the prefix of a config section matches no field    |
-| `leyyo.core.config.alias.differs`     | a config key and its alias both have a value, and they differ |
-| `leyyo.core.security.none`            | nothing fills `permissionCheck` and `fieldGuard`              |
-| `leyyo.core.override.empty`           | an `@Overrider` writes no member of its target                |
-| `leyyo.core.hub.signature.none`       | the hub takes downstream messages without a signature         |
-| `leyyo.core.hub.signature.shared`     | the hub checks downstream messages with a shared key          |
-| `leyyo.core.messaging.policy.outside` | a messaging target is used outside its policy                 |
+| Key                                   | When                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------ |
+| `leyyo.core.settings.unmatched`       | a settings file names an FQN that no `@Settings` class has                     |
+| `leyyo.core.config.unmatched`         | a key with the prefix of a config section matches no field                     |
+| `leyyo.core.config.alias.differs`     | a config key and its alias both have a value, and they differ                  |
+| `leyyo.core.security.none`            | nothing fills `permissionCheck` and `fieldGuard`                               |
+| `leyyo.core.override.empty`           | an `@Overrider` writes no member of its target                                 |
+| `leyyo.core.hub.signature.none`       | the hub takes downstream messages without a signature                          |
+| `leyyo.core.hub.signature.shared`     | the hub checks downstream messages with a shared key                           |
+| `leyyo.core.messaging.policy.outside` | a messaging target is used outside its policy                                  |
+| `leyyo.core.types.major.differs`      | an installed types package has another major version than its referrer expects |
 
 Runtime states (a connection down, a probe timed out, dropped lifecycle reports) stay plain `warn`
 logs.
@@ -330,8 +331,29 @@ class DbConfig { ... }
   when the class is defined.
 - Several `@Suppress` on one target take different keys; the same key twice is
   `leyyo.core.suppress.repeated`.
-- A warning that names no class (settings, the security layer, the hub) cannot be suppressed: fix
-  its cause.
+
+A warning that names no class (settings, the security layer, the hub, messaging policies) is
+silenced in the settings, with `suppress` of `WarningSettings` (`leyyo.core.WarningSettings`):
+
+```json
+{
+  "leyyo.core.WarningSettings": {
+    "suppress": { "leyyo.core.security.none": "an internal tool without users" }
+  }
+}
+```
+
+- A listed warning is logged at `debug` with its reason (`by: 'settings'`), like one under
+  `@Suppress` (`by: 'decorator'`), and `emit` returns `false`.
+- Every key can be listed, also one about a class; the list then silences it for every class, so
+  `@Suppress` on the class is the narrower choice. When both apply, the decorator's reason is
+  logged.
+- A key that is not dot case or an empty reason fails the settings (`ConfigLoadError`, at start).
+- The layers merge key by key (a package's file, the application's, a settings server), and a
+  change while running applies to the next warning.
+- The lifecycle loads the settings before it logs any warning of the start, so
+  `leyyo.core.settings.unmatched` and the config warnings can be listed too. A warning logged
+  before the settings are loaded (outside the lifecycle) is not silenced by the list.
 
 A package warns about a class with `developerWarnings.warn(key, message, params, { cls, member })`.
 

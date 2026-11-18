@@ -235,21 +235,32 @@ export class Lifecycle {
     try {
       // Lines written while starting wait until the log providers and format are known.
       logger.$leyyo.hold();
-      if (!this._config.isLoaded) {
+      const isConfigLoaded = this._config.isLoaded;
+      if (!isConfigLoaded) {
         this._config.load();
-        this._logConfig();
       }
       // The developer's to-dos hold the problems of this run only.
       if (developerTodos.isOn) {
         developerTodos.clear();
       }
-      if (!this._settings.isLoaded) {
-        for (const warning of this._settings.load()) {
-          developerWarnings.warn('leyyo.core.settings.unmatched', warning, {
-            hint: 'A settings file holds values by the FQN of a @Settings class; one that names no class is most likely a typo or a class that was renamed, and its values are ignored.',
-            fix: 'Correct the FQN in assets/settings/default.json to the one of the @Settings class, or remove the entry.',
-          });
+      // The settings load before any warning of the start is logged, so `suppress` of
+      // `WarningSettings` silences them all, the unmatched settings too; the config warnings are
+      // logged also when the settings fail.
+      let unmatched: readonly string[] = [];
+      try {
+        if (!this._settings.isLoaded) {
+          unmatched = this._settings.load();
         }
+      } finally {
+        if (!isConfigLoaded) {
+          this._logConfig();
+        }
+      }
+      for (const warning of unmatched) {
+        developerWarnings.warn('leyyo.core.settings.unmatched', warning, {
+          hint: 'A settings file holds values by the FQN of a @Settings class; one that names no class is most likely a typo or a class that was renamed, and its values are ignored.',
+          fix: 'Correct the FQN in assets/settings/default.json to the one of the @Settings class, or remove the entry.',
+        });
       }
       if (this._config.get(LifecycleConfig).shouldWarmUpTypes) {
         typeRecords.warmUp();

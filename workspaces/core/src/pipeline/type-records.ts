@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DeveloperError } from '../errors/base.error.ts';
-import type { RootLogger } from '../log/logger.ts';
+import { DeveloperWarning } from '../errors/developer-warning.ts';
 import { packageAssets, type AssetFile } from '../registry/package-assets.ts';
 
 /** The layout version of `types.json` this core reads (`TYPES_VERSION` of `leyyo gen`). */
@@ -75,6 +75,14 @@ export interface TypeRecords {
    * replaces the listener.
    */
   onMissing(listener: (error: DeveloperError) => void): void;
+  /**
+   * Calls `listener` with the developer warnings found while reading the files
+   * (`leyyo.core.types.major.differs`); `developerWarnings` of `@leyyo/core` registers itself here
+   * when it loads, so this module never imports the log (an import cycle). A warning found before a
+   * listener is registered waits and is handed to the first one. A later call replaces the
+   * listener.
+   */
+  onWarning(listener: (warning: DeveloperWarning) => void): void;
   /** Only for tests: forgets what was read, so the files are read again. */
   $testReset(): void;
 }
@@ -106,8 +114,21 @@ class TypeRecordsImpl implements TypeRecords {
   private _missing = new Set<string>();
   private _onMissing: ((error: DeveloperError) => void) | undefined;
 
+  private _onWarning: ((warning: DeveloperWarning) => void) | undefined;
+  /** Warnings found before a listener was registered. */
+  private _pendingWarnings: DeveloperWarning[] = [];
+
   onMissing(listener: (error: DeveloperError) => void): void {
     this._onMissing = listener;
+  }
+
+  onWarning(listener: (warning: DeveloperWarning) => void): void {
+    this._onWarning = listener;
+    const pending = this._pendingWarnings;
+    this._pendingWarnings = [];
+    for (const warning of pending) {
+      listener(warning);
+    }
   }
 
   handler(key: string): HandlerSignature | undefined {
@@ -151,6 +172,7 @@ class TypeRecordsImpl implements TypeRecords {
     this._records = undefined;
     this._handlers = new Map();
     this._missing = new Set();
+    this._pendingWarnings = [];
   }
 
   /** Reads every `types.json` once; a later layer (the application) wins over a package. */
@@ -247,15 +269,23 @@ class TypeRecordsImpl implements TypeRecords {
         expected !== undefined &&
         installed.split('.')[0] !== expected.split('.')[0]
       ) {
-        this._logger()
-          ?.named('leyyo.core.TypeRecords')
-          .warn('type records of another major version', {
-            package: name,
-            installed,
-            expected,
-            referredBy: file.origin,
-            fix: `Install a ${expected.split('.')[0] ?? ''}.x version of ${name}, or run leyyo gen in ${file.origin} against the installed one.`,
-          });
+        const major = expected.split('.')[0] ?? '';
+        this._warn(
+          new DeveloperWarning(
+            'leyyo.core.types.major.differs',
+            `${file.origin} was written against ${name} ${expected}, but ${installed} is installed`,
+            {
+              package: name,
+              installed,
+              expected,
+              referredBy: file.origin,
+              // The file that refers to the package; the lookup that read it is anywhere.
+              where: file.path,
+              hint: 'The records of a types package may change with its major version, so the fields read from it may not be the ones the referring package was generated against.',
+              fix: `Install a ${major}.x version of ${name}, or run leyyo gen in ${file.origin} against the installed one.`,
+            },
+          ),
+        );
       }
       for (const folder of ['dist', 'src']) {
         const path = join(dir, folder, 'assets', 'leyyo', 'types.json');
@@ -273,12 +303,13 @@ class TypeRecordsImpl implements TypeRecords {
     return out;
   }
 
-  /**
-   * The logger of the process, read from `globalThis` when it writes: importing it here would load
-   * the logger in the middle of the pipeline's modules (an import cycle).
-   */
-  private _logger(): RootLogger | undefined {
-    return (globalThis as Record<symbol, RootLogger | undefined>)[Symbol.for('leyyo.core.logger')];
+  /** Hands a warning to the listener, or keeps it until one is registered. */
+  private _warn(warning: DeveloperWarning): void {
+    if (this._onWarning === undefined) {
+      this._pendingWarnings.push(warning);
+    } else {
+      this._onWarning(warning);
+    }
   }
 
   /** The folder of a package installed for `from`: `node_modules/<name>` there or above. */

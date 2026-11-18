@@ -1,4 +1,4 @@
-import { afterEach, describe, test, vi } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -33,6 +33,7 @@ import {
   packageAssets,
   parseInput,
   typeRecords,
+  developerWarnings,
   type TypeRecord,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -53,6 +54,7 @@ function useRecords(types: Readonly<Record<string, TypeRecord>>, version = 1): s
 
 afterEach(() => {
   config.$testReset();
+  developerWarnings.$testReset();
   logger.$testReset();
   packageAssets.$testReset();
   typeRecords.$testReset();
@@ -774,25 +776,30 @@ describe('[53.12] types-only packages', () => {
     testMatch.same(Object.keys(typeRecords.find('com.acme.orders.Order')?.fields ?? {}), ['mine']);
   });
 
-  test('[53.12.2] a package of another major version than the file was written against is a warning', () => {
-    const printed: string[] = [];
-    const spies = (['warn', 'log'] as const).map((level) =>
-      vi.spyOn(console, level).mockImplementation((text: unknown) => {
-        printed.push(String(text));
-      }),
-    );
-    try {
-      useReferred('2.3.0');
-      typeRecords.warmUp();
-      assert.equal(printed.filter((p) => p.includes('another major version')).length, 0);
-      useReferred('3.0.0');
-      typeRecords.warmUp();
-      assert.equal(printed.filter((p) => p.includes('another major version')).length, 1);
-    } finally {
-      for (const spy of spies) {
-        spy.mockRestore();
-      }
-    }
+  test('[53.12.2] a package of another major version than the file was written against is a developer warning', () => {
+    const lines = logger.$testCapture();
+    const major = (): typeof lines =>
+      lines.filter((l) => l.error?.code === 'leyyo.core.types.major.differs');
+    useReferred('2.3.0');
+    typeRecords.warmUp();
+    assert.equal(major().length, 0);
+    useReferred('3.0.0');
+    typeRecords.warmUp();
+    testMatch.like(major(), [
+      {
+        level: 'warn',
+        error: {
+          name: 'DeveloperWarning',
+          params: {
+            package: '@acme/orders-types',
+            installed: '3.0.0',
+            expected: '2.1.0',
+            referredBy: 'app',
+            fix: testMatch.text(/^Install a 2\.x version of @acme\/orders-types/),
+          },
+        },
+      },
+    ]);
   });
 });
 

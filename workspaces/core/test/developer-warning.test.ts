@@ -1,4 +1,7 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
@@ -11,10 +14,13 @@ import {
   Field,
   Lifecycle,
   logger,
+  packageAssets,
   Registry,
   renderText,
+  settings,
   Suppress,
   testResets,
+  WarningSettings,
 } from '@leyyo/core';
 
 afterEach(async () => {
@@ -232,5 +238,143 @@ describe('[45.4] warnings of the core', () => {
       lines.find((l) => l.message === 'developer warning suppressed'),
       { fields: { key: 'leyyo.core.config.unmatched', class: 'QuietDbConfig' } },
     );
+  });
+});
+
+/** Values of `WarningSettings` for `settings.load`. */
+function suppressing(suppress: Record<string, unknown>): Record<string, Record<string, unknown>> {
+  return { 'leyyo.core.WarningSettings': { suppress } };
+}
+
+/** Uses a temporary application assets folder with `assets/settings/default.json`. */
+function useSettingsFile(value: unknown): void {
+  const root = mkdtempSync(join(tmpdir(), 'leyyo-warnings-'));
+  mkdirSync(join(root, 'settings'), { recursive: true });
+  writeFileSync(join(root, 'settings', 'default.json'), JSON.stringify(value));
+  packageAssets.useAppDir(root);
+  onTestFinished(() => {
+    packageAssets.$testReset();
+    rmSync(root, { recursive: true, force: true });
+  });
+}
+
+describe('[45.5] warnings silenced by the settings', () => {
+  test('[45.5.1] security.none listed in WarningSettings is logged at debug with its reason', async () => {
+    const lines = logger.$testCapture();
+    config.useSources(testTool.source({ LOG_LEVEL: 'debug' }, 'env'));
+    settings.load({
+      values: suppressing({ 'leyyo.core.security.none': 'an internal tool without users' }),
+    });
+    const lifecycle = new Lifecycle({ container: new Container(), registry: new Registry() });
+    await lifecycle.start();
+    await lifecycle.stop();
+    assert.equal(lines.filter((l) => l.error?.code === 'leyyo.core.security.none').length, 0);
+    testMatch.like(
+      lines.find((l) => l.message === 'developer warning suppressed'),
+      {
+        level: 'debug',
+        fields: {
+          key: 'leyyo.core.security.none',
+          reason: 'an internal tool without users',
+          by: 'settings',
+        },
+      },
+    );
+  });
+
+  test('[45.5.2] a key that is not a warning key or an empty reason fails the settings', () => {
+    for (const suppress of [
+      { 'leyyo.core.dto.no-type': 'a kebab key of a developer error' },
+      { 'Leyyo.Core': 'not dot case' },
+      { 'leyyo.core.security.none': '' },
+      { 'leyyo.core.security.none': '   ' },
+    ]) {
+      assert.throws(
+        () => settings.load({ values: suppressing(suppress) }),
+        testMatch.error({ name: 'ConfigLoadError', group: 'developer' }),
+      );
+    }
+    testMatch.same(settings.get(WarningSettings).suppress, {});
+  });
+
+  test('[45.5.3] a warning about a class is silenced for every class; @Suppress is narrower', () => {
+    const lines = logger.$testCapture();
+    config.load({ sources: [testTool.source({ LOG_LEVEL: 'debug' }, 'env')] });
+    settings.load({ values: suppressing({ 'warning.test.global': 'checked by the team' }) });
+    class First {
+      run(): number {
+        return 1;
+      }
+    }
+    class Second extends First {}
+    assert.equal(
+      developerWarnings.emit(new DeveloperWarning('warning.test.global'), { cls: First }),
+      false,
+    );
+    assert.equal(
+      developerWarnings.emit(new DeveloperWarning('warning.test.global'), { cls: Second }),
+      false,
+    );
+    // A decorator's reason wins over the list.
+    assert.equal(
+      developerWarnings.emit(new DeveloperWarning('warning.test.global'), { cls: QuietService }),
+      false,
+    );
+    testMatch.like(
+      lines.map((l) => l.fields),
+      [
+        { class: 'First', by: 'settings', reason: 'checked by the team' },
+        { class: 'Second', by: 'settings' },
+        { class: 'QuietService', by: 'settings' },
+      ],
+    );
+    assert.equal(
+      developerWarnings.emit(new DeveloperWarning('warning.test.wide'), { cls: QuietService }),
+      false,
+    );
+    testMatch.like(lines.at(-1)?.fields, { class: 'QuietService', by: 'decorator' });
+  });
+
+  test('[45.5.4] a change of the settings while running applies to the next warning', () => {
+    settings.load();
+    assert.equal(
+      developerWarnings.emit(new DeveloperWarning('warning.test.live', 'before the change')),
+      true,
+    );
+    settings.$leyyo
+      .useChanges()
+      .stage('server', suppressing({ 'warning.test.live': 'switched off by the settings server' }))
+      .commit();
+    assert.equal(
+      developerWarnings.emit(new DeveloperWarning('warning.test.live', 'after the change')),
+      false,
+    );
+  });
+
+  test('[45.5.5] settings.unmatched can be silenced by the same file at start', async () => {
+    useSettingsFile({
+      'warning.test.NoSuchSettings': { size: 1 },
+      ...suppressing({ 'leyyo.core.settings.unmatched': 'kept for the next release' }),
+    });
+    const lines = logger.$testCapture();
+    config.useSources(testTool.source({ LOG_LEVEL: 'debug' }, 'env'));
+    const lifecycle = new Lifecycle({ container: new Container(), registry: new Registry() });
+    await lifecycle.start();
+    await lifecycle.stop();
+    assert.equal(lines.filter((l) => l.error?.code === 'leyyo.core.settings.unmatched').length, 0);
+    testMatch.like(
+      lines.find(
+        (l) =>
+          l.message === 'developer warning suppressed' &&
+          l.fields?.['key'] === 'leyyo.core.settings.unmatched',
+      ),
+      { fields: { reason: 'kept for the next release', by: 'settings' } },
+    );
+  });
+
+  test('[45.5.6] before the settings are loaded the list is not read', () => {
+    assert.equal(settings.isLoaded, false);
+    assert.equal(developerWarnings.emit(new DeveloperWarning('warning.test.early')), true);
+    assert.equal(settings.isLoaded, false);
   });
 });

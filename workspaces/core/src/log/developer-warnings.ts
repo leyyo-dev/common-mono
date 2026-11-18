@@ -1,7 +1,10 @@
+import { settings } from '../config/settings.ts';
 import { DeveloperWarning } from '../errors/developer-warning.ts';
 import type { ErrorParams } from '../errors/types.ts';
+import { typeRecords } from '../pipeline/type-records.ts';
 import { logger } from './logger.ts';
 import { suppressions, type WarningTarget } from './suppress.ts';
+import { WarningSettings } from './warning.settings.ts';
 
 /**
  * Logs developer warnings (`DeveloperWarning`): at `warn`, once per key, place and message, so a
@@ -44,13 +47,15 @@ class DeveloperWarningsImpl implements DeveloperWarnings {
     }
     this._seen.add(id);
     const log = logger.named('leyyo.core.DeveloperWarning');
-    const reason = target === undefined ? undefined : suppressions.reasonOf(warning.key, target);
+    const byClass = target === undefined ? undefined : suppressions.reasonOf(warning.key, target);
+    const reason = byClass ?? this._settingsReason(warning.key);
     if (reason !== undefined) {
       log.debug('developer warning suppressed', {
         key: warning.key,
         message: warning.message,
         reason,
-        class: target?.cls.name,
+        by: byClass === undefined ? 'settings' : 'decorator',
+        ...(target === undefined ? {} : { class: target.cls.name }),
         ...(target?.member === undefined ? {} : { member: target.member }),
       });
       return false;
@@ -73,7 +78,29 @@ class DeveloperWarningsImpl implements DeveloperWarnings {
   $testReset(): void {
     this._seen.clear();
   }
+
+  /**
+   * The reason of `key` in `suppress` of `WarningSettings`, read at every warning so a change
+   * while running applies; `undefined` before the settings are loaded (reading them would load
+   * them out of the lifecycle's order).
+   */
+  private _settingsReason(key: string): string | undefined {
+    if (!settings.isLoaded) {
+      return undefined;
+    }
+    const list = settings.get(WarningSettings).suppress;
+    return Object.hasOwn(list, key) ? list[key] : undefined;
+  }
 }
 
-/** Logs developer warnings once per key, place and message; `@Suppress` silences them. */
+/**
+ * Logs developer warnings once per key, place and message; `@Suppress` and `WarningSettings`
+ * silence them.
+ */
 export const developerWarnings: DeveloperWarnings = new DeveloperWarningsImpl();
+
+// The type records cannot import this module (an import cycle through the log): they hand their
+// warnings over here.
+typeRecords.onWarning((warning) => {
+  developerWarnings.emit(warning);
+});

@@ -37,6 +37,7 @@ export {
 } from './infra/metric-factory.ts';
 export { drainNeeds, type DrainBackend, type DrainNeeds } from './infra/drain-needs.ts';
 export { developerWarnings, type DeveloperWarnings } from './log/developer-warnings.ts';
+export { WarningSettings } from './log/warning.settings.ts';
 export {
   Suppress,
   suppressions,

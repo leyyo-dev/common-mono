@@ -1451,10 +1451,28 @@ the same key twice on one target is refused. The size of classes is no longer ch
 class DbConfig { ... }
 ```
 
+A warning that names no class (no security layer, a settings FQN that matches no class, a hub
+without signatures, a messaging target outside its policy) is silenced in the settings instead:
+`suppress` of `leyyo.core.WarningSettings` in `assets/settings/default.json` maps a key to its
+reason. It is checked like other settings (a dot-case key, a reason that is not empty), merges over
+the layers and applies while running; for a warning about a class it silences the key everywhere,
+so `@Suppress` stays the narrower choice. The type records' warning about a types package of
+another major version is a developer warning too (`leyyo.core.types.major.differs`), so it can be
+listed the same way.
+
+```json
+{
+  "leyyo.core.WarningSettings": {
+    "suppress": { "leyyo.core.security.none": "an internal tool without users" }
+  }
+}
+```
+
 **What it brings.**
 
 - An exception to a recommendation is visible in the code, with its reason, next to what it
-  concerns; the debug log still shows it.
+  concerns; the debug log still shows it. One that concerns no class is visible in the settings
+  file, with its reason.
 - Runtime states (a connection down) stay plain log lines and cannot be silenced this way.
 - The start no longer reads source files for `claude-ignore` markers.
 
