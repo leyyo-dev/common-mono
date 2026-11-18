@@ -373,6 +373,44 @@ costs nothing until a handler uses it. An application merges only the records it
 file, so bundles need no special case. A union without a discriminant implies no rule and gets a
 warning: trying every member would cost a check per member on every call.
 
+**Types-only packages (2026-11-17).** A package that holds only types and never registers (a
+`-types` package) is found from the package that refers to it, through the `packages` map of its
+record. `leyyo gen` writes the installed version of each referred package, and another major
+version at runtime is a warning.
+
+## Unions picked by a field or a key (2026-11-18)
+
+**Situation.** A vehicle is a `Car`, a `Bus` or a `Van`, each with its own fields. The API takes
+any of them and must check each by its own rules, and the documents must say which is which.
+
+**In NestJS.** class-transformer's `@Type(() => Base, { discriminator })` picks a class for
+transforming; class-validator checks only the class it gets, and Swagger needs `oneOf` and
+`discriminator` written again by hand. Libraries like zod try members until one fits.
+
+**What Leyyo offers.** A union of object types picks its member by a field or by a key, never by
+trying each member, then walks the value as that member (its fields, validators and pipes):
+
+```ts
+variants.define('kind', VehicleKind, { bus: Bus, van: Van }); // by a field, also one on the wire only
+variants.defineKeys({ passengers: Bus, capacity: Van });     // by a key only the type has
+
+@Field('com.acme.Car | com.acme.Truck') @Discriminator('type', { cr: Car, tr: Truck })
+vehicle!: Car | Truck;
+```
+
+Without a common field, each member's required field no other member has tells it.
+`Discriminated<>` and `DiscriminatedKeys<>` of `@leyyo/rule-types` write the same on the type;
+`leyyo gen` records it and checks every union at build time.
+
+**What it brings.**
+
+- One check per value, whatever the number of members.
+- A value that fits no member or more than one is a validation error at its path; declarations
+  that differ, or a member another member holds (`string | Email`), are a developer error at the
+  start.
+- The same rule reaches OpenAPI (`oneOf` with `discriminator` and `mapping`, leyyo/doc-mono) and
+  GraphQL unions in answers (leyyo/graphql-mono).
+
 ## Rules written on the type: format types and tags (2026-11-15)
 
 **Situation.** A field is an IBAN, a name of at most 200 characters, an age of at least 18. In a
@@ -614,6 +652,27 @@ that does not match its @Output
 - The line to change, the rule and the fix in one block; the JSON log keeps them as fields.
 - Less time on framework internals, a shorter way in for newcomers.
 - They never hold values that may be personal data or secrets: keys, paths and type names only.
+
+## Problems only a developer can fix, in `.TODO.md` (2026-11-18)
+
+**Situation.** On a developer machine the service hits a problem the code cannot solve: a class has
+no type record because `leyyo gen` was not run, a permission is missing, a setup is wrong. The
+error scrolls by in the logs among hundreds of lines, with its sensitive values masked.
+
+**In NestJS.** The error is logged like any other; the developer searches the logs.
+
+**What Leyyo offers.** `developerTodos` of the core writes such a problem to `.TODO.md` in the
+folder the application runs from, only on a developer machine (`IS_LOCAL`): the message, the
+params with the sensitive values, the stack and its causes. The lifecycle deletes the file when the
+application starts, so it holds the problems of the current run; the file is in `.gitignore`.
+A missing type record is the first user: written once per FQN in a run, and the call fails all
+the same, since a class without its record has no known fields.
+
+**What it brings.**
+
+- One file to read after a run, complete, without searching the logs.
+- Sensitive values are written out only in a file that is never committed, and never on a server.
+- On a server nothing is written: the error is thrown and logged once where it is handled.
 
 ## Dependency injection without string tokens or `forwardRef`
 
