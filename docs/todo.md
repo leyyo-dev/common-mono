@@ -207,20 +207,36 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 - [71][mid] Check **nested DTOs in the field write check**: `fieldGuard.authorizeWrite`
   (`core/src/auth/auth.ts`, used by leyyo/entity-mono's `repo.ts`) looks only at the top level of
   the input (NestJS findings, 2026-11-14).
-- [72][hot] Run a **targeted pass over the defect catalog**
-  (`~/.claude/orgs/leyyo/notes/defect-catalog-2026-11-16.md`): close or fix the cells written
-  before the sweeps of 2026-11-16 that no commit obviously covers, each on every member of its
-  family:
-  - D1 `'error'` listeners of the kafka, rabbitmq, nats, gcp and azure clients; cursor streams
-  - D4 heartbeats (aws, azure, gcp, rabbitmq, bullmq, pg-boss)
-  - D19 neo4j bolt and cassandra clients reused after a timeout
-  - D21 the `_ready` caches of the drivers; OIDC / JWKS discovery
-  - D22 the invalidation subscribers (rabbitmq, cache); the kafka consumer is checked (2026-11-18:
-    `@confluentinc/kafka-javascript` has no `CRASH` event, its `consumer.on` is not implemented,
-    and librdkafka connects again by itself)
-  - D29 int64 in GraphQL / gRPC JSON; bigquery and victoria precision
-  - D33 message size on receive in broker, pubsub, queue, mqtt and cqrs (socket.io is done)
-  - D49 llm providers calling `fetch` directly (ollama `globalThis.fetch`)
+- [72][hot] Fix what the **targeted pass over the defect catalog** found (read-only audits of
+  2026-11-18, details in `~/.claude/orgs/leyyo/notes/defect-catalog-2026-11-16.md`, section 5;
+  postponed by the user the same day), each with its test:
+  - D4 broker-mono aws `_keep` (`aws/src/aws.ts` near 624, 650): `AbortSignal.timeout` of a
+    fraction (`visibilitySeconds` of 4 or more, not a multiple of 3) throws in the interval and
+    ends the process; floor both values and put try/catch in the tick.
+  - D22 broker-mono nats (`nats/src/nats.ts` near 526): `consume` without
+    `abort_on_missing_resource`, so a removed consumer or stream stalls forever (a broadcast
+    consumer is removed after 5 min offline); pass it, report down while missing.
+  - D19 broker-mono and pubsub-mono nats: a half-open connection serves timed-out publishes for
+    4-6 min (library ping defaults); on a timeout check with a short `flush()` and `reconnect()`,
+    or a default `pingInterval` of about 20 s.
+  - D33 mqtt-mono aedes (`aedes/src/aedes.ts` near 56, 69): no packet size limit before
+    authentication (up to 256 MB a packet); a guard on the remaining length, `maxPacketBytes`.
+  - D22 mqtt-mono aws (and js after a client replacement): a refused re-subscribe after a new
+    session is never tried again (`base/src/base.ts` near 1106); retry it in the background.
+  - D1 grpc-mono grpcjs server (`grpcjs/src/grpc-js-server.ts` near 147): no permanent `'error'`
+    listener after `listen` (grpc-js removes its own), so EMFILE ends the process.
+  - D29 grpc-mono bound protos (`base/src/contract/service-model.ts` near 147,
+    `grpc-contract.ts` near 228): int64 decoded with `Number`, digits above 2^53 lost.
+  - D29 graphdb-mono `graphHttp` (`base/src/http.ts` near 185): plain `JSON.parse` rounds 64-bit
+    values of ArcadeDB and Neptune; read unsafe integers as strings.
+  - D19 widecolumn-mono cassandra: a timed-out connection serves up to 64 timeouts
+    (`defunctReadTimeoutThreshold`); a low default, overridable by `.native()`.
+  - D22 queue-mono pg-boss (`pgboss/src/pgboss.ts` near 651): a deleted queue is never created
+    again; forget it from `_created` on `QUEUE_NOT_FOUND` / 42P01 and create it again.
+  - Hardening (low): scheduler-mono `void` promises without `.catch` (`base/src/scheduler.ts`
+    near 504, 860, 1801, 1858); server-mono `stall` of a stream with a throwing `return()`; the
+    AWS `?? ''` caches of a topic ARN and a queue URL; broker-mono resume retried in the
+    background; i18n-mono `serveTextPuts` at an optional start.
 - [73][low] Bind the probe in `connections` (`core/src/provider/connections.ts`, near line 226):
   `(probe ?? open)()` runs unbound, so a spec that uses `this` fails (latent; audit-3 C14).
 - [74][low] Make the published source maps work: they point to `../src/*.ts`, which `files` does
