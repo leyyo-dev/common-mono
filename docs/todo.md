@@ -42,11 +42,6 @@ What Spring has and Leyyo lacks. The method decorators below (`@CircuitBreaker`,
 - [47][low] Add a state machine (Spring Statemachine): states, transitions and guards, tied to an
   entity's status field.
 
-## From .NET (user, 2026-11-15)
-
-- [49][mid] Add a data protection area (ASP.NET Core Data Protection API): a key ring with
-  rotation, kept in a store, that encrypts and decrypts cookies, tokens and sensitive fields.
-
 ## From Laravel (user, 2026-11-15)
 
 - [50][mid] Add a local development environment that starts a service with everything it needs
