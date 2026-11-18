@@ -278,3 +278,17 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   (`DefaultAzureCredential`) and Google's application default credentials, with workload identity
   on Kubernetes; today each aws / azure / gcp workspace (broker, bucket, search, graphdb, ...) builds
   its own.
+
+## Formats and their JS types (user, 2026-11-18)
+
+- [124][hot] Make `primitive` required on every validator that can be a format type (given to
+  `defineFormat`, or named as a type in a type expression or a type record): no default `string`
+  any more (`spec.primitive ?? 'string'` in `pipeline/rules.ts`), so a format such as `DateTime`
+  without `primitive: 'date'` is a developer error when it is defined instead of a string that is
+  never cast. Validators that only sit on a field of a known type (`IsTrimmed`, `MaxLength`) need
+  none. No users yet: change the existing validators without a transition.
+  - Write the rule of the wire form next to it: the JS type comes from `primitive`, the wire form
+    from it (`date` an ISO 8601 text, `bigint` a text, since JSON has no bigint); check that every
+    reader (cast, OpenAPI, AsyncAPI, GraphQL, `leyyo gen`, the remote client) follows it.
+  - A format may name its own GraphQL scalar (`Email`, with `@specifiedBy`), read by
+    leyyo/graphql-mono [8].
