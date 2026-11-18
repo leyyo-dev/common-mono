@@ -529,9 +529,11 @@ global; clearing them is left to the developer.
 
 - `vitestKit.useTestApp({ config, overrides, setup })`: config only from the given values, no environment.
   `overrides` (`{ key, provider }` with `useValue`, `useClass` or `useFactory`, applied before the
-  start) and `app.override(key, provider)` are Nest's `overrideProvider(X).useValue(...)`.
+  start) and `app.override(key, provider)` are Nest's `overrideProvider(X).useValue(...)`;
+  leyyo/playbook-mono's `orders/test/fake-store.test.ts` replaces its `OrderStore` this way.
 - `app.call(OrdersController, 'one', input)` runs a handler through the whole pipeline without a
-  server (middleware, validation, output cast); `app.inject(...)` sends to an in-memory HTTP server.
+  server (middleware, checks, validation, output cast; a check that reads the HTTP request gets it
+  through `prepare`); `app.inject(...)` sends to an in-memory HTTP server.
 - `remote: true`: the service's own remote client calls its in-memory server, testing the contract
   from both ends.
 - `testResets`: every package registers the reset of its singletons, `stop()` runs them all. The
@@ -808,5 +810,4 @@ use have found in Nest, and more may come.
 | Checks compiled into one function (typia is faster today)                       | `docs/todo.md` [65]                             |
 | `leyyo migrate nest` (a ts-morph codemod)                                       | `docs/todo.md` [4], leyyo/cli-mono              |
 | Benchmarks against Nest                                                         | `docs/todo.md` [78]                             |
-| The `orders` example on DI and the test kit                                     | leyyo/playbook-mono [6]                         |
 | Angular forms from the type records; Dart models                                | `docs/todo.md` [66], [67]                       |
