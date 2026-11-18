@@ -44,6 +44,8 @@ export default defineConfig(
       '**/coverage/',
       '**/src/assets/',
       '**/node_modules/',
+      // Developer scripts (plain CommonJS), not part of the packages.
+      'commands/',
       // Code backups, never committed.
       '_backup/',
       // Legacy Leyyo code: reference only, not linted until moved to the new structure.
