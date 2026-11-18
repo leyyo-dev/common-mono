@@ -52,8 +52,6 @@ What Spring has and Leyyo lacks. The method decorators below (`@CircuitBreaker`,
     timeseries and vector run on a sql connection, so their tables go into its sql migrations.
   - Data changes of document records stay lazy where they can (the `upgrades` of leyyo/entity-mono
     on read); a batch step only for indexes, collections and a backfill that must be complete.
-- [46][mid] Add `@Cacheable` (and its eviction) on service methods, on `@leyyo/cache-aside`; a
-  `defineMethodInterceptor`.
 - [47][low] Add a state machine (Spring Statemachine): states, transitions and guards, tied to an
   entity's status field.
 - [48][mid] Add a saga / process manager: a business process over several services with
