@@ -215,8 +215,9 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   - D4 heartbeats (aws, azure, gcp, rabbitmq, bullmq, pg-boss)
   - D19 neo4j bolt and cassandra clients reused after a timeout
   - D21 the `_ready` caches of the drivers; OIDC / JWKS discovery
-  - D22 the invalidation subscribers (kafka, rabbitmq, cache); the kafka consumer has no `CRASH`
-    handler, so a consumer that crashes for good is never subscribed again
+  - D22 the invalidation subscribers (rabbitmq, cache); the kafka consumer is checked (2026-11-18:
+    `@confluentinc/kafka-javascript` has no `CRASH` event, its `consumer.on` is not implemented,
+    and librdkafka connects again by itself)
   - D29 int64 in GraphQL / gRPC JSON; bigquery and victoria precision
   - D33 message size on receive in broker, pubsub, queue, mqtt and cqrs (socket.io is done)
   - D49 llm providers calling `fetch` directly (ollama `globalThis.fetch`)
