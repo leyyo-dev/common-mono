@@ -186,7 +186,7 @@ container })` checks everything once (method, endpoint decorator, host, matching
   or-ed, stacked decorators and-ed, deny wins. Contexts: http, graphql, ws, event. Default callbacks can be
   replaced once (`setCallback`). `@Public` drops the app's and the class's security middleware
   (on a method) or the app's (on a class). Empty value lists fail at definition.
-  Moved to `@leyyo/security` of leyyo/security-mono on 2026-11-11 (FQNs `leyyo.security.*`); the core keeps the caller's values and the `permissionCheck` / `fieldGuard` hooks (`src/auth/auth.ts`), finds `@Public` by the tag `opens-security` and warns "no security layer" at start when nothing fills the hooks.
+  Moved to `@leyyo/security` of leyyo/security-mono on 2026-11-11 (FQNs `leyyo.security.*`); the core keeps the caller's values and the `permissionCheck` / `fieldGuard` hooks (`src/auth/auth.ts`), finds `@Public` by the tag `opens-security` and warns at start when nothing fills the hooks (the developer warning `leyyo.core.security.none`).
 
 - **Phase 2c-2b, DTO extensions** (`workspaces/core/src/pipeline`): rule sets
   `defineView(isDefault?, fqn, ...keys)` / `defineGroup(...)` (`RuleSet` with its FQN and one per
@@ -633,7 +633,8 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   not `@Overridable`), `.twice` (one overrider per class). An `@Injectable` target makes the
   overrider injectable with its scope and eagerness; the overrider gets no FQN of its own (names
   lead to the target, which leads to it). `overridesOf()` lists them; the start logs them once
-  and warns for an overrider that writes no member. Plain fields cannot be overridden (no
+  and warns for an overrider that writes no member (`leyyo.core.override.empty`, silenced by
+  `@Suppress` on the overrider). Plain fields cannot be overridden (no
   instance exists when the class is checked; use `accessor`); static members are out of scope; a
   hand-written `new PriceService()` still makes the original.
 - **Correlation header** (`workspaces/core/src/asl/correlation.ts`; its config section in

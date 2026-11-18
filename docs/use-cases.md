@@ -1396,10 +1396,10 @@ again (a retry).
 - The interceptors of one method run in their written order, the first outermost; `after: [Other]`
   puts one inside another whatever the order.
 - The chain is planned once per class and method, not on every call.
-- The one base `@Retryable`, `@CircuitBreaker`, `@Transactional` and the planned `@Cacheable`
+- The one base `@Retryable`, `@CircuitBreaker`, `@Transactional` and `@Cacheable`
   share, so they agree on order and context.
 
-## Retries, breakers, transactions and caching on methods (caching planned, todo [46])
+## Retries, breakers, transactions and caching on methods
 
 **Situation.** A service method calls a flaky partner, writes to two tables that must commit
 together, or reads a record that rarely changes. The team wants to say so with one decorator on
@@ -1410,14 +1410,12 @@ its own model: opossum for circuit breakers, rxjs `retry` or p-retry, `@nestjs-c
 for transactions (mature today), `@toss/nestjs-aop` for method interceptors; Nest's own
 `CacheInterceptor` caches handler answers only.
 
-**What Leyyo offers today.** Three decorators on the method interceptor above (2026-11-18):
+**What Leyyo offers today.** Four decorators on the method interceptor above (2026-11-18):
 `@Retryable` of `@leyyo/util-retry` and `@CircuitBreaker` of `@leyyo/util-circuit` (leyyo/util-mono;
 `HttpClient` and `@Remote` take a circuit too, leyyo/http-mono), and `@Transactional` with Spring's
-propagations over an ambient transaction per connection (leyyo/sql-mono). Their stories are in the
-use cases of those repositories.
-
-**What Leyyo plans.** `@Cacheable` with its eviction on `@leyyo/cache-aside` ([46]). Not available
-yet.
+propagations over an ambient transaction per connection (leyyo/sql-mono), and `@Cacheable` with
+`@CacheEvict` on `@leyyo/cache-aside` (leyyo/cache-mono), keyed by the arguments and by fields of the
+call's context such as the tenant. Their stories are in the use cases of those repositories.
 
 **What it brings.**
 
@@ -1426,28 +1424,39 @@ yet.
 - Transactions on the same call scope every transport already ends with `complete` and `fail`.
 - Retries with the jitter and `Retry-After` handling of the platform's one retry tool.
 
-## Developer warnings that can be silenced on purpose (planned, todo [63])
+## Developer warnings that can be silenced on purpose (done 2026-11-18)
 
-**Situation.** The framework warns about a recommendation the code does not follow (a setting that
-matches no class, no security layer). The team decided to keep it so in one place and wants that
-one warning gone, with the reason written down.
+**Situation.** The framework warns about a mistake that does not stop the code (a config key that
+matches no field, an overrider that writes nothing). The team decided to keep it so in one place
+(a key still set for an old release, a placeholder overrider) and wants that one warning gone,
+with the reason written down, while every other place keeps warning.
 
-**In NestJS.** Startup warnings are plain log lines; silencing one means raising the log level.
+**In NestJS.** Startup warnings are plain log lines; silencing one means raising the log level of
+its logger, which hides every other warning of it too.
 
-**What Leyyo offers today.** `developerWarnings.warn(key, message, { hint, fix })` logs a
-`DeveloperWarning` once per key and place, with the same `where`, `why` and `fix` block as a
-developer error.
+**What Leyyo offers.** Every warning about a developer's mistake is a `DeveloperWarning` with a
+dot-case key (`leyyo.core.config.unmatched`, `leyyo.core.override.empty`,
+`leyyo.core.security.none`), logged once with the same `where`, `why` and `fix` block as a
+developer error. `@Suppress(key, reason)` on the class or the method it is about silences it there:
+the warning is logged at `debug` with its reason. The suppression is read from the decorator
+metadata, not from a source comment, so it works from `dist` and in bundles. Only warnings can be
+silenced (their keys are dot case, the keys of developer errors kebab), a reason is required, and
+the same key twice on one target is refused. The size of classes is no longer checked at start:
+`leyyo/max-methods` and `leyyo/max-endpoints` of `@leyyo/cli-eslint` check it in the editor,
+`leyyo doctor` and CI, silenced with ESLint's own disable comment and a reason.
 
-**What Leyyo plans.** Every such warning becomes a `DeveloperWarning` with a dot-case key
-(`leyyo.core.security.none`), and `@Suppress(key, reason)` on a class or a method silences it
-there: the warning is logged at `debug` with its reason. The startup size check moves to ESLint
-rules of `@leyyo/cli-eslint`. Not available yet.
+```ts
+@Config(FQN.of('DbConfig'), { prefix: 'DB' })
+@Suppress('leyyo.core.config.unmatched', 'DB_LEGACY_URL is still set for the old release')
+class DbConfig { ... }
+```
 
-**What it will bring.**
+**What it brings.**
 
 - An exception to a recommendation is visible in the code, with its reason, next to what it
-  concerns.
+  concerns; the debug log still shows it.
 - Runtime states (a connection down) stay plain log lines and cannot be silenced this way.
+- The start no longer reads source files for `claude-ignore` markers.
 
 ## Checks compiled into one function (planned, todo [65])
 
@@ -1465,7 +1474,7 @@ yet.
 - The same rules and paths, at the speed of compiled code.
 - Nothing compiled at startup: only the DTOs that are used.
 
-## A data protection key ring (planned, todo [49])
+## A data protection key ring
 
 **Situation.** Cookies, tokens and sensitive fields are encrypted with a key; the key must rotate
 without breaking what was encrypted with the old one, and live in a store, not in an environment
@@ -1473,14 +1482,16 @@ variable of every pod.
 
 **In NestJS.** Nothing is built in; teams use Node's `crypto` with their own key handling.
 
-**What Leyyo plans.** A data protection area after ASP.NET Core's Data Protection API: a key ring
-with rotation, kept in a store, that encrypts and decrypts cookies, tokens and sensitive fields.
-Not available yet.
+**What Leyyo offers today.** leyyo/protect-mono (2026-11-18): a key ring after ASP.NET Core's Data
+Protection API, kept in a store under a master key, that rotates on its own, with protectors per
+purpose. Cookies and CSRF tokens of leyyo/caller-mono use it when it is set up, and `@Encrypted`
+fields of leyyo/entity-mono are kept unreadable at rest with it. Their stories are in the use cases
+of those repositories.
 
-**What it will bring.**
+**What it brings.**
 
 - Rotation as a feature, not a migration.
-- One way to protect values across the caller, security and entity packages.
+- One way to protect values across the caller and entity packages.
 
 ## At parity with NestJS
 

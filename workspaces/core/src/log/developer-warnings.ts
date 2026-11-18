@@ -1,23 +1,34 @@
 import { DeveloperWarning } from '../errors/developer-warning.ts';
 import type { ErrorParams } from '../errors/types.ts';
 import { logger } from './logger.ts';
+import { suppressions, type WarningTarget } from './suppress.ts';
 
 /**
- * Logs developer warnings (`DeveloperWarning`): at `warn`, once per key and place, so a check that
- * runs again (at every start of a test, in a loop) never repeats a line.
+ * Logs developer warnings (`DeveloperWarning`): at `warn`, once per key, place and message, so a
+ * check that runs again (at every start of a test, in a loop) never repeats a line. A warning about
+ * a class (or a member of it) that carries `@Suppress(key, reason)` is logged at `debug` with the
+ * reason instead.
  */
 export interface DeveloperWarnings {
   /**
-   * Logs a warning, unless one with the same key and place was logged before.
-   * @returns Whether it was logged now.
+   * Logs a warning, unless one with the same key, place and message was logged before.
+   * @param warning The warning.
+   * @param target The class (and member) it is about; its `@Suppress` decorators can silence it.
+   * @returns Whether it was logged now at `warn`; `false` for a repeat or a silenced one.
    */
-  emit(warning: DeveloperWarning): boolean;
+  emit(warning: DeveloperWarning, target?: WarningTarget): boolean;
   /**
-   * Creates the warning and logs it: `developerWarnings.warn('leyyo.core.size.endpoints',
-   * 'OrderController has 14 endpoints', { hint, fix, where })`.
+   * Creates the warning and logs it: `developerWarnings.warn('leyyo.core.override.empty',
+   * 'PriceOverrider writes no member of PriceService', { hint, fix }, { cls: PriceOverrider })`.
+   * @throws {DeveloperError} `leyyo.core.warning.invalid-key` for a key that is not dot case.
    * @returns The warning, logged or not.
    */
-  warn(key: string, message: string, params?: ErrorParams): DeveloperWarning;
+  warn(
+    key: string,
+    message: string,
+    params?: ErrorParams,
+    target?: WarningTarget,
+  ): DeveloperWarning;
   /** Forgets which warnings were logged. Only for tests. */
   $testReset(): void;
 }
@@ -25,19 +36,37 @@ export interface DeveloperWarnings {
 class DeveloperWarningsImpl implements DeveloperWarnings {
   private readonly _seen = new Set<string>();
 
-  emit(warning: DeveloperWarning): boolean {
-    const id = `${warning.key}\u0000${warning.where ?? ''}`;
+  emit(warning: DeveloperWarning, target?: WarningTarget): boolean {
+    const about = target === undefined ? '' : `${target.cls.name}.${target.member ?? ''}`;
+    const id = [warning.key, warning.where ?? '', about, warning.message].join('\u0000');
     if (this._seen.has(id)) {
       return false;
     }
     this._seen.add(id);
-    logger.named('leyyo.core.DeveloperWarning').warn('developer warning', warning, {});
+    const log = logger.named('leyyo.core.DeveloperWarning');
+    const reason = target === undefined ? undefined : suppressions.reasonOf(warning.key, target);
+    if (reason !== undefined) {
+      log.debug('developer warning suppressed', {
+        key: warning.key,
+        message: warning.message,
+        reason,
+        class: target?.cls.name,
+        ...(target?.member === undefined ? {} : { member: target.member }),
+      });
+      return false;
+    }
+    log.warn('developer warning', warning, {});
     return true;
   }
 
-  warn(key: string, message: string, params: ErrorParams = {}): DeveloperWarning {
+  warn(
+    key: string,
+    message: string,
+    params: ErrorParams = {},
+    target?: WarningTarget,
+  ): DeveloperWarning {
     const warning = new DeveloperWarning(key, message, params);
-    this.emit(warning);
+    this.emit(warning, target);
     return warning;
   }
 
@@ -46,5 +75,5 @@ class DeveloperWarningsImpl implements DeveloperWarnings {
   }
 }
 
-/** Logs developer warnings once per key and place. */
+/** Logs developer warnings once per key, place and message; `@Suppress` silences them. */
 export const developerWarnings: DeveloperWarnings = new DeveloperWarningsImpl();

@@ -76,26 +76,6 @@ The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, t
 
 ## Developer warnings (user, 2026-11-15)
 
-- [63][mid] Make `DeveloperWarning` with `@Suppress` the one way of developer warnings.
-  - Every warning about a mistake a developer fixes is a `DeveloperWarning` with a dot-case key
-    (lowercase words joined by `.`, no `-`): the plain `warn` logs of the lifecycle become
-    `leyyo.core.settings.unmatched` ("settings match no class"), `leyyo.core.config.unmatched`
-    ("config key matches no field"), `leyyo.core.security.none` ("no security layer"),
-    `leyyo.core.override.empty` ("overrider writes no member of its target"). Runtime states stay
-    plain `warn` logs (connection down, probe timed out, asset folder watch stopped, lifecycle unit
-    reports dropped).
-  - `@Suppress(key, reason)` on a class or a method, read from its decorator metadata (no source
-    file, so it works from `dist` and in bundles): `developerWarnings` checks it before logging,
-    and a silenced warning is logged at `debug` with its reason. Only `DeveloperWarning`s can be
-    silenced.
-  - The startup size check (`lifecycle/size-check.ts`: 10 public methods of a service, 10
-    endpoints of a class) is removed: it reads every class's source file at startup for a result
-    that changes nothing at runtime. It moves to `leyyo/max-methods` and `leyyo/max-endpoints` of
-    `@leyyo/cli-eslint` (leyyo/cli-mono [5]); the core no longer reads `claude-ignore` markers, and
-    the classes that carry `claude-ignore sty.3` are moved to ESLint's disable comment.
-  - The keys of `DeveloperError` stay kebab (`leyyo.core.dto.no-type`); only warnings take dot
-    case.
-
 ## Products (user, 2026-11-15)
 
 Applications of Leyyo itself, designed like the impala-rd ones (backend services and Angular UIs)
@@ -257,8 +237,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   `start`); the timeout race (broker `_within`, queue `within`).
 - [99][low] Add the **keyword groups** (🟩 / 🟦 / 🟥, g:rdm.2.2) after the banner of every README:
   about 65 roots and workspaces lack them.
-- [100][low] The **`claude-ignore` parsers** refuse or warn on a marker without `-- reason` (g:ign):
-  cli `manifest/src/checks.ts` near 279, core `lifecycle/size-check.ts` near 159.
 - [101][low] The **pools reach their internals through a `$leyyo` view** (y:nam.1.6), not by casting
   to the Impl (`brokers as BrokerPoolImpl` in `setup.ts` and `host.ts`); the 17 `pool.ts` files stop
   exporting `XPoolImpl` (C7, the user, 2026-11-17).

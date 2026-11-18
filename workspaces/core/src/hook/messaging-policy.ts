@@ -1,6 +1,6 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import { systemInfo } from '../config/system.ts';
-import { logger } from '../log/logger.ts';
+import { developerWarnings } from '../log/developer-warnings.ts';
 import type { MessagingRole } from './messaging-role.ts';
 
 /**
@@ -52,8 +52,6 @@ export interface MessagingPolicyTool {
   /** Forgets the warnings given. Only for tests. */
   $testReset(): void;
 }
-
-const log = logger.named('leyyo.core.MessagingPolicy');
 
 class MessagingPolicyToolImpl implements MessagingPolicyTool {
   private readonly _warned = new Set<string>();
@@ -111,12 +109,18 @@ class MessagingPolicyToolImpl implements MessagingPolicyTool {
     const key = `${area}\u0000${policy.target}\u0000${role}`;
     if (!this._warned.has(key)) {
       this._warned.add(key);
-      log.warn('a messaging target is used outside its policy', {
-        area,
-        target: policy.target,
-        role,
-        owner: policy.owner,
-      });
+      developerWarnings.warn(
+        'leyyo.core.messaging.policy.outside',
+        `${area} ${role === 'writer' ? 'writes' : 'reads'} ${policy.target} outside its policy`,
+        {
+          area,
+          target: policy.target,
+          role,
+          owner: policy.owner,
+          hint: `The policy of ${policy.target}, kept by its owner ${policy.owner}, does not name this service as a ${role}.`,
+          fix: `Ask the owner ${policy.owner} to add this service to the policy of ${policy.target} in its types package, or stop using it here.`,
+        },
+      );
     }
   }
 

@@ -10,6 +10,7 @@ import {
   logger,
   Overridable,
   Overrider,
+  Suppress,
   overridesOf,
   Registry,
   registry,
@@ -162,9 +163,42 @@ describe('[26.1] overriding a library class', () => {
         },
       ]),
     );
+    testMatch.like(
+      lines.find(
+        (l) =>
+          l.error?.code === 'leyyo.core.override.empty' &&
+          l.error.params?.['overrider'] === Same.name,
+      ),
+      {
+        level: 'warn',
+        error: { message: 'Same writes no member of Quiet', params: { overrider: Same.name } },
+      },
+    );
+  });
+
+  test('[26.1.5] @Suppress on the overrider silences the empty-overrider warning', async () => {
+    class Kept {
+      @Overridable() run(): number {
+        return 1;
+      }
+    }
+    @Overrider(Kept)
+    @Suppress('leyyo.core.override.empty', 'a placeholder for the next major')
+    class KeptAsIs extends Kept {}
+    const lines = logger.$testCapture();
+    const lifecycle = new Lifecycle({
+      container: new Container({ classes: [Kept] }),
+      registry: new Registry(),
+    });
+    await lifecycle.start();
+    await lifecycle.stop();
     assert.equal(
-      lines.some((l) => l.level === 'warn' && l.fields?.['overrider'] === Same.name),
-      true,
+      lines.some(
+        (l) =>
+          l.error?.code === 'leyyo.core.override.empty' &&
+          l.error.params?.['overrider'] === KeptAsIs.name,
+      ),
+      false,
     );
   });
 });

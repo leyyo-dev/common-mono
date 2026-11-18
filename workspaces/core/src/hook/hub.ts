@@ -8,6 +8,7 @@ import { attachGuard } from '../provider/attach-guard.ts';
 import { RetryBackoff } from '../provider/retry-backoff.ts';
 import { testResets } from '../registry/test-resets.ts';
 import { logger } from '../log/logger.ts';
+import { developerWarnings } from '../log/developer-warnings.ts';
 import type { DigestKey, HookConsumeOptions, HookTransport } from './hook-transport.ts';
 import { sourceHooks } from './source-hook.ts';
 import { hubSigning, type HubRefusal, type HubSigningKeys } from './hub-signing.ts';
@@ -708,16 +709,24 @@ class HubImpl implements Hub {
     }
     const isLocal = config.isLoaded && config.get(CommonConfig).isLocal;
     if (isUnsigned && config.isLoaded && !isLocal) {
-      log.warn('the hub takes downstream messages without a signature', {
-        hint: 'Anyone who can publish to the hub transport can change levels, watched errors or config values.',
-        fix: 'Set HUB_VERIFY_KEY to the public Ed25519 key of the central application, which signs with its private key (HUB_SIGNING_KEY).',
-      });
+      developerWarnings.warn(
+        'leyyo.core.hub.signature.none',
+        'the hub takes downstream messages without a signature',
+        {
+          hint: 'Anyone who can publish to the hub transport can change levels, watched errors or config values.',
+          fix: 'Set HUB_VERIFY_KEY to the public Ed25519 key of the central application, which signs with its private key (HUB_SIGNING_KEY).',
+        },
+      );
     }
     if (isShared && config.isLoaded && !isLocal) {
-      log.warn('the hub checks downstream messages with a shared key', {
-        hint: 'Every service that holds an HMAC key can sign commands with it: one leaked pod can silence the logs or change config values of all.',
-        fix: 'Give the central application an Ed25519 private key (HUB_SIGNING_KEY, PEM) and the services only its public key (HUB_VERIFY_KEY).',
-      });
+      developerWarnings.warn(
+        'leyyo.core.hub.signature.shared',
+        'the hub checks downstream messages with a shared key',
+        {
+          hint: 'Every service that holds an HMAC key can sign commands with it: one leaked pod can silence the logs or change config values of all.',
+          fix: 'Give the central application an Ed25519 private key (HUB_SIGNING_KEY, PEM) and the services only its public key (HUB_VERIFY_KEY).',
+        },
+      );
     }
   }
 

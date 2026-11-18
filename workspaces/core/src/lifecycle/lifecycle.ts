@@ -18,10 +18,9 @@ import { appCall } from '../asl/call.ctx.ts';
 import { logger, type Logger } from '../log/logger.ts';
 import { provider } from '../provider/pool.ts';
 import { fieldGuard, permissionCheck } from '../auth/auth.ts';
-import { config as globalConfig, type ConfigEngine } from '../config/engine.ts';
+import { config as globalConfig, emitConfigWarning, type ConfigEngine } from '../config/engine.ts';
 import { settings as globalSettings, type SettingsEngine } from '../config/settings.ts';
 import { finishSetup } from './setup.ts';
-import { sizeCheck } from './size-check.ts';
 import { tasks, type TaskRequest } from './tasks.ts';
 import { lifecycleExtensions } from './extensions.ts';
 import { hub } from '../hook/hub.ts';
@@ -32,6 +31,7 @@ import { typeRecords } from '../pipeline/type-records.ts';
 import { variants } from '../pipeline/variants.ts';
 import { metadataKey } from '../registry/metadata-key.ts';
 import { developerTodos } from '../log/developer-todos.ts';
+import { developerWarnings } from '../log/developer-warnings.ts';
 
 /** The longest timer of Node.js. */
 const MAX_STOP_TIMEOUT_MS = 2_147_483_647;
@@ -245,7 +245,10 @@ export class Lifecycle {
       }
       if (!this._settings.isLoaded) {
         for (const warning of this._settings.load()) {
-          log().warn('settings match no class', { warning });
+          developerWarnings.warn('leyyo.core.settings.unmatched', warning, {
+            hint: 'A settings file holds values by the FQN of a @Settings class; one that names no class is most likely a typo or a class that was renamed, and its values are ignored.',
+            fix: 'Correct the FQN in assets/settings/default.json to the one of the @Settings class, or remove the entry.',
+          });
         }
       }
       if (this._config.get(LifecycleConfig).shouldWarmUpTypes) {
@@ -288,13 +291,11 @@ export class Lifecycle {
       metadataKey.check();
       // A union whose members cannot be told apart fails the start, not the first call.
       variants.check(this._registry);
-      // Recommendations only: a class too large is warned about, the start goes on.
-      sizeCheck.run();
       finishSetup();
       this._moveTo('running');
       provider.print();
       if (!permissionCheck.hasHook && !fieldGuard.hasHook) {
-        log().warn('no security layer', {
+        developerWarnings.warn('leyyo.core.security.none', 'no security layer', {
           hint: 'Nothing fills permissionCheck and fieldGuard, so permission checks allow and every field is sent; fine for an application without security.',
           fix: 'For security, install a security package and fill its hooks at startup (securityHooks.install() of @leyyo/security).',
         });
@@ -594,8 +595,8 @@ export class Lifecycle {
 
   /** Logs the warnings and a summary of the config report once, after the load. */
   private _logConfig(): void {
-    for (const warning of this._config.warnings) {
-      log().warn('config key matches no field', { warning });
+    for (const warning of this._config.$leyyo.warnings()) {
+      emitConfigWarning(warning);
     }
     const counts: Record<string, number> = {};
     for (const line of this._config.report()) {
@@ -823,9 +824,16 @@ function printOverrides(): void {
     })),
   });
   for (const o of list.filter((i) => i.members.length === 0)) {
-    named.warn('overrider writes no member of its target', {
-      target: o.target.name,
-      overrider: o.overrider.name,
-    });
+    developerWarnings.warn(
+      'leyyo.core.override.empty',
+      `${o.overrider.name} writes no member of ${o.target.name}`,
+      {
+        target: o.target.name,
+        overrider: o.overrider.name,
+        hint: 'An overrider replaces its target everywhere the container resolves it; one that writes no member changes nothing but the class that is made.',
+        fix: `Write again the @Overridable members of ${o.target.name} that ${o.overrider.name} should change, or remove @Overrider(${o.target.name}); on purpose, put @Suppress('leyyo.core.override.empty', reason) on ${o.overrider.name}.`,
+      },
+      { cls: o.overrider },
+    );
   }
 }

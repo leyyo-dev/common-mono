@@ -700,13 +700,13 @@ describe('[14.2] what the core logs', () => {
       [
         'config loaded',
         'providers',
-        'no security layer',
+        'developer warning',
         'application started',
         'lifecycle hook failed',
         'application stopped',
       ],
     );
-    testMatch.like(lines[2], { level: 'warn' });
+    testMatch.like(lines[2], { level: 'warn', error: { code: 'leyyo.core.security.none' } });
     testMatch.like(lines[4], {
       level: 'error',
       logger: 'leyyo.core.Lifecycle',

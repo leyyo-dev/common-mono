@@ -37,6 +37,13 @@ export {
 } from './infra/metric-factory.ts';
 export { drainNeeds, type DrainBackend, type DrainNeeds } from './infra/drain-needs.ts';
 export { developerWarnings, type DeveloperWarnings } from './log/developer-warnings.ts';
+export {
+  Suppress,
+  suppressions,
+  type SuppressOptions,
+  type Suppressions,
+  type WarningTarget,
+} from './log/suppress.ts';
 export { developerTodos, type DeveloperTodos } from './log/developer-todos.ts';
 export { BUILTIN_ERROR_GROUPS, defineErrorGroup, isErrorGroup } from './errors/group.ts';
 export { MultipleError } from './errors/multiple.error.ts';

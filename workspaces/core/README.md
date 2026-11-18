@@ -278,22 +278,66 @@ personal data or secrets: keys, field paths and type names only.
 
 ### Developer warnings
 
-A `DeveloperWarning` has the same parts for a recommendation the code does not follow; it never
-extends `Error` and is never thrown. `developerWarnings.warn(key, message, { hint, fix })` logs it
-at `warn`, once per key and place, and the text log prints the same block:
+A `DeveloperWarning` has the same parts for a mistake that does not stop the code; it never
+extends `Error` and is never thrown. `developerWarnings.warn(key, message, { hint, fix }, target)`
+logs it at `warn`, once per key, place and message, and the text log prints the same block:
 
 ```text
 12:03:40.120 WARN  leyyo.core.DeveloperWarning  developer warning
-  DeveloperWarning [leyyo.core.size.endpoints, developer]: OrderController has 14 endpoints, more than 10
-    where: src/orders/order.controller.ts:12
-    why:   A class with few endpoints stays easy to read, test and secure (leyyo sty.3.1).
-    fix:   Move some endpoints of OrderController into a child class, e.g. a child controller; ...
+  DeveloperWarning [leyyo.core.override.empty, developer]: PriceOverrider writes no member of PriceService
+    where: src/main.ts:12
+    why:   An overrider replaces its target everywhere the container resolves it; ...
+    fix:   Write again the @Overridable members of PriceService that PriceOverrider should change, ...
 ```
 
-At startup the core warns about the application's classes that are too large (the leyyo
-`sty.3`): more than 10 endpoints in a class that holds them, more than 10 public methods in a
-service. A class with `// claude-ignore sty.3 -- reason` above it or its decorators is left out;
-`leyyo doctor` runs the same checks on the sources.
+Its key is dot case, lowercase words joined by `.` (`leyyo.core.config.unmatched`); a key with a
+`-` or a capital is a `DeveloperError` (`leyyo.core.warning.invalid-key`). The keys of developer
+errors stay kebab (`leyyo.core.dto.no-type`), so the two are never mixed up.
+
+The core warns at start for:
+
+| Key                                   | When                                                          |
+| ------------------------------------- | ------------------------------------------------------------- |
+| `leyyo.core.settings.unmatched`       | a settings file names an FQN that no `@Settings` class has    |
+| `leyyo.core.config.unmatched`         | a key with the prefix of a config section matches no field    |
+| `leyyo.core.config.alias.differs`     | a config key and its alias both have a value, and they differ |
+| `leyyo.core.security.none`            | nothing fills `permissionCheck` and `fieldGuard`              |
+| `leyyo.core.override.empty`           | an `@Overrider` writes no member of its target                |
+| `leyyo.core.hub.signature.none`       | the hub takes downstream messages without a signature         |
+| `leyyo.core.hub.signature.shared`     | the hub checks downstream messages with a shared key          |
+| `leyyo.core.messaging.policy.outside` | a messaging target is used outside its policy                 |
+
+Runtime states (a connection down, a probe timed out, dropped lifecycle reports) stay plain `warn`
+logs.
+
+A warning that does not apply on purpose is silenced with `@Suppress(key, reason)` on the class or
+the method it is about; the warning is then logged at `debug` with the reason. It is read from the
+decorator metadata, so it works from `dist` and in bundles:
+
+```ts
+@Overrider(PriceService)
+@Suppress('leyyo.core.override.empty', 'a placeholder; the next major overrides calculate')
+class PriceOverrider extends PriceService {}
+
+@Config(FQN.of('DbConfig'), { prefix: 'DB' })
+@Suppress('leyyo.core.config.unmatched', 'DB_LEGACY_URL is still set for the old release')
+class DbConfig { ... }
+```
+
+- A class suppression covers its members; a subclass inherits it.
+- Only developer warnings can be silenced: a key that is not dot case
+  (`leyyo.core.suppress.invalid-key`) and an empty reason (`leyyo.core.suppress.no-reason`) fail
+  when the class is defined.
+- Several `@Suppress` on one target take different keys; the same key twice is
+  `leyyo.core.suppress.repeated`.
+- A warning that names no class (settings, the security layer, the hub) cannot be suppressed: fix
+  its cause.
+
+A package warns about a class with `developerWarnings.warn(key, message, params, { cls, member })`.
+
+The size of classes (public methods of a service, endpoints of a class) is not checked at start:
+`leyyo/max-methods` and `leyyo/max-endpoints` of `@leyyo/cli-eslint` check it in the editor, in
+`leyyo doctor` and in CI, with the limit in the project's ESLint config.
 
 ## Tasks
 

@@ -9,7 +9,7 @@ import { resolveForward } from '../registry/forward.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import type { TypeNode } from '../types/node.ts';
 import { classOfNode } from '../types/type-registry.ts';
-import { logger } from '../log/logger.ts';
+import { developerWarnings } from '../log/developer-warnings.ts';
 import {
   ChangeRegistrations,
   type ChangeAccess,
@@ -118,6 +118,27 @@ interface Section {
   readonly keyFields: readonly KeyField[];
 }
 
+/**
+ * Logs a warning of the config load as a `DeveloperWarning`, about its config class when known.
+ * @internal
+ */
+export function emitConfigWarning(warning: ConfigWarning): void {
+  const isAlias = warning.key === 'leyyo.core.config.alias.differs';
+  developerWarnings.warn(
+    warning.key,
+    warning.message,
+    {
+      hint: isAlias
+        ? 'A key and its alias both have a value and they differ; only the key is read, so the alias is likely left over.'
+        : 'A key with the prefix of a config section that no field reads is most likely a typo; its value is ignored.',
+      fix: isAlias
+        ? 'Remove the alias from the environment, or give both the same value.'
+        : 'Correct the name of the key to the one of its field, or remove it; on purpose, put @Suppress(key, reason) on the config class.',
+    },
+    warning.cls === undefined ? undefined : { cls: warning.cls },
+  );
+}
+
 /** A value found by a lookup, with the rank of its layer (higher wins). */
 interface Found {
   readonly value: unknown;
@@ -141,6 +162,21 @@ export interface ConfigLeyyo {
    * Nothing calls it in the core: without such a package, values stay as they were loaded.
    */
   useChanges(): ChangeAccess;
+  /**
+   * The warnings of the last `load` with their `DeveloperWarning` keys and the section they are
+   * about; the lifecycle logs them once, so `@Suppress` on a config class silences them.
+   */
+  warnings(): readonly ConfigWarning[];
+}
+
+/** A warning of the config load: a key that likely is a typo, an alias that differs. */
+export interface ConfigWarning {
+  /** The `DeveloperWarning` key: `leyyo.core.config.unmatched`, `leyyo.core.config.alias.differs`. */
+  readonly key: string;
+  /** Names only, never values. */
+  readonly message: string;
+  /** The config class it is about, when one is known. */
+  readonly cls?: AnyClass;
 }
 
 interface Built {
@@ -151,7 +187,7 @@ interface Built {
   /** Values of the cleared keys, kept so later rebuilds (changes while running) still have them. */
   readonly captured: ReadonlyMap<string, { readonly value: unknown; readonly source: string }>;
   /** Names only, never values: a key and its alias that both have a value, and differ. */
-  readonly warnings: readonly string[];
+  readonly warnings: readonly ConfigWarning[];
 }
 
 function refName(node: TypeNode): string | undefined {
@@ -279,7 +315,7 @@ export class ConfigEngine {
   private readonly _off = new Set<AnyClass>();
   private _report: ConfigKeyReport[] = [];
   private _isLoaded = false;
-  private _warnings: readonly string[] = [];
+  private _warnings: readonly ConfigWarning[] = [];
   private readonly _changes = new ChangeRegistrations((cls) => this._changeSection(cls), 'config');
   private _view: ConfigLeyyo | undefined;
 
@@ -302,6 +338,7 @@ export class ConfigEngine {
         },
         stage: (layer, values) => this._stage(layer, values),
       }),
+      warnings: () => this._warnings,
     };
     return this._view;
   }
@@ -372,12 +409,12 @@ export class ConfigEngine {
       ...[...built.values()].flatMap((b) => b.warnings),
       ...this._unknownKeys(sections),
     ];
-    return this._warnings;
+    return this.warnings;
   }
 
   /** Warnings of the last `load`: keys with a section's prefix that no field reads. */
   get warnings(): readonly string[] {
-    return this._warnings;
+    return this._warnings.map((w) => w.message);
   }
 
   /**
@@ -827,7 +864,7 @@ export class ConfigEngine {
     const clear = new Map<ConfigSource, string[]>();
     const captured = new Map<string, { readonly value: unknown; readonly source: string }>();
     const problems: BaseError[] = [];
-    const warnings: string[] = [];
+    const warnings: ConfigWarning[] = [];
     const pathKey = new Map<string, string>();
     // Nested sections always exist, so their field defaults apply even when no key is given.
     for (const plan of section.keys) {
@@ -882,7 +919,11 @@ export class ConfigEngine {
         (other) => other.key === shadowed && other.aliases.includes(plan.key),
       );
       if (shadowed !== undefined && !isMutual) {
-        warnings.push(`${plan.key} and its alias ${shadowed} differ; ${plan.key} is used`);
+        warnings.push({
+          key: 'leyyo.core.config.alias.differs',
+          message: `${plan.key} and its alias ${shadowed} differ; ${plan.key} is used`,
+          cls: section.cls,
+        });
       }
       if (given === undefined) {
         report.push({
@@ -1029,13 +1070,13 @@ export class ConfigEngine {
       // The lifecycle logs the warnings of the load once; a later section logs its own.
       this._warnings = [...this._warnings, ...b.warnings];
       for (const warning of b.warnings) {
-        logger.named('leyyo.core.Config').warn(warning, { section: section.fqn });
+        emitConfigWarning(warning);
       }
     }
     return b.instance;
   }
 
-  private _unknownKeys(sections: readonly Section[]): string[] {
+  private _unknownKeys(sections: readonly Section[]): ConfigWarning[] {
     const known = new Set(
       sections.flatMap((s) => [
         s.prefix,
@@ -1047,18 +1088,34 @@ export class ConfigEngine {
       ...sections.filter((s) => s.prefix !== '').map((s) => `${s.prefix}_`),
       ...sections.flatMap((s) => (s.path === undefined ? [] : [`${s.path}.`])),
     ];
-    const warnings: string[] = [];
+    const sectionOf = (key: string): AnyClass | undefined =>
+      sections.find(
+        (s) =>
+          (s.prefix !== '' && key.startsWith(`${s.prefix}_`)) ||
+          (s.path !== undefined && key.startsWith(`${s.path}.`)),
+      )?.cls;
+    const warnings: ConfigWarning[] = [];
     for (const source of this._sources) {
       for (const key of source.keys()) {
         if (!known.has(key) && prefixes.some((p) => key.startsWith(p))) {
-          warnings.push(`${key} (${source.name}) matches no config field`);
+          const cls = sectionOf(key);
+          warnings.push({
+            key: 'leyyo.core.config.unmatched',
+            message: `${key} (${source.name}) matches no config field`,
+            ...(cls === undefined ? {} : { cls }),
+          });
         }
       }
     }
     // A key given in code is meant for a field; one that matches none is a typo.
     for (const key of [...this._presets.keys(), ...this._fixed.keys()]) {
       if (!known.has(key)) {
-        warnings.push(`${key} (preset) matches no config field`);
+        const cls = sectionOf(key);
+        warnings.push({
+          key: 'leyyo.core.config.unmatched',
+          message: `${key} (preset) matches no config field`,
+          ...(cls === undefined ? {} : { cls }),
+        });
       }
     }
     return warnings;

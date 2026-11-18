@@ -149,8 +149,9 @@ In microservices and serverless functions, the target of Leyyo, the boundary is 
 itself: a small code base owned by one team, behind a network contract (`@HttpApi`, `@Throws`). A
 module boundary inside it adds ceremony, and in a serverless function its graph adds to the cold
 start. What needs hiding is hidden by plain ES modules (a class that is not exported cannot be asked
-for), and the size warnings of the core and `leyyo doctor` (more than 10 endpoints or public
-methods in a class) keep services small.
+for), and the size rules of `@leyyo/cli-eslint` (`leyyo/max-endpoints`, `leyyo/max-methods`: more than
+10 endpoints or public methods in a class, in the editor, `leyyo doctor` and CI) keep services
+small.
 
 ## 7. The request pipeline
 

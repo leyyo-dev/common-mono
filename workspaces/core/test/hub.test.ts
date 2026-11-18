@@ -703,11 +703,7 @@ describe('[42.9] signed messages', () => {
     await hub.start();
     await transport.deliver('sig-f.changed', { version: 1 });
     testMatch.same(applied, [{ version: 1 }]);
-    assert.equal(
-      lines.filter((l) => l.message === 'the hub takes downstream messages without a signature')
-        .length,
-      1,
-    );
+    assert.equal(lines.filter((l) => l.error?.code === 'leyyo.core.hub.signature.none').length, 1);
   });
 
   test('[42.9.6] the answer of a resync is checked too', async () => {
@@ -838,9 +834,7 @@ describe('[42.9] signed messages', () => {
       await hub.stop();
       hub.$testReset();
       config.$testReset();
-      return lines.filter(
-        (l) => l.message === 'the hub checks downstream messages with a shared key',
-      ).length;
+      return lines.filter((l) => l.error?.code === 'leyyo.core.hub.signature.shared').length;
     };
     assert.equal(await warningsOf({ HUB_SIGNING_KEY: KEY }), 1);
     assert.equal(await warningsOf({ HUB_SIGNING_KEY: KEY, HUB_VERIFY_KEY: publicPem }), 0);
