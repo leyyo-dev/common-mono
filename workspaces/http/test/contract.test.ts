@@ -26,6 +26,7 @@ import {
   HttpPagination,
   isHttpFile,
   joinPath,
+  PAGE_LIMITS,
   PageQuery,
   Path,
   Post,
@@ -267,6 +268,14 @@ describe('[1.3] files and paging', () => {
   test('[1.3.2] limit and offset are corrected into range, never refused', () => {
     const query = parseInput<OrderQuery>({ limit: '500', offset: '-3' }, OrderQuery);
     testMatch.like(query, { limit: 100, offset: 0 });
+  });
+
+  test('[1.3.3] limit and offset beyond their bounds are corrected, not refused by Integer', () => {
+    const low = parseInput<OrderQuery>({ limit: '0', offset: '0' }, OrderQuery);
+    testMatch.like(low, { limit: 1, offset: 0 });
+    const high = parseInput<OrderQuery>({ limit: '7', offset: '9999999999' }, OrderQuery);
+    testMatch.like(high, { limit: 7, offset: PAGE_LIMITS.maxOffset });
+    assert.equal(PAGE_LIMITS.maxOffset, 2 ** 31 - 1);
   });
 });
 

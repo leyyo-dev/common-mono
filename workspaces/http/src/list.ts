@@ -1,5 +1,23 @@
-import { definePipe, Dto, Field, Fqn, generic, type TypeInput, type TypeNode } from '@leyyo/core';
+import {
+  definePipe,
+  Dto,
+  Field,
+  Fqn,
+  generic,
+  Integer,
+  type TypeInput,
+  type TypeNode,
+} from '@leyyo/core';
 import { Query } from './source.ts';
+
+/**
+ * The largest value of a 32-bit signed integer (2³¹ − 1): the top of `limit`, `offset` and `total`,
+ * so a schema (GraphQL's `Int`, OpenAPI's `int32`) can name them as 32-bit integers.
+ */
+const INT32_MAX = 2_147_483_647;
+
+/** The range of the counts of `HttpPagination`. */
+const COUNT_RANGE = { min: 0, max: INT32_MAX };
 
 /**
  * How a list was cut: the paging the call really used and the number of matching records. A list
@@ -9,11 +27,11 @@ import { Query } from './source.ts';
 @Dto()
 export class HttpPagination {
   /** The limit the call used. */
-  @Field('leyyo.core.Integer | undefined') limit?: number;
+  @Field('leyyo.core.Integer | undefined') @Integer(COUNT_RANGE) limit?: number;
   /** The offset the call really used (it may correct the asked one); `0` without an `offset`. */
-  @Field('leyyo.core.Integer | undefined') offset?: number;
+  @Field('leyyo.core.Integer | undefined') @Integer(COUNT_RANGE) offset?: number;
   /** All records that match the search and the filters. */
-  @Field('leyyo.core.Integer | undefined') total?: number;
+  @Field('leyyo.core.Integer | undefined') @Integer(COUNT_RANGE) total?: number;
   /** Whether more records follow, for lists that don't count their records. */
   @Field('boolean | undefined') more?: boolean;
 }
@@ -53,28 +71,47 @@ export class HttpList<T> {
   }
 }
 
-/** The default and the largest `limit` of a list. */
-export const PAGE_LIMITS = Object.freeze({ default: 20, max: 100 });
+/**
+ * The default and the largest `limit` of a list, and the largest `offset`: no list skips more
+ * than 2³¹ − 1 records, so both stay 32-bit integers.
+ */
+export const PAGE_LIMITS = Object.freeze({ default: 20, max: 100, maxOffset: INT32_MAX });
+
+/** The range of `limit`, corrected into before it is checked. */
+const LIMIT_RANGE = { min: 1, max: PAGE_LIMITS.max };
+
+/** The range of `offset`, corrected into before it is checked. */
+const OFFSET_RANGE = { min: 0, max: PAGE_LIMITS.maxOffset };
+
+/** A number moved into `range`, as an integer; anything else as it is. */
+const clamp = (value: unknown, range: { readonly min: number; readonly max: number }): unknown =>
+  typeof value === 'number' ? Math.min(Math.max(Math.trunc(value), range.min), range.max) : value;
 
 const LimitRange = definePipe({
   fqn: 'leyyo.http.LimitRange',
-  mode: 'afterValidate',
-  // A value out of range is corrected, never refused.
-  transform: (value) =>
-    typeof value === 'number' ? Math.min(Math.max(Math.trunc(value), 1), PAGE_LIMITS.max) : value,
+  // Before the validators: a value out of range is corrected, never refused by `Integer`.
+  mode: 'beforeValidate',
+  transform: (value) => clamp(value, LIMIT_RANGE),
 });
 
 const OffsetRange = definePipe({
   fqn: 'leyyo.http.OffsetRange',
-  mode: 'afterValidate',
-  transform: (value) => (typeof value === 'number' ? Math.max(Math.trunc(value), 0) : value),
+  mode: 'beforeValidate',
+  transform: (value) => clamp(value, OFFSET_RANGE),
 });
 
 /**
  * Paging of a list route: `limit` and `offset` in the query, corrected into range (never
- * refused). Extend it with the filters: `class OrderQuery extends PageQuery { ... }`.
+ * refused). The ranges are also on the fields (`Integer`), so a schema shows them: `limit` 1 to
+ * 100, `offset` 0 to 2³¹ − 1, both GraphQL `Int`s. Extend it with the filters:
+ * `class OrderQuery extends PageQuery { ... }`.
  */
 export class PageQuery {
-  @Query() @Field('leyyo.core.Integer') @LimitRange() limit: number = PAGE_LIMITS.default;
-  @Query() @Field('leyyo.core.Integer') @OffsetRange() offset = 0;
+  @Query()
+  @Field('leyyo.core.Integer')
+  @LimitRange()
+  @Integer(LIMIT_RANGE)
+  limit: number = PAGE_LIMITS.default;
+
+  @Query() @Field('leyyo.core.Integer') @OffsetRange() @Integer(OFFSET_RANGE) offset = 0;
 }

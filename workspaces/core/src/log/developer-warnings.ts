@@ -6,6 +6,8 @@ import { logger } from './logger.ts';
 import { suppressions, type WarningTarget } from './suppress.ts';
 import { WarningSettings } from './warning.settings.ts';
 
+const log = logger.named('leyyo.core.DeveloperWarning');
+
 /**
  * Logs developer warnings (`DeveloperWarning`): at `warn`, once per key, place and message, so a
  * check that runs again (at every start of a test, in a loop) never repeats a line. A warning about
@@ -46,7 +48,6 @@ class DeveloperWarningsImpl implements DeveloperWarnings {
       return false;
     }
     this._seen.add(id);
-    const log = logger.named('leyyo.core.DeveloperWarning');
     const byClass = target === undefined ? undefined : suppressions.reasonOf(warning.key, target);
     const reason = byClass ?? this._settingsReason(warning.key);
     if (reason !== undefined) {

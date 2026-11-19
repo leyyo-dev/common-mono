@@ -1137,7 +1137,9 @@ class UserDto {
   @Field('leyyo.core.PlainText') @Pii({ mask: 'partial' }) phone!: string;
 }
 
-logger.named(OrderService).info('order created', () => ({ orderId, user }));
+const log = logger.named('velo.orders.OrderService'); // made once: a module constant, named after the class
+
+log.info('order created', () => ({ orderId, user }));
 ```
 
 **What it brings.**

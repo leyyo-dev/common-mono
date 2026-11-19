@@ -57,12 +57,12 @@ publish` pushes, tests, builds and publishes what the registry lacks (Verdaccio 
   `nameOf`, `@Fqn`; reading a missing FQN forbids setting it later (`leyyo.core.fqn.read-before-set`).
   Forwarding (`linkReplacement`/`resolveForward`/`resolveOriginal`), stable topological sort.
 - **Phase 1.2, errors** (`workspaces/core/src/errors`):
-  `BaseError` (params flattening, `$code`/`$status`, sensitive values, `$causes`, lazy stack with
+  `BaseError` (params flattening, `$status`, sensitive values, `$causes`, lazy stack with
   Caused by / Suppressed), `from`/`cast`, `MultipleError.of`, `toJSON` vs `toPublicJSON`.
   Error classes may have their own constructor, but it only builds message/params; extra fields
   are getters over params (hydration skips the constructor). `@ErrorDef({ code, message, status,
 params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
-  `MapErrorTextSource`, `localizeError`), `DeveloperError(code, message, params)`.
+  `MapErrorTextSource`, `localizeError`), `DeveloperError(code, message, params)`; only a `DeveloperError` has a `code` getter (its key, kept in `$code`).
 - **Phase 1.3, type system** (`workspaces/core/src/types`): `TypeNode` tree, `parseType` (Pratt
   parser, TypeScript precedence), built-ins (`string`, `text`, `number`, `integer`, `boolean`,
   `bigint`, `date`, `Array`/`T[]`, `List`, `Set`, `Map`, `Record`...), `defineEnum`,
@@ -268,7 +268,7 @@ field?)` open fields (a field, or every field of a section that is neither `@Sea
   errors (`developer`), `InvalidValueError` and the validation and type errors (`validation`).
 
 - **Phase 2f-1, log interface** (`workspaces/core/src/log`, reworked in 2f-1b): `logger` (one per
-  process), `named(target)` (an FQN, a class or a name, read when it writes), `child(fields)`,
+  process), `named(name)` (a string, `leyyo.<area>.<Class>` in leyyo packages and `{fqn-prefix}.<Class>` in an application, made once per module or instance, the same logger for the same name; a base class shared by drivers logs under its own name with the driver in the fields; only framework code that logs for a user's class passes the class), `child(fields)`,
   `tagged(...tags)`, `isEnabled`, `trace`...`fatal` as `(message, fields?)` or
   `(message, error, fields?)`, the fields also as a function that runs only when the line is
   written; `duration(message, ms, kind)`; `@InjectLogger()`. Lines become `LogRecord`s: fields

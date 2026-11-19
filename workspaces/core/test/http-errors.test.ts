@@ -27,7 +27,7 @@ describe('[23.1] HTTP errors', () => {
     assert.equal(error.message, 'Not Found');
     testMatch.like(error.params, { $status: 404, entity: 'order' });
     assert.equal(error.params['$code'], undefined);
-    assert.equal(error.code, 'NotFoundError');
+    assert.equal('code' in error, false);
     assert.equal(new ContentTooLargeError().params['$status'], 413);
     assert.equal(new UnprocessableContentError().params['$status'], 422);
     for (const [status, cls] of HTTP_ERROR_CLASSES) {

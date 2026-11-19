@@ -11,6 +11,8 @@ import { logger } from '../log/logger.ts';
 import { variants } from '../pipeline/variants.ts';
 import type { AnyClass } from '../registry/registry.ts';
 
+const log = logger.named('leyyo.core.ErrorTexts');
+
 /**
  * Turns a handler's output into plain JSON-ready data: DTO instances and other objects become
  * plain objects (own enumerable fields), lists and sets arrays, maps objects, dates ISO strings,
@@ -162,7 +164,7 @@ function messageOf(error: BaseError): string {
   try {
     return errorTexts.localize(error);
   } catch (e) {
-    logger.named('leyyo.core.ErrorTexts').warn('an error text could not be made', e, {
+    log.warn('an error text could not be made', e, {
       name: error.name,
     });
     return error.message;

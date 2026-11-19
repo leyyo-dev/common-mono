@@ -6,6 +6,8 @@ import { BaseError } from '../errors/base.error.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
 import { logger } from './logger.ts';
 
+const log = logger.named('leyyo.core.DeveloperTodos');
+
 /** The file of the developer's to-dos, in the folder the application runs from. */
 const FILE_NAME = '.TODO.md';
 
@@ -52,9 +54,7 @@ class DeveloperTodosImpl implements DeveloperTodos {
       return false;
     }
     const cast = BaseError.cast(error);
-    logger
-      .named('leyyo.core.DeveloperTodos')
-      .error('a problem for the developer, written to .TODO.md', cast);
+    log.error('a problem for the developer, written to .TODO.md', cast);
     this._append(cast);
     return true;
   }
@@ -69,7 +69,7 @@ class DeveloperTodosImpl implements DeveloperTodos {
     try {
       fs.rmSync(this.path, { force: true });
     } catch (e) {
-      logger.named('leyyo.core.DeveloperTodos').warn('.TODO.md could not be deleted', e, {
+      log.warn('.TODO.md could not be deleted', e, {
         path: this.path,
       });
     }
@@ -79,7 +79,7 @@ class DeveloperTodosImpl implements DeveloperTodos {
     try {
       fs.appendFileSync(this.path, this._entryOf(error));
     } catch (e) {
-      logger.named('leyyo.core.DeveloperTodos').warn('.TODO.md could not be written', e, {
+      log.warn('.TODO.md could not be written', e, {
         path: this.path,
       });
     }

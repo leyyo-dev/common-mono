@@ -106,6 +106,8 @@ interface ValueSetup {
 
 const NO_ERROR = Symbol('no-error');
 const MAX_HELD = 1000;
+/** The most loggers one logger keeps by name (`named`); more names get a new logger per call. */
+const MAX_NAMED = 1000;
 const LIMIT_KEYS = ['maxString', 'maxItems', 'maxKeys', 'maxDepth', 'maxLine'] as const;
 
 const DURATION_LEVELS: Readonly<Record<DurationKind, LineLevel>> = {
@@ -195,6 +197,10 @@ export class Logger {
   private _sw: LevelSwitch | undefined;
   /** The methods of the levels bound to this logger, for the switch functions they were made of. */
   private _bound: { fns: LevelSwitch['fns']; methods: Record<LineLevel, LogMethod> } | undefined;
+  /** The loggers made by `named` with a plain name, one per name. */
+  private _namedByName: Map<string, Logger> | undefined;
+  /** The loggers made by `named` with a class, a function or an object, one per target. */
+  private _namedByTarget: WeakMap<object, Logger> | undefined;
 
   /** @internal */
   constructor(
@@ -218,9 +224,33 @@ export class Logger {
     return typeof target === 'string' ? target : nameOf(target);
   }
 
-  /** A logger named after a class, a function, an object or a plain name; it keeps fields and tags. */
+  /**
+   * A logger named after a plain name (`'leyyo.billing.InvoiceService'`), or a class, a function or
+   * an object (its FQN or name, read when it is needed); it keeps fields and tags. The same target
+   * gives the same logger on every call, so a write never makes one.
+   */
   named(target: LoggerTarget): Logger {
-    return new Logger(this._state, target, this._fields, this._tags);
+    if (typeof target !== 'string') {
+      // Kept as long as the target lives; the name is still read when it is needed.
+      const byTarget = (this._namedByTarget ??= new WeakMap<object, Logger>());
+      let log = byTarget.get(target);
+      if (log === undefined) {
+        log = new Logger(this._state, target, this._fields, this._tags);
+        byTarget.set(target, log);
+      }
+      return log;
+    }
+    const byName = (this._namedByName ??= new Map<string, Logger>());
+    let log = byName.get(target);
+    if (log === undefined) {
+      log = new Logger(this._state, target, this._fields, this._tags);
+      // Names are fixed texts of the code, a small set like the level switches kept per name; the
+      // limit only guards against a name built per call, which then gets a logger of its own.
+      if (byName.size < MAX_NAMED) {
+        byName.set(target, log);
+      }
+    }
+    return log;
   }
 
   /** A logger that adds fixed fields to every line, e.g. `{ module: 'billing' }`; never per-call values. */
@@ -713,7 +743,7 @@ export interface RootLoggerLeyyo {
 }
 
 /**
- * The logger of the process (`logger.named(OrderService)` for a class's own logger) and the
+ * The logger of the process (`logger.named('leyyo.billing.OrderService')` for a class's own logger, made once) and the
  * place its format, levels and limits are set; its writer and schema are providers. Without
  * them, lines go to the console in the core's own `leyyo` shape.
  */

@@ -130,7 +130,7 @@ const REVIVE_MAX_SERVICES = 100;
  * otherwise a BaseError carrying the received name is returned. The class constructor is not run.
  *
  * What comes from another service is not trusted: `$sensitive` and every reserved `$` param
- * (`$status`, `$group`, `$code`, ...) are dropped, so the status, group and code come from the
+ * (`$status`, `$group`, `$code`, ...) are dropped, so the status and the group come from the
  * revived class; only a `DeveloperError` keeps its key (`$code`), and an unknown class keeps a
  * received `$status` of 400-499 (a client error passes on; anything else is a hidden 500). A
  * `MultipleError` holds at most `REVIVE_MAX_ITEMS` items in all, `REVIVE_MAX_DEPTH` levels deep;

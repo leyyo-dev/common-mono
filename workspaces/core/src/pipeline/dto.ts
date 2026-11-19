@@ -7,6 +7,8 @@ import { RuleViolationError } from './rule-violation.error.ts';
 import { logger } from '../log/logger.ts';
 import { classRulesOf, extraModeOf, fieldsOf, genericsOf, isDto, isShape } from './rules.ts';
 
+const log = logger.named('leyyo.core.Dto');
+
 /** When the undeclared keys of a DTO were last logged, by its class; at most once a minute. */
 const extraLogged = new WeakMap<AnyClass, number>();
 const EXTRA_LOG_MS = 60_000;
@@ -19,7 +21,7 @@ function logDropped(cls: AnyClass, name: string, keys: readonly string[]): void 
     return;
   }
   extraLogged.set(cls, now);
-  logger.named('leyyo.core.Dto').warn('undeclared input fields were dropped', {
+  log.warn('undeclared input fields were dropped', {
     type: name,
     keys,
     fix: 'Declare the fields, or mark the DTO @AllowExtraProperties() or @Strict().',

@@ -1,5 +1,7 @@
 import { logger } from './logger.ts';
 
+const log = logger.named('leyyo.core.Process');
+
 /** Options of `handleUncaught`. */
 export interface UncaughtOptions {
   /** Exit code of the process; 1 by default. */
@@ -25,9 +27,7 @@ export function $leyyoUncaughtHandler(
     // The process ends whatever the writer does: a line or a flush that throws must not reject
     // this handler, or its rejection would run it again, line after line, and never exit.
     try {
-      logger
-        .named('leyyo.core.Process')
-        .fatal(kind === 'exception' ? 'uncaught exception' : 'unhandled rejection', error);
+      log.fatal(kind === 'exception' ? 'uncaught exception' : 'unhandled rejection', error);
       const timeout = new Promise<void>((resolve) => {
         setTimeout(resolve, options.flushTimeoutMs ?? 2000).unref();
       });

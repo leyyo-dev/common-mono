@@ -1,12 +1,12 @@
-/** Structured data of an error. Keys starting with `$` are reserved system fields (`$code`, `$status`, ...). */
+/** Structured data of an error. Keys starting with `$` are reserved system fields (`$status`, `$group`, a developer error's `$code`, ...). */
 export type ErrorParams = Record<PropertyKey, unknown>;
 
 /** JSON representation of an error for logs, returned by `toJSON`. Contains the stack; never send it to clients. */
 export interface SerializedError {
   /** Name of the error, the class name by default. */
   name: string;
-  /** Stable, machine-readable code; also the i18n key. */
-  code: string;
+  /** The key of a developer error; other errors have none, they are told apart by their name. */
+  code?: string;
   /** Group of the error (`developer`, `validation`...), when it has one. */
   group?: string;
   /** Message of the error. */

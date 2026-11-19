@@ -5,6 +5,8 @@ import { logger } from '../log/logger.ts';
 import { ConnectionsConfig, DEFAULT_PROBE_TIMEOUT_MS } from '../config/connections.config.ts';
 import { RetryBackoff } from './retry-backoff.ts';
 
+const log = logger.named('leyyo.core.Connections');
+
 /** The longest delay a timer of Node waits; a longer one fires after 1 ms. */
 const MAX_TIMER_MS = 2_147_483_647;
 
@@ -151,7 +153,7 @@ class ConnectionImpl implements Connection {
       return;
     }
     this._isUp = false;
-    log().warn('connection down', error, {
+    log.warn('connection down', error, {
       area: this.area,
       connection: this.name,
       required: this.isRequired,
@@ -186,7 +188,7 @@ class ConnectionImpl implements Connection {
       clearTimeout(this._timer);
       this._timer = undefined;
     }
-    log().info('connection back', { area: this.area, connection: this.name });
+    log.info('connection back', { area: this.area, connection: this.name });
   }
 
   private _schedule(): void {
@@ -243,7 +245,7 @@ class ConnectionImpl implements Connection {
       return;
     }
     if (result === 'timeout') {
-      log().warn('connection probe timed out', {
+      log.warn('connection probe timed out', {
         area: this.area,
         connection: this.name,
         timeoutMs,
@@ -343,11 +345,6 @@ function probeTimeoutMs(): number {
     ? config.get(ConnectionsConfig).probeTimeoutMs
     : DEFAULT_PROBE_TIMEOUT_MS;
   return Math.min(Math.max(ms, 1), MAX_TIMER_MS);
-}
-
-/** The logger of the connections; read when it writes, so its name is never cached. */
-function log(): ReturnType<typeof logger.named> {
-  return logger.named('leyyo.core.Connections');
 }
 
 /** The connections of the data sources, required or optional. */

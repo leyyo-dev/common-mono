@@ -7,6 +7,7 @@ import {
   callRunner,
   compileHandler,
   Container,
+  DeveloperError,
   defineEndpoint,
   defineHost,
   inject,
@@ -216,6 +217,7 @@ describe('[38.2] misuse', () => {
       container: new Container({ classes: [KeeperHost, Keeper, UnitOfWork] }),
     }).invoke(undefined);
     assert.equal(result.ok, false);
+    assert.ok(result.error instanceof DeveloperError);
     assert.equal(result.error.code, 'leyyo.core.di.call-scope-captured');
   });
 

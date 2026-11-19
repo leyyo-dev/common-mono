@@ -110,7 +110,7 @@ type Layer = ReadonlyMap<string, ReadonlyMap<string, string>>;
 
 const SEPARATOR = '\u0000';
 
-const log = logger.named('leyyo.i18n.Texts');
+const log = logger.named('leyyo.common-i18n.Texts');
 
 class TextsImpl implements Texts {
   private _files: readonly Layer[] = [];

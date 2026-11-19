@@ -67,7 +67,8 @@ describe('[3.1] custom constructors', () => {
       $status: 409,
     });
     assert.equal(err.orderId, 42);
-    assert.equal(err.code, 'OrderLockedError');
+    // Only a developer error has a code; the others are told apart by their class.
+    assert.equal('code' in err, false);
   });
 
   test('[3.1.2] from/cast hydrate the class without running its constructor', () => {
@@ -96,8 +97,8 @@ describe('[3.1] custom constructors', () => {
     assert.equal(wrapped.code, 'leyyo.test.cfg');
   });
 
-  test('[3.1.5] code falls back to the name', () => {
-    assert.equal(new InvalidValueError().code, 'InvalidValueError');
+  test('[3.1.5] an error that is not a developer error has no code', () => {
+    assert.equal('code' in new InvalidValueError(), false);
     assert.equal(new InvalidValueError().message, 'Invalid value');
   });
 
@@ -169,7 +170,8 @@ describe('[3.3] reviveError', () => {
     });
     assert.equal(err.constructor, BaseError);
     assert.equal(err.name, 'RemoteOnlyError');
-    assert.equal(err.code, 'RemoteOnlyError');
+    assert.equal(err.params['$code'], undefined);
+    assert.equal('code' in err, false);
     assert.equal(err.params['$status'], 418);
   });
 
@@ -452,7 +454,7 @@ describe('[3.7] errors from other services', () => {
     });
     assert.equal(err.params['$status'], 409);
     assert.equal(err.group, undefined);
-    assert.equal(err.code, 'ConflictError');
+    assert.equal(err.params['$code'], undefined);
     assert.equal(resultOf(err).status, 409);
   });
 

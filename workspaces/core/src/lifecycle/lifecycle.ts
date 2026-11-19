@@ -15,7 +15,7 @@ import { registry as globalRegistry, type AnyClass, type Registry } from '../reg
 import { hookDefOf, hooksOf, type HookStage } from './hooks.ts';
 import { callScope, runInScope } from '../handler/scope.ts';
 import { appCall } from '../asl/call.ctx.ts';
-import { logger, type Logger } from '../log/logger.ts';
+import { logger } from '../log/logger.ts';
 import { provider } from '../provider/pool.ts';
 import { fieldGuard, permissionCheck } from '../auth/auth.ts';
 import { config as globalConfig, emitConfigWarning, type ConfigEngine } from '../config/engine.ts';
@@ -32,6 +32,9 @@ import { variants } from '../pipeline/variants.ts';
 import { metadataKey } from '../registry/metadata-key.ts';
 import { developerTodos } from '../log/developer-todos.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
+
+const log = logger.named('leyyo.core.Lifecycle');
+const overriderLog = logger.named('leyyo.core.Overrider');
 
 /** The longest timer of Node.js. */
 const MAX_STOP_TIMEOUT_MS = 2_147_483_647;
@@ -312,14 +315,14 @@ export class Lifecycle {
         });
       }
       printOverrides();
-      log().debug('stereotypes', { counts: stereotypes.report() });
-      log().info('application started', { durationMs: Math.round(performance.now() - started) });
+      log.debug('stereotypes', { counts: stereotypes.report() });
+      log.info('application started', { durationMs: Math.round(performance.now() - started) });
     } catch (e) {
       logger.$leyyo.release();
       await this._shutdownCreated();
       this._state = 'failed';
       if (tasks.requested?.shouldExit === true) {
-        log().error('task failed', e, { task: tasks.requested.name });
+        log.error('task failed', e, { task: tasks.requested.name });
         // An asynchronous writer still holds the lines; exiting now would lose them. A flush that
         // never ends (a stuck transport) must not keep the task's process alive.
         await this._within(logger.flush(), this._flushTimeoutMs(), 'log flush timed out');
@@ -354,9 +357,9 @@ export class Lifecycle {
           fix: 'Run leyyo run without a task to list the tasks, and check that the application imports the package of the task.',
         });
       }
-      log().info('task started', { task: task.name, args: request.args });
+      log.info('task started', { task: task.name, args: request.args });
       await task.run(request.args);
-      log().info('task finished', {
+      log.info('task finished', {
         task: task.name,
         durationMs: Math.round(performance.now() - started),
       });
@@ -519,7 +522,7 @@ export class Lifecycle {
     await this._runStage('shutdown', targets, true, deadline);
     this._moveTo('shutdown');
     const reports = this._reports.filter((r) => !before.has(r));
-    log().info('application stopped', {
+    log.info('application stopped', {
       hooks: reports.length,
       failed: reports.filter((r) => r.error !== undefined).length,
     });
@@ -555,11 +558,11 @@ export class Lifecycle {
     try {
       const result = await Promise.race([starting.then(() => 'done' as const), timeout]);
       if (result === 'timeout') {
-        log().warn('hub start timed out; it goes on in the background', {
+        log.warn('hub start timed out; it goes on in the background', {
           timeoutMs: Math.round(timeoutMs),
         });
         starting.catch((e: unknown) => {
-          log().error('hub start failed', e);
+          log.error('hub start failed', e);
         });
       }
     } finally {
@@ -595,10 +598,10 @@ export class Lifecycle {
     try {
       const result = await Promise.race([work.then(() => 'done' as const), timeout]);
       if (result === 'timeout') {
-        log().warn(timeoutMessage, { timeoutMs: Math.round(timeoutMs) });
+        log.warn(timeoutMessage, { timeoutMs: Math.round(timeoutMs) });
       }
     } catch (e) {
-      log().error('lifecycle stop step failed', e, { step: timeoutMessage });
+      log.error('lifecycle stop step failed', e, { step: timeoutMessage });
     } finally {
       clearTimeout(timer);
     }
@@ -613,7 +616,7 @@ export class Lifecycle {
     for (const line of this._config.report()) {
       counts[line.status] = (counts[line.status] ?? 0) + 1;
     }
-    log().info('config loaded', counts);
+    log.info('config loaded', counts);
   }
 
   /**
@@ -636,7 +639,7 @@ export class Lifecycle {
       try {
         stop();
       } catch (e) {
-        log().error('listener detach failed', e);
+        log.error('listener detach failed', e);
       }
     }
   }
@@ -719,7 +722,7 @@ export class Lifecycle {
             throw report.error;
           }
           // Stopping goes on after a failed hook, so its error is logged here.
-          log().error('lifecycle hook failed', report.error, {
+          log.error('lifecycle hook failed', report.error, {
             stage: report.stage,
             target: report.target,
             member: report.member,
@@ -750,7 +753,7 @@ export class Lifecycle {
     const now = Date.now();
     if (this._dropLoggedAt === undefined || now - this._dropLoggedAt >= DROP_LOG_INTERVAL_MS) {
       this._dropLoggedAt = now;
-      log().warn('lifecycle unit reports dropped', {
+      log.warn('lifecycle unit reports dropped', {
         dropped: this._droppedReports,
         kept: this._maxUnitReports,
       });
@@ -808,11 +811,6 @@ export class Lifecycle {
   }
 }
 
-/** The logger of the lifecycle; read when it writes, so its name is never cached. */
-function log(): Logger {
-  return logger.named('leyyo.core.Lifecycle');
-}
-
 const LIFECYCLE_KEY = Symbol.for('leyyo.core.lifecycle');
 
 /** The lifecycle of the process; kept on globalThis, so a module reloaded in a test finds it again. */
@@ -826,8 +824,7 @@ function printOverrides(): void {
   if (list.length === 0) {
     return;
   }
-  const named = logger.named('leyyo.core.Overrider');
-  named.info('overrides', {
+  overriderLog.info('overrides', {
     overrides: list.map((o) => ({
       target: o.target.name,
       overrider: o.overrider.name,

@@ -190,11 +190,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   stop. Decide it in y:prv, then broker, mqtt, pubsub and queue follow.
 - [89][low] One **handler grace** function in `@leyyo/core` (5 % of the timeout, at least 1 s):
   broker (`graceOf`), mqtt (`graceOf`) and pubsub (inline) each have a copy.
-- [90][low] One form of **logger names**: a string (grpc, legacy, cache, search, ...), the class
-  (graphql) or an instance (llm, bucket, graphdb); core has both a module constant and a call per
-  write. Decide it in y:log, then the repos follow. Also the names that differ today:
-  `leyyo.core.hooks` (`hook/hook-set.ts`), i18n's `leyyo.i18n.Texts` against its reset
-  `leyyo.common-i18n.texts`.
 - [91][low] One place for the **memory drivers**: http and llm keep theirs in `base/src/memory.ts`,
   the others in `base/src/testing/memory.ts`, legacy has none. Decide it in y:prv, then the repos
   follow.

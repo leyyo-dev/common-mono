@@ -276,6 +276,10 @@ developer machine prints them under the error:
 The JSON log keeps `where`, `hint` and `fix` as fields. They never hold values that may be
 personal data or secrets: keys, field paths and type names only.
 
+Its key (`leyyo.core.handler.invalid-output`) is `error.code`, kept in `$code`; it is the only
+code an error has. Other errors have no `code`: they are told apart by their class, and their
+texts are found by its FQN or name.
+
 ### Developer warnings
 
 A `DeveloperWarning` has the same parts for a mistake that does not stop the code; it never

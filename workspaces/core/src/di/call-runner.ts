@@ -3,6 +3,8 @@ import { callScope, runInScope } from '../handler/scope.ts';
 import { logger } from '../log/logger.ts';
 import { CALL_INSTANCES, CallInstances } from './call-instances.ts';
 
+const log = logger.named('leyyo.core.CallRunner');
+
 /** Options of `callRunner.run`. */
 export interface CallRunOptions<R> {
   /**
@@ -58,9 +60,7 @@ class CallRunnerImpl implements CallRunner {
 
   private _log(method: string, failures: readonly unknown[]): void {
     for (const failure of failures) {
-      logger
-        .named('leyyo.core.CallRunner')
-        .error('call-scoped hook failed', BaseError.cast(failure), { method });
+      log.error('call-scoped hook failed', BaseError.cast(failure), { method });
     }
   }
 }

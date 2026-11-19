@@ -157,12 +157,6 @@ export class BaseError extends Error {
     tellWatcher(this);
   }
 
-  /** Stable, machine-readable code: `$code` when given, otherwise the error name. Also the i18n key. */
-  get code(): string {
-    const code = this.params['$code'];
-    return typeof code === 'string' && code !== '' ? code : this.name;
-  }
-
   /** Group of the error: `$group` of its params when given, otherwise its class's `defGroup`. */
   get group(): string | undefined {
     const own = this.params['$group'];
@@ -215,7 +209,6 @@ export class BaseError extends Error {
   toJSON(): SerializedError {
     return {
       name: this.name,
-      code: this.code,
       ...(this.group === undefined ? {} : { group: this.group }),
       message: this.message,
       params: this.params,
@@ -452,6 +445,21 @@ export class DeveloperError extends BaseError {
    * it (two ends as `a.ts:3 -> b.ts:9`), else the first frame of the stack outside leyyo.
    */
   readonly where: string | undefined;
+
+  /**
+   * The key of the mistake (`leyyo.core.decorator.repeated`), kept in `$code`: the only code an
+   * error has; other errors are told apart by their class. A wrapped error without a `$code`
+   * (`DeveloperError.from(e)`) answers its name.
+   */
+  get code(): string {
+    const code = this.params['$code'];
+    return typeof code === 'string' && code !== '' ? code : this.name;
+  }
+
+  /** JSON for logs, with the key as `code`. */
+  override toJSON(): SerializedError {
+    return { ...super.toJSON(), code: this.code };
+  }
 }
 
 /**

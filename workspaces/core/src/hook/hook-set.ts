@@ -58,7 +58,7 @@ export interface HookSetLeyyo<H extends object> {
   readonly transports: readonly HookTransport[];
 }
 
-const log = logger.named('leyyo.core.hooks');
+const log = logger.named('leyyo.core.HookSet');
 
 /** `runStarted` -> `run-started`, the event's part of a channel. */
 const kebab = (name: string): string => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);

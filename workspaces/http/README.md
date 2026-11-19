@@ -77,6 +77,11 @@ export class OrderApi {
 | `routesOf(cls)`, `sourcesOf(route, cls)`                         | the routes of a class, the source of every field                                 |
 | `mediaVersion`                                                   | reads and writes the version of a media type, picks the version of a request     |
 
+`PageQuery` takes `limit` (1 to 100, 20 by default) and `offset` (0 to 2³¹ − 1) from the query; a
+value outside is corrected into range before it is checked, never refused (`PAGE_LIMITS`). The
+ranges are on the fields, as are those of `HttpPagination` (`limit`, `offset`, `total`: 0 to
+2³¹ − 1), so a schema names them as 32-bit integers (GraphQL `Int`).
+
 A field without a source decorator is a path parameter when the path has one of its name,
 otherwise in the query for `GET` and `DELETE` and in the body for the others.
 

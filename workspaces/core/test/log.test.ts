@@ -636,6 +636,22 @@ describe('[14.1] logger', () => {
     assert.equal(knownPii.has(`${'p'.repeat(200)}-9999@x`), true);
     assert.equal(knownPii.has('ada@example.com'), false);
   });
+
+  test('[14.1.24] named gives the same logger for the same name or target, so a write makes none', () => {
+    const first = logger.named('test.log.Same');
+    assert.equal(logger.named('test.log.Same'), first);
+    assert.notEqual(logger.named('test.log.Other'), first);
+    class Owner {
+      readonly id = 'owner';
+    }
+    const owner = new Owner();
+    assert.equal(logger.named(Owner), logger.named(Owner));
+    assert.equal(logger.named(owner), logger.named(owner));
+    assert.equal(logger.named(owner).name, 'Owner');
+    const child = logger.child({ module: 'same' });
+    assert.equal(child.named('test.log.Same'), child.named('test.log.Same'));
+    assert.notEqual(child.named('test.log.Same'), first);
+  });
 });
 
 const hostDef = defineHost({ fqn: 'test.log.Controller', context: 'http' });

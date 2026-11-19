@@ -442,13 +442,13 @@ describe('[2.6] toJSON', () => {
 
 describe('[2.7] MultipleError', () => {
   class EmailInvalidError extends BaseError {
-    static override readonly defParams: ErrorParams = { $status: 422, $code: 'EMAIL_INVALID' };
+    static override readonly defParams: ErrorParams = { $status: 422, field: 'email' };
   }
   class NameRequiredError extends BaseError {
-    static override readonly defParams: ErrorParams = { $status: 422, $code: 'NAME_REQUIRED' };
+    static override readonly defParams: ErrorParams = { $status: 422, field: 'name' };
   }
   class ValidationError extends MultipleError {
-    static override readonly defParams: ErrorParams = { $status: 400, $code: 'VALIDATION_FAILED' };
+    static override readonly defParams: ErrorParams = { $status: 400, form: 'signup' };
   }
 
   test('[2.7.1] of collects the items and is a BaseError', () => {
@@ -460,16 +460,13 @@ describe('[2.7] MultipleError', () => {
     assert.deepEqual(err.items, [email, name]);
   });
 
-  test('[2.7.2] has a default message and no $code, both can be given', () => {
+  test('[2.7.2] has a default message and no params, both can be given', () => {
     const err = MultipleError.of([]);
     assert.equal(err.message, 'Multiple errors occurred');
-    assert.equal(err.params['$code'], undefined);
-    const custom = MultipleError.of([], 'Validation failed', {
-      $code: 'FORM_INVALID',
-      form: 'signup',
-    });
+    assert.deepEqual(err.params, {});
+    const custom = MultipleError.of([], 'Validation failed', { form: 'signup' });
     assert.equal(custom.message, 'Validation failed');
-    assert.deepEqual(custom.params, { $code: 'FORM_INVALID', form: 'signup' });
+    assert.deepEqual(custom.params, { form: 'signup' });
   });
 
   test('[2.7.3] items that are not BaseErrors are wrapped', () => {
@@ -509,7 +506,7 @@ describe('[2.7] MultipleError', () => {
     const err = ValidationError.of([new EmailInvalidError()]);
     assert.ok(err instanceof ValidationError);
     assert.equal(err.name, 'ValidationError');
-    assert.equal(err.params['$code'], 'VALIDATION_FAILED');
+    assert.equal(err.params['form'], 'signup');
   });
 
   test('[2.7.8] items are hidden from console output and included in toJSON', () => {
@@ -519,7 +516,7 @@ describe('[2.7] MultipleError', () => {
     const json = JSON.parse(JSON.stringify(err)) as SerializedMultipleError;
     assert.equal(json.items.length, 1);
     assert.equal(json.items[0]?.name, 'EmailInvalidError');
-    assert.equal(json.items.at(0)?.params['$code'], 'EMAIL_INVALID');
+    assert.equal(json.items.at(0)?.params['field'], 'email');
   });
 
   test('[2.7.9] the stack shows each item as a Suppressed section', () => {
