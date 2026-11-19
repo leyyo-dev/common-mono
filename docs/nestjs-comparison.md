@@ -201,7 +201,11 @@ are built on it.
   schema of Zod, Valibot or ArkType, checked by `StandardSchemaValidationPipe`; nesting, coercion
   and unknown keys are the schema library's, so there is no `@Type` to forget, and the same schemas
   feed OpenAPI. `StandardSchemaSerializerInterceptor` with `@SerializeOptions({ schema })` checks
-  and shapes the output.
+  and shapes the output. The pipe is not on by default: without `StandardSchemaValidationPipe`
+  registered (globally or on the route), `@Body({ schema })` checks nothing (run on 12.5.1:
+  `{ age: 17 }` against `z.int().min(18)` answered 201). What the serializer strips is the
+  library's choice: Zod and Valibot objects drop undeclared keys, an ArkType `type({...})` keeps
+  them unless `'+': 'delete'`.
 
 On both, output is open unless a serializer is set (without `ClassSerializerInterceptor` and
 `@Exclude`, or the schema serializer, a `password` leaks), and path, query, body and headers
@@ -380,9 +384,11 @@ is deleted at every start, is in `.gitignore`, and is never written on a server.
 
 ## 13. Internationalization
 
-**Nest:** none built in; the community package `nestjs-i18n` adds a translation service and
-resolvers. Error texts, enum texts and the language of a call on a non-HTTP transport are the
-application's own work.
+**Nest:** the first-party `@nestjs/i18n` (0.0.x, new in the 12 line) gives a translation service
+over an `I18nLoader` (`load`, and an optional `watch(onChange)` for reloading texts while
+running); the community package `nestjs-i18n` (10.x) is the established one, with resolvers for
+HTTP, GraphQL and gRPC. Error texts by error class, enum texts, and carrying the language on to
+the next service or a broker hop are the application's own work.
 
 **Leyyo** (`@leyyo/common-i18n`, `callLanguage` and `languagePolicy` of leyyo/core):
 
@@ -437,23 +443,26 @@ calls writes one class, `@Controller({ path: '/orders' })` with its routes, as i
 
 ## 15. Context, observability, config
 
-| Topic         | NestJS                                                                                           | Leyyo                                                                                                              |
-| ------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| Async context | Not built in; `nestjs-cls`                                                                       | `asl` in the core; every call on HTTP, WS, cron, brokers and the CLI has one                                       |
-| Correlation   | By hand                                                                                          | `correlation` and W3C `baggage` with field rules (`propagate`, `setOnce`, `pii`); PII never propagates             |
-| Tracing       | `@nestjs/observe` (12.0), an SDK for the hosted NestJS Observe service; or OpenTelemetry by hand | `@leyyo/app-otel`: a span per handler; logs and spans share the OpenTelemetry attribute names                      |
-| Logging       | `ConsoleLogger` with JSON mode and structured params (12.0); most teams add pino                 | ECS, PII masking, shortened stacks, log levels changed while running                                               |
-| Config        | `@nestjs/config` reads `process.env`, validated by a Standard Schema (12.0)                      | `@Config(fqn, { prefix })` typed classes through the `@Field` rules, `@Secret`, `@Settings`, changes while running |
+| Topic         | NestJS                                                                                                                                      | Leyyo                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Async context | Not built in; `nestjs-cls`, set up per entry point; `ObserveModule` of `@nestjs/observe` also keeps a store for requests, messages and jobs | `asl` in the core; every call on HTTP, WS, cron, brokers and the CLI has one                                       |
+| Correlation   | By hand                                                                                                                                     | `correlation` and W3C `baggage` with field rules (`propagate`, `setOnce`, `pii`); PII never propagates             |
+| Tracing       | `@nestjs/observe` (12.0), an SDK for the hosted NestJS Observe service; or OpenTelemetry by hand                                            | `@leyyo/app-otel`: a span per handler; logs and spans share the OpenTelemetry attribute names                      |
+| Logging       | `ConsoleLogger` with JSON mode and structured params (12.0); most teams add pino                                                            | ECS, PII masking, shortened stacks, log levels changed while running                                               |
+| Config        | `@nestjs/config` reads `process.env`, validated by a Standard Schema (12.0); `set()` and `changes$` change values while running, unchecked  | `@Config(fqn, { prefix })` typed classes through the `@Field` rules, `@Secret`, `@Settings`, changes while running |
 
 Nest 12's observability is new and official: `@nestjs/observe` hooks into Nest's own request
 lifecycle (the `instrument` option of `NestFactory.create`) and reports HTTP, GraphQL, gRPC,
 microservice, queue and cron work as controllers, providers and resolvers, with no collector to
 run. It reports to NestJS Observe, a hosted service with a free plan (300k events a month, 3 days,
-no logs) and paid ones; its docs say it is not a replacement for OpenTelemetry and do not say
-whether it exports OTLP to another backend. Leyyo's tracing is plain OpenTelemetry to the backend
-the team runs (`leyyo dev` starts the Aspire Dashboard for it). The async context, the correlation
-with baggage rules and the config changes while running are still part of Leyyo's core and not of
-Nest's.
+no logs) and paid ones; its docs say it is not a replacement for OpenTelemetry. Since 0.3.21 its
+license is not MIT: it allows no backend but NestJS Observe, except its built-in OTLP export of
+traces beside it (runtime metrics, custom metrics and logs are not exported), and it has no
+Prometheus metrics (checked on 0.3.27, 2026-11-20). Leyyo's tracing is plain OpenTelemetry to the
+backend the team runs (`leyyo dev` starts the Aspire Dashboard for it). The async context on
+every transport, the correlation with baggage rules and config changes that are checked, sealed
+and rolled back are still part of Leyyo's core and not of Nest's: `@nestjs/config` 12 changes a
+value with `set()` and tells of it on `changes$`, but checks no schema again and seals nothing.
 
 ## 16. Lifecycle and operations
 
@@ -474,7 +483,11 @@ draining → shutdown` (and `failed`).
   the start; it is retried in the background (1 s doubling to 30 s with jitter; a try that takes longer than
   `CONNECTIONS_PROBE_TIMEOUT_MS`, 10 s, is logged and given up), its operations fail at once
   with the area's unavailable error instead of a network timeout, and `/infra/ready` shows
-  `required` and `usedBy` per connection. Nest's terminus only reports health.
+  `required` and `usedBy` per connection. Nest's `@nestjs/terminus` 12.2 answers
+  `503 {"status":"shutting_down"}` from SIGTERM on (during `gracefulShutdownTimeoutMs`) and a
+  check with `degradedOnFailure()` gives `200 {"status":"degraded"}`; its checks are listed by
+  hand per route, and a driver's error text (host, port) goes into the answer. Nest's shutdown
+  has no upper bound: a hook that never settles keeps the process until SIGKILL (run on 12.5.1).
 - **Tasks:** `leyyo run entity.schema` starts the application to the bootstrap stage, runs the
   task and exits: a standard form of the scripts written with Nest's `createApplicationContext`.
 
@@ -482,8 +495,12 @@ draining → shutdown` (and `failed`).
 
 **Nest:** `@nestjs/microservices` covers TCP, Redis, NATS, MQTT, RMQ, Kafka and gRPC behind
 `@MessagePattern` / `@EventPattern`, at their lowest common denominator (consumer groups, retries
-and DLQs on Kafka are limited). Each ORM has its own module (`TypeOrmModule`, `MongooseModule`, ...),
-each working differently.
+and DLQs on Kafka are limited). HTTP runs on Express, Fastify or, since 12.5, bare `node:http`
+(`NodeAdapter` of `@nestjs/platform-node`). Each ORM has its own module (`TypeOrmModule`,
+`MongooseModule`, ...), each working differently. The official `@nestjs/outbox` (0.1.x, since
+2026-09) adds a transactional outbox: the write adds its message to the caller's transaction
+(`outbox.add(tx, message)`), a relay with leases, order per key, retries and a dead-letter table
+publishes it, and an inbox drops redelivered messages; stores for PostgreSQL and MySQL.
 
 **Leyyo:** every transport goes through `compileHandler`, so middleware, call scope, tracing and
 the error model are the same everywhere.
@@ -549,7 +566,9 @@ TypeORM's or MikroORM's migrations when that ORM is used, or Flyway or Liquibase
 application, with nothing that keeps two pods from running the same step. The engine is shared
 (`@leyyo/migrate`, 2026-11-20): the document stores have their migrations too
 (`@leyyo/document-migrate`: TS steps, a history collection, one pod at a time through a lease
-document, `leyyo migrate document --mongodb`); the other data source areas are still to come
+document, `leyyo migrate document --mongodb`), and the wide column databases too
+(`@leyyo/widecolumn-migrate`: CQL files on Cassandra, a lease cell written with `putIf`, the
+conditional write every driver has natively); the other data source areas are still to come
 (`docs/todo.md` [123]).
 
 ## 18. Security
@@ -770,8 +789,8 @@ Where Leyyo helps:
   with `@Suppress(key, reason)` where it concerns one class. The size of classes (more than 10
   endpoints or public methods) is checked by `leyyo/max-endpoints` and `leyyo/max-methods` of
   `@leyyo/cli-eslint` in the editor, `leyyo doctor` and CI, no longer at start.
-- `leyyo dev`: from a fresh clone to a running service in one command. The driver packages name
-  their servers (`@leyyo/sql-postgres` -> `my-postgres`); the CLI pulls, runs or starts each
+- `leyyo dev`: after `npm install`, a running service in one command. The CLI's catalog maps the
+  driver packages to their servers (`@leyyo/sql-postgres` -> `my-postgres`); it pulls, runs or starts each
   container from its catalog (never stopping or removing one), fills the missing variables of
   `.env`, starts the Aspire Dashboard and runs the service in watch mode with OTLP pointed at it,
   so the traces show up at once; a port clash stops it before anything runs. The Nest CLI starts
@@ -792,7 +811,7 @@ Learning load, in two parts:
 - **The first endpoint:** Nest is shorter. A module, a controller with `@Body() dto` and a class
   with class-validator decorators; Leyyo adds `@Input`, the FQN scope and the build step.
 - **A complete service:** Nest adds class-validator and class-transformer (or a Standard Schema
-  library), the swagger plugin, nestjs-cls, nestjs-i18n, terminus, CASL, modules with
+  library), the swagger plugin, nestjs-cls, nestjs-i18n (or the young `@nestjs/i18n`), terminus, CASL, modules with
   `forwardRef`, and the glue between them, each with its own model; since 12.1 cookies, CSRF and
   security headers are no longer on this list. Leyyo has these in one model, so the second month is shorter than the
   first day suggests.
@@ -825,7 +844,9 @@ Leyyo takes into its core what Nest adds later or not at all (async context, typ
 transport-neutral middleware, call scope, the error model, OpenTelemetry tracing, a test kit that
 runs handlers and contracts without a server, data source abstraction) and runs it all through one
 pipeline. Nest 12 narrowed the gap on its own terms: ESM packages, Standard Schema validation,
-an official hosted observability SDK, and since 12.1 cookies, CSRF and security headers. Its type system knows what TypeScript erases at runtime:
+an official hosted observability SDK, since 12.1 cookies, CSRF and security headers, and official
+packages for an outbox, i18n and bare `node:http`, with readiness that fails at shutdown in
+terminus. Its type system knows what TypeScript erases at runtime:
 generics, enums and literals by FQN, with typed reflection over every decorator and texts in the
 caller's language for errors and values. Its decorators are a platform of their own (targets,
 inheritance, conflicts, aliases, parametric rules), and its field rules one pipeline that covers
@@ -873,7 +894,9 @@ Nest, which leads only in small things (slightly shorter code for a plain CRUD, 
 survive a rename), in several applications per test process, in a mature GraphQL federation
 (Leyyo's subgraph is new since 2026-11-19), and for teams that want its own hosted APM. Nest 12
 moved several rows less than its headlines suggest: Standard Schema removes the `@Type` pitfall
-and the double declaration of rules, and 12.1 closes the cookie, CSRF and header gap, but the
+and the double declaration of rules (once its pipe is registered), 12.1 closes the cookie, CSRF and
+header gap, and `@nestjs/outbox`, `@nestjs/i18n` and terminus 12.2 close part of the
+outbox, i18n and shutdown gaps, but the
 decorators, the module graph, request scope, the untyped calls between services and the error
 model (one free `errorCode` string added) are those of v11.
 The choice in practice turns on what this table leaves out: that people already know Nest, and its
@@ -889,11 +912,14 @@ lists are not paired item by item.
 
 - `@ValidateNested()` or `@Type(() => X)` forgotten: nested input is not checked, silently. This
   holds on the class path, still the documented default; a route validated by a Standard Schema
-  (12.0) has no such pitfall.
+  (12.0) has no such pitfall, as long as `StandardSchemaValidationPipe` is registered.
+- `@Body({ schema })` without `StandardSchemaValidationPipe` registered checks nothing, silently
+  (run on 12.5.1: an invalid body answered 201).
 - "Nest can't resolve dependencies of X (?)": a dependency imported with `import type` or typed as
   an interface.
 - `forwardRef(() => X)` on both sides of a cycle, sensitive to the order of imports.
-- Output leaks without `ClassSerializerInterceptor` and `@Exclude` (a `password` field).
+- Output leaks without `ClassSerializerInterceptor` and `@Exclude` (a `password` field), or with
+  an ArkType schema in `@SerializeOptions` (it keeps undeclared keys by default).
 - `REQUEST` scope bubbles up and rebuilds the chain on every request.
 - Generics in Swagger by hand (`@ApiExtraModels`, `getSchemaPath`, `allOf`).
 - `emitDecoratorMetadata` under esbuild or SWC needs its own builder setup; `tsx` and esbuild

@@ -24,13 +24,15 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 What Spring has and Leyyo lacks.
 
 - [123][mid] Bring migrations to the other data source areas on `@leyyo/migrate` of
-  leyyo/migrate-mono (the engine, the SQL area and the document area done 2026-11-20): widecolumn
-  (CQL files, a lease row with LWT), graphdb (Cypher / Gremlin files, constraints, indexes),
+  leyyo/migrate-mono (the engine and the SQL, document and wide column areas done 2026-11-20):
+  graphdb (Cypher / Gremlin files, constraints, indexes),
   columnar and newsql (SQL), and search, vector, timeseries (TS steps: indexes, mappings, reindex).
-  - Each area is a package of its own repository (`@leyyo/widecolumn-migrate`, ...) like
-    `@leyyo/document-migrate`: its connections, its target (lock, history, how a step runs), its
-    file extension, its `*_MIGRATE_ON_START` (also set by `leyyo start --migrate`).
-  - A store without a lock uses `migrateLease` over a record of its own.
+  - Each area is a package of its own repository (`@leyyo/graphdb-migrate`, ...) like
+    `@leyyo/widecolumn-migrate`: its connections, its target (lock, history, how a step runs), its
+    file extension, its `*_MIGRATE_ON_START` (its prefix joins `MIGRATE_AREAS` of leyyo/cli-mono's
+    `local/start.ts`, so `leyyo start --migrate` sets it).
+  - A store without a lock uses `migrateLease` over an atomic conditional write of its own (an
+    insert that fails when taken and a CAS, as the document and wide column areas do).
   - The postgres drivers of timeseries and vector run on a sql connection, so their tables go into
     its sql migrations.
 - [47][low] Add a state machine (Spring Statemachine): states, transitions and guards, tied to an
@@ -117,14 +119,19 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   differences between versions for radar (`docs/products.md`, "The object catalog"); a class
   and its interface one object with one FQN, paired by the patterns the project chose,
   one or more of `i-prefix`, `like-suffix`, `impl-suffix`, `interface-suffix`, `default-prefix`,
-  given in `defineFqnScope(..., { pairs: [...] })`, where `@Fqn` takes `Impl` off the class name
+  given in `defineNamespace(..., { pairs: [...] })`, where `@Fqn` takes `Impl` off the class name
   and a `default-prefix` class gives its FQN itself (`@Fqn(FQN.of('Order'))`, the extractor warning
   when it is missing); names off the pattern only warned about (an
   ESLint `warn`, the extractor, `leyyo doctor`), never an error; they just make no pair.
+  - The `namespace` level (the user, 2026-11-20; see "Stereotypes and cards" in
+    `docs/site-home.md`): the list of namespaces (every FQN prefix, nested) and queries by prefix,
+    the objects classified under their namespace.
 - [60][low] Add namespaces to portal: an account owns FQN scope roots and npm scopes, proven by a
   DNS TXT record, GitHub (`io.github.<user>`) or npm; `leyyo.*` and `@leyyo` reserved; needed
   before the first publish, not to sign up; the catalog and market accept objects only under owned
   scopes, `leyyo new` only warns (`docs/products.md`, "Namespaces").
+  - The root an account owns is the top `namespace` (the user, 2026-11-20): one concept, [60]
+    owns the root, the catalog ([59]) classifies by every namespace below it.
 - [61][low] Lead the users of Leyyo to literals instead of enums and interfaces instead of classes
   (types only, erased by `import type`): `type-only` / `runtime` marks in the catalog, interface
   first in the documents, `leyyo generate` and studio writing only literals and interfaces,
@@ -246,22 +253,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
     `docs/site-home.md`); radar's notifications link to its changelog and migration pages, its
     tutorials open their blueprint in studio.
 - [23][low] Write tutorials and a getting-started guide.
-
-## Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [115][mid] `docs/hooks.md` section 7.4 joins `HUB_MESSAGING_COMMANDS` with `,` (`broker,queue`);
-  the field is a `List`, so `;` (`broker;queue`), as the app-hub README has it.
-- [116][mid] `docs/hooks.md` section 1 marks refusing routes under `/leyyo/` as to do; it is built
-  (`server-mono/workspaces/base/src/server/reserved-path.ts`).
-- [117][mid] `docs/orm-adapters.md` names the decorator `@InSearch`; leyyo/orm-mono exports
-  `Search`.
-- [118][mid] `docs/STATUS.md` (Phase 3-3) says a list answer is a plain array with `Total-Count` and
-  `Result-Offset` headers; `workspaces/http/src/list.ts` sends `{ items, pagination }` and no paging
-  headers.
-- [120][mid] `docs/hooks.md` 6.1.1 and 6.3 put `localEvents` in `@leyyo/core`; it moved to
-  `@leyyo/app-events` (leyyo/app-mono).
 
 ## From the SDK list (user, 2026-11-18)
 
