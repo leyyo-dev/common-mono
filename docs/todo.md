@@ -245,8 +245,10 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   - Add `leyyo.net` and `docs.leyyo.net` to the Worker `leyyo-site` once the domain is bought.
   - Move the other cards of `docs/site-home.md` into `src/data/cards.ts`, after the checks listed
     there ("Before publishing").
-  - The documents per major version (`docs.leyyo.net/v3/...`); radar's notifications link to its
-    changelog and migration pages, its tutorials open their blueprint in studio.
+  - The documents per line of the platform from one source (`docs.leyyo.net/v3/...`: `minVer` /
+    `maxVer` per page, `<Since>` / `<Until>` blocks; "Versions of the docs" in
+    `docs/site-home.md`); radar's notifications link to its changelog and migration pages, its
+    tutorials open their blueprint in studio.
 - [23][low] Write tutorials and a getting-started guide.
 
 ## Docs out of date (user, 2026-11-17)

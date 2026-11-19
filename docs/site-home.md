@@ -11,9 +11,9 @@ the comparisons with NestJS, card by card.
 - Tooling (proposed by Claude; built on it with the user's go-ahead, 2026-11-18): Starlight (Astro) for `leyyo.net` and
   `docs.leyyo.net`; the products (radar, studio, market, portal) stay Angular. A docs site is
   static pages from Markdown: Starlight brings search (Pagefind), dark mode, i18n, "edit this page"
-  and code blocks; Angular would need all of them written. Each major version is built from its
-  own branch and published under `docs.leyyo.net/v3/...`. The project is leyyo/site, one project
-  of type `x-site`, not a monorepo.
+  and code blocks; Angular would need all of them written. The versions of the docs come from one
+  source (see "Versions of the docs" below). The project is leyyo/site, one project of type
+  `x-site`, not a monorepo.
 - Static site (the user, 2026-11-18): pages are HTML made at build time, with no database, cache
   or template engine at runtime. Content changes through a pull request; CI builds and publishes.
   The comparison cards are one data file read by the landing page and the full comparison; search
@@ -22,11 +22,42 @@ the comparisons with NestJS, card by card.
 - Hosting: Cloudflare (the user, 2026-11-18). Set up 2026-11-19 as Workers Builds, not Pages: the
   Worker `leyyo-site` serves `dist/` as static assets (`wrangler.jsonc`), built on Node.js 24
   (`NODE_VERSION`), at `leyyo-site.mustafayelmer.workers.dev` until the domain is connected. `leyyo.net` and
-  `docs.leyyo.net` are its custom domains; each major version of the docs is a build of its own
-  branch.
+  `docs.leyyo.net` are its custom domains.
 - The look: the brand of `docs/brand/` (Jost, blue `#4F46E5` / `#818CF8`, turquoise `#14B8A6` /
   `#5EEAD4`), a hero with the motto, then the comparison cards, then a link to the full comparison
   (`docs.leyyo.net/nestjs`, made from `docs/nestjs-comparison.md`).
+
+## Versions of the docs
+
+Decided 2026-11-19 (the user): one source for every version, no copy per version and no branch per
+version. Most pages are the same in every version; a copy would repeat 99% of them, and a fix would
+be made in each copy.
+
+- A version is a **line of the platform** (the user), not the version of a package. The line is the
+  major of `@leyyo/core` (proposed by Claude: every leyyo package depends on `@leyyo/core`, so its
+  major marks what fits together). `src/data/versions.ts` lists the lines: `id` (`'2'`), `label`
+  (`leyyo 2`), `status` (`next`, `current`, `old`) and the package ranges of the line, shown on
+  its start page.
+- A page says the lines it applies to in its frontmatter: `minVer` and `maxVer`, both inclusive,
+  both optional (no `minVer`: from the first line; no `maxVer`: up to the newest). A page that
+  appeared in leyyo 3 has `minVer: '3'`; one removed after leyyo 3 has `maxVer: '3'`.
+- A part of a page that differs uses blocks: `<Since v="3">...</Since>`, `<Until v="2">...</Until>`
+  (both inclusive). A page whose blocks grow past about a third of it is split into two pages with
+  ranges that don't overlap; the blocks are for small differences.
+- The build makes one route per line and page: `docs.leyyo.net/v2/...`, `docs.leyyo.net/v3/...`;
+  the routes without a line (`docs.leyyo.net/...`) are the `current` line. A line only gets the
+  pages whose range holds it, and the sidebar of a line lists only those.
+- A switch in the header changes the line and keeps the page; when the page is not in that line,
+  it opens the line's start page and says so.
+- Search: Pagefind indexes every line with the line as a filter (`data-pagefind-filter`), and a
+  search runs in the line of the page.
+- Starlight's versions plugin (`starlight-versions`) is not used: it copies the pages of each
+  version into a folder of their own, the copy this design avoids. The routes are made by our own
+  pages (`getStaticPaths` over the pages times the lines, rendered with `StarlightPage`).
+- The comparison cards carry `minVer` / `maxVer` too, so a card that changes with a line stays one
+  card.
+- Old lines stay built and reachable; an `old` line shows a banner with a link to the same page in
+  the `current` line.
 
 ## The landing page
 
@@ -36,7 +67,22 @@ Drawn with the user on 2026-11-18, in this order:
 2. The hero: the motto on two lines, one sentence ("The same service as in NestJS, with less to
    write, less to remember, and nothing left to chance in production."), "Get started" and "Side by
    side with NestJS".
-3. **What matters most to you?** One question, seven answers, each an everyday phrase for a tag:
+3. **Who are you?** (the user, 2026-11-19; it replaced "What matters" on the landing page). Four
+   answers, each with a sentence, its next steps (only pages that exist) and the cards of its tags
+   (any of them); the choice goes into the address (`leyyo.net/?for=serverless`). An answer whose
+   tags have no card on the page is not shown. The data is `src/data/personas.ts` of leyyo/site.
+
+   | Answer                                  | Tags                                           |
+   | --------------------------------------- | ---------------------------------------------- |
+   | I'm learning the system                 | `short-code`, `modernity`                      |
+   | I build large or enterprise projects    | `security`, `observability`, `standardization` |
+   | I'm after something small or serverless | `portability`, `cold-start`                    |
+   | I want to write my own leyyo packages   | `modernity`                                    |
+
+   A tag of a card on the landing page opens the comparison page on that tag.
+
+   **What matters most to you?** moved to "Side by side with NestJS" (`/vs-nestjs/`) on
+   2026-11-19; there it works as written below. One question, seven answers, each an everyday phrase for a tag:
 
    | Answer                 | Under it                       | Tag               |
    | ---------------------- | ------------------------------ | ----------------- |
@@ -1696,6 +1742,85 @@ its own by itself: a class that should differ per copy reads its settings by `ge
 or is provided with `useFactory`. Fair note: a Nest token can be a `Symbol` or a class instead of
 a string; the module, `exports` and the unchecked type stay. The difference is moderate: keep the
 card small, next to card 42.
+
+### 44. Relations without joins, N+1 or stale names
+
+Tags: `standardization`, `short-code` (`performance` left out on the site: no speed claims before
+todo [78]).
+
+Checked against NestJS 12.5 on 2026-11-19 and on the site (`relations`, `/vs-nestjs/` only, not on
+the landing page). Nest has no relation layer of its own; a Nest project uses the ORM's relations
+(TypeORM `relations` with `select`, Prisma `include` / `select`, MikroORM `populate`) inside one
+database, and its own calls across services (`@nestjs/axios` or a `ClientProxy` of
+`@nestjs/microservices`); DataLoader batches per request, mostly with GraphQL. The NestJS side
+below is the best form: the join with `select` (only `id` and `name` of the branch), one batched
+call for the models, a `Map`. The title names the pain; "pair" and "portion" appear only inside
+the card.
+
+A list of 100 order lines of Velo (`@leyyo/test-velo`, `docs/velo.md` of leyyo/test-mono), each
+with its bike model and branch; the models live in the catalog service.
+
+```ts
+// NestJS + TypeORM + @nestjs/axios: order-line.service.ts
+const lines = await this.lines.find({
+  relations: { branch: true },
+  select: { id: true, quantity: true, modelId: true, branch: { id: true, name: true } },
+  take: 100,
+});
+const ids = [...new Set(lines.map((l) => l.modelId))];
+const { data } = await firstValueFrom(
+  this.http.post<ModelPairDto[]>(`${CATALOG_URL}/models/pairs`, { ids }),
+);
+const byId = new Map(data.map((m) => [m.id, m]));
+return lines.map(({ modelId, ...l }) => ({ ...l, model: byId.get(modelId) }));
+
+// the catalog service: models.controller.ts, its IdsDto and ModelPairDto by hand
+@Post('pairs')
+pairs(@Body() { ids }: IdsDto): Promise<ModelPairDto[]> {
+  return this.models.find({ where: { id: In(ids) }, select: { id: true, name: true } });
+}
+```
+
+```ts
+// leyyo: order-line.ts
+@Entity('com.velo.sales.OrderLine')
+class OrderLine {
+  @Field('object') @Relation(() => BikeModel) model!: { id: string }; // of the catalog service
+  @Field('object') @Relation(() => Branch) branch!: { id: string };
+  @Field('integer') quantity!: number;
+}
+
+// main.ts, once
+pairSources.remote(BikeModel, inject(BikeModelRemote));
+
+// order-line.service.ts
+const views = await lines.views(docs);
+// [{ model: { id: 'corvelli-rondine', name: 'Rondine' },
+//    branch: { id: 'velo-istanbul', name: 'Velo Kadıköy' }, quantity: 2 }, ...]
+// a model that is gone: { id: 'corvelli-gheppio', name: '?corvelli-gheppio' }
+```
+
+The record stores a portion: only ids (`model: { id }`, nested ids such as `brand.country.id` for
+filters and groups), no join. Going out, the portions become pairs (`{ id, name }`): each target
+is read once for the whole list, all targets at the same time, so 100 lines cost two reads, one
+per target (entity-mono `docs/design.md` 4.5). Names are never stale, since they are not stored;
+a source that is missing, deleted or can't be read is `?{id}` instead of a failed answer, the same
+in every case (whether it was deleted is not told outside; `views` of entity-mono's `repo.ts`).
+Going in, only the first level's `id` is read; a name sent by the client is dropped and the
+portion is built from the target's record (4.4). The pair routes (`GET .../pairs` for a page with
+a query, `POST .../pairs` for ids) are made from the entity, not written by hand (section 15).
+
+Fair note: the idea has relatives (DDD's reference by identity, DataLoader, JSON:API
+relationships, the lookups of ERPs); what is new is that it is a primitive of the framework, with
+one shape, made routes and batching. A stored portion keeps the state of its day on purpose (a
+sale keeps its brand's country). No "most developers get this wrong" line: the example shows it.
+
+Corrected in the check (2026-11-19): the leyyo side had `@Infer()` with typed portion fields; no
+entity is written with `@Infer` yet and an entity served over HTTP needs `@Field('object')` on its
+relations (`leyyo.entity.http.missing-field-type`), so the card uses `@Field`. A missing source
+had `isDeleted: true`; `views` answers only `?{id}`. The NestJS side gained `select` and a `Map`
+(its best form) and the catalog's route. The Velo ids come from `veloModels` and `veloBranches`.
+Later: the `@Infer` form of an entity, once `leyyo fill` covers entities.
 
 ### Proposals left out
 
