@@ -192,7 +192,7 @@ class's role besides the decorators the developer happens to read through `Refle
 `DiscoveryService`.
 
 **What Leyyo offers.** Every class, type, error and decorator can have a fully qualified name
-(`@Fqn(scope)`, `defineFqnScope('com.acme.orders')`), and `stereotypes` records the role each class
+(`@Fqn(scope)`, `defineNamespace('com.acme.orders')`), and `stereotypes` records the role each class
 plays, given by its decorator, never by the developer.
 
 ```ts

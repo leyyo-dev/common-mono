@@ -286,3 +286,31 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   `.record-removed`; entity-mono [27]) and stores them; the old and new values of `@InHistory`
   fields come in the events, `@Pii` and `@Encrypted` ones encrypted with `@leyyo/protect`. Keeping
   the history is not entity-mono's job (the user, 2026-11-18).
+
+## From the card check against NestJS 12.5 (user, 2026-11-20)
+
+- [127][mid] Make `routesOf` of `@leyyo/common-http` (`workspaces/http/src/route.ts`) read the
+  handler signature recorded in `types.json`, not only `@Input` / `@Output`: a route that takes
+  its types from its signature is documented as `204 Done` with no schema by leyyo/doc-mono's
+  OpenAPI (`openapi/src/openapi.ts`), and its answer is not cast by the `@Remote` client of
+  leyyo/http-mono (`remote.ts`); the server itself reads the signature. Card 2 of
+  `docs/site-home.md` waits for it.
+- [128][mid] Fix the warning of output stripping in `workspaces/core/src/pipeline/dto.ts`: on an
+  `@Output` it logs "undeclared input fields were dropped" and its fix suggests
+  `@AllowExtraProperties()`, which would turn the output whitelist off; a DTO with `@Strict` or
+  `extra: 'reject'` used as `@Output` answers 500 whenever the row has extra columns.
+- [129][mid] Let input skip the type check of a `@ServerSet` field: `@Field('leyyo.core.PlainText')
+@ServerSet() id!: string` makes `parseInput({ id: 'forged', ... })` throw `TypeMismatchError`
+  ("Expected leyyo.core.PlainText at $.id, got undefined"), so every input is refused; only
+  `@Field('... | undefined') id?: string` works (test `[53.7.5]`). Seen on core 2.0.47 and 2.0.16.
+- [130][mid] Refuse a decorator factory where a definition is expected: `registry.classesBy(Audited)`
+  answers `[]` and `@ClearProto({ decorators: [Audited] })` removes nothing, silently; both need
+  the definition (`auditedDef` or `registry.get(Audited)`). Make it a developer error at the call.
+- [131][mid] Let the validators be dropped as a group: they carry `category: 'validator'` and no
+  tag, so `decoratorsOf(cls, { tags: ['validator'] })` answers `[]` and
+  `@ClearProto({ tags: ['validator'] })` keeps them (validation still fails), while `@ClearProto`
+  has no `category` option; test `[1.5.2]` passes only with a fake definition tagged `validator`.
+  Give the validators the tag, or `@ClearProto` a `category` option.
+- [132][mid] Check the keys of `@Inject` accessors at the lock: an eager `@Injectable` whose
+  accessor key has no provider passes `lifecycle.start()` and throws `leyyo.core.di.no-provider`
+  only on the first read, while Nest fails the start. Card 12 of `docs/site-home.md` waits for it.

@@ -1,5 +1,5 @@
 import { DeveloperError } from '../errors/base.error.ts';
-import { FqnScope, setFqn } from './fqn.ts';
+import { Namespace, setFqn } from './fqn.ts';
 import { registry, type DecoratorRef } from './registry.ts';
 
 /**
@@ -57,29 +57,29 @@ const closedForAssign = builtin('leyyo.core.ClosedForAssign', () =>
 export const ClosedForAssign = closedForAssign.factory(() => closedForAssign.decorate());
 
 const fqnDecorator = builtin('leyyo.core.Fqn', () =>
-  registry.$leyyo.defineSystem<string | FqnScope>({
+  registry.$leyyo.defineSystem<string | Namespace>({
     fqn: 'leyyo.core.Fqn',
     targets: ['class'],
     inherit: 'none',
     validate(fqn) {
-      if (!(fqn instanceof FqnScope) && (typeof fqn !== 'string' || fqn === '')) {
+      if (!(fqn instanceof Namespace) && (typeof fqn !== 'string' || fqn === '')) {
         throw new DeveloperError('leyyo.core.fqn.invalid', '@Fqn requires a non-empty name', {
           fqn,
-          hint: '@Fqn gives the class its fully qualified name, so it needs a name or the project scope.',
-          fix: "Pass the name or the scope: @Fqn('com.acme.sales.OrderService') or @Fqn(FQN).",
+          hint: '@Fqn gives the class its fully qualified name, so it needs a name or the namespace of the project.',
+          fix: "Pass the name or the namespace: @Fqn('com.acme.sales.OrderService') or @Fqn(FQN).",
         });
       }
     },
     onDecorate(fqn, context) {
       let name: string;
-      if (fqn instanceof FqnScope) {
+      if (fqn instanceof Namespace) {
         if (context.name === undefined || typeof context.name !== 'string') {
           throw new DeveloperError(
             'leyyo.core.fqn.anonymous',
-            '@Fqn with a scope needs a named class; give the name: @Fqn(FQN.of(...))',
+            '@Fqn with a namespace needs a named class; give the name: @Fqn(FQN.of(...))',
             {
-              scope: fqn.prefix,
-              hint: '@Fqn(FQN) adds the class name to the scope, and an anonymous class has none.',
+              namespace: fqn.prefix,
+              hint: '@Fqn(FQN) adds the class name to the namespace, and an anonymous class has none.',
               fix: "Name the class (class OrderService ...), or give the name yourself: @Fqn(FQN.of('OrderService')).",
             },
           );
@@ -97,6 +97,6 @@ const fqnDecorator = builtin('leyyo.core.Fqn', () =>
 
 /**
  * Gives the class a Java-style fully qualified name: `@Fqn('com.yelmer.sales.OrderService')`, or
- * with the project's scope `@Fqn(FQN)`, which adds the class name (`FQN.of('OrderService')`).
+ * with the project's namespace `@Fqn(FQN)`, which adds the class name (`FQN.of('OrderService')`).
  */
-export const Fqn = fqnDecorator.factory((fqn: string | FqnScope) => fqnDecorator.decorate(fqn));
+export const Fqn = fqnDecorator.factory((fqn: string | Namespace) => fqnDecorator.decorate(fqn));

@@ -128,16 +128,16 @@ export function ensureName(target: (...args: never[]) => unknown, prefix = 'Anon
 }
 
 /**
- * The FQN prefix of a project, defined once (e.g. in `src/fqn.ts`) and never exported from the
+ * The namespace of a project (its FQN prefix), defined once (e.g. in `src/fqn.ts`) and never exported from the
  * package, so nobody writes `com.yelmer.sales.` by hand:
- * `export const FQN = defineFqnScope('com.yelmer.sales')`, then `FQN.of('UserService')`.
+ * `export const FQN = defineNamespace('com.yelmer.sales')`, then `FQN.of('UserService')`.
  */
-export class FqnScope {
+export class Namespace {
   /** The prefix, e.g. `com.yelmer.sales`. */
   readonly prefix: string;
 
   /**
-   * Creates the scope; use `defineFqnScope`.
+   * Creates the namespace; use `defineNamespace`.
    * @throws {DeveloperError} `leyyo.core.fqn.invalid` for a malformed prefix.
    */
   constructor(prefix: string) {
@@ -145,7 +145,7 @@ export class FqnScope {
       throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN prefix "${prefix}"`, {
         fqn: prefix,
         hint: 'An FQN is dot-separated identifier segments (letters, digits, _, $, -), so it can name the target everywhere the same way.',
-        fix: "Give the scope a dotted prefix without a trailing dot: export const FQN = defineFqnScope('com.acme.sales');",
+        fix: "Give the namespace a dotted prefix without a trailing dot: export const FQN = defineNamespace('com.acme.sales');",
       });
     }
     this.prefix = prefix;
@@ -153,7 +153,7 @@ export class FqnScope {
   }
 
   /**
-   * The FQN of a name in this scope: `FQN.of('UserService')` → `com.yelmer.sales.UserService`.
+   * The FQN of a name in this namespace: `FQN.of('UserService')` → `com.yelmer.sales.UserService`.
    * @throws {DeveloperError} `leyyo.core.fqn.invalid` when the result is not a valid FQN.
    */
   of(name: string): string {
@@ -161,17 +161,17 @@ export class FqnScope {
     if (!isValidFqn(fqn)) {
       throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN "${fqn}"`, {
         fqn,
-        scope: this.prefix,
+        namespace: this.prefix,
         hint: 'An FQN is dot-separated identifier segments (letters, digits, _, $, -), so it can name the target everywhere the same way.',
-        fix: `Pass identifier segments without a leading or trailing dot to the scope of ${this.prefix}: FQN.of('OrderService') or FQN.of('orders.OrderService').`,
+        fix: `Pass identifier segments without a leading or trailing dot to the namespace ${this.prefix}: FQN.of('OrderService') or FQN.of('orders.OrderService').`,
       });
     }
     return fqn;
   }
 
-  /** A narrower scope: `FQN.sub('orders')` → `com.yelmer.sales.orders`. */
-  sub(name: string): FqnScope {
-    return new FqnScope(this.of(name));
+  /** A narrower namespace inside this one: `FQN.sub('orders')` → `com.yelmer.sales.orders`. */
+  sub(name: string): Namespace {
+    return new Namespace(this.of(name));
   }
 
   /** The prefix. */
@@ -180,7 +180,10 @@ export class FqnScope {
   }
 }
 
-/** Defines the FQN scope of a project; see `FqnScope`. */
-export function defineFqnScope(prefix: string): FqnScope {
-  return new FqnScope(prefix);
+/**
+ * Defines the namespace of a project (an FQN prefix; not TypeScript's `namespace`); see
+ * `Namespace`.
+ */
+export function defineNamespace(prefix: string): Namespace {
+  return new Namespace(prefix);
 }

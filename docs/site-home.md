@@ -99,10 +99,13 @@ Drawn with the user on 2026-11-18, in this order:
    and do the same. The choice goes into the address (`leyyo.net/#security`), so a link opens the
    page on that tag; without a choice every card shows.
 
-4. The cards, the strongest first: a full API from one entity (cards 3 and 4 together), output is
-   a whitelist (1), personal data (15), one correlation id (19), serverless (17), types stay types
-   (5). Every tag needs at least two cards on the page; `modernity`, `portability` and `cold-start`
-   have one or two today, so the full comparison fills them when a tag is chosen.
+4. The cards, the strongest first: personal data (15), one correlation id (19), relations (44,
+   added 2026-11-20: the only `standardization` card, for the "enterprise" answer), serverless
+   (17), types stay types (5). A full API from one entity (cards 3 and 4 together) and output is a
+   whitelist (1) come back after their recheck against NestJS 12.5. Every tag needs at least two
+   cards on the page; `standardization`, `modernity`, `portability` and `cold-start` have one or
+   two today, so the full comparison fills them when a tag is chosen. The order is the order of
+   `src/data/cards.ts`, the same on `/vs-nestjs/`.
 5. A band: "See all 39 side by side" and "Full comparison".
 6. The line: NestJS is a project of its own authors; leyyo is not affiliated with it.
 
@@ -161,160 +164,162 @@ proves. The tags (the user named the first six, `portability` and `observability
 | `observability`   | logs, metrics and traces that join without code                           |
 | `reliability`     | nothing is lost or done twice when a pod or a dependency fails (proposed) |
 
+## Stereotypes and cards
+
+Asked by the user on 2026-11-20 ("start from the stereotypes, so we see where we are missing"):
+every stereotype the code defines (`StereotypeMap` of `@leyyo/core`, extended by the packages
+with `stereotypes.define`), grouped by the package that defines it, with the cards that show it.
+**Bold** cards are on the site (updated 2026-11-20, after the check against NestJS 12.5); the rest wait or are off the site; dropped cards are left out. The card checks go on in the order
+of the gaps below.
+
+### leyyo/core
+
+| Stereotype    | What it is (its description in the code)                | Cards                  | Gap                                            |
+| ------------- | ------------------------------------------------------- | ---------------------- | ---------------------------------------------- |
+| `service`     | A class the container creates                           | **8**, **9**, 10       |                                                |
+| `host`        | A class that holds endpoints of one context             | **17**                 |                                                |
+| `provider`    | A provider of an area; the area is its sub-kind         | **17**, **35**         |                                                |
+| `dto`         | A class whose fields carry types and rules              | 2, **3**               |                                                |
+| `type`        | A type usable in type expressions by its FQN            | 2, **5**               |                                                |
+| `enum`        | An enum with an FQN                                     | **5**                  | texts of an enum's values                      |
+| `literal`     | A list of allowed values with an FQN                    | none                   | **no card**: literals over enums, their texts  |
+| `config`      | A config section read from the environment and files    | 13, 26                 | none on the site                               |
+| `settings`    | Tuning values with defaults in code, never from the env | none                   | **no card**: changed while running from a file |
+| `error`       | An error class                                          | 12, **14**, 23         | errors across services (cand.)                 |
+| `decorator`   | A decorator definition                                  | 41                     | none on the site                               |
+| `validator`   | A validator of DTO fields                               | **40**                 | every validator (cand.)                        |
+| `pipe`        | A pipe of DTO fields                                    | **15**                 | every pipeline by stage (cand.)                |
+| `enricher`    | Middleware that writes into the call context            | **20**, **21**         |                                                |
+| `check`       | Middleware that answers yes or no                       | none                   | **no card**                                    |
+| `interceptor` | Middleware that wraps the handler                       | **7**                  |                                                |
+| `rule`        | A class rule that builds a base class                   | **40**                 |                                                |
+| `asl`         | A set of call context fields                            | **19**, **20**, **21** | default fields, own fields, memo (cand.)       |
+| `unit`        | A unit of the catalog, loaded on demand                 | 10                     | none on the site                               |
+| `overrider`   | A class that replaces another one                       | **42**                 |                                                |
+
+### Transports and their contract
+
+| Package              | Stereotypes                                 | Cards                | Gap                                  |
+| -------------------- | ------------------------------------------- | -------------------- | ------------------------------------ |
+| leyyo/common-http    | `contract`                                  | **3**, **34**        | typed client (cand.)                 |
+| leyyo/server         | `controller`                                | **3**, **7**, 24, 31 |                                      |
+| leyyo/http-mono      | `remote`                                    | **44**               | typed client, errors across services |
+| leyyo/graphql-mono   | `resolver`                                  | none                 | **no card**                          |
+| leyyo/grpc-mono      | `grpc-controller`                           | none                 | **no card**                          |
+| leyyo/websocket-mono | `ws-controller`                             | none                 | **no card**                          |
+| leyyo/broker-mono    | `broker`, `producer`, `listener`            | **19**, 33           | event versions (cand.)               |
+| leyyo/pubsub-mono    | `pubsub`, `publisher`, `subscriber`         | none                 | **no card**                          |
+| leyyo/mqtt-mono      | `mqtt`, `mqtt-publisher`, `mqtt-subscriber` | none                 | **no card**                          |
+| leyyo/queue-mono     | `queue`, `dispatcher`, `worker`             | none                 | **no card**                          |
+| leyyo/scheduler-mono | `scheduler`                                 | none                 | **no card**; drain time (cand.)      |
+| leyyo/cqrs-mono      | `command-handler`, `query-handler`          | none                 | **no card**                          |
+
+### Data and security
+
+| Package               | Stereotypes                    | Cards                                 | Gap         |
+| --------------------- | ------------------------------ | ------------------------------------- | ----------- |
+| leyyo/entity-mono     | `entity` (a sub-kind of `dto`) | **5**, **27**, **28**, **30**, **44** |             |
+| leyyo/entity-mono     | `repository`                   | **27**, **28**, **44**                |             |
+| leyyo/timeseries-mono | `timeseries`                   | none                                  | **no card** |
+| leyyo/security-mono   | `policy`, `access`             | **30**                                |             |
+
+Cards that show no stereotype but a feature of the platform: 22 (metrics and traces), 25 (texts
+from the hub), 32 (readiness), 35 (local servers), 36 (cookies and keys), 38 (test data), 39 (a
+migration tool).
+
+Words with more than one meaning (namespace, package, scope, module, provider, area, context,
+mode, rule, ...) are in `docs/glossary.md`; it goes into the docs of the site later.
+
+### The `namespace` stereotype (the user, 2026-11-20)
+
+A virtual stereotype: the FQN without its last segment (`com.velo.sales` for
+`com.velo.sales.OrderLine`). Namespaces nest (`com.velo` holds `com.velo.sales`, which holds the
+object `com.velo.sales.OrderLine`), like Java packages or C# namespaces, and objects are classified
+under their namespace. It is not TypeScript's `namespace` keyword; nothing of it is in the code.
+The name was the user's choice over "package", which collides with the npm package.
+
+- In code today: `defineNamespace('com.velo.sales')` in `src/namespace.ts` is the project's root, and
+  `FQN.sub('orders')` a narrower namespace (`com.velo.sales.orders`); `@Fqn(FQN)` adds the class
+  name. These only build names: the registry keeps no list of namespaces and has no query by
+  prefix.
+- todo [59] (the object catalog) gets the namespace level: the list of namespaces and queries by
+  prefix.
+- todo [60] (namespaces in portal, `docs/products.md`): an account owns a root namespace
+  (`com.acme`, like Maven's `groupId`) and may delegate one below it; the root is the top
+  namespace. One concept: [60] is who owns a root, the stereotype is every prefix that classifies.
+- Not built yet.
+
 ## The cards
 
 Order on the page: 1 to 4 large, 5 and 6 as small cards, the rest in the full comparison or
 further down.
 
-### 1. Output is a whitelist
+### 1. Output is a whitelist (dropped 2026-11-20)
 
-Tags: `security`, `short-code`.
-
-> Recheck against NestJS 12.5 (2026-11-19): NestJS 12 has `StandardSchemaSerializerInterceptor` with `@SerializeOptions({ schema })`: the output is checked against a schema, so a new field does not leak on that path. The card holds only for the class-transformer path; rewrite it or drop it. Taken off the site on 2026-11-19.
-
-Next month someone adds `resetToken` to the users table. What does `GET /users/42` send?
-
-```ts
-// NestJS: a list of what to hide
-class UserEntity {
-  id: string;
-  email: string;
-  @Exclude() passwordHash: string;
-  resetToken: string; // new
-
-  constructor(p: Partial<UserEntity>) {
-    Object.assign(this, p);
-  }
-}
-
-@UseInterceptors(ClassSerializerInterceptor)
-@Get(':id')
-async findOne(@Param('id') id: string) {
-  return new UserEntity(await this.users.findOne(id));
-}
-// → { id, email, resetToken }: leaks
-```
-
-```ts
-// leyyo: a list of what to send
-interface UserDto {
-  id: string;
-  email: Email;
-}
-
-@Get('/:userId')
-@Output(UserDto)
-one(input: UserIdDto) {
-  return this.users.get(input);
-}
-// → { id, email }: nothing new leaves
-```
-
-And when the repository returns a plain object (Prisma, a raw query), `ClassSerializerInterceptor`
-has no class to read: every column leaves, `passwordHash` included.
+Dropped after the recheck against NestJS 12.5.1 (run 2026-11-20): with
+`StandardSchemaSerializerInterceptor` and a zod or Valibot schema in `@SerializeOptions`,
+undeclared fields are stripped, so a new column doesn't leak (checked: `{ id, email }` only). Only
+the class-transformer path leaks (`@Exclude` is a list of what to hide), and so does an ArkType
+schema by default (`type({...})` keeps undeclared keys unless `'+': 'delete'`). On both sides a
+route without a declared output sends everything. The full comparison keeps these points; "the
+type is the whitelist" is card 37's point.
 
 ### 2. Generics that survive runtime
 
-Tags: `type-safety`, `short-code`.
+Tags: `short-code`.
 
-> Recheck against NestJS 12.5 (2026-11-19): On NestJS 12's schema path a schema function checks the items of a generic wrapper; the card holds only for class-validator.
+> Waits (2026-11-20) for todo [127]: `routesOf` of `@leyyo/common-http`, which OpenAPI
+> (leyyo/doc-mono) and `@Remote` read, takes only `@Input` / `@Output`, not the signature recorded
+> in `types.json`; a signature-only route is documented as `204 Done`. Until it reads the signature,
+> the leyyo side needs `@Output(...)` and the card shows one decorator against two. Checked against
+> NestJS 12.5.1: on the Standard Schema path a schema function checks and documents the items.
 
-Every list answers `Page<OrderDto>`. Check the items, document them.
+Every list answers a page of orders. Check the items, document them.
 
 ```ts
-// NestJS: per wrapper, by hand
-class Page<T> {
-  @ApiProperty() total: number;
-  items: T[];
-}
-
-const ApiPage = <M extends Type>(m: M) =>
-  applyDecorators(
-    ApiExtraModels(Page, m),
-    ApiOkResponse({
-      schema: {
-        allOf: [
-          { $ref: getSchemaPath(Page) },
-          { properties: { items: { type: 'array', items: { $ref: getSchemaPath(m) } } } },
-        ],
-      },
-    }),
-  );
+// NestJS 12 + zod: a schema function, two decorators per route
+const pageOf = <T extends z.ZodType>(item: T) =>
+  z.object({ items: z.array(item), total: z.int() });
+const OrderPage = pageOf(orderSchema);
 
 @Get()
-@ApiPage(OrderDto)
-list(): Promise<Page<OrderDto>> { ... }
-// Swagger: yes. Items checked: no. At runtime Page<OrderDto> is just Page.
+@SerializeOptions({ schema: OrderPage }) // checks the items (StandardSchemaSerializerInterceptor)
+@ApiOkResponse({ standardSchema: OrderPage }) // documents them
+list(): Promise<z.infer<typeof OrderPage>> { ... }
+// The class path (class-validator, @ApiExtraModels + getSchemaPath + allOf) checks no items.
 ```
 
 ```ts
-// leyyo: just TypeScript
-interface Page<T> {
+// leyyo: the signature
+export interface Page<T> {
   items: T[];
   total: Integer;
 }
 
-@Get('/')
-list(): Promise<Page<OrderDto>> { ... }
-// No decorator: OpenAPI, cast, validation and the output whitelist read Page<OrderDto>.
+@Controller()
+@Fqn(FQN.of('OrderController'))
+export class OrderController {
+  @Get('/orders')
+  list(): Promise<Page<OrderDto>> { ... }
+}
+// leyyo gen records Page<OrderDto>; cast, validation and the output whitelist read it.
 ```
 
-Note under the card: `leyyo gen` reads the types once, at build time, into `types.json`; nothing is
-added to the source. The handler takes its types from its signature since 2026-11-17.
+Note under the card: `leyyo gen` reads the types once, at build time, into `types.json`; a
+controller without an FQN gets no record (no warning yet).
 
-### 3. Paged lists, out of the box
+### 3. A full API from one entity (cards 3 and 4 merged, 2026-11-20)
 
-Tags: `standardization`, `short-code`.
+Tags: `short-code`, `standardization`, `portability` (`security` dropped: both sides whitelist the
+fields, and nestjs-paginate whitelists the operators per column).
 
-`GET /orders?limit=20&offset=40` answers `{ items, pagination }`. Every service, the same way.
-
-```ts
-// NestJS: every team writes its own
-class PageQueryDto {
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100)
-  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
-  limit = 20;
-
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0)
-  @ApiPropertyOptional({ minimum: 0, default: 0 })
-  offset = 0;
-}
-
-class Page<T> {
-  @ApiProperty() total: number;
-  @ApiProperty() limit: number;
-  @ApiProperty() offset: number;
-  items: T[];
-}
-// + the ApiPage decorator of card 2
-
-@Get()
-@ApiPage(OrderDto)
-list(@Query() q: PageQueryDto): Promise<Page<OrderDto>> { ... }
-// main.ts, or limit stays a string: new ValidationPipe({ transform: true })
-// ?limit=500 → 400. Next service, next team: page, size, data, meta…
-```
-
-```ts
-// leyyo: one contract (@leyyo/common-http: PageQuery, HttpList<T>)
-@Get('/')
-async list(input: PageQuery): Promise<HttpList<OrderDto>> {
-  const [orders, total] = await this.orders.page(input);
-  return HttpList.of(orders, { ...input, total });
-}
-
-// search, filters and sort:
-@Post('/filter')
-async filter(input: HttpFilterRequest): Promise<HttpList<OrderDto>> { ... }
-// ?limit=500 → corrected to 100, the call goes on; pagination.limit says 100.
-// Filters by allowed field and operator only; anything else is a 400, never a raw query.
-```
-
-### 4. Filters from the browser, safe by design
-
-Tags: `security`, `standardization`, `short-code`.
-
-> Recheck against NestJS 12.5 (2026-11-19): `@ValidateNested` / `@Type` is only the class-validator path in NestJS 12; with a schema the nested parts are checked. The site's merged card ("A full API from one entity", cards 3 and 4) was taken off the site until this card is rechecked.
+Checked against NestJS 12.5.1 with nestjs-paginate 16 and TypeORM 1.1 (run 2026-11-20) and on
+the site (`entity-api`). Nest has no CRUD layer: its best form is nestjs-paginate for the list and
+`nest g resource` for the rest (@dataui/crud was last released in 2024). On the Nest side
+`?limit=500` gives 100; an unlisted filter is ignored silently unless `throwOnInvalidFilter`
+(then 400 `Column 'note' is not filterable`); the answer is `{ data, meta, links }`, by page. Not
+built yet on the leyyo side: the operators of a filter are not checked against the field's type
+(`gt` on a text field passes; entity-mono `filter-check.ts`), so the card claims no such check.
 
 ```http
 POST /orders/filter?limit=20&offset=0
@@ -322,61 +327,12 @@ POST /orders/filter?limit=20&offset=0
   "orderBy": [{ "name": "total", "direction": "desc" }] }
 ```
 
-```ts
-// NestJS: DTOs, whitelist and query by hand
-enum OrderStatus { New = 'new', Paid = 'paid', Shipped = 'shipped' }
-
-class FilterCondition {
-  @IsIn(['status', 'total']) name: string;
-  @IsIn(['eq', 'in', 'gt', 'lt']) op: string;
-  @IsOptional() @IsArray() values?: unknown[];
-}
-class FilterOrder {
-  @IsIn(['total']) name: string;
-  @IsIn(['asc', 'desc']) direction: string;
-}
-class OrderFilterDto {
-  @IsOptional() @IsString() query?: string;
-  @IsOptional() @ValidateNested({ each: true }) @Type(() => FilterCondition)
-  where?: FilterCondition[];
-  @IsOptional() @ValidateNested({ each: true }) @Type(() => FilterOrder)
-  orderBy?: FilterOrder[];
-}
-
-@Post('filter')
-async filter(@Body() f: OrderFilterDto, @Query() p: PageQueryDto) {
-  const qb = this.repo.createQueryBuilder('o');
-  for (const c of f.where ?? []) {
-    // 'gt' on status? 'refunded' a status? values a number? one branch per op, by hand
-  }
-  ...
-}
-// Forget @Type(() => FilterCondition) and where is not checked at all.
-// A new field means three lists to update.
-```
-
-```ts
-// leyyo: say it on the field
-@Entity('com.acme.orders.Order')
-@Infer()
-class Order {
-  @Filterable()
-  status!: OrderStatus;
-
-  @Filterable()
-  @Sortable()
-  total!: Integer;
-}
-
-@HttpApi('/orders')
-export class OrderApi extends EntityApi(Order) {}
-
-@Controller()
-export class OrderController extends EntityController(OrderApi, Order) {}
-// list, filter, one, create, replace, patch, remove, pairs: all served.
-// gt on status → InvalidFilterError (422); passwordHash → FilterFieldError: not filterable.
-// Runs natively on Postgres, MongoDB, Couchbase…
-```
+The code of both sides is the card `entity-api` of leyyo/site `src/data/cards.ts`. On the leyyo
+side `?limit=500` is corrected to 100 (`pagination.limit` says so), a filter by a field without
+`@Filterable` is a 422 `FilterFieldError` ("velo.orders.Order cannot filter by note"), an unknown
+operator a 422 `InvalidFilterError`; the answer is `{ items, pagination }`, and the same entity runs
+on PostgreSQL, MySQL, SQL Server, Oracle, MongoDB, Couchbase, Cosmos DB. The entity uses `@Field`
+on every field: `@Infer` on an entity is not built (`leyyo.entity.http.missing-field-type`).
 
 ### 5. Types stay types
 
@@ -493,68 +449,72 @@ What it needs: tags for every entity marker (`leyyo.Entity<fqn>`, `leyyo.Filtera
 objects. Options that need a runtime value do not fit a tag and need a `defineShape`-like way or a
 class.
 
-### 6. One rule, written once
+### 6. One rule, written once (dropped 2026-11-20)
 
-Tags: `short-code`, `readability`.
-
-> Recheck against NestJS 12.5 (2026-11-19): With zod on NestJS 12 a rule is written once too; the difference left is OpenAPI and the canonical pipe, if any. Rework or drop.
-
-```ts
-// NestJS: 3 places per rule
-class CreateUserDto {
-  @IsString()
-  @MaxLength(200)
-  @ApiProperty({ maxLength: 200 })
-  name: string;
-
-  @IsInt()
-  @Min(18)
-  @Max(120)
-  @ApiProperty({ minimum: 18, maximum: 120 })
-  age: number;
-}
-```
-
-```ts
-// leyyo: 1 place
-interface CreateUserDto {
-  name: PlainText<{ max: 200 }>;
-  age: Integer<{ min: 18; max: 120 }>;
-}
-```
+Dropped after the recheck against NestJS 12.5.1 (run 2026-11-20): with zod on `@Body({ schema })` a
+rule is written once (`z.string().max(200)`), and `@nestjs/swagger` 12 takes `maxLength`,
+`minimum` and `maximum` from the same schema (checked). The class path still writes three
+decorators per rule; the full comparison says so. What is left, the rule on the TypeScript type
+shared with the front end rather than in a schema value, is card 37. One trap remains on the Nest
+side: `@Body({ schema })` checks nothing unless `StandardSchemaValidationPipe` is registered
+(`POST { age: 17 }` against `z.int().min(18)` answered 201); a candidate below.
 
 ### 7. Time limits built in
 
 Tags: `operations`, `short-code`.
 
+Checked against NestJS 12.5.1 (2026-11-20); on the site (`time-limits`).
+
+A report may run for 3 seconds at most.
+
 ```ts
-// NestJS: write an interceptor
+// NestJS: timeout.interceptor.ts
+export const Timeout = Reflector.createDecorator<number>();
+
 @Injectable()
-class TimeoutInterceptor implements NestInterceptor {
-  intercept(_: ExecutionContext, next: CallHandler) {
+export class TimeoutInterceptor implements NestInterceptor {
+  constructor(private reflector: Reflector) {}
+  intercept(context: ExecutionContext, next: CallHandler) {
+    const ms = this.reflector.get(Timeout, context.getHandler()) ?? 5000;
     return next.handle().pipe(
-      timeout(3000),
+      timeout(ms),
       catchError((e) =>
-        e instanceof TimeoutError
-          ? throwError(() => new RequestTimeoutException())
-          : throwError(() => e),
+        throwError(() => (e instanceof TimeoutError ? new RequestTimeoutException() : e)),
       ),
     );
   }
 }
+
+// report.controller.ts
+@Controller('reports')
+@UseInterceptors(TimeoutInterceptor)
+export class ReportController {
+  @Get()
+  @Timeout(3000)
+  report() { ... }
+}
+// Answers 408 Request Timeout (checked on 12.5.1), the status of the docs' example.
 ```
 
 ```ts
-// leyyo: 2 decorators
-@Get('/report')
-@Timeout(3_000)
-@Duration({ warnMs: 500, errorMs: 2_000 })
-report(input: ReportQuery) { ... }
+// leyyo: report.controller.ts
+@Controller({ path: '/reports' })
+export class ReportController {
+  @Get()
+  @Timeout(3_000)
+  report() { ... }
+}
+// Answers 504 (HandlerTimeoutError). On both sides the work itself runs on: a promise can't be
+// cancelled.
 ```
+
+`@Duration` (warn and error limits per call) has no Nest counterpart; it can be a card of its own.
 
 ### 8. Bring your own instance
 
 Tags: `type-safety`, `short-code`.
+
+Checked against NestJS 12.5.1 (2026-11-20); on the site (`own-instance`).
 
 A `knex` pool and an AWS `S3Client`, injected as they are, closed at shutdown.
 
@@ -593,15 +553,17 @@ export class OrderRepo {
     private s3: S3Client,
   ) {}
 }
-// A string token: 'KNEX_CONECTION' compiles and fails at start. Without @Global, every module
-// that needs it imports DatabaseModule.
+// The token carries no type: @Inject(KNEX) private db: Redis compiles. Without @Global, every
+// module that needs it imports DatabaseModule.
 ```
 
 ```ts
 // leyyo: db.ts
-export const KNEX = token<Knex>('com.acme.orders.Knex');
+export const KNEX = token<Knex>('velo.orders.Knex');
 
-container.provide(KNEX, { useValue: knex({ client: 'pg', connection: settings.dbUrl }) });
+container.provide(KNEX, {
+  useFactory: () => knex({ client: 'pg', connection: config.get(DbConfig).url }),
+});
 container.provide(S3Client, { useValue: new S3Client({ region: 'eu-central-1' }) });
 
 @Injectable()
@@ -616,25 +578,29 @@ class KnexPool {
 @Injectable()
 export class OrderRepo {
   @Inject(KNEX) accessor db!: Knex;
-  @Inject() accessor s3!: S3Client; // leyyo fill writes S3Client (not built yet)
+  @Inject(S3Client) accessor s3!: S3Client;
 }
-// The instance itself is the provider. The token is typed and named by its FQN; a string key is
-// refused. No module, no exports, no imports to keep in sync.
+// The token is typed and named by its FQN: @Inject(KNEX) accessor db!: Redis does not compile,
+// and a string key is refused. No module, no exports, no imports to keep in sync.
 ```
 
-The container does not dispose `useValue` values at shutdown (only async values that came too
-late), so the leyyo side has its `@OnShutdown` class like Nest has `onModuleDestroy`. In a real
-service knex runs on a SQL connection of leyyo/sql-mono instead; this card is about any outside
-instance.
+The container does not dispose provided values at shutdown (only async values that came too
+late), so the leyyo side has its `@OnShutdown` class like Nest has `onModuleDestroy`. `DbConfig` is
+a `@Config` class (prefix `DB`), the counterpart of `ConfigService`; a `@Config` class is no DI key,
+so the factory reads it with `config.get`. In a real service knex runs on a SQL connection of
+leyyo/sql-mono instead; this card is about any outside instance. When `@Inject()` without a key is
+built (`leyyo fill`), `@Inject(S3Client)` becomes `@Inject()`.
 
 ### 9. No modules to wire
 
 Tags: `short-code`, `readability`.
 
+Checked against NestJS 12.5.1 (2026-11-20); on the site (`no-modules`).
+
 Orders and payments need each other.
 
 ```ts
-// NestJS
+// NestJS: orders.module.ts
 @Module({
   imports: [forwardRef(() => PaymentsModule)],
   providers: [OrderService],
@@ -642,6 +608,7 @@ Orders and payments need each other.
 })
 export class OrdersModule {}
 
+// payments.module.ts
 @Module({
   imports: [forwardRef(() => OrdersModule)],
   providers: [PaymentService],
@@ -649,36 +616,46 @@ export class OrdersModule {}
 })
 export class PaymentsModule {}
 
+// order.service.ts
 @Injectable()
 export class OrderService {
   constructor(@Inject(forwardRef(() => PaymentService)) private payments: PaymentService) {}
 }
-// Forget an exports entry and the start fails. A cycle needs forwardRef on both modules and
-// both constructors.
+// payment.service.ts: the same forwardRef the other way. Forget an exports entry and the start
+// fails. In an ESM project both constructors also need a wrapper type
+// (private payments: WrapperType<PaymentService>), or the import fails with
+// "ReferenceError: Cannot access 'OrderService' before initialization" (checked on 12.5.1).
 ```
 
 ```ts
-// leyyo: nothing to write
+// leyyo: order.service.ts
 @Injectable()
 export class OrderService {
-  @Inject() accessor payments!: PaymentService;
+  @Inject(PaymentService) accessor payments!: PaymentService;
 }
 
+// payment.service.ts
 @Injectable()
 export class PaymentService {
-  @Inject() accessor orders!: OrderService;
+  @Inject(lazyRef(() => OrderService)) accessor orders!: OrderService;
 }
-// Every @Injectable is reachable. Accessors resolve on first read, so a cycle just works.
+// Every @Injectable is reachable. Accessors resolve on first read, so the cycle works; one
+// lazyRef on one side, because the two files import each other.
 ```
 
-Until `@Inject()` without a key is built, the card writes `@Inject(PaymentService)` and
-`@Inject(OrderService)`.
+When `@Inject()` without a key is built (`leyyo fill`), the card shows it; until then it writes the
+key, and `lazyRef` on one side of an import cycle (without it the import fails with the same
+`ReferenceError` as Nest's, checked 2026-11-20).
 
 ### 10. Real lazy loading
 
 Tags: `cold-start`, `performance`.
 
-Load reports only when the first report is asked for: a smaller cold start.
+Checked against NestJS 12.5.1 (2026-11-20); off the site for now: its only site tag, `cold-start`,
+is weak (both sides load lazily; the difference is the hooks and the lookup by name, not a smaller
+start). The user decides whether it goes on the site with `cold-start` or stays here.
+
+Reports load only when the first report is asked for, and close what they opened at shutdown.
 
 ```ts
 // NestJS: LazyModuleLoader
@@ -687,133 +664,174 @@ export class ReportFacade {
   constructor(private lazy: LazyModuleLoader) {}
 
   async build() {
-    const { ReportsModule } = await import('./reports.module');
+    const { ReportsModule } = await import('./reports.module.js');
     const ref = await this.lazy.load(() => ReportsModule);
-    const { ReportService } = await import('./report.service');
+    const { ReportService } = await import('./report.service.js');
     return ref.get(ReportService).build();
   }
 }
-// Per the Nest docs, a lazy module can't hold controllers, gateways or resolvers, and its
-// lifecycle hooks are not called.
+// No lifecycle hook of a lazy module runs: not onModuleInit, not onModuleDestroy at app.close()
+// (checked on 12.5.1, as the Nest docs say).
 ```
 
 ```ts
-// leyyo: defineUnit
-export const reportsUnit = defineUnit('com.acme.reports.ReportsUnit', {
+// leyyo: reports.unit.ts
+export const reportsUnit = defineUnit('velo.orders.ReportsUnit', {
   entries: {
-    'com.acme.reports.ReportService': () => import('./report.service.js'),
+    'velo.orders.ReportService': () => import('./report.service.js'),
   },
 });
 
-// anywhere, by name:
-await catalog.resolve('com.acme.reports.ReportService');
-// The unit's providers resolve and its hooks run. All or nothing: a failed load drops its
-// providers and shuts its instances down.
+// report.facade.ts
+import type { ReportService } from './report.service.js';
+
+const Service = (await catalog.resolve('velo.orders.ReportService')) as typeof ReportService;
+return container.get(Service).build();
+// The unit's hooks run: @OnBootstrap and @OnReady when it loads, @OnShutdown at stop.
 ```
 
-### 11. Cycles that just work
+Both sides drop a failed load and let a later one try again (Nest since 12.5: `removeModules` in
+its `LazyModuleLoader`, checked). Neither mounts the routes of lazily loaded code (Nest answers 404;
+leyyo's server mounts its controllers once, at ready). `ReportService` carries
+`@Fqn('velo.orders.ReportService')`.
+
+### 11. Cycles that just work (dropped 2026-11-20)
 
 Tags: `guidance`, `readability`.
 
-```text
-NestJS, without forwardRef:
-Error: Nest can't resolve dependencies of the OrderService (?). Please make sure that the
-argument dependency at index [0] is available in the OrdersModule context.
-…
-    at Injector.lookupComponentInParentModules
-    at Injector.resolveComponentInstance
-```
+Dropped: no same-yardstick difference in the error texts is left. On NestJS 12.5.1 an ESM project
+with a cycle between two files fails at load with
+`ReferenceError: Cannot access 'OrderService' before initialization`, with or without
+`forwardRef`; in CommonJS Nest names the cycle itself ("A circular dependency between modules. Use
+forwardRef() to avoid it."). leyyo hits the same `ReferenceError` for an import cycle without
+`lazyRef`, with no guide. Its guided cycle error appears only for `inject()` field cycles. The real
+difference, fewer `forwardRef`s, is card 9.
+
+The leyyo text, as it is (`leyyo.core.di.cycle` of `workspaces/core/src/di/container.ts`):
 
 ```text
-leyyo: accessors give no error at all; only when both need each other while being created
-(inject() in a field):
-DeveloperError [leyyo.core.di.cycle]: Dependency cycle: OrderService → PaymentService → OrderService
-  why: Each class needs the other to be created first, so neither can be; ...
-  fix: In one of the classes (PaymentService), take the other as a lazy accessor instead of a
-       constructor-time value:
-       @Inject(OrderService) accessor other!: OrderService;
-       or move what both use into a third class.
+DeveloperError [leyyo.core.di.cycle, developer]: Dependency cycle: A → B → A; break it with a lazy @Inject accessor
+    where: …
+    why:   Each class needs the other to be created first, so neither can be; a lazy accessor reads its dependency on first use, after both exist.
+    fix:   In one of the classes (B), take the other as a lazy accessor instead of a constructor-time value:
+           @Inject(A) accessor other!: A;
+           or move what both use into a third class.
 ```
-
-The class is `undefined` at decoration time, so Nest prints `?` and `dependency` instead of its
-name. The leyyo text is `leyyo.core.di.cycle` of `workspaces/core/src/di/container.ts`.
 
 ### 12. Errors that tell you the fix
 
 Tags: `guidance`.
 
-> Recheck against NestJS 12.5 (2026-11-19): NestJS 12.5 fails the start for a guard, interceptor or pipe that cannot run; the result line about "a stack inside Nest" must say what is left.
+> Waits: leyyo checks an `@Inject` accessor's key on its first read, not at start, so a missing
+> provider shows up later than in Nest. The card comes back with a check of the accessor keys at
+> the lock (todo [132]). No site tag either.
 
 A service nobody provided.
 
 ```text
-NestJS:
-Error: Nest can't resolve dependencies of the OrderService (?, AuditService). Please make sure
-that the argument AuditService at index [1] is available in the OrdersModule context.
-…
-    at Injector.resolveSingleParam
-    at Injector.resolveConstructorParams
+NestJS 12.5.1:
+UnknownDependenciesException [Error]: Nest can't resolve dependencies of the OrderService
+(PaymentService, ?). Please make sure that the argument AuditService at index [1] is available
+in the OrdersModule module.
+
+Potential solutions:
+- Is OrdersModule a valid NestJS module?
+- If AuditService is a provider, is it part of the current OrdersModule?
+- If AuditService is exported from a separate @Module, is that module imported within OrdersModule?
+  @Module({
+    imports: [ /* the Module containing AuditService */ ]
+  })
+
+For more common dependency resolution issues, see: https://docs.nestjs.com/faq/common-errors
+    at Injector.lookupComponentInParentModules
 ```
 
 ```text
 leyyo:
-DeveloperError [leyyo.core.di.no-provider]: No provider for AuditService, required by OrderService
-  where: src/orders/order.service.ts:14
-  why:   The container creates only @Injectable classes it sees and keys given to container.provide.
-  fix:   Mark the class @Injectable(), or provide the key before start:
-         container.provide(AuditService, { useValue: ... })  // or useClass / useFactory
+DeveloperError [leyyo.core.di.no-provider, developer]: No provider for AuditService, required by OrderService
+    where: src/orders/order.service.ts:14
+    why:   The container creates only @Injectable classes it sees and keys given to container.provide.
+    fix:   Mark the class @Injectable(), or provide the key before start:
+           container.provide(AuditService, { useValue: ... })  // or useClass / useFactory
+           Check that the module defining it is imported (or listed in a loaded unit).
 ```
 
-Nest lists possible causes for its DI errors (the card says so); most other mistakes end in a
-stack inside Nest. leyyo: about 830 developer errors with `where`, `why` and `fix` (counted
-2026-11-09).
+Since 12.5 Nest lists likely causes for its DI, module and enhancer errors and fails the start
+for a guard, interceptor or pipe that cannot run. leyyo adds the line of the application's code,
+the exact call with the class names, and a stable key; about 1,350 developer errors carry them
+(1,305 `DeveloperError` and 52 `setupError` throw sites, counted 2026-11-20).
 
 ### 13. Warnings you can silence, one at a time
 
 Tags: `guidance`, `operations`.
 
-`DB_LEGACY_URL` is still set for the old release. Keep every other warning.
+Checked against NestJS 12.5.1 (2026-11-20); off the site: none of its tags is a site tag.
+
+A startup warning does not apply to one class; keep it for every other class.
 
 ```ts
-// NestJS: silence it = raise the logger's level; every other warning is gone too
-NestFactory.create(AppModule, { logger: ['error'] });
+// NestJS: app-logger.ts
+class AppLogger extends ConsoleLogger {
+  override warn(message: unknown, ...rest: unknown[]) {
+    if (typeof message === 'string' && message.includes('DB_LEGACY_URL')) return;
+    super.warn(message, ...rest);
+  }
+}
+NestFactory.create(AppModule, { logger: new AppLogger() });
+// Matched by its text: no reason is kept, and a new wording brings it back.
 ```
 
 ```ts
-// leyyo: a key and a reason
+// leyyo: db.config.ts
 @Config(FQN.of('DbConfig'), { prefix: 'DB' })
 @Suppress('leyyo.core.config.unmatched', 'DB_LEGACY_URL is still set for the old release')
 class DbConfig { ... }
+// Matched by its key on this class; logged at debug with the reason. Other classes and other
+// warnings stay. It covers every unmatched DB_ key of DbConfig, not only DB_LEGACY_URL.
 ```
+
+@nestjs/config does not warn about an unknown key at all; the Nest side silences one of Nest's own
+warnings the only way it can, by its text.
 
 ### 14. Errors in the caller's language
 
 Tags: `standardization`, `short-code`.
 
+Checked against NestJS 12.5.1 (2026-11-20); on the site (`error-language`).
+
 A Turkish user hits a locked order, through a broker hop. The card is titled "NestJS +
 nestjs-i18n": Nest has no i18n of its own.
 
 ```ts
-// NestJS + nestjs-i18n: a key per throw
-throw new ConflictException(
-  this.i18n.t('errors.ORDER_LOCKED', {
-    lang: I18nContext.current().lang,
-    args: { orderId },
-  }),
-);
-// i18n/tr/errors.json: { "ORDER_LOCKED": "{orderId} numaralı sipariş kilitli" }
-// The text is fixed where it's thrown. Over a broker or gRPC, the language is your own plumbing.
+// NestJS + nestjs-i18n: order.service.ts
+throw new ConflictException(I18nContext.current()!.t('errors.ORDER_LOCKED', { args: { orderId } }));
 ```
+
+```json
+// i18n/tr/errors.json
+{ "ORDER_LOCKED": "{orderId} numaralı sipariş kilitli" }
+```
+
+A key per throw, and the text is fixed where it's thrown. nestjs-i18n reads the language on HTTP,
+GraphQL and gRPC; carrying it on to the next hop, a broker included, is your own code.
 
 ```ts
-// leyyo: the class is the key
-throw new OrderLockedError({ orderId });
+// leyyo: order-locked.error.ts
+@Fqn(FQN)
+@ErrorDef({ message: 'Order {{orderId}} is locked' })
+export class OrderLockedError extends ConflictError {}
 
-// assets/i18n/tr.json
-// { "com.acme.sales.error": { "OrderLockedError": "{{orderId}} numaralı sipariş kilitli" } }
-// The language rides the call on every transport; the error stays a class, its text comes from
-// where it's caught.
+// order.service.ts
+throw new OrderLockedError({ orderId });
 ```
+
+```json
+// assets/i18n/tr.json
+{ "velo.orders.error": { "OrderLockedError": "{{orderId}} numaralı sipariş kilitli" } }
+```
+
+The class is the key. The language rides every hop in `baggage`; the text is picked where the
+error is answered, in the caller's language.
 
 ### 15. Personal data, marked once, safe everywhere
 
@@ -850,25 +868,17 @@ value 10 minutes (at most 10,000, 5 to 256 characters). The answer to the caller
 `Pii`: the owner sees their own data; `@Exclude`, `@Secret`, views and field access decide what
 leaves.
 
-### 16. One app, any platform
+### 16. One app, any platform (dropped 2026-11-20)
 
 Tags: `portability`, `short-code`.
 
-```ts
-// NestJS: main.ts
-const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
-await app.listen(8040, '0.0.0.0');
-// and in the code: Express middleware, @Res() express.Response and body limits are the adapter's
-```
-
-```ts
-// leyyo: main.ts
-FastifyProvider.create().http({ port: 8040, contextPath: 'orders-api' }).attach();
-// or ExpressProvider / NodeHttpProvider, the same .http(...), nothing else changes
-```
-
-Every provider passes the shared `serverSuite` of `@leyyo/server/testing` (bodies, limits,
-errors, CORS, streams, static files). Nest has no adapter for `node:http` alone.
+Dropped: no real difference is left against NestJS 12.5.1. Its claim "Nest has no adapter for
+`node:http` alone" is wrong: `@nestjs/platform-node` 12.5.1 (`NodeAdapter`) runs Nest on bare
+`node:http`, beside the Express and Fastify adapters, and switching the adapter is one line there
+too. What is left (raw `@Req`/`@Res` types and middleware that belong to the adapter) is small.
+The leyyo side holds (`FastifyProvider`, `ExpressProvider`, `NodeHttpProvider`, the shared
+`serverSuite` of `@leyyo/server/testing`); card 17 stays the portability card, its result line
+names Express, Fastify, bare Node, Azure and GCP.
 
 ### 17. Serverless without a wrapper
 
@@ -902,37 +912,18 @@ correlation id; `AzureFunctionsProvider` and `GoogleFunctionsProvider` work the 
 (`@nestjs/azure-func-http` is no longer kept up). Before publishing: which managed runtimes reach
 Node.js 26 (server-mono todo [31]).
 
-### 18. Change the answer, not the data
+### 18. Change the answer, not the data (dropped 2026-11-20)
 
 Tags: `security`, `standardization`.
 
-```ts
-// NestJS: customer.dto.ts
-export class CustomerDto {
-  @Transform(({ value }) => value.slice(0, 4) + '****' + value.slice(-4), { toPlainOnly: true })
-  iban: string;
-}
-// runs only through ClassSerializerInterceptor, on a class instance
-```
-
-```ts
-// leyyo: mask-iban.ts
-export const MaskIban = definePipe({
-  fqn: 'com.acme.MaskIban',
-  mode: 'response',
-  transform: (v) => (typeof v === 'string' ? v.slice(0, 4) + '****' + v.slice(-4) : v),
-});
-
-// customer.dto.ts
-export interface CustomerDto {
-  iban: Iban & acme.MaskIban;
-}
-```
-
-The `response` pipe runs on the copy that is sent, on every transport and on each streamed item.
-Nest's `toPlainOnly` is close to it; the difference is moderate, so this card stays small. Before
-publishing: check that a project's own tag (`acme.MaskIban` under its own namespace) is read by
-`leyyo gen` as the docs say.
+Dropped: no real difference is left against NestJS 12.5.1. Run with a global
+`ClassSerializerInterceptor` and `@Transform(..., { toPlainOnly: true })`, Nest masks a class
+instance (`{"iban":"TR33****1326"}`), a plain object with `@SerializeOptions({ type: CustomerDto })`
+and every item of an SSE stream; only a plain object without `type` leaks. Nest 12's schema
+serializer (`StandardSchemaSerializerInterceptor`) can mask too. On the leyyo side
+`definePipe({ fqn, mode: 'response', transform })` exists, but `leyyo gen` reads tags only from a
+package (`_tagByName` of cli-mono `workspaces/manifest/src/fill.ts` skips relative imports): a
+project's own `acme.MaskIban` needs a types package of its own.
 
 ### 19. One correlation id, every hop
 
@@ -973,135 +964,153 @@ writes `correlation-id`, `data-version` and `baggage`; every handler runs in tha
 
 Tags: `short-code`, `standardization`.
 
+Checked against NestJS 12.5.1 (2026-11-20); on the site (`context-every-call`).
+
 ```ts
 // NestJS + nestjs-cls: app.module.ts
 ClsModule.forRoot({
   global: true,
-  middleware: {
-    mount: true,
-    setup: (cls, req) => cls.set('tenantId', req.headers['tenant-id']),
+  interceptor: {
+    mount: true, // HTTP, microservices, WebSocket gateways
+    setup: (cls, ctx) => cls.set('branchId', branchIdOf(ctx)), // a reader per transport
   },
 });
-// HTTP only: messages, gRPC and cron need an interceptor or cls.run(...)
+// cron, queue jobs, lifecycle hooks: @UseCls({ setup }) on each method
+// a guard runs before the interceptor: cls.get('branchId') is undefined there
 
 // order.repo.ts
-constructor(private cls: ClsService) {}
+constructor(private readonly cls: ClsService<AppStore>) {}
 find() {
-  const tenantId = this.cls.get('tenantId');
+  const branchId = this.cls.get('branchId');
 }
 ```
 
 ```ts
-// leyyo: built in; every handler call on every transport, lifecycle stages, jobs and commands
-// run in their own context
+// leyyo: caller.ts
+export const caller = defineAslRules<CallerFields>('velo.orders.Caller', {
+  branchId: { type: 'leyyo.core.PlainText', setOnce: true },
+});
+
+// in the authentication, on any transport
+caller.set('branchId', 'velo-istanbul');
+
 // order.repo.ts
 find() {
-  const tenantId = tenant.id;
+  const branchId = caller.branchId;
 }
 ```
 
-nestjs-cls is solid and widely used, and its store can be typed (`ClsStore`); the difference is
-that it is set up per transport.
+Every handler call (HTTP, GraphQL, WS, gRPC, MQTT, events, cron, CLI), lifecycle stage and job
+runs in a context of its own, from the core. nestjs-cls is solid and widely used, its store can
+be typed (`ClsStore`) and injected (`@InjectableProxy`); it is set up per entry point: middleware
+or interceptor for calls, `@UseCls()` on each job, and a guard before the interceptor sees none
+(run on nestjs-cls 7.0.2: `isActive()` is false in the guard, `cls.get` gives `undefined`).
+`@nestjs/observe` also provides an `AsyncLocalStorage` store, as part of its hosted agent.
 
 ### 21. Context fields with rules
 
 Tags: `security`, `type-safety`.
 
+Checked against NestJS 12.5.1 (2026-11-20); on the site (`context-field-rules`).
+
 ```ts
 // NestJS + nestjs-cls: cls.store.ts
 export interface AppStore extends ClsStore {
-  tenantId: string;
+  branchId: string;
   userName: string;
 }
-// set once? a guard by hand. Not logged? a redact path. Sent to the next service? a header and
-// a reader, by hand.
+// set once? setIfUndefined keeps the first value silently. Not logged? a redact path.
+// Sent to the next service? a header and a reader, by hand.
 ```
 
 ```ts
-// leyyo: tenant.ts
-export const tenant = defineAslRules<TenantFields>('com.acme.Tenant', {
-  id: { type: 'leyyo.core.PlainText', setOnce: true, propagate: true },
+// leyyo: caller.ts
+export const caller = defineAslRules<CallerFields>('velo.orders.Caller', {
+  branchId: { type: 'leyyo.core.PlainText', setOnce: true, propagate: true },
   userName: { type: 'leyyo.core.PlainText', pii: true },
 });
 
-tenant.set('id', 't1'); // in the authentication
-tenant.id; // anywhere in the call
+caller.set('branchId', 'velo-istanbul'); // in the authentication
+caller.branchId; // anywhere in the call
 ```
 
-A second `set('id')` is refused; `id` rides the W3C `baggage` (read only from trusted callers);
-`pii` and `propagate` on one field is a developer error.
+A second `set('branchId')` is refused (`leyyo.core.asl.set-once`); `branchId` rides the W3C
+`baggage`, read only from callers marked trusted (`SERVER_IS_BAGGAGE_TRUSTED`, off by default);
+`pii` and `propagate` on one field is a developer error. nestjs-cls has no plugin for these rules
+(its plugins are the transactional ones).
 
 ### 22. Metrics and traces without code
 
 Tags: `observability`, `short-code`, `standardization`.
 
-> Recheck against NestJS 12.5 (2026-11-19): NestJS 12 has `@nestjs/observe`, an SDK for the hosted NestJS Observe service; the card must name it and compare with it.
+Checked against NestJS 12.5.1 (2026-11-20); on the site (`metrics-traces`).
 
 ```ts
-// NestJS + @willsoto/nestjs-prometheus: metrics.interceptor.ts
-@Injectable()
-export class MetricsInterceptor implements NestInterceptor {
-  constructor(
-    @InjectMetric('http_requests_total') private count: Counter<string>,
-    @InjectMetric('http_request_seconds') private time: Histogram<string>,
-  ) {}
+// NestJS + OpenTelemetry SDK: tracing.ts, loaded before the app
+const sdk = new NodeSDK({
+  serviceName: 'orders-api',
+  metricReaders: [new PrometheusExporter({ port: 9464 })],
+  instrumentations: [getNodeAutoInstrumentations()],
+});
+sdk.start();
+```
 
-  intercept(ctx: ExecutionContext, next: CallHandler) {
-    const req = ctx.switchToHttp().getRequest();
-    const end = this.time.startTimer({ method: req.method, route: req.route?.path });
-    return next.handle().pipe(
-      finalize(() => {
-        this.count.inc({
-          method: req.method,
-          route: req.route?.path,
-          status: ctx.switchToHttp().getResponse().statusCode,
-        });
-        end();
-      }),
-    );
-  }
-}
-// + makeCounterProvider, makeHistogramProvider, APP_INTERCEPTOR and a tracing.ts for the SDK
+```text
+# :9464/metrics, open
+http_server_request_duration_count{http_request_method="GET",http_response_status_code="200",...} 2
+```
+
+```ts
+// leyyo: main.ts
+import '@leyyo/app-otel';
+import '@leyyo/app-infra';
 ```
 
 ```bash
-# leyyo
 node --import @leyyo/app-otel/register dist/main.js
 ```
 
-With `@leyyo/app-infra`, `http_server_requests_total{method, route, status}` and
-`http_server_request_duration_seconds{method, route}` come on their own, behind a token
-(`INFRA_METRICS_TOKEN`). `@leyyo/app-otel` gives a span to every handler call on every transport;
-the span attributes and the log fields share one name per value (`http.route`,
-`ctx.correlationId`, `code.function.name`, `messaging.*`, `faas.*`); only a 5xx marks a span as an
-error. Fair note: `@opentelemetry/instrumentation-nestjs-core` and nestjs-otel give Nest handler
-spans too.
+```text
+# /orders-api/infra/metrics, behind INFRA_METRICS_TOKEN
+http_server_requests_total{method="GET",route="/orders-api/orders/:orderId",status="200"} 2
+```
+
+The OpenTelemetry SDK gives Nest spans without an interceptor (with the nestjs-core
+instrumentation, handler spans too), but its HTTP metric has no route label (checked with
+sdk-node 0.301.2) and is served on an open port of its own. `@leyyo/app-otel` gives a span to every
+handler call on every transport; span attributes and log fields share one name per value
+(`http.route`, `ctx.correlationId`, `code.function.name`, `messaging.*`, `faas.*`); only a 5xx
+marks a span as an error. `@nestjs/observe` (12.0, `nest new --observe`) is a hosted APM: spans
+per class and method, errors and alerts in NestJS Observe, with an account; its license allows
+no other backend except its OTLP export of traces beside it, and it has no Prometheus metrics.
 
 ### 23. Act on an error, without a deploy
 
 Tags: `operations`, `observability`.
 
-```ts
-// NestJS: notify.filter.ts
-@Catch()
-export class NotifyFilter implements ExceptionFilter {
-  catch(e: unknown, host: ArgumentsHost) {
-    if (e instanceof PaymentDeclinedError) {
-      this.webhook.send(e);
-    }
-    // the list is code: a deploy per change, per service; an outage floods it
-  }
-}
-```
+Waits (2026-11-20): on a central application that hears `errors.raised` and acts on it. leyyo has
+none: the hook server of leyyo/playbook-mono has only the data source and scheduler modules, and
+no todo item names an errors module. When it exists, compare with what Nest teams really use:
+error grouping and alerts of Sentry or NestJS Observe (hosted, no deploy per change), not a
+hard-coded filter.
+
+The service side is built (`@leyyo/app-hub`, checked 2026-11-20). Fixes for the card:
+
+- The area is off by default (`HUB_ERRORS_CAN_WATCH=false`), and the application gives the hub a
+  transport (`hub.use(...)`).
+- `off` only removes a name that was on; it is not an exclusion, so `"off": ["leyyo.*"]` is left
+  out.
+- An error is told of when it is created, not when it is thrown.
 
 ```ts
 // leyyo: main.ts
+hub.use(brokerHookTransport(broker)); // or httpHookTransport(client)
 hubAreas.errors();
 ```
 
 ```json
-// from the central application, at runtime (errors.watch-changed)
-{ "on": ["com.acme.payment.PaymentDeclinedError", "com.acme.invoice.*"], "off": ["leyyo.*"] }
+// errors.watch-changed, from the central application (HUB_ERRORS_CAN_WATCH=true)
+{ "version": 3, "on": ["velo.orders.PaymentDeclinedError", "velo.invoices.*"] }
 ```
 
 Every pod at once; each watched error goes up once, in its public form; folded per
@@ -1111,6 +1120,16 @@ messages a second per pod.
 ### 24. Debug one class in production, now
 
 Tags: `operations`, `observability`.
+
+Waits (2026-11-20): on a central application that sends `logger.levels-changed` and answers
+`logger.levels` at a pod's start. leyyo has none (the playbook hook server has no logger module).
+"Every pod" and "kept across restarts" (`HUB_LOGGER_SHOULD_FETCH_ON_START`) depend on it; a
+script can send a change signed with `hubSigning.sign`, but nothing answers at start. The Nest side
+(pino, or `ConsoleLogger.setLogLevels`: one level, per pod) is fair.
+
+The service side is built (`@leyyo/log-levels`, `@leyyo/app-hub`, checked 2026-11-20). Fixes for
+the card: the application gives the hub a transport, and the message has a `version` (required)
+and `levels`; it is not a bare map.
 
 ```ts
 // NestJS + pino: admin.controller.ts
@@ -1123,36 +1142,55 @@ setLevel(@Body() b: { level: LogLevel }) {
 
 ```ts
 // leyyo: main.ts
+hub.use(brokerHookTransport(broker));
 logLevels.install();
 hubAreas.logger(logLevels);
 ```
 
 ```json
-// from the central application, at runtime
-{ "com.acme.orders.OrderService": "debug" }
+// logger.levels-changed, from the central application (HUB_LOGGER_CAN_SET_LEVELS=true)
+{ "version": 7, "service": "orders-api", "levels": { "velo.orders.OrderService": "debug" } }
 ```
 
-Levels by name or FQN prefix, the longest match winning; on every pod and kept across restarts
-(`HUB_LOGGER_SHOULD_FETCH_ON_START`); every change audited at `warn` before it applies, and no
-level set over the air reaches the loggers under `leyyo.audit`. Off by default
+Levels by name or FQN prefix, the longest match winning; every change audited at `warn` before it
+applies, and no level set over the air reaches the loggers under `leyyo.audit`. Off by default
 (`HUB_LOGGER_CAN_SET_LEVELS`).
 
 ### 25. Fix a translation, not a release
 
 Tags: `operations`, `standardization`.
 
+Waits (2026-11-20): on the text server. It is built later in impala-rd; `@leyyo/i18n-server` is no
+longer made, so nothing sends the changes yet.
+
+Fixes for the card:
+
+- The Nest side names first-party `@nestjs/i18n` (0.0.3), not nestjs-i18n. Its `I18nLoader` has
+  `load()` and an optional `watch(onChange)` for hot reload, so a text server is a loader of the
+  team's own.
+- The leyyo side was wrong: `textHub.listenCatalogs(catalogs, listener)` takes a listener. A live
+  source listens by itself.
+
 ```ts
-// NestJS + nestjs-i18n: app.module.ts
-I18nModule.forRoot({
-  loaderOptions: { path: join(__dirname, '/i18n/'), watch: true },
-});
-// watches local files; a text server and a push to every pod are the team's code
+// NestJS + @nestjs/i18n: text-server.loader.ts
+export class TextServerLoader extends I18nLoader {
+  load() {
+    return fetchCatalogs(); // your client of the text server
+  }
+  watch(onChange: (catalogs: I18nCatalogs) => void) {
+    return subscribe('texts.changed', async () => onChange(await fetchCatalogs())); // your broker code
+  }
+}
+
+// app.module.ts
+I18nModule.forRoot({ defaultLocale: 'en', loader: new TextServerLoader() });
 ```
 
 ```ts
 // leyyo: main.ts
-hub.useTopics(brokerHubTopics(broker));
-await textHub.listenCatalogs(['com.acme.sales#errors']);
+textClient.configure({ mode: 'server', reader: httpTextReader('texts') });
+texts.useRemote(textClient.source(['velo.orders#errors'], { isLive: true }));
+hub.useTopics(brokerHubTopics('main'));
 ```
 
 Text layers: the packages', the application's files, the text server, changes while running
@@ -1162,173 +1200,233 @@ Text layers: the packages', the application's files, the text server, changes wh
 
 Tags: `operations`, `type-safety`.
 
+Checked against NestJS 12.5.1 (2026-11-20). Off the site: no site tag (the user decides).
+
 ```ts
-// NestJS: @nestjs/config loads the values once, at start; a change is a new rollout
+// NestJS: app.module.ts
 ConfigModule.forRoot({
-  validationSchema: Joi.object({ DB_POOL_SIZE: Joi.number().max(100) }),
+  validationSchema: z.object({ DB_HOST: z.string(), DB_POOL_SIZE: z.coerce.number().max(100) }),
 });
+
+// admin.controller.ts
+this.config.set('DB_POOL_SIZE', 500);
+this.config.set('DB_HOST', 'evil.local');
+
+// pool.service.ts
+this.config.changes$.subscribe((e) => e.path === 'DB_POOL_SIZE' && this.resize(e.newValue));
+```
+
+```text
+changes$: {"path":"DB_POOL_SIZE","oldValue":10,"newValue":500}
+changes$: {"path":"DB_HOST","oldValue":"db.local","newValue":"evil.local"}
 ```
 
 ```ts
 // leyyo: db.config.ts
-@Config('shop.Db', { prefix: 'DB' })
+@Config('velo.orders.Db', { prefix: 'DB', path: 'orders.db' })
 class DbConfig {
-  @ConfigKey() @Sealed() host = 'db.local';
-  @ConfigKey({ validate: (v) => Number(v) <= 100 }) poolSize = 10;
+  @Field('leyyo.core.PlainText') @ConfigKey() @Sealed() host = 'db.local';
+  @Field('leyyo.core.Integer') @ConfigKey({ validate: (v) => Number(v) <= 100 }) poolSize = 10;
 }
 
 // pool.ts
-@OnConfigChange(DbConfig, 'poolSize')
-resize(next: number, previous: number) { ... }
+@Injectable()
+class Pool {
+  @OnConfigChange(DbConfig, 'poolSize') resize(next: number, previous: number): void { ... }
+}
+
+// an admin route, a settings file, or the hub's config area
+await configChanges.apply({ 'orders.db': { poolSize: 500, host: 'evil.local' } }, { actor: 'ops' });
+// refused (ConfigChangeRefusedError, 422): host is sealed, 500 breaks validate; nothing changed
 ```
 
-Only fields someone listens to change; `@Sealed` never, `@Secret` only through a rotation. A value
-that does not fit refuses the whole change (`ConfigChangeRefusedError`); a failing listener, or
-one slower than 30 s, rolls the section back. Before publishing: the use case writes
-`@Field('leyyo.core.PlainText')` on these fields; check that a config class works without it
-(`@Infer` or the type alone) before the card leaves it out.
+Nest 12's `ConfigService.set` changes a value while running and `changes$` tells of it, but the
+schema is not checked again and nothing is sealed or rolled back. In leyyo only fields someone
+listens to change; `@Sealed` never, `@Secret` only through a rotation. A value that does not fit
+refuses the whole change; a failing listener, or one slower than 30 s, rolls the section back
+(`ConfigChangeRolledBackError`). Every pod at once needs the config area of the hub and a config
+server (not built yet). `@ConfigKey` needs a `path` on `@Config` (else `leyyo.core.config.no-path`),
+and the fields need `@Field` (`@Infer` on a config class is not tested).
 
 ### 27. No write without its event
 
-Tags: `reliability`, `short-code`.
+Tags: `short-code` (`reliability` is not a site tag).
+
+On the site (`outbox`). Checked against NestJS 12.5 on 2026-11-20. Nest has an official outbox,
+`@nestjs/outbox` (0.1.4): the write adds its message in its own transaction; a relay with leases,
+order per key, retries and a dead-letter table publishes it; PostgreSQL and MySQL stores. The
+NestJS side below is that package, its best form (compiled, and run on its in-memory store).
 
 ```ts
-// NestJS + TypeORM: a table, a poller and a publisher by hand
+// NestJS + @nestjs/outbox + TypeORM: order.service.ts
 await this.dataSource.transaction(async (m) => {
   await m.save(order);
-  await m.insert(OutboxRow, { topic: 'orders.order-created', payload: order });
+  await this.outbox.add(m, { topic: 'orders.order-created', key: order.id, payload: order });
 });
 
-@Cron('*/5 * * * * *')
-async relay() {
-  const rows = await this.outbox.find({ order: { id: 'ASC' }, take: 100 });
-  for (const r of rows) {
-    await lastValueFrom(this.client.emit(r.topic, r.payload));
-    await this.outbox.delete(r.id);
-  }
-}
-// two pods send the same row twice; a failing row blocks the rest
+// app.module.ts
+OutboxModule.forRoot({ transports: { kafka: ClientProxyTransport('KAFKA') } }),
+{
+  provide: PostgresOutboxStore,
+  inject: [DataSource, OutboxStorage],
+  useFactory: (ds: DataSource, storage: OutboxStorage) =>
+    new PostgresOutboxStore({ executor: fromTypeOrm(ds) }, storage),
+},
 ```
 
 ```ts
-// leyyo
-await orders.insert(order); // the entity's events go to the outbox in the record's transaction
+// leyyo: order.service.ts
+await orders.insert(order); // velo.orders.order.record-created, in the record's transaction
 
-entityLoops.add(new OutboxRelay({ broker })); // main.ts
+// main.ts
+entityLoops.add(new OutboxRelay({ broker: brokers.get('main') }));
 ```
 
-Claims under CAS keep one sender per event and the order per record on every pod; a failing event
-backs off and is parked after `OutboxSettings.maxAttempts` (10). Nest has no official outbox.
+The repository writes the lifecycle events itself (`record-created`, `-updated`, `-trashed`,
+`-recovered`, `-removed`) with the record's id, revision, who and when, in the transaction of the
+write; a caller's own events go in the same transaction through `events`. Relays on every pod
+claim under CAS and keep the order per record; a failing event backs off and is parked after
+`OutboxSettings.maxAttempts` (10). Any entity store with transactions: SQL, Couchbase, MongoDB,
+Cosmos DB, DynamoDB, Firestore. Fair note: `@nestjs/outbox` has an inbox that drops redelivered
+messages and a dead-letter table with requeue; leyyo parks the event in place.
+
+Corrected in the check (2026-11-20): the NestJS side was a hand-written poller and the card said
+"Nest has no official outbox"; `@nestjs/outbox` (nestjs/outbox, first published 2026-09-25) is
+its best form now.
 
 ### 28. A cache that can't lie
 
-Tags: `performance`, `short-code`.
+Tags: `short-code` (`performance` left out on the site: no speed claims before todo [78]).
+
+On the site (`cache-aside`). Checked against NestJS 12.5 on 2026-11-20. The NestJS side is its
+best form: `cache.wrap` of cache-manager 7 joins concurrent loads, a sentinel caches "not found",
+the TTL depends on the value. Run: a read that started before an update finished after it and put
+the old record back (store 80, cache 90) until its TTL.
 
 ```ts
-// NestJS + cache-manager: product.service.ts
-async find(id: string) {
-  const key = `product:${id}`;
-  const hit = await this.cache.get(key);
-  if (hit === NOT_FOUND) return undefined;
-  if (hit) return hit;
-  const p = await this.repo.findOneBy({ id });
-  await this.cache.set(key, p ?? NOT_FOUND, p ? 600_000 : 300_000);
-  return p;
+// NestJS + @nestjs/cache-manager: bike-model.service.ts
+find(id: string) {
+  return this.cache
+    .wrap(
+      `bike-model:${id}`,
+      async () => (await this.repo.findOneBy({ id })) ?? NOT_FOUND,
+      (v) => (v === NOT_FOUND ? 300_000 : 600_000),
+    )
+    .then((m) => (m === NOT_FOUND ? undefined : m));
 }
 
-async update(id: string, d: ProductPatch) {
+async update(id: string, d: BikeModelPatch) {
   await this.repo.update(id, d);
-  await this.cache.del(`product:${id}`);
+  await this.cache.del(`bike-model:${id}`);
 }
-// a slow read can put the old record back; other caches of the key are not told
+// a read that started before the update puts the old model back for 10 minutes
 ```
 
 ```ts
-// leyyo: product.repo.ts
-class ProductRepo extends Repo<Product> {
+// leyyo: bike-model.repo.ts
+@Injectable()
+class BikeModelRepo extends Repo<BikeModel> {
   constructor() {
-    super(Product, { collection: 'products', cache: 'main' });
+    super(BikeModel, { collection: 'bike_models', cache: 'main' });
   }
 }
+// models.find(id), models.update(id, changes): the cache is read and cleared inside
 ```
 
-"Not found" is cached, concurrent misses read once per pod, cache writes carry `_revision` and
-lose to a newer one, clears refused during an outage are replayed, and a cache failure is a miss.
-Fair note: `cache-manager`'s `wrap` joins concurrent loads.
+"Not found" is cached (5 min, records 10 min), concurrent misses read the store once per pod,
+cache writes carry `_revision` and lose to a newer one (a write retires the key under its
+revision), clears refused during an outage are replayed, and a failing cache is a miss. Fair
+note: `cache-manager`'s `wrap` joins concurrent loads and caches a sentinel just as well; what it
+lacks is the revision.
 
-### 29. N+1 gone, without dataloaders
+Corrected in the check (2026-11-20): the NestJS side used `get` and `set` by hand instead of
+`wrap`; "other caches of the key are not told" was dropped (leyyo's record cache is shared too);
+the leyyo repository gained `@Injectable()`.
 
-Tags: `performance`, `short-code`.
+### 29. N+1 gone, without dataloaders (dropped 2026-11-20, merged into 44)
 
-```ts
-// NestJS + dataloader: supplier.loader.ts, again for City, Country, ...
-@Injectable({ scope: Scope.REQUEST })
-export class SupplierLoader {
-  readonly load = new DataLoader<string, Supplier>(async (ids) => {
-    const rows = await this.repo.findBy({ id: In([...ids]) });
-    return ids.map((id) => rows.find((r) => r.id === id)!);
-  });
-}
-```
-
-```ts
-// leyyo
-const views = await products.views(docs);
-```
-
-Each target read once, all targets at the same time; reads of one tick joined; pairs in a local
-cache and, opt-in, a shared one cleared on every pod by `{entity}.pair-changed`. Fair note:
-MikroORM's identity map and batched populate are ahead for relational data.
+Card 44 (`relations`) already shows `views`, one read per target and all targets at the same
+time, against a stronger NestJS side (a join with `select` and a batched call) than this card's
+request-scoped DataLoader. What 29 added, the joined reads of one tick and the pair caches, is now
+a sentence of card 44. Its claims held, with one correction: `{entity}.pair-changed` clears both
+the local and the shared pair cache.
 
 ### 30. Row rules inside the query
 
-Tags: `security`, `performance`.
+Tags: `security` (`performance` left out on the site).
+
+On the site (`record-rules`). Checked against NestJS 12.5 on 2026-11-20, with `@casl/ability`
+7.1.3, `@casl/mongoose` 9.1.1 and `@casl/prisma` 2.2.0. Nest's docs give only the CASL recipe;
+`accessibleBy(ability).ofType(...)` puts the rules into a Mongoose or Prisma query (Prisma takes
+the model name as a string and needs `createCaslExtension()` on its client). The write side is
+`ForbiddenError.from(ability).throwUnlessCan(...)` after a read, by hand.
 
 ```ts
-// NestJS + CASL: voucher.controller.ts
-@Get('vouchers')
+// NestJS + CASL: repair-ticket.controller.ts (Mongoose)
+@Get('repair-tickets')
 list(@Req() req: AuthRequest) {
   const ability = this.abilities.createForUser(req.user);
-  return this.vouchers.find(accessibleBy(ability).ofType(Voucher));
+  return this.tickets.find(accessibleBy(ability).ofType(RepairTicket));
 }
-// Mongoose and Prisma; other stores and the write side are by hand
+
+// casl-ability.factory.ts
+can('read', RepairTicket, { branchId: { $in: user.branchIds } });
+// Mongoose and Prisma; other stores and the write side by hand
 ```
 
 ```ts
-// leyyo: voucher.controller.ts (securityEntity.install() once)
-@Get('/vouchers')
+// leyyo: repair-ticket.ts
+@Entity('velo.workshop.RepairTicket')
+class RepairTicket {
+  @Field('leyyo.core.PlainText') @Boundary('branch') branchId!: string;
+}
+
+// main.ts, once: the caller's branches from your IAM (no IAM client ships yet)
+securityEntity.install();
+recordAccess.useSubject(() => iam.subject());
+
+// repair-ticket.controller.ts
+@Get('/repair-tickets')
 @AuthorizeQuery('see')
 list() {
-  return this.vouchers.list();
+  return this.tickets.list();
 }
 ```
 
-The record rule is part of the query, so paging stays right; a hidden record is a 404; a write
-that would place a record outside the caller's reach is `RecordOutOfReachError` (403); a route
-with a rule but no installed filter fails at start. Fair note: CASL's `accessibleBy` is close for
-reads on Mongoose and Prisma. Before publishing: CASL's exact call for its version.
+The record rule is part of every list of the call, on every entity store (SQL and documents). With
+`@AuthorizeRecord`, a record out of reach is a 404 like a missing one, and a write that would place
+a record outside the caller's reach is `RecordOutOfReachError` (403). A route with a rule but no
+installed filter or subject source fails at start (`leyyo.security.record.no-applier`,
+`no-subject`). Fair note: CASL's `accessibleBy` does the same for reads on Mongoose and Prisma and
+takes any condition; leyyo's rules are its record model (owner, ACL, classification, boundaries).
+
+Corrected in the check (2026-11-20): CASL's call checked and run for its version; "paging stays
+right" is no difference (CASL's condition is in the query too); the leyyo side needs
+`recordAccess.useSubject(...)`; the 404 and the 403 belong to `@AuthorizeRecord`, not
+`@AuthorizeQuery`; `@Boundary` marks an id field; vouchers became Velo's repair tickets.
 
 ### 31. Rolling deploys without 502s
 
-Tags: `reliability`, `operations`.
+Tags: none on the site (`reliability`, `operations` are not site tags).
+
+Off the site: no site tag (the user decides). Checked against NestJS 12.5 on 2026-11-20 (run).
+Nest 12's Express adapter drains running requests, and terminus 12.2 answers
+`503 {"status":"shutting_down"}` from SIGTERM on, during `gracefulShutdownTimeoutMs`, while other
+requests are still served. What it lacks is an upper bound: a shutdown hook that never settles kept
+the process alive until SIGKILL.
 
 ```ts
-// NestJS + terminus: main.ts, health.controller.ts
+// NestJS + terminus: app.module.ts, main.ts
 TerminusModule.forRoot({ gracefulShutdownTimeoutMs: 5000 });
 app.enableShutdownHooks();
 
-let isDraining = false;
-process.on('SIGTERM', () => {
-  isDraining = true;
-});
-
+// health.controller.ts
 @Get('ready')
+@HealthCheck()
 ready() {
-  if (isDraining) {
-    throw new ServiceUnavailableException();
-  }
+  return this.health.check([]); // 503 "shutting_down" from SIGTERM on
 }
-// a hung hook keeps the pod until SIGKILL
+// a hook that hangs keeps the pod until SIGKILL
 ```
 
 ```ts
@@ -1337,58 +1435,117 @@ import '@leyyo/app-infra';
 // .env: INFRA_DRAIN_DELAY_MS=5000, INFRA_FORCE_EXIT_AFTER_MS=10000
 ```
 
-`InfraHost` owns the signals: readiness fails at once while requests are still served, then the
-lifecycle drains (`@OnDrain`, `@OnShutdown`) and the process exits, with 1 when a hook failed or
-the stop ran over; the stop has a known upper bound (15 s by default).
+`InfraHost` owns the signals and serves `/infra/ready`: readiness fails at once while requests are
+still served, then the lifecycle drains (`@OnDrain`, `@OnShutdown`, each hook with a timeout) and
+the process exits, with 1 when a hook failed or the stop ran over; the stop has a known upper
+bound (15 s by default), and a drain longer than it is warned about at start.
+
+Corrected in the check (2026-11-20): the NestJS side set its own `isDraining` flag; terminus 12.2
+fails the readiness during shutdown by itself.
 
 ### 32. Redis is down. Should every pod leave?
 
-Tags: `reliability`, `observability`.
+Tags: `observability` (`reliability` is not a site tag).
+
+On the site (`health-checks`). Checked against NestJS 12.5 on 2026-11-20 (run). Terminus 12.2 has
+`degradedOnFailure()`: a non-critical check that fails gives `200 {"status":"degraded"}`, so the
+pod stays; the NestJS side is that form. What is left: Nest lists every check by hand, and the
+driver's error text (hosts, ports) is in the public answer.
 
 ```ts
 // NestJS + terminus: health.controller.ts
-@Get('health')
+@Get('ready')
 @HealthCheck()
-check() {
+ready() {
   return this.health.check([
     () => this.db.pingCheck('database'),
-    () => this.redis.isHealthy('redis'),
+    () =>
+      this.indicator.check('redis').attempt(() => this.redis.ping())
+        .withTimeout(500).degradedOnFailure(),
   ]);
 }
-// redis down: 503, every pod leaves the Service
+```
+
+```json
+// GET /ready: 200
+{ "status": "degraded", "info": { "database": { "responseTime": 0, "status": "up" },
+  "redis": { "message": "connect ECONNREFUSED 127.0.0.1:6379", "responseTime": 0,
+  "status": "degraded" } }, "error": {}, "details": { ... } }
 ```
 
 ```ts
-// leyyo: nothing to write; every connection registers its own check, required unless
-// .optional(). A check of the application's own:
-health.register({ name: 'redis', critical: false, timeoutMs: 500, check: () => redis.ping() });
+// leyyo: nothing to write; every connection registers its own check, not critical
+// (INFRA_CRITICAL_REQUIRED=true makes the required ones critical)
 ```
 
-A failing critical check is `DOWN` (503), a non-critical one `DEGRADED`; the report shows
-`required` and `usedBy`. Before publishing: the card's JSON of `/infra/ready` is drawn from the
-use case, not copied from a running service.
+```json
+// GET /infra/ready: 200
+{
+  "status": "DEGRADED",
+  "timestamp": "2026-11-20T09:14:03.512Z",
+  "components": {
+    "entity-store-main": {
+      "status": "UP",
+      "critical": false,
+      "durationMs": 2.41,
+      "required": true,
+      "usedBy": ["OrderRepo"]
+    },
+    "cache-main": {
+      "status": "DOWN",
+      "critical": false,
+      "durationMs": 1.37,
+      "required": true,
+      "usedBy": ["OrderRepo"]
+    }
+  }
+}
+```
+
+A failing critical check is `DOWN` (503), a non-critical one `DEGRADED` (200); the report shows
+`required` (not `.optional()`) and `usedBy` (the repositories and listeners that use it), and the
+driver's error goes to the log only. An application's own check: `health.register({ name,
+critical, timeoutMs, check })` of `@leyyo/app-infra`. The JSON is drawn from `HealthReport` of
+app-mono's `infra/src/health/health.service.ts`; the time and the durations are made up.
+
+Corrected in the check (2026-11-20): "redis down: 503, every pod leaves" is false for terminus
+12.2; `this.redis.isHealthy` is no terminus API; the leyyo example registered a check the cache
+connection already brings.
 
 ### 33. Stop a consumer on every pod
 
-Tags: `operations`, `reliability`.
+Tags: none on the site (`operations`, `reliability` are not site tags).
 
-```bash
-# NestJS: no pause for a running consumer in @nestjs/microservices; kafkajs pause() is per process
-kubectl scale deploy/mail --replicas=0   # the HTTP side goes down with it
+Off the site: no site tag (the user decides). Checked against NestJS 12.5 on 2026-11-20.
+`@nestjs/microservices` has no pause; the Kafka server's `unwrap()` gives kafkajs's consumer,
+whose `pause()` acts on one pod.
+
+```ts
+// NestJS: mail main.ts; this pod only
+const [, consumer] = app.getMicroservices()[0].unwrap<[Kafka, Consumer, Producer]>();
+consumer.pause([{ topic: 'orders.order-created' }]);
+// every pod, and pods started later: by hand (an admin route, a broadcast, a stored flag)
 ```
 
 ```ts
 // leyyo: main.ts, with HUB_MESSAGING_COMMANDS=broker;queue
+hub.use(brokerHookTransport(brokers.get('main')));
 hubAreas.messaging();
 ```
 
 ```json
-// from the central application: broker.pause-reader
-{ "service": "mail", "group": "mail.order-created" }
+// published on leyyo.broker.pause-reader
+{ "service": "mail", "group": "mail.order-created", "reason": "smtp outage", "by": "ops" }
 ```
 
-Every pod pauses; a pod that starts later asks for the pauses that hold and starts paused, until a
-resume lifts it. Off by default.
+Every running pod pauses the readers the command names (a field left out matches every reader);
+a resume lifts the pauses it covers. A pod that starts later asks for the pauses that hold
+(`broker.paused-readers`) and starts paused; that answer needs the central application, which is
+not part of leyyo yet. Off by default.
+
+Corrected in the check (2026-11-20): the NestJS side was `kubectl scale`; the leyyo side lacked
+the hub transport (`hub.use`), and the claim about later pods is scoped to the central
+application.
 
 ### 34. Three calls, one round trip
 
@@ -1399,46 +1556,50 @@ Tags: `performance`, `security`.
 @Post('batch')
 async batch(@Body() b: BatchDto) {
   return {
-    order: await this.orders.find(b.id),
+    order: await this.orders.find(b.orderId),
     customer: await this.customers.find(b.customerId),
+    note: await this.orders.addNote(b.orderId, b.text),
   };
 }
-// the guards, pipes and interceptors of the real routes are skipped
+// the guards, pipes and interceptors of the real routes are skipped;
+// one failing call answers the whole batch: 404 {"message":"...","statusCode":404}
 ```
 
 ```json
 // leyyo: POST /orders-api/bulk (@leyyo/app-bulk)
 {
-  "order": { "method": "GET", "path": "/orders/7" },
-  "customer": { "method": "GET", "path": "/customers/42" },
-  "note": { "method": "POST", "path": "/orders/7/notes", "body": { "text": "call" } }
+  "order": { "method": "GET", "path": "/orders/order-7" },
+  "customer": { "method": "GET", "path": "/customers/layla-benali" },
+  "note": { "method": "POST", "path": "/orders/order-7/notes", "body": { "text": "call" } }
 }
 ```
 
-Each entry goes through its real route (`httpServer.dispatch`) with its own status; entries
-inherit the bulk request's headers; no nested bulk, at most 50 entries, 10 at a time.
+Each entry goes through its real route (`httpServer.dispatch`) and answers with its own `status`,
+`headers` and `body`; an entry that fails fails alone. Entries inherit the bulk request's headers;
+no nested bulk (`NestedBulkError`), at most 50 entries (`BULK_MAX_ENTRIES`), 10 at a time
+(`BULK_CONCURRENCY`). Nest has no batch endpoint.
 
-### 35. From a fresh clone to traces, one command
+Checked against NestJS 12.5.1 (2026-11-20); on the site (`bulk`).
+
+### 35. After npm install, one command to traces
 
 Tags: `short-code`, `observability`.
 
-> Recheck against NestJS 12.5 (2026-11-19): `nest new --observe` sets up tracing with an account of the hosted service; the card must say so.
-
 ```yaml
-# NestJS: docker-compose.yml, then the values copied into .env by hand,
-# docker compose up -d and nest start --watch
+# NestJS: docker-compose.yml, kept per repository
 services:
   postgres:
     image: postgres:17
     ports: ['5432:5432']
     environment:
       POSTGRES_PASSWORD: secret
-  redis:
-    image: redis:7
-    ports: ['6379:6379']
-  jaeger:
-    image: jaegertracing/all-in-one
-    ports: ['16686:16686', '4318:4318']
+```
+
+```bash
+# NestJS
+docker compose up -d          # then DATABASE_URL copied into .env by hand
+npx @nestjs/observe link      # traces: NestJS Observe, hosted; an account, keys into .env
+nest start --watch
 ```
 
 ```bash
@@ -1446,90 +1607,94 @@ services:
 leyyo dev
 ```
 
-The driver packages name their servers; a missing image is pulled, a missing container run, a
-stopped one started and waited for; the missing variables go into `.env`; the Aspire Dashboard
-shows the traces at `http://localhost:18888`; the containers are shared across projects.
+`nest new --observe` (@nestjs/cli 12.0.13) wires up `@nestjs/observe`, which reports to the hosted
+NestJS Observe (free plan: 300k events a month, with an account); the Nest CLI starts no
+containers. `leyyo dev` reads the driver packages of the service, finds their servers in the CLI's
+catalog, pulls a missing image, runs a missing container, starts a stopped one and waits until it
+answers, writes the missing variables into `.env`, starts the Aspire Dashboard (local, in memory)
+at `http://localhost:18888` and runs the service with OTLP pointed at it. Containers are
+`my-{name}`, shared across projects, never stopped. Fair note: NestJS Observe is a hosted APM with
+alarms; the Aspire Dashboard is a local viewer.
+
+Checked against NestJS 12.5.1 (2026-11-20); on the site (`dev`).
 
 ### 36. Cookies nobody can read, keys that rotate
 
 Tags: `security`, `short-code`.
 
-> Recheck against NestJS 12.5 (2026-11-19): NestJS 12.1 has signed cookies with secret rotation; only the encryption half still differs. Rework the card around encryption and the shared key ring.
-
 ```ts
-// NestJS + cookie-parser
-app.use(cookieParser([process.env.COOKIE_SECRET_NEW, process.env.COOKIE_SECRET_OLD]));
-res.cookie('sid', sessionId, { signed: true });
-// the browser sees sid=s%3Au-7f3a9c.Kq9…: signed, readable
+// NestJS 12.1+: main.ts and session.controller.ts
+const app = await NestFactory.create(AppModule, {
+  cookies: { secret: [process.env.COOKIE_SECRET_NEW, process.env.COOKIE_SECRET_OLD] },
+});
+this.host.httpAdapter.setCookie(res, 'sid', sessionId, {
+  signed: true,
+  httpOnly: true,
+  secure: true,
+});
+// Set-Cookie: sid=s%3Au-7f3a9c.e2zorEne2XQoASWEoCdYVt4eF%2FjdjPQ696DI3fAnilc; Path=/; HttpOnly; Secure
 ```
 
 ```ts
-// leyyo
+// leyyo: main.ts (PROTECT_MASTER_KEYS from the secrets) and the handler
 dataProtection.configure({ store: new EntityKeyStore() });
 cookieJar.setSigned(ctx, 'sid', sessionId);
-// the browser sees an AES-256-GCM payload
+// Set-Cookie: sid=p:AQAAAAE-Vc0uo2-1fCkisTMHFwOqvW8KtJT34-WlpyWXeUMR-rst9RlVUn6S4-RF-o4OS0Xj54YpWA; Path=/; HttpOnly; Secure; SameSite=Lax
 ```
 
-A key ring shared by every pod, wrapped by a master key from the secrets; a key lives 90 days and
-the next one is made 2 days before it is used. Before publishing: the cookie value the card shows
-is drawn, not copied.
+Nest signs with the first secret and verifies with all (rotation); the value stays readable
+(`u-7f3a9c`). Leyyo encrypts with the key ring of `@leyyo/protect` (AES-256-GCM, purpose
+`caller.cookie` plus the cookie's name, so a value cannot be moved to another cookie), kept in the
+entity store and shared by every pod, its keys wrapped by the master keys; a key lives 90 days, the
+next is made 2 days before and used 2 days after it is made; old cookies keep reading. Both values
+above were produced by the real code.
 
-### 37. One type for the server and the front end
+Checked against NestJS 12.5.1 (2026-11-20); on the site (`encrypted-cookies`).
+
+### 37. One type for the server and the front end (dropped 2026-11-20)
 
 Tags: `type-safety`, `standardization`.
 
-```ts
-// NestJS: create-order.dto.ts (server)
-export class CreateOrderDto {
-  @IsString() @MaxLength(200) name: string;
-  @ValidateNested({ each: true }) @Type(() => OrderLine) lines: OrderLine[];
-}
-
-// create-order.ts (Angular, a copy that drifts)
-export interface CreateOrderDto {
-  name: string;
-  lines: OrderLine[];
-}
-```
-
-```ts
-// leyyo: orders-types/create-order.ts, imported by Angular too
-export interface CreateOrderDto {
-  name: PlainText<{ max: 200 }>;
-  lines: OrderLine[];
-}
-
-// order.controller.ts
-@Post('/orders')
-create(input: CreateOrderDto): Promise<Order> { ... }
-```
-
-Fair note: nestia's `@TypedBody` with typia accepts interfaces and is mature.
+Dropped: Nest 12 shares one zod schema and its `z.infer` type with Angular
+(`@Body({ schema: CreateOrder }) input: CreateOrderDto` with `StandardSchemaValidationPipe`; run on
+12.5.1: `400 {"message":["name: Too big: expected string to have <=200 characters"],...}`), so "a
+copy that drifts" no longer holds. What is left, a plain interface against a schema and
+`z.infer`, is no real difference: with `import type` the front end loads no zod either. The
+interface DTO may be mentioned in card 5.
 
 ### 38. Test data that tests what breaks
 
 Tags: `readability`, `short-code`.
 
-> Recheck against NestJS 12.5 (2026-11-19): Check against Nest 12's `useMocker` and its Vitest support before the card is used.
-
 ```ts
-// NestJS + faker: orders.spec.ts
-const orders = Array.from({ length: 20 }, () => ({
-  id: faker.string.uuid(),
-  customer: faker.person.fullName(),
-  total: faker.number.int(1000),
+// NestJS + fishery + faker: orders.factory.ts
+faker.seed(1);
+export const orders = Factory.define<CreateOrderDto>(() => ({
+  name: faker.commerce.productName().slice(0, 200),
+  iban: faker.finance.iban({ countryCode: 'TR' }),
+  lines: [{ modelId: faker.string.uuid(), quantity: faker.number.int({ min: 1, max: 99 }) }],
 }));
-// different on every run unless seeded; knows nothing of the domain
+const list = orders.buildList(20);
+// every rule of the DTO written again; city, currency and time zone not tied together
 ```
 
 ```ts
-// leyyo: orders.test.ts (@leyyo/test-velo)
-const orders = veloFactories.orders.count(20).make();
+// leyyo: orders.factory.ts (@leyyo/test, @leyyo/test-velo)
+export const orders = defineFactory({ type: CreateOrderDto });
+const list = orders.count(20).make();
+
+const velo = veloFactories.orders.count(20).make();
+// order-1 at velo-montreal in CAD ... JPY 207840, ISK 299850: no minor unit
 ```
 
-Velo, one made-up bicycle shop chain: 17 cities in 17 countries, names in many scripts, JPY and
-ISK without a minor unit, UTC+5:30 and +5:45, the same records on every run. `defineFactory` of
-`@leyyo/test` makes factories of a project's own types. Fair note: fishery gives factories too.
+`useMocker` of Nest mocks missing providers, it makes no records; both sides run on Vitest. A
+factory with `type` samples the DTO through `sampleOf` of `@leyyo/doc` (its formats and limits,
+seeded by the sequence), so the rules are not written twice. Velo, one made-up bicycle shop chain,
+is the shared world for what breaks: 17 cities in 17 countries, names in many scripts, JPY, KRW and
+ISK without a minor unit, UTC+5:30 and +5:45, the same records on every run. Fair note: fishery
+gives factories with states too.
+
+Checked against NestJS 12.5.1 (2026-11-20); on the site (`test-data`).
 
 ### 39. Leave NestJS with a tool (planned, cli-mono todo [3])
 
@@ -1543,6 +1708,8 @@ leyyo migrate nest --dry-run
 A ts-morph codemod: a report first; controllers, injection, DTOs, errors, guards converted; what
 cannot be is marked `// TODO(leyyo-migrate): ...` and listed, never skipped. The card waits until
 it is built.
+
+Waits: cli-mono todo [3].
 
 ### 40. One rule, every class that needs it
 
@@ -1584,14 +1751,14 @@ class OrderDto extends Timestamped(Identified('ord_')) { ... }
 // leyyo: identified.ts
 export const Identified = defineRule('com.acme.Identified', (o: { prefix: string }, Base) => {
   class IdentifiedDto extends Base {
-    @Field() @ServerSet() @StartsWith(o.prefix) id!: string;
+    @Field('leyyo.core.PlainText | undefined') @ServerSet() @StartsWith(o.prefix) id?: string;
   }
   return IdentifiedDto;
 });
 
 export const Timestamped = defineRule('com.acme.Timestamped', (_o, Base) => {
   class TimestampedDto extends Base {
-    @Field() @ServerSet() createdAt!: IsoDateTime;
+    @Field('date | undefined') @ServerSet() createdAt?: Date;
   }
   return TimestampedDto;
 });
@@ -1601,53 +1768,65 @@ class CarDto extends Identified({ prefix: 'car_' }) { ... }
 class OrderDto extends rules(Identified({ prefix: 'ord_' }), Timestamped()) { ... }
 
 rulesOf(OrderDto);
-// [{ fqn: 'com.acme.Identified', params: { prefix: 'ord_' } }, { fqn: 'com.acme.Timestamped', ... }]
+// [{ fqn: 'com.acme.Identified', params: { prefix: 'ord_' } },
+//  { fqn: 'com.acme.Timestamped', params: undefined }]
 ```
 
 What the card proves: each rule has a name (FQN) and `rulesOf` tells what a class is built on;
 `rules(...)` stacks them in reading order instead of nesting calls; `@ServerSet` makes input ignore
-`id` (Swagger's `readOnly` is only a hint); `leyyo fill` writes the `@Field()` types of a rule's
-class; a build that does not extend its `Base` is a developer error. The difference is moderate:
-keep the card small. Before publishing: the exact shape `rulesOf` returns for a rule without
-params.
+`id` (a forged `id` is dropped; Swagger's `readOnly` is only a hint, Nest validates and keeps a
+sent `id`); `leyyo fill` writes the `@Field` types into a rule's class; a build that does not
+extend its `Base` is `leyyo.core.rule.invalid-build`. A server-set field is optional in its type,
+since input never fills it (a required one fails with `TypeMismatchError`). The difference is
+moderate: keep the card small.
+
+Checked against NestJS 12.5.1 (2026-11-20); on the site (`rules`).
 
 ### 41. Ask your code what it is
 
 Tags: `readability`, `type-safety`.
 
-Which classes are `@Audited`? What is on `OrderDto`? And a subclass that drops what its base gave:
-all of it, one decorator, or a group.
+Off the site: none of its tags is a site tag; `standardization` proposed (the user decides).
+
+Which classes are `@Audited`? What is on `OrderDto`? And a subclass that drops what its base gave.
 
 ```ts
 // NestJS
 export const Audited = DiscoveryService.createDecorator();
-this.discovery.getProviders({ metadataKey: Audited.KEY }); // providers and controllers only
+this.discovery.getProviders({ metadataKey: Audited.KEY }); // ['OrderService']: providers and controllers only
 
-Reflect.getMetadataKeys(OrderDto); // untyped keys; class-validator and class-transformer keep stores of their own
+Reflect.getMetadataKeys(OrderDto); // ['1041d722c33ab67ba5117']; class-validator keeps a store of its own
 
-class LooseOrderDto extends OrderDto {} // the base's validators stay; no way to drop them
+class LooseOrderDto extends OrderDto {} // the base's validators stay; OmitType drops the field with them
 ```
 
 ```ts
 // leyyo
-registry.classesBy(Audited); // every linked class: services, controllers, DTOs, errors
-registry.decoratorsOf(OrderDto, { tags: ['validator'] }); // typed: def, member, options, origin
+const auditedDef = registry.define({ fqn: 'com.acme.Audited', targets: ['class'] });
+export const Audited = auditedDef.factory(() => auditedDef.decorate());
+
+registry.classesBy(auditedDef); // [OrderDto, OrderService]: every linked class
+registry.decoratorsOf(OrderDto, { category: 'validator' });
+// [{ def: Email, kind: 'field', member: 'email', options: undefined, origin: 'direct' }]
 
 @ClearProto() // every inherited decorator
 class BareOrderDto extends OrderDto {}
 
-@ClearProto({ decorators: [Audited] }) // only this one
+@ClearProto({ decorators: [auditedDef] }) // only this one
 class QuietOrderDto extends OrderDto {}
 
-@ClearProto({ tags: ['validator'] }) // a group
+@ClearProto({ decorators: [registry.get(Email)] }) // the field stays, its check goes
 class LooseOrderDto extends OrderDto {}
 ```
 
 `registry.has(cls, def, member?)`, `membersBy(cls, tag)` and `conflictsOf` too; `@IgnoreRules(...)`
-drops what a rule brought (card 40). The three `ClearProto` forms are in `test/registry.test.ts`.
-Fair note: Nest's `DiscoveryService.createDecorator()` (Nest 10) answers the first question for
-providers and controllers. Before publishing: check that `Reflect.getMetadataKeys` and the
-class-validator claim hold for the Nest version of that day.
+drops what a rule brought (card 40). Queries take the definition (`auditedDef`, or
+`registry.get(Audited)`), not the decorator function: given the function, `classesBy` answers `[]`
+and `ClearProto` drops nothing. Validators carry the category `validator`, no tag, so
+`@ClearProto({ tags: ['validator'] })` drops none of them; there is no form that drops a whole
+category yet. Fair note: Nest's `DiscoveryService.createDecorator()` answers the first question for
+providers and controllers, and `OmitType` of `@nestjs/mapped-types` drops a field with its
+validators. Checked against NestJS 12.5.1 (2026-11-20).
 
 ### 42. Change one method of a library
 
@@ -1698,50 +1877,19 @@ The package says what may change: overriding a member without `@Overridable` is
 `overridesOf()` lists the replacements and the start logs them once (from
 `test/override.test.ts`, `[26.1]`). `fork(Base, fqn)` makes a second, separate instance. Fair note:
 a Nest package can offer a `forRoot` option to take the class; then the override reaches it too.
-Before publishing: build the two-module Nest example and confirm which class `Checkout` gets.
+The two-module Nest example was run: `Checkout` gets `PriceService`.
 
-### 43. Two of the same, each its own
+Checked against NestJS 12.5.1 (2026-11-20); on the site (`override`).
+
+### 43. Two of the same, each its own (dropped 2026-11-20)
 
 Tags: `type-safety`, `short-code`.
 
-One `RecentList` class; one instance for viewed products, another for searches, not sharing
-their items.
-
-```ts
-// NestJS: recent.module.ts
-export const RECENT_PRODUCTS = 'RECENT_PRODUCTS';
-export const RECENT_SEARCHES = 'RECENT_SEARCHES';
-
-@Module({
-  providers: [
-    { provide: RECENT_PRODUCTS, useClass: RecentList },
-    { provide: RECENT_SEARCHES, useClass: RecentList },
-  ],
-  exports: [RECENT_PRODUCTS, RECENT_SEARCHES],
-})
-export class RecentModule {}
-
-constructor(
-  @Inject(RECENT_PRODUCTS) private products: RecentList,
-  @Inject(RECENT_SEARCHES) private searches: RecentList,
-) {}
-```
-
-```ts
-// leyyo: recent.ts
-export const RecentProducts = fork(RecentList, 'com.acme.RecentProducts');
-export const RecentSearches = fork(RecentList, 'com.acme.RecentSearches');
-
-@Inject(RecentProducts) accessor products!: RecentList;
-@Inject(RecentSearches) accessor searches!: RecentList;
-```
-
-A fork is a subclass with its own FQN, name and instance (`test/di.test.ts`, `[6.5.1]`), keeps the
-base's scope and eagerness, and never takes the base's `provide` key. It does not get a config of
-its own by itself: a class that should differ per copy reads its settings by `getFqn(this.constructor)`
-or is provided with `useFactory`. Fair note: a Nest token can be a `Symbol` or a class instead of
-a string; the module, `exports` and the unchecked type stay. The difference is moderate: keep the
-card small, next to card 42.
+Dropped: Nest's best form is a subclass per copy, not string tokens:
+`@Injectable() class RecentProducts extends RecentList {}`, injected by its type with no `@Inject`
+(run on 12.5.1: separate instances, the base's constructor dependencies resolved). That is what
+`fork(RecentList, fqn)` makes. What is left, the module and its `exports`, is card 9 ("No modules
+to wire").
 
 ### 44. Relations without joins, N+1 or stale names
 
@@ -1787,7 +1935,7 @@ pairs(@Body() { ids }: IdsDto): Promise<ModelPairDto[]> {
 class OrderLine {
   @Field('object') @Relation(() => BikeModel) model!: { id: string }; // of the catalog service
   @Field('object') @Relation(() => Branch) branch!: { id: string };
-  @Field('integer') quantity!: number;
+  @Field('leyyo.core.Integer') quantity!: number;
 }
 
 // main.ts, once
@@ -1803,7 +1951,11 @@ const views = await lines.views(docs);
 The record stores a portion: only ids (`model: { id }`, nested ids such as `brand.country.id` for
 filters and groups), no join. Going out, the portions become pairs (`{ id, name }`): each target
 is read once for the whole list, all targets at the same time, so 100 lines cost two reads, one
-per target (entity-mono `docs/design.md` 4.5). Names are never stale, since they are not stored;
+per target (entity-mono `docs/design.md` 4.5). Reads by id within one tick are joined into one read,
+so code that calls `find` in a loop gets DataLoader's batching without writing one. Pairs are kept
+in a local cache of the process (5 min) and, opt-in, in a shared one
+(`RelationSettings.sharedPairCache`); with `pairEvents` on, `{entity}.pair-changed` clears both on
+every pod of every service holding them. Names are never stale, since they are not stored;
 a source that is missing, deleted or can't be read is `?{id}` instead of a failed answer, the same
 in every case (whether it was deleted is not told outside; `views` of entity-mono's `repo.ts`).
 Going in, only the first level's `id` is read; a name sent by the client is dropped and the
@@ -1833,30 +1985,38 @@ Later: the `@Infer` form of an entity, once `leyyo fill` covers entities.
 Examples where the difference shows at a glance, from the `use-cases.md` files of the leyyo
 repositories; not drawn yet. Built today unless marked.
 
-| Candidate                                                | NestJS                                                                                                                    | leyyo                                                                                                  | Tags                             |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------- |
-| Errors across services                                   | the caller gets JSON from axios or `ClientProxy` and compares strings                                                     | `catch (e) { if (e instanceof OrderLockedError) }` on the caller, revived by FQN (`@Throws`)           | `type-safety`, `short-code`      |
-| A typed client                                           | `HttpModule` (axios) is untyped; ts-rest or nestia from outside Nest                                                      | the remote client is the same `@HttpApi` contract the server serves                                    | `type-safety`, `standardization` |
-| Correlation over a broker                                | the id is copied into every payload and read back in every handler                                                        | `publish` writes `correlation-id`, `data-version` and `baggage`; every handler runs in that context    | `operations`, `short-code`       |
-| Event versions                                           | the version goes into the topic name (`orders.created.v2`)                                                                | `dataVersion: 2` on the same topic; consumers may take two versions at once                            | `standardization`, `readability` |
-| Encrypted fields                                         | a column transformer with one key from an env variable, forever; the cache holds clear values                             | `@Encrypted()` on the field: keys rotate every 90 days, per tenant, the cache keeps the encrypted form | `security`, `short-code`         |
-| Nested input                                             | `@ValidateNested()` or `@Type(() => X)` forgotten: nested input passes unchecked                                          | every level the type says is checked                                                                   | `security`, `short-code`         |
-| Standard decorators                                      | `emitDecoratorMetadata`; "can't resolve dependencies of X (?)" for an `import type`; esbuild and SWC need their own setup | TC39 decorators, any build tool                                                                        | `modernity`, `cold-start`        |
-| Request scope                                            | a `REQUEST` provider rebuilds the chain up to the controller on every request (scope bubbling)                            | `@Injectable({ scope: 'call' })` on every transport; singletons stay singletons                        | `performance`, `short-code`      |
-| Maintenance switch                                       | a guard reading a flag from a database or a flag service, per team                                                        | routes turned off from the hub by FQN, path, service or pod; 503 with `Retry-After`                    | `operations`                     |
-| Drain time                                               | the shutdown time is a number in the Helm chart, unrelated to the code                                                    | `shutdown.need('scheduler', 60_000)`; a too short force exit is warned about at start                  | `operations`, `guidance`         |
-| A client that went away (planned, server-mono todo [27]) | the handler listens to the raw request's `close` event                                                                    | an abort signal on the request                                                                         | `performance`                    |
+The last three (the user, 2026-11-20): one card each on the site (proposed by the "NestJS
+alternatives" session), with the full detail per validator and per pipeline as reference pages of
+the docs instead of 41 cards; open: one card or one per validator, asked when they are drawn.
+
+| Candidate                                                           | NestJS                                                                                                                                       | leyyo                                                                                                                                | Tags                             |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
+| Errors across services                                              | the caller gets JSON from axios or `ClientProxy` and compares strings                                                                        | `catch (e) { if (e instanceof OrderLockedError) }` on the caller, revived by FQN (`@Throws`)                                         | `type-safety`, `short-code`      |
+| A typed client                                                      | `HttpModule` (axios) is untyped; ts-rest or nestia from outside Nest                                                                         | the remote client is the same `@HttpApi` contract the server serves                                                                  | `type-safety`, `standardization` |
+| Correlation over a broker                                           | the id is copied into every payload and read back in every handler                                                                           | `publish` writes `correlation-id`, `data-version` and `baggage`; every handler runs in that context                                  | `operations`, `short-code`       |
+| Event versions                                                      | the version goes into the topic name (`orders.created.v2`)                                                                                   | `dataVersion: 2` on the same topic; consumers may take two versions at once                                                          | `standardization`, `readability` |
+| Encrypted fields                                                    | a column transformer with one key from an env variable, forever; the cache holds clear values                                                | `@Encrypted()` on the field: keys rotate every 90 days, per tenant, the cache keeps the encrypted form                               | `security`, `short-code`         |
+| Nested input                                                        | `@ValidateNested()` or `@Type(() => X)` forgotten: nested input passes unchecked                                                             | every level the type says is checked                                                                                                 | `security`, `short-code`         |
+| Standard decorators                                                 | `emitDecoratorMetadata`; "can't resolve dependencies of X (?)" for an `import type`; esbuild and SWC need their own setup                    | TC39 decorators, any build tool                                                                                                      | `modernity`, `cold-start`        |
+| Request scope                                                       | a `REQUEST` provider rebuilds the chain up to the controller on every request (scope bubbling)                                               | `@Injectable({ scope: 'call' })` on every transport; singletons stay singletons                                                      | `performance`, `short-code`      |
+| Maintenance switch                                                  | a guard reading a flag from a database or a flag service, per team                                                                           | routes turned off from the hub by FQN, path, service or pod; 503 with `Retry-After`                                                  | `operations`                     |
+| Drain time                                                          | the shutdown time is a number in the Helm chart, unrelated to the code                                                                       | `shutdown.need('scheduler', 60_000)`; a too short force exit is warned about at start                                                | `operations`, `guidance`         |
+| A client that went away (planned, server-mono todo [27])            | the handler listens to the raw request's `close` event                                                                                       | an abort signal on the request                                                                                                       | `performance`                    |
+| Every validator, as a type (the user, 2026-11-20)                   | class-validator: `@IsEmail()`, `@IsInt() @Min(1) @Max(9)`, `@MaxLength(80)` on a class field                                                 | the rule types (`Email`, `Integer<{ min: 1, max: 9 }>`, `PlainText<{ max: 80 }>`, ~41 in rule-types), also on interfaces             | `short-code`, `modernity`        |
+| Every pipeline, before / after / response (the user, 2026-11-20)    | pipes, interceptors and `ClassSerializerInterceptor`, each its own API                                                                       | one pipeline per concern (trim, mask, PII, ...) in its `before`, `after` and `response` stage                                        | `standardization`, `short-code`  |
+| ASL: default fields, own fields, memo (the user, 2026-11-20)        | nestjs-cls: a store set by hand in a middleware, no default fields, no cache per call                                                        | the default fields of the context, fields a developer adds (`defineAslRules`), `asl memo`: a cache that lives as long as the context | `observability`, `short-code`    |
+| A schema that checks nothing (from the check of card 6, 2026-11-20) | `@Body({ schema })` checks nothing unless `StandardSchemaValidationPipe` is registered: `{ age: 17 }` against `z.int().min(18)` answered 201 | every input is checked by its type, with no pipe to register                                                                         | `security`                       |
 
 ## Before publishing
 
-- Run every NestJS example on the NestJS version of that day and copy its error texts as they
-  are; the texts of cards 11 and 12 are written from memory.
-- Check the Nest docs for the limits of lazy modules (card 10).
-- Replace the stand-ins: `this.orders.page(input)` (card 3), `this.users.get(input)` (card 1),
-  `settings.dbUrl` (card 8).
-- Run the leyyo examples in a real service with `leyyo gen`: handlers without `@Input` /
-  `@Output` (cards 2, 3), `@Infer` with `@Entity` (cards 4, 5).
-- Count the developer errors again (card 12).
-- Not built yet, needed by a card: `@Inject()` without a key filled by `leyyo fill` (cards 8, 9;
-  a class writes itself, an interface its single token of that type, none or several is an
-  error); `@Relation` by FQN (card 5 with a relation); the entity as an interface (card 5b).
+The check of 2026-11-20 against NestJS 12.5.1 ran every NestJS example with an observable claim
+and copied its texts; the cards record what was run. What is left:
+
+- Cards that wait, with what they wait on: 2 (`routesOf` reading handler signatures), 12 (a
+  start-time check of `@Inject` accessor keys), 23, 24 (a central application of the hub), 25
+  (the text server), 39 (cli-mono todo [3]); 5b and a relation by FQN as before.
+- Cards off the site because none of their tags is a site tag (the user decides a tag or keeps
+  them off): 10 (`cold-start` weak), 13, 26, 31, 33, 41 (`standardization` proposed).
+- Not built yet, needed by a card: `@Inject()` without a key filled by `leyyo fill` (cards 8, 9:
+  they write the key today); `@Infer` on an entity (cards 3, 5); `@Relation` by FQN.
+- Recheck every card when a new minor release of NestJS comes out.

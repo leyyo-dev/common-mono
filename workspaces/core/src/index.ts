@@ -116,13 +116,13 @@ export type {
   SerializedMultipleError,
 } from './errors/types.ts';
 export {
-  defineFqnScope,
+  defineNamespace,
   ensureName,
   findByFqn,
-  FqnScope,
   getFqn,
   isValidFqn,
   nameOf,
+  Namespace,
   setFqn,
 } from './registry/fqn.ts';
 export { linkReplacement, resolveForward, resolveOriginal } from './registry/forward.ts';

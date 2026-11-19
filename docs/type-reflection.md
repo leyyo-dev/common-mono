@@ -150,7 +150,7 @@ Nothing is read at startup.
 | a field's expression resolved            | its first use (the `node` getter, as today)              | once per field, memoized |
 | a class's pipes and validators built     | the first time the DTO is checked                        | once per class, memoized |
 
-- From an FQN to its package: `defineFqnScope` ties its scope to the package; a lookup takes the
+- From an FQN to its package: `defineNamespace` ties its scope to the package; a lookup takes the
   longest matching scope.
 - The read is synchronous and happens once (single flight), so the pipeline stays synchronous.
 - An optional warm-up setting reads the files at start; the default never changes.

@@ -316,7 +316,7 @@ Yok (2026-11-08).
     `loadClass`, `.schema(...)` kancası; `@leyyo/document-mongodb`'nin client'ını paylaşır.
   - `@leyyo/orm-typeorm`: `EntitySchema` `@Field`'dan; `@TypeormEntity`, `@PrimaryKey`, `@Index`,
     ilişki decorator'ları, `@Column`; ayarlar `@leyyo/sql-postgres`'ten, havuz kendisinin.
-  - 0.1.5: pair ve search (`@InPair`, `@InSearch`, `@SearchIndex`, `OrmListing`) Mongoose ve
+  - 0.1.5: pair ve search (`@InPair`, `@Search`, `@SearchIndex`, `OrmListing`) Mongoose ve
     TypeORM'da; Prisma'da setup seçenekleriyle gelecek.
   - Testler `my-postgres` ve `my-mongo`'ya karşı geçiyor. Kalanlar orm-mono'nun `docs/todo.md`'sinde
     (Mongoose ve TypeORM metrikleri, diğer veritabanları, MikroORM).

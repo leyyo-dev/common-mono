@@ -202,8 +202,8 @@ container })` checks everything once (method, endpoint decorator, host, matching
   (shared names refused); rules, pipes, `@Pii`, views and groups come along; classes made by
   them carry no decorators, `fieldsOf` / `isDto` see their fields.
 
-- **FQN scope:** `defineFqnScope(prefix)` → `FqnScope` with `of(name)`, `sub(name)`; `@Fqn(scope)`
-  adds the class name from the TC39 context. Each project keeps its scope in `src/fqn.ts`, not
+- **Namespace:** `defineNamespace(prefix)` → `Namespace` with `of(name)`, `sub(name)`; `@Fqn(scope)`
+  adds the class name from the TC39 context. Each project keeps its namespace in `src/namespace.ts`, not
   exported (rule in `CONTRIBUTING.md`). The core's own `'leyyo.core.…'` strings are not moved to
   a scope yet.
 
@@ -438,7 +438,7 @@ caller?)` (403 `FieldAccessDeniedError`, group `security`, only field names);
     on drain. A field without a source comes from the query (GET, DELETE) or the body (POST,
     PUT, PATCH), or from the path when the route has its name. Statuses: `@Status`, else 201
     for POST, 204 for an empty result, 200. A list output (`HttpList.type(OrderDto)`) is sent as
-    a plain array with `Total-Count` and `Result-Offset`. `Correlation-Id` is read into the call
+    `{ items, pagination }`, with no paging headers. `Correlation-Id` is read into the call
     scope and written back. `HTTP_REQUEST` / `HTTP_RESPONSE` (status and headers) tokens.
     Errors before a handler (no route, body too large or unreadable) answer with the same
     public body (`errorReply`). `MemoryHttpProvider.inject(...)` answers without a network.

@@ -5,7 +5,7 @@ import {
   ClearProto,
   ClosedForAssign,
   CORE_VERSION,
-  defineFqnScope,
+  defineNamespace,
   DeveloperError,
   ensureName,
   findByFqn,
@@ -746,14 +746,14 @@ describe('[1.11] categories, tags, contexts and lookup', () => {
   });
 });
 
-describe('[1.12] project FQN scope', () => {
-  test('[1.12.1] builds FQNs from one prefix, also for narrower scopes', () => {
-    const FQN = defineFqnScope('test.scope.sales');
+describe('[1.12] project namespace', () => {
+  test('[1.12.1] builds FQNs from one prefix, also for narrower namespaces', () => {
+    const FQN = defineNamespace('test.scope.sales');
     assert.equal(FQN.of('UserService'), 'test.scope.sales.UserService');
     assert.equal(FQN.sub('orders').of('Item'), 'test.scope.sales.orders.Item');
     assert.equal(String(FQN), 'test.scope.sales');
     assert.equal(
-      testTool.codeOf(() => defineFqnScope('not valid')),
+      testTool.codeOf(() => defineNamespace('not valid')),
       'leyyo.core.fqn.invalid',
     );
     assert.equal(
@@ -762,8 +762,8 @@ describe('[1.12] project FQN scope', () => {
     );
   });
 
-  test('[1.12.2] @Fqn with a scope adds the class name', () => {
-    const FQN = defineFqnScope('test.scope.billing');
+  test('[1.12.2] @Fqn with a namespace adds the class name', () => {
+    const FQN = defineNamespace('test.scope.billing');
     @Fqn(FQN)
     class InvoiceService {
       id = 1;

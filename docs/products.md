@@ -106,7 +106,7 @@ Leyyo is an object of portal, with its FQN.
 `@Fqn` is a decorator, so it fits classes only; interfaces and types do not exist at runtime, and
 a literal has only its `{Domain}Items` list. Decided 2026-11-15 (option D of four):
 
-- By default the FQN is derived: the package's scope (`src/fqn.ts`) and the export name
+- By default the FQN is derived: the package's scope (`src/namespace.ts`) and the export name
   (`leyyo.cqrs.CommandStatus`). The extractor computes it; the code does not change.
 - Only when needed a JSDoc tag: `@fqn` keeps the old FQN of a renamed export, or `@movedFrom` on
   the new name.
@@ -148,7 +148,7 @@ patterns are known; a project takes one or more of them (user, 2026-11-15):
   (`OrderEntity`, `OrderModel`), one name in two modules (Laravel's `Contracts`), and old
   prefixes of classes (`TOrder`, `COrder`).
 - The patterns are given where the scope is defined, as a list:
-  `defineFqnScope('com.acme.sales', { pairs: ['impl-suffix', 'i-prefix'] })` in `src/fqn.ts`.
+  `defineNamespace('com.acme.sales', { pairs: ['impl-suffix', 'i-prefix'] })` in `src/namespace.ts`.
 - With several patterns, a name that pairs under two of them (an interface `Order` with both a
   class `OrderImpl` and a class `DefaultOrder`) makes no pair, with a warning; its objects keep
   their own FQNs.
@@ -160,7 +160,7 @@ patterns are known; a project takes one or more of them (user, 2026-11-15):
     exist at runtime, so `@Fqn` cannot check that the pair's interface exists: `Impl` at the end
     is safe to take off, `Default` is not (a lone `DefaultSettings`).
 - `impl-suffix` is Leyyo's own (the style rules) and the default; `leyyo new` asks which patterns
-  (one or more) and writes them into `src/fqn.ts`; a namespace in portal can keep a default for
+  (one or more) and writes them into `src/namespace.ts`; a namespace in portal can keep a default for
   its new projects.
 - The developer is led to keep to the chosen patterns (user, 2026-11-15), with warnings only,
   never an error (user, 2026-11-15):
@@ -209,7 +209,7 @@ Like the `groupId` of Maven Central: not binding in code, binding in Leyyo's eco
 - Binding: the catalog accepts an object only under a scope its publisher owns (otherwise
   rejected or `unverified`), so no two packages take one FQN; market's `verified` badge needs the
   npm scope and the FQN scope; `leyyo new` asks portal and warns when the scope is not the
-  user's, never blocks. At runtime nothing changes: `defineFqnScope` never asks portal, Leyyo
+  user's, never blocks. At runtime nothing changes: `defineNamespace` never asks portal, Leyyo
   works offline and without it.
 - Not needed to sign up, needed before the first publish; radar alone needs none.
 - Rules still to write: transfer, disputes (trademarks), taking back unused namespaces, a domain

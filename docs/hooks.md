@@ -34,7 +34,7 @@ application: one of the two of Leyyo (HTTP, broker) or its own.
 - **`/leyyo/` is Leyyo's.** Every HTTP endpoint Leyyo defines is under `/leyyo/`: the endpoints
   an application serves to take hook events (`/leyyo/hooks/...`) and those a library serves inside
   a service (`/leyyo/scheduler/...`). An application never puts a route of its own under
-  `/leyyo/`, so the two never collide; `@leyyo/server` refuses such a route at startup (to do).
+  `/leyyo/`, so the two never collide; `@leyyo/server` refuses such a route at startup (`reserved-path.ts` of leyyo/server-mono).
 - **No secret leaves in clear.** A field marked `@Secret()` in the driver's config goes out as a
   digest (section 4); objects only code gives (credentials, TLS objects, functions) are left out
   and named in `omitted`.
@@ -379,7 +379,7 @@ it comes down.
 Only the application attaches the hub, its transports and every hook (`attachGuard`, as section
 1): a package or a component never does, and a try is a developer error. A package or a
 component only declares what it needs and listens inside the process (`localEvents.on(...)`,
-`@OnLocalEvent`), which is not a hook; with no hub attached nothing comes, and nothing breaks.
+`@OnLocalEvent` of `@leyyo/app-events`), which is not a hook; with no hub attached nothing comes, and nothing breaks.
 
 ### 6.2 What a channel says
 
@@ -393,7 +393,7 @@ component only declares what it needs and listens inside the process (`localEven
 
 ### 6.3 Inside the process
 
-The hub hands what comes down to the process as local events (`localEvents` of `@leyyo/core`): an
+The hub hands what comes down to the process as local events (`localEvents` of `@leyyo/app-events`, leyyo/app-mono): an
 in-memory bus, the counterpart of NestJS's event emitter. The listeners of an area (the pair cache,
 the text client, the config, the loggers) clear or apply what changed; they know no transport.
 Local events live only in memory: what must not be lost stays on the broker.
@@ -754,7 +754,7 @@ was published the same day and taken out.
   the new state.
 - Off by default: the commands come through the messaging area of `@leyyo/app-hub`
   (`hubAreas.messaging()`, 2026-11-11), and an area takes them only when
-  `HUB_MESSAGING_COMMANDS` lists it (`HUB_MESSAGING_COMMANDS=broker,queue`); otherwise its channels
+  `HUB_MESSAGING_COMMANDS` lists it (`HUB_MESSAGING_COMMANDS=broker;queue`); otherwise its channels
   are not even listened to. The core keeps only the registry (`register`, `matches`, `pauseOf`).
 - A pause holds until a resume lifts it: a resume lifts every pause it covers (each field it names
   is the same in the pause). A pod asks for the pauses that hold at start (`paused-readers`), and a
