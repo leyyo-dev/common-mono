@@ -546,8 +546,11 @@ back DDL. Seeds go per environment, and a seed of an entity's table goes through
 so system fields, caches and events are right. `leyyo migrate`, `leyyo seed` and `leyyo start
 --migrate --seed` run them; migrations run before anything serves. Nest has nothing of its own:
 TypeORM's or MikroORM's migrations when that ORM is used, or Flyway or Liquibase beside the
-application, with nothing that keeps two pods from running the same step. Migrations of the other
-data source areas are still to come (`docs/todo.md` [123]).
+application, with nothing that keeps two pods from running the same step. The engine is shared
+(`@leyyo/migrate`, 2026-11-20): the document stores have their migrations too
+(`@leyyo/document-migrate`: TS steps, a history collection, one pod at a time through a lease
+document, `leyyo migrate document --mongodb`); the other data source areas are still to come
+(`docs/todo.md` [123]).
 
 ## 18. Security
 

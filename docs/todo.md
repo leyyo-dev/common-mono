@@ -23,20 +23,16 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 What Spring has and Leyyo lacks.
 
-- [123][mid] Bring migrations to the other data source areas, after `@leyyo/sql-migrate` of
-  leyyo/sql-mono ([42], 2026-11-18): document first (MongoDB, Couchbase, Cosmos, Firestore: TS
-  steps for collections, indexes, validation rules and backfills; history in a `leyyo_migrations`
-  collection, the lock a lease document with an expiry), then widecolumn (CQL files, a lease row
-  with LWT), graphdb (Cypher / Gremlin files, constraints, indexes), columnar and newsql (SQL), and
-  search, vector, timeseries (TS steps: indexes, mappings, reindex).
-  - Move the engine of `@leyyo/sql-migrate` (steps in order, checksums, history, selection, tasks,
-    the start settings) into a shared package (`@leyyo/migrate`); each area gives its store of the
-    history, its lock and how a step runs.
-  - The CLI names the area first; without one it is `sql` (the user, 2026-11-18):
-    `leyyo migrate --postgres`, `leyyo migrate document --mongodb reports`. The postgres drivers of
-    timeseries and vector run on a sql connection, so their tables go into its sql migrations.
-  - Data changes of document records stay lazy where they can (the `upgrades` of leyyo/entity-mono
-    on read); a batch step only for indexes, collections and a backfill that must be complete.
+- [123][mid] Bring migrations to the other data source areas on `@leyyo/migrate` of
+  leyyo/migrate-mono (the engine, the SQL area and the document area done 2026-11-20): widecolumn
+  (CQL files, a lease row with LWT), graphdb (Cypher / Gremlin files, constraints, indexes),
+  columnar and newsql (SQL), and search, vector, timeseries (TS steps: indexes, mappings, reindex).
+  - Each area is a package of its own repository (`@leyyo/widecolumn-migrate`, ...) like
+    `@leyyo/document-migrate`: its connections, its target (lock, history, how a step runs), its
+    file extension, its `*_MIGRATE_ON_START` (also set by `leyyo start --migrate`).
+  - A store without a lock uses `migrateLease` over a record of its own.
+  - The postgres drivers of timeseries and vector run on a sql connection, so their tables go into
+    its sql migrations.
 - [47][low] Add a state machine (Spring Statemachine): states, transitions and guards, tied to an
   entity's status field.
 
