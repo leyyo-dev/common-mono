@@ -26,8 +26,10 @@ What Spring has and Leyyo lacks.
 - [123][mid] Bring migrations to the other data source areas on `@leyyo/migrate` of
   leyyo/migrate-mono (the engine and the SQL, document, wide column, graph and columnar areas done
   2026-11-20; the NewSQL databases are dialects of `@leyyo/sql-migrate`, since their connections
-  are in the SQL pool): search, vector, timeseries (TS steps: indexes, mappings, reindex).
-  - Each area is a package of its own repository (`@leyyo/search-migrate`, ...) like
+  are in the SQL pool; the search area too, with records where the engine has a conditional
+  write and from a task only where it has none): vector, timeseries (TS steps: indexes, mappings,
+  reindex).
+  - Each area is a package of its own repository (`@leyyo/vector-migrate`, ...) like
     `@leyyo/columnar-migrate`: its connections, its target (lock, history, how a step runs), its
     file extension, its `*_MIGRATE_ON_START` (its prefix joins `MIGRATE_AREAS` of leyyo/cli-mono's
     `local/start.ts`, so `leyyo start --migrate` sets it).
