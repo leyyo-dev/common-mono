@@ -24,14 +24,16 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 What Spring has and Leyyo lacks.
 
 - [123][mid] Bring migrations to the other data source areas on `@leyyo/migrate` of
-  leyyo/migrate-mono (the engine and the SQL, document, wide column and graph areas done 2026-11-20):
-  columnar and newsql (SQL), and search, vector, timeseries (TS steps: indexes, mappings, reindex).
-  - Each area is a package of its own repository (`@leyyo/columnar-migrate`, ...) like
-    `@leyyo/graphdb-migrate`: its connections, its target (lock, history, how a step runs), its
+  leyyo/migrate-mono (the engine and the SQL, document, wide column, graph and columnar areas done
+  2026-11-20): newsql (SQL), and search, vector, timeseries (TS steps: indexes, mappings, reindex).
+  - Each area is a package of its own repository (`@leyyo/newsql-migrate`, ...) like
+    `@leyyo/columnar-migrate`: its connections, its target (lock, history, how a step runs), its
     file extension, its `*_MIGRATE_ON_START` (its prefix joins `MIGRATE_AREAS` of leyyo/cli-mono's
     `local/start.ts`, so `leyyo start --migrate` sets it).
   - A store without a lock uses `migrateLease` over an atomic conditional write of its own (an
-    insert that fails when taken and a CAS, as the document and wide column areas do).
+    insert that fails when taken and a CAS, as the document and wide column areas do, or records
+    of the base with `setRecordIf`, as the graph and columnar areas do); SQL files are cut with
+    `sqlSplitter` of `@leyyo/migrate`.
   - The postgres drivers of timeseries and vector run on a sql connection, so their tables go into
     its sql migrations.
 - [47][low] Add a state machine (Spring Statemachine): states, transitions and guards, tied to an

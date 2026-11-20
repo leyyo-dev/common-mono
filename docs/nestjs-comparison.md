@@ -569,7 +569,9 @@ application, with nothing that keeps two pods from running the same step. The en
 document, `leyyo migrate document --mongodb`), and the wide column databases too
 (`@leyyo/widecolumn-migrate`: CQL files on Cassandra, a lease cell written with `putIf`, the
 conditional write every driver has natively), and the graph databases (`@leyyo/graphdb-migrate`:
-files in each database's language, a lease record written atomically by every driver); the other
+files in each database's language, a lease record written atomically by every driver), and the columnar databases
+(`@leyyo/columnar-migrate`: SQL files on ClickHouse, BigQuery, Snowflake, Redshift, Databricks and
+DuckDB, the same lease record); the other
 data source areas are still to come
 (`docs/todo.md` [123]).
 
