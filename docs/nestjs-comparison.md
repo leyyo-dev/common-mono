@@ -575,9 +575,9 @@ DuckDB, the same lease record); the NewSQL databases run with the SQL ones (`@le
 an advisory lock on CockroachDB and YugabyteDB, `GET_LOCK` on TiDB, a lease row on Spanner), and
 the search engines (`@leyyo/search-migrate`: steps in code under a lease record, or from one
 deploy job on an engine that cannot write conditionally), and the vector stores
-(`@leyyo/vector-migrate`, the same with lease markers); the other data source areas are still to
-come
-(`docs/todo.md` [123]).
+(`@leyyo/vector-migrate`, the same with lease markers), and the time series databases
+(`@leyyo/timeseries-migrate`: a lease record on PostgreSQL, MongoDB and Redis, a deploy job on
+InfluxDB and QuestDB, none on VictoriaMetrics, whose retention is a server flag).
 
 ## 18. Security
 
@@ -959,7 +959,6 @@ use have found in Nest, and more may come.
 | Catalogs (units) generated from the manifest              | leyyo/cli-mono `docs/todo.md` [1]     |
 | GraphQL: the Angular client                               | leyyo/graphql-mono `docs/todo.md` [2] |
 | Event sourcing                                            | `docs/todo.md` [15]                   |
-| Migrations of the data source areas besides SQL           | `docs/todo.md` [123]                  |
 | A Temporal driver for sagas that wait for days            | leyyo/saga-mono `docs/todo.md` [5]    |
 | Master keys of the key ring in a KMS                      | leyyo/protect-mono `docs/todo.md` [1] |
 | `leyyo dev` for several services together                 | leyyo/cli-mono `docs/todo.md` [22]    |
