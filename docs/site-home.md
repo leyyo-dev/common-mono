@@ -72,12 +72,12 @@ Drawn with the user on 2026-11-18, in this order:
    (any of them); the choice goes into the address (`leyyo.net/?for=serverless`). An answer whose
    tags have no card on the page is not shown. The data is `src/data/personas.ts` of leyyo/site.
 
-   | Answer                                  | Tags                                           |
-   | --------------------------------------- | ---------------------------------------------- |
-   | I'm learning the system                 | `short-code`, `modernity`                      |
-   | I build large or enterprise projects    | `security`, `observability`, `standardization` |
-   | I'm after something small or serverless | `portability`, `cold-start`                    |
-   | I want to write my own leyyo packages   | `modernity`                                    |
+   | Answer                                  | Tags                                                         |
+   | --------------------------------------- | ------------------------------------------------------------ |
+   | I'm learning the system                 | `short-code`, `modernity`                                    |
+   | I build large or enterprise projects    | `security`, `observability`, `standardization`, `operations` |
+   | I'm after something small or serverless | `portability`, `cold-start`                                  |
+   | I want to write my own leyyo packages   | `modernity`                                                  |
 
    A tag of a card on the landing page opens the comparison page on that tag.
 
@@ -183,10 +183,10 @@ of the gaps below.
 | `type`        | A type usable in type expressions by its FQN            | 2, **5**               |                                                |
 | `enum`        | An enum with an FQN                                     | **5**                  | texts of an enum's values                      |
 | `literal`     | A list of allowed values with an FQN                    | none                   | **no card**: literals over enums, their texts  |
-| `config`      | A config section read from the environment and files    | 13, 26                 | none on the site                               |
+| `config`      | A config section read from the environment and files    | **13**, **26**         |                                                |
 | `settings`    | Tuning values with defaults in code, never from the env | none                   | **no card**: changed while running from a file |
 | `error`       | An error class                                          | 12, **14**, 23         | errors across services (cand.)                 |
-| `decorator`   | A decorator definition                                  | 41                     | none on the site                               |
+| `decorator`   | A decorator definition                                  | **41**                 |                                                |
 | `validator`   | A validator of DTO fields                               | **40**                 | every validator (cand.)                        |
 | `pipe`        | A pipe of DTO fields                                    | **15**                 | every pipeline by stage (cand.)                |
 | `enricher`    | Middleware that writes into the call context            | **20**, **21**         |                                                |
@@ -207,7 +207,7 @@ of the gaps below.
 | leyyo/graphql-mono   | `resolver`                                  | none                 | **no card**                          |
 | leyyo/grpc-mono      | `grpc-controller`                           | none                 | **no card**                          |
 | leyyo/websocket-mono | `ws-controller`                             | none                 | **no card**                          |
-| leyyo/broker-mono    | `broker`, `producer`, `listener`            | **19**, 33           | event versions (cand.)               |
+| leyyo/broker-mono    | `broker`, `producer`, `listener`            | **19**, **33**       | event versions (cand.)               |
 | leyyo/pubsub-mono    | `pubsub`, `publisher`, `subscriber`         | none                 | **no card**                          |
 | leyyo/mqtt-mono      | `mqtt`, `mqtt-publisher`, `mqtt-subscriber` | none                 | **no card**                          |
 | leyyo/queue-mono     | `queue`, `dispatcher`, `worker`             | none                 | **no card**                          |
@@ -653,7 +653,7 @@ Tags: `cold-start`, `performance`.
 
 Checked against NestJS 12.5.1 (2026-11-20); off the site for now: its only site tag, `cold-start`,
 is weak (both sides load lazily; the difference is the hooks and the lookup by name, not a smaller
-start). The user decides whether it goes on the site with `cold-start` or stays here.
+start). Stays off the site: its only site tag is a weak `cold-start` claim, and no speed claims are made before todo [78] (decided by Claude, 2026-11-20, user may revise).
 
 Reports load only when the first report is asked for, and close what they opened at shutdown.
 
@@ -765,7 +765,7 @@ the exact call with the class names, and a stable key; about 1,350 developer err
 
 Tags: `guidance`, `operations`.
 
-Checked against NestJS 12.5.1 (2026-11-20); off the site: none of its tags is a site tag.
+Checked against NestJS 12.5.1 (2026-11-20); on the site (`warnings`) with the site tag `operations` (decided by Claude, 2026-11-20, user may revise).
 
 A startup warning does not apply to one class; keep it for every other class.
 
@@ -1200,7 +1200,7 @@ Text layers: the packages', the application's files, the text server, changes wh
 
 Tags: `operations`, `type-safety`.
 
-Checked against NestJS 12.5.1 (2026-11-20). Off the site: no site tag (the user decides).
+Checked against NestJS 12.5.1 (2026-11-20). On the site (`config-while-running`) with the site tag `operations` (decided by Claude, 2026-11-20, user may revise).
 
 ```ts
 // NestJS: app.module.ts
@@ -1409,7 +1409,7 @@ right" is no difference (CASL's condition is in the query too); the leyyo side n
 
 Tags: none on the site (`reliability`, `operations` are not site tags).
 
-Off the site: no site tag (the user decides). Checked against NestJS 12.5 on 2026-11-20 (run).
+On the site (`rolling-deploys`) with the site tag `operations` (decided by Claude, 2026-11-20, user may revise). Checked against NestJS 12.5 on 2026-11-20 (run).
 Nest 12's Express adapter drains running requests, and terminus 12.2 answers
 `503 {"status":"shutting_down"}` from SIGTERM on, during `gracefulShutdownTimeoutMs`, while other
 requests are still served. What it lacks is an upper bound: a shutdown hook that never settles kept
@@ -1516,7 +1516,7 @@ connection already brings.
 
 Tags: none on the site (`operations`, `reliability` are not site tags).
 
-Off the site: no site tag (the user decides). Checked against NestJS 12.5 on 2026-11-20.
+On the site (`pause-consumers`) with the site tag `operations` (decided by Claude, 2026-11-20, user may revise). Checked against NestJS 12.5 on 2026-11-20.
 `@nestjs/microservices` has no pause; the Kafka server's `unwrap()` gives kafkajs's consumer,
 whose `pause()` acts on one pod.
 
@@ -1786,7 +1786,7 @@ Checked against NestJS 12.5.1 (2026-11-20); on the site (`rules`).
 
 Tags: `readability`, `type-safety`.
 
-Off the site: none of its tags is a site tag; `standardization` proposed (the user decides).
+On the site (`reflection`) with the site tag `standardization` (decided by Claude, 2026-11-20, user may revise).
 
 Which classes are `@Audited`? What is on `OrderDto`? And a subclass that drops what its base gave.
 
@@ -2015,8 +2015,9 @@ and copied its texts; the cards record what was run. What is left:
 - Cards that wait, with what they wait on: 2 (`routesOf` reading handler signatures), 12 (a
   start-time check of `@Inject` accessor keys), 23, 24 (a central application of the hub), 25
   (the text server), 39 (cli-mono todo [3]); 5b and a relation by FQN as before.
-- Cards off the site because none of their tags is a site tag (the user decides a tag or keeps
-  them off): 10 (`cold-start` weak), 13, 26, 31, 33, 41 (`standardization` proposed).
+- Card 10 stays off the site (a weak `cold-start` claim, no speed claims before todo [78]); 13,
+  26, 31 and 33 are on the site with the new site tag `operations` ("Calm in production"), 41 with
+  `standardization` (decided by Claude, 2026-11-20, user may revise).
 - Not built yet, needed by a card: `@Inject()` without a key filled by `leyyo fill` (cards 8, 9:
   they write the key today); `@Infer` on an entity (cards 3, 5); `@Relation` by FQN.
 - Recheck every card when a new minor release of NestJS comes out.
