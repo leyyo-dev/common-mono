@@ -574,8 +574,9 @@ files in each database's language, a lease record written atomically by every dr
 DuckDB, the same lease record); the NewSQL databases run with the SQL ones (`@leyyo/sql-migrate`:
 an advisory lock on CockroachDB and YugabyteDB, `GET_LOCK` on TiDB, a lease row on Spanner), and
 the search engines (`@leyyo/search-migrate`: steps in code under a lease record, or from one
-deploy job on an engine that cannot write conditionally); the other data source areas are still
-to come
+deploy job on an engine that cannot write conditionally), and the vector stores
+(`@leyyo/vector-migrate`, the same with lease markers); the other data source areas are still to
+come
 (`docs/todo.md` [123]).
 
 ## 18. Security
