@@ -222,6 +222,12 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 - [20][low] Write detailed examples: an example service built on every part (the former
   "starter").
 - [21][low] Write a playbook: how to build, run and operate a Leyyo service, decision by decision.
+- [136][low] Document and refactor the example applications of leyyo/playbook-mono (user,
+  2026-11-20: all of it in this phase). With it, the acknowledgement of `shared` polls on its hook
+  server (`docs/hooks.md` section 3; the transport side is in `@leyyo/http` 2.0.16): leases per
+  group, `POST /leyyo/hooks/{channel}/ack`, `HOOK_ACK_LEASE_MS` (30 s), `HOOK_MAX_DELIVERIES` (5).
+  It was built and tested on 2026-11-20 and kept out of the repository; the diff is in
+  `playbook-mono/_backup/hook-ack-2026-11-20.patch` (`git apply` it, then update `@leyyo/http`).
 - [22][low] Finish the corporate website of Leyyo in leyyo/site (Astro and Starlight, static, on
   Cloudflare Workers; its skeleton with the landing page and six cards was built 2026-11-18 and is
   live on `leyyo-site.mustafayelmer.workers.dev` since 2026-11-19).

@@ -217,11 +217,12 @@ sqls.hook(transport, { digestKey }); // any area takes a transport as it takes a
     not change the answer.
   - **Acknowledgement** (2026-11-20). A `shared` poll adds `ack=on` to ask for it. A server that
     keeps it answers `ids`, the delivery id of each item in the order of `items`, and keeps the
-    items leased for its lease time (30 s on the server of leyyo/playbook-mono,
-    `HOOK_ACK_LEASE_MS`). The transport acknowledges the items whose handler ran with
+    items leased for a lease time (the reference server of leyyo/playbook-mono will keep it with
+    `HOOK_ACK_LEASE_MS`, 30 s, and `HOOK_MAX_DELIVERIES`, 5, in its later phase; until then it
+    answers no `ids`). The transport acknowledges the items whose handler ran with
     `POST {path}/{channel}/ack`, body `{ group, instance, ids }` (204); an item not acknowledged
     when its lease ends goes to the next poll of the group, from any instance, before the new
-    items, until it was handed out a set number of times (`HOOK_MAX_DELIVERIES`, 5), when the
+    items, until it was handed out a set number of times, when the
     server drops it and logs it at `error` as lost. Delivery is then at least once per group: a
     handler may see an item twice (an acknowledgement that failed, an instance that stopped
     after its handler ran), and an item given again may come after newer ones, so handlers are
