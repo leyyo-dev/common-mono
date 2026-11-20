@@ -179,7 +179,14 @@ Transports carry two things of a context to the next service; services never wri
   `baggage` header, one entry per field (its FQN, its value as percent-encoded JSON), after the
   entries already there; `propagation.fromHeaders(headers)`, inside the new context, reads the ones
   it knows through the checks of their rules (type, kinds) and skips the rest. The same header
-  serves HTTP and events. A transport calls `fromHeaders` only for a trusted source.
+  serves HTTP and events.
+- Whom the baggage is taken from is decided in one place (2026-11-20): an inbound transport calls
+  `propagation.fromInbound(headers, { trusted })`, which reads the caller's trace context always
+  and the baggage only when `propagation.isTrusted(trusted)` holds: the transport's own setting
+  (`isBaggageTrusted` of its setup or its config, e.g. `SERVER_IS_BAGGAGE_TRUSTED`) when it has
+  one, else whether the call's kind is in `PROPAGATION_TRUSTED_KINDS` (`PropagationConfig`,
+  `;`-separated: `event;grpc`), else not. Nothing is trusted by default; `fromHeaders` stays the
+  read of a source already known to be trusted.
 - Values read from the baggage are suggestions, kept in an inbound layer of the context: a field
   reads the local value when the service set one, else the inbound one, else its default, and
   `toHeaders` carries an inbound value on to the next hop until a local one replaces it. An

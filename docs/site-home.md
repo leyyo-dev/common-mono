@@ -1200,7 +1200,8 @@ caller.branchId; // anywhere in the call
 ```
 
 A second `set('branchId')` is refused (`leyyo.core.asl.set-once`); `branchId` rides the W3C
-`baggage`, read only from callers marked trusted (`SERVER_IS_BAGGAGE_TRUSTED`, off by default);
+`baggage`, read only from callers marked trusted (`PROPAGATION_TRUSTED_KINDS`, or a transport's
+own setting such as `SERVER_IS_BAGGAGE_TRUSTED`; nothing by default);
 `pii` and `propagate` on one field is a developer error. nestjs-cls has no plugin for these rules
 (its plugins are the transactional ones).
 

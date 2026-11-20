@@ -1,10 +1,11 @@
-import { describe, test } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { testMatch } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   asl,
   aslInboundFilter,
   callLanguage,
+  config,
   DeveloperError,
   defineAslRules,
   propagation,
@@ -166,5 +167,46 @@ describe('[33.1] propagation', () => {
     });
     testMatch.same(headers, { baggage: 'velo.orders.Caller.branchId=%22velo-istanbul%22' });
     assert.equal(read, 'velo-istanbul');
+  });
+});
+
+describe('[33.2] trust of inbound baggage', () => {
+  afterEach(() => {
+    config.$testReset();
+  });
+
+  /** The locale an inbound call of `kind` ends up with, read by `fromInbound`. */
+  const localeOf = (kind: string, trusted?: boolean): string | undefined =>
+    asl.run(kind, () => {
+      propagation.fromInbound(
+        { baggage: 'test.propagation.Ctx.locale=%22tr%22' },
+        trusted === undefined ? {} : { trusted },
+      );
+      return trade.locale;
+    });
+
+  test('[33.2.1] nothing is trusted by default; the transport may say otherwise', () => {
+    config.load({ sources: [testTool.source({}, 'env')] });
+    assert.equal(localeOf('event'), undefined);
+    assert.equal(localeOf('event', true), 'tr');
+    assert.equal(propagation.isTrusted(), false);
+  });
+
+  test('[33.2.2] PROPAGATION_TRUSTED_KINDS trusts the calls of its kinds; a transport that says no wins', () => {
+    config.load({ sources: [testTool.source({ PROPAGATION_TRUSTED_KINDS: 'event;grpc' }, 'env')] });
+    assert.equal(localeOf('event'), 'tr');
+    assert.equal(localeOf('grpc'), 'tr');
+    assert.equal(localeOf('http'), undefined);
+    assert.equal(localeOf('event', false), undefined);
+    assert.equal(localeOf('http', true), 'tr');
+  });
+
+  test('[33.2.3] fromInbound needs the context of the call', () => {
+    assert.throws(
+      () => {
+        propagation.fromInbound({});
+      },
+      (e: unknown) => e instanceof DeveloperError && e.code === 'leyyo.core.asl.no-context',
+    );
   });
 });

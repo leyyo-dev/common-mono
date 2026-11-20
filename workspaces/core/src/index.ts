@@ -693,13 +693,18 @@ export {
   type MessagingFields,
 } from './asl/call.ctx.ts';
 export { CorrelationConfig } from './config/correlation.config.ts';
+export { PropagationConfig } from './config/propagation.config.ts';
 export {
   correlation,
   type Correlation,
   type CorrelationOptions,
   type HeaderBag,
 } from './asl/correlation.ts';
-export { propagation, type Propagation } from './asl/propagation.ts';
+export {
+  propagation,
+  type InboundPropagationOptions,
+  type Propagation,
+} from './asl/propagation.ts';
 export {
   callAttributes,
   type CallAttributeField,

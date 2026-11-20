@@ -129,10 +129,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 
 ## From the audit (user, 2026-11-16)
 
-- [69][mid] Keep **the trust of inbound baggage in one place**: `propagation.fromHeaders` takes
-  the trust decision itself (or a core config section owns the default), instead of every inbound
-  transport reading its own flag (`SERVER_IS_BAGGAGE_TRUSTED`, `GRPC_SERVER_IS_BAGGAGE_TRUSTED`,
-  graphql-ws and grpc-web following the HTTP server).
 - [70][mid] Give **`followStream.return`** a grace: race the inner `return()` against a short
   wait, so a stream source that ignores the abort signal can't keep a subscription's clean-up
   pending (graphql-mono waits at most 1 s on its own today).
