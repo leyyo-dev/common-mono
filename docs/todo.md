@@ -24,11 +24,10 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 What Spring has and Leyyo lacks.
 
 - [123][mid] Bring migrations to the other data source areas on `@leyyo/migrate` of
-  leyyo/migrate-mono (the engine and the SQL, document and wide column areas done 2026-11-20):
-  graphdb (Cypher / Gremlin files, constraints, indexes),
+  leyyo/migrate-mono (the engine and the SQL, document, wide column and graph areas done 2026-11-20):
   columnar and newsql (SQL), and search, vector, timeseries (TS steps: indexes, mappings, reindex).
-  - Each area is a package of its own repository (`@leyyo/graphdb-migrate`, ...) like
-    `@leyyo/widecolumn-migrate`: its connections, its target (lock, history, how a step runs), its
+  - Each area is a package of its own repository (`@leyyo/columnar-migrate`, ...) like
+    `@leyyo/graphdb-migrate`: its connections, its target (lock, history, how a step runs), its
     file extension, its `*_MIGRATE_ON_START` (its prefix joins `MIGRATE_AREAS` of leyyo/cli-mono's
     `local/start.ts`, so `leyyo start --migrate` sets it).
   - A store without a lock uses `migrateLease` over an atomic conditional write of its own (an

@@ -568,7 +568,9 @@ application, with nothing that keeps two pods from running the same step. The en
 (`@leyyo/document-migrate`: TS steps, a history collection, one pod at a time through a lease
 document, `leyyo migrate document --mongodb`), and the wide column databases too
 (`@leyyo/widecolumn-migrate`: CQL files on Cassandra, a lease cell written with `putIf`, the
-conditional write every driver has natively); the other data source areas are still to come
+conditional write every driver has natively), and the graph databases (`@leyyo/graphdb-migrate`:
+files in each database's language, a lease record written atomically by every driver); the other
+data source areas are still to come
 (`docs/todo.md` [123]).
 
 ## 18. Security
