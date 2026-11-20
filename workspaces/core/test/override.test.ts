@@ -201,4 +201,46 @@ describe('[26.1] overriding a library class', () => {
       false,
     );
   });
+
+  test("[26.1.6] every injection gets the overrider, the package's own included (site card override)", () => {
+    interface Order {
+      readonly total: number;
+    }
+    /** The class of the pricing package. */
+    @Injectable()
+    class PriceService {
+      @Overridable() calculate(order: Order): number {
+        return this.round(order.total);
+      }
+
+      round(value: number): number {
+        return Math.round(value * 100) / 100;
+      }
+    }
+    /** A class of the same package that takes it. */
+    @Injectable()
+    class Invoice {
+      @Inject(PriceService) accessor prices!: PriceService;
+    }
+
+    // leyyo-sample-start: common#7
+    @Overrider(PriceService)
+    class MyPriceService extends PriceService {
+      override calculate(order: Order) {
+        return super.calculate(order) * 1.2;
+      }
+    }
+    // leyyo-sample-end
+
+    const container = new Container({ classes: [PriceService, Invoice] });
+    const prices = container.get(PriceService);
+    assert.ok(prices instanceof MyPriceService);
+    assert.equal(container.get(Invoice).prices, prices);
+    assert.equal(prices.calculate({ total: 100 }), 120);
+    assert.equal(prices.round(1.234), 1.23);
+    testMatch.like(
+      overridesOf().find((o) => o.target === PriceService),
+      { overrider: MyPriceService, members: ['calculate'] },
+    );
+  });
 });

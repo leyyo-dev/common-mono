@@ -8,9 +8,9 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 
 ### cli
 
-- [4][low] Write `leyyo migrate nest` (user, 2026-11-08): a ts-morph codemod from NestJS to
-  Leyyo, a report first (`--dry-run`); after the refactor, grown while the NestJS projects move to
-  impala-rd (its `docs/todo.md`).
+- [4][low] Grow `leyyo convert nest` (user, 2026-11-08; the first version built 2026-11-20 in
+  leyyo/cli-mono, named `convert` by the user since `migrate` is for data) while the NestJS
+  projects move to impala-rd: what is left is in cli-mono's `docs/todo.md` [3].
 
 ## Phase 4
 
@@ -269,12 +269,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 
 ## From the card check against NestJS 12.5 (user, 2026-11-20)
 
-- [127][mid] Make `routesOf` of `@leyyo/common-http` (`workspaces/http/src/route.ts`) read the
-  handler signature recorded in `types.json`, not only `@Input` / `@Output`: a route that takes
-  its types from its signature is documented as `204 Done` with no schema by leyyo/doc-mono's
-  OpenAPI (`openapi/src/openapi.ts`), and its answer is not cast by the `@Remote` client of
-  leyyo/http-mono (`remote.ts`); the server itself reads the signature. Card 2 of
-  `docs/site-home.md` waits for it.
 - [128][mid] Fix the warning of output stripping in `workspaces/core/src/pipeline/dto.ts`: on an
   `@Output` it logs "undeclared input fields were dropped" and its fix suggests
   `@AllowExtraProperties()`, which would turn the output whitelist off; a DTO with `@Strict` or
@@ -291,6 +285,13 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   `@ClearProto({ tags: ['validator'] })` keeps them (validation still fails), while `@ClearProto`
   has no `category` option; test `[1.5.2]` passes only with a fake definition tagged `validator`.
   Give the validators the tag, or `@ClearProto` a `category` option.
-- [132][mid] Check the keys of `@Inject` accessors at the lock: an eager `@Injectable` whose
-  accessor key has no provider passes `lifecycle.start()` and throws `leyyo.core.di.no-provider`
-  only on the first read, while Nest fails the start. Card 12 of `docs/site-home.md` waits for it.
+- [133][mid] Make a type expression that does not parse a developer error when its class is
+  defined or at the latest at the start: `@Field('leyyo.core.Integer<{ min: 18 }>')` passes today,
+  and every request answers the caller `400 TypeSyntaxError` ("Invalid type expression at column 20:
+  unexpected character \"{\""), a developer's mistake shown to a client (found while drawing card
+  55, 2026-11-20; `types/type-syntax.error.ts`).
+- [134][low] Leave the internal entries out of `asl.snapshot()` (`asl/asl.ts` near 325): it shows
+  `leyyo.core.di.CallInstances` with its private fields (`_items`, `_byKey`, `_isReleased`).
+- [135][low] Give `Integer` and `PlainText` messages for a range open on one side
+  (`pipeline/validators.ts` near 189 and 217, `assets/i18n/*.json`): with only `min` the text reads
+  "Must be an integer from 18 to any"; "at least 18" / "at most 9".

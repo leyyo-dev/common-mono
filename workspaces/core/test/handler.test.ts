@@ -1,4 +1,4 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -753,5 +753,45 @@ describe('[10.6] signatures from types.json', () => {
       typeRecords.$testReset();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test('[10.6.2] a controller that overrides a recorded method finds the signature of its parent', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'leyyo-signature-'));
+    onTestFinished(() => {
+      packageAssets.$testReset();
+      typeRecords.$testReset();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    mkdirSync(join(dir, 'leyyo'));
+    writeFileSync(
+      join(dir, 'leyyo', 'types.json'),
+      JSON.stringify({
+        version: 1,
+        package: { name: 'app' },
+        types: {
+          'handlertest.CountLine': { fields: { quantity: { type: 'leyyo.core.Integer' } } },
+        },
+        handlers: { 'handler-test.CountApi.count': { input: 'handlertest.CountLine' } },
+      }),
+    );
+    packageAssets.useAppDir(dir);
+    typeRecords.$testReset();
+    @FqnOfSignature('handler-test.CountApi')
+    class CountApi {
+      @Post('/counts')
+      count(input: { quantity: number }): number {
+        return input.quantity;
+      }
+    }
+    @Controller()
+    @FqnOfSignature('handler-test.CountController')
+    class CountController extends CountApi {
+      override count(input: { quantity: number }): number {
+        return input.quantity + 1;
+      }
+    }
+    const handler = plan('count', CountController);
+    testMatch.like(await handler.invoke({ quantity: '4' }), { ok: true, body: 5 });
+    testMatch.like(handler.input, { kind: 'ref', name: 'handlertest.CountLine' });
   });
 });

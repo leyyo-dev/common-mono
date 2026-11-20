@@ -1,19 +1,30 @@
-import { describe, test, vi } from 'vitest';
+import { describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import {
+  config,
+  Config,
   Container,
   container as globalContainer,
   cycleIn,
+  defineHost,
   DeveloperError,
   fork,
   getFqn,
+  Field,
   inject,
   Inject,
   Injectable,
   lazyRef,
+  Lifecycle,
   MultipleError,
+  OnShutdown,
   ProviderError,
   ProviderTimeoutError,
+  Registry,
   stronglyConnected,
   token,
   Token,
@@ -111,6 +122,74 @@ describe('[6.2] providers', () => {
       }),
       'leyyo.core.di.locked',
     );
+  });
+
+  test('[6.2.7] an instance of a library is provided without a module, under a typed token (site card own-instance)', async () => {
+    /** Stand-ins for the knex and AWS SDK packages. */
+    interface Knex {
+      readonly url: string;
+      destroy(): Promise<void>;
+    }
+    const destroyed: string[] = [];
+    const knex = (options: { client: string; connection: string }): Knex => ({
+      url: options.connection,
+      destroy: () => {
+        destroyed.push(options.connection);
+        return Promise.resolve();
+      },
+    });
+    class S3Client {
+      constructor(readonly options: { region: string }) {}
+    }
+    @Config('velo.orders.Db', { prefix: 'VELO_ORDERS_DB' })
+    class DbConfig {
+      @Field('leyyo.core.PlainText') url = 'postgres://localhost/orders';
+    }
+    config.load({
+      sources: [testTool.source({ VELO_ORDERS_DB_URL: 'postgres://db.local/orders' }, 'env')],
+    });
+    onTestFinished(() => {
+      config.$testReset();
+    });
+    const own = new Set(['KnexPool', 'OrderRepo']);
+    const container = new Container({ classes: (cls) => own.has(cls.name) });
+
+    // leyyo-sample-start: common#1
+    const KNEX = token<Knex>('velo.orders.Knex');
+
+    container.provide(KNEX, {
+      useFactory: () => knex({ client: 'pg', connection: config.get(DbConfig).url }),
+    });
+    container.provide(S3Client, { useValue: new S3Client({ region: 'eu-central-1' }) });
+
+    @Injectable()
+    class KnexPool {
+      @Inject(KNEX) accessor db!: Knex;
+      @OnShutdown() close() {
+        return this.db.destroy();
+      }
+    }
+    // leyyo-sample-end
+
+    @Injectable()
+    class OrderRepo {
+      @Inject(KNEX) accessor db!: Knex;
+      @Inject(S3Client) accessor s3!: S3Client;
+    }
+    const lifecycle = new Lifecycle({ container, registry: new Registry() });
+    await lifecycle.start();
+    const repo = container.get(OrderRepo);
+    assert.equal(repo.db.url, 'postgres://db.local/orders');
+    assert.equal(repo.db, container.get(KnexPool).db);
+    assert.equal(repo.s3.options.region, 'eu-central-1');
+    // The token is typed: a value of another type does not compile (never run).
+    const provideWrong = (): void => {
+      // @ts-expect-error a string is not a Knex
+      container.provide(KNEX, { useValue: 'postgres://db.local/orders' });
+    };
+    assert.equal(typeof provideWrong, 'function');
+    await lifecycle.stop();
+    testMatch.same(destroyed, ['postgres://db.local/orders']);
   });
 });
 
@@ -249,6 +328,55 @@ describe('[6.3] @Injectable and injection', () => {
     }
     globalContainer.$testOverride(LABEL, { useValue: 'global' });
     assert.equal(new Labeled().label, 'global');
+  });
+
+  test('[6.3.11] two services that import each other, with no module; one lazyRef closes the cycle (site card no-modules)', async () => {
+    // order.service.ts first: it loads payment.service.ts, whose lazyRef reads OrderService later.
+    const { OrderService } = await import('./fixtures/no-modules/order.service.ts');
+    const { PaymentService } = await import('./fixtures/no-modules/payment.service.ts');
+    const c = new Container({ classes: [OrderService, PaymentService] });
+    const orders = c.get(OrderService);
+    assert.ok(orders.payments instanceof PaymentService);
+    assert.equal(orders.payments.orders, orders);
+    assert.equal(c.get(PaymentService).orders.payments, c.get(PaymentService));
+  });
+
+  test('[6.3.12] inject() needs the class as a value: with import type it does not compile (site card standard-decorators)', async () => {
+    const fixture = fileURLToPath(
+      new URL('fixtures/standard-decorators/order.service.ts', import.meta.url),
+    );
+    const { OrderService } = await import('./fixtures/standard-decorators/order.service.ts');
+    const { BranchService } = await import('./fixtures/standard-decorators/branch.service.ts');
+    const c = new Container({ classes: [OrderService, BranchService] });
+    assert.equal(c.get(OrderService).branches, c.get(BranchService));
+    // The same file with `import type`: tsc refuses it with TS1361, no decorator flag involved.
+    const typeOnly = join(dirname(fixture), 'order-type-only.service.ts');
+    const text = readFileSync(fixture, 'utf8').replace(
+      'import { BranchService }',
+      'import type { BranchService }',
+    );
+    const options: ts.CompilerOptions = {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.NodeNext,
+      moduleResolution: ts.ModuleResolutionKind.NodeNext,
+      allowImportingTsExtensions: true,
+      noEmit: true,
+      strict: true,
+      skipLibCheck: true,
+    };
+    const host = ts.createCompilerHost(options);
+    const getSourceFile = host.getSourceFile.bind(host);
+    host.getSourceFile = (name, version, ...rest) =>
+      name === typeOnly
+        ? ts.createSourceFile(name, text, version)
+        : getSourceFile(name, version, ...rest);
+    const fileExists = host.fileExists.bind(host);
+    host.fileExists = (name) => name === typeOnly || fileExists(name);
+    const program = ts.createProgram([typeOnly], options, host);
+    const codes = program
+      .getSemanticDiagnostics(program.getSourceFile(typeOnly))
+      .map((d) => d.code);
+    testMatch.same(codes, [1361]);
   });
 });
 
@@ -446,6 +574,64 @@ describe('[6.4] async providers and bootstrap', () => {
     });
     assert.ok(!c.isResolved(LATE));
   });
+
+  test('[6.4.11] an @Inject accessor without a provider fails the start, not its first read', async () => {
+    const MAILER = token<string>('di-test.lock.Mailer');
+    const ARCHIVE = token<string>('di-test.lock.Archive');
+    @Injectable()
+    class Templates {
+      @Inject(MAILER) accessor mailer!: string;
+    }
+    @Injectable({ eager: true })
+    class Notifier {
+      @Inject(Templates) accessor templates!: Templates;
+    }
+    // Nothing created reaches it, so its key is not asked for: a later unit may bring it.
+    @Injectable()
+    class Archiver {
+      @Inject(ARCHIVE) accessor archive!: string;
+    }
+    const lifecycle = testTool.lifecycle([Notifier, Templates, Archiver]);
+    const error = await testTool.rejectionOf(lifecycle.start());
+    testMatch.like(error, {
+      code: 'leyyo.core.di.no-provider',
+      message:
+        'No provider for Token(di-test.lock.Mailer), required by the @Inject accessor Templates.mailer',
+      params: {
+        key: 'Token(di-test.lock.Mailer)',
+        requiredBy: 'Templates',
+        accessor: 'Templates.mailer',
+      },
+    });
+    assert.ok(error instanceof DeveloperError);
+
+    const c = new Container({ classes: [Notifier, Templates, Archiver] });
+    c.provide(MAILER, { useValue: 'smtp' });
+    await c.init();
+    c.lock();
+    assert.equal(c.get(Notifier).templates.mailer, 'smtp');
+  });
+
+  test('[6.4.12] the accessors a controller reaches are checked at the start, before any call creates it', async () => {
+    const AUDIT = token<string>('di-test.lock.Audit');
+    const hostDef = defineHost({ fqn: 'di-test.lock.Controller', context: 'http' });
+    const Host = hostDef.factory(() => hostDef.decorate());
+    @Injectable()
+    class OrderService {
+      @Inject(AUDIT) accessor audit!: string;
+    }
+    @Host()
+    class OrderController {
+      @Inject(OrderService) accessor orders!: OrderService;
+    }
+    const error = await testTool.rejectionOf(
+      testTool.lifecycle([OrderController, OrderService]).start(),
+    );
+    testMatch.like(error, {
+      code: 'leyyo.core.di.no-provider',
+      params: { requiredBy: 'OrderService', accessor: 'OrderService.audit' },
+    });
+  });
 });
 
 describe('[6.5] fork, order and test helpers', () => {
@@ -479,7 +665,8 @@ describe('[6.5] fork, order and test helpers', () => {
 
   test('[6.5.3] $testOverride replaces a provider after the lock; $testReset forgets everything', () => {
     const MODE = token<string>('di-test.helpers.Mode');
-    const c = new Container();
+    // No classes: the lock checks the accessors of every controller it sees (test [6.4.12]'s).
+    const c = new Container({ classes: [] });
     c.provide(MODE, { useValue: 'real' });
     c.lock();
     c.$testOverride(MODE, { useValue: 'fake' });

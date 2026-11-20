@@ -5,7 +5,6 @@ import { CALL_INSTANCES, CallInstances } from '../di/call-instances.ts';
 import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
 import { parseInput } from '../pipeline/input.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
-import { peekFqn } from '../registry/fqn.ts';
 import { transform } from '../pipeline/output.ts';
 import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
 import { registry, type AnyClass, type DecoratorEntry } from '../registry/registry.ts';
@@ -139,10 +138,9 @@ export function compileHandler(
   const limits = planLimits(cls, member, settings);
   // Without @Input / @Output the types come from the handler's signature in types.json (leyyo
   // gen), read at the first call, so a plain interface can be the input of a handler.
+  // The record of a contract's method serves the controller that extends it.
   const fromRecord = (part: 'input' | 'output'): TypeNode | undefined => {
-    const fqn = peekFqn(cls);
-    const expression =
-      fqn === undefined ? undefined : typeRecords.handler(`${fqn}.${member}`)?.[part];
+    const expression = typeRecords.signatureOf(cls, member)?.[part];
     return expression === undefined ? undefined : toNode(expression);
   };
   let inputCache: TypeNode | null | undefined = input === undefined ? null : toNode(input.type);

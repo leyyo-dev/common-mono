@@ -132,4 +132,39 @@ describe('[33.1] propagation', () => {
     }
     testMatch.same(seen, ['EU', undefined]);
   });
+
+  test('[33.1.7] setOnce refuses a second set, propagate rides baggage, pii never leaves (site card context-field-rules)', () => {
+    interface CallerFields {
+      branchId: string;
+      userName: string;
+    }
+    const headers: Record<string, string> = {};
+    let read: string | undefined;
+    asl.$test({}, () => {
+      // leyyo-sample-start: common#5
+      const caller = defineAslRules<CallerFields>('velo.orders.Caller', {
+        branchId: { type: 'leyyo.core.PlainText', setOnce: true, propagate: true },
+        userName: { type: 'leyyo.core.PlainText', pii: true },
+      });
+
+      caller.set('branchId', 'velo-istanbul'); // in the authentication
+      const branchId = caller.branchId; // anywhere in the call
+      // leyyo-sample-end
+
+      assert.equal(branchId, 'velo-istanbul');
+      caller.set('userName', 'Jane Doe');
+      assert.throws(() => {
+        caller.set('branchId', 'velo-ankara');
+      }, DeveloperError);
+      propagation.toHeaders(headers);
+      // A trusted caller's baggage is read on the other side; the pii field is not in it.
+      asl.run('http', () => {
+        propagation.fromHeaders(headers);
+        read = caller.branchId;
+        assert.equal(caller.userName, undefined);
+      });
+    });
+    testMatch.same(headers, { baggage: 'velo.orders.Caller.branchId=%22velo-istanbul%22' });
+    assert.equal(read, 'velo-istanbul');
+  });
 });

@@ -337,7 +337,8 @@ and is mature and fast; it ties the project to its transformer setup.
 
 **What Leyyo offers.** A plain interface or type alias is a shape. `leyyo gen` records the shapes
 of a package and the signature of every handler in `types.json` by FQN; a handler without
-`@Input` / `@Output` reads its types from there at its first call. A class can opt in with
+`@Input` / `@Output` reads its types from there at its first call, and so do the routes of
+`routesOf` (`@leyyo/common-http`), so the OpenAPI document and the `@Remote` client see them too. A class can opt in with
 `@Infer()` and drop its `@Field`s. What a type cannot say (a function, views, groups) goes into a
 typed companion, `defineShape<T>`.
 
@@ -722,7 +723,10 @@ sides and stay fragile; async providers are resolved one by one with no time lim
 
 **What Leyyo offers.** A key is a class or a typed `token<T>(fqn)`; a string key is a developer
 error. `@Inject(X) accessor x!: X` resolves on the first read, so cycles work; `lazyRef(() => X)`
-covers an import cycle. Async factories run in parallel after their dependencies, each with
+covers an import cycle. Its key is still checked at the start: when the container locks, every
+accessor reached from an entry point (a created instance, a controller or other host class, a
+policy) must have a provider, so a missing one fails
+`lifecycle.start()` (`leyyo.core.di.no-provider`, naming the accessor) instead of the first call. Async factories run in parallel after their dependencies, each with
 `factoryTimeoutMs` (10 s by default), and factory cycles are found (Tarjan) before any runs.
 
 ```ts
@@ -741,6 +745,7 @@ class OrderService {
 - A typo in a key does not compile; a hanging factory fails the start with its name
   (`ProviderTimeoutError`).
 - `container.provide` closes at the lock: nothing is rewired while the application runs.
+- A forgotten provider fails the start, as in Nest, although the accessor itself is lazy.
 
 **Why it is shaped this way.** Nest's constructor injection is shorter; the accessor names the key
 and the type in one place and needs no compiler metadata (TC39 has no parameter decorators).
@@ -1271,7 +1276,8 @@ export class OrderApi {
 **What it brings.**
 
 - No generation step and no second schema language: a change to the contract changes both sides.
-- Errors listed in `@Throws` are revived by class on the client and documented in OpenAPI.
+- An error answer is revived by class on the client (any error class it has loaded, with the
+  answered status); `@Throws` lists the route's errors in the contract and in OpenAPI.
 - The contract is optional: a service that nobody calls writes one `@Controller` class, as in Nest.
 
 ## One input DTO with a source per field

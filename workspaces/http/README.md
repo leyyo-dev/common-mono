@@ -77,6 +77,9 @@ export class OrderApi {
 | `routesOf(cls)`, `sourcesOf(route, cls)`                         | the routes of a class, the source of every field                                 |
 | `mediaVersion`                                                   | reads and writes the version of a media type, picks the version of a request     |
 
+A route without `@Input` / `@Output` takes its types from the handler's signature that `leyyo gen`
+recorded in `types.json`, read at the first access of its `input` or `output`.
+
 `PageQuery` takes `limit` (1 to 100, 20 by default) and `offset` (0 to 2³¹ − 1) from the query; a
 value outside is corrected into range before it is checked, never refused (`PAGE_LIMITS`). The
 ranges are on the fields, as are those of `HttpPagination` (`limit`, `offset`, `total`: 0 to

@@ -141,6 +141,38 @@ describe('[20.1] contexts', () => {
       assert.equal(await asl.memo(KEY, flaky), 2);
     });
   });
+
+  test('[20.1.6] a value loaded the first time a call asks is shared within it (site card memo-per-call)', async () => {
+    interface Permissions {
+      readonly userId: string | undefined;
+      readonly actions: readonly string[];
+    }
+    const loads: (string | undefined)[] = [];
+    const permissionStore = {
+      load: (userId: string | undefined): Promise<Permissions> => {
+        loads.push(userId);
+        return Promise.resolve({ userId, actions: ['orders.read'] });
+      },
+    };
+    const caller = defineAslRules<{ userId: string }>('velo.orders.Viewer', {
+      userId: { type: 'leyyo.core.PlainText', setOnce: true },
+    });
+
+    // leyyo-sample-start: common#12
+    const PERMISSIONS = token<Promise<Permissions>>('velo.orders.Permissions');
+    const permissions = () => asl.memo(PERMISSIONS, () => permissionStore.load(caller.userId));
+    // leyyo-sample-end
+
+    for (const userId of ['u-1', 'u-2']) {
+      await asl.run('http', async () => {
+        caller.set('userId', userId);
+        const [inService, inRepo] = await Promise.all([permissions(), permissions()]);
+        assert.equal(inService, inRepo);
+        assert.equal((await permissions()).userId, userId);
+      });
+    }
+    testMatch.same(loads, ['u-1', 'u-2']);
+  });
 });
 
 interface SalesCtx {
@@ -218,6 +250,47 @@ describe('[20.2] rule sets', () => {
         .map((f) => f.token.fqn)
         .includes('node-test.Ctx.locale'),
     );
+  });
+
+  test('[20.2.4] every call runs in its own context; a field set in one is not seen in another (site card context-every-call)', () => {
+    interface CallerFields {
+      branchId: string;
+    }
+    const rules = asl.run('http', () => {
+      // leyyo-sample-start: common#4
+      const caller = defineAslRules<CallerFields>('velo.orders.Caller', {
+        branchId: { type: 'leyyo.core.PlainText', setOnce: true },
+      });
+
+      // in the authentication, on any transport
+      caller.set('branchId', 'velo-istanbul');
+      // leyyo-sample-end
+
+      assert.equal(caller.branchId, 'velo-istanbul');
+      return caller;
+    });
+    /** What a repository reads, wherever the call came from. */
+    const find = (): string | undefined => rules.branchId;
+    const seen: (string | undefined)[] = [];
+    for (const kind of ['http', 'grpc', 'event', 'cron', 'cli']) {
+      asl.run(kind, () => {
+        seen.push(find());
+        rules.set('branchId', `velo-${kind}`);
+        seen.push(find());
+      });
+    }
+    testMatch.same(seen, [
+      undefined,
+      'velo-http',
+      undefined,
+      'velo-grpc',
+      undefined,
+      'velo-event',
+      undefined,
+      'velo-cron',
+      undefined,
+      'velo-cli',
+    ]);
   });
 });
 

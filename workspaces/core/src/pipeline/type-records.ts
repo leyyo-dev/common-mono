@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DeveloperError } from '../errors/base.error.ts';
 import { DeveloperWarning } from '../errors/developer-warning.ts';
+import { peekFqn } from '../registry/fqn.ts';
 import { packageAssets, type AssetFile } from '../registry/package-assets.ts';
 
 /** The layout version of `types.json` this core reads (`TYPES_VERSION` of `leyyo gen`). */
@@ -67,6 +68,13 @@ export interface TypeRecords {
   get(fqn: string, where: string): TypeRecord;
   /** The signature of a handler by `{class FQN}.{method}`, for one without `@Input` / `@Output`. */
   handler(key: string): HandlerSignature | undefined;
+  /**
+   * The recorded signature of the method `member` of `cls`: the record of the class itself, else
+   * of the nearest parent class that has one. `leyyo gen` records a method under the class that
+   * writes its endpoint decorator, so a controller or a remote that extends an `@HttpApi`
+   * contract finds the signature of the contract's method. A class without an FQN is skipped.
+   */
+  signatureOf(cls: object, member: string): HandlerSignature | undefined;
   /** Reads the files now instead of at the first lookup. */
   warmUp(): void;
   /**
@@ -134,6 +142,21 @@ class TypeRecordsImpl implements TypeRecords {
   handler(key: string): HandlerSignature | undefined {
     this._load();
     return this._handlers.get(key);
+  }
+
+  signatureOf(cls: object, member: string): HandlerSignature | undefined {
+    for (
+      let target: object | null = cls;
+      target !== null && target !== Function.prototype;
+      target = Object.getPrototypeOf(target) as object | null
+    ) {
+      const fqn = peekFqn(target);
+      const signature = fqn === undefined ? undefined : this.handler(`${fqn}.${member}`);
+      if (signature !== undefined) {
+        return signature;
+      }
+    }
+    return undefined;
   }
 
   find(fqn: string): TypeRecord | undefined {

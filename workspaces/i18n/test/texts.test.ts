@@ -6,13 +6,17 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   callLanguage,
+  ConflictError,
+  defineNamespace,
   DeveloperError,
   errorTexts,
   ErrorDef,
+  Fqn,
   languagePolicy,
   NotFoundError,
   packageAssets,
   packageGuard,
+  propagation,
   runInScope,
   testResets,
 } from '@leyyo/core';
@@ -119,6 +123,50 @@ describe('[1.3] errors', () => {
     const error = new OrderMissingError({ id: 9 });
     assert.equal(errorTexts.localize(error, 'en'), 'Order 9 was not found');
     assert.equal(errorTexts.localize(error, 'tr'), 'order missing');
+  });
+
+  test('[1.3.2] the class is the key; the text is picked in the language of the call (site card error-language)', async () => {
+    write('app', 'tr', {
+      'velo.orders.error': { OrderLockedError: '{{orderId}} numaralı sipariş kilitli' },
+    });
+    const FQN = defineNamespace('velo.orders');
+
+    // leyyo-sample-start: common#3
+    @Fqn(FQN)
+    @ErrorDef({ message: 'Order {{orderId}} is locked' })
+    class OrderLockedError extends ConflictError {}
+    // leyyo-sample-end
+
+    const orderId = 'ord_7';
+    const lock = (): never => {
+      throw new OrderLockedError({ orderId });
+    };
+    const answers: string[] = [];
+    const headers: Record<string, string> = {};
+    for (const language of ['tr-TR', 'en']) {
+      await runInScope('test', () => {
+        callLanguage.set(language);
+        const error = testTool.errorOf(lock);
+        assert.ok(error instanceof OrderLockedError);
+        assert.equal(error.params['$status'], 409);
+        answers.push(errorTexts.localize(error));
+        if (language === 'tr-TR') {
+          propagation.toHeaders(headers);
+        }
+        return Promise.resolve();
+      });
+    }
+    // The next hop: a service called with those headers answers in Turkish too.
+    await runInScope('test', () => {
+      propagation.fromHeaders(headers);
+      answers.push(errorTexts.localize(testTool.errorOf(lock) as OrderLockedError));
+      return Promise.resolve();
+    });
+    testMatch.same(answers, [
+      'ord_7 numaralı sipariş kilitli',
+      'Order ord_7 is locked',
+      'ord_7 numaralı sipariş kilitli',
+    ]);
   });
 });
 

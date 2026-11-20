@@ -7,10 +7,13 @@ import {
   CORE_VERSION,
   defineNamespace,
   DeveloperError,
+  Email,
   ensureName,
+  Field,
   findByFqn,
   Fqn,
   getFqn,
+  Injectable,
   linkReplacement,
   nameOf,
   Registry,
@@ -392,6 +395,38 @@ describe('[1.5] inheritance', () => {
         .sort(),
       ['c', 'd'],
     );
+  });
+
+  test('[1.5.4] linked classes and typed entries; a subclass drops one decorator (site card reflection)', () => {
+    const auditedDef = registry.define({ fqn: 'velo.orders.Audited', targets: ['class'] });
+    const Audited = auditedDef.factory(() => auditedDef.decorate());
+    @Audited()
+    class OrderDto {
+      @Field('leyyo.core.PlainText') @Email() email!: string;
+    }
+    @Audited()
+    @Injectable()
+    class OrderService {
+      readonly name = 'orders';
+    }
+    testMatch.same(registry.classesBy(auditedDef), [OrderDto, OrderService]);
+    testMatch.like(registry.decoratorsOf(OrderDto, { category: 'validator' }), [
+      { def: registry.get(Email), kind: 'field', member: 'email', origin: 'direct' },
+    ]);
+
+    // leyyo-sample-start: common#9
+    registry.classesBy(auditedDef); // [OrderDto, OrderService]
+    registry.decoratorsOf(OrderDto, { category: 'validator' });
+    // [{ def: Email, kind: 'field', member: 'email', origin: 'direct' }]
+
+    @ClearProto({ decorators: [registry.get(Email)] })
+    class LooseOrderDto extends OrderDto {}
+    // leyyo-sample-end
+
+    testMatch.same(registry.classesBy(auditedDef), [OrderDto, OrderService, LooseOrderDto]);
+    testMatch.same(registry.decoratorsOf(LooseOrderDto, { category: 'validator' }), []);
+    assert.equal(registry.has(LooseOrderDto, registry.get(Field), 'email'), true);
+    assert.equal(registry.has(LooseOrderDto, auditedDef), true);
   });
 });
 

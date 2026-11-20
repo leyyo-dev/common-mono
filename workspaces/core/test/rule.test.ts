@@ -16,6 +16,7 @@ import {
   parseInput,
   Preset,
   registry,
+  ServerSet,
   rules,
   rulesOf,
   ValidationError,
@@ -138,6 +139,50 @@ describe('[25.1] class rules', () => {
     const container = new Container({ classes: [Clock, Job] });
     assert.equal(container.get(Job).clock.now(), 1);
     assert.equal(container.get(Job).early.now(), 1);
+  });
+
+  test('[25.1.6] named rules in reading order, a sent id is dropped, rulesOf lists them (site card rules)', () => {
+    /** A stand-in for the validator of @leyyo/rule. */
+    const StartsWith = defineValidator<string>({
+      fqn: 'velo.rule-test.StartsWith',
+      message: 'Must start with {{prefix}}',
+      check: (value, prefix) =>
+        typeof value === 'string' && !value.startsWith(prefix) ? { prefix } : undefined,
+    });
+    const Timestamped = defineRule('com.acme.Timestamped', (_o: undefined, Base) => {
+      class TimestampedDto extends Base {
+        @Field('leyyo.core.PlainText | undefined') @ServerSet() createdAt?: string;
+      }
+      return TimestampedDto;
+    });
+
+    // leyyo-sample-start: common#6
+    const Identified = defineRule('com.acme.Identified', (o: { prefix: string }, Base) => {
+      class IdentifiedDto extends Base {
+        @Field('leyyo.core.PlainText | undefined') @ServerSet() @StartsWith(o.prefix) id?: string;
+      }
+      return IdentifiedDto;
+    });
+
+    class OrderDto extends rules(Identified({ prefix: 'ord_' }), Timestamped()) {
+      @Field('leyyo.core.Integer') total!: number;
+    }
+
+    rulesOf(OrderDto);
+    // [{ fqn: 'com.acme.Identified', params: { prefix: 'ord_' } },
+    //  { fqn: 'com.acme.Timestamped', params: undefined }]
+    // leyyo-sample-end
+
+    testMatch.same(rulesOf(OrderDto), [
+      { fqn: 'com.acme.Identified', params: { prefix: 'ord_' } },
+      { fqn: 'com.acme.Timestamped', params: undefined },
+    ]);
+    const order = parseInput<OrderDto>({ id: 'ord_forged', createdAt: 'x', total: 3 }, OrderDto);
+    testMatch.same([order.id, order.createdAt, order.total], [undefined, undefined, 3]);
+    testMatch.same(
+      fieldsOf(OrderDto).map((f) => f.name),
+      ['id', 'createdAt', 'total'],
+    );
   });
 });
 

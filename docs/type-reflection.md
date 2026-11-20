@@ -87,7 +87,9 @@ generated `types.json` with no `@Field` at all.
 - Built 2026-11-17 (steps 6 and 3 outside the core): an application's merged `types.json`
   (`merged: true`) is the only file read; a handler without `@Input` / `@Output` takes its types
   from its signature in `types.json` at its first call (every transport compiles its handlers
-  through the core); `classOfNode` gives the class made for a shape, so leyyo/doc-mono, the
+  through the core); since 2026-11-20 `routesOf` of `@leyyo/common-http` reads it too, at the
+  first access of a route's `input` / `output`, and a class without a record takes the one of the
+  nearest parent (`typeRecords.signatureOf`: a controller or remote extending a contract); `classOfNode` gives the class made for a shape, so leyyo/doc-mono, the
   GraphQL schema, the gRPC contract, the ORM model and the asserts read shapes as classes.
 
 ## `@Infer`: types from TypeScript, opt in per class (user, 2026-11-15)
@@ -530,9 +532,11 @@ export namespace leyyo {
 
 ### Class-level rules
 
-There are no class-level validators today: every validator targets fields (`targets: ['field']`);
-the object validators (`RequiresAny`, `RequiresEvery`, `BanKeysAny`, `BanKeysEvery`, `SortedKeys`)
-check an object-valued field, and `@ValidateIf` is the only rule that looks at the whole input.
+Four validators of `@leyyo/rule-validator` target the class as well as a field
+(`targets: ['field', 'class']`): `RequiresAny`, `RequiresEvery`, `BanKeysAny` and `BanKeysEvery`
+check the keys of the whole input on a class, or of an object-valued field; `SortedKeys` is a pipe
+of `@leyyo/rule-pipe`, not a validator. Every other validator targets fields, and `@ValidateIf`
+looks at the whole input to decide whether a field's rules run.
 
 - An interface takes class-level rules by extending marker interfaces; the scanner writes them as
   rules of the DTO, not as parents:

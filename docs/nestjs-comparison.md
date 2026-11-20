@@ -109,17 +109,17 @@ the packages of their decorators.
 
 ## 5. Dependency injection
 
-| Topic                      | NestJS                                               | Leyyo                                                                                                          |
-| -------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Injection                  | Constructor parameters                               | `@Inject(X) accessor x!: X` or `inject()`                                                                      |
-| Resolution                 | All at construction                                  | On the first read of the accessor (lazy)                                                                       |
-| Cycles                     | `forwardRef(() => X)` on both sides, fragile         | Work through lazy accessors; `lazyRef(() => X)` for an import cycle                                            |
-| Keys                       | Class, string or symbol; string tokens are common    | Class or typed `token<T>(fqn)`; a string key is a developer error                                              |
-| Scopes                     | `DEFAULT`, `REQUEST`, `TRANSIENT`                    | `singleton`, `transient`, `call`                                                                               |
-| Second instance of a class | Another provider with `useClass` / `useFactory`      | `fork(Base, fqn)`: a subclass with its own FQN and instance                                                    |
-| Replacing a library class  | Override the provider in a module, if it is exported | `@Overridable` / `@Overrider`: the library marks members, the app subclasses, the container uses it everywhere |
-| Async factories            | Resolved one by one                                  | Resolved in parallel after their deps; factory cycles found before any runs                                    |
-| Locking                    | None                                                 | `provide` closes at the `lock` stage; a unit loaded later may add new keys only                                |
+| Topic                      | NestJS                                               | Leyyo                                                                                                                   |
+| -------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Injection                  | Constructor parameters                               | `@Inject(X) accessor x!: X` or `inject()`                                                                               |
+| Resolution                 | All at construction                                  | On the first read of the accessor (lazy); its key is checked when the container locks, so a missing one fails the start |
+| Cycles                     | `forwardRef(() => X)` on both sides, fragile         | Work through lazy accessors; `lazyRef(() => X)` for an import cycle                                                     |
+| Keys                       | Class, string or symbol; string tokens are common    | Class or typed `token<T>(fqn)`; a string key is a developer error                                                       |
+| Scopes                     | `DEFAULT`, `REQUEST`, `TRANSIENT`                    | `singleton`, `transient`, `call`                                                                                        |
+| Second instance of a class | Another provider with `useClass` / `useFactory`      | `fork(Base, fqn)`: a subclass with its own FQN and instance                                                             |
+| Replacing a library class  | Override the provider in a module, if it is exported | `@Overridable` / `@Overrider`: the library marks members, the app subclasses, the container uses it everywhere          |
+| Async factories            | Resolved one by one                                  | Resolved in parallel after their deps; factory cycles found before any runs                                             |
+| Locking                    | None                                                 | `provide` closes at the `lock` stage; a unit loaded later may add new keys only                                         |
 
 **Request scope is the largest difference.** In Nest a `REQUEST`-scoped provider makes everything
 that depends on it request-scoped too (scope bubbling): the chain up to the controller is rebuilt
@@ -238,7 +238,8 @@ from it (`z.infer<typeof schema>`), so what a front end shares is the schema, wr
 schema library's language. Leyyo goes the other way: the TypeScript type is the source. It reads interfaces
 and type aliases as shapes: `leyyo gen` records them in `types.json` with the signatures of the
 handlers (by `{class FQN}.{method}`), and a handler takes its input and output from there at its
-first call. A shape is cast, validated and documented like a class with `@Field`s, and the value
+first call; `routesOf` reads the same record, so the OpenAPI document and the `@Remote` client
+cast and document such a route like one with `@Input` / `@Output`. A shape is cast, validated and documented like a class with `@Field`s, and the value
 stays a plain object.
 
 ```ts
@@ -352,8 +353,10 @@ it gets JSON and compares strings by hand.
 
 **Leyyo:** every error is a `BaseError` class with an FQN, typed params and a group (`developer`,
 `validation`, `security`, `connection`...), its text from i18n in the call's language; causes and
-`MultipleError` keep the chain. `@Throws(NotFoundError)` goes into OpenAPI and lets the remote
-client revive the error by name, so the caller can test `instanceof NotFoundError`. A 5xx answer
+`MultipleError` keep the chain. The remote client revives an error answer by name, so the caller
+can test `instanceof OrderLockedError`, for any error class loaded in the caller that has the
+answered status (otherwise the status class, `ConflictError`); `@Throws(OrderLockedError)` only
+lists it in the contract and in OpenAPI, revival does not depend on it. A 5xx answer
 hides its details unless the class is marked shown. A `DeveloperError` has four parts: the
 message, `where` (the line of the application's code), `hint` (the rule) and `fix` (the code to
 write); a missing DI key shows the `provide` call to add. Nest's DI messages are far below this.
@@ -365,7 +368,7 @@ revives it through `errorPool.find` (`errors/error-pool.ts`), by FQN first, then
 and a name it does not know becomes a `BaseError` that keeps it. Renaming is where Nest's string
 is simpler: a class named with a full FQN (`@Fqn('com.acme.orders.OrderLockedError')`, or `fqn` of
 `@ErrorDef`) keeps its id when the class is renamed, but the usual `@Fqn(FQN)` adds the class name
-to the project's scope, so a rename changes the FQN on the wire and the root of its texts (looked
+to the project's namespace, so a rename changes the FQN on the wire and the root of its texts (looked
 up by FQN, then by class name), and callers on the old version no longer revive it by class.
 
 Warnings about a developer's mistake that does not stop the code (a config key that matches no
@@ -962,6 +965,6 @@ use have found in Nest, and more may come.
 | Master keys of the key ring in a KMS                      | leyyo/protect-mono `docs/todo.md` [1] |
 | `leyyo dev` for several services together                 | leyyo/cli-mono `docs/todo.md` [22]    |
 | Checks compiled into one function (typia is faster today) | `docs/todo.md` [65]                   |
-| `leyyo migrate nest` (a ts-morph codemod)                 | `docs/todo.md` [4], leyyo/cli-mono    |
+| `leyyo convert nest` (a ts-morph codemod)                 | `docs/todo.md` [4], leyyo/cli-mono    |
 | Benchmarks against Nest                                   | `docs/todo.md` [78]                   |
 | Angular forms from the type records; Dart models          | `docs/todo.md` [66], [67]             |

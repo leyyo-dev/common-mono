@@ -8,6 +8,7 @@ import {
   config,
   Config,
   Container,
+  defineNamespace,
   DeveloperError,
   DeveloperWarning,
   developerWarnings,
@@ -238,6 +239,52 @@ describe('[45.4] warnings of the core', () => {
       lines.find((l) => l.message === 'developer warning suppressed'),
       { fields: { key: 'leyyo.core.config.unmatched', class: 'QuietDbConfig' } },
     );
+  });
+
+  test('[45.4.3] a warning suppressed on one class is logged at debug with the reason; others stay (site card warnings)', async () => {
+    const FQN = defineNamespace('velo.orders');
+
+    // leyyo-sample-start: common#8
+    @Config(FQN.of('DbConfig'), { prefix: 'DB' })
+    @Suppress('leyyo.core.config.unmatched', 'DB_LEGACY_URL is still set for the old release')
+    class DbConfig {
+      @Field('leyyo.core.PlainText') url = 'postgres://db.local/orders';
+    }
+    // leyyo-sample-end
+
+    @Config(FQN.of('CacheConfig'), { prefix: 'CACHE' })
+    class CacheConfig {
+      @Field('leyyo.core.PlainText') host = 'cache.local';
+    }
+    const lines = logger.$testCapture();
+    config.useSources(
+      testTool.source(
+        { DB_LEGACY_URL: 'postgres://old', CACHE_LEGACY_HOST: 'old', LOG_LEVEL: 'debug' },
+        'env',
+      ),
+    );
+    const lifecycle = new Lifecycle({ container: new Container(), registry: new Registry() });
+    await lifecycle.start();
+    await lifecycle.stop();
+    testMatch.like(
+      lines.find((l) => l.message === 'developer warning suppressed'),
+      {
+        level: 'debug',
+        fields: {
+          key: 'leyyo.core.config.unmatched',
+          class: DbConfig.name,
+          reason: 'DB_LEGACY_URL is still set for the old release',
+          by: 'decorator',
+        },
+      },
+    );
+    testMatch.same(
+      lines
+        .filter((l) => l.error?.code === 'leyyo.core.config.unmatched')
+        .map((l) => [l.level, l.error?.message]),
+      [['warn', 'CACHE_LEGACY_HOST (env) matches no config field']],
+    );
+    assert.equal(config.get(CacheConfig).host, 'cache.local');
   });
 });
 

@@ -75,7 +75,8 @@ params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
   `lazyRef`. `@Injectable({ provide, scope, eager })` (singleton/transient, and `call` since 2026-11-09: one
   instance per handler call for a `CallScoped` class, ended with `complete`/`fail`/`release`; `callRunner.run` for work outside the handler pipeline),
   `@Inject(key) accessor x!: T` (lazy, resolved on first read from the creating container,
-  cycles allowed), `inject(key)` in field initializers (eager, cycles fail with the full chain).
+  cycles allowed; its key is checked at `container.lock()`: an accessor reached from the created
+  instances, the host classes or the policies without a provider fails the start with `leyyo.core.di.no-provider`, 2026-11-20), `inject(key)` in field initializers (eager, cycles fail with the full chain).
   Constructors take no parameters (TC39 has no parameter decorators; the manifest may infer later).
   `container.provide(key, { useValue | useClass | useFactory + deps })`; async factories are
   resolved at `init()` in parallel after their deps, failures collected into one `MultipleError`

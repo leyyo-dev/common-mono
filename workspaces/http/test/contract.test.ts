@@ -1,15 +1,21 @@
-import { describe, test } from 'vitest';
+import { describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   ConflictError,
   DeveloperError,
   ErrorDef,
   Field,
+  Fqn,
   getFqn,
   Input,
   Output,
+  packageAssets,
   parseInput,
   stereotypes,
+  typeRecords,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
@@ -443,5 +449,80 @@ describe('[1.6] versions', () => {
       refused(() => pick('application/json;q=0', undefined, [1])) instanceof
         UnacceptableVersionError,
     );
+  });
+});
+
+describe('[1.7] signatures from types.json', () => {
+  @Fqn('contracttest.LineDto')
+  class LineDto {
+    @Path() @Field('leyyo.core.Integer') orderId!: number;
+    @Field('leyyo.core.Integer') quantity!: number;
+  }
+
+  /** What a remote answers with: an interface, known only by its record. */
+  interface Line {
+    id: number;
+  }
+
+  @HttpApi('/orders')
+  @Fqn('contract-test.LineApi')
+  class LineApi {
+    @Post('/:orderId/lines')
+    create(input: LineDto): Promise<Line> {
+      return contract(input);
+    }
+
+    @Get('/:orderId/lines/count')
+    @Output('leyyo.core.PlainText')
+    count(input: LineDto): Promise<Line> {
+      return contract(input);
+    }
+  }
+
+  test('[1.7.1] a route without @Input / @Output takes its types from the recorded signature, read at the first access', () => {
+    // Read before the file exists: routesOf itself reads no types.json.
+    const routes = routesOf(LineApi);
+    class LineController extends LineApi {}
+    const inherited = routesOf(LineController);
+    const dir = mkdtempSync(join(tmpdir(), 'leyyo-route-signature-'));
+    onTestFinished(() => {
+      packageAssets.$testReset();
+      typeRecords.$testReset();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    mkdirSync(join(dir, 'leyyo'));
+    writeFileSync(
+      join(dir, 'leyyo', 'types.json'),
+      JSON.stringify({
+        version: 1,
+        package: { name: 'app' },
+        types: { 'contracttest.Line': { fields: { id: { type: 'leyyo.core.Integer' } } } },
+        handlers: {
+          'contract-test.LineApi.create': {
+            input: 'contracttest.LineDto',
+            output: 'contracttest.Line',
+          },
+          'contract-test.LineApi.count': {
+            input: 'contracttest.LineDto',
+            output: 'contracttest.Line',
+          },
+        },
+      }),
+    );
+    packageAssets.useAppDir(dir);
+    typeRecords.$testReset();
+    const [create, count] = routes;
+    const [inheritedCreate] = inherited;
+    assert.ok(create !== undefined && count !== undefined && inheritedCreate !== undefined);
+    testMatch.like(create.input, { kind: 'ref', name: 'contracttest.LineDto' });
+    assert.equal(create.inputClass, LineDto);
+    testMatch.like(create.output, { kind: 'ref', name: 'contracttest.Line' });
+    // What the remote does with the answer: it is cast to the recorded output.
+    testMatch.same(parseInput({ id: '7' }, create.output ?? 'leyyo.core.PlainText'), { id: 7 });
+    // A controller or a remote that extends the contract finds the contract's record.
+    testMatch.like(inheritedCreate.output, { kind: 'ref', name: 'contracttest.Line' });
+    // @Output wins over the record; the input still comes from it.
+    testMatch.like(count.output, { kind: 'ref', name: 'leyyo.core.PlainText' });
+    assert.equal(count.inputClass, LineDto);
   });
 });

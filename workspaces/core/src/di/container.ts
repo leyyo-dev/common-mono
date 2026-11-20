@@ -320,8 +320,16 @@ export class Container {
     return this._isLocked;
   }
 
-  /** Called at the lock stage of the lifecycle: `provide` is closed from then on. */
+  /**
+   * Called at the lock stage of the lifecycle: `provide` is closed from then on. The entry points
+   * (the created instances: eager singletons and classes with hooks; the host classes this
+   * container sees: controllers, listeners, ...; the policy classes) and every key they reach
+   * through their declared dependencies are checked first: an `@Inject` accessor whose key has no
+   * provider fails the start, not its first read.
+   * @throws {DeveloperError} `leyyo.core.di.no-provider` for an accessor key without a provider.
+   */
   lock(): void {
+    this._checkAccessors();
     this._isLocked = true;
   }
 
@@ -683,6 +691,49 @@ export class Container {
         return options?.eager === true && (options.scope ?? 'singleton') === 'singleton';
       });
     return this.order([...explicit, ...decorated]);
+  }
+
+  /**
+   * Walks from the entry points (the created instances, the host and policy classes) along the
+   * declared dependencies and checks that the key of every `@Inject` accessor on the way has a
+   * provider. An `@Injectable` class that no entry point reaches is left alone, like a provider of
+   * a Nest module nothing imports: a library may ship one whose key only its users provide.
+   * @throws {DeveloperError} `leyyo.core.di.no-provider`
+   */
+  private _checkAccessors(): void {
+    const seen = new Set<InjectionKey>();
+    const entryPoints = registry
+      .definitions()
+      .filter((def) => def.category === 'host' || def.category === 'policy')
+      .flatMap((def) => registry.classesBy(def))
+      .filter((cls) => this._sees(cls) && injectableOptions(cls) !== undefined)
+      .map((cls) => this._target(cls));
+    const queue = [...this._instances.keys(), ...entryPoints];
+    for (let key = queue.shift(); key !== undefined; key = queue.shift()) {
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      const entry = this._entryOf(key);
+      for (const point of entry?.kind === 'class' ? injectionsOf(entry.cls()) : []) {
+        const target = this._target(point.key);
+        if (this._entryOf(target) === undefined) {
+          const accessor = `${keyLabel(key)}.${point.member}`;
+          throw new DeveloperError(
+            'leyyo.core.di.no-provider',
+            `No provider for ${keyLabel(target)}, required by the @Inject accessor ${accessor}`,
+            {
+              key: keyLabel(target),
+              requiredBy: keyLabel(key),
+              accessor,
+              hint: 'An @Inject accessor reads its key on first use; the start checks that every accessor reached from the created instances, the controllers and the policies has a provider, so a missing one fails the start instead of a call.',
+              fix: `Mark the class @Injectable(), or provide the key before start:\ncontainer.provide(${keyLabel(target)}, { useValue: ... })  // or useClass / useFactory\nCheck that the module defining it is imported, or remove the accessor ${point.member} from ${keyLabel(key)}.`,
+            },
+          );
+        }
+      }
+      queue.push(...this._dependencies(key));
+    }
   }
 
   private _addEdge(from: InjectionKey, to: InjectionKey): void {

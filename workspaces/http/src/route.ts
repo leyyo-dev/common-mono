@@ -9,6 +9,7 @@ import {
   registry,
   stereotypes,
   toNode,
+  typeRecords,
   type AnyClass,
   type TypeInput,
   type TypeNode,
@@ -282,10 +283,20 @@ export interface HttpRoute {
   readonly status: number | undefined;
   /** `@Version`; 1 without it. */
   readonly version: number;
+  /**
+   * The type of the input: of `@Input`, else of the first parameter of the method as `leyyo gen`
+   * recorded it in `types.json` (`typeRecords.signatureOf`), read at the first access.
+   */
   readonly input: TypeNode | undefined;
-  /** The DTO class of the input (the base class of a generic one), whose fields have sources. */
+  /**
+   * The DTO class of the input (the base class of a generic one), whose fields have sources;
+   * `undefined` for an input that is an interface.
+   */
   readonly inputClass: AnyClass | undefined;
-  /** The type of the answer; of one event of an event stream. */
+  /**
+   * The type of the answer; of one event of an event stream. Of `@Output`, else the return type
+   * of the method as `leyyo gen` recorded it (`Promise<T>` as `T`), read at the first access.
+   */
   readonly output: TypeNode | undefined;
   readonly throws: readonly ErrorClass[];
   /** `@EventStream`: the route answers server-sent events; `undefined` for one answer. */
@@ -302,6 +313,12 @@ function classOf(type: TypeInput | undefined): AnyClass | undefined {
   return typeof target === 'function' ? (target as AnyClass) : undefined;
 }
 
+/** A function that calls `read` once, at its first call, and gives its result from then on. */
+function once<T>(read: () => T): () => T {
+  let state: { readonly value: T } | undefined;
+  return () => (state ??= { value: read() }).value;
+}
+
 /** Joins path parts: `('/orders', '/:id')` → `/orders/:id`, empty parts left out, `/` alone kept. */
 export function joinPath(...parts: readonly string[]): string {
   const joined = parts
@@ -313,7 +330,9 @@ export function joinPath(...parts: readonly string[]): string {
 
 /**
  * The routes of an HTTP contract or controller class, in written order; `basePath` is used when
- * the class has no `@HttpApi` (e.g. the path of `@Controller`).
+ * the class has no `@HttpApi` (e.g. the path of `@Controller`). A route without `@Input` /
+ * `@Output` takes its types from the handler's signature in `types.json`, like the handler that
+ * serves it; the file is read at the first access of `input`, `inputClass` or `output`, not here.
  */
 export function routesOf(cls: AnyClass, basePath = ''): readonly HttpRoute[] {
   const entries = registry.decoratorsOf(cls);
@@ -333,9 +352,13 @@ export function routesOf(cls: AnyClass, basePath = ''): readonly HttpRoute[] {
   const members = [...new Set(routeEntries.map((e) => e.member))];
   return members
     .flatMap((member) => routeEntries.filter((e) => e.member === member).reverse())
-    .map(({ member, options }) => {
-      const input = typeOf(member, Input);
+    .map(({ member, options }): HttpRoute => {
       const path = joinPath(base, options.path);
+      const signature = once(() => typeRecords.signatureOf(cls, member));
+      const input = once(() => typeOf(member, Input) ?? signature()?.input);
+      const inputNode = once(() => nodeOf(input()));
+      const inputClass = once(() => classOf(input()));
+      const outputNode = once(() => nodeOf(typeOf(member, Output) ?? signature()?.output));
       return {
         member,
         method: options.method,
@@ -349,9 +372,15 @@ export function routesOf(cls: AnyClass, basePath = ''): readonly HttpRoute[] {
         version:
           (entries.find((x) => x.member === member && x.def.isA(versionDef))?.options as
             number | undefined) ?? 1,
-        input: nodeOf(input),
-        inputClass: classOf(input),
-        output: nodeOf(typeOf(member, Output)),
+        get input() {
+          return inputNode();
+        },
+        get inputClass() {
+          return inputClass();
+        },
+        get output() {
+          return outputNode();
+        },
         throws: entries
           .filter((x) => x.member === member && x.def.isA(throwsDef))
           .flatMap((x) => x.options as readonly ErrorClass[]),

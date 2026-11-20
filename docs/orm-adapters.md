@@ -139,7 +139,7 @@ Kullanıcı tek bir sınıf yazar, TypeORM arkada üretilen şemayı kullanır. 
 
 ## Neden değerli?
 
-- **`leyyo migrate nest` codemod'unun en büyük eksiğini kapatıyor.** Veri katmanı codemod'da kapsam
+- **`leyyo convert nest` codemod'unun en büyük eksiğini kapatıyor.** Veri katmanı codemod'da kapsam
   dışıydı (cli-mono `docs/todo.md`). Adaptörler olunca bir NestJS projesi veri katmanına dokunmadan
   Leyyo'ya geçebilir: önce framework değişir, veri katmanı sonra ve isteğe bağlı olarak
   entity-mono'ya taşınır.
@@ -199,7 +199,7 @@ method'ları, static'ler, query helper'lar ve plugin'ler. Kabul edildi (2026-11-
   dilini yazmaz.
 - **Elle yazılmış `Schema` da kabul edilir:** decorator'suz düz `Schema` kullanan projeler onu
   olduğu gibi verir. `@nestjs/mongoose`'un legacy `@Prop`'larıyla yazılmış projeler
-  `leyyo migrate nest` ile `@Field` ve yukarıdaki decorator'lara çevrilir.
+  `leyyo convert nest` ile `@Field` ve yukarıdaki decorator'lara çevrilir.
 - **TypeORM:** `EntitySchemaOptions`'da listener seçeneği yok (1.1.2'de doğrulandı); entity
   listener'ları (`@BeforeInsert`) yalnızca decorator'la tanımlanıyor. Karşılığı subscriber'lar
   (`EntitySubscriberInterface`; `listenTo()` bir `EntitySchema` döndürebilir), setup'ta verilir.

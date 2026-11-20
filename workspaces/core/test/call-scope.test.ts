@@ -189,6 +189,77 @@ describe('[38.1] the call scope', () => {
       testMatch.text(/^release \d+$/),
     ]);
   });
+
+  test('[38.1.8] a tenant connection commits on success, rolls back on failure, releases after (site card call-scope)', async () => {
+    /** A stand-in for the pool of a database driver. */
+    const pool = {
+      connect: () => {
+        events.push('connect');
+        return {
+          begin: () => ({
+            commit: () => {
+              events.push('commit');
+              return Promise.resolve();
+            },
+            rollback: () => {
+              events.push('rollback');
+              return Promise.resolve();
+            },
+          }),
+          release: () => {
+            events.push('release');
+          },
+        };
+      },
+    };
+
+    // leyyo-sample-start: common#11
+    @Injectable({ scope: 'call' })
+    class TenantConnection implements CallScoped {
+      private readonly _conn = pool.connect();
+      private readonly _tx = this._conn.begin();
+      async complete() {
+        await this._tx.commit();
+      }
+      async fail() {
+        await this._tx.rollback();
+      }
+      release() {
+        this._conn.release();
+      }
+    }
+    // leyyo-sample-end
+
+    @Injectable() // a singleton
+    class OrderRepository {
+      @Inject(TenantConnection) accessor db!: TenantConnection;
+    }
+    @Host()
+    class TenantHost {
+      @Inject(OrderRepository) accessor orders!: OrderRepository;
+
+      @Run('/save')
+      save(): string {
+        return typeof this.orders.db;
+      }
+
+      @Run('/fail')
+      fail(): never {
+        assert.ok(this.orders.db instanceof TenantConnection);
+        throw new BaseError('save failed');
+      }
+    }
+    const container = new Container({
+      classes: [TenantHost, OrderRepository, TenantConnection],
+    });
+    testMatch.like(await compileHandler(TenantHost, 'save', { container }).invoke(undefined), {
+      ok: true,
+    });
+    testMatch.like(await compileHandler(TenantHost, 'fail', { container }).invoke(undefined), {
+      ok: false,
+    });
+    testMatch.same(events, ['connect', 'commit', 'release', 'connect', 'rollback', 'release']);
+  });
 });
 
 describe('[38.2] misuse', () => {
