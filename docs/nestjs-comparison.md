@@ -940,8 +940,7 @@ lists are not paired item by item.
 
 **Leyyo, open:**
 
-- [70] `followStream.return` has no grace; [71] nested DTOs are not checked by the field write
-  check; [73] the probe of `connections` runs unbound.
+- [70] `followStream.return` has no grace; [73] the probe of `connections` runs unbound.
 - leyyo/server-mono [30]: a redirect with characters above U+00FF answers 500; leyyo/scheduler-mono
   [14]: overlapping polls of the run feed.
 - `leyyo gen` does not record a parent interface with type arguments yet.

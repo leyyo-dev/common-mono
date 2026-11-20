@@ -816,8 +816,8 @@ own areas:
 - Field rules: the input pipeline cannot tell a create from an update, so writes are checked
   where the record is known: `fieldGuard.authorizeWrite(cls, previous, input)` (2026-11-14), which
   the entity repositories call before they write; it checks only a caller's call (HTTP, GraphQL,
-  WebSocket, gRPC, or an authenticated event). Only the top level of the input is checked, not
-  nested DTOs. `Hidden`,
+  WebSocket, gRPC, or an authenticated event). Nested DTOs (one, a list, a record of them) are
+  checked against their own rules since 2026-11-20 (leyyo/security-mono). `Hidden`,
   `ReadOnly` and `WriteOnce` of the entity project declare their conflicts with the field rules
   (`CanView`/`DenyView`; set, update and clear; update).
 - `LateSetupError`: no own log tag, alert or `.TODO.md` entry yet; the handler logs it like any

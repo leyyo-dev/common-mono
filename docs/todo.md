@@ -144,9 +144,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 
 ## From the notes (user, 2026-11-17)
 
-- [71][mid] Check **nested DTOs in the field write check**: `fieldGuard.authorizeWrite`
-  (`core/src/auth/auth.ts`, used by leyyo/entity-mono's `repo.ts`) looks only at the top level of
-  the input (NestJS findings, 2026-11-14).
 - [73][low] Bind the probe in `connections` (`core/src/provider/connections.ts`, near line 226):
   `(probe ?? open)()` runs unbound, so a spec that uses `this` fails (latent; audit-3 C14).
 - [74][low] Make the published source maps work: they point to `../src/*.ts`, which `files` does
