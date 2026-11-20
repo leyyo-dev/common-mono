@@ -155,13 +155,15 @@ sqls.hook(transport, { digestKey }); // any area takes a transport as it takes a
   `@leyyo/http`. `path` is `/leyyo/hooks` unless the application says otherwise. `send` is
   `POST /leyyo/hooks/{channel}`, `request` is `POST /leyyo/hooks/{channel}/request` with the answer
   as its body, `consume` polls `GET /leyyo/hooks/{channel}?mode=&group=&instance=[&after=<cursor>]`
-  every `pollMs` (5000 by default; HTTP cannot push; see the consume modes below). The receiving application serves exactly these routes, the same for
+  every `pollMs` (5000 by default; HTTP cannot push; see the consume modes below; a `shared` poll
+  adds `&ack=on` and acknowledges with `POST /leyyo/hooks/{channel}/ack`). The receiving application serves exactly these routes, the same for
   every area, and answers a poll with a `HookPollResponse`:
 
   ```ts
   interface HookPollResponse {
     readonly items: readonly unknown[]; // written to the channel after the cursor, oldest first
     readonly cursor?: string; // asked with next time; without it the previous cursor stays
+    readonly ids?: readonly string[]; // delivery ids, one per item, for a poll with `ack=on`
   }
   ```
 
@@ -209,15 +211,29 @@ sqls.hook(transport, { digestKey }); // any area takes a transport as it takes a
   - `shared`: the server keeps one cursor per channel and `group`. The poll sends no `after`, and
     the transport ignores a `cursor` in the answer. The server answers the items after the
     group's cursor, oldest first, and moves the cursor past them before it answers, so each item
-    goes to one poll of the group and never to a second one (at most once per group: an instance
-    that stops while handling loses its items). Concurrent polls of one group are served one
-    after the other, never with the same items. A group the server has not seen yet starts where
-    a first `broadcast` poll starts. `instance` is for the server's bookkeeping (who took what);
-    it does not change the answer. The protocol has no acknowledgement, so the HTTP transport of
-    leyyo/http-mono (`httpHookTransport`) keeps a `shared` item it got: a failing handler is tried
-    again `handlerRetries` times (2 by default; waits from 100 ms, doubling, ended by a stop), and
-    an item whose last try fails is logged at `error` as lost. Delivery stays at most once per
-    group; a `broadcast` handler is tried once (audit 3, 2.3, 2026-11-15).
+    goes to one poll of the group. Concurrent polls of one group are served one after the other,
+    never with the same items. A group the server has not seen yet starts where a first
+    `broadcast` poll starts. `instance` is for the server's bookkeeping (who took what); it does
+    not change the answer.
+  - **Acknowledgement** (2026-11-20). A `shared` poll adds `ack=on` to ask for it. A server that
+    keeps it answers `ids`, the delivery id of each item in the order of `items`, and keeps the
+    items leased for its lease time (30 s on the server of leyyo/playbook-mono,
+    `HOOK_ACK_LEASE_MS`). The transport acknowledges the items whose handler ran with
+    `POST {path}/{channel}/ack`, body `{ group, instance, ids }` (204); an item not acknowledged
+    when its lease ends goes to the next poll of the group, from any instance, before the new
+    items, until it was handed out a set number of times (`HOOK_MAX_DELIVERIES`, 5), when the
+    server drops it and logs it at `error` as lost. Delivery is then at least once per group: a
+    handler may see an item twice (an acknowledgement that failed, an instance that stopped
+    after its handler ran), and an item given again may come after newer ones, so handlers are
+    written to take an item twice. Ids that are not leased are ignored. A server without it
+    ignores `ack` and answers no `ids`; the poll then stays at most once per group (an instance
+    that stops while handling loses its items).
+  - The HTTP transport of leyyo/http-mono (`httpHookTransport`) asks for acknowledgement on every
+    `shared` poll. A failing handler is tried again `handlerRetries` times (2 by default; waits
+    from 100 ms, doubling, ended by a stop); an item whose last try fails is not acknowledged and
+    comes again after its lease, or, on a server without acknowledgement, is logged at `error`
+    as lost. A `broadcast` handler is tried once and never acknowledged (audit 3, 2.3,
+    2026-11-15).
 - **Errors of a request.** The other side may refuse a request; the transport then rejects with
   the error. Over HTTP the answer is an error status with the body every Leyyo error has, revived
   as the HTTP client revives any known error. Over the broker the reply is an envelope:
