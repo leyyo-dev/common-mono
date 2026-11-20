@@ -127,12 +127,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   exists, `consistent-type-imports` and no enums in the ESLint config of `leyyo new`
   (`docs/products.md`, "Literals over enums, interfaces over classes").
 
-## From the audit (user, 2026-11-16)
-
-- [70][mid] Give **`followStream.return`** a grace: race the inner `return()` against a short
-  wait, so a stream source that ignores the abort signal can't keep a subscription's clean-up
-  pending (graphql-mono waits at most 1 s on its own today).
-
 ## From the notes (user, 2026-11-17)
 
 - [73][low] Bind the probe in `connections` (`core/src/provider/connections.ts`, near line 226):

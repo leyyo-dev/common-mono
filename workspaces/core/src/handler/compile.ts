@@ -19,7 +19,7 @@ import { MiddlewareDef, requireCallback, type MiddlewareKind } from './middlewar
 import { pipeline as globalPipeline, type PipelineSettings } from './pipeline.ts';
 import { serialize, toErrorResult, type HandlerResult } from './result.ts';
 import { callScope, runInScope } from './scope.ts';
-import { logger } from '../log/logger.ts';
+import { logger, type Logger } from '../log/logger.ts';
 import { GROUPS, PERMISSIONS, ROLES } from '../auth/auth.ts';
 import { StreamStoppedError } from './stream-stopped.error.ts';
 
@@ -335,7 +335,7 @@ export function compileHandler(
           // the call's context, which the stream keeps while the transport reads it.
           const bind = <A extends unknown[], R>(fn: (...args: A) => R): ((...args: A) => R) =>
             scope?.bind?.(fn) ?? fn;
-          const stream = followStream(result.stream, bind, async (error, isStopped) => {
+          const stream = followStream(result.stream, bind, log, async (error, isStopped) => {
             // A reader that stopped early got part of the stream: the call never completes then.
             const ended = await settle(
               isStopped
@@ -525,13 +525,23 @@ async function* mapItems(
 }
 
 /**
+ * How long a reader that stops early waits for the source to stop (`return()` of its iterator):
+ * a source busy in an `await` that ignores the abort signal never answers, and the clean-up of
+ * the subscription (the call's end, its release) would wait with it.
+ */
+const STREAM_RETURN_GRACE_MS = 1000;
+
+/**
  * The stream a transport reads: every step runs in the call's context; the end (the last item,
  * an error, or the reader stopping early, with `isStopped`) is reported once to `end`. A failing
- * step ends the stream with the error as a `BaseError`.
+ * step ends the stream with the error as a `BaseError`. A reader that stops early waits at most
+ * `STREAM_RETURN_GRACE_MS` for the source to stop; a source that takes longer is left to stop on
+ * its own (logged once at `warn`), and the stream ends all the same.
  */
 function followStream(
   source: AsyncIterable<unknown>,
   bind: <A extends unknown[], R>(fn: (...args: A) => R) => (...args: A) => R,
+  log: Logger,
   end: (error: unknown, isStopped: boolean) => void | Promise<void>,
 ): AsyncIterable<unknown> {
   // Bound now, in the call's context: the reader asks for the iterator later, outside it.
@@ -562,12 +572,29 @@ function followStream(
           }),
         return: () =>
           inCall(async (): Promise<IteratorResult<unknown>> => {
-            // The source stops first (its `finally` runs), whatever the end does.
+            // The source stops first (its `finally` runs), whatever the end does, but never for
+            // longer than the grace: a source that ignores the abort keeps nothing waiting.
             let failure: unknown;
+            const stopping = Promise.resolve(iterator.return?.());
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const late = new Promise<'late'>((resolve) => {
+              timer = setTimeout(() => {
+                resolve('late');
+              }, STREAM_RETURN_GRACE_MS);
+            });
             try {
-              await iterator.return?.();
+              const stopped = await Promise.race([stopping.then(() => 'stopped' as const), late]);
+              if (stopped === 'late') {
+                // Its failure, when it comes, has no one to go to.
+                stopping.catch(() => undefined);
+                log.warn('a stream source did not stop in time; the stream ended without it', {
+                  graceMs: STREAM_RETURN_GRACE_MS,
+                });
+              }
             } catch (e) {
               failure = e;
+            } finally {
+              clearTimeout(timer);
             }
             await finish(undefined, true);
             if (failure !== undefined) {

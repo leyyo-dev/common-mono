@@ -132,7 +132,9 @@ the duration come when the last item is read, when an item fails (the stream the
 `BaseError`) or when the reader stops early. A reader that stops early got only part of the
 stream, so the call is not a success: its source stops first, then the call-scoped instances get
 `fail` with a `StreamStoppedError` (no status: the reader is gone, nothing is answered) instead
-of `complete`, and are released.
+of `complete`, and are released. The source gets a second to stop: one busy in an `await` that
+ignores the abort signal is left to stop on its own (a `warn` line says so), and the call ends
+all the same, so a subscription's clean-up never waits for it.
 
 ## What a call knows about itself
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, onTestFinished, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -709,6 +709,52 @@ describe('[10.4] streams', () => {
       ends.map((r) => `${r.level} ${r.message} ${r.error?.name ?? ''}`),
       ['debug handler refused the call StreamStoppedError'],
     );
+  });
+
+  test('[10.4.7] a source that does not stop when the reader stops is left after a second; the stream ends', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const records = logger.$testCapture();
+      let isAsked = false;
+      @Controller()
+      class Stuck {
+        @Post('/stuck')
+        stuck(): AsyncIterable<number> {
+          return {
+            [Symbol.asyncIterator]: (): AsyncIterator<number> => ({
+              next: () => Promise.resolve({ done: false, value: 1 }),
+              // Ignores the stop: busy in an await that never ends.
+              return: () => {
+                isAsked = true;
+                return new Promise<IteratorResult<number>>(() => undefined);
+              },
+            }),
+          };
+        }
+      }
+      const result = await compileHandler(Stuck, 'stuck', {
+        container: new Container({ classes: [Stuck] }),
+        pipeline: new PipelineSettings(),
+      }).invoke(undefined);
+      const read = (async () => {
+        for await (const item of (result.ok ? result.stream : undefined) ?? []) {
+          assert.equal(item, 1);
+          break;
+        }
+      })();
+      await vi.advanceTimersByTimeAsync(1000);
+      await read;
+      assert.equal(isAsked, true);
+      assert.ok(
+        records.some(
+          (r) =>
+            r.level === 'warn' &&
+            r.message === 'a stream source did not stop in time; the stream ended without it',
+        ),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
