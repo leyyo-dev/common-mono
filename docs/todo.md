@@ -276,16 +276,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 
 ## From the card check against NestJS 12.5 (user, 2026-11-20)
 
-- [131][mid] Let the validators be dropped as a group: they carry `category: 'validator'` and no
-  tag, so `decoratorsOf(cls, { tags: ['validator'] })` answers `[]` and
-  `@ClearProto({ tags: ['validator'] })` keeps them (validation still fails), while `@ClearProto`
-  has no `category` option; test `[1.5.2]` passes only with a fake definition tagged `validator`.
-  Give the validators the tag, or `@ClearProto` a `category` option.
-- [133][mid] Make a type expression that does not parse a developer error when its class is
-  defined or at the latest at the start: `@Field('leyyo.core.Integer<{ min: 18 }>')` passes today,
-  and every request answers the caller `400 TypeSyntaxError` ("Invalid type expression at column 20:
-  unexpected character \"{\""), a developer's mistake shown to a client (found while drawing card
-  55, 2026-11-20; `types/type-syntax.error.ts`).
 - [134][low] Leave the internal entries out of `asl.snapshot()` (`asl/asl.ts` near 325): it shows
   `leyyo.core.di.CallInstances` with its private fields (`_items`, `_byKey`, `_isReleased`).
 - [135][low] Give `Integer` and `PlainText` messages for a range open on one side

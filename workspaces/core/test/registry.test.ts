@@ -16,12 +16,14 @@ import {
   Injectable,
   linkReplacement,
   nameOf,
+  parseInput,
   Registry,
   registry,
   resolveForward,
   resolveOriginal,
   setFqn,
   stableTopologicalSort,
+  ValidationError,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
@@ -427,6 +429,20 @@ describe('[1.5] inheritance', () => {
     testMatch.same(registry.decoratorsOf(LooseOrderDto, { category: 'validator' }), []);
     assert.equal(registry.has(LooseOrderDto, registry.get(Field), 'email'), true);
     assert.equal(registry.has(LooseOrderDto, auditedDef), true);
+  });
+
+  test('[1.5.5] the validators are dropped as a group by their tag; the type check stays', () => {
+    class RiderDto {
+      @Field('leyyo.core.PlainText') @Email() email!: string;
+    }
+    @ClearProto({ tags: ['validator'] })
+    class ImportedRiderDto extends RiderDto {}
+
+    testMatch.same(registry.membersBy(RiderDto, 'validator'), ['email']);
+    testMatch.same(registry.decoratorsOf(ImportedRiderDto, { tags: ['validator'] }), []);
+    assert.equal(registry.has(ImportedRiderDto, registry.get(Field), 'email'), true);
+    assert.throws(() => parseInput({ email: 'deniz' }, RiderDto), ValidationError);
+    testMatch.like(parseInput({ email: 'deniz' }, ImportedRiderDto), { email: 'deniz' });
   });
 });
 

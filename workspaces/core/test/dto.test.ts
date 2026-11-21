@@ -12,6 +12,7 @@ import {
   defineHost,
   defineValidator,
   defineView,
+  DeveloperError,
   Exclude,
   Expose,
   Field,
@@ -34,6 +35,7 @@ import {
   VIEW,
   Input,
   PipelineSettings,
+  TypeSyntaxError,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
@@ -373,5 +375,27 @@ describe('[12.6] fields without a type', () => {
       testTool.codeOf(() => Field()),
       'leyyo.core.dto.no-type',
     );
+  });
+
+  test('[12.6.2] a type expression that does not parse fails as the class is defined', () => {
+    const define = (): unknown =>
+      class RiderDto {
+        @Field('leyyo.core.Integer<{ min: 18 }>') riderAge!: number;
+      };
+    assert.throws(define, (e: unknown) => {
+      assert.ok(e instanceof DeveloperError);
+      assert.equal(
+        testTool.codeOf(() => define()),
+        'leyyo.core.dto.invalid-type',
+      );
+      testMatch.like(e.params, { member: 'riderAge', column: 20 });
+      assert.ok(e.params['cause'] instanceof TypeSyntaxError);
+      return true;
+    });
+    // Names are resolved at the first use, so a type defined later still works.
+    class LaterDto {
+      @Field('velo.rides.NotYetDefined') ride!: unknown;
+    }
+    assert.ok(LaterDto);
   });
 });

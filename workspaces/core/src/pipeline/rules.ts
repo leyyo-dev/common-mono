@@ -13,6 +13,8 @@ import {
   type UniversalDecorator,
 } from '../registry/registry.ts';
 import { toNode, type TypeInput } from '../types/cast.ts';
+import { parseType } from '../types/parser.ts';
+import { TypeSyntaxError } from '../types/type-syntax.error.ts';
 import { BUILTIN_TYPES } from '../types/builtins.ts';
 import {
   resolveType,
@@ -281,7 +283,32 @@ const fieldDef = builtin('leyyo.core.Field', () =>
     fqn: 'leyyo.core.Field',
     targets: ['field'],
     category: 'field',
-    onDecorate(_options, context) {
+    onDecorate(options, context) {
+      if (typeof options.type === 'string') {
+        // A type expression that does not parse is the developer's mistake: it fails as the
+        // class is defined, never as a 400 to every caller (todo [133]). Only the syntax is
+        // checked here; the names may be defined later and are resolved at the first use.
+        try {
+          parseType(options.type);
+        } catch (e) {
+          if (!(e instanceof TypeSyntaxError)) {
+            throw e;
+          }
+          throw new DeveloperError(
+            'leyyo.core.dto.invalid-type',
+            `@Field of ${String(context.name)} has a type expression that does not parse: ${e.message}`,
+            {
+              member: String(context.name),
+              expression: options.type,
+              column: e.params['column'],
+              reason: e.params['reason'],
+              cause: e,
+              hint: 'A type expression is written like a TypeScript type: names, generics, unions, arrays, literals. Options of a rule are not part of it.',
+              fix: `Correct the type of ${String(context.name)}; options such as a minimum go into the rule's decorator: @Field('leyyo.core.Integer') @Integer({ min: 18 }).`,
+            },
+          );
+        }
+      }
       if (context.kind === 'field' && (context.private || context.static)) {
         throw new DeveloperError(
           'leyyo.core.dto.invalid-field',
@@ -569,6 +596,9 @@ function defineRule<O, S extends RuleSpecBase<O>>(
               ]
             : ['field'],
         category,
+        // The category is a tag too, so the rules are found and dropped as a group:
+        // `decoratorsOf(cls, { tags: ['validator'] })`, `@ClearProto({ tags: ['validator'] })`.
+        tags: [category],
         // Options with a dynamic value are checked when the rule runs, with the value read.
         ...(spec.validate === undefined
           ? {}

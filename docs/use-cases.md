@@ -139,8 +139,10 @@ export const Hidden = hiddenDef.factory(() => hiddenDef.decorate());
   (`classesBy(Audited)`) or its definition, and any other value is a developer error, never an
   empty answer (2026-11-20).
 - A product can rename or narrow a library decorator with `def.alias(...)` (an alias can only
-  narrow targets and contexts), drop inherited decorators with `ClearProto({ tags })` or
-  `@IgnoreRules(...)`, and close a class to later assignment with `ClosedForAssign`.
+  narrow targets and contexts), drop inherited decorators with `ClearProto({ tags })` (the
+  validators carry the tag `validator`, the pipes `pipe`: `@ClearProto({ tags: ['validator'] })`
+  keeps the fields and their types and drops every check) or `@IgnoreRules(...)`, and close a
+  class to later assignment with `ClosedForAssign`.
 - The registry locks with the lifecycle: a decorator applied after the start is a
   `LateSetupError`.
 
@@ -250,6 +252,9 @@ typia checks such types as well, compiled ahead of time.
 built-ins, DTOs and enums by FQN) and walks in one pass: cast, check and validators, each problem
 reported with its path. Cast is lenient by default (numeric texts, boolean words) and exact with
 `strict`; a boolean is read only from fixed word lists (`TRUE_WORDS`, `FALSE_WORDS`), never guessed.
+An expression that does not parse (`'leyyo.core.Integer<{ min: 18 }>'`) is a developer error as
+the class is defined, never a `400` that every caller gets; its names are resolved at the first
+use, so a type defined later still works.
 
 ```ts
 class ContactsDto {
