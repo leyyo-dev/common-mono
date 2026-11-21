@@ -129,13 +129,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 
 ## From the notes (user, 2026-11-17)
 
-- [74][low] Make the published source maps work: they point to `../src/*.ts`, which `files` does
-  not ship; `inlineSources` or no maps (deep audit, group 7.4).
-- [75][low] Take the variable data out of the log messages (y:log.3.1, 26 places): mostly
-  `` `${key} of .native(...) is overridden by the options` `` in broker, columnar, legacy, mqtt,
-  pubsub, queue, search, vector and timeseries; also cli `git.ts` and scheduler `scheduler.ts`.
-- [77][low] Stop the tests writing `process.env` (y:env.7.1): broker (4 files), common, newsql,
-  util; test-mono's `useTempRoot` writes `TMPDIR`.
 - [78][low] Write a benchmark of Leyyo against NestJS (NestJS findings, 2026-11-14).
 - [83][low] Give email-mono, payment-mono, sms-mono and samples-mono a first commit and a remote;
   decide what
@@ -147,11 +140,9 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   the org's; with it, whether `create-leyyo` goes to npmjs and what happens to the 32 old
   `@leyyo/*` packages there (deprecate or leave).
 
-- [97][low] **Rule conformance of the audit**, what is left: the exported instances of
-  `MetricsService`, `Shutdown` and `HealthService` (app-mono `infra`) are not typed with an
-  interface, because their tests build instances of their own with `new`; `policyEngine`
-  (security-mono) and the server of websocket-mono implement another interface and have none of
-  their own (g:sty.2.3).
+- [97][low] **Rule conformance of the audit**, what is left: `policyEngine` (security-mono) and
+  the server of websocket-mono implement another interface and have no interface of their own
+  (g:sty.2.3).
 
 ## Phase 6 (last): documentation and adoption, after the platform itself (user, 2026-11-06)
 

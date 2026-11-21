@@ -6,6 +6,7 @@
     "rootDir": "src",
     "outDir": "dist",
     "sourceMap": true,
+    "inlineSources": true,
     // The built app uses the built (dist) core, not its source.
     "customConditions": []
   },

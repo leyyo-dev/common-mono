@@ -1,6 +1,6 @@
 import { config, DeveloperError, Field, Config, Injectable, OnBootstrap } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 
 afterEach(() => {
@@ -211,12 +211,11 @@ describe('[48.6] the keys of a server suite', () => {
   });
 
   test('[48.6.2] reads process.env by default', () => {
-    process.env['TESTING_TEST_KEY_NAME'] = 'v';
-    try {
-      testMatch.same(testTool.envOf('TESTING_TEST'), { keyName: 'v' });
-    } finally {
-      delete process.env['TESTING_TEST_KEY_NAME'];
-    }
+    vi.stubEnv('TESTING_TEST_KEY_NAME', 'v');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    testMatch.same(testTool.envOf('TESTING_TEST'), { keyName: 'v' });
   });
 });
 
