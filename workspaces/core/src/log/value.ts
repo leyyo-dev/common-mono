@@ -42,6 +42,33 @@ export const BUILTIN_PII_KEYS: readonly string[] = Object.freeze([
 /** Bearer or Basic credentials, and raw JWTs (a base64url header starting with `{"`). */
 const SECRET_TEXT = /^(?:(?:Bearer|Basic)\s+\S+|eyJ[\w-]*\.[\w-]*\.[\w-]*)$/i;
 
+/**
+ * The same credentials inside a text: a Bearer token of at least 16 characters, a Basic value that
+ * is base64 of `user:password`, a JWT. The lengths and the check of Basic keep words of a sentence
+ * ("Bearer of news", "Basic plan") as they are.
+ */
+const SECRET_IN_TEXT = /\b(Bearer|Basic)\s+([\w.~+/-]+=*)|\beyJ[\w-]*\.[\w-]+\.[\w-]*/gi;
+
+/**
+ * Key words whose keys never reach the logs whatever comes before them (`apiToken`,
+ * `session_token`, `dbPassword`, `x-client-secret`), beside the exact keys of `BUILTIN_PII_KEYS`.
+ * Compared without case, `-` and `_`.
+ */
+const PII_KEY_ENDINGS: readonly string[] = Object.freeze([
+  'token',
+  'password',
+  'passwd',
+  'secret',
+  'apikey',
+  'privatekey',
+]);
+
+/** Whether a key ends with a key word of `PII_KEY_ENDINGS` (`apiToken`, `db_password`). */
+export function isPiiKeyName(key: string): boolean {
+  const plain = key.toLowerCase().replace(/[-_]/g, '');
+  return PII_KEY_ENDINGS.some((ending) => plain.endsWith(ending));
+}
+
 /** At most this many causes of an error are written. */
 const MAX_CAUSES = 10;
 
@@ -325,9 +352,32 @@ function setMark(error: Error, mark: ErrorLoggedMark): void {
   }
 }
 
-/** The text, or `[Redacted]` when it is a credential itself. */
+/**
+ * The text, `[Redacted]` when it is a credential itself, else with the credentials inside it
+ * replaced: `retried with Basic [Redacted]`.
+ */
 function maskText(text: string): string {
-  return SECRET_TEXT.test(text.trim()) ? REDACTED : text;
+  if (SECRET_TEXT.test(text.trim())) {
+    return REDACTED;
+  }
+  return text.replace(SECRET_IN_TEXT, (found: string, scheme?: string, value?: string) => {
+    if (scheme === undefined || value === undefined) {
+      return REDACTED;
+    }
+    return isCredential(scheme, value) ? `${scheme} ${REDACTED}` : found;
+  });
+}
+
+/** Whether the value after `Bearer` or `Basic` in a text is a credential, not a word. */
+function isCredential(scheme: string, value: string): boolean {
+  if (scheme.toLowerCase() === 'bearer') {
+    return value.length >= 16;
+  }
+  try {
+    return value.length >= 8 && atob(value).includes(':');
+  } catch {
+    return false;
+  }
 }
 
 /** A string cut to the limit, with how much was left out. */

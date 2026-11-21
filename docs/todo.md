@@ -190,8 +190,8 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   - The rest of the code, a page each (from a pass over core and every repository, the user,
     2026-11-21), in the same way, grouped as the sidebar groups them:
     - Platform (core): on the errors page (built 2026-11-21), error groups and `MultipleError`;
-      logging (levels per class while running, silenced warnings, `.TODO.md`, schemas, writers of
-      leyyo/log-mono); handlers and middleware (endpoints, middleware kinds, time limits,
+      on the logging page (built 2026-11-21), `.TODO.md` of developer machines and the schemas
+      (ECS, the index template); handlers and middleware (endpoints, middleware kinds, time limits,
       durations, streams); DTOs (views and groups, mapped types, `@Strict` and extra fields,
       variants, dynamic options); lifecycle and shutdown (hooks, `drainNeeds`, tasks; app-mono);
       providers and connections (areas, attach, retry and backoff, network errors); the hub

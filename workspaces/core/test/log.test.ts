@@ -652,6 +652,29 @@ describe('[14.1] logger', () => {
     assert.equal(child.named('test.log.Same'), child.named('test.log.Same'));
     assert.notEqual(child.named('test.log.Same'), first);
   });
+
+  test('[14.1.25] masks credentials inside a text and keys that end with a key word', () => {
+    const lines = logger.$testCapture();
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZGEifQ.c2lnbmF0dXJl';
+    logger.info('retried', {
+      note: `retried with Basic dmVsbzpodW50ZXIy and ${jwt} then Bearer abcdefghijklmnop1234`,
+      plain: 'the Basic plan, the Bearer of bad news, Basic information',
+      apiToken: 'kp_live_51',
+      session_token: 's1',
+      dbPassword: 'p',
+      'x-client-secret': 'c',
+      tokenCount: 3,
+    });
+    testMatch.same(lines[0]?.fields, {
+      note: 'retried with Basic [Redacted] and [Redacted] then Bearer [Redacted]',
+      plain: 'the Basic plan, the Bearer of bad news, Basic information',
+      apiToken: '[Redacted]',
+      session_token: '[Redacted]',
+      dbPassword: '[Redacted]',
+      'x-client-secret': '[Redacted]',
+      tokenCount: 3,
+    });
+  });
 });
 
 const hostDef = defineHost({ fqn: 'test.log.Controller', context: 'http' });

@@ -20,6 +20,7 @@ import { renderText } from './text.ts';
 import {
   BUILTIN_PII_KEYS,
   DEFAULT_LOG_LIMITS,
+  isPiiKeyName,
   REDACTED,
   toLogFields,
   toLoggedError,
@@ -618,7 +619,7 @@ function valueSetup(state: LogState): ValueSetup {
   }
   const values: ValueSetup = {
     options: {
-      isPiiKey: (key) => keys.has(key),
+      isPiiKey: (key) => keys.has(key) || isPiiKeyName(key),
       limits: limits as unknown as LogLimits,
       shortenStack: state.stackShaper ?? ((stack) => stack),
     },
