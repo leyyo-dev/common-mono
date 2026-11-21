@@ -422,7 +422,7 @@ caller?)` (403 `FieldAccessDeniedError`, group `security`, only field names);
 
 - **Phase 3-2, generic DTOs** (`workspaces/core/src/pipeline`): `@Dto({ params: ['T'] })` declares
   type parameters (unique PascalCase); fields use them (`@Field('T[]')`, `'Map<string, T>'`).
-  A use gives the arguments: `'com.acme.Page<com.acme.OrderDto>'` or `generic(Page, OrderDto)`;
+  A use gives the arguments: `'velo.Page<velo.OrderDto>'` or `generic(Page, OrderDto)`;
   cast, check, validators (with paths such as `$.items[0].name`) and pipes run with them,
   arguments nest, a missing one is `leyyo.core.type.arity`. A subclass fixes parameters with
   `@Dto({ bind: { T: OrderDto } })` (TypeScript's `extends Page<OrderDto>` is not visible at run
