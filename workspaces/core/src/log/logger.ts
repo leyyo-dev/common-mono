@@ -1,7 +1,7 @@
 import { CommonConfig } from '../config/common.ts';
 import { configCommits } from '../config/commit-signal.ts';
 import { config } from '../config/engine.ts';
-import { DeveloperError } from '../errors/base.error.ts';
+import { DeveloperError, setPublicParamsMasker } from '../errors/base.error.ts';
 import type { DurationKind } from '../handler/duration.ts';
 import { callScope } from '../handler/scope.ts';
 import { callAttributes } from '../asl/call-attributes.ts';
@@ -861,6 +861,27 @@ export class RootLogger extends Logger {
     return this;
   }
 
+  /**
+   * The value as a log line holds it, without the size limits of a line: `@Pii` and `@Secret`
+   * fields masked, values under the keys of `piiKeys()` and credentials written as text
+   * `[Redacted]`, values seen as personal data `[Redacted]` too. Never throws. The params of an
+   * error leave the service through it (`toPublicJSON`).
+   */
+  mask(value: unknown): unknown {
+    const { options } = valueSetup(this._rootState);
+    const unlimited: LogValueOptions = {
+      ...options,
+      limits: Object.fromEntries(
+        LIMIT_KEYS.map((key) => [key, Number.MAX_SAFE_INTEGER]),
+      ) as unknown as LogLimits,
+    };
+    try {
+      return toLogValue(value, unlimited, { isTruncated: false });
+    } catch {
+      return '[Redacted]';
+    }
+  }
+
   /** Every key masked everywhere, with where it comes from. */
   piiKeys(): readonly PiiKey[] {
     const state = this._rootState;
@@ -1062,6 +1083,9 @@ function createState(): LogState {
 export const logger: RootLogger = ((globalThis as Record<symbol, RootLogger | undefined>)[
   LOGGER_KEY
 ] ??= new RootLogger(createState()));
+
+// The params of an error leave the service masked as a log line masks them.
+setPublicParamsMasker((value) => logger.mask(value));
 
 provider.defineArea<LogWriterProvider>({
   area: 'log-writer',

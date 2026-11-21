@@ -137,7 +137,9 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
   (2026-11-21); `piiMasker` (`full`, `last`, `ends`, `email`) holds the common masks. Without
   `@Pii` nothing is masked. `transform(value, 'response' | 'log')` copies values running that
   mode's pipes; `redact(value)` is the log copy; `@Secret` fields never leave in `response` mode
-  (2026-11-21).
+  (2026-11-21). The params of an error leave the service (`toPublicJSON`: answers, hook replies,
+  other services) masked as a log line masks them (`logger.mask(value)`), the `$` params as they
+  are (2026-11-21).
 
 - **Phase 2c-2a step 1, registry axes and lookup:** every definition has one `category`
   (`BUILTIN_CATEGORIES`; `marker` by default; `defineCategory` adds more; `system` is reserved:

@@ -222,16 +222,45 @@ export class BaseError extends Error {
 
   /**
    * JSON for clients and other services: its name (the FQN of its class when it has one), message
-   * and params only.
+   * and params only. Personal data in the params is masked as a log line masks it (`@Pii` and
+   * `@Secret` fields, keys such as `password`, values seen as personal data); the reserved `$`
+   * params stay as they are.
    */
   toPublicJSON(): PublicError {
     // A revived error of an unknown class keeps the name it came with.
     const fqn = this.name === this.constructor.name ? peekFqn(this.constructor) : undefined;
-    return { name: fqn ?? this.name, message: this.message, params: { ...this.params } };
+    return { name: fqn ?? this.name, message: this.message, params: publicParamsOf(this.params) };
   }
 }
 
 kindTool.registerBase(BaseError);
+
+/** Masks the params of an error as they leave the service; set by the logger, which knows them. */
+let publicMasker: ((value: unknown) => unknown) | undefined;
+
+/**
+ * Sets how the params of an error are masked as they leave the service (`toPublicJSON`).
+ * @internal
+ */
+export function setPublicParamsMasker(masker: (value: unknown) => unknown): void {
+  publicMasker = masker;
+}
+
+/** The params of an error as they leave: masked, the reserved `$` params as they are. */
+function publicParamsOf(params: ErrorParams): ErrorParams {
+  const own = Object.fromEntries(Object.entries(params).filter(([key]) => !key.startsWith('$')));
+  const reserved = Object.fromEntries(
+    Object.entries(params).filter(([key]) => key.startsWith('$')),
+  );
+  if (publicMasker === undefined || Object.keys(own).length === 0) {
+    return { ...params };
+  }
+  const masked = publicMasker(own);
+  return {
+    ...(typeof masked === 'object' && masked !== null ? (masked as ErrorParams) : {}),
+    ...reserved,
+  };
+}
 
 /** Own properties of a wrapped error that are not copied into sensitive. */
 const EXCLUDED_KEYS = new Set<PropertyKey>([

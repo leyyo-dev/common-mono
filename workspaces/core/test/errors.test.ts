@@ -4,6 +4,9 @@ import { describe, test, vi } from 'vitest';
 import {
   BaseError,
   DeveloperError,
+  Field,
+  parseInput,
+  Pii,
   logger,
   MultipleError,
   setErrorWatcher,
@@ -11,6 +14,7 @@ import {
   type SerializedError,
   type SerializedMultipleError,
 } from '@leyyo/core';
+import { testMatch } from '@leyyo/core/testing';
 import { MAX_CAUSE_DEPTH } from '../src/errors/constants.ts';
 
 class UserNotFoundError extends BaseError {
@@ -697,5 +701,39 @@ describe('[2.10] watcher', () => {
       setErrorWatcher(undefined);
       logger.$testReset();
     }
+  });
+});
+
+describe('[2.11] personal data leaving with an error', () => {
+  test('[2.11.1] the public params are masked as a log line masks them; $ params stay', () => {
+    class ApplicantDto {
+      @Field('leyyo.core.Email') @Pii() email!: string;
+      @Field('leyyo.core.PlainText') city!: string;
+    }
+    class SignUpRefusedError extends BaseError {}
+    const applicant = parseInput<ApplicantDto>(
+      { email: 'noah@mail.example', city: 'Izmir' },
+      ApplicantDto,
+    );
+    const error = new SignUpRefusedError('The sign-up was refused', {
+      applicant,
+      password: 'hunter2',
+      reason: 'closed',
+      $status: 409,
+    });
+    testMatch.same(error.toPublicJSON().params, {
+      applicant: { email: 'n***@mail.example', city: 'Izmir' },
+      password: '[Redacted]',
+      reason: 'closed',
+      $status: 409,
+    });
+    // The error itself keeps its params for the code that catches it.
+    assert.equal((error.params['applicant'] as ApplicantDto).email, 'noah@mail.example');
+  });
+
+  test('[2.11.2] the items of a MultipleError are masked too', () => {
+    class LineError extends BaseError {}
+    const error = MultipleError.of([new LineError('bad', { token: 'abc123', line: 3 })]);
+    testMatch.same(error.toPublicJSON().items?.[0]?.params, { token: '[Redacted]', line: 3 });
   });
 });
