@@ -451,4 +451,16 @@ describe('[32.3] roles given by the definers', () => {
     assert.equal(stereotypes.of(OmitType(OrderDto, ['name']))?.sub, 'omit');
     assert.equal(stereotypes.of(IntersectionType(OrderDto, NoteDto))?.sub, 'intersection');
   });
+
+  test('[32.3.7] a DTO with inherited fields only is a DTO, with the sub-kind of its mapped base', () => {
+    class OrderDto {
+      @Field('leyyo.core.PlainText') name!: string;
+    }
+    class PatchOrderDto extends PartialType(OrderDto) {}
+    class LegacyOrderDto extends OrderDto {}
+    fieldsOf(PatchOrderDto);
+    fieldsOf(LegacyOrderDto);
+    testMatch.like(stereotypes.of(PatchOrderDto), { kind: 'dto', sub: 'partial' });
+    testMatch.like(stereotypes.of(LegacyOrderDto), { kind: 'dto', sub: undefined });
+  });
 });

@@ -163,6 +163,11 @@ export class Lifecycle {
   /** What removes the extensions attached at start. */
   private _listenerStops: (() => void)[] = [];
   private readonly _reports: HookReport[] = [];
+  /**
+   * Classes whose bootstrap hooks have started: at a failed start only these, and the classes
+   * without bootstrap hooks, run their shutdown hooks, so nothing closes what never opened.
+   */
+  private readonly _bootstrapped = new Set<AnyClass>();
   /** Reports of units loaded while running: the only ones `maxUnitReports` drops. */
   private readonly _unitReports = new WeakSet<HookReport>();
   private _unitReportCount = 0;
@@ -547,8 +552,9 @@ export class Lifecycle {
     const targets = this._targets(STOP_STAGES).filter((cls) => this._container.isResolved(cls));
     await this._runStage('drain', targets, true, deadline);
     this._detachListeners();
-    await this._runStage('shutdown', targets, true, deadline);
+    // The shutdown hooks see their own stage, as the bootstrap and ready hooks see theirs.
     this._moveTo('shutdown');
+    await this._runStage('shutdown', targets, true, deadline);
     const reports = this._reports.filter((r) => !before.has(r));
     log.info('application stopped', {
       hooks: reports.length,
@@ -705,7 +711,12 @@ export class Lifecycle {
       Math.min(this._hookTimeoutMs, this._stopTimeoutMs),
       'hub stop timed out',
     );
-    const targets = this._targets(STOP_STAGES).filter((cls) => this._container.isResolved(cls));
+    // A class whose bootstrap hooks never started opened nothing: it is not closed.
+    const targets = this._targets(STOP_STAGES).filter(
+      (cls) =>
+        this._container.isResolved(cls) &&
+        (hooksOf(cls, 'bootstrap').length === 0 || this._bootstrapped.has(cls)),
+    );
     await this._runStage('shutdown', targets, true, deadline).catch(() => undefined);
   }
 
@@ -760,6 +771,9 @@ export class Lifecycle {
       }),
     );
     for (const cls of stableTopologicalSort(base, constraints)) {
+      if (stage === 'bootstrap') {
+        this._bootstrapped.add(cls);
+      }
       for (const hook of hooksOf(cls, stage)) {
         const remaining = deadline - performance.now();
         const timeoutMs = Math.max(

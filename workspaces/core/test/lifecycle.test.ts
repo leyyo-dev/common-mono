@@ -158,6 +158,24 @@ describe('[7.1] start and stop', () => {
     await lifecycle.start();
     testMatch.same(log, ['routes', 'listen', 'lonely']);
   });
+
+  test('[7.1.6] drain hooks run in `draining`, shutdown hooks in `shutdown`', async () => {
+    const seen: string[] = [];
+    @Injectable()
+    class Shop {
+      @OnDrain() finish(): void {
+        seen.push(`drain ${lifecycle.state}`);
+      }
+      @OnShutdown() close(): void {
+        seen.push(`shutdown ${lifecycle.state}`);
+      }
+    }
+    const { lifecycle } = setup([Shop]);
+    await lifecycle.start();
+    await lifecycle.stop();
+    testMatch.same(seen, ['drain draining', 'shutdown shutdown']);
+    assert.equal(lifecycle.state, 'shutdown');
+  });
 });
 
 describe('[7.2] failures', () => {
@@ -312,6 +330,36 @@ describe('[7.2] failures', () => {
     await lifecycle.stop();
     assert.ok(performance.now() - started < 2000);
     assert.equal(lifecycle.state, 'shutdown');
+  });
+
+  test('[7.2.10] at a failed start a class whose bootstrap hook never started is not closed', async () => {
+    const log: string[] = [];
+    @Injectable()
+    class Broken {
+      @OnBootstrap() open(): void {
+        throw new Error('cannot open');
+      }
+    }
+    @Injectable()
+    class Cache {
+      @Inject(Broken) accessor broken!: Broken;
+      @OnBootstrap() open(): void {
+        log.push('cache opened');
+      }
+      @OnShutdown() close(): void {
+        log.push('cache closed');
+      }
+    }
+    @Injectable()
+    class Pool {
+      @OnShutdown() close(): void {
+        log.push('pool closed');
+      }
+    }
+    const { lifecycle } = setup([Broken, Cache, Pool]);
+    await testTool.rejectionOf(lifecycle.start());
+    assert.equal(lifecycle.state, 'failed');
+    testMatch.same(log, ['pool closed']);
   });
 });
 

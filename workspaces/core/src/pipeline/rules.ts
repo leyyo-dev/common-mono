@@ -980,9 +980,16 @@ export function fieldsOf(cls: AnyClass): readonly FieldSpec[] {
     const ownNames = new Set(own.map((f) => f.name));
     fields = [...inheritedMappedFields(cls).filter((f) => !ownNames.has(f.name)), ...own];
     fieldCache.set(cls, fields);
-    // A class with fields is a DTO also without `@Dto`; one with another role keeps it.
-    if (own.length > 0 && stereotypes.of(cls) === undefined) {
-      stereotypes.$leyyo.mark(cls, 'dto');
+    // A class with fields is a DTO also without `@Dto`, also when they are all inherited
+    // (`class PatchDto extends PartialType(OrderDto) {}`, whose made base is a `dto:partial`, gives
+    // its sub-kind); one with another role keeps it.
+    if (fields.length > 0 && stereotypes.of(cls) === undefined) {
+      const base = stereotypes.of(Object.getPrototypeOf(cls) as object);
+      stereotypes.$leyyo.mark(
+        cls,
+        'dto',
+        base?.kind === 'dto' && base.sub !== undefined ? { sub: base.sub } : undefined,
+      );
     }
   }
   return fields;

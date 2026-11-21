@@ -188,8 +188,9 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
     2026-11-21), in the same way, grouped as the sidebar groups them:
     - Platform (core): on the errors page (built 2026-11-21), error groups and `MultipleError`;
       on the logging page (built 2026-11-21), `.TODO.md` of developer machines and the schemas
-      (ECS, the index template); stereotypes and FQNs (the registry, the manifest; with
-      "The stereotypes menu" of `docs/site-home.md`); editor support (the tsserver plugin of
+      (ECS, the index template); the stereotypes menu of
+      `docs/site-home.md` (a page per kind, per object `/o/<fqn>/`, per namespace; the platform
+      page on stereotypes and FQNs was built 2026-11-21); editor support (the tsserver plugin of
       `@leyyo/cli-ts`: env keys and context fields); testing (the test kit, the Velo dictionary,
       handler calls without a server; leyyo/test-mono).
     - HTTP and transports: the HTTP API (lists and filters, routes, versions by media type, files;
