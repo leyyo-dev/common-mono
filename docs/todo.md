@@ -180,13 +180,14 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
     - Platform (core): on the errors page (built 2026-11-21), error groups and `MultipleError`;
       on the logging page (built 2026-11-21), `.TODO.md` of developer machines and the schemas
       (ECS, the index template); the stereotypes menu of
-      `docs/site-home.md` (a page per kind, per object `/o/<fqn>/`, per namespace; the platform
-      page on stereotypes and FQNs was built 2026-11-21).
-    - HTTP and transports: the HTTP API (lists and filters, routes, versions by media type, files;
-      common-mono http); the HTTP server and serverless (server-mono); outgoing HTTP and the typed
-      client (http-mono); caller middleware beyond headers (limits, CSRF, sessions, origin, geo;
-      caller-mono); GraphQL (graphql-mono); gRPC (grpc-mono); WebSocket (websocket-mono); API
-      documents (OpenAPI, AsyncAPI, Swagger UI; doc-mono).
+      `docs/site-home.md`: a page for every stereotype like those of validators and pipes, one
+      by one (the user, 2026-11-21: "the stereotypes screen is thin"), then a page per object
+      `/o/<fqn>/` and per namespace; the platform page on stereotypes and FQNs was built
+      2026-11-21.
+    - HTTP and transports (the HTTP group: server, remote client and the two together built
+      2026-11-21; caller middleware on reading headers and on cookies, sessions and limits):
+      serverless and the HTTP frameworks of server-mono; GraphQL (graphql-mono); gRPC
+      (grpc-mono); WebSocket (websocket-mono); API documents (OpenAPI, AsyncAPI, Swagger UI; doc-mono).
     - Data: data sources (the shared contract, choosing a driver); SQL and NewSQL; document
       stores; wide-column; columnar; time series; graph; vector; search; object storage
       (bucket-mono); caches and cache-aside; entities (entity-mono: a full API from one entity,
