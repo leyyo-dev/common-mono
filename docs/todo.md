@@ -130,8 +130,8 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 ## From the notes (user, 2026-11-17)
 
 - [78][low] Write a benchmark of Leyyo against NestJS (NestJS findings, 2026-11-14).
-- [83][low] Give payment-mono and sms-mono a first commit and a remote; decide what happens to
-  the rest of the staged entries of the root `~/projects/leyyo` repo (old component links).
+- [83][low] Decide what happens to the staged entries of the root `~/projects/leyyo` repo (old
+  component links).
 - [84][low] Decide about `Fener77!!` committed in 13 repos (tests, `playbook/hook/.env.example`)
   before any of them goes public.
 - [86][low] Decide the `@leyyo` proxy of Verdaccio to npmjs while the npm scope `@leyyo` is not
@@ -236,7 +236,3 @@ the settings, what changes while running, and its page on the site (todo [22]).
   sms-mono; push (FCM, APNs, Web Push, Expo, OneSignal) and chat (Slack, Microsoft Teams, Discord,
   Telegram, WhatsApp Business); a notification class with its template (leyyo/template-mono), sent
   at once or through a queue.
-- [122][low] Add a shared **cloud credentials** package: the AWS credential chain, Azure identity
-  (`DefaultAzureCredential`) and Google's application default credentials, with workload identity
-  on Kubernetes; today each aws / azure / gcp workspace (broker, bucket, search, graphdb, ...) builds
-  its own.
