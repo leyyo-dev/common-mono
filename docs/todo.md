@@ -159,9 +159,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   `locales.ts`); Accept-Language q-sorting (core `language-policy.ts`, i18n); the WebSocket origin
   check (graphql `graphql-ws.ts`, websocket); cli `readJson` (`local/add`, `deps`, `doctor`,
   `start`).
-- [101][low] The **pools reach their internals through a `$leyyo` view** (y:nam.1.6), not by casting
-  to the Impl (`brokers as BrokerPoolImpl` in `setup.ts` and `host.ts`); the 17 `pool.ts` files stop
-  exporting `XPoolImpl` (C7, the user, 2026-11-17).
 
 ## Phase 6 (last): documentation and adoption, after the platform itself (user, 2026-11-06)
 
@@ -190,10 +187,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
     "Platform", like `/personal-data/` (built 2026-11-21): examples that run against the built
     packages through `commands/examples.cjs` (a curated file per page), real outputs, the NestJS
     12.5 way at the end of each section:
-    - types: generics, unions (or), intersections (and), tuples;
-    - rules;
-    - the overrider;
-    - config (with how to define a section: `@Config`, `@ConfigKey`, `@Secret`, `@Alias`);
     - settings;
     - security middlewares and JWT: what core has today (`check` middlewares in a fixed order,
       `@Authenticate`, `@ApiKey`, `@CheckIssuer`, `@CheckAudience`, `@RequireScope`, 401 / 403);
@@ -235,6 +228,8 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
       publish; cli-mono); texts and languages (i18n-mono); templates (template-mono); LLMs
       (llm-mono); utilities (util-mono: Either, builder, circuit breaker, retry, cloak, uuid);
       text tools (text-mono).
+    - Fill the gateway page (`/platform/behind-a-gateway/`, a placeholder since 2026-11-21) with
+      examples that run, once the gateway of impala-rd exists (see [143]).
     - email-mono, sms-mono and payment-mono get a page once they hold code (only plans today);
       samples-mono and playbook-mono belong to the tutorials of [23].
 - [23][low] Write tutorials and a getting-started guide.

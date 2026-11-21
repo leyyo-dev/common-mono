@@ -910,8 +910,8 @@ export function fieldsOfNode(node: TypeNode): readonly FieldSpec[] | undefined {
 const classRuleCache = new WeakMap<AnyClass, readonly FieldValidator[]>();
 
 /**
- * The class-level rules of a DTO: validators written on the class (`@RequiresAny('email',
- * 'phone')`) and the `rules` of its record; they check the whole input object after its fields.
+ * The class-level rules of a DTO: validators written on the class (`@RequiresAny(['email',
+ * 'phone'])`) and the `rules` of its record; they check the whole input object after its fields.
  * @throws {DeveloperError} `leyyo.core.types.unknown-rule` for a record rule no validator has.
  */
 export function classRulesOf(cls: AnyClass): readonly FieldValidator[] {

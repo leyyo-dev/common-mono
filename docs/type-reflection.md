@@ -547,7 +547,7 @@ looks at the whole input to decide whether a field's rules run.
   }
   ```
 - So the two ways do not drift apart, a class gets the same rules as class decorators:
-  `@RequiresAny('email', 'phone')` on the class (the object validators gaining `class` among their
+  `@RequiresAny(['email', 'phone'])` on the class (the object validators gaining `class` among their
   targets), `@Strict()`, `@AllowExtraProperties()`.
 
 ## Implied rules and the one place they are read
