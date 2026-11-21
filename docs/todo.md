@@ -276,9 +276,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 
 ## From the card check against NestJS 12.5 (user, 2026-11-20)
 
-- [128][mid] Decide what a DTO with `@Strict` or `extra: 'reject'` does as an `@Output`
-  (`workspaces/core/src/pipeline/dto.ts`): it answers 500 whenever the row has extra columns
-  (the warning of a dropped output field got its own text on 2026-11-20).
 - [131][mid] Let the validators be dropped as a group: they carry `category: 'validator'` and no
   tag, so `decoratorsOf(cls, { tags: ['validator'] })` answers `[]` and
   `@ClearProto({ tags: ['validator'] })` keeps them (validation still fails), while `@ClearProto`

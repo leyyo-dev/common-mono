@@ -500,7 +500,8 @@ small body can still hold a huge array or a deep object.
 
 **What Leyyo offers.** Three modes per DTO: by default unknown fields are dropped and their keys
 (never their values) logged at `warn` at most once a minute per DTO; `@AllowExtraProperties()`
-keeps them for pass-through data; `@Strict()` refuses them. `InputConfig` limits items per
+keeps them for pass-through data; `@Strict()` refuses them (on input only: the same DTO as an
+answer drops them, so a new column of a row never breaks it). `InputConfig` limits items per
 collection, keys per object and depth for every input.
 
 ```ts

@@ -639,6 +639,30 @@ describe('[53.7] undeclared fields, limits and marks', () => {
     // The other fields are checked as always.
     assert.ok(pathsOf(() => parseInput({ id: 'forged' }, Order)).includes('$.bikeId'));
   });
+
+  test('[53.7.9] a @Strict DTO refuses unknown input fields but drops them from an answer', () => {
+    const lines = logger.$testCapture();
+    // A Velo bike as the API answers it; the row of the store has a column the API does not show.
+    @Strict()
+    class BikeView {
+      @Field('leyyo.core.PlainText') id!: string;
+      @Field('leyyo.core.PlainText') model!: string;
+    }
+    assert.ok(
+      pathsOf(() => parseInput({ id: 'b-1', model: 'Urban 3', cost: 410 }, BikeView)).length > 0,
+    );
+    const answer = cast<BikeView>({ id: 'b-1', model: 'Urban 3', cost: 410 }, BikeView, {
+      side: 'output',
+    });
+    testMatch.same(answer, { id: 'b-1', model: 'Urban 3' });
+    assert.ok(
+      lines.some(
+        (l) =>
+          l.message === 'undeclared output fields were dropped' &&
+          String(l.fields?.['keys']) === 'cost',
+      ),
+    );
+  });
 });
 
 describe('[53.8] union aliases', () => {

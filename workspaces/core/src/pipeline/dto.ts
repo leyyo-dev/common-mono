@@ -149,7 +149,9 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
         const known = new Set(fields.map((f) => f.name));
         const extra = inputKeys.filter((k) => !known.has(k));
         const mode = extraModeOf(cls) ?? ctx.extra;
-        if (extra.length > 0 && mode === 'reject') {
+        // `reject` is about what a caller sends: on output the undeclared fields are dropped (a
+        // new column of a row never breaks an answer; the user, 2026-11-20, todo [128]).
+        if (extra.length > 0 && mode === 'reject' && ctx.side === 'input') {
           for (const key of extra) {
             ctx.at(key, () => ctx.fail('nothing', input[key], 'unknown field'));
           }
