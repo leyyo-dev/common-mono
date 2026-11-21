@@ -130,10 +130,8 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 ## From the notes (user, 2026-11-17)
 
 - [78][low] Write a benchmark of Leyyo against NestJS (NestJS findings, 2026-11-14).
-- [83][low] Give email-mono, payment-mono, sms-mono and samples-mono a first commit and a remote;
-  decide what
-  happens to the rest of the staged entries of the root `~/projects/leyyo` repo (old component
-  links).
+- [83][low] Give payment-mono and sms-mono a first commit and a remote; decide what happens to
+  the rest of the staged entries of the root `~/projects/leyyo` repo (old component links).
 - [84][low] Decide about `Fener77!!` committed in 13 repos (tests, `playbook/hook/.env.example`)
   before any of them goes public.
 - [86][low] Decide the `@leyyo` proxy of Verdaccio to npmjs while the npm scope `@leyyo` is not
