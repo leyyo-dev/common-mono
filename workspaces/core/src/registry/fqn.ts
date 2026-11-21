@@ -24,7 +24,7 @@ export function setFqn(target: Target, fqn: string): void {
     throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN "${fqn}"`, {
       fqn,
       hint: 'An FQN is dot-separated identifier segments (letters, digits, _, $, -), so it can name the target everywhere the same way.',
-      fix: "Use dotted identifier segments, no spaces or empty segments: @Fqn('com.acme.sales.OrderService').",
+      fix: "Use dotted identifier segments, no spaces or empty segments: @Fqn('velo.sales.OrderService').",
     });
   }
   const current = fqnOf.get(target);
@@ -145,7 +145,7 @@ export class Namespace {
       throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN prefix "${prefix}"`, {
         fqn: prefix,
         hint: 'An FQN is dot-separated identifier segments (letters, digits, _, $, -), so it can name the target everywhere the same way.',
-        fix: "Give the namespace a dotted prefix without a trailing dot: export const FQN = defineNamespace('com.acme.sales');",
+        fix: "Give the namespace a dotted prefix without a trailing dot: export const FQN = defineNamespace('velo.sales');",
       });
     }
     this.prefix = prefix;

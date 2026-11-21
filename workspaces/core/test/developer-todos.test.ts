@@ -37,14 +37,14 @@ describe('[58.1] developer to-dos', () => {
     local(true);
     const cause = new BaseError('the file is gone');
     const error = new DeveloperError('test.todo.missing', 'a record is missing', {
-      type: 'com.acme.Order',
+      type: 'velo.Order',
       $sensitive: { token: 's3cret' },
       $causes: [cause],
     });
     assert.equal(developerTodos.report(error), true);
     const text = fs.readFileSync(developerTodos.path, 'utf8');
     assert.match(text, /^## \d{4}-.* DeveloperError: a record is missing/);
-    assert.match(text, /"type": "com.acme.Order"/);
+    assert.match(text, /"type": "velo.Order"/);
     assert.match(text, /"token": "s3cret"/);
     assert.match(text, /```text\nDeveloperError/);
     developerTodos.report(new BaseError('a second one'));
@@ -70,13 +70,13 @@ describe('[58.1] developer to-dos', () => {
     local(true);
     for (let index = 0; index < 2; index++) {
       assert.equal(
-        testTool.codeOf(() => typeRecords.get('com.acme.todo.Missing', 'Missing')),
+        testTool.codeOf(() => typeRecords.get('velo.todo.Missing', 'Missing')),
         'leyyo.core.types.no-record',
       );
     }
     const text = fs.readFileSync(developerTodos.path, 'utf8');
     assert.match(text, /DeveloperError: Missing has no type record/);
     assert.equal(text.split('\n## ').length, 1);
-    assert.match(text, /"type": "com.acme.todo.Missing"/);
+    assert.match(text, /"type": "velo.todo.Missing"/);
   });
 });

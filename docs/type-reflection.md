@@ -31,7 +31,7 @@ generated `types.json` with no `@Field` at all.
   field; a validator of the same FQN on the field replaces the implied one) and `defineFormat`
   (`iban.parse`, `iban.of`).
 - Built 2026-11-17 (step 2): `Partial`, `Required`, `Pick`, `Omit` and `NonNullable` in the type
-  expression, over DTOs by FQN and nested (`Required<Pick<com.acme.OrderDto, 'id'>>`); `A & B` of
+  expression, over DTOs by FQN and nested (`Required<Pick<velo.OrderDto, 'id'>>`); `A & B` of
   DTOs walked as one DTO with the fields of all (before, each member dropped the fields of the
   others); the `rules` of a record (the tags) in their written order; an optional object or list
   that is there walked as its type, so its problems keep their own paths.
@@ -252,8 +252,8 @@ types-only `-types` package. A library never copies the records of its dependenc
 
 - Build time: a type of a dependency is found in that dependency's manifest in `node_modules`, as
   `leyyo fill` does today (`dependencyManifests`), and referred to by its FQN
-  (`com.acme.orders.Order`). The record also writes which package each foreign scope comes from:
-  `"packages": { "com.acme.orders": "@acme/orders-types" }`.
+  (`velo.orders.Order`). The record also writes which package each foreign scope comes from:
+  `"packages": { "velo.orders": "@velo/orders-types" }`.
 - An application merges (fixed 2026-11-15): `leyyo gen` of an application (`x-bare-app`,
   `x-nest-app`) starts from its handlers, settings and events, follows every FQN they refer to
   through its dependencies' records, and writes only those reachable records into one
@@ -324,8 +324,8 @@ types-only `-types` package. A library never copies the records of its dependenc
   - Values come from the pipeline (pipe, then validator), `iban.parse(x)` in code,
     `iban.of('TR33...')` in tests; a repository brands what it reads from the database.
   - Only types, so `import type` erases them (todo [61]).
-- Any scope can define its own: `defineValidator({ fqn: 'com.acme.IsTaxNumber', ... })` and
-  `type TaxNumber = Format<'com.acme.IsTaxNumber'>`.
+- Any scope can define its own: `defineValidator({ fqn: 'velo.IsTaxNumber', ... })` and
+  `type TaxNumber = Format<'velo.IsTaxNumber'>`.
 - The type is the canonical form the validator accepts (an IBAN in its electronic form, a phone
   number in E.164); the printed form (groups of four, a national phone form) is display only.
 - The canonical pipe of a format, where one exists, is named on the validator's definition by its
@@ -499,8 +499,8 @@ export namespace leyyo {
     libraries (`Min`, `Max`, `Trim`, `Unique`, `Strict`, `Default`) or the user's own types;
   - a reader sees at once that `leyyo.X` is a rule;
   - the decorators keep their names (`@MaxLength(200)`, `@Strict()`), a value apart from the tag;
-  - another scope puts its own tags under its own namespace (`acme.TaxRule<...>`, FQN
-    `com.acme.TaxRule`), so the owner of a rule is read from the code.
+  - another scope puts its own tags under its own namespace (`velo.TaxRule<...>`, FQN
+    `velo.TaxRule`), so the owner of a rule is read from the code.
 - Not `$leyyo`: in the core it means the members only Leyyo packages use (`@internal`,
   `registry.$leyyo`, `ruleSets.$leyyo`), and `$` names are the developer's. Not `tags`: the
   registry already has `tags` (`registry.define({ tags: ['view'] })`). Not `rules`: the mixin
@@ -623,10 +623,10 @@ are build-time settings, so they live in `package.json`:
 ```json
 "leyyo": {
   "fill": {
-    "ignore": ["com.acme.MyReadonly", { "type": "com.acme.MyType", "arg": 1 }, "type-fest#ReadonlyDeep"],
+    "ignore": ["velo.MyReadonly", { "type": "velo.MyType", "arg": 1 }, "type-fest#ReadonlyDeep"],
     "replace": {
       "WeakSet": "Set",
-      "com.acme.Money": "string",
+      "velo.Money": "string",
       "decimal.js#Decimal": "leyyo.rule.IsDecimal"
     }
   }
@@ -754,7 +754,7 @@ one central place, so a union needs no annotation wherever it is used:
   the call from the source and the core registers it at runtime: one source, two readers. With an
   enum or a literal list as the second argument, the mapping is checked to be complete (a value
   without a type, or a key outside the list, is a developer error).
-- At one use, for those who prefer it: `@Discriminator('type', { cr: Car, tr: 'com.acme.Truck' })`
+- At one use, for those who prefer it: `@Discriminator('type', { cr: Car, tr: 'velo.Truck' })`
   next to `@Field` (classes or FQNs as the values), and in TypeScript
   `Discriminated<'type', { cr: Car; tr: Truck }>` (top-level, a type, not a `leyyo.*` rule). It
   expands to `(Car & { type: 'cr' }) | (Truck & { type: 'tr' })`, so TypeScript narrows on it;
@@ -842,7 +842,7 @@ passengers: Bus, capacity: Truck })`. Each entry is a rule of its member, not of
   OpenAPI shows such a union as `oneOf` with each member's `required`, which is enough (user,
   2026-11-17).
 - At one use, next to `@Field`: `@DiscriminatorKeys({ type: Car, passengers: Bus, capacity:
-'com.acme.Truck' })` (classes or FQNs). A decorator of its own, not an overload of
+'velo.Truck' })` (classes or FQNs). A decorator of its own, not an overload of
   `@Discriminator` (user, 2026-11-17): the map's keys mean another thing (field names, not values),
   and the registry marks the two as conflicting, so both on one field fail when the class is
   defined. The map is required: a form without it (`@DiscriminatorKeys()`, "compute the keys")

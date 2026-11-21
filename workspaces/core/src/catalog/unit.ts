@@ -88,7 +88,7 @@ export class Unit {
             unit: fqn,
             fqn: entry,
             hint: 'An entry is the FQN of a target its module defines, so the catalog knows the name before anything is loaded.',
-            fix: "Key the entry by the target's dotted FQN: entries: { 'com.acme.sales.OrderService': () => import('./order-service.ts') }.",
+            fix: "Key the entry by the target's dotted FQN: entries: { 'velo.sales.OrderService': () => import('./order-service.ts') }.",
           },
         );
       }

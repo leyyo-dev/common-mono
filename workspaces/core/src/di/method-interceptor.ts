@@ -57,7 +57,7 @@ const plans = new WeakMap<AnyClass, Map<string, readonly Planned[]>>();
  * first call.
  * @example
  * const Timed = defineMethodInterceptor<undefined>({
- *   fqn: 'com.acme.Timed',
+ *   fqn: 'velo.Timed',
  *   around: async (call, next) => { const t = Date.now(); try { return await next(); } finally { log(call.member, Date.now() - t); } },
  * }).factory(() => ...);
  */

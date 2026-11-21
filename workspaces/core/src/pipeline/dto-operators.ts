@@ -19,8 +19,8 @@ import {
 import { isDto } from './rules.ts';
 
 // TypeScript's utility types in a type expression, over DTOs given by their FQN:
-// `Partial<com.acme.OrderDto>`, `Pick<com.acme.OrderDto, 'id' | 'total'>`,
-// `com.acme.OrderDto & com.acme.Audited`. Each makes the mapped DTO of `mapped.ts` once and walks
+// `Partial<velo.OrderDto>`, `Pick<velo.OrderDto, 'id' | 'total'>`,
+// `velo.OrderDto & velo.Audited`. Each makes the mapped DTO of `mapped.ts` once and walks
 // the value as that class, so nested forms and their paths behave as with any DTO.
 
 /** The mapped classes made from type expressions, by the expression. */
@@ -44,7 +44,7 @@ function second(args: readonly TypeNode[]): TypeNode {
 
 /**
  * The DTO class a node names: a class by its FQN, a utility type over one
- * (`Pick<com.acme.OrderDto, 'id'>`) or an intersection of them; `undefined` for anything else.
+ * (`Pick<velo.OrderDto, 'id'>`) or an intersection of them; `undefined` for anything else.
  */
 function dtoClassOf(node: TypeNode): DtoClass | undefined {
   if (node.kind === 'ref') {
@@ -78,7 +78,7 @@ function dtoOf(node: TypeNode, operator: string): DtoClass {
         operator,
         type: formatType(node),
         hint: `${operator} of a type expression maps the fields of a DTO class, named by its FQN.`,
-        fix: `Name a DTO class by its FQN: ${operator}<com.acme.OrderDto>; for another type write the type itself.`,
+        fix: `Name a DTO class by its FQN: ${operator}<velo.OrderDto>; for another type write the type itself.`,
       },
     );
   }
@@ -99,7 +99,7 @@ function keysOf(node: TypeNode, operator: string): string[] {
         operator,
         type: formatType(node),
         hint: `The second argument of ${operator} names fields as string literals.`,
-        fix: `Write the names as literals: ${operator}<com.acme.OrderDto, 'id' | 'total'>.`,
+        fix: `Write the names as literals: ${operator}<velo.OrderDto, 'id' | 'total'>.`,
       },
     );
   }

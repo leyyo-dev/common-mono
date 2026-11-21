@@ -148,13 +148,13 @@ patterns are known; a project takes one or more of them (user, 2026-11-15):
   (`OrderEntity`, `OrderModel`), one name in two modules (Laravel's `Contracts`), and old
   prefixes of classes (`TOrder`, `COrder`).
 - The patterns are given where the scope is defined, as a list:
-  `defineNamespace('com.acme.sales', { pairs: ['impl-suffix', 'i-prefix'] })` in `src/namespace.ts`.
+  `defineNamespace('velo.sales', { pairs: ['impl-suffix', 'i-prefix'] })` in `src/namespace.ts`.
 - With several patterns, a name that pairs under two of them (an interface `Order` with both a
   class `OrderImpl` and a class `DefaultOrder`) makes no pair, with a warning; its objects keep
   their own FQNs.
 - The class and the interface really share the FQN, also at runtime. Only `impl-suffix` and
   `default-prefix` change the class's name; in the other three the class already has the pair's
-  name. `@Fqn(FQN)` takes `Impl` off the class name (`OrderImpl` -> `com.acme.sales.Order`).
+  name. `@Fqn(FQN)` takes `Impl` off the class name (`OrderImpl` -> `velo.sales.Order`).
   - A `default-prefix` class gives its FQN itself: `@Fqn(FQN.of('Order'))`, written by
     `leyyo generate`; the extractor warns when it is missing (user, 2026-11-15). Interfaces do not
     exist at runtime, so `@Fqn` cannot check that the pair's interface exists: `Impl` at the end
@@ -199,8 +199,8 @@ a user who only knows its interface.
 Like the `groupId` of Maven Central: not binding in code, binding in Leyyo's ecosystem.
 
 - An account (a person or a team) owns namespaces; a namespace holds an FQN scope root
-  (`com.acme`, covering `com.acme.*`), an npm scope (`@acme`) and optionally a GitHub / GitLab
-  organization. A sub-scope (`com.acme.payments`) can be delegated to a team.
+  (`velo`, covering `velo.*`), an npm scope (`@velo`) and optionally a GitHub / GitLab
+  organization. A sub-scope (`velo.payments`) can be delegated to a team.
 - Proof: a domain by a DNS TXT record (`leyyo-verify=...`); `io.github.<user>` given on its own to
   an account signed in with GitHub; an npm scope by the linked npm account's membership, or a
   package with a verification token under it.

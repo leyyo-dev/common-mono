@@ -43,29 +43,29 @@ function codeOf(run: () => unknown): string | undefined {
   return error instanceof DeveloperError ? error.code : undefined;
 }
 
-@Fqn('com.acme.var.Car')
+@Fqn('velo.var.Car')
 class Car {
   @Field("'car'") type = 'car' as const;
   @Field('string') model!: string;
 }
 
-@Fqn('com.acme.var.Truck')
+@Fqn('velo.var.Truck')
 class Truck {
   @Field("'truck'") type = 'truck' as const;
   @Field('number') load!: number;
 }
 
-@Fqn('com.acme.var.Bus')
+@Fqn('velo.var.Bus')
 class Bus {
   @Field('number') passengers!: number;
 }
 
-@Fqn('com.acme.var.Van')
+@Fqn('velo.var.Van')
 class Van {
   @Field('number') capacity!: number;
 }
 
-@Fqn('com.acme.var.Plain')
+@Fqn('velo.var.Plain')
 class Plain {
   @Field('string') model!: string;
 }
@@ -73,7 +73,7 @@ class Plain {
 describe('[54.1] by a field', () => {
   test('[54.1.1] the members’ own literal fields pick the member; its rules run', () => {
     class Garage {
-      @Field('com.acme.var.Car | com.acme.var.Truck') vehicle!: Car | Truck;
+      @Field('velo.var.Car | velo.var.Truck') vehicle!: Car | Truck;
     }
     const garage = parseInput<Garage>({ vehicle: { type: 'truck', load: 3, model: 'x' } }, Garage);
     assert.ok(garage.vehicle instanceof Truck);
@@ -90,7 +90,7 @@ describe('[54.1] by a field', () => {
   test('[54.1.2] variants.define gives the value of a type with no such field', () => {
     variants.define('kind', ['bus', 'van'], { bus: Bus, van: Van });
     class Depot {
-      @Field('com.acme.var.Bus | com.acme.var.Van') vehicle!: Bus | Van;
+      @Field('velo.var.Bus | velo.var.Van') vehicle!: Bus | Van;
     }
     // The field is common to both; it wins over the keys each has.
     testMatch.same(
@@ -125,7 +125,7 @@ describe('[54.1] by a field', () => {
   test('[54.1.5] a rule against the member’s own literal field is a developer error', () => {
     variants.define('type', undefined, { sedan: Car });
     class Lot {
-      @Field('com.acme.var.Car | com.acme.var.Truck') vehicle!: Car | Truck;
+      @Field('velo.var.Car | velo.var.Truck') vehicle!: Car | Truck;
     }
     assert.equal(
       codeOf(() => parseInput({ vehicle: { type: 'car' } }, Lot)),
@@ -136,7 +136,7 @@ describe('[54.1] by a field', () => {
   test('[54.1.6] discriminatorOf tells how a union picks', () => {
     const [field] = fieldsOf(
       class {
-        @Field('com.acme.var.Car | com.acme.var.Truck') vehicle!: Car | Truck;
+        @Field('velo.var.Car | velo.var.Truck') vehicle!: Car | Truck;
       },
     );
     const found = field === undefined ? undefined : variants.discriminatorOf(field.node);
@@ -148,7 +148,7 @@ describe('[54.1] by a field', () => {
 describe('[54.2] by keys', () => {
   test('[54.2.1] a required field only one member has picks it; none or two fail the input', () => {
     class Yard {
-      @Field('com.acme.var.Bus | com.acme.var.Van') vehicle!: Bus | Van;
+      @Field('velo.var.Bus | velo.var.Van') vehicle!: Bus | Van;
     }
     assert.ok(parseInput<Yard>({ vehicle: { passengers: 9 } }, Yard).vehicle instanceof Bus);
     testMatch.same(
@@ -163,7 +163,7 @@ describe('[54.2] by keys', () => {
 
   test('[54.2.2] a member without a key of its own cannot be told apart', () => {
     class Bad {
-      @Field('com.acme.var.Car | com.acme.var.Plain') vehicle!: Car | Plain;
+      @Field('velo.var.Car | velo.var.Plain') vehicle!: Car | Plain;
     }
     assert.equal(
       codeOf(() => parseInput({ vehicle: { model: 'x' } }, Bad)),
@@ -187,14 +187,14 @@ describe('[54.3] at one field', () => {
   test('[54.3.1] @Discriminator names the field among several common ones', () => {
     variants.define('kind', undefined, { car: Car, truck: Truck });
     class Twice {
-      @Field('com.acme.var.Car | com.acme.var.Truck') vehicle!: Car | Truck;
+      @Field('velo.var.Car | velo.var.Truck') vehicle!: Car | Truck;
     }
     assert.equal(
       codeOf(() => parseInput({ vehicle: { type: 'car' } }, Twice)),
       'leyyo.core.variants.ambiguous',
     );
     class Named {
-      @Field('com.acme.var.Car | com.acme.var.Truck') @Discriminator('kind') vehicle!: Car | Truck;
+      @Field('velo.var.Car | velo.var.Truck') @Discriminator('kind') vehicle!: Car | Truck;
     }
     assert.ok(
       parseInput<Named>({ vehicle: { kind: 'car', type: 'car', model: 'm' } }, Named)
@@ -204,8 +204,8 @@ describe('[54.3] at one field', () => {
 
   test('[54.3.2] the map of @Discriminator gives values; one that differs from a rule fails', () => {
     class Mapped {
-      @Field('com.acme.var.Bus | com.acme.var.Van')
-      @Discriminator('kind', { b: Bus, v: 'com.acme.var.Van' })
+      @Field('velo.var.Bus | velo.var.Van')
+      @Discriminator('kind', { b: Bus, v: 'velo.var.Van' })
       vehicle!: Bus | Van;
     }
     assert.ok(
@@ -213,7 +213,7 @@ describe('[54.3] at one field', () => {
     );
     variants.define('kind', undefined, { bus: Bus });
     class Clash {
-      @Field('com.acme.var.Bus | com.acme.var.Van')
+      @Field('velo.var.Bus | velo.var.Van')
       @Discriminator('kind', { b: Bus, v: Van })
       vehicle!: Bus | Van;
     }
@@ -225,7 +225,7 @@ describe('[54.3] at one field', () => {
 
   test('[54.3.3] @DiscriminatorKeys gives the keys at one field', () => {
     class Keyed {
-      @Field('com.acme.var.Car | com.acme.var.Truck')
+      @Field('velo.var.Car | velo.var.Truck')
       @DiscriminatorKeys({ model: Car, load: Truck })
       vehicle!: Car | Truck;
     }
@@ -247,9 +247,9 @@ describe('[54.3] at one field', () => {
 
 describe('[54.4] the start', () => {
   test('[54.4.1] check finds a broken union before the first call; a late rule is refused', () => {
-    @Fqn('com.acme.var.Broken')
+    @Fqn('velo.var.Broken')
     class Broken {
-      @Field('com.acme.var.Car | com.acme.var.Plain') vehicle!: Car | Plain;
+      @Field('velo.var.Car | velo.var.Plain') vehicle!: Car | Plain;
     }
     assert.equal(typeof Broken, 'function');
     assert.equal(
@@ -277,13 +277,13 @@ describe('[54.5] from type records', () => {
         version: 1,
         package: { name: 'app' },
         types: {
-          'com.acme.var.Garage': {
+          'velo.var.Garage': {
             fields: {
               vehicle: {
-                type: 'com.acme.var.Bus | com.acme.var.Van',
+                type: 'velo.var.Bus | velo.var.Van',
                 discriminator: {
                   field: 'kind',
-                  map: { b: 'com.acme.var.Bus', v: 'com.acme.var.Van' },
+                  map: { b: 'velo.var.Bus', v: 'velo.var.Van' },
                 },
               },
             },
@@ -295,7 +295,7 @@ describe('[54.5] from type records', () => {
     typeRecords.$testReset();
     try {
       @Infer()
-      @Fqn('com.acme.var.Garage')
+      @Fqn('velo.var.Garage')
       class Garage {
         vehicle!: Bus | Van;
       }
@@ -318,7 +318,7 @@ describe('[54.6] a field on the wire only', () => {
   test('[54.6.1] the field stays in the input and is written into the output', () => {
     variants.define('kind', undefined, { bus: Bus, van: Van });
     class Depot {
-      @Field('com.acme.var.Bus | com.acme.var.Van') vehicle!: Bus | Van;
+      @Field('velo.var.Bus | velo.var.Van') vehicle!: Bus | Van;
     }
     const depot = parseInput<Depot>({ vehicle: { kind: 'van', capacity: 3 } }, Depot);
     testMatch.same(serialize(depot.vehicle), { capacity: 3, kind: 'van' });
@@ -371,9 +371,9 @@ describe('[54.8] type aliases', () => {
         version: 1,
         package: { name: 'app' },
         types: {
-          'com.acme.var.Vehicle': {
-            alias: 'com.acme.var.Bus | com.acme.var.Van',
-            discriminator: { field: 'kind', map: { b: 'com.acme.var.Bus', v: 'com.acme.var.Van' } },
+          'velo.var.Vehicle': {
+            alias: 'velo.var.Bus | velo.var.Van',
+            discriminator: { field: 'kind', map: { b: 'velo.var.Bus', v: 'velo.var.Van' } },
           },
         },
       }),
@@ -382,7 +382,7 @@ describe('[54.8] type aliases', () => {
     typeRecords.$testReset();
     try {
       class Lot {
-        @Field('com.acme.var.Vehicle') vehicle!: Bus | Van;
+        @Field('velo.var.Vehicle') vehicle!: Bus | Van;
       }
       assert.ok(
         parseInput<Lot>({ vehicle: { kind: 'b', passengers: 3 } }, Lot).vehicle instanceof Bus,

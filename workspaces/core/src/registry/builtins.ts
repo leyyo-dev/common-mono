@@ -77,7 +77,7 @@ const fqnDecorator = builtin('leyyo.core.Fqn', () =>
         throw new DeveloperError('leyyo.core.fqn.invalid', '@Fqn requires a non-empty name', {
           fqn,
           hint: '@Fqn gives the class its fully qualified name, so it needs a name or the namespace of the project.',
-          fix: "Pass the name or the namespace: @Fqn('com.acme.sales.OrderService') or @Fqn(FQN).",
+          fix: "Pass the name or the namespace: @Fqn('velo.sales.OrderService') or @Fqn(FQN).",
         });
       }
     },

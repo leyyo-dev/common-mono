@@ -310,7 +310,7 @@ The name was the user's choice over "package", which collides with the npm packa
 - todo [59] (the object catalog) gets the namespace level: the list of namespaces and queries by
   prefix.
 - todo [60] (namespaces in portal, `docs/products.md`): an account owns a root namespace
-  (`com.acme`, like Maven's `groupId`) and may delegate one below it; the root is the top
+  (`velo`, like Maven's `groupId`) and may delegate one below it; the root is the top
   namespace. One concept: [60] is who owns a root, the stereotype is every prefix that classifies.
 - Not built yet.
 
@@ -486,7 +486,7 @@ import { Entity, Filterable, Sortable } from '@leyyo/entity';
 import type { Integer } from '@leyyo/rule-types';
 import type { OrderStatus } from './order-status.js';
 
-@Entity('com.acme.orders.Order')
+@Entity('velo.orders.Order')
 @Infer()
 export class Order {
   @Filterable()
@@ -532,7 +532,7 @@ compiled file is empty:
 import type { leyyo, Integer } from '@leyyo/rule-types';
 import type { OrderStatus } from './order-status.js';
 
-export interface Order extends leyyo.Entity<'com.acme.orders.Order'> {
+export interface Order extends leyyo.Entity<'velo.orders.Order'> {
   status: OrderStatus & leyyo.Filterable;
   total: Integer & leyyo.Filterable & leyyo.Sortable;
 }
@@ -545,7 +545,7 @@ export {};
 
 What it needs: tags for every entity marker (`leyyo.Entity<fqn>`, `leyyo.Filterable`,
 `leyyo.Sortable`, relations as `leyyo.Ref<'fqn'>`, ...), `leyyo gen` reading them,
-`EntityApi<Order>('com.acme.orders.Order')` and the repository taken by FQN, records as plain
+`EntityApi<Order>('velo.orders.Order')` and the repository taken by FQN, records as plain
 objects. Options that need a runtime value do not fit a tag and need a `defineShape`-like way or a
 class.
 
@@ -1060,7 +1060,7 @@ and every item of an SSE stream; only a plain object without `type` leaks. Nest 
 serializer (`StandardSchemaSerializerInterceptor`) can mask too. On the leyyo side
 `definePipe({ fqn, mode: 'response', transform })` exists, but `leyyo gen` reads tags only from a
 package (`_tagByName` of cli-mono `workspaces/manifest/src/fill.ts` skips relative imports): a
-project's own `acme.MaskIban` needs a types package of its own.
+project's own `velo.MaskIban` needs a types package of its own.
 
 ### 19. One correlation id, every hop
 
@@ -1970,14 +1970,14 @@ class OrderDto extends Timestamped(Identified('ord_')) { ... }
 
 ```ts
 // leyyo: identified.ts
-export const Identified = defineRule('com.acme.Identified', (o: { prefix: string }, Base) => {
+export const Identified = defineRule('velo.Identified', (o: { prefix: string }, Base) => {
   class IdentifiedDto extends Base {
     @Field('leyyo.core.PlainText | undefined') @ServerSet() @StartsWith(o.prefix) id?: string;
   }
   return IdentifiedDto;
 });
 
-export const Timestamped = defineRule('com.acme.Timestamped', (_o, Base) => {
+export const Timestamped = defineRule('velo.Timestamped', (_o, Base) => {
   class TimestampedDto extends Base {
     @Field('date | undefined') @ServerSet() createdAt?: Date;
   }
@@ -1989,8 +1989,8 @@ class CarDto extends Identified({ prefix: 'car_' }) { ... }
 class OrderDto extends rules(Identified({ prefix: 'ord_' }), Timestamped()) { ... }
 
 rulesOf(OrderDto);
-// [{ fqn: 'com.acme.Identified', params: { prefix: 'ord_' } },
-//  { fqn: 'com.acme.Timestamped', params: undefined }]
+// [{ fqn: 'velo.Identified', params: { prefix: 'ord_' } },
+//  { fqn: 'velo.Timestamped', params: undefined }]
 ```
 
 What the card proves: each rule has a name (FQN) and `rulesOf` tells what a class is built on;
@@ -2023,7 +2023,7 @@ class LooseOrderDto extends OrderDto {} // the base's validators stay; OmitType 
 
 ```ts
 // leyyo
-const auditedDef = registry.define({ fqn: 'com.acme.Audited', targets: ['class'] });
+const auditedDef = registry.define({ fqn: 'velo.Audited', targets: ['class'] });
 export const Audited = auditedDef.factory(() => auditedDef.decorate());
 
 registry.classesBy(auditedDef); // [OrderDto, OrderService]: every linked class

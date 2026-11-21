@@ -149,7 +149,7 @@ describe('[25.1] class rules', () => {
       check: (value, prefix) =>
         typeof value === 'string' && !value.startsWith(prefix) ? { prefix } : undefined,
     });
-    const Timestamped = defineRule('com.acme.Timestamped', (_o: undefined, Base) => {
+    const Timestamped = defineRule('velo.Timestamped', (_o: undefined, Base) => {
       class TimestampedDto extends Base {
         @Field('leyyo.core.PlainText | undefined') @ServerSet() createdAt?: string;
       }
@@ -157,7 +157,7 @@ describe('[25.1] class rules', () => {
     });
 
     // leyyo-sample-start: common#6
-    const Identified = defineRule('com.acme.Identified', (o: { prefix: string }, Base) => {
+    const Identified = defineRule('velo.Identified', (o: { prefix: string }, Base) => {
       class IdentifiedDto extends Base {
         @Field('leyyo.core.PlainText | undefined') @ServerSet() @StartsWith(o.prefix) id?: string;
       }
@@ -169,13 +169,13 @@ describe('[25.1] class rules', () => {
     }
 
     rulesOf(OrderDto);
-    // [{ fqn: 'com.acme.Identified', params: { prefix: 'ord_' } },
-    //  { fqn: 'com.acme.Timestamped', params: undefined }]
+    // [{ fqn: 'velo.Identified', params: { prefix: 'ord_' } },
+    //  { fqn: 'velo.Timestamped', params: undefined }]
     // leyyo-sample-end
 
     testMatch.same(rulesOf(OrderDto), [
-      { fqn: 'com.acme.Identified', params: { prefix: 'ord_' } },
-      { fqn: 'com.acme.Timestamped', params: undefined },
+      { fqn: 'velo.Identified', params: { prefix: 'ord_' } },
+      { fqn: 'velo.Timestamped', params: undefined },
     ]);
     const order = parseInput<OrderDto>({ id: 'ord_forged', createdAt: 'x', total: 3 }, OrderDto);
     testMatch.same([order.id, order.createdAt, order.total], [undefined, undefined, 3]);

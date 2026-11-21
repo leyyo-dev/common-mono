@@ -711,7 +711,7 @@ export class Registry {
       throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid decorator FQN "${def.fqn}"`, {
         fqn: def.fqn,
         hint: 'An FQN is dot-separated identifier segments (letters, digits, _, $, -), so it can name the decorator everywhere the same way.',
-        fix: "Name the decorator with dotted segments: registry.define({ fqn: 'com.acme.sales.Audited', ... }).",
+        fix: "Name the decorator with dotted segments: registry.define({ fqn: 'velo.sales.Audited', ... }).",
       });
     }
     if (def.targets.length === 0) {
@@ -790,7 +790,7 @@ export class Registry {
             fqn: side,
             decorator: def.fqn,
             hint: 'An FQN is dot-separated identifier segments (letters, digits, _, $, -), so it can name the decorator everywhere the same way.',
-            fix: `Pass the decorator function or a dotted FQN to conflicts of ${def.fqn}: .conflicts(Hidden) or .conflicts('com.acme.Hidden').`,
+            fix: `Pass the decorator function or a dotted FQN to conflicts of ${def.fqn}: .conflicts(Hidden) or .conflicts('velo.Hidden').`,
           });
         }
       } else if (def.isA(side) || side.isA(def)) {

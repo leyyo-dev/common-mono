@@ -51,7 +51,7 @@ export interface DtoOptions {
   readonly extra?: ExtraMode;
   /**
    * Type parameters of a generic DTO, e.g. `['T']`: its fields use them (`@Field('T[]')`) and
-   * every use gives their types (`'com.acme.Page<com.acme.OrderDto>'`, `generic(Page, OrderDto)`).
+   * every use gives their types (`'velo.Page<velo.OrderDto>'`, `generic(Page, OrderDto)`).
    */
   readonly params?: readonly string[];
   /**
@@ -806,7 +806,7 @@ const shapeRules = new Map<
 /**
  * Gives the fields of a shape (a plain interface or type alias that is a DTO) what its type cannot
  * say: views, groups, `ValidateIf`, any decorator of a field, keyed by `keyof T`:
- * `defineShape<CreateOrderDto>('com.acme.CreateOrderDto', { password: [Exclude()] })`. The FQN is
+ * `defineShape<CreateOrderDto>('velo.CreateOrderDto', { password: [Exclude()] })`. The FQN is
  * written by `leyyo fill` (`defineShape<T>({ ... })` gets it), never derived from `T`, which does
  * not exist at runtime. Call it while the modules load, before the shape is used.
  * @throws {DeveloperError} `leyyo.core.shape.no-fqn` without an FQN, `leyyo.core.shape.late` after
@@ -816,7 +816,7 @@ export function defineShape<T>(fqnOrRules: string | ShapeRules<T>, rules?: Shape
   if (typeof fqnOrRules !== 'string') {
     throw new DeveloperError('leyyo.core.shape.no-fqn', 'defineShape() has no FQN yet', {
       hint: 'The rules of a shape are found by its FQN; leyyo fill writes it from the type argument.',
-      fix: "Run leyyo fill, or write the FQN yourself: defineShape<CreateOrderDto>('com.acme.CreateOrderDto', { ... }).",
+      fix: "Run leyyo fill, or write the FQN yourself: defineShape<CreateOrderDto>('velo.CreateOrderDto', { ... }).",
     });
   }
   const fqn = fqnOrRules;

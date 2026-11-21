@@ -46,7 +46,7 @@ const EmptyBase: RuleBase = Object;
  * Defines a class rule: a parametric base class whose decorators (routes, fields, injections...)
  * the classes that extend it inherit, e.g. a CRUD controller:
  * ```ts
- * export const Crud = defineRule('com.acme.Crud', (o: CrudOptions, Base) => {
+ * export const Crud = defineRule('velo.Crud', (o: CrudOptions, Base) => {
  *   class CrudApi extends Base {
  *     @Get() list(): Promise<OrderDto[]> { ... }
  *   }
@@ -65,7 +65,7 @@ export function defineRule<P = undefined, C extends RuleBase = RuleBase>(
     throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid rule FQN "${fqn}"`, {
       fqn,
       hint: 'An FQN is dot-separated identifier segments (letters, digits, _, $, -), so it can name the rule everywhere the same way.',
-      fix: "Name the rule with dotted segments: defineRule('com.acme.Crud', (o, Base) => ...), or FQN.of('Crud') of the project's scope.",
+      fix: "Name the rule with dotted segments: defineRule('velo.Crud', (o, Base) => ...), or FQN.of('Crud') of the project's scope.",
     });
   }
   const make = (params: P, base: RuleBase): RuleBase => {
@@ -122,7 +122,7 @@ export function rules<T extends readonly RuleBase[]>(
   return base as new () => Intersection<InstanceType<T[number]>>;
 }
 
-/** The rules a class is built on, from the root: `[{ fqn: 'com.acme.Crud', params }]`. */
+/** The rules a class is built on, from the root: `[{ fqn: 'velo.Crud', params }]`. */
 export function rulesOf(cls: abstract new (...args: never[]) => unknown): readonly RuleUseOf[] {
   const found: RuleUseOf[] = [];
   for (

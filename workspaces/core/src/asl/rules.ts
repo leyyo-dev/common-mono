@@ -156,7 +156,7 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
     throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN "${fqn}"`, {
       fqn,
       hint: 'A rule set and its fields are keyed by FQN (dot-separated identifier segments), so rule sets of different packages never collide.',
-      fix: "Use dotted identifier segments: defineAslRules<SalesCtx>('com.acme.sales.Ctx', { ... }).",
+      fix: "Use dotted identifier segments: defineAslRules<SalesCtx>('velo.sales.Ctx', { ... }).",
     });
   }
   const fields: AslField[] = Object.entries(schema as Record<string, TypeInput | AslFieldRule>).map(

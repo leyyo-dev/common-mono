@@ -102,7 +102,7 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
  * for an error of an application (leyyo rule `err.1.9`).
  * @example
  * ```ts
- * @ErrorDef({ fqn: 'com.acme.sales.OrderLockedError', message: 'Order {{orderId}} is locked' })
+ * @ErrorDef({ fqn: 'velo.sales.OrderLockedError', message: 'Order {{orderId}} is locked' })
  * export class OrderLockedError extends ConflictError {
  *   constructor(orderId: number, lockedBy: string) {
  *     super({ orderId, lockedBy });

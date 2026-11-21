@@ -105,7 +105,7 @@ export interface HandlerSignature {
 interface TypesFile {
   readonly version?: unknown;
   readonly package?: { readonly name?: unknown };
-  /** The package of each FQN scope the records refer to: `{ 'com.acme.orders': '@acme/orders-types' }`. */
+  /** The package of each FQN scope the records refer to: `{ 'velo.orders': '@acme/orders-types' }`. */
   readonly packages?: Readonly<Record<string, string>>;
   /** The version of each of those packages when the file was written. */
   readonly versions?: Readonly<Record<string, string>>;
@@ -349,5 +349,5 @@ class TypeRecordsImpl implements TypeRecords {
   }
 }
 
-/** The type records of the process: `typeRecords.find('com.acme.OrderDto')`. */
+/** The type records of the process: `typeRecords.find('velo.OrderDto')`. */
 export const typeRecords: TypeRecords = new TypeRecordsImpl();

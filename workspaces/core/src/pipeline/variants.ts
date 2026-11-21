@@ -77,7 +77,7 @@ const discriminatorKeysDef = builtin('leyyo.core.DiscriminatorKeys', () =>
 
 /**
  * The field that tells the members of the field's union apart, at this field only:
- * `@Field('Car | Truck') @Discriminator('type', { cr: Car, tr: 'com.acme.Truck' })`. Without the
+ * `@Field('Car | Truck') @Discriminator('type', { cr: Car, tr: 'velo.Truck' })`. Without the
  * map, the values come from the members' rules and literal fields; the field is named only to
  * choose among several common ones. Values that differ from the members' own rules are a
  * developer error.
@@ -379,7 +379,7 @@ class VariantsImpl implements Variants {
           where,
           type: formatType(node),
           hint: '@Discriminator and @DiscriminatorKeys tell apart the members of a union of DTOs, interfaces or shapes.',
-          fix: `Remove the discriminator from ${where}, or give it a union such as 'com.acme.Car | com.acme.Truck'.`,
+          fix: `Remove the discriminator from ${where}, or give it a union such as 'velo.Car | velo.Truck'.`,
         },
       );
     }

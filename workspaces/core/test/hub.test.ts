@@ -81,29 +81,29 @@ describe('[42.2] domain topics', () => {
     hub.useTopics(topics);
     const heard: string[] = [];
     // Needed before the start: subscribed when the hub starts.
-    const stopA = hub.need('i18n', 'com.acme.order-status.i18n-catalog-changed', (d) => {
+    const stopA = hub.need('i18n', 'velo.order-status.i18n-catalog-changed', (d) => {
       heard.push(`a:${String(d)}`);
     });
-    const stopB = hub.need('i18n', 'com.acme.order-status.i18n-catalog-changed', (d) => {
+    const stopB = hub.need('i18n', 'velo.order-status.i18n-catalog-changed', (d) => {
       heard.push(`b:${String(d)}`);
     });
     testMatch.same(topics.subscriptions, []);
     await hub.start();
-    testMatch.same(hub.topics, ['com.acme.order-status.i18n-catalog-changed']);
-    await topics.publish('com.acme.order-status.i18n-catalog-changed', 'x');
-    const stopC = hub.need('entity', 'com.acme.brand.pair-changed', () => {
+    testMatch.same(hub.topics, ['velo.order-status.i18n-catalog-changed']);
+    await topics.publish('velo.order-status.i18n-catalog-changed', 'x');
+    const stopC = hub.need('entity', 'velo.brand.pair-changed', () => {
       throw new Error('broken listener');
     });
     await hub.whenSynced();
     testMatch.same(hub.topics, [
-      'com.acme.brand.pair-changed',
-      'com.acme.order-status.i18n-catalog-changed',
+      'velo.brand.pair-changed',
+      'velo.order-status.i18n-catalog-changed',
     ]);
-    await topics.publish('com.acme.brand.pair-changed', 'y');
+    await topics.publish('velo.brand.pair-changed', 'y');
     stopA();
     stopA();
     await hub.whenSynced();
-    await topics.publish('com.acme.order-status.i18n-catalog-changed', 'z');
+    await topics.publish('velo.order-status.i18n-catalog-changed', 'z');
     stopB();
     stopC();
     await hub.whenSynced();
@@ -113,7 +113,7 @@ describe('[42.2] domain topics', () => {
   });
 
   test('[42.2.2] without useTopics needs are kept and nothing is heard', async () => {
-    const stop = hub.need('entity', 'com.acme.brand.pair-changed', () => undefined);
+    const stop = hub.need('entity', 'velo.brand.pair-changed', () => undefined);
     await hub.start();
     testMatch.same(hub.topics, []);
     stop();
@@ -142,10 +142,10 @@ describe('[42.3] areas on their own', () => {
     hub.useTopics(pairs);
     hub.useTopics(texts, { areas: ['i18n'] });
     const heard: string[] = [];
-    hub.need('entity', 'com.acme.brand.pair-changed', (d) => {
+    hub.need('entity', 'velo.brand.pair-changed', (d) => {
       heard.push(`pair:${String(d)}`);
     });
-    hub.need('i18n', 'com.acme.brand.i18n-catalog-changed', (d) => {
+    hub.need('i18n', 'velo.brand.i18n-catalog-changed', (d) => {
       heard.push(`text:${String(d)}`);
     });
     await hub.start();
@@ -153,15 +153,12 @@ describe('[42.3] areas on their own', () => {
       own.sent.map((s) => s.channel),
       ['test-own.declared'],
     );
-    testMatch.same(pairs.subscriptions, [['com.acme.brand.pair-changed']]);
-    testMatch.same(texts.subscriptions, [['com.acme.brand.i18n-catalog-changed']]);
-    await pairs.publish('com.acme.brand.pair-changed', 1);
-    await texts.publish('com.acme.brand.i18n-catalog-changed', 2);
+    testMatch.same(pairs.subscriptions, [['velo.brand.pair-changed']]);
+    testMatch.same(texts.subscriptions, [['velo.brand.i18n-catalog-changed']]);
+    await pairs.publish('velo.brand.pair-changed', 1);
+    await texts.publish('velo.brand.i18n-catalog-changed', 2);
     testMatch.same(heard, ['pair:1', 'text:2']);
-    testMatch.same(hub.topics, [
-      'com.acme.brand.i18n-catalog-changed',
-      'com.acme.brand.pair-changed',
-    ]);
+    testMatch.same(hub.topics, ['velo.brand.i18n-catalog-changed', 'velo.brand.pair-changed']);
   });
 });
 
@@ -169,12 +166,12 @@ describe('[42.4] shared needs', () => {
   test('[42.4.1] a shared need has a consumer of its own and its failures fail the message', async () => {
     const topics = new FakeTopics();
     hub.useTopics(topics);
-    hub.need('entity', 'com.acme.brand.pair-changed', () => {
+    hub.need('entity', 'velo.brand.pair-changed', () => {
       throw new Error('cache gone');
     });
     hub.need(
       'entity',
-      'com.acme.brand.portion-changed',
+      'velo.brand.portion-changed',
       () => {
         throw new Error('database down');
       },
@@ -186,11 +183,11 @@ describe('[42.4] shared needs', () => {
     const shared = topics.handlers.get('shared');
     assert.ok(broadcast !== undefined && shared !== undefined);
     await assert.doesNotReject(async () => {
-      await broadcast('com.acme.brand.pair-changed', undefined, {});
+      await broadcast('velo.brand.pair-changed', undefined, {});
     });
     await assert.rejects(
       async () => {
-        await shared('com.acme.brand.portion-changed', undefined, {});
+        await shared('velo.brand.portion-changed', undefined, {});
       },
       { message: /database down/ },
     );
@@ -370,8 +367,8 @@ describe('[42.8] retries', () => {
     const topics = new FlakyTopics();
     topics.failSubscribe.add('broadcast');
     hub.useTopics(topics);
-    hub.need('entity', 'com.acme.brand.pair-changed', () => undefined);
-    hub.need('entity', 'com.acme.brand.portion-changed', () => undefined, { mode: 'shared' });
+    hub.need('entity', 'velo.brand.pair-changed', () => undefined);
+    hub.need('entity', 'velo.brand.portion-changed', () => undefined, { mode: 'shared' });
     await hub.start();
     testMatch.same([...topics.live.keys()], ['shared']);
     const warned = (): unknown[] =>
@@ -390,7 +387,7 @@ describe('[42.8] retries', () => {
     await vi.advanceTimersByTimeAsync(2000);
     await hub.whenSynced();
     testMatch.same([...topics.live.keys()].sort(), ['broadcast', 'shared']);
-    testMatch.same(hub.topics, ['com.acme.brand.pair-changed', 'com.acme.brand.portion-changed']);
+    testMatch.same(hub.topics, ['velo.brand.pair-changed', 'velo.brand.portion-changed']);
     // Once it follows every need, nothing is tried again.
     await vi.advanceTimersByTimeAsync(60_000);
     assert.equal(topics.subscribes, before + 2);
@@ -400,12 +397,12 @@ describe('[42.8] retries', () => {
     vi.useFakeTimers();
     const topics = new FlakyTopics();
     hub.useTopics(topics);
-    const stopNeed = hub.need('entity', 'com.acme.brand.pair-changed', () => undefined);
+    const stopNeed = hub.need('entity', 'velo.brand.pair-changed', () => undefined);
     await hub.start();
     topics.failStop = true;
     stopNeed();
     await hub.whenSynced();
-    testMatch.same(hub.topics, ['com.acme.brand.pair-changed']);
+    testMatch.same(hub.topics, ['velo.brand.pair-changed']);
     assert.equal(topics.live.has('broadcast'), true);
     topics.failStop = false;
     await hub.stop();
@@ -570,7 +567,7 @@ describe('[42.8] retries', () => {
           : Promise.resolve(() => Promise.resolve());
       },
     });
-    hub.need('entity', 'com.acme.brand.pair-changed', () => undefined);
+    hub.need('entity', 'velo.brand.pair-changed', () => undefined);
     await hub.whenSynced();
     const starting = hub.start();
     await vi.advanceTimersByTimeAsync(20);
@@ -581,7 +578,7 @@ describe('[42.8] retries', () => {
     // The retry waits a second.
     await vi.advanceTimersByTimeAsync(1000);
     await hub.whenSynced();
-    testMatch.same(hub.topics, ['com.acme.brand.pair-changed']);
+    testMatch.same(hub.topics, ['velo.brand.pair-changed']);
   });
 });
 

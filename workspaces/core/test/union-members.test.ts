@@ -46,15 +46,15 @@ describe('[55.1] members that hold each other', () => {
   });
 
   test('[55.1.4] heldOf works on a type alone, with the primitives given', () => {
-    const found = unionMembers.heldOf(parseType('string | com.acme.Iban | com.acme.Bic'), (name) =>
-      name.startsWith('com.acme.') ? 'string' : undefined,
+    const found = unionMembers.heldOf(parseType('string | velo.Iban | velo.Bic'), (name) =>
+      name.startsWith('velo.') ? 'string' : undefined,
     );
     testMatch.same(found, {
-      member: 'com.acme.Iban',
+      member: 'velo.Iban',
       holder: 'string',
-      union: 'string | com.acme.Iban | com.acme.Bic',
+      union: 'string | velo.Iban | velo.Bic',
       reason: 'format',
-      rest: 'com.acme.Iban | com.acme.Bic',
+      rest: 'velo.Iban | velo.Bic',
     });
   });
 });

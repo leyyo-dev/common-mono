@@ -76,7 +76,7 @@ an `enum`, an attached provider a `provider`. Tools (`leyyo generate`, `doctor`,
 checks (texts of errors and literals) read it.
 
 ```ts
-stereotypes.of(OrderService); // { kind: 'service', sub: undefined, name: 'com.acme.OrderService', ... }
+stereotypes.of(OrderService); // { kind: 'service', sub: undefined, name: 'velo.OrderService', ... }
 stereotypes.list('error'); // every error class with an FQN
 stereotypes.report(); // { service: 4, error: 12, 'dto:partial': 2, 'provider:http-server': 1 }
 ```
@@ -507,7 +507,7 @@ built on it:
 
 ```ts
 const retryDef = defineMethodInterceptor<number>({
-  fqn: 'com.acme.Retry',
+  fqn: 'velo.Retry',
   around: async (call, next) => {
     for (let attempt = 1; ; attempt++) {
       try {
@@ -547,7 +547,7 @@ variants.define('kind', VehicleKind, { bus: Bus, van: Van }); // by a field (als
 variants.defineKeys({ passengers: Bus, capacity: Van });     // by a key only the type has
 
 // at one field
-@Field('com.acme.Car | com.acme.Truck') @Discriminator('type', { cr: Car, tr: Truck }) vehicle!: Car | Truck;
+@Field('velo.Car | velo.Truck') @Discriminator('type', { cr: Car, tr: Truck }) vehicle!: Car | Truck;
 ```
 
 - Without a common field, each member's required field no other member has tells it.
@@ -600,13 +600,13 @@ writes a rule or a format tells how it relates to others; nothing of it changes 
 
 ```ts
 defineValidator({
-  fqn: 'com.acme.IsTrimmed',
+  fqn: 'velo.IsTrimmed',
   // ...
   sameAs: ['leyyo.rule.Trim'], // the same rule as another
   coveredBy: ['leyyo.core.PlainText'], // formats that apply it already
 });
 defineValidator({
-  fqn: 'com.acme.Slug',
+  fqn: 'velo.Slug',
   // ...
   covers: { rules: ['leyyo.rule.Trim'], options: { max: 'leyyo.rule.MaxLength' } },
 });

@@ -34,7 +34,7 @@ export interface RuleRelations {
    */
   cover(rule: string, cover: RuleCover): void;
   /**
-   * Declares two rules the same: `ruleRelations.equate('com.acme.IsTrimmed', 'leyyo.rule.Trim')`.
+   * Declares two rules the same: `ruleRelations.equate('velo.IsTrimmed', 'leyyo.rule.Trim')`.
    * What covers one covers the other, and both on one field are said twice.
    */
   equate(rule: string, other: string): void;

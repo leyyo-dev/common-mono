@@ -261,7 +261,7 @@ export interface CreateOrderDto {
   `defineShape<CreateOrderDto>(fqn, { ... })`, whose keys are `keyof` the interface, so a wrong
   field name is a compile error.
 - `Partial`, `Required`, `Pick`, `Omit`, `NonNullable` and `A & B` work over DTOs by FQN and
-  nested (`Required<Pick<com.acme.OrderDto, 'id'>>`), with the rules of the fields they keep.
+  nested (`Required<Pick<velo.OrderDto, 'id'>>`), with the rules of the fields they keep.
 - A union of objects picks its member by a field or by a key, never by trying each member:
   `variants.define('kind', ...)` or `@Discriminator` on a class field (also a field on the wire
   only), `variants.defineKeys(...)` by a key only one member has, `Discriminated<Car | Truck,
@@ -366,7 +366,7 @@ error is its name, message and params (`toPublicJSON` in `errors/base.error.ts` 
 the name being the FQN of its class when it has one, else the class name; the remote client
 revives it through `errorPool.find` (`errors/error-pool.ts`), by FQN first, then by class name,
 and a name it does not know becomes a `BaseError` that keeps it. Renaming is where Nest's string
-is simpler: a class named with a full FQN (`@Fqn('com.acme.orders.OrderLockedError')`, or `fqn` of
+is simpler: a class named with a full FQN (`@Fqn('velo.orders.OrderLockedError')`, or `fqn` of
 `@ErrorDef`) keeps its id when the class is renamed, but the usual `@Fqn(FQN)` adds the class name
 to the project's namespace, so a rename changes the FQN on the wire and the root of its texts (looked
 up by FQN, then by class name), and callers on the old version no longer revive it by class.

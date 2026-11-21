@@ -21,7 +21,7 @@ breaks only that project.
 once, and every project installs it:
 
 ```ts
-// @acme/leyyo-defaults
+// @velo/leyyo-defaults
 import { config } from '@leyyo/core';
 
 config.preset({ CALLER_GATEWAY_HEADER: 'X-Caller-Info' });
@@ -122,12 +122,12 @@ Misuse fails as the class is defined or at the latest before the application rea
 
 ```ts
 const hiddenDef = registry.define({
-  fqn: 'com.acme.Hidden',
+  fqn: 'velo.Hidden',
   targets: ['field'],
   repeat: 'once',
   inherit: 'inherit',
 });
-hiddenDef.conflicts(Expose, 'com.acme.Visible');
+hiddenDef.conflicts(Expose, 'velo.Visible');
 export const Hidden = hiddenDef.factory(() => hiddenDef.decorate());
 ```
 
@@ -161,7 +161,7 @@ fields, injections) every subclass inherits; `rules(...)` stacks several, each b
 before it; `Preset` is several decorators as one.
 
 ```ts
-export const Crud = defineRule('com.acme.Crud', (o: CrudOptions, Base) => {
+export const Crud = defineRule('velo.Crud', (o: CrudOptions, Base) => {
   class CrudApi extends Base {
     @Get() list(): Promise<OrderDto[]> { ... }
   }
@@ -196,11 +196,11 @@ class's role besides the decorators the developer happens to read through `Refle
 `DiscoveryService`.
 
 **What Leyyo offers.** Every class, type, error and decorator can have a fully qualified name
-(`@Fqn(scope)`, `defineNamespace('com.acme.orders')`), and `stereotypes` records the role each class
+(`@Fqn(scope)`, `defineNamespace('velo.orders')`), and `stereotypes` records the role each class
 plays, given by its decorator, never by the developer.
 
 ```ts
-stereotypes.of(OrderService); // { kind: 'service', name: 'com.acme.OrderService', ... }
+stereotypes.of(OrderService); // { kind: 'service', name: 'velo.OrderService', ... }
 stereotypes.list('error'); // every error class with an FQN
 stereotypes.report(); // { service: 4, error: 12, 'dto:partial': 2 }
 ```
@@ -258,7 +258,7 @@ use, so a type defined later still works.
 
 ```ts
 class ContactsDto {
-  @Field('Record<com.acme.Language, Array<leyyo.core.Email>>') emails!: Record<string, string[]>;
+  @Field('Record<velo.Language, Array<leyyo.core.Email>>') emails!: Record<string, string[]>;
 }
 
 cast('false', 'boolean'); // false
@@ -290,7 +290,7 @@ export class Page<T> {
   @Field('leyyo.core.Integer') total = 0;
 }
 
-@Output(generic(Page, OrderDto)) // or the expression 'com.acme.Page<com.acme.OrderDto>'
+@Output(generic(Page, OrderDto)) // or the expression 'velo.Page<velo.OrderDto>'
 ```
 
 **What it brings.**
@@ -318,10 +318,10 @@ spellings.
 const ITEMS = ['new', 'paid', 'shipped'] as const;
 export type OrderStatus = (typeof ITEMS)[number];
 export const OrderStatusItems: readonly [OrderStatus, ...OrderStatus[]] = ITEMS;
-defineLiteral(OrderStatusItems, 'com.acme.orders.OrderStatus');
+defineLiteral(OrderStatusItems, 'velo.orders.OrderStatus');
 
 class OrderDto {
-  @Field('com.acme.orders.OrderStatus') status!: OrderStatus;
+  @Field('velo.orders.OrderStatus') status!: OrderStatus;
 }
 ```
 
@@ -362,7 +362,7 @@ class OrderController {
   create(input: CreateOrderDto): Promise<Order> { ... }
 }
 
-defineShape<CreateOrderDto>('com.acme.orders.CreateOrderDto', {
+defineShape<CreateOrderDto>('velo.orders.CreateOrderDto', {
   name: [ValidateIf((i) => i.lines.length > 0)],
 });
 ```
@@ -402,7 +402,7 @@ trying each member, then walks the value as that member (its fields, validators 
 variants.define('kind', VehicleKind, { bus: Bus, van: Van }); // by a field, also one on the wire only
 variants.defineKeys({ passengers: Bus, capacity: Van });     // by a key only the type has
 
-@Field('com.acme.Car | com.acme.Truck') @Discriminator('type', { cr: Car, tr: Truck })
+@Field('velo.Car | velo.Truck') @Discriminator('type', { cr: Car, tr: Truck })
 vehicle!: Car | Truck;
 ```
 
@@ -628,7 +628,7 @@ the one it means. A 5xx answer hides its details unless the class is `isShown`; 
 logs, `toPublicJSON()` for answers.
 
 ```ts
-@ErrorDef({ fqn: 'com.acme.sales.OrderLockedError', message: 'Order {{orderId}} is locked' })
+@ErrorDef({ fqn: 'velo.sales.OrderLockedError', message: 'Order {{orderId}} is locked' })
 export class OrderLockedError extends ConflictError {
   constructor(orderId: number, lockedBy: string) {
     super({ orderId, lockedBy });
@@ -740,7 +740,7 @@ policy) must have a provider, so a missing one fails
 `factoryTimeoutMs` (10 s by default), and factory cycles are found (Tarjan) before any runs.
 
 ```ts
-const DB_URL = token<string>('com.acme.sales.DbUrl');
+const DB_URL = token<string>('velo.sales.DbUrl');
 
 @Injectable()
 class OrderService {
@@ -819,7 +819,7 @@ class MyPriceService extends PriceService {
   }
 }
 
-export const ReportsDb = fork(SqlClient, 'com.acme.ReportsDb');
+export const ReportsDb = fork(SqlClient, 'velo.ReportsDb');
 ```
 
 **What it brings.**
@@ -871,10 +871,10 @@ and imports it on demand; `catalog.resolve(fqn)` loads the unit that holds a nam
 nothing: a failed unit's providers are dropped and its instances shut down.
 
 ```ts
-export const reportsUnit = defineUnit('com.acme.reports.ReportsUnit', {
+export const reportsUnit = defineUnit('velo.reports.ReportsUnit', {
   entries: {
-    'com.acme.reports.ReportService': () => import('./report.service.ts'),
-    'com.acme.reports.ReportFailedError': () => import('./report-failed.error.ts'),
+    'velo.reports.ReportService': () => import('./report.service.ts'),
+    'velo.reports.ReportFailedError': () => import('./report-failed.error.ts'),
   },
 });
 ```
@@ -902,7 +902,7 @@ stage) and `defineInterceptor` (wraps the work). Middleware is added for the app
 
 ```ts
 const tenantCheck = defineCheck({
-  fqn: 'com.acme.TenantCheck',
+  fqn: 'velo.TenantCheck',
   contexts: ['http', 'ws', 'grpc'],
   failure: ForbiddenError,
 });
@@ -961,7 +961,7 @@ interface TenantFields {
   userName: string;
 }
 
-export const tenant = defineAslRules<TenantFields>('com.acme.Tenant', {
+export const tenant = defineAslRules<TenantFields>('velo.Tenant', {
   id: { type: 'leyyo.core.PlainText', setOnce: true, propagate: true },
   userName: { type: 'leyyo.core.PlainText', pii: true },
 });
@@ -995,7 +995,7 @@ attributes and the log lines' share one name per value (`callAttributes`).
 
 ```ts
 const headers: Record<string, string> = {};
-propagation.toHeaders(headers); // baggage: com.acme.Tenant.id=..., traceparent: 00-...
+propagation.toHeaders(headers); // baggage: velo.Tenant.id=..., traceparent: 00-...
 ```
 
 **What it brings.**
@@ -1026,7 +1026,7 @@ the field rules check them. `config.load()` is all or nothing, with one `ConfigV
 came from.
 
 ```ts
-@Config('com.acme.orders.OrdersConfig', { prefix: 'ORDERS' })
+@Config('velo.orders.OrdersConfig', { prefix: 'ORDERS' })
 export class OrdersConfig {
   @Field('leyyo.core.Integer') pageSize = 20; // ORDERS_PAGE_SIZE
   @Field('string[]') currencies: string[] = ['TRY']; // ORDERS_CURRENCIES=TRY;EUR
@@ -1057,7 +1057,7 @@ errors, removed from the environment after a successful load (`clearEnv: false` 
 only by a rotation. A secret has no aliases and no alias names its key.
 
 ```ts
-@Config('com.acme.orders.PaymentConfig', { prefix: 'PAYMENT' })
+@Config('velo.orders.PaymentConfig', { prefix: 'PAYMENT' })
 export class PaymentConfig {
   @Field('leyyo.core.PlainText') @Secret() apiKey!: string; // PAYMENT_API_KEY
 }
@@ -1115,7 +1115,7 @@ them. Applying changes while running is `@leyyo/app-config` (leyyo/app-mono): va
 rolled back when a listener fails.
 
 ```ts
-@Settings('com.acme.orders.WorkerSettings')
+@Settings('velo.orders.WorkerSettings')
 export class WorkerSettings {
   @Field('leyyo.core.Integer') batchSize = 500;
 }
@@ -1419,8 +1419,8 @@ with the text `Name` of the root `a.b.error` in the caller's language, with its 
 
 ```json
 {
-  "com.acme.sales.error": { "OrderLockedError": "{{orderId}} numaralı sipariş kilitli" },
-  "com.acme.orders.OrderStatus": { "new": "Yeni", "paid": "Ödendi" }
+  "velo.sales.error": { "OrderLockedError": "{{orderId}} numaralı sipariş kilitli" },
+  "velo.orders.OrderStatus": { "new": "Yeni", "paid": "Ödendi" }
 }
 ```
 

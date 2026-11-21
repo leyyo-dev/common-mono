@@ -67,12 +67,12 @@ afterEach(() => {
 describe('[53.1] @Infer', () => {
   test('[53.1.1] takes the fields of the class from its record, in their order', () => {
     useRecords({
-      'com.acme.infer.Order': {
+      'velo.infer.Order': {
         fields: { total: { type: 'number' }, note: { type: 'string | undefined' } },
       },
     });
     @Infer()
-    @Fqn('com.acme.infer.Order')
+    @Fqn('velo.infer.Order')
     class Order {
       total!: number;
       note?: string;
@@ -89,10 +89,10 @@ describe('[53.1] @Infer', () => {
 
   test('[53.1.2] a @Field on a field wins over its record', () => {
     useRecords({
-      'com.acme.infer.Wins': { fields: { size: { type: 'string' }, rest: { type: 'boolean' } } },
+      'velo.infer.Wins': { fields: { size: { type: 'string' }, rest: { type: 'boolean' } } },
     });
     @Infer()
-    @Fqn('com.acme.infer.Wins')
+    @Fqn('velo.infer.Wins')
     class Wins {
       @Field('number') size!: number;
       rest!: boolean;
@@ -104,9 +104,9 @@ describe('[53.1] @Infer', () => {
   });
 
   test('[53.1.3] a validator FQN as the type implies the validator and its canonical pipe', () => {
-    useRecords({ 'com.acme.infer.Contact': { fields: { email: { type: 'leyyo.core.Email' } } } });
+    useRecords({ 'velo.infer.Contact': { fields: { email: { type: 'leyyo.core.Email' } } } });
     @Infer()
-    @Fqn('com.acme.infer.Contact')
+    @Fqn('velo.infer.Contact')
     class Contact {
       email!: string;
     }
@@ -118,9 +118,9 @@ describe('[53.1] @Infer', () => {
   });
 
   test('[53.1.4] a validator of the same FQN on the field replaces the implied one', () => {
-    useRecords({ 'com.acme.infer.Site': { fields: { url: { type: 'leyyo.core.Url' } } } });
+    useRecords({ 'velo.infer.Site': { fields: { url: { type: 'leyyo.core.Url' } } } });
     @Infer()
-    @Fqn('com.acme.infer.Site')
+    @Fqn('velo.infer.Site')
     class Site {
       @Url({ protocols: ['https'] }) url!: string;
     }
@@ -135,7 +135,7 @@ describe('[53.1] @Infer', () => {
   test('[53.1.5] a missing record fails at the first use, never as the class is defined', () => {
     useRecords({});
     @Infer()
-    @Fqn('com.acme.infer.Missing')
+    @Fqn('velo.infer.Missing')
     class Missing {
       x!: string;
     }
@@ -158,12 +158,12 @@ describe('[53.1] @Infer', () => {
   });
 
   test('[53.1.7] the files are read once, until a reset', () => {
-    const file = useRecords({ 'com.acme.infer.Once': { fields: { a: { type: 'string' } } } });
-    assert.ok(typeRecords.find('com.acme.infer.Once') !== undefined);
+    const file = useRecords({ 'velo.infer.Once': { fields: { a: { type: 'string' } } } });
+    assert.ok(typeRecords.find('velo.infer.Once') !== undefined);
     writeFileSync(file, JSON.stringify({ version: 1, types: {} }));
-    assert.ok(typeRecords.find('com.acme.infer.Once') !== undefined);
+    assert.ok(typeRecords.find('velo.infer.Once') !== undefined);
     typeRecords.$testReset();
-    assert.equal(typeRecords.find('com.acme.infer.Once'), undefined);
+    assert.equal(typeRecords.find('velo.infer.Once'), undefined);
   });
 
   test('[53.1.8] a file of another layout is a developer error', () => {
@@ -176,15 +176,15 @@ describe('[53.1] @Infer', () => {
 
   test('[53.1.9] the type parameters and the parents come from the record', () => {
     useRecords({
-      'com.acme.infer.Base': { fields: { id: { type: 'string' } } },
-      'com.acme.infer.Page': {
+      'velo.infer.Base': { fields: { id: { type: 'string' } } },
+      'velo.infer.Page': {
         params: ['T'],
-        extends: ['com.acme.infer.Base'],
+        extends: ['velo.infer.Base'],
         fields: { items: { type: 'T[]' } },
       },
     });
     @Infer()
-    @Fqn('com.acme.infer.Page')
+    @Fqn('velo.infer.Page')
     class Page<T> {
       id!: string;
       items!: T[];
@@ -214,20 +214,20 @@ function pathsOf(run: () => unknown): readonly string[] {
   return error.items.map((i) => String((i as { params: Record<string, unknown> }).params['path']));
 }
 
-@Fqn('com.acme.ops.Line')
+@Fqn('velo.ops.Line')
 class Line {
   @Field('string') sku!: string;
   @Field('number') quantity!: number;
 }
 
-@Fqn('com.acme.ops.Order')
+@Fqn('velo.ops.Order')
 class Order {
   @Field('string') id!: string;
   @Field('number | undefined') total?: number;
-  @Field('com.acme.ops.Line[]') lines!: Line[];
+  @Field('velo.ops.Line[]') lines!: Line[];
 }
 
-@Fqn('com.acme.ops.Audited')
+@Fqn('velo.ops.Audited')
 class Audited {
   @Field('string') by!: string;
 }
@@ -235,7 +235,7 @@ class Audited {
 describe('[53.3] utility types in the type expression', () => {
   test('[53.3.1] Partial makes every field of a DTO optional', () => {
     class Patch {
-      @Field('Partial<com.acme.ops.Order>') patch!: Partial<Order>;
+      @Field('Partial<velo.ops.Order>') patch!: Partial<Order>;
     }
     const patch = parseInput<Patch>({ patch: { total: 3 } }, Patch).patch;
     testMatch.same([patch.id, patch.total, patch.lines], [undefined, 3, undefined]);
@@ -243,8 +243,8 @@ describe('[53.3] utility types in the type expression', () => {
 
   test('[53.3.2] Pick and Omit keep or drop the named fields', () => {
     class Views {
-      @Field("Pick<com.acme.ops.Order, 'id' | 'total'>") pick!: Pick<Order, 'id' | 'total'>;
-      @Field("Omit<com.acme.ops.Order, 'lines'>") omit!: Omit<Order, 'lines'>;
+      @Field("Pick<velo.ops.Order, 'id' | 'total'>") pick!: Pick<Order, 'id' | 'total'>;
+      @Field("Omit<velo.ops.Order, 'lines'>") omit!: Omit<Order, 'lines'>;
     }
     const views = parseInput<Views>(
       { pick: { id: 'a', total: 1, lines: [] }, omit: { id: 'b', lines: [] } },
@@ -256,7 +256,7 @@ describe('[53.3] utility types in the type expression', () => {
 
   test('[53.3.3] Required takes undefined out of the optional fields', () => {
     class Full {
-      @Field("Required<Pick<com.acme.ops.Order, 'id' | 'total'>>") full!: Required<Order>;
+      @Field("Required<Pick<velo.ops.Order, 'id' | 'total'>>") full!: Required<Order>;
     }
     assert.ok(pathsOf(() => parseInput({ full: { id: 'a' } }, Full)).includes('$.full.total'));
   });
@@ -273,8 +273,7 @@ describe('[53.3] utility types in the type expression', () => {
 
   test('[53.3.5] an intersection of DTOs keeps the fields of both', () => {
     class Both {
-      @Field('com.acme.ops.Audited & Pick<com.acme.ops.Order, "id">') both!: Audited &
-        Pick<Order, 'id'>;
+      @Field('velo.ops.Audited & Pick<velo.ops.Order, "id">') both!: Audited & Pick<Order, 'id'>;
     }
     const both = parseInput<Both>({ both: { by: 'u', id: 'x', other: 1 } }, Both).both;
     testMatch.same(Object.keys(both).sort(), ['by', 'id']);
@@ -282,7 +281,7 @@ describe('[53.3] utility types in the type expression', () => {
 
   test('[53.3.6] nested forms report their problems at their path', () => {
     class Patch {
-      @Field('Partial<com.acme.ops.Order>') patch!: Partial<Order>;
+      @Field('Partial<velo.ops.Order>') patch!: Partial<Order>;
     }
     testMatch.same(
       pathsOf(() => parseInput({ patch: { lines: [{ sku: 'a', quantity: 'many' }] } }, Patch)),
@@ -304,7 +303,7 @@ describe('[53.3] utility types in the type expression', () => {
 describe('[53.4] rules of a record', () => {
   test('[53.4.1] the rules of a record run in their order, with their options', () => {
     useRecords({
-      'com.acme.infer.Mail': {
+      'velo.infer.Mail': {
         fields: {
           email: {
             type: 'string',
@@ -318,7 +317,7 @@ describe('[53.4] rules of a record', () => {
       },
     });
     @Infer()
-    @Fqn('com.acme.infer.Mail')
+    @Fqn('velo.infer.Mail')
     class Mail {
       email!: string;
       site!: string;
@@ -335,12 +334,12 @@ describe('[53.4] rules of a record', () => {
 
   test('[53.4.2] a rule no package defines is a developer error at the first use', () => {
     useRecords({
-      'com.acme.infer.Odd': {
-        fields: { x: { type: 'string', rules: [{ fqn: 'com.acme.Nope' }] } },
+      'velo.infer.Odd': {
+        fields: { x: { type: 'string', rules: [{ fqn: 'velo.Nope' }] } },
       },
     });
     @Infer()
-    @Fqn('com.acme.infer.Odd')
+    @Fqn('velo.infer.Odd')
     class Odd {
       x!: string;
     }
@@ -354,12 +353,12 @@ describe('[53.4] rules of a record', () => {
 describe('[53.5] shapes', () => {
   test('[53.5.1] an interface named by its FQN casts to a plain object of its fields', () => {
     useRecords({
-      'com.acme.shape.CreateOrder': {
+      'velo.shape.CreateOrder': {
         fields: { id: { type: 'string' }, total: { type: 'number' } },
       },
     });
     class Request {
-      @Field('com.acme.shape.CreateOrder') body!: { id: string; total: number };
+      @Field('velo.shape.CreateOrder') body!: { id: string; total: number };
     }
     const body = parseInput<Request>({ body: { id: 'a', total: 2, extra: true } }, Request).body;
     assert.equal(Object.getPrototypeOf(body), Object.prototype);
@@ -372,14 +371,14 @@ describe('[53.5] shapes', () => {
 
   test('[53.5.2] defineShape adds what the type cannot say', () => {
     useRecords({
-      'com.acme.shape.Account': {
+      'velo.shape.Account': {
         fields: { name: { type: 'string' }, password: { type: 'string' } },
       },
     });
-    defineShape<{ name: string; password: string }>('com.acme.shape.Account', {
+    defineShape<{ name: string; password: string }>('velo.shape.Account', {
       password: [Exclude()],
     });
-    const shape = shapeClassOf('com.acme.shape.Account');
+    const shape = shapeClassOf('velo.shape.Account');
     assert.ok(shape !== undefined);
     testMatch.same(
       fieldsOf(shape).map((f) => [f.name, f.exclude]),
@@ -391,37 +390,37 @@ describe('[53.5] shapes', () => {
   });
 
   test('[53.5.3] defineShape without an FQN, after a use, or twice is a developer error', () => {
-    useRecords({ 'com.acme.shape.Used': { fields: { a: { type: 'string' } } } });
+    useRecords({ 'velo.shape.Used': { fields: { a: { type: 'string' } } } });
     assert.equal(
       testTool.codeOf(() => {
         defineShape<{ a: string }>({ a: [] });
       }),
       'leyyo.core.shape.no-fqn',
     );
-    shapeClassOf('com.acme.shape.Used');
+    shapeClassOf('velo.shape.Used');
     assert.equal(
       testTool.codeOf(() => {
-        defineShape<{ a: string }>('com.acme.shape.Used', { a: [] });
+        defineShape<{ a: string }>('velo.shape.Used', { a: [] });
       }),
       'leyyo.core.shape.late',
     );
-    defineShape<{ a: string }>('com.acme.shape.Twice', { a: [] });
+    defineShape<{ a: string }>('velo.shape.Twice', { a: [] });
     assert.equal(
       testTool.codeOf(() => {
-        defineShape<{ a: string }>('com.acme.shape.Twice', { a: [] });
+        defineShape<{ a: string }>('velo.shape.Twice', { a: [] });
       }),
       'leyyo.core.shape.repeated',
     );
   });
 
   test('[53.5.4] fieldsOfNode reads the fields of a class or a shape', () => {
-    useRecords({ 'com.acme.shape.Reader': { fields: { a: { type: 'string' } } } });
+    useRecords({ 'velo.shape.Reader': { fields: { a: { type: 'string' } } } });
     testMatch.same(
-      fieldsOfNode(refType('com.acme.shape.Reader'))?.map((f) => f.name),
+      fieldsOfNode(refType('velo.shape.Reader'))?.map((f) => f.name),
       ['a'],
     );
     testMatch.same(
-      fieldsOfNode(refType('com.acme.ops.Line'))?.map((f) => f.name),
+      fieldsOfNode(refType('velo.ops.Line'))?.map((f) => f.name),
       ['sku', 'quantity'],
     );
     assert.equal(fieldsOfNode(refType('string')), undefined);
@@ -430,7 +429,7 @@ describe('[53.5] shapes', () => {
 
 /** A validator that checks a whole object: at least one of the keys has a value. */
 const HasAny = defineValidator<readonly string[]>({
-  fqn: 'com.acme.test.HasAny',
+  fqn: 'velo.test.HasAny',
   targets: ['field', 'class'],
   message: 'Needs one of {{keys}}',
   check: (value, keys) =>
@@ -453,19 +452,19 @@ describe('[53.6] class-level rules', () => {
     );
     testMatch.same(
       classRulesOf(Contact).map((r) => r.spec.fqn),
-      ['com.acme.test.HasAny'],
+      ['velo.test.HasAny'],
     );
   });
 
   test('[53.6.2] the rules of a record check the whole value of a shape', () => {
     useRecords({
-      'com.acme.shape.Reach': {
+      'velo.shape.Reach': {
         fields: { email: { type: 'string | undefined' }, phone: { type: 'string | undefined' } },
-        rules: [{ fqn: 'com.acme.test.HasAny', options: ['email', 'phone'] }],
+        rules: [{ fqn: 'velo.test.HasAny', options: ['email', 'phone'] }],
       },
     });
     class Request {
-      @Field('com.acme.shape.Reach') reach!: object;
+      @Field('velo.shape.Reach') reach!: object;
     }
     testMatch.same(
       pathsOf(() => parseInput({ reach: {} }, Request)),
@@ -531,7 +530,7 @@ describe('[53.7] undeclared fields, limits and marks', () => {
 
   test('[53.7.3] the application default and the marker of a record decide the rest', () => {
     useRecords({
-      'com.acme.limits.Loose': { extra: 'allow', fields: { a: { type: 'string' } } },
+      'velo.limits.Loose': { extra: 'allow', fields: { a: { type: 'string' } } },
     });
     class Plain {
       @Field('string') name!: string;
@@ -541,7 +540,7 @@ describe('[53.7] undeclared fields, limits and marks', () => {
       ['$.x'],
     );
     class Holder {
-      @Field('com.acme.limits.Loose') loose!: Record<string, unknown>;
+      @Field('velo.limits.Loose') loose!: Record<string, unknown>;
     }
     testMatch.same(parseInput<Holder>({ loose: { a: 'b', c: 1 } }, Holder).loose, {
       a: 'b',
@@ -572,12 +571,12 @@ describe('[53.7] undeclared fields, limits and marks', () => {
     const item = parseInput<Item>({ id: 'forged', name: 'a' }, Item);
     testMatch.same([item.id, item.name], [undefined, 'a']);
     useRecords({
-      'com.acme.limits.Row': {
+      'velo.limits.Row': {
         fields: { id: { type: 'string | undefined', serverSet: true }, name: { type: 'string' } },
       },
     });
     class Holder {
-      @Field('com.acme.limits.Row') row!: { id?: string; name: string };
+      @Field('velo.limits.Row') row!: { id?: string; name: string };
     }
     testMatch.same(parseInput<Holder>({ row: { id: 'x', name: 'n' } }, Holder).row, {
       id: undefined,
@@ -587,7 +586,7 @@ describe('[53.7] undeclared fields, limits and marks', () => {
 
   test('[53.7.6] a format default fills a missing value; a secret is masked in logs', () => {
     useRecords({
-      'com.acme.limits.Page': {
+      'velo.limits.Page': {
         fields: {
           limit: { type: 'number', options: { default: 10 } },
           token: { type: 'string | undefined', secret: true },
@@ -595,10 +594,10 @@ describe('[53.7] undeclared fields, limits and marks', () => {
       },
     });
     class Holder {
-      @Field('com.acme.limits.Page') page!: { limit: number; token?: string };
+      @Field('velo.limits.Page') page!: { limit: number; token?: string };
     }
     testMatch.same(parseInput<Holder>({ page: {} }, Holder).page.limit, 10);
-    const shape = shapeClassOf('com.acme.limits.Page');
+    const shape = shapeClassOf('velo.limits.Page');
     assert.ok(shape !== undefined);
     testMatch.same(
       fieldsOf(shape)
@@ -668,19 +667,19 @@ describe('[53.7] undeclared fields, limits and marks', () => {
 describe('[53.8] union aliases', () => {
   test('[53.8.1] a discriminant picks the member; a wrong one is reported at its field', () => {
     useRecords({
-      'com.acme.pay.Card': {
+      'velo.pay.Card': {
         fields: { kind: { type: "'card'" }, number: { type: 'string' } },
       },
-      'com.acme.pay.Transfer': {
+      'velo.pay.Transfer': {
         fields: { kind: { type: "'transfer'" }, iban: { type: 'string' } },
       },
-      'com.acme.pay.Payment': {
-        alias: 'com.acme.pay.Card | com.acme.pay.Transfer',
+      'velo.pay.Payment': {
+        alias: 'velo.pay.Card | velo.pay.Transfer',
         discriminant: 'kind',
       },
     });
     class Checkout {
-      @Field('com.acme.pay.Payment') payment!: Record<string, unknown>;
+      @Field('velo.pay.Payment') payment!: Record<string, unknown>;
     }
     testMatch.same(
       parseInput<Checkout>({ payment: { kind: 'transfer', iban: 'TR1', number: 'x' } }, Checkout)
@@ -699,12 +698,12 @@ describe('[53.8] union aliases', () => {
 
   test('[53.8.2] without a discriminant the members are told apart by their keys', () => {
     useRecords({
-      'com.acme.pay.A': { fields: { a: { type: 'string' } } },
-      'com.acme.pay.B': { fields: { b: { type: 'number' } } },
-      'com.acme.pay.AorB': { alias: 'com.acme.pay.A | com.acme.pay.B' },
+      'velo.pay.A': { fields: { a: { type: 'string' } } },
+      'velo.pay.B': { fields: { b: { type: 'number' } } },
+      'velo.pay.AorB': { alias: 'velo.pay.A | velo.pay.B' },
     });
     class Holder {
-      @Field('com.acme.pay.AorB') value!: Record<string, unknown>;
+      @Field('velo.pay.AorB') value!: Record<string, unknown>;
     }
     testMatch.same(parseInput<Holder>({ value: { b: 2 } }, Holder).value, { b: 2 });
   });
@@ -726,7 +725,7 @@ describe('[53.9] PlainText and Integer', () => {
 
   test('[53.9.2] their options come from the record and are checked', () => {
     useRecords({
-      'com.acme.fmt.Person': {
+      'velo.fmt.Person': {
         fields: {
           name: { type: 'leyyo.core.PlainText', options: { max: 3, singleLine: true } },
           age: { type: 'leyyo.core.Integer', options: { min: 18, default: 20 } },
@@ -734,7 +733,7 @@ describe('[53.9] PlainText and Integer', () => {
       },
     });
     class Holder {
-      @Field('com.acme.fmt.Person') person!: { name: string; age: number };
+      @Field('velo.fmt.Person') person!: { name: string; age: number };
     }
     testMatch.same(parseInput<Holder>({ person: { name: 'Ada' } }, Holder).person.age, 20);
     testMatch.same(
@@ -746,18 +745,18 @@ describe('[53.9] PlainText and Integer', () => {
 
 describe('[53.10] files of packages and of the application', () => {
   test('[53.10.1] a merged file of the application is the only file read', () => {
-    const file = useRecords({ 'com.acme.app.Only': { fields: { a: { type: 'string' } } } });
+    const file = useRecords({ 'velo.app.Only': { fields: { a: { type: 'string' } } } });
     writeFileSync(
       file,
       JSON.stringify({
         version: 1,
         package: { name: 'app' },
         merged: true,
-        types: { 'com.acme.app.Only': { fields: { a: { type: 'string' } } } },
+        types: { 'velo.app.Only': { fields: { a: { type: 'string' } } } },
       }),
     );
     typeRecords.$testReset();
-    assert.ok(typeRecords.find('com.acme.app.Only') !== undefined);
+    assert.ok(typeRecords.find('velo.app.Only') !== undefined);
   });
 
   test('[53.10.2] LIFECYCLE_SHOULD_WARM_UP_TYPES reads the files at the start', async () => {
@@ -789,18 +788,18 @@ describe('[53.10] files of packages and of the application', () => {
 describe('[53.12] types-only packages', () => {
   /** An application file that refers to `@acme/orders-types`, installed next to it at `version`. */
   function useReferred(version: string): void {
-    const file = useRecords({ 'com.acme.app.Cart': { fields: { a: { type: 'string' } } } });
+    const file = useRecords({ 'velo.app.Cart': { fields: { a: { type: 'string' } } } });
     const root = join(file, '..', '..');
     writeFileSync(
       file,
       JSON.stringify({
         version: 1,
         package: { name: 'app' },
-        packages: { 'com.acme.orders': '@acme/orders-types' },
+        packages: { 'velo.orders': '@acme/orders-types' },
         versions: { '@acme/orders-types': '2.1.0' },
         types: {
-          'com.acme.app.Cart': { fields: { a: { type: 'string' } } },
-          'com.acme.orders.Order': { fields: { mine: { type: 'string' } } },
+          'velo.app.Cart': { fields: { a: { type: 'string' } } },
+          'velo.orders.Order': { fields: { mine: { type: 'string' } } },
         },
       }),
     );
@@ -817,8 +816,8 @@ describe('[53.12] types-only packages', () => {
         package: { name: '@acme/orders-types' },
         packages: {},
         types: {
-          'com.acme.orders.Order': { fields: { theirs: { type: 'string' } } },
-          'com.acme.orders.Line': { fields: { qty: { type: 'number' } } },
+          'velo.orders.Order': { fields: { theirs: { type: 'string' } } },
+          'velo.orders.Line': { fields: { qty: { type: 'number' } } },
         },
       }),
     );
@@ -827,9 +826,9 @@ describe('[53.12] types-only packages', () => {
 
   test('[53.12.1] a package that never registers is found from the package that refers to it', () => {
     useReferred('2.3.0');
-    testMatch.same(Object.keys(typeRecords.find('com.acme.orders.Line')?.fields ?? {}), ['qty']);
+    testMatch.same(Object.keys(typeRecords.find('velo.orders.Line')?.fields ?? {}), ['qty']);
     // The referring layers keep their own records of the same FQN.
-    testMatch.same(Object.keys(typeRecords.find('com.acme.orders.Order')?.fields ?? {}), ['mine']);
+    testMatch.same(Object.keys(typeRecords.find('velo.orders.Order')?.fields ?? {}), ['mine']);
   });
 
   test('[53.12.2] a package of another major version than the file was written against is a developer warning', () => {
@@ -861,13 +860,13 @@ describe('[53.12] types-only packages', () => {
 
 describe('[53.11] readers of shapes', () => {
   test('[53.11.1] classOfNode gives the class of a shape, so readers read its fields', () => {
-    useRecords({ 'com.acme.read.Note': { fields: { text: { type: 'string' } } } });
-    const cls = classOfNode(refType('com.acme.read.Note'));
+    useRecords({ 'velo.read.Note': { fields: { text: { type: 'string' } } } });
+    const cls = classOfNode(refType('velo.read.Note'));
     assert.ok(cls !== undefined);
     testMatch.same(
       fieldsOf(cls).map((f) => f.name),
       ['text'],
     );
-    assert.equal(classOfNode(refType('com.acme.read.Missing')), undefined);
+    assert.equal(classOfNode(refType('velo.read.Missing')), undefined);
   });
 });

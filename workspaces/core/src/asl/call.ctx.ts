@@ -8,7 +8,7 @@ import { defineAslRules, type AslRuleSet } from './rules.ts';
  * @see OpenTelemetry Semantic Conventions
  */
 export interface CallHandlerFields {
-  /** The handler: its host class (FQN or name) and method, e.g. `com.acme.OrderController.create`. */
+  /** The handler: its host class (FQN or name) and method, e.g. `velo.OrderController.create`. */
   readonly name: string;
   /** Whether the call succeeded; written when it ends. */
   readonly isOk: boolean;
