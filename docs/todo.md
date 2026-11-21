@@ -154,11 +154,7 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   `registry.ts` `getDefinition`, queue `getJob`; g:nam.2.6); `CommonConfig` in `config/common.ts`
   (g:fil.1.1); the playground's own `zod` and `process.env` parsing (y:zod.1.2, y:env.1.2).
 - [98][low] **More shared copies** (next to [87]-[95]): the data-source `setup.ts` skeleton
-  (`_assertOnce`, 16 repos); cache-aside in cache-mono, entity `repo.ts` and the i18n text cache;
-  the `Intl.getCanonicalLocales` wrapper (core `asl/language.ts`, rule `pipe/src/string.ts`, i18n
-  `locales.ts`); Accept-Language q-sorting (core `language-policy.ts`, i18n); the WebSocket origin
-  check (graphql `graphql-ws.ts`, websocket); cli `readJson` (`local/add`, `deps`, `doctor`,
-  `start`).
+  (`_assertOnce`, 16 repos); cache-aside in cache-mono, entity `repo.ts` and the i18n text cache.
 
 ## Phase 6 (last): documentation and adoption, after the platform itself (user, 2026-11-06)
 

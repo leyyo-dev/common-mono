@@ -6,6 +6,7 @@ import {
 } from '../errors/error-text-source.ts';
 import { languagePolicy } from './language-policy.ts';
 import { aslInboundFilter, defineAslRules } from './rules.ts';
+import { languageTags } from './language-tags.ts';
 
 /**
  * The context fields of the call's language and locale; their tokens are
@@ -140,12 +141,7 @@ class CallLanguageImpl implements CallLanguage {
    * @see BCP 47
    */
   private _canonical(language: string): string {
-    let canonical: string | undefined;
-    try {
-      [canonical] = Intl.getCanonicalLocales(language);
-    } catch {
-      canonical = undefined;
-    }
+    const canonical = languageTags.canonical(language);
     if (canonical === undefined) {
       throw new DeveloperError('leyyo.core.language.invalid', `Not a language tag: ${language}`, {
         language,

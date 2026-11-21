@@ -197,6 +197,7 @@ export {
 } from './registry/rule.ts';
 
 export { isPlainObject } from './constants.ts';
+export { languageTags, type LanguageRange, type LanguageTags } from './asl/language-tags.ts';
 export { timeLimits, type TimeLimits } from './handler/time-limits.ts';
 export { closing, type Closing } from './provider/closing.ts';
 export {

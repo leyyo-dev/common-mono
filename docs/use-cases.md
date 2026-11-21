@@ -1432,7 +1432,10 @@ error texts and enum texts are the application's own mapping.
 `Accept-Language` through `languagePolicy`, and is propagated with the baggage. Importing
 `@leyyo/common-i18n` makes it the core's error text source: an error class `a.b.Name` is written
 with the text `Name` of the root `a.b.error` in the caller's language, with its params.
-`@leyyo/i18n-locale` (leyyo/i18n-mono) adds regions, scripts and fallback chains.
+`@leyyo/i18n-locale` (leyyo/i18n-mono) adds regions, scripts and fallback chains. Both read
+`Accept-Language` with `languageTags.rangesOf` of the core (RFC 9110: `q` in any case, a weight
+that is no `qvalue` such as `q=2` left out) and spell tags with `languageTags.canonical`
+(2026-11-21).
 
 ```json
 {

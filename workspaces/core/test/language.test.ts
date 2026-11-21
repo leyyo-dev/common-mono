@@ -10,7 +10,9 @@ import {
   languagePolicy,
   MapErrorTextSource,
   type LanguagePolicy,
+  languageTags,
 } from '@leyyo/core';
+import { testMatch } from '@leyyo/core/testing';
 
 @ErrorDef({ message: 'Order {{orderId}} is locked', fqn: 'language-test.OrderLockedError' })
 class OrderLockedError extends ConflictError {}
@@ -174,5 +176,29 @@ describe('[28.3] the language policy', () => {
     }, DeveloperError);
     languagePolicy.$testReset();
     assert.equal(languagePolicy.accept('pt-br'), 'pt');
+  });
+});
+
+describe('[28.4] language tags', () => {
+  test('[28.4.1] canonical spells a tag the standard way and refuses a malformed one', () => {
+    assert.equal(languageTags.canonical('TR-tr'), 'tr-TR');
+    assert.equal(languageTags.canonical('en_US'), undefined);
+    assert.equal(languageTags.canonical(''), undefined);
+  });
+
+  test('[28.4.2] an Accept-Language value comes best first; *, q=0 and bad weights are left out', () => {
+    testMatch.same(
+      languageTags.rangesOf('tr-TR, en;Q=0.8, de;q=0.9, *;q=0.1, fr;q=0, nl;q=2, it;q='),
+      [
+        { tag: 'tr-TR', q: 1 },
+        { tag: 'de', q: 0.9 },
+        { tag: 'en', q: 0.8 },
+      ],
+    );
+    testMatch.same(languageTags.rangesOf(''), []);
+  });
+
+  test('[28.4.3] the default policy negotiates with them: Q in any case, a q above 1 refused', () => {
+    assert.equal(languagePolicy.negotiate('nl;q=2, en;Q=0.5'), 'en');
   });
 });

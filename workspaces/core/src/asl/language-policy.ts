@@ -1,4 +1,5 @@
 import { DeveloperError } from '../errors/base.error.ts';
+import { languageTags } from './language-tags.ts';
 
 /**
  * Which language tags a service accepts and how it picks one for a caller. leyyo/core has a
@@ -51,38 +52,22 @@ const ISO_639_1 = /^[a-z]{2}$/;
  */
 class IsoLanguagePolicyImpl implements LanguagePolicy {
   accept(tag: string): string | undefined {
-    const language = this._canonical(tag)?.split('-')[0];
+    const language = languageTags.canonical(tag)?.split('-')[0];
     return language !== undefined && ISO_639_1.test(language) ? language : undefined;
   }
 
   negotiate(header: string): string | undefined {
-    const tags: { tag: string; q: number; order: number }[] = [];
-    header.split(',').forEach((part, order) => {
-      const [raw = '', ...params] = part.split(';').map((p) => p.trim());
-      const q = params.find((p) => p.startsWith('q='));
-      const weight = q === undefined ? 1 : Number(q.slice(2));
-      const tag = raw === '' || raw === '*' ? undefined : this.accept(raw);
-      if (tag !== undefined && Number.isFinite(weight) && weight > 0) {
-        tags.push({ tag, q: weight, order });
+    for (const range of languageTags.rangesOf(header)) {
+      const tag = this.accept(range.tag);
+      if (tag !== undefined) {
+        return tag;
       }
-    });
-    return tags.sort((a, b) => b.q - a.q || a.order - b.order)[0]?.tag;
+    }
+    return undefined;
   }
 
   languageOf(tag: string): string {
     return tag.split('-')[0] ?? tag;
-  }
-
-  /**
-   * The canonical form of a BCP 47 tag, lower case language first; `undefined` when malformed.
-   * @see BCP 47
-   */
-  private _canonical(tag: string): string | undefined {
-    try {
-      return Intl.getCanonicalLocales(tag)[0];
-    } catch {
-      return undefined;
-    }
   }
 }
 
