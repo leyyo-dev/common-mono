@@ -183,10 +183,10 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
     "Platform", like `/personal-data/` (built 2026-11-21): examples that run against the built
     packages through `commands/examples.cjs` (a curated file per page), real outputs, the NestJS
     12.5 way at the end of each section:
-    - security middlewares and JWT: what core has today (`check` middlewares in a fixed order,
-      `@Authenticate`, `@ApiKey`, `@CheckIssuer`, `@CheckAudience`, `@RequireScope`, 401 / 403);
-      grows with the security rewrite and IAM, which wait for the user's own design
-      (`~/.claude/notes/leyyo-iam.md`).
+    - Grow the security page (`/platform/security/`, built 2026-11-21 from leyyo/security-mono:
+      JWT, schemes, permissions, claims, policies, field rules) with gates, record rules
+      (`@AuthorizeQuery`, `@AuthorizeRecord`) and facets, and with the security rewrite and IAM,
+      which wait for the user's own design (`~/.claude/notes/leyyo-iam.md`).
   - The rest of the code, a page each (from a pass over core and every repository, the user,
     2026-11-21), in the same way, grouped as the sidebar groups them:
     - How to define what the catalogs list (the user, 2026-11-21), on the page of its topic and
