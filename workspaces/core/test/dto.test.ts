@@ -25,6 +25,7 @@ import {
   PartialType,
   PickType,
   Pii,
+  Secret,
   redact,
   ruleSets,
   transform,
@@ -174,6 +175,20 @@ describe('[12.2] views', () => {
       testTool.codeOf(() => compileHandler(UserApi, 'typo')),
       'leyyo.core.rule-set.unknown-key',
     );
+  });
+
+  test('[12.2.4] reads @Secret fields from input and never sends them', () => {
+    class AccountDto {
+      @Field('leyyo.core.PlainText') name!: string;
+      @Field('leyyo.core.PlainText') @Secret() apiKey!: string;
+    }
+    const account = parseInput<AccountDto>({ name: 'Kestrel', apiKey: 'kp_test_1' }, AccountDto);
+    assert.equal(account.apiKey, 'kp_test_1');
+    testMatch.same(Object.keys(transform(account, 'response') as object), ['name']);
+    testMatch.same(Object.keys(transform(account, 'response', { view: 'admin' }) as object), [
+      'name',
+    ]);
+    testMatch.like(redact(account), { name: 'Kestrel', apiKey: '***' });
   });
 });
 

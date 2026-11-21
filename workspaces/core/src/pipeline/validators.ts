@@ -1,3 +1,4 @@
+import { piiMasker } from './pii-masker.ts';
 import { definePipe, defineValidator } from './rules.ts';
 
 /** Options of `@Url`. */
@@ -80,6 +81,7 @@ export const Email = defineValidator({
     description: 'An email address: a local part, @ and a domain in lower case',
   },
   canonical: 'leyyo.core.ToEmail',
+  mask: (value) => piiMasker.email(value),
   message: 'Must be an email address',
   check: (value) => (typeof value === 'string' && EMAIL.test(value) ? undefined : {}),
   properties: { 'json-schema': () => ({ format: 'email' }) },

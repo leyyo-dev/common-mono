@@ -174,6 +174,13 @@ export interface ValidatorSpec<O> {
    */
   readonly canonical?: string;
   /**
+   * How a value it checks is masked when it is personal data, by the default mask of `@Pii`:
+   * `e***@mail.example` for an email (`piiMasker` has the common ones). A field of its format
+   * type, or with this validator on it, is masked so; without it `@Pii` masks the whole value.
+   * Never throws.
+   */
+  readonly mask?: (value: unknown) => unknown;
+  /**
    * Named properties for other tools, by kebab-case name: `json-schema` (its part of the schema
    * of the type it sees), later `graphql`. Callers read them through `fieldsOf(cls)`.
    */
@@ -1377,6 +1384,8 @@ setFormatTypeProvider((name) => {
         : {
             name,
             apply: (value, _args, ctx) => primitive.apply(value, [], ctx),
+            // The format masks its values as its validator does (`e***@mail.example`).
+            ...(spec?.mask === undefined ? {} : { mask: spec.mask }),
             ...(primitive.properties === undefined ? {} : { properties: primitive.properties }),
           },
     );

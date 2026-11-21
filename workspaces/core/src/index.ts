@@ -775,6 +775,7 @@ export {
   type LoggedError,
 } from './log/value.ts';
 export { KnownPii, knownPii } from './pipeline/known-pii.ts';
+export { PiiMasker, piiMasker } from './pipeline/pii-masker.ts';
 
 // Node.js: async local storage, config sources and system values, uncaught errors.
 export {

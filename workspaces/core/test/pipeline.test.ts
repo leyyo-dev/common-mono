@@ -31,6 +31,7 @@ import {
   List,
   parseInput,
   Pii,
+  piiMasker,
   redact,
   transform,
   TypeCheckError,
@@ -280,6 +281,46 @@ describe('[9.3] PII and output modes', () => {
     const copied = redact(node) as Record<string, unknown>;
     assert.notEqual(copied, node);
     assert.equal(copied['self'], copied);
+  });
+
+  test('[9.3.4] masks by the mask of a validator: its format type or the decorator', () => {
+    class PersonDto {
+      @Field('leyyo.core.Email') @Pii() email!: string;
+      @Field('leyyo.core.PlainText') @Email() @Pii() backupEmail!: string;
+      @Field('leyyo.core.PlainText[]') @Email.items() @Pii() others!: string[];
+      @Field('leyyo.core.Email') @Pii({ mask: 'full' }) hidden!: string;
+      @Field('leyyo.core.Email') shown!: string;
+    }
+    const person = cast<PersonDto>(
+      {
+        email: 'Emma.Clark@mail.example',
+        backupEmail: 'emma@velo.example',
+        others: ['liam@mail.example', 'x@mail.example'],
+        hidden: 'noah@mail.example',
+        shown: 'olivia@mail.example',
+      },
+      PersonDto,
+    );
+    testMatch.like(redact(person), {
+      email: 'E***@mail.example',
+      backupEmail: 'e***@velo.example',
+      others: ['l***@mail.example', 'x***@mail.example'],
+      hidden: '***',
+      // Without @Pii a value stays, even with a mask.
+      shown: 'olivia@mail.example',
+    });
+  });
+
+  test('[9.3.5] piiMasker keeps only what a reader needs', () => {
+    assert.equal(piiMasker.full(), '***');
+    assert.equal(piiMasker.last('+905550100000'), '*********0000');
+    assert.equal(piiMasker.last('1234'), '***');
+    assert.equal(piiMasker.last(4242424242424242, 4), '************4242');
+    assert.equal(piiMasker.ends('GB82WEST12345698765432', 2, 4), 'GB****************5432');
+    assert.equal(piiMasker.ends('GB8254', 2, 4), '***');
+    assert.equal(piiMasker.email('emma@mail.example'), 'e***@mail.example');
+    assert.equal(piiMasker.email('no-at-sign'), '***');
+    assert.equal(piiMasker.email('@mail.example'), '***');
   });
 });
 

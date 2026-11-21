@@ -17,7 +17,7 @@ export interface TypeRecordField {
   readonly rules?: readonly { readonly fqn: string; readonly options?: unknown }[];
   /** Set by the server (`ServerSet<T>`): ignored in input, read-only in documents. */
   readonly serverSet?: boolean;
-  /** A secret (`Secret<T>`): masked in logs and answers. */
+  /** A secret (`Secret<T>`): masked in logs and error params, never sent in answers. */
   readonly secret?: boolean;
   /** `Discriminated<field, map>`: the field and the value of each member's FQN. */
   readonly discriminator?: {

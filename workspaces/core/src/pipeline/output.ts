@@ -6,8 +6,9 @@ import { resolveType } from '../types/type-registry.ts';
 import { runPipes } from './input.ts';
 import { fieldGuard, type AccessCaller } from '../auth/auth.ts';
 import { knownPii } from './known-pii.ts';
+import { piiMasker } from './pii-masker.ts';
 import type { RuleSet } from './rule-set.ts';
-import { definePipe, fieldsOf, isDto, REMOVE, type FieldSpec } from './rules.ts';
+import { definePipe, fieldsOf, isDto, REMOVE, type FieldSpec, type RuleContext } from './rules.ts';
 
 /** How `@Pii` masks a value: by its type's mask (default), entirely, partly, or not at all. */
 export type PiiMask = 'type' | 'full' | 'partial' | 'remove';
@@ -15,14 +16,12 @@ export type PiiMask = 'type' | 'full' | 'partial' | 'remove';
 /** Options of `@Pii`. */
 export interface PiiOptions {
   /**
-   * `type` (default): the `mask` of the field's type (e.g. an email or a phone type), else
-   * `full`. `full`: `***`. `partial`: only the last 4 characters stay. `remove`: the field is
-   * left out.
+   * `type` (default): the `mask` of the field's type (a format type such as `leyyo.core.Email`)
+   * or of a validator on the field (`@Email()`): `e***@mail.example`; without one, `full`.
+   * `full`: `***`. `partial`: only the last 4 characters stay. `remove`: the field is left out.
    */
   readonly mask?: PiiMask;
 }
-
-const FULL = '***';
 
 /** Applies `fn` to every item of a collection, keeping its kind; other values directly. */
 function eachItem(value: unknown, fn: (item: unknown) => unknown): unknown {
@@ -41,13 +40,30 @@ function eachItem(value: unknown, fn: (item: unknown) => unknown): unknown {
   return fn(value);
 }
 
-const full = (value: unknown): unknown => eachItem(value, () => FULL);
+const full = (value: unknown): unknown => eachItem(value, () => piiMasker.full());
 
-const partial = (value: unknown): unknown =>
-  eachItem(value, (item) => {
-    const text = typeof item === 'string' ? item : String(item);
-    return text.length > 4 ? `${'*'.repeat(text.length - 4)}${text.slice(-4)}` : FULL;
-  });
+const partial = (value: unknown): unknown => eachItem(value, (item) => piiMasker.last(item));
+
+/**
+ * The mask of a validator on the field that checks this value (`@Email()` on a text field): one
+ * of its own scope, or of the items of the value as a whole.
+ */
+function maskByRule(value: unknown, ctx: RuleContext): unknown {
+  const field = fieldsOf(ctx.owner).find((f) => f.name === ctx.field);
+  for (const validator of field?.validators ?? []) {
+    const mask = validator.spec.mask;
+    if (mask === undefined) {
+      continue;
+    }
+    if (validator.scope === ctx.scope) {
+      return mask(value);
+    }
+    if (ctx.scope === 'self' && validator.scope === 'items') {
+      return eachItem(value, mask);
+    }
+  }
+  return undefined;
+}
 
 /** Masks a value by the `mask` of its declared type, walking collections and unions. */
 function maskByType(value: unknown, node: TypeNode): unknown {
@@ -92,7 +108,8 @@ function maskByType(value: unknown, node: TypeNode): unknown {
 
 /**
  * Marks a field as personal data: in the `log` mode (logs, error params) its value is masked by
- * the mask of its type, unless `mask` says otherwise. Empty values stay as they are.
+ * the mask of a validator on the field or of its type, unless `mask` says otherwise. Empty values
+ * stay as they are.
  * @see GDPR
  */
 export const Pii = definePipe<PiiOptions | undefined>({
@@ -104,7 +121,7 @@ export const Pii = definePipe<PiiOptions | undefined>({
     }
     switch (options?.mask ?? 'type') {
       case 'type':
-        return maskByType(value, ctx.node);
+        return maskByRule(value, ctx) ?? maskByType(value, ctx.node);
       case 'full':
         return full(value);
       case 'partial':
@@ -131,8 +148,9 @@ export interface ViewOptions {
 /**
  * Copies a value for the way out, running the field pipes of `mode` on every DTO instance it
  * contains: `response` before a value is sent, `log` before it is logged or put into an error.
- * `@Exclude` fields never leave; in `response` mode `@Expose` fields leave only in their views.
- * The input is never changed; shared and circular references are copied once.
+ * `@Exclude` fields never leave; in `response` mode `@Secret` fields never leave (they are read
+ * from input only, `writeOnly` in the OpenAPI document) and `@Expose` fields leave only in their
+ * views. The input is never changed; shared and circular references are copied once.
  */
 export function transform(
   value: unknown,
@@ -142,9 +160,15 @@ export function transform(
   return copy(value, mode, new WeakMap(), options);
 }
 
-/** Whether a field leaves in this mode and view: never when excluded, by its views in responses. */
+/**
+ * Whether a field leaves in this mode and view: never when excluded, never a secret in responses
+ * (its log copy is masked), by its views in responses.
+ */
 function isSent(field: FieldSpec, mode: 'response' | 'log', options: ViewOptions): boolean {
   if (field.exclude) {
+    return false;
+  }
+  if (mode === 'response' && isSecret(field)) {
     return false;
   }
   const expose = field.expose;
@@ -154,6 +178,14 @@ function isSent(field: FieldSpec, mode: 'response' | 'log', options: ViewOptions
   const isSameSet =
     expose.set === undefined || options.viewSet === undefined || expose.set === options.viewSet;
   return options.view !== undefined && isSameSet && expose.keys.includes(options.view);
+}
+
+/** The FQN of `@Secret`; the pipeline knows it by name, so it doesn't depend on the config module. */
+const SECRET_FQN = 'leyyo.core.Secret';
+
+/** Whether a field carries `@Secret`. */
+function isSecret(field: FieldSpec): boolean {
+  return field.pipes.get('log')?.some((pipe) => pipe.spec.fqn === SECRET_FQN) === true;
 }
 
 /** The fields of a DTO by name, made once per class (`fieldsOf` is cached too). */

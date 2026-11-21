@@ -131,9 +131,13 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
   `RuleViolationError`s (code = validator FQN = i18n key, path). A throwing pipe is a
   `DeveloperError` (`leyyo.core.pipe.failed`). `TypeDef.mask` tells how a type's values are
   masked; `@Pii({ mask: 'type' | 'full' | 'partial' | 'remove' })` masks a field in `log` mode
-  (default: its type's mask, else `***`; items of collections, records and the non-empty member
-  of unions by their type). Without `@Pii` nothing is masked. `transform(value, 'response' |
-'log')` copies values running that mode's pipes; `redact(value)` is the log copy.
+  (default: the mask of a validator on the field or of its type, else `***`; items of
+  collections, records and the non-empty member of unions by their type). A validator gives its
+  mask as `mask` and its format type takes it: `leyyo.core.Email` masks as `e***@mail.example`
+  (2026-11-21); `piiMasker` (`full`, `last`, `ends`, `email`) holds the common masks. Without
+  `@Pii` nothing is masked. `transform(value, 'response' | 'log')` copies values running that
+  mode's pipes; `redact(value)` is the log copy; `@Secret` fields never leave in `response` mode
+  (2026-11-21).
 
 - **Phase 2c-2a step 1, registry axes and lookup:** every definition has one `category`
   (`BUILTIN_CATEGORIES`; `marker` by default; `defineCategory` adds more; `system` is reserved:

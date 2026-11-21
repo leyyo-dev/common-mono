@@ -228,6 +228,26 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
     `maxVer` per page, `<Since>` / `<Until>` blocks; "Versions of the docs" in
     `docs/site-home.md`); radar's notifications link to its changelog and migration pages, its
     tutorials open their blueprint in studio.
+  - Write a page of its own for each of these topics (the user, 2026-11-21), in the sidebar group
+    "Platform", like `/personal-data/` (built 2026-11-21): examples that run against the built
+    packages through a generator of `commands/` (`pii.cjs` is the model), real outputs, the NestJS
+    12.5 way at the end of each section:
+    - the call context (ASL): how a context starts, its fields and their rules (`pii`, `propagate`,
+      `setOnce`, `render`, `attribute`); the other pages link to it ("asl her yerde", the user);
+    - carrying the correlation id and the caller's values across calls (HTTP, broker, MQTT);
+    - reading headers (leyyo/caller-mono);
+    - dependency injection;
+    - lazy loading;
+    - types: generics, unions (or), intersections (and), tuples;
+    - rules;
+    - the overrider;
+    - decorator utilities: defining, tagging, filtering, clearing;
+    - config;
+    - settings;
+    - security middlewares and JWT: what core has today (`check` middlewares in a fixed order,
+      `@Authenticate`, `@ApiKey`, `@CheckIssuer`, `@CheckAudience`, `@RequireScope`, 401 / 403);
+      grows with the security rewrite and IAM, which wait for the user's own design
+      (`~/.claude/notes/leyyo-iam.md`).
 - [23][low] Write tutorials and a getting-started guide.
 
 ## From the SDK list (user, 2026-11-18)
