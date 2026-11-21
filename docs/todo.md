@@ -147,8 +147,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   the org's; with it, whether `create-leyyo` goes to npmjs and what happens to the 32 old
   `@leyyo/*` packages there (deprecate or leave).
 
-- [94][low] One classification of **node-redis errors**: the redis drivers of vector, search and
-  timeseries each map them in their own `errorClassOf`. Decide where the shared copy lives.
 - [97][low] **Rule conformance of the audit**: 48 exported instances not typed with an interface
   (g:sty.2.3; e.g. core `attach-guard.ts`, `handler/duration.ts`, app `bulk-runner.ts`); loose
   functions in http `hook-transport.ts`, server `stream.ts`, `body.ts`, `function.ts`, playbook
@@ -194,7 +192,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
     "Platform", like `/personal-data/` (built 2026-11-21): examples that run against the built
     packages through `commands/examples.cjs` (a curated file per page), real outputs, the NestJS
     12.5 way at the end of each section:
-    - lazy loading (with how to add a unit to the catalog);
     - types: generics, unions (or), intersections (and), tuples;
     - rules;
     - the overrider;
