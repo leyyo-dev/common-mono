@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   AllowExtraProperties,
+  cast,
   config,
   Container,
   DeveloperError,
@@ -605,6 +606,24 @@ describe('[53.7] undeclared fields, limits and marks', () => {
         ?.pipes.get('log')
         ?.map((p) => p.spec.fqn),
       ['leyyo.core.Secret'],
+    );
+  });
+
+  test('[53.7.7] a cast of an answer logs its dropped fields as output, apart from the input', () => {
+    const lines = logger.$testCapture();
+    class Shared {
+      @Field('string') name!: string;
+    }
+    parseInput({ name: 'a', role: 'admin' }, Shared);
+    const answer = cast<Shared>({ name: 'b', secret: 'x' }, Shared, { side: 'output' });
+    assert.ok(!('secret' in answer));
+    const dropped = lines.filter((l) => l.message.startsWith('undeclared '));
+    testMatch.same(
+      dropped.map((l) => [l.message, l.fields?.['keys']]),
+      [
+        ['undeclared input fields were dropped', ['role']],
+        ['undeclared output fields were dropped', ['secret']],
+      ],
     );
   });
 });

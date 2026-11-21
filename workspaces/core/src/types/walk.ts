@@ -135,6 +135,12 @@ export interface WalkOptions {
    * (drop them, the default), `allow` (keep them as they came) or `reject` (an error).
    */
   readonly extra?: 'strip' | 'allow' | 'reject';
+  /**
+   * Which side of a handler the walked value is: `input` (what a caller sent, the default) or
+   * `output` (what a handler answers). It only changes the words of the warning about dropped
+   * fields.
+   */
+  readonly side?: 'input' | 'output';
   /** Called for every matched value, in the order they are left. */
   readonly visitors?: readonly TypeVisitor[];
   /** Walks DTO fields; see `FieldRunner`. */
@@ -218,6 +224,8 @@ export class WalkContext {
   readonly maxKeys: number;
   /** What a DTO does with undeclared input fields, unless it says so itself. */
   readonly extra: 'strip' | 'allow' | 'reject';
+  /** Which side of a handler the walked value is; see `WalkOptions.side`. */
+  readonly side: 'input' | 'output';
   private readonly _resolve: TypeResolver;
   private readonly _visitors: readonly TypeVisitor[];
   private readonly _fieldRunner: FieldRunner | undefined;
@@ -236,6 +244,7 @@ export class WalkContext {
     this.maxItems = options.maxItems ?? Number.POSITIVE_INFINITY;
     this.maxKeys = options.maxKeys ?? Number.POSITIVE_INFINITY;
     this.extra = options.extra ?? 'strip';
+    this.side = options.side ?? 'input';
     this._resolve = resolve;
     this._visitors = options.visitors ?? [];
     this._fieldRunner = options.fieldRunner;
@@ -376,6 +385,7 @@ export class WalkContext {
       maxItems: this.maxItems,
       maxKeys: this.maxKeys,
       extra: this.extra,
+      side: this.side,
       path: this._root,
       ...(this._fieldRunner === undefined ? {} : { fieldRunner: this._fieldRunner }),
     });

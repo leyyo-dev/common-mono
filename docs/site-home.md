@@ -335,10 +335,9 @@ Tags: `short-code`.
 
 Checked against NestJS 12.5.1 (2026-11-20). Todo [127] is built in common-mono (`routesOf` of
 `@leyyo/common-http` reads the signature from `types.json`, `typeRecords.signatureOf` of
-`@leyyo/core`); the card goes on the site (`generics-runtime`) once common-mono is published and
-doc-mono, http-mono and server-mono take the new `@leyyo/common-http` and `@leyyo/core`. Until
-then the published packages document a signature-only route as `204 Done` and the remote does not
-cast its answer; the server's check of the answer already works with the published core.
+`@leyyo/core`); on the site (`generics-runtime`) since 2026-11-21: common-mono is published (`@leyyo/core` 2.0.49,
+`@leyyo/common-http` 2.0.46) and
+doc-mono, http-mono and server-mono took them (their published ranges cover them).
 
 Every list answers a page of orders. Check the items, document them.
 
@@ -404,9 +403,10 @@ Fair notes: the class path of Nest (class-validator, `@ApiExtraModels` + `getSch
 documents a generic page but checks no items. nestia (community, typia's compiler transform) reads
 the return type too: `@TypedRoute.Get()` checks and serializes `Page<OrderDto>` and its generator
 documents it. `leyyo gen` reads the types once, at build time, into `types.json`; a controller
-without an FQN gets no record (no warning yet: cli-mono todo [29]). Wording found on the way: the
-warn line of a dropped answer field says "undeclared input fields", `invalid-output` says "does
-not match its @Output" for a route without one, and OpenAPI describes the 200 answer as "Done".
+without an FQN gets no record (no warning yet: cli-mono todo [29]). Three texts found on the way were fixed the same day: a dropped answer field is
+logged as "undeclared output fields", `invalid-output` names the return type of a route without
+`@Output`, and OpenAPI describes a 200 answer as "OK" (core `handler.test.ts` [10.1.7], [10.6.3],
+doc-mono openapi [1.1.14]).
 
 ### 3. A full API from one entity (cards 3 and 4 merged, 2026-11-20)
 
@@ -824,7 +824,8 @@ Tags: `standardization` (`guidance` of the table above would fit better; it is n
 
 Checked against NestJS 12.5.1 (2026-11-20). Todo [132] is built in common-mono (`container.lock()`
 checks the `@Inject` accessor keys); the card goes on the site (`errors-with-fix`) once
-common-mono is published. With the published `@leyyo/core` a missing accessor key still shows up
+common-mono is published (it was, as `@leyyo/core` 2.0.49, on 2026-11-20; on the site
+(`errors-with-fix`), the user's choice: keep it). Before 2.0.49 a missing accessor key showed up
 at its first read. The gap to Nest in this example is narrow: Nest 12.5 also fails the start,
 names the cause and links its docs; the card rests on the same shape for every developer error.
 
@@ -1924,9 +1925,9 @@ providers and constructor injection turned into `@Injectable` and `@Inject` acce
 with one input DTO per route, class-validator DTOs into `@Field` types and rules, Nest exceptions
 into leyyo error classes, `main.ts` and the tsconfig. What it cannot convert (guards,
 interceptors, pipes, filters, string tokens, `@nestjs/config`, microservices, GraphQL, ORM
-entities, Jest specs) is marked `// TODO(leyyo-convert): ...` and listed in the report, never
-skipped. On its Velo rentals fixture it converts 78% by itself (cli-mono test [18.1.x]); the
-measure on real projects is still to come (cli-mono todo [3]).
+entities, Jest specs) stays live in a `// leyyo-convert#N:start` ... `end` region, recorded in
+`leyyo-convert.json` and listed in the report, never skipped. Its Velo rentals fixture (cli-mono `convert.test.ts` [18.x]) shows every kind of
+record; runs on real projects are still to come (cli-mono todo [3]).
 
 Waits: the publish of `@leyyo/cli`, and a drawn card with the report of a real run (there is no
 NestJS counterpart to compare; the card shows the leyyo side and the report).

@@ -221,6 +221,45 @@ describe('[10.1] compiled handlers', () => {
       'leyyo.core.handler.wrong-host',
     );
   });
+
+  test('[10.1.7] a dropped answer field is logged as output, a wrong answer names its @Output', async () => {
+    const records = logger.$testCapture();
+    class ReceiptDto {
+      @Field('leyyo.core.Integer') total!: number;
+    }
+    @Controller()
+    class ReceiptController {
+      @Post('/receipts')
+      @Output(ReceiptDto)
+      create(): unknown {
+        return { total: 3, secret: 'x' };
+      }
+
+      @Post('/wrong-receipts')
+      @Output(ReceiptDto)
+      wrong(): unknown {
+        return { total: 'many' };
+      }
+    }
+    testMatch.like(await plan('create', ReceiptController).invoke(undefined), {
+      ok: true,
+      body: { total: 3 },
+    });
+    const dropped = records.filter((r) => r.message.startsWith('undeclared '));
+    testMatch.same(
+      dropped.map((r) => [r.message, r.fields?.['keys']]),
+      [['undeclared output fields were dropped', ['secret']]],
+    );
+    testMatch.like(await plan('wrong', ReceiptController).invoke(undefined), {
+      ok: false,
+      status: 500,
+    });
+    const failed = records.find((r) => r.error?.code === 'leyyo.core.handler.invalid-output');
+    assert.equal(
+      failed?.error?.message,
+      'ReceiptController.wrong returned a value that does not match its @Output',
+    );
+  });
 });
 
 describe('[10.2] context and serialization', () => {
@@ -839,5 +878,61 @@ describe('[10.6] signatures from types.json', () => {
     const handler = plan('count', CountController);
     testMatch.like(await handler.invoke({ quantity: '4' }), { ok: true, body: 5 });
     testMatch.like(handler.input, { kind: 'ref', name: 'handlertest.CountLine' });
+  });
+
+  test('[10.6.3] an answer typed by the recorded signature names its return type, not an @Output', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'leyyo-signature-'));
+    onTestFinished(() => {
+      packageAssets.$testReset();
+      typeRecords.$testReset();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    mkdirSync(join(dir, 'leyyo'));
+    writeFileSync(
+      join(dir, 'leyyo', 'types.json'),
+      JSON.stringify({
+        version: 1,
+        package: { name: 'app' },
+        types: {
+          'handlertest.Stock': { fields: { quantity: { type: 'leyyo.core.Integer' } } },
+        },
+        handlers: {
+          'handler-test.StockController.get': { output: 'handlertest.Stock' },
+          'handler-test.StockController.wrong': { output: 'handlertest.Stock' },
+        },
+      }),
+    );
+    packageAssets.useAppDir(dir);
+    typeRecords.$testReset();
+    @Controller()
+    @FqnOfSignature('handler-test.StockController')
+    class StockController {
+      @Post('/stock')
+      get(): { quantity: number } {
+        return { quantity: 2 };
+      }
+
+      @Post('/wrong-stock')
+      wrong(): { quantity: number } {
+        return { quantity: -2.5 };
+      }
+    }
+    const records = logger.$testCapture();
+    testMatch.like(await plan('get', StockController).invoke(undefined), {
+      ok: true,
+      body: { quantity: 2 },
+    });
+    testMatch.like(await plan('wrong', StockController).invoke(undefined), {
+      ok: false,
+      status: 500,
+    });
+    const failed = records.find((r) => r.error?.code === 'leyyo.core.handler.invalid-output');
+    assert.equal(
+      failed?.error?.message,
+      'handler-test.StockController.wrong returned a value that does not match its return type',
+    );
+    testMatch.like(failed.error.params, {
+      hint: "The handler's return value is cast to the return type of its signature (types.json); fields not in it are dropped and a field of another type is refused.",
+    });
   });
 });

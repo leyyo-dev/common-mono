@@ -265,10 +265,9 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 
 ## From the card check against NestJS 12.5 (user, 2026-11-20)
 
-- [128][mid] Fix the warning of output stripping in `workspaces/core/src/pipeline/dto.ts`: on an
-  `@Output` it logs "undeclared input fields were dropped" and its fix suggests
-  `@AllowExtraProperties()`, which would turn the output whitelist off; a DTO with `@Strict` or
-  `extra: 'reject'` used as `@Output` answers 500 whenever the row has extra columns.
+- [128][mid] Decide what a DTO with `@Strict` or `extra: 'reject'` does as an `@Output`
+  (`workspaces/core/src/pipeline/dto.ts`): it answers 500 whenever the row has extra columns
+  (the warning of a dropped output field got its own text on 2026-11-20).
 - [129][mid] Let input skip the type check of a `@ServerSet` field: `@Field('leyyo.core.PlainText')
 @ServerSet() id!: string` makes `parseInput({ id: 'forged', ... })` throw `TypeMismatchError`
   ("Expected leyyo.core.PlainText at $.id, got undefined"), so every input is refused; only

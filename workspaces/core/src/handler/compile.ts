@@ -207,7 +207,14 @@ export function compileHandler(
     const toBody = (value: unknown): unknown =>
       serialize(
         transform(
-          outputNode === undefined ? value : shapeOutput(value, outputNode, where),
+          outputNode === undefined
+            ? value
+            : shapeOutput(
+                value,
+                outputNode,
+                where,
+                output === undefined ? 'signature' : 'decorator',
+              ),
           'response',
           viewOptions,
         ),
@@ -475,10 +482,24 @@ function resolveViewSet(output: IoOptions, where: string): RuleSet | undefined {
   }
 }
 
+/**
+ * Where the output type of a handler came from, in the words of its errors: its `@Output`, or
+ * the return type of its signature (types.json, from leyyo gen) when it has no `@Output`.
+ */
+const OUTPUT_SOURCES = {
+  decorator: { name: 'its @Output', type: 'its @Output type' },
+  signature: { name: 'its return type', type: 'the return type of its signature (types.json)' },
+} as const;
+
 /** Casts the result to the declared output type; a mismatch is a bug of the handler (500). */
-function shapeOutput(result: unknown, node: TypeNode, where: string): unknown {
+function shapeOutput(
+  result: unknown,
+  node: TypeNode,
+  where: string,
+  source: keyof typeof OUTPUT_SOURCES,
+): unknown {
   try {
-    return cast(result, node);
+    return cast(result, node, { side: 'output' });
   } catch (e) {
     // Paths and type names only; the values stay in the wrapped error's `sensitive`.
     const mismatches =
@@ -488,16 +509,17 @@ function shapeOutput(result: unknown, node: TypeNode, where: string): unknown {
               `${i.path}: expected ${String(i.params['expected'])}, got ${String(i.params['actual'])}`,
           )
         : [];
-    throw DeveloperError.from(e, `${where} returned a value that does not match its @Output`, {
+    const words = OUTPUT_SOURCES[source];
+    throw DeveloperError.from(e, `${where} returned a value that does not match ${words.name}`, {
       $code: 'leyyo.core.handler.invalid-output',
       // The wrapped TypeCheckError is a 422; a wrong output is the server's fault.
       $status: 500,
       ...(mismatches.length === 0 ? {} : { mismatches }),
-      hint: "The handler's return value is cast to its @Output type; fields not in it are dropped and a field of another type is refused.",
+      hint: `The handler's return value is cast to ${words.type}; fields not in it are dropped and a field of another type is refused.`,
       fix:
         mismatches.length === 0
-          ? `Return a value of the @Output type of ${where}, or change the type.`
-          : `Fix in what ${where} returns, or in its @Output type:\n${mismatches.join('\n')}`,
+          ? `Make ${where} return a value of ${words.type}, or change the type.`
+          : `Fix in what ${where} returns, or in ${words.type}:\n${mismatches.join('\n')}`,
     });
   }
 }

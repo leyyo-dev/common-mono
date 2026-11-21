@@ -9,23 +9,43 @@ import { classRulesOf, extraModeOf, fieldsOf, genericsOf, isDto, isShape } from 
 
 const log = logger.named('leyyo.core.Dto');
 
-/** When the undeclared keys of a DTO were last logged, by its class; at most once a minute. */
-const extraLogged = new WeakMap<AnyClass, number>();
+/**
+ * When the undeclared keys of a DTO were last logged, by side and class; at most once a minute
+ * each, so a dropped output field never hides a dropped input field of the same DTO.
+ */
+const extraLogged = {
+  input: new WeakMap<AnyClass, number>(),
+  output: new WeakMap<AnyClass, number>(),
+};
 const EXTRA_LOG_MS = 60_000;
 
-/** Logs the keys a DTO dropped (never their values), at most once a minute per DTO. */
-function logDropped(cls: AnyClass, name: string, keys: readonly string[]): void {
+/** The warning about dropped keys, by the side they were dropped from. */
+const DROPPED = {
+  input: {
+    message: 'undeclared input fields were dropped',
+    fix: 'Declare the fields, or mark the DTO @AllowExtraProperties() or @Strict().',
+  },
+  output: {
+    message: 'undeclared output fields were dropped',
+    fix: 'Declare the fields in the DTO of the answer, or leave them out of what the handler returns.',
+  },
+} as const;
+
+/** Logs the keys a DTO dropped (never their values), at most once a minute per DTO and side. */
+function logDropped(
+  cls: AnyClass,
+  name: string,
+  keys: readonly string[],
+  side: 'input' | 'output',
+): void {
   const now = Date.now();
-  const last = extraLogged.get(cls);
+  const logged = extraLogged[side];
+  const last = logged.get(cls);
   if (last !== undefined && now - last < EXTRA_LOG_MS) {
     return;
   }
-  extraLogged.set(cls, now);
-  log.warn('undeclared input fields were dropped', {
-    type: name,
-    keys,
-    fix: 'Declare the fields, or mark the DTO @AllowExtraProperties() or @Strict().',
-  });
+  logged.set(cls, now);
+  log.warn(DROPPED[side].message, { type: name, keys, fix: DROPPED[side].fix });
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -133,7 +153,7 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
             output[key] = input[key];
           }
         } else if (extra.length > 0) {
-          logDropped(cls, name, extra);
+          logDropped(cls, name, extra, ctx.side);
         }
       }
       // The rules of the class check the whole object once its fields are right.
