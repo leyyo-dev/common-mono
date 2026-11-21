@@ -323,11 +323,6 @@ the same name in samet-it are their model (read with the user's leave).
 
 ## Velo in docs and tests (user, 2026-11-18)
 
-- [125][mid] Move the example domain of the docs to the Velo bicycle shop where it reads
-  naturally: an order of a bike, `Product` → `Bike` (`velo.catalog.Bike` of `veloFqns`). The
-  names are Velo's already (`velo.*` FQNs, `@velo`); tests move to the dictionary only when they
-  change for another reason.
-
 ## From the card check against NestJS 12.5 (user, 2026-11-20)
 
 - [134][low] Leave the internal entries out of `asl.snapshot()` (`asl/asl.ts` near 325): it shows
