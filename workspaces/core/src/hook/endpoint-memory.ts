@@ -26,6 +26,13 @@ const REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
  * targets (a topic per tenant or device) pass it.
  */
 const MAX_ENDPOINTS = 10_000;
+/**
+ * How many endpoints a refresh sends at once; the next ones follow after `REFRESH_PAUSE_MS`, so a
+ * full memory never sends 10,000 events in one burst.
+ */
+const REFRESH_BATCH = 100;
+/** The pause between two batches of a refresh. */
+const REFRESH_PAUSE_MS = 1000;
 /** How often endpoints left out of a full memory are logged at most. */
 const DROP_LOG_INTERVAL_MS = 60_000;
 
@@ -75,7 +82,7 @@ export class EndpointMemory<K extends RememberedEndpoint> {
       }
       this._known.set(joined, known);
       this._timer ??= setInterval(() => {
-        this.refresh();
+        void this.refresh();
       }, REFRESH_MS);
       this._timer.unref();
     }
@@ -96,16 +103,31 @@ export class EndpointMemory<K extends RememberedEndpoint> {
     };
   }
 
-  /** Sends the declared endpoints again, and the observed ones used since the last refresh. */
-  refresh(): void {
-    for (const known of this._known.values()) {
-      if (known.isDeclared) {
-        this._resend.declared(known);
+  /**
+   * Sends the declared endpoints again, and the observed ones used since the last refresh: the
+   * first `REFRESH_BATCH` at once, the next ones a batch a second, so a central registry is never
+   * flooded. Resolves when the last batch went out; a memory cleared meanwhile stops it.
+   */
+  async refresh(): Promise<void> {
+    const all = [...this._known.values()];
+    for (let start = 0; start < all.length; start += REFRESH_BATCH) {
+      if (start > 0) {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, REFRESH_PAUSE_MS).unref();
+        });
+        if (this._known.size === 0) {
+          return;
+        }
       }
-      if (known.isObserved && known.isUsed) {
-        this._resend.observed(known);
+      for (const known of all.slice(start, start + REFRESH_BATCH)) {
+        if (known.isDeclared) {
+          this._resend.declared(known);
+        }
+        if (known.isObserved && known.isUsed) {
+          this._resend.observed(known);
+        }
+        known.isUsed = false;
       }
-      known.isUsed = false;
     }
   }
 

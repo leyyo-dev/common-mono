@@ -7,6 +7,7 @@ import {
   type DecoratorSpec,
 } from '../registry/registry.ts';
 import { injectableDef, type KeyRef } from '../di/container.ts';
+import { MAX_TIMER_MS } from '../constants.ts';
 
 /** Stages whose hooks injectable classes can join. */
 export type HookStage = 'bootstrap' | 'ready' | 'drain' | 'shutdown';
@@ -49,13 +50,16 @@ function hookRules(
     category: 'lifecycle',
     validate(options) {
       const timeoutMs = options?.timeoutMs;
-      if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
+      if (
+        timeoutMs !== undefined &&
+        (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMER_MS)
+      ) {
         throw new DeveloperError(
           'leyyo.core.lifecycle.invalid-timeout',
-          `@${NAMES[stage]} timeoutMs must be a positive number`,
+          `@${NAMES[stage]} timeoutMs must be a positive number up to ${String(MAX_TIMER_MS)}`,
           {
             timeoutMs,
-            hint: 'A hook fails when it runs longer than its timeoutMs, so only a positive finite time can be met.',
+            hint: `A hook fails when it runs longer than its timeoutMs, so only a positive finite time can be met; above ${String(MAX_TIMER_MS)} ms (the longest timer of Node) the timer would fire after 1 ms.`,
             fix: `Give a positive number of milliseconds: @${NAMES[stage]}({ timeoutMs: 5000 }), or leave it out for the lifecycle's hookTimeoutMs.`,
           },
         );

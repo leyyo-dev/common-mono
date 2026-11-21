@@ -158,7 +158,7 @@ class MessagingHookToolImpl implements MessagingHookTool {
 
   assigned(hooks: HookSet<MessagingHook>, input: MessagingEndpointInput): void {
     const known = this._remember(hooks, input);
-    const details = JSON.stringify(input.details ?? {});
+    const details = detailsKey(input.details ?? {});
     if (details !== known.details) {
       known.details = details;
       this._send({ ...known, input }, 'endpointAssigned', 'assigned');
@@ -182,7 +182,7 @@ class MessagingHookToolImpl implements MessagingHookTool {
   }
 
   $testRefresh(): void {
-    this._memory.refresh();
+    void this._memory.refresh();
   }
 
   private _sendChange(
@@ -261,3 +261,23 @@ export const messagingHookTool: MessagingHookTool = new MessagingHookToolImpl();
 testResets.register('leyyo.core.messaging-hook-tool', () => {
   messagingHookTool.$testReset();
 });
+
+/**
+ * The details as a text to tell a change: a bigint as its digits and an object met again on the
+ * way as `[cycle]`, so a value a library hands over never makes the report throw.
+ */
+function detailsKey(details: object): string {
+  const seen = new WeakSet<object>();
+  return JSON.stringify(details, (_key, value: unknown) => {
+    if (typeof value === 'bigint') {
+      return value.toString();
+    }
+    if (typeof value === 'object' && value !== null) {
+      if (seen.has(value)) {
+        return '[cycle]';
+      }
+      seen.add(value);
+    }
+    return value;
+  });
+}

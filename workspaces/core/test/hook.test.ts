@@ -19,6 +19,7 @@ import {
   sourceHookTool,
   sourceSettings,
   hub,
+  HubTimeoutError,
   messagingHookTool,
   messagingPolicyTool,
   type MessagingHook,
@@ -627,5 +628,59 @@ describe('[36.10] paused and resumed readers', () => {
       change: { reason: 'downstream is down', by: 'ops' },
     });
     testMatch.like(sent[1]?.data, { kind: 'resumed', change: {} });
+  });
+});
+
+describe('[36.11] limits of the hooks', () => {
+  test('[36.11.1] a hook that never settles fails deliver after HUB_CALL_TIMEOUT_MS', async () => {
+    config.load({ sources: [testTool.source({ HUB_CALL_TIMEOUT_MS: 20 }, 'env')] });
+    const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
+    hooks.add({ opened: () => new Promise<void>(() => undefined) });
+    const error = await testTool.rejectionOf(hooks.$leyyo.deliver('opened', () => ({})));
+    assert.ok(error instanceof HubTimeoutError);
+    testMatch.like(error.params, { step: 'hook', area: 'test', event: 'opened', timeoutMs: 20 });
+  });
+
+  test('[36.11.2] details with a bigint or a cycle are reported, not thrown', async () => {
+    const sent: { channel: string; data: object }[] = [];
+    sourceHooks.hook(testTool.transport(sent));
+    const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
+    const looped: Record<string, unknown> = { offset: 12n };
+    looped['self'] = looped;
+    const input = {
+      area: 'broker',
+      tech: 'kafka',
+      source: 'main',
+      role: 'reader',
+      target: 'rentals.rental-started',
+      group: 'velo.rentals',
+      mode: 'shared',
+    } as const;
+    assert.doesNotThrow(() => {
+      messagingHookTool.assigned(area, { ...input, details: looped });
+    });
+    await testTool.settle();
+    assert.equal(sent.filter((e) => e.channel === 'broker.endpoint-assigned').length, 1);
+  });
+
+  test('[36.11.3] the refresh sends a hundred endpoints at once, the next ones a second later', async () => {
+    const sent: { channel: string; data: object }[] = [];
+    sourceHooks.hook(testTool.transport(sent));
+    const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
+    for (let index = 0; index < 150; index++) {
+      messagingHookTool.declared(area, {
+        area: 'broker',
+        tech: 'kafka',
+        source: 'main',
+        role: 'writer',
+        target: `bikes.bike-${String(index)}`,
+      });
+    }
+    await testTool.settle();
+    sent.length = 0;
+    messagingHookTool.$testRefresh();
+    await testTool.settle();
+    assert.equal(sent.length, 100);
+    await testTool.until(() => sent.length === 150, { timeoutMs: 3000, intervalMs: 50 });
   });
 });

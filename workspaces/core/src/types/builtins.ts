@@ -2,6 +2,7 @@ import { List } from './list.ts';
 import type { TypeNode } from './node.ts';
 import { defineBuiltinType } from './type-registry.ts';
 import { FAILED, type TypeDef, type WalkContext } from './walk.ts';
+import { isPlainObject } from '../constants.ts';
 
 /** Strings cast to `true` (trimmed, case-insensitive). */
 export const TRUE_WORDS: readonly string[] = Object.freeze(['1', 'true', 't', 'yes', 'y', 'on']);
@@ -77,14 +78,6 @@ function unwrapSingle(value: unknown, ctx: WalkContext): unknown {
   return ctx.isLenient && Array.isArray(value) && value.length === 1
     ? (value[0] as unknown)
     : value;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-  const proto: unknown = Object.getPrototypeOf(value);
-  return proto === null || proto === Object.prototype;
 }
 
 /** A scalar type: `is` for exact values, `convert` for lenient ones (returns `undefined` if not possible). */

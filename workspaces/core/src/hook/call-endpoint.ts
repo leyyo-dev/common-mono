@@ -123,7 +123,7 @@ class CallEndpointToolImpl implements CallEndpointTool {
   }
 
   $testRefresh(): void {
-    this._memory.refresh();
+    void this._memory.refresh();
   }
 
   $testReset(): void {

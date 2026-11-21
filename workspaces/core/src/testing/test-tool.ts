@@ -48,6 +48,17 @@ export interface RecordingTransport extends HookTransport {
 }
 
 /** Test helpers without a test runner: they work under Vitest, `node:test` or any other. */
+/** Options of `testTool.until`. */
+export interface UntilOptions {
+  /** How long to wait in all; 5000 ms by default. */
+  readonly timeoutMs?: number;
+  /** How long to wait between two checks; 10 ms by default. */
+  readonly intervalMs?: number;
+}
+
+/**
+ *
+ */
 export interface TestTool {
   /**
    * A config source of raw values by key, named `test` by default
@@ -75,6 +86,14 @@ export interface TestTool {
   settle(ms?: number): Promise<void>;
   /** Resolves after the I/O callbacks and promise jobs queued so far (`setImmediate`). */
   flush(): Promise<void>;
+  /**
+   * Waits until `check` returns a truthy value (it may be async; a throw counts as not yet), asking
+   * every `intervalMs` (10 by default) on real timers, so tests write no loops of their own.
+   * Resolves with that value.
+   * @throws {DeveloperError} `leyyo.core.testing.until-timed-out` after `timeoutMs` (5000 by
+   * default), with the last error of `check` as `cause`.
+   */
+  until<T>(check: () => T | Promise<T>, options?: UntilOptions): Promise<NonNullable<T>>;
   /**
    * A new hook transport in memory. A list given as `sent` receives the sent events too, so a
    * test may keep its own list.
@@ -206,6 +225,36 @@ class TestToolImpl implements TestTool {
 
   flush(): Promise<void> {
     return new Promise((resolve) => setImmediate(resolve));
+  }
+
+  async until<T>(check: () => T | Promise<T>, options: UntilOptions = {}): Promise<NonNullable<T>> {
+    const timeoutMs = options.timeoutMs ?? 5000;
+    const intervalMs = options.intervalMs ?? 10;
+    const end = Date.now() + timeoutMs;
+    let lastError: unknown;
+    for (;;) {
+      try {
+        const value: unknown = await check();
+        if (value) {
+          return value as NonNullable<T>;
+        }
+      } catch (e) {
+        lastError = e;
+      }
+      if (Date.now() >= end) {
+        throw new DeveloperError(
+          'leyyo.core.testing.until-timed-out',
+          `The condition was not met within ${String(timeoutMs)} ms`,
+          {
+            timeoutMs,
+            ...(lastError === undefined ? {} : { cause: lastError }),
+            hint: 'testTool.until asks the condition on real timers until it returns a truthy value; under fake timers it waits for nothing.',
+            fix: 'Check that the awaited work happens, give it a longer timeoutMs, or advance fake timers instead.',
+          },
+        );
+      }
+      await this.settle(intervalMs);
+    }
   }
 
   transport(sent?: SentEvent[]): RecordingTransport {

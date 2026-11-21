@@ -12,6 +12,9 @@ import { config } from '../config/engine.ts';
 import { HubConfig, DEFAULT_SIGNATURE_MAX_AGE_MS } from '../config/hub.config.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { isPlainObject } from '../constants.ts';
+import { logger } from '../log/logger.ts';
+
+const log = logger.named('leyyo.core.HubSigning');
 
 /** The field of a hub message that carries its signature. */
 export const HUB_SIGNATURE_FIELD = '$signature';
@@ -138,8 +141,13 @@ export interface HubSigning {
   $testReset(): void;
 }
 
-/** How many signatures are kept to refuse replays; the oldest go first. */
-const MAX_SEEN = 10_000;
+/**
+ * How many signatures are kept to refuse replays; the expired go first. Above it the oldest live
+ * ones go too, which a replay of them could pass, so that is logged (at most once a minute).
+ */
+const MAX_SEEN = 100_000;
+/** How often dropping live signatures is logged at most. */
+const SEEN_DROP_LOG_INTERVAL_MS = 60_000;
 
 /** A key as the signing reads it: a shared secret, or an Ed25519 key. */
 type HubKey =
@@ -154,6 +162,7 @@ type HubKey =
 class HubSigningImpl implements HubSigning {
   /** The MACs seen, with when they may be forgotten (their signature expired then). */
   private readonly _seen = new Map<string, number>();
+  private _seenDropLoggedAt: number | undefined;
   private readonly _keys = new Map<string, HubKey>();
 
   keysOf(own?: HubSigningKeys): HubSigningKeys {
@@ -305,6 +314,7 @@ class HubSigningImpl implements HubSigning {
 
   $testReset(): void {
     this._seen.clear();
+    this._seenDropLoggedAt = undefined;
     this._keys.clear();
   }
 
@@ -383,15 +393,36 @@ class HubSigningImpl implements HubSigning {
     this._seen.delete(key);
     this._seen.set(key, expiresAt);
     if (this._seen.size > MAX_SEEN) {
+      let liveDropped = 0;
       for (const [seen, until] of this._seen) {
         if (until < now || this._seen.size > MAX_SEEN) {
+          liveDropped += until < now ? 0 : 1;
           this._seen.delete(seen);
         } else {
           break;
         }
       }
+      if (liveDropped > 0) {
+        this._warnSeenDropped(liveDropped, now);
+      }
     }
     return true;
+  }
+
+  /** Logs, at most once a minute, that live signatures left the replay check. */
+  private _warnSeenDropped(count: number, now: number): void {
+    if (
+      this._seenDropLoggedAt !== undefined &&
+      now - this._seenDropLoggedAt < SEEN_DROP_LOG_INTERVAL_MS
+    ) {
+      return;
+    }
+    this._seenDropLoggedAt = now;
+    log.warn('hub replay check is full; signatures still valid were forgotten', {
+      kept: MAX_SEEN,
+      dropped: count,
+      fix: 'Lower HUB_SIGNATURE_MAX_AGE_MS, so signatures expire sooner, or spread the messages over more instances.',
+    });
   }
 
   /** The HMAC over everything a message must not change. */

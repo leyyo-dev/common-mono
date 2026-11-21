@@ -4,7 +4,16 @@
  */
 export const KEBAB_CASE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
-/** Whether `value` is a plain object (`{}` or `Object.create(null)`): no array, no class instance. */
+/**
+ * The longest delay a Node.js timer waits (2³¹ − 1 ms, about 24.8 days); a longer one fires after
+ * 1 ms. Internal.
+ */
+export const MAX_TIMER_MS = 2_147_483_647;
+
+/**
+ * Whether `value` is a plain object (`{}` or `Object.create(null)`): no array, no class instance.
+ * Exported from the package, so the other Leyyo packages keep no copy of their own.
+ */
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null) {
     return false;

@@ -59,7 +59,10 @@
     "Port": "Must be a port number (1-65535)",
     "Url": "Must be a URL",
     "PlainText": "Must be a text of {{min}} to {{max}} characters on {{lines}}",
-    "Integer": "Must be an integer from {{min}} to {{max}}"
+    "PlainText#at-least": "Must be a text of at least {{min}} characters on {{lines}}",
+    "Integer": "Must be an integer from {{min}} to {{max}}",
+    "Integer#at-least": "Must be an integer of at least {{min}}",
+    "Integer#at-most": "Must be an integer of at most {{max}}"
   },
   "leyyo.core.Environment": {
     "production": "Production",

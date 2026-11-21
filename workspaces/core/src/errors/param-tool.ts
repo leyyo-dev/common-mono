@@ -1,5 +1,6 @@
 import type { ErrorClass } from './kind.ts';
 import type { ErrorParams } from './types.ts';
+import { isPlainObject } from '../constants.ts';
 
 /**
  * Sets an own, enumerable property. Unlike `target[key] = value`, a `__proto__` key (e.g. from
@@ -87,11 +88,7 @@ class ParamTool {
 
   /** Whether the value is a plain object (created by `{}` or `Object.create(null)`). */
   isPlainObject(value: unknown): value is ErrorParams {
-    if (typeof value !== 'object' || value === null) {
-      return false;
-    }
-    const proto: unknown = Object.getPrototypeOf(value);
-    return proto === Object.prototype || proto === null;
+    return isPlainObject(value);
   }
 
   /** Flattens a `$sensitive` value; one that is not a plain object is moved under `$value`. */

@@ -321,18 +321,25 @@ export class Asl implements CallScope {
     return frame.memo.get(key) as T;
   }
 
-  /** A plain copy of the active context: kind, ids and the values by their FQNs. For logs and tests. */
+  /**
+   * A plain copy of the active context: kind, ids and the values by their FQNs. For logs and
+   * tests. A token marked `omit` (internal values such as the call's instances) is left out, one
+   * marked `mask` (the caller's credential) shows `***`.
+   */
   snapshot(): Readonly<Record<string, unknown>> {
     const frame = this._storage.getStore();
     if (frame === undefined) {
       return {};
     }
+    const values = [...frame.inbound, ...frame.values]
+      .filter(([k]) => k.snapshot !== 'omit')
+      .map(([k, v]): [string, unknown] => [k.fqn, k.snapshot === 'mask' ? '***' : v]);
     return Object.freeze({
       kind: frame.kind,
       contextId: frame.contextId,
       contextPath: this.contextPath,
       correlationId: frame.correlationId,
-      values: Object.fromEntries([...frame.inbound, ...frame.values].map(([k, v]) => [k.fqn, v])),
+      values: Object.fromEntries(values),
     });
   }
 

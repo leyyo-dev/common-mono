@@ -13,6 +13,7 @@ import {
   ErrorDef,
   Fqn,
   languagePolicy,
+  lifecycleExtensions,
   NotFoundError,
   packageAssets,
   packageGuard,
@@ -112,6 +113,13 @@ describe('[1.2] layers', () => {
       },
       { timeout: 3000, interval: 50 },
     );
+  });
+
+  test('[1.2.4] a broken file stops the start, not the first lookup', async () => {
+    write('app', 'en', { 'test.shop.OrderStatus': { open: 1 } });
+    const extension = lifecycleExtensions.list().find((e) => e.name === 'leyyo.common-i18n.Texts');
+    assert.ok(extension?.bootstrap !== undefined);
+    await assert.rejects(extension.bootstrap(), DeveloperError);
   });
 });
 

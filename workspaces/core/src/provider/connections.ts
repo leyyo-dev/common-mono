@@ -4,11 +4,11 @@ import { ServiceUnavailableError } from '../errors/http.errors.ts';
 import { logger } from '../log/logger.ts';
 import { ConnectionsConfig, DEFAULT_PROBE_TIMEOUT_MS } from '../config/connections.config.ts';
 import { RetryBackoff } from './retry-backoff.ts';
+import { MAX_TIMER_MS } from '../constants.ts';
 
 const log = logger.named('leyyo.core.Connections');
 
 /** The longest delay a timer of Node waits; a longer one fires after 1 ms. */
-const MAX_TIMER_MS = 2_147_483_647;
 
 /** How a host opens one connection of its area. */
 export interface ConnectionSpec {
@@ -225,7 +225,9 @@ class ConnectionImpl implements Connection {
     // A probe that throws at once is a failed try too; `then` handles its rejection, so a probe
     // given up never becomes an unhandled rejection.
     const probe = Promise.resolve()
-      .then(() => (this._spec.probe ?? this._spec.open)())
+      // Called on the spec, so a spec object whose methods use `this` keeps it (`open` at the
+      // start is called the same way).
+      .then(() => (this._spec.probe === undefined ? this._spec.open() : this._spec.probe()))
       .then(
         () => 'up' as const,
         () => 'down' as const,

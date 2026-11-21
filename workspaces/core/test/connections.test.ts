@@ -231,6 +231,34 @@ describe('[46.1] connections', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     assert.ok(probes >= 2);
   });
+
+  test('[46.1.11] a probe and an open are called on their spec, so a class with this works', async () => {
+    vi.useFakeTimers();
+    connections.markOptional('test-area', 'pool');
+    class PoolSpec {
+      readonly area = 'test-area';
+      readonly name = 'pool';
+      isDown = true;
+      probes = 0;
+      open(): Promise<void> {
+        return this.isDown ? Promise.reject(new TestUnavailableError()) : Promise.resolve();
+      }
+      probe(): Promise<void> {
+        this.probes += 1;
+        return this.open();
+      }
+      unavailable(): TestUnavailableError {
+        return new TestUnavailableError();
+      }
+    }
+    const pool = new PoolSpec();
+    const connection = await connections.open(pool);
+    assert.equal(connection.isUp, false);
+    pool.isDown = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(pool.probes, 1);
+    assert.equal(connection.isUp, true);
+  });
 });
 
 describe('[46.2] retry backoff', () => {

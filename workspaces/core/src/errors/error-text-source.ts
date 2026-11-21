@@ -75,13 +75,16 @@ function paramText(value: unknown): string {
 
 /**
  * Returns the message of `error` in `locale`. The template is looked up by the key of a developer
- * error, the validator of a rule violation (`rule`), the FQN of the error's class, then its name;
+ * error, the validator of a rule violation (`rule`, first with its `$variant`: `Integer#at-least`),
+ * the FQN of the error's class, then its name;
  * the error's own message is used when none is found.
  */
 export function localizeError(error: BaseError, locale: string, source: ErrorTextSource): string {
   const rule = error.params['rule'];
+  const variant = error.params['$variant'];
   const keys = [
     error instanceof DeveloperError ? error.code : undefined,
+    typeof rule === 'string' && typeof variant === 'string' ? `${rule}#${variant}` : undefined,
     typeof rule === 'string' ? rule : undefined,
     peekFqn(error.constructor),
     error.name,

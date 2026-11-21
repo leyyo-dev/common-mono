@@ -21,4 +21,4 @@ export interface CallRequest {
  * transport sets it with `ctx.setLocal`. Absent in calls without a caller's request (a job, an
  * event).
  */
-export const CALL_REQUEST = token<CallRequest>('leyyo.core.CallRequest');
+export const CALL_REQUEST = token<CallRequest>('leyyo.core.CallRequest', { snapshot: 'omit' });

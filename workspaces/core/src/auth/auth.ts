@@ -19,7 +19,7 @@ export const AUTH_CLAIMS = token<Readonly<Record<string, unknown>>>('leyyo.core.
  * The credential the caller sent (e.g. the raw JWT), for passing it on to another service; a
  * secret, never logged.
  */
-export const AUTH_TOKEN = token<string>('leyyo.core.AuthToken');
+export const AUTH_TOKEN = token<string>('leyyo.core.AuthToken', { snapshot: 'mask' });
 /** Permissions of the caller, granted by IAM; written by `@LoadPermissions`'s callback. */
 export const PERMISSIONS = token<readonly string[]>('leyyo.core.Permissions');
 /** Roles of the caller, granted by IAM; written by `@LoadPermissions`'s callback. */

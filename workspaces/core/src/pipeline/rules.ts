@@ -132,6 +132,12 @@ export interface ValidatorSpec<O> {
   /** Message of a violation; `{{param}}` refers to the params `check` returns. */
   readonly message: string;
   /**
+   * Messages of the cases that read differently, by the `$variant` the check returns (a range
+   * open on one side: `{ 'at-least': 'Must be an integer of at least {{min}}' }`). Their texts
+   * are keyed `<validator>#<variant>` (`Integer#at-least`); without one the plain message is used.
+   */
+  readonly variants?: Readonly<Record<string, string>>;
+  /**
    * Checks a value; returns `undefined` when it passes, otherwise the params of the violation
    * (e.g. `{ min: 3 }`). Never throws.
    */

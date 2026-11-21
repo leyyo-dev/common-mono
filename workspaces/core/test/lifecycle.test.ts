@@ -10,6 +10,7 @@ import {
   Lifecycle,
   LifecycleHookError,
   LifecycleTimeoutError,
+  lifecycleExtensions,
   lazyRef,
   logger,
   OnBootstrap,
@@ -343,5 +344,59 @@ describe('[7.3] hook definitions', () => {
       },
       { message: /@OnShutdown must be on a public instance method: close/ },
     );
+  });
+});
+
+describe('[7.4] limits of the start', () => {
+  test('[7.4.1] a hook time above the longest timer of Node is a developer error', () => {
+    assert.equal(
+      testTool.codeOf(() => new Lifecycle({ hookTimeoutMs: 3e9 })),
+      'leyyo.core.lifecycle.invalid-timeout',
+    );
+    assert.equal(
+      testTool.codeOf(() => new Lifecycle({ hookTimeoutMs: 0 })),
+      'leyyo.core.lifecycle.invalid-timeout',
+    );
+    assert.equal(
+      testTool.codeOf(() => {
+        class Rides {
+          @OnReady({ timeoutMs: 3e9 }) warm(): void {
+            // never reached
+          }
+        }
+        return Rides;
+      }),
+      'leyyo.core.lifecycle.invalid-timeout',
+    );
+  });
+
+  test('[7.4.2] an extension whose bootstrap never settles fails the start in the time of a hook', async () => {
+    lifecycleExtensions.add({
+      name: 'lifecycle-test.Hanging',
+      bootstrap: () => new Promise<void>(() => undefined),
+      attach: () => () => undefined,
+    });
+    onTestFinished(() => {
+      lifecycleExtensions.add({ name: 'lifecycle-test.Hanging', attach: () => () => undefined });
+    });
+    const { lifecycle } = setup([], 20);
+    const error = await testTool.rejectionOf(lifecycle.start());
+    assert.ok(error instanceof LifecycleTimeoutError);
+    testMatch.like(error.params, { target: 'lifecycle-test.Hanging', member: 'bootstrap' });
+  });
+
+  test('[7.4.3] a deferred load that never settles fails the start in the time of a hook', async () => {
+    const holder: { lifecycle?: Lifecycle } = {};
+    @Injectable()
+    class Reports {
+      @OnBootstrap() load(): void {
+        void holder.lifecycle?.defer(() => new Promise(() => undefined));
+      }
+    }
+    const { lifecycle } = setup([Reports], 20);
+    holder.lifecycle = lifecycle;
+    const error = await testTool.rejectionOf(lifecycle.start());
+    assert.ok(error instanceof LifecycleTimeoutError);
+    testMatch.like(error.params, { target: 'lifecycle', member: 'defer' });
   });
 });

@@ -3,6 +3,10 @@ import { strict as assert } from 'node:assert';
 import type { RuleViolationError } from '@leyyo/core';
 import {
   assertType,
+  Integer,
+  localizeError,
+  MapErrorTextSource,
+  PlainText,
   cast,
   classNode,
   classOfNode,
@@ -823,4 +827,38 @@ const Min1 = defineValidator({
   fqn: 'pipeline-test.outside.Min1',
   message: 'At least 1',
   check: (value) => (typeof value === 'number' && value < 1 ? { min: 1 } : undefined),
+});
+
+describe('[9.10] ranges open on one side', () => {
+  test('[9.10.1] Integer and PlainText say "at least" or "at most" when only one end is set', () => {
+    class RiderDto {
+      @Field('number') @Integer({ min: 18 }) age!: number;
+      @Field('number') @Integer({ max: 9 }) gears!: number;
+      @Field('number') @Integer({ min: 1, max: 9 }) bags!: number;
+      @Field('string') @PlainText({ min: 3 }) nickname!: string;
+    }
+    const error = testTool.errorOf(() =>
+      parseInput({ age: 12, gears: 11, bags: 10, nickname: 'ab' }, RiderDto),
+    );
+    assert.ok(error instanceof ValidationError);
+    testMatch.same(
+      error.items.map((i) => i.message),
+      [
+        'Must be an integer of at least 18',
+        'Must be an integer of at most 9',
+        'Must be an integer from 1 to 9',
+        'Must be a text of at least 3 characters on any lines',
+      ],
+    );
+    const texts = new MapErrorTextSource({
+      tr: {
+        'leyyo.core.Integer#at-least': 'En az {{min}} olmalı',
+        'leyyo.core.Integer': '{{min}} ile {{max}} arasında olmalı',
+      },
+    });
+    const [age, , bags] = error.items;
+    assert.ok(age !== undefined && bags !== undefined);
+    assert.equal(localizeError(age, 'tr', texts), 'En az 18 olmalı');
+    assert.equal(localizeError(bags, 'tr', texts), '1 ile 9 arasında olmalı');
+  });
 });

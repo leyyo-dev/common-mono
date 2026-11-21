@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import {
   appCall,
   asl,
+  AUTH_TOKEN,
   BUILTIN_CONTEXTS,
   $leyyoAslFieldsWhere,
   callHandler,
@@ -172,6 +173,24 @@ describe('[20.1] contexts', () => {
       });
     }
     testMatch.same(loads, ['u-1', 'u-2']);
+  });
+
+  test('[20.1.7] a snapshot leaves out internal values and masks the credential of the caller', () => {
+    const SECRET = token<string>('node-test.SnapshotSecret', { snapshot: 'mask' });
+    const INTERNAL = token<object>('node-test.SnapshotInternal', { snapshot: 'omit' });
+    const PLAIN = token<string>('node-test.SnapshotPlain');
+    asl.run('http', () => {
+      asl.set(SECRET, 'eyJhbGciOi');
+      asl.set(INTERNAL, { _items: [] });
+      asl.set(PLAIN, 'defne');
+      asl.set(AUTH_TOKEN, 'raw-jwt');
+      testMatch.same((asl.snapshot() as { values: unknown }).values, {
+        'node-test.SnapshotSecret': '***',
+        'node-test.SnapshotPlain': 'defne',
+        'leyyo.core.AuthToken': '***',
+      });
+    });
+    assert.equal(PLAIN.snapshot, 'show');
   });
 });
 

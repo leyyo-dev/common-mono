@@ -3,6 +3,7 @@ import { builtin } from '../registry/builtins.ts';
 import { BUILTIN_CONTEXTS, registry } from '../registry/registry.ts';
 import { defineInterceptor } from './middleware.ts';
 import { HandlerTimeoutError } from './handler-timeout.error.ts';
+import { MAX_TIMER_MS } from '../constants.ts';
 
 /**
  * Time limits of a handler or an outgoing call, all optional and ascending: above `expectedMs`
@@ -106,7 +107,6 @@ export const Duration = durationDef.factory((limits: DurationLimits) =>
 );
 
 /** The longest delay a timer of Node waits (2^31-1 ms); a longer one fires after 1 ms. */
-const MAX_TIMER_MS = 2_147_483_647;
 
 const timeoutDef = builtin('leyyo.core.Timeout', () =>
   defineInterceptor<number>({

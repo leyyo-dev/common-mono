@@ -81,7 +81,7 @@ export interface Tracing {
 }
 
 /** The remote parent of the running call, read from its headers. */
-const PARENT = token<unknown>('leyyo.core.TraceParent');
+const PARENT = token<unknown>('leyyo.core.TraceParent', { snapshot: 'omit' });
 
 class TracingImpl implements Tracing {
   private _tracer: CallTracer | undefined;

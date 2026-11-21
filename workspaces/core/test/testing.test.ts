@@ -425,3 +425,39 @@ describe('[48.7] matching like toEqual and toMatchObject', () => {
     assertLinear(comparerOf(10_000), comparerOf(100_000));
   });
 });
+
+describe('[48.8] waiting for a condition', () => {
+  test('[48.8.1] until resolves with the first truthy value; a throw counts as not yet', async () => {
+    let calls = 0;
+    const value = await testTool.until(
+      () => {
+        calls += 1;
+        if (calls === 1) {
+          throw new TypeError('not ready');
+        }
+        return calls >= 3 ? { bikes: calls } : undefined;
+      },
+      { intervalMs: 1 },
+    );
+    testMatch.same(value, { bikes: 3 });
+    assert.equal(await testTool.until(() => Promise.resolve('ready')), 'ready');
+  });
+
+  test('[48.8.2] until fails as a developer error after its timeout, with the last error', async () => {
+    const error = await testTool.rejectionOf(
+      testTool.until(
+        () => {
+          throw new TypeError('still down');
+        },
+        { timeoutMs: 20, intervalMs: 5 },
+      ),
+    );
+    assert.equal(
+      testTool.codeOf(() => {
+        throw error;
+      }),
+      'leyyo.core.testing.until-timed-out',
+    );
+    testMatch.like(error, { params: { timeoutMs: 20 } });
+  });
+});

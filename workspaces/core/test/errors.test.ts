@@ -13,6 +13,7 @@ import {
   type ErrorParams,
   type SerializedError,
   type SerializedMultipleError,
+  isPlainObject,
 } from '@leyyo/core';
 import { testMatch } from '@leyyo/core/testing';
 import { MAX_CAUSE_DEPTH } from '../src/errors/constants.ts';
@@ -735,5 +736,19 @@ describe('[2.11] personal data leaving with an error', () => {
     class LineError extends BaseError {}
     const error = MultipleError.of([new LineError('bad', { token: 'abc123', line: 3 })]);
     testMatch.same(error.toPublicJSON().items?.[0]?.params, { token: '[Redacted]', line: 3 });
+  });
+});
+
+describe('[2.12] plain objects', () => {
+  test('[2.12.1] isPlainObject is true only for {} and Object.create(null)', () => {
+    class Bike {
+      readonly model = 'Corvelli Strada';
+    }
+    testMatch.same(
+      [{}, Object.create(null), { a: 1 }, [], new Bike(), new Map(), new Date(0), null, 'x', 1].map(
+        (v) => isPlainObject(v),
+      ),
+      [true, true, true, false, false, false, false, false, false, false],
+    );
   });
 });

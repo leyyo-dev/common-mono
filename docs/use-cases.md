@@ -65,7 +65,9 @@ no options, could not be written as TypeScript types, and `text` read like the D
 
 **What Leyyo offers.** The formats `leyyo.core.PlainText` and `leyyo.core.Integer`, written in
 TypeScript as `PlainText<{ max: 200 }>` and `Integer<{ min: 18 }>` (`@leyyo/rule-types`), with
-their options checked. `leyyo codemod formats` rewrote every repository.
+their options checked. `leyyo codemod formats` rewrote every repository. A range open on one side
+reads as one: "Must be an integer of at least 18", "of at most 9" (texts `Integer#at-least`,
+`Integer#at-most`, by the `$variant` the check returns), never "from 18 to any" (2026-11-21).
 
 **Why.** The type is written once, in TypeScript, and the same name works in `@Field`, in
 `types.json` and in the front end's types; the full reasoning (naming, clashes with globals, safe
@@ -842,7 +844,10 @@ Hooks have no time limits, no reports and no draining stage.
 **What Leyyo offers.** An explicit state machine, `define → config → bootstrap → lock → ready →
 running → draining → shutdown` (and `failed`). Hooks run in dependency order at start and in reverse
 at stop, each with a timeout, with `after` / `before` when the order must differ; the stop has a
-total limit and never throws, it returns reports.
+total limit and never throws, it returns reports. Nothing of the start waits forever: the
+bootstrap of an extension and the loads of `defer` get the time of a hook too
+(`LifecycleTimeoutError`), and a hook time above Node's longest timer (2³¹ − 1 ms, where the timer
+would fire after 1 ms) is a developer error (2026-11-21).
 
 ```ts
 @Injectable()
@@ -954,6 +959,9 @@ team's own rule.
 **What Leyyo offers.** `asl` is in the core: every handler call on every transport, lifecycle
 stages, jobs and commands run in their own context. `defineAslRules` gives a typed set of fields
 with rules: `setOnce`, `pii`, `propagate`, `kinds`, an OpenTelemetry `attribute` name.
+`asl.snapshot()`, for logs and tests, shows a token by its `snapshot` option: the caller's
+credential (`AUTH_TOKEN`) as `***`, internal values (the call's instances, its request) not at all;
+`token(fqn, { snapshot: 'mask' })` does the same for a secret of the product (2026-11-21).
 
 ```ts
 interface TenantFields {
@@ -1240,7 +1248,10 @@ closed, the jobs of a scheduler) with metadata only, never values of the work an
 measurements; a hook never blocks or fails the work. The hub of `@leyyo/core` keeps the channels of
 every area in both directions over a transport the application picks (HTTP, broker, its own); only
 the application attaches it. Commands coming down are signed (Ed25519 or HMAC, `HUB_VERIFY_KEY`) and
-the areas that change behavior are opt-in.
+the areas that change behavior are opt-in. A hook that never settles holds nothing: it fails after
+`HUB_CALL_TIMEOUT_MS` as a `HubTimeoutError`; the weekly refresh of the endpoints goes out a hundred
+a second; a replay check too full to keep the signatures still valid says so in the log
+(2026-11-21).
 
 ```ts
 hub.use(transport); // in the application, once
@@ -1389,7 +1400,9 @@ the team's own work.
 
 **What Leyyo offers.** `@leyyo/common-i18n` reads `assets/i18n/{language}.json` of every package,
 then of the application, then text servers (`texts.useRemote`), then changes while running
-(`texts.ota.apply`); a later layer wins. `texts.watch()` follows a Kubernetes ConfigMap.
+(`texts.ota.apply`); a later layer wins. `texts.watch()` follows a Kubernetes ConfigMap. The files
+are read at the bootstrap, so a broken one stops the start instead of the first call that looks a
+text up (2026-11-21).
 
 ```ts
 texts.find('leyyo.entity.OnDelete', 'mark'); // in the call's locale

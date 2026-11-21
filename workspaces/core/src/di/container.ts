@@ -17,6 +17,7 @@ import {
 } from './token.ts';
 import { ProviderError } from './provider.error.ts';
 import { ProviderTimeoutError } from './provider-timeout.error.ts';
+import { MAX_TIMER_MS } from '../constants.ts';
 
 /** A key or a lazy reference to one. */
 export type KeyRef<T = unknown> = InjectionKey<T> | LazyRef<InjectionKey<T>>;
@@ -82,7 +83,6 @@ export interface InitOptions {
 /** The time an async singleton factory may take by default (as a lifecycle hook). */
 const DEFAULT_FACTORY_TIMEOUT_MS = 10_000;
 /** The longest delay a timer of Node waits; a longer one fires after 1 ms. */
-const MAX_TIMER_MS = 2_147_483_647;
 
 /** Options of a container. */
 export interface ContainerOptions {

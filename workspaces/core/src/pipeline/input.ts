@@ -24,6 +24,7 @@ import {
   type FieldPipe,
   type FieldSpec,
   type PipeMode,
+  type ValidatorSpec,
 } from './rules.ts';
 import { eachScope, mapScope, scopeNodeOf } from './scope.ts';
 import { RuleViolationError } from './rule-violation.error.ts';
@@ -148,7 +149,7 @@ function runField(
         }
         const params = validator.spec.check(part, validator.options, ctx);
         if (params !== undefined) {
-          ctx.violation(violationOf(validator.spec.fqn, validator.spec.message, ctx.path, params));
+          ctx.violation(violationOf(validator.spec, ctx.path, params));
         }
       };
       if (validator.scope === 'self') {
@@ -229,7 +230,7 @@ export function checkRule(
     }
     const params = spec.check(part, ruleOptions, ctx);
     if (params !== undefined) {
-      violations.push(violationOf(spec.fqn, spec.message, ctx.path, params));
+      violations.push(violationOf(spec, ctx.path, params));
     }
   };
   if (scope === 'self') {
@@ -245,12 +246,14 @@ export function checkRule(
 }
 
 function violationOf(
-  code: string,
-  message: string,
+  spec: Pick<ValidatorSpec<unknown>, 'fqn' | 'message' | 'variants'>,
   path: string,
   params: ErrorParams,
 ): RuleViolationError {
-  return new RuleViolationError(message, { ...params, path, rule: code });
+  const variant = params['$variant'];
+  const message =
+    (typeof variant === 'string' ? spec.variants?.[variant] : undefined) ?? spec.message;
+  return new RuleViolationError(message, { ...params, path, rule: spec.fqn });
 }
 
 /**

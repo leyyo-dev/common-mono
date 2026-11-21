@@ -129,18 +129,11 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 
 ## From the notes (user, 2026-11-17)
 
-- [73][low] Bind the probe in `connections` (`core/src/provider/connections.ts`, near line 226):
-  `(probe ?? open)()` runs unbound, so a spec that uses `this` fails (latent; audit-3 C14).
 - [74][low] Make the published source maps work: they point to `../src/*.ts`, which `files` does
   not ship; `inlineSources` or no maps (deep audit, group 7.4).
 - [75][low] Take the variable data out of the log messages (y:log.3.1, 26 places): mostly
   `` `${key} of .native(...) is overridden by the options` `` in broker, columnar, legacy, mqtt,
   pubsub, queue, search, vector and timeseries; also cli `git.ts` and scheduler `scheduler.ts`.
-- [76][low] Fix the error rules of the core: a template-literal key in
-  `config/source-settings.ts` (y:err.2.4); `LateSetupError extends DeveloperError`
-  (`errors/base.error.ts`, y:err.2.5); `setupError(code, ...)` in `lifecycle/setup.ts` takes a
-  non-literal key. The same template-literal keys in orm (`sql-type.ts`), security
-  (`record-access.ts`, `token-checks.ts`), timeseries (`driver-tool.ts`) and cli (`release.ts`).
 - [77][low] Stop the tests writing `process.env` (y:env.7.1): broker (4 files), common, newsql,
   util; test-mono's `useTempRoot` writes `TMPDIR`.
 - [78][low] Write a benchmark of Leyyo against NestJS (NestJS findings, 2026-11-14).
@@ -166,9 +159,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 - [91][low] One place for the **memory drivers**: http and llm keep theirs in `base/src/memory.ts`,
   the others in `base/src/testing/memory.ts`, legacy has none. Decide it in y:prv, then the repos
   follow.
-- [92][low] Export **`isPlainObject`** from `@leyyo/core` (in `constants.ts` today, not in the
-  index) and drop the copies: core's own files, rule-mono (`base/src/values.ts`,
-  `validator/src/values.ts`, `pipe/src/list.ts`) and util-mono (`collection`).
 - [93][low] Errors of **closing** a client are logged as `warn`, never swallowed: a helper in
   `@leyyo/core`, then cache (`redis.ts`), document (`mongodb.ts`), widecolumn (`bigtable.ts`),
   columnar (`clickhouse.ts`, `databricks.ts`), graphdb (`gremlin.ts`, `neo4j.ts`) and the
@@ -177,16 +167,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   search, vector and timeseries already log.
 - [94][low] One classification of **node-redis errors**: the redis drivers of vector, search and
   timeseries each map them in their own `errorClassOf`. Decide where the shared copy lives.
-- [95][low] **`testTool.until`** in `@leyyo/core/testing`: waiting for a condition, so tests stop
-  writing their own loops.
-- [96][low] **Time limits and guards of the core**: `hookTimeoutMs` has no upper bound
-  (`lifecycle/lifecycle.ts` near 191; `hooks.ts` near 52 lets `3e9` through, the timer fires after 1
-  ms); extension bootstrap and deferred loads wait without a limit (`lifecycle.ts` near 247, 376);
-  emitted hooks have none (`hook/hook-set.ts` near 148); `endpoint-memory.ts` `refresh()` re-sends
-  every endpoint in one burst; `hub-signing.ts` near 385 drops live replay entries past `MAX_SEEN`;
-  `messaging-hook.ts` near 161 `JSON.stringify` throws on a BigInt or a cycle; i18n texts load
-  lazily (`texts.ts` near 122, 242), so a bad `$i18n` file shows at the first lookup (audit 3, C7,
-  C11, C13, R2, R3, SEC3, S1).
 - [97][low] **Rule conformance of the audit**: 48 exported instances not typed with an interface
   (g:sty.2.3; e.g. core `attach-guard.ts`, `handler/duration.ts`, app `bulk-runner.ts`); loose
   functions in http `hook-transport.ts`, server `stream.ts`, `body.ts`, `function.ts`, playbook
@@ -320,13 +300,3 @@ the same name in samet-it are their model (read with the user's leave).
   (`DefaultAzureCredential`) and Google's application default credentials, with workload identity
   on Kubernetes; today each aws / azure / gcp workspace (broker, bucket, search, graphdb, ...) builds
   its own.
-
-## Velo in docs and tests (user, 2026-11-18)
-
-## From the card check against NestJS 12.5 (user, 2026-11-20)
-
-- [134][low] Leave the internal entries out of `asl.snapshot()` (`asl/asl.ts` near 325): it shows
-  `leyyo.core.di.CallInstances` with its private fields (`_items`, `_byKey`, `_isReleased`).
-- [135][low] Give `Integer` and `PlainText` messages for a range open on one side
-  (`pipeline/validators.ts` near 189 and 217, `assets/i18n/*.json`): with only `min` the text reads
-  "Must be an integer from 18 to any"; "at least 18" / "at most 9".

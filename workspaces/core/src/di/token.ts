@@ -13,14 +13,20 @@ export class Token<T> {
   declare readonly [tokenType]?: T;
   /** Fully qualified name of the token, e.g. `com.yelmer.sales.DbUrl`. */
   readonly fqn: string;
+  /**
+   * How `asl.snapshot()` shows the token's value: `show` (the default), `mask` (`***`, for a
+   * secret such as the caller's credential) or `omit` (left out, for an internal value).
+   */
+  readonly snapshot: 'show' | 'mask' | 'omit';
 
   /**
    * Creates the token and assigns its FQN; use `token<T>(fqn)` instead.
    * @throws {DeveloperError} `leyyo.core.fqn.duplicated` when another target already has the FQN.
    */
-  constructor(fqn: string) {
+  constructor(fqn: string, options: TokenOptions = {}) {
     setFqn(this, fqn);
     this.fqn = fqn;
+    this.snapshot = options.snapshot ?? 'show';
     Object.freeze(this);
   }
 
@@ -30,9 +36,18 @@ export class Token<T> {
   }
 }
 
-/** Creates a typed token, e.g. `const DB_URL = token<string>('com.yelmer.sales.DbUrl')`. */
-export function token<T>(fqn: string): Token<T> {
-  return new Token<T>(fqn);
+/** Options of a token. */
+export interface TokenOptions {
+  /** How `asl.snapshot()` shows the value: `show` (default), `mask` or `omit`. */
+  readonly snapshot?: 'show' | 'mask' | 'omit';
+}
+
+/**
+ * Creates a typed token, e.g. `const DB_URL = token<string>('com.yelmer.sales.DbUrl')`; a secret
+ * kept in the context takes `{ snapshot: 'mask' }`, an internal value `{ snapshot: 'omit' }`.
+ */
+export function token<T>(fqn: string, options?: TokenOptions): Token<T> {
+  return new Token<T>(fqn, options);
 }
 
 /** A class, abstract ones included, whose instances are of type `T`. */

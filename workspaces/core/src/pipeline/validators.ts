@@ -172,6 +172,7 @@ export const PlainText = defineValidator<PlainTextOptions | undefined>({
     },
   },
   message: 'Must be a text of {{min}} to {{max}} characters on {{lines}}',
+  variants: { 'at-least': 'Must be a text of at least {{min}} characters on {{lines}}' },
   properties: {
     'json-schema': (options) => ({
       ...(options?.min === undefined ? {} : { minLength: options.min }),
@@ -187,9 +188,14 @@ export const PlainText = defineValidator<PlainTextOptions | undefined>({
     const isShort = min !== undefined && value.length < min;
     const isLong = max !== undefined && value.length > max;
     const hasBreak = singleLine === true && /[\r\n]/.test(value);
-    return isShort || isLong || hasBreak
-      ? { min: min ?? 1, max: max ?? 'any', lines: singleLine === true ? 'one line' : 'any lines' }
-      : undefined;
+    if (!isShort && !isLong && !hasBreak) {
+      return undefined;
+    }
+    const lines = singleLine === true ? 'one line' : 'any lines';
+    // Without a maximum the range reads "at least"; without a minimum it starts at 1.
+    return max === undefined
+      ? { min: min ?? 1, lines, $variant: 'at-least' }
+      : { min: min ?? 1, max, lines };
   },
 });
 
@@ -202,6 +208,10 @@ export const Integer = defineValidator<IntegerOptions | undefined>({
   covers: { options: { min: 'leyyo.rule.Min', max: 'leyyo.rule.Max' } },
   primitive: 'number',
   message: 'Must be an integer from {{min}} to {{max}}',
+  variants: {
+    'at-least': 'Must be an integer of at least {{min}}',
+    'at-most': 'Must be an integer of at most {{max}}',
+  },
   properties: {
     'json-schema': (options) => ({
       type: 'integer',
@@ -216,6 +226,12 @@ export const Integer = defineValidator<IntegerOptions | undefined>({
     const { min, max } = options ?? {};
     const isLow = min !== undefined && value < min;
     const isHigh = max !== undefined && value > max;
-    return isLow || isHigh ? { min: min ?? 'any', max: max ?? 'any' } : undefined;
+    if (!isLow && !isHigh) {
+      return undefined;
+    }
+    if (max === undefined) {
+      return { min, $variant: 'at-least' };
+    }
+    return min === undefined ? { max, $variant: 'at-most' } : { min, max };
   },
 });

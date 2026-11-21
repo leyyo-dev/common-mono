@@ -32,12 +32,12 @@ import { variants } from '../pipeline/variants.ts';
 import { metadataKey } from '../registry/metadata-key.ts';
 import { developerTodos } from '../log/developer-todos.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
+import { MAX_TIMER_MS } from '../constants.ts';
 
 const log = logger.named('leyyo.core.Lifecycle');
 const overriderLog = logger.named('leyyo.core.Overrider');
 
 /** The longest timer of Node.js. */
-const MAX_STOP_TIMEOUT_MS = 2_147_483_647;
 
 /**
  * Stages of the application, in order. `config` is reserved for the config engine.
@@ -186,16 +186,26 @@ export class Lifecycle {
     const ms = this._config.isLoaded
       ? this._config.get(LifecycleConfig).stopTimeoutMs
       : DEFAULT_STOP_TIMEOUT_MS;
-    return Number.isInteger(ms) && ms >= 1 && ms <= MAX_STOP_TIMEOUT_MS
-      ? ms
-      : DEFAULT_STOP_TIMEOUT_MS;
+    return Number.isInteger(ms) && ms >= 1 && ms <= MAX_TIMER_MS ? ms : DEFAULT_STOP_TIMEOUT_MS;
   }
 
   /** Creates a lifecycle; see `LifecycleOptions`. */
   constructor(options: LifecycleOptions = {}) {
     this._container = options.container ?? globalContainer;
     this._registry = options.registry ?? globalRegistry;
-    this._hookTimeoutMs = options.hookTimeoutMs ?? 10_000;
+    const hookTimeoutMs = options.hookTimeoutMs ?? 10_000;
+    if (!Number.isFinite(hookTimeoutMs) || hookTimeoutMs <= 0 || hookTimeoutMs > MAX_TIMER_MS) {
+      throw new DeveloperError(
+        'leyyo.core.lifecycle.invalid-timeout',
+        `hookTimeoutMs must be a positive number up to ${String(MAX_TIMER_MS)}`,
+        {
+          timeoutMs: hookTimeoutMs,
+          hint: `Every hook without its own timeoutMs waits at most hookTimeoutMs; above ${String(MAX_TIMER_MS)} ms (the longest timer of Node) the timer would fire after 1 ms.`,
+          fix: 'Give a positive number of milliseconds: new Lifecycle({ hookTimeoutMs: 10_000 }), or leave it out for 10 seconds.',
+        },
+      );
+    }
+    this._hookTimeoutMs = hookTimeoutMs;
     this._givenStopTimeoutMs = options.stopTimeoutMs;
     this._maxUnitReports = Math.max(0, options.maxUnitReports ?? DEFAULT_MAX_UNIT_REPORTS);
     this._config = options.config ?? globalConfig;
@@ -273,7 +283,17 @@ export class Lifecycle {
       logger.$leyyo.release();
       this._moveTo('bootstrap');
       for (const extension of lifecycleExtensions.list()) {
-        await extension.bootstrap?.();
+        if (extension.bootstrap !== undefined) {
+          // An extension that never settles cannot hold the start: it has the time of a hook.
+          await this._inTime(
+            Promise.resolve().then(() => extension.bootstrap?.()),
+            {
+              stage: 'bootstrap',
+              target: extension.name,
+              member: 'bootstrap',
+            },
+          );
+        }
       }
       // An async provider that never settles cannot hold the start: it has the time of a hook.
       await this._container.init(undefined, { factoryTimeoutMs: this._hookTimeoutMs });
@@ -401,12 +421,20 @@ export class Lifecycle {
     return ['define', 'config', 'bootstrap', 'lock', 'ready'].includes(this._state);
   }
 
-  /** Waits for the tracked loads, also those started while waiting; throws the first error. */
+  /**
+   * Waits for the tracked loads, also those started while waiting, each round within the time of a
+   * hook; throws the first error.
+   * @throws {LifecycleTimeoutError} when a round of loads does not settle within `hookTimeoutMs`.
+   */
   private async _settlePending(): Promise<void> {
     while (this._pending.length > 0) {
       const batch = this._pending;
       this._pending = [];
-      const results = await Promise.allSettled(batch);
+      const results = await this._inTime(Promise.allSettled(batch), {
+        stage: this._state,
+        target: 'lifecycle',
+        member: 'defer',
+      });
       const failed = results.find((r) => r.status === 'rejected');
       if (failed !== undefined) {
         throw failed.reason;
@@ -602,6 +630,30 @@ export class Lifecycle {
       }
     } catch (e) {
       log.error('lifecycle stop step failed', e, { step: timeoutMessage });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * `work` within the time of a hook (`hookTimeoutMs`), for the waits of the start that are no
+   * hooks: the bootstrap of an extension, the loads of `defer` and `Unit.load`.
+   * @throws {LifecycleTimeoutError} when it does not settle in time.
+   */
+  private async _inTime<T>(
+    work: Promise<T>,
+    where: { readonly stage: string; readonly target: string; readonly member: string },
+  ): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new LifecycleTimeoutError({ ...where, timeoutMs: this._hookTimeoutMs }));
+      }, this._hookTimeoutMs);
+      // Node keeps the process alive for a pending timer; browsers have no unref.
+      (timer as { unref?: () => void } | undefined)?.unref?.();
+    });
+    try {
+      return await Promise.race([work, timeout]);
     } finally {
       clearTimeout(timer);
     }

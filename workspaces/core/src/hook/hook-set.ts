@@ -8,6 +8,8 @@ import {
   type HookTransport,
   type HookAddOptions,
 } from './hook-transport.ts';
+import { hubCallTimeoutMs } from './call-timeout.ts';
+import { HubTimeoutError } from './hub-timeout.error.ts';
 
 /** One attached hook: a hook object of the area, or a transport its events go through. */
 interface HookEntry<H extends object> {
@@ -164,10 +166,11 @@ export class HookSet<H extends object> {
         log.warn('a hook failed', e, { area: this._area, event });
       };
       try {
-        Promise.resolve(
+        this._inTime(
           transport !== undefined
             ? this._sendSigned(transport, `${this._area}.${kebab(event)}`, data)
             : this._call(entry.hook, event, data),
+          event,
         ).catch(failed);
       } catch (e) {
         failed(e);
@@ -188,9 +191,12 @@ export class HookSet<H extends object> {
     const results = await Promise.allSettled(
       this._targets(scope).map(async (entry) => {
         const data = build(entry.digestKey);
-        await (entry.transport !== undefined
-          ? this._sendSigned(entry.transport, `${this._area}.${kebab(event)}`, data)
-          : this._call(entry.hook, event, data));
+        await this._inTime(
+          entry.transport !== undefined
+            ? this._sendSigned(entry.transport, `${this._area}.${kebab(event)}`, data)
+            : this._call(entry.hook, event, data),
+          event,
+        );
       }),
     );
     const failures = results.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []));
@@ -204,6 +210,29 @@ export class HookSet<H extends object> {
         event,
       });
     }
+  }
+
+  /**
+   * A hook's work within `HUB_CALL_TIMEOUT_MS`: a hook that never settles neither holds the caller
+   * of `deliver` nor stays out of the log; it fails as a `HubTimeoutError` (`0` turns it off).
+   */
+  private _inTime(work: unknown, event: string): Promise<void> {
+    const answer = Promise.resolve(work).then(() => undefined);
+    const timeoutMs = hubCallTimeoutMs();
+    if (timeoutMs === 0) {
+      return answer;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new HubTimeoutError({ step: 'hook', area: this._area, event, timeoutMs }));
+      }, timeoutMs);
+      // Node keeps the process alive for a pending timer; browsers have no unref.
+      (timer as { unref?: () => void }).unref?.();
+    });
+    return Promise.race([answer, timeout]).finally(() => {
+      clearTimeout(timer);
+    });
   }
 
   private async _call(hook: H | undefined, event: keyof H & string, data: object): Promise<void> {

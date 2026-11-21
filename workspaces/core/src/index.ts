@@ -192,6 +192,7 @@ export {
   type RuleUseOf,
 } from './registry/rule.ts';
 
+export { isPlainObject } from './constants.ts';
 export {
   isLazyRef,
   lazyRef,
@@ -201,6 +202,7 @@ export {
   type ConcreteType,
   type InjectionKey,
   type LazyRef,
+  type TokenOptions,
 } from './di/token.ts';
 export {
   Container,

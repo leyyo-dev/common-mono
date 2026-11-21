@@ -1,6 +1,5 @@
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { CommonConfig } from '../config/common.ts';
-import { DEFAULT_HUB_CALL_TIMEOUT_MS, HubConfig } from '../config/hub.config.ts';
 import { config } from '../config/engine.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import { systemInfo } from '../config/system.ts';
@@ -13,6 +12,7 @@ import type { DigestKey, HookConsumeOptions, HookTransport } from './hook-transp
 import { sourceHooks } from './source-hook.ts';
 import { hubSigning, type HubRefusal, type HubSigningKeys } from './hub-signing.ts';
 import { HubTimeoutError } from './hub-timeout.error.ts';
+import { hubCallTimeoutMs } from './call-timeout.ts';
 
 /** A downstream channel of an area: what comes down, and what the area does with it. */
 export interface HubChannel {
@@ -179,7 +179,6 @@ const DROP_WARN_MS = 60_000;
 const DEFAULT = '';
 
 /** The longest delay of a Node.js timer; a longer one fires at once. */
-const MAX_TIMER_MS = 2_147_483_647;
 
 /** What a call of the hub to its transport or topic source was for, in its logs and timeout error. */
 interface HubCallParams {
@@ -774,7 +773,7 @@ class HubImpl implements Hub {
     params: HubCallParams,
     onLate?: (value: T) => void,
   ): Promise<T> {
-    const timeoutMs = this._callTimeoutMs();
+    const timeoutMs = hubCallTimeoutMs();
     // A transport that returns no promise is treated like one that answered at once.
     const answer = Promise.resolve(work);
     if (timeoutMs === 0) {
@@ -805,12 +804,6 @@ class HubImpl implements Hub {
         },
       );
     });
-  }
-
-  /** `HUB_CALL_TIMEOUT_MS`, the default before the config is loaded; `0` turns the limit off. */
-  private _callTimeoutMs(): number {
-    const ms = config.isLoaded ? config.get(HubConfig).callTimeoutMs : DEFAULT_HUB_CALL_TIMEOUT_MS;
-    return ms <= 0 ? 0 : Math.min(ms, MAX_TIMER_MS);
   }
 
   /** Stops what a call opened after its time limit (a consumer, a subscription); logs both. */

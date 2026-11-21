@@ -144,7 +144,9 @@ export class CallInstances {
  * The key of the call-scoped instances in the context of a call.
  * @internal
  */
-export const CALL_INSTANCES = token<CallInstances>('leyyo.core.di.CallInstances');
+export const CALL_INSTANCES = token<CallInstances>('leyyo.core.di.CallInstances', {
+  snapshot: 'omit',
+});
 
 /**
  * The call-scoped instances of the active call, if a handler call opened them.

@@ -56,8 +56,8 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
 
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`. `describe`/`test` are imported from `vitest` explicitly (never `it`); assertions use `node:assert` (`import { strict as assert } from 'node:assert'`), and `testMatch` of `@leyyo/core/testing` where it has no form: `same` (equality without prototypes; typed arrays, `Buffer`s and `DataView`s by their elements or bytes, in linear time), `like` (a partial match that reads getters), `error` (for `assert.throws`/`rejects`) and the matchers `anyOf`, `text`, `someOf`. Never Vitest's `expect`; ESLint asks for `test` and for an assertion in every test.
 - Test names carry a hierarchical id, e.g. `[1.4.2] rejects a decorator on a wrong target`.
-- Shared helpers come from `@leyyo/core/testing` (`testTool`: config sources, `errorOf`, `codeOf`, `settle`, a recording transport, a lifecycle of its own, `envOf`; `testMatch`); never copy them into a test file. It imports no test runner.
-- Clean up in `afterEach` / `onTestFinished` (resets, watchers, temp folders), never on the last line of a test; wait for a condition with `vi.waitFor`, not a fixed sleep.
+- Shared helpers come from `@leyyo/core/testing` (`testTool`: config sources, `errorOf`, `codeOf`, `settle`, `until`, a recording transport, a lifecycle of its own, `envOf`; `testMatch`); never copy them into a test file. It imports no test runner.
+- Clean up in `afterEach` / `onTestFinished` (resets, watchers, temp folders), never on the last line of a test; wait for a condition with `testTool.until` (or `vi.waitFor`), not a fixed sleep or a loop of its own.
 - Test isolation (decided 2026-11-18, the user): the core keeps its process-wide singletons
   (`container`, `registry`, `lifecycle`, `config`, `asl`, ...); there is no container or registry
   per test and no second application in one process (one process, one application: a pod).
