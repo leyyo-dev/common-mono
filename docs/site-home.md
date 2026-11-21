@@ -252,7 +252,7 @@ of the gaps below.
 | `settings`    | Tuning values with defaults in code, never from the env | none                             | **no card**: changed while running from a file |
 | `error`       | An error class                                          | 12, **14**, 23, **45**           |                                                |
 | `decorator`   | A decorator definition                                  | **41**                           |                                                |
-| `validator`   | A validator of DTO fields                               | **40**, 50, 57                   | the validator cards' format (being decided)    |
+| `validator`   | A validator of DTO fields                               | **40**, **57**, **59**, **60**   | none (the catalog `/stereotypes/validator/`)   |
 | `pipe`        | A pipe of DTO fields                                    | **15**                           | 58 dropped; a reference page                   |
 | `enricher`    | Middleware that writes into the call context            | **20**, **21**                   |                                                |
 | `check`       | Middleware that answers yes or no                       | none                             | **no card**                                    |
@@ -1910,7 +1910,7 @@ gives factories with states too.
 
 Checked against NestJS 12.5.1 (2026-11-20); on the site (`test-data`).
 
-### 39. Leave NestJS with a tool (built 2026-11-20, not published yet)
+### 39. Leave NestJS with a tool
 
 Tags: `portability`.
 
@@ -1929,8 +1929,10 @@ entities, Jest specs) stays live in a `// leyyo-convert#N:start` ... `end` regio
 `leyyo-convert.json` and listed in the report, never skipped. Its Velo rentals fixture (cli-mono `convert.test.ts` [18.x]) shows every kind of
 record; runs on real projects are still to come (cli-mono todo [3]).
 
-Waits: the publish of `@leyyo/cli`, and a drawn card with the report of a real run (there is no
-NestJS counterpart to compare; the card shows the leyyo side and the report).
+On the site (`convert-nest`, 2026-11-21): the NestJS side is the controller of the fixture (there
+is no NestJS counterpart to compare), the leyyo side the command and the report of its dry run,
+samples `cli#5` and `cli#6` (cli-mono `convert.test.ts` [18.1.11]). A run on a real project is
+still to come (cli-mono todo [3]).
 
 ### 40. One rule, every class that needs it
 
@@ -2384,7 +2386,13 @@ hooks hold the clear value.
 Checked against NestJS 12.5.1 (2026-11-20; run with TypeORM 1.1.3, sql.js, cache-manager 7). On the
 site (`encrypted-fields`).
 
-### 50. Nested input, checked at every level (waits: the validator cards' format, 2026-11-20)
+### 50. Nested input, checked at every level (dropped 2026-11-21)
+
+Dropped (the user, 2026-11-21, on the recommendation of the card checks): the format of the
+validator cards was decided as three cards and a catalog (57, 59, 60 and `/stereotypes/validator/`),
+all measured against Nest's zod path; this card measured Nest by its class path
+(class-validator), and what it shows on the leyyo side, the type as the check at every level, is
+card 55's point. The run is kept below for the full comparison.
 
 Tags: `security`, `short-code`.
 
@@ -2988,6 +2996,6 @@ and copied its texts; the cards record what was run. What is left:
   they write the key today); `@Infer` on an entity (cards 3, 5); `@Relation` by FQN.
 - Round 3 (2026-11-20): cards 45, 46, 49, 51 to 56 drawn and put on the site (37 cards); 47, 48
   and 58 dropped; 50 and 57 wait for the format of the validator cards (the inventory of the 122
-  validators, 2026-11-20). Card 19 rechecked after Nest 12's dispatch hooks: rewritten, off the
-  landing page, replaced there by 22.
+  validators, 2026-11-20). Decided since: 57 is on the site, 50 dropped (2026-11-21). Card 19
+  rechecked after Nest 12's dispatch hooks: rewritten, off the landing page, replaced there by 22.
 - Recheck every card when a new minor release of NestJS comes out.
