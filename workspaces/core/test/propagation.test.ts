@@ -210,3 +210,28 @@ describe('[33.2] trust of inbound baggage', () => {
     );
   });
 });
+
+describe('[33.3] one rule on the field (site card propagate)', () => {
+  test('[33.3.1] a propagated field reaches the service a call calls; personal data stays', () => {
+    // leyyo-sample-start: common#13
+    const shop = defineAslRules<{ tenant: string; userId: string }>('velo.shop.Context', {
+      tenant: { type: 'leyyo.core.PlainText', propagate: true },
+      userId: { type: 'leyyo.core.PlainText', pii: true },
+    });
+
+    // In the pricing service, called by the rentals service:
+    const prices = (): string => `prices of ${shop.tenant ?? 'nobody'}`;
+    // leyyo-sample-end
+    const headers: Record<string, string> = {};
+    asl.run('http', () => {
+      shop.setAll({ tenant: 'izmir', userId: 'u-emma-clark' });
+      propagation.toHeaders(headers);
+    });
+    testMatch.same(headers, { baggage: 'velo.shop.Context.tenant=%22izmir%22' });
+    const answer = asl.run('http', () => {
+      propagation.fromInbound(headers, { trusted: true });
+      return prices();
+    });
+    assert.equal(answer, 'prices of izmir');
+  });
+});

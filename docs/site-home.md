@@ -978,11 +978,16 @@ The email and phone of a user, followed through a log line, an error and the API
 from the tests of `@leyyo/core` (`test/pipeline.test.ts`, `[9.3.1]`).
 
 ```ts
-// NestJS + nestjs-pino: app.module.ts
-LoggerModule.forRoot({
-  pinoHttp: { redact: ['req.body.email', 'req.body.phone', 'user.email', 'user.phone'] },
+// NestJS: main.ts (its own ConsoleLogger; nestjs-pino until 2026-11-21)
+const app = await NestFactory.create(AppModule, {
+  logger: new ConsoleLogger({ json: true, redact: ['user.email', 'user.phone'] }),
 });
 ```
+
+Rechecked on NestJS 12.6.0 (2026-11-21, run): Nest's own `ConsoleLogger` has a `redact` option
+(paths, censor `[REDACTED]`; fixed in 12.2, 12.5 and 12.6), and a path matches deeper too
+(`user.email` masks `order.user.email`), which nestjs-pino's exact paths did not. The card shows
+Nest's own logger now, as the rules ask; what still leaks is the error param and the bare value.
 
 ```ts
 // leyyo: user.dto.ts
@@ -994,7 +999,7 @@ export interface UserDto {
 
 | Where                                   | NestJS                                                          | leyyo                                                                              |
 | --------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| A log line, `{ order: { user } }`       | `order.user.email=jane@x.com`: the path was not on the list     | `j***@x.com`, `*********4567`, by the field's type                                 |
+| A log line, `{ order: { user } }`       | `order.user.email=[REDACTED]`: the path is on the list          | `j***@x.com`, `*********4567`, by the field's type                                 |
 | An error, `EmailTakenError({ email })`  | `ConflictException({ message, email })` logs `email=jane@x.com` | `email=[Redacted]`: error params are logged through the `log` pipes and `knownPii` |
 | A value on its own, `{ lookup: email }` | `lookup=jane@x.com`                                             | `lookup=[Redacted]`: a value once seen in a `Pii` field (`knownPii`)               |
 | The API document                        | `"type": "string"`                                              | `"x-pii": true` (leyyo/doc-mono)                                                   |
@@ -2960,6 +2965,20 @@ equals `password`, `end` after `start`); that is a validator of your own with
 `leyyo.rule.BanKeysEvery`; closest tests: rule-mono validator `[1.15.1]`, `[1.15.2]`, cli-mono gen
 `[14.3.1]`, core infer `[53.6.2]`. On the site (`cross-field-keys`).
 
+### 61. A value that travels with the call
+
+Tags: `short-code`, `security`.
+
+Drawn 2026-11-21 (the user: "propagate: bu müthiş oldu"). The tenant of a call in the rentals
+service reaches the pricing service it calls. NestJS (12.6.0, nestjs-cls 7.0.2, @nestjs/axios
+12.0.2; both services run, the value arrived): in every service, a `ClsModule` middleware reads the
+header into the store and an axios interceptor writes it into every outgoing request; messages, a
+check of who may set it and personal data are left to own code. leyyo: `propagate: true` on the
+field of the context; HTTP clients, gRPC and messages carry it in `baggage`, a `pii` field never
+leaves, and the other side reads it only from a trusted kind of call (`PROPAGATION_TRUSTED_KINDS`).
+Sample `common#13` (core `propagation.test.ts` [33.3.1]). On the site (`propagate`); the page
+`/platform/carrying-values/` shows the whole flow.
+
 ### Proposals left out
 
 - Masked ids (`@leyyo/util-cloak`): sqids does the same well; the difference is small.
@@ -2998,4 +3017,8 @@ and copied its texts; the cards record what was run. What is left:
   and 58 dropped; 50 and 57 wait for the format of the validator cards (the inventory of the 122
   validators, 2026-11-20). Decided since: 57 is on the site, 50 dropped (2026-11-21). Card 19
   rechecked after Nest 12's dispatch hooks: rewritten, off the landing page, replaced there by 22.
-- Recheck every card when a new minor release of NestJS comes out.
+- Recheck every card when a new minor release of NestJS comes out. Done for 12.6.0 on 2026-11-21:
+  its release notes change no NestJS side of a card (graceful shutdown of WebSocket and gRPC,
+  `DiscoveryService` and `@Res` fixes, the app type of `NestFactory.create`); cards 15 and 41 were
+  run again on 12.6.0 and card 15 now shows Nest's own `ConsoleLogger` redact; card 61 was drawn on
+  12.6.0. Every card says "checked against NestJS 12.6".

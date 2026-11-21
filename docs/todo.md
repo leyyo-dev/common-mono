@@ -194,11 +194,8 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
     tutorials open their blueprint in studio.
   - Write a page of its own for each of these topics (the user, 2026-11-21), in the sidebar group
     "Platform", like `/personal-data/` (built 2026-11-21): examples that run against the built
-    packages through a generator of `commands/` (`pii.cjs` is the model), real outputs, the NestJS
+    packages through `commands/examples.cjs` (a curated file per page), real outputs, the NestJS
     12.5 way at the end of each section:
-    - the call context (ASL): how a context starts, its fields and their rules (`pii`, `propagate`,
-      `setOnce`, `render`, `attribute`); the other pages link to it ("asl her yerde", the user);
-    - carrying the correlation id and the caller's values across calls (HTTP, broker, MQTT);
     - reading headers (leyyo/caller-mono);
     - dependency injection;
     - lazy loading;
