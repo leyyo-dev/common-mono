@@ -268,13 +268,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 - [128][mid] Decide what a DTO with `@Strict` or `extra: 'reject'` does as an `@Output`
   (`workspaces/core/src/pipeline/dto.ts`): it answers 500 whenever the row has extra columns
   (the warning of a dropped output field got its own text on 2026-11-20).
-- [129][mid] Let input skip the type check of a `@ServerSet` field: `@Field('leyyo.core.PlainText')
-@ServerSet() id!: string` makes `parseInput({ id: 'forged', ... })` throw `TypeMismatchError`
-  ("Expected leyyo.core.PlainText at $.id, got undefined"), so every input is refused; only
-  `@Field('... | undefined') id?: string` works (test `[53.7.5]`). Seen on core 2.0.47 and 2.0.16.
-- [130][mid] Refuse a decorator factory where a definition is expected: `registry.classesBy(Audited)`
-  answers `[]` and `@ClearProto({ decorators: [Audited] })` removes nothing, silently; both need
-  the definition (`auditedDef` or `registry.get(Audited)`). Make it a developer error at the call.
 - [131][mid] Let the validators be dropped as a group: they carry `category: 'validator'` and no
   tag, so `decoratorsOf(cls, { tags: ['validator'] })` answers `[]` and
   `@ClearProto({ tags: ['validator'] })` keeps them (validation still fails), while `@ClearProto`

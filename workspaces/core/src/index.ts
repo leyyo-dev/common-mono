@@ -164,6 +164,7 @@ export {
   type DecoratorEntry,
   type DecoratorFactory,
   type DecoratorFilter,
+  type DecoratorLike,
   type DefinitionFilter,
   type DecoratorInherit,
   type DecoratorRef,

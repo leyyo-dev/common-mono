@@ -160,6 +160,13 @@ type Metadata = Record<PropertyKey, unknown>;
 /** What a decorator conflicts with: a definition, a decorator function, or an FQN (optional). */
 export type ConflictTarget = DecoratorRef | DecoratorFactory<unknown> | string;
 
+/**
+ * A decorator as the queries and rules take it: its definition, or the function made by
+ * `def.factory` (`Audited`), resolved to its definition. Anything else is a developer error, never
+ * an empty answer.
+ */
+export type DecoratorLike = DecoratorRef | DecoratorFactory<unknown>;
+
 /** A decorator usable on any target; the registry checks the target at run time. */
 export type UniversalDecorator = (value: unknown, context: DecoratorContext) => void;
 
@@ -491,7 +498,8 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
 
 /** Filter for registry queries; every given field must match. */
 export interface DecoratorFilter {
-  readonly def?: DecoratorRef;
+  /** The decorator (its aliases included): a definition or its factory (`Audited`). */
+  readonly def?: DecoratorLike;
   readonly category?: string;
   /** Matches when the definition carries any of these tags. */
   readonly tags?: readonly string[];
@@ -1027,24 +1035,32 @@ export class Registry {
 
   /** Decorators effective on the class: inheritance, `inherit` policy and clear rules applied. */
   decoratorsOf(cls: AnyClass, filter: DecoratorFilter = {}): readonly DecoratorEntry[] {
+    // Resolved once, before the class is read: a factory is its definition, a wrong value fails.
+    const def = filter.def === undefined ? undefined : this._refOf(filter.def);
     const target = resolveForward(cls);
     if (this._hasAnyEntries(target)) {
       this.link(target);
     }
-    return this._effective(target).filter((e) => matches(e, filter));
+    return this._effective(target).filter((e) => matches(e, filter, def));
   }
 
   /** Whether the class (or the given member) carries the decorator or one of its aliases. */
-  has(cls: AnyClass, def: DecoratorRef, member?: string): boolean {
+  has(cls: AnyClass, def: DecoratorLike, member?: string): boolean {
     return this.decoratorsOf(cls, {
       def: def,
       ...(member === undefined ? {} : { member }),
     }).some((e) => e.member === member || member === undefined);
   }
 
-  /** Classes linked to the registry that carry the decorator (or one of its aliases). */
-  classesBy(def: DecoratorRef): readonly AnyClass[] {
-    return [...this._classes].filter((cls) => this.decoratorsOf(cls, { def: def }).length > 0);
+  /**
+   * Classes linked to the registry that carry the decorator (or one of its aliases): a definition
+   * or its factory (`Audited`).
+   * @throws {DeveloperError} `leyyo.core.decorator.unknown` for a function no definition made,
+   * `leyyo.core.decorator.not-a-decorator` for any other value.
+   */
+  classesBy(def: DecoratorLike): readonly AnyClass[] {
+    const ref = this._refOf(def);
+    return [...this._classes].filter((cls) => this.decoratorsOf(cls, { def: ref }).length > 0);
   }
 
   /** Names of members that carry a decorator with the tag. */
@@ -1161,10 +1177,29 @@ export class Registry {
     }
   }
 
-  private _refOf(target: DecoratorRef | DecoratorFactory<unknown>): DecoratorRef {
-    return Object.hasOwn(target, FACTORY_DEF)
-      ? this.get(target as DecoratorFactory<DecoratorRef>)
-      : (target as DecoratorRef);
+  /**
+   * A decorator as its definition: a factory made by `def.factory` resolves to it, a definition
+   * stays; anything else fails instead of matching nothing.
+   * @throws {DeveloperError} `leyyo.core.decorator.unknown` for a function no definition made,
+   * `leyyo.core.decorator.not-a-decorator` for any other value.
+   */
+  private _refOf(target: DecoratorLike): DecoratorRef {
+    if (typeof target === 'function') {
+      return this.get(target);
+    }
+    const ref = target as Partial<DecoratorRef> | null;
+    if (typeof ref !== 'object' || ref === null || typeof ref.isA !== 'function') {
+      throw new DeveloperError(
+        'leyyo.core.decorator.not-a-decorator',
+        'A decorator definition or its factory is expected',
+        {
+          given: typeof target,
+          hint: 'Registry queries and rules match decorators by their definition; another value would match nothing, silently.',
+          fix: 'Pass the decorator itself (Audited, made by def.factory) or its definition (registry.get(Audited)).',
+        },
+      );
+    }
+    return target as DecoratorRef;
   }
 
   private _checkRequirements(cls: AnyClass): void {
@@ -1277,9 +1312,13 @@ function location(cls: AnyClass, member: string | undefined): string {
   return member === undefined ? name : `${name}.${member}`;
 }
 
-function matches(entry: DecoratorEntry, filter: DecoratorFilter): boolean {
+function matches(
+  entry: DecoratorEntry,
+  filter: DecoratorFilter,
+  def: DecoratorRef | undefined,
+): boolean {
   return (
-    (filter.def === undefined || entry.def.isA(filter.def)) &&
+    (def === undefined || entry.def.isA(def)) &&
     matchesDef(entry.def, filter) &&
     (filter.member === undefined || entry.member === filter.member) &&
     (filter.kind === undefined || entry.kind === filter.kind)

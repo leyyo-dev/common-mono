@@ -135,7 +135,9 @@ export const Hidden = hiddenDef.factory(() => hiddenDef.decorate());
 
 - A mistake fails at startup with a guiding developer error, never as a silent no-op.
 - Queries over every decorator (`registry.definitions(filter)`, `decoratorsOf`, `classesBy`,
-  `membersBy`, `conflictsOf`) instead of string keys.
+  `membersBy`, `conflictsOf`) instead of string keys; they take the decorator as it is written
+  (`classesBy(Audited)`) or its definition, and any other value is a developer error, never an
+  empty answer (2026-11-20).
 - A product can rename or narrow a library decorator with `def.alias(...)` (an alias can only
   narrow targets and contexts), drop inherited decorators with `ClearProto({ tags })` or
   `@IgnoreRules(...)`, and close a class to later assignment with `ClosedForAssign`.
@@ -532,7 +534,9 @@ the field, the hash leaves. Opting in per controller is easy to forget.
 **What Leyyo offers.** `@Output(type)` casts the return value to its type: an undeclared field never
 leaves, and a value that does not match the type is a developer error (`invalid-output`), not a
 silently wrong answer. `@ServerSet()` marks fields the server sets (`id`, `createdAt`), so input
-ignores them; `@Exclude()` and `@Expose(view, ...)` shape views.
+ignores them and checks them only once the server set them, also when their type is required
+(`@Field('leyyo.core.PlainText') @ServerSet() id!: string`); `@Exclude()` and `@Expose(view, ...)`
+shape views.
 
 ```ts
 @Get('/:userId')

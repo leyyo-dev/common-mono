@@ -1,6 +1,11 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import { Namespace, setFqn } from './fqn.ts';
-import { registry, type DecoratorRef } from './registry.ts';
+import {
+  registry,
+  type DecoratorFactory,
+  type DecoratorLike,
+  type DecoratorRef,
+} from './registry.ts';
 
 /**
  * Returns the definition with the FQN, creating it on first use. When a module is reloaded in a
@@ -12,8 +17,10 @@ export function builtin<D extends DecoratorRef>(fqn: string, create: () => D): D
 
 /** Options of `@ClearProto`; without options every inherited decorator is cleared. */
 export interface ClearProtoOptions {
-  /** Decorators to clear (their aliases included). */
-  readonly decorators?: readonly DecoratorRef[];
+  /**
+   * Decorators to clear (their aliases included): definitions or their factories (`Audited`).
+   */
+  readonly decorators?: readonly DecoratorLike[];
   /** Decorators with any of these tags to clear. */
   readonly tags?: readonly string[];
 }
@@ -26,7 +33,11 @@ const clearProto = builtin('leyyo.core.ClearProto', () =>
     inherit: 'none',
     onDecorate(options, context) {
       registry.$leyyo.addClearRule(context.metadata, {
-        defs: options?.decorators ?? [],
+        defs: (options?.decorators ?? []).map((d) =>
+          typeof d === 'function'
+            ? registry.get(d as DecoratorFactory<DecoratorRef>)
+            : (d as DecoratorRef),
+        ),
         tags: options?.tags ?? [],
         isAll: options?.decorators === undefined && options?.tags === undefined,
       });

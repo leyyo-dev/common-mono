@@ -127,6 +127,12 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
             ? input[field.name]
             : undefined;
         const raw = given === undefined && ctx.mode === 'cast' ? output[field.name] : given;
+        if (field.serverSet && ctx.mode === 'cast' && raw === undefined) {
+          // Nothing to check yet: the server sets it after the input is read, and its own value
+          // is checked then; a required type (`PlainText`, not `| undefined`) must not refuse
+          // every input meanwhile.
+          continue;
+        }
         const result = ctx.visitField(raw, {
           owner: cls,
           name: field.name,

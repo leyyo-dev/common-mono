@@ -779,6 +779,30 @@ describe('[1.11] categories, tags, contexts and lookup', () => {
       'leyyo.core.decorator.alias-widens',
     );
   });
+  test('[1.11.6] queries and ClearProto take a decorator as its factory too; a wrong value is a developer error', () => {
+    // Velo's audit marker of its catalog classes, written the way an application writes one.
+    const auditedDef = registry.define({ fqn: 'velo.catalog.Audited', targets: ['class'] });
+    const Audited = auditedDef.factory(() => auditedDef.decorate());
+
+    @Audited()
+    class Bike {}
+
+    @ClearProto({ decorators: [Audited] })
+    class RentalBike extends Bike {}
+
+    testMatch.same(registry.classesBy(Audited), [Bike]);
+    assert.equal(registry.has(Bike, Audited), true);
+    assert.equal(registry.has(RentalBike, Audited), false);
+    assert.equal(registry.decoratorsOf(Bike, { def: Audited }).length, 1);
+    assert.equal(
+      testTool.codeOf(() => registry.classesBy((() => undefined) as never)),
+      'leyyo.core.decorator.unknown',
+    );
+    assert.equal(
+      testTool.codeOf(() => registry.classesBy({ fqn: 'velo.catalog.Audited' } as never)),
+      'leyyo.core.decorator.not-a-decorator',
+    );
+  });
 });
 
 describe('[1.12] project namespace', () => {

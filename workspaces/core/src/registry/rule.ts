@@ -5,6 +5,7 @@ import { isValidFqn } from './fqn.ts';
 import {
   registry,
   type DecoratorFactory,
+  type DecoratorLike,
   type DecoratorRef,
   type UniversalDecorator,
 } from './registry.ts';
@@ -205,9 +206,6 @@ export function Preset(...decorators: readonly PresetPart[]): UniversalDecorator
   return decorator as UniversalDecorator;
 }
 
-/** What `IgnoreRules` takes: decorators (functions made by a definition) or definitions. */
-type IgnoredDecorator = DecoratorRef | DecoratorFactory<unknown>;
-
 interface IgnoreRulesOptions {
   readonly decorators: readonly DecoratorRef[];
 }
@@ -239,7 +237,7 @@ const ignoreRules = builtin('leyyo.core.IgnoreRules', () =>
  * Drops decorators a member inherits, e.g. from a rule: `@IgnoreRules(Get, Output)` the given
  * ones (their aliases included), `@IgnoreRules()` all of them. The member's own decorators stay.
  */
-export const IgnoreRules = ignoreRules.factory((...decorators: readonly IgnoredDecorator[]) =>
+export const IgnoreRules = ignoreRules.factory((...decorators: readonly DecoratorLike[]) =>
   ignoreRules.decorate({
     decorators: decorators.map((d): DecoratorRef =>
       typeof d === 'function'

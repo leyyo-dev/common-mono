@@ -626,6 +626,19 @@ describe('[53.7] undeclared fields, limits and marks', () => {
       ],
     );
   });
+
+  test('[53.7.8] a server-set field of a required type takes no input and is not checked before the server sets it', () => {
+    // A Velo order: the server gives the id and the total; the caller sends the bike only.
+    class Order {
+      @Field('leyyo.core.PlainText') @ServerSet() id!: string;
+      @Field('leyyo.core.Integer') @ServerSet() total!: number;
+      @Field('leyyo.core.PlainText') bikeId!: string;
+    }
+    const order = parseInput<Order>({ id: 'forged', total: 1, bikeId: 'velo-urban-3' }, Order);
+    testMatch.same([order.id, order.total, order.bikeId], [undefined, undefined, 'velo-urban-3']);
+    // The other fields are checked as always.
+    assert.ok(pathsOf(() => parseInput({ id: 'forged' }, Order)).includes('$.bikeId'));
+  });
 });
 
 describe('[53.8] union aliases', () => {
