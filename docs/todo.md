@@ -248,7 +248,67 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
       `@Authenticate`, `@ApiKey`, `@CheckIssuer`, `@CheckAudience`, `@RequireScope`, 401 / 403);
       grows with the security rewrite and IAM, which wait for the user's own design
       (`~/.claude/notes/leyyo-iam.md`).
+  - The rest of the code, a page each (from a pass over core and every repository, the user,
+    2026-11-21), in the same way, grouped as the sidebar groups them:
+    - Platform (core): errors (classes and groups, `where` / `why` / `fix` of developer errors,
+      `MultipleError`, `$sensitive`, texts in the caller's language, errors across services);
+      logging (levels per class while running, silenced warnings, `.TODO.md`, schemas, writers of
+      leyyo/log-mono); handlers and middleware (endpoints, middleware kinds, time limits,
+      durations, streams); DTOs (views and groups, mapped types, `@Strict` and extra fields,
+      variants, dynamic options); lifecycle and shutdown (hooks, `drainNeeds`, tasks; app-mono);
+      providers and connections (areas, attach, retry and backoff, network errors); the hub
+      (changing a running service on every pod, signing; app-mono hub); health, metrics and
+      traces (core infra, app-mono otel); stereotypes and FQNs (the registry, the manifest; with
+      "The stereotypes menu" of `docs/site-home.md`); editor support (the tsserver plugin of
+      `@leyyo/cli-ts`: env keys and context fields); testing (the test kit, the Velo dictionary,
+      handler calls without a server; leyyo/test-mono).
+    - HTTP and transports: the HTTP API (lists and filters, routes, versions by media type, files;
+      common-mono http); the HTTP server and serverless (server-mono); outgoing HTTP and the typed
+      client (http-mono); caller middleware beyond headers (limits, CSRF, sessions, origin, geo;
+      caller-mono); GraphQL (graphql-mono); gRPC (grpc-mono); WebSocket (websocket-mono); API
+      documents (OpenAPI, AsyncAPI, Swagger UI; doc-mono).
+    - Data: data sources (the shared contract, choosing a driver); SQL and NewSQL; document
+      stores; wide-column; columnar; time series; graph; vector; search; object storage
+      (bucket-mono); caches and cache-aside; entities (entity-mono: a full API from one entity,
+      portions, projections, isolation, trash); migrations and seeds (migrate-mono); ORM adapters
+      (orm-mono); record history (history-mono).
+    - Messaging and jobs: brokers (dead letters, retries); pub/sub; job queues; MQTT; CQRS;
+      sagas; scheduled jobs (scheduler-mono).
+    - Security and data protection: the key ring (rotating keys, encrypted cookies and fields;
+      protect-mono), beside the security page above.
+    - Tools: the leyyo CLI (`new`, `generate`, `doctor`, `dev`, `convert nest`, the cascade
+      publish; cli-mono); texts and languages (i18n-mono); templates (template-mono); LLMs
+      (llm-mono); utilities (util-mono: Either, builder, circuit breaker, retry, cloak, uuid);
+      text tools (text-mono).
+    - email-mono, sms-mono and payment-mono get a page once they hold code (only plans today);
+      samples-mono and playbook-mono belong to the tutorials of [23].
 - [23][low] Write tutorials and a getting-started guide.
+
+## Impala products (user, 2026-11-21)
+
+Products built in impala-rd that a leyyo service hooks into. Each is first a to-do of impala-rd
+(written there); once it is built, the leyyo side below starts: the client, the hook channels,
+the settings, what changes while running, and its page on the site (todo [22]). The products of
+the same name in samet-it are their model (read with the user's leave).
+
+- [137][low] Once impala-rd's i18n-mono is built, connect leyyo to it: the texts of every service
+  are managed there (leyyo/i18n-mono is its client); write its site page.
+- [138][low] Once impala-rd's config-mono is built, connect leyyo to it: config and secret values,
+  bundles read at start (`@leyyo/app-config-client`, app-mono todo [4]); write its site page.
+- [139][low] Once impala-rd's oidc-mono is built, connect leyyo to it: the OpenID Connect provider
+  whose tokens the security middlewares check; write its site page.
+- [140][low] Once impala-rd's iam-mono is built, connect leyyo to it: roles, permissions and
+  scopes per app (the user's own IAM design, `~/.claude/notes/leyyo-iam.md`); write its site page.
+- [141][low] Once impala-rd's registry-mono is built, connect leyyo to it: the identity card of
+  every project (its manifest, stereotypes, FQNs); write its site page.
+- [142][low] Once impala-rd's resource-mono (new) is built, connect leyyo to it: the data sources
+  of the services managed in one place (SQL, NewSQL, document, search, cache, object storage,
+  brokers and the other areas of leyyo); write its site page.
+- [143][low] Confirm with the user which other impala products get such an item: gateway,
+  scheduler, history, trash, search (id search), messages (SMS and email), notifications
+  (WebSocket, inbox), file storage, schema catalog (its PII labels, linked from
+  `/personal-data/`), launchpad, users, devices; later, once they hold code: ingest, data lake,
+  AI (LLM, MCP), business rules, push, export.
 
 ## From the SDK list (user, 2026-11-18)
 
