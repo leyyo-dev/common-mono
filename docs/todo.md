@@ -183,7 +183,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
     "Platform", like `/personal-data/` (built 2026-11-21): examples that run against the built
     packages through `commands/examples.cjs` (a curated file per page), real outputs, the NestJS
     12.5 way at the end of each section:
-    - settings;
     - security middlewares and JWT: what core has today (`check` middlewares in a fixed order,
       `@Authenticate`, `@ApiKey`, `@CheckIssuer`, `@CheckAudience`, `@RequireScope`, 401 / 403);
       grows with the security rewrite and IAM, which wait for the user's own design

@@ -1198,7 +1198,11 @@ export class ConfigEngine {
       this._layers = saved;
     }
     const staged = [...built].flatMap(([cls, b]) => {
-      const previous = this._instances.get(cls);
+      // A section defined after the load and not read yet is built first, like `get` does, so its
+      // change is compared with what it holds now instead of being dropped as unchanged.
+      const previous =
+        this._instances.get(cls) ??
+        (b.instance === undefined ? undefined : this.get(cls as ConfigClass<object>));
       return previous === undefined || b.instance === undefined
         ? []
         : [{ cls, previous, next: b.instance }];

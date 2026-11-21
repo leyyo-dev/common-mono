@@ -92,6 +92,11 @@ describe('[30.1] layers', () => {
     settings.load({ values: { 'test.settings.WorkerSettings': { batchSize: 50 } } });
     testMatch.like(settings.get(WorkerSettings), { batchSize: 50, pauseMs: 3 });
   });
+  test('[30.1.6] an FQN of the values of the load that no class has is a warning, like in a file', () => {
+    testMatch.same(settings.load({ values: { 'test.settings.WorkerSetings': { batchSize: 9 } } }), [
+      'settings test.settings.WorkerSetings matches no @Settings class',
+    ]);
+  });
 });
 
 describe('[30.2] changes', () => {
@@ -111,6 +116,24 @@ describe('[30.2] changes', () => {
       () => access.stage('change', { 'test.settings.WorkerSettings': { batchSize: 'x' } }),
       ConfigLoadError,
     );
+  });
+
+  test('[30.2.6] a section defined after the load and never read is staged with its current values', () => {
+    settings.load();
+    @Settings('test.settings.LateSettings')
+    class LateSettings {
+      @Field('leyyo.core.Integer') size = 5;
+    }
+    settings.onChange(LateSettings, 'size');
+    const stage = settings.$leyyo
+      .useChanges()
+      .stage('change', { 'test.settings.LateSettings': { size: 8 } });
+    testMatch.same(
+      stage.sections.map((s) => ({ previous: s.previous, next: s.next })),
+      [{ previous: { size: 5 }, next: { size: 8 } }],
+    );
+    stage.commit();
+    assert.equal(settings.get(LateSettings).size, 8);
   });
 });
 

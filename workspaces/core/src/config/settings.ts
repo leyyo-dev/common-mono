@@ -136,7 +136,7 @@ export class SettingsEngine {
     return this._isLoaded;
   }
 
-  /** Warnings of the last load: FQNs in the files that no `@Settings` class has. */
+  /** Warnings of the last load: FQNs in the files or the values of the load that no `@Settings` class has. */
   get warnings(): readonly string[] {
     return this._warnings;
   }
@@ -264,7 +264,7 @@ export class SettingsEngine {
 
   private _unknown(state: State): readonly string[] {
     const fqns = new Set(this._classes().map((c) => peekFqn(c)));
-    return [...new Set(state.files.flatMap((l) => Object.keys(l.values)))]
+    return [...new Set([...state.files, ...state.layers].flatMap((l) => Object.keys(l.values)))]
       .filter((fqn) => !fqns.has(fqn))
       .map((fqn) => `settings ${fqn} matches no @Settings class`);
   }
@@ -396,10 +396,13 @@ export class SettingsEngine {
       { ...this._state, layers: withValues(this._state.layers) },
       targets,
     );
-    const sections = [...built].flatMap(([cls, next]) => {
-      const previous = this._instances.get(cls);
-      return previous === undefined ? [] : [{ cls, previous, next }];
-    });
+    // A section defined after the load and not read yet is built first, like `get` does, so its
+    // change is compared with what it holds now instead of being dropped as unchanged.
+    const sections = [...built].map(([cls, next]) => ({
+      cls,
+      previous: this.get(cls as ConfigClass<object>),
+      next,
+    }));
     return {
       sections,
       commit: () => {

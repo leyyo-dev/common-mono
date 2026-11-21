@@ -384,6 +384,20 @@ describe('[13.2] listeners and changes', () => {
     config.load({ sources: [testTool.source({ ...base(), GUARDED_SIZE: '8' }, 'env')] });
     assert.equal(config.get(GuardedConfig).size, 8);
   });
+  test('[13.2.12] a section defined after the load and never read is staged with its current values', () => {
+    load();
+    @Config('config.test.Late', { prefix: 'LATET', path: 'config.test.late' })
+    class LateConfig {
+      @Field('leyyo.core.Integer') @ConfigKey() size = 5;
+    }
+    const stage = changes().stage('change', { 'config.test.late': { size: 8 } });
+    testMatch.same(
+      stage.sections.map((s) => ({ previous: s.previous, next: s.next })),
+      [{ previous: { size: 5 }, next: { size: 8 } }],
+    );
+    stage.commit();
+    assert.equal(config.get(LateConfig).size, 8);
+  });
 });
 
 describe('[13.3] remote sources and common values', () => {
