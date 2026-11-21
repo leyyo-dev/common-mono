@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import {
   config,
   closing,
+  setupChecks,
   connections,
   DeveloperError,
   logger,
@@ -335,5 +336,25 @@ describe('[46.2] closing clients', () => {
       { level: 'warn', message: 'a client did not close cleanly' },
     ]);
     assert.equal(lines.length, 2);
+  });
+});
+
+describe('[46.3] checks of a setup', () => {
+  test('[46.3.1] a setup method twice and a change after attach are developer errors of the core', () => {
+    const subject = { area: 'bucket', name: 'invoices', className: 'BucketS3' };
+    setupChecks.once(undefined, 'configure', subject);
+    setupChecks.open(false, subject);
+    assert.equal(
+      testTool.codeOf(() => {
+        setupChecks.once({}, 'configure', subject);
+      }),
+      'leyyo.core.setup.repeated-option',
+    );
+    const attached = testTool.errorOf(() => {
+      setupChecks.open(true, { area: 'bucket', name: 'invoices' });
+    });
+    assert.ok(attached instanceof DeveloperError);
+    assert.equal(attached.code, 'leyyo.core.setup.attached');
+    testMatch.like(attached.params, { area: 'bucket', name: 'invoices' });
   });
 });

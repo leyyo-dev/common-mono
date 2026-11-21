@@ -153,8 +153,8 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   `orders-auth.ts`, `hook-auth.ts`, `hooks.controller.ts`; `getX` that returns `undefined` (core
   `registry.ts` `getDefinition`, queue `getJob`; g:nam.2.6); `CommonConfig` in `config/common.ts`
   (g:fil.1.1); the playground's own `zod` and `process.env` parsing (y:zod.1.2, y:env.1.2).
-- [98][low] **More shared copies** (next to [87]-[95]): the data-source `setup.ts` skeleton
-  (`_assertOnce`, 16 repos); cache-aside in cache-mono, entity `repo.ts` and the i18n text cache.
+- [98][low] **More shared copies** (next to [87]-[95]): cache-aside in cache-mono, entity
+  `repo.ts` and the i18n text cache.
 
 ## Phase 6 (last): documentation and adoption, after the platform itself (user, 2026-11-06)
 
