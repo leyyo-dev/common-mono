@@ -751,7 +751,11 @@ describe('[42.9] signed messages', () => {
     });
     config.$testReset();
     const unsigned = await declaredOf('sig-i', { HUB_SIGNING_KEY: KEY });
-    testMatch.same(unsigned, { readers: ['x'] });
+    // The version of the service goes up when it is known (`npm test` gives `npm_package_version`).
+    testMatch.same(unsigned, {
+      readers: ['x'],
+      ...(systemInfo.version === undefined ? {} : { serviceVersion: systemInfo.version }),
+    });
   });
 
   test('[42.9.8] an Ed25519 pair: the central application signs with the private key, a service checks with the public key only', async () => {
