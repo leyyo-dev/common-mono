@@ -254,15 +254,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   - The other tests are not rewritten in one go (984 test files): new tests use the dictionary,
     and an old test moves to it when it changes for another reason.
 
-## Record history (user, 2026-11-18)
-
-- [126][mid] Create **leyyo/history-mono**, an application that keeps the history of records: it
-  listens to the lifecycle events leyyo/entity-mono writes to its outbox for every entity
-  (`{entity}.record-created`, `.record-updated`, `.record-trashed`, `.record-recovered`,
-  `.record-removed`; entity-mono [27]) and stores them; the old and new values of `@InHistory`
-  fields come in the events, `@Pii` and `@Encrypted` ones encrypted with `@leyyo/protect`. Keeping
-  the history is not entity-mono's job (the user, 2026-11-18).
-
 ## From the card check against NestJS 12.5 (user, 2026-11-20)
 
 - [128][mid] Decide what a DTO with `@Strict` or `extra: 'reject'` does as an `@Output`
