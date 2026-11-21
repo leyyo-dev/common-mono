@@ -316,7 +316,7 @@ it like any type, without importing it. Cast accepts its values, case-insensitiv
 spellings.
 
 ```ts
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['new', 'paid', 'shipped'] as const;
 export type OrderStatus = (typeof ITEMS)[number];
 export const OrderStatusItems: readonly [OrderStatus, ...OrderStatus[]] = ITEMS;

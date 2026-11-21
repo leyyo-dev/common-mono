@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['declared', 'observed', 'assigned', 'paused', 'resumed'] as const;
 /**
  * Why an endpoint is reported: declared in code (a subscribe), observed in use (its first

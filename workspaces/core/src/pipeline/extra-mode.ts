@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['strip', 'allow', 'reject'] as const;
 /**
  * What a DTO does with input fields it does not declare: `strip` drops them (with a `warn` log of

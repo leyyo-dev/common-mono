@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['server', 'client'] as const;
 /** What a call endpoint does: serves calls (a route, a gRPC method) or makes them. */
 export type CallRole = (typeof ITEMS)[number];

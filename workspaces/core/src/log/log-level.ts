@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 /** A log level; `silent` writes nothing. The values of `LOG_LEVEL`. */
 export type LogLevel = (typeof ITEMS)[number];

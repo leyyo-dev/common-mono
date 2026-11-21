@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['declared', 'observed'] as const;
 /** Why a call endpoint is reported: declared in code (a route, a client), or observed in use. */
 export type CallKind = (typeof ITEMS)[number];
