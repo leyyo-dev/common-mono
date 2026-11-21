@@ -181,8 +181,7 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
       on the logging page (built 2026-11-21), `.TODO.md` of developer machines and the schemas
       (ECS, the index template); the stereotypes menu of
       `docs/site-home.md` (a page per kind, per object `/o/<fqn>/`, per namespace; the platform
-      page on stereotypes and FQNs was built 2026-11-21); testing (the test kit, the Velo dictionary,
-      handler calls without a server; leyyo/test-mono).
+      page on stereotypes and FQNs was built 2026-11-21).
     - HTTP and transports: the HTTP API (lists and filters, routes, versions by media type, files;
       common-mono http); the HTTP server and serverless (server-mono); outgoing HTTP and the typed
       client (http-mono); caller middleware beyond headers (limits, CSRF, sessions, origin, geo;
