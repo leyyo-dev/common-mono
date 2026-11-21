@@ -189,12 +189,7 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
       which wait for the user's own design (`~/.claude/notes/leyyo-iam.md`).
   - The rest of the code, a page each (from a pass over core and every repository, the user,
     2026-11-21), in the same way, grouped as the sidebar groups them:
-    - How to define what the catalogs list (the user, 2026-11-21), on the page of its topic and
-      linked from the top of its catalog: an error class (`@ErrorDef`, its text, its status), a
-      config section (on the config page), a literal (`defineLiteral`, `leyyo generate literal`),
-      a validator and a pipe (`defineValidator`, `definePipe`, a format with `defineFormat`).
-    - Platform (core): errors (classes and groups, `where` / `why` / `fix` of developer errors,
-      `MultipleError`, `$sensitive`, texts in the caller's language, errors across services);
+    - Platform (core): on the errors page (built 2026-11-21), error groups and `MultipleError`;
       logging (levels per class while running, silenced warnings, `.TODO.md`, schemas, writers of
       leyyo/log-mono); handlers and middleware (endpoints, middleware kinds, time limits,
       durations, streams); DTOs (views and groups, mapped types, `@Strict` and extra fields,

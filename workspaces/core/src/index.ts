@@ -285,7 +285,7 @@ export { TypeSyntaxError } from './types/type-syntax.error.ts';
 export { List, type ListPredicate } from './types/list.ts';
 export { asType, cloneTagged, getTypeTag, tagType, TYPE_TAG } from './types/tag.ts';
 export { TypeCheckError } from './types/type-check.error.ts';
-export { TypeMismatchError } from './types/type-mismatch.error.ts';
+export { ChoiceMismatchError, TypeMismatchError } from './types/type-mismatch.error.ts';
 export {
   FAILED,
   formatPath,

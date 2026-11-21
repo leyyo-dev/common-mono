@@ -222,7 +222,7 @@ function choiceType<V extends string | number>(
           return byKey;
         }
       }
-      return ctx.fail(fqn, value);
+      return ctx.failChoice(fqn, value, values);
     },
   };
 }

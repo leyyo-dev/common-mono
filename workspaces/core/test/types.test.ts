@@ -21,6 +21,7 @@ import {
   tryCast,
   TYPE_TAG,
   TypeCheckError,
+  ChoiceMismatchError,
   TypeMismatchError,
   TypeSyntaxError,
 } from '@leyyo/core';
@@ -427,6 +428,23 @@ describe('[5.6] errors and paths', () => {
       '$.a=leyyo.core.Integer:1',
       '$=Record<string, leyyo.core.Integer>:[object Object]',
     ]);
+  });
+
+  test('[5.6.6] a value of no literal or enum value names the allowed ones, ten at most', () => {
+    const result = tryCast({ color: 'blue' }, 'Record<string, com.test.types.Color>');
+    assert.equal(result.ok, false);
+    const item = result.error.items[0];
+    assert.ok(item instanceof ChoiceMismatchError);
+    assert.ok(item instanceof TypeMismatchError);
+    assert.equal(item.message, 'Expected one of red, green at $.color (com.test.types.Color)');
+    const many = Array.from({ length: 12 }, (_, index) => `v${String(index)}`);
+    defineLiteral(many, 'com.test.types.Many');
+    const long = tryCast('x', 'com.test.types.Many');
+    assert.equal(long.ok, false);
+    assert.equal(
+      long.error.items[0]?.message,
+      'Expected one of v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, … at $ (com.test.types.Many)',
+    );
   });
 });
 

@@ -18,6 +18,7 @@ import {
   localizeError,
   MapErrorTextSource,
   MultipleError,
+  PaymentRequiredError,
   reviveError,
   RuleViolationError,
   ServiceUnavailableError,
@@ -218,6 +219,23 @@ describe('[3.3] reviveError', () => {
     assert.ok(reviveError(new first('one').toPublicJSON()) instanceof first);
     assert.ok(reviveError(new second('two').toPublicJSON()) instanceof second);
     assert.equal(errorPool.find('com.first.SameNameError'), first);
+  });
+
+  test('[3.3.7] an unknown error of a client status becomes the class of that status, keeping its name', () => {
+    const err = reviveError({
+      name: 'velo.billing.CardExpiredError',
+      message: 'The card expired',
+      params: { last4: '4242', $status: 402 },
+    });
+    assert.ok(err instanceof PaymentRequiredError);
+    assert.equal(err.name, 'velo.billing.CardExpiredError');
+    testMatch.like(err.params, { last4: '4242', $status: 402 });
+    const hidden = reviveError({
+      name: 'velo.billing.LedgerDownError',
+      message: 'x',
+      params: { $status: 503 },
+    });
+    assert.equal(hidden.constructor, BaseError);
   });
 });
 

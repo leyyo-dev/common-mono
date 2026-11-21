@@ -127,7 +127,8 @@ const REVIVE_MAX_SERVICES = 100;
 /**
  * Revives an error from its public JSON (`toPublicJSON`) or an error answer, e.g. one returned by
  * another service. The class is looked up by FQN, then by name; only registered classes are used,
- * otherwise a BaseError carrying the received name is returned. The class constructor is not run.
+ * otherwise the HTTP error class of a received client status (`PaymentRequiredError` for a 402),
+ * else a BaseError, carrying the received name. The class constructor is not run.
  *
  * What comes from another service is not trusted: `$sensitive` and every reserved `$` param
  * (`$status`, `$group`, `$code`, ...) are dropped, so the status and the group come from the
@@ -148,7 +149,11 @@ function revive(
   budget: { left: number },
 ): BaseError {
   const found = errorPool.find(json.name);
-  const ctor = found ?? BaseError;
+  const status = passedStatus(json, found);
+  // An unknown class whose status passes on is the class of that status (`PaymentRequiredError`
+  // for a 402), with the received name, so `instanceof` of the status works on the caller's side.
+  const ctor =
+    found ?? (status === undefined ? undefined : errorPool.findByStatus(status)) ?? BaseError;
   // The class defaults (its `$status` among them), never the peer's reserved params.
   const err = createError(ctor, json.message, {}, reviveError);
   const received: unknown = json.params;
@@ -164,13 +169,7 @@ function revive(
         });
       }
     }
-    const status = (received as ErrorParams)['$status'];
-    if (
-      found === undefined &&
-      Number.isInteger(status) &&
-      (status as number) >= 400 &&
-      (status as number) < 500
-    ) {
+    if (status !== undefined) {
       params['$status'] = status;
     }
     const code = (received as ErrorParams)['$code'];
@@ -205,6 +204,18 @@ function revive(
     assignItems(err, items, reviveError);
   }
   return err;
+}
+
+/** The received `$status` of an unknown class when it passes on: a client error, 400-499. */
+function passedStatus(json: PublicError | ErrorResponse, found: unknown): number | undefined {
+  const received: unknown = json.params;
+  if (found !== undefined || typeof received !== 'object' || received === null) {
+    return undefined;
+  }
+  const status = (received as ErrorParams)['$status'];
+  return Number.isInteger(status) && (status as number) >= 400 && (status as number) < 500
+    ? (status as number)
+    : undefined;
 }
 
 /**

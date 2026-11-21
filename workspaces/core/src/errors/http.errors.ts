@@ -1,5 +1,6 @@
 import { BaseError } from './base.error.ts';
 import { ErrorDef } from './error-def.ts';
+import { errorPool } from './error-pool.ts';
 
 /**
  * Base of the errors with an HTTP status: one class per assigned 4xx and 5xx status. It has no
@@ -376,6 +377,11 @@ export const HTTP_ERROR_CLASSES: ReadonlyMap<number, typeof HttpError> = new Map
   [510, NotExtendedError],
   [511, NetworkAuthenticationRequiredError],
 ]);
+
+// A revived error of an unknown class becomes the class of its status (`reviveError`).
+for (const [status, ctor] of HTTP_ERROR_CLASSES) {
+  errorPool.registerStatus(status, ctor);
+}
 
 /** Finds the error class of an HTTP status. */
 export class HttpErrorRegistry {

@@ -4,7 +4,8 @@ import type { ErrorClass } from './kind.ts';
 
 /**
  * Registered error classes, looked up when an error received from another service is revived.
- * Only registered classes are revived; anything else becomes a plain BaseError.
+ * Only registered classes are revived; anything else becomes the class of its status, when that
+ * status passes on, else a plain BaseError.
  */
 export interface ErrorPool {
   /**
@@ -16,12 +17,21 @@ export interface ErrorPool {
   find(key: string): ErrorClass | undefined;
   /** All registered error classes. */
   readonly classes: readonly ErrorClass[];
+  /**
+   * Registers the class that stands for an HTTP status (`409` → `ConflictError`); the HTTP error
+   * classes of the core register themselves, so a revived error of an unknown class still is the
+   * class of its status.
+   */
+  registerStatus(status: number, ctor: ErrorClass): void;
+  /** The class of an HTTP status, when one registered for it. */
+  findByStatus(status: number): ErrorClass | undefined;
 }
 
 class ErrorPoolImpl implements ErrorPool {
   private readonly _byFqn = new Map<string, ErrorClass>();
   private readonly _byName = new Map<string, ErrorClass>();
   private readonly _all = new Set<ErrorClass>();
+  private readonly _byStatus = new Map<number, ErrorClass>();
 
   register(ctor: ErrorClass): void {
     const fqn = peekFqn(ctor);
@@ -48,6 +58,14 @@ class ErrorPoolImpl implements ErrorPool {
 
   get classes(): readonly ErrorClass[] {
     return [...this._all];
+  }
+
+  registerStatus(status: number, ctor: ErrorClass): void {
+    this._byStatus.set(status, ctor);
+  }
+
+  findByStatus(status: number): ErrorClass | undefined {
+    return this._byStatus.get(status);
   }
 }
 

@@ -80,6 +80,18 @@ function paramText(value: unknown): string {
  * the error's own message is used when none is found.
  */
 export function localizeError(error: BaseError, locale: string, source: ErrorTextSource): string {
+  return formatErrorText(findErrorText(error, locale, source) ?? error.message, error.params);
+}
+
+/**
+ * The template of `error` in `locale`, looked up like `localizeError` does; `undefined` when the
+ * source has none, so the error's own message (English) stands.
+ */
+export function findErrorText(
+  error: BaseError,
+  locale: string,
+  source: ErrorTextSource,
+): string | undefined {
   const rule = error.params['rule'];
   const variant = error.params['$variant'];
   const keys = [
@@ -93,5 +105,5 @@ export function localizeError(error: BaseError, locale: string, source: ErrorTex
   for (const key of keys) {
     template ??= key === undefined ? undefined : source.text(key, locale);
   }
-  return formatErrorText(template ?? error.message, error.params);
+  return template;
 }

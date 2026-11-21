@@ -1,6 +1,7 @@
 import { DeveloperError, type BaseError } from '../errors/base.error.ts';
 import {
   formatErrorText,
+  findErrorText,
   localizeError,
   type ErrorTextSource,
 } from '../errors/error-text-source.ts';
@@ -153,6 +154,9 @@ class CallLanguageImpl implements CallLanguage {
   }
 }
 
+/** The language of the messages written in code (`@ErrorDef({ message })`). */
+const DEFAULT_MESSAGE_LANGUAGE = 'en';
+
 /** The language of the running call: `callLanguage.value`, set by a caller middleware. */
 export const callLanguage: CallLanguage = new CallLanguageImpl();
 
@@ -170,6 +174,13 @@ export interface ErrorTexts {
    * `callLanguage.locale`); its own message when there is no source or no text.
    */
   localize(error: BaseError, language?: string): string;
+  /**
+   * The language the message of `error` is written in for `language` (the locale of the running
+   * call by default): that language when the source has a text of the error, else `en`, the
+   * language of the messages in code. An answer's `Content-Language` says it, so it never names a
+   * language its message is not in.
+   */
+  languageOf(error: BaseError, language?: string): string;
   /** Drops the text source. Only for tests. */
   $testReset(): void;
 }
@@ -189,6 +200,12 @@ class ErrorTextsImpl implements ErrorTexts {
     return this._source === undefined
       ? formatErrorText(error.message, error.params)
       : localizeError(error, language, this._source);
+  }
+
+  languageOf(error: BaseError, language: string = callLanguage.locale): string {
+    return this._source !== undefined && findErrorText(error, language, this._source) !== undefined
+      ? language
+      : DEFAULT_MESSAGE_LANGUAGE;
   }
 
   $testReset(): void {

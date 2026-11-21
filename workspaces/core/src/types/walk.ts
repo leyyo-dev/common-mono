@@ -1,5 +1,5 @@
 import { DeveloperError, type BaseError } from '../errors/base.error.ts';
-import { TypeMismatchError } from './type-mismatch.error.ts';
+import { ChoiceMismatchError, TypeMismatchError } from './type-mismatch.error.ts';
 import {
   formatType,
   refType,
@@ -299,6 +299,16 @@ export class WalkContext {
   fail(expected: string | TypeNode, value: unknown, reason?: string): typeof FAILED {
     const expectedText = typeof expected === 'string' ? expected : formatType(expected);
     this._issues.push(new TypeMismatchError(this.path, expectedText, kindOf(value), value, reason));
+    return FAILED;
+  }
+
+  /** Records a value that is none of `allowed` (a literal or an enum) and returns `FAILED`. */
+  failChoice(
+    expected: string,
+    value: unknown,
+    allowed: readonly (string | number)[],
+  ): typeof FAILED {
+    this._issues.push(new ChoiceMismatchError(this.path, expected, kindOf(value), value, allowed));
     return FAILED;
   }
 
