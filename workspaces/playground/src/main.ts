@@ -1,6 +1,9 @@
+import { config } from '@leyyo/core';
 import { runDemo } from './demo.ts';
-import { env } from './env.ts';
+import { PlaygroundConfig } from './playground.config.ts';
 
-for (const line of await runDemo(env.GREETING, env.VOLUME)) {
+config.load();
+const { greeting, volume } = config.get(PlaygroundConfig);
+for (const line of await runDemo(greeting, volume)) {
   console.log(line);
 }

@@ -147,14 +147,11 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   the org's; with it, whether `create-leyyo` goes to npmjs and what happens to the 32 old
   `@leyyo/*` packages there (deprecate or leave).
 
-- [97][low] **Rule conformance of the audit**: 48 exported instances not typed with an interface
-  (g:sty.2.3; e.g. core `attach-guard.ts`, `handler/duration.ts`, app `bulk-runner.ts`); loose
-  functions in http `hook-transport.ts`, server `stream.ts`, `body.ts`, `function.ts`, playbook
-  `orders-auth.ts`, `hook-auth.ts`, `hooks.controller.ts`; `getX` that returns `undefined` (core
-  `registry.ts` `getDefinition`, queue `getJob`; g:nam.2.6); `CommonConfig` in `config/common.ts`
-  (g:fil.1.1); the playground's own `zod` and `process.env` parsing (y:zod.1.2, y:env.1.2).
-- [98][low] **More shared copies** (next to [87]-[95]): cache-aside in cache-mono, entity
-  `repo.ts` and the i18n text cache.
+- [97][low] **Rule conformance of the audit**, what is left: the exported instances of
+  `MetricsService`, `Shutdown` and `HealthService` (app-mono `infra`) are not typed with an
+  interface, because their tests build instances of their own with `new`; `policyEngine`
+  (security-mono) and the server of websocket-mono implement another interface and have none of
+  their own (g:sty.2.3).
 
 ## Phase 6 (last): documentation and adoption, after the platform itself (user, 2026-11-06)
 

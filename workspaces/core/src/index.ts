@@ -681,7 +681,7 @@ export {
   type SettingsLeyyo,
   type SettingsValues,
 } from './config/settings.ts';
-export { CommonConfig } from './config/common.ts';
+export { CommonConfig } from './config/common.config.ts';
 export { EnvironmentItems, type Environment } from './config/environment.ts';
 export { LogConfig } from './config/log.config.ts';
 export { InputConfig } from './config/input.config.ts';
@@ -772,7 +772,7 @@ export {
 } from './provider/pool.ts';
 export { Provider } from './provider/provider.ts';
 export { ProviderSetup, type ProviderFactory } from './provider/setup.ts';
-export { AttachGuard, attachGuard, type AttachCheck } from './provider/attach-guard.ts';
+export { type AttachGuard, attachGuard, type AttachCheck } from './provider/attach-guard.ts';
 export { networkErrors, type NetworkErrors } from './provider/network-errors.ts';
 export {
   BUILTIN_PII_KEYS,

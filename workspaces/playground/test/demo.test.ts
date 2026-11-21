@@ -1,8 +1,13 @@
-import { describe, test } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { config, ConfigLoadError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { runDemo } from '../src/demo.ts';
-import { parseEnv } from '../src/env.ts';
+import { PlaygroundConfig } from '../src/playground.config.ts';
+
+afterEach(() => {
+  config.$testReset();
+});
 
 describe('[1.1] playground', () => {
   test('[1.1.1] runs the DI and lifecycle demo', async () => {
@@ -15,16 +20,12 @@ describe('[1.1] playground', () => {
     ]);
   });
 
-  test('[1.1.2] applies env defaults and rejects invalid values', () => {
-    testMatch.same(parseEnv({}), {
-      NODE_ENV: 'development',
-      GREETING: 'Hello from Leyyo',
-      VOLUME: 5,
-    });
-    assert.throws(() => parseEnv({ VOLUME: '99' }), { message: /Invalid environment/ });
-    assert.equal(
-      testTool.codeOf(() => parseEnv({ VOLUME: '99' })),
-      'playground.env.invalid',
-    );
+  test('[1.1.2] reads PLAYGROUND_* with defaults and refuses a volume out of range', () => {
+    config.load({ sources: [testTool.source({}, 'env')] });
+    testMatch.like(config.get(PlaygroundConfig), { greeting: 'Hello from Leyyo', volume: 5 });
+    config.$testReset();
+    assert.throws(() => {
+      config.load({ sources: [testTool.source({ PLAYGROUND_VOLUME: '99' }, 'env')] });
+    }, ConfigLoadError);
   });
 });

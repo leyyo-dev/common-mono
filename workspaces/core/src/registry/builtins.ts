@@ -14,7 +14,7 @@ import {
  * test, definitions are not made again; packages that define decorators use it too.
  */
 export function builtin<D extends DecoratorRef>(fqn: string, create: () => D): D {
-  return (registry.getDefinition(fqn) as D | undefined) ?? create();
+  return (registry.findDefinition(fqn) as D | undefined) ?? create();
 }
 
 /** Options of `@ClearProto`; without options every inherited decorator is cleared. */

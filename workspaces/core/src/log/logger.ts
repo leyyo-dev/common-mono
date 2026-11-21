@@ -1,4 +1,4 @@
-import { CommonConfig } from '../config/common.ts';
+import { CommonConfig } from '../config/common.config.ts';
 import { configCommits } from '../config/commit-signal.ts';
 import { config } from '../config/engine.ts';
 import { DeveloperError, setPublicParamsMasker } from '../errors/base.error.ts';

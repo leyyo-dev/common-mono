@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { CommonConfig } from '../config/common.ts';
+import { CommonConfig } from '../config/common.config.ts';
 import { config } from '../config/engine.ts';
 import { BaseError } from '../errors/base.error.ts';
 import { typeRecords } from '../pipeline/type-records.ts';

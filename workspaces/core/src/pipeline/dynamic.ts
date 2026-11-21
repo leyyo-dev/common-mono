@@ -18,20 +18,26 @@ interface DynamicValue {
 export function dynamic<T>(read: () => T): T {
   return Object.freeze({ [READ]: read }) as unknown as T;
 }
-
 /** Reads the dynamic values of rule options, once per call. */
-class DynamicOptions {
-  private _count = 0;
-
+export interface DynamicOptions {
   /** Whether `options` holds a dynamic value, at its top or in a plain object or array. */
-  has(options: unknown): boolean {
-    return this._has(options, new Set());
-  }
-
+  has(options: unknown): boolean;
   /**
    * A reader of `options` with their dynamic values in place. `check` runs on every new read
    * (the rule's `validate`); within an active context the values are read once and kept.
    */
+  reader<O>(options: O, check: ((options: O) => void) | undefined): () => O;
+  /** `options` with their dynamic values read now, checked with `check` when there were any. */
+  read<O>(options: O, check: ((options: O) => void) | undefined): O;
+}
+
+class DynamicOptionsImpl implements DynamicOptions {
+  private _count = 0;
+
+  has(options: unknown): boolean {
+    return this._has(options, new Set());
+  }
+
   reader<O>(options: O, check: ((options: O) => void) | undefined): () => O {
     const key: Token<O> = token(`leyyo.core.dynamic.Option${String(++this._count)}`);
     const read = (): O => {
@@ -42,7 +48,6 @@ class DynamicOptions {
     return () => (asl.isActive ? asl.memo(key, read) : read());
   }
 
-  /** `options` with their dynamic values read now, checked with `check` when there were any. */
   read<O>(options: O, check: ((options: O) => void) | undefined): O {
     if (!this.has(options)) {
       return options;
@@ -97,4 +102,4 @@ class DynamicOptions {
 }
 
 /** @internal */
-export const dynamicOptions = new DynamicOptions();
+export const dynamicOptions: DynamicOptions = new DynamicOptionsImpl();

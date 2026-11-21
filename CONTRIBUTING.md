@@ -99,3 +99,13 @@ at its version in `HEAD` or moves the version of a package that did not change.
   close over the call's context, scope and span, so moving them to compile time would pass those
   in on every call anyway; todo [109] was dropped for it (user). The handler's logger and the
   field maps of `output.ts` are made once, at compile time.
+
+## Notes on the cache-aside copies (2026-11-21)
+
+- leyyo/cache-mono's `CacheAside`, leyyo/entity-mono's `repo.ts` and the `TextCache` of
+  leyyo/i18n-mono all follow the `cas` rule (cache-aside, negative entries, one read per key) but
+  stay three implementations on purpose: the first is generic and reads per key; the entity reads
+  the records of a part in one store read, with isolation keys, revisions (`setIfNewer`) and link
+  keys; the texts keep a local and a shared tier with an index set. Only the single-flight
+  bookkeeping is alike, and sharing it would rewrite the entity's read path for a few dozen lines
+  (todo [98] dropped for it, the user).

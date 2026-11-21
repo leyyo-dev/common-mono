@@ -741,7 +741,7 @@ export class Registry {
   }
 
   /** Returns the definition with the FQN, if any. */
-  getDefinition(fqn: string): DecoratorRef | undefined {
+  findDefinition(fqn: string): DecoratorRef | undefined {
     return this._definitions.get(fqn);
   }
 

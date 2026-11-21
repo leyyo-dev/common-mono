@@ -30,10 +30,20 @@ export interface DurationReport {
 }
 
 const KEYS = ['expectedMs', 'warnMs', 'errorMs'] as const;
-
 /** Classifies, merges and checks duration limits. */
-class DurationLimitTool {
+export interface DurationLimitTool {
   /** The kind of a duration: the highest limit it exceeds; `expected` without limits. */
+  classify(durationMs: number, limits: DurationLimits): DurationKind;
+  /** Merges limits key by key, later ones winning (app → class → method). */
+  merge(...list: readonly (DurationLimits | undefined)[]): DurationLimits;
+  /**
+   * Checks that the given limits are positive numbers in ascending order.
+   * @throws {DeveloperError} `leyyo.core.duration.invalid-limits`.
+   */
+  validate(limits: DurationLimits): void;
+}
+
+class DurationLimitToolImpl implements DurationLimitTool {
   classify(durationMs: number, limits: DurationLimits): DurationKind {
     if (limits.errorMs !== undefined && durationMs > limits.errorMs) {
       return 'error';
@@ -47,7 +57,6 @@ class DurationLimitTool {
     return 'expected';
   }
 
-  /** Merges limits key by key, later ones winning (app → class → method). */
   merge(...list: readonly (DurationLimits | undefined)[]): DurationLimits {
     const merged: Record<string, number> = {};
     for (const limits of list) {
@@ -61,10 +70,6 @@ class DurationLimitTool {
     return merged;
   }
 
-  /**
-   * Checks that the given limits are positive numbers in ascending order.
-   * @throws {DeveloperError} `leyyo.core.duration.invalid-limits`.
-   */
   validate(limits: DurationLimits): void {
     const values = KEYS.map((key) => limits[key]).filter((v): v is number => v !== undefined);
     const isValid =
@@ -85,7 +90,7 @@ class DurationLimitTool {
 }
 
 /** Duration limit helpers. */
-export const durationLimits = new DurationLimitTool();
+export const durationLimits: DurationLimitTool = new DurationLimitToolImpl();
 
 const durationDef = builtin('leyyo.core.Duration', () =>
   registry.define<DurationLimits>({

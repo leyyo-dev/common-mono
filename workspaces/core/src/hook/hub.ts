@@ -1,5 +1,5 @@
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
-import { CommonConfig } from '../config/common.ts';
+import { CommonConfig } from '../config/common.config.ts';
 import { config } from '../config/engine.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import { systemInfo } from '../config/system.ts';

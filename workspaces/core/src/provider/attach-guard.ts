@@ -25,18 +25,21 @@ export interface AttachCheck {
  * skipped like the core's, so the caller found is the test itself.
  */
 const FOR_APPLICATION: ReadonlySet<string> = new Set(['@leyyo/test']);
-
 /**
  * Keeps attaching to the application (`prv.6.5`, `prv.6.6`): every pool (providers, brokers, SQL
  * connections, caches, document stores) calls `check` in its `attach()`.
  */
-export class AttachGuard {
+export interface AttachGuard {
   /**
    * Refuses an attach made while the container creates an instance, or from the code of another
    * package.
    * @throws {DeveloperError} `leyyo.core.pool.attach-in-construction`,
    * `leyyo.core.pool.attach-from-package`.
    */
+  check(spec: AttachCheck): void;
+}
+
+class AttachGuardImpl implements AttachGuard {
   check(spec: AttachCheck): void {
     if (isCreatingInstance()) {
       throw new DeveloperError(
@@ -114,4 +117,4 @@ export class AttachGuard {
 }
 
 /** Keeps attaching to the application: `attachGuard.check({ kind, name, owner })`. */
-export const attachGuard = new AttachGuard();
+export const attachGuard: AttachGuard = new AttachGuardImpl();

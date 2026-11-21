@@ -19,14 +19,17 @@ const INDENT = '    ';
 const FIRST_FRAME = /\n\s+at /;
 const NODE_FRAME = /^\s+at (?:.*\()?node:/;
 const OMITTED = /\n {4}\.\.\. (\d+) causes? omitted$/;
-
 /** Builds the lazy stacks of errors, with their "Caused by" and "Suppressed" sections. */
-class StackTool {
+export interface StackTool {
   /**
    * Defines `stack` as a lazy getter: the chain is joined, filtered, trimmed and cached the first
    * time the stack is read. The header is built from `name` and `message` at that moment, so
    * changes made after construction show up.
    */
+  defineLazy(target: Error, boundary: StackBoundary, cause?: Error): void;
+}
+
+class StackToolImpl implements StackTool {
   defineLazy(target: Error, boundary: StackBoundary, cause?: Error): void {
     // captureStackTrace builds the header line from this object's name and message.
     const holder: StackHolder = { name: target.name, message: target.message };
@@ -212,4 +215,4 @@ class StackTool {
 }
 
 /** Shared instance of the stack tool. */
-export const stackTool = new StackTool();
+export const stackTool: StackTool = new StackToolImpl();

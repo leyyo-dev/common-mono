@@ -684,8 +684,8 @@ describe('[1.10] single copy', () => {
   });
 
   test('[1.10.2] built-in decorators live in the global registry', () => {
-    assert.notEqual(registry.getDefinition('leyyo.core.ClearProto'), undefined);
-    assert.notEqual(registry.getDefinition('leyyo.core.Fqn'), undefined);
+    assert.notEqual(registry.findDefinition('leyyo.core.ClearProto'), undefined);
+    assert.notEqual(registry.findDefinition('leyyo.core.Fqn'), undefined);
   });
 });
 

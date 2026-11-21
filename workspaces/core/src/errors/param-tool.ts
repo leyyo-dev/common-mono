@@ -15,10 +15,29 @@ export function setOwn(target: object, key: PropertyKey, value: unknown): void {
     configurable: true,
   });
 }
-
 /** Builds, flattens and merges the params and sensitive values of errors. */
-class ParamTool {
+export interface ParamTool {
   /** Resolves the `(message?, params?)` / `(params?)` overloads. */
+  splitArgs(
+    messageOrParams?: string | ErrorParams,
+    params?: ErrorParams,
+  ): [message: string | undefined, params: ErrorParams | undefined];
+  /** Builds the params with the class defaults and splits off `$sensitive`. */
+  build(ctor: ErrorClass, params?: ErrorParams): [params: ErrorParams, sensitive: ErrorParams];
+  /** Explicit `$sensitive` values are the outer layer, the ones taken from the wrapped error the inner one. */
+  mergeSensitive(explicitParams: ErrorParams, innerSensitive: ErrorParams): ErrorParams;
+  /**
+   * Flattens nested `params` fields into a single level.
+   * - A `params` value that is not a plain object is moved under `$params`.
+   * - Conflicting fields are combined into a deduplicated array, ordered from outer to inner.
+   * - For `$`-prefixed fields, the outer level wins.
+   */
+  flatten(input: ErrorParams, seenParams?: unknown): ErrorParams;
+  /** Whether the value is a plain object (created by `{}` or `Object.create(null)`). */
+  isPlainObject(value: unknown): value is ErrorParams;
+}
+
+class ParamToolImpl implements ParamTool {
   splitArgs(
     messageOrParams?: string | ErrorParams,
     params?: ErrorParams,
@@ -29,7 +48,6 @@ class ParamTool {
     return [messageOrParams, params];
   }
 
-  /** Builds the params with the class defaults and splits off `$sensitive`. */
   build(ctor: ErrorClass, params?: ErrorParams): [params: ErrorParams, sensitive: ErrorParams] {
     const flatParams = this.flatten(params ?? {});
     const defParams = ctor.defParams;
@@ -46,17 +64,10 @@ class ParamTool {
     return [flatParams, sensitive];
   }
 
-  /** Explicit `$sensitive` values are the outer layer, the ones taken from the wrapped error the inner one. */
   mergeSensitive(explicitParams: ErrorParams, innerSensitive: ErrorParams): ErrorParams {
     return { ...this._toSensitive(explicitParams['$sensitive']), params: innerSensitive };
   }
 
-  /**
-   * Flattens nested `params` fields into a single level.
-   * - A `params` value that is not a plain object is moved under `$params`.
-   * - Conflicting fields are combined into a deduplicated array, ordered from outer to inner.
-   * - For `$`-prefixed fields, the outer level wins.
-   */
   flatten(input: ErrorParams, seenParams = new Set<object>()): ErrorParams {
     if (seenParams.has(input)) {
       return {};
@@ -86,7 +97,6 @@ class ParamTool {
     return result;
   }
 
-  /** Whether the value is a plain object (created by `{}` or `Object.create(null)`). */
   isPlainObject(value: unknown): value is ErrorParams {
     return isPlainObject(value);
   }
@@ -119,4 +129,4 @@ class ParamTool {
 }
 
 /** Shared instance of the param tool. */
-export const paramTool = new ParamTool();
+export const paramTool: ParamTool = new ParamToolImpl();

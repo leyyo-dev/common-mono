@@ -11,16 +11,33 @@ export type ErrorClass<T extends BaseError = BaseError> = (abstract new (...args
   /** Default group (`developer`, `validation`...); inherited, a subclass overrides it. */
   readonly defGroup?: string;
 };
-
 /**
  * Tells what kind an error is. The error classes register themselves when their modules load,
  * so the utilities never import them and there is no import cycle.
  */
-class KindTool {
+export interface KindTool {
+  /** The BaseError class; available once `base.error.ts` is loaded. */
+  readonly baseErrorClass: ErrorClass;
+  /** The MultipleError class, once it is registered. */
+  readonly multipleErrorClass: ErrorClass<MultipleError> | undefined;
+  /** Called once by `base.error.ts`. */
+  registerBase(ctor: ErrorClass): void;
+  /** Called once by `multiple.error.ts`, so wrapping can turn an AggregateError into a MultipleError. */
+  registerMultiple(ctor: ErrorClass<MultipleError>): void;
+  /** Whether `error` is a BaseError. */
+  isBase(error: unknown): error is BaseError;
+  /** Whether `error` is a MultipleError (once its class is registered). */
+  isMultiple(error: unknown): error is MultipleError;
+  /** Whether `ctor` is MultipleError or one of its subclasses. */
+  isMultipleClass(ctor: ErrorClass): boolean;
+  /** The name of `error`; the class name when the error never set `name`. */
+  getName(error: Error): string;
+}
+
+class KindToolImpl implements KindTool {
   private _baseErrorClass: ErrorClass | undefined;
   private _multipleErrorClass: ErrorClass<MultipleError> | undefined;
 
-  /** The BaseError class; available once `base.error.ts` is loaded. */
   get baseErrorClass(): ErrorClass {
     if (this._baseErrorClass === undefined) {
       // eslint-disable-next-line no-restricted-syntax -- BaseError and DeveloperError are not loaded yet here (they register through this tool)
@@ -29,32 +46,26 @@ class KindTool {
     return this._baseErrorClass;
   }
 
-  /** The MultipleError class, once it is registered. */
   get multipleErrorClass(): ErrorClass<MultipleError> | undefined {
     return this._multipleErrorClass;
   }
 
-  /** Called once by `base.error.ts`. */
   registerBase(ctor: ErrorClass): void {
     this._baseErrorClass = ctor;
   }
 
-  /** Called once by `multiple.error.ts`, so wrapping can turn an AggregateError into a MultipleError. */
   registerMultiple(ctor: ErrorClass<MultipleError>): void {
     this._multipleErrorClass = ctor;
   }
 
-  /** Whether `error` is a BaseError. */
   isBase(error: unknown): error is BaseError {
     return this._baseErrorClass !== undefined && error instanceof this._baseErrorClass;
   }
 
-  /** Whether `error` is a MultipleError (once its class is registered). */
   isMultiple(error: unknown): error is MultipleError {
     return this._multipleErrorClass !== undefined && error instanceof this._multipleErrorClass;
   }
 
-  /** Whether `ctor` is MultipleError or one of its subclasses. */
   isMultipleClass(ctor: ErrorClass): boolean {
     const multiple = this._multipleErrorClass;
     return (
@@ -63,7 +74,6 @@ class KindTool {
     );
   }
 
-  /** The name of `error`; the class name when the error never set `name`. */
   getName(error: Error): string {
     if (error.name !== '' && error.name !== 'Error') {
       return error.name;
@@ -74,4 +84,4 @@ class KindTool {
 }
 
 /** Shared instance of the kind tool. */
-export const kindTool = new KindTool();
+export const kindTool: KindTool = new KindToolImpl();
