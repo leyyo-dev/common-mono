@@ -144,8 +144,8 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
 
 - **Phase 2c-2a step 1, registry axes and lookup:** every definition has one `category`
   (`BUILTIN_CATEGORIES`; `marker` by default; `defineCategory` adds more; `system` is reserved:
-  `registry.$leyyo.defineSystem`, used by `@Fqn`, `@ClearProto`, `@ClosedForAssign`; system decorators
-  cannot be aliased), free `tags` (replaces `groups`, also in `ClearProto({ tags })` and
+  `registry.$leyyo.defineSystem`, used by `@Fqn`, `@ClearProto`, `@ClosedForAssign`, `@StaticClass`,
+  `@Singleton` and `@FinalClass`; system decorators cannot be aliased), free `tags` (replaces `groups`, also in `ClearProto({ tags })` and
   `membersBy`) and optional `contexts` (`BUILTIN_CONTEXTS`, `defineContext`; required for
   middleware; aliases can only narrow them). `def.factory(fn)` links a decorator function to its
   definition; `registry.get(fn | fqn)` / `registry.find(...)` / `registry.definitions({ category,
@@ -631,7 +631,12 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   `@IgnoreRules()` drops decorators one member inherits (a member-level `ClearProto`). Not ported:
   the rule hub that built classes from option objects (a rule is code), `@RuleType` (types come
   from `@Field` / `@Output`) and parameter rules (no parameter decorators in TC39). Ready-made
-  rules such as a CRUD controller belong to the packages of their decorators.
+  rules such as a CRUD controller belong to the packages of their decorators. The instance rules
+  of a class, ported from the old core (2026-11-21): `@StaticClass` (never created,
+  `leyyo.core.class.static`), `@Singleton` (created once, `leyyo.core.class.singleton`; for a class
+  outside the container with its one exported instance) and `@FinalClass` (a subclass refused when
+  it is created, `leyyo.core.class.final`; the language has no hook at `extends`). Each replaces
+  the class with a guarded subclass of the same name (`linkReplacement`).
 - **Overrides** (`workspaces/core/src/di/override.ts`), the legacy `@leyyo/overrider` redone: a
   library marks what an application may write again with `@Overridable()` (methods, getters,
   setters, `accessor` fields; on the class, every public member), and

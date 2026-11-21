@@ -4,6 +4,7 @@ import { strict as assert } from 'node:assert';
 import {
   ClearProto,
   ClosedForAssign,
+  FinalClass,
   CORE_VERSION,
   defineNamespace,
   DeveloperError,
@@ -22,7 +23,9 @@ import {
   resolveForward,
   resolveOriginal,
   setFqn,
+  Singleton,
   stableTopologicalSort,
+  StaticClass,
   ValidationError,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -889,5 +892,65 @@ describe('[1.13] the symbol of the metadata', () => {
     } finally {
       holder.metadata = kept;
     }
+  });
+});
+
+describe('[1.14] instance rules of a class', () => {
+  test('[1.14.1] a static class is never created; its static members work', () => {
+    @StaticClass()
+    class Currencies {
+      static readonly base = 'EUR';
+      static symbolOf(code: string): string {
+        return code === 'EUR' ? '€' : code;
+      }
+    }
+    assert.equal(Currencies.symbolOf(Currencies.base), '€');
+    assert.equal(Currencies.name, 'Currencies');
+    assert.equal(
+      testTool.codeOf(() => new Currencies()),
+      'leyyo.core.class.static',
+    );
+  });
+
+  test('[1.14.2] a singleton is created once; a subclass has its own instance', () => {
+    @Singleton()
+    class SlugToolImpl {
+      create(text: string): string {
+        return text.toLowerCase().replaceAll(' ', '-');
+      }
+    }
+    const slugTool = new SlugToolImpl();
+    assert.equal(slugTool.create('Trail Blazer'), 'trail-blazer');
+    assert.ok(slugTool instanceof SlugToolImpl);
+    assert.equal(
+      testTool.codeOf(() => new SlugToolImpl()),
+      'leyyo.core.class.singleton',
+    );
+    class LoudSlugTool extends SlugToolImpl {}
+    assert.ok(new LoudSlugTool() instanceof SlugToolImpl);
+    assert.equal(
+      testTool.codeOf(() => new LoudSlugTool()),
+      'leyyo.core.class.singleton',
+    );
+  });
+
+  test('[1.14.3] a final class is created as it is; a subclass of it is refused', () => {
+    @FinalClass()
+    class Money {
+      constructor(readonly amount: number) {}
+    }
+    assert.equal(new Money(5).amount, 5);
+    class Discount extends Money {}
+    const error = testTool.errorOf(() => new Discount(1)) as DeveloperError;
+    assert.equal(error.code, 'leyyo.core.class.final');
+    testMatch.like(error.params, { class: 'Money', subclass: 'Discount' });
+  });
+
+  test('[1.14.4] the rules keep the FQN and the decorators of the class', () => {
+    @Singleton()
+    @Fqn('velo.shop.PriceTool')
+    class PriceTool {}
+    assert.equal(getFqn(PriceTool), 'velo.shop.PriceTool');
+    assert.ok(registry.decoratorsOf(PriceTool).some((d) => d.def.fqn === 'leyyo.core.Fqn'));
   });
 });

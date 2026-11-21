@@ -1,7 +1,9 @@
 import { DeveloperError } from '../errors/base.error.ts';
+import { linkReplacement } from './forward.ts';
 import { Namespace, setFqn } from './fqn.ts';
 import {
   registry,
+  type AnyClass,
   type DecoratorFactory,
   type DecoratorLike,
   type DecoratorRef,
@@ -111,3 +113,125 @@ const fqnDecorator = builtin('leyyo.core.Fqn', () =>
  * with the project's namespace `@Fqn(FQN)`, which adds the class name (`FQN.of('OrderService')`).
  */
 export const Fqn = fqnDecorator.factory((fqn: string | Namespace) => fqnDecorator.decorate(fqn));
+
+/** A class decorated with one of the instance rules below, as it is created. */
+type Creatable = new (...args: unknown[]) => object;
+
+/**
+ * Replaces a class with a subclass of the same name whose constructor first runs `check` with the
+ * class being created (`new.target`) and the replacement; static members, `instanceof` and the
+ * metadata of the class stay as they are.
+ */
+function guardCreation(
+  value: unknown,
+  check: (created: AnyClass, guarded: AnyClass) => void,
+  after?: (created: AnyClass) => void,
+): Creatable {
+  const original = value as Creatable;
+  const guarded = class extends original {
+    constructor(...args: unknown[]) {
+      check(new.target, guarded);
+      super(...args);
+      after?.(new.target);
+    }
+  };
+  Object.defineProperty(guarded, 'name', { value: original.name });
+  // A reference to the original (written before the decorator ran) resolves to the guarded one.
+  linkReplacement(original, guarded);
+  return guarded;
+}
+
+const staticClass = builtin('leyyo.core.StaticClass', () =>
+  registry.$leyyo.defineSystem({
+    fqn: 'leyyo.core.StaticClass',
+    targets: ['class'],
+    inherit: 'none',
+    replace: (_options, value) =>
+      guardCreation(value, (created) => {
+        throw new DeveloperError(
+          'leyyo.core.class.static',
+          `${created.name} has only static members and is never created`,
+          {
+            class: created.name,
+            hint: 'A class marked @StaticClass groups static members (constants, helpers of a domain); an instance of it would hold nothing.',
+            fix: `Call its static members (${created.name}.member), or remove @StaticClass when the class is meant to be created.`,
+          },
+        );
+      }),
+  }),
+);
+
+/**
+ * Marks a class that has only static members and is never created: `new` throws the developer
+ * error `leyyo.core.class.static`.
+ */
+export const StaticClass = staticClass.factory(() => staticClass.decorate());
+
+/** The classes of `@Singleton` that have their instance already. */
+const created = new WeakSet<AnyClass>();
+
+const singleton = builtin('leyyo.core.Singleton', () =>
+  registry.$leyyo.defineSystem({
+    fqn: 'leyyo.core.Singleton',
+    targets: ['class'],
+    inherit: 'none',
+    replace: (_options, value) =>
+      guardCreation(
+        value,
+        (target) => {
+          if (created.has(target)) {
+            throw new DeveloperError(
+              'leyyo.core.class.singleton',
+              `${target.name} is created once; a second instance was asked for`,
+              {
+                class: target.name,
+                hint: 'A class marked @Singleton has one instance for the whole process, the one its module exports or the container creates.',
+                fix: `Use that instance (export const instance = new ${target.name}() in its module, or inject it), never new ${target.name}() again.`,
+              },
+            );
+          }
+        },
+        (target) => {
+          created.add(target);
+        },
+      ),
+  }),
+);
+
+/**
+ * Marks a class that is created once in the process: a second `new` throws the developer error
+ * `leyyo.core.class.singleton`. A subclass has an instance of its own. It is for a class outside
+ * the container, written with its one exported instance (`export const slugTool = new
+ * SlugToolImpl()`); a class of the container (`@Injectable`) has one instance per container
+ * already, and a test that starts a container of its own creates it again.
+ */
+export const Singleton = singleton.factory(() => singleton.decorate());
+
+const finalClass = builtin('leyyo.core.FinalClass', () =>
+  registry.$leyyo.defineSystem({
+    fqn: 'leyyo.core.FinalClass',
+    targets: ['class'],
+    inherit: 'none',
+    replace: (_options, value) =>
+      guardCreation(value, (target, guarded) => {
+        if (target !== guarded) {
+          throw new DeveloperError(
+            'leyyo.core.class.final',
+            `${guarded.name} is final; ${target.name} extends it`,
+            {
+              class: guarded.name,
+              subclass: target.name,
+              hint: 'A class marked @FinalClass is not meant to be extended; TypeScript has no final, so the subclass is refused when it is created.',
+              fix: `Use ${guarded.name} as it is, or keep an instance of it in ${target.name} instead of extending it.`,
+            },
+          );
+        }
+      }),
+  }),
+);
+
+/**
+ * Marks a class that is never extended: creating an instance of a subclass throws the developer
+ * error `leyyo.core.class.final` (the language has no hook when a class extends another).
+ */
+export const FinalClass = finalClass.factory(() => finalClass.decorate());

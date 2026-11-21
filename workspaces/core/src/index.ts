@@ -178,7 +178,10 @@ export {
   builtin,
   ClearProto,
   ClosedForAssign,
+  FinalClass,
   Fqn,
+  Singleton,
+  StaticClass,
   type ClearProtoOptions,
 } from './registry/builtins.ts';
 export {

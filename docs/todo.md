@@ -147,8 +147,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   the org's; with it, whether `create-leyyo` goes to npmjs and what happens to the 32 old
   `@leyyo/*` packages there (deprecate or leave).
 
-- [91][low] Give leyyo/legacy-mono a memory implementation of its area in
-  `base/src/testing/memory.ts` (y:prv.6.8, y:prv.6.11); every other base has one.
 - [94][low] One classification of **node-redis errors**: the redis drivers of vector, search and
   timeseries each map them in their own `errorClassOf`. Decide where the shared copy lives.
 - [97][low] **Rule conformance of the audit**: 48 exported instances not typed with an interface
@@ -196,13 +194,11 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
     "Platform", like `/personal-data/` (built 2026-11-21): examples that run against the built
     packages through `commands/examples.cjs` (a curated file per page), real outputs, the NestJS
     12.5 way at the end of each section:
-    - dependency injection;
-    - lazy loading;
+    - lazy loading (with how to add a unit to the catalog);
     - types: generics, unions (or), intersections (and), tuples;
     - rules;
     - the overrider;
-    - decorator utilities: defining, tagging, filtering, clearing;
-    - config;
+    - config (with how to define a section: `@Config`, `@ConfigKey`, `@Secret`, `@Alias`);
     - settings;
     - security middlewares and JWT: what core has today (`check` middlewares in a fixed order,
       `@Authenticate`, `@ApiKey`, `@CheckIssuer`, `@CheckAudience`, `@RequireScope`, 401 / 403);
@@ -210,6 +206,10 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
       (`~/.claude/notes/leyyo-iam.md`).
   - The rest of the code, a page each (from a pass over core and every repository, the user,
     2026-11-21), in the same way, grouped as the sidebar groups them:
+    - How to define what the catalogs list (the user, 2026-11-21), on the page of its topic and
+      linked from the top of its catalog: an error class (`@ErrorDef`, its text, its status), a
+      config section (on the config page), a literal (`defineLiteral`, `leyyo generate literal`),
+      a validator and a pipe (`defineValidator`, `definePipe`, a format with `defineFormat`).
     - Platform (core): errors (classes and groups, `where` / `why` / `fix` of developer errors,
       `MultipleError`, `$sensitive`, texts in the caller's language, errors across services);
       logging (levels per class while running, silenced warnings, `.TODO.md`, schemas, writers of
