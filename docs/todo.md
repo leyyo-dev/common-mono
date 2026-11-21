@@ -191,8 +191,7 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
     2026-11-21), in the same way, grouped as the sidebar groups them:
     - Platform (core): on the errors page (built 2026-11-21), error groups and `MultipleError`;
       on the logging page (built 2026-11-21), `.TODO.md` of developer machines and the schemas
-      (ECS, the index template); DTOs (views and groups, mapped types, `@Strict` and extra fields,
-      variants, dynamic options); lifecycle and shutdown (hooks, `drainNeeds`, tasks; app-mono);
+      (ECS, the index template); lifecycle and shutdown (hooks, `drainNeeds`, tasks; app-mono);
       providers and connections (areas, attach, retry and backoff, network errors); the hub
       (changing a running service on every pod, signing; app-mono hub); health, metrics and
       traces (core infra, app-mono otel); stereotypes and FQNs (the registry, the manifest; with
