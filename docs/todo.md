@@ -159,8 +159,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   `locales.ts`); Accept-Language q-sorting (core `language-policy.ts`, i18n); the WebSocket origin
   check (graphql `graphql-ws.ts`, websocket); cli `readJson` (`local/add`, `deps`, `doctor`,
   `start`).
-- [99][low] Add the **keyword groups** (🟩 / 🟦 / 🟥, g:rdm.2.2) after the banner of every README:
-  about 65 roots and workspaces lack them.
 - [101][low] The **pools reach their internals through a `$leyyo` view** (y:nam.1.6), not by casting
   to the Impl (`brokers as BrokerPoolImpl` in `setup.ts` and `host.ts`); the 17 `pool.ts` files stop
   exporting `XPoolImpl` (C7, the user, 2026-11-17).
