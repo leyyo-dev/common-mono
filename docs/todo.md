@@ -209,8 +209,7 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 
 Products built in impala-rd that a leyyo service hooks into. Each is first a to-do of impala-rd
 (written there); once it is built, the leyyo side below starts: the client, the hook channels,
-the settings, what changes while running, and its page on the site (todo [22]). The products of
-the same name in samet-it are their model (read with the user's leave).
+the settings, what changes while running, and its page on the site (todo [22]).
 
 - [137][low] Once impala-rd's i18n-mono is built, connect leyyo to it: the texts of every service
   are managed there (leyyo/i18n-mono is its client); write its site page.
