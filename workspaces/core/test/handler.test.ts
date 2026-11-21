@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
 import type { List } from '@leyyo/core';
 import {
+  timeLimits,
   asl,
   BaseError,
   config,
@@ -934,5 +935,20 @@ describe('[10.6] signatures from types.json', () => {
     testMatch.like(failed.error.params, {
       hint: "The handler's return value is cast to the return type of its signature (types.json); fields not in it are dropped and a field of another type is refused.",
     });
+  });
+});
+
+describe('[10.7] time limits of the messaging areas', () => {
+  test('[10.7.1] the grace is 5 % of the timeout, at least a second', () => {
+    testMatch.same(
+      [timeLimits.graceOf(0), timeLimits.graceOf(10_000), timeLimits.graceOf(60_000)],
+      [1000, 1000, 3000],
+    );
+  });
+
+  test('[10.7.2] outlasts tells whether the work was still running when the time ran out', async () => {
+    assert.equal(await timeLimits.outlasts(Promise.resolve('done'), 50), false);
+    assert.equal(await timeLimits.outlasts(Promise.reject(new TypeError('failed')), 50), false);
+    assert.equal(await timeLimits.outlasts(new Promise(() => undefined), 5), true);
   });
 });

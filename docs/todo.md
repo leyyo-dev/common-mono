@@ -147,24 +147,8 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   the org's; with it, whether `create-leyyo` goes to npmjs and what happens to the 32 old
   `@leyyo/*` packages there (deprecate or leave).
 
-- [87][low] One **probe** of a data source in `@leyyo/core` (`isConnected ? ping : connect`):
-  cache does `connect()` + `ping()`, broker's and mqtt's ping never asks the server. The bases of
-  cache, broker, mqtt, pubsub, queue and the data areas switch to it (audit of 2026-11-15, section
-  7).
-- [88][low] One **pause / resume** pattern of the messaging bases: broker and mqtt register the
-  reader before it starts, pubsub and queue after; on resume broker logs, the others throw and
-  stop. Decide it in y:prv, then broker, mqtt, pubsub and queue follow.
-- [89][low] One **handler grace** function in `@leyyo/core` (5 % of the timeout, at least 1 s):
-  broker (`graceOf`), mqtt (`graceOf`) and pubsub (inline) each have a copy.
-- [91][low] One place for the **memory drivers**: http and llm keep theirs in `base/src/memory.ts`,
-  the others in `base/src/testing/memory.ts`, legacy has none. Decide it in y:prv, then the repos
-  follow.
-- [93][low] Errors of **closing** a client are logged as `warn`, never swallowed: a helper in
-  `@leyyo/core`, then cache (`redis.ts`), document (`mongodb.ts`), widecolumn (`bigtable.ts`),
-  columnar (`clickhouse.ts`, `databricks.ts`), graphdb (`gremlin.ts`, `neo4j.ts`) and the
-  messaging repos use it: the `host.ts` of broker, pubsub, queue and mqtt (`allSettled` without a
-  log), broker's `_disconnectWithin`, kafka (`kafka.ts`) and rabbitmq (`rabbitmq.ts`); sql,
-  search, vector and timeseries already log.
+- [91][low] Give leyyo/legacy-mono a memory implementation of its area in
+  `base/src/testing/memory.ts` (y:prv.6.8, y:prv.6.11); every other base has one.
 - [94][low] One classification of **node-redis errors**: the redis drivers of vector, search and
   timeseries each map them in their own `errorClassOf`. Decide where the shared copy lives.
 - [97][low] **Rule conformance of the audit**: 48 exported instances not typed with an interface
@@ -178,7 +162,7 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   the `Intl.getCanonicalLocales` wrapper (core `asl/language.ts`, rule `pipe/src/string.ts`, i18n
   `locales.ts`); Accept-Language q-sorting (core `language-policy.ts`, i18n); the WebSocket origin
   check (graphql `graphql-ws.ts`, websocket); cli `readJson` (`local/add`, `deps`, `doctor`,
-  `start`); the timeout race (broker `_within`, queue `within`).
+  `start`).
 - [99][low] Add the **keyword groups** (🟩 / 🟦 / 🟥, g:rdm.2.2) after the banner of every README:
   about 65 roots and workspaces lack them.
 - [101][low] The **pools reach their internals through a `$leyyo` view** (y:nam.1.6), not by casting

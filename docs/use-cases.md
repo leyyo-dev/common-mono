@@ -1190,7 +1190,11 @@ on terminus.
 **What Leyyo offers.** Every connection is required unless its setup says `.optional()`: an optional
 one is retried in the background (1 s doubling to 30 s, with jitter) and its operations fail at once
 with the area's unavailable error. `healthChecks`, `metricFactory` and `drainNeeds` are contracts
-of the core, no-ops until `@leyyo/app-infra` plugs in.
+of the core, no-ops until `@leyyo/app-infra` plugs in. Every area shares the same pieces of the core
+instead of a copy each (2026-11-21): `connections.probe(source)` asks a connected source a ping and
+connects one that is not, `closing.quietly(close, about)` logs a client that fails to close as
+`warn` instead of swallowing it, and `timeLimits` gives the messaging areas the grace of a
+timed-out handler (5 % of its timeout, at least a second) and `outlasts(work, ms)`.
 
 ```ts
 const published = metricFactory.createCounter({

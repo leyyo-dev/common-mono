@@ -60,6 +60,19 @@ export interface Connection {
  * and its operations fail at once until it is back, logged once too. `/infra/ready` of
  * `@leyyo/app-infra` shows `required` and the users of each.
  */
+/** What `connections.probe` asks: a data source of an area (a pool's connection). */
+export interface ProbeSource {
+  /** Whether its client is open, as far as it knows. */
+  readonly isConnected: boolean;
+  /** Asks the server one cheap question; fails when it does not answer. */
+  ping(): Promise<void>;
+  /** Opens its client. */
+  connect(): Promise<unknown>;
+}
+
+/**
+ *
+ */
 export interface Connections {
   /**
    * Marks a connection optional; its setup's `.optional()` calls it. Every connection is
@@ -83,6 +96,12 @@ export interface Connections {
   stop(area: string): void;
   /** Forgets the connections and stops their tries. Only for tests. */
   $testReset(): void;
+  /**
+   * The probe of a data source every host passes to `open`: a ping when it is connected (only an
+   * answer tells a server is back, also for a client that reconnects on its own), a connect when
+   * it is not.
+   */
+  probe(source: ProbeSource): Promise<void>;
 }
 
 class ConnectionImpl implements Connection {
@@ -272,6 +291,10 @@ class ConnectionImpl implements Connection {
 }
 
 class ConnectionsImpl implements Connections {
+  async probe(source: ProbeSource): Promise<void> {
+    await (source.isConnected ? source.ping() : source.connect());
+  }
+
   private readonly _optional = new Set<string>();
   private readonly _connections = new Map<string, ConnectionImpl>();
 

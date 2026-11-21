@@ -2,6 +2,7 @@ import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   config,
+  closing,
   connections,
   DeveloperError,
   logger,
@@ -289,5 +290,50 @@ describe('[46.2] retry backoff', () => {
     for (const wait of waits) {
       assert.ok(wait >= 500 && wait <= 1000);
     }
+  });
+
+  test('[46.2.2] the probe pings a connected source and connects one that is not', async () => {
+    const calls: string[] = [];
+    const source = {
+      isConnected: true,
+      ping: () => {
+        calls.push('ping');
+        return Promise.resolve();
+      },
+      connect: () => {
+        calls.push('connect');
+        return Promise.resolve();
+      },
+    };
+    await connections.probe(source);
+    source.isConnected = false;
+    await connections.probe(source);
+    testMatch.same(calls, ['ping', 'connect']);
+  });
+});
+
+describe('[46.2] closing clients', () => {
+  test('[46.2.1] a failed close is logged as warn and never thrown', async () => {
+    const lines = logger.$testCapture();
+    await closing.quietly(() => Promise.reject(new TypeError('socket gone')), {
+      area: 'cache',
+      connection: 'rentals',
+    });
+    await closing.quietly(
+      () => {
+        throw new TypeError('already closed');
+      },
+      { area: 'cache' },
+    );
+    await closing.quietly(() => undefined, { area: 'cache' });
+    testMatch.like(lines, [
+      {
+        level: 'warn',
+        message: 'a client did not close cleanly',
+        fields: { area: 'cache', connection: 'rentals' },
+      },
+      { level: 'warn', message: 'a client did not close cleanly' },
+    ]);
+    assert.equal(lines.length, 2);
   });
 });

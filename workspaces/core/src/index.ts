@@ -18,6 +18,7 @@ export {
   type Connection,
   type Connections,
   type ConnectionSpec,
+  type ProbeSource,
 } from './provider/connections.ts';
 export {
   healthChecks,
@@ -193,6 +194,8 @@ export {
 } from './registry/rule.ts';
 
 export { isPlainObject } from './constants.ts';
+export { timeLimits, type TimeLimits } from './handler/time-limits.ts';
+export { closing, type Closing } from './provider/closing.ts';
 export {
   isLazyRef,
   lazyRef,
