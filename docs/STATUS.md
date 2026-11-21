@@ -134,9 +134,10 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
   (default: the mask of a validator on the field or of its type, else `***`; items of
   collections, records and the non-empty member of unions by their type). A validator gives its
   mask as `mask` and its format type takes it: `leyyo.core.Email` masks as `e***@mail.example`
-  (2026-11-21); `piiMasker` (`full`, `last`, `ends`, `email`) holds the common masks. Without
-  `@Pii` nothing is masked. `transform(value, 'response' | 'log')` copies values running that
-  mode's pipes; `redact(value)` is the log copy; `@Secret` fields never leave in `response` mode
+  (2026-11-21); `piiMasker` (`full`, `last`, `ends`, `email`) holds the common masks. A field
+  whose validator or type has a mask is masked in logs also without `@Pii`;
+  `@Pii({ mask: 'none' })` keeps it as it is (2026-11-21). A field with neither is not masked.
+  `transform(value, 'response' | 'log')` copies values running that mode's pipes; `redact(value)` is the log copy; `@Secret` fields never leave in `response` mode
   (2026-11-21). The params of an error leave the service (`toPublicJSON`: answers, hook replies,
   other services) masked as a log line masks them (`logger.mask(value)`), the `$` params as they
   are (2026-11-21).

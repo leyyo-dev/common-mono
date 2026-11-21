@@ -14,6 +14,7 @@ import {
 } from '../types/walk.ts';
 import './dto.ts';
 import './dto-operators.ts';
+import { fieldMasker } from './field-masker.ts';
 import { knownPii } from './known-pii.ts';
 import { dynamicOptions } from './dynamic.ts';
 import {
@@ -170,15 +171,18 @@ function runField(
 }
 
 /**
- * A string that a field's log pipes would mask (`@Pii`, `@Secret`) is remembered as personal
- * data the moment it enters, so the log masks it also where it later shows up bare.
+ * A string that a field's log pipes (`@Pii`, `@Secret`) or its own mask (a validator or type of
+ * personal data, `IsCardNumber`) would mask is remembered as personal data the moment it enters,
+ * so the log masks it also where it later shows up bare.
  */
 function learnPii(value: unknown, spec: FieldSpec, field: FieldInfo): void {
-  const logPipes = spec.pipes.get('log');
-  if (typeof value !== 'string' || logPipes === undefined || logPipes.length === 0) {
+  if (typeof value !== 'string') {
     return;
   }
-  if (runPipes(value, logPipes, 'log', field) !== value) {
+  const logPipes = spec.pipes.get('log') ?? [];
+  const masked =
+    logPipes.length > 0 ? runPipes(value, logPipes, 'log', field) : fieldMasker.own(value, spec);
+  if (masked !== undefined && masked !== value) {
     knownPii.add(value);
   }
 }

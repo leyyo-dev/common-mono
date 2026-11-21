@@ -261,8 +261,8 @@ describe('[9.3] PII and output modes', () => {
     assert.equal(logged.phone, '*********4567');
     assert.equal(logged.secret, '***');
     assert.equal(Object.hasOwn(logged, 'token'), false);
-    // Without @Pii a value stays, even when its type has a mask.
-    assert.equal(logged.plain, 'joe@z.com');
+    // A type with a mask masks its field also without @Pii.
+    assert.equal(logged.plain, 'j***@z.com');
     // The input is not changed.
     assert.equal(contact.email, 'jane@x.com');
   });
@@ -306,8 +306,8 @@ describe('[9.3] PII and output modes', () => {
       backupEmail: 'e***@velo.example',
       others: ['l***@mail.example', 'x***@mail.example'],
       hidden: '***',
-      // Without @Pii a value stays, even with a mask.
-      shown: 'olivia@mail.example',
+      // A format with a mask masks its field also without @Pii.
+      shown: 'o***@mail.example',
     });
   });
 
@@ -321,6 +321,25 @@ describe('[9.3] PII and output modes', () => {
     assert.equal(piiMasker.email('emma@mail.example'), 'e***@mail.example');
     assert.equal(piiMasker.email('no-at-sign'), '***');
     assert.equal(piiMasker.email('@mail.example'), '***');
+  });
+
+  test('[9.3.6] masks a field of personal data without @Pii; none keeps it, plain text stays', () => {
+    class OrderDto {
+      @Field('leyyo.core.PlainText') @Email() contact!: string;
+      @Field('leyyo.core.Email') @Pii({ mask: 'none' }) supportDesk!: string;
+      @Field('leyyo.core.PlainText') note!: string;
+    }
+    const order = cast<OrderDto>(
+      { contact: 'emma@mail.example', supportDesk: 'help@velo.example', note: 'ring twice' },
+      OrderDto,
+    );
+    testMatch.like(redact(order), {
+      contact: 'e***@mail.example',
+      supportDesk: 'help@velo.example',
+      note: 'ring twice',
+    });
+    // The answer keeps them all.
+    testMatch.like(transform(order, 'response'), { contact: 'emma@mail.example' });
   });
 });
 

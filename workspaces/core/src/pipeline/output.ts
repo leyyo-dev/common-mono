@@ -1,115 +1,36 @@
 import { setOwn } from '../errors/param-tool.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import { List } from '../types/list.ts';
-import type { TypeNode } from '../types/node.ts';
-import { resolveType } from '../types/type-registry.ts';
 import { runPipes } from './input.ts';
 import { fieldGuard, type AccessCaller } from '../auth/auth.ts';
 import { knownPii } from './known-pii.ts';
-import { piiMasker } from './pii-masker.ts';
+import { fieldMasker } from './field-masker.ts';
 import type { RuleSet } from './rule-set.ts';
-import { definePipe, fieldsOf, isDto, REMOVE, type FieldSpec, type RuleContext } from './rules.ts';
+import { definePipe, fieldsOf, isDto, REMOVE, type FieldSpec } from './rules.ts';
 
-/** How `@Pii` masks a value: by its type's mask (default), entirely, partly, or not at all. */
-export type PiiMask = 'type' | 'full' | 'partial' | 'remove';
+/**
+ * How `@Pii` masks a value: by the mask of its validator or type (default), entirely, partly, not
+ * at all, or by leaving it out.
+ */
+export type PiiMask = 'type' | 'full' | 'partial' | 'none' | 'remove';
 
 /** Options of `@Pii`. */
 export interface PiiOptions {
   /**
-   * `type` (default): the `mask` of the field's type (a format type such as `leyyo.core.Email`)
-   * or of a validator on the field (`@Email()`): `e***@mail.example`; without one, `full`.
-   * `full`: `***`. `partial`: only the last 4 characters stay. `remove`: the field is left out.
+   * `type` (default): the `mask` of a validator on the field (`@Email()`) or of its type (a
+   * format type such as `leyyo.core.Email`): `e***@mail.example`; without one, `full`.
+   * `full`: `***`. `partial`: only the last 4 characters stay. `none`: the value stays as it is,
+   * for a field whose validator or type would mask it on its own (`@Pii({ mask: 'none' })` on a
+   * card number logged in full on purpose). `remove`: the field is left out.
    */
   readonly mask?: PiiMask;
-}
-
-/** Applies `fn` to every item of a collection, keeping its kind; other values directly. */
-function eachItem(value: unknown, fn: (item: unknown) => unknown): unknown {
-  if (value instanceof List) {
-    return List.from(value.map(fn));
-  }
-  if (Array.isArray(value)) {
-    return value.map(fn);
-  }
-  if (value instanceof Set) {
-    return new Set([...value].map(fn));
-  }
-  if (value instanceof Map) {
-    return new Map([...value].map(([key, item]) => [key, fn(item)]));
-  }
-  return fn(value);
-}
-
-const full = (value: unknown): unknown => eachItem(value, () => piiMasker.full());
-
-const partial = (value: unknown): unknown => eachItem(value, (item) => piiMasker.last(item));
-
-/**
- * The mask of a validator on the field that checks this value (`@Email()` on a text field): one
- * of its own scope, or of the items of the value as a whole.
- */
-function maskByRule(value: unknown, ctx: RuleContext): unknown {
-  const field = fieldsOf(ctx.owner).find((f) => f.name === ctx.field);
-  for (const validator of field?.validators ?? []) {
-    const mask = validator.spec.mask;
-    if (mask === undefined) {
-      continue;
-    }
-    if (validator.scope === ctx.scope) {
-      return mask(value);
-    }
-    if (ctx.scope === 'self' && validator.scope === 'items') {
-      return eachItem(value, mask);
-    }
-  }
-  return undefined;
-}
-
-/** Masks a value by the `mask` of its declared type, walking collections and unions. */
-function maskByType(value: unknown, node: TypeNode): unknown {
-  switch (node.kind) {
-    case 'ref': {
-      const def = resolveType(node.name);
-      if (def.mask !== undefined) {
-        return def.mask(value);
-      }
-      const itemNode = ['Array', 'List', 'Set'].includes(node.name)
-        ? node.args[0]
-        : ['Map', 'Record'].includes(node.name)
-          ? node.args[1]
-          : undefined;
-      if (itemNode !== undefined && typeof value === 'object' && value !== null) {
-        if (node.name === 'Record') {
-          return Object.fromEntries(
-            Object.entries(value).map(([key, item]) => [key, maskByType(item, itemNode)]),
-          );
-        }
-        return eachItem(value, (item) => maskByType(item, itemNode));
-      }
-      return full(value);
-    }
-    case 'array':
-      return eachItem(value, (item) => maskByType(item, node.item));
-    case 'union': {
-      // `Email | undefined`: the member that is not empty decides.
-      const member = node.items.find(
-        (item) =>
-          !(item.kind === 'literal' && item.value === null) &&
-          !(item.kind === 'ref' && ['undefined', 'null'].includes(item.name)),
-      );
-      return member === undefined ? full(value) : maskByType(value, member);
-    }
-    case 'literal':
-    case 'tuple':
-    case 'intersection':
-      return full(value);
-  }
 }
 
 /**
  * Marks a field as personal data: in the `log` mode (logs, error params) its value is masked by
  * the mask of a validator on the field or of its type, unless `mask` says otherwise. Empty values
- * stay as they are.
+ * stay as they are. A field whose validator or type has a mask (`IsCardNumber`, `leyyo.core.Email`)
+ * is masked so also without `@Pii`.
  * @see GDPR
  */
 export const Pii = definePipe<PiiOptions | undefined>({
@@ -120,17 +41,29 @@ export const Pii = definePipe<PiiOptions | undefined>({
       return value;
     }
     switch (options?.mask ?? 'type') {
-      case 'type':
-        return maskByRule(value, ctx) ?? maskByType(value, ctx.node);
+      case 'type': {
+        const field = fieldsOf(ctx.owner).find((f) => f.name === ctx.field);
+        return fieldMasker.byRule(value, field, ctx.scope) ?? fieldMasker.byType(value, ctx.node);
+      }
       case 'full':
-        return full(value);
+        return fieldMasker.full(value);
       case 'partial':
-        return partial(value);
+        return fieldMasker.partial(value);
+      case 'none':
+        return value;
       case 'remove':
         return REMOVE;
     }
   },
 });
+
+/** The pipes that decide how a field shows in logs; without one, its own mask applies. */
+const MASKING_PIPES: ReadonlySet<string> = new Set(['leyyo.core.Pii', 'leyyo.core.Secret']);
+
+/** Whether `@Pii` or `@Secret` decides how the field shows in logs. */
+function hasMaskingPipe(field: FieldSpec): boolean {
+  return field.pipes.get('log')?.some((pipe) => MASKING_PIPES.has(pipe.spec.fqn)) === true;
+}
 
 /** The output view of a `transform` in `response` mode. */
 export interface ViewOptions {
@@ -265,7 +198,7 @@ function copy(
     if (isVisible !== undefined && !isVisible(key)) {
       continue;
     }
-    const result =
+    let result =
       field === undefined
         ? item
         : runPipes(item, field.pipes.get(mode), mode, {
@@ -273,6 +206,10 @@ function copy(
             name: key,
             node: field.node,
           });
+    if (mode === 'log' && field !== undefined && result !== REMOVE && !hasMaskingPipe(field)) {
+      // Personal data by its validator or type (a card number, an IBAN): masked without @Pii.
+      result = fieldMasker.own(result, field) ?? result;
+    }
     if (mode === 'log' && typeof item === 'string' && result !== item) {
       // Seen as personal data now: masked also where it shows up bare later.
       knownPii.add(item);
