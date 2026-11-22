@@ -32,8 +32,8 @@ afterEach(() => {
   config.$testReset();
 });
 
-describe('[19.1] sections by path', () => {
-  test('[19.1.1] a config server fills @ConfigKey fields by section path and key, JSON types kept', () => {
+describe('sections by path', () => {
+  test('[common-t323] a config server fills @ConfigKey fields by section path and key, JSON types kept', () => {
     config.load({ sources: [testTool.source({ PT_WORK_ORDERS_TIMEOUT: '50' }, 'env')] });
     server({
       'mrp.work-orders': { timeout: 40, 'max-batch': 7, lines: ['a', 'b'] },
@@ -55,7 +55,7 @@ describe('[19.1] sections by path', () => {
     );
   });
 
-  test('[19.1.2] layers decide between an environment key and a path key: files < env < server', () => {
+  test('[common-t324] layers decide between an environment key and a path key: files < env < server', () => {
     config.load({
       sources: [
         testTool.source({ 'mrp.work-orders.timeout': 20, 'mrp.work-orders.max-batch': 9 }, 'file'),
@@ -65,7 +65,7 @@ describe('[19.1] sections by path', () => {
     testMatch.like(config.get(WorkOrdersConfig), { timeout: 25, maxBatch: 9 });
   });
 
-  test('[19.1.6] a sealed field still takes its value at the start; a validate refuses a value', () => {
+  test('[common-t325] a sealed field still takes its value at the start; a validate refuses a value', () => {
     config.load({ sources: [testTool.source({ 'mrp.work-orders.db_host': 'db.local' }, 'file')] });
     assert.equal(config.get(WorkOrdersConfig).dbHost, 'db.local');
     assert.throws(
@@ -77,7 +77,7 @@ describe('[19.1] sections by path', () => {
     assert.equal(config.get(WorkOrdersConfig).timeout, 30);
   });
 
-  test('[19.1.4] the default key case comes from config.configure; a section keeps its own', () => {
+  test('[common-t326] the default key case comes from config.configure; a section keeps its own', () => {
     config.configure({ keyCase: 'upper-snake' });
     config.load({
       sources: [
@@ -88,7 +88,7 @@ describe('[19.1] sections by path', () => {
     assert.equal(config.get(WorkOrdersConfig).maxBatch, 2);
   });
 
-  test('[19.1.5] paths and keys are checked where they are written', () => {
+  test('[common-t327] paths and keys are checked where they are written', () => {
     const badPath = () => {
       @Config('paths.test.Bad', { prefix: 'PT_BAD', path: 'mrp..x' })
       class BadPath {}
@@ -102,8 +102,8 @@ describe('[19.1] sections by path', () => {
   });
 });
 
-describe('[19.2] setup mistakes (last: they stay registered)', () => {
-  test('[19.2.1] a @ConfigKey needs a section path; two sections cannot share one', () => {
+describe('setup mistakes (last: they stay registered)', () => {
+  test('[common-t328] a @ConfigKey needs a section path; two sections cannot share one', () => {
     @Config('paths.test.NoPath', { prefix: 'PT_NO_PATH' })
     class NoPathConfig {
       @Field('leyyo.core.Integer') @ConfigKey() size = 1;

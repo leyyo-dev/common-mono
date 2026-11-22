@@ -53,8 +53,8 @@ function capture(): ReturnType<typeof logger.$testCapture> {
   return logger.$testCapture();
 }
 
-describe('[45.1] developer warnings', () => {
-  test('[45.1.1] where is the line of the code that made it; a given where wins; never an Error', () => {
+describe('developer warnings', () => {
+  test('[common-t397] where is the line of the code that made it; a given where wins; never an Error', () => {
     const made = new DeveloperWarning('warning.test.wide', 'Wide', { size: 3 });
     assert.match(made.where ?? '', /test[\\/]developer-warning\.test\.ts:\d+$/);
     assert.equal(made.message, 'Wide');
@@ -64,7 +64,7 @@ describe('[45.1] developer warnings', () => {
     assert.equal(new DeveloperWarning('warning.test.wide', { where: 'a.ts:3' }).where, 'a.ts:3');
   });
 
-  test('[45.1.2] emit logs at warn once per key and place', () => {
+  test('[common-t398] emit logs at warn once per key and place', () => {
     const lines = logger.$testCapture();
     const warning = new DeveloperWarning('warning.test.wide', 'Wide', { where: 'a.ts:3' });
     assert.equal(developerWarnings.emit(warning), true);
@@ -88,7 +88,7 @@ describe('[45.1] developer warnings', () => {
     assert.equal(lines[0].error?.params?.['where'], undefined);
   });
 
-  test('[45.1.3] the text log prints it as the block of a developer error', () => {
+  test('[common-t399] the text log prints it as the block of a developer error', () => {
     const lines = logger.$testCapture();
     developerWarnings.warn('warning.test.block', 'Too wide', {
       hint: 'The rule in one sentence.',
@@ -102,7 +102,7 @@ describe('[45.1] developer warnings', () => {
     assert.ok(text.includes('\n    fix:   Do this:\n           foo();'));
   });
 
-  test('[45.1.4] a key that is not dot case is a developer error', () => {
+  test('[common-t400] a key that is not dot case is a developer error', () => {
     for (const key of ['warning.test.too-wide', 'Warning.test', 'warning', 'warning..test']) {
       assert.throws(
         () => new DeveloperWarning(key),
@@ -113,7 +113,7 @@ describe('[45.1] developer warnings', () => {
     assert.equal(DeveloperWarning.isKey('leyyo.core.dto.no-type'), false);
   });
 
-  test('[45.1.5] the same key and place with another message is logged too', () => {
+  test('[common-t401] the same key and place with another message is logged too', () => {
     const lines = logger.$testCapture();
     developerWarnings.warn('warning.test.many', 'First', { where: 'a.ts:1' });
     developerWarnings.warn('warning.test.many', 'Second', { where: 'a.ts:1' });
@@ -121,8 +121,8 @@ describe('[45.1] developer warnings', () => {
   });
 });
 
-describe('[45.3] @Suppress', () => {
-  test('[45.3.1] a class suppression silences the warnings about the class and its members, at debug with the reason', () => {
+describe('@Suppress', () => {
+  test('[common-t402] a class suppression silences the warnings about the class and its members, at debug with the reason', () => {
     const lines = capture();
     const target = { cls: QuietService };
     assert.equal(developerWarnings.emit(new DeveloperWarning('warning.test.wide'), target), false);
@@ -146,7 +146,7 @@ describe('[45.3] @Suppress', () => {
     });
   });
 
-  test('[45.3.2] a method suppression silences only the warnings about that member', () => {
+  test('[common-t403] a method suppression silences only the warnings about that member', () => {
     const lines = capture();
     const run = { cls: QuietService, member: 'run' };
     assert.equal(developerWarnings.emit(new DeveloperWarning('warning.test.member'), run), false);
@@ -160,7 +160,7 @@ describe('[45.3] @Suppress', () => {
     assert.equal(lines.filter((l) => l.level === 'warn').length, 1);
   });
 
-  test('[45.3.3] another key, or a warning about nothing, is not silenced', () => {
+  test('[common-t404] another key, or a warning about nothing, is not silenced', () => {
     const lines = logger.$testCapture();
     assert.equal(
       developerWarnings.emit(new DeveloperWarning('warning.test.other'), { cls: QuietService }),
@@ -170,14 +170,14 @@ describe('[45.3] @Suppress', () => {
     assert.equal(lines.filter((l) => l.level === 'warn').length, 2);
   });
 
-  test('[45.3.4] a subclass inherits the suppression of its parent', () => {
+  test('[common-t405] a subclass inherits the suppression of its parent', () => {
     assert.equal(
       developerWarnings.emit(new DeveloperWarning('warning.test.wide'), { cls: QuieterService }),
       false,
     );
   });
 
-  test('[45.3.5] a key of a developer error and an empty reason fail at decoration', () => {
+  test('[common-t406] a key of a developer error and an empty reason fail at decoration', () => {
     assert.throws(
       () => {
         @Suppress('leyyo.core.dto.no-type', 'not a warning')
@@ -196,7 +196,7 @@ describe('[45.3] @Suppress', () => {
     );
   });
 
-  test('[45.3.6] several keys on one target are allowed; the same key twice is not', () => {
+  test('[common-t407] several keys on one target are allowed; the same key twice is not', () => {
     @Suppress('warning.test.one', 'first')
     @Suppress('warning.test.two', 'second')
     class Both {}
@@ -215,8 +215,8 @@ describe('[45.3] @Suppress', () => {
   });
 });
 
-describe('[45.4] warnings of the core', () => {
-  test('[45.4.1] config warnings carry their key and the section they are about', () => {
+describe('warnings of the core', () => {
+  test('[common-t408] config warnings carry their key and the section they are about', () => {
     config.load({ sources: [testTool.source({ WTDB_LEGACY: '1' }, 'env')] });
     testMatch.like(config.$leyyo.warnings(), [
       {
@@ -228,7 +228,7 @@ describe('[45.4] warnings of the core', () => {
     testMatch.same(config.warnings, ['WTDB_LEGACY (env) matches no config field']);
   });
 
-  test('[45.4.2] at start, @Suppress on a config class silences its unmatched keys', async () => {
+  test('[common-t409] at start, @Suppress on a config class silences its unmatched keys', async () => {
     const lines = logger.$testCapture();
     config.useSources(testTool.source({ WTDB_LEGACY: '1', LOG_LEVEL: 'debug' }, 'env'));
     const lifecycle = new Lifecycle({ container: new Container(), registry: new Registry() });
@@ -241,7 +241,7 @@ describe('[45.4] warnings of the core', () => {
     );
   });
 
-  test('[45.4.3] a warning suppressed on one class is logged at debug with the reason; others stay (site card warnings)', async () => {
+  test('[common-t410] a warning suppressed on one class is logged at debug with the reason; others stay (site card warnings)', async () => {
     const FQN = defineNamespace('velo.orders');
 
     // leyyo-sample-start: common#8
@@ -305,8 +305,8 @@ function useSettingsFile(value: unknown): void {
   });
 }
 
-describe('[45.5] warnings silenced by the settings', () => {
-  test('[45.5.1] security.none listed in WarningSettings is logged at debug with its reason', async () => {
+describe('warnings silenced by the settings', () => {
+  test('[common-t411] security.none listed in WarningSettings is logged at debug with its reason', async () => {
     const lines = logger.$testCapture();
     config.useSources(testTool.source({ LOG_LEVEL: 'debug' }, 'env'));
     settings.load({
@@ -329,7 +329,7 @@ describe('[45.5] warnings silenced by the settings', () => {
     );
   });
 
-  test('[45.5.2] a key that is not a warning key or an empty reason fails the settings', () => {
+  test('[common-t412] a key that is not a warning key or an empty reason fails the settings', () => {
     for (const suppress of [
       { 'leyyo.core.dto.no-type': 'a kebab key of a developer error' },
       { 'Leyyo.Core': 'not dot case' },
@@ -344,7 +344,7 @@ describe('[45.5] warnings silenced by the settings', () => {
     testMatch.same(settings.get(WarningSettings).suppress, {});
   });
 
-  test('[45.5.3] a warning about a class is silenced for every class; @Suppress is narrower', () => {
+  test('[common-t413] a warning about a class is silenced for every class; @Suppress is narrower', () => {
     const lines = logger.$testCapture();
     config.load({ sources: [testTool.source({ LOG_LEVEL: 'debug' }, 'env')] });
     settings.load({ values: suppressing({ 'warning.test.global': 'checked by the team' }) });
@@ -382,7 +382,7 @@ describe('[45.5] warnings silenced by the settings', () => {
     testMatch.like(lines.at(-1)?.fields, { class: 'QuietService', by: 'decorator' });
   });
 
-  test('[45.5.4] a change of the settings while running applies to the next warning', () => {
+  test('[common-t414] a change of the settings while running applies to the next warning', () => {
     settings.load();
     assert.equal(
       developerWarnings.emit(new DeveloperWarning('warning.test.live', 'before the change')),
@@ -398,7 +398,7 @@ describe('[45.5] warnings silenced by the settings', () => {
     );
   });
 
-  test('[45.5.5] settings.unmatched can be silenced by the same file at start', async () => {
+  test('[common-t415] settings.unmatched can be silenced by the same file at start', async () => {
     useSettingsFile({
       'warning.test.NoSuchSettings': { size: 1 },
       ...suppressing({ 'leyyo.core.settings.unmatched': 'kept for the next release' }),
@@ -419,7 +419,7 @@ describe('[45.5] warnings silenced by the settings', () => {
     );
   });
 
-  test('[45.5.6] before the settings are loaded the list is not read', () => {
+  test('[common-t416] before the settings are loaded the list is not read', () => {
     assert.equal(settings.isLoaded, false);
     assert.equal(developerWarnings.emit(new DeveloperWarning('warning.test.early')), true);
     assert.equal(settings.isLoaded, false);

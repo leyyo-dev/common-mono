@@ -25,8 +25,8 @@ const trade = defineAslRules<TradeCtx>('test.propagation.Ctx', {
   secret: 'leyyo.core.PlainText',
 });
 
-describe('[33.1] propagation', () => {
-  test('[33.1.1] writes the propagated fields as baggage, after the entries already there', async () => {
+describe('propagation', () => {
+  test('[common-t919] writes the propagated fields as baggage, after the entries already there', async () => {
     const headers: Record<string, string> = { Baggage: 'other=1' };
     await asl.$test({}, () => {
       trade.setAll({ locale: 'tr, en', tenantId: 't-1', secret: 'no' });
@@ -40,7 +40,7 @@ describe('[33.1] propagation', () => {
     });
   });
 
-  test('[33.1.2] reads them back through their rules; unknown and broken entries are skipped', async () => {
+  test('[common-t920] reads them back through their rules; unknown and broken entries are skipped', async () => {
     const seen: Record<string, unknown> = {};
     await asl.$test({}, () => {
       propagation.fromHeaders({
@@ -66,7 +66,7 @@ describe('[33.1] propagation', () => {
     });
   });
 
-  test('[33.1.3] nothing is written without values; reading needs a context', () => {
+  test('[common-t921] nothing is written without values; reading needs a context', () => {
     const headers: Record<string, string> = {};
     propagation.toHeaders(headers);
     testMatch.same(headers, {});
@@ -75,7 +75,7 @@ describe('[33.1] propagation', () => {
     }, DeveloperError);
   });
 
-  test('[33.1.4] an inbound value is a suggestion: the first local set of a setOnce field replaces it', () => {
+  test('[common-t922] an inbound value is a suggestion: the first local set of a setOnce field replaces it', () => {
     const headers: Record<string, string> = {};
     let late: string | undefined;
     asl.$test({}, () => {
@@ -98,7 +98,7 @@ describe('[33.1] propagation', () => {
     testMatch.same(headers, { baggage: 'test.propagation.Ctx.tenantId=%22t-auth%22' });
   });
 
-  test('[33.1.5] the language and locale from baggage go through the language policy', () => {
+  test('[common-t923] the language and locale from baggage go through the language policy', () => {
     const seen: (string | undefined)[] = [];
     asl.$test({}, () => {
       propagation.fromHeaders({
@@ -117,7 +117,7 @@ describe('[33.1] propagation', () => {
     testMatch.same(seen, [undefined, 'en', 'tr', 'tr', 'de', 'de']);
   });
 
-  test('[33.1.6] an inbound filter of a field keeps, changes or drops the values from baggage', () => {
+  test('[common-t924] an inbound filter of a field keeps, changes or drops the values from baggage', () => {
     const shop = defineAslRules<{ region: string }>('test.propagation.Shop', {
       region: { type: 'leyyo.core.PlainText', propagate: true },
     });
@@ -134,7 +134,7 @@ describe('[33.1] propagation', () => {
     testMatch.same(seen, ['EU', undefined]);
   });
 
-  test('[33.1.7] setOnce refuses a second set, propagate rides baggage, pii never leaves (site card context-field-rules)', () => {
+  test('[common-t925] setOnce refuses a second set, propagate rides baggage, pii never leaves (site card context-field-rules)', () => {
     interface CallerFields {
       branchId: string;
       userName: string;
@@ -170,7 +170,7 @@ describe('[33.1] propagation', () => {
   });
 });
 
-describe('[33.2] trust of inbound baggage', () => {
+describe('trust of inbound baggage', () => {
   afterEach(() => {
     config.$testReset();
   });
@@ -185,14 +185,14 @@ describe('[33.2] trust of inbound baggage', () => {
       return trade.locale;
     });
 
-  test('[33.2.1] nothing is trusted by default; the transport may say otherwise', () => {
+  test('[common-t926] nothing is trusted by default; the transport may say otherwise', () => {
     config.load({ sources: [testTool.source({}, 'env')] });
     assert.equal(localeOf('event'), undefined);
     assert.equal(localeOf('event', true), 'tr');
     assert.equal(propagation.isTrusted(), false);
   });
 
-  test('[33.2.2] PROPAGATION_TRUSTED_KINDS trusts the calls of its kinds; a transport that says no wins', () => {
+  test('[common-t927] PROPAGATION_TRUSTED_KINDS trusts the calls of its kinds; a transport that says no wins', () => {
     config.load({ sources: [testTool.source({ PROPAGATION_TRUSTED_KINDS: 'event;grpc' }, 'env')] });
     assert.equal(localeOf('event'), 'tr');
     assert.equal(localeOf('grpc'), 'tr');
@@ -201,7 +201,7 @@ describe('[33.2] trust of inbound baggage', () => {
     assert.equal(localeOf('http', true), 'tr');
   });
 
-  test('[33.2.3] fromInbound needs the context of the call', () => {
+  test('[common-t928] fromInbound needs the context of the call', () => {
     assert.throws(
       () => {
         propagation.fromInbound({});
@@ -211,8 +211,8 @@ describe('[33.2] trust of inbound baggage', () => {
   });
 });
 
-describe('[33.3] one rule on the field (site card propagate)', () => {
-  test('[33.3.1] a propagated field reaches the service a call calls; personal data stays', () => {
+describe('one rule on the field (site card propagate)', () => {
+  test('[common-t929] a propagated field reaches the service a call calls; personal data stays', () => {
     // leyyo-sample-start: common#13
     const shop = defineAslRules<{ tenant: string; userId: string }>('velo.shop.Context', {
       tenant: { type: 'leyyo.core.PlainText', propagate: true },

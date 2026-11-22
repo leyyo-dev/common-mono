@@ -47,8 +47,8 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-describe('[30.1] layers', () => {
-  test('[30.1.1] without files every field has its default in code', () => {
+describe('layers', () => {
+  test('[common-t1008] without files every field has its default in code', () => {
     testMatch.same(settings.get(WorkerSettings), {
       batchSize: 500,
       pauseMs: 0,
@@ -58,7 +58,7 @@ describe('[30.1] layers', () => {
     assert.equal(Object.isFrozen(settings.get(WorkerSettings)), true);
   });
 
-  test('[30.1.2] the package file, then the application file; objects merge, lists replace', () => {
+  test('[common-t1009] the package file, then the application file; objects merge, lists replace', () => {
     write('package', {
       'test.settings.WorkerSettings': { batchSize: 200, topics: ['b', 'c'], limits: { read: 20 } },
       'test.settings.Unknown': { x: 1 },
@@ -73,7 +73,7 @@ describe('[30.1] layers', () => {
     });
   });
 
-  test('[30.1.3] a value that does not fit fails the load with its key', () => {
+  test('[common-t1010] a value that does not fit fails the load with its key', () => {
     write('app', { 'test.settings.WorkerSettings': { batchSize: 'many' } });
     const error = (() => {
       try {
@@ -87,20 +87,20 @@ describe('[30.1] layers', () => {
     assert.equal(error.items[0]?.params['key'], 'test.settings.WorkerSettings.batchSize');
   });
 
-  test('[30.1.5] values given to the load win over the files', () => {
+  test('[common-t1011] values given to the load win over the files', () => {
     write('app', { 'test.settings.WorkerSettings': { batchSize: 100, pauseMs: 3 } });
     settings.load({ values: { 'test.settings.WorkerSettings': { batchSize: 50 } } });
     testMatch.like(settings.get(WorkerSettings), { batchSize: 50, pauseMs: 3 });
   });
-  test('[30.1.6] an FQN of the values of the load that no class has is a warning, like in a file', () => {
+  test('[common-t1012] an FQN of the values of the load that no class has is a warning, like in a file', () => {
     testMatch.same(settings.load({ values: { 'test.settings.WorkerSetings': { batchSize: 9 } } }), [
       'settings test.settings.WorkerSetings matches no @Settings class',
     ]);
   });
 });
 
-describe('[30.2] changes', () => {
-  test('[30.2.5] a stage of a config package changes nothing until commit; undo puts it back', () => {
+describe('changes', () => {
+  test('[common-t1013] a stage of a config package changes nothing until commit; undo puts it back', () => {
     settings.load();
     const access = settings.$leyyo.useChanges();
     assert.equal(access.openFields(WorkerSettings).size, 0);
@@ -118,7 +118,7 @@ describe('[30.2] changes', () => {
     );
   });
 
-  test('[30.2.6] a section defined after the load and never read is staged with its current values', () => {
+  test('[common-t1014] a section defined after the load and never read is staged with its current values', () => {
     settings.load();
     @Settings('test.settings.LateSettings')
     class LateSettings {
@@ -137,15 +137,15 @@ describe('[30.2] changes', () => {
   });
 });
 
-describe('[30.3] rules', () => {
-  test('[30.3.1] a class without @Settings is a developer error', () => {
+describe('rules', () => {
+  test('[common-t1015] a class without @Settings is a developer error', () => {
     class Plain {
       readonly size = 1;
     }
     assert.throws(() => settings.get(Plain), DeveloperError);
   });
 
-  test('[30.3.2] every field has a default in code', () => {
+  test('[common-t1016] every field has a default in code', () => {
     @Settings('test.settings.NoDefault')
     class NoDefault {
       @Field('leyyo.core.Integer') size!: number;

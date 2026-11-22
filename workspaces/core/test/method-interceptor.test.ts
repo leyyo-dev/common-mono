@@ -47,8 +47,8 @@ const innerDef = defineMethodInterceptor({
 });
 const AlwaysInner = innerDef.factory(() => innerDef.decorate());
 
-describe('[57.1] method interceptors', () => {
-  test('[57.1.1] wrap a method in their written order, the first outermost; next passes arguments', () => {
+describe('method interceptors', () => {
+  test('[common-t863] wrap a method in their written order, the first outermost; next passes arguments', () => {
     class Calc {
       @Outer('a') @Double() add(x: number, y: number): number {
         log.push('add');
@@ -60,7 +60,7 @@ describe('[57.1] method interceptors', () => {
     testMatch.same(log, ['outer a add', 'add']);
   });
 
-  test('[57.1.2] after puts an interceptor inside another whatever the written order', () => {
+  test('[common-t864] after puts an interceptor inside another whatever the written order', () => {
     class Svc {
       @AlwaysInner() @Outer('b') run(): string {
         log.push('run');
@@ -72,7 +72,7 @@ describe('[57.1] method interceptors', () => {
     testMatch.same(log, ['outer b run', 'inner', 'run']);
   });
 
-  test('[57.1.3] an interceptor may call next again; this is the instance, also through the container', async () => {
+  test('[common-t865] an interceptor may call next again; this is the instance, also through the container', async () => {
     @Injectable()
     class Flaky {
       failures = 2;

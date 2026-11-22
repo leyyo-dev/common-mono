@@ -9,8 +9,8 @@ afterEach(() => {
   config.$testReset();
 });
 
-describe('[1.1] playground', () => {
-  test('[1.1.1] runs the DI and lifecycle demo', async () => {
+describe('playground', () => {
+  test('[common-t1194] runs the DI and lifecycle demo', async () => {
     testMatch.same(await runDemo('Hi', 42), [
       'bootstrap: speaker',
       'Hi (volume 10)',
@@ -20,7 +20,7 @@ describe('[1.1] playground', () => {
     ]);
   });
 
-  test('[1.1.2] reads PLAYGROUND_* with defaults and refuses a volume out of range', () => {
+  test('[common-t1195] reads PLAYGROUND_* with defaults and refuses a volume out of range', () => {
     config.load({ sources: [testTool.source({}, 'env')] });
     testMatch.like(config.get(PlaygroundConfig), { greeting: 'Hello from Leyyo', volume: 5 });
     config.$testReset();

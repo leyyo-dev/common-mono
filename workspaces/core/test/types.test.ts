@@ -47,8 +47,8 @@ defineEnum(Language, 'com.test.types.Language', { alt: { english: Language.Engli
 defineEnum(Level, 'com.test.types.Level');
 defineLiteral(COLORS, 'com.test.types.Color');
 
-describe('[5.1] parser', () => {
-  test('[5.1.1] parses names, generics, arrays, tuples, unions and literals', () => {
+describe('parser', () => {
+  test('[common-t1091] parses names, generics, arrays, tuples, unions and literals', () => {
     testMatch.same(
       parseType('Map<Language, Record<string, number>>'),
       refType('Map', refType('Language'), refType('Record', refType('string'), refType('number'))),
@@ -58,7 +58,7 @@ describe('[5.1] parser', () => {
     testMatch.same(parseType('-1.5'), { kind: 'literal', value: -1.5 });
   });
 
-  test('[5.1.2] uses TypeScript precedence: [] over & over |', () => {
+  test('[common-t1092] uses TypeScript precedence: [] over & over |', () => {
     const node = parseType('a | b & c[]');
     assert.equal(formatType(node), 'a | b & c[]');
     testMatch.like(node, {
@@ -69,7 +69,7 @@ describe('[5.1] parser', () => {
     assert.equal(formatType(parseType('| "x" | "y"')), "'x' | 'y'");
   });
 
-  test('[5.1.3] round-trips through formatType', () => {
+  test('[common-t1093] round-trips through formatType', () => {
     for (const text of [
       'Map<string, List<leyyo.core.Integer>>',
       "[string, 'it''s', 1, true, null]".replace("''", "\\'"),
@@ -81,7 +81,7 @@ describe('[5.1] parser', () => {
     }
   });
 
-  test('[5.1.4] reports the column of syntax errors', () => {
+  test('[common-t1094] reports the column of syntax errors', () => {
     const cases: [string, number][] = [
       ['', 1],
       ['Map<string', 11],
@@ -99,14 +99,14 @@ describe('[5.1] parser', () => {
     }
   });
 
-  test('[5.1.5] caches parsed trees and freezes them', () => {
+  test('[common-t1095] caches parsed trees and freezes them', () => {
     assert.equal(parseType('Set<string>'), parseType('Set<string>'));
     assert.equal(Object.isFrozen(parseType('Set<string>')), true);
   });
 });
 
-describe('[5.2] booleans', () => {
-  test('[5.2.1] reads words and numbers, trimmed and case-insensitive', () => {
+describe('booleans', () => {
+  test('[common-t1096] reads words and numbers, trimmed and case-insensitive', () => {
     for (const value of [true, 1, 1n, '1', 'true', 'TRUE', ' yes ', 'Y', 'on', 't']) {
       assert.equal(parseBoolean(value), true, String(value));
     }
@@ -115,7 +115,7 @@ describe('[5.2] booleans', () => {
     }
   });
 
-  test('[5.2.2] never guesses', () => {
+  test('[common-t1097] never guesses', () => {
     for (const value of [
       '',
       ' ',
@@ -134,7 +134,7 @@ describe('[5.2] booleans', () => {
     }
   });
 
-  test('[5.2.3] cast fixes the classic Boolean("false") mistake', () => {
+  test('[common-t1098] cast fixes the classic Boolean("false") mistake', () => {
     assert.equal(cast('false', 'boolean'), false);
     assert.equal(cast(['true'], 'boolean'), true);
     testMatch.same(cast({ active: 'off', admin: '1' }, 'Record<string, boolean>'), {
@@ -152,8 +152,8 @@ describe('[5.2] booleans', () => {
   });
 });
 
-describe('[5.3] scalars', () => {
-  test('[5.3.1] numbers accept only plain decimal notation', () => {
+describe('scalars', () => {
+  test('[common-t1099] numbers accept only plain decimal notation', () => {
     assert.equal(parseNumber(' 12.5 '), 12.5);
     assert.equal(parseNumber('1e3'), 1000);
     for (const value of ['', '0x10', '12abc', 'Infinity', NaN, Infinity]) {
@@ -173,7 +173,7 @@ describe('[5.3] scalars', () => {
     );
   });
 
-  test('[5.3.2] string accepts scalars and an entity reference by id', () => {
+  test('[common-t1100] string accepts scalars and an entity reference by id', () => {
     assert.equal(cast(12, 'string'), '12');
     assert.equal(cast(false, 'string'), 'false');
     assert.equal(cast({ id: 7 }, 'string'), '7');
@@ -183,7 +183,7 @@ describe('[5.3] scalars', () => {
     );
   });
 
-  test('[5.3.3] text is trimmed and an empty text is not a text', () => {
+  test('[common-t1101] text is trimmed and an empty text is not a text', () => {
     assert.equal(cast('  hello ', 'leyyo.core.PlainText'), 'hello');
     assert.equal(isType('hello', 'leyyo.core.PlainText'), true);
     assert.equal(isType(' hello', 'leyyo.core.PlainText'), false);
@@ -192,7 +192,7 @@ describe('[5.3] scalars', () => {
     assert.equal(cast('   ', 'leyyo.core.PlainText | undefined'), undefined);
   });
 
-  test('[5.3.4] an empty or null input means undefined for optional values', () => {
+  test('[common-t1102] an empty or null input means undefined for optional values', () => {
     assert.equal(cast('', 'number | undefined'), undefined);
     assert.equal(cast(null, 'leyyo.core.Integer | undefined'), undefined);
     assert.equal(cast(null, 'leyyo.core.Integer | null'), null);
@@ -202,7 +202,7 @@ describe('[5.3] scalars', () => {
     );
   });
 
-  test('[5.3.5] dates, bigints, unknown', () => {
+  test('[common-t1103] dates, bigints, unknown', () => {
     testMatch.same(cast('2026-10-25T10:00:00Z', 'date'), new Date('2026-10-25T10:00:00Z'));
     testMatch.same(cast(0, 'date'), new Date(0));
     testMatch.same(
@@ -215,8 +215,8 @@ describe('[5.3] scalars', () => {
   });
 });
 
-describe('[5.4] collections', () => {
-  test('[5.4.1] arrays, lists and sets convert their items', () => {
+describe('collections', () => {
+  test('[common-t1104] arrays, lists and sets convert their items', () => {
     testMatch.same(cast(['1', '2'], 'leyyo.core.Integer[]'), [1, 2]);
     const list = cast<List<number>>(['1'], 'List<number>');
     assert.ok(list instanceof List);
@@ -224,7 +224,7 @@ describe('[5.4] collections', () => {
     testMatch.same(cast(['a', 'a', 'b'], 'Set<string>'), new Set(['a', 'b']));
   });
 
-  test('[5.4.2] a single value stands for a one-item collection', () => {
+  test('[common-t1105] a single value stands for a one-item collection', () => {
     testMatch.same(cast('5', 'leyyo.core.Integer[]'), [5]);
     testMatch.same(cast('a', 'Set<string>'), new Set(['a']));
     testMatch.same(
@@ -233,7 +233,7 @@ describe('[5.4] collections', () => {
     );
   });
 
-  test('[5.4.3] maps and records convert keys and values', () => {
+  test('[common-t1106] maps and records convert keys and values', () => {
     const map = cast<Map<string, number>>({ a: '1', b: '2' }, 'Map<string, leyyo.core.Integer>');
     testMatch.same(
       [...map],
@@ -246,7 +246,7 @@ describe('[5.4] collections', () => {
     testMatch.same(cast({ 1: 'a' }, 'Record<leyyo.core.Integer, string>'), { 1: 'a' });
   });
 
-  test('[5.4.4] tuples check their length and items', () => {
+  test('[common-t1107] tuples check their length and items', () => {
     testMatch.same(cast(['1', 'x'], '[leyyo.core.Integer, string]'), [1, 'x']);
     testMatch.same(
       issuesOf(() => cast(['1'], '[leyyo.core.Integer, string]')),
@@ -254,14 +254,14 @@ describe('[5.4] collections', () => {
     );
   });
 
-  test('[5.4.5] inputs are never modified', () => {
+  test('[common-t1108] inputs are never modified', () => {
     const input = ['1', '2'];
     const output = cast(input, 'leyyo.core.Integer[]');
     testMatch.same(input, ['1', '2']);
     assert.notEqual(output, input);
   });
 
-  test('[5.4.6] List keeps its helpers and Array methods return plain arrays', () => {
+  test('[common-t1109] List keeps its helpers and Array methods return plain arrays', () => {
     const list = List.of(1, 2, 3, 2);
     assert.equal(list.delete(2), true);
     testMatch.same([...list], [1, 3, 2]);
@@ -280,8 +280,8 @@ describe('[5.4] collections', () => {
   });
 });
 
-describe('[5.5] enums, literals and classes', () => {
-  test('[5.5.1] enums accept values, keys and alternatives, case-insensitive', () => {
+describe('enums, literals and classes', () => {
+  test('[common-t1110] enums accept values, keys and alternatives, case-insensitive', () => {
     assert.equal(cast('tr', 'Language'), Language.Turkish);
     assert.equal(cast('TURKISH', 'Language'), Language.Turkish);
     assert.equal(cast('English', 'com.test.types.Language'), Language.English);
@@ -295,7 +295,7 @@ describe('[5.5] enums, literals and classes', () => {
     );
   });
 
-  test('[5.5.2] literal lists and literal types', () => {
+  test('[common-t1111] literal lists and literal types', () => {
     assert.equal(cast('RED', 'Color'), 'red');
     assert.equal(cast('1', "1 | 'a'"), 1);
     assert.equal(cast('12', 'number | string'), '12');
@@ -307,7 +307,7 @@ describe('[5.5] enums, literals and classes', () => {
     );
   });
 
-  test('[5.5.3] Map<Language, Record<string, number>> as in the roadmap', () => {
+  test('[common-t1112] Map<Language, Record<string, number>> as in the roadmap', () => {
     const value = cast({ en: { a: '1' }, tr: { b: 2 } }, 'Map<Language, Record<string, number>>');
     testMatch.same(
       value,
@@ -318,7 +318,7 @@ describe('[5.5] enums, literals and classes', () => {
     );
   });
 
-  test('[5.5.4] classes with an FQN are checked with instanceof', () => {
+  test('[common-t1113] classes with an FQN are checked with instanceof', () => {
     @Fqn('com.test.types.Point')
     class Point {
       x = 0;
@@ -327,7 +327,7 @@ describe('[5.5] enums, literals and classes', () => {
     assert.equal(isType({ x: 0 }, 'com.test.types.Point'), false);
   });
 
-  test('[5.5.5] custom types need an FQN and unique names', () => {
+  test('[common-t1114] custom types need an FQN and unique names', () => {
     defineType({
       name: 'com.test.types.Even',
       apply: (value, _args, ctx) =>
@@ -363,8 +363,8 @@ describe('[5.5] enums, literals and classes', () => {
   });
 });
 
-describe('[5.6] errors and paths', () => {
-  test('[5.6.1] collects every wrong field with its path', () => {
+describe('errors and paths', () => {
+  test('[common-t1115] collects every wrong field with its path', () => {
     const value = { a: ['1', 'x', '3'], 'b c': { d: 'nope' } };
     testMatch.same(
       issuesOf(() => cast(value, 'Record<string, leyyo.core.Integer[] | Record<string, boolean>>')),
@@ -383,7 +383,7 @@ describe('[5.6] errors and paths', () => {
     );
   });
 
-  test('[5.6.2] the error is a 400 with codes, and values stay out of params', () => {
+  test('[common-t1116] the error is a 400 with codes, and values stay out of params', () => {
     const result = tryCast({ password: 'secret' }, 'Record<string, leyyo.core.Integer>');
     assert.equal(result.ok, false);
     assert.equal(result.error.name, 'TypeCheckError');
@@ -396,7 +396,7 @@ describe('[5.6] errors and paths', () => {
     testMatch.same(item.sensitive, { value: 'secret' });
   });
 
-  test('[5.6.3] assertType and isType never convert', () => {
+  test('[common-t1117] assertType and isType never convert', () => {
     assert.equal(isType([1, 2], 'leyyo.core.Integer[]'), true);
     assert.equal(isType(['1'], 'leyyo.core.Integer[]'), false);
     assert.equal(isType(new Map([['a', 1]]), 'Map<string, number>'), true);
@@ -409,14 +409,14 @@ describe('[5.6] errors and paths', () => {
     }, TypeCheckError);
   });
 
-  test('[5.6.4] the depth limit stops deep values', () => {
+  test('[common-t1118] the depth limit stops deep values', () => {
     testMatch.same(
       issuesOf(() => cast([[['1']]], 'leyyo.core.Integer[][][]', { maxDepth: 2 })),
       ['$[0][0][0] leyyo.core.Integer'],
     );
   });
 
-  test('[5.6.5] visitors see every matched value', () => {
+  test('[common-t1119] visitors see every matched value', () => {
     const seen: string[] = [];
     cast({ a: '1' }, 'Record<string, leyyo.core.Integer>', {
       visitors: [
@@ -430,7 +430,7 @@ describe('[5.6] errors and paths', () => {
     ]);
   });
 
-  test('[5.6.6] a value of no literal or enum value names the allowed ones, ten at most', () => {
+  test('[common-t1120] a value of no literal or enum value names the allowed ones, ten at most', () => {
     const result = tryCast({ color: 'blue' }, 'Record<string, com.test.types.Color>');
     assert.equal(result.ok, false);
     const item = result.error.items[0];
@@ -448,8 +448,8 @@ describe('[5.6] errors and paths', () => {
   });
 });
 
-describe('[5.7] logical type tag', () => {
-  test('[5.7.1] cast tags the containers it produces, invisibly', () => {
+describe('logical type tag', () => {
+  test('[common-t1121] cast tags the containers it produces, invisibly', () => {
     const output = cast<Record<string, number>>({ a: '1' }, 'Record<string, leyyo.core.Integer>');
     assert.equal(
       formatType(getTypeTag(output) ?? parseType('never')),
@@ -460,7 +460,7 @@ describe('[5.7] logical type tag', () => {
     assert.notEqual(getTypeTag(cast(['1'], 'leyyo.core.Integer[]')), undefined);
   });
 
-  test('[5.7.2] tags survive cloning and work on frozen objects', () => {
+  test('[common-t1122] tags survive cloning and work on frozen objects', () => {
     const node = parseType('Set<string>');
     const array = asType(['a'], node);
     assert.equal(getTypeTag(cloneTagged(array)), node);
@@ -473,8 +473,8 @@ describe('[5.7] logical type tag', () => {
   });
 });
 
-describe('[5.8] untrusted and large input', () => {
-  test('[5.8.1] a __proto__ key stays a field of a cast Record', () => {
+describe('untrusted and large input', () => {
+  test('[common-t1123] a __proto__ key stays a field of a cast Record', () => {
     const input = JSON.parse('{"__proto__":{"polluted":1},"a":1}') as unknown;
     const record = cast<Record<string, unknown>>(input, 'Record<string, unknown>');
     assert.equal(Object.getPrototypeOf(record), Object.prototype);
@@ -483,7 +483,7 @@ describe('[5.8] untrusted and large input', () => {
     assert.equal(record['a'], 1);
   });
 
-  test('[5.8.2] List.from and cast to List handle large arrays', () => {
+  test('[common-t1124] List.from and cast to List handle large arrays', () => {
     const items = new Array<number>(200_000).fill(1);
     assert.equal(List.from(items).length, 200_000);
     assert.equal(cast<List<number>>(items, 'List<number>').length, 200_000);

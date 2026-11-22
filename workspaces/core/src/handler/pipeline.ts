@@ -1,6 +1,17 @@
 import type { DurationLimits, DurationReport } from './duration.ts';
 import { durationLimits } from './duration.ts';
 import type { MiddlewareDef, MiddlewareKind } from './middleware.ts';
+import type { HandlerContext } from './context.ts';
+
+/** A class of thrown values: an error class of Leyyo, of a library or a native one. */
+export type ThrownClass<E> = abstract new (...args: never[]) => E;
+
+/**
+ * Turns an error of a class into the error the call answers with (common-149, like the exception
+ * filters of NestJS): e.g. a `UniqueViolationError` of a driver into a `ConflictError` with the
+ * field. It returns the error to answer with; returning the error itself keeps it.
+ */
+export type ErrorMapper<E> = (error: E, ctx: HandlerContext) => unknown;
 
 /** A middleware added for the whole application, with its options. */
 export interface AppMiddleware {
@@ -27,6 +38,7 @@ export class PipelineSettings {
   private readonly _middleware: AppMiddleware[] = [];
   private _durationLimits: DurationLimits = {};
   private _onDuration: ((report: DurationReport) => void) | undefined;
+  private readonly _mappers = new Map<ThrownClass<unknown>, ErrorMapper<unknown>>();
 
   /**
    * Adds a middleware for every handler of the contexts it lists, e.g.
@@ -41,6 +53,44 @@ export class PipelineSettings {
       options: def.resolveOptions(args[0]),
     });
     return this;
+  }
+
+  /**
+   * Maps the errors of a class (and its subclasses) that end a handler call, in every context,
+   * before the answer is made: the mapper of the nearest class of the thrown value wins. A second
+   * mapper of one class replaces the first. It sees every error of the call: a failed check, the
+   * input pipeline's `ValidationError`, the handler's, a failing `complete` of a call-scoped
+   * instance, the error of a stream's item.
+   */
+  mapError<E>(cls: ThrownClass<E>, mapper: ErrorMapper<E>): this {
+    this._mappers.set(cls, mapper as ErrorMapper<unknown>);
+    return this;
+  }
+
+  /**
+   * The error to answer with: what the mapper of the nearest class of `thrown` returns, else
+   * `thrown`. A mapper that throws leaves `thrown` as it was; its failure goes to `onFailure`.
+   */
+  mapErrorOf(thrown: unknown, ctx: HandlerContext, onFailure: (failure: unknown) => void): unknown {
+    if (this._mappers.size === 0 || typeof thrown !== 'object' || thrown === null) {
+      return thrown;
+    }
+    for (
+      let cls: unknown = thrown.constructor;
+      typeof cls === 'function' && cls !== Function.prototype;
+      cls = Object.getPrototypeOf(cls)
+    ) {
+      const mapper = this._mappers.get(cls as ThrownClass<unknown>);
+      if (mapper !== undefined) {
+        try {
+          return mapper(thrown, ctx);
+        } catch (e) {
+          onFailure(e);
+          return thrown;
+        }
+      }
+    }
+    return thrown;
   }
 
   /** Sets the duration defaults and the duration hook. */
@@ -75,6 +125,7 @@ export class PipelineSettings {
     this._middleware.length = 0;
     this._durationLimits = {};
     this._onDuration = undefined;
+    this._mappers.clear();
   }
 }
 

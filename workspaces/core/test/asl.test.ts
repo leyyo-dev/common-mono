@@ -22,6 +22,8 @@ import {
   Registry,
   token,
   type HandlerContext,
+  RawInput,
+  RawOutput,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
@@ -32,8 +34,8 @@ afterEach(() => {
   asl.$testReset();
 });
 
-describe('[20.1] contexts', () => {
-  test('[20.1.1] runs work in a context and reads it anywhere below, also after awaits', async () => {
+describe('contexts', () => {
+  test('[common-t233] runs work in a context and reads it anywhere below, also after awaits', async () => {
     assert.equal(asl.isActive, false);
     assert.equal(asl.find(TENANT), undefined);
     const deep = async (): Promise<string | undefined> => {
@@ -50,7 +52,7 @@ describe('[20.1] contexts', () => {
     assert.equal(asl.isActive, false);
   });
 
-  test('[20.1.2] gives each context an id and forks the path of parents', () => {
+  test('[common-t234] gives each context an id and forks the path of parents', () => {
     asl.run('http', () => {
       assert.equal(asl.contextId, 1);
       assert.equal(asl.parentIds, undefined);
@@ -72,7 +74,7 @@ describe('[20.1] contexts', () => {
     });
   });
 
-  test('[20.1.3] makes correlation and context ids, and lets both be replaced', () => {
+  test('[common-t235] makes correlation and context ids, and lets both be replaced', () => {
     asl.run('http', () => {
       assert.match(asl.correlationId ?? '', /^[0-9a-f-]{36}$/);
       asl.setCorrelationId('from-header');
@@ -95,7 +97,7 @@ describe('[20.1] contexts', () => {
     );
   });
 
-  test('[20.1.4] needs a context to write, binds callbacks, memoizes per context', async () => {
+  test('[common-t236] needs a context to write, binds callbacks, memoizes per context', async () => {
     assert.equal(
       testTool.codeOf(() => {
         asl.set(TENANT, 'x');
@@ -129,7 +131,7 @@ describe('[20.1] contexts', () => {
     testMatch.same(asl.snapshot(), {});
   });
 
-  test('[20.1.5] memo forgets a promise that rejected, so the next call computes again', async () => {
+  test('[common-t237] memo forgets a promise that rejected, so the next call computes again', async () => {
     const KEY = token<Promise<number>>('node-test.MemoRetry');
     let calls = 0;
     const flaky = (): Promise<number> => {
@@ -143,7 +145,7 @@ describe('[20.1] contexts', () => {
     });
   });
 
-  test('[20.1.6] a value loaded the first time a call asks is shared within it (site card memo-per-call)', async () => {
+  test('[common-t238] a value loaded the first time a call asks is shared within it (site card memo-per-call)', async () => {
     interface Permissions {
       readonly userId: string | undefined;
       readonly actions: readonly string[];
@@ -175,7 +177,7 @@ describe('[20.1] contexts', () => {
     testMatch.same(loads, ['u-1', 'u-2']);
   });
 
-  test('[20.1.7] a snapshot leaves out internal values and masks the credential of the caller', () => {
+  test('[common-t239] a snapshot leaves out internal values and masks the credential of the caller', () => {
     const SECRET = token<string>('node-test.SnapshotSecret', { snapshot: 'mask' });
     const INTERNAL = token<object>('node-test.SnapshotInternal', { snapshot: 'omit' });
     const PLAIN = token<string>('node-test.SnapshotPlain');
@@ -210,8 +212,8 @@ const ctx = defineAslRules<SalesCtx>('node-test.Ctx', {
   topic: { type: 'leyyo.core.PlainText', kinds: ['event'] },
 });
 
-describe('[20.2] rule sets', () => {
-  test('[20.2.1] reads typed fields with defaults and casts what is set', () => {
+describe('rule sets', () => {
+  test('[common-t240] reads typed fields with defaults and casts what is set', () => {
     asl.run('http', () => {
       assert.equal(ctx.locale, 'tr');
       assert.equal(ctx.tenantId, undefined);
@@ -228,7 +230,7 @@ describe('[20.2] rule sets', () => {
     });
   });
 
-  test('[20.2.2] keeps setOnce fields and kinds', () => {
+  test('[common-t241] keeps setOnce fields and kinds', () => {
     asl.run('http', () => {
       ctx.set('tenantId', 't1');
       assert.equal(
@@ -258,7 +260,7 @@ describe('[20.2] rule sets', () => {
     });
   });
 
-  test('[20.2.3] lists pii and propagated fields', () => {
+  test('[common-t242] lists pii and propagated fields', () => {
     assert.ok(
       $leyyoAslFieldsWhere('pii')
         .map((f) => f.token.fqn)
@@ -271,7 +273,7 @@ describe('[20.2] rule sets', () => {
     );
   });
 
-  test('[20.2.4] every call runs in its own context; a field set in one is not seen in another (site card context-every-call)', () => {
+  test('[common-t243] every call runs in its own context; a field set in one is not seen in another (site card context-every-call)', () => {
     interface CallerFields {
       branchId: string;
     }
@@ -313,7 +315,7 @@ describe('[20.2] rule sets', () => {
   });
 });
 
-describe('[20.3] with handlers and the lifecycle', () => {
+describe('with handlers and the lifecycle', () => {
   const hostDef = defineHost({ fqn: 'node-test.Api', context: 'http' });
   const Api = hostDef.factory(() => hostDef.decorate());
   const postDef = defineEndpoint({ fqn: 'node-test.Post', context: 'http' });
@@ -328,7 +330,7 @@ describe('[20.3] with handlers and the lifecycle', () => {
 
   @Api()
   class TenantApi {
-    @Post() read(_input: unknown, handler: HandlerContext): unknown {
+    @Post() @RawInput() @RawOutput() read(_input: unknown, handler: HandlerContext): unknown {
       handler.set(TENANT, 'from-handler');
       return { tenant: new TenantService().current(), kind: asl.kind };
     }
@@ -344,14 +346,14 @@ describe('[20.3] with handlers and the lifecycle', () => {
     });
   }
 
-  test('[20.3.1] runs every handler call in its own context', async () => {
+  test('[common-t244] runs every handler call in its own context', async () => {
     testMatch.like(await plan('read').invoke(undefined), {
       ok: true,
       body: { tenant: 'from-handler', kind: 'http' },
     });
   });
 
-  test('[20.3.2] puts the correlation id into error bodies', async () => {
+  test('[common-t245] puts the correlation id into error bodies', async () => {
     asl.setCorrelationIdGenerator(() => 'corr-1');
     testMatch.like(await plan('fail').invoke(undefined), {
       status: 409,
@@ -359,7 +361,7 @@ describe('[20.3] with handlers and the lifecycle', () => {
     });
   });
 
-  test('[20.3.3] runs lifecycle hooks in an app context', async () => {
+  test('[common-t246] runs lifecycle hooks in an app context', async () => {
     const seen: (string | undefined)[] = [];
     @Injectable()
     class Warmup {
@@ -375,7 +377,7 @@ describe('[20.3] with handlers and the lifecycle', () => {
     testMatch.same(seen, ['app']);
   });
 
-  test('[20.3.4] tests run handlers in a test context with given values', () => {
+  test('[common-t247] tests run handlers in a test context with given values', () => {
     const result = asl.$test({ values: [[TENANT, 'given']], correlationId: 't-1' }, () => {
       assert.equal(asl.kind, 'test');
       assert.equal(asl.correlationId, 't-1');
@@ -384,7 +386,7 @@ describe('[20.3] with handlers and the lifecycle', () => {
     assert.equal(result, 'given');
   });
 
-  test('[20.3.5] joins the open context of its kind with joinScope', async () => {
+  test('[common-t248] joins the open context of its kind with joinScope', async () => {
     const joined = compileHandler(TenantApi, 'read', {
       container: new Container({ classes: [TenantApi] }),
       pipeline: new PipelineSettings(),
@@ -405,7 +407,7 @@ describe('[20.3] with handlers and the lifecycle', () => {
     assert.equal(seen.tenant, 'from-handler');
   });
 
-  test('[20.3.6] opens its own context with joinScope when none of its kind is open', async () => {
+  test('[common-t249] opens its own context with joinScope when none of its kind is open', async () => {
     const joined = compileHandler(TenantApi, 'read', {
       container: new Container({ classes: [TenantApi] }),
       pipeline: new PipelineSettings(),
@@ -420,8 +422,8 @@ describe('[20.3] with handlers and the lifecycle', () => {
   });
 });
 
-describe('[20.4] call fields', () => {
-  test('[20.4.1] setAll checks every value first and writes none when one fails', () => {
+describe('call fields', () => {
+  test('[common-t250] setAll checks every value first and writes none when one fails', () => {
     const shop = defineAslRules<{ shopId: string; count: number; locked: string }>(
       'node-test.Shop',
       {
@@ -457,12 +459,12 @@ describe('[20.4] call fields', () => {
     );
   });
 
-  test('[20.4.2] a handler call writes its name; the lifecycle writes its stage', async () => {
+  test('[common-t251] a handler call writes its name; the lifecycle writes its stage', async () => {
     const hostDef = defineHost({ fqn: 'node-test.NameApi', context: 'http' });
     const postDef = defineEndpoint({ fqn: 'node-test.NamePost', context: 'http' });
     @hostDef.decorate()
     class NameApi {
-      @postDef.decorate() read(): unknown {
+      @postDef.decorate() @RawOutput() read(): unknown {
         return { name: callHandler.name };
       }
     }
@@ -486,7 +488,7 @@ describe('[20.4] call fields', () => {
     testMatch.same(stages, ['bootstrap']);
   });
 
-  test('[20.4.3] messaging and cli fields belong to their kinds and are never propagated', () => {
+  test('[common-t252] messaging and cli fields belong to their kinds and are never propagated', () => {
     asl.run('event', () => {
       messaging.setAll({ system: 'kafka', destination: 'orders.order-created', attempt: 1 });
       assert.equal(messaging.destination, 'orders.order-created');
@@ -516,13 +518,16 @@ describe('[20.4] call fields', () => {
     );
   });
 
-  test('[20.4.4] setLocal keeps a value in the handler context, out of the call scope', async () => {
+  test('[common-t253] setLocal keeps a value in the handler context, out of the call scope', async () => {
     const REQUEST = token<{ readonly path: string }>('node-test.Request');
     const hostDef = defineHost({ fqn: 'node-test.LocalApi', context: 'http' });
     const postDef = defineEndpoint({ fqn: 'node-test.LocalPost', context: 'http' });
     @hostDef.decorate()
     class LocalApi {
-      @postDef.decorate() read(_input: unknown, handler: HandlerContext): unknown {
+      @postDef.decorate() @RawInput() @RawOutput() read(
+        _input: unknown,
+        handler: HandlerContext,
+      ): unknown {
         return { path: handler.get(REQUEST).path, inScope: asl.find(REQUEST) };
       }
     }
@@ -538,13 +543,13 @@ describe('[20.4] call fields', () => {
   });
 });
 
-describe('[20.5] call outcome', () => {
-  test('[20.5.1] a handler call writes its outcome when it ends, inside its context', async () => {
+describe('call outcome', () => {
+  test('[common-t254] a handler call writes its outcome when it ends, inside its context', async () => {
     const hostDef = defineHost({ fqn: 'node-test.OutcomeApi', context: 'http' });
     const postDef = defineEndpoint({ fqn: 'node-test.OutcomePost', context: 'http' });
     @hostDef.decorate()
     class OutcomeApi {
-      @postDef.decorate() good(): unknown {
+      @postDef.decorate() @RawOutput() good(): unknown {
         return {};
       }
       @postDef.decorate() bad(): never {
@@ -571,8 +576,8 @@ describe('[20.5] call outcome', () => {
   });
 });
 
-describe('[20.6] render', () => {
-  test('[20.6.1] fields marked render are listed for templates; never with pii', () => {
+describe('render', () => {
+  test('[common-t255] fields marked render are listed for templates; never with pii', () => {
     const shop = defineAslRules<{ tenantName: string; email: string }>('test.render.Ctx', {
       tenantName: { type: 'leyyo.core.PlainText', render: true },
       email: { type: 'leyyo.core.PlainText', pii: true },
@@ -595,8 +600,8 @@ describe('[20.6] render', () => {
   });
 });
 
-describe('[20.7] personal data', () => {
-  test('[20.7.1] a pii field is never propagated nor a span attribute', () => {
+describe('personal data', () => {
+  test('[common-t256] a pii field is never propagated nor a span attribute', () => {
     assert.equal(
       testTool.codeOf(() =>
         defineAslRules<{ email: string }>('test.pii.Propagated', {
@@ -616,8 +621,8 @@ describe('[20.7] personal data', () => {
   });
 });
 
-describe('[20.8] mqtt calls', () => {
-  test('[20.8.1] mqtt is a context of its own that carries the message fields', () => {
+describe('mqtt calls', () => {
+  test('[common-t257] mqtt is a context of its own that carries the message fields', () => {
     assert.ok(BUILTIN_CONTEXTS.includes('mqtt'));
     asl.run('mqtt', () => {
       messaging.setAll({ system: 'mqtt', destination: 'devices/42/state', attempt: 1 });

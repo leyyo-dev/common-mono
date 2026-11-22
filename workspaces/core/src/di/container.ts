@@ -264,6 +264,13 @@ export class Container {
   private readonly _overrides = new Map<InjectionKey, Entry>();
   private readonly _instances = new Map<InjectionKey, unknown>();
   private readonly _pending = new Map<InjectionKey, Promise<unknown>>();
+  /** The error of each async factory that failed; a later read throws it, not `not-ready`. */
+  private readonly _failed = new Map<InjectionKey, unknown>();
+  /**
+   * Which async factory waits for which other one right now, so a loop through classes that call
+   * `inject()` is a `cycle` instead of a wait that only the time limit ends.
+   */
+  private readonly _waits = new Map<InjectionKey, Set<InjectionKey>>();
   /** Dependencies seen at run time (`inject()`, factory deps, aliases). */
   private readonly _edges = new Map<InjectionKey, Set<InjectionKey>>();
   private readonly _resolving: InjectionKey[] = [];
@@ -547,6 +554,7 @@ export class Container {
       this._providers.delete(target);
       this._instances.delete(target);
       this._pending.delete(target);
+      this._failed.delete(target);
       this._edges.delete(target);
     }
   }
@@ -589,6 +597,7 @@ export class Container {
     this._overrides.set(target, normalize(provider));
     this._instances.delete(target);
     this._pending.delete(target);
+    this._failed.delete(target);
   }
 
   /** Forgets every provider, override and instance and unlocks the container. Only for tests. */
@@ -599,6 +608,8 @@ export class Container {
     this._overrides.clear();
     this._instances.clear();
     this._pending.clear();
+    this._failed.clear();
+    this._waits.clear();
     this._edges.clear();
     this._resolving.length = 0;
     this._isLocked = false;
@@ -865,6 +876,9 @@ export class Container {
   }
 
   private _callFactory(key: InjectionKey, entry: Extract<Entry, { kind: 'factory' }>): unknown {
+    if (this._failed.has(key)) {
+      throw this._failed.get(key);
+    }
     if (this._pending.has(key)) {
       throw notReady(key);
     }
@@ -874,7 +888,7 @@ export class Container {
       this._addEdge(key, target);
       return this.get(target);
     });
-    const result = entry.factory(...args);
+    const result = this._runFactory(key, entry, args);
     if (!isThenable(result)) {
       this._own(result);
       if (entry.scope === 'singleton') {
@@ -902,15 +916,91 @@ export class Container {
         return value;
       },
       (e: unknown) => {
-        throw e instanceof ProviderTimeoutError
-          ? e
-          : ProviderError.from(e, { provider: keyLabel(key) });
+        throw this._fail(
+          key,
+          e instanceof ProviderTimeoutError
+            ? e
+            : ProviderError.from(e, { provider: keyLabel(key) }),
+        );
       },
     );
     // The bootstrap reports the failure; keep it from being an unhandled rejection meanwhile.
     pending.catch(() => undefined);
     this._pending.set(key, pending);
     throw notReady(key);
+  }
+
+  /**
+   * Calls a factory as the construction of its key, so an `inject()` it makes (synchronously) is
+   * charged to the factory, not to a class whose construction is under way around it.
+   */
+  private _runFactory(
+    key: InjectionKey,
+    entry: Extract<Entry, { kind: 'factory' }>,
+    args: readonly unknown[],
+  ): unknown {
+    constructions.push({ container: this, key });
+    try {
+      return entry.factory(...args);
+    } finally {
+      constructions.pop();
+    }
+  }
+
+  /** Keeps the error of a failed async factory instead of its pending promise; returns it. */
+  private _fail(key: InjectionKey, error: unknown): unknown {
+    this._pending.delete(key);
+    this._failed.set(key, error);
+    return error;
+  }
+
+  /**
+   * Waits for the pending async factory `target` on behalf of the async factory `owner`.
+   * @throws {DeveloperError} `leyyo.core.di.cycle` when `target` waits, directly or through
+   * others, for `owner`.
+   */
+  private async _awaitPending(
+    owner: InjectionKey | undefined,
+    target: InjectionKey,
+    pending: Promise<unknown>,
+  ): Promise<unknown> {
+    if (owner === undefined || owner === target) {
+      return pending;
+    }
+    const path = this._waitPath(target, owner);
+    if (path !== undefined) {
+      throw cycleError([owner, ...path]);
+    }
+    const waits = this._waits.get(owner) ?? new Set();
+    waits.add(target);
+    this._waits.set(owner, waits);
+    try {
+      return await pending;
+    } finally {
+      waits.delete(target);
+    }
+  }
+
+  /** The keys from `from` to `to` along the waits of async factories, or `undefined`. */
+  private _waitPath(from: InjectionKey, to: InjectionKey): InjectionKey[] | undefined {
+    const seen = new Set<InjectionKey>();
+    const walk = (key: InjectionKey): InjectionKey[] | undefined => {
+      if (key === to) {
+        return [key];
+      }
+      if (seen.has(key)) {
+        return undefined;
+      }
+      seen.add(key);
+      for (const next of this._waits.get(key) ?? []) {
+        const rest = walk(next);
+        if (rest !== undefined) {
+          return [key, ...rest];
+        }
+      }
+      return undefined;
+    };
+    return walk(from);
   }
 
   /**
@@ -964,15 +1054,24 @@ export class Container {
     }
   }
 
-  private async _resolveAsync(key: InjectionKey): Promise<unknown> {
+  /**
+   * Resolves a key at bootstrap, waiting for the async factories it reaches: through factory deps,
+   * and through classes whose `inject()` reads one (found when their construction meets it, then
+   * the construction is tried again once it is resolved). `owner` is the async factory this runs
+   * for, so a loop of waits is a cycle.
+   */
+  private async _resolveAsync(key: InjectionKey, owner?: InjectionKey): Promise<unknown> {
     if (this._instances.has(key)) {
       return this._instances.get(key);
+    }
+    if (this._failed.has(key)) {
+      throw this._failed.get(key);
     }
     const entry = this._entryOf(key);
     // Only an async singleton waits here; any other scope takes the synchronous path, which keeps
     // its scope (and refuses an async factory that is not a singleton).
     if (entry?.kind !== 'factory' || entry.scope !== 'singleton') {
-      return this.get(key);
+      return this._getWaiting(key, owner);
     }
     let pending = this._pending.get(key);
     if (pending === undefined) {
@@ -982,11 +1081,11 @@ export class Container {
             const target = this._target(dep);
             this._checkCapture(key, target);
             this._addEdge(key, target);
-            return this._resolveAsync(target);
+            return this._resolveAsync(target, key);
           }),
         );
         try {
-          const value = await this._withinTime(key, entry.factory(...args));
+          const value = await this._withinTime(key, this._runFactory(key, entry, args));
           this._own(value);
           this._store(key, value);
           return value;
@@ -995,10 +1094,31 @@ export class Container {
             ? e
             : ProviderError.from(e, { provider: keyLabel(key) });
         }
-      })();
+      })().catch((e: unknown) => {
+        throw this._fail(key, e);
+      });
       this._pending.set(key, pending);
     }
-    return pending;
+    return this._awaitPending(owner, key, pending);
+  }
+
+  /**
+   * `get(key)` at bootstrap: an async factory its construction reads with `inject()` (or a sync
+   * factory that turned out async) is awaited, then the construction runs again.
+   */
+  private async _getWaiting(key: InjectionKey, owner: InjectionKey | undefined): Promise<unknown> {
+    for (;;) {
+      try {
+        return this.get(key);
+      } catch (e) {
+        const waiting = notReadyKeys.get(e as object);
+        const pending = waiting === undefined ? undefined : this._pending.get(waiting);
+        if (waiting === undefined || pending === undefined) {
+          throw e;
+        }
+        await this._awaitPending(owner ?? key, waiting, pending);
+      }
+    }
   }
 }
 
@@ -1051,8 +1171,11 @@ function cycleError(cycle: readonly InjectionKey[]): DeveloperError {
   );
 }
 
+/** The key each `not-ready` error is about, so the bootstrap can wait for it. */
+const notReadyKeys = new WeakMap<object, InjectionKey>();
+
 function notReady(key: InjectionKey): DeveloperError {
-  return new DeveloperError(
+  const error = new DeveloperError(
     'leyyo.core.di.not-ready',
     `${keyLabel(key)} is an async provider and is not resolved yet; it is resolved at bootstrap`,
     {
@@ -1061,6 +1184,8 @@ function notReady(key: InjectionKey): DeveloperError {
       fix: `Read ${keyLabel(key)} after lifecycle.start() (in a handler or an @OnReady hook), or list it in the deps of the factory that needs it, so bootstrap resolves it first.`,
     },
   );
+  notReadyKeys.set(error, key);
+  return error;
 }
 
 /**

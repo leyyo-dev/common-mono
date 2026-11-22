@@ -43,8 +43,8 @@ declare module '@leyyo/core' {
   }
 }
 
-describe('[32.1] the stereotype registry', () => {
-  test('[32.1.1] knows the built-in stereotypes and their info', () => {
+describe('the stereotype registry', () => {
+  test('[common-t1023] knows the built-in stereotypes and their info', () => {
     const own = new Stereotypes();
     testMatch.same(
       own.kinds(),
@@ -56,7 +56,7 @@ describe('[32.1] the stereotype registry', () => {
     assert.equal(own.info('config').folder, 'config');
   });
 
-  test('[32.1.2] define adds a stereotype; a second one, a bad name or an unknown override fails', () => {
+  test('[common-t1024] define adds a stereotype; a second one, a bad name or an unknown override fails', () => {
     const own = new Stereotypes();
     own.define('test-cache', { description: 'A cache connection', overrides: ['service'] });
     assert.equal(own.has('test-cache'), true);
@@ -84,7 +84,7 @@ describe('[32.1] the stereotype registry', () => {
     );
   });
 
-  test('[32.1.3] mark gives a role; of, is, list and report read it', () => {
+  test('[common-t1025] mark gives a role; of, is, list and report read it', () => {
     const own = new Stereotypes();
     class A {
       readonly id = 1;
@@ -116,7 +116,7 @@ describe('[32.1] the stereotype registry', () => {
     testMatch.same(own.report(), { service: 2, 'provider:test-area': 1 });
   });
 
-  test('[32.1.4] the same role is a no-op; an overriding role wins in any order; others conflict', () => {
+  test('[common-t1026] the same role is a no-op; an overriding role wins in any order; others conflict', () => {
     const own = new Stereotypes();
     class A {
       readonly id = 1;
@@ -155,7 +155,7 @@ describe('[32.1] the stereotype registry', () => {
     );
   });
 
-  test('[32.1.5] a subclass of a marked class has no role of its own', () => {
+  test('[common-t1027] a subclass of a marked class has no role of its own', () => {
     const own = new Stereotypes();
     class A {
       readonly id = 1;
@@ -165,7 +165,7 @@ describe('[32.1] the stereotype registry', () => {
     assert.equal(own.of(B), undefined);
   });
 
-  test('[32.1.6] sub-kinds: listed ones are checked, others are added with defineSub', () => {
+  test('[common-t1028] sub-kinds: listed ones are checked, others are added with defineSub', () => {
     const own = new Stereotypes();
     testMatch.same(own.subsOf('dto'), [
       'partial',
@@ -210,7 +210,7 @@ describe('[32.1] the stereotype registry', () => {
     testMatch.same(own.subsOf('test-cache'), ['redis']);
   });
 
-  test('[32.1.7] a sub-kind refines a role; another sub-kind of the same role conflicts', () => {
+  test('[common-t1029] a sub-kind refines a role; another sub-kind of the same role conflicts', () => {
     const own = new Stereotypes();
     own.defineSub('dto', 'entity');
     class A {
@@ -230,8 +230,8 @@ describe('[32.1] the stereotype registry', () => {
   });
 });
 
-describe('[32.2] roles given by the decorators', () => {
-  test('[32.2.1] @Injectable makes a service, @Overrider an overrider, @Config a config', () => {
+describe('roles given by the decorators', () => {
+  test('[common-t1030] @Injectable makes a service, @Overrider an overrider, @Config a config', () => {
     @Injectable()
     class OrderService {}
     @Overrider(OrderService)
@@ -247,7 +247,7 @@ describe('[32.2] roles given by the decorators', () => {
     assert.equal(stereotypes.of(ShopConfig)?.kind, 'config');
   });
 
-  test('[32.2.2] @Dto makes a dto; a class with fields becomes one when its fields are read', () => {
+  test('[common-t1031] @Dto makes a dto; a class with fields becomes one when its fields are read', () => {
     @Dto()
     class OrderDto {}
     class LineDto {
@@ -259,7 +259,7 @@ describe('[32.2] roles given by the decorators', () => {
     assert.equal(stereotypes.of(LineDto)?.kind, 'dto');
   });
 
-  test('[32.2.3] error classes with an FQN are errors', () => {
+  test('[common-t1032] error classes with an FQN are errors', () => {
     @ErrorDef({ fqn: 'com.test.stereo.OrderLockedError' })
     class OrderLockedError extends BaseError {}
     testMatch.like(stereotypes.of(OrderLockedError), {
@@ -269,7 +269,7 @@ describe('[32.2] roles given by the decorators', () => {
     assert.equal(stereotypes.of(ForbiddenError)?.kind, 'error');
   });
 
-  test('[32.2.4] every decorator definition is a decorator; a stereotype needs a class target', () => {
+  test('[common-t1033] every decorator definition is a decorator; a stereotype needs a class target', () => {
     const def = registry.define({ fqn: 'com.test.stereo.Marker', targets: ['method'] });
     assert.equal(stereotypes.of(def)?.kind, 'decorator');
     assert.equal(
@@ -294,7 +294,7 @@ describe('[32.2] roles given by the decorators', () => {
     );
   });
 
-  test('[32.2.5] a class decorator with a stereotype marks its classes; aliases keep it', () => {
+  test('[common-t1034] a class decorator with a stereotype marks its classes; aliases keep it', () => {
     const def = registry.define({
       fqn: 'com.test.stereo.Repo',
       targets: ['class'],
@@ -315,7 +315,7 @@ describe('[32.2] roles given by the decorators', () => {
     assert.equal(stereotypes.of(ItemRepo)?.kind, 'service');
   });
 
-  test('[32.2.6] a host gives its stereotype, host by default', () => {
+  test('[common-t1035] a host gives its stereotype, host by default', () => {
     stereotypes.define('test-listener', { description: 'A class of event handlers' });
     const plain = defineHost({ fqn: 'com.test.stereo.PlainHost', context: 'cron' });
     const listener = defineHost({
@@ -335,7 +335,7 @@ describe('[32.2] roles given by the decorators', () => {
     );
   });
 
-  test('[32.2.7] @Settings makes settings, also once its fields are read', () => {
+  test('[common-t1036] @Settings makes settings, also once its fields are read', () => {
     @Settings('com.test.stereo.WorkerSettings')
     class WorkerSettings {
       @Field('leyyo.core.Integer') batchSize = 10;
@@ -345,8 +345,8 @@ describe('[32.2] roles given by the decorators', () => {
   });
 });
 
-describe('[32.3] roles given by the definers', () => {
-  test('[32.3.1] enums, literals and types', () => {
+describe('roles given by the definers', () => {
+  test('[common-t1037] enums, literals and types', () => {
     enum Color {
       Red = 'red',
     }
@@ -369,7 +369,7 @@ describe('[32.3] roles given by the definers', () => {
     );
   });
 
-  test('[32.3.2] validators and pipes; their item scopes stay decorators', () => {
+  test('[common-t1038] validators and pipes; their item scopes stay decorators', () => {
     const Even = defineValidator({
       fqn: 'com.test.stereo.Even',
       message: 'must be even',
@@ -385,7 +385,7 @@ describe('[32.3] roles given by the definers', () => {
     assert.equal(stereotypes.of(registry.get(Even.items))?.kind, 'decorator');
   });
 
-  test('[32.3.3] the three kinds of middleware', () => {
+  test('[common-t1039] the three kinds of middleware', () => {
     const enricher = defineEnricher({ fqn: 'com.test.stereo.Lang', contexts: ['http'] });
     const check = defineCheck({
       fqn: 'com.test.stereo.Quota',
@@ -398,7 +398,7 @@ describe('[32.3] roles given by the definers', () => {
     assert.equal(stereotypes.of(interceptor)?.kind, 'interceptor');
   });
 
-  test('[32.3.4] class rules, call context fields and units', () => {
+  test('[common-t1040] class rules, call context fields and units', () => {
     const Audited = defineRule('com.test.stereo.Audited', (_params: undefined, Base) => {
       class AuditedBase extends Base {}
       return AuditedBase;
@@ -415,7 +415,7 @@ describe('[32.3] roles given by the definers', () => {
     testMatch.like(stereotypes.of(unit), { kind: 'unit', name: 'com.test.stereo.Reports' });
   });
 
-  test('[32.3.5] an attached provider is a provider with its area as the sub-kind', () => {
+  test('[common-t1041] an attached provider is a provider with its area as the sub-kind', () => {
     abstract class StereoProvider extends Provider<undefined> {
       readonly area = 'stereo-test';
     }
@@ -438,7 +438,7 @@ describe('[32.3] roles given by the definers', () => {
     }
   });
 
-  test('[32.3.6] mapped types are DTOs with their helper as the sub-kind', () => {
+  test('[common-t1042] mapped types are DTOs with their helper as the sub-kind', () => {
     class OrderDto {
       @Field('leyyo.core.PlainText') name!: string;
       @Field('leyyo.core.Integer') count!: number;
@@ -452,7 +452,7 @@ describe('[32.3] roles given by the definers', () => {
     assert.equal(stereotypes.of(IntersectionType(OrderDto, NoteDto))?.sub, 'intersection');
   });
 
-  test('[32.3.7] a DTO with inherited fields only is a DTO, with the sub-kind of its mapped base', () => {
+  test('[common-t1043] a DTO with inherited fields only is a DTO, with the sub-kind of its mapped base', () => {
     class OrderDto {
       @Field('leyyo.core.PlainText') name!: string;
     }

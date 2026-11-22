@@ -44,6 +44,12 @@ config.preset({ CALLER_GATEWAY_TRUSTED_PROXIES: '10.0.12.0/24' }, { isFixed: tru
   already has `enricher` as a kind of middleware (it writes into the context of a call), and
   "the company's presets" says what the values are.
 
+**common-u157** common-t361, common-t362, common-t363
+
+**common-e1196** common-t346
+
+**common-d1197** common-t364
+
 ## A gateway that sends the caller under another header (2026-11-17)
 
 **Situation.** `@leyyo/caller-gateway` reads the caller that the gateway resolved from the
@@ -57,6 +63,12 @@ shape.
 **Why.** The application never takes the caller from a header a client could set: only the
 configured gateway header is read, and only from trusted proxies. Renaming the header changes
 where the gateway's value is read, not who may write it.
+
+**common-u158** caller-t101, caller-t102, caller-t103, caller-t112
+
+**common-e1198** caller-t109, caller-t113
+
+**common-d1199** caller-t104, caller-t115
 
 ## Formats instead of the built-ins `text` and `integer` (2026-11-15, done 2026-11-17)
 
@@ -72,6 +84,8 @@ reads as one: "Must be an integer of at least 18", "of at most 9" (texts `Intege
 **Why.** The type is written once, in TypeScript, and the same name works in `@Field`, in
 `types.json` and in the front end's types; the full reasoning (naming, clashes with globals, safe
 integers) is in `type-reflection.md`.
+
+**common-u159** common-t918, common-t774, common-t775, cli-t278
 
 ## Standard decorators, no `reflect-metadata`
 
@@ -107,6 +121,10 @@ export class OrderService {
 so injection uses `accessor` fields and types are named (`@Field(...)`, FQNs) or filled by
 `leyyo fill` and `leyyo gen`. It is also why Leyyo targets new projects: an existing Nest code
 base cannot move to TC39 decorators piece by piece.
+
+**common-u160** common-t426, common-t436, common-t437
+
+**common-d1200** common-t987, common-t988, common-t430
 
 ## Decorators that check where they are put
 
@@ -148,6 +166,12 @@ export const Hidden = hiddenDef.factory(() => hiddenDef.decorate());
 - The registry locks with the lifecycle: a decorator applied after the start is a
   `LateSetupError`.
 
+**common-u161** common-t955, common-t957, common-t960, common-t965, common-t981, common-t1019
+
+**common-e1201** common-t961, common-t964, common-t966
+
+**common-d1202** common-t956, common-t1017, common-t1021
+
 ## Parametric base classes and decorator presets
 
 **Situation.** Ten controllers share the same five CRUD routes, or ten DTOs repeat the same three
@@ -186,6 +210,12 @@ const Title = Preset(Field('leyyo.core.PlainText'), PlainText({ max: 200 }));
 built classes from options was not ported, and ready-made rules such as a CRUD controller belong to
 the packages of their decorators.
 
+**common-u162** common-t997, common-t998, common-t999, common-t1001, common-t1002, common-t1003
+
+**common-e1203** common-t1004, common-t1005
+
+**common-d1204** common-t1000
+
 ## Names and roles every tool can read: FQNs and stereotypes
 
 **Situation.** A tool wants to list every error class of a service, a code generator wants to know
@@ -215,6 +245,12 @@ stereotypes.report(); // { service: 4, error: 12, 'dto:partial': 2 }
 - One target has one role; a second role that is not settled (`config` over `dto`) is a developer
   error at once.
 
+**common-u163** common-t945, common-t947, common-t982, common-t1025, common-t1030, common-t1032
+
+**common-e1205** common-t946, common-t1026
+
+**common-d1206** common-t948, common-t949
+
 ## One copy of each package per process
 
 **Situation.** A dependency pulls in a second copy of the framework (a version range that differs,
@@ -238,6 +274,10 @@ packageGuard.register('@leyyo/entity', import.meta.url);
   debugging.
 - The same registration tells the core where the package's `assets` are (texts, settings).
 - `guardSuite` of `@leyyo/test` gives every package the same two tests for it.
+
+**common-u164** common-t876, common-t877, common-t879, common-t1171, common-t1180
+
+**common-e1207** common-t974, common-t878
 
 ## Type expressions checked at every level
 
@@ -273,6 +313,12 @@ cast('maybe', 'boolean'); // a TypeCheckError, never true
 - One `ValidationError` holds every problem with its path (`$.emails.tr[2]`).
 - The same expression feeds OpenAPI (`propertyNames`, `additionalProperties`) and the remote client.
 
+**common-u165** common-t1091, common-t1092, common-t1098, common-t1106, common-t1112, common-t1115
+
+**common-e1208** common-t1097, common-t1099
+
+**common-d1209** common-t478
+
 ## Generic DTOs from input to OpenAPI
 
 **Situation.** Every list endpoint answers `Page<OrderDto>`, `Page<CustomerDto>`, ... The items must
@@ -300,6 +346,10 @@ export class Page<T> {
 - `Page<OrderDto>` is checked item by item in both directions.
 - Mapped types (`PartialType`, `PickType`, ...) keep the parameters still open in their bases.
 - No per-use Swagger boilerplate.
+
+**common-u166** common-t472, common-t473, common-t474, common-t475, doc-t46
+
+**common-e1210** common-t476
 
 ## Enums and literals known by name
 
@@ -333,6 +383,12 @@ class OrderDto {
 - Each value has a text in the language files under the literal's FQN, so it can be shown in the
   caller's language.
 - No import is needed to name the type, so no import cycles between DTO files.
+
+**common-u167** common-t1110, common-t1111, common-t1077, common-t1078, doc-t39
+
+**common-e1211** common-t1120
+
+**common-d1212** common-t1114
 
 ## Interfaces and type aliases as DTOs (2026-11-15)
 
@@ -388,6 +444,12 @@ warning: trying every member would cost a check per member on every call.
 record. `leyyo gen` writes the installed version of each referred package, and another major
 version at runtime is a warning.
 
+**common-u168** common-t653, common-t737, common-t747, common-t748, common-t756, common-t757, common-t1169
+
+**common-e1213** common-t741, common-t743, common-t778
+
+**common-d1214** common-t753, common-t758, common-t779
+
 ## Unions picked by a field or a key (2026-11-18)
 
 **Situation.** A vehicle is a `Car`, a `Bus` or a `Van`, each with its own fields. The API takes
@@ -420,6 +482,12 @@ Without a common field, each member's required field no other member has tells i
   start.
 - The same rule reaches OpenAPI (`oneOf` with `discriminator` and `mapping`, leyyo/doc-mono) and
   GraphQL unions in answers (leyyo/graphql-mono).
+
+**common-u169** common-t772, common-t1130, common-t1131, common-t1136, common-t1139, doc-t80, graphql-t124
+
+**common-e1215** common-t1137, common-t1144, common-t1145
+
+**common-d1216** common-t1143, common-t1125, common-t1126
 
 ## Rules written on the type: format types and tags (2026-11-15)
 
@@ -456,6 +524,12 @@ interface CreateUserDto {
 `PlainText` is not, so a plain value stays assignable. Names never clash with globals of
 JavaScript or the DOM (`WebUrl`, not `Url`; `IsoDate`, never `Date`), and the tags live under the
 `leyyo` namespace so `Min`, `Max` or `Trim` collide with nothing.
+
+**common-u170** common-t615, common-t617, common-t739, common-t746, rule-t129, rule-t134, doc-t93
+
+**common-e1217** common-t740, rule-t125, rule-t133
+
+**common-d1218** common-t616, cli-t303
 
 ## A format says what its values are: the primitive and the wire form (2026-11-19)
 
@@ -495,6 +569,12 @@ const IsReturnTime = defineValidator({
 **Why it is shaped this way.** A default of `string` let a date format stay a text that is never
 cast, silently; a missing primitive is a mistake a developer fixes once, so it fails at once.
 
+**common-u171** common-t620, common-t622, common-t624, graphql-t127, graphql-t79
+
+**common-e1219** graphql-t126
+
+**common-d1220** common-t621, common-t623, graphql-t128
+
 ## Input that cannot hurt the service: unknown fields and size limits (2026-11-15)
 
 **Situation.** A client sends fields the DTO does not declare: a typo, a newer client, or an
@@ -532,6 +612,10 @@ INPUT_MAX_DEPTH=64
 **Why it is shaped this way.** The warning is limited by time per DTO, never by remembering the key
 sets seen: a client sending new keys on every call would grow such a set without end.
 
+**common-u172** common-t885, common-t763, common-t764, common-t766, common-t771
+
+**common-e1221** common-t1118, common-t1123, common-t888, common-t765
+
 ## Output is a whitelist
 
 **Situation.** A handler returns the user record from the database, password hash included.
@@ -557,6 +641,12 @@ one(input: UserIdDto): Promise<UserDto> { ... }
 - A forgotten decorator cannot leak a field.
 - A create and a read DTO need no `Omit` of the server fields each time.
 - The same output pipeline runs for streams (each item) and on every transport.
+
+**common-u173** common-t625, common-t628, common-t645, common-t462, common-t767, common-t770
+
+**common-e1222** common-t631, common-t465, common-t769
+
+**common-d1223** common-t390
 
 ## One rule pipeline for input, output and logs
 
@@ -590,6 +680,12 @@ const problems = checkRule(PlainText({ max: 200 }), value, { path: '$.title' });
 - Each rule names its JSON Schema part, so OpenAPI shows `maxLength` or `writeOnly` without extra
   decorators.
 
+**common-u174** common-t889, common-t893, common-t902, common-t904, common-t909, common-t916
+
+**common-e1224** common-t903, common-t905, common-t917
+
+**common-d1225** common-t891, common-t906
+
 ## Rule options read from config
 
 **Situation.** The maximum length of an order title differs per customer deployment and may change
@@ -613,6 +709,12 @@ class OrderDto {
 
 - Limits follow config, and its changes while running, without custom validator classes.
 - The rule's own option check runs on the value read, so a bad config value is still caught.
+
+**common-u175** common-t910, common-t911, common-t913
+
+**common-e1226** common-t914
+
+**common-d1227** common-t912
 
 ## Errors as classes with params, causes and a public face
 
@@ -648,6 +750,12 @@ export class OrderLockedError extends ConflictError {
 - The same error model on HTTP, WebSocket, gRPC, GraphQL and messages: no exception filter per
   transport.
 
+**common-u176** common-t526, common-t560, common-t494, common-t516, common-t518, common-t705, common-t708
+
+**common-e1228** common-t593, common-t603, common-t610
+
+**common-d1229** common-t497
+
 ## Errors revived across services by class
 
 **Situation.** Service A calls service B, which answers 409 with `OrderLockedError`. A wants to
@@ -675,6 +783,12 @@ try {
 - `instanceof` works across the network; the caller's code reads like a local call.
 - What comes from outside is not trusted: no status or group can be forced by a remote body.
 - `checkRevivable(error)` tests that an error class survives the trip.
+
+**common-u177** common-t498, common-t502, common-t503, common-t513, http-t137
+
+**common-e1230** common-t499, common-t504, common-t514
+
+**common-d1231** common-t500, common-t520
 
 ## Developer errors that guide (2026-11-09)
 
@@ -704,6 +818,10 @@ that does not match its @Output
 - Less time on framework internals, a shorter way in for newcomers.
 - They never hold values that may be personal data or secrets: keys, paths and type names only.
 
+**common-u178** common-t388, common-t389, common-t390, common-t391
+
+**common-e1232** common-t392
+
 ## Problems only a developer can fix, in `.TODO.md` (2026-11-18)
 
 **Situation.** On a developer machine the service hits a problem the code cannot solve: a class has
@@ -724,6 +842,10 @@ the same, since a class without its record has no known fields.
 - One file to read after a run, complete, without searching the logs.
 - Sensitive values are written out only in a file that is never committed, and never on a server.
 - On a server nothing is written: the error is thrown and logged once where it is handled.
+
+**common-u179** common-t393, common-t394, common-t396
+
+**common-e1233** common-t395
 
 ## Dependency injection without string tokens or `forwardRef`
 
@@ -762,6 +884,12 @@ class OrderService {
 **Why it is shaped this way.** Nest's constructor injection is shorter; the accessor names the key
 and the type in one place and needs no compiler metadata (TC39 has no parameter decorators).
 
+**common-u180** common-t417, common-t426, common-t427, common-t433, common-t436, common-t438
+
+**common-e1234** common-t424, common-t446, common-t449
+
+**common-d1235** common-t418, common-t440, common-t448
+
 ## A call scope that does not spread (2026-11-09)
 
 **Situation.** A unit of work, a tenant's connection or a request cache should live for exactly one
@@ -799,6 +927,12 @@ export class UnitOfWork implements CallScoped {
 - A call-scoped instance read after its call ended is a developer error, not a leak;
   `callRunner.run` gives work outside the handler pipeline a call of its own.
 
+**common-u181** common-t278, common-t279, common-t285, common-t289, graphql-t64, test-t44
+
+**common-e1236** common-t280, common-t281, common-t284
+
+**common-d1237** common-t286, common-t287
+
 ## Replacing or copying a library class
 
 **Situation.** A library's `PriceService` is right except one method; or an application needs a
@@ -830,6 +964,12 @@ export const ReportsDb = fork(SqlClient, 'velo.ReportsDb');
   (`leyyo.core.override.not-overridable`).
 - It is a subclass, so `this`, `super` and the library's own calls between methods keep working.
 - `overridesOf()` lists the replacements, and the start logs them once.
+
+**common-u182** common-t450, common-t870, common-t871, common-t875
+
+**common-e1238** common-t873
+
+**common-d1239** common-t872
 
 ## A lifecycle with draining, ordered hooks and time limits
 
@@ -864,6 +1004,12 @@ class OutboxWorker {
 - A stuck hook is named in the report instead of hanging the pod.
 - A start that fails at any step shuts down what was created and ends in `failed`.
 
+**common-u183** common-t807, common-t808, common-t812, common-t813, common-t815
+
+**common-e1240** common-t821, common-t826, common-t827
+
+**common-d1241** common-t824, common-t825
+
 ## Lazy units found by name
 
 **Situation.** A serverless function should not load every module at cold start, and an error
@@ -889,6 +1035,12 @@ export const reportsUnit = defineUnit('velo.reports.ReportsUnit', {
 - The cold start loads only what the first call needs.
 - A class can be found by name before it is loaded, so revived errors and FQN lookups work.
 - A half-loaded unit never stays behind.
+
+**common-u184** common-t294, common-t296, common-t297, common-t299
+
+**common-e1242** common-t302, common-t304
+
+**common-d1243** common-t298, common-t300, common-t301
 
 ## One middleware model on every transport
 
@@ -921,6 +1073,12 @@ export const TenantCheck = tenantCheck.factory(() => tenantCheck.decorate());
 - Middleware of another context on a handler is refused at compile time, not ignored.
 - The guard-versus-pipe ordering is settled by the stage of a check.
 
+**common-u185** common-t634, common-t635, common-t636, common-t640, graphql-t36
+
+**common-e1244** common-t642
+
+**common-d1245** common-t639
+
 ## Time limits on every call
 
 **Situation.** A handler that sometimes takes 30 seconds should fail with 504 after 3, and slow
@@ -945,6 +1103,10 @@ report(input: ReportQuery): Promise<ReportDto> { ... }
 - A slow call is a `warn` line before it is an incident.
 - The same limits hold on every transport; a time Node cannot wait (above 2^31-1 ms) is refused at
   startup instead of firing after 1 ms.
+
+**common-u186** common-t637, common-t638, common-t641
+
+**common-d1246** common-t643
 
 ## A context in every call, with typed fields
 
@@ -985,6 +1147,12 @@ tenant.id; // anywhere in the call
 - Rules that contradict are refused at definition: a field both `pii` and `propagate` (or
   `render`, or `attribute`) is a developer error.
 
+**common-u187** common-t233, common-t240, common-t241, common-t243, common-t244, common-t246
+
+**common-e1247** common-t239, common-t250
+
+**common-d1248** common-t255, common-t256
+
 ## Context across services: correlation, baggage and traces
 
 **Situation.** A request crosses five services and a broker. Its correlation id, its tenant and
@@ -1016,6 +1184,12 @@ propagation.toHeaders(headers); // baggage: velo.Tenant.id=..., traceparent: 00-
 **Why it is shaped this way.** Inbound baggage is not trusted blindly: a value that fails its rule
 is skipped, an inbound value never freezes a `setOnce` field (the first local set does), and the
 language from the baggage goes through the language policy.
+
+**common-u188** common-t382, common-t919, common-t920, common-t929, common-t1081, common-t1089, broker-t127, app-t139
+
+**common-e1249** common-t383, common-t922, common-t926
+
+**common-d1250** common-t925
 
 ## Config sections as typed classes
 
@@ -1052,6 +1226,12 @@ config.get(OrdersConfig).pageSize;
   layers, and `config.preset` for company-wide values.
 - One key belongs to one section, so the same name never means two things.
 
+**common-u189** common-t340, common-t341, common-t342, common-t343, common-t333
+
+**common-e1251** common-t348, common-t361
+
+**common-d1252** common-t344, common-t346, common-t347
+
 ## Secrets in config
 
 **Situation.** A database password comes from the environment. It must never appear in a log, a
@@ -1077,6 +1257,12 @@ export class PaymentConfig {
 - A value seen in a secret field is masked also where it shows up bare in a log.
 - The hook protocol sends secrets only as HMAC digests, so a registry sees that two services share
   a password without seeing it.
+
+**common-u190** common-t465, common-t345, common-t307, cache-t85
+
+**common-e1253** common-t317, common-t683
+
+**common-d1254** common-t319, common-t320
 
 ## Driver config: aliases, fallbacks and sections read on demand
 
@@ -1105,6 +1291,12 @@ export class SqlPostgresConfig {
 - The standard variables of a tool work without a line of code.
 - A driver that is never used costs nothing at start.
 - `config.report()` says whether a value came from the key, an alias, a fallback or a default.
+
+**common-u191** common-t305, common-t306, common-t310, common-t317, bucket-t168
+
+**common-e1255** common-t309, common-t311, common-t313
+
+**common-d1256** common-t316, common-t318
 
 ## Settings next to config, and listeners of changes
 
@@ -1140,6 +1332,12 @@ class OrderWorker {
 - A change while running is all or nothing and never half-applied.
 - Without `@leyyo/app-config` nothing changes after the load: the core only registers listeners.
 
+**common-u192** common-t351, common-t354, common-t1008, common-t1009, app-t55, app-t65
+
+**common-e1257** common-t353, common-t1010
+
+**common-d1258** common-t352, common-t1015, common-t1007
+
 ## Logs that mask personal data everywhere
 
 **Situation.** A developer logs `{ user }` while debugging, and the user's email and phone number
@@ -1151,8 +1349,10 @@ land in Elasticsearch, a GDPR incident.
 **What Leyyo offers.** Masking follows the field and the type, not paths: `@Pii({ mask })` on a DTO
 field (`type`, `full`, `partial`, `remove`), `@Secret`, `@Exclude`, a built-in list of sensitive
 keys (`authorization`, `password`, `token`, ...; `LOG_PII_KEYS` adds more), Bearer, Basic and JWT
-values. `knownPii` remembers values recently seen in such a field and masks them also where they
-show up bare. Lines have size limits, an error is written in full only once, and causes are kept.
+values. E-mail addresses and international phone numbers are masked by their shape under any key
+(`a***@mail.example`, `*********4567`), in log lines and in the params of an error answer alike.
+`knownPii` remembers values recently seen in such a field and masks them also where they show up
+bare. Lines have size limits, an error is written in full only once, and causes are kept.
 
 ```ts
 class UserDto {
@@ -1175,6 +1375,10 @@ log.info('order created', () => ({ orderId, user }));
 **Why it is shaped this way.** `knownPii` is a safety net, not a guarantee: values stay 10 minutes,
 at most 10,000 of them, and only strings of 5 to 256 characters that are neither digits only nor
 one plain word, so common values never blind the logs.
+
+**common-u193** common-t603, common-t606, common-t892, common-t837, common-t844, common-t847, common-t848
+
+**common-e1259** common-t850, common-t857, common-t859
 
 ## Optional connections and health without a hard dependency
 
@@ -1215,6 +1419,12 @@ if (!healthChecks.has('broker-main')) {
 - `/infra/ready` shows `required` and `usedBy` per connection.
 - Libraries stay light: what they register before a backend exists is handed to it later.
 
+**common-u194** common-t366, common-t367, common-t782, common-t788, app-t113, broker-t130
+
+**common-e1260** common-t656, common-t368, common-t371
+
+**common-d1261** common-t370, common-t784, common-t789
+
 ## Tasks that run with the application's config
 
 **Situation.** Creating collections and indexes or replaying dead letters needs the service's
@@ -1238,6 +1448,12 @@ tasks.define({
 
 - A standard form for maintenance scripts, listed with `leyyo run`.
 - No listener consumes messages while a task runs.
+
+**common-u195** common-t1045, common-t1047, cli-t244, broker-t131, queue-t77
+
+**common-e1262** common-t1048, common-t1049
+
+**common-d1263** common-t1044, common-t1046
 
 ## Hooks to a central application, never in the way (2026-11-08, hub 2026-11-10)
 
@@ -1272,6 +1488,12 @@ sourceHooks.hook(transport); // every connection of every area reports through i
 **Why it is shaped this way.** Hooks tell what exists, not how much: counts and durations are
 metrics. Sending them through hooks would make traffic grow with the work instead of with changes.
 
+**common-u196** common-t678, common-t682, common-t702, common-t727, common-t728, app-t94, app-t99
+
+**common-e1264** common-t704, common-t725, common-t729
+
+**common-d1265** common-t710, common-t730
+
 ## One HTTP contract for the server and the client
 
 **Situation.** Service A calls service B's REST API. B's controller and A's client must agree on
@@ -1305,6 +1527,12 @@ export class OrderApi {
   answered status); `@Throws` lists the route's errors in the contract and in OpenAPI.
 - The contract is optional: a service that nobody calls writes one `@Controller` class, as in Nest.
 
+**common-u197** common-t1148, common-t1161, http-t173, http-t120, http-t121, server-t127
+
+**common-e1266** common-t503, common-t504, server-t132
+
+**common-d1267** server-t130
+
 ## One input DTO with a source per field
 
 **Situation.** An endpoint takes an id from the path, paging from the query, an idempotency key from
@@ -1333,6 +1561,12 @@ class CreateInvoiceInput {
 - The remote client reads the same sources and writes each field where the server expects it.
 - Two sources on one field are a conflict found at startup.
 
+**common-u198** common-t1154, common-t1159, http-t169, http-t170, server-t151, server-t154
+
+**common-e1268** common-t1156, server-t220
+
+**common-d1269** common-t1155, common-t1160, http-t174
+
 ## Lists with paging and filters by contract
 
 **Situation.** Every list endpoint should page with `limit` and `offset`, correct out-of-range
@@ -1360,6 +1594,12 @@ list(input: PageQuery): Promise<HttpList<OrderDto>> {
 - One list shape across services and front ends.
 - A field, an operator or a value the list does not allow is a `BadRequestError`; `matches` is left
   out, so a caller's pattern cannot make the server spend its time on one call.
+
+**common-u199** common-t1150, common-t1157, common-t1172, common-t1174, server-t152, doc-t84
+
+**common-e1270** common-t1158
+
+**common-d1271** common-t1173
 
 ## API versions in the media type (2026-11-06, rules 2026-11-13)
 
@@ -1392,6 +1632,12 @@ oneV2(input: OrderIdDto): Promise<OrderV2Dto> {
 **Why it is shaped this way.** One strategy keeps paths stable and every client the same; message
 topics keep their own `dataVersion` instead.
 
+**common-u200** common-t1163, common-t1164, common-t1165, server-t208, server-t209, http-t193, doc-t92
+
+**common-e1272** common-t1166, common-t1168, http-t194
+
+**common-d1273** server-t210
+
 ## Texts in layers, from files to a text server
 
 **Situation.** Every package ships its texts (error messages, enum labels), the application
@@ -1419,6 +1665,12 @@ texts.find('leyyo.entity.OnDelete', 'mark#hint', { language: 'tr' }); // a varia
 - A package's texts come with the package; an application overrides only what it changes.
 - A typo fixed on the text server reaches every pod while it runs.
 - A test checks that the texts of the packages are complete.
+
+**common-u201** common-t1181, common-t1183, common-t1184, common-t1186, common-t1191, common-t1079
+
+**common-e1274** common-t1182, common-t1192
+
+**common-d1275** common-t1185, common-t1187
 
 ## The call's language on every transport, for errors and values (2026-11-14)
 
@@ -1450,6 +1702,12 @@ that is no `qvalue` such as `q=2` left out) and spell tags with `languageTags.ca
 - The same language on HTTP, WebSocket, gRPC, messages and jobs.
 - `Content-Language` and dates, numbers and money in templates follow the same locale.
 
+**common-u202** common-t795, common-t802, common-t923, common-t1189, server-t172, caller-t156, grpc-t77
+
+**common-e1276** common-t805, common-t806, i18n-t94
+
+**common-d1277** common-t796, common-t803
+
 ## Wrapping any method of a service in order
 
 **Situation.** A team wants its own behavior around service methods: an audit line, a retry for one
@@ -1475,6 +1733,8 @@ again (a retry).
 - The one base `@Retryable`, `@CircuitBreaker`, `@Transactional` and `@Cacheable`
   share, so they agree on order and context.
 
+**common-u203** common-t863, common-t864, common-t865
+
 ## Retries, breakers, transactions and caching on methods
 
 **Situation.** A service method calls a flaky partner, writes to two tables that must commit
@@ -1499,6 +1759,12 @@ call's context such as the tenant. Their stories are in the use cases of those r
   wrapping methods its own way.
 - Transactions on the same call scope every transport already ends with `complete` and `fail`.
 - Retries with the jitter and `Retry-After` handling of the platform's one retry tool.
+
+**common-u204** util-t169, util-t30, sql-t275, cache-t38, cache-t40, cache-t43
+
+**common-e1278** cache-t39, cache-t45, sql-t276
+
+**common-d1279** util-t170, util-t31, cache-t42
 
 ## Developer warnings that can be silenced on purpose (done 2026-11-18)
 
@@ -1552,6 +1818,12 @@ listed the same way.
 - Runtime states (a connection down) stay plain log lines and cannot be silenced this way.
 - The start no longer reads source files for `claude-ignore` markers.
 
+**common-u205** common-t874, common-t402, common-t403, common-t409, common-t411, cli-t275
+
+**common-e1280** common-t405, common-t413, common-t779
+
+**common-d1281** common-t406, common-t407, common-t412
+
 ## Checks compiled into one function (planned, todo [65])
 
 **Situation.** A hot endpoint takes a large DTO thousands of times a second; walking it field by
@@ -1567,6 +1839,8 @@ yet.
 
 - The same rules and paths, at the speed of compiled code.
 - Nothing compiled at startup: only the DTOs that are used.
+
+**common-u206**
 
 ## A data protection key ring
 
@@ -1586,6 +1860,12 @@ of those repositories.
 
 - Rotation as a feature, not a migration.
 - One way to protect values across the caller and entity packages.
+
+**common-u207** protect-t14, protect-t22, protect-t23, protect-t26, caller-t77, entity-t139, protect-t44
+
+**common-e1282** protect-t17, protect-t28, caller-t79
+
+**common-d1283** protect-t33, protect-t34, entity-t138
 
 ## Context fields, config keys and error texts checked while typing (2026-11-18)
 
@@ -1613,6 +1893,10 @@ nothing of the runtime is loaded into the editor.
 - The texts of new error classes are written with the class, so `txt.1.5` holds without a round of
   `leyyo doctor`.
 
+**common-u208** common-t479, common-t480, common-t482, common-t483, common-t1175, common-t1176, common-t1178, cli-t369
+
+**common-e1284** common-t484, common-t487, common-t1177
+
 ## At parity with NestJS
 
 Some features of these packages work about as well in Nest, natively or with a well-known package,
@@ -1627,3 +1911,5 @@ and need no story of their own:
   verified, and `ConsoleLogger`'s json mode with `bufferLogs`.
 - `compileHandler` as the transport-neutral core of every handler, and Nest's enhancers.
 - File uploads with limits (`@Upload`) and Nest's `FileInterceptor`; `@Status` and `@HttpCode`.
+
+**common-u209** common-t625, common-t469, common-t862, common-t705, common-t1003, server-t154

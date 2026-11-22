@@ -1,6 +1,7 @@
 import type { BaseError } from './base.error.ts';
 import type { MultipleError } from './multiple.error.ts';
 import type { ErrorParams } from './types.ts';
+import { peekFqn } from '../registry/fqn.ts';
 
 /** An error class as the error utilities see it; its constructor signature does not matter. */
 export type ErrorClass<T extends BaseError = BaseError> = (abstract new (...args: never[]) => T) & {
@@ -32,6 +33,12 @@ export interface KindTool {
   isMultipleClass(ctor: ErrorClass): boolean;
   /** The name of `error`; the class name when the error never set `name`. */
   getName(error: Error): string;
+  /**
+   * The name an error goes by wherever it leaves the code (an answer, a hook reply, a log line,
+   * the call fields and the span): the FQN of its class when it has one, else `getName`. A revived
+   * error of an unknown class keeps the name it came with (common-154).
+   */
+  getPublicName(error: Error): string;
 }
 
 class KindToolImpl implements KindTool {
@@ -80,6 +87,11 @@ class KindToolImpl implements KindTool {
     }
     const ctorName = (error.constructor as { name?: string } | undefined)?.name;
     return ctorName === undefined || ctorName === '' ? 'Error' : ctorName;
+  }
+
+  getPublicName(error: Error): string {
+    const fqn = error.name === error.constructor.name ? peekFqn(error.constructor) : undefined;
+    return fqn ?? this.getName(error);
   }
 }
 

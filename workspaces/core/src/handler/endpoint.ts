@@ -35,7 +35,29 @@ export interface EndpointSpec<O> {
   /** May be used more than once on a method, e.g. two routes. */
   readonly repeat?: 'once' | 'multiple';
   readonly validate?: (options: O) => void;
+  /**
+   * The transport types the input and the output of its handlers by a schema of its own (the
+   * `.proto` of a proto-first gRPC method, the SDL of a schema-first GraphQL field): it decodes
+   * and checks the input and shapes the answer itself. A handler of it without `@Input` /
+   * `@Output` (or a record in types.json) is not refused (common-145); it gets the input as the
+   * transport gives it, and its result goes back to the transport as it is. `@Input` and
+   * `@Output`, when written, still apply. Tagged `typed-by-schema`.
+   */
+  readonly typedBySchema?: boolean;
 }
+
+/** The tag of an endpoint decorator whose transport types its I/O by a schema of its own. */
+export const TYPED_BY_SCHEMA_TAG = 'typed-by-schema';
+
+/**
+ * The tag of a middleware decorator that turns the handler's result into the answer itself, so
+ * the result is never sent as it is (`@Download` of leyyo/server-mono writes it as a file): a
+ * handler with it and without `@Output` (or a record in types.json) is not refused as
+ * `leyyo.core.handler.untyped-output` and may return a value (common-145). A decorator that only
+ * sometimes answers (a redirect whose address may be `undefined`) is not tagged, since the result
+ * then goes out as usual.
+ */
+export const ANSWERS_RESULT_TAG = 'answers-result';
 
 /**
  * Defines a host decorator: a class that holds endpoints of one context. Host classes are
@@ -60,6 +82,7 @@ export function defineEndpoint<O = undefined>(spec: EndpointSpec<O>): DecoratorD
     category: 'endpoint',
     contexts: typeof spec.context === 'string' ? [spec.context] : spec.context,
     repeat: spec.repeat ?? 'once',
+    ...(spec.typedBySchema === true ? { tags: [TYPED_BY_SCHEMA_TAG] } : {}),
     ...(spec.validate === undefined ? {} : { validate: spec.validate }),
   });
 }
@@ -112,6 +135,39 @@ export const Output = outputDef.factory((type: TypeInput, options: OutputOptions
   outputDef.decorate({ ...options, type }),
 );
 
+const rawInputDef = builtin('leyyo.core.RawInput', () =>
+  registry.define({ fqn: 'leyyo.core.RawInput', targets: ['method'], tags: ['io'] }),
+);
+
+const noInputDef = builtin('leyyo.core.NoInput', () =>
+  registry.define({ fqn: 'leyyo.core.NoInput', targets: ['method'], tags: ['io'] }),
+);
+
+const rawOutputDef = builtin('leyyo.core.RawOutput', () =>
+  registry.define({ fqn: 'leyyo.core.RawOutput', targets: ['method'], tags: ['io'] }),
+);
+
+/**
+ * The handler takes the raw input of its transport on purpose (a webhook that checks a signature
+ * over the raw body, a proxy): nothing casts or validates it. Without it, a handler that takes an
+ * input of no known type (no `@Input`, no signature in types.json) is refused at startup.
+ */
+export const RawInput = rawInputDef.factory(() => rawInputDef.decorate());
+
+/**
+ * The handler takes no input (a probe, a handler that only reads `ctx`): it gets `undefined`,
+ * whatever the transport received, and is not refused for a parameter of unknown type. Write the
+ * parameter `_input: undefined`. Visible at run time, unlike the type, so it needs no types.json.
+ */
+export const NoInput = noInputDef.factory(() => noInputDef.decorate());
+
+/**
+ * The handler's result is sent as it is on purpose (a proxy that relays an answer): no whitelist
+ * drops undeclared fields. Without it, a handler whose result has no known type (no `@Output`, no
+ * return type in types.json) is refused at startup, or fails a call that returns a value.
+ */
+export const RawOutput = rawOutputDef.factory(() => rawOutputDef.decorate());
+
 /** The host entry of a class, if it has one. */
 export function hostOf(cls: AnyClass): DecoratorEntry | undefined {
   return registry.decoratorsOf(cls).find((e) => e.kind === 'class' && e.def.category === 'host');
@@ -128,6 +184,9 @@ export function endpointOf(
   readonly endpoints: readonly DecoratorEntry[];
   readonly input: IoOptions | undefined;
   readonly output: IoOptions | undefined;
+  readonly isRawInput: boolean;
+  readonly isNoInput: boolean;
+  readonly isRawOutput: boolean;
 } {
   const entries = registry.decoratorsOf(cls, { member });
   const optionsOf = (def: DecoratorDef<IoOptions>): IoOptions | undefined =>
@@ -136,6 +195,9 @@ export function endpointOf(
     endpoints: entries.filter((e) => e.def.category === 'endpoint'),
     input: optionsOf(inputDef),
     output: optionsOf(outputDef),
+    isRawInput: entries.some((e) => e.def.isA(rawInputDef)),
+    isNoInput: entries.some((e) => e.def.isA(noInputDef)),
+    isRawOutput: entries.some((e) => e.def.isA(rawOutputDef)),
   };
 }
 

@@ -14,6 +14,7 @@ import {
   Inject,
   Injectable,
   type CallScoped,
+  RawOutput,
 } from '@leyyo/core';
 
 const hostDef = defineHost({ fqn: 'call-scope-test.Host', context: 'http' });
@@ -63,6 +64,7 @@ class OrderHost {
   @Inject(OrderService) accessor service!: OrderService;
 
   @Run('/twice')
+  @RawOutput()
   twice(): number[] {
     return [this.service.work.use(), this.service.work.use()];
   }
@@ -74,17 +76,20 @@ class OrderHost {
   }
 
   @Run('/untouched')
+  @RawOutput()
   untouched(): string {
     return 'none';
   }
 
   @Run('/commit-fails')
+  @RawOutput()
   commitFails(): number {
     this.service.work.failsOnComplete = true;
     return this.service.work.use();
   }
 
   @Run('/stream')
+  @RawOutput()
   async *stream(): AsyncIterable<number> {
     await Promise.resolve();
     yield this.service.work.use();
@@ -98,8 +103,8 @@ afterEach(() => {
   events.length = 0;
 });
 
-describe('[38.1] the call scope', () => {
-  test('[38.1.1] one instance per call, shared inside it; complete then release after a success', async () => {
+describe('the call scope', () => {
+  test('[common-t278] one instance per call, shared inside it; complete then release after a success', async () => {
     const plan = compileHandler(OrderHost, 'twice', { container: scope() });
     const first = await plan.invoke(undefined);
     const second = await plan.invoke(undefined);
@@ -115,7 +120,7 @@ describe('[38.1] the call scope', () => {
     ]);
   });
 
-  test('[38.1.2] a failed call runs fail with its error, then release', async () => {
+  test('[common-t279] a failed call runs fail with its error, then release', async () => {
     const result = await compileHandler(OrderHost, 'broken', { container: scope() }).invoke(
       undefined,
     );
@@ -127,14 +132,14 @@ describe('[38.1] the call scope', () => {
     ]);
   });
 
-  test('[38.1.3] a call that never reads it creates nothing and runs no method', async () => {
+  test('[common-t280] a call that never reads it creates nothing and runs no method', async () => {
     const before = created;
     await compileHandler(OrderHost, 'untouched', { container: scope() }).invoke(undefined);
     assert.equal(created, before);
     testMatch.same(events, []);
   });
 
-  test('[38.1.4] a failing complete fails the call, runs fail on it, and still releases', async () => {
+  test('[common-t281] a failing complete fails the call, runs fail on it, and still releases', async () => {
     const result = await compileHandler(OrderHost, 'commitFails', { container: scope() }).invoke(
       undefined,
     );
@@ -146,7 +151,7 @@ describe('[38.1] the call scope', () => {
     ]);
   });
 
-  test('[38.1.5] with deferRelease the transport releases, after the answer', async () => {
+  test('[common-t282] with deferRelease the transport releases, after the answer', async () => {
     const result = await compileHandler(OrderHost, 'twice', {
       container: scope(),
       deferRelease: true,
@@ -159,7 +164,7 @@ describe('[38.1] the call scope', () => {
     assert.match(events.at(-1) ?? '', /^release \d+$/);
   });
 
-  test('[38.1.6] a stream completes and releases when it ends', async () => {
+  test('[common-t283] a stream completes and releases when it ends', async () => {
     const result = await compileHandler(OrderHost, 'stream', { container: scope() }).invoke(
       undefined,
     );
@@ -175,7 +180,7 @@ describe('[38.1] the call scope', () => {
     ]);
   });
 
-  test('[38.1.7] a reader that stops early runs fail, not complete, then release; the source stops', async () => {
+  test('[common-t284] a reader that stops early runs fail, not complete, then release; the source stops', async () => {
     const result = await compileHandler(OrderHost, 'stream', { container: scope() }).invoke(
       undefined,
     );
@@ -190,7 +195,7 @@ describe('[38.1] the call scope', () => {
     ]);
   });
 
-  test('[38.1.8] a tenant connection commits on success, rolls back on failure, releases after (site card call-scope)', async () => {
+  test('[common-t285] a tenant connection commits on success, rolls back on failure, releases after (site card call-scope)', async () => {
     /** A stand-in for the pool of a database driver. */
     const pool = {
       connect: () => {
@@ -239,6 +244,7 @@ describe('[38.1] the call scope', () => {
       @Inject(OrderRepository) accessor orders!: OrderRepository;
 
       @Run('/save')
+      @RawOutput()
       save(): string {
         return typeof this.orders.db;
       }
@@ -262,15 +268,15 @@ describe('[38.1] the call scope', () => {
   });
 });
 
-describe('[38.2] misuse', () => {
-  test('[38.2.1] read outside a handler call is a developer error', () => {
+describe('misuse', () => {
+  test('[common-t286] read outside a handler call is a developer error', () => {
     assert.throws(
       () => scope().get(UnitOfWork),
       testMatch.error({ code: 'leyyo.core.di.call-scope-outside-call' }),
     );
   });
 
-  test('[38.2.2] a singleton taking it with inject() is a developer error', async () => {
+  test('[common-t287] a singleton taking it with inject() is a developer error', async () => {
     @Injectable()
     class Keeper {
       readonly work = inject(UnitOfWork);
@@ -280,6 +286,7 @@ describe('[38.2] misuse', () => {
       @Inject(Keeper) accessor keeper!: Keeper;
 
       @Run('/keep')
+      @RawOutput()
       keep(): number {
         return this.keeper.work.id;
       }
@@ -292,7 +299,7 @@ describe('[38.2] misuse', () => {
     assert.equal(result.error.code, 'leyyo.core.di.call-scope-captured');
   });
 
-  test('[38.2.3] only a class implementing CallScoped takes the call scope', () => {
+  test('[common-t288] only a class implementing CallScoped takes the call scope', () => {
     // @ts-expect-error -- a call-scoped class needs complete(), fail() and release()
     @Injectable({ scope: 'call' })
     class Plain {}
@@ -300,8 +307,8 @@ describe('[38.2] misuse', () => {
   });
 });
 
-describe('[38.3] callRunner', () => {
-  test('[38.3.1] runs work as a call: complete then release after a success', async () => {
+describe('callRunner', () => {
+  test('[common-t289] runs work as a call: complete then release after a success', async () => {
     const container = scope();
     const id = await callRunner.run('cron', () => container.get(OrderService).work.use());
     testMatch.same(events, [
@@ -311,7 +318,7 @@ describe('[38.3] callRunner', () => {
     ]);
   });
 
-  test('[38.3.2] a failure runs fail and release, and is thrown as a BaseError', async () => {
+  test('[common-t290] a failure runs fail and release, and is thrown as a BaseError', async () => {
     const container = scope();
     const error: unknown = await callRunner
       .run('cron', () => {
@@ -328,8 +335,8 @@ describe('[38.3] callRunner', () => {
   });
 });
 
-describe('[38.4] transports that open the context themselves', () => {
-  test('[38.4.1] a joined call owns the instances when its context has none (a message)', async () => {
+describe('transports that open the context themselves', () => {
+  test('[common-t291] a joined call owns the instances when its context has none (a message)', async () => {
     const plan = compileHandler(OrderHost, 'twice', { container: scope(), joinScope: true });
     const result = await asl.run('http', () => plan.invoke(undefined));
     assert.equal(result.ok, true);
@@ -339,7 +346,7 @@ describe('[38.4] transports that open the context themselves', () => {
     ]);
   });
 
-  test('[38.4.2] joined calls share the instances of a context that has them (an operation)', async () => {
+  test('[common-t292] joined calls share the instances of a context that has them (an operation)', async () => {
     const plan = compileHandler(OrderHost, 'twice', { container: scope(), joinScope: true });
     const ids = await callRunner.run('http', async () => {
       const first = await plan.invoke(undefined);
@@ -355,8 +362,8 @@ describe('[38.4] transports that open the context themselves', () => {
   });
 });
 
-describe('[38.5] a result that carries its failure', () => {
-  test('[38.5.1] failureOf turns complete into fail and still answers the result', async () => {
+describe('a result that carries its failure', () => {
+  test('[common-t293] failureOf turns complete into fail and still answers the result', async () => {
     const container = scope();
     const result = await callRunner.run(
       'graphql',

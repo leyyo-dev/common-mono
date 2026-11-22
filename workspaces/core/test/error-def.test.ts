@@ -56,8 +56,8 @@ class FieldError extends BaseError {
   }
 }
 
-describe('[3.1] custom constructors', () => {
-  test('[3.1.1] a subclass constructor builds message and params', () => {
+describe('custom constructors', () => {
+  test('[common-t488] a subclass constructor builds message and params', () => {
     const err = new OrderLockedError(42, 'ali');
     assert.ok(err instanceof ConflictError);
     assert.equal(err.name, 'OrderLockedError');
@@ -72,7 +72,7 @@ describe('[3.1] custom constructors', () => {
     assert.equal('code' in err, false);
   });
 
-  test('[3.1.2] from/cast hydrate the class without running its constructor', () => {
+  test('[common-t489] from/cast hydrate the class without running its constructor', () => {
     const err = OrderLockedError.from(new Error('db said no'), { orderId: 7, lockedBy: 'veli' });
     assert.ok(err instanceof OrderLockedError);
     assert.equal(err.orderId, 7);
@@ -80,14 +80,14 @@ describe('[3.1] custom constructors', () => {
     assert.equal(err.$causes.length, 1);
   });
 
-  test('[3.1.3] createError gives the same shape as the constructor', () => {
+  test('[common-t490] createError gives the same shape as the constructor', () => {
     const viaCtor = new OrderLockedError(1, 'a');
     const viaHydration = createError(OrderLockedError, undefined, { orderId: 1, lockedBy: 'a' });
     testMatch.same(viaHydration.toPublicJSON(), viaCtor.toPublicJSON());
     testMatch.same(Object.keys(viaHydration), Object.keys(viaCtor));
   });
 
-  test('[3.1.4] DeveloperError takes a code, a message and params', () => {
+  test('[common-t491] DeveloperError takes a code, a message and params', () => {
     const err = new DeveloperError('leyyo.test.wrong', 'Wrong usage', { option: 'x' });
     assert.equal(err.code, 'leyyo.test.wrong');
     testMatch.same(err.params, { option: 'x', $code: 'leyyo.test.wrong' });
@@ -98,26 +98,26 @@ describe('[3.1] custom constructors', () => {
     assert.equal(wrapped.code, 'leyyo.test.cfg');
   });
 
-  test('[3.1.5] an error that is not a developer error has no code', () => {
+  test('[common-t492] an error that is not a developer error has no code', () => {
     assert.equal('code' in new InvalidValueError(), false);
     assert.equal(new InvalidValueError().message, 'Invalid value');
   });
 
-  test('[3.1.6] a hydrated MultipleError always has items', () => {
+  test('[common-t493] a hydrated MultipleError always has items', () => {
     const err = MultipleError.from(new Error('x'));
     testMatch.same(err.items, []);
     testMatch.same(err.toJSON().items, []);
   });
 });
 
-describe('[3.2] @ErrorDef', () => {
-  test('[3.2.1] sets status and message as class defaults, inherited ones kept; no code', () => {
+describe('@ErrorDef', () => {
+  test('[common-t494] sets status and message as class defaults, inherited ones kept; no code', () => {
     testMatch.same(ConflictError.defParams, { $status: 409 });
     testMatch.same(OrderLockedError.defParams, { $status: 409 });
     assert.equal(OrderLockedError.defMessage, 'Order {{orderId}} is locked by {{lockedBy}}');
   });
 
-  test('[3.2.2] registers the class by name and FQN', () => {
+  test('[common-t495] registers the class by name and FQN', () => {
     assert.equal(errorPool.find('sales.order.locked'), undefined);
     assert.equal(errorPool.find('OrderLockedError'), OrderLockedError);
     assert.equal(errorPool.find('com.yelmer.sales.OrderLockedError'), OrderLockedError);
@@ -125,7 +125,7 @@ describe('[3.2] @ErrorDef', () => {
     assert.ok(errorPool.classes.includes(ConflictError));
   });
 
-  test('[3.2.3] merges an own static defParams with the decorator params', () => {
+  test('[common-t496] merges an own static defParams with the decorator params', () => {
     @ErrorDef({ status: 400, params: { field: 'email' } })
     class EmailError extends BaseError {
       static override readonly defParams: ErrorParams = { $code: 'test.email', field: 'x' };
@@ -133,7 +133,7 @@ describe('[3.2] @ErrorDef', () => {
     testMatch.same(new EmailError().params, { $code: 'test.email', field: 'email', $status: 400 });
   });
 
-  test('[3.2.5] rejects classes that are not BaseErrors and invalid status', () => {
+  test('[common-t497] rejects classes that are not BaseErrors and invalid status', () => {
     assert.throws(
       () => {
         @ErrorDef({ fqn: 'test.Plain' })
@@ -151,8 +151,8 @@ describe('[3.2] @ErrorDef', () => {
   });
 });
 
-describe('[3.3] reviveError', () => {
-  test('[3.3.1] revives a registered class from its public JSON', () => {
+describe('reviveError', () => {
+  test('[common-t498] revives a registered class from its public JSON', () => {
     const json = JSON.parse(
       JSON.stringify(new OrderLockedError(5, 'can').toPublicJSON()),
     ) as ReturnType<BaseError['toPublicJSON']>;
@@ -163,7 +163,7 @@ describe('[3.3] reviveError', () => {
     assert.match(err.stack ?? '', /^OrderLockedError: Order 5/);
   });
 
-  test('[3.3.2] an unknown error becomes a BaseError keeping its name and a 4xx status, never its code', () => {
+  test('[common-t499] an unknown error becomes a BaseError keeping its name and a 4xx status, never its code', () => {
     const err = reviveError({
       name: 'RemoteOnlyError',
       message: 'remote',
@@ -176,7 +176,7 @@ describe('[3.3] reviveError', () => {
     assert.equal(err.params['$status'], 418);
   });
 
-  test('[3.3.3] never accepts sensitive values or reserved params; the class decides its status', () => {
+  test('[common-t500] never accepts sensitive values or reserved params; the class decides its status', () => {
     const err = reviveError({
       name: 'ConflictError',
       message: 'm',
@@ -187,7 +187,7 @@ describe('[3.3] reviveError', () => {
     testMatch.same(err.sensitive, {});
   });
 
-  test('[3.3.4] revives MultipleError items', () => {
+  test('[common-t501] revives MultipleError items', () => {
     const multiple = MultipleError.of([new ConflictError(), new OrderLockedError(1, 'a')]);
     const err = reviveError(multiple.toPublicJSON());
     assert.ok(err instanceof MultipleError);
@@ -197,7 +197,7 @@ describe('[3.3] reviveError', () => {
     assert.equal(err.params['$status'], 409);
   });
 
-  test('[3.3.5] checkRevivable passes for well-formed errors and reports field state', () => {
+  test('[common-t502] checkRevivable passes for well-formed errors and reports field state', () => {
     testMatch.same(checkRevivable(new OrderLockedError(3, 'x')), []);
     testMatch.same(checkRevivable(MultipleError.of([new ConflictError()])), []);
     const problems = checkRevivable(new FieldError('kept'));
@@ -205,7 +205,7 @@ describe('[3.3] reviveError', () => {
     assert.match(problems.join('\n'), /revived as BaseError instead of FieldError/);
   });
 
-  test('[3.3.6] two classes of one name in two packages revive into their own class', () => {
+  test('[common-t503] two classes of one name in two packages revive into their own class', () => {
     const first = (() => {
       @ErrorDef({ fqn: 'com.first.SameNameError' })
       class SameNameError extends BaseError {}
@@ -221,7 +221,7 @@ describe('[3.3] reviveError', () => {
     assert.equal(errorPool.find('com.first.SameNameError'), first);
   });
 
-  test('[3.3.7] an unknown error of a client status becomes the class of that status, keeping its name', () => {
+  test('[common-t504] an unknown error of a client status becomes the class of that status, keeping its name', () => {
     const err = reviveError({
       name: 'velo.billing.CardExpiredError',
       message: 'The card expired',
@@ -239,7 +239,7 @@ describe('[3.3] reviveError', () => {
   });
 });
 
-describe('[3.4] i18n', () => {
+describe('i18n', () => {
   const texts = new MapErrorTextSource({
     tr: {
       'com.yelmer.sales.OrderLockedError':
@@ -248,7 +248,7 @@ describe('[3.4] i18n', () => {
     },
   });
 
-  test('[3.4.1] formatErrorText fills placeholders and leaves unknown ones', () => {
+  test('[common-t505] formatErrorText fills placeholders and leaves unknown ones', () => {
     assert.equal(
       formatErrorText('{{a}} / {{ b }} / {{c}}', { a: 1, b: [2, 3] }),
       '1 / 2, 3 / {{c}}',
@@ -256,7 +256,7 @@ describe('[3.4] i18n', () => {
     assert.equal(formatErrorText('{{o}}', { o: { x: 1 } }), '{"x":1}');
   });
 
-  test('[3.4.2] looks up by FQN, then name, then falls back to the message', () => {
+  test('[common-t506] looks up by FQN, then name, then falls back to the message', () => {
     assert.equal(
       localizeError(new OrderLockedError(9, 'ayşe'), 'tr-TR', texts),
       '9 numaralı sipariş ayşe tarafından kilitli',
@@ -270,7 +270,7 @@ describe('[3.4] i18n', () => {
     assert.equal(localizeError(new InvalidValueError(), 'tr', texts), 'Invalid value');
   });
 
-  test('[3.4.3] texts can be replaced at runtime', () => {
+  test('[common-t507] texts can be replaced at runtime', () => {
     const source = new MapErrorTextSource();
     source.set('de', { 'test.ConflictError': 'Konflikt' });
     assert.equal(localizeError(new ConflictError(), 'de', source), 'Konflikt');
@@ -278,7 +278,7 @@ describe('[3.4] i18n', () => {
     assert.equal(localizeError(new ConflictError(), 'de', source), '');
   });
 
-  test('[3.4.4] a developer error by its key, a rule violation by its validator', () => {
+  test('[common-t508] a developer error by its key, a rule violation by its validator', () => {
     const source = new MapErrorTextSource({
       tr: {
         'test.key': 'Anahtar {{name}}',
@@ -293,7 +293,7 @@ describe('[3.4] i18n', () => {
     assert.equal(localizeError(violation, 'tr', source), 'En az 3 karakter');
   });
 
-  test('[3.4.5] formatErrorText never throws: bigints as digits, a cycle or a bare object as its tag', () => {
+  test('[common-t509] formatErrorText never throws: bigints as digits, a cycle or a bare object as its tag', () => {
     const cycle: Record<string, unknown> = {};
     cycle['self'] = cycle;
     const bare = Object.create(null) as object;
@@ -307,8 +307,8 @@ describe('[3.4] i18n', () => {
   });
 });
 
-describe('[3.5] error groups', () => {
-  test('[3.5.1] a group is inherited and a subclass overrides it', () => {
+describe('error groups', () => {
+  test('[common-t510] a group is inherited and a subclass overrides it', () => {
     @ErrorDef({ group: 'connection' })
     class ParentError extends BaseError {}
     class ChildError extends ParentError {}
@@ -324,7 +324,7 @@ describe('[3.5] error groups', () => {
     assert.equal(new ChildError().toJSON().group, 'connection');
   });
 
-  test('[3.5.2] `$group` of an error overrides its class; unknown groups are refused', () => {
+  test('[common-t511] `$group` of an error overrides its class; unknown groups are refused', () => {
     assert.equal(new BaseError('denied', { $group: 'security' }).group, 'security');
     assert.throws(
       () => {
@@ -345,7 +345,7 @@ describe('[3.5] error groups', () => {
   });
 });
 
-describe('[3.6] error answers', () => {
+describe('error answers', () => {
   const own = systemInfo.serviceName ?? 'unknown';
   const bodyOf = (thrown: unknown, correlationId?: string): ErrorResponse => {
     const result = toErrorResult(thrown, correlationId);
@@ -359,7 +359,7 @@ describe('[3.6] error answers', () => {
     config.$testReset();
   });
 
-  test('[3.6.1] the body carries the FQN, the time, the correlation id and this service', () => {
+  test('[common-t512] the body carries the FQN, the time, the correlation id and this service', () => {
     const before = Date.now();
     const body = bodyOf(new OrderLockedError(7, 'ann'), 'corr-1');
     testMatch.like(body, {
@@ -373,7 +373,7 @@ describe('[3.6] error answers', () => {
     assert.ok(!('correlationId' in body));
   });
 
-  test('[3.6.2] an error passed on as it is adds this service; one thrown as another starts again', () => {
+  test('[common-t513] an error passed on as it is adds this service; one thrown as another starts again', () => {
     const revived = reviveError({
       name: 'com.yelmer.sales.OrderLockedError',
       message: 'Order 7 is locked by ann',
@@ -386,7 +386,7 @@ describe('[3.6] error answers', () => {
     testMatch.same(bodyOf(InvalidValueError.from(revived)).services, [own]);
   });
 
-  test('[3.6.3] ERRORS_SERVICES_MAX keeps the last services, 0 leaves the list out', () => {
+  test('[common-t514] ERRORS_SERVICES_MAX keeps the last services, 0 leaves the list out', () => {
     const revived = reviveError({
       name: 'test.ConflictError',
       message: 'conflict',
@@ -400,7 +400,7 @@ describe('[3.6] error answers', () => {
     assert.ok(!('services' in bodyOf(revived)));
   });
 
-  test('[3.6.4] items go one level: a nested multiple error gives its own items', () => {
+  test('[common-t515] items go one level: a nested multiple error gives its own items', () => {
     const inner = MultipleError.of([new ConflictError('b'), new ConflictError('c')]);
     const outer = MultipleError.of([new ConflictError('a'), inner]);
     const body = bodyOf(outer);
@@ -414,19 +414,19 @@ describe('[3.6] error answers', () => {
     );
   });
 
-  test('[3.6.5] a 5xx hides the error but keeps the time and the services', () => {
+  test('[common-t516] a 5xx hides the error but keeps the time and the services', () => {
     const body = bodyOf(new BaseError('secret'));
     testMatch.like(body, { name: 'InternalError', message: 'Internal error', params: {} });
     testMatch.same(body.services, [own]);
     assert.equal(typeof body.time, 'number');
   });
 
-  test('[3.6.6] an unknown name keeps its name on the way back out', () => {
+  test('[common-t517] an unknown name keeps its name on the way back out', () => {
     const revived = reviveError({ name: 'com.other.GoneError', message: 'gone', params: {} });
     assert.equal(revived.toPublicJSON().name, 'com.other.GoneError');
   });
 
-  test('[3.6.7] a shown 5xx answers as it is; its subclasses too, unless they hide it again', () => {
+  test('[common-t518] a shown 5xx answers as it is; its subclasses too, unless they hide it again', () => {
     @ErrorDef({ message: 'Off until {{until}}', isShown: true, fqn: 'test.errors.OffError' })
     class OffError extends ServiceUnavailableError {}
     class LongOffError extends OffError {}
@@ -442,7 +442,7 @@ describe('[3.6] error answers', () => {
     assert.equal(bodyOf(new ServiceUnavailableError()).name, 'InternalError');
   });
 
-  test("[3.6.8] a text source that throws answers with the error's own message", () => {
+  test("[common-t519] a text source that throws answers with the error's own message", () => {
     errorTexts.use({
       text: () => {
         throw new BaseError('broken texts');
@@ -455,7 +455,7 @@ describe('[3.6] error answers', () => {
   });
 });
 
-describe('[3.7] errors from other services', () => {
+describe('errors from other services', () => {
   const resultOf = (thrown: unknown): { status: number; name: string } => {
     const result = toErrorResult(thrown);
     if (result.ok) {
@@ -464,7 +464,7 @@ describe('[3.7] errors from other services', () => {
     return { status: result.status, name: result.body.name };
   };
 
-  test('[3.7.1] a peer never picks the status, the group or the code of a known class', () => {
+  test('[common-t520] a peer never picks the status, the group or the code of a known class', () => {
     const err = reviveError({
       name: 'test.ConflictError',
       message: 'm',
@@ -476,7 +476,7 @@ describe('[3.7] errors from other services', () => {
     assert.equal(resultOf(err).status, 409);
   });
 
-  test('[3.7.2] an unknown class keeps only a 4xx status; a 5xx or another value is hidden as 500', () => {
+  test('[common-t521] an unknown class keeps only a 4xx status; a 5xx or another value is hidden as 500', () => {
     for (const status of [200, 302, 503, 1e9, -1, 404.5, '401']) {
       const err = reviveError({ name: 'com.other.X', message: 'x', params: { $status: status } });
       testMatch.same(resultOf(err), { status: 500, name: 'InternalError' });
@@ -487,7 +487,7 @@ describe('[3.7] errors from other services', () => {
     );
   });
 
-  test('[3.7.3] the answer clamps a status outside 400-599 to 500', () => {
+  test('[common-t522] the answer clamps a status outside 400-599 to 500', () => {
     testMatch.same(resultOf(new BaseError({ $status: 200 })), {
       status: 500,
       name: 'InternalError',
@@ -499,7 +499,7 @@ describe('[3.7] errors from other services', () => {
     assert.equal(resultOf(new BaseError({ $status: 404 })).status, 404);
   });
 
-  test('[3.7.4] deep or wide items are cut with a marker, never thrown on or walked whole', () => {
+  test('[common-t523] deep or wide items are cut with a marker, never thrown on or walked whole', () => {
     interface Json {
       name: string;
       message: string;
@@ -534,7 +534,7 @@ describe('[3.7] errors from other services', () => {
     assert.equal(revived.params['droppedItems'], 199_900);
   });
 
-  test('[3.7.5] the services of an answer are capped', () => {
+  test('[common-t524] the services of an answer are capped', () => {
     const err = reviveError({
       name: 'test.ConflictError',
       message: 'm',

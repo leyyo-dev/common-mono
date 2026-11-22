@@ -1,5 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { describe, test } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   ClearProto,
@@ -7,6 +9,7 @@ import {
   FinalClass,
   CORE_VERSION,
   defineNamespace,
+  namespaceTool,
   DeveloperError,
   Email,
   ensureName,
@@ -55,8 +58,8 @@ function setup() {
   return { reg, Controller, Get, Required, Tag, Local };
 }
 
-describe('[1.1] FQN', () => {
-  test('[1.1.1] assigns, finds and keeps names unique', () => {
+describe('FQN', () => {
+  test('[common-t945] assigns, finds and keeps names unique', () => {
     class A {
       id = 'a';
     }
@@ -87,7 +90,7 @@ describe('[1.1] FQN', () => {
     );
   });
 
-  test('[1.1.2] names anonymous functions without touching existing names', () => {
+  test('[common-t946] names anonymous functions without touching existing names', () => {
     const named = function named() {
       return 1;
     };
@@ -97,13 +100,13 @@ describe('[1.1] FQN', () => {
     assert.match(anonymous.name, /^Fork\$\d+$/);
   });
 
-  test('[1.1.3] @Fqn names a class and errors show it', () => {
+  test('[common-t947] @Fqn names a class and errors show it', () => {
     @Fqn('com.test.fqn.Decorated')
     class Decorated {}
     assert.equal(getFqn(Decorated), 'com.test.fqn.Decorated');
   });
 
-  test('[1.1.4] a target read without an FQN cannot get one later', () => {
+  test('[common-t948] a target read without an FQN cannot get one later', () => {
     class Late {
       id = 'late';
     }
@@ -117,7 +120,7 @@ describe('[1.1] FQN', () => {
     assert.equal(getFqn(Late), undefined);
   });
 
-  test('[1.1.5] a static block reading its own FQN is caught at definition', () => {
+  test('[common-t949] a static block reading its own FQN is caught at definition', () => {
     assert.equal(
       testTool.codeOf(() => {
         @Fqn('com.test.fqn.EarlyReader')
@@ -130,7 +133,7 @@ describe('[1.1] FQN', () => {
     );
   });
 
-  test('[1.1.6] nameOf gives the FQN, else the name, also for instances and anonymous classes', () => {
+  test('[common-t950] nameOf gives the FQN, else the name, also for instances and anonymous classes', () => {
     @Fqn('com.test.fqn.Named')
     class Named {
       id = 'n';
@@ -152,8 +155,8 @@ describe('[1.1] FQN', () => {
   });
 });
 
-describe('[1.2] forwarding', () => {
-  test('[1.2.1] resolves chains to the latest replacement and back to the original', () => {
+describe('forwarding', () => {
+  test('[common-t951] resolves chains to the latest replacement and back to the original', () => {
     const a = {};
     const b = {};
     const c = {};
@@ -170,8 +173,8 @@ describe('[1.2] forwarding', () => {
   });
 });
 
-describe('[1.3] stable topological sort', () => {
-  test('[1.3.1] keeps the written order where unconstrained', () => {
+describe('stable topological sort', () => {
+  test('[common-t952] keeps the written order where unconstrained', () => {
     testMatch.same(stableTopologicalSort(['a', 'b', 'c', 'd'], [{ before: 'd', after: 'b' }]), [
       'a',
       'c',
@@ -180,11 +183,11 @@ describe('[1.3] stable topological sort', () => {
     ]);
   });
 
-  test('[1.3.2] ignores constraints on missing items (optional dependencies)', () => {
+  test('[common-t953] ignores constraints on missing items (optional dependencies)', () => {
     testMatch.same(stableTopologicalSort(['a', 'b'], [{ before: 'x', after: 'a' }]), ['a', 'b']);
   });
 
-  test('[1.3.3] reports a cycle with the source of each constraint', () => {
+  test('[common-t954] reports a cycle with the source of each constraint', () => {
     let error: unknown;
     try {
       stableTopologicalSort(
@@ -204,8 +207,8 @@ describe('[1.3] stable topological sort', () => {
   });
 });
 
-describe('[1.4] decorator definition', () => {
-  test('[1.4.1] records entries and answers queries', () => {
+describe('decorator definition', () => {
+  test('[common-t955] records entries and answers queries', () => {
     const { reg, Controller, Get, Required } = setup();
 
     @Controller.decorate()
@@ -228,7 +231,7 @@ describe('[1.4] decorator definition', () => {
     testMatch.same(new Users().list(), ['']);
   });
 
-  test('[1.4.2] rejects a decorator on a wrong target with its location', () => {
+  test('[common-t956] rejects a decorator on a wrong target with its location', () => {
     const { Get } = setup();
     let error: unknown;
     try {
@@ -245,7 +248,7 @@ describe('[1.4] decorator definition', () => {
     assert.ok((error as DeveloperError).message.includes('field'));
   });
 
-  test('[1.4.3] enforces once/multiple', () => {
+  test('[common-t957] enforces once/multiple', () => {
     const { Controller, Tag } = setup();
     assert.equal(
       testTool.codeOf(() => {
@@ -267,7 +270,7 @@ describe('[1.4] decorator definition', () => {
     );
   });
 
-  test('[1.4.4] rejects duplicate definitions and invalid names', () => {
+  test('[common-t958] rejects duplicate definitions and invalid names', () => {
     const { reg } = setup();
     assert.equal(
       testTool.codeOf(() => reg.define({ fqn: 'test.Controller', targets: ['class'] })),
@@ -283,7 +286,7 @@ describe('[1.4] decorator definition', () => {
     );
   });
 
-  test('[1.4.5] validates options through the whole alias chain', () => {
+  test('[common-t959] validates options through the whole alias chain', () => {
     const reg = new Registry();
     const Max = reg.define<number>({
       fqn: 'test.Max',
@@ -299,8 +302,8 @@ describe('[1.4] decorator definition', () => {
   });
 });
 
-describe('[1.5] inheritance', () => {
-  test('[1.5.1] override hides the parent entry on the same member; inherit keeps both; none drops', () => {
+describe('inheritance', () => {
+  test('[common-t960] override hides the parent entry on the same member; inherit keeps both; none drops', () => {
     const { reg, Get, Controller, Tag, Local } = setup();
 
     @Controller.decorate()
@@ -334,7 +337,7 @@ describe('[1.5] inheritance', () => {
     assert.equal(new Child().find(), 'child');
   });
 
-  test('[1.5.2] ClearProto removes inherited decorators: all, by decorator, by group', () => {
+  test('[common-t961] ClearProto removes inherited decorators: all, by decorator, by group', () => {
     const { reg, Controller, Required, Tag } = setup();
 
     @Controller.decorate()
@@ -363,7 +366,7 @@ describe('[1.5] inheritance', () => {
     assert.equal(reg.has(ClearValidators, Tag), true);
   });
 
-  test('[1.5.3] a repeated overriding decorator keeps every use of one class', () => {
+  test('[common-t962] a repeated overriding decorator keeps every use of one class', () => {
     const { reg } = setup();
     const Header = reg.define<string>({
       fqn: 'test.Header',
@@ -402,7 +405,7 @@ describe('[1.5] inheritance', () => {
     );
   });
 
-  test('[1.5.4] linked classes and typed entries; a subclass drops one decorator (site card reflection)', () => {
+  test('[common-t963] linked classes and typed entries; a subclass drops one decorator (site card reflection)', () => {
     const auditedDef = registry.define({ fqn: 'velo.orders.Audited', targets: ['class'] });
     const Audited = auditedDef.factory(() => auditedDef.decorate());
     @Audited()
@@ -434,7 +437,7 @@ describe('[1.5] inheritance', () => {
     assert.equal(registry.has(LooseOrderDto, auditedDef), true);
   });
 
-  test('[1.5.5] the validators are dropped as a group by their tag; the type check stays', () => {
+  test('[common-t964] the validators are dropped as a group by their tag; the type check stays', () => {
     class RiderDto {
       @Field('leyyo.core.PlainText') @Email() email!: string;
     }
@@ -449,8 +452,8 @@ describe('[1.5] inheritance', () => {
   });
 });
 
-describe('[1.6] alias + extend', () => {
-  test('[1.6.1] an alias is found by queries on the original and carries defaults', () => {
+describe('alias + extend', () => {
+  test('[common-t965] an alias is found by queries on the original and carries defaults', () => {
     const reg = new Registry();
     const Log = reg.define<{ level: string; channel: string }>({
       fqn: 'test.Log',
@@ -486,7 +489,7 @@ describe('[1.6] alias + extend', () => {
     testMatch.same(reg.membersBy(Service, 'audit'), ['save', 'remove']);
   });
 
-  test('[1.6.2] an alias can only narrow', () => {
+  test('[common-t966] an alias can only narrow', () => {
     const reg = new Registry();
     const OnMethod = reg.define({ fqn: 'test.OnMethod', targets: ['method'] });
     assert.equal(
@@ -515,8 +518,8 @@ describe('[1.6] alias + extend', () => {
   });
 });
 
-describe('[1.7] class requirements', () => {
-  test('[1.7.1] a member decorator that requires @Controller fails in a plain class, with location', () => {
+describe('class requirements', () => {
+  test('[common-t967] a member decorator that requires @Controller fails in a plain class, with location', () => {
     const { reg, Get } = setup();
 
     let error: unknown;
@@ -537,7 +540,7 @@ describe('[1.7] class requirements', () => {
     assert.ok((error as DeveloperError).message.includes('com.test.req.ReportService.export'));
   });
 
-  test('[1.7.2] the requirement is satisfied through inheritance', () => {
+  test('[common-t968] the requirement is satisfied through inheritance', () => {
     const { reg, Controller, Get } = setup();
 
     @Controller.decorate()
@@ -552,7 +555,7 @@ describe('[1.7] class requirements', () => {
     assert.equal(reg.has(Child, Get), true);
   });
 
-  test('[1.7.3] member-only classes are checked when first queried', () => {
+  test('[common-t969] member-only classes are checked when first queried', () => {
     const { reg, Get } = setup();
     class MemberOnly {
       @Get.decorate('/m')
@@ -567,8 +570,8 @@ describe('[1.7] class requirements', () => {
   });
 });
 
-describe('[1.8] events', () => {
-  test('[1.8.1] listeners receive past and future applications, including aliases', () => {
+describe('events', () => {
+  test('[common-t970] listeners receive past and future applications, including aliases', () => {
     const reg = new Registry();
     const Mark = reg.define<string>({ fqn: 'test.Mark', targets: ['class'] });
     const Special = Mark.alias({ fqn: 'test.Special' });
@@ -593,8 +596,8 @@ describe('[1.8] events', () => {
   });
 });
 
-describe('[1.9] external assignment and lock', () => {
-  test('[1.9.1] assigns decorators to classes it does not own', () => {
+describe('external assignment and lock', () => {
+  test('[common-t971] assigns decorators to classes it does not own', () => {
     const { reg, Controller, Get } = setup();
     class ThirdParty {
       find(): string {
@@ -615,7 +618,7 @@ describe('[1.9] external assignment and lock', () => {
     assert.equal(new ThirdParty().find(), 'x');
   });
 
-  test('[1.9.2] refuses classes closed for assignment, wrong targets and a locked registry', () => {
+  test('[common-t972] refuses classes closed for assignment, wrong targets and a locked registry', () => {
     const { reg, Controller, Get } = setup();
 
     @ClosedForAssign()
@@ -646,7 +649,7 @@ describe('[1.9] external assignment and lock', () => {
     );
   });
 
-  test('[1.9.3] lock checks the requirements of known classes', () => {
+  test('[common-t973] lock checks the requirements of known classes', () => {
     const { reg, Controller, Get } = setup();
     class Plain {
       run(): string {
@@ -670,8 +673,8 @@ describe('[1.9] external assignment and lock', () => {
   });
 });
 
-describe('[1.10] single copy', () => {
-  test('[1.10.1] the global registry is shared through globalThis and versioned', () => {
+describe('single copy', () => {
+  test('[common-t974] the global registry is shared through globalThis and versioned', () => {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
       version: string;
     };
@@ -683,14 +686,14 @@ describe('[1.10] single copy', () => {
     assert.equal(slot.version, CORE_VERSION);
   });
 
-  test('[1.10.2] built-in decorators live in the global registry', () => {
+  test('[common-t975] built-in decorators live in the global registry', () => {
     assert.notEqual(registry.findDefinition('leyyo.core.ClearProto'), undefined);
     assert.notEqual(registry.findDefinition('leyyo.core.Fqn'), undefined);
   });
 });
 
-describe('[1.11] categories, tags, contexts and lookup', () => {
-  test('[1.11.1] a definition has one category, any tags and optional contexts', () => {
+describe('categories, tags, contexts and lookup', () => {
+  test('[common-t976] a definition has one category, any tags and optional contexts', () => {
     const reg = new Registry();
     const Plain = reg.define({ fqn: 'test.lookup.Plain', targets: ['class'] });
     const Check = reg.define({
@@ -710,7 +713,7 @@ describe('[1.11] categories, tags, contexts and lookup', () => {
     testMatch.same(reg.definitions({ context: 'ws' }), [Plain, Check]);
   });
 
-  test('[1.11.2] rejects unknown and reserved categories, unknown contexts, middleware without contexts', () => {
+  test('[common-t977] rejects unknown and reserved categories, unknown contexts, middleware without contexts', () => {
     const reg = new Registry();
     const codeOfDefine = (spec: Parameters<Registry['define']>[0]) =>
       testTool.codeOf(() => reg.define(spec));
@@ -743,7 +746,7 @@ describe('[1.11] categories, tags, contexts and lookup', () => {
     );
   });
 
-  test('[1.11.3] finds a definition by its decorator function or its FQN', () => {
+  test('[common-t978] finds a definition by its decorator function or its FQN', () => {
     const reg = new Registry();
     const def = reg.define<string>({ fqn: 'test.lookup.Named', targets: ['class'] });
     const Named = def.factory((name: string) => def.decorate(name));
@@ -759,7 +762,7 @@ describe('[1.11] categories, tags, contexts and lookup', () => {
     assert.equal(registry.get(ClearProto).fqn, 'leyyo.core.ClearProto');
   });
 
-  test('[1.11.4] system decorators cannot be aliased; decorators with own work cannot be assigned', () => {
+  test('[common-t979] system decorators cannot be aliased; decorators with own work cannot be assigned', () => {
     assert.equal(
       testTool.codeOf(() => registry.get(Fqn).alias({ fqn: 'test.lookup.MyFqn' })),
       'leyyo.core.decorator.system-alias',
@@ -781,7 +784,7 @@ describe('[1.11] categories, tags, contexts and lookup', () => {
     );
   });
 
-  test('[1.11.5] an alias keeps the category and can only narrow contexts', () => {
+  test('[common-t980] an alias keeps the category and can only narrow contexts', () => {
     const reg = new Registry();
     const Base = reg.define({
       fqn: 'test.lookup.Base',
@@ -798,7 +801,7 @@ describe('[1.11] categories, tags, contexts and lookup', () => {
       'leyyo.core.decorator.alias-widens',
     );
   });
-  test('[1.11.6] queries and ClearProto take a decorator as its factory too; a wrong value is a developer error', () => {
+  test('[common-t981] queries and ClearProto take a decorator as its factory too; a wrong value is a developer error', () => {
     // Velo's audit marker of its catalog classes, written the way an application writes one.
     const auditedDef = registry.define({ fqn: 'velo.catalog.Audited', targets: ['class'] });
     const Audited = auditedDef.factory(() => auditedDef.decorate());
@@ -824,8 +827,8 @@ describe('[1.11] categories, tags, contexts and lookup', () => {
   });
 });
 
-describe('[1.12] project namespace', () => {
-  test('[1.12.1] builds FQNs from one prefix, also for narrower namespaces', () => {
+describe('project namespace', () => {
+  test('[common-t982] builds FQNs from one prefix, also for narrower namespaces', () => {
     const FQN = defineNamespace('test.scope.sales');
     assert.equal(FQN.of('UserService'), 'test.scope.sales.UserService');
     assert.equal(FQN.sub('orders').of('Item'), 'test.scope.sales.orders.Item');
@@ -840,7 +843,7 @@ describe('[1.12] project namespace', () => {
     );
   });
 
-  test('[1.12.2] @Fqn with a namespace adds the class name', () => {
+  test('[common-t983] @Fqn with a namespace adds the class name', () => {
     const FQN = defineNamespace('test.scope.billing');
     @Fqn(FQN)
     class InvoiceService {
@@ -852,8 +855,56 @@ describe('[1.12] project namespace', () => {
   });
 });
 
-describe('[1.13] the symbol of the metadata', () => {
-  test('[1.13.1] a class decorated with no metadata (before the polyfill) is a developer error', () => {
+describe('a namespace derived from the package name (common-220)', () => {
+  test('[common-t984] derives the scope and the name without @ and dashes', () => {
+    assert.equal(namespaceTool.derive('@acme/sales-api'), 'acme.salesapi');
+    assert.equal(namespaceTool.derive('sales-api'), 'salesapi');
+    assert.equal(namespaceTool.derive('@velo-shop/orders'), 'veloshop.orders');
+    assert.equal(
+      testTool.codeOf(() => namespaceTool.derive('@3d/printer')),
+      'leyyo.core.fqn.underivable',
+    );
+  });
+
+  test('[common-t985] without a prefix the calling package names it; a given prefix always wins', () => {
+    // This test belongs to @leyyo/core.
+    assert.equal(defineNamespace().prefix, 'leyyo.core');
+    assert.equal(defineNamespace('velo.sales').prefix, 'velo.sales');
+  });
+
+  test('[common-t986] a derived namespace that left the lock of the manifest is a developer warning', () => {
+    const root = mkdtempSync(join(tmpdir(), 'leyyo-namespace-'));
+    onTestFinished(() => {
+      rmSync(root, { recursive: true, force: true });
+    });
+    mkdirSync(join(root, 'dist'));
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@acme/sales-api' }));
+    writeFileSync(
+      join(root, 'dist', 'leyyo.manifest.json'),
+      JSON.stringify({ namespace: { prefix: 'acme.sales', derivedFrom: '@acme/sales' } }),
+    );
+    testMatch.same(namespaceTool.packageOf(join(root, 'src', 'namespace.ts')), {
+      name: '@acme/sales-api',
+      root,
+    });
+    const lock = namespaceTool.lockOf(root);
+    testMatch.same(lock, { prefix: 'acme.sales', derivedFrom: '@acme/sales' });
+    // Don't do it: rename a package whose namespace is derived; every FQN of it would change.
+    const warning = namespaceTool.check('@acme/sales-api', 'acme.salesapi', lock);
+    assert.equal(warning?.key, 'leyyo.core.namespace.changed');
+    testMatch.like(warning.params, { locked: 'acme.sales', derived: 'acme.salesapi' });
+    assert.equal(namespaceTool.check('@acme/sales', 'acme.sales', lock), undefined);
+    // An older manifest keeps only its fqnPrefix, which is the lock then.
+    writeFileSync(
+      join(root, 'dist', 'leyyo.manifest.json'),
+      JSON.stringify({ fqnPrefix: 'acme.sales' }),
+    );
+    testMatch.same(namespaceTool.lockOf(root), { prefix: 'acme.sales' });
+  });
+});
+
+describe('the symbol of the metadata', () => {
+  test('[common-t987] a class decorated with no metadata (before the polyfill) is a developer error', () => {
     const { Controller } = setup();
     class Early {
       readonly label = 'early';
@@ -875,7 +926,7 @@ describe('[1.13] the symbol of the metadata', () => {
     );
   });
 
-  test('[1.13.2] Symbol.metadata replaced after the core set it fails the next decorator', () => {
+  test('[common-t988] Symbol.metadata replaced after the core set it fails the next decorator', () => {
     const { Controller } = setup();
     const holder = Symbol as { metadata?: symbol | undefined };
     const kept = holder.metadata;
@@ -895,8 +946,8 @@ describe('[1.13] the symbol of the metadata', () => {
   });
 });
 
-describe('[1.14] instance rules of a class', () => {
-  test('[1.14.1] a static class is never created; its static members work', () => {
+describe('instance rules of a class', () => {
+  test('[common-t989] a static class is never created; its static members work', () => {
     @StaticClass()
     class Currencies {
       static readonly base = 'EUR';
@@ -912,7 +963,7 @@ describe('[1.14] instance rules of a class', () => {
     );
   });
 
-  test('[1.14.2] a singleton is created once; a subclass has its own instance', () => {
+  test('[common-t990] a singleton is created once; a subclass has its own instance', () => {
     @Singleton()
     class SlugToolImpl {
       create(text: string): string {
@@ -934,7 +985,7 @@ describe('[1.14] instance rules of a class', () => {
     );
   });
 
-  test('[1.14.3] a final class is created as it is; a subclass of it is refused', () => {
+  test('[common-t991] a final class is created as it is; a subclass of it is refused', () => {
     @FinalClass()
     class Money {
       constructor(readonly amount: number) {}
@@ -946,7 +997,7 @@ describe('[1.14] instance rules of a class', () => {
     testMatch.like(error.params, { class: 'Money', subclass: 'Discount' });
   });
 
-  test('[1.14.4] the rules keep the FQN and the decorators of the class', () => {
+  test('[common-t992] the rules keep the FQN and the decorators of the class', () => {
     @Singleton()
     @Fqn('velo.shop.PriceTool')
     class PriceTool {}

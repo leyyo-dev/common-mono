@@ -1,4 +1,12 @@
-import { config, DeveloperError, Field, Config, Injectable, OnBootstrap } from '@leyyo/core';
+import {
+  config,
+  DeveloperError,
+  Field,
+  Config,
+  Injectable,
+  OnBootstrap,
+  registry,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
@@ -35,15 +43,15 @@ function assertLinear(small: () => void, large: () => void): void {
   );
 }
 
-describe('[48.1] config sources', () => {
-  test('[48.1.1] an empty source gives no keys and is named test', () => {
+describe('config sources', () => {
+  test('[common-t1054] an empty source gives no keys and is named test', () => {
     const source = testTool.source();
     assert.equal(source.name, 'test');
     testMatch.same([...source.keys()], []);
     assert.equal(source.get('ANY'), undefined);
   });
 
-  test('[48.1.2] a source reads its values live and clears them from the given values', () => {
+  test('[common-t1055] a source reads its values live and clears them from the given values', () => {
     @Config('testing.test.Db', { prefix: 'TT_DB' })
     class DbConfig {
       @Field('leyyo.core.Integer') port = 1;
@@ -64,8 +72,8 @@ describe('[48.1] config sources', () => {
   });
 });
 
-describe('[48.2] what a call throws', () => {
-  test('[48.2.1] errorOf gives the thrown value, undefined when the call returns', () => {
+describe('what a call throws', () => {
+  test('[common-t1056] errorOf gives the thrown value, undefined when the call returns', () => {
     const error = new DeveloperError('testing-test.wrong');
     assert.equal(
       testTool.errorOf(() => {
@@ -79,7 +87,7 @@ describe('[48.2] what a call throws', () => {
     );
   });
 
-  test('[48.2.2] rejectionOf takes a promise or a call, sync throws included', async () => {
+  test('[common-t1057] rejectionOf takes a promise or a call, sync throws included', async () => {
     const error = new DeveloperError('testing-test.wrong');
     assert.equal(await testTool.rejectionOf(Promise.reject(error)), error);
     assert.equal(
@@ -91,7 +99,7 @@ describe('[48.2] what a call throws', () => {
     assert.equal(await testTool.rejectionOf(() => Promise.resolve(1)), undefined);
   });
 
-  test('[48.2.3] codeOf gives the key of a developer error and names any other error', async () => {
+  test('[common-t1058] codeOf gives the key of a developer error and names any other error', async () => {
     assert.equal(
       testTool.codeOf(() => {
         throw new DeveloperError('testing-test.wrong');
@@ -116,8 +124,8 @@ describe('[48.2] what a call throws', () => {
   });
 });
 
-describe('[48.3] waiting', () => {
-  test('[48.3.1] settle runs after the timers queued before it, flush after queued I/O callbacks', async () => {
+describe('waiting', () => {
+  test('[common-t1059] settle runs after the timers queued before it, flush after queued I/O callbacks', async () => {
     const order: string[] = [];
     setTimeout(() => order.push('timer'), 0);
     setImmediate(() => order.push('immediate'));
@@ -131,8 +139,8 @@ describe('[48.3] waiting', () => {
   });
 });
 
-describe('[48.4] the recording transport', () => {
-  test('[48.4.1] keeps what it is sent, also in a list of the test', async () => {
+describe('the recording transport', () => {
+  test('[common-t1060] keeps what it is sent, also in a list of the test', async () => {
     const mine: { channel: string; data: object }[] = [];
     const transport = testTool.transport(mine);
     await transport.send('a', { x: 1 });
@@ -140,7 +148,7 @@ describe('[48.4] the recording transport', () => {
     testMatch.same(mine, transport.sent);
   });
 
-  test('[48.4.2] answers requests with its answer, rejects with an Error answer', async () => {
+  test('[common-t1061] answers requests with its answer, rejects with an Error answer', async () => {
     const transport = testTool.transport();
     assert.equal(await transport.request('q'), undefined);
     transport.answer = { ok: true };
@@ -151,7 +159,7 @@ describe('[48.4] the recording transport', () => {
     testMatch.same(transport.asked, ['q', 'q', 'q']);
   });
 
-  test('[48.4.3] delivers to a consumed channel until the consumer stops', async () => {
+  test('[common-t1062] delivers to a consumed channel until the consumer stops', async () => {
     const transport = testTool.transport();
     const got: unknown[] = [];
     const stop = await transport.consume(
@@ -173,8 +181,8 @@ describe('[48.4] the recording transport', () => {
   });
 });
 
-describe('[48.5] a lifecycle of its own', () => {
-  test('[48.5.1] sees only the given classes and passes the other options on', async () => {
+describe('a lifecycle of its own', () => {
+  test('[common-t1063] sees only the given classes and passes the other options on', async () => {
     const log: string[] = [];
     @Injectable()
     class Db {
@@ -192,8 +200,22 @@ describe('[48.5] a lifecycle of its own', () => {
   });
 });
 
-describe('[48.6] the keys of a server suite', () => {
-  test('[48.6.1] envOf takes the non-empty keys of a prefix in camelCase', () => {
+describe('a test lifecycle checks the real registry (common-150)', () => {
+  test('[common-t1064] its start checks the process registry and leaves it open for the other tests', async () => {
+    const check = vi.spyOn(registry, 'check');
+    onTestFinished(() => {
+      check.mockRestore();
+    });
+    const lifecycle = testTool.lifecycle([]);
+    await lifecycle.start();
+    await lifecycle.stop();
+    assert.ok(check.mock.calls.length > 0);
+    assert.equal(registry.isLocked, false);
+  });
+});
+
+describe('the keys of a server suite', () => {
+  test('[common-t1065] envOf takes the non-empty keys of a prefix in camelCase', () => {
     const env = {
       GRAPHDB_NEO4J_URL: 'bolt://localhost:7687',
       GRAPHDB_NEO4J_USER: 'neo4j',
@@ -210,7 +232,7 @@ describe('[48.6] the keys of a server suite', () => {
     testMatch.same(testTool.envOf('NONE', env), {});
   });
 
-  test('[48.6.2] reads process.env by default', () => {
+  test('[common-t1066] reads process.env by default', () => {
     vi.stubEnv('TESTING_TEST_KEY_NAME', 'v');
     onTestFinished(() => {
       vi.unstubAllEnvs();
@@ -219,7 +241,7 @@ describe('[48.6] the keys of a server suite', () => {
   });
 });
 
-describe('[48.7] matching like toEqual and toMatchObject', () => {
+describe('matching like toEqual and toMatchObject', () => {
   class List<T> extends Array<T> {}
   class Range {
     constructor(
@@ -228,7 +250,7 @@ describe('[48.7] matching like toEqual and toMatchObject', () => {
     ) {}
   }
 
-  test('[48.7.1] same: deep equality without prototypes, undefined keys left out', () => {
+  test('[common-t1067] same: deep equality without prototypes, undefined keys left out', () => {
     assert.doesNotThrow(() => {
       testMatch.same(List.from([1, 2]), [1, 2]);
       testMatch.same(new Range(1, 2), { from: 1, to: 2 });
@@ -247,7 +269,7 @@ describe('[48.7] matching like toEqual and toMatchObject', () => {
     });
   });
 
-  test('[48.7.2] like: a partial match, deep, arrays of the same length', () => {
+  test('[common-t1068] like: a partial match, deep, arrays of the same length', () => {
     assert.doesNotThrow(() => {
       testMatch.like(
         { a: 1, b: { c: 2, d: 3 }, e: [{ f: 1, g: 2 }] },
@@ -266,7 +288,7 @@ describe('[48.7] matching like toEqual and toMatchObject', () => {
     });
   });
 
-  test('[48.7.3] like reads an error by its fields: name, message, code and params', () => {
+  test('[common-t1069] like reads an error by its fields: name, message, code and params', () => {
     const error = new DeveloperError('test.key', 'A message', { a: 1, b: 2 });
     assert.doesNotThrow(() => {
       testMatch.like(error, { code: 'test.key', params: { a: 1 } });
@@ -277,7 +299,7 @@ describe('[48.7] matching like toEqual and toMatchObject', () => {
     });
   });
 
-  test('[48.7.4] error: a check for assert.throws and assert.rejects', async () => {
+  test('[common-t1070] error: a check for assert.throws and assert.rejects', async () => {
     const check = testMatch.error({ code: 'test.key' });
     assert.equal(check(new DeveloperError('test.key', 'x')), true);
     assert.throws(() => check(new DeveloperError('other.key', 'x')));
@@ -287,7 +309,7 @@ describe('[48.7] matching like toEqual and toMatchObject', () => {
     );
   });
 
-  test('[48.7.5] markers: anyOf, text and someOf inside same and like', () => {
+  test('[common-t1071] markers: anyOf, text and someOf inside same and like', () => {
     assert.doesNotThrow(() => {
       testMatch.same(
         { at: new Date(1), id: 'order-7', tags: ['a', 'b', 'c'] },
@@ -310,7 +332,7 @@ describe('[48.7] matching like toEqual and toMatchObject', () => {
     });
   });
 
-  test('[48.7.6] maps and sets compare in any order; someOf inside like matches its items partially', () => {
+  test('[common-t1072] maps and sets compare in any order; someOf inside like matches its items partially', () => {
     assert.doesNotThrow(() => {
       testMatch.same(new Set(['b', 'a', { id: 1 }]), new Set([{ id: 1 }, 'a', 'b']));
       testMatch.same(
@@ -342,7 +364,7 @@ describe('[48.7] matching like toEqual and toMatchObject', () => {
     });
   });
 
-  test('[48.7.7] typed arrays and DataViews compare in linear time, by element and by byte', () => {
+  test('[common-t1073] typed arrays and DataViews compare in linear time, by element and by byte', () => {
     const size = 256 * 1024;
     const bytesOf = (n: number): Uint8Array => new Uint8Array(n).map((_v, index) => index % 251);
     const bytes = bytesOf(size);
@@ -393,7 +415,7 @@ describe('[48.7] matching like toEqual and toMatchObject', () => {
     testMatch.same([1, 2], new Uint8Array([1, 2]));
   });
 
-  test('[48.7.8] a large object checks its keys in linear time', () => {
+  test('[common-t1074] a large object checks its keys in linear time', () => {
     const objectOf = (n: number): Record<string, number> => {
       const made: Record<string, number> = {};
       for (let index = 0; index < n; index++) {
@@ -425,8 +447,8 @@ describe('[48.7] matching like toEqual and toMatchObject', () => {
   });
 });
 
-describe('[48.8] waiting for a condition', () => {
-  test('[48.8.1] until resolves with the first truthy value; a throw counts as not yet', async () => {
+describe('waiting for a condition', () => {
+  test('[common-t1075] until resolves with the first truthy value; a throw counts as not yet', async () => {
     let calls = 0;
     const value = await testTool.until(
       () => {
@@ -442,7 +464,7 @@ describe('[48.8] waiting for a condition', () => {
     assert.equal(await testTool.until(() => Promise.resolve('ready')), 'ready');
   });
 
-  test('[48.8.2] until fails as a developer error after its timeout, with the last error', async () => {
+  test('[common-t1076] until fails as a developer error after its timeout, with the last error', async () => {
     const error = await testTool.rejectionOf(
       testTool.until(
         () => {

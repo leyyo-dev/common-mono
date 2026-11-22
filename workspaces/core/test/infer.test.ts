@@ -64,8 +64,8 @@ afterEach(() => {
   }
 });
 
-describe('[53.1] @Infer', () => {
-  test('[53.1.1] takes the fields of the class from its record, in their order', () => {
+describe('@Infer', () => {
+  test('[common-t737] takes the fields of the class from its record, in their order', () => {
     useRecords({
       'velo.infer.Order': {
         fields: { total: { type: 'number' }, note: { type: 'string | undefined' } },
@@ -87,7 +87,7 @@ describe('[53.1] @Infer', () => {
     testMatch.same(parseInput<Order>({ total: 5 }, Order).total, 5);
   });
 
-  test('[53.1.2] a @Field on a field wins over its record', () => {
+  test('[common-t738] a @Field on a field wins over its record', () => {
     useRecords({
       'velo.infer.Wins': { fields: { size: { type: 'string' }, rest: { type: 'boolean' } } },
     });
@@ -103,7 +103,7 @@ describe('[53.1] @Infer', () => {
     );
   });
 
-  test('[53.1.3] a validator FQN as the type implies the validator and its canonical pipe', () => {
+  test('[common-t739] a validator FQN as the type implies the validator and its canonical pipe', () => {
     useRecords({ 'velo.infer.Contact': { fields: { email: { type: 'leyyo.core.Email' } } } });
     @Infer()
     @Fqn('velo.infer.Contact')
@@ -117,7 +117,7 @@ describe('[53.1] @Infer', () => {
     assert.throws(() => parseInput({ email: 'nope' }, Contact), ValidationError);
   });
 
-  test('[53.1.4] a validator of the same FQN on the field replaces the implied one', () => {
+  test('[common-t740] a validator of the same FQN on the field replaces the implied one', () => {
     useRecords({ 'velo.infer.Site': { fields: { url: { type: 'leyyo.core.Url' } } } });
     @Infer()
     @Fqn('velo.infer.Site')
@@ -132,7 +132,7 @@ describe('[53.1] @Infer', () => {
     );
   });
 
-  test('[53.1.5] a missing record fails at the first use, never as the class is defined', () => {
+  test('[common-t741] a missing record fails at the first use, never as the class is defined', () => {
     useRecords({});
     @Infer()
     @Fqn('velo.infer.Missing')
@@ -145,7 +145,7 @@ describe('[53.1] @Infer', () => {
     );
   });
 
-  test('[53.1.6] an @Infer class without an FQN is a developer error at its first use', () => {
+  test('[common-t742] an @Infer class without an FQN is a developer error at its first use', () => {
     useRecords({});
     @Infer()
     class Nameless {
@@ -157,7 +157,7 @@ describe('[53.1] @Infer', () => {
     );
   });
 
-  test('[53.1.7] the files are read once, until a reset', () => {
+  test('[common-t743] the files are read once, until a reset', () => {
     const file = useRecords({ 'velo.infer.Once': { fields: { a: { type: 'string' } } } });
     assert.ok(typeRecords.find('velo.infer.Once') !== undefined);
     writeFileSync(file, JSON.stringify({ version: 1, types: {} }));
@@ -166,7 +166,7 @@ describe('[53.1] @Infer', () => {
     assert.equal(typeRecords.find('velo.infer.Once'), undefined);
   });
 
-  test('[53.1.8] a file of another layout is a developer error', () => {
+  test('[common-t744] a file of another layout is a developer error', () => {
     useRecords({}, 2);
     assert.equal(
       testTool.codeOf(() => typeRecords.find('x.Y')),
@@ -174,7 +174,7 @@ describe('[53.1] @Infer', () => {
     );
   });
 
-  test('[53.1.9] the type parameters and the parents come from the record', () => {
+  test('[common-t745] the type parameters and the parents come from the record', () => {
     useRecords({
       'velo.infer.Base': { fields: { id: { type: 'string' } } },
       'velo.infer.Page': {
@@ -197,8 +197,8 @@ describe('[53.1] @Infer', () => {
   });
 });
 
-describe('[53.2] format types', () => {
-  test('[53.2.1] a validator FQN in @Field casts to its primitive and checks the value', () => {
+describe('format types', () => {
+  test('[common-t746] a validator FQN in @Field casts to its primitive and checks the value', () => {
     class Server {
       @Field('leyyo.core.Port') port!: number;
     }
@@ -232,8 +232,8 @@ class Audited {
   @Field('string') by!: string;
 }
 
-describe('[53.3] utility types in the type expression', () => {
-  test('[53.3.1] Partial makes every field of a DTO optional', () => {
+describe('utility types in the type expression', () => {
+  test('[common-t747] Partial makes every field of a DTO optional', () => {
     class Patch {
       @Field('Partial<velo.ops.Order>') patch!: Partial<Order>;
     }
@@ -241,7 +241,7 @@ describe('[53.3] utility types in the type expression', () => {
     testMatch.same([patch.id, patch.total, patch.lines], [undefined, 3, undefined]);
   });
 
-  test('[53.3.2] Pick and Omit keep or drop the named fields', () => {
+  test('[common-t748] Pick and Omit keep or drop the named fields', () => {
     class Views {
       @Field("Pick<velo.ops.Order, 'id' | 'total'>") pick!: Pick<Order, 'id' | 'total'>;
       @Field("Omit<velo.ops.Order, 'lines'>") omit!: Omit<Order, 'lines'>;
@@ -254,14 +254,14 @@ describe('[53.3] utility types in the type expression', () => {
     testMatch.same([views.pick.id, views.pick.total, views.omit.id], ['a', 1, 'b']);
   });
 
-  test('[53.3.3] Required takes undefined out of the optional fields', () => {
+  test('[common-t749] Required takes undefined out of the optional fields', () => {
     class Full {
       @Field("Required<Pick<velo.ops.Order, 'id' | 'total'>>") full!: Required<Order>;
     }
     assert.ok(pathsOf(() => parseInput({ full: { id: 'a' } }, Full)).includes('$.full.total'));
   });
 
-  test('[53.3.4] NonNullable takes undefined and null out of a type', () => {
+  test('[common-t750] NonNullable takes undefined and null out of a type', () => {
     class Strict {
       @Field('NonNullable<string | undefined | null>') name!: string;
     }
@@ -271,7 +271,7 @@ describe('[53.3] utility types in the type expression', () => {
     );
   });
 
-  test('[53.3.5] an intersection of DTOs keeps the fields of both', () => {
+  test('[common-t751] an intersection of DTOs keeps the fields of both', () => {
     class Both {
       @Field('velo.ops.Audited & Pick<velo.ops.Order, "id">') both!: Audited & Pick<Order, 'id'>;
     }
@@ -279,7 +279,7 @@ describe('[53.3] utility types in the type expression', () => {
     testMatch.same(Object.keys(both).sort(), ['by', 'id']);
   });
 
-  test('[53.3.6] nested forms report their problems at their path', () => {
+  test('[common-t752] nested forms report their problems at their path', () => {
     class Patch {
       @Field('Partial<velo.ops.Order>') patch!: Partial<Order>;
     }
@@ -289,7 +289,7 @@ describe('[53.3] utility types in the type expression', () => {
     );
   });
 
-  test('[53.3.7] a utility type over something that is no DTO is a developer error', () => {
+  test('[common-t753] a utility type over something that is no DTO is a developer error', () => {
     class Wrong {
       @Field('Partial<string>') x!: string;
     }
@@ -300,8 +300,8 @@ describe('[53.3] utility types in the type expression', () => {
   });
 });
 
-describe('[53.4] rules of a record', () => {
-  test('[53.4.1] the rules of a record run in their order, with their options', () => {
+describe('rules of a record', () => {
+  test('[common-t754] the rules of a record run in their order, with their options', () => {
     useRecords({
       'velo.infer.Mail': {
         fields: {
@@ -332,7 +332,7 @@ describe('[53.4] rules of a record', () => {
     );
   });
 
-  test('[53.4.2] a rule no package defines is a developer error at the first use', () => {
+  test('[common-t755] a rule no package defines is a developer error at the first use', () => {
     useRecords({
       'velo.infer.Odd': {
         fields: { x: { type: 'string', rules: [{ fqn: 'velo.Nope' }] } },
@@ -350,8 +350,8 @@ describe('[53.4] rules of a record', () => {
   });
 });
 
-describe('[53.5] shapes', () => {
-  test('[53.5.1] an interface named by its FQN casts to a plain object of its fields', () => {
+describe('shapes', () => {
+  test('[common-t756] an interface named by its FQN casts to a plain object of its fields', () => {
     useRecords({
       'velo.shape.CreateOrder': {
         fields: { id: { type: 'string' }, total: { type: 'number' } },
@@ -369,7 +369,7 @@ describe('[53.5] shapes', () => {
     );
   });
 
-  test('[53.5.2] defineShape adds what the type cannot say', () => {
+  test('[common-t757] defineShape adds what the type cannot say', () => {
     useRecords({
       'velo.shape.Account': {
         fields: { name: { type: 'string' }, password: { type: 'string' } },
@@ -389,7 +389,7 @@ describe('[53.5] shapes', () => {
     );
   });
 
-  test('[53.5.3] defineShape without an FQN, after a use, or twice is a developer error', () => {
+  test('[common-t758] defineShape without an FQN, after a use, or twice is a developer error', () => {
     useRecords({ 'velo.shape.Used': { fields: { a: { type: 'string' } } } });
     assert.equal(
       testTool.codeOf(() => {
@@ -413,7 +413,7 @@ describe('[53.5] shapes', () => {
     );
   });
 
-  test('[53.5.4] fieldsOfNode reads the fields of a class or a shape', () => {
+  test('[common-t759] fieldsOfNode reads the fields of a class or a shape', () => {
     useRecords({ 'velo.shape.Reader': { fields: { a: { type: 'string' } } } });
     testMatch.same(
       fieldsOfNode(refType('velo.shape.Reader'))?.map((f) => f.name),
@@ -438,8 +438,8 @@ const HasAny = defineValidator<readonly string[]>({
       : { keys: keys.join(', ') },
 });
 
-describe('[53.6] class-level rules', () => {
-  test('[53.6.1] a validator with the class target checks the whole input of the DTO', () => {
+describe('class-level rules', () => {
+  test('[common-t760] a validator with the class target checks the whole input of the DTO', () => {
     @HasAny(['email', 'phone'])
     class Contact {
       @Field('string | undefined') email?: string;
@@ -456,7 +456,7 @@ describe('[53.6] class-level rules', () => {
     );
   });
 
-  test('[53.6.2] the rules of a record check the whole value of a shape', () => {
+  test('[common-t761] the rules of a record check the whole value of a shape', () => {
     useRecords({
       'velo.shape.Reach': {
         fields: { email: { type: 'string | undefined' }, phone: { type: 'string | undefined' } },
@@ -472,7 +472,7 @@ describe('[53.6] class-level rules', () => {
     );
   });
 
-  test('[53.6.3] a validator without the class target cannot be put on a class', () => {
+  test('[common-t762] a validator without the class target cannot be put on a class', () => {
     assert.equal(
       testTool.codeOf(() => {
         @Url()
@@ -484,8 +484,8 @@ describe('[53.6] class-level rules', () => {
   });
 });
 
-describe('[53.7] undeclared fields, limits and marks', () => {
-  test('[53.7.1] by default undeclared fields are dropped and logged by key, once a minute', () => {
+describe('undeclared fields, limits and marks', () => {
+  test('[common-t763] by default undeclared fields are dropped and logged by key, once a minute', () => {
     const lines = logger.$testCapture();
     class Plain {
       @Field('string') name!: string;
@@ -501,7 +501,7 @@ describe('[53.7] undeclared fields, limits and marks', () => {
     assert.ok(!JSON.stringify(dropped).includes('admin'));
   });
 
-  test('[53.7.2] @AllowExtraProperties keeps them, @Strict and extra reject refuse them', () => {
+  test('[common-t764] @AllowExtraProperties keeps them, @Strict and extra reject refuse them', () => {
     @AllowExtraProperties()
     class Open {
       @Field('string') name!: string;
@@ -528,7 +528,7 @@ describe('[53.7] undeclared fields, limits and marks', () => {
     );
   });
 
-  test('[53.7.3] the application default and the marker of a record decide the rest', () => {
+  test('[common-t765] the application default and the marker of a record decide the rest', () => {
     useRecords({
       'velo.limits.Loose': { extra: 'allow', fields: { a: { type: 'string' } } },
     });
@@ -548,7 +548,7 @@ describe('[53.7] undeclared fields, limits and marks', () => {
     });
   });
 
-  test('[53.7.4] too many items or keys are reported, never walked', () => {
+  test('[common-t766] too many items or keys are reported, never walked', () => {
     class Bulk {
       @Field('number[]') items!: number[];
       @Field('Record<string, number>') map!: Record<string, number>;
@@ -563,7 +563,7 @@ describe('[53.7] undeclared fields, limits and marks', () => {
     );
   });
 
-  test('[53.7.5] a server-set field ignores its input value', () => {
+  test('[common-t767] a server-set field ignores its input value', () => {
     class Item {
       @ServerSet() @Field('string | undefined') id?: string;
       @Field('string') name!: string;
@@ -584,7 +584,7 @@ describe('[53.7] undeclared fields, limits and marks', () => {
     });
   });
 
-  test('[53.7.6] a format default fills a missing value; a secret is masked in logs', () => {
+  test('[common-t768] a format default fills a missing value; a secret is masked in logs', () => {
     useRecords({
       'velo.limits.Page': {
         fields: {
@@ -608,7 +608,7 @@ describe('[53.7] undeclared fields, limits and marks', () => {
     );
   });
 
-  test('[53.7.7] a cast of an answer logs its dropped fields as output, apart from the input', () => {
+  test('[common-t769] a cast of an answer logs its dropped fields as output, apart from the input', () => {
     const lines = logger.$testCapture();
     class Shared {
       @Field('string') name!: string;
@@ -626,7 +626,7 @@ describe('[53.7] undeclared fields, limits and marks', () => {
     );
   });
 
-  test('[53.7.8] a server-set field of a required type takes no input and is not checked before the server sets it', () => {
+  test('[common-t770] a server-set field of a required type takes no input and is not checked before the server sets it', () => {
     // A Velo order: the server gives the id and the total; the caller sends the bike only.
     class Order {
       @Field('leyyo.core.PlainText') @ServerSet() id!: string;
@@ -639,7 +639,7 @@ describe('[53.7] undeclared fields, limits and marks', () => {
     assert.ok(pathsOf(() => parseInput({ id: 'forged' }, Order)).includes('$.bikeId'));
   });
 
-  test('[53.7.9] a @Strict DTO refuses unknown input fields but drops them from an answer', () => {
+  test('[common-t771] a @Strict DTO refuses unknown input fields but drops them from an answer', () => {
     const lines = logger.$testCapture();
     // A Velo bike as the API answers it; the row of the store has a column the API does not show.
     @Strict()
@@ -664,8 +664,8 @@ describe('[53.7] undeclared fields, limits and marks', () => {
   });
 });
 
-describe('[53.8] union aliases', () => {
-  test('[53.8.1] a discriminant picks the member; a wrong one is reported at its field', () => {
+describe('union aliases', () => {
+  test('[common-t772] a discriminant picks the member; a wrong one is reported at its field', () => {
     useRecords({
       'velo.pay.Card': {
         fields: { kind: { type: "'card'" }, number: { type: 'string' } },
@@ -696,7 +696,7 @@ describe('[53.8] union aliases', () => {
     );
   });
 
-  test('[53.8.2] without a discriminant the members are told apart by their keys', () => {
+  test('[common-t773] without a discriminant the members are told apart by their keys', () => {
     useRecords({
       'velo.pay.A': { fields: { a: { type: 'string' } } },
       'velo.pay.B': { fields: { b: { type: 'number' } } },
@@ -709,8 +709,8 @@ describe('[53.8] union aliases', () => {
   });
 });
 
-describe('[53.9] PlainText and Integer', () => {
-  test('[53.9.1] they cast as text and integer do', () => {
+describe('PlainText and Integer', () => {
+  test('[common-t774] they cast as text and integer do', () => {
     class Form {
       @Field('leyyo.core.PlainText') name!: string;
       @Field('leyyo.core.Integer') age!: number;
@@ -723,7 +723,7 @@ describe('[53.9] PlainText and Integer', () => {
     ]);
   });
 
-  test('[53.9.2] their options come from the record and are checked', () => {
+  test('[common-t775] their options come from the record and are checked', () => {
     useRecords({
       'velo.fmt.Person': {
         fields: {
@@ -743,8 +743,8 @@ describe('[53.9] PlainText and Integer', () => {
   });
 });
 
-describe('[53.10] files of packages and of the application', () => {
-  test('[53.10.1] a merged file of the application is the only file read', () => {
+describe('files of packages and of the application', () => {
+  test('[common-t776] a merged file of the application is the only file read', () => {
     const file = useRecords({ 'velo.app.Only': { fields: { a: { type: 'string' } } } });
     writeFileSync(
       file,
@@ -759,7 +759,7 @@ describe('[53.10] files of packages and of the application', () => {
     assert.ok(typeRecords.find('velo.app.Only') !== undefined);
   });
 
-  test('[53.10.2] LIFECYCLE_SHOULD_WARM_UP_TYPES reads the files at the start', async () => {
+  test('[common-t777] LIFECYCLE_SHOULD_WARM_UP_TYPES reads the files at the start', async () => {
     useRecords({}, 2);
     const start = async (env: Record<string, string>): Promise<unknown> => {
       config.$testReset();
@@ -785,7 +785,7 @@ describe('[53.10] files of packages and of the application', () => {
   });
 });
 
-describe('[53.12] types-only packages', () => {
+describe('types-only packages', () => {
   /** An application file that refers to `@acme/orders-types`, installed next to it at `version`. */
   function useReferred(version: string): void {
     const file = useRecords({ 'velo.app.Cart': { fields: { a: { type: 'string' } } } });
@@ -824,14 +824,14 @@ describe('[53.12] types-only packages', () => {
     typeRecords.$testReset();
   }
 
-  test('[53.12.1] a package that never registers is found from the package that refers to it', () => {
+  test('[common-t778] a package that never registers is found from the package that refers to it', () => {
     useReferred('2.3.0');
     testMatch.same(Object.keys(typeRecords.find('velo.orders.Line')?.fields ?? {}), ['qty']);
     // The referring layers keep their own records of the same FQN.
     testMatch.same(Object.keys(typeRecords.find('velo.orders.Order')?.fields ?? {}), ['mine']);
   });
 
-  test('[53.12.2] a package of another major version than the file was written against is a developer warning', () => {
+  test('[common-t779] a package of another major version than the file was written against is a developer warning', () => {
     const lines = logger.$testCapture();
     const major = (): typeof lines =>
       lines.filter((l) => l.error?.code === 'leyyo.core.types.major.differs');
@@ -858,8 +858,8 @@ describe('[53.12] types-only packages', () => {
   });
 });
 
-describe('[53.11] readers of shapes', () => {
-  test('[53.11.1] classOfNode gives the class of a shape, so readers read its fields', () => {
+describe('readers of shapes', () => {
+  test('[common-t780] classOfNode gives the class of a shape, so readers read its fields', () => {
     useRecords({ 'velo.read.Note': { fields: { text: { type: 'string' } } } });
     const cls = classOfNode(refType('velo.read.Note'));
     assert.ok(cls !== undefined);

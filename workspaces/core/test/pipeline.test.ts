@@ -99,8 +99,8 @@ class UserDto {
   @Field('leyyo.core.PlainText | undefined') @Required() nickname: string | undefined;
 }
 
-describe('[9.1] DTO cast', () => {
-  test('[9.1.1] builds instances from plain objects, nested DTOs and collections', () => {
+describe('DTO cast', () => {
+  test('[common-t883] builds instances from plain objects, nested DTOs and collections', () => {
     const user = cast<UserDto>(
       { name: 'Ann', address: { city: 'Rome' }, tags: 'a', nickname: 'an' },
       UserDto,
@@ -116,7 +116,7 @@ describe('[9.1] DTO cast', () => {
     assert.equal(cast('pipeline-test.UserDto', 'string'), 'pipeline-test.UserDto');
   });
 
-  test('[9.1.2] reports every wrong field with its path', () => {
+  test('[common-t884] reports every wrong field with its path', () => {
     const error = testTool.errorOf(() =>
       cast({ name: 5, age: 'x', address: {}, tags: [] }, UserDto),
     );
@@ -127,7 +127,7 @@ describe('[9.1] DTO cast', () => {
     );
   });
 
-  test('[9.1.3] strips unknown fields, or rejects them with @Dto({ extra: "reject" })', () => {
+  test('[common-t885] strips unknown fields, or rejects them with @Dto({ extra: "reject" })', () => {
     class Loose {
       @Field('leyyo.core.Integer') id!: number;
     }
@@ -140,7 +140,7 @@ describe('[9.1] DTO cast', () => {
     testMatch.like(error.items[0]?.params, { path: '$.extra', reason: 'unknown field' });
   });
 
-  test('[9.1.4] subclasses inherit fields; lazy references resolve later', () => {
+  test('[common-t886] subclasses inherit fields; lazy references resolve later', () => {
     class Base {
       @Field('leyyo.core.Integer') id!: number;
     }
@@ -158,7 +158,7 @@ describe('[9.1] DTO cast', () => {
     });
   });
 
-  test('[9.1.5] rejects a DTO whose constructor takes parameters, and a private field', () => {
+  test('[common-t887] rejects a DTO whose constructor takes parameters, and a private field', () => {
     class WithArgs {
       @Field('leyyo.core.Integer') id!: number;
       constructor(readonly seed: number) {}
@@ -181,7 +181,7 @@ describe('[9.1] DTO cast', () => {
     );
   });
 
-  test('[9.1.6] an undeclared __proto__ of @Dto({ extra: "allow" }) is an own field, never the prototype', () => {
+  test('[common-t888] an undeclared __proto__ of @Dto({ extra: "allow" }) is an own field, never the prototype', () => {
     @Dto({ extra: 'allow' })
     class Open {
       @Field('leyyo.core.Integer') id!: number;
@@ -195,8 +195,8 @@ describe('[9.1] DTO cast', () => {
   });
 });
 
-describe('[9.2] input pipeline', () => {
-  test('[9.2.1] runs pipes and validators around the cast, in the written order', () => {
+describe('input pipeline', () => {
+  test('[common-t889] runs pipes and validators around the cast, in the written order', () => {
     const user = parseInput<UserDto>(
       { name: '  ann ', address: { city: 'Rome' }, tags: [], nickname: 'a' },
       UserDto,
@@ -204,7 +204,7 @@ describe('[9.2] input pipeline', () => {
     assert.equal(user.name, 'ANN');
   });
 
-  test('[9.2.2] collects type problems and rule violations into one error', () => {
+  test('[common-t890] collects type problems and rule violations into one error', () => {
     const error = testTool.errorOf(() =>
       parseInput({ name: ' ab ', age: 'x', address: { city: 'R' }, tags: [] }, UserDto),
     );
@@ -228,7 +228,7 @@ describe('[9.2] input pipeline', () => {
     assert.equal(error.params['$status'], 422);
   });
 
-  test('[9.2.3] a pipe that throws is a developer error', () => {
+  test('[common-t891] a pipe that throws is a developer error', () => {
     const Broken = definePipe({
       fqn: 'pipeline-test.Broken',
       mode: 'beforeValidate',
@@ -255,7 +255,7 @@ class ContactDto {
   @Field('leyyo.core.PlainText') @Hide() note!: string;
 }
 
-describe('[9.3] PII and output modes', () => {
+describe('PII and output modes', () => {
   const contact = cast<ContactDto>(
     {
       email: 'jane@x.com',
@@ -269,7 +269,7 @@ describe('[9.3] PII and output modes', () => {
     ContactDto,
   );
 
-  test('[9.3.1] masks @Pii fields by their type, by an explicit mask, or removes them', () => {
+  test('[common-t892] masks @Pii fields by their type, by an explicit mask, or removes them', () => {
     const logged = redact(contact) as Record<string, unknown>;
     assert.ok(logged instanceof ContactDto);
     assert.equal(logged.email, 'j***@x.com');
@@ -284,7 +284,7 @@ describe('[9.3] PII and output modes', () => {
     assert.equal(contact.email, 'jane@x.com');
   });
 
-  test('[9.3.2] runs only the pipes of the requested mode, through nested values', () => {
+  test('[common-t893] runs only the pipes of the requested mode, through nested values', () => {
     const wrapped = { contacts: [contact], when: new Date(0) };
     const sent = transform(wrapped, 'response') as { contacts: ContactDto[]; when: Date };
     assert.equal(sent.contacts[0]?.note, '[hidden]');
@@ -292,7 +292,7 @@ describe('[9.3] PII and output modes', () => {
     assert.equal(sent.when, wrapped.when);
   });
 
-  test('[9.3.3] copies circular references once', () => {
+  test('[common-t894] copies circular references once', () => {
     const node: Record<string, unknown> = { name: 'a' };
     node['self'] = node;
     const copied = redact(node) as Record<string, unknown>;
@@ -300,7 +300,7 @@ describe('[9.3] PII and output modes', () => {
     assert.equal(copied['self'], copied);
   });
 
-  test('[9.3.4] masks by the mask of a validator: its format type or the decorator', () => {
+  test('[common-t895] masks by the mask of a validator: its format type or the decorator', () => {
     class PersonDto {
       @Field('leyyo.core.Email') @Pii() email!: string;
       @Field('leyyo.core.PlainText') @Email() @Pii() backupEmail!: string;
@@ -328,7 +328,7 @@ describe('[9.3] PII and output modes', () => {
     });
   });
 
-  test('[9.3.5] piiMasker keeps only what a reader needs', () => {
+  test('[common-t896] piiMasker keeps only what a reader needs', () => {
     assert.equal(piiMasker.full(), '***');
     assert.equal(piiMasker.last('+905550100000'), '*********0000');
     assert.equal(piiMasker.last('1234'), '***');
@@ -340,7 +340,7 @@ describe('[9.3] PII and output modes', () => {
     assert.equal(piiMasker.email('@mail.example'), '***');
   });
 
-  test('[9.3.6] masks a field of personal data without @Pii; none keeps it, plain text stays', () => {
+  test('[common-t897] masks a field of personal data without @Pii; none keeps it, plain text stays', () => {
     class OrderDto {
       @Field('leyyo.core.PlainText') @Email() contact!: string;
       @Field('leyyo.core.Email') @Pii({ mask: 'none' }) supportDesk!: string;
@@ -360,8 +360,8 @@ describe('[9.3] PII and output modes', () => {
   });
 });
 
-describe('[9.4] masks of collections, unions and records', () => {
-  test('[9.4.1] masks items of collections and records by the item type', () => {
+describe('masks of collections, unions and records', () => {
+  test('[common-t898] masks items of collections and records by the item type', () => {
     class Book {
       @Field('pipelinetest.Email | undefined') @Pii() owner: string | undefined;
       @Field('pipelinetest.Email[]') @Pii() readers!: string[];
@@ -395,7 +395,7 @@ describe('[9.4] masks of collections, unions and records', () => {
     assert.equal(logged.short, '***');
   });
 
-  test('[9.4.2] copies sets and maps that hold DTOs', () => {
+  test('[common-t899] copies sets and maps that hold DTOs', () => {
     const contact = cast<ContactDto>(
       {
         email: 'x@y.com',
@@ -417,8 +417,8 @@ describe('[9.4] masks of collections, unions and records', () => {
   });
 });
 
-describe('[9.5] rule definitions', () => {
-  test('[9.5.1] validate checks the options where a validator or a pipe is used', () => {
+describe('rule definitions', () => {
+  test('[common-t900] validate checks the options where a validator or a pipe is used', () => {
     const MaxLength = defineValidator<number>({
       fqn: 'pipeline-test.MaxLength',
       message: 'Must be at most {{max}} characters',
@@ -452,14 +452,14 @@ describe('[9.5] rule definitions', () => {
     assert.equal(parseInput<Target>({ name: 'a' }, Target).name, 'a..');
   });
 
-  test('[9.5.2] classOfNode gives the class a type node names', () => {
+  test('[common-t901] classOfNode gives the class a type node names', () => {
     assert.equal(classOfNode(classNode(AddressDto)), AddressDto);
     assert.equal(classOfNode({ kind: 'ref', name: 'pipeline-test.Unknown', args: [] }), undefined);
   });
 });
 
-describe('[9.6] rule scopes', () => {
-  test('[9.6.1] a validator checks every item, key or value, with its path', () => {
+describe('rule scopes', () => {
+  test('[common-t902] a validator checks every item, key or value, with its path', () => {
     class Target {
       @Field('leyyo.core.PlainText[]') @MinLength.items(2) tags!: string[];
       @Field('Set<leyyo.core.PlainText>') @MinLength.items(2) codes!: Set<string>;
@@ -498,7 +498,7 @@ describe('[9.6] rule scopes', () => {
     assert.equal(ok.labels.get('aa'), 'abc');
   });
 
-  test('[9.6.2] a scope and the value itself are separate rules on one field', () => {
+  test('[common-t903] a scope and the value itself are separate rules on one field', () => {
     class Target {
       @Field('leyyo.core.PlainText[]') @MinLength(2) @MinLength.items(3) tags!: string[];
     }
@@ -520,7 +520,7 @@ describe('[9.6] rule scopes', () => {
     );
   });
 
-  test('[9.6.3] a pipe changes every item and keeps the kind of the collection', () => {
+  test('[common-t904] a pipe changes every item and keeps the kind of the collection', () => {
     class Target {
       @Field('List<leyyo.core.PlainText>') @Trim.items() @Upper.items() tags!: List<string>;
       @Field('Set<leyyo.core.PlainText> | undefined') @Upper.items() codes: Set<string> | undefined;
@@ -541,7 +541,7 @@ describe('[9.6] rule scopes', () => {
     testMatch.like(transform(value, 'response'), { notes: { X: '[hidden]' } });
   });
 
-  test('[9.6.4] REMOVE leaves the item out; @Pii.items masks each item', () => {
+  test('[common-t905] REMOVE leaves the item out; @Pii.items masks each item', () => {
     const DropEmpty = definePipe({
       fqn: 'pipeline-test.DropEmpty',
       mode: 'response',
@@ -556,7 +556,7 @@ describe('[9.6] rule scopes', () => {
     testMatch.like(redact(value), { phones: ['******4567'] });
   });
 
-  test('[9.6.5] a scope the field has not, or the rule does not allow, fails as the class is defined', () => {
+  test('[common-t906] a scope the field has not, or the rule does not allow, fails as the class is defined', () => {
     class Target {
       @Field('leyyo.core.PlainText') @MinLength.items(2) name!: string;
     }
@@ -576,7 +576,7 @@ describe('[9.6] rule scopes', () => {
     );
   });
 
-  test('[9.6.6] scopeNodeOf gives the type a scope sees', () => {
+  test('[common-t907] scopeNodeOf gives the type a scope sees', () => {
     testMatch.same(
       scopeNodeOf(toNode('leyyo.core.PlainText[] | undefined'), 'items'),
       toNode('leyyo.core.PlainText'),
@@ -600,8 +600,8 @@ describe('[9.6] rule scopes', () => {
   });
 });
 
-describe('[9.7] named properties', () => {
-  test('[9.7.1] built-in and choice types give their JSON Schema', () => {
+describe('named properties', () => {
+  test('[common-t908] built-in and choice types give their JSON Schema', () => {
     const schemaOf = (name: string): unknown =>
       resolveType(name).properties?.['json-schema']?.([], { direction: 'input' });
     testMatch.same(schemaOf('date'), { type: 'string', format: 'date-time' });
@@ -616,7 +616,7 @@ describe('[9.7] named properties', () => {
     assert.equal(schemaOf('pipeline-test.Plain'), undefined);
   });
 
-  test('[9.7.2] validators and pipes give theirs with the field, the scope and the type they see', () => {
+  test('[common-t909] validators and pipes give theirs with the field, the scope and the type they see', () => {
     const MaxItems = defineValidator<number>({
       fqn: 'pipeline-test.MaxItems',
       message: 'At most {{max}}',
@@ -659,7 +659,7 @@ describe('[9.7] named properties', () => {
   });
 });
 
-describe('[9.8] dynamic options', () => {
+describe('dynamic options', () => {
   const MaxLen = defineValidator<number>({
     fqn: 'pipeline-test.dynamic.MaxLen',
     message: 'At most {{max}}',
@@ -683,7 +683,7 @@ describe('[9.8] dynamic options', () => {
     transform: (value, length) => (typeof value === 'string' ? value.slice(0, length) : value),
   });
 
-  test('[9.8.1] a dynamic option is read when the rule runs, not when the class is defined', () => {
+  test('[common-t910] a dynamic option is read when the rule runs, not when the class is defined', () => {
     let max = 3;
     class Title {
       @Field('leyyo.core.PlainText') @MaxLen(dynamic(() => max)) title!: string;
@@ -699,7 +699,7 @@ describe('[9.8] dynamic options', () => {
     testMatch.same(schemaOf?.(rule?.options), { maxLength: 2 });
   });
 
-  test('[9.8.2] inside an options object, and in pipes and scopes', () => {
+  test('[common-t911] inside an options object, and in pipes and scopes', () => {
     let max = 10;
     let cut = 2;
     class Range {
@@ -718,7 +718,7 @@ describe('[9.8] dynamic options', () => {
     testMatch.same(parseInput<Range>({ count: 5, codes: ['abc'] }, Range).codes, ['a']);
   });
 
-  test('[9.8.3] the options are checked with the value read; a fixed wrong value fails at once', () => {
+  test('[common-t912] the options are checked with the value read; a fixed wrong value fails at once', () => {
     let max = -1;
     class Late {
       @Field('leyyo.core.PlainText') @MaxLen(dynamic(() => max)) title!: string;
@@ -734,7 +734,7 @@ describe('[9.8] dynamic options', () => {
     assert.throws(() => MaxLen(-1), DeveloperError);
   });
 
-  test('[9.8.4] within a context the value is read once per field rule', () => {
+  test('[common-t913] within a context the value is read once per field rule', () => {
     let reads = 0;
     class Counted {
       @Field('leyyo.core.PlainText[]')
@@ -755,7 +755,7 @@ describe('[9.8] dynamic options', () => {
     assert.equal(reads, 3);
   });
 
-  test('[9.8.5] options that refer to themselves end the walk instead of overflowing the stack', () => {
+  test('[common-t914] options that refer to themselves end the walk instead of overflowing the stack', () => {
     const plain: Record<string, unknown> = { min: 1 };
     plain['self'] = plain;
     const list: unknown[] = [1];
@@ -773,7 +773,7 @@ describe('[9.8] dynamic options', () => {
   });
 });
 
-describe('[9.9] rules outside a DTO and the root path', () => {
+describe('rules outside a DTO and the root path', () => {
   const ShortText = defineValidator<number>({
     fqn: 'pipeline-test.outside.ShortText',
     message: 'At most {{max}}',
@@ -785,7 +785,7 @@ describe('[9.9] rules outside a DTO and the root path', () => {
     transform: (value) => (typeof value === 'string' ? value.toUpperCase() : value),
   });
 
-  test('[9.9.1] ruleOf tells what a rule decorator applies', () => {
+  test('[common-t915] ruleOf tells what a rule decorator applies', () => {
     testMatch.like(ruleOf(ShortText(3)), { kind: 'validator', options: 3, scope: 'self' });
     testMatch.like(ruleOf(ShortText.items(2)), { kind: 'validator', scope: 'items' });
     testMatch.like(ruleOf(Upper()), { kind: 'pipe', scope: 'self' });
@@ -793,7 +793,7 @@ describe('[9.9] rules outside a DTO and the root path', () => {
     assert.equal(ruleOf('x'), undefined);
   });
 
-  test('[9.9.2] checkRule answers the violations of a validator, at the given path', () => {
+  test('[common-t916] checkRule answers the violations of a validator, at the given path', () => {
     testMatch.same(checkRule(ShortText(3), 'abc'), []);
     testMatch.same(checkRule(ShortText(3), undefined), []);
     const [violation] = checkRule(ShortText(3), 'abcd', { path: '$.name' });
@@ -815,7 +815,7 @@ describe('[9.9] rules outside a DTO and the root path', () => {
     assert.throws(() => checkRule(Upper(), 'a'), DeveloperError);
   });
 
-  test('[9.9.3] a root path puts every issue and violation below it', () => {
+  test('[common-t917] a root path puts every issue and violation below it', () => {
     @Fqn('pipelinetest.outside.LineDto')
     class LineDto {
       @Field('leyyo.core.Integer') @Min1() qty!: number;
@@ -842,8 +842,8 @@ const Min1 = defineValidator({
   check: (value) => (typeof value === 'number' && value < 1 ? { min: 1 } : undefined),
 });
 
-describe('[9.10] ranges open on one side', () => {
-  test('[9.10.1] Integer and PlainText say "at least" or "at most" when only one end is set', () => {
+describe('ranges open on one side', () => {
+  test('[common-t918] Integer and PlainText say "at least" or "at most" when only one end is set', () => {
     class RiderDto {
       @Field('number') @Integer({ min: 18 }) age!: number;
       @Field('number') @Integer({ max: 9 }) gears!: number;

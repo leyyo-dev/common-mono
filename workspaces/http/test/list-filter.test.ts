@@ -32,8 +32,8 @@ const FIELDS: HttpFilterFields<Order> = {
 const requestOf = (fields: Partial<HttpFilterRequest>): HttpFilterRequest =>
   Object.assign(new HttpFilterRequest(), fields);
 
-describe('[3.1] the list filter of the pag rule', () => {
-  test('[3.1.1] a search, conditions and a sort; a missing value comes last, first when descending (as in PostgreSQL)', () => {
+describe('the list filter of the pag rule', () => {
+  test('[common-t1172] a search, conditions and a sort; a missing value comes last, first when descending (as in PostgreSQL)', () => {
     const ids = (input: HttpFilterRequest): number[] =>
       httpListFilter.apply(ORDERS, input, FIELDS).map((o) => o.id);
     testMatch.same(ids(requestOf({ query: 'DESK' })), [2, 3]);
@@ -50,7 +50,7 @@ describe('[3.1] the list filter of the pag rule', () => {
     testMatch.same(ids(requestOf({ orderBy: [{ name: 'total', direction: 'asc' }] })), [1, 2, 3]);
   });
 
-  test('[3.1.2] a field, an operator, values or a direction the list does not take is a 400', () => {
+  test('[common-t1173] a field, an operator, values or a direction the list does not take is a 400', () => {
     for (const input of [
       requestOf({ where: [{ name: 'secret', op: 'eq', values: [1] }] }),
       requestOf({ where: [{ name: 'title', op: 'matches', values: ['.*'] }] }),
@@ -63,7 +63,7 @@ describe('[3.1] the list filter of the pag rule', () => {
     }
   });
 
-  test('[3.1.3] a page is { items, pagination } with the paging used and the total', () => {
+  test('[common-t1174] a page is { items, pagination } with the paging used and the total', () => {
     const paging = Object.assign(new PageQuery(), { limit: 2, offset: 1 });
     testMatch.like(httpListFilter.page(ORDERS, paging), {
       items: [{ id: 2 }, { id: 3 }],

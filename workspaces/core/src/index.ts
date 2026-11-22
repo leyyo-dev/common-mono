@@ -126,6 +126,12 @@ export {
   Namespace,
   setFqn,
 } from './registry/fqn.ts';
+export {
+  namespaceTool,
+  type NamespaceLock,
+  type NamespaceTool,
+  type PackageOfFile,
+} from './registry/namespace-tool.ts';
 export { linkReplacement, resolveForward, resolveOriginal } from './registry/forward.ts';
 export { stableTopologicalSort, type OrderConstraint } from './registry/order.ts';
 export {
@@ -243,6 +249,7 @@ export {
   OnReady,
   OnShutdown,
   type HookEntry,
+  type HookCall,
   type HookOptions,
   type HookStage,
 } from './lifecycle/hooks.ts';
@@ -424,7 +431,12 @@ export {
   defineHost,
   hostOf,
   Input,
+  NoInput,
   Output,
+  RawInput,
+  RawOutput,
+  TYPED_BY_SCHEMA_TAG,
+  ANSWERS_RESULT_TAG,
   VIEW,
   type EndpointSpec,
   type HostSpec,
@@ -451,6 +463,7 @@ export {
   type CheckStage,
   type EnrichCallback,
   type InterceptCallback,
+  type InterceptorScope,
   type MiddlewareCallback,
   type MiddlewareKind,
   type MiddlewareSpec,
@@ -468,7 +481,9 @@ export {
   pipeline,
   PipelineSettings,
   type AppMiddleware,
+  type ErrorMapper,
   type PipelineConfig,
+  type ThrownClass,
 } from './handler/pipeline.ts';
 export {
   AUTH_CLAIMS,

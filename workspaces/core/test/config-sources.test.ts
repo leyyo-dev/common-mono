@@ -33,8 +33,8 @@ afterEach(() => {
   config.$testReset();
 });
 
-describe('[21.1] sources', () => {
-  test('[21.1.1] reads files (environment file last), lists and ${VAR}, then the environment wins', () => {
+describe('sources', () => {
+  test('[common-t333] reads files (environment file last), lists and ${VAR}, then the environment wins', () => {
     const env: Record<string, string | undefined> = {
       NODE_TEST_DOMAIN: 'example.com',
       NODE_TEST_HOST: 'env.local',
@@ -56,11 +56,11 @@ describe('[21.1] sources', () => {
     assert.equal(env['NODE_TEST_HOST'], 'env.local');
   });
 
-  test('[21.1.2] refuses a file that names an unknown variable', () => {
+  test('[common-t334] refuses a file that names an unknown variable', () => {
     assert.throws(() => fileSource({ dir, env: {} }), { message: /NODE_TEST_DOMAIN/ });
   });
 
-  test('[21.1.3] reads keys case-insensitively when asked and clears every spelling', () => {
+  test('[common-t335] reads keys case-insensitively when asked and clears every spelling', () => {
     const env: Record<string, string | undefined> = {
       node_test_host: 'lower',
       Node_Test_Api_Key: 'k',
@@ -71,15 +71,15 @@ describe('[21.1] sources', () => {
     testMatch.same(env, { node_test_host: 'lower' });
   });
 
-  test('[21.1.4] a blank DEPLOY_ENV is unset, so NODE_ENV picks the file of the environment', () => {
+  test('[common-t336] a blank DEPLOY_ENV is unset, so NODE_ENV picks the file of the environment', () => {
     assert.equal(deployEnvironment({ DEPLOY_ENV: '', NODE_ENV: 'staging' }), 'staging');
     assert.equal(deployEnvironment({ DEPLOY_ENV: ' ', NODE_ENV: '' }), undefined);
     assert.equal(deployEnvironment({ DEPLOY_ENV: 'qa', NODE_ENV: 'production' }), 'qa');
   });
 });
 
-describe('[21.2] system values', () => {
-  test('[21.2.1] reads the package of the main script and the process', () => {
+describe('system values', () => {
+  test('[common-t337] reads the package of the main script and the process', () => {
     assert.equal(systemInfo.pid, process.pid);
     assert.equal(systemInfo.nodeVersion, process.versions.node);
     const info = readSystemInfo(join(import.meta.dirname, '..', 'src', 'index.ts'));
@@ -92,14 +92,14 @@ describe('[21.2] system values', () => {
     assert.equal(info.description, pkg.description);
   });
 
-  test('[21.2.2] knows the version of @leyyo/core', () => {
+  test('[common-t338] knows the version of @leyyo/core', () => {
     const pkg = JSON.parse(
       readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'),
     ) as { version: string };
     assert.equal(systemInfo.coreVersion, pkg.version);
   });
 
-  test('[21.2.3] the project group: leyyo.project, else the monorepo, else the manifest', () => {
+  test('[common-t339] the project group: leyyo.project, else the monorepo, else the manifest', () => {
     const root = mkdtempSync(join(tmpdir(), 'leyyo-project-'));
     const write = (file: string, json: unknown): void => {
       mkdirSync(dirname(join(root, file)), { recursive: true });

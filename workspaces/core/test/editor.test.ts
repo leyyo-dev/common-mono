@@ -30,7 +30,7 @@ const CATALOG = {
   }),
 };
 
-describe('[59.1] ctx: defineAslRules', () => {
+describe('ctx: defineAslRules', () => {
   const ctx = [
     "import { defineAslRules, defineLiteral } from '@leyyo/core';",
     "import { FQN } from './fqn.ts';",
@@ -49,7 +49,7 @@ describe('[59.1] ctx: defineAslRules', () => {
   ].join('\n');
   const files = { 'package.json': PACKAGE, ...CATALOG, 'src/order.ctx.ts': ctx };
 
-  test('[59.1.1] completes the types of a schema: built-ins, own and the dependencies', () => {
+  test('[common-t479] completes the types of a schema: built-ins, own and the dependencies', () => {
     const project = editorProject(files);
     const at = project.at('src/order.ctx.ts', "'velo.orders.OrderChanel'", 6);
     const names = project.completions(editor, 'src/order.ctx.ts', at);
@@ -71,7 +71,7 @@ describe('[59.1] ctx: defineAslRules', () => {
     assert.deepEqual(project.completions(editor, 'src/order.ctx.ts', outside), []);
   });
 
-  test('[59.1.2] warns on a type nobody defines below a known namespace', () => {
+  test('[common-t480] warns on a type nobody defines below a known namespace', () => {
     const project = editorProject(files);
     assert.deepEqual(project.diagnostics(editor, 'src/order.ctx.ts'), [
       "leyyo.ctx.type: channel of FQN.of('OrderCtx'): the type 'velo.orders.OrderChanel' is not defined in velo.orders",
@@ -80,12 +80,12 @@ describe('[59.1] ctx: defineAslRules', () => {
     ]);
   });
 
-  test('[59.1.3] the copy of the built-in types matches the registry', () => {
+  test('[common-t481] the copy of the built-in types matches the registry', () => {
     assert.deepEqual([...EDITOR_BUILTIN_TYPES], [...BUILTIN_TYPES]);
   });
 });
 
-describe('[59.2] env: @Config against the env files', () => {
+describe('env: @Config against the env files', () => {
   const dbConfig = [
     "import { Alias, Config, ConfigKey, Field, Secret } from '@leyyo/core';",
     "import { FQN } from '../fqn.ts';",
@@ -126,7 +126,7 @@ describe('[59.2] env: @Config against the env files', () => {
       '# The orders database\nexport SQL_PG_USER=\nCATALOG_URL=\nSHOP_API_URL=\nSHOP_API_KEY=',
   };
 
-  test('[59.2.1] warns on the required keys set in no env file, at their fields', () => {
+  test('[common-t482] warns on the required keys set in no env file, at their fields', () => {
     const project = editorProject(files);
     assert.deepEqual(project.diagnostics(editor, 'src/config/orders-db.config.ts'), [
       'leyyo.env.missing: ORDERS_DB_PASSWORD is required, but set in none of .env, .env.example',
@@ -137,7 +137,7 @@ describe('[59.2] env: @Config against the env files', () => {
     assert.equal(found[0]?.severity, 'warning');
   });
 
-  test('[59.2.2] the fix adds the key to .env.example', () => {
+  test('[common-t483] the fix adds the key to .env.example', () => {
     const project = editorProject(files);
     const at = project.at('src/config/orders-db.config.ts', 'password!', 2);
     const [fix] = project.fixes(editor, 'src/config/orders-db.config.ts', at);
@@ -149,7 +149,7 @@ describe('[59.2] env: @Config against the env files', () => {
     assert.deepEqual(project.fixes(editor, 'src/config/orders-db.config.ts', 0), []);
   });
 
-  test('[59.2.3] a package without env files is not checked', () => {
+  test('[common-t484] a package without env files is not checked', () => {
     const project = editorProject({
       'package.json': PACKAGE,
       'src/config/orders-db.config.ts': dbConfig,
@@ -157,7 +157,7 @@ describe('[59.2] env: @Config against the env files', () => {
     assert.deepEqual(project.diagnostics(editor, 'src/config/orders-db.config.ts'), []);
   });
 
-  test('[59.2.4] completes a prefix: the class name, then the unclaimed keys of the env files', () => {
+  test('[common-t485] completes a prefix: the class name, then the unclaimed keys of the env files', () => {
     const shop = [
       "import { Config, forkConfig } from '@leyyo/core';",
       "import { FQN } from '../fqn.ts';",
@@ -182,7 +182,7 @@ describe('[59.2] env: @Config against the env files', () => {
     );
   });
 
-  test('[59.2.5] the env key of a field is the one of the config engine', () => {
+  test('[common-t486] the env key of a field is the one of the config engine', () => {
     const project = editorProject({
       'package.json': PACKAGE,
       '.env': '',
@@ -200,8 +200,8 @@ describe('[59.2] env: @Config against the env files', () => {
   });
 });
 
-describe('[59.3] the entry module', () => {
-  test('[59.3.1] loads nothing of the core: only node:, its own folder and the pure key-name', () => {
+describe('the entry module', () => {
+  test('[common-t487] loads nothing of the core: only node:, its own folder and the pure key-name', () => {
     const dir = fileURLToPath(new URL('../src/editor/', import.meta.url));
     const imports = readdirSync(dir).flatMap((f) =>
       [

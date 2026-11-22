@@ -23,20 +23,20 @@ afterEach(() => {
   fieldGuard.$testReset();
 });
 
-describe('[43.1] permissionCheck', () => {
-  test('[43.1.1] without a hook it answers true, silently', () => {
+describe('permissionCheck', () => {
+  test('[common-t266] without a hook it answers true, silently', () => {
     assert.equal(permissionCheck.hasHook, false);
     assert.equal(permissionCheck.has('set-immutable', 'billing.Invoice'), true);
   });
 
-  test('[43.1.2] without a hook it answers the fallback given', () => {
+  test('[common-t267] without a hook it answers the fallback given', () => {
     assert.equal(
       permissionCheck.has('set-immutable', 'billing.Invoice', { fallback: false }),
       false,
     );
   });
 
-  test('[43.1.3] a hook decides; undefined leaves it to the fallback', () => {
+  test('[common-t268] a hook decides; undefined leaves it to the fallback', () => {
     permissionCheck.use((action, resource) =>
       action === 'confirm' ? resource === 'billing.Invoice' : undefined,
     );
@@ -46,7 +46,7 @@ describe('[43.1] permissionCheck', () => {
     assert.equal(permissionCheck.has('archive', 'billing.Invoice', { fallback: false }), false);
   });
 
-  test('[43.1.4] a second hook is a developer error', () => {
+  test('[common-t269] a second hook is a developer error', () => {
     permissionCheck.use(() => true);
     assert.throws(
       () => {
@@ -57,8 +57,8 @@ describe('[43.1] permissionCheck', () => {
   });
 });
 
-describe('[43.2] fieldGuard', () => {
-  test('[43.2.1] without a hook every field is sent and none may be hidden', () => {
+describe('fieldGuard', () => {
+  test('[common-t270] without a hook every field is sent and none may be hidden', () => {
     assert.equal(fieldGuard.hasHook, false);
     assert.equal(fieldGuard.mayHide(Payslip, 'salary'), false);
     asl.run('http', () => {
@@ -67,7 +67,7 @@ describe('[43.2] fieldGuard', () => {
     });
   });
 
-  test('[43.2.2] a hook decides which fields a caller sees', () => {
+  test('[common-t271] a hook decides which fields a caller sees', () => {
     const hook: FieldGuardHook = {
       viewerOf: () => (field) => field !== 'name',
       mayHide: (_cls, field) => field === 'name',
@@ -78,7 +78,7 @@ describe('[43.2] fieldGuard', () => {
     assert.equal(fieldGuard.mayHide(Payslip, 'salary'), false);
   });
 
-  test('[43.2.3] a second hook is a developer error', () => {
+  test('[common-t272] a second hook is a developer error', () => {
     fieldGuard.use({ viewerOf: () => () => true, mayHide: () => false });
     assert.throws(
       () => {
@@ -89,7 +89,7 @@ describe('[43.2] fieldGuard', () => {
   });
 });
 
-describe('[43.3] fieldGuard.authorizeWrite', () => {
+describe('fieldGuard.authorizeWrite', () => {
   const asked: string[] = [];
   const writeHook: FieldGuardHook = {
     viewerOf: () => () => true,
@@ -106,7 +106,7 @@ describe('[43.3] fieldGuard.authorizeWrite', () => {
     asked.length = 0;
   });
 
-  test('[43.3.1] without a hook, or a hook that only hides fields, every write passes', () => {
+  test('[common-t273] without a hook, or a hook that only hides fields, every write passes', () => {
     assert.doesNotThrow(() => {
       asl.run('http', write);
     });
@@ -116,7 +116,7 @@ describe('[43.3] fieldGuard.authorizeWrite', () => {
     });
   });
 
-  test('[43.3.2] checks the calls of a caller from outside, with the caller of the call', () => {
+  test('[common-t274] checks the calls of a caller from outside, with the caller of the call', () => {
     fieldGuard.use(writeHook);
     for (const kind of ['http', 'graphql', 'ws', 'grpc']) {
       asl.run(kind, () => {
@@ -128,7 +128,7 @@ describe('[43.3] fieldGuard.authorizeWrite', () => {
     assert.equal(asked[0], '{"previous":{"salary":1},"input":{"salary":2},"roles":["hr"]}');
   });
 
-  test('[43.3.3] an event is checked only when it authenticated; system work never', () => {
+  test('[common-t275] an event is checked only when it authenticated; system work never', () => {
     fieldGuard.use(writeHook);
     write();
     asl.run('event', write);
@@ -142,7 +142,7 @@ describe('[43.3] fieldGuard.authorizeWrite', () => {
     assert.equal(asked.length, 1);
   });
 
-  test("[43.3.4] the hook's refusal reaches the writer", () => {
+  test("[common-t276] the hook's refusal reaches the writer", () => {
     fieldGuard.use({
       ...writeHook,
       authorize: () => {
@@ -154,7 +154,7 @@ describe('[43.3] fieldGuard.authorizeWrite', () => {
     }, ForbiddenError);
   });
 
-  test('[43.3.5] an MQTT message is a caller from outside; work started in another kind is system', () => {
+  test('[common-t277] an MQTT message is a caller from outside; work started in another kind is system', () => {
     fieldGuard.use(writeHook);
     asl.run('mqtt', write);
     assert.equal(asked.length, 1);

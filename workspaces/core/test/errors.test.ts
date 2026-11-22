@@ -36,8 +36,8 @@ class GoneError extends BaseError {
 }
 class PlainLibError extends Error {} // a library error that never sets `name`
 
-describe('[2.1] constructor', () => {
-  test('[2.1.1] name is the subclass name', () => {
+describe('constructor', () => {
+  test('[common-t525] name is the subclass name', () => {
     const err = new UserNotFoundError('x');
     assert.equal(err.name, 'UserNotFoundError');
     assert.ok(err instanceof UserNotFoundError);
@@ -45,53 +45,53 @@ describe('[2.1] constructor', () => {
     assert.ok(err instanceof Error);
   });
 
-  test('[2.1.2] defParams are merged with params', () => {
+  test('[common-t526] defParams are merged with params', () => {
     const err = new UserNotFoundError('x', { userId: 42 });
     assert.deepEqual(err.params, { userId: 42, $status: 404, $code: 'USER_NOT_FOUND' });
   });
 
-  test('[2.1.3] an explicitly passed value overrides the default', () => {
+  test('[common-t527] an explicitly passed value overrides the default', () => {
     const err = new UserNotFoundError('x', { $code: 'USER_DELETED' });
     assert.equal(err.params['$status'], 404);
     assert.equal(err.params['$code'], 'USER_DELETED');
   });
 
-  test('[2.1.4] defParams are inherited and can be partially overridden', () => {
+  test('[common-t528] defParams are inherited and can be partially overridden', () => {
     const err = new AdminNotFoundError('x');
     assert.equal(err.params['$status'], 404);
     assert.equal(err.params['$code'], 'ADMIN_NOT_FOUND');
   });
 
-  test('[2.1.5] params is an empty object when not given', () => {
+  test('[common-t529] params is an empty object when not given', () => {
     assert.deepEqual(new ServiceError('x').params, {});
   });
 
-  test('[2.1.6] params can be passed without a message', () => {
+  test('[common-t530] params can be passed without a message', () => {
     const err = new ServiceError({ userId: 42 });
     assert.equal(err.message, '');
     assert.deepEqual(err.params, { userId: 42 });
   });
 
-  test('[2.1.7] defMessage is used when no message is given', () => {
+  test('[common-t531] defMessage is used when no message is given', () => {
     assert.equal(new GoneError().message, 'Resource is gone');
     assert.equal(new GoneError({ id: 1 }).message, 'Resource is gone');
     assert.equal(new GoneError(undefined, { id: 1 }).message, 'Resource is gone');
   });
 
-  test('[2.1.8] an explicitly passed message overrides defMessage', () => {
+  test('[common-t532] an explicitly passed message overrides defMessage', () => {
     assert.equal(new GoneError('Order is gone').message, 'Order is gone');
   });
 
-  test('[2.1.9] defMessage is inherited', () => {
+  test('[common-t533] defMessage is inherited', () => {
     class OrderGoneError extends GoneError {}
     assert.equal(new OrderGoneError().message, 'Resource is gone');
   });
 
-  test('[2.1.10] defMessage shows up in the stack header', () => {
+  test('[common-t534] defMessage shows up in the stack header', () => {
     assert.match(new GoneError().stack ?? '', /^GoneError: Resource is gone\n/);
   });
 
-  test('[2.1.11] a developer error takes its code as the message, with or without params', () => {
+  test('[common-t535] a developer error takes its code as the message, with or without params', () => {
     const short = new DeveloperError('sales.order.reserved-key', { key: 'userId' });
     assert.equal(short.message, 'sales.order.reserved-key');
     assert.deepEqual(short.params, { key: 'userId', $code: 'sales.order.reserved-key' });
@@ -103,13 +103,13 @@ describe('[2.1] constructor', () => {
   });
 });
 
-describe('[2.2] params flattening', () => {
-  test('[2.2.1] params.params never occurs', () => {
+describe('params flattening', () => {
+  test('[common-t536] params.params never occurs', () => {
     const err = new ServiceError('x', { a: 1, params: { b: 2, params: { c: 3 } } });
     assert.deepEqual(err.params, { a: 1, b: 2, c: 3 });
   });
 
-  test('[2.2.2] conflicting fields become a deduplicated array, outer to inner', () => {
+  test('[common-t537] conflicting fields become a deduplicated array, outer to inner', () => {
     const err = new ServiceError('x', {
       code: 'E1',
       id: 5,
@@ -118,40 +118,40 @@ describe('[2.2] params flattening', () => {
     assert.deepEqual(err.params, { code: ['E1', 'E2'], id: 5 });
   });
 
-  test('[2.2.3] arrays are merged as sets of values', () => {
+  test('[common-t538] arrays are merged as sets of values', () => {
     const err = new ServiceError('x', { tags: 'c', params: { tags: ['a', 'b', 'c'] } });
     assert.deepEqual(err.params['tags'], ['c', 'a', 'b']);
   });
 
-  test('[2.2.4] for $-prefixed fields the outer level wins', () => {
+  test('[common-t539] for $-prefixed fields the outer level wins', () => {
     const err = new ServiceError('x', { $status: 500, params: { $status: 404 } });
     assert.equal(err.params['$status'], 500);
   });
 
-  test('[2.2.5] a params value that is not a plain object becomes $params', () => {
+  test('[common-t540] a params value that is not a plain object becomes $params', () => {
     const err = new ServiceError('x', { params: 'abc' });
     assert.deepEqual(err.params, { $params: 'abc' });
   });
 
-  test('[2.2.6] circular params do not throw', () => {
+  test('[common-t541] circular params do not throw', () => {
     const params: ErrorParams = { a: 1 };
     params['params'] = params;
     assert.deepEqual(new ServiceError('x', params).params, { a: 1 });
   });
 
-  test('[2.2.7] keys named like prototype members behave normally', () => {
+  test('[common-t542] keys named like prototype members behave normally', () => {
     const err = new ServiceError('x', { toString: 'a' });
     assert.equal(Object.getOwnPropertyDescriptor(err.params, 'toString')?.value, 'a');
   });
 });
 
-describe('[2.3] cast and from', () => {
-  test('[2.3.1] cast returns any BaseError as is', () => {
+describe('cast and from', () => {
+  test('[common-t543] cast returns any BaseError as is', () => {
     const innerError = new UserNotFoundError('x');
     assert.equal(DbError.cast(innerError), innerError);
   });
 
-  test('[2.3.2] from returns only its ownError type as is', () => {
+  test('[common-t544] from returns only its ownError type as is', () => {
     const ownError = new DbError('x');
     assert.equal(DbError.from(ownError), ownError);
 
@@ -161,7 +161,7 @@ describe('[2.3] cast and from', () => {
     assert.ok(wrapped instanceof DbError);
   });
 
-  test('[2.3.3] a native error is wrapped and its own fields move to sensitive', () => {
+  test('[common-t545] a native error is wrapped and its own fields move to sensitive', () => {
     const native = Object.assign(new Error('connect ECONNREFUSED'), {
       code: 'ECONNREFUSED',
       errno: -111,
@@ -173,20 +173,20 @@ describe('[2.3] cast and from', () => {
     assert.ok(!('cause' in err));
   });
 
-  test('[2.3.4] the wrapper has its own defParams; the inner params stay on the cause', () => {
+  test('[common-t546] the wrapper has its own defParams; the inner params stay on the cause', () => {
     const inner = new UserNotFoundError('x', { userId: 42 });
     const err = DbError.from(inner);
     assert.deepEqual(err.params, { $status: 503, $code: 'DB_UNAVAILABLE' });
     assert.equal(err.$causes[0], inner);
   });
 
-  test('[2.3.5] a wrapper without defParams takes neither the inner values nor its class params', () => {
+  test('[common-t547] a wrapper without defParams takes neither the inner values nor its class params', () => {
     const err = ServiceError.from(new UserNotFoundError('x', { userId: 42 }));
     assert.deepEqual(err.params, {});
     assert.deepEqual((err.$causes[0] as BaseError).params['userId'], 42);
   });
 
-  test("[2.3.6] the wrapped error's fields do not override defParams", () => {
+  test("[common-t548] the wrapped error's fields do not override defParams", () => {
     class SourcedError extends BaseError {
       static override readonly defParams: ErrorParams = { source: 'app', $code: 'APP' };
     }
@@ -196,7 +196,7 @@ describe('[2.3] cast and from', () => {
     assert.deepEqual(err.sensitive, { source: 'lib', $code: 'LIB', extra: 1 });
   });
 
-  test('[2.3.7] params of a BaseError in a native cause chain are kept by the plain BaseError only', () => {
+  test('[common-t549] params of a BaseError in a native cause chain are kept by the plain BaseError only', () => {
     const notFound = new UserNotFoundError('User not found', { userId: 42 });
     const lib = Object.assign(new Error('lib failed', { cause: notFound }), { code: 'E_LIB' });
     const err = ServiceError.cast(lib);
@@ -209,7 +209,7 @@ describe('[2.3] cast and from', () => {
     });
   });
 
-  test('[2.3.8] non-Error input', () => {
+  test('[common-t550] non-Error input', () => {
     const err = ServiceError.from('boom');
     assert.equal(err.message, 'boom');
     assert.deepEqual(err.params, {});
@@ -218,30 +218,30 @@ describe('[2.3] cast and from', () => {
     assert.match(err.stack ?? '', /^ServiceError: boom\n/);
   });
 
-  test("[2.3.9] the wrapper's defMessage wins over the wrapped message, which stays in the stack", () => {
+  test("[common-t551] the wrapper's defMessage wins over the wrapped message, which stays in the stack", () => {
     const err = GoneError.from(new Error('404 from upstream'));
     assert.equal(err.message, 'Resource is gone');
     assert.match(err.stack ?? '', /^GoneError: Resource is gone\n/);
     assert.match(err.stack ?? '', /\nCaused by: Error: 404 from upstream\n/);
   });
 
-  test('[2.3.10] defMessage is used for non-Error input too', () => {
+  test('[common-t552] defMessage is used for non-Error input too', () => {
     const err = GoneError.from('boom');
     assert.equal(err.message, 'Resource is gone');
     assert.deepEqual(err.sensitive['originalValue'], 'boom');
   });
 
-  test("[2.3.11] from can be given the wrapped error's message explicitly", () => {
+  test("[common-t553] from can be given the wrapped error's message explicitly", () => {
     const native = new Error('404 from upstream');
     assert.equal(GoneError.from(native, native.message).message, '404 from upstream');
   });
 
-  test('[2.3.12] an explicit message overrides defMessage and the wrapped message', () => {
+  test('[common-t554] an explicit message overrides defMessage and the wrapped message', () => {
     assert.equal(GoneError.from(new Error('inner'), 'Order is gone').message, 'Order is gone');
     assert.equal(ServiceError.from(new Error('inner'), 'outer').message, 'outer');
   });
 
-  test('[2.3.13] explicit params override defParams and are merged with the wrapped fields', () => {
+  test('[common-t555] explicit params override defParams and are merged with the wrapped fields', () => {
     const native = Object.assign(new Error('x'), { code: 'E_LIB', source: 'lib' });
     const err = DbError.from(native, 'Query failed', { $status: 500, source: 'repo' });
     assert.equal(err.message, 'Query failed');
@@ -249,27 +249,27 @@ describe('[2.3] cast and from', () => {
     assert.deepEqual(err.sensitive, { code: 'E_LIB', source: 'lib' });
   });
 
-  test('[2.3.14] params can be passed without a message', () => {
+  test('[common-t556] params can be passed without a message', () => {
     const err = GoneError.from(new Error('inner'), { id: 7 });
     assert.equal(err.message, 'Resource is gone');
     assert.deepEqual(err.params, { id: 7 });
   });
 
-  test('[2.3.15] explicit message and params are used for non-Error input too', () => {
+  test('[common-t557] explicit message and params are used for non-Error input too', () => {
     const err = ServiceError.from('boom', 'Unexpected value', { id: 7 });
     assert.equal(err.message, 'Unexpected value');
     assert.deepEqual(err.params, { id: 7 });
     assert.deepEqual(err.sensitive, { originalValue: 'boom' });
   });
 
-  test('[2.3.16] cast accepts message and params when wrapping', () => {
+  test('[common-t558] cast accepts message and params when wrapping', () => {
     const err = DbError.cast(new Error('inner'), 'Query failed', { $status: 500 });
     assert.ok(err instanceof DbError);
     assert.equal(err.message, 'Query failed');
     assert.equal(err.params['$status'], 500);
   });
 
-  test('[2.3.17] message and params are ignored when the error is returned as is', () => {
+  test('[common-t559] message and params are ignored when the error is returned as is', () => {
     const ownError = new DbError('original');
     assert.equal(DbError.from(ownError, 'ignored', { a: 1 }), ownError);
     const other = new UserNotFoundError('original');
@@ -278,29 +278,29 @@ describe('[2.3] cast and from', () => {
   });
 });
 
-describe('[2.4] $causes', () => {
-  test('[2.4.1] the native cause chain is collected nearest first', () => {
+describe('$causes', () => {
+  test('[common-t560] the native cause chain is collected nearest first', () => {
     const root = new PlainLibError('root');
     const mid = new TypeError('mid', { cause: root });
     const err = ServiceError.from(mid);
     assert.deepEqual(err.$causes, [mid, root]);
   });
 
-  test('[2.4.2] a BaseError chain is inherited', () => {
+  test('[common-t561] a BaseError chain is inherited', () => {
     const native = new Error('native');
     const db = DbError.from(native);
     const svc = ServiceError.from(db);
     assert.deepEqual(svc.$causes, [db, native]);
   });
 
-  test('[2.4.3] the chain of a BaseError inside a native cause is inherited', () => {
+  test('[common-t562] the chain of a BaseError inside a native cause is inherited', () => {
     const native = new Error('pg down');
     const db = DbError.from(native);
     const lib = new Error('repo failed', { cause: db });
     assert.deepEqual(ServiceError.from(lib).$causes, [lib, db, native]);
   });
 
-  test('[2.4.4] the chain is limited and the root cause is kept', () => {
+  test('[common-t563] the chain is limited and the root cause is kept', () => {
     const root = new Error('root');
     let err: BaseError = ServiceError.from(root);
     for (let index = 0; index < 25; index++) err = (index % 2 ? ServiceError : DbError).from(err);
@@ -308,7 +308,7 @@ describe('[2.4] $causes', () => {
     assert.equal(err.$causes.at(-1), root);
   });
 
-  test('[2.4.5] $causes and name do not show up in console output', () => {
+  test('[common-t564] $causes and name do not show up in console output', () => {
     const err = DbError.from(new Error('native'));
     const out = inspect(err);
     assert.ok(!out.includes('$causes'));
@@ -316,7 +316,7 @@ describe('[2.4] $causes', () => {
   });
 });
 
-describe('[2.5] stack', () => {
+describe('stack', () => {
   function makeChain(): BaseError {
     function repoFind() {
       try {
@@ -341,35 +341,35 @@ describe('[2.5] stack', () => {
     assert.fail('makeChain should have thrown');
   }
 
-  test('[2.5.1] the header carries the new error name and the chain is joined with Caused by', () => {
+  test('[common-t565] the header carries the new error name and the chain is joined with Caused by', () => {
     const stack = makeChain().stack ?? '';
     assert.match(stack, /^ServiceError: connect ECONNREFUSED\n/);
     assert.match(stack, /\nCaused by: DbError: connect ECONNREFUSED\n/);
     assert.match(stack, /\nCaused by: Error: connect ECONNREFUSED\n/);
   });
 
-  test('[2.5.2] the wrap point shows up in the stack, the from frame does not', () => {
+  test('[common-t566] the wrap point shows up in the stack, the from frame does not', () => {
     const stack = makeChain().stack ?? '';
     assert.match(stack, /at controllerGet/);
     assert.match(stack, /at repoFind/);
     assert.ok(!/at (Function\.|BaseError\.)?from /.test(stack));
   });
 
-  test('[2.5.3] common frames are trimmed', () => {
+  test('[common-t567] common frames are trimmed', () => {
     assert.match(makeChain().stack ?? '', /\.\.\. \d+ more/);
   });
 
-  test('[2.5.4] node: frames are filtered', () => {
+  test('[common-t568] node: frames are filtered', () => {
     assert.ok(!/\(node:|at node:/.test(makeChain().stack ?? ''));
   });
 
-  test('[2.5.5] node: frames are filtered for a directly created error too', () => {
+  test('[common-t569] node: frames are filtered for a directly created error too', () => {
     const err = new ServiceError('x');
     assert.match(err.stack ?? '', /^ServiceError: x\n/);
     assert.ok(!/\(node:|at node:/.test(err.stack ?? ''));
   });
 
-  test('[2.5.6] Caused by sections are limited and the omitted count is correct', () => {
+  test('[common-t570] Caused by sections are limited and the omitted count is correct', () => {
     let err: BaseError = ServiceError.from(new Error('root'));
     for (let index = 0; index < 25; index++) err = (index % 2 ? ServiceError : DbError).from(err);
     const stack = err.stack ?? '';
@@ -380,7 +380,7 @@ describe('[2.5] stack', () => {
     assert.match(stack, new RegExp(`\\.\\.\\. ${String(26 - MAX_CAUSE_DEPTH)} causes omitted`));
   });
 
-  test('[2.5.7] the native cause chain shows up as Caused by sections', () => {
+  test('[common-t571] the native cause chain shows up as Caused by sections', () => {
     const root = new RangeError('root');
     const mid = new TypeError('mid', { cause: root });
     const sections = (ServiceError.from(mid).stack ?? '').split('\nCaused by: ');
@@ -389,7 +389,7 @@ describe('[2.5] stack', () => {
     assert.match(sections[2] ?? '', /^RangeError: root\n/);
   });
 
-  test('[2.5.8] the stack chain of a BaseError inside a native cause is appended', () => {
+  test('[common-t572] the stack chain of a BaseError inside a native cause is appended', () => {
     const db = DbError.from(new Error('pg down'));
     const sections = (ServiceError.from(new Error('repo failed', { cause: db })).stack ?? '').split(
       '\nCaused by: ',
@@ -400,7 +400,7 @@ describe('[2.5] stack', () => {
     );
   });
 
-  test('[2.5.9] a circular native cause does not throw', () => {
+  test('[common-t573] a circular native cause does not throw', () => {
     const first = new Error('a');
     const second = new Error('b', { cause: first });
     first.cause = second;
@@ -409,14 +409,14 @@ describe('[2.5] stack', () => {
     assert.equal((err.stack ?? '').split('\nCaused by: ').length, 3);
   });
 
-  test('[2.5.10] native classes that never set name show up with their class name', () => {
+  test('[common-t574] native classes that never set name show up with their class name', () => {
     const sections = (ServiceError.from(new PlainLibError('boom')).stack ?? '').split(
       '\nCaused by: ',
     );
     assert.match(sections[1] ?? '', /^PlainLibError: boom\n/);
   });
 
-  test('[2.5.11] the header uses name and message at the time the stack is read', () => {
+  test('[common-t575] the header uses name and message at the time the stack is read', () => {
     class RenamedError extends BaseError {
       constructor(message: string, params?: ErrorParams) {
         super(message, params);
@@ -428,19 +428,19 @@ describe('[2.5] stack', () => {
     assert.match(err.stack ?? '', /^Renamed: new\n/);
   });
 
-  test('[2.5.12] with an empty message the header is just the name', () => {
+  test('[common-t576] with an empty message the header is just the name', () => {
     assert.match(new ServiceError('').stack ?? '', /^ServiceError\n/);
   });
 
-  test('[2.5.13] the stack can be assigned from outside', () => {
+  test('[common-t577] the stack can be assigned from outside', () => {
     const err = new ServiceError('x');
     err.stack = 'custom';
     assert.equal(err.stack, 'custom');
   });
 });
 
-describe('[2.6] toJSON', () => {
-  test('[2.6.1] message and stack are included, $causes is written shallowly', () => {
+describe('toJSON', () => {
+  test('[common-t578] message and stack are included, $causes is written shallowly', () => {
     const err = ServiceError.from(DbError.from(new PlainLibError('boom')));
     const json = JSON.parse(JSON.stringify(err)) as SerializedError;
     assert.equal(json.name, 'ServiceError');
@@ -453,7 +453,7 @@ describe('[2.6] toJSON', () => {
   });
 });
 
-describe('[2.7] MultipleError', () => {
+describe('MultipleError', () => {
   class EmailInvalidError extends BaseError {
     static override readonly defParams: ErrorParams = { $status: 422, field: 'email' };
   }
@@ -464,7 +464,7 @@ describe('[2.7] MultipleError', () => {
     static override readonly defParams: ErrorParams = { $status: 400, form: 'signup' };
   }
 
-  test('[2.7.1] of collects the items and is a BaseError', () => {
+  test('[common-t579] of collects the items and is a BaseError', () => {
     const email = new EmailInvalidError('Email is invalid');
     const name = new NameRequiredError('Name is required');
     const err = MultipleError.of([email, name]);
@@ -473,7 +473,7 @@ describe('[2.7] MultipleError', () => {
     assert.deepEqual(err.items, [email, name]);
   });
 
-  test('[2.7.2] has a default message and no params, both can be given', () => {
+  test('[common-t580] has a default message and no params, both can be given', () => {
     const err = MultipleError.of([]);
     assert.equal(err.message, 'Multiple errors occurred');
     assert.deepEqual(err.params, {});
@@ -482,7 +482,7 @@ describe('[2.7] MultipleError', () => {
     assert.deepEqual(custom.params, { form: 'signup' });
   });
 
-  test('[2.7.3] items that are not BaseErrors are wrapped', () => {
+  test('[common-t581] items that are not BaseErrors are wrapped', () => {
     const native = new Error('native');
     const err = MultipleError.of([native, 'boom']);
     assert.ok(err.items.every((item) => item instanceof BaseError));
@@ -491,12 +491,12 @@ describe('[2.7] MultipleError', () => {
     assert.equal(err.items[1]?.sensitive['originalValue'], 'boom');
   });
 
-  test("[2.7.4] $status is the items' common status", () => {
+  test("[common-t582] $status is the items' common status", () => {
     const err = MultipleError.of([new EmailInvalidError(), new NameRequiredError()]);
     assert.equal(err.params['$status'], 422);
   });
 
-  test('[2.7.5] $status is 400 for different 4xx items and 500 if any is 5xx or has none', () => {
+  test('[common-t583] $status is 400 for different 4xx items and 500 if any is 5xx or has none', () => {
     assert.equal(
       MultipleError.of([new EmailInvalidError(), new UserNotFoundError()]).params['$status'],
       400,
@@ -509,20 +509,20 @@ describe('[2.7] MultipleError', () => {
     assert.equal(MultipleError.of([]).params['$status'], undefined);
   });
 
-  test('[2.7.6] an explicit or default $status wins over the derived one', () => {
+  test('[common-t584] an explicit or default $status wins over the derived one', () => {
     const items = [new EmailInvalidError(), new DbError()];
     assert.equal(MultipleError.of(items, { $status: 409 }).params['$status'], 409);
     assert.equal(ValidationError.of(items).params['$status'], 400);
   });
 
-  test('[2.7.7] of on a subclass returns the subclass', () => {
+  test('[common-t585] of on a subclass returns the subclass', () => {
     const err = ValidationError.of([new EmailInvalidError()]);
     assert.ok(err instanceof ValidationError);
     assert.equal(err.name, 'ValidationError');
     assert.equal(err.params['form'], 'signup');
   });
 
-  test('[2.7.8] items are hidden from console output and included in toJSON', () => {
+  test('[common-t586] items are hidden from console output and included in toJSON', () => {
     const err = MultipleError.of([new EmailInvalidError('Email is invalid')]);
     assert.ok(!Object.keys(err).includes('items'));
     assert.ok(!inspect(err).includes('items:'));
@@ -532,7 +532,7 @@ describe('[2.7] MultipleError', () => {
     assert.equal(json.items.at(0)?.params['field'], 'email');
   });
 
-  test('[2.7.9] the stack shows each item as a Suppressed section', () => {
+  test('[common-t587] the stack shows each item as a Suppressed section', () => {
     const err = MultipleError.of([new EmailInvalidError('Email is invalid'), new Error('native')]);
     const stack = err.stack ?? '';
     assert.match(stack, /^MultipleError: Multiple errors occurred\n/);
@@ -543,7 +543,7 @@ describe('[2.7] MultipleError', () => {
     assert.equal(stack.split('\nCaused by: ').length, 1);
   });
 
-  test('[2.7.10] a wrapped native AggregateError becomes a MultipleError in the chain', () => {
+  test('[common-t588] a wrapped native AggregateError becomes a MultipleError in the chain', () => {
     const aggregate = new AggregateError([new Error('a'), new Error('b')], 'all failed');
     const err = DbError.from(aggregate);
     const [multiple, cause] = err.$causes;
@@ -559,32 +559,32 @@ describe('[2.7] MultipleError', () => {
     assert.match(err.stack ?? '', /\n {4}Suppressed: BaseError: a\n/);
   });
 
-  test('[2.7.11] MultipleError.from turns a native AggregateError into items directly', () => {
+  test('[common-t589] MultipleError.from turns a native AggregateError into items directly', () => {
     const err = MultipleError.from(new AggregateError([new Error('a')], 'all failed'));
     assert.equal(err.items.length, 1);
     assert.equal(err.params['$status'], 500);
     assert.equal(err.$causes[0]?.constructor, AggregateError);
   });
 
-  test('[2.7.12] a MultipleError wrapped by another class keeps its items out of params', () => {
+  test('[common-t590] a MultipleError wrapped by another class keeps its items out of params', () => {
     const err = ServiceError.from(MultipleError.of([new EmailInvalidError()]));
     assert.deepEqual(err.params, {});
     assert.ok(err.$causes[0] instanceof MultipleError);
   });
 });
 
-describe('[2.8] sensitive', () => {
-  test('[2.8.1] $sensitive is moved out of params', () => {
+describe('sensitive', () => {
+  test('[common-t591] $sensitive is moved out of params', () => {
     const err = new ServiceError('x', { userId: 42, $sensitive: { token: 't' } });
     assert.deepEqual(err.params, { userId: 42 });
     assert.deepEqual(err.sensitive, { token: 't' });
   });
 
-  test('[2.8.2] sensitive is an empty object when not given', () => {
+  test('[common-t592] sensitive is an empty object when not given', () => {
     assert.deepEqual(new ServiceError('x').sensitive, {});
   });
 
-  test('[2.8.3] sensitive values are not shown by JSON, inspect or spreading', () => {
+  test('[common-t593] sensitive values are not shown by JSON, inspect or spreading', () => {
     const err = DbError.from(Object.assign(new Error('x'), { password: 'p' }), {
       $sensitive: { token: 't' },
     });
@@ -597,7 +597,7 @@ describe('[2.8] sensitive', () => {
     assert.ok(!Object.keys(err).includes('sensitive'));
   });
 
-  test('[2.8.4] explicit params stay visible while the fields of the wrapped error are sensitive', () => {
+  test('[common-t594] explicit params stay visible while the fields of the wrapped error are sensitive', () => {
     const native = Object.assign(new Error('query failed'), {
       connectionString: 'postgres://user:secret@db/orders',
       query: 'select * from orders where email = $1',
@@ -612,7 +612,7 @@ describe('[2.8] sensitive', () => {
     assert.deepEqual(Object.keys(err.sensitive), ['connectionString', 'query']);
   });
 
-  test('[2.8.5] explicit $sensitive is merged with the fields of the wrapped error', () => {
+  test('[common-t595] explicit $sensitive is merged with the fields of the wrapped error', () => {
     const native = Object.assign(new Error('x'), { headers: { authorization: 'a' }, code: 'E1' });
     const err = ServiceError.from(native, { $sensitive: { code: 'E2', params: { token: 't' } } });
     assert.deepEqual(err.sensitive, {
@@ -622,7 +622,7 @@ describe('[2.8] sensitive', () => {
     });
   });
 
-  test('[2.8.6] sensitive values of wrapped BaseErrors are kept', () => {
+  test('[common-t596] sensitive values of wrapped BaseErrors are kept', () => {
     const inner = new UserNotFoundError({ userId: 42, $sensitive: { token: 't' } });
     assert.deepEqual(DbError.from(inner).sensitive, { token: 't' });
     assert.deepEqual(DbError.from(DbError.from(inner)).sensitive, { token: 't' });
@@ -631,11 +631,11 @@ describe('[2.8] sensitive', () => {
     assert.deepEqual(ServiceError.cast(lib).sensitive, { code: 'E_LIB', token: 't' });
   });
 
-  test('[2.8.7] a $sensitive value that is not a plain object is moved under $value', () => {
+  test('[common-t597] a $sensitive value that is not a plain object is moved under $value', () => {
     assert.deepEqual(new ServiceError({ $sensitive: 'abc' }).sensitive, { $value: 'abc' });
   });
 
-  test('[2.8.8] MultipleError.of accepts $sensitive', () => {
+  test('[common-t598] MultipleError.of accepts $sensitive', () => {
     const err = MultipleError.of([new ServiceError('a')], {
       form: 'signup',
       $sensitive: { ip: 'x' },
@@ -645,8 +645,8 @@ describe('[2.8] sensitive', () => {
   });
 });
 
-describe('[2.9] untrusted keys', () => {
-  test('[2.9.1] a __proto__ key in params stays a field', () => {
+describe('untrusted keys', () => {
+  test('[common-t599] a __proto__ key in params stays a field', () => {
     const params = JSON.parse(
       '{"__proto__":{"polluted":1},"params":{"__proto__":{"x":1}}}',
     ) as ErrorParams;
@@ -656,7 +656,7 @@ describe('[2.9] untrusted keys', () => {
     assert.ok(Object.hasOwn(err.params, '__proto__'));
   });
 
-  test('[2.9.2] a __proto__ field of a wrapped error stays a sensitive field', () => {
+  test('[common-t600] a __proto__ field of a wrapped error stays a sensitive field', () => {
     const cause = new Error('x');
     Object.defineProperty(cause, '__proto__', { value: { polluted: 1 }, enumerable: true });
     const err = BaseError.from(cause);
@@ -666,8 +666,8 @@ describe('[2.9] untrusted keys', () => {
   });
 });
 
-describe('[2.10] watcher', () => {
-  test('[2.10.1] a multiple error is heard once, with its items', () => {
+describe('watcher', () => {
+  test('[common-t601] a multiple error is heard once, with its items', () => {
     const heard: BaseError[] = [];
     setErrorWatcher((e) => heard.push(e));
     try {
@@ -684,7 +684,7 @@ describe('[2.10] watcher', () => {
     }
   });
 
-  test('[2.10.2] a watcher that throws never replaces the error being made; warned once', async () => {
+  test('[common-t602] a watcher that throws never replaces the error being made; warned once', async () => {
     const lines = logger.$testCapture();
     setErrorWatcher(() => {
       throw new TypeError('watcher is broken');
@@ -713,8 +713,8 @@ describe('[2.10] watcher', () => {
   });
 });
 
-describe('[2.11] personal data leaving with an error', () => {
-  test('[2.11.1] the public params are masked as a log line masks them; $ params stay', () => {
+describe('personal data leaving with an error', () => {
+  test('[common-t603] the public params are masked as a log line masks them; $ params stay', () => {
     class ApplicantDto {
       @Field('leyyo.core.Email') @Pii() email!: string;
       @Field('leyyo.core.PlainText') city!: string;
@@ -740,13 +740,13 @@ describe('[2.11] personal data leaving with an error', () => {
     assert.equal((error.params['applicant'] as ApplicantDto).email, 'noah@mail.example');
   });
 
-  test('[2.11.2] the items of a MultipleError are masked too', () => {
+  test('[common-t604] the items of a MultipleError are masked too', () => {
     class LineError extends BaseError {}
     const error = MultipleError.of([new LineError('bad', { token: 'abc123', line: 3 })]);
     testMatch.same(error.toPublicJSON().items?.[0]?.params, { token: '[Redacted]', line: 3 });
   });
 
-  test('[2.11.3] an e-mail address and a phone number leave masked without addPiiKeys', () => {
+  test('[common-t605] an e-mail address and a phone number leave masked without addPiiKeys', () => {
     class ContactRefusedError extends BaseError {}
     const error = new ContactRefusedError('The contact was refused', {
       email: 'ann@mail.example',
@@ -770,7 +770,7 @@ describe('[2.11] personal data leaving with an error', () => {
     }
   });
 
-  test('[2.11.4] e-mail addresses and international phone numbers are masked under any key', () => {
+  test('[common-t606] e-mail addresses and international phone numbers are masked under any key', () => {
     class DeliveryFailedError extends BaseError {}
     const error = new DeliveryFailedError('The delivery failed', {
       to: 'ann@mail.example',
@@ -793,8 +793,8 @@ describe('[2.11] personal data leaving with an error', () => {
   });
 });
 
-describe('[2.12] plain objects', () => {
-  test('[2.12.1] isPlainObject is true only for {} and Object.create(null)', () => {
+describe('plain objects', () => {
+  test('[common-t607] isPlainObject is true only for {} and Object.create(null)', () => {
     class Bike {
       readonly model = 'Corvelli Strada';
     }
@@ -807,8 +807,8 @@ describe('[2.12] plain objects', () => {
   });
 });
 
-describe('[2.13] the status of a wrapped error', () => {
-  test('[2.13.1] a class of its own never takes the status, group or code of the error it wraps', () => {
+describe('the status of a wrapped error', () => {
+  test('[common-t608] a class of its own never takes the status, group or code of the error it wraps', () => {
     const inner = UserNotFoundError.cast(new Error('inner'), { id: '42' });
     const outer = ServiceError.from(inner);
     assert.equal(outer.params['$status'], undefined);
@@ -819,13 +819,13 @@ describe('[2.13] the status of a wrapped error', () => {
     assert.equal(db.params['$code'], 'DB_UNAVAILABLE');
   });
 
-  test('[2.13.2] the plain BaseError keeps the status of an error a library wrapped', () => {
+  test('[common-t609] the plain BaseError keeps the status of an error a library wrapped', () => {
     const inner = new UserNotFoundError('missing');
     const library = new Error('library failed', { cause: inner });
     assert.equal(BaseError.cast(library).params['$status'], 404);
   });
 
-  test('[2.13.3] the data of a wrapped call never reaches the answer; the log line writes it on the cause', () => {
+  test('[common-t610] the data of a wrapped call never reaches the answer; the log line writes it on the cause', () => {
     class CallFailedError extends BaseError {
       static override readonly defParams: ErrorParams = { $status: 402 };
     }

@@ -26,6 +26,21 @@ export interface HookOptions {
   readonly before?: readonly KeyRef[];
 }
 
+/**
+ * What a lifecycle hook is called with: `hook(call)`. A hook that takes no parameter ignores it.
+ */
+export interface HookCall {
+  readonly stage: HookStage;
+  /**
+   * Aborted when the hook runs past its time limit (its reason is the `LifecycleTimeoutError`);
+   * a hook that waits on something long passes it on, so it stops instead of running on behind
+   * a start or a shutdown that went ahead.
+   */
+  readonly signal: AbortSignal;
+  /** Milliseconds the hook has, its own limit or what is left of the stage's. */
+  readonly timeoutMs: number;
+}
+
 /** A hook of a class: the method to call and its options. */
 export interface HookEntry {
   readonly member: string;

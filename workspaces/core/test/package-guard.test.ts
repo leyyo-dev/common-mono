@@ -8,19 +8,19 @@ const registered = ['@leyyo/test-guard', '@leyyo/test-app', '@leyyo/test-lib'];
 const mainName = systemInfo.name;
 const isMainFree = mainName !== undefined && !packageGuard.has(mainName);
 
-describe('[24.1] package guard', () => {
+describe('package guard', () => {
   afterEach(() => {
     for (const name of [...registered, ...(isMainFree ? [mainName] : [])]) {
       packageGuard.$testReset(name);
     }
   });
 
-  test('[24.1.1] leyyo/core sets its key on globalThis under the shared symbol', () => {
+  test('[common-t876] leyyo/core sets its key on globalThis under the shared symbol', () => {
     assert.equal((globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/core/registry')], true);
     assert.equal(packageGuard.has('@leyyo/core'), true);
   });
 
-  test('[24.1.2] importing leyyo/core again throws duplicate-package with its name', async () => {
+  test('[common-t877] importing leyyo/core again throws duplicate-package with its name', async () => {
     vi.resetModules();
     const error = await import('@leyyo/core').then(
       () => undefined,
@@ -32,7 +32,7 @@ describe('[24.1] package guard', () => {
     assert.equal((error as DeveloperError).params['packageName'], '@leyyo/core');
   });
 
-  test('[24.1.3] a package registers once; $testReset lets it register again', () => {
+  test('[common-t878] a package registers once; $testReset lets it register again', () => {
     packageGuard.register('@leyyo/test-guard');
     assert.throws(() => {
       packageGuard.register('@leyyo/test-guard');
@@ -43,7 +43,7 @@ describe('[24.1] package guard', () => {
     assert.equal(packageGuard.has('@leyyo/test-guard'), true);
   });
 
-  test('[24.1.4] the application registers its guard: its assets are found, its files are its own', () => {
+  test('[common-t879] the application registers its guard: its assets are found, its files are its own', () => {
     const url = new URL('./fixtures/app/src/guard.ts', import.meta.url).href;
     const file = new URL('./fixtures/app/src/main.ts', import.meta.url).href;
     packageGuard.register('@leyyo/test-app', url, { isApplication: true });
@@ -61,7 +61,7 @@ describe('[24.1] package guard', () => {
 
   // Runs only where the main script belongs to a package that has not registered itself.
   test.runIf(isMainFree)(
-    '[24.1.5] without the option, the package of the main script is the application',
+    '[common-t880] without the option, the package of the main script is the application',
     () => {
       packageGuard.register(
         mainName ?? '',
@@ -74,7 +74,7 @@ describe('[24.1] package guard', () => {
     },
   );
 
-  test('[24.1.6] chainOf: the packages built on and building on, each way to its end; no siblings', () => {
+  test('[common-t881] chainOf: the packages built on and building on, each way to its end; no siblings', () => {
     const names = ['@leyyo/test-pool', '@leyyo/test-base', '@leyyo/test-ext', '@leyyo/test-side'];
     try {
       packageGuard.register('@leyyo/test-pool');
@@ -98,8 +98,8 @@ describe('[24.1] package guard', () => {
   });
 });
 
-describe('[24.2] test stage', () => {
-  test('[24.2.1] every store is its own; unstage gives the value back once', () => {
+describe('test stage', () => {
+  test('[common-t882] every store is its own; unstage gives the value back once', () => {
     const first = createTestStage<string, number>();
     const second = createTestStage<string, number>();
     first.stage('a', 1);

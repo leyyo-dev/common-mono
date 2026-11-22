@@ -12,7 +12,7 @@ import { resolveKey } from '../di/token.ts';
 import { resolveForward } from '../registry/forward.ts';
 import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
 import { registry as globalRegistry, type AnyClass, type Registry } from '../registry/registry.ts';
-import { hookDefOf, hooksOf, type HookStage } from './hooks.ts';
+import { hookDefOf, hooksOf, type HookCall, type HookStage } from './hooks.ts';
 import { callScope, runInScope } from '../handler/scope.ts';
 import { appCall } from '../asl/call.ctx.ts';
 import { logger } from '../log/logger.ts';
@@ -336,7 +336,7 @@ export class Lifecycle {
       if (!permissionCheck.hasHook && !fieldGuard.hasHook) {
         developerWarnings.warn('leyyo.core.security.none', 'no security layer', {
           hint: 'Nothing fills permissionCheck and fieldGuard, so permission checks allow and every field is sent; fine for an application without security.',
-          fix: 'For security, install a security package and fill its hooks at startup (securityHooks.install() of @leyyo/security).',
+          fix: 'For security, attach a security provider of @leyyo/security at startup, e.g. JwtSecurityProvider.create().jwt({ ... }).security({ ... }).attach().',
         });
       }
       printOverrides();
@@ -851,14 +851,26 @@ export class Lifecycle {
           },
         );
       }
+      if (timeoutMs < 1) {
+        // The stage's deadline has passed: the hook is not called at all, rather than called
+        // with no time and left running behind the stage.
+        throw new LifecycleTimeoutError({ ...params, timeoutMs: 0, isSkipped: true });
+      }
+      const controller = new AbortController();
       const timeout = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
-          reject(new LifecycleTimeoutError({ ...params, timeoutMs: Math.round(timeoutMs) }));
+          const error = new LifecycleTimeoutError({ ...params, timeoutMs: Math.round(timeoutMs) });
+          controller.abort(error);
+          reject(error);
         }, timeoutMs);
         // Node keeps the process alive for a pending timer; browsers have no unref.
         (timer as { unref?: () => void } | undefined)?.unref?.();
       });
-      await Promise.race([Promise.resolve().then(() => method.call(instance) as unknown), timeout]);
+      const call: HookCall = { stage, signal: controller.signal, timeoutMs };
+      await Promise.race([
+        Promise.resolve().then(() => method.call(instance, call) as unknown),
+        timeout,
+      ]);
     } catch (e) {
       error =
         e instanceof LifecycleTimeoutError || e instanceof DeveloperError

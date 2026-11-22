@@ -22,6 +22,7 @@ import {
   registry,
   token,
   type AnyClass,
+  type HookCall,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
@@ -43,8 +44,8 @@ afterEach(() => {
   logger.$testReset();
 });
 
-describe('[7.1] start and stop', () => {
-  test('[7.1.1] runs hooks in dependency order at start and in reverse order at stop', async () => {
+describe('start and stop', () => {
+  test('[common-t807] runs hooks in dependency order at start and in reverse order at stop', async () => {
     const log: string[] = [];
     @Injectable()
     class Db {
@@ -94,7 +95,7 @@ describe('[7.1] start and stop', () => {
     assert.equal(lifecycle.reports.length, 6);
   });
 
-  test('[7.1.2] `after` overrides the dependency order within a stage', async () => {
+  test('[common-t808] `after` overrides the dependency order within a stage', async () => {
     const log: string[] = [];
     @Injectable()
     class First {
@@ -113,7 +114,7 @@ describe('[7.1] start and stop', () => {
     testMatch.same(log, ['second', 'first']);
   });
 
-  test('[7.1.3] stop() returns the same result when called again', async () => {
+  test('[common-t809] stop() returns the same result when called again', async () => {
     const { lifecycle } = setup([]);
     await lifecycle.start();
     const first = lifecycle.stop();
@@ -121,7 +122,7 @@ describe('[7.1] start and stop', () => {
     await first;
   });
 
-  test('[7.1.4] rejects invalid transitions', async () => {
+  test('[common-t810] rejects invalid transitions', async () => {
     const { lifecycle } = setup([]);
     const early = await testTool.rejectionOf(lifecycle.stop());
     assert.equal((early as DeveloperError).code, 'leyyo.core.lifecycle.invalid-transition');
@@ -132,7 +133,7 @@ describe('[7.1] start and stop', () => {
     assert.equal(lifecycle.state, 'define');
   });
 
-  test('[7.1.5] `before` puts a hook ahead of another class, which need not know it', async () => {
+  test('[common-t811] `before` puts a hook ahead of another class, which need not know it', async () => {
     const log: string[] = [];
     @Injectable()
     class Server {
@@ -159,7 +160,7 @@ describe('[7.1] start and stop', () => {
     testMatch.same(log, ['routes', 'listen', 'lonely']);
   });
 
-  test('[7.1.6] drain hooks run in `draining`, shutdown hooks in `shutdown`', async () => {
+  test('[common-t812] drain hooks run in `draining`, shutdown hooks in `shutdown`', async () => {
     const seen: string[] = [];
     @Injectable()
     class Shop {
@@ -178,8 +179,8 @@ describe('[7.1] start and stop', () => {
   });
 });
 
-describe('[7.2] failures', () => {
-  test('[7.2.1] a failing bootstrap hook ends in `failed` after shutting down what was created', async () => {
+describe('failures', () => {
+  test('[common-t813] a failing bootstrap hook ends in `failed` after shutting down what was created', async () => {
     const log: string[] = [];
     @Injectable()
     class Pool {
@@ -202,7 +203,7 @@ describe('[7.2] failures', () => {
     testMatch.same(log, ['pool closed']);
   });
 
-  test('[7.2.2] a hook that runs out of time fails with a timeout error', async () => {
+  test('[common-t814] a hook that runs out of time fails with a timeout error', async () => {
     @Injectable()
     class Slow {
       @OnBootstrap({ timeoutMs: 20 }) wait(): Promise<void> {
@@ -215,7 +216,7 @@ describe('[7.2] failures', () => {
     assert.equal(error.params['timeoutMs'], 20);
   });
 
-  test('[7.2.3] shutdown keeps going after a failed hook and reports it', async () => {
+  test('[common-t815] shutdown keeps going after a failed hook and reports it', async () => {
     const log: string[] = [];
     @Injectable()
     class Store {
@@ -239,7 +240,7 @@ describe('[7.2] failures', () => {
     assert.equal(lifecycle.state, 'shutdown');
   });
 
-  test('[7.2.4] provider failures stop the start', async () => {
+  test('[common-t816] provider failures stop the start', async () => {
     const DB = token<string>('lifecycle-test.Db');
     const { lifecycle, container } = setup([]);
     container.provide(DB, { useFactory: () => Promise.reject(new Error('db down')) });
@@ -247,7 +248,7 @@ describe('[7.2] failures', () => {
     assert.equal(lifecycle.state, 'failed');
   });
 
-  test('[7.2.5] a second start fails without leaving the logger holding lines', async () => {
+  test('[common-t817] a second start fails without leaving the logger holding lines', async () => {
     const { lifecycle } = setup([]);
     await lifecycle.start();
     const records = logger.$testCapture();
@@ -259,7 +260,7 @@ describe('[7.2] failures', () => {
     await lifecycle.stop();
   });
 
-  test('[7.2.6] a hub that never stops and a flush that never ends cannot hold the stop', async () => {
+  test('[common-t818] a hub that never stops and a flush that never ends cannot hold the stop', async () => {
     hub.useTopics({
       subscribe: () => Promise.resolve(() => new Promise<void>(() => undefined)),
     });
@@ -284,7 +285,7 @@ describe('[7.2] failures', () => {
     );
   });
 
-  test('[7.2.7] an async provider that never settles fails the start at the hook time limit', async () => {
+  test('[common-t819] an async provider that never settles fails the start at the hook time limit', async () => {
     const STUCK = token<string>('lifecycle-test.Stuck');
     const { lifecycle, container } = setup([], 30);
     container.provide(STUCK, { useFactory: () => new Promise<string>(() => undefined) });
@@ -297,7 +298,7 @@ describe('[7.2] failures', () => {
     );
   });
 
-  test('[7.2.8] a hub that never starts cannot hold the start: it is logged and goes on in the background', async () => {
+  test('[common-t820] a hub that never starts cannot hold the start: it is logged and goes on in the background', async () => {
     hub.useTopics({ subscribe: () => new Promise<never>(() => undefined) });
     hub.need('test-lifecycle', 'velo.brand.pair-changed', () => undefined);
     const records = logger.$testCapture();
@@ -313,7 +314,7 @@ describe('[7.2] failures', () => {
     await lifecycle.stop();
   });
 
-  test('[7.2.9] LIFECYCLE_STOP_TIMEOUT_MS of the loaded config limits the stop, also a drain hook with a longer limit', async () => {
+  test('[common-t821] LIFECYCLE_STOP_TIMEOUT_MS of the loaded config limits the stop, also a drain hook with a longer limit', async () => {
     config.load({ sources: [testTool.source({ LIFECYCLE_STOP_TIMEOUT_MS: '100' }, 'env')] });
     onTestFinished(() => {
       config.$testReset();
@@ -332,7 +333,7 @@ describe('[7.2] failures', () => {
     assert.equal(lifecycle.state, 'shutdown');
   });
 
-  test('[7.2.10] at a failed start a class whose bootstrap hook never started is not closed', async () => {
+  test('[common-t822] at a failed start a class whose bootstrap hook never started is not closed', async () => {
     const log: string[] = [];
     @Injectable()
     class Broken {
@@ -363,8 +364,8 @@ describe('[7.2] failures', () => {
   });
 });
 
-describe('[7.3] hook definitions', () => {
-  test('[7.3.1] hooks are only allowed in @Injectable classes', () => {
+describe('hook definitions', () => {
+  test('[common-t823] hooks are only allowed in @Injectable classes', () => {
     class Plain {
       @OnBootstrap() start(): void {
         // never called
@@ -376,7 +377,7 @@ describe('[7.3] hook definitions', () => {
     });
   });
 
-  test('[7.3.2] rejects a non-positive timeout and a static hook', () => {
+  test('[common-t824] rejects a non-positive timeout and a static hook', () => {
     assert.throws(() => OnReady({ timeoutMs: 0 }), {
       message: /@OnReady timeoutMs must be a positive number/,
     });
@@ -395,8 +396,8 @@ describe('[7.3] hook definitions', () => {
   });
 });
 
-describe('[7.4] limits of the start', () => {
-  test('[7.4.1] a hook time above the longest timer of Node is a developer error', () => {
+describe('limits of the start', () => {
+  test('[common-t825] a hook time above the longest timer of Node is a developer error', () => {
     assert.equal(
       testTool.codeOf(() => new Lifecycle({ hookTimeoutMs: 3e9 })),
       'leyyo.core.lifecycle.invalid-timeout',
@@ -418,7 +419,7 @@ describe('[7.4] limits of the start', () => {
     );
   });
 
-  test('[7.4.2] an extension whose bootstrap never settles fails the start in the time of a hook', async () => {
+  test('[common-t826] an extension whose bootstrap never settles fails the start in the time of a hook', async () => {
     lifecycleExtensions.add({
       name: 'lifecycle-test.Hanging',
       bootstrap: () => new Promise<void>(() => undefined),
@@ -433,7 +434,7 @@ describe('[7.4] limits of the start', () => {
     testMatch.like(error.params, { target: 'lifecycle-test.Hanging', member: 'bootstrap' });
   });
 
-  test('[7.4.3] a deferred load that never settles fails the start in the time of a hook', async () => {
+  test('[common-t827] a deferred load that never settles fails the start in the time of a hook', async () => {
     const holder: { lifecycle?: Lifecycle } = {};
     @Injectable()
     class Reports {
@@ -446,5 +447,55 @@ describe('[7.4] limits of the start', () => {
     const error = await testTool.rejectionOf(lifecycle.start());
     assert.ok(error instanceof LifecycleTimeoutError);
     testMatch.like(error.params, { target: 'lifecycle', member: 'defer' });
+  });
+});
+
+describe('hooks that run out of time (common-146)', () => {
+  test('[common-t828] a hook past its limit gets an aborted signal with the timeout as its reason', async () => {
+    let seen: AbortSignal | undefined;
+    @Injectable()
+    class Warmup {
+      @OnBootstrap({ timeoutMs: 20 }) warm(call: HookCall): Promise<void> {
+        seen = call.signal;
+        return new Promise((resolve) => {
+          call.signal.addEventListener('abort', () => {
+            resolve();
+          });
+        });
+      }
+    }
+    const { lifecycle } = setup([Warmup]);
+    const error = await testTool.rejectionOf(lifecycle.start());
+    assert.ok(error instanceof LifecycleTimeoutError);
+    assert.equal(seen?.aborted, true);
+    assert.equal(seen.reason, error);
+  });
+
+  test('[common-t829] a hook reached after the stop deadline is not called', async () => {
+    config.load({ sources: [testTool.source({ LIFECYCLE_STOP_TIMEOUT_MS: '30' }, 'env')] });
+    onTestFinished(() => {
+      config.$testReset();
+    });
+    const calls: string[] = [];
+    @Injectable()
+    class Late {
+      @OnShutdown() close(): void {
+        calls.push('late closed');
+      }
+    }
+    @Injectable()
+    class Slow {
+      @Inject(Late) accessor late!: Late;
+      @OnDrain() drain(): Promise<void> {
+        return new Promise<void>((resolve) => setTimeout(resolve, 80).unref());
+      }
+    }
+    const { lifecycle } = setup([Slow, Late]);
+    await lifecycle.start();
+    await lifecycle.stop();
+    testMatch.same(calls, []);
+    const skipped = lifecycle.reports.find((r) => r.target === 'Late');
+    assert.ok(skipped?.error instanceof LifecycleTimeoutError);
+    assert.equal(skipped.error.params['isSkipped'], true);
   });
 });

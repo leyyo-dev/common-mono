@@ -104,8 +104,8 @@ function clearTestAreas(): void {
   provider.$testClear('test-queue');
 }
 
-describe('[15.1] provider pool', () => {
-  test('[15.1.1] the core attaches no log providers; an attached writer takes the lines', () => {
+describe('provider pool', () => {
+  test('[common-t930] the core attaches no log providers; an attached writer takes the lines', () => {
     assert.equal(provider.report()['log-writer'], undefined);
     assert.equal(provider.report()['log-schema'], undefined);
     assert.equal(logger.writer, undefined);
@@ -116,7 +116,7 @@ describe('[15.1] provider pool', () => {
     assert.equal(provider.get(SilentWriterProvider), silent);
   });
 
-  test('[15.1.2] one provider per area unless it holds several; class, area and requirements are checked', () => {
+  test('[common-t931] one provider per area unless it holds several; class, area and requirements are checked', () => {
     clearTestAreas();
     assert.equal(provider.find(TestQueueProvider), undefined);
     assert.throws(() => provider.get(TestQueueProvider), {
@@ -148,7 +148,7 @@ describe('[15.1] provider pool', () => {
     clearTestAreas();
   });
 
-  test('[15.1.3] prints the report as one log line', () => {
+  test('[common-t932] prints the report as one log line', () => {
     const lines = logger.$testCapture();
     provider.print();
     testMatch.like(lines[0], {
@@ -157,7 +157,7 @@ describe('[15.1] provider pool', () => {
     });
   });
 
-  test('[15.1.4] a setup has only setup methods, each once; it attaches once; the provider has none', () => {
+  test('[common-t933] a setup has only setup methods, each once; it attaches once; the provider has none', () => {
     clearTestAreas();
     const setup = MemoryCacheProvider.create('cache-a').memory({ size: 1 });
     assert.equal('native' in setup, false);
@@ -170,18 +170,18 @@ describe('[15.1] provider pool', () => {
     clearTestAreas();
   });
 
-  test('[15.1.5] a setup left without attach() is attached at the start, then closed', () => {
+  test('[common-t934] a setup left without attach() is attached at the start, then closed', () => {
     const setup = MemoryCacheProvider.create('later');
     provider.verify();
     assert.equal(provider.find(MemoryCacheProvider, 'later')?.name, 'later');
     assert.throws(() => setup.attach(), testMatch.error({ code: 'leyyo.core.provider.attached' }));
   });
 
-  test('[15.1.6] named(name) is create(name)', () => {
+  test('[common-t935] named(name) is create(name)', () => {
     assert.equal(MemoryCacheProvider.named('second').attach().name, 'second');
   });
 
-  test('[15.1.7] the areas of Leyyo include the gRPC server and client', () => {
+  test('[common-t936] the areas of Leyyo include the gRPC server and client', () => {
     testMatch.same(
       BUILTIN_PROVIDER_AREAS,
       testMatch.someOf(['http-server', 'http-client', 'grpc-server', 'grpc-client']),
@@ -204,7 +204,7 @@ function registerChain(): void {
   packageGuard.register('@test/chain-third', chainUrl('third'));
 }
 
-describe('[15.2] only the application attaches', () => {
+describe('only the application attaches', () => {
   afterEach(() => {
     clearTestAreas();
     packageGuard.$testReset('@test/attacher');
@@ -213,7 +213,7 @@ describe('[15.2] only the application attaches', () => {
     }
   });
 
-  test('[15.2.1] an attach while the container creates an instance is refused, also in a fork', () => {
+  test('[common-t937] an attach while the container creates an instance is refused, also in a fork', () => {
     @Injectable()
     class Opener {
       readonly cache = MemoryCacheProvider.create('in-ctor').attach();
@@ -236,7 +236,7 @@ describe('[15.2] only the application attaches', () => {
     );
   });
 
-  test('[15.2.2] an attach from the code of another package is refused', async () => {
+  test('[common-t938] an attach from the code of another package is refused', async () => {
     const { attachHere } = await import('./fixtures/attacher/attach.ts');
     packageGuard.register(
       '@test/attacher',
@@ -251,7 +251,7 @@ describe('[15.2] only the application attaches', () => {
     );
   });
 
-  test('[15.2.3] the application attaches, also through a callback a package calls', async () => {
+  test('[common-t939] the application attaches, also through a callback a package calls', async () => {
     const { callBack } = await import('./fixtures/attacher/attach.ts');
     packageGuard.register(
       '@test/attacher',
@@ -267,7 +267,7 @@ describe('[15.2] only the application attaches', () => {
     assert.equal(packageGuard.packageOf(import.meta.url), undefined);
   });
 
-  test('[15.2.4] a built package owns its src too, where source maps point its frames', () => {
+  test('[common-t940] a built package owns its src too, where source maps point its frames', () => {
     packageGuard.register('@test/built', 'file:///work/built/dist/guard.js');
     try {
       assert.equal(packageGuard.packageOf('/work/built/dist/setup.js'), '@test/built');
@@ -278,7 +278,7 @@ describe('[15.2] only the application attaches', () => {
     }
   });
 
-  test('[15.2.5] the test kit attaches for the application', async () => {
+  test('[common-t941] the test kit attaches for the application', async () => {
     const { attachHere } = await import('./fixtures/attacher/attach.ts');
     packageGuard.register(
       '@leyyo/test',
@@ -294,7 +294,7 @@ describe('[15.2] only the application attaches', () => {
     }
   });
 
-  test('[15.2.6] without buildsOn, two drivers in a row are two packages: the outer one is refused', async () => {
+  test('[common-t942] without buildsOn, two drivers in a row are two packages: the outer one is refused', async () => {
     const { createExt } = await import('./fixtures/chain/ext/ext.ts');
     registerChain();
     packageGuard.register('@test/chain-ext', chainUrl('ext'));
@@ -307,7 +307,7 @@ describe('[15.2] only the application attaches', () => {
     );
   });
 
-  test('[15.2.7] with buildsOn, creates from both drivers pass; the application creates and attaches', async () => {
+  test('[common-t943] with buildsOn, creates from both drivers pass; the application creates and attaches', async () => {
     const { createBase } = await import('./fixtures/chain/base/base.ts');
     const { createExt } = await import('./fixtures/chain/ext/ext.ts');
     registerChain();
@@ -319,7 +319,7 @@ describe('[15.2] only the application attaches', () => {
     assert.equal(createExt('ext').attach(), 'ext');
   });
 
-  test('[15.2.8] with buildsOn, a third package is refused: its creates and its attaches', async () => {
+  test('[common-t944] with buildsOn, a third package is refused: its creates and its attaches', async () => {
     const { createExt } = await import('./fixtures/chain/ext/ext.ts');
     const { attachHere, createBaseHere, createExtHere } =
       await import('./fixtures/chain/third/third.ts');

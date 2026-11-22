@@ -7,8 +7,8 @@ afterEach(() => {
   settings.$testReset();
 });
 
-describe('[31.1] secrets', () => {
-  test('[31.1.1] settings hold no secrets; they belong to @Config', () => {
+describe('secrets', () => {
+  test('[common-t1007] settings hold no secrets; they belong to @Config', () => {
     @Settings('test.settings.WithSecret')
     class WithSecret {
       @Field('leyyo.core.PlainText') @Secret() token = 'x';

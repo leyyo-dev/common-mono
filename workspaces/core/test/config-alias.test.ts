@@ -47,8 +47,8 @@ beforeEach(() => {
   config.$testReset();
 });
 
-describe('[34.1] sections on demand', () => {
-  test('[34.1.1] load skips them, so their required keys are not needed', () => {
+describe('sections on demand', () => {
+  test('[common-t305] load skips them, so their required keys are not needed', () => {
     testMatch.same(config.load({ sources: [testTool.source({}, 'env')] }), []);
     assert.equal(
       config.report().some((r) => r.section === 'alias.test.SqlPg'),
@@ -56,7 +56,7 @@ describe('[34.1] sections on demand', () => {
     );
   });
 
-  test('[34.1.2] the first read builds them, all problems at once', () => {
+  test('[common-t306] the first read builds them, all problems at once', () => {
     config.load({
       sources: [testTool.source({ AT_SQL_PG_HOST: 'db.local', AT_SQL_PG_PASSWORD: 'p' }, 'env')],
     });
@@ -82,7 +82,7 @@ describe('[34.1] sections on demand', () => {
     );
   });
 
-  test('[34.1.3] clear their secrets when they are built', () => {
+  test('[common-t307] clear their secrets when they are built', () => {
     const env = testTool.source({ AT_SQL_PG_HOST: 'db.local', AT_SQL_PG_PASSWORD: 'p' }, 'env');
     config.load({ sources: [env] });
     testMatch.same(env.cleared, []);
@@ -90,7 +90,7 @@ describe('[34.1] sections on demand', () => {
     testMatch.same(env.cleared, ['AT_SQL_PG_PASSWORD']);
   });
 
-  test('[34.1.4] once read, the next load rebuilds them', () => {
+  test('[common-t308] once read, the next load rebuilds them', () => {
     config.load({
       sources: [testTool.source({ AT_SQL_PG_HOST: 'a.local', AT_SQL_PG_PASSWORD: 'p' }, 'env')],
     });
@@ -102,7 +102,7 @@ describe('[34.1] sections on demand', () => {
     assert.throws(() => config.load({ sources: [testTool.source({}, 'env')] }), ConfigLoadError);
   });
 
-  test('[34.1.5] a fork stays on demand; nothing is read before the load', () => {
+  test('[common-t309] a fork stays on demand; nothing is read before the load', () => {
     assert.equal(
       testTool.codeOf(() => config.get(VectorPgConfig)),
       'leyyo.core.config.not-loaded',
@@ -115,8 +115,8 @@ describe('[34.1] sections on demand', () => {
   });
 });
 
-describe('[34.2] aliases', () => {
-  test('[34.2.1] are read in order when the key itself is not set; the report names them', () => {
+describe('aliases', () => {
+  test('[common-t310] are read in order when the key itself is not set; the report names them', () => {
     config.load({
       sources: [
         testTool.source(
@@ -150,7 +150,7 @@ describe('[34.2] aliases', () => {
     assert.equal(config.get(VectorPgConfig).port, 7000);
   });
 
-  test('[34.2.2] the key itself wins; a different alias value is a warning without values', () => {
+  test('[common-t311] the key itself wins; a different alias value is a warning without values', () => {
     const warnings = config.load({
       sources: [testTool.source({ AT_SEARCH_TIMEOUT_MS: '3000', AT_DB_TIMEOUT_MS: '9000' }, 'env')],
     });
@@ -168,7 +168,7 @@ describe('[34.2] aliases', () => {
     );
   });
 
-  test("[34.2.3] may be another section's own key and be shared by several sections", () => {
+  test("[common-t312] may be another section's own key and be shared by several sections", () => {
     config.load({
       sources: [
         testTool.source(
@@ -188,13 +188,13 @@ describe('[34.2] aliases', () => {
     assert.throws(() => config.get(VectorPgConfig), ConfigLoadError);
   });
 
-  test('[34.2.4] are not followed further', () => {
+  test('[common-t313] are not followed further', () => {
     config.load({ sources: [testTool.source({ AT_PGHOST: 'pg.local' }, 'env')] });
     // SearchConfig.host has the alias AT_SQL_PG_HOST, whose own alias AT_PGHOST is not read.
     assert.equal(config.get(SearchConfig).host, undefined);
   });
 
-  test('[34.2.5] count as known keys, also when they look like a prefix', () => {
+  test('[common-t314] count as known keys, also when they look like a prefix', () => {
     testMatch.same(
       config.load({ sources: [testTool.source({ AT_SEARCH_OLD_MIRROR: 'x' }, 'env')] }),
       [],
@@ -202,7 +202,7 @@ describe('[34.2] aliases', () => {
     assert.equal(config.get(SearchConfig).mirror, 'x');
   });
 
-  test('[34.2.6] a cleared alias keeps its value for the other fields that share it', () => {
+  test('[common-t315] a cleared alias keeps its value for the other fields that share it', () => {
     const env = testTool.source({ AT_TEMP_TOKEN: 't' }, 'env');
     config.load({ sources: [env] });
     testMatch.like(config.get(SearchConfig), { token: 't', tokenCopy: 't' });
@@ -216,7 +216,7 @@ describe('[34.2] aliases', () => {
     );
   });
 
-  test('[34.2.7] refuses names that are not environment keys', () => {
+  test('[common-t316] refuses names that are not environment keys', () => {
     assert.equal(
       testTool.codeOf(() => Alias()),
       'leyyo.core.config.empty-alias',
@@ -234,7 +234,7 @@ describe('[34.2] aliases', () => {
       'leyyo.core.config.repeated-alias',
     );
   });
-  test('[34.2.8] a fallback prefix comes after the aliases and never reaches a secret', () => {
+  test('[common-t317] a fallback prefix comes after the aliases and never reaches a secret', () => {
     const values = {
       AT_SQL_PG_HOST: 'db.local',
       AT_SQL_PG_PORT: '6000',
@@ -262,7 +262,7 @@ describe('[34.2] aliases', () => {
     assert.throws(() => config.get(SearchPgConfig), ConfigLoadError);
   });
 
-  test('[34.2.9] refuses a fallback that is not a prefix or is the own one', () => {
+  test('[common-t318] refuses a fallback that is not a prefix or is the own one', () => {
     assert.equal(
       testTool.codeOf(() => {
         @Config('alias.test.SelfFallback', { prefix: 'AT_SELF', fallback: 'AT_SELF' })
@@ -276,8 +276,8 @@ describe('[34.2] aliases', () => {
   });
 });
 
-describe('[34.3] setup mistakes (last: they stay registered)', () => {
-  test('[34.3.1] no alias names the key of a secret', () => {
+describe('setup mistakes (last: they stay registered)', () => {
+  test('[common-t319] no alias names the key of a secret', () => {
     @Config('alias.test.Leak', { prefix: 'AT_LEAK' })
     class LeakConfig {
       @Field('leyyo.core.PlainText | undefined') @Alias('AT_SQL_PG_PASSWORD') copy:
@@ -290,7 +290,7 @@ describe('[34.3] setup mistakes (last: they stay registered)', () => {
     assert.notEqual(LeakConfig, undefined);
   });
 
-  test('[34.3.2] a secret has no aliases', () => {
+  test('[common-t320] a secret has no aliases', () => {
     @Config('alias.test.SecretAlias', { prefix: 'AT_SECRET_ALIAS' })
     class SecretAliasConfig {
       @Field('leyyo.core.PlainText') @Secret() @Alias('AT_PGPASSWORD') password!: string;
@@ -303,8 +303,8 @@ describe('[34.3] setup mistakes (last: they stay registered)', () => {
   });
 });
 
-describe('[34.4] references to sections', () => {
-  test('[34.4.1] resolve an FQN, a class and an arrow before the load', () => {
+describe('references to sections', () => {
+  test('[common-t321] resolve an FQN, a class and an arrow before the load', () => {
     assert.equal(config.classOf('alias.test.SqlPg'), SqlPgConfig);
     assert.equal(config.classOf(SqlPgConfig), SqlPgConfig);
     assert.equal(
@@ -314,7 +314,7 @@ describe('[34.4] references to sections', () => {
     assert.equal(config.classOf('alias.test.VectorPg'), VectorPgConfig);
   });
 
-  test('[34.4.2] refuse what is no section', () => {
+  test('[common-t322] refuse what is no section', () => {
     assert.equal(
       testTool.codeOf(() => config.classOf('alias.test.Nothing')),
       'leyyo.core.config.unknown-ref',

@@ -25,6 +25,7 @@ import {
   type TraceAttribute,
   type TraceIds,
   type TraceSpan,
+  RawOutput,
 } from '@leyyo/core';
 
 interface FakeSpan {
@@ -101,6 +102,7 @@ const outgoing: Record<string, string>[] = [];
 @Controller()
 class ShopController {
   @Route('/ok')
+  @RawOutput()
   ok(): string {
     shop.setAll({ route: '/ok', userId: 'u-1', note: 'not an attribute' });
     seenIds.push(tracing.activeIds());
@@ -128,8 +130,8 @@ afterEach(async () => {
   outgoing.length = 0;
 });
 
-describe('[39.1] tracing', () => {
-  test('[39.1.1] does nothing without a tracer', async () => {
+describe('tracing', () => {
+  test('[common-t1080] does nothing without a tracer', async () => {
     const result = await plan('ok').invoke({});
     assert.equal(result.ok, true);
     assert.equal(tracing.isOn, false);
@@ -137,7 +139,7 @@ describe('[39.1] tracing', () => {
     testMatch.same(outgoing, [{}]);
   });
 
-  test('[39.1.2] a handler call gets a span with the call fields that name an attribute', async () => {
+  test('[common-t1081] a handler call gets a span with the call fields that name an attribute', async () => {
     const tracer = new FakeTracer();
     tracing.use(tracer);
     const result = await plan('ok').invoke({});
@@ -155,7 +157,7 @@ describe('[39.1] tracing', () => {
     assert.ok(!Object.values(span.attributes ?? {}).includes('not an attribute'));
   });
 
-  test('[39.1.3] the span is active in the handler: log ids and the outgoing traceparent', async () => {
+  test('[common-t1082] the span is active in the handler: log ids and the outgoing traceparent', async () => {
     const tracer = new FakeTracer();
     tracing.use(tracer);
     await plan('ok').invoke({});
@@ -163,7 +165,7 @@ describe('[39.1] tracing', () => {
     assert.equal(outgoing[0]?.['traceparent'], `00-${'t'.repeat(32)}-${'0'.repeat(15)}1-01`);
   });
 
-  test('[39.1.4] the traceparent read by propagation.fromHeaders is the parent of the first span only', async () => {
+  test('[common-t1083] the traceparent read by propagation.fromHeaders is the parent of the first span only', async () => {
     const tracer = new FakeTracer();
     tracing.use(tracer);
     await plan('ok').invoke({}, () => {
@@ -190,7 +192,7 @@ describe('[39.1] tracing', () => {
     );
   });
 
-  test('[39.1.5] a failed call ends its span with the error', async () => {
+  test('[common-t1084] a failed call ends its span with the error', async () => {
     const tracer = new FakeTracer();
     tracing.use(tracer);
     const result = await plan('fail').invoke({});
@@ -200,7 +202,7 @@ describe('[39.1] tracing', () => {
     assert.equal(span.attributes?.['error.type'], 'BaseError');
   });
 
-  test('[39.1.6] a second tracer is refused; the reset unplugs it', async () => {
+  test('[common-t1085] a second tracer is refused; the reset unplugs it', async () => {
     const tracer = new FakeTracer();
     tracing.use(tracer);
     tracing.use(tracer);
@@ -212,7 +214,7 @@ describe('[39.1] tracing', () => {
     assert.equal(tracing.start('outside'), undefined);
   });
 
-  test('[39.1.7] log lines written in a span carry its ids', async () => {
+  test('[common-t1086] log lines written in a span carry its ids', async () => {
     const tracer = new FakeTracer();
     tracing.use(tracer);
     const lines = logger.$testCapture();
@@ -233,7 +235,7 @@ describe('[39.1] tracing', () => {
     assert.equal(lines[1]?.context?.traceId, undefined);
   });
 
-  test('[39.1.8] a tracer that throws never fails the call nor replaces its error; warned once', async () => {
+  test('[common-t1087] a tracer that throws never fails the call nor replaces its error; warned once', async () => {
     const lines = logger.$testCapture();
     const broken: CallTracer = {
       start: () => ({
@@ -258,7 +260,7 @@ describe('[39.1] tracing', () => {
     assert.equal(lines.filter((l) => l.message === 'a span could not be ended').length, 1);
   });
 
-  test('[39.1.9] a tracer whose start throws lets the call run without a span', async () => {
+  test('[common-t1088] a tracer whose start throws lets the call run without a span', async () => {
     const lines = logger.$testCapture();
     tracing.use({
       start: () => {
@@ -309,8 +311,8 @@ class PlainSchemaProvider extends LogSchemaProvider<{ value(name: string, value:
   }
 }
 
-describe('[39.2] call attributes, one name for logs and traces', () => {
-  test('[39.2.1] a log line carries the call attributes; personal data never', async () => {
+describe('call attributes, one name for logs and traces', () => {
+  test('[common-t1089] a log line carries the call attributes; personal data never', async () => {
     const lines = logger.$testCapture();
     await asl.$test({}, () => {
       shop.setAll({ route: '/ok', userId: 'u-1', note: 'plain' });
@@ -327,7 +329,7 @@ describe('[39.2] call attributes, one name for logs and traces', () => {
     assert.equal(callAttributes.attributeOf(shop.tokens.note), undefined);
   });
 
-  test('[39.2.2] mapping a field that names an attribute again is refused on the line', async () => {
+  test('[common-t1090] mapping a field that names an attribute again is refused on the line', async () => {
     PlainSchemaProvider.create({
       context: (read, to) => {
         to.value('route', read(shop.tokens.route));

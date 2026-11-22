@@ -30,8 +30,8 @@ afterEach(() => {
   config.$testReset();
 });
 
-describe('[35.1] settings of a data source', () => {
-  test('[35.1.1] an object is the options; a reference reads the own section under the default name', () => {
+describe('settings of a data source', () => {
+  test('[common-t329] an object is the options; a reference reads the own section under the default name', () => {
     const options = sourceSettings.of<DriverOptions, DriverOptions>(
       { host: 'a' },
       DriverConfig,
@@ -48,7 +48,7 @@ describe('[35.1] settings of a data source', () => {
     testMatch.like(byRef, { own: DriverConfig, section: DriverConfig });
   });
 
-  test('[35.1.2] another name reads a fork with the name in its prefix, made once', () => {
+  test('[common-t330] another name reads a fork with the name in its prefix, made once', () => {
     const one = sourceSettings.of<DriverOptions, DriverOptions>(
       DriverConfig,
       DriverConfig,
@@ -71,7 +71,7 @@ describe('[35.1] settings of a data source', () => {
     });
   });
 
-  test('[35.1.3] a reference needs a driver with a config', () => {
+  test('[common-t331] a reference needs a driver with a config', () => {
     assert.equal(
       testTool.codeOf(() =>
         sourceSettings.of('source.test.DriverConfig', undefined, owner('main'), 'main'),
@@ -80,7 +80,7 @@ describe('[35.1] settings of a data source', () => {
     );
   });
 
-  test('[35.1.4] reads the values after the load; another section is refused', () => {
+  test('[common-t332] reads the values after the load; another section is refused', () => {
     const settings = sourceSettings.of<DriverOptions, DriverOptions>(
       'source.test.DriverConfig',
       DriverConfig,

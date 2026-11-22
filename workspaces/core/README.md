@@ -112,6 +112,101 @@ const repositoryDef = registry.define({ fqn, targets: ['class'], stereotype: 're
 - Only what has been imported is known; a lazy unit's classes come in when it loads. A subclass of
   a marked class has no role until it gets its own.
 
+## The namespace of a package
+
+`defineNamespace('acme.sales')` in `src/namespace.ts` gives a package its FQN prefix; a given
+prefix always wins. Without one (`defineNamespace()`) the prefix is derived from the name of the
+package whose file calls it: the scope and the name without `@` and dashes
+(`@acme/sales-api` → `acme.salesapi`, `sales-api` → `salesapi`; `namespaceTool.derive`). FQNs are
+lasting ids, so a derived namespace is locked in the manifest of the package
+(`dist/leyyo.manifest.json`, `namespace: { prefix, derivedFrom }`; an older manifest's
+`fqnPrefix` counts too): when the derivation leaves it (the package was renamed), the start logs
+the developer warning `leyyo.core.namespace.changed`, and the build fails until the new namespace
+is confirmed or the old prefix is written.
+
+## Handler types
+
+A handler never runs with an input or an output nothing checks. Its input type is its `@Input`,
+else the first parameter of its signature in `assets/leyyo/types.json` (`leyyo gen`); its output
+type is its `@Output`, else its recorded return type. At startup `compileHandler` refuses:
+
+- a handler that takes a parameter whose type is unknown: `leyyo.core.handler.untyped-input`
+  (nothing would validate it, a body could set any field);
+- a handler with a parameter, no output type and no recorded signature:
+  `leyyo.core.handler.untyped-output` (nothing would whitelist the result, a `passwordHash`
+  would be sent).
+
+A recorded `void` or `undefined` input (`(_input: undefined, ctx)` after `leyyo gen`) is no input:
+the handler is not refused and gets `undefined`. The type is erased at run time, so without
+types.json such a parameter is still one of unknown type: a handler that takes no input (a probe,
+one that only reads `ctx`) is marked `@NoInput()`, which needs no types.json; it gets `undefined`
+and counts as a handler without input for the output rule. `@NoInput()` with `@Input`, a recorded
+input type or `@RawInput()` is `leyyo.core.handler.no-input-conflict`. `@RawInput()` is for a
+handler that reads the raw request on purpose.
+
+A handler that is not refused and still has no output type (it takes no parameter, or its
+recorded signature has no return type: `void`) may only return `undefined`; a value fails the call
+with `leyyo.core.handler.untyped-output` (500) instead of being sent. `@RawInput()` and
+`@RawOutput()` say a raw part is meant (a webhook that checks a signature over the raw body, a
+proxy); a part both raw and typed is `leyyo.core.handler.raw-and-typed`.
+
+```ts
+@Post('/webhooks/payment')
+@RawInput()
+@Output(AckDto)
+receive(input: unknown): AckDto { ... }
+```
+
+## Mapping errors
+
+`pipeline.mapError(ErrorClass, (error, ctx) => answer)` turns the errors of a class (and its
+subclasses) that end a handler call into the error the call answers with, as the exception
+filters of NestJS do: the mapper of the nearest class of the thrown value wins, and a mapper that
+throws keeps the error (logged). It sees every error of a call: a failed check, the input
+pipeline's `ValidationError`, the handler's, a failing `complete`, a stream item's.
+
+```ts
+pipeline.mapError(
+  UniqueViolationError,
+  (e) => new ConflictError('Already exists', { field: e.field }),
+);
+```
+
+An interceptor wraps the handler; one defined with `wraps: 'call'` wraps the whole call after the
+enrichers (the request checks, the input pipeline, the input checks), so it sees their errors too.
+
+An error goes by one name everywhere it leaves the code: the FQN of its class when it has one
+(`kindTool.getPublicName`), in an answer, a hook reply, a log line, `callHandler.errorType` and
+the span. A hook reply is made like an HTTP answer: a 4xx or a shown 5xx (`@ErrorDef({ isShown:
+true })`) with its message in the language of the call, anything else as a bare
+`InternalServerError`.
+
+A transport whose own schema types its I/O (the `.proto` of a proto-first gRPC method, the SDL of
+a schema-first GraphQL field) says so with `defineEndpoint({ ..., typedBySchema: true })` for every
+handler of its endpoint decorator (tagged `typed-by-schema`), or with the `typedBySchema` option of
+`compileHandler` per handler: such a handler is not refused without `@Input` / `@Output`; it gets
+the input as the transport decoded it, and its result goes back to the transport, which shapes it.
+A middleware that makes the answer from the result itself (a file download: `@Download` of
+`@leyyo/server`) carries the tag `ANSWERS_RESULT_TAG` (`answers-result`, in `tags` of
+`defineInterceptor`): a handler with it counts as having a known output and may return a value
+without `@Output` or `@RawOutput()`. A middleware that only sometimes answers (a redirect whose
+address may be `undefined`) is not tagged, since the result then goes out as usual.
+
+## Stopping a call
+
+`ctx.signal` of a handler is an `AbortSignal` aborted when its call should stop: `@Timeout`
+answered 504, the reader of a stream went away, or the transport's own signal aborted (a client
+that closed its connection, passed in with `ctx.$leyyo.follow(signal)`). JavaScript cannot stop a
+running promise, so a handler that waits on something long passes it on (`fetch(url, { signal:
+ctx.signal })`, a query, a loop that checks `ctx.signal.aborted`); its `reason` is the
+`BaseError` that ended the call. After an early answer the call-scoped instances get `fail` and
+`release` only once the handler has ended (at most a second later, then a `warn`), so a handler
+that goes on never uses a released transaction.
+
+A lifecycle hook is called with a `HookCall` (`stage`, `signal`, `timeoutMs`); its signal aborts
+when the hook runs past its limit. A hook reached after the deadline of its stage is not called
+at all: its report carries a `LifecycleTimeoutError` with `isSkipped`.
+
 ## Streams
 
 A handler that returns an async iterable answers with a stream: a gRPC server stream, a GraphQL
@@ -675,5 +770,5 @@ const sent: SentEvent[] = [];
 hooks.add(testTool.transport(sent));
 
 const neo4j = testTool.envOf('GRAPHDB_NEO4J');
-describe.runIf(neo4j['url'] !== undefined)('[3.1] on a server', () => { ... });
+describe.runIf(neo4j['url'] !== undefined)('on a server', () => { ... });
 ```

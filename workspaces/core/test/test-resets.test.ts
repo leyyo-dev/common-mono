@@ -11,14 +11,14 @@ import {
   token,
 } from '@leyyo/core';
 
-describe('[37.1] testResets', () => {
+describe('testResets', () => {
   afterEach(async () => {
     testResets.register('test.a', () => undefined);
     testResets.register('test.b', () => undefined);
     await testResets.$testRun();
   });
 
-  test('[37.1.1] the resets of @leyyo/core are registered', () => {
+  test('[common-t1050] the resets of @leyyo/core are registered', () => {
     testMatch.same(
       testResets.names,
       testMatch.someOf([
@@ -31,7 +31,7 @@ describe('[37.1] testResets', () => {
     );
   });
 
-  test('[37.1.2] resets run the last registered first, a name given again replaces its reset', async () => {
+  test('[common-t1051] resets run the last registered first, a name given again replaces its reset', async () => {
     const order: string[] = [];
     testResets.register('test.a', () => {
       order.push('a1');
@@ -47,7 +47,7 @@ describe('[37.1] testResets', () => {
     testMatch.same(order, ['b', 'a2']);
   });
 
-  test('[37.1.3] a failing reset does not stop the others; the failures come together', async () => {
+  test('[common-t1052] a failing reset does not stop the others; the failures come together', async () => {
     const order: string[] = [];
     testResets.register('test.a', () => {
       order.push('a');
@@ -64,7 +64,7 @@ describe('[37.1] testResets', () => {
     testMatch.same(order, ['a']);
   });
 
-  test('[37.1.4] one run puts the container, the lifecycle, the registry lock and config back', async () => {
+  test('[common-t1053] one run puts the container, the lifecycle, the registry lock and config back', async () => {
     const answer = token<number>('test.resets.answer');
     container.provide(answer, { useValue: 42 });
     await lifecycle.start();

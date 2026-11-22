@@ -1,6 +1,7 @@
 import { callHandler } from '../asl/call.ctx.ts';
 import { tracing, type TraceSpan } from '../asl/tracing.ts';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { kindTool } from '../errors/kind.ts';
 import { CALL_INSTANCES, CallInstances } from '../di/call-instances.ts';
 import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
 import { parseInput } from '../pipeline/input.ts';
@@ -13,7 +14,14 @@ import { TypeCheckError } from '../types/type-check.error.ts';
 import type { TypeNode } from '../types/node.ts';
 import { HandlerContext } from './context.ts';
 import { Duration, durationLimits, type DurationKind, type DurationLimits } from './duration.ts';
-import { contextOf, endpointOf, VIEW, type IoOptions } from './endpoint.ts';
+import {
+  ANSWERS_RESULT_TAG,
+  contextOf,
+  endpointOf,
+  TYPED_BY_SCHEMA_TAG,
+  VIEW,
+  type IoOptions,
+} from './endpoint.ts';
 import { ruleSets, type RuleSet } from '../pipeline/rule-set.ts';
 import { MiddlewareDef, requireCallback, type MiddlewareKind } from './middleware.ts';
 import { pipeline as globalPipeline, type PipelineSettings } from './pipeline.ts';
@@ -40,6 +48,13 @@ export interface CompileOptions {
    * once the answer is sent (or the stream read). Without it a call releases them when it ends.
    */
   readonly deferRelease?: boolean;
+  /**
+   * The transport types this handler's input and output by a schema of its own, as
+   * `typedBySchema` of `defineEndpoint` says for every handler of an endpoint decorator: for a
+   * transport whose endpoint decorator serves both schema-first and code-first handlers, decided
+   * per handler (a resolver of a field of the SDL).
+   */
+  readonly typedBySchema?: boolean;
 }
 
 /** A middleware of a plan with its options. */
@@ -106,7 +121,14 @@ export function compileHandler(
       fix: `Pass the name of a method of ${keyLabel(cls)} (check the spelling), or make ${member} a method instead of a field or an arrow function.`,
     });
   }
-  const { endpoints, input, output } = endpointOf(cls, member);
+  const {
+    endpoints,
+    input,
+    output,
+    isRawInput,
+    isNoInput: isMarkedNoInput,
+    isRawOutput,
+  } = endpointOf(cls, member);
   if (endpoints.length === 0) {
     throw new DeveloperError(
       'leyyo.core.handler.no-endpoint',
@@ -137,11 +159,41 @@ export function compileHandler(
   const middleware = planMiddleware(cls, member, context, settings, where);
   const limits = planLimits(cls, member, settings);
   // Without @Input / @Output the types come from the handler's signature in types.json (leyyo
-  // gen), read at the first call, so a plain interface can be the input of a handler.
-  // The record of a contract's method serves the controller that extends it.
+  // gen), so a plain interface can be the input of a handler; the record is read here, at
+  // startup, and its expressions turned into types at the first call. The record of a contract's
+  // method serves the controller that extends it.
+  const signature =
+    input !== undefined && output !== undefined ? undefined : typeRecords.signatureOf(cls, member);
+  const isSchemaTyped =
+    options.typedBySchema === true ||
+    endpoints.some((e) => e.def.tags.includes(TYPED_BY_SCHEMA_TAG));
+  const isRecordedNoInput = signature?.input !== undefined && NO_VALUE.has(signature.input);
+  if (isMarkedNoInput) {
+    checkNoInput(where, {
+      isInputTyped: input !== undefined || (signature?.input !== undefined && !isRecordedNoInput),
+      isRawInput,
+    });
+  }
+  const io = checkIo({
+    where,
+    // A handler marked @NoInput takes none, whatever its parameters say.
+    takesInput: method.length > 0 && !isMarkedNoInput,
+    hasRecord: signature !== undefined,
+    isInputKnown: input !== undefined || signature?.input !== undefined || isMarkedNoInput,
+    isOutputKnown: output !== undefined || signature?.output !== undefined,
+    isRawInput,
+    isRawOutput,
+    isSchemaTyped,
+    isResultAnswered: middleware.some((m) => m.def.tags.includes(ANSWERS_RESULT_TAG)),
+  });
+  // A recorded `void` input means the handler takes none: nothing is passed or checked. A `void`
+  // return type is `undefined`: a value it returns fails the call.
+  const isNoInput = isMarkedNoInput || isRecordedNoInput;
   const fromRecord = (part: 'input' | 'output'): TypeNode | undefined => {
-    const expression = typeRecords.signatureOf(cls, member)?.[part];
-    return expression === undefined ? undefined : toNode(expression);
+    const expression = signature?.[part];
+    return expression === undefined
+      ? undefined
+      : toNode(NO_VALUE.has(expression) ? 'undefined' : expression);
   };
   let inputCache: TypeNode | null | undefined = input === undefined ? null : toNode(input.type);
   let outputCache: TypeNode | null | undefined = output === undefined ? null : toNode(output.type);
@@ -166,30 +218,43 @@ export function compileHandler(
   const requestChecks = ofKind('check', 'request');
   const inputChecks = ofKind('check', 'input');
   const interceptors = ofKind('interceptor');
+  const callInterceptors = interceptors.filter((m) => m.def.wraps === 'call');
+  const handlerInterceptors = interceptors.filter((m) => m.def.wraps !== 'call');
 
+  /** The running handler of each call, so an interceptor that answered early can wait for it. */
+  const runs = new WeakMap<HandlerContext, Promise<unknown>>();
   const run = async (ctx: HandlerContext): Promise<HandlerResult> => {
     for (const m of enrichers) {
       await m.def.invoke(ctx, m.options);
     }
-    for (const m of requestChecks) {
-      await m.def.$leyyo.enforce(ctx, m.options);
+    // Interceptors that wrap the call see the errors of the checks and of the input pipeline.
+    const checked = async (): Promise<unknown> => {
+      for (const m of requestChecks) {
+        await m.def.$leyyo.enforce(ctx, m.options);
+      }
+      const inputNode = isNoInput ? undefined : inputNodeOf();
+      ctx.$leyyo.setInput(
+        isNoInput
+          ? undefined
+          : inputNode === undefined
+            ? ctx.raw
+            : parseInput(ctx.raw, inputNode, groups === undefined ? {} : { groups }),
+      );
+      for (const m of inputChecks) {
+        await m.def.$leyyo.enforce(ctx, m.options);
+      }
+      const instance = container.get(cls) as Record<string, unknown>;
+      const handler = instance[member] as Handler;
+      return chain(handlerInterceptors, ctx, () => {
+        const running = Promise.resolve().then(() => handler.call(instance, ctx.input, ctx));
+        runs.set(ctx, running);
+        return running;
+      })();
+    };
+    const result = await chain(callInterceptors, ctx, checked)();
+    if (!io.isOutputOpen && result !== undefined) {
+      throw unexpectedOutput(where);
     }
-    const inputNode = inputNodeOf();
-    ctx.$leyyo.setInput(
-      inputNode === undefined
-        ? ctx.raw
-        : parseInput(ctx.raw, inputNode, groups === undefined ? {} : { groups }),
-    );
-    for (const m of inputChecks) {
-      await m.def.$leyyo.enforce(ctx, m.options);
-    }
-    const instance = container.get(cls) as Record<string, unknown>;
-    const handler = instance[member] as Handler;
-    const call = interceptors.reduceRight<() => Promise<unknown>>(
-      (next, m) => () => m.def.invoke(ctx, m.options, next),
-      () => Promise.resolve().then(() => handler.call(instance, ctx.input, ctx)),
-    );
-    const result = await call();
     const view = ctx.find(VIEW) ?? output?.view;
     if (view !== undefined) {
       viewSet?.check([view], where);
@@ -264,6 +329,14 @@ export function compileHandler(
             scope.set(CALL_INSTANCES, calls);
           }
         }
+        /** The answer of a failure, after the error mappers of the pipeline (common-149). */
+        const failWith = (thrown: unknown): HandlerResult =>
+          toErrorResult(
+            settings.mapErrorOf(thrown, ctx, (failure) => {
+              log.error('error mapper failed', BaseError.cast(failure), { target: where });
+            }),
+            callScope()?.correlationId,
+          );
         let result: HandlerResult;
         let span: TraceSpan | undefined;
         try {
@@ -272,19 +345,27 @@ export function compileHandler(
           span = tracing.start(where);
           result = await (span === undefined ? run(ctx) : span.within(() => run(ctx)));
         } catch (e) {
-          result = toErrorResult(e, callScope()?.correlationId);
+          result = failWith(e);
         }
         /** `complete` or `fail` of the call-scoped instances; a failing `complete` fails the call. */
         const settle = async (ended: HandlerResult): Promise<HandlerResult> => {
+          if (!ended.ok) {
+            ctx.$leyyo.abort(ended.error);
+          }
           if (calls === undefined || calls.size === 0) {
             return ended;
+          }
+          if (!ended.ok) {
+            // An interceptor (a @Timeout) answered while the handler still runs: its instances
+            // are failed and released only once it has ended, never under its feet.
+            await stopped(runs.get(ctx), log, where);
           }
           if (ended.ok) {
             try {
               await calls.complete();
               return ended;
             } catch (e) {
-              return toErrorResult(e, callScope()?.correlationId);
+              return failWith(e);
             }
           }
           for (const failure of await calls.fail(ended.error)) {
@@ -308,7 +389,11 @@ export function compileHandler(
             callHandler.setAll(
               ended.ok
                 ? { isOk: true }
-                : { isOk: false, errorType: ended.error.name, errorStatus: ended.status },
+                : {
+                    isOk: false,
+                    errorType: kindTool.getPublicName(ended.error),
+                    errorStatus: ended.status,
+                  },
             );
           }
           tracing.end(span, ended.ok ? undefined : ended.error);
@@ -342,14 +427,17 @@ export function compileHandler(
           // the call's context, which the stream keeps while the transport reads it.
           const bind = <A extends unknown[], R>(fn: (...args: A) => R): ((...args: A) => R) =>
             scope?.bind?.(fn) ?? fn;
-          const stream = followStream(result.stream, bind, log, async (error, isStopped) => {
+          const stop = (): void => {
+            ctx.$leyyo.abort(new StreamStoppedError());
+          };
+          const stream = followStream(result.stream, bind, log, stop, async (error, isStopped) => {
             // A reader that stopped early got part of the stream: the call never completes then.
             const ended = await settle(
               isStopped
                 ? toErrorResult(new StreamStoppedError(), callScope()?.correlationId)
                 : error === undefined
                   ? { ok: true, body: undefined }
-                  : toErrorResult(error, callScope()?.correlationId),
+                  : failWith(error),
             );
             finish(ended, isStopped);
             if (options.deferRelease !== true) {
@@ -379,6 +467,18 @@ export function compileHandler(
   };
 }
 
+/** `call` wrapped by the interceptors, the first one outermost. */
+function chain(
+  interceptors: readonly PlannedMiddleware[],
+  ctx: HandlerContext,
+  call: () => Promise<unknown>,
+): () => Promise<unknown> {
+  return interceptors.reduceRight<() => Promise<unknown>>(
+    (next, m) => () => m.def.invoke(ctx, m.options, next),
+    call,
+  );
+}
+
 /** Middleware of the handler: app ones of its context, then class and method ones, ordered. */
 function planMiddleware(
   cls: AnyClass,
@@ -406,9 +506,8 @@ function planMiddleware(
       );
     }
   }
-  // TC39 applies the decorators of one target bottom-up; reversing gives the written order.
   const fromEntries = (entries: DecoratorEntry[], scope: 'class' | 'method'): PlannedMiddleware[] =>
-    entries.reverse().map((e) => ({
+    inWrittenOrder(cls, entries).map((e) => ({
       def: e.def.root as unknown as MiddlewareDef<unknown, MiddlewareKind>,
       options: e.options,
       scope,
@@ -459,6 +558,46 @@ function planMiddleware(
   return stableTopologicalSort(list, constraints);
 }
 
+/**
+ * Middleware entries in the order they run (common-148): a parent class's before its subclass's,
+ * so the parent's wrap the subclass's; on one class the written ones in their written order
+ * (TC39 applies the decorators of one target bottom-up, so they are reversed), then the ones
+ * `registry.assign` added, in the order they were assigned.
+ */
+function inWrittenOrder(cls: AnyClass, entries: readonly DecoratorEntry[]): DecoratorEntry[] {
+  const chain: AnyClass[] = [];
+  for (
+    let level: unknown = cls;
+    typeof level === 'function' && level !== Function.prototype;
+    level = Object.getPrototypeOf(level)
+  ) {
+    chain.unshift(level as AnyClass);
+  }
+  // An entry belongs to the highest class whose decorators already have it.
+  const levelOf = new Map<DecoratorEntry, number>();
+  chain.forEach((level, index) => {
+    for (const entry of registry.decoratorsOf(level)) {
+      if (!levelOf.has(entry)) {
+        levelOf.set(entry, index);
+      }
+    }
+  });
+  const levels = new Map<number, DecoratorEntry[]>();
+  for (const entry of entries) {
+    const index = levelOf.get(entry) ?? chain.length - 1;
+    levels.set(index, [...(levels.get(index) ?? []), entry]);
+  }
+  return [...levels.keys()]
+    .sort((a, b) => a - b)
+    .flatMap((index) => {
+      const own = levels.get(index) ?? [];
+      return [
+        ...own.filter((e) => e.origin === 'direct').reverse(),
+        ...own.filter((e) => e.origin === 'assigned'),
+      ];
+    });
+}
+
 /** Time limits: the app's, then `@Duration` of the class, then of the method. */
 function planLimits(cls: AnyClass, member: string, settings: PipelineSettings): DurationLimits {
   const entries = registry.decoratorsOf(cls, { def: registry.get(Duration) });
@@ -480,6 +619,118 @@ function resolveViewSet(output: IoOptions, where: string): RuleSet | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** The recorded types that mean "no value": a `void` parameter or return type. */
+const NO_VALUE: ReadonlySet<string> = new Set(['void', 'undefined']);
+
+/** What `compileHandler` knows about the input and the output of a handler. */
+interface IoFacts {
+  readonly where: string;
+  /** The method declares a parameter (`method.length > 0`). */
+  readonly takesInput: boolean;
+  /** types.json has a signature of the method. */
+  readonly hasRecord: boolean;
+  readonly isInputKnown: boolean;
+  readonly isOutputKnown: boolean;
+  readonly isRawInput: boolean;
+  readonly isRawOutput: boolean;
+  /** The transport types the I/O by a schema of its own (`typedBySchema`): nothing is refused. */
+  readonly isSchemaTyped: boolean;
+  /** A middleware of the handler makes the answer from its result (`ANSWERS_RESULT_TAG`). */
+  readonly isResultAnswered: boolean;
+}
+
+/**
+ * Refuses a handler that would fail open (common-145): one that takes an input nothing checks,
+ * or whose result nothing whitelists. A handler with no known output that is not refused (it takes
+ * no input, or its recorded signature has no return type, i.e. `void`) may only return
+ * `undefined`; `isOutputOpen` says whether it may return anything else.
+ * @throws {DeveloperError} `leyyo.core.handler.untyped-input`, `leyyo.core.handler.untyped-output`,
+ * `leyyo.core.handler.raw-and-typed`.
+ */
+function checkIo(facts: IoFacts): { readonly isOutputOpen: boolean } {
+  const { where } = facts;
+  if ((facts.isRawInput && facts.isInputKnown) || (facts.isRawOutput && facts.isOutputKnown)) {
+    const part = facts.isRawInput && facts.isInputKnown ? 'input' : 'output';
+    throw new DeveloperError(
+      'leyyo.core.handler.raw-and-typed',
+      `The ${part} of ${where} is both raw and typed`,
+      {
+        target: where,
+        hint: `@Raw${part === 'input' ? 'Input' : 'Output'} says the ${part} is not checked, while @${part === 'input' ? 'Input' : 'Output'} or the signature in types.json gives it a type; only one can hold.`,
+        fix: `Drop @Raw${part === 'input' ? 'Input' : 'Output'} from ${where} to check the ${part} against its type, or drop the type to take it raw.`,
+      },
+    );
+  }
+  if (facts.isSchemaTyped) {
+    return { isOutputOpen: true };
+  }
+  if (facts.takesInput && !facts.isInputKnown && !facts.isRawInput) {
+    throw new DeveloperError(
+      'leyyo.core.handler.untyped-input',
+      `The input of ${where} is unknown; nothing would check it`,
+      {
+        target: where,
+        hint: 'A handler gets its input after the input pipeline casts and validates it against its type; without a type it would get the raw request unchecked (no validation, mass assignment).',
+        fix: `Run leyyo gen so types.json records the signature of ${where}, or add @Input(SomeDto), or @RawInput() when the raw request is meant (a webhook, a proxy).`,
+      },
+    );
+  }
+  if (
+    !facts.isOutputKnown &&
+    !facts.isRawOutput &&
+    !facts.isResultAnswered &&
+    !facts.hasRecord &&
+    facts.takesInput
+  ) {
+    throw new DeveloperError(
+      'leyyo.core.handler.untyped-output',
+      `The output of ${where} is unknown; nothing would whitelist it`,
+      {
+        target: where,
+        hint: 'The result of a handler is cast to its output type, which drops every field the type does not declare; without a type each field of the result would be sent (a passwordHash, an internal id).',
+        fix: `Run leyyo gen so types.json records the return type of ${where}, or add @Output(SomeDto), or @RawOutput() when the result is meant to be sent as it is (a proxy).`,
+      },
+    );
+  }
+  return { isOutputOpen: facts.isOutputKnown || facts.isRawOutput || facts.isResultAnswered };
+}
+
+/**
+ * Refuses `@NoInput()` on a handler whose input is given another way.
+ * @throws {DeveloperError} `leyyo.core.handler.no-input-conflict`.
+ */
+function checkNoInput(
+  where: string,
+  facts: { readonly isInputTyped: boolean; readonly isRawInput: boolean },
+): void {
+  if (!facts.isInputTyped && !facts.isRawInput) {
+    return;
+  }
+  const other = facts.isRawInput ? '@RawInput()' : 'an input type (@Input or types.json)';
+  throw new DeveloperError(
+    'leyyo.core.handler.no-input-conflict',
+    `${where} has @NoInput() and ${other}`,
+    {
+      target: where,
+      hint: '@NoInput() says the handler takes no input and gets undefined; a typed or raw input says it takes one. Only one can hold.',
+      fix: `Drop @NoInput() from ${where} when it reads its input, or drop ${other} and write the parameter _input: undefined.`,
+    },
+  );
+}
+
+/** A handler with no known output returned a value; it is refused instead of sent (fail closed). */
+function unexpectedOutput(where: string): DeveloperError {
+  return new DeveloperError(
+    'leyyo.core.handler.untyped-output',
+    `${where} returned a value, but its output is unknown; nothing would whitelist it`,
+    {
+      target: where,
+      hint: 'A handler with no output type may only return nothing; a value would be sent with every field it has (a passwordHash, an internal id).',
+      fix: `Run leyyo gen so types.json records the return type of ${where}, or add @Output(SomeDto), or @RawOutput() when the result is meant to be sent as it is (a proxy).`,
+    },
+  );
 }
 
 /**
@@ -554,6 +805,43 @@ async function* mapItems(
 const STREAM_RETURN_GRACE_MS = 1000;
 
 /**
+ * Waits for a handler that still runs after its call was answered (a `@Timeout`), at most
+ * `STREAM_RETURN_GRACE_MS`; one that takes longer is left to end on its own, logged once at `warn`.
+ */
+async function stopped(
+  running: Promise<unknown> | undefined,
+  log: Logger,
+  where: string,
+): Promise<void> {
+  if (running === undefined) {
+    return;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<'late'>((resolve) => {
+    timer = setTimeout(() => {
+      resolve('late');
+    }, STREAM_RETURN_GRACE_MS);
+  });
+  try {
+    const ended = await Promise.race([
+      running.then(
+        () => 'ended' as const,
+        () => 'ended' as const,
+      ),
+      late,
+    ]);
+    if (ended === 'late') {
+      log.warn('a handler did not stop in time; its call-scoped instances were released', {
+        target: where,
+        graceMs: STREAM_RETURN_GRACE_MS,
+      });
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * The stream a transport reads: every step runs in the call's context; the end (the last item,
  * an error, or the reader stopping early, with `isStopped`) is reported once to `end`. A failing
  * step ends the stream with the error as a `BaseError`. A reader that stops early waits at most
@@ -564,6 +852,7 @@ function followStream(
   source: AsyncIterable<unknown>,
   bind: <A extends unknown[], R>(fn: (...args: A) => R) => (...args: A) => R,
   log: Logger,
+  stop: () => void,
   end: (error: unknown, isStopped: boolean) => void | Promise<void>,
 ): AsyncIterable<unknown> {
   // Bound now, in the call's context: the reader asks for the iterator later, outside it.
@@ -597,6 +886,8 @@ function followStream(
             // The source stops first (its `finally` runs), whatever the end does, but never for
             // longer than the grace: a source that ignores the abort keeps nothing waiting.
             let failure: unknown;
+            // The call's signal aborts first, so a source waiting on it wakes up.
+            stop();
             const stopping = Promise.resolve(iterator.return?.());
             let timer: ReturnType<typeof setTimeout> | undefined;
             const late = new Promise<'late'>((resolve) => {

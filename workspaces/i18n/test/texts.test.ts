@@ -51,8 +51,8 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-describe('[1.1] finding', () => {
-  test('[1.1.1] finds a text by root and key in a language, then in its base language', () => {
+describe('finding', () => {
+  test('[common-t1181] finds a text by root and key in a language, then in its base language', () => {
     testMatch.same(texts.languages, ['en', 'tr']);
     assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'en' }), 'Open');
     assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'tr-TR' }), 'Açık');
@@ -60,7 +60,7 @@ describe('[1.1] finding', () => {
     assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'de' }), undefined);
   });
 
-  test('[1.1.2] a variation is its own key and never falls back to the plain text', () => {
+  test('[common-t1182] a variation is its own key and never falls back to the plain text', () => {
     assert.equal(
       texts.find('test.shop.OrderStatus', 'open#hint', { language: 'en' }),
       'Not paid yet',
@@ -68,7 +68,7 @@ describe('[1.1] finding', () => {
     assert.equal(texts.find('test.shop.OrderStatus', 'closed#hint', { language: 'en' }), undefined);
   });
 
-  test('[1.1.3] fills params and takes the language of the call', async () => {
+  test('[common-t1183] fills params and takes the language of the call', async () => {
     await runInScope('test', () => {
       callLanguage.set('en-GB');
       assert.equal(
@@ -80,8 +80,8 @@ describe('[1.1] finding', () => {
   });
 });
 
-describe('[1.2] layers', () => {
-  test('[1.2.1] the application, a text server and OTA win in that order', async () => {
+describe('layers', () => {
+  test('[common-t1184] the application, a text server and OTA win in that order', async () => {
     write('app', 'en', { 'test.shop.OrderStatus': { open: 'Opened', closed: 'Done' } });
     texts.useRemote({
       name: 'server',
@@ -94,14 +94,14 @@ describe('[1.2] layers', () => {
     assert.equal(texts.find('test.shop.OrderStatus', 'closed', { language: 'en' }), 'Shut');
   });
 
-  test('[1.2.2] a file that is not roots of texts is a developer error', () => {
+  test('[common-t1185] a file that is not roots of texts is a developer error', () => {
     write('app', 'en', { 'test.shop.OrderStatus': { open: 1 } });
     assert.throws(() => {
       texts.load();
     }, DeveloperError);
   });
 
-  test('[1.2.3] a changed file is read again while watching', async () => {
+  test('[common-t1186] a changed file is read again while watching', async () => {
     texts.load();
     onTestFinished(texts.watch());
     // The file watcher needs a moment before it sees changes, more under a loaded test run.
@@ -115,7 +115,7 @@ describe('[1.2] layers', () => {
     );
   });
 
-  test('[1.2.4] a broken file stops the start, not the first lookup', async () => {
+  test('[common-t1187] a broken file stops the start, not the first lookup', async () => {
     write('app', 'en', { 'test.shop.OrderStatus': { open: 1 } });
     const extension = lifecycleExtensions.list().find((e) => e.name === 'leyyo.common-i18n.Texts');
     assert.ok(extension?.bootstrap !== undefined);
@@ -123,8 +123,8 @@ describe('[1.2] layers', () => {
   });
 });
 
-describe('[1.3] errors', () => {
-  test('[1.3.1] errors are written with the text of their class under <package>.error', () => {
+describe('errors', () => {
+  test('[common-t1188] errors are written with the text of their class under <package>.error', () => {
     @ErrorDef({ fqn: 'test.shop.OrderMissingError', message: 'order missing' })
     class OrderMissingError extends NotFoundError {}
     assert.equal(errorTexts.source, texts.errorSource);
@@ -133,7 +133,7 @@ describe('[1.3] errors', () => {
     assert.equal(errorTexts.localize(error, 'tr'), 'order missing');
   });
 
-  test('[1.3.2] the class is the key; the text is picked in the language of the call (site card error-language)', async () => {
+  test('[common-t1189] the class is the key; the text is picked in the language of the call (site card error-language)', async () => {
     write('app', 'tr', {
       'velo.orders.error': { OrderLockedError: '{{orderId}} numaralı sipariş kilitli' },
     });
@@ -178,8 +178,8 @@ describe('[1.3] errors', () => {
   });
 });
 
-describe('[1.4] groups', () => {
-  test('[1.4.1] objects below a root group keys, and entries lists a root over the base language', () => {
+describe('groups', () => {
+  test('[common-t1190] objects below a root group keys, and entries lists a root over the base language', () => {
     write('package', 'en', {
       'test.shop.Order': {
         meta: { title: 'Order', 'title#plural': 'Orders' },
@@ -198,8 +198,8 @@ describe('[1.4] groups', () => {
   });
 });
 
-describe('[1.5] watched sources', () => {
-  test('[1.5.1] a source that tells of a change is loaded again; reset stops watching', async () => {
+describe('watched sources', () => {
+  test('[common-t1191] a source that tells of a change is loaded again; reset stops watching', async () => {
     @ErrorDef({ fqn: 'test.live.LockedError', message: 'locked' })
     class LockedError extends NotFoundError {}
     let text = 'Locked';
@@ -227,8 +227,8 @@ describe('[1.5] watched sources', () => {
   });
 });
 
-describe('[1.6] fallback chain', () => {
-  test('[1.6.1] a chain set at startup decides where a text is looked for', async () => {
+describe('fallback chain', () => {
+  test('[common-t1192] a chain set at startup decides where a text is looked for', async () => {
     write('app', 'pt-BR-x-legal', { 'test.shop.OrderStatus': { open: 'Em aberto (jurídico)' } });
     write('app', 'pt', { 'test.shop.OrderStatus': { open: 'Aberto', closed: 'Fechado' } });
     texts.useFallback((language) =>
@@ -275,8 +275,8 @@ describe('[1.6] fallback chain', () => {
   });
 });
 
-describe('[1.7] test resets', () => {
-  test('[1.7.1] the reset of every state keeps the texts of the files as the error source', async () => {
+describe('test resets', () => {
+  test('[common-t1193] the reset of every state keeps the texts of the files as the error source', async () => {
     await testResets.$testRun();
     assert.equal(errorTexts.source, texts.errorSource);
   });

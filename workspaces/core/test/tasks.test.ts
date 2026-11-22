@@ -29,8 +29,8 @@ async function failure(work: () => unknown): Promise<DeveloperError> {
   throw new DeveloperError('test.nothing-thrown');
 }
 
-describe('[47.1] tasks', () => {
-  test('[47.1.1] a task has a dotted kebab-case name, once', async () => {
+describe('tasks', () => {
+  test('[common-t1044] a task has a dotted kebab-case name, once', async () => {
     tasks.define({ name: 'tasks-test.first', description: 'First', run: () => Promise.resolve() });
     assert.equal(tasks.find('tasks-test.first')?.description, 'First');
     assert.equal(
@@ -51,7 +51,7 @@ describe('[47.1] tasks', () => {
     );
   });
 
-  test('[47.1.2] a run opens the bootstrap stage only, runs the task and shuts down', async () => {
+  test('[common-t1045] a run opens the bootstrap stage only, runs the task and shuts down', async () => {
     const steps: string[] = [];
     @Injectable()
     class Store {
@@ -81,7 +81,7 @@ describe('[47.1] tasks', () => {
     assert.equal(lifecycle.state, 'shutdown');
   });
 
-  test('[47.1.3] an unknown task fails the start; list prints the tasks', async () => {
+  test('[common-t1046] an unknown task fails the start; list prints the tasks', async () => {
     tasks.define({
       name: 'tasks-test.listed',
       description: 'Listed',
@@ -97,7 +97,7 @@ describe('[47.1] tasks', () => {
     assert.match(String(written.mock.calls[0]?.[0]), /tasks-test\.listed\s+Listed/);
   });
 
-  test('[47.1.4] a failing task fails the start after shutting down', async () => {
+  test('[common-t1047] a failing task fails the start after shutting down', async () => {
     const steps: string[] = [];
     @Injectable()
     class Store {
@@ -120,7 +120,7 @@ describe('[47.1] tasks', () => {
     assert.equal(lifecycle.state, 'failed');
   });
 
-  test('[47.1.5] a run that exits flushes the logger first, after a success and after a failure', async () => {
+  test('[common-t1048] a run that exits flushes the logger first, after a success and after a failure', async () => {
     const steps: string[] = [];
     vi.spyOn(logger, 'flush').mockImplementation(() => {
       steps.push('flush');
@@ -145,7 +145,7 @@ describe('[47.1] tasks', () => {
     testMatch.same(steps, ['flush', 'exit 1']);
   });
 
-  test('[47.1.6] a flush that never ends cannot keep the process of a task alive', async () => {
+  test('[common-t1049] a flush that never ends cannot keep the process of a task alive', async () => {
     const steps: string[] = [];
     vi.spyOn(logger, 'flush').mockImplementation(() => new Promise<void>(() => undefined));
     vi.spyOn(process, 'exit').mockImplementation((code) => {

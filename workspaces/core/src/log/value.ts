@@ -323,7 +323,7 @@ export function toLoggedError(
   }
   const base = error instanceof BaseError ? error : undefined;
   const head = {
-    name: kindTool.getName(error),
+    name: kindTool.getPublicName(error),
     ...(base instanceof DeveloperError ? { code: base.code } : {}),
     ...(base instanceof DeveloperError && base.where !== undefined ? { where: base.where } : {}),
     ...(base?.group === undefined ? {} : { group: base.group }),
@@ -408,7 +408,7 @@ function causesOf(error: Error, options: LogValueOptions, track: LogValueTrack):
           )
         : undefined;
     return {
-      name: kindTool.getName(cause),
+      name: kindTool.getPublicName(cause),
       message: cut(maskText(cause.message), options, track),
       ...(code === undefined ? {} : { code }),
       ...(group === undefined ? {} : { group }),
@@ -509,7 +509,7 @@ function toPlain(
   }
   if (value instanceof Error) {
     return {
-      name: kindTool.getName(value),
+      name: kindTool.getPublicName(value),
       message: cut(maskText(value.message), options, track),
     };
   }

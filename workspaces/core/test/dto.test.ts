@@ -69,8 +69,8 @@ const user = cast<UserDto>(
   UserDto,
 );
 
-describe('[12.1] rule sets', () => {
-  test('[12.1.1] a set and its keys have FQNs', () => {
+describe('rule sets', () => {
+  test('[common-t459] a set and its keys have FQNs', () => {
     assert.equal(UserView.fqn, 'dto.test.UserView');
     assert.equal(findByFqn('dto.test.UserView'), UserView);
     assert.equal(UserView.keyFqn('admin'), 'dto.test.UserView.admin');
@@ -79,7 +79,7 @@ describe('[12.1] rule sets', () => {
     assert.equal(ReportView.isDefault, false);
   });
 
-  test('[12.1.2] refuses a second default, a duplicate, empty or dotted keys', () => {
+  test('[common-t460] refuses a second default, a duplicate, empty or dotted keys', () => {
     assert.equal(
       testTool.codeOf(() => defineView(true, 'dto.test.Other', 'a')),
       'leyyo.core.rule-set.second-default',
@@ -98,7 +98,7 @@ describe('[12.1] rule sets', () => {
     );
   });
 
-  test('[12.1.3] resolves a set by itself, its FQN, the default or none', () => {
+  test('[common-t461] resolves a set by itself, its FQN, the default or none', () => {
     assert.equal(ruleSets.resolve('view', ReportView, 'x'), ReportView);
     assert.equal(ruleSets.resolve('view', 'dto.test.ReportView', 'x'), ReportView);
     assert.equal(ruleSets.resolve('view', true, 'x'), UserView);
@@ -115,8 +115,8 @@ describe('[12.1] rule sets', () => {
   });
 });
 
-describe('[12.2] views', () => {
-  test('[12.2.1] sends @Expose fields only in their views and never @Exclude ones', () => {
+describe('views', () => {
+  test('[common-t462] sends @Expose fields only in their views and never @Exclude ones', () => {
     const asPublic = transform(user, 'response', { view: 'public', viewSet: UserView });
     testMatch.same(
       asPublic,
@@ -130,7 +130,7 @@ describe('[12.2] views', () => {
     testMatch.same(Object.keys(redact(user) as UserDto), ['name', 'phone', 'note', 'stats']);
   });
 
-  test('[12.2.2] rejects keys outside their set and notes unchecked ones', () => {
+  test('[common-t463] rejects keys outside their set and notes unchecked ones', () => {
     class BadView {
       @Field('leyyo.core.PlainText') @Expose(UserView, 'root' as 'admin') secret!: string;
     }
@@ -148,7 +148,7 @@ describe('[12.2] views', () => {
     assert.ok(ruleSets.unboundUses.includes('Unbound.flag'));
   });
 
-  test('[12.2.3] handlers send their default view or the one a middleware picked', async () => {
+  test('[common-t464] handlers send their default view or the one a middleware picked', async () => {
     const hostDef = defineHost({ fqn: 'dto.test.Api', context: 'http' });
     const Api = hostDef.factory(() => hostDef.decorate());
     const getDef = defineEndpoint({ fqn: 'dto.test.Get', context: 'http' });
@@ -179,7 +179,7 @@ describe('[12.2] views', () => {
     );
   });
 
-  test('[12.2.4] reads @Secret fields from input and never sends them', () => {
+  test('[common-t465] reads @Secret fields from input and never sends them', () => {
     class AccountDto {
       @Field('leyyo.core.PlainText') name!: string;
       @Field('leyyo.core.PlainText') @Secret() apiKey!: string;
@@ -194,7 +194,7 @@ describe('[12.2] views', () => {
   });
 });
 
-describe('[12.3] groups and conditions', () => {
+describe('groups and conditions', () => {
   class CompanyDto {
     @Field('leyyo.core.PlainText') kind!: string;
     @Field('leyyo.core.PlainText | undefined') @Groups(Step, 'create') @Required() taxNo:
@@ -205,7 +205,7 @@ describe('[12.3] groups and conditions', () => {
     title: string | undefined;
   }
 
-  test('[12.3.1] runs grouped validators only in their groups', () => {
+  test('[common-t466] runs grouped validators only in their groups', () => {
     assert.doesNotThrow(() => parseInput({ kind: 'person' }, CompanyDto, { groups: ['update'] }));
     assert.doesNotThrow(() => parseInput({ kind: 'person' }, CompanyDto));
     const error = (() => {
@@ -222,13 +222,13 @@ describe('[12.3] groups and conditions', () => {
     );
   });
 
-  test('[12.3.2] runs conditional validators only when the condition holds', () => {
+  test('[common-t467] runs conditional validators only when the condition holds', () => {
     assert.doesNotThrow(() => parseInput({ kind: 'person' }, CompanyDto));
     assert.throws(() => parseInput({ kind: 'company' }, CompanyDto), ValidationError);
     assert.doesNotThrow(() => parseInput({ kind: 'company', title: 'Acme' }, CompanyDto));
   });
 
-  test('[12.3.3] @Input checks its groups against the set', () => {
+  test('[common-t468] @Input checks its groups against the set', () => {
     const hostDef = defineHost({ fqn: 'dto.test.GroupApi', context: 'http' });
     const Api = hostDef.factory(() => hostDef.decorate());
     const postDef = defineEndpoint({ fqn: 'dto.test.Post', context: 'http' });
@@ -246,14 +246,14 @@ describe('[12.3] groups and conditions', () => {
   });
 });
 
-describe('[12.4] mapped types', () => {
+describe('mapped types', () => {
   class CreateUserDto {
     @Field('leyyo.core.PlainText') @Required() @MinLength(3) name!: string;
     @Field('leyyo.core.PlainText') @Pii() email!: string;
     @Field('leyyo.core.Integer') age = 18;
   }
 
-  test('[12.4.1] PartialType makes every field optional and keeps the other rules', () => {
+  test('[common-t469] PartialType makes every field optional and keeps the other rules', () => {
     class UpdateUserDto extends PartialType(CreateUserDto) {
       @Field('boolean | undefined') isActive: boolean | undefined;
     }
@@ -266,7 +266,7 @@ describe('[12.4] mapped types', () => {
     assert.equal((redact(update) as UpdateUserDto).email, '***');
   });
 
-  test('[12.4.2] PickType and OmitType keep rules and defaults of the chosen fields', () => {
+  test('[common-t470] PickType and OmitType keep rules and defaults of the chosen fields', () => {
     class NameDto extends PickType(CreateUserDto, ['name', 'age']) {}
     class PublicDto extends OmitType(CreateUserDto, ['email']) {}
     testMatch.same(Object.keys(cast<NameDto>({ name: 'Ann' }, NameDto)), ['age', 'name']);
@@ -278,7 +278,7 @@ describe('[12.4] mapped types', () => {
     );
   });
 
-  test('[12.4.3] IntersectionType joins two DTOs and refuses shared fields', () => {
+  test('[common-t471] IntersectionType joins two DTOs and refuses shared fields', () => {
     class AddressDto {
       @Field('leyyo.core.PlainText') city!: string;
     }
@@ -303,8 +303,8 @@ class PageDto<T> {
   @Field('leyyo.core.Integer') total = 0;
 }
 
-describe('[12.5] generic DTOs', () => {
-  test('[12.5.1] a use gives the type argument; its fields are cast and validated with it', () => {
+describe('generic DTOs', () => {
+  test('[common-t472] a use gives the type argument; its fields are cast and validated with it', () => {
     const page = parseInput<PageDto<ItemDto>>(
       { items: [{ name: 'ab' }], total: '1' },
       generic(PageDto, ItemDto),
@@ -325,7 +325,7 @@ describe('[12.5] generic DTOs', () => {
     });
   });
 
-  test('[12.5.2] arguments nest; a generic DTO needs them all, and only named types take them', () => {
+  test('[common-t473] arguments nest; a generic DTO needs them all, and only named types take them', () => {
     const nested = cast<PageDto<PageDto<ItemDto>>>(
       { items: [{ items: [{ name: 'xy' }] }] },
       generic(PageDto, generic(PageDto, ItemDto)),
@@ -341,14 +341,14 @@ describe('[12.5] generic DTOs', () => {
     );
   });
 
-  test('[12.5.3] a subclass fixes the parameter with bind and is used without arguments', () => {
+  test('[common-t474] a subclass fixes the parameter with bind and is used without arguments', () => {
     @Dto({ bind: { T: ItemDto } })
     class ItemPage extends PageDto<ItemDto> {}
     const page = cast<ItemPage>({ items: [{ name: 'cd' }] }, ItemPage);
     assert.ok(page.items[0] instanceof ItemDto);
   });
 
-  test('[12.5.4] a mapped type keeps the open parameters of its base', () => {
+  test('[common-t475] a mapped type keeps the open parameters of its base', () => {
     const PartialPage = PartialType(PageDto);
     const page = cast<{ items?: ItemDto[] }>(
       { items: [{ name: 'ef' }] },
@@ -357,7 +357,7 @@ describe('[12.5] generic DTOs', () => {
     assert.ok(page.items?.[0] instanceof ItemDto);
   });
 
-  test('[12.5.5] type parameters are unique PascalCase names', () => {
+  test('[common-t476] type parameters are unique PascalCase names', () => {
     assert.equal(
       testTool.codeOf(() => Dto({ params: ['t'] })),
       'leyyo.core.dto.invalid-param',
@@ -369,15 +369,15 @@ describe('[12.5] generic DTOs', () => {
   });
 });
 
-describe('[12.6] fields without a type', () => {
-  test('[12.6.1] @Field() fails until leyyo fill writes the type', () => {
+describe('fields without a type', () => {
+  test('[common-t477] @Field() fails until leyyo fill writes the type', () => {
     assert.equal(
       testTool.codeOf(() => Field()),
       'leyyo.core.dto.no-type',
     );
   });
 
-  test('[12.6.2] a type expression that does not parse fails as the class is defined', () => {
+  test('[common-t478] a type expression that does not parse fails as the class is defined', () => {
     const define = (): unknown =>
       class RiderDto {
         @Field('leyyo.core.Integer<{ min: 18 }>') riderAge!: number;

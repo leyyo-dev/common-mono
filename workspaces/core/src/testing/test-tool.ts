@@ -2,8 +2,9 @@ import {
   Container,
   DeveloperError,
   Lifecycle,
-  Registry,
+  registry,
   type AnyClass,
+  type Registry,
   type ConfigSource,
   type HookConsumeOptions,
   type HookTransport,
@@ -107,12 +108,15 @@ export interface TestTool {
    */
   infra(): RecordingInfra;
   /**
-   * A lifecycle over a container that sees only `classes`, with a registry of its own; other
-   * options (`hookTimeoutMs`, `config`, ...) are passed on.
+   * A lifecycle over a container that sees only `classes`; other options (`hookTimeoutMs`,
+   * `config`, ...) are passed on. It checks the process's registry at its lock, like the
+   * application's lifecycle (common-150), so a decorator used wrongly fails the test's start; the
+   * registry is not locked, as the other tests of the file still define and assign. A test that
+   * wants a registry of its own passes `registry`.
    */
   lifecycle(
     classes?: readonly AnyClass[],
-    options?: Omit<LifecycleOptions, 'container' | 'registry'>,
+    options?: Omit<LifecycleOptions, 'container'>,
   ): Lifecycle;
   /**
    * The non-empty variables that start with `<prefix>_`, keyed by the rest of the name in
@@ -267,12 +271,12 @@ class TestToolImpl implements TestTool {
 
   lifecycle(
     classes: readonly AnyClass[] = [],
-    options: Omit<LifecycleOptions, 'container' | 'registry'> = {},
+    options: Omit<LifecycleOptions, 'container'> = {},
   ): Lifecycle {
     return new Lifecycle({
       ...options,
       container: new Container({ classes }),
-      registry: new Registry(),
+      registry: options.registry ?? checkingRegistry(),
     });
   }
 
@@ -311,3 +315,17 @@ class TestToolImpl implements TestTool {
  * the keys of a server suite.
  */
 export const testTool: TestTool = new TestToolImpl();
+
+/**
+ * The process's registry as a test lifecycle sees it: its `lock()` checks every known class, as
+ * the application's does, but leaves the registry open for the other tests of the file.
+ */
+function checkingRegistry(): Registry {
+  const view = Object.create(registry) as Registry;
+  Object.defineProperty(view, 'lock', {
+    value: (): void => {
+      registry.check();
+    },
+  });
+  return view;
+}

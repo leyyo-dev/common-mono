@@ -1,4 +1,5 @@
 import { DeveloperError } from '../errors/base.error.ts';
+import { namespaceTool } from './namespace-tool.ts';
 
 /** Java-style fully qualified name: dot-separated segments, e.g. `leyyo.core.Component`. */
 const FQN_PATTERN = /^[A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$-]*)*$/;
@@ -182,8 +183,24 @@ export class Namespace {
 
 /**
  * Defines the namespace of a project (an FQN prefix; not TypeScript's `namespace`); see
- * `Namespace`.
+ * `Namespace`. A given prefix always wins. Without one (common-220) it is derived from the name of
+ * the package whose file calls it (`@acme/sales-api` → `acme.salesapi`, `namespaceTool.derive`),
+ * and checked against the lock of the package's manifest: a derived value that left it is the
+ * developer warning `leyyo.core.namespace.changed`.
+ * @throws {DeveloperError} `leyyo.core.fqn.invalid`, `leyyo.core.fqn.underivable`,
+ * `leyyo.core.fqn.no-package`.
  */
-export function defineNamespace(prefix: string): Namespace {
-  return new Namespace(prefix);
+export function defineNamespace(prefix?: string): Namespace {
+  if (prefix !== undefined) {
+    return new Namespace(prefix);
+  }
+  const holder: { stack?: string } = {};
+  Error.captureStackTrace(holder, defineNamespace);
+  const derived = namespaceTool.fromCaller(holder.stack);
+  const { warning } = derived;
+  if (warning !== undefined) {
+    // Loaded lazily: the log imports this module (an import cycle).
+    void import('../log/developer-warnings.ts').then((m) => m.developerWarnings.emit(warning));
+  }
+  return new Namespace(derived.prefix);
 }

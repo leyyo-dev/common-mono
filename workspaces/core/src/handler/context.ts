@@ -1,4 +1,4 @@
-import { DeveloperError } from '../errors/base.error.ts';
+import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import type { Token } from '../di/token.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import { callScope, type CallScope } from './scope.ts';
@@ -25,6 +25,16 @@ export interface HandlerCall {
 export interface HandlerContextLeyyo {
   /** Stores the input after the input pipeline. */
   setInput(value: unknown): void;
+  /**
+   * Aborts `signal` with `reason` (a timeout, a reader that went away); a second call does
+   * nothing.
+   */
+  abort(reason: BaseError): void;
+  /**
+   * Aborts `signal` when `source` aborts, with its reason (cast to a `BaseError`): the signal of
+   * the transport, e.g. a client that closed its connection.
+   */
+  follow(source: AbortSignal): void;
 }
 
 /**
@@ -44,6 +54,12 @@ export class HandlerContext implements HandlerCall {
       setInput: (value) => {
         this._setInput(value);
       },
+      abort: (reason) => {
+        this._abort(reason);
+      },
+      follow: (source) => {
+        this._follow(source);
+      },
     };
     return this._view;
   }
@@ -59,6 +75,7 @@ export class HandlerContext implements HandlerCall {
   private readonly _locals = new Map<Token<unknown>, unknown>();
   private _input: unknown;
   private _hasInput = false;
+  private readonly _controller = new AbortController();
 
   /** Creates the context of a call; `compileHandler` does it. */
   constructor(call: HandlerCall) {
@@ -144,6 +161,37 @@ export class HandlerContext implements HandlerCall {
   private _setInput(value: unknown): void {
     this._input = value;
     this._hasInput = true;
+  }
+
+  /**
+   * Aborted when the call should stop: `@Timeout` answered 504, the reader of a stream went away,
+   * or the transport's own signal aborted (`$leyyo.follow`). JavaScript cannot stop a running
+   * promise, so a handler that runs long passes it on (`fetch(url, { signal: ctx.signal })`, a
+   * query, a loop that checks `ctx.signal.aborted`); its `reason` is the `BaseError` that ended
+   * the call.
+   */
+  get signal(): AbortSignal {
+    return this._controller.signal;
+  }
+
+  private _abort(reason: BaseError): void {
+    if (!this._controller.signal.aborted) {
+      this._controller.abort(reason);
+    }
+  }
+
+  private _follow(source: AbortSignal): void {
+    if (source.aborted) {
+      this._abort(BaseError.cast(source.reason));
+      return;
+    }
+    source.addEventListener(
+      'abort',
+      () => {
+        this._abort(BaseError.cast(source.reason));
+      },
+      { once: true, signal: this._controller.signal },
+    );
   }
 
   /** Milliseconds since the call started. */

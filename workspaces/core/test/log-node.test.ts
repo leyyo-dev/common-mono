@@ -53,14 +53,14 @@ afterEach(() => {
   knownPii.$testReset();
 });
 
-describe('[22.1] logging on Node', () => {
-  test('[22.1.1] importing leyyo/core attaches no writer', () => {
+describe('logging on Node', () => {
+  test('[common-t830] importing leyyo/core attaches no writer', () => {
     // Before any reset: the state the import left; lines go to the console.
     assert.equal(provider.report()['log-writer'], undefined);
     assert.equal(logger.writer, undefined);
   });
 
-  test('[22.1.3] personal data of the context is masked by the schema and learned for bare values', () => {
+  test('[common-t831] personal data of the context is masked by the schema and learned for bare values', () => {
     logger.$testReset();
     knownPii.$testReset();
     const lines = logger.$testCapture();
@@ -83,7 +83,7 @@ describe('[22.1] logging on Node', () => {
     testMatch.same(lines[0]?.fields, { contact: '[Redacted]' });
   });
 
-  test('[22.1.4] an uncaught error is written as fatal, the writer flushed, then the process ends', async () => {
+  test('[common-t832] an uncaught error is written as fatal, the writer flushed, then the process ends', async () => {
     logger.$testReset();
     const lines = logger.$testCapture();
     const codes: number[] = [];
@@ -98,7 +98,7 @@ describe('[22.1] logging on Node', () => {
     testMatch.same(codes, [3]);
   });
 
-  test('[22.1.5] a flush that throws still ends the process, and the handler never rejects', async () => {
+  test('[common-t833] a flush that throws still ends the process, and the handler never rejects', async () => {
     logger.$testReset();
     logger.$testCapture();
     const flush = vi.spyOn(logger, 'flush').mockImplementation(() => {
@@ -114,8 +114,8 @@ describe('[22.1] logging on Node', () => {
   });
 });
 
-describe('[22.2] drops of a writer', () => {
-  test('[22.2.1] the first drop is reported on stderr at once, later ones a minute later, and all are counted', () => {
+describe('drops of a writer', () => {
+  test('[common-t834] the first drop is reported on stderr at once, later ones a minute later, and all are counted', () => {
     vi.useFakeTimers();
     const written: string[] = [];
     const write = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {

@@ -33,8 +33,8 @@ afterEach(() => {
   }
 });
 
-describe('[29.1] reading', () => {
-  test('[29.1.1] reads the packages as they registered, then the application', () => {
+describe('reading', () => {
+  test('[common-t258] reads the packages as they registered, then the application', () => {
     const a = folder({ 'i18n/en.json': '{"x":1}', 'i18n/tr.json': '{"x":2}' });
     const b = folder({ 'i18n/en.json': '{"x":3}' });
     const app = folder({ 'i18n/en.json': '{"x":4}', 'i18n/notes.txt': 'skipped' });
@@ -59,7 +59,7 @@ describe('[29.1] reading', () => {
     testMatch.same(packageAssets.read('settings'), []);
   });
 
-  test('[29.1.2] a folder that is both a package and the application is read once', () => {
+  test('[common-t259] a folder that is both a package and the application is read once', () => {
     const a = folder({ 'i18n/en.json': '{}' });
     packageGuard.register('@test/a', a.url);
     packageAssets.useAppDir(join(a.dir, 'assets'));
@@ -69,7 +69,7 @@ describe('[29.1] reading', () => {
     );
   });
 
-  test('[29.1.3] a file that is not JSON is a developer error with its path', () => {
+  test('[common-t260] a file that is not JSON is a developer error with its path', () => {
     const a = folder({ 'i18n/en.json': '{ nope' });
     packageGuard.register('@test/a', a.url);
     packageAssets.useAppDir(join(a.dir, 'none'));
@@ -86,11 +86,11 @@ describe('[29.1] reading', () => {
     assert.equal(error.params['origin'], '@test/a');
   });
 
-  test('[29.1.4] the application folder defaults to assets next to the main script', () => {
+  test('[common-t261] the application folder defaults to assets next to the main script', () => {
     assert.equal(packageAssets.appDir, join(process.argv[1] ?? '', '..', 'assets'));
   });
 
-  test('[29.1.5] in a bundle every package reads its own folder of the shared assets', () => {
+  test('[common-t262] in a bundle every package reads its own folder of the shared assets', () => {
     const bundle = folder({
       '@test/a/i18n/en.json': '{"from":"a"}',
       '@test/b/i18n/en.json': '{"from":"b"}',
@@ -110,8 +110,8 @@ describe('[29.1] reading', () => {
   });
 });
 
-describe('[29.2] watching', () => {
-  test('[29.2.1] calls the listener once for a burst of changes, and stops', async () => {
+describe('watching', () => {
+  test('[common-t263] calls the listener once for a burst of changes, and stops', async () => {
     const a = folder({ 'settings/default.json': '{}' });
     packageGuard.register('@test/a', a.url);
     packageAssets.useAppDir(join(a.dir, 'none'));
@@ -137,7 +137,7 @@ describe('[29.2] watching', () => {
     assert.equal(calls, 1);
   });
 
-  test('[29.2.2] a watcher that fails is logged and closed; the process goes on', async () => {
+  test('[common-t264] a watcher that fails is logged and closed; the process goes on', async () => {
     const a = folder({ 'settings/default.json': '{}' });
     packageGuard.register('@test/watch-error', a.url);
     packageAssets.useAppDir(join(a.dir, 'none'));
@@ -164,7 +164,7 @@ describe('[29.2] watching', () => {
     );
   });
 
-  test('[29.2.3] a folder that cannot be watched (ENOSPC) is logged and skipped; the start goes on', async () => {
+  test('[common-t265] a folder that cannot be watched (ENOSPC) is logged and skipped; the start goes on', async () => {
     const a = folder({ 'settings/default.json': '{}' });
     packageGuard.register('@test/watch-limit', a.url);
     packageAssets.useAppDir(join(a.dir, 'none'));

@@ -77,8 +77,8 @@ beforeEach(() => {
   config.$testReset();
 });
 
-describe('[13.1] loading', () => {
-  test('[13.1.1] layers defaults, files and the environment, nested sections included', () => {
+describe('loading', () => {
+  test('[common-t340] layers defaults, files and the environment, nested sections included', () => {
     const file = testTool.source({ ...base(), DBT_PORT: '6000', DBT_POOL_MAX: '20' }, 'file');
     const env = testTool.source({ DBT_PORT: '7000' }, 'env');
     config.load({ sources: [file, env] });
@@ -98,7 +98,7 @@ describe('[13.1] loading', () => {
     assert.ok(!JSON.stringify(config.report()).includes('s3cret'));
   });
 
-  test('[13.1.2] collects every problem by key and changes nothing on failure', () => {
+  test('[common-t341] collects every problem by key and changes nothing on failure', () => {
     config.load({ sources: [testTool.source(base(), 'env')] });
     const bad = testTool.source(
       { DBT_HOST: '256.1.1.1', DBT_PORT: '70000', DBT_PASSWORD: '' },
@@ -127,7 +127,7 @@ describe('[13.1] loading', () => {
     assert.equal(config.get(DbConfig).host, 'db.local');
   });
 
-  test('[13.1.3] reads lists, maps and numbers with digit separators from strings', () => {
+  test('[common-t342] reads lists, maps and numbers with digit separators from strings', () => {
     config.load({
       sources: [
         testTool.source(
@@ -151,7 +151,7 @@ describe('[13.1] loading', () => {
     );
   });
 
-  test('[13.1.4] switches a section off and on', () => {
+  test('[common-t343] switches a section off and on', () => {
     config.load({ sources: [testTool.source({ ...base(), CACHET: 'off' }, 'env')] });
     assert.equal(config.isEnabled(CacheConfig), false);
     assert.equal(
@@ -167,7 +167,7 @@ describe('[13.1] loading', () => {
     );
   });
 
-  test('[13.1.5] warns about keys of a prefix that no field reads', () => {
+  test('[common-t344] warns about keys of a prefix that no field reads', () => {
     const warnings = config.load({
       sources: [testTool.source({ ...base(), DBT_PORTT: '1' }, 'env')],
     });
@@ -175,7 +175,7 @@ describe('[13.1] loading', () => {
     testMatch.same(config.warnings, warnings);
   });
 
-  test('[13.1.6] masks secrets in logs and clears marked keys after a successful load', () => {
+  test('[common-t345] masks secrets in logs and clears marked keys after a successful load', () => {
     const env = testTool.source({ ...base(), DBT_TOKEN: 'tmp-1' }, 'env');
     config.load({ sources: [env] });
     const db = config.get(DbConfig);
@@ -186,7 +186,7 @@ describe('[13.1] loading', () => {
     assert.equal(config.report().find((r) => r.key === 'DBT_PASSWORD')?.status, 'removed');
   });
 
-  test('[13.1.7] forks a section under its own prefix; refuses bad or shared prefixes', () => {
+  test('[common-t346] forks a section under its own prefix; refuses bad or shared prefixes', () => {
     config.load({ sources: [testTool.source(base(), 'env')] });
     assert.equal(config.get(ReplicaDb).host, 'replica.local');
     assert.equal(config.get(DbConfig).host, 'db.local');
@@ -202,14 +202,14 @@ describe('[13.1] loading', () => {
     );
   });
 
-  test('[13.1.8] refuses to read before the load', () => {
+  test('[common-t347] refuses to read before the load', () => {
     assert.equal(
       testTool.codeOf(() => config.get(DbConfig)),
       'leyyo.core.config.not-loaded',
     );
   });
 
-  test('[13.1.9] a blank switch is unset (on); empty list items are left out', () => {
+  test('[common-t348] a blank switch is unset (on); empty list items are left out', () => {
     config.load({
       sources: [testTool.source({ ...base(), CACHET: '', DBT_REPLICAS: 'a;;b;' }, 'env')],
     });
@@ -217,7 +217,7 @@ describe('[13.1] loading', () => {
     testMatch.same(config.get(DbConfig).replicas, ['a', 'b']);
   });
 
-  test('[13.1.10] reading a section switched off builds nothing again', () => {
+  test('[common-t349] reading a section switched off builds nothing again', () => {
     let reads = 0;
     const values: Record<string, unknown> = { ...base(), CACHET: 'off' };
     config.load({
@@ -245,13 +245,13 @@ describe('[13.1] loading', () => {
   });
 });
 
-describe('[13.2] listeners and changes', () => {
+describe('listeners and changes', () => {
   const load = () => {
     config.load({ sources: [testTool.source(base(), 'env')] });
   };
   const changes = () => config.$leyyo.useChanges();
 
-  test('[13.2.4] @InjectConfig always reads the current values', () => {
+  test('[common-t350] @InjectConfig always reads the current values', () => {
     load();
     class Uses {
       @InjectConfig(DbConfig) accessor db!: DbConfig;
@@ -264,7 +264,7 @@ describe('[13.2] listeners and changes', () => {
     assert.equal(uses.db.poolSize, 30);
   });
 
-  test('[13.2.7] listening opens fields: a field, or every field of a section but sealed and secret ones', () => {
+  test('[common-t351] listening opens fields: a field, or every field of a section but sealed and secret ones', () => {
     load();
     assert.equal(changes().openFields(DbConfig).size, 0);
     const stopField = config.onChange(DbConfig, 'poolSize');
@@ -284,7 +284,7 @@ describe('[13.2] listeners and changes', () => {
     );
   });
 
-  test('[13.2.8] listening to a sealed, secret or unknown field, or to a section without a path, is a developer error', () => {
+  test('[common-t352] listening to a sealed, secret or unknown field, or to a section without a path, is a developer error', () => {
     load();
     assert.equal(
       testTool.codeOf(() => config.onChange(GuardedConfig, 'url')),
@@ -317,7 +317,7 @@ describe('[13.2] listeners and changes', () => {
     );
   });
 
-  test('[13.2.9] a stage builds and checks, nothing changes until commit, and undo puts it back', () => {
+  test('[common-t353] a stage builds and checks, nothing changes until commit, and undo puts it back', () => {
     load();
     const stage = changes().stage('change', { 'config.test.db': { poolSize: '20' } });
     testMatch.same(
@@ -339,7 +339,7 @@ describe('[13.2] listeners and changes', () => {
     );
   });
 
-  test('[13.2.10] handlers: field listeners first, then the section, @OnConfigChange methods included', async () => {
+  test('[common-t354] handlers: field listeners first, then the section, @OnConfigChange methods included', async () => {
     load();
     const seen: string[] = [];
     @Injectable()
@@ -366,7 +366,7 @@ describe('[13.2] listeners and changes', () => {
     testMatch.same(seen, ['field 10->20', 'hook poolSize', 'section 10->20']);
   });
 
-  test('[13.2.11] validate of @ConfigKey and of the section run at the load', () => {
+  test('[common-t355] validate of @ConfigKey and of the section run at the load', () => {
     assert.throws(
       () =>
         config.load({
@@ -384,7 +384,7 @@ describe('[13.2] listeners and changes', () => {
     config.load({ sources: [testTool.source({ ...base(), GUARDED_SIZE: '8' }, 'env')] });
     assert.equal(config.get(GuardedConfig).size, 8);
   });
-  test('[13.2.12] a section defined after the load and never read is staged with its current values', () => {
+  test('[common-t356] a section defined after the load and never read is staged with its current values', () => {
     load();
     @Config('config.test.Late', { prefix: 'LATET', path: 'config.test.late' })
     class LateConfig {
@@ -400,8 +400,8 @@ describe('[13.2] listeners and changes', () => {
   });
 });
 
-describe('[13.3] remote sources and common values', () => {
-  test('[13.3.2] reads the common values under their usual names', () => {
+describe('remote sources and common values', () => {
+  test('[common-t357] reads the common values under their usual names', () => {
     config.load({
       sources: [
         testTool.source(
@@ -442,7 +442,7 @@ describe('[13.3] remote sources and common values', () => {
     );
   });
 
-  test('[13.3.3] NODE_ENV and DEPLOY_ENV stand in for each other', () => {
+  test('[common-t358] NODE_ENV and DEPLOY_ENV stand in for each other', () => {
     const envs = (env: Record<string, string>): readonly [string, string] => {
       config.load({ sources: [testTool.source({ ...base(), ...env }, 'env')] });
       const common = config.get(CommonConfig);
@@ -462,7 +462,7 @@ describe('[13.3] remote sources and common values', () => {
   });
 });
 
-describe('[13.4] built-in validators', () => {
+describe('built-in validators', () => {
   class Target {
     @Field('leyyo.core.Integer') @Port() port = 1;
     @Field('leyyo.core.PlainText') @Url({ protocols: ['https'] }) url = 'https://x.io';
@@ -478,7 +478,7 @@ describe('[13.4] built-in validators', () => {
     }
   };
 
-  test('[13.4.1] accept good values and refuse bad ones', () => {
+  test('[common-t359] accept good values and refuse bad ones', () => {
     testMatch.same(fails({ host: '10.0.0.1' }), []);
     testMatch.same(fails({ host: '::1' }), []);
     testMatch.same(fails({ port: 70000, url: 'http://x.io', email: 'nope', host: '256.1.1.1' }), [
@@ -489,7 +489,7 @@ describe('[13.4] built-in validators', () => {
     ]);
   });
 
-  test('[13.4.2] give their JSON Schema; protocols of a URL become a pattern', () => {
+  test('[common-t360] give their JSON Schema; protocols of a URL become a pattern', () => {
     class Schemas {
       @Field('leyyo.core.PlainText') @Url() any = 'x://y';
       @Field('leyyo.core.PlainText') @Url({ protocols: ['https', 'http', 'git+ssh'] }) web =
@@ -517,15 +517,15 @@ describe('[13.4] built-in validators', () => {
   });
 });
 
-describe('[13.5] values given in code', () => {
-  test('[13.5.1] preset gives a key as the environment would; the environment still wins', () => {
+describe('values given in code', () => {
+  test('[common-t361] preset gives a key as the environment would; the environment still wins', () => {
     config.preset({ ...(base() as Record<string, string>), DBT_PORT: '6000', DBT_POOL_SIZE: 20 });
     config.load({ sources: [testTool.source({ DBT_PORT: '7000' }, 'env')] });
     const db = config.get(DbConfig);
     testMatch.same([db.host, db.port, db.poolSize], ['db.local', 7000, 20]);
   });
 
-  test('[13.5.2] a fixed value wins over the environment and the files', () => {
+  test('[common-t362] a fixed value wins over the environment and the files', () => {
     config.preset(base() as Record<string, string>);
     config.preset({ DBT_PORT: '6000' }, { isFixed: true });
     config.load({
@@ -537,12 +537,12 @@ describe('[13.5] values given in code', () => {
     assert.equal(config.get(DbConfig).port, 6000);
   });
 
-  test('[13.5.3] a value given in code is checked like the environment', () => {
+  test('[common-t363] a value given in code is checked like the environment', () => {
     config.preset({ ...(base() as Record<string, string>), DBT_PORT: 'many' });
     assert.ok(testTool.errorOf(() => config.load({ sources: [] })) instanceof ConfigLoadError);
   });
 
-  test('[13.5.4] a key given in code that no field reads is a warning', () => {
+  test('[common-t364] a key given in code that no field reads is a warning', () => {
     config.preset({ ...(base() as Record<string, string>), DBT_PROT: '1' });
     const warnings = config.load({ sources: [] });
     assert.ok(warnings.includes('DBT_PROT (preset) matches no config field'));

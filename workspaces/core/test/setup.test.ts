@@ -33,8 +33,8 @@ afterEach(() => {
   $testResetSetup();
 });
 
-describe('[17.1] decorator conflicts', () => {
-  test('[17.1.1] two conflicting decorators cannot share a member; on different members they can', () => {
+describe('decorator conflicts', () => {
+  test('[common-t1017] two conflicting decorators cannot share a member; on different members they can', () => {
     const { reg, a, A, B, Host } = decorators();
     a.conflicts(B);
     class Apart {
@@ -62,7 +62,7 @@ describe('[17.1] decorator conflicts', () => {
     assert.equal(testTool.codeOf(define), 'leyyo.core.decorator.conflict');
   });
 
-  test('[17.1.2] an FQN is optional: it holds once that decorator exists, also for aliases', () => {
+  test('[common-t1018] an FQN is optional: it holds once that decorator exists, also for aliases', () => {
     const { reg, a, A } = decorators();
     a.conflicts('setup-test.Later');
     testMatch.same(reg.unresolvedConflicts(), ['setup-test.Later']);
@@ -81,7 +81,7 @@ describe('[17.1] decorator conflicts', () => {
     );
   });
 
-  test('[17.1.3] a new conflict is checked at once on the classes known so far, assigned ones too', () => {
+  test('[common-t1019] a new conflict is checked at once on the classes known so far, assigned ones too', () => {
     const { reg, a, b, A, B } = decorators();
     class Known {
       @A() @B() x?: string;
@@ -103,7 +103,7 @@ describe('[17.1] decorator conflicts', () => {
     );
   });
 
-  test('[17.1.4] refuses a conflict with itself or an alias of it, and an invalid FQN', () => {
+  test('[common-t1020] refuses a conflict with itself or an alias of it, and an invalid FQN', () => {
     const { a } = decorators();
     const alias = a.alias({ fqn: 'setup-test.AAlias' });
     assert.equal(
@@ -117,8 +117,8 @@ describe('[17.1] decorator conflicts', () => {
   });
 });
 
-describe('[17.2] the end of the setup', () => {
-  test('[17.2.1] setup errors are developer errors until running, late setup errors after', async () => {
+describe('the end of the setup', () => {
+  test('[common-t1021] setup errors are developer errors until running, late setup errors after', async () => {
     assert.equal(isSetupDone(), false);
     const before = setupError('setup-test.broken', 'broken', { n: 1 });
     assert.ok(before instanceof DeveloperError);
@@ -137,7 +137,7 @@ describe('[17.2] the end of the setup', () => {
     assert.ok(testTool.errorOf(() => reg.decoratorsOf(Late)) instanceof LateSetupError);
   });
 
-  test('[17.2.2] the start waits for deferred loads and fails with their error', async () => {
+  test('[common-t1022] the start waits for deferred loads and fails with their error', async () => {
     const order: string[] = [];
     @Injectable()
     class Reports {

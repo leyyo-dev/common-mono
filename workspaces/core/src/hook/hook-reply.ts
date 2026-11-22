@@ -1,7 +1,8 @@
-import { BaseError } from '../errors/base.error.ts';
+import type { BaseError } from '../errors/base.error.ts';
 import { reviveError } from '../errors/error-def.ts';
 import { InternalServerError } from '../errors/http.errors.ts';
 import type { PublicError } from '../errors/types.ts';
+import { toErrorResult } from '../handler/result.ts';
 
 /**
  * The answer to a hook request over a transport that has no error status of its own (the broker
@@ -16,8 +17,10 @@ export interface HookReplyTool {
   /** The reply of an answer. */
   ok<R>(data: R): HookReply<R>;
   /**
-   * The reply of a failure. A Leyyo error with a 4xx status (the caller's fault) goes as its
-   * public JSON; anything else (a 5xx, a developer error, a foreign error) as a bare
+   * The reply of a failure, made as an HTTP answer is (`toErrorResult`, common-154): a Leyyo error
+   * with a 4xx status (the caller's fault), or a 5xx one whose class is shown (`@ErrorDef({
+   * isShown: true })`), goes as its public JSON with its message (and its items') in the language
+   * of the running call; anything else (a hidden 5xx, a developer error, a foreign error) as a bare
    * `InternalServerError`, so nothing of it leaves the process.
    */
   fail(error: unknown): HookReply<never>;
@@ -36,13 +39,19 @@ class HookReplyToolImpl implements HookReplyTool {
   }
 
   fail(error: unknown): HookReply<never> {
-    if (error instanceof BaseError) {
-      const status = error.params['$status'];
-      if (typeof status === 'number' && status >= 400 && status < 500) {
-        return { isOk: false, error: error.toPublicJSON() };
-      }
+    const result = toErrorResult(error);
+    if (
+      result.ok ||
+      (result.status >= 500 && (result.error.constructor as typeof BaseError).isShown !== true)
+    ) {
+      return { isOk: false, error: new InternalServerError().toPublicJSON() };
     }
-    return { isOk: false, error: new InternalServerError().toPublicJSON() };
+    // The error itself, without what only an HTTP answer carries (time, correlation, services).
+    const { name, message, params, items } = result.body;
+    return {
+      isOk: false,
+      error: { name, message, params, ...(items === undefined ? {} : { items }) },
+    };
   }
 
   unwrap<R>(reply: HookReply<R>): R {

@@ -13,6 +13,7 @@ import {
   StreamStoppedError,
   callHandler,
   ForbiddenError,
+  ConflictError,
   HandlerTimeoutError,
   compileHandler,
   Container,
@@ -33,6 +34,11 @@ import {
   HandlerContext,
   Input,
   Output,
+  NoInput,
+  RawInput,
+  RawOutput,
+  TYPED_BY_SCHEMA_TAG,
+  ANSWERS_RESULT_TAG,
   serialize,
   token,
   type AnyClass,
@@ -40,6 +46,9 @@ import {
   Fqn as FqnOfSignature,
   packageAssets,
   typeRecords,
+  Inject,
+  Injectable,
+  type CallScoped,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
@@ -96,6 +105,8 @@ class OrderController {
   }
 
   @Post('/raw')
+  @RawInput()
+  @RawOutput()
   raw(input: unknown): unknown {
     return { echo: input };
   }
@@ -130,8 +141,8 @@ afterEach(() => {
   logger.$testReset();
 });
 
-describe('[10.1] compiled handlers', () => {
-  test('[10.1.1] runs input pipeline, handler, output whitelist, response pipes and serialization', async () => {
+describe('compiled handlers', () => {
+  test('[common-t625] runs input pipeline, handler, output whitelist, response pipes and serialization', async () => {
     const create = plan('create');
     assert.equal(create.context, 'http');
     testMatch.same(
@@ -153,7 +164,7 @@ describe('[10.1] compiled handlers', () => {
     });
   });
 
-  test('[10.1.2] answers invalid input with a 422 that lists every problem', async () => {
+  test('[common-t626] answers invalid input with a 422 that lists every problem', async () => {
     const result = await plan('create').invoke({ code: '', quantity: 'x' });
     assert.equal(result.ok, false);
     assert.equal(result.status, 422);
@@ -165,7 +176,7 @@ describe('[10.1] compiled handlers', () => {
     );
   });
 
-  test('[10.1.3] keeps 4xx errors and hides 5xx ones', async () => {
+  test('[common-t627] keeps 4xx errors and hides 5xx ones', async () => {
     const conflict = await plan('conflict').invoke(undefined);
     testMatch.like(conflict, {
       ok: false,
@@ -177,7 +188,7 @@ describe('[10.1] compiled handlers', () => {
     assert.ok(!JSON.stringify(crash.ok ? undefined : crash.body).includes('hunter2'));
   });
 
-  test('[10.1.4] a result that does not fit @Output is a 500', async () => {
+  test('[common-t628] a result that does not fit @Output is a 500', async () => {
     const result = await plan('wrongOutput').invoke(undefined);
     testMatch.like(result, {
       ok: false,
@@ -186,14 +197,14 @@ describe('[10.1] compiled handlers', () => {
     });
   });
 
-  test('[10.1.5] without @Input the handler gets the raw input', async () => {
+  test('[common-t629] with @RawInput the handler gets the raw input', async () => {
     testMatch.like(await plan('raw').invoke({ a: 1 }), {
       ok: true,
       body: { echo: { a: 1 } },
     });
   });
 
-  test('[10.1.6] refuses what is not an endpoint of a matching host', () => {
+  test('[common-t630] refuses what is not an endpoint of a matching host', () => {
     @Listener()
     class Mixed {
       @Post('/x') run(): void {
@@ -223,7 +234,7 @@ describe('[10.1] compiled handlers', () => {
     );
   });
 
-  test('[10.1.7] a dropped answer field is logged as output, a wrong answer names its @Output', async () => {
+  test('[common-t631] a dropped answer field is logged as output, a wrong answer names its @Output', async () => {
     const records = logger.$testCapture();
     class ReceiptDto {
       @Field('leyyo.core.Integer') total!: number;
@@ -263,8 +274,8 @@ describe('[10.1] compiled handlers', () => {
   });
 });
 
-describe('[10.2] context and serialization', () => {
-  test('[10.2.1] keeps typed values and tells when one is missing', () => {
+describe('context and serialization', () => {
+  test('[common-t632] keeps typed values and tells when one is missing', () => {
     const ctx = new HandlerContext({ context: 'http', host: OrderController, member: 'x', raw: 1 });
     assert.equal(ctx.find(TRACE), undefined);
     assert.equal(
@@ -276,7 +287,7 @@ describe('[10.2] context and serialization', () => {
     assert.ok(ctx.elapsedMs >= 0);
   });
 
-  test('[10.2.2] turns values into plain JSON-ready data and refuses cycles', () => {
+  test('[common-t633] turns values into plain JSON-ready data and refuses cycles', () => {
     testMatch.same(
       serialize({
         big: 10n,
@@ -361,6 +372,8 @@ class SecureController {
   @Role('admin', 'editor')
   @Role('active')
   @Trace('method')
+  @RawInput()
+  @RawOutput()
   secure(_input: unknown, ctx: HandlerContext): unknown {
     calls.push('handler');
     return { user: ctx.get(USER) };
@@ -369,6 +382,7 @@ class SecureController {
   @Post('/own')
   @Input(CreateOrderDto)
   @OwnCode()
+  @RawOutput()
   own(input: CreateOrderDto): unknown {
     return { code: input.code };
   }
@@ -381,6 +395,7 @@ class SecureController {
 
   @Post('/measured')
   @Duration({ expectedMs: 1 })
+  @RawOutput()
   async measured(): Promise<string> {
     await new Promise((resolve) => setTimeout(resolve, 10));
     return 'done';
@@ -394,8 +409,8 @@ function securePlan(member: string, settings = new PipelineSettings()) {
   });
 }
 
-describe('[10.3] middleware', () => {
-  test('[10.3.1] runs app, class and method middleware in order, each kind at its stage', async () => {
+describe('middleware', () => {
+  test('[common-t634] runs app, class and method middleware in order, each kind at its stage', async () => {
     const settings = new PipelineSettings().use(traceDef, 'app').use(cronOnlyDef);
     const secure = securePlan('secure', settings);
     testMatch.same(
@@ -426,7 +441,7 @@ describe('[10.3] middleware', () => {
     ]);
   });
 
-  test('[10.3.2] values of one check are or-ed, stacked checks are and-ed', async () => {
+  test('[common-t635] values of one check are or-ed, stacked checks are and-ed', async () => {
     const secure = securePlan('secure');
     assert.equal((await secure.invoke({ roles: ['admin', 'active'] })).ok, true);
     testMatch.like(await secure.invoke({ roles: ['admin'] }), {
@@ -437,7 +452,7 @@ describe('[10.3] middleware', () => {
     assert.equal((await secure.invoke({ roles: ['active'] })).ok, false);
   });
 
-  test('[10.3.3] an input-stage check sees the validated DTO', async () => {
+  test('[common-t636] an input-stage check sees the validated DTO', async () => {
     const own = securePlan('own');
     assert.equal((await own.invoke({ user: 'AB', code: 'ab', quantity: 1 })).ok, true);
     testMatch.like(await own.invoke({ user: 'CD', code: 'ab', quantity: 1 }), {
@@ -450,13 +465,13 @@ describe('[10.3] middleware', () => {
     });
   });
 
-  test('[10.3.4] @Timeout ends a slow call with a 504', async () => {
+  test('[common-t637] @Timeout ends a slow call with a 504', async () => {
     const slow = await securePlan('slow').invoke(undefined);
     testMatch.like(slow, { ok: false, status: 504 });
     assert.ok((slow.ok ? undefined : slow.error) instanceof HandlerTimeoutError);
   });
 
-  test('[10.3.5] merges time limits and reports every call', async () => {
+  test('[common-t638] merges time limits and reports every call', async () => {
     const reports: DurationReport[] = [];
     const settings = new PipelineSettings().configure({
       durationLimits: { warnMs: 1000, errorMs: 5000 },
@@ -471,7 +486,7 @@ describe('[10.3] middleware', () => {
     assert.equal(reports[0]?.kind, 'info');
   });
 
-  test('[10.3.6] refuses middleware without a callback or of another context', () => {
+  test('[common-t639] refuses middleware without a callback or of another context', () => {
     const noCallbackDef = defineCheck({
       fqn: 'handler-test.NoCallback',
       contexts: ['http'],
@@ -504,7 +519,7 @@ describe('[10.3] middleware', () => {
     );
   });
 
-  test('[10.3.7] a check can be called directly, as an if', async () => {
+  test('[common-t640] a check can be called directly, as an if', async () => {
     const ctx = new HandlerContext({
       context: 'http',
       host: SecureController,
@@ -516,7 +531,7 @@ describe('[10.3] middleware', () => {
     assert.equal(await registry.get(Role).invoke(ctx, ['root']), false);
   });
 
-  test('[10.3.8] duration limits classify and must be ascending', () => {
+  test('[common-t641] duration limits classify and must be ascending', () => {
     const limits = { expectedMs: 100, warnMs: 200, errorMs: 1000 };
     assert.equal(durationLimits.classify(50, limits), 'expected');
     assert.equal(durationLimits.classify(150, limits), 'info');
@@ -531,7 +546,7 @@ describe('[10.3] middleware', () => {
     );
   });
 
-  test('[10.3.9] tests can swap callbacks; a middleware without one cannot run', async () => {
+  test('[common-t642] tests can swap callbacks; a middleware without one cannot run', async () => {
     const swapDef = defineEnricher({ fqn: 'handler-test.Swap', contexts: ['http'] });
     const ctx = new HandlerContext({
       context: 'http',
@@ -554,7 +569,7 @@ describe('[10.3] middleware', () => {
     assert.equal(settings.onDuration, undefined);
   });
 
-  test('[10.3.10] @Timeout refuses a time Node cannot wait (above 2^31-1 ms)', () => {
+  test('[common-t643] @Timeout refuses a time Node cannot wait (above 2^31-1 ms)', () => {
     const decorate = (ms: number) => () => {
       class Slow {
         @Timeout(ms) run(): void {
@@ -568,9 +583,43 @@ describe('[10.3] middleware', () => {
     assert.equal(testTool.codeOf(decorate(Number.POSITIVE_INFINITY)), 'leyyo.core.timeout.invalid');
     assert.equal(typeof decorate(2_147_483_647)(), 'function');
   });
+
+  test("[common-t644] class middleware of a parent wraps its subclass's; assigned ones run after the written ones, in assign order (common-148)", async () => {
+    @Trace('parent 1')
+    @Trace('parent 2')
+    class BaseController {}
+    @Controller()
+    @Trace('child 1')
+    @Trace('child 2')
+    class ChildController extends BaseController {
+      @Post('/child')
+      @Output('undefined')
+      run(): void {
+        calls.push('handler');
+      }
+    }
+    registry.assign(ChildController, traceDef, 'assigned 1');
+    registry.assign(ChildController, traceDef, 'assigned 2');
+    const child = plan('run', ChildController);
+    testMatch.same(
+      child.middleware.map((m) => m.options),
+      ['parent 1', 'parent 2', 'child 1', 'child 2', 'assigned 1', 'assigned 2'],
+    );
+    calls.length = 0;
+    await child.invoke(undefined);
+    testMatch.same(calls.slice(0, 7), [
+      '> parent 1',
+      '> parent 2',
+      '> child 1',
+      '> child 2',
+      '> assigned 1',
+      '> assigned 2',
+      'handler',
+    ]);
+  });
 });
 
-describe('[10.4] streams', () => {
+describe('streams', () => {
   const LINE = token<string>('handler-test.StreamLine');
 
   class LineDto {
@@ -590,6 +639,7 @@ describe('[10.4] streams', () => {
     }
 
     @Post('/context')
+    @RawOutput()
     async *context(): AsyncGenerator {
       for (let n = 0; n < 2; n++) {
         await Promise.resolve();
@@ -598,6 +648,7 @@ describe('[10.4] streams', () => {
     }
 
     @Post('/broken')
+    @RawOutput()
     async *broken(): AsyncGenerator<{ readonly n: number }> {
       await Promise.resolve();
       yield { n: 1 };
@@ -618,7 +669,7 @@ describe('[10.4] streams', () => {
     return items;
   };
 
-  test('[10.4.1] an async iterable becomes a stream of items, each through the output pipeline', async () => {
+  test('[common-t645] an async iterable becomes a stream of items, each through the output pipeline', async () => {
     const result = await planOf('lines').invoke(undefined, (ctx) => {
       ctx.set(LINE, 'from-call');
     });
@@ -631,7 +682,7 @@ describe('[10.4] streams', () => {
     ]);
   });
 
-  test('[10.4.2] each step runs in the call context; the call ends with its stream', async () => {
+  test('[common-t646] each step runs in the call context; the call ends with its stream', async () => {
     const reports: DurationReport[] = [];
     const pipeline = new PipelineSettings();
     pipeline.configure({ onDuration: (report) => reports.push(report) });
@@ -651,7 +702,7 @@ describe('[10.4] streams', () => {
     assert.equal(reports.length, 1);
   });
 
-  test('[10.4.3] a failing item ends the stream with a BaseError', async () => {
+  test('[common-t647] a failing item ends the stream with a BaseError', async () => {
     const result = await planOf('broken').invoke(undefined);
     const items: unknown[] = [];
     let error: unknown;
@@ -666,7 +717,7 @@ describe('[10.4] streams', () => {
     assert.ok(error instanceof ForbiddenError);
   });
 
-  test('[10.4.4] a throwing onDuration is logged; the call still answers and releases', async () => {
+  test('[common-t648] a throwing onDuration is logged; the call still answers and releases', async () => {
     const pipeline = new PipelineSettings();
     pipeline.configure({
       onDuration: () => {
@@ -676,6 +727,7 @@ describe('[10.4] streams', () => {
     @Controller()
     class Plain {
       @Post('/plain')
+      @RawOutput()
       plain(): string {
         return 'answer';
       }
@@ -698,11 +750,12 @@ describe('[10.4] streams', () => {
     );
   });
 
-  test('[10.4.5] a reader that stops early stops the source first', async () => {
+  test('[common-t649] a reader that stops early stops the source first', async () => {
     let isClosed = false;
     @Controller()
     class Closing {
       @Post('/closing')
+      @RawOutput()
       async *closing(): AsyncGenerator<number> {
         try {
           await Promise.resolve();
@@ -726,7 +779,7 @@ describe('[10.4] streams', () => {
     assert.equal(new StreamStoppedError().params['$status'], undefined);
   });
 
-  test('[10.4.6] a reader that stops early is logged at debug, never as a failure of the service', async () => {
+  test('[common-t650] a reader that stops early is logged at debug, never as a failure of the service', async () => {
     const records = logger.$testCapture();
     config.load({
       sources: [
@@ -747,11 +800,11 @@ describe('[10.4] streams', () => {
     );
     testMatch.same(
       ends.map((r) => `${r.level} ${r.message} ${r.error?.name ?? ''}`),
-      ['debug handler refused the call StreamStoppedError'],
+      ['debug handler refused the call leyyo.core.StreamStoppedError'],
     );
   });
 
-  test('[10.4.7] a source that does not stop when the reader stops is left after a second; the stream ends', async () => {
+  test('[common-t651] a source that does not stop when the reader stops is left after a second; the stream ends', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const records = logger.$testCapture();
@@ -759,6 +812,7 @@ describe('[10.4] streams', () => {
       @Controller()
       class Stuck {
         @Post('/stuck')
+        @RawOutput()
         stuck(): AsyncIterable<number> {
           return {
             [Symbol.asyncIterator]: (): AsyncIterator<number> => ({
@@ -798,8 +852,8 @@ describe('[10.4] streams', () => {
   });
 });
 
-describe('[10.5] bytes in the output', () => {
-  test('[10.5.1] serialize keeps a Uint8Array and a Buffer as they are, also inside an object', () => {
+describe('bytes in the output', () => {
+  test('[common-t652] serialize keeps a Uint8Array and a Buffer as they are, also inside an object', () => {
     const bytes = new Uint8Array([1, 2, 3]);
     assert.equal(serialize(bytes), bytes);
     const buffer = Buffer.from('pdf');
@@ -807,8 +861,8 @@ describe('[10.5] bytes in the output', () => {
   });
 });
 
-describe('[10.6] signatures from types.json', () => {
-  test('[10.6.1] a handler without @Input takes its input type from its recorded signature', async () => {
+describe('signatures from types.json', () => {
+  test('[common-t653] a handler without @Input takes its input type from its recorded signature', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'leyyo-signature-'));
     mkdirSync(join(dir, 'leyyo'));
     writeFileSync(
@@ -817,7 +871,12 @@ describe('[10.6] signatures from types.json', () => {
         version: 1,
         package: { name: 'app' },
         types: { 'handlertest.CreateLine': { fields: { quantity: { type: 'number' } } } },
-        handlers: { 'handler-test.LineController.create': { input: 'handlertest.CreateLine' } },
+        handlers: {
+          'handler-test.LineController.create': {
+            input: 'handlertest.CreateLine',
+            output: 'number',
+          },
+        },
       }),
     );
     packageAssets.useAppDir(dir);
@@ -841,7 +900,7 @@ describe('[10.6] signatures from types.json', () => {
     }
   });
 
-  test('[10.6.2] a controller that overrides a recorded method finds the signature of its parent', async () => {
+  test('[common-t654] a controller that overrides a recorded method finds the signature of its parent', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'leyyo-signature-'));
     onTestFinished(() => {
       packageAssets.$testReset();
@@ -857,7 +916,9 @@ describe('[10.6] signatures from types.json', () => {
         types: {
           'handlertest.CountLine': { fields: { quantity: { type: 'leyyo.core.Integer' } } },
         },
-        handlers: { 'handler-test.CountApi.count': { input: 'handlertest.CountLine' } },
+        handlers: {
+          'handler-test.CountApi.count': { input: 'handlertest.CountLine', output: 'number' },
+        },
       }),
     );
     packageAssets.useAppDir(dir);
@@ -881,7 +942,7 @@ describe('[10.6] signatures from types.json', () => {
     testMatch.like(handler.input, { kind: 'ref', name: 'handlertest.CountLine' });
   });
 
-  test('[10.6.3] an answer typed by the recorded signature names its return type, not an @Output', async () => {
+  test('[common-t655] an answer typed by the recorded signature names its return type, not an @Output', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'leyyo-signature-'));
     onTestFinished(() => {
       packageAssets.$testReset();
@@ -938,17 +999,541 @@ describe('[10.6] signatures from types.json', () => {
   });
 });
 
-describe('[10.7] time limits of the messaging areas', () => {
-  test('[10.7.1] the grace is 5 % of the timeout, at least a second', () => {
+describe('time limits of the messaging areas', () => {
+  test('[common-t656] the grace is 5 % of the timeout, at least a second', () => {
     testMatch.same(
       [timeLimits.graceOf(0), timeLimits.graceOf(10_000), timeLimits.graceOf(60_000)],
       [1000, 1000, 3000],
     );
   });
 
-  test('[10.7.2] outlasts tells whether the work was still running when the time ran out', async () => {
+  test('[common-t657] outlasts tells whether the work was still running when the time ran out', async () => {
     assert.equal(await timeLimits.outlasts(Promise.resolve('done'), 50), false);
     assert.equal(await timeLimits.outlasts(Promise.reject(new TypeError('failed')), 50), false);
     assert.equal(await timeLimits.outlasts(new Promise(() => undefined), 5), true);
+  });
+});
+
+describe('handlers that would fail open (common-145)', () => {
+  class UserDto {
+    @Field('leyyo.core.PlainText') name!: string;
+  }
+
+  test('[common-t658] refuses at startup a handler whose input has no type', () => {
+    // Don't do it: a handler that takes the request with no @Input and no signature in types.json.
+    @Controller()
+    class SignupController {
+      @Post('/signup')
+      signup(input: { name: string; isAdmin?: boolean }): void {
+        assert.ok(input);
+      }
+    }
+    assert.throws(
+      () => plan('signup', SignupController),
+      testMatch.error({
+        code: 'leyyo.core.handler.untyped-input',
+        message: 'The input of SignupController.signup is unknown; nothing would check it',
+      }),
+    );
+  });
+
+  test('[common-t659] refuses at startup a handler with a typed input but no output type', () => {
+    // Don't do it: an @Input without an @Output sends every field of the result (a passwordHash).
+    @Controller()
+    class ProfileController {
+      @Post('/profile')
+      @Input(UserDto)
+      update(input: UserDto): unknown {
+        return { name: input.name, passwordHash: 'x' };
+      }
+    }
+    assert.throws(
+      () => plan('update', ProfileController),
+      testMatch.error({ code: 'leyyo.core.handler.untyped-output' }),
+    );
+  });
+
+  test('[common-t660] a handler without input may run untyped, but a value it returns fails the call', async () => {
+    @Controller()
+    class HealthController {
+      @Post('/ping')
+      ping(): void {
+        // answers nothing
+      }
+
+      @Post('/leak')
+      leak(): unknown {
+        return { passwordHash: 'x' };
+      }
+    }
+    testMatch.like(await plan('ping', HealthController).invoke({ any: 1 }), {
+      ok: true,
+      body: undefined,
+    });
+    const records = logger.$testCapture();
+    const leak = await plan('leak', HealthController).invoke(undefined);
+    testMatch.like(leak, { ok: false, status: 500, body: { message: 'Internal error' } });
+    assert.ok(!JSON.stringify(leak.ok ? undefined : leak.body).includes('passwordHash'));
+    assert.equal(
+      records.find((r) => r.error?.code === 'leyyo.core.handler.untyped-output')?.error?.message,
+      'HealthController.leak returned a value, but its output is unknown; nothing would whitelist it',
+    );
+  });
+
+  test('[common-t661] @RawInput and @RawOutput take the raw request and send the result as it is', async () => {
+    @Controller()
+    class WebhookController {
+      @Post('/webhook')
+      @RawInput()
+      @RawOutput()
+      receive(input: unknown): unknown {
+        return { received: input };
+      }
+    }
+    testMatch.like(await plan('receive', WebhookController).invoke({ event: 'paid' }), {
+      ok: true,
+      body: { received: { event: 'paid' } },
+    });
+  });
+
+  test('[common-t662] a raw part that also has a type is refused', () => {
+    @Controller()
+    class MixedController {
+      @Post('/mixed')
+      @Input(UserDto)
+      @RawInput()
+      @Output(UserDto)
+      mixed(input: UserDto): UserDto {
+        return input;
+      }
+    }
+    assert.throws(
+      () => plan('mixed', MixedController),
+      testMatch.error({ code: 'leyyo.core.handler.raw-and-typed' }),
+    );
+  });
+
+  test('[common-t663] a recorded signature without a return type is a void handler', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'leyyo-signature-'));
+    onTestFinished(() => {
+      packageAssets.$testReset();
+      typeRecords.$testReset();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    mkdirSync(join(dir, 'leyyo'));
+    writeFileSync(
+      join(dir, 'leyyo', 'types.json'),
+      JSON.stringify({
+        version: 1,
+        package: { name: 'app' },
+        types: { 'handlertest.Paid': { fields: { orderId: { type: 'leyyo.core.PlainText' } } } },
+        handlers: {
+          'handler-test.PaidListener.onPaid': { input: 'handlertest.Paid' },
+          'handler-test.PaidListener.leak': { input: 'handlertest.Paid' },
+        },
+      }),
+    );
+    packageAssets.useAppDir(dir);
+    typeRecords.$testReset();
+    @Controller()
+    @FqnOfSignature('handler-test.PaidListener')
+    class PaidListener {
+      @Post('/paid')
+      onPaid(input: { orderId: string }): void {
+        assert.ok(input);
+      }
+
+      @Post('/paid-leak')
+      leak(input: { orderId: string }): unknown {
+        return input;
+      }
+    }
+    testMatch.like(await plan('onPaid', PaidListener).invoke({ orderId: 'o1' }), { ok: true });
+    testMatch.like(await plan('leak', PaidListener).invoke({ orderId: 'o1' }), {
+      ok: false,
+      status: 500,
+    });
+  });
+
+  test('[common-t1287] a middleware that answers with the result itself counts as a known output', async () => {
+    // A file download: the handler's result is written as the file, never sent as it is.
+    const fileDef = defineInterceptor({
+      fqn: 'handler-test.AsFile',
+      contexts: ['http'],
+      tags: [ANSWERS_RESULT_TAG],
+    });
+    const AsFile = fileDef.factory(() => fileDef.decorate());
+    fileDef.setCallback(async (_ctx, _options, call) => {
+      const result = (await call()) as { pdf: string };
+      return `file:${result.pdf}`;
+    });
+    @Controller()
+    class ReceiptController {
+      @Post('/receipt')
+      @Input(UserDto)
+      @AsFile()
+      receipt(input: UserDto): { no: number; pdf: string } {
+        return { no: 7, pdf: input.name };
+      }
+    }
+    testMatch.like(await plan('receipt', ReceiptController).invoke({ name: 'a' }), {
+      ok: true,
+      body: 'file:a',
+    });
+  });
+});
+
+describe('a void input (common-145)', () => {
+  test('[common-t664] a recorded void or undefined input is no input: not refused, nothing passed or checked', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'leyyo-signature-'));
+    onTestFinished(() => {
+      packageAssets.$testReset();
+      typeRecords.$testReset();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    mkdirSync(join(dir, 'leyyo'));
+    writeFileSync(
+      join(dir, 'leyyo', 'types.json'),
+      JSON.stringify({
+        version: 1,
+        package: { name: 'app' },
+        types: {},
+        handlers: {
+          'handler-test.ProbeController.live': { input: 'undefined', output: 'string' },
+          'handler-test.ProbeController.ping': { input: 'void', output: 'void' },
+        },
+      }),
+    );
+    packageAssets.useAppDir(dir);
+    typeRecords.$testReset();
+    let seen: unknown = 'not called';
+    @Controller()
+    @FqnOfSignature('handler-test.ProbeController')
+    class ProbeController {
+      @Post('/live')
+      live(input: undefined, ctx: HandlerContext): string {
+        seen = input;
+        return ctx.member;
+      }
+
+      @Post('/ping')
+      ping(_input: undefined, ctx: HandlerContext): unknown {
+        return ctx.member;
+      }
+    }
+    testMatch.like(await plan('live', ProbeController).invoke({ id: 'x' }), {
+      ok: true,
+      body: 'live',
+    });
+    assert.equal(seen, undefined);
+    // A void return type takes no value either.
+    testMatch.like(await plan('ping', ProbeController).invoke(undefined), {
+      ok: false,
+      status: 500,
+    });
+  });
+
+  test('[common-t665] without a record an undefined parameter is still a parameter of unknown type', () => {
+    // Don't do it: `_input: undefined` is erased at run time; only types.json (leyyo gen) tells it.
+    @Controller()
+    class BareController {
+      @Post('/bare')
+      bare(_input: undefined, ctx: HandlerContext): void {
+        assert.ok(ctx);
+      }
+    }
+    assert.equal(
+      testTool.codeOf(() => plan('bare', BareController)),
+      'leyyo.core.handler.untyped-input',
+    );
+  });
+});
+
+describe('@NoInput (common-145)', () => {
+  test('[common-t666] a handler marked @NoInput is not refused and gets undefined, whatever was sent', async () => {
+    let seen: unknown = 'not called';
+    @Controller()
+    class LiveController {
+      @Post('/live')
+      @NoInput()
+      @Output('leyyo.core.PlainText')
+      live(input: undefined, ctx: HandlerContext): string {
+        seen = input;
+        return ctx.member;
+      }
+    }
+    testMatch.like(await plan('live', LiveController).invoke({ isAdmin: true }), {
+      ok: true,
+      body: 'live',
+    });
+    assert.equal(seen, undefined);
+  });
+
+  test('[common-t667] a @NoInput handler without an output type may run; a value it returns fails the call', async () => {
+    @Controller()
+    class PingController {
+      @Post('/ping')
+      @NoInput()
+      ping(_input: undefined, ctx: HandlerContext): void {
+        assert.ok(ctx);
+      }
+
+      @Post('/leak')
+      @NoInput()
+      leak(_input: undefined, ctx: HandlerContext): unknown {
+        return { member: ctx.member };
+      }
+    }
+    testMatch.like(await plan('ping', PingController).invoke(undefined), { ok: true });
+    testMatch.like(await plan('leak', PingController).invoke(undefined), {
+      ok: false,
+      status: 500,
+    });
+  });
+
+  test('[common-t668] @NoInput with @Input or @RawInput is refused at startup', () => {
+    class NoteDto {
+      @Field('leyyo.core.PlainText') text!: string;
+    }
+    // Don't do it: a handler that says it takes no input and gives its input a type.
+    @Controller()
+    class MixedController {
+      @Post('/typed')
+      @NoInput()
+      @Input(NoteDto)
+      @Output('undefined')
+      typed(_input: undefined, ctx: HandlerContext): void {
+        assert.ok(ctx);
+      }
+
+      @Post('/raw')
+      @NoInput()
+      @RawInput()
+      @Output('undefined')
+      raw(_input: undefined, ctx: HandlerContext): void {
+        assert.ok(ctx);
+      }
+    }
+    assert.equal(
+      testTool.codeOf(() => plan('typed', MixedController)),
+      'leyyo.core.handler.no-input-conflict',
+    );
+    assert.equal(
+      testTool.codeOf(() => plan('raw', MixedController)),
+      'leyyo.core.handler.no-input-conflict',
+    );
+  });
+});
+
+describe('I/O typed by the schema of the transport (common-145)', () => {
+  test('[common-t1285] an endpoint typedBySchema is not refused; input and output pass as the transport gives them', async () => {
+    const rpcDef = defineEndpoint<string>({
+      fqn: 'handler-test.SchemaRpc',
+      context: 'http',
+      typedBySchema: true,
+    });
+    const Rpc = rpcDef.factory((name: string) => rpcDef.decorate(name));
+    assert.ok(rpcDef.tags.includes(TYPED_BY_SCHEMA_TAG));
+    @Controller()
+    class OrderService {
+      @Rpc('getOrder')
+      getOrder(input: { id: string }): { id: string; total: number } {
+        return { id: input.id, total: 3 };
+      }
+    }
+    testMatch.like(await plan('getOrder', OrderService).invoke({ id: 'o1' }), {
+      ok: true,
+      body: { id: 'o1', total: 3 },
+    });
+  });
+
+  test('[common-t1286] a transport decides it per handler with the typedBySchema option of compileHandler', async () => {
+    @Controller()
+    class FieldResolver {
+      @Post('/field')
+      label(input: { name: string }): string {
+        return input.name.toUpperCase();
+      }
+    }
+    // Without the option the same handler is refused (code-first, no types).
+    assert.equal(
+      testTool.codeOf(() => plan('label', FieldResolver)),
+      'leyyo.core.handler.untyped-input',
+    );
+    const typed = compileHandler(FieldResolver, 'label', {
+      container: new Container({ classes: [FieldResolver] }),
+      typedBySchema: true,
+    });
+    testMatch.like(await typed.invoke({ name: 'ada' }), { ok: true, body: 'ADA' });
+  });
+});
+
+describe('stopping a call (common-146)', () => {
+  test('[common-t669] @Timeout aborts ctx.signal with the 504, so a handler that passes it on stops', async () => {
+    let seen: AbortSignal | undefined;
+    @Controller()
+    class ExportController {
+      @Post('/export')
+      @Timeout(20)
+      @RawInput()
+      @Output('undefined')
+      export(_input: undefined, ctx: HandlerContext): Promise<void> {
+        seen = ctx.signal;
+        return new Promise((resolve) => {
+          ctx.signal.addEventListener('abort', () => {
+            resolve();
+          });
+        });
+      }
+    }
+    const result = await plan('export', ExportController).invoke(undefined);
+    testMatch.like(result, { ok: false, status: 504 });
+    assert.equal(seen?.aborted, true);
+    assert.ok(seen.reason instanceof HandlerTimeoutError);
+  });
+
+  test('[common-t670] after a timeout the call-scoped instances are released only once the handler ended', async () => {
+    const events: string[] = [];
+    @Injectable({ scope: 'call' })
+    class Transaction implements CallScoped {
+      query(): void {
+        events.push('query');
+      }
+      complete(): void {
+        events.push('commit');
+      }
+      fail(): void {
+        events.push('rollback');
+      }
+      release(): void {
+        events.push('release');
+      }
+    }
+    @Controller()
+    class SaveController {
+      @Inject(Transaction) accessor tx!: Transaction;
+
+      @Post('/save')
+      @Timeout(20)
+      @RawInput()
+      @Output('undefined')
+      async save(_input: undefined, ctx: HandlerContext): Promise<void> {
+        this.tx.query();
+        // Don't do it: a handler that ignores ctx.signal; it still runs after the 504.
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        events.push(ctx.signal.aborted ? 'late work, signal aborted' : 'late work');
+        this.tx.query();
+      }
+    }
+    const result = await asl.run('http', () =>
+      compileHandler(SaveController, 'save', {
+        container: new Container({ classes: [SaveController, Transaction] }),
+      }).invoke(undefined),
+    );
+    testMatch.like(result, { ok: false, status: 504 });
+    testMatch.same(events, ['query', 'late work, signal aborted', 'query', 'rollback', 'release']);
+  });
+
+  test('[common-t671] the signal of the transport aborts the call when its client goes away', async () => {
+    const client = new AbortController();
+    let seen: AbortSignal | undefined;
+    @Controller()
+    class FeedController {
+      @Post('/feed')
+      @RawInput()
+      @Output('undefined')
+      feed(_input: undefined, ctx: HandlerContext): Promise<void> {
+        seen = ctx.signal;
+        client.abort(new ForbiddenError());
+        return Promise.resolve();
+      }
+    }
+    await plan('feed', FeedController).invoke(undefined, (ctx) => {
+      ctx.$leyyo.follow(client.signal);
+    });
+    assert.equal(seen?.aborted, true);
+    assert.ok(seen.reason instanceof ForbiddenError);
+  });
+});
+
+describe('errors mapped per class and interceptors around the whole call (common-149)', () => {
+  class LineDto {
+    @Field('leyyo.core.Integer') quantity!: number;
+  }
+  /** Stands in for the error of a driver: no status, a field the answer may name. */
+  class UniqueViolation extends BaseError {
+    get field(): string {
+      return this.params['field'] as string;
+    }
+  }
+  const auditDef = defineInterceptor({
+    fqn: 'handler-test.Audit',
+    contexts: ['http'],
+    wraps: 'call',
+  });
+  const Audit = auditDef.factory(() => auditDef.decorate());
+  const seen: string[] = [];
+  auditDef.setCallback(async (_ctx, _options, call) => {
+    try {
+      return await call();
+    } catch (e) {
+      seen.push(BaseError.cast(e).name);
+      throw e;
+    }
+  });
+
+  @Controller()
+  class LineController {
+    @Post('/lines')
+    @Audit()
+    @Input(LineDto)
+    @Output('undefined')
+    add(input: LineDto): void {
+      if (input.quantity > 1) {
+        throw new UniqueViolation({ field: 'sku' });
+      }
+    }
+  }
+
+  const planWith = (settings: PipelineSettings) =>
+    compileHandler(LineController, 'add', {
+      container: new Container({ classes: [LineController] }),
+      pipeline: settings,
+    });
+
+  test('[common-t672] a mapper turns an error of a class into the error the call answers with', async () => {
+    const settings = new PipelineSettings().mapError(
+      UniqueViolation,
+      (e) => new ConflictError('Already exists', { field: e.field }),
+    );
+    testMatch.like(await planWith(settings).invoke({ quantity: 2 }), {
+      ok: false,
+      status: 409,
+      body: { message: 'Already exists', params: { field: 'sku' } },
+    });
+  });
+
+  test('[common-t673] the nearest class wins; a mapper that throws keeps the error', async () => {
+    const records = logger.$testCapture();
+    const settings = new PipelineSettings()
+      .mapError(BaseError, () => new ForbiddenError())
+      .mapError(UniqueViolation, () => {
+        throw new Error('mapper broke');
+      });
+    testMatch.like(await planWith(settings).invoke({ quantity: 2 }), { ok: false, status: 500 });
+    assert.ok(records.some((r) => r.message === 'error mapper failed'));
+    testMatch.like(await planWith(settings).invoke({ quantity: 'x' }), {
+      ok: false,
+      status: 403,
+    });
+  });
+
+  test('[common-t674] an interceptor that wraps the call sees the validation error of the input', async () => {
+    seen.length = 0;
+    testMatch.like(await planWith(new PipelineSettings()).invoke({ quantity: 'x' }), {
+      ok: false,
+      status: 422,
+    });
+    testMatch.same(seen, ['ValidationError']);
   });
 });

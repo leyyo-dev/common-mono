@@ -115,8 +115,8 @@ class Customer {
   @Field('leyyo.core.PlainText') @Secret() pin!: string;
 }
 
-describe('[14.1] logger', () => {
-  test('[14.1.1] writes lines at or above the level, with the logger name and fields', () => {
+describe('logger', () => {
+  test('[common-t835] writes lines at or above the level, with the logger name and fields', () => {
     const lines = logger.$testCapture();
     const log = logger.named('test.log.Orders').child({ module: 'orders' });
     log.debug('not written');
@@ -134,7 +134,7 @@ describe('[14.1] logger', () => {
     assert.equal(lines[0].context, undefined);
   });
 
-  test('[14.1.2] takes the error second and the fields third; a thrown value of any kind is the error', () => {
+  test('[common-t836] takes the error second and the fields third; a thrown value of any kind is the error', () => {
     const lines = logger.$testCapture();
     logger.error('failed', new BaseError('Boom', { orderId: 1, $code: 'test.boom' }), { step: 2 });
     logger.warn('odd', 'just a string');
@@ -148,7 +148,7 @@ describe('[14.1] logger', () => {
     testMatch.like(lines[2]?.error, { name: 'TypeError', message: 'bad input' });
   });
 
-  test('[14.1.3] masks DTO rules, sensitive keys, credentials and sensitive error values', () => {
+  test('[common-t837] masks DTO rules, sensitive keys, credentials and sensitive error values', () => {
     const lines = logger.$testCapture();
     const customer = Object.assign(new Customer(), { name: 'Ada', email: 'a@b.c', pin: '1234' });
     const cyclic: Record<string, unknown> = { id: 1 };
@@ -170,7 +170,7 @@ describe('[14.1] logger', () => {
     testMatch.same(lines[1]?.error?.params, { userId: 3 });
   });
 
-  test('[14.1.4] carries the group of the error', () => {
+  test('[common-t838] carries the group of the error', () => {
     const lines = logger.$testCapture();
     logger.error('mistake', new DeveloperError('test.dev', 'wrong setup'));
     logger.warn('denied', new BaseError('Forbidden', { $group: 'security' }));
@@ -180,7 +180,7 @@ describe('[14.1] logger', () => {
     );
   });
 
-  test('[14.1.5] levels: the general level, the rules of a log package by name, rebuilt on change', () => {
+  test('[common-t839] levels: the general level, the rules of a log package by name, rebuilt on change', () => {
     const lines = logger.$testCapture();
     config.load({ sources: [testTool.source({ LOG_LEVEL: 'warn' }, 'env')] });
     const levels = new Map<string, LogLevel>([['test.log.Loud', 'debug']]);
@@ -203,7 +203,7 @@ describe('[14.1] logger', () => {
     );
   });
 
-  test('[14.1.6] the schema maps context values; personal data masked, a throwing mapping noted', () => {
+  test('[common-t840] the schema maps context values; personal data masked, a throwing mapping noted', () => {
     const lines = logger.$testCapture();
     const tenant = token<string>('test.log.tenant');
     const email = token<string>('test.log.email');
@@ -250,7 +250,7 @@ describe('[14.1] logger', () => {
     assert.equal(lines[1]?.message, 'broken mapping');
   });
 
-  test('[14.1.7] one writer per process, with its own text line; a failing writer never throws', () => {
+  test('[common-t841] one writer per process, with its own text line; a failing writer never throws', () => {
     const written: string[] = [];
     logger.setFormat('text');
     ArrayWriterProvider.create(written, true)
@@ -287,7 +287,7 @@ describe('[14.1] logger', () => {
     });
   });
 
-  test('[14.1.8] the format from env, then code once; one schema; JSON never lost', () => {
+  test('[common-t842] the format from env, then code once; one schema; JSON never lost', () => {
     const written: string[] = [];
     ArrayWriterProvider.create(written).attach();
     config.load({ sources: [testTool.source({ LOG_FORMAT: 'json' }, 'env')] });
@@ -320,7 +320,7 @@ describe('[14.1] logger', () => {
     assert.match(written[2] ?? '', /INFO {3}as text$/);
   });
 
-  test('[14.1.9] an unsupported format fails at start on a server; on a developer machine text is written', () => {
+  test('[common-t843] an unsupported format fails at start on a server; on a developer machine text is written', () => {
     const lines: string[] = [];
     class JsonOnly extends LogWriterProvider<undefined> {
       readonly formats: readonly LogFormat[] = ['json'];
@@ -351,7 +351,7 @@ describe('[14.1] logger', () => {
     });
   });
 
-  test('[14.1.10] lazy fields run only when the line is written; a throwing one is noted', () => {
+  test('[common-t844] lazy fields run only when the line is written; a throwing one is noted', () => {
     const lines = logger.$testCapture();
     let calls = 0;
     const fields = () => {
@@ -368,7 +368,7 @@ describe('[14.1] logger', () => {
     testMatch.same(lines[1]?.problems, ['fields: no dump']);
   });
 
-  test('[14.1.11] the text line: one line per record, line breaks of values escaped', () => {
+  test('[common-t845] the text line: one line per record, line breaks of values escaped', () => {
     const text = renderText({
       level: 'warn',
       time: new Date(2026, 9, 26, 14, 3, 12, 345),
@@ -386,7 +386,7 @@ describe('[14.1] logger', () => {
     assert.equal(text.split('\n').length, 1);
   });
 
-  test('[14.1.12] @InjectLogger names the logger after the class', () => {
+  test('[common-t846] @InjectLogger names the logger after the class', () => {
     @Fqn('test.log.Injected')
     class Injected {
       @InjectLogger() accessor log!: Logger;
@@ -394,7 +394,7 @@ describe('[14.1] logger', () => {
     assert.equal(new Injected().log.name, 'test.log.Injected');
   });
 
-  test('[14.1.13] PII keys: built in, env, code and the rules of a log package', () => {
+  test('[common-t847] PII keys: built in, env, code and the rules of a log package', () => {
     const lines = logger.$testCapture();
     config.load({ sources: [testTool.source({ LOG_PII_KEYS: 'iban' }, 'env')] });
     logger.addPiiKeys(['Nickname']);
@@ -431,7 +431,7 @@ describe('[14.1] logger', () => {
     assert.equal(sources.get('email'), 'builtin');
   });
 
-  test('[14.1.14] values once seen as personal data are masked bare too, but not numbers', () => {
+  test('[common-t848] values once seen as personal data are masked bare too, but not numbers', () => {
     const lines = logger.$testCapture();
     knownPii.$testReset();
     class Signup {
@@ -447,7 +447,7 @@ describe('[14.1] logger', () => {
     });
   });
 
-  test('[14.1.15] values are cut to the limits and the line is marked truncated', () => {
+  test('[common-t849] values are cut to the limits and the line is marked truncated', () => {
     const lines = logger.$testCapture();
     logger.setLimits({ maxString: 5, maxItems: 2, maxKeys: 2 });
     assert.throws(() => logger.setLimits({ maxDepth: 3 }), { message: /only once/ });
@@ -460,7 +460,7 @@ describe('[14.1] logger', () => {
     assert.equal(lines[2]?.truncated, undefined);
   });
 
-  test('[14.1.16] an error logged twice is short the second time; causes and aggregates are written', () => {
+  test('[common-t850] an error logged twice is short the second time; causes and aggregates are written', () => {
     const lines = logger.$testCapture();
     const root = new BaseError('db down', { $code: 'test.db' });
     class SaveError extends BaseError {}
@@ -490,7 +490,7 @@ describe('[14.1] logger', () => {
     assert.ok(!Object.keys(root).includes(String(ERROR_LOGGED)));
   });
 
-  test('[14.1.17] stacks are written as they are, or shaped by a stack package', () => {
+  test('[common-t851] stacks are written as they are, or shaped by a stack package', () => {
     const lines = logger.$testCapture();
     const error = new BaseError('boom');
     error.stack = ['BaseError: boom', '    at /srv/app/src/main.ts:3:1'].join('\n');
@@ -508,7 +508,7 @@ describe('[14.1] logger', () => {
     );
   });
 
-  test('[14.1.18] a level that is off is one empty function, switched by OTA and the config', () => {
+  test('[common-t852] a level that is off is one empty function, switched by OTA and the config', () => {
     const log = logger.named('test.log.Switch');
     // A switch is built on its first use after a change; isEnabled builds it.
     const built = (): typeof log => {
@@ -541,7 +541,7 @@ describe('[14.1] logger', () => {
     );
   });
 
-  test('[14.1.19] the method of a level is bound, so it may be passed on', async () => {
+  test('[common-t853] the method of a level is bound, so it may be passed on', async () => {
     const lines = logger.$testCapture();
     const log = logger.named('test.log.Bound');
     const { error, info } = log;
@@ -555,7 +555,7 @@ describe('[14.1] logger', () => {
     );
   });
 
-  test('[14.1.20] an explicit undefined second argument is no fields and no error', () => {
+  test('[common-t854] an explicit undefined second argument is no fields and no error', () => {
     const lines = logger.$testCapture();
     const fields: Record<string, unknown> | undefined = undefined;
     logger.named('test.log.Undefined').info('no fields', fields);
@@ -564,7 +564,7 @@ describe('[14.1] logger', () => {
     assert.equal(line?.fields, undefined);
   });
 
-  test('[14.1.21] a value that throws while it is read never makes the log call throw', () => {
+  test('[common-t855] a value that throws while it is read never makes the log call throw', () => {
     const lines = logger.$testCapture();
     const log = logger.named('test.log.Throwing');
     const getter = {
@@ -603,7 +603,7 @@ describe('[14.1] logger', () => {
     );
   });
 
-  test('[14.1.22] lines a writer throws on go to the console and are counted as failed', () => {
+  test('[common-t856] lines a writer throws on go to the console and are counted as failed', () => {
     class Failing extends LogWriterProvider<undefined> {
       readonly formats: readonly LogFormat[] = ['json', 'text'];
       readonly native = undefined;
@@ -634,7 +634,7 @@ describe('[14.1] logger', () => {
     assert.equal(printed.filter((p) => p.includes('first') || p.includes('second')).length, 2);
   });
 
-  test('[14.1.23] known personal data keeps neither huge values nor plain words, and is capped in size', () => {
+  test('[common-t857] known personal data keeps neither huge values nor plain words, and is capped in size', () => {
     knownPii.$testReset();
     knownPii.add('x'.repeat(1_000_000));
     assert.equal(knownPii.has('x'.repeat(1_000_000)), false);
@@ -653,7 +653,7 @@ describe('[14.1] logger', () => {
     assert.equal(knownPii.has('ada@example.com'), false);
   });
 
-  test('[14.1.24] named gives the same logger for the same name or target, so a write makes none', () => {
+  test('[common-t858] named gives the same logger for the same name or target, so a write makes none', () => {
     const first = logger.named('test.log.Same');
     assert.equal(logger.named('test.log.Same'), first);
     assert.notEqual(logger.named('test.log.Other'), first);
@@ -669,7 +669,7 @@ describe('[14.1] logger', () => {
     assert.notEqual(child.named('test.log.Same'), first);
   });
 
-  test('[14.1.25] masks credentials inside a text and keys that end with a key word', () => {
+  test('[common-t859] masks credentials inside a text and keys that end with a key word', () => {
     const lines = logger.$testCapture();
     const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZGEifQ.c2lnbmF0dXJl';
     logger.info('retried', {
@@ -713,13 +713,13 @@ class LogController {
   }
 }
 
-describe('[14.2] what the core logs', () => {
+describe('what the core logs', () => {
   const plan = (member: string) =>
     compileHandler(LogController, member, {
       container: new Container({ classes: [LogController] }),
     });
 
-  test('[14.2.1] a 5xx call at error, a 4xx call at debug, every call with its duration', async () => {
+  test('[common-t860] a 5xx call at error, a 4xx call at debug, every call with its duration', async () => {
     const lines = logger.$testCapture();
     config.load({ sources: [testTool.source({ LOG_LEVEL: 'debug' }, 'env')] });
     await plan('crash').invoke(undefined);
@@ -738,7 +738,7 @@ describe('[14.2] what the core logs', () => {
     assert.ok((durations[0]?.durationMs ?? -1) >= 0);
   });
 
-  test('[14.2.2] the lifecycle logs its start, its stop and a failing stop hook', async () => {
+  test('[common-t861] the lifecycle logs its start, its stop and a failing stop hook', async () => {
     const lines = logger.$testCapture();
     @Injectable()
     class Closer {
@@ -769,7 +769,7 @@ describe('[14.2] what the core logs', () => {
     });
   });
 
-  test('[14.2.3] lines written while the application starts wait for the log setup', async () => {
+  test('[common-t862] lines written while the application starts wait for the log setup', async () => {
     const written: string[] = [];
     @Injectable()
     class Starter {

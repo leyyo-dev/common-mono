@@ -1,10 +1,15 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  asl,
   BaseError,
+  callLanguage,
   ConflictError,
   DeveloperError,
+  ErrorDef,
+  errorTexts,
   hookReplyTool,
+  MapErrorTextSource,
   ServiceUnavailableError,
   sourceHooks,
   systemInfo,
@@ -65,8 +70,8 @@ afterEach(() => {
   messagingHookTool.$testReset();
 });
 
-describe('[36.1] digests', () => {
-  test('[36.1.1] the same secret and key give the same digest, another key another one', () => {
+describe('digests', () => {
+  test('[common-t675] the same secret and key give the same digest, another key another one', () => {
     const one = sourceHookTool.digest('Fener77!!', KEY);
     testMatch.same(one, sourceHookTool.digest('Fener77!!', KEY));
     assert.equal(one.algorithm, 'hmac-sha256');
@@ -81,8 +86,8 @@ describe('[36.1] digests', () => {
   });
 });
 
-describe('[36.2] hook sets', () => {
-  test('[36.2.1] an empty set builds nothing', async () => {
+describe('hook sets', () => {
+  test('[common-t676] an empty set builds nothing', async () => {
     const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
     let built = 0;
     hooks.$leyyo.emit('opened', () => {
@@ -94,7 +99,7 @@ describe('[36.2] hook sets', () => {
     assert.equal(built, 0);
   });
 
-  test('[36.2.2] a hook object gets its event, a transport the channel {area}.{event}', async () => {
+  test('[common-t677] a hook object gets its event, a transport the channel {area}.{event}', async () => {
     const hooks = new HookSet<SourceHook & { runStarted?(e: object): void }>('test', '@leyyo/core');
     const got: object[] = [];
     const sent: { channel: string; data: object }[] = [];
@@ -111,7 +116,7 @@ describe('[36.2] hook sets', () => {
     assert.equal(hooks.$leyyo.transports.length, 1);
   });
 
-  test('[36.2.3] a failing hook is dropped and never reaches the caller', async () => {
+  test('[common-t678] a failing hook is dropped and never reaches the caller', async () => {
     const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
     const got: object[] = [];
     hooks.add({ opened: () => Promise.reject(new Error('down')) });
@@ -128,7 +133,7 @@ describe('[36.2] hook sets', () => {
     testMatch.same(got, [{ a: 1 }]);
   });
 
-  test('[36.2.4] deliver waits for every hook and resolves when all took the event', async () => {
+  test('[common-t679] deliver waits for every hook and resolves when all took the event', async () => {
     const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
     const got: object[] = [];
     const sent: { channel: string; data: object }[] = [];
@@ -145,7 +150,7 @@ describe('[36.2] hook sets', () => {
     testMatch.same(sent, [{ channel: 'test.opened', data: { a: 1 } }]);
   });
 
-  test('[36.2.5] deliver rejects with the failure of a hook, or all of them', async () => {
+  test('[common-t680] deliver rejects with the failure of a hook, or all of them', async () => {
     const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
     const down = new Error('down');
     hooks.add({ opened: () => Promise.reject(down) });
@@ -172,7 +177,7 @@ describe('[36.2] hook sets', () => {
     assert.equal(error.items.length, 2);
   });
 
-  test('[36.2.6] a transport that throws at once or returns no promise never reaches the caller', async () => {
+  test('[common-t681] a transport that throws at once or returns no promise never reaches the caller', async () => {
     const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
     const got: object[] = [];
     hooks.add({
@@ -196,8 +201,8 @@ describe('[36.2] hook sets', () => {
   });
 });
 
-describe('[36.3] data-source events', () => {
-  test('[36.3.1] options: plain fields as they are, secrets digested, objects left out', async () => {
+describe('data-source events', () => {
+  test('[common-t682] options: plain fields as they are, secrets digested, objects left out', async () => {
     const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
     const got: SourceOpened[] = [];
     hooks.add({ opened: (e) => void got.push(e) }, { digestKey: KEY });
@@ -242,7 +247,7 @@ describe('[36.3] data-source events', () => {
     assert.ok(!JSON.stringify(event).includes('Fener77'));
   });
 
-  test('[36.3.2] without a key secrets are left out; a config names its section and keys', async () => {
+  test('[common-t683] without a key secrets are left out; a config names its section and keys', async () => {
     config.load({
       sources: [testTool.source({ HT_DRIVER_HOST: 'db', HT_DRIVER_PASSWORD: 'p' }, 'env')],
     });
@@ -278,7 +283,7 @@ describe('[36.3] data-source events', () => {
     assert.ok(event.config.keys.map((k) => k.key).includes('HT_DRIVER_HOST'));
   });
 
-  test('[36.3.3] closed tells how long the connection was open', async () => {
+  test('[common-t684] closed tells how long the connection was open', async () => {
     const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
     const got: SourceClosed[] = [];
     hooks.add({ closed: (e) => void got.push(e) });
@@ -294,14 +299,14 @@ describe('[36.3] data-source events', () => {
   });
 });
 
-describe('[36.4] hook replies', () => {
-  test('[36.4.1] an answer is unwrapped as its data', () => {
+describe('hook replies', () => {
+  test('[common-t685] an answer is unwrapped as its data', () => {
     const reply = hookReplyTool.ok({ ids: ['a'] });
     assert.equal(hookReplyTool.isReply(reply), true);
     testMatch.same(hookReplyTool.unwrap(reply), { ids: ['a'] });
   });
 
-  test('[36.4.2] a registered error comes back as its class with its params', () => {
+  test('[common-t686] a registered error comes back as its class with its params', () => {
     const reply = hookReplyTool.fail(new ConflictError({ job: 'x' }));
     assert.equal(hookReplyTool.isReply(JSON.parse(JSON.stringify(reply))), true);
     let thrown: unknown;
@@ -314,7 +319,7 @@ describe('[36.4] hook replies', () => {
     assert.equal(thrown.params['job'], 'x');
   });
 
-  test('[36.4.3] an unknown name keeps its name; a foreign error leaves as InternalServerError', () => {
+  test('[common-t687] an unknown name keeps its name; a foreign error leaves as InternalServerError', () => {
     let thrown: unknown;
     try {
       hookReplyTool.unwrap({
@@ -334,7 +339,7 @@ describe('[36.4] hook replies', () => {
     assert.equal(hookReplyTool.isReply('x'), false);
   });
 
-  test('[36.4.4] a developer error and a 5xx leave as a bare InternalServerError', () => {
+  test('[common-t688] a developer error and a 5xx leave as a bare InternalServerError', () => {
     for (const error of [
       new DeveloperError('leyyo.test.wrong-setup', 'secret setup detail', { key: 'k' }),
       new ServiceUnavailableError({ host: 'db-internal' }),
@@ -347,8 +352,42 @@ describe('[36.4] hook replies', () => {
   });
 });
 
-describe('[36.5] the origin of source events', () => {
-  test('[36.5.1] opened and closed name the service and the pod', async () => {
+describe('hook replies made like HTTP answers (common-154)', () => {
+  @ErrorDef({ fqn: 'hook-test.MaintenanceError', isShown: true })
+  class MaintenanceError extends ServiceUnavailableError {
+    static override readonly defMessage: string = 'Down for maintenance until {{until}}';
+  }
+  @ErrorDef({ fqn: 'hook-test.JobLockedError' })
+  class JobLockedError extends ConflictError {
+    static override readonly defMessage: string = 'Job {{job}} is locked';
+  }
+
+  test('[common-t689] a shown 5xx leaves with its name and message, like an HTTP answer', () => {
+    const reply = hookReplyTool.fail(new MaintenanceError({ until: 'noon' }));
+    testMatch.like(reply, {
+      isOk: false,
+      error: { name: 'hook-test.MaintenanceError', message: 'Down for maintenance until noon' },
+    });
+  });
+
+  test('[common-t690] the message is in the language of the call', () => {
+    errorTexts.use(
+      new MapErrorTextSource({ tr: { 'hook-test.JobLockedError': '{{job}} işi kilitli' } }),
+    );
+    onTestFinished(() => {
+      errorTexts.$testReset();
+    });
+    asl.$test({}, () => {
+      callLanguage.set('tr');
+      const reply = hookReplyTool.fail(new JobLockedError({ job: 'x' }));
+      testMatch.like(reply, { error: { message: 'x işi kilitli' } });
+      assert.equal('time' in (reply.isOk ? {} : reply.error), false);
+    });
+  });
+});
+
+describe('the origin of source events', () => {
+  test('[common-t691] opened and closed name the service and the pod', async () => {
     const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
     const got: (SourceOpened | SourceClosed)[] = [];
     hooks.add({ opened: (e) => void got.push(e), closed: (e) => void got.push(e) });
@@ -377,7 +416,7 @@ describe('[36.5] the origin of source events', () => {
   });
 });
 
-describe('[36.6] hooks of every source and of one connection', () => {
+describe('hooks of every source and of one connection', () => {
   const open = (area: HookSet<SourceHook>, own?: HookSet<SourceHook>): void => {
     const options: DriverOptions = { host: 'db' };
     sourceHookTool.opened(area, {
@@ -395,7 +434,7 @@ describe('[36.6] hooks of every source and of one connection', () => {
     opened: () => void got.push(label),
   });
 
-  test('[36.6.1] a hook of every source takes the events of an area with no hooks of its own', async () => {
+  test('[common-t692] a hook of every source takes the events of an area with no hooks of its own', async () => {
     const got: string[] = [];
     const sent: { channel: string; data: object }[] = [];
     sourceHooks.hook(recorder(got, 'every'));
@@ -409,7 +448,7 @@ describe('[36.6] hooks of every source and of one connection', () => {
     );
   });
 
-  test('[36.6.2] a connection with hooks of its own skips the defaults', async () => {
+  test('[common-t693] a connection with hooks of its own skips the defaults', async () => {
     const got: string[] = [];
     const area = new HookSet<SourceHook>('test', '@leyyo/core');
     area.add(recorder(got, 'area'));
@@ -422,7 +461,7 @@ describe('[36.6] hooks of every source and of one connection', () => {
     testMatch.same(got, ['own', 'every', 'area']);
   });
 
-  test('[36.6.3] a default with override replaces the hooks of the connection', async () => {
+  test('[common-t694] a default with override replaces the hooks of the connection', async () => {
     const got: string[] = [];
     const area = new HookSet<SourceHook>('test', '@leyyo/core');
     area.add(recorder(got, 'area'));
@@ -434,7 +473,7 @@ describe('[36.6] hooks of every source and of one connection', () => {
     testMatch.same(got, ['every']);
   });
 
-  test('[36.6.4] with no hook anywhere nothing is built', async () => {
+  test('[common-t695] with no hook anywhere nothing is built', async () => {
     let built = 0;
     const area = new HookSet<SourceHook>('test', '@leyyo/core');
     assert.equal(area.$leyyo.isIdle({ defaults: [] }), true);
@@ -446,7 +485,7 @@ describe('[36.6] hooks of every source and of one connection', () => {
     assert.equal(built, 0);
   });
 
-  test('[36.6.5] the hub sends the events of every source through the transport of the area sources', async () => {
+  test('[common-t696] the hub sends the events of every source through the transport of the area sources', async () => {
     const central: { channel: string; data: object }[] = [];
     const registry: { channel: string; data: object }[] = [];
     hub.use(testTool.transport(central));
@@ -470,8 +509,8 @@ describe('[36.6] hooks of every source and of one connection', () => {
   });
 });
 
-describe('[36.7] messaging endpoints', () => {
-  test('[36.7.1] endpoints go up once, the refresh sends the declared and the used ones again', async () => {
+describe('messaging endpoints', () => {
+  test('[common-t697] endpoints go up once, the refresh sends the declared and the used ones again', async () => {
     const sent: { channel: string; data: object }[] = [];
     sourceHooks.hook(testTool.transport(sent));
     const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
@@ -531,7 +570,7 @@ describe('[36.7] messaging endpoints', () => {
   });
 });
 
-describe('[36.8] messaging policies', () => {
+describe('messaging policies', () => {
   const self = systemInfo.serviceName ?? 'unknown';
   const policy: MessagingPolicy = {
     target: 'orders.order-created',
@@ -541,7 +580,7 @@ describe('[36.8] messaging policies', () => {
     category: 'order',
   };
 
-  test('[36.8.1] the owner always writes, a list limits its role, no list allows every service', () => {
+  test('[common-t698] the owner always writes, a list limits its role, no list allows every service', () => {
     assert.equal(messagingPolicyTool.isAllowed(policy, 'writer', 'order-service'), true);
     assert.equal(messagingPolicyTool.isAllowed(policy, 'writer', 'import-service'), true);
     assert.equal(messagingPolicyTool.isAllowed(policy, 'writer', 'billing-service'), false);
@@ -555,7 +594,7 @@ describe('[36.8] messaging policies', () => {
     assert.equal(messagingPolicyTool.policyOf('orders.order-paid'), undefined);
   });
 
-  test('[36.8.2] a declared reader or writer outside the policy is a developer error', () => {
+  test('[common-t699] a declared reader or writer outside the policy is a developer error', () => {
     assert.throws(() => {
       messagingPolicyTool.checkDeclared('broker', policy, 'reader');
     }, DeveloperError);
@@ -581,7 +620,7 @@ describe('[36.8] messaging policies', () => {
     });
   });
 
-  test('[36.8.3] endpoint reports carry the policy and say when the service is outside it', async () => {
+  test('[common-t700] endpoint reports carry the policy and say when the service is outside it', async () => {
     const sent: { channel: string; data: object }[] = [];
     sourceHooks.hook(testTool.transport(sent));
     const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
@@ -602,8 +641,8 @@ describe('[36.8] messaging policies', () => {
   });
 });
 
-describe('[36.10] paused and resumed readers', () => {
-  test('[36.10.1] the new state goes up with the reason and the sender of the command', async () => {
+describe('paused and resumed readers', () => {
+  test('[common-t701] the new state goes up with the reason and the sender of the command', async () => {
     const sent: { channel: string; data: object }[] = [];
     sourceHooks.hook(testTool.transport(sent));
     const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
@@ -631,8 +670,8 @@ describe('[36.10] paused and resumed readers', () => {
   });
 });
 
-describe('[36.11] limits of the hooks', () => {
-  test('[36.11.1] a hook that never settles fails deliver after HUB_CALL_TIMEOUT_MS', async () => {
+describe('limits of the hooks', () => {
+  test('[common-t702] a hook that never settles fails deliver after HUB_CALL_TIMEOUT_MS', async () => {
     config.load({ sources: [testTool.source({ HUB_CALL_TIMEOUT_MS: 20 }, 'env')] });
     const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
     hooks.add({ opened: () => new Promise<void>(() => undefined) });
@@ -641,7 +680,7 @@ describe('[36.11] limits of the hooks', () => {
     testMatch.like(error.params, { step: 'hook', area: 'test', event: 'opened', timeoutMs: 20 });
   });
 
-  test('[36.11.2] details with a bigint or a cycle are reported, not thrown', async () => {
+  test('[common-t703] details with a bigint or a cycle are reported, not thrown', async () => {
     const sent: { channel: string; data: object }[] = [];
     sourceHooks.hook(testTool.transport(sent));
     const area = new HookSet<MessagingHook>('broker', '@leyyo/core');
@@ -663,7 +702,7 @@ describe('[36.11] limits of the hooks', () => {
     assert.equal(sent.filter((e) => e.channel === 'broker.endpoint-assigned').length, 1);
   });
 
-  test('[36.11.3] the refresh sends a hundred endpoints at once, the next ones a second later', async () => {
+  test('[common-t704] the refresh sends a hundred endpoints at once, the next ones a second later', async () => {
     const sent: { channel: string; data: object }[] = [];
     sourceHooks.hook(testTool.transport(sent));
     const area = new HookSet<MessagingHook>('broker', '@leyyo/core');

@@ -1,6 +1,7 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import { builtin } from '../registry/builtins.ts';
 import { BUILTIN_CONTEXTS, registry } from '../registry/registry.ts';
+import type { HandlerContext } from './context.ts';
 import { defineInterceptor } from './middleware.ts';
 import { HandlerTimeoutError } from './handler-timeout.error.ts';
 import { MAX_TIMER_MS } from '../constants.ts';
@@ -132,11 +133,14 @@ const timeoutDef = builtin('leyyo.core.Timeout', () =>
         );
       }
     },
-    callback: async (_ctx: unknown, ms: number, call: () => Promise<unknown>) => {
+    callback: async (ctx: HandlerContext, ms: number, call: () => Promise<unknown>) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timeout = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
-          reject(new HandlerTimeoutError({ timeoutMs: ms }));
+          const error = new HandlerTimeoutError({ timeoutMs: ms });
+          // The handler is told to stop (ctx.signal) before the call answers 504.
+          ctx.$leyyo.abort(error);
+          reject(error);
         }, ms);
         // Node keeps the process alive for a pending timer; browsers have no unref.
         (timer as { unref?: () => void } | undefined)?.unref?.();
@@ -151,7 +155,10 @@ const timeoutDef = builtin('leyyo.core.Timeout', () =>
 );
 
 /**
- * Ends the call with a 504 when the handler (and what runs inside it) takes longer than `ms`.
- * The work itself is not stopped: JavaScript cannot cancel a running promise.
+ * Ends the call with a 504 when the handler (and what runs inside it) takes longer than `ms`, and
+ * aborts `ctx.signal`. JavaScript cannot cancel a running promise: the handler stops when it
+ * passes the signal on. The call-scoped instances of the call get `fail` and `release` only once
+ * the handler has ended (at most a second later), so a handler that goes on never uses a released
+ * transaction.
  */
 export const Timeout = timeoutDef.factory((ms: number) => timeoutDef.decorate(ms));

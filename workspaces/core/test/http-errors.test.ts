@@ -19,8 +19,8 @@ import {
   UnprocessableContentError,
 } from '@leyyo/core';
 
-describe('[23.1] HTTP errors', () => {
-  test('[23.1.1] one class per status, with its code, message and status', () => {
+describe('HTTP errors', () => {
+  test('[common-t705] one class per status, with its code, message and status', () => {
     const error = new NotFoundError({ entity: 'order', id: 7 });
     assert.ok(error instanceof HttpError);
     assert.ok(error instanceof BaseError);
@@ -35,7 +35,7 @@ describe('[23.1] HTTP errors', () => {
     }
   });
 
-  test('[23.1.2] the registry finds the class of a status; others have none', () => {
+  test('[common-t706] the registry finds the class of a status; others have none', () => {
     assert.equal(httpErrorRegistry.find(409), ConflictError);
     assert.equal(httpErrorRegistry.find(418), undefined);
     assert.equal(httpErrorRegistry.find(200), undefined);
@@ -43,14 +43,14 @@ describe('[23.1] HTTP errors', () => {
     assert.equal(new ErrorClass().params['$status'], undefined);
   });
 
-  test('[23.1.3] security and connection statuses carry their group', () => {
+  test('[common-t707] security and connection statuses carry their group', () => {
     assert.equal(new UnauthorizedError().group, 'security');
     assert.equal(new ForbiddenError().group, 'security');
     assert.equal(new ServiceUnavailableError().group, 'connection');
     assert.equal(new UnprocessableContentError().group, 'validation');
   });
 
-  test('[23.1.4] a subclass inherits the status; it is found by its FQN or name, never a code', () => {
+  test('[common-t708] a subclass inherits the status; it is found by its FQN or name, never a code', () => {
     @ErrorDef({ fqn: 'test.http.OrderLockedError', message: 'Order {{orderId}} is locked' })
     class OrderLockedError extends LockedError {}
     const error = new OrderLockedError({ orderId: 3 });
@@ -61,7 +61,7 @@ describe('[23.1] HTTP errors', () => {
     assert.equal(errorPool.find('leyyo.core.LockedError'), LockedError);
   });
 
-  test('[23.1.5] the core errors with a status extend the matching class', () => {
+  test('[common-t709] the core errors with a status extend the matching class', () => {
     assert.ok(new RuleViolationError({ path: '$.name' }) instanceof UnprocessableContentError);
     assert.equal(new RuleViolationError({ path: '$.name' }).params['$code'], undefined);
   });

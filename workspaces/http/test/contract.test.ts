@@ -118,8 +118,8 @@ class OrderApi {
   }
 }
 
-describe('[1.1] contract', () => {
-  test('[1.1.1] routes carry the base path, method, parameters, status, errors and types', () => {
+describe('contract', () => {
+  test('[common-t1148] routes carry the base path, method, parameters, status, errors and types', () => {
     const routes = routesOf(OrderApi);
     testMatch.same(
       routes.map((r) => `${r.method} ${r.path}`),
@@ -139,7 +139,7 @@ describe('[1.1] contract', () => {
     assert.equal(routesOf(Sub).length, 5);
   });
 
-  test('[1.1.2] a field has one source, paths are checked, a contract method never runs', () => {
+  test('[common-t1149] a field has one source, paths are checked, a contract method never runs', () => {
     const twoSources = () => {
       class Both {
         @Query() @Body() @Field('leyyo.core.PlainText') x!: string;
@@ -169,7 +169,7 @@ describe('[1.1] contract', () => {
     );
   });
 
-  test('[1.1.3] a list sends only the paging it is given; an unpaged list sends an empty pagination', () => {
+  test('[common-t1150] a list sends only the paging it is given; an unpaged list sends an empty pagination', () => {
     const json = (list: HttpList<number>): unknown => JSON.parse(JSON.stringify(list));
     testMatch.same(json(HttpList.of([1, 2])), { items: [1, 2], pagination: {} });
     testMatch.same(json(HttpList.of([1], { limit: 5, more: true })), {
@@ -178,17 +178,17 @@ describe('[1.1] contract', () => {
     });
   });
 
-  test('[1.1.4] the list types have stable names', () => {
+  test('[common-t1151] the list types have stable names', () => {
     assert.equal(getFqn(HttpList), 'leyyo.http.HttpList');
     assert.equal(getFqn(HttpPagination), 'leyyo.http.HttpPagination');
   });
 
-  test('[1.1.5] paths join without empty parts', () => {
+  test('[common-t1152] paths join without empty parts', () => {
     assert.equal(joinPath('/orders', '/:id'), '/orders/:id');
     assert.equal(joinPath('', ''), '/');
   });
 
-  test('[1.1.6] an event stream route carries its options; wrong ones are refused', () => {
+  test('[common-t1153] an event stream route carries its options; wrong ones are refused', () => {
     @HttpApi('/feeds')
     class FeedApi {
       @Get('/orders')
@@ -217,8 +217,8 @@ describe('[1.1] contract', () => {
   });
 });
 
-describe('[1.2] sources', () => {
-  test('[1.2.1] declared, a path parameter, else the query for GET and DELETE and the body otherwise', () => {
+describe('sources', () => {
+  test('[common-t1154] declared, a path parameter, else the query for GET and DELETE and the body otherwise', () => {
     const [one, list, create, , avatar] = routesOf(OrderApi);
     const by = (route: HttpRoute | undefined): Record<string, string> => {
       if (route?.inputClass === undefined) {
@@ -242,7 +242,7 @@ describe('[1.2] sources', () => {
     });
   });
 
-  test('[1.2.2] a @Path field the path lacks is a developer error', () => {
+  test('[common-t1155] a @Path field the path lacks is a developer error', () => {
     class Lost {
       @Path() @Field('leyyo.core.Integer') lineId!: number;
     }
@@ -265,18 +265,18 @@ describe('[1.2] sources', () => {
   });
 });
 
-describe('[1.3] files and paging', () => {
-  test('[1.3.1] a File is an HttpFile; the type masks its content', () => {
+describe('files and paging', () => {
+  test('[common-t1156] a File is an HttpFile; the type masks its content', () => {
     assert.equal(isHttpFile(new File(['x'], 'a.txt', { type: 'text/plain' })), true);
     assert.equal(isHttpFile({ name: 'a' }), false);
   });
 
-  test('[1.3.2] limit and offset are corrected into range, never refused', () => {
+  test('[common-t1157] limit and offset are corrected into range, never refused', () => {
     const query = parseInput<OrderQuery>({ limit: '500', offset: '-3' }, OrderQuery);
     testMatch.like(query, { limit: 100, offset: 0 });
   });
 
-  test('[1.3.3] limit and offset beyond their bounds are corrected, not refused by Integer', () => {
+  test('[common-t1158] limit and offset beyond their bounds are corrected, not refused by Integer', () => {
     const low = parseInput<OrderQuery>({ limit: '0', offset: '0' }, OrderQuery);
     testMatch.like(low, { limit: 1, offset: 0 });
     const high = parseInput<OrderQuery>({ limit: '7', offset: '9999999999' }, OrderQuery);
@@ -285,8 +285,8 @@ describe('[1.3] files and paging', () => {
   });
 });
 
-describe('[1.4] cookies', () => {
-  test('[1.4.1] a cookie field keeps its name as given, the field name by default', () => {
+describe('cookies', () => {
+  test('[common-t1159] a cookie field keeps its name as given, the field name by default', () => {
     class SessionDto {
       @Cookie('SessionId') @Field('leyyo.core.PlainText') session!: string;
       @Cookie() @Field('leyyo.core.PlainText | undefined') theme?: string;
@@ -296,7 +296,7 @@ describe('[1.4] cookies', () => {
     testMatch.like(sources.get('theme'), { source: 'cookie', key: 'theme' });
   });
 
-  test('[1.4.2] a bad cookie name and a second source are developer errors', () => {
+  test('[common-t1160] a bad cookie name and a second source are developer errors', () => {
     assert.equal(
       testTool.codeOf(() => Cookie('bad name')),
       'leyyo.http.invalid-cookie',
@@ -317,20 +317,20 @@ describe('[1.4] cookies', () => {
   });
 });
 
-describe('[1.5] stereotypes', () => {
-  test('[1.5.1] an @HttpApi class is a contract', () => {
+describe('stereotypes', () => {
+  test('[common-t1161] an @HttpApi class is a contract', () => {
     @HttpApi('/stereo')
     class StereoApi {}
     assert.equal(stereotypes.has('contract'), true);
     assert.equal(stereotypes.of(StereoApi)?.kind, 'contract');
   });
 
-  test('[1.5.2] contract files are *.api.ts', () => {
+  test('[common-t1162] contract files are *.api.ts', () => {
     assert.equal(stereotypes.info('contract').suffix, 'api');
   });
 });
 
-describe('[1.6] versions', () => {
+describe('versions', () => {
   const pick = (accept: string | undefined, contentType?: string, versions = [1, 2]): number =>
     mediaVersion.pick({ method: 'GET', path: '/orders', versions, accept, contentType });
   const refused = (fn: () => unknown): unknown => {
@@ -342,7 +342,7 @@ describe('[1.6] versions', () => {
     return undefined;
   };
 
-  test('[1.6.1] a route is version 1 without @Version; one method and path may have several', () => {
+  test('[common-t1163] a route is version 1 without @Version; one method and path may have several', () => {
     @HttpApi('/orders')
     class OrderApi {
       @Get('/:orderId')
@@ -375,7 +375,7 @@ describe('[1.6] versions', () => {
     }
   });
 
-  test('[1.6.2] Accept: no version means 1; the best q the route has wins; q=0 refuses', () => {
+  test('[common-t1164] Accept: no version means 1; the best q the route has wins; q=0 refuses', () => {
     assert.equal(pick(undefined), 1);
     assert.equal(pick(''), 1);
     assert.equal(pick('application/json'), 1);
@@ -408,7 +408,7 @@ describe('[1.6] versions', () => {
     );
   });
 
-  test('[1.6.3] Content-Type: the body version wins; 415 when the route lacks it, 406 when Accept refuses it', () => {
+  test('[common-t1165] Content-Type: the body version wins; 415 when the route lacks it, 406 when Accept refuses it', () => {
     assert.equal(pick(undefined, 'application/json; version=2'), 2);
     assert.equal(pick('application/json', 'application/json; charset=utf-8; version=2'), 2);
     assert.equal(pick('application/json; version=2', 'application/json'), 2);
@@ -423,7 +423,7 @@ describe('[1.6] versions', () => {
     assert.equal(unacceptable.params['$status'], 406);
   });
 
-  test('[1.6.4] a media type names versions from 2; version 1 is never written', () => {
+  test('[common-t1166] a media type names versions from 2; version 1 is never written', () => {
     assert.equal(
       mediaVersion.of('application/json; charset=utf-8', 1),
       'application/json; charset=utf-8',
@@ -436,13 +436,13 @@ describe('[1.6] versions', () => {
     assert.equal(mediaVersion.ofContentType('text/plain; version=0.0.4'), undefined);
   });
 
-  test('[1.6.5] every error class has an en text', () => {
+  test('[common-t1167] every error class has an en text', () => {
     const errors = (en as Record<string, Record<string, string> | undefined>)['leyyo.http.error'];
     const classes = [UnacceptableVersionError, UnsupportedVersionError];
     testMatch.same(Object.keys(errors ?? {}).sort(), classes.map((c) => c.name).sort());
   });
 
-  test('[1.6.6] q=0 of another media type refuses no version', () => {
+  test('[common-t1168] q=0 of another media type refuses no version', () => {
     assert.equal(pick('application/json, text/html;q=0', undefined, [1]), 1);
     assert.equal(pick('application/json;version=2, */*;q=0'), 2);
     assert.ok(
@@ -452,7 +452,7 @@ describe('[1.6] versions', () => {
   });
 });
 
-describe('[1.7] signatures from types.json', () => {
+describe('signatures from types.json', () => {
   @Fqn('contracttest.LineDto')
   class LineDto {
     @Path() @Field('leyyo.core.Integer') orderId!: number;
@@ -479,7 +479,7 @@ describe('[1.7] signatures from types.json', () => {
     }
   }
 
-  test('[1.7.1] a route without @Input / @Output takes its types from the recorded signature, read at the first access', () => {
+  test('[common-t1169] a route without @Input / @Output takes its types from the recorded signature, read at the first access', () => {
     // Read before the file exists: routesOf itself reads no types.json.
     const routes = routesOf(LineApi);
     class LineController extends LineApi {}

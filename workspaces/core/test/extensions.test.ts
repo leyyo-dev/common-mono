@@ -16,8 +16,8 @@ afterEach(() => {
   logger.$testReset();
 });
 
-describe('[44.1] lifecycle extensions', () => {
-  test('[44.1.1] bootstrap before the container, attach after the bootstrap hooks, detach at stop; one name is added once', async () => {
+describe('lifecycle extensions', () => {
+  test('[common-t611] bootstrap before the container, attach after the bootstrap hooks, detach at stop; one name is added once', async () => {
     const calls: string[] = [];
     const extension = {
       name: 'test.extensions.Probe',
@@ -44,7 +44,7 @@ describe('[44.1] lifecycle extensions', () => {
     testMatch.same(calls, ['bootstrap', 'attach true', 'detach']);
   });
 
-  test('[44.1.2] a detach that throws is logged; the stop still runs the shutdown hooks and ends', async () => {
+  test('[common-t612] a detach that throws is logged; the stop still runs the shutdown hooks and ends', async () => {
     let isBroken = true;
     lifecycleExtensions.add({
       name: 'test.extensions.Broken',

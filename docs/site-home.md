@@ -397,7 +397,7 @@ Checked by running (2026-11-20): Nest strips an undeclared field and answers 500
 `quantity` of `-2.5` fails with `leyyo.core.handler.invalid-output`
 (`$.items[0].quantity: expected leyyo.core.Integer, got number`); doc-mono writes
 `velo.orders.Page_velo.orders.OrderDto` with `items` as `$ref` of `OrderDto`; the remote's cast
-turns `"2"` into `2`. Tests: http `contract.test.ts` [1.7.1], core `handler.test.ts` [10.6.2].
+turns `"2"` into `2`. Tests: http `contract.test.ts` http-t102, core `handler.test.ts` common-t654.
 
 Fair notes: the class path of Nest (class-validator, `@ApiExtraModels` + `getSchemaPath` + `allOf`)
 documents a generic page but checks no items. nestia (community, typia's compiler transform) reads
@@ -405,8 +405,8 @@ the return type too: `@TypedRoute.Get()` checks and serializes `Page<OrderDto>` 
 documents it. `leyyo gen` reads the types once, at build time, into `types.json`; a controller
 without an FQN gets no record (no warning yet: cli-mono todo [29]). Three texts found on the way were fixed the same day: a dropped answer field is
 logged as "undeclared output fields", `invalid-output` names the return type of a route without
-`@Output`, and OpenAPI describes a 200 answer as "OK" (core `handler.test.ts` [10.1.7], [10.6.3],
-doc-mono openapi [1.1.14]).
+`@Output`, and OpenAPI describes a 200 answer as "OK" (core `handler.test.ts` common-t631, common-t655,
+doc-mono openapi doc-t95).
 
 ### 3. A full API from one entity (cards 3 and 4 merged, 2026-11-20)
 
@@ -975,7 +975,7 @@ error is answered, in the caller's language.
 Tags: `security`, `short-code`.
 
 The email and phone of a user, followed through a log line, an error and the API document. Masks
-from the tests of `@leyyo/core` (`test/pipeline.test.ts`, `[9.3.1]`).
+from the tests of `@leyyo/core` (`test/pipeline.test.ts`, `common-t892`).
 
 ```ts
 // NestJS: main.ts (its own ConsoleLogger; nestjs-pino until 2026-11-21)
@@ -1602,7 +1602,7 @@ class RepairTicket {
 
 // main.ts, once: the caller's branches from your IAM (no IAM client ships yet)
 securityEntity.install();
-recordAccess.useSubject(() => iam.subject());
+WorkshopSecurityProvider.create().attach(); // overrides recordSubject: iam.subject()
 
 // repair-ticket.controller.ts
 @Get('/repair-tickets')
@@ -1615,13 +1615,13 @@ list() {
 The record rule is part of every list of the call, on every entity store (SQL and documents). With
 `@AuthorizeRecord`, a record out of reach is a 404 like a missing one, and a write that would place
 a record outside the caller's reach is `RecordOutOfReachError` (403). A route with a rule but no
-installed filter or subject source fails at start (`leyyo.security.record.no-applier`,
-`no-subject`). Fair note: CASL's `accessibleBy` does the same for reads on Mongoose and Prisma and
+installed filter, or a security provider that does not answer `recordSubject`, fails at start
+(`leyyo.security.record.no-applier`, `leyyo.security.provider.missing-hook`). Fair note: CASL's `accessibleBy` does the same for reads on Mongoose and Prisma and
 takes any condition; leyyo's rules are its record model (owner, ACL, classification, boundaries).
 
 Corrected in the check (2026-11-20): CASL's call checked and run for its version; "paging stays
-right" is no difference (CASL's condition is in the query too); the leyyo side needs
-`recordAccess.useSubject(...)`; the 404 and the 403 belong to `@AuthorizeRecord`, not
+right" is no difference (CASL's condition is in the query too); the leyyo side needs a
+security provider that answers `recordSubject` (security-4, 2026-11-22); the 404 and the 403 belong to `@AuthorizeRecord`, not
 `@AuthorizeQuery`; `@Boundary` marks an id field; vouchers became Velo's repair tickets.
 
 ### 31. Rolling deploys without 502s
@@ -1936,7 +1936,7 @@ record; runs on real projects are still to come (cli-mono todo [3]).
 
 On the site (`convert-nest`, 2026-11-21): the NestJS side is the controller of the fixture (there
 is no NestJS counterpart to compare), the leyyo side the command and the report of its dry run,
-samples `cli#5` and `cli#6` (cli-mono `convert.test.ts` [18.1.11]). A run on a real project is
+samples `cli#5` and `cli#6` (cli-mono `convert.test.ts` cli-t98). A run on a real project is
 still to come (cli-mono todo [3]).
 
 ### 40. One rule, every class that needs it
@@ -2103,7 +2103,7 @@ The package says what may change: overriding a member without `@Overridable` is
 `leyyo.core.override.not-overridable`, a class that does not extend the target
 `leyyo.core.override.not-extending`, a second overrider `leyyo.core.override.twice`;
 `overridesOf()` lists the replacements and the start logs them once (from
-`test/override.test.ts`, `[26.1]`). `fork(Base, fqn)` makes a second, separate instance. Fair note:
+`test/override.test.ts`, common-t870 to common-t875). `fork(Base, fqn)` makes a second, separate instance. Fair note:
 a Nest package can offer a `forRoot` option to take the class; then the override reaches it too.
 The two-module Nest example was run: `Checkout` gets `PriceService`.
 
@@ -2249,7 +2249,7 @@ The answer carries the error's name (its FQN, `velo.orders.OrderLockedError`), m
 service's types package) and has the answered status; otherwise the caller gets the status class
 (`ConflictError`), and a name it does not know becomes a `BaseError` that keeps the name.
 `@Throws(OrderLockedError)` on the route lists it in the contract and the API document; revival
-does not depend on it. Tested in http-mono `remote.test.ts` `[2.2.2]`.
+does not depend on it. Tested in http-mono `remote.test.ts` `http-t176`.
 
 Fair note: a Nest team can write one axios interceptor that maps `errorCode` to its own classes;
 Nest has none, and a `ClientProxy` rejects with the plain object of the `RpcException`.
@@ -2305,7 +2305,7 @@ const order = await inject(OrdersRemote).one({ orderId: 'order-1042' });
 The contract lives in `@leyyo/common-http`, which belongs to neither side; the server and the
 remote read the same metadata at runtime, with no generation step. The input goes out through
 `@Input`; an answer that does not match `@Output` is `HttpClientBodyError` (http-mono
-`remote.test.ts` `[2.2.3]`); an error answer comes back as its class (card 45); `@Version(2)`,
+`remote.test.ts` `http-t177`); an error answer comes back as its class (card 45); `@Version(2)`,
 `@Timeout`, `@Retry` (idempotent methods only) and `@RemoteService` (one address, token and
 circuit per service) sit on the same class.
 
@@ -2910,7 +2910,7 @@ checks (`IsTrimmed`, `SingleLine`, `Multiline`, `NoTabs`, `NoWhitespace`, `NoEmp
 `Cased<'kebab'>` (`leyyo.text.IsCase`) checks a case. `SingleLine`, `NoTabs` and `IsTrimmed` also
 write a `pattern` into OpenAPI; word and line counts write none. Covers `leyyo.rule.IsTrimmed`,
 `SingleLine`, `MaxWords`, `MinWords`, `MaxLines`, `NoEmptyLines`, `NoTabs`; closest tests:
-rule-mono validator `[1.4.4]`-`[1.4.6]`, cli-mono gen `[14.2.1]`, core infer `[53.4.1]`. On the
+rule-mono validator `rule-t155`-`rule-t157`, cli-mono gen `cli-t313`, core infer `common-t754`. On the
 site (`string-rules`).
 
 ### 60. One of two, never both
@@ -2962,8 +2962,8 @@ look at which keys are present, not at their values, and run on the parsed DTO: 
 for declared optional fields. Fair note: leyyo has no rule that compares two fields (`confirm`
 equals `password`, `end` after `start`); that is a validator of your own with
 `targets: ['field', 'class']`, as a refine is in zod. Covers `leyyo.rule.RequiresAny`,
-`leyyo.rule.BanKeysEvery`; closest tests: rule-mono validator `[1.15.1]`, `[1.15.2]`, cli-mono gen
-`[14.3.1]`, core infer `[53.6.2]`. On the site (`cross-field-keys`).
+`leyyo.rule.BanKeysEvery`; closest tests: rule-mono validator `rule-t197`, `rule-t198`, cli-mono gen
+`cli-t318`, core infer `common-t761`. On the site (`cross-field-keys`).
 
 ### 61. A value that travels with the call
 
@@ -2976,7 +2976,7 @@ header into the store and an axios interceptor writes it into every outgoing req
 check of who may set it and personal data are left to own code. leyyo: `propagate: true` on the
 field of the context; HTTP clients, gRPC and messages carry it in `baggage`, a `pii` field never
 leaves, and the other side reads it only from a trusted kind of call (`PROPAGATION_TRUSTED_KINDS`).
-Sample `common#13` (core `propagation.test.ts` [33.3.1]). On the site (`propagate`); the page
+Sample `common#13` (core `propagation.test.ts` common-t929). On the site (`propagate`); the page
 `/platform/carrying-values/` shows the whole flow.
 
 ### Proposals left out

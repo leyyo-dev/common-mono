@@ -207,14 +207,6 @@ the settings, what changes while running, and its page on the site (site-1).
   the list is in `~/.claude/orgs/leyyo/notes/site-pipes-2026-11-20.md`): add the tag where the code
   follows them or drop the row; the RFC 9110 row names a package `openapi` that does not exist
   (likely `doc-openapi`).
-- [cli-33][mid] Fix what the site session found running the CLI 2.0.50/2.0.51 (2026-11-22): `leyyo g
-dto X --fields n:integer=0` writes `n: number = 0`, which the project's own lint refuses, so `npm
-run check` fails right after generate; `leyyo codemod formats` always fails "There is no codemod
-  codemod" (`parsed.args[0]` is the command name in `commands.ts`); `leyyo convert clear --dry-run`
-  says "record removed"; `leyyo doctor` fails in every installed `leyyo new` project with "A second
-  copy of @leyyo/core was loaded" (doctor-lint loads the project's `@leyyo/cli-eslint` in the CLI's
-  process); `leyyo list contracts` gives fqn "" for a contract of `leyyo g contract`; the
-  native-error lint rules live in each repo's ESLint config, not in the shipped `@leyyo/cli-eslint`.
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -228,10 +220,6 @@ run check` fails right after generate; `leyyo codemod formats` always fails "The
 - [common-217][low] Add the small portable helpers to leyyo/core and use them in every repository (`docs/edge.md`, "After 1.0"): a `timerTool` whose `unref` does nothing where timers are numbers, `ReturnType<typeof setTimeout>` instead of `NodeJS.Timeout`, `TextEncoder`/`Uint8Array` helpers instead of `Buffer` inside, a crypto port (WebCrypto on edge), a pure `isIP`, `queueMicrotask` instead of `process.nextTick`, the global `performance`, an own table instead of `STATUS_CODES` of `node:http`, and `exports` conditions that keep the `node:*` imports of core out of edge bundles.
 - [common-218][low] Add cron and alarm hosts for edge that call the public rounds: `OutboxRelay.runOnce()`, `EntityWorker.purgeTrash()`, `sagas.recover()`, the scheduler's `runDue` (`docs/edge.md`, "After 1.0").
 - [common-219][low] Mark every Node.js-only package (a keyword and a line in its README) so the site and `leyyo doctor` can tell (`docs/edge.md`, "Node.js only by nature").
-- [cli-412][mid] Record `void` in `leyyo gen` (`fill.ts` maps `undefined`, `unknown` and `any`
-  only): a handler's `(_input: void)` and a `: void` / `Promise<void>` return go into `types.json`
-  as `undefined`, so core treats them as no input and no output (common-145, 2026-11-22); without it
-  a real application's `(_input: undefined)` alone reaches core only when gen records `undefined`.
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
@@ -249,7 +237,7 @@ run check` fails right after generate; `leyyo codemod formats` always fails "The
 
 ### Release, more proposals (user, 2026-11-22)
 
-- [common-229][mid] Give every `DeveloperError` and `DeveloperWarning` key an address and print it in the message: `leyyo.net/e/<key>` (as Angular's `NG0100` and Rust's `E0382`); the pages are site-10, so a person clicks and an agent reads the `.md` twin.
+- [common-229][mid] Give every `DeveloperError` and `DeveloperWarning` key an address and print it in the message: `leyyo.net/e-<key>/` (as Angular's `NG0100` and Rust's `E0382`); the pages are site-10, so a person clicks and an agent reads the `.md` twin.
 - [common-230][mid] Add `@Deprecated({ since, removeIn, use })` before the API freeze: every use is a `DeveloperWarning` naming the replacement, the manifest records it, and the site and the `llms.md` of cli-416 show it; so the first removal after 1.0 has a path.
 - [common-231][mid] Secure the supply chain of the release (with common-223): publish with npm provenance, an SBOM per package, 2FA on the npm account, and an OpenSSF Scorecard of the repositories.
 - [common-232][mid] Measure the footprint of an application made by `leyyo new` (cli-413) against NestJS's hello world: the size of `node_modules`, the number of dependencies and the time to the first answer; part of the benchmark of common-78.
@@ -566,16 +554,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
-- [cli-18][mid] `workspaces/base/README.md` describes the cascade with `npm run version:bump` and `npm
-run publish:<registry>`; `cluster.ts` now runs `npm install`, `npm run check`, a commit and the
-  publish of `local/release.ts` (with the load check).
-- [cli-19][mid] `workspaces/base/README.md` says `generate` has 28 kinds; the code registers 42.
-- [cli-20][mid] `workspaces/runner/README.md` says `g test` writes `it.todo`; the code writes
-  `test.todo`.
-- [cli-21][mid] cli-6 and cli-17 speak of `leyyo build`, which is not a command: builds run `npm run build`,
-  ending with `leyyo-build manifest`. Name the command that copies the assets (a new `leyyo build`,
-  or `leyyo-build`).
-
 ### `leyyo dev` (user, 2026-11-18)
 
 - [cli-22][low] Run several services together with `leyyo dev`: the applications of a monorepo or the
@@ -586,10 +564,6 @@ run publish:<registry>`; `cluster.ts` now runs `npm install`, `npm run check`, a
 
 ### From the card check against NestJS 12.5 (user, 2026-11-20)
 
-- [cli-29][mid] Report a controller without an FQN in `leyyo gen`: `handlersOf` of
-  `workspaces/manifest/src/gen.ts` answers `{}` for a class without `@Fqn` and says nothing, so its
-  handlers get no record in `types.json`: no input check and no output whitelist from the
-  signature, and no warning (test `cli-t321` always uses `@Fqn`).
 - [cli-30][low] Write the first sentence of an entry's JSDoc into `leyyo.manifest.json` (`doc`) and
   record the kinds the manifest misses today (services and entities registered without a decorator
   it reads: 4 services, 2 entities, 1 type on 2026-11-20); both for the stereotypes menu of the
@@ -611,17 +585,10 @@ manifest`).
 
 ### Release (user, 2026-11-22)
 
-- [cli-413][hot] Make `leyyo new` start with a running application, as short and familiar as NestJS's hello world (the slogan; the user, 2026-11-22). Today it writes a library monorepo with no `main.ts`, no controller, no server and no `npm start` (`workspaces/base/src/assets/templates/mono`), sets up leyyo's own repository tooling (knip, the version guard hook, CONTRIBUTING, `docs/todo.md`, `leyyo commit`), and falls back to the `@leyyo` scope and the `leyyonet` organization (`new/new-project.ts` near 72, 81).
-  - `leyyo new my-api` (the default): one application, not a monorepo: `src/main.ts` that attaches the node server on port 3000 and starts, `src/hello.controller.ts` with `GET /hello`, one test on the test kit without a server, and `npm start`, `npm run dev`, `npm test`.
-  - `leyyo new my-platform --mono`: today's template, for platform and library authors; its org tooling optional.
-  - Leyyo's own concepts stay out of sight until they are needed: no `guard.ts` / `packageGuard` written by hand, the namespace derived from the package name without asking `--fqn` (the rule of common-220; `new` and `gen` write the derived value into the manifest as its lock), `leyyo gen` run by `npm run dev` and `npm run build` so the untyped-input check of common-145 never meets a first user, and no scope or GitHub organization unless given.
-  - The getting-started page (site-2) is written on this template.
 - [cli-414][low] Add `leyyo explain <target>` (the user, 2026-11-22): what applies to a handler, a class or a field, on one screen, so "where does this behaviour come from?" has an answer. For `leyyo explain OrdersController.create`: its route and transport, the middleware in the order they run (app, class, method; enrichers, checks, interceptors) and where each was declared, the security (schemes, roles, policies, `@Public`), the input and output types with their rules, views, masks and PII fields, the call-scoped dependencies, timeouts, retries, circuits and caches, the errors it may throw (`@Throws`); for a class its stereotype, FQN, scope and dependencies; for a field its rules and pipes. Read from the registry and the container after the lock, as JSON (`--json`) for tools and the editor, and as text.
 
 ### AI-assisted development (user, 2026-11-22)
 
-- [cli-415][hot] Write an `AGENTS.md` into every project `leyyo new` makes (with cli-413), and short `CLAUDE.md` and `.cursor/rules` files that point to it: this is a Leyyo project, not NestJS (no constructor injection, no modules, no class-validator, no `@Body() dto`), the few rules of a first service, how to run `npm run dev` and `npm test`, and that each package documents itself in `node_modules/@leyyo/*/llms.md` (cli-416).
-- [cli-416][hot] Ship an `llms.md` in every published package, generated by `leyyo-build` and never written by hand, so it matches the installed version: what the package does, one right example per public API, its decorators, config keys and errors from the manifest, the use cases with their `u`, `e` and `d` lines (`tdo.3.3`), and a "the NestJS way / the Leyyo way" section built from the `d` lines. It is in the package's `files`, and the site gathers it (site-8).
 - [cli-417][low] Add `leyyo mcp`, a Model Context Protocol server run by the CLI, so coding agents ask the project instead of guessing: search over the installed packages' `llms.md`, `leyyo explain` (cli-414), the catalog of decorators, stereotypes and FQNs from the registry, `leyyo generate`, and the `DeveloperError`s of the last run with their hint and fix.
 - [cli-418][low] Publish a Leyyo plugin for Claude Code (skills over the same `llms.md` content and `leyyo mcp`), and look at the other agents' equivalents.
 
@@ -629,6 +596,21 @@ manifest`).
 
 - [cli-419][low] Add `leyyo update`: raise the leyyo packages of a project together to versions that fit each other, and turn the code over breaking changes with codemods on the ts-morph base of `leyyo convert nest` (as `ng update` does).
 - [cli-420][low] Add `leyyo new --template`: `crud` (entity, sql, a controller), `events` (outbox, a broker), `serverless` (a function provider), `scheduler`; each runs one use case end to end.
+
+### Moved from the common section (2026-11-22)
+
+- [cli-421][mid] Close the gaps of `leyyo gen` found while typing scheduler-mono and playbook-mono
+  with it (2026-11-22; `void` is cli-412), so a first application gets its types from gen alone:
+  - record the item type `T` of an `AsyncIterable<T>` return;
+  - keep the fields of aliases of `Record` / `Pick` (they vanish today);
+  - see endpoints of `defineEndpoint` and undecorated overrides (a job's `run`) as handlers;
+  - do not record a raw handler (`@RawInput` / `@RawOutput`) as `unknown`, which makes it
+    raw-and-typed;
+  - give types of other repos (`PageQuery`, `HttpRequest`, `HookPollResponse`, `JobDeclaration`,
+    `JobControl`) an FQN and a record;
+  - write an expression for indexed access and inline types;
+  - give unexported local types an FQN;
+  - exit with zero when only other repos' types are open, so `--check` can pass.
 
 ## cloud
 
@@ -1702,15 +1684,11 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the notes (user, 2026-11-17)
 
-- [security-3][low] Make **`@LoadPermissions` an enricher**: it is a check (`defineCheck`,
-  `workspaces/base/src/security.ts`) but writes the context; check `@LoadSubject` the same way
-  (`~/.claude/notes/leyyo-iam.md`, "Open" 2). Its callback answers a result instead of writing the
-  context: `{ permissions, roles, groups, ... }`, `true` or `false`, applied by a replaceable
-  `setApply` (the user, 2026-11-17).
-- [security-4][mid] Build the **`security` provider area** decided on 2026-11-11: `SecurityProvider` /
-  `SecuritySetup`, one hook method per decorator, a JWT provider a product's provider extends,
-  attached with `.security({ defaultSchemes })`; it replaces `setCallback` and the `install()` of
-  each package (`~/.claude/notes/leyyo-iam.md`, decision 2).
+- [security-3][low] Make **`@LoadPermissions` and `@LoadSubject` enrichers**: they are checks
+  (`defineCheck`, `workspaces/base/src/security.ts`) but write the context
+  (`~/.claude/notes/leyyo-iam.md`, "Open" 2), with the result applied by a replaceable `setApply`
+  (the user, 2026-11-17). Done with security-4 (2026-11-22): `loadPermissions` of the security
+  provider answers a result (`{ permissions, roles, groups, ... }`) that the decorator writes.
 - [security-5][low] **Passport** for federated sign-in (strategies by name) and a **claims mapper per
   identity provider** (Keycloak `realm_access` / `resource_access`, Auth0 `permissions` into roles,
   permissions and groups for IAM); layers 3 and 4 of the call-security design
@@ -1765,53 +1743,20 @@ at startup, also written to `.TODO.md` on a developer machine.
   against the naming rules (`nam.6`: lowercase kebab-case parts, a plural resource first, no verbs
   such as `/getUsers`), a prefix written twice (`/api/api/...`), two paths that differ only in
   case.
-- [server-25][mid] Answer 405 with an `Allow` header when the path has routes but none for the method
-  (today 404), answer `HEAD` for every `GET` route without a body, and `OPTIONS` with `Allow`
-  outside CORS preflights (today only static files take `HEAD`, only CORS takes `OPTIONS`).
 
 ### Legacy routes and silencing warnings (user, 2026-11-15)
 
-- [server-26][mid] Make case sensitivity the same on every provider and let legacy APIs be imitated.
-  - Today the own router and Fastify match case-sensitively, Express does not (its default): `/Users`
-    works on Express and is a 404 on Fastify.
-  - The default is case-sensitive everywhere (RFC 3986, Spring, Fastify); Express is given
-    `caseSensitive: true`.
-  - A controller or the application can ask for case-insensitive matching, to imitate an old .NET
-    API (`@Controller('/api/Users', { caseInsensitive: true })`); the naming and case warnings of
-    server-24 are then silent for it.
-  - The route warnings of server-21–server-24 are `DeveloperWarning`s with dot-case keys
-    (`leyyo.server.route.naming`, `leyyo.server.route.unsecured`, ...), so `@Suppress` of the
-    core silences them on a controller or a handler, with a reason:
-    `@Suppress('leyyo.server.route.naming', 'paths of the old .NET API')` (common-63).
-    Leyyo forbids nothing here; it warns, and every warning has a way out.
+- [server-26][mid] Let a controller (or the application) opt into case-insensitive matching, to imitate a
+  legacy API: `@Controller({ caseInsensitive })`. The default is case-sensitive on every provider
+  since 2026-11-22 (Express given `caseSensitive: true`); Fastify's find-my-way has no per-route
+  case option, so the option needs its own matching there.
 
 ### From the audit (user, 2026-11-16)
-
-- [server-27][mid] Give **the request an abort signal** that fires when the client disconnects, so a
-  handler (and a GraphQL query over HTTP, `GRAPHQL_SIGNAL` of leyyo/graphql-mono) can stop work
-  nobody waits for; today only a finished answer or a multipart stream's `return()` ends it.
-
-#### From the notes (user, 2026-11-17)
 
 - [server-28][low] Let the GCP functions take the trace through `@leyyo/app-otel` / the core propagation
   instead of parsing `traceparent` themselves (`workspaces/gcp/src/functions.ts`, y:inf).
 - [server-29][low] Find why `server-t115` (an unreadable path) hung once; no cause known (deep audit, stage
   7).
-- [server-30][mid] **A redirect to a URL with characters above U+00FF answers 500** (`redirect.ts` near
-  43: `CONTROL_OR_SPACE` lets them through, nothing encodes them, Node refuses the `Location`
-  header); encode them (audit 3, 2.6). The throwing upgrade handler was fixed 2026-11-18.
-
-#### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [server-32][mid] The example of `workspaces/base/README.md` writes `@Field('integer')`; use
-  `leyyo.core.Integer`.
-
-#### Platforms and edge (user, 2026-11-18)
-
-From the proposals in `docs/use-cases.md`.
-
 - [server-34][low] Add the **platform catalog**: one list of platforms as data (name, kind, support, the
   package, the variable that shows it, the reason when unsupported), read by the READMEs, the site,
   portal's package catalog and the CLI. `@leyyo/platform` with a subpath per container platform
@@ -1836,11 +1781,6 @@ From the proposals in `docs/use-cases.md`.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [server-39][mid] Make the rest of the body and path handling the same on every provider (with server-26):
-  Fastify has no parser for vendor `+json` (allowed by `media-version.ts`) or XML, so they arrive as
-  bytes, while node and Express parse them (`fastify.ts` near 147); `__proto__` in a JSON body is a
-  400 on Fastify and an own key on node and Express; `:name.ext` is one parameter `name.ext` in the
-  own router but `name` plus `.ext` in Express (path-to-regexp 8). Add them to the shared suite.
 - [server-40][low] Support the `Idempotency-Key` header (IETF draft): a route option that stores the first
   answer per key and caller for a time, answers a repeat with it, and refuses a repeat with another
   body (422) or one still running (409).
@@ -1848,9 +1788,6 @@ From the proposals in `docs/use-cases.md`.
   header versioning next to the media type (`media-version.ts`), uploads written to disk instead of
   memory (`body.ts` near 287), and a check of an upload's type by its first bytes, not the client's
   MIME type (`server.ts` near 935). The raw body for webhooks is server-37.
-- [server-42][mid] Answer 405 with an `Allow` header for a path that exists under another method
-  (`MethodNotAllowedError` exists as a class only); today an unmatched method is a 404 (found by the
-  site session, 2026-11-22).
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -1858,10 +1795,6 @@ From the proposals in `docs/use-cases.md`.
 - [server-73][low] Add `@leyyo/server-fetch` (`fetch(Request, env, ctx) → Response`) with what it needs inside the base (`docs/edge.md`, "After 1.0"): a `MultipartParser` (busboy on Node.js, `Request.formData()` on edge), a `ReplyCompressor` (zlib, or `CompressionStream` with gzip and deflate) and the ETag hash, a `StaticSource`, and `shouldBufferStreams` on the function provider.
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
-
-- [server-313][hot] Add a shared input fuzz suite (`docs/release.md`, weeks 1–2): the same requests (queries with inherited keys, `__proto__` in bodies and queries, odd headers, vendor `+json`, multipart edge cases, wrong case and trailing slashes) sent to node, Express and Fastify, their answers compared, so the input-edge defects of server-38 and server-39 are found by a test, not one by one.
-- [server-314][hot] Verify that an input typed by an interface or type alias gets its path parameters and headers: its `inputClass` is undefined (`common-mono` `workspaces/http/src/route.ts` near 296), so it gets no sources (`workspaces/base/src/server/server.ts` near 500), and `inputOf` copies only the body or the query (near 848); if so, they never reach the handler. Fix it and add a test.
-- [server-315][mid] Send the errors of a server-sent event stream through the error filters: they skip the user's filters today (`workspaces/base/src/server/stream.ts` near 163, `isFiltered: false`).
 
 ## site
 
@@ -1928,17 +1861,16 @@ From the proposals in `docs/use-cases.md`.
 
 - [site-4][mid] Write a page for readers coming from NestJS: the concepts in the order a Nest developer meets them (what is familiar first), each with the Nest way next to the Leyyo way, and the pitfalls Leyyo removes; the material is `common-mono/docs/nestjs-comparison.md` and the `d` lines.
 - [site-5][mid] Write a decision guide: `entity` or `sql` or `orm`, and the other "which one" choices (the data source areas, broker or queue or pubsub, `@Cacheable` or the cache-aside API); one page, one table each.
-- [site-6][mid] Build a "Common mistakes" page from every `**<project>-d<n>**` line of the use cases (`tdo.3.3`), with the text after `—`, the DeveloperError's key, hint and fix, and the NestJS line where there is one.
 - [site-7][mid] Close the coverage gaps found on 2026-11-22 (`node commands/coverage.cjs`): pages for scheduler-mono, llm-mono, legacy-mono, util-mono (`@Retryable`, `@CircuitBreaker`), history-mono, template-mono and text-mono; the call scope (`CallScoped`, `complete`/`fail`/`release`, `call-scope-captured`) and the method decorators (`defineMethodInterceptor`) on the platform pages; media-type versioning, the trusted-proxy model, the config server client, lease fencing, the cache revision guard and single flight on their pages.
 
 ### AI-assisted development (user, 2026-11-22)
 
-- [site-8][mid] Serve the docs for AI agents in one place: `leyyo.net/llms.txt` (an index of every package and page, as the llms.txt proposal describes), `leyyo.net/llms-full.txt` (all of it in one file), and a `.md` twin of every page (`leyyo.net/data/sql.md`), built from the packages' `llms.md` of cli-416, never a second source.
+- [site-8][mid] Serve the docs for AI agents in one place: `leyyo.net/llms.txt` (an index of every package and page, as the llms.txt proposal describes), `leyyo.net/llms-full.txt` (all of it in one file), and a `.md` twin of every page at `/<name>.md` (`leyyo.net/sql.md`; the site addresses are flat, `/<name>/`), built from the packages' `llms.md` of cli-416, never a second source.
 - [site-9][low] Register the docs with the services agents read docs from (Context7 and the like), once site-8 is live.
 
 ### Release, more proposals (user, 2026-11-22)
 
-- [site-10][mid] Generate a page per `DeveloperError` and `DeveloperWarning` key at `leyyo.net/e/<key>` from the registry (its message, hint and fix, an example, the `d` line that shows it), with its `.md` twin (site-8); the address printed by common-229.
+- [site-10][mid] Generate a page per `DeveloperError` and `DeveloperWarning` key at `leyyo.net/e-<key>/` from the registry (its message, hint and fix, an example, the `d` line that shows it), with its `.md` twin at `/e-<key>.md` (site-8); the address printed by common-229.
 - [site-11][low] Show a status table of every package: stable or experimental (common-222), the number of tests, the coverage, and when it last ran against a real server or account.
 - [site-12][low] Let people try Leyyo in the browser (StackBlitz, WebContainers), after checking that they run Node.js 26.
 

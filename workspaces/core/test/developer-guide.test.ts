@@ -58,8 +58,8 @@ class ShopConfig {
   @Field('leyyo.core.Integer') limit = 10;
 }
 
-describe('[40.1] developer errors that guide', () => {
-  test('[40.1.1] where is the line of the code that made it; a given where wins', () => {
+describe('developer errors that guide', () => {
+  test('[common-t388] where is the line of the code that made it; a given where wins', () => {
     const made = new DeveloperError('guide-test.wrong', 'Wrong', { option: 'x' });
     assert.match(made.where ?? '', /test[\\/]developer-guide\.test\.ts:\d+$/);
     assert.ok(!('where' in made.params));
@@ -67,7 +67,7 @@ describe('[40.1] developer errors that guide', () => {
     assert.equal(given.where, 'a.ts:3 -> b.ts:9');
   });
 
-  test('[40.1.2] the text log prints where, why and the lines of fix under the error', () => {
+  test('[common-t389] the text log prints where, why and the lines of fix under the error', () => {
     const lines = logger.$testCapture();
     logger.named('guide-test').error(
       'setup failed',
@@ -83,7 +83,7 @@ describe('[40.1] developer errors that guide', () => {
     testMatch.like(lines[0]?.error?.params, { hint: 'The rule in one sentence.' });
   });
 
-  test('[40.1.3] a wrong @Output names the fields and their types, never the values', async () => {
+  test('[common-t390] a wrong @Output names the fields and their types, never the values', async () => {
     const plan = compileHandler(OrderController, 'get', {
       container: new Container({ classes: [OrderController] }),
     });
@@ -94,7 +94,7 @@ describe('[40.1] developer errors that guide', () => {
     assert.ok(!String(result.error.params['fix']).includes('twelve'));
   });
 
-  test('[40.1.4] a config load lists every key and its problem in fix, never a value', () => {
+  test('[common-t391] a config load lists every key and its problem in fix, never a value', () => {
     const values: Record<string, unknown> = { SHOP_LIMIT: 'many' };
     const source = testTool.source(values);
     let error: unknown;
@@ -110,7 +110,7 @@ describe('[40.1] developer errors that guide', () => {
     assert.ok(!fix.includes('many'));
   });
 
-  test('[40.1.5] a dependency cycle tells which accessor breaks it', () => {
+  test('[common-t392] a dependency cycle tells which accessor breaks it', () => {
     const container = new Container({ classes: [Left, Right] });
     const error = testTool.errorOf(() => container.get(Left)) as DeveloperError;
     assert.equal(error.code, 'leyyo.core.di.cycle');

@@ -70,8 +70,8 @@ class Plain {
   @Field('string') model!: string;
 }
 
-describe('[54.1] by a field', () => {
-  test('[54.1.1] the members’ own literal fields pick the member; its rules run', () => {
+describe('by a field', () => {
+  test('[common-t1130] the members’ own literal fields pick the member; its rules run', () => {
     class Garage {
       @Field('velo.var.Car | velo.var.Truck') vehicle!: Car | Truck;
     }
@@ -87,7 +87,7 @@ describe('[54.1] by a field', () => {
     );
   });
 
-  test('[54.1.2] variants.define gives the value of a type with no such field', () => {
+  test('[common-t1131] variants.define gives the value of a type with no such field', () => {
     variants.define('kind', ['bus', 'van'], { bus: Bus, van: Van });
     class Depot {
       @Field('velo.var.Bus | velo.var.Van') vehicle!: Bus | Van;
@@ -103,7 +103,7 @@ describe('[54.1] by a field', () => {
     testMatch.same(variants.of(Bus), [{ field: 'kind', value: 'bus' }]);
   });
 
-  test('[54.1.3] a list of values must be mapped completely', () => {
+  test('[common-t1132] a list of values must be mapped completely', () => {
     assert.equal(
       codeOf(() => {
         variants.define('kind', ['bus', 'van'], { bus: Bus });
@@ -112,7 +112,7 @@ describe('[54.1] by a field', () => {
     );
   });
 
-  test('[54.1.4] two values of one field for a type are a conflict', () => {
+  test('[common-t1133] two values of one field for a type are a conflict', () => {
     variants.define('kind', undefined, { bus: Bus });
     assert.equal(
       codeOf(() => {
@@ -122,7 +122,7 @@ describe('[54.1] by a field', () => {
     );
   });
 
-  test('[54.1.5] a rule against the member’s own literal field is a developer error', () => {
+  test('[common-t1134] a rule against the member’s own literal field is a developer error', () => {
     variants.define('type', undefined, { sedan: Car });
     class Lot {
       @Field('velo.var.Car | velo.var.Truck') vehicle!: Car | Truck;
@@ -133,7 +133,7 @@ describe('[54.1] by a field', () => {
     );
   });
 
-  test('[54.1.6] discriminatorOf tells how a union picks', () => {
+  test('[common-t1135] discriminatorOf tells how a union picks', () => {
     const [field] = fieldsOf(
       class {
         @Field('velo.var.Car | velo.var.Truck') vehicle!: Car | Truck;
@@ -145,8 +145,8 @@ describe('[54.1] by a field', () => {
   });
 });
 
-describe('[54.2] by keys', () => {
-  test('[54.2.1] a required field only one member has picks it; none or two fail the input', () => {
+describe('by keys', () => {
+  test('[common-t1136] a required field only one member has picks it; none or two fail the input', () => {
     class Yard {
       @Field('velo.var.Bus | velo.var.Van') vehicle!: Bus | Van;
     }
@@ -161,7 +161,7 @@ describe('[54.2] by keys', () => {
     );
   });
 
-  test('[54.2.2] a member without a key of its own cannot be told apart', () => {
+  test('[common-t1137] a member without a key of its own cannot be told apart', () => {
     class Bad {
       @Field('velo.var.Car | velo.var.Plain') vehicle!: Car | Plain;
     }
@@ -171,7 +171,7 @@ describe('[54.2] by keys', () => {
     );
   });
 
-  test('[54.2.3] variants.defineKeys gives each type its key in every union', () => {
+  test('[common-t1138] variants.defineKeys gives each type its key in every union', () => {
     variants.defineKeys({ passengers: Bus, capacity: Bus });
     assert.equal(
       codeOf(() => {
@@ -183,8 +183,8 @@ describe('[54.2] by keys', () => {
   });
 });
 
-describe('[54.3] at one field', () => {
-  test('[54.3.1] @Discriminator names the field among several common ones', () => {
+describe('at one field', () => {
+  test('[common-t1139] @Discriminator names the field among several common ones', () => {
     variants.define('kind', undefined, { car: Car, truck: Truck });
     class Twice {
       @Field('velo.var.Car | velo.var.Truck') vehicle!: Car | Truck;
@@ -202,7 +202,7 @@ describe('[54.3] at one field', () => {
     );
   });
 
-  test('[54.3.2] the map of @Discriminator gives values; one that differs from a rule fails', () => {
+  test('[common-t1140] the map of @Discriminator gives values; one that differs from a rule fails', () => {
     class Mapped {
       @Field('velo.var.Bus | velo.var.Van')
       @Discriminator('kind', { b: Bus, v: 'velo.var.Van' })
@@ -223,7 +223,7 @@ describe('[54.3] at one field', () => {
     );
   });
 
-  test('[54.3.3] @DiscriminatorKeys gives the keys at one field', () => {
+  test('[common-t1141] @DiscriminatorKeys gives the keys at one field', () => {
     class Keyed {
       @Field('velo.var.Car | velo.var.Truck')
       @DiscriminatorKeys({ model: Car, load: Truck })
@@ -234,7 +234,7 @@ describe('[54.3] at one field', () => {
     );
   });
 
-  test('[54.3.4] a discriminator on a field without a union of object types fails', () => {
+  test('[common-t1142] a discriminator on a field without a union of object types fails', () => {
     class Lone {
       @Field('string') @Discriminator('kind') name!: string;
     }
@@ -245,8 +245,8 @@ describe('[54.3] at one field', () => {
   });
 });
 
-describe('[54.4] the start', () => {
-  test('[54.4.1] check finds a broken union before the first call; a late rule is refused', () => {
+describe('the start', () => {
+  test('[common-t1143] check finds a broken union before the first call; a late rule is refused', () => {
     @Fqn('velo.var.Broken')
     class Broken {
       @Field('velo.var.Car | velo.var.Plain') vehicle!: Car | Plain;
@@ -267,8 +267,8 @@ describe('[54.4] the start', () => {
   });
 });
 
-describe('[54.5] from type records', () => {
-  test('[54.5.1] the discriminator of Discriminated<> in a record applies like @Discriminator', () => {
+describe('from type records', () => {
+  test('[common-t1144] the discriminator of Discriminated<> in a record applies like @Discriminator', () => {
     const dir = mkdtempSync(join(tmpdir(), 'leyyo-variants-'));
     mkdirSync(join(dir, 'leyyo'));
     writeFileSync(
@@ -314,8 +314,8 @@ describe('[54.5] from type records', () => {
   });
 });
 
-describe('[54.6] a field on the wire only', () => {
-  test('[54.6.1] the field stays in the input and is written into the output', () => {
+describe('a field on the wire only', () => {
+  test('[common-t1145] the field stays in the input and is written into the output', () => {
     variants.define('kind', undefined, { bus: Bus, van: Van });
     class Depot {
       @Field('velo.var.Bus | velo.var.Van') vehicle!: Bus | Van;
@@ -328,8 +328,8 @@ describe('[54.6] a field on the wire only', () => {
   });
 });
 
-describe('[54.7] the resolver alone', () => {
-  test('[54.7.1] resolves members from their fields and the rules, without classes', () => {
+describe('the resolver alone', () => {
+  test('[common-t1146] resolves members from their fields and the rules, without classes', () => {
     const member = (name: string, fields: Record<string, VariantField>) => ({
       node: refType(name),
       fields: new Map(Object.entries(fields)),
@@ -361,8 +361,8 @@ describe('[54.7] the resolver alone', () => {
   });
 });
 
-describe('[54.8] type aliases', () => {
-  test('[54.8.1] a record of type X = Discriminated<...> picks by its map', () => {
+describe('type aliases', () => {
+  test('[common-t1147] a record of type X = Discriminated<...> picks by its map', () => {
     const dir = mkdtempSync(join(tmpdir(), 'leyyo-variants-'));
     mkdirSync(join(dir, 'leyyo'));
     writeFileSync(

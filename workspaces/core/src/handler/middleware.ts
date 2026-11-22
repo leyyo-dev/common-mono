@@ -23,6 +23,13 @@ export type MiddlewareKind = 'enricher' | 'check' | 'interceptor';
 /** When a check runs: before the input pipeline (`request`) or after it, seeing the DTO (`input`). */
 export type CheckStage = 'request' | 'input';
 
+/**
+ * What an interceptor wraps: the handler only (`handler`, the default: it sees the checked input
+ * and the handler's errors), or the whole call after the enrichers (`call`: the request checks,
+ * the input pipeline and the input checks too, so it sees their errors: a 401, a 422).
+ */
+export type InterceptorScope = 'handler' | 'call';
+
 /** Callback of an enricher: writes into the context; a thrown error ends the call. */
 export type EnrichCallback<O> = (ctx: HandlerContext, options: O) => void | Promise<void>;
 
@@ -103,6 +110,8 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
   readonly stage: CheckStage | undefined;
   /** Checks only. */
   readonly failure: CheckFailure | undefined;
+  /** Interceptors only: what it wraps; `handler` when it was not given. */
+  readonly wraps: InterceptorScope | undefined;
   readonly after: readonly DecoratorFactory<unknown>[];
   private readonly _owner: Registry;
   // The definition is frozen; the callback, set later, lives in an object of its own.
@@ -122,6 +131,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
     extra: {
       readonly stage?: CheckStage;
       readonly failure?: CheckFailure;
+      readonly wraps?: InterceptorScope;
       readonly after?: readonly DecoratorFactory<unknown>[];
       readonly callback?: MiddlewareCallback<K, O>;
       readonly defaultCallback?: MiddlewareCallback<K, O>;
@@ -132,6 +142,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
     this.middlewareKind = kind;
     this.stage = extra.stage;
     this.failure = extra.failure;
+    this.wraps = extra.wraps;
     this.after = Object.freeze([...(extra.after ?? [])]);
     this._binding = {
       callback: extra.callback ?? extra.defaultCallback,
@@ -254,7 +265,11 @@ export function requireCallback(def: MiddlewareDef<unknown, MiddlewareKind>): vo
 function define<O, K extends MiddlewareKind>(
   spec: MiddlewareSpec<O>,
   kind: K,
-  extra: { readonly stage?: CheckStage; readonly failure?: CheckFailure },
+  extra: {
+    readonly stage?: CheckStage;
+    readonly failure?: CheckFailure;
+    readonly wraps?: InterceptorScope;
+  },
 ): MiddlewareDef<O, K> {
   const def = registry.$leyyo.defineAs<O, MiddlewareDef<O, K>>(
     {
@@ -300,9 +315,12 @@ export function defineCheck<O = undefined>(
   return define(spec, 'check', { failure: spec.failure, stage: spec.stage ?? 'request' });
 }
 
-/** Defines an interceptor: middleware that wraps the handler. */
+/**
+ * Defines an interceptor: middleware that wraps the handler, or with `wraps: 'call'` the whole
+ * call after the enrichers (its checks and its input pipeline too).
+ */
 export function defineInterceptor<O = undefined>(
-  spec: MiddlewareSpec<O>,
+  spec: MiddlewareSpec<O> & { readonly wraps?: InterceptorScope },
 ): MiddlewareDef<O, 'interceptor'> {
-  return define(spec, 'interceptor', {});
+  return define(spec, 'interceptor', spec.wraps === undefined ? {} : { wraps: spec.wraps });
 }

@@ -36,8 +36,8 @@ afterEach(() => {
   languagePolicy.$testReset();
 });
 
-describe('[28.1] the language of the call', () => {
-  test('[28.1.1] the call sets it; the default answers when it does not', () => {
+describe('the language of the call', () => {
+  test('[common-t795] the call sets it; the default answers when it does not', () => {
     assert.equal(callLanguage.value, 'en');
     assert.equal(callLanguage.given, undefined);
     asl.$test({}, () => {
@@ -52,7 +52,7 @@ describe('[28.1] the language of the call', () => {
     assert.equal(callLanguage.value, 'de');
   });
 
-  test('[28.1.2] a malformed tag and a set outside a call are developer errors', () => {
+  test('[common-t796] a malformed tag and a set outside a call are developer errors', () => {
     assert.throws(() => {
       callLanguage.setDefault('not a tag!');
     }, DeveloperError);
@@ -69,7 +69,7 @@ describe('[28.1] the language of the call', () => {
     });
   });
 
-  test('[28.1.3] a locale keeps its language apart under a policy that accepts locales', () => {
+  test('[common-t797] a locale keeps its language apart under a policy that accepts locales', () => {
     assert.equal(callLanguage.locale, 'en');
     languagePolicy.use(anyLocale);
     asl.$test({}, () => {
@@ -84,7 +84,7 @@ describe('[28.1] the language of the call', () => {
     });
   });
 
-  test('[28.1.4] the default goes through the policy: its language as the value, refused tags refused', () => {
+  test('[common-t798] the default goes through the policy: its language as the value, refused tags refused', () => {
     callLanguage.setDefault('tr-TR');
     assert.equal(callLanguage.default, 'tr');
     assert.equal(callLanguage.value, 'tr');
@@ -104,7 +104,7 @@ describe('[28.1] the language of the call', () => {
     });
   });
 
-  test('[28.1.5] defaultLocale keeps the default as accepted, also inside a call', () => {
+  test('[common-t799] defaultLocale keeps the default as accepted, also inside a call', () => {
     assert.equal(callLanguage.defaultLocale, 'en');
     languagePolicy.use(anyLocale);
     callLanguage.setDefault('en-gb');
@@ -117,8 +117,8 @@ describe('[28.1] the language of the call', () => {
   });
 });
 
-describe('[28.2] error texts of the process', () => {
-  test('[28.2.1] the error in the language of the call, its own message without a text', () => {
+describe('error texts of the process', () => {
+  test('[common-t800] the error in the language of the call, its own message without a text', () => {
     const error = new OrderLockedError({ orderId: 7 });
     assert.equal(errorTexts.localize(error), 'Order 7 is locked');
     errorTexts.use(
@@ -140,8 +140,8 @@ describe('[28.2] error texts of the process', () => {
   });
 });
 
-describe('[28.3] the language policy', () => {
-  test('[28.3.1] the default accepts ISO 639-1 languages only, a longer tag as its language', () => {
+describe('the language policy', () => {
+  test('[common-t801] the default accepts ISO 639-1 languages only, a longer tag as its language', () => {
     assert.equal(languagePolicy.isUsed, false);
     assert.equal(languagePolicy.accept('tr-TR'), 'tr');
     assert.equal(languagePolicy.accept('zh-Hant-TW'), 'zh');
@@ -159,14 +159,14 @@ describe('[28.3] the language policy', () => {
     });
   });
 
-  test('[28.3.2] the default negotiates Accept-Language by q, then by order', () => {
+  test('[common-t802] the default negotiates Accept-Language by q, then by order', () => {
     assert.equal(languagePolicy.negotiate('fil, en;q=0.5, tr-TR;q=0.8, *, de;q=0'), 'tr');
     assert.equal(languagePolicy.negotiate('en;q=0.5, de'), 'de');
     assert.equal(languagePolicy.negotiate('fil, *'), undefined);
     assert.equal(languagePolicy.negotiate(''), undefined);
   });
 
-  test('[28.3.3] use puts a policy in place once; a second one is a developer error', () => {
+  test('[common-t803] use puts a policy in place once; a second one is a developer error', () => {
     languagePolicy.use(anyLocale);
     assert.equal(languagePolicy.isUsed, true);
     assert.equal(languagePolicy.current, anyLocale);
@@ -179,14 +179,14 @@ describe('[28.3] the language policy', () => {
   });
 });
 
-describe('[28.4] language tags', () => {
-  test('[28.4.1] canonical spells a tag the standard way and refuses a malformed one', () => {
+describe('language tags', () => {
+  test('[common-t804] canonical spells a tag the standard way and refuses a malformed one', () => {
     assert.equal(languageTags.canonical('TR-tr'), 'tr-TR');
     assert.equal(languageTags.canonical('en_US'), undefined);
     assert.equal(languageTags.canonical(''), undefined);
   });
 
-  test('[28.4.2] an Accept-Language value comes best first; *, q=0 and bad weights are left out', () => {
+  test('[common-t805] an Accept-Language value comes best first; *, q=0 and bad weights are left out', () => {
     testMatch.same(
       languageTags.rangesOf('tr-TR, en;Q=0.8, de;q=0.9, *;q=0.1, fr;q=0, nl;q=2, it;q='),
       [
@@ -198,7 +198,7 @@ describe('[28.4] language tags', () => {
     testMatch.same(languageTags.rangesOf(''), []);
   });
 
-  test('[28.4.3] the default policy negotiates with them: Q in any case, a q above 1 refused', () => {
+  test('[common-t806] the default policy negotiates with them: Q in any case, a q above 1 refused', () => {
     assert.equal(languagePolicy.negotiate('nl;q=2, en;Q=0.5'), 'en');
   });
 });

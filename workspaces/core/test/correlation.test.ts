@@ -8,8 +8,8 @@ afterEach(() => {
   config.$testReset();
 });
 
-describe('[27.1] correlation header', () => {
-  test('[27.1.1] reads and writes Correlation-Id by default, in any case', () => {
+describe('correlation header', () => {
+  test('[common-t382] reads and writes Correlation-Id by default, in any case', () => {
     assert.equal(correlation.header, 'Correlation-Id');
     assert.equal(correlation.fromHeaders({ 'correlation-id': 'abc-1' }), 'abc-1');
     assert.equal(correlation.fromHeaders({ 'CORRELATION-ID': ['x:2', 'y'] }), 'x:2');
@@ -24,13 +24,13 @@ describe('[27.1] correlation header', () => {
     testMatch.same(outside, {});
   });
 
-  test('[27.1.2] a malformed incoming id is refused', () => {
+  test('[common-t383] a malformed incoming id is refused', () => {
     assert.equal(correlation.fromHeaders({ 'correlation-id': 'has space' }), undefined);
     assert.equal(correlation.fromHeaders({ 'correlation-id': 'a'.repeat(129) }), undefined);
     assert.equal(correlation.fromHeaders({ 'correlation-id': undefined }), undefined);
   });
 
-  test('[27.1.3] the environment renames it or turns it off', () => {
+  test('[common-t384] the environment renames it or turns it off', () => {
     config.load({ sources: [testTool.source({ CORRELATION_HEADER: 'X-Request-Id' })] });
     assert.equal(correlation.header, 'X-Request-Id');
     assert.equal(correlation.fromHeaders({ 'x-request-id': 'r1', 'correlation-id': 'c1' }), 'r1');
@@ -51,7 +51,7 @@ describe('[27.1] correlation header', () => {
     );
   });
 
-  test('[27.1.4] code wins over the environment', () => {
+  test('[common-t385] code wins over the environment', () => {
     config.load({ sources: [testTool.source({ CORRELATION_HEADER: 'X-Request-Id' })] });
     correlation.configure({ header: 'Trace-Id' });
     assert.equal(correlation.header, 'Trace-Id');
@@ -62,7 +62,7 @@ describe('[27.1] correlation header', () => {
     }, DeveloperError);
   });
 
-  test('[27.1.5] writing replaces a spelling of the header in another case', () => {
+  test('[common-t386] writing replaces a spelling of the header in another case', () => {
     const headers: Record<string, string> = { 'correlation-id': 'stale', Other: 'kept' };
     asl.$test({ correlationId: 'run-8' }, () => {
       correlation.toHeaders(headers);
@@ -71,8 +71,8 @@ describe('[27.1] correlation header', () => {
   });
 });
 
-describe('[27.2] correlation of events', () => {
-  test('[27.2.1] reads and writes correlation-id, whatever the HTTP header is', () => {
+describe('correlation of events', () => {
+  test('[common-t387] reads and writes correlation-id, whatever the HTTP header is', () => {
     correlation.configure({ header: 'X-Request-Id', isEnabled: false });
     assert.equal(correlation.eventHeader, 'correlation-id');
     assert.equal(correlation.fromEvent({ 'Correlation-Id': 'evt-1' }), 'evt-1');

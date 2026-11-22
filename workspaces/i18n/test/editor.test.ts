@@ -72,8 +72,8 @@ const SORTED = `{
 }
 `;
 
-describe('[3.1] error texts', () => {
-  test('[3.1.1] warns on an exported error class without its English text', () => {
+describe('error texts', () => {
+  test('[common-t1175] warns on an exported error class without its English text', () => {
     const project = editorProject({
       'package.json': PACKAGE,
       ...MODULES,
@@ -88,7 +88,7 @@ describe('[3.1] error texts', () => {
     assert.equal(first?.start, project.at('src/errors/order.errors.ts', 'OutOfStockError extends'));
   });
 
-  test('[3.1.2] the fix inserts the text in sorted order, indented like the file', () => {
+  test('[common-t1176] the fix inserts the text in sorted order, indented like the file', () => {
     const project = editorProject({
       'package.json': PACKAGE,
       ...MODULES,
@@ -121,7 +121,7 @@ describe('[3.1] error texts', () => {
     );
   });
 
-  test('[3.1.3] a new root, a new file', () => {
+  test('[common-t1177] a new root, a new file', () => {
     const other = '{\n  "velo.orders.OrderChannel": {\n    "web": "Web shop"\n  }\n}\n';
     const project = editorProject({
       'package.json': PACKAGE,
@@ -153,8 +153,8 @@ describe('[3.1] error texts', () => {
   });
 });
 
-describe('[3.2] text keys', () => {
-  test('[3.2.1] completes the roots, then the keys of a root, of the package and its dependencies', () => {
+describe('text keys', () => {
+  test('[common-t1178] completes the roots, then the keys of a root, of the package and its dependencies', () => {
     const lookup = [
       "import { texts as t } from '@leyyo/common-i18n';",
       "t.find('velo.catalog.BikeKind', 'ca');",

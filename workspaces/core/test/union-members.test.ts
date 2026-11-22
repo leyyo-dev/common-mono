@@ -16,8 +16,8 @@ function codeOf(cls: abstract new (...args: never[]) => unknown): string | undef
   return error instanceof DeveloperError ? error.code : undefined;
 }
 
-describe('[55.1] members that hold each other', () => {
-  test('[55.1.1] a format with its own primitive is a developer error', () => {
+describe('members that hold each other', () => {
+  test('[common-t1125] a format with its own primitive is a developer error', () => {
     class Contact {
       @Field('string | leyyo.core.Email') to!: string;
     }
@@ -31,21 +31,21 @@ describe('[55.1] members that hold each other', () => {
     assert.ok(error.message.includes('leyyo.core.Email is part of string'));
   });
 
-  test('[55.1.2] two spellings of one type are a developer error, also inside a list', () => {
+  test('[common-t1126] two spellings of one type are a developer error, also inside a list', () => {
     class Tags {
       @Field('Map<string, List<string> | string[]>') tags!: Map<string, string[]>;
     }
     assert.equal(codeOf(Tags), 'leyyo.core.type.held-member');
   });
 
-  test('[55.1.3] different formats and different runtime types stay', () => {
+  test('[common-t1127] different formats and different runtime types stay', () => {
     class Fine {
       @Field('leyyo.core.Email | leyyo.core.Url | string[] | Set<string>') value!: unknown;
     }
     assert.equal(codeOf(Fine), undefined);
   });
 
-  test('[55.1.4] heldOf works on a type alone, with the primitives given', () => {
+  test('[common-t1128] heldOf works on a type alone, with the primitives given', () => {
     const found = unionMembers.heldOf(parseType('string | velo.Iban | velo.Bic'), (name) =>
       name.startsWith('velo.') ? 'string' : undefined,
     );
@@ -59,8 +59,8 @@ describe('[55.1] members that hold each other', () => {
   });
 });
 
-describe('[55.2] primitives of formats', () => {
-  test('[55.2.1] formatPrimitiveOf reads the validator of a format', () => {
+describe('primitives of formats', () => {
+  test('[common-t1129] formatPrimitiveOf reads the validator of a format', () => {
     testMatch.same(
       ['leyyo.core.Integer', 'leyyo.core.PlainText', 'leyyo.core.Email', 'string'].map((n) =>
         formatPrimitiveOf(n),

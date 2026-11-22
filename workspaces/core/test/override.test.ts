@@ -22,8 +22,8 @@ afterEach(() => {
   logger.$testReset();
 });
 
-describe('[26.1] overriding a library class', () => {
-  test('[26.1.1] the container creates the overrider wherever the target is asked for', () => {
+describe('overriding a library class', () => {
+  test('[common-t870] the container creates the overrider wherever the target is asked for', () => {
     @Injectable()
     class PriceService {
       @Overridable() calculate(amount: number): number {
@@ -72,7 +72,7 @@ describe('[26.1] overriding a library class', () => {
     );
   });
 
-  test('[26.1.2] @Overridable on the class allows every member; decorators of the target stay', () => {
+  test('[common-t871] @Overridable on the class allows every member; decorators of the target stay', () => {
     const markDef = registry.define({ fqn: 'override-test.Mark', targets: ['method'] });
     const Mark = markDef.factory(() => markDef.decorate());
     @Overridable()
@@ -95,7 +95,7 @@ describe('[26.1] overriding a library class', () => {
     );
   });
 
-  test('[26.1.3] members that are not overridable, a class that does not extend, a second overrider', () => {
+  test('[common-t872] members that are not overridable, a class that does not extend, a second overrider', () => {
     class Locked {
       @Overridable() open(): number {
         return 1;
@@ -136,7 +136,7 @@ describe('[26.1] overriding a library class', () => {
     assert.equal((twice as DeveloperError).code, 'leyyo.core.override.twice');
   });
 
-  test('[26.1.4] the start logs the overrides and warns for an overrider that writes nothing', async () => {
+  test('[common-t873] the start logs the overrides and warns for an overrider that writes nothing', async () => {
     @Injectable()
     class Quiet {
       @Overridable() run(): number {
@@ -176,7 +176,7 @@ describe('[26.1] overriding a library class', () => {
     );
   });
 
-  test('[26.1.5] @Suppress on the overrider silences the empty-overrider warning', async () => {
+  test('[common-t874] @Suppress on the overrider silences the empty-overrider warning', async () => {
     class Kept {
       @Overridable() run(): number {
         return 1;
@@ -202,7 +202,7 @@ describe('[26.1] overriding a library class', () => {
     );
   });
 
-  test("[26.1.6] every injection gets the overrider, the package's own included (site card override)", () => {
+  test("[common-t875] every injection gets the overrider, the package's own included (site card override)", () => {
     interface Order {
       readonly total: number;
     }

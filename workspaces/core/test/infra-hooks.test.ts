@@ -18,8 +18,8 @@ function checkOf(name: string): HealthCheckSpec {
   return { name, critical: false, check: () => Promise.resolve() };
 }
 
-describe('[51.1] healthChecks', () => {
-  test('[51.1.1] registers without a backend, does nothing and is ready', async () => {
+describe('healthChecks', () => {
+  test('[common-t781] registers without a backend, does nothing and is ready', async () => {
     healthChecks.register(checkOf('sql-main'));
     assert.equal(healthChecks.isOn, false);
     assert.equal(healthChecks.has('sql-main'), true);
@@ -27,7 +27,7 @@ describe('[51.1] healthChecks', () => {
     assert.equal(await healthChecks.isReady(), true);
   });
 
-  test('[51.1.2] hands the earlier checks to the backend and forwards the later ones', () => {
+  test('[common-t782] hands the earlier checks to the backend and forwards the later ones', () => {
     healthChecks.register(checkOf('sql-main'));
     const infra = testTool.infra();
     assert.equal(healthChecks.isOn, true);
@@ -35,7 +35,7 @@ describe('[51.1] healthChecks', () => {
     assert.deepEqual([...infra.checks.keys()], ['sql-main', 'cache-main']);
   });
 
-  test('[51.1.3] is ready while the report is UP or DEGRADED', async () => {
+  test('[common-t783] is ready while the report is UP or DEGRADED', async () => {
     const infra = testTool.infra();
     assert.equal(await healthChecks.isReady(), true);
     infra.status = 'DEGRADED';
@@ -44,7 +44,7 @@ describe('[51.1] healthChecks', () => {
     assert.equal(await healthChecks.isReady(), false);
   });
 
-  test('[51.1.4] refuses a name that is not kebab-case and a repeated one', () => {
+  test('[common-t784] refuses a name that is not kebab-case and a repeated one', () => {
     assert.equal(
       testTool.codeOf(() => {
         healthChecks.register(checkOf('Sql_Main'));
@@ -60,7 +60,7 @@ describe('[51.1] healthChecks', () => {
     );
   });
 
-  test('[51.1.5] takes the same backend again, refuses another one', () => {
+  test('[common-t785] takes the same backend again, refuses another one', () => {
     const backend = { register: () => undefined, check: () => Promise.resolve({ status: 'UP' }) };
     healthChecks.use(backend);
     healthChecks.use(backend);
@@ -72,7 +72,7 @@ describe('[51.1] healthChecks', () => {
     );
   });
 
-  test('[51.1.6] $testReset forgets the checks and unplugs the backend', () => {
+  test('[common-t786] $testReset forgets the checks and unplugs the backend', () => {
     testTool.infra();
     healthChecks.register(checkOf('sql-main'));
     healthChecks.$testReset();
@@ -81,10 +81,10 @@ describe('[51.1] healthChecks', () => {
   });
 });
 
-describe('[51.2] metricFactory', () => {
+describe('metricFactory', () => {
   const spec = { name: 'orders_total', help: 'Orders', labelNames: ['channel'] };
 
-  test('[51.2.1] creates metrics without a backend that measure nothing', () => {
+  test('[common-t787] creates metrics without a backend that measure nothing', () => {
     const counter = metricFactory.createCounter(spec);
     counter.inc({ channel: 'web' });
     assert.equal(metricFactory.isOn, false);
@@ -97,7 +97,7 @@ describe('[51.2] metricFactory', () => {
     ]);
   });
 
-  test('[51.2.2] forwards counters, histograms and gauges to the plugged backend', () => {
+  test('[common-t788] forwards counters, histograms and gauges to the plugged backend', () => {
     const infra = testTool.infra();
     metricFactory.createCounter(spec).inc({ channel: 'web' });
     metricFactory
@@ -116,7 +116,7 @@ describe('[51.2] metricFactory', () => {
     );
   });
 
-  test('[51.2.3] refuses a name or a label that is not snake_case, and a repeated name', () => {
+  test('[common-t789] refuses a name or a label that is not snake_case, and a repeated name', () => {
     assert.equal(
       testTool.codeOf(() => metricFactory.createCounter({ ...spec, name: 'ordersTotal' })),
       'leyyo.core.metric-factory.invalid-name',
@@ -132,7 +132,7 @@ describe('[51.2] metricFactory', () => {
     );
   });
 
-  test('[51.2.4] takes the same backend again, refuses another one', () => {
+  test('[common-t790] takes the same backend again, refuses another one', () => {
     const counter = { inc: () => undefined };
     const backend = {
       createCounter: () => counter,
@@ -149,7 +149,7 @@ describe('[51.2] metricFactory', () => {
     );
   });
 
-  test('[51.2.5] $testReset forgets the metrics and unplugs the backend', () => {
+  test('[common-t791] $testReset forgets the metrics and unplugs the backend', () => {
     testTool.infra();
     metricFactory.createCounter(spec);
     metricFactory.$testReset();
@@ -159,8 +159,8 @@ describe('[51.2] metricFactory', () => {
   });
 });
 
-describe('[51.3] drainNeeds', () => {
-  test('[51.3.1] hands the earlier needs to the backend and forwards the later ones', () => {
+describe('drainNeeds', () => {
+  test('[common-t792] hands the earlier needs to the backend and forwards the later ones', () => {
     drainNeeds.need('scheduler', 60_000);
     drainNeeds.need('scheduler', 30_000);
     assert.equal(drainNeeds.isOn, false);
@@ -170,7 +170,7 @@ describe('[51.3] drainNeeds', () => {
     assert.deepEqual(Object.fromEntries(infra.needs), { scheduler: 30_000, queue: 5_000 });
   });
 
-  test('[51.3.2] takes the same backend again, refuses another one', () => {
+  test('[common-t793] takes the same backend again, refuses another one', () => {
     const backend = { need: () => undefined };
     drainNeeds.use(backend);
     drainNeeds.use(backend);
@@ -182,7 +182,7 @@ describe('[51.3] drainNeeds', () => {
     );
   });
 
-  test('[51.3.3] $testReset forgets the needs and unplugs the backend', () => {
+  test('[common-t794] $testReset forgets the needs and unplugs the backend', () => {
     testTool.infra();
     drainNeeds.need('scheduler', 1_000);
     drainNeeds.$testReset();

@@ -24,8 +24,8 @@ afterEach(async () => {
   await testResets.$testRun();
 });
 
-describe('[42.1] the hub', () => {
-  test('[42.1.1] without a transport nothing starts; a second transport is refused', async () => {
+describe('the hub', () => {
+  test('[common-t710] without a transport nothing starts; a second transport is refused', async () => {
     await hub.start();
     const transport = testTool.transport();
     hub.use(transport);
@@ -75,8 +75,8 @@ class FakeTopics implements HubTopics {
   }
 }
 
-describe('[42.2] domain topics', () => {
-  test('[42.2.1] a topic needed twice is one subscription; it stops with the last need', async () => {
+describe('domain topics', () => {
+  test('[common-t711] a topic needed twice is one subscription; it stops with the last need', async () => {
     const topics = new FakeTopics();
     hub.useTopics(topics);
     const heard: string[] = [];
@@ -112,7 +112,7 @@ describe('[42.2] domain topics', () => {
     assert.equal(topics.subscriptions.length, 2);
   });
 
-  test('[42.2.2] without useTopics needs are kept and nothing is heard', async () => {
+  test('[common-t712] without useTopics needs are kept and nothing is heard', async () => {
     const stop = hub.need('entity', 'velo.brand.pair-changed', () => undefined);
     await hub.start();
     testMatch.same(hub.topics, []);
@@ -124,8 +124,8 @@ describe('[42.2] domain topics', () => {
   });
 });
 
-describe('[42.3] areas on their own', () => {
-  test('[42.3.1] an area takes its own transport and topic source, the others the default', async () => {
+describe('areas on their own', () => {
+  test('[common-t713] an area takes its own transport and topic source, the others the default', async () => {
     config.load({ sources: [testTool.source({})] });
     const central = testTool.transport();
     const own = testTool.transport();
@@ -162,8 +162,8 @@ describe('[42.3] areas on their own', () => {
   });
 });
 
-describe('[42.4] shared needs', () => {
-  test('[42.4.1] a shared need has a consumer of its own and its failures fail the message', async () => {
+describe('shared needs', () => {
+  test('[common-t714] a shared need has a consumer of its own and its failures fail the message', async () => {
     const topics = new FakeTopics();
     hub.useTopics(topics);
     hub.need('entity', 'velo.brand.pair-changed', () => {
@@ -194,8 +194,8 @@ describe('[42.4] shared needs', () => {
   });
 });
 
-describe('[42.5] reader commands', () => {
-  test('[42.5.2] without a package that brings commands nothing pauses; a brought pause holds until a resume', async () => {
+describe('reader commands', () => {
+  test('[common-t715] without a package that brings commands nothing pauses; a brought pause holds until a resume', async () => {
     const calls: string[] = [];
     const control = {
       pause: (c: MessagingReaderCommand) => void calls.push(`pause ${c.target ?? '*'}`),
@@ -224,7 +224,7 @@ describe('[42.5] reader commands', () => {
     testMatch.same(calls, ['pause jobs.b', 'resume jobs.b']);
   });
 
-  test('[42.5.3] a pause sent again replaces the one it repeats', async () => {
+  test('[common-t716] a pause sent again replaces the one it repeats', async () => {
     const control = { pause: () => undefined, resume: () => undefined };
     messagingCommandTool.register('tests', control);
     const reader = { source: 'main', target: 'jobs.d' };
@@ -240,8 +240,8 @@ describe('[42.5] reader commands', () => {
   });
 });
 
-describe('[42.7] call endpoints', () => {
-  test('[42.7.1] a declared endpoint goes up once, or at the start when the hub had no transport', async () => {
+describe('call endpoints', () => {
+  test('[common-t717] a declared endpoint goes up once, or at the start when the hub had no transport', async () => {
     config.load({ sources: [testTool.source({})] });
     const route = { area: 'http', tech: 'memory', role: 'server', method: 'GET' } as const;
     callEndpointTool.declare({ ...route, target: '/orders-api/orders/:orderId' });
@@ -275,7 +275,7 @@ describe('[42.7] call endpoints', () => {
     assert.equal(callEndpointTool.declared.length, 2);
   });
 
-  test('[42.7.2] the first call is observed; the refresh sends the declared and the used ones again', () => {
+  test('[common-t718] the first call is observed; the refresh sends the declared and the used ones again', () => {
     const central = testTool.transport();
     hub.use(central);
     const client = {
@@ -297,7 +297,7 @@ describe('[42.7] call endpoints', () => {
     assert.ok(!Object.keys(central.sent[0]?.data ?? {}).includes('count'));
   });
 
-  test('[42.7.3] a transport that throws at once or returns no promise never fails the call', async () => {
+  test('[common-t719] a transport that throws at once or returns no promise never fails the call', async () => {
     const broken: HookTransport = {
       send: () => {
         throw new Error('sync');
@@ -313,7 +313,7 @@ describe('[42.7] call endpoints', () => {
     await testTool.settle();
   });
 
-  test('[42.7.4] the memory keeps at most 10,000 endpoints; the rest is counted and logged', () => {
+  test('[common-t720] the memory keeps at most 10,000 endpoints; the rest is counted and logged', () => {
     const lines = logger.$testCapture();
     const route = {
       area: 'http',
@@ -360,8 +360,8 @@ class FlakyTopics implements HubTopics {
   }
 }
 
-describe('[42.8] retries', () => {
-  test('[42.8.1] a failed subscribe fails only its mode and is tried again with a backoff', async () => {
+describe('retries', () => {
+  test('[common-t721] a failed subscribe fails only its mode and is tried again with a backoff', async () => {
     vi.useFakeTimers();
     const lines = logger.$testCapture();
     const topics = new FlakyTopics();
@@ -393,7 +393,7 @@ describe('[42.8] retries', () => {
     assert.equal(topics.subscribes, before + 2);
   });
 
-  test('[42.8.2] a consumer whose stop fails is kept, tried again and stopped by hub.stop', async () => {
+  test('[common-t722] a consumer whose stop fails is kept, tried again and stopped by hub.stop', async () => {
     vi.useFakeTimers();
     const topics = new FlakyTopics();
     hub.useTopics(topics);
@@ -412,7 +412,7 @@ describe('[42.8] retries', () => {
     assert.equal(vi.getTimerCount(), 0);
   });
 
-  test('[42.8.3] a channel that could not be consumed at start is tried again until it is', async () => {
+  test('[common-t723] a channel that could not be consumed at start is tried again until it is', async () => {
     vi.useFakeTimers();
     const lines = logger.$testCapture();
     const recording = testTool.transport();
@@ -455,7 +455,7 @@ describe('[42.8] retries', () => {
     assert.equal(recording.handlers.has('test-retry.changed'), false);
   });
 
-  test('[42.8.4] hub.stop ends the retries of the channels', async () => {
+  test('[common-t724] hub.stop ends the retries of the channels', async () => {
     vi.useFakeTimers();
     let consumes = 0;
     hub.area({
@@ -479,7 +479,7 @@ describe('[42.8] retries', () => {
     assert.equal(consumes, 1);
   });
 
-  test('[42.8.5] a transport that never answers cannot hold the start; a late consumer is stopped', async () => {
+  test('[common-t725] a transport that never answers cannot hold the start; a late consumer is stopped', async () => {
     vi.useFakeTimers();
     const lines = logger.$testCapture();
     const recording = testTool.transport();
@@ -519,7 +519,7 @@ describe('[42.8] retries', () => {
     await starting;
     assert.equal(isStarted, true);
     const timedOut = (message: string): LogRecord | undefined =>
-      lines.find((l) => l.message === message && l.error?.name === 'HubTimeoutError');
+      lines.find((l) => l.message === message && l.error?.name === 'leyyo.core.HubTimeoutError');
     testMatch.like(timedOut('a hub channel could not be listened to')?.error?.params, {
       step: 'consume',
       area: 'test-hang',
@@ -551,7 +551,7 @@ describe('[42.8] retries', () => {
     );
   });
 
-  test('[42.8.6] a subscribe that never answers is given up at HUB_CALL_TIMEOUT_MS and tried again', async () => {
+  test('[common-t726] a subscribe that never answers is given up at HUB_CALL_TIMEOUT_MS and tried again', async () => {
     vi.useFakeTimers();
     config.load({ sources: [testTool.source({ HUB_CALL_TIMEOUT_MS: '20' })] });
     onTestFinished(() => {
@@ -573,7 +573,10 @@ describe('[42.8] retries', () => {
     await vi.advanceTimersByTimeAsync(20);
     await starting;
     const warned = lines.find((l) => l.message === 'the hub topics could not be subscribed');
-    testMatch.like(warned?.error, { name: 'HubTimeoutError', params: { step: 'subscribe' } });
+    testMatch.like(warned?.error, {
+      name: 'leyyo.core.HubTimeoutError',
+      params: { step: 'subscribe' },
+    });
     testMatch.same(hub.topics, []);
     // The retry waits a second.
     await vi.advanceTimersByTimeAsync(1000);
@@ -582,7 +585,7 @@ describe('[42.8] retries', () => {
   });
 });
 
-describe('[42.9] signed messages', () => {
+describe('signed messages', () => {
   const KEY = 'k'.repeat(32);
   const OLD = 'o'.repeat(40);
   const AREA_KEY = 'a'.repeat(48);
@@ -615,7 +618,7 @@ describe('[42.9] signed messages', () => {
     return { applied, transport };
   };
 
-  test('[42.9.1] with HUB_SIGNING_KEY an unsigned message is dropped, a signed one applied without its signature', async () => {
+  test('[common-t727] with HUB_SIGNING_KEY an unsigned message is dropped, a signed one applied without its signature', async () => {
     config.load({ sources: [testTool.source({ HUB_SIGNING_KEY: KEY, IS_LOCAL: 'true' }, 'env')] });
     const lines = logger.$testCapture();
     const { applied, transport } = areaOf('sig-a');
@@ -637,7 +640,7 @@ describe('[42.9] signed messages', () => {
     testMatch.same(applied, [{ version: 2, on: ['x'] }]);
   });
 
-  test('[42.9.2] a changed payload, another channel, an old signature and a replay are dropped', async () => {
+  test('[common-t728] a changed payload, another channel, an old signature and a replay are dropped', async () => {
     config.load({ sources: [testTool.source({ HUB_SIGNING_KEY: KEY, IS_LOCAL: 'true' }, 'env')] });
     const { applied, transport } = areaOf('sig-b');
     await hub.start();
@@ -661,7 +664,7 @@ describe('[42.9] signed messages', () => {
     testMatch.same(applied, [{ version: 1, on: ['a'] }]);
   });
 
-  test('[42.9.3] the previous key is taken while a rotation runs; an area key replaces the default', async () => {
+  test('[common-t729] the previous key is taken while a rotation runs; an area key replaces the default', async () => {
     config.load({
       sources: [
         testTool.source(
@@ -687,13 +690,13 @@ describe('[42.9] signed messages', () => {
     testMatch.same(own.applied, [{ version: 2 }]);
   });
 
-  test('[42.9.4] a key under 32 bytes stops the start', async () => {
+  test('[common-t730] a key under 32 bytes stops the start', async () => {
     config.load({ sources: [testTool.source({ HUB_SIGNING_KEY: 'short' }, 'env')] });
     areaOf('sig-e');
     await assert.rejects(hub.start(), DeveloperError);
   });
 
-  test('[42.9.5] without a key messages are taken as they come, with one warning outside local runs', async () => {
+  test('[common-t731] without a key messages are taken as they come, with one warning outside local runs', async () => {
     config.load({ sources: [testTool.source({}, 'env')] });
     const lines = logger.$testCapture();
     const { applied, transport } = areaOf('sig-f');
@@ -703,7 +706,7 @@ describe('[42.9] signed messages', () => {
     assert.equal(lines.filter((l) => l.error?.code === 'leyyo.core.hub.signature.none').length, 1);
   });
 
-  test('[42.9.6] the answer of a resync is checked too', async () => {
+  test('[common-t732] the answer of a resync is checked too', async () => {
     config.load({ sources: [testTool.source({ HUB_SIGNING_KEY: KEY, IS_LOCAL: 'true' }, 'env')] });
     const answers: unknown[] = [];
     const transport = testTool.transport();
@@ -728,7 +731,7 @@ describe('[42.9] signed messages', () => {
     testMatch.same(answers, [{ version: 4 }]);
   });
 
-  test('[42.9.7] what a service sends up is signed with HUB_REPORT_KEY, never HUB_SIGNING_KEY; without it it goes unsigned', async () => {
+  test('[common-t733] what a service sends up is signed with HUB_REPORT_KEY, never HUB_SIGNING_KEY; without it it goes unsigned', async () => {
     const REPORT = 'r'.repeat(40);
     const declaredOf = async (name: string, values: Record<string, string>): Promise<unknown> => {
       config.load({ sources: [testTool.source({ IS_LOCAL: 'true', ...values }, 'env')] });
@@ -758,7 +761,7 @@ describe('[42.9] signed messages', () => {
     });
   });
 
-  test('[42.9.8] an Ed25519 pair: the central application signs with the private key, a service checks with the public key only', async () => {
+  test('[common-t734] an Ed25519 pair: the central application signs with the private key, a service checks with the public key only', async () => {
     const pair = generateKeyPairSync('ed25519');
     const privatePem = pair.privateKey.export({ type: 'pkcs8', format: 'pem' });
     const publicPem = pair.publicKey.export({ type: 'spki', format: 'pem' });
@@ -795,7 +798,7 @@ describe('[42.9] signed messages', () => {
     );
   });
 
-  test('[42.9.9] a PEM with escaped line breaks is read; a PEM that is not Ed25519 stops the start', async () => {
+  test('[common-t735] a PEM with escaped line breaks is read; a PEM that is not Ed25519 stops the start', async () => {
     const pair = generateKeyPairSync('ed25519');
     const escaped = pair.privateKey
       .export({ type: 'pkcs8', format: 'pem' })
@@ -822,7 +825,7 @@ describe('[42.9] signed messages', () => {
     );
   });
 
-  test('[42.9.10] a shared key for commands is warned about outside local runs; a public key is not', async () => {
+  test('[common-t736] a shared key for commands is warned about outside local runs; a public key is not', async () => {
     const publicPem = generateKeyPairSync('ed25519').publicKey.export({
       type: 'spki',
       format: 'pem',

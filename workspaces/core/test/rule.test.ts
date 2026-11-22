@@ -71,8 +71,8 @@ const routesOf = (cls: abstract new () => unknown): (string | undefined)[] =>
     .decoratorsOf(cls as never, { def: Route })
     .map((e) => `${e.member ?? ''} ${String(e.options)}`);
 
-describe('[25.1] class rules', () => {
-  test('[25.1.1] a class that extends a rule inherits its members and decorators', () => {
+describe('class rules', () => {
+  test('[common-t997] a class that extends a rule inherits its members and decorators', () => {
     class OrderController extends Crud({ path: '/orders' }) {}
     testMatch.same(new OrderController().list(), ['a']);
     testMatch.same(routesOf(OrderController), ['list /orders', 'get /orders/:id']);
@@ -82,14 +82,14 @@ describe('[25.1] class rules', () => {
     assert.equal(Crud.fqn, 'rule-test.Crud');
   });
 
-  test('[25.1.2] every use builds its own class with its own params', () => {
+  test('[common-t998] every use builds its own class with its own params', () => {
     class A extends Crud({ path: '/a' }) {}
     class B extends Crud({ path: '/b' }) {}
     assert.notEqual(Object.getPrototypeOf(A), Object.getPrototypeOf(B));
     testMatch.same(routesOf(B), ['list /b', 'get /b/:id']);
   });
 
-  test('[25.1.3] rules() combines rules, each on the ones before it', () => {
+  test('[common-t999] rules() combines rules, each on the ones before it', () => {
     class NoteController extends rules(Crud({ path: '/notes' }), Audit()) {}
     const note = new NoteController();
     assert.equal(note.get(), 'one');
@@ -104,7 +104,7 @@ describe('[25.1] class rules', () => {
     );
   });
 
-  test('[25.1.4] wrong rules and parts are refused', () => {
+  test('[common-t1000] wrong rules and parts are refused', () => {
     const Broken = defineRule(
       'rule-test.Broken',
       () =>
@@ -120,7 +120,7 @@ describe('[25.1] class rules', () => {
     assert.throws(() => defineRule('not valid fqn', (_o, Base) => Base), DeveloperError);
   });
 
-  test('[25.1.5] a rule may hold fields and injections', () => {
+  test('[common-t1001] a rule may hold fields and injections', () => {
     @Injectable()
     class Clock {
       now(): number {
@@ -141,7 +141,7 @@ describe('[25.1] class rules', () => {
     assert.equal(container.get(Job).early.now(), 1);
   });
 
-  test('[25.1.6] named rules in reading order, a sent id is dropped, rulesOf lists them (site card rules)', () => {
+  test('[common-t1002] named rules in reading order, a sent id is dropped, rulesOf lists them (site card rules)', () => {
     /** A stand-in for the validator of @leyyo/rule. */
     const StartsWith = defineValidator<string>({
       fqn: 'velo.rule-test.StartsWith',
@@ -186,8 +186,8 @@ describe('[25.1] class rules', () => {
   });
 });
 
-describe('[25.2] presets', () => {
-  test('[25.2.1] a preset applies its decorators as written', () => {
+describe('presets', () => {
+  test('[common-t1003] a preset applies its decorators as written', () => {
     const Title = Preset(Field('leyyo.core.PlainText'), MaxLen(3));
     const Name = (max: number) => Preset(Field('leyyo.core.PlainText'), MaxLen(max));
     class Dto {
@@ -207,7 +207,7 @@ describe('[25.2] presets', () => {
     assert.throws(() => parseInput({ title: 'abcd', owner: 'x' }, Dto), ValidationError);
   });
 
-  test('[25.2.2] replaced methods, accessors and field initializers are chained', () => {
+  test('[common-t1004] replaced methods, accessors and field initializers are chained', () => {
     const calls: string[] = [];
     const wrap =
       (name: string) =>
@@ -240,8 +240,8 @@ describe('[25.2] presets', () => {
   });
 });
 
-describe('[25.3] IgnoreRules', () => {
-  test('[25.3.1] drops the given inherited decorators of one member, or all of them', () => {
+describe('IgnoreRules', () => {
+  test('[common-t1005] drops the given inherited decorators of one member, or all of them', () => {
     class Reader extends Crud({ path: '/r' }) {
       @IgnoreRules(Route$) override list(): string[] {
         return super.list();
@@ -262,7 +262,7 @@ describe('[25.3] IgnoreRules', () => {
     testMatch.same(registry.decoratorsOf(Half, { def: Tag }), []);
   });
 
-  test('[25.3.2] other members and own decorators stay; ClearProto still works', () => {
+  test('[common-t1006] other members and own decorators stay; ClearProto still works', () => {
     class Own extends Crud({ path: '/o' }) {
       @IgnoreRules() @Route$('/own') override list(): string[] {
         return [];

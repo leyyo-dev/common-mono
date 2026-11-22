@@ -33,14 +33,14 @@ function spec(name: string, state: { isDown: boolean; opens: number }) {
   };
 }
 
-describe('[46.1] connections', () => {
-  test('[46.1.1] a required connection that cannot open rethrows its error', async () => {
+describe('connections', () => {
+  test('[common-t365] a required connection that cannot open rethrows its error', async () => {
     const state = { isDown: true, opens: 0 };
     await assert.rejects(connections.open(spec('main', state)), TestUnavailableError);
     assert.equal(connections.find('test-area', 'main')?.isRequired, true);
   });
 
-  test('[46.1.2] an optional one is logged down once, tried again in the background and logged back', async () => {
+  test('[common-t366] an optional one is logged down once, tried again in the background and logged back', async () => {
     vi.useFakeTimers();
     const lines = logger.$testCapture();
     const state = { isDown: true, opens: 0 };
@@ -69,7 +69,7 @@ describe('[46.1] connections', () => {
     });
   });
 
-  test('[46.1.3] operations report: an unavailable error marks it down once, a success up', () => {
+  test('[common-t367] operations report: an unavailable error marks it down once, a success up', () => {
     const lines = logger.$testCapture();
     connections.markOptional('test-area', 'cache');
     return connections.open(spec('cache', { isDown: false, opens: 0 })).then((connection) => {
@@ -87,7 +87,7 @@ describe('[46.1] connections', () => {
     });
   });
 
-  test('[46.1.4] a required one down never fails fast and is not tried in the background', async () => {
+  test('[common-t368] a required one down never fails fast and is not tried in the background', async () => {
     vi.useFakeTimers();
     const state = { isDown: false, opens: 0 };
     const connection = await connections.open(spec('main', state));
@@ -98,7 +98,7 @@ describe('[46.1] connections', () => {
     assert.equal(state.opens, 1);
   });
 
-  test('[46.1.5] users are kept once; stop ends the tries of an area', async () => {
+  test('[common-t369] users are kept once; stop ends the tries of an area', async () => {
     vi.useFakeTimers();
     const state = { isDown: true, opens: 0 };
     connections.markOptional('test-area', 'cache');
@@ -113,7 +113,7 @@ describe('[46.1] connections', () => {
     testMatch.same(connections.list(), [connection]);
   });
 
-  test('[46.1.6] a developer error of an optional connection stops the start', async () => {
+  test('[common-t370] a developer error of an optional connection stops the start', async () => {
     connections.markOptional('test-area', 'cache');
     const wrong = new DeveloperError('test.wrong-server');
     await assert.rejects(
@@ -130,7 +130,7 @@ describe('[46.1] connections', () => {
     );
   });
 
-  test('[46.1.7] a probe that times out is logged; no other try runs while it is out, its late success brings it up', async () => {
+  test('[common-t371] a probe that times out is logged; no other try runs while it is out, its late success brings it up', async () => {
     vi.useFakeTimers();
     const lines = logger.$testCapture();
     connections.markOptional('test-area', 'cache');
@@ -172,7 +172,7 @@ describe('[46.1] connections', () => {
     assert.equal(connection.isUp, true);
   });
 
-  test('[46.1.8] the probe deadline comes from CONNECTIONS_PROBE_TIMEOUT_MS', async () => {
+  test('[common-t372] the probe deadline comes from CONNECTIONS_PROBE_TIMEOUT_MS', async () => {
     vi.useFakeTimers();
     config.load({ sources: [testTool.source({ CONNECTIONS_PROBE_TIMEOUT_MS: '500' }, 'env')] });
     const lines = logger.$testCapture();
@@ -195,7 +195,7 @@ describe('[46.1] connections', () => {
     assert.ok(probes >= 2);
   });
 
-  test('[46.1.9] a connection opened again after stop is tried again in the background', async () => {
+  test('[common-t373] a connection opened again after stop is tried again in the background', async () => {
     vi.useFakeTimers();
     const state = { isDown: true, opens: 0 };
     connections.markOptional('test-area', 'cache');
@@ -209,7 +209,7 @@ describe('[46.1] connections', () => {
     assert.equal(connection.isUp, true);
   });
 
-  test('[46.1.10] a probe that never settles is waited for five deadlines, then the tries go on', async () => {
+  test('[common-t374] a probe that never settles is waited for five deadlines, then the tries go on', async () => {
     vi.useFakeTimers();
     logger.$testCapture();
     connections.markOptional('test-area', 'cache');
@@ -234,7 +234,7 @@ describe('[46.1] connections', () => {
     assert.ok(probes >= 2);
   });
 
-  test('[46.1.11] a probe and an open are called on their spec, so a class with this works', async () => {
+  test('[common-t375] a probe and an open are called on their spec, so a class with this works', async () => {
     vi.useFakeTimers();
     connections.markOptional('test-area', 'pool');
     class PoolSpec {
@@ -263,8 +263,8 @@ describe('[46.1] connections', () => {
   });
 });
 
-describe('[46.2] retry backoff', () => {
-  test('[46.2.1] waits between half of the step and the step; the step doubles up to 30 s', () => {
+describe('retry backoff', () => {
+  test('[common-t376] waits between half of the step and the step; the step doubles up to 30 s', () => {
     const lowest = new RetryBackoff(() => 0);
     testMatch.same(
       Array.from({ length: 7 }, () => lowest.next()),
@@ -277,7 +277,7 @@ describe('[46.2] retry backoff', () => {
     );
   });
 
-  test('[46.2.2] reset starts from the first step again', () => {
+  test('[common-t377] reset starts from the first step again', () => {
     const backoff = new RetryBackoff(() => 0);
     backoff.next();
     backoff.next();
@@ -285,7 +285,7 @@ describe('[46.2] retry backoff', () => {
     assert.equal(backoff.next(), 500);
   });
 
-  test('[46.2.3] the default waits differ between instances (jitter)', () => {
+  test('[common-t378] the default waits differ between instances (jitter)', () => {
     const waits = new Set(Array.from({ length: 20 }, () => new RetryBackoff().next()));
     assert.ok(waits.size > 1);
     for (const wait of waits) {
@@ -293,7 +293,7 @@ describe('[46.2] retry backoff', () => {
     }
   });
 
-  test('[46.2.4] the probe pings a connected source and connects one that is not', async () => {
+  test('[common-t379] the probe pings a connected source and connects one that is not', async () => {
     const calls: string[] = [];
     const source = {
       isConnected: true,
@@ -313,8 +313,8 @@ describe('[46.2] retry backoff', () => {
   });
 });
 
-describe('[46.4] closing clients', () => {
-  test('[46.4.1] a failed close is logged as warn and never thrown', async () => {
+describe('closing clients', () => {
+  test('[common-t380] a failed close is logged as warn and never thrown', async () => {
     const lines = logger.$testCapture();
     await closing.quietly(() => Promise.reject(new TypeError('socket gone')), {
       area: 'cache',
@@ -339,8 +339,8 @@ describe('[46.4] closing clients', () => {
   });
 });
 
-describe('[46.3] checks of a setup', () => {
-  test('[46.3.1] a setup method twice and a change after attach are developer errors of the core', () => {
+describe('checks of a setup', () => {
+  test('[common-t381] a setup method twice and a change after attach are developer errors of the core', () => {
     const subject = { area: 'bucket', name: 'invoices', className: 'BucketS3' };
     setupChecks.once(undefined, 'configure', subject);
     setupChecks.open(false, subject);

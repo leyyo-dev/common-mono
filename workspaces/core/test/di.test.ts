@@ -32,8 +32,8 @@ import {
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
-describe('[6.1] tokens and keys', () => {
-  test('[6.1.1] a token carries its FQN and is unique', () => {
+describe('tokens and keys', () => {
+  test('[common-t417] a token carries its FQN and is unique', () => {
     const url = token<string>('di-test.tokens.Url');
     assert.ok(url instanceof Token);
     assert.equal(url.fqn, 'di-test.tokens.Url');
@@ -45,7 +45,7 @@ describe('[6.1] tokens and keys', () => {
     );
   });
 
-  test('[6.1.2] rejects a key that is neither a class nor a token', () => {
+  test('[common-t418] rejects a key that is neither a class nor a token', () => {
     const c = new Container();
     assert.equal(
       testTool.codeOf(() => c.get(lazyRef(() => 'x' as unknown as Token<string>))),
@@ -54,8 +54,8 @@ describe('[6.1] tokens and keys', () => {
   });
 });
 
-describe('[6.2] providers', () => {
-  test('[6.2.1] provides values, classes and factories', () => {
+describe('providers', () => {
+  test('[common-t419] provides values, classes and factories', () => {
     class Clock {
       now = 1;
     }
@@ -73,7 +73,7 @@ describe('[6.2] providers', () => {
     assert.equal(c.has(token('di-test.providers.Missing')), false);
   });
 
-  test('[6.2.2] transient providers create a new instance on every lookup', () => {
+  test('[common-t420] transient providers create a new instance on every lookup', () => {
     class Job {
       readonly id = Symbol('job');
     }
@@ -83,7 +83,7 @@ describe('[6.2] providers', () => {
     assert.equal(c.isResolved(Job), false);
   });
 
-  test('[6.2.3] rejects a second provider for the same key', () => {
+  test('[common-t421] rejects a second provider for the same key', () => {
     const NAME = token<string>('di-test.providers.Name');
     const c = new Container();
     c.provide(NAME, { useValue: 'a' });
@@ -95,7 +95,7 @@ describe('[6.2] providers', () => {
     );
   });
 
-  test('[6.2.4] tells which key is missing and who required it', () => {
+  test('[common-t422] tells which key is missing and who required it', () => {
     const MISSING = token<string>('di-test.providers.Absent');
     @Injectable()
     class Needy {
@@ -107,13 +107,13 @@ describe('[6.2] providers', () => {
     });
   });
 
-  test('[6.2.5] resolves lazy references when first needed', () => {
+  test('[common-t423] resolves lazy references when first needed', () => {
     const c = new Container();
     c.provide(Later, { useClass: lazyRef(() => Later) });
     assert.ok(c.get(lazyRef(() => Later)) instanceof Later);
   });
 
-  test('[6.2.6] closes provide() after the lock', () => {
+  test('[common-t424] closes provide() after the lock', () => {
     const c = new Container();
     c.lock();
     assert.equal(c.isLocked, true);
@@ -125,7 +125,7 @@ describe('[6.2] providers', () => {
     );
   });
 
-  test('[6.2.7] an instance of a library is provided without a module, under a typed token (site card own-instance)', async () => {
+  test('[common-t425] an instance of a library is provided without a module, under a typed token (site card own-instance)', async () => {
     /** Stand-ins for the knex and AWS SDK packages. */
     interface Knex {
       readonly url: string;
@@ -199,8 +199,8 @@ class Later {
   readonly kind = 'later';
 }
 
-describe('[6.3] @Injectable and injection', () => {
-  test('[6.3.1] finds @Injectable classes and injects lazily through accessors', () => {
+describe('@Injectable and injection', () => {
+  test('[common-t426] finds @Injectable classes and injects lazily through accessors', () => {
     let created = 0;
     @Injectable()
     class Repo {
@@ -219,7 +219,7 @@ describe('[6.3] @Injectable and injection', () => {
     assert.equal(created, 1);
   });
 
-  test('[6.3.2] allows cycles through lazy accessors', () => {
+  test('[common-t427] allows cycles through lazy accessors', () => {
     @Injectable()
     class Left {
       @Inject(lazyRef(() => Right)) accessor right!: Right;
@@ -232,7 +232,7 @@ describe('[6.3] @Injectable and injection', () => {
     assert.equal(c.get(Left).right.left, c.get(Left));
   });
 
-  test('[6.3.3] inject() resolves at construction and reports a cycle with its chain', () => {
+  test('[common-t428] inject() resolves at construction and reports a cycle with its chain', () => {
     @Injectable()
     class A {
       readonly b: unknown = inject(lazyRef(() => B));
@@ -245,14 +245,14 @@ describe('[6.3] @Injectable and injection', () => {
     assert.throws(() => c.get(A), { message: /Dependency cycle: A → B → A/ });
   });
 
-  test('[6.3.4] inject() works only while the container creates an instance', () => {
+  test('[common-t429] inject() works only while the container creates an instance', () => {
     assert.equal(
       testTool.codeOf(() => inject(Later)),
       'leyyo.core.di.no-context',
     );
   });
 
-  test('[6.3.5] rejects constructors that take parameters', () => {
+  test('[common-t430] rejects constructors that take parameters', () => {
     @Injectable()
     class WithArgs {
       constructor(readonly name: string) {}
@@ -264,7 +264,7 @@ describe('[6.3] @Injectable and injection', () => {
     );
   });
 
-  test('[6.3.6] an abstract class is provided by the class that declares it', () => {
+  test('[common-t431] an abstract class is provided by the class that declares it', () => {
     abstract class Cache {
       abstract read(): string;
     }
@@ -285,7 +285,7 @@ describe('[6.3] @Injectable and injection', () => {
     );
   });
 
-  test('[6.3.7] rejects two classes declaring the same abstract key', () => {
+  test('[common-t432] rejects two classes declaring the same abstract key', () => {
     abstract class Store {
       readonly kind = 'store';
     }
@@ -300,7 +300,7 @@ describe('[6.3] @Injectable and injection', () => {
     );
   });
 
-  test('[6.3.8] an assigned accessor wins over injection', () => {
+  test('[common-t433] an assigned accessor wins over injection', () => {
     @Injectable()
     class Dep {}
     @Injectable()
@@ -314,14 +314,14 @@ describe('[6.3] @Injectable and injection', () => {
     assert.equal(user.dep, fake);
   });
 
-  test('[6.3.9] @Inject rejects a value that is not a key', () => {
+  test('[common-t434] @Inject rejects a value that is not a key', () => {
     assert.equal(
       testTool.codeOf(() => Inject('Repo' as unknown as Token<string>)),
       'leyyo.core.di.invalid-key',
     );
   });
 
-  test('[6.3.10] instances created with new resolve from the global container', () => {
+  test('[common-t435] instances created with new resolve from the global container', () => {
     const LABEL = token<string>('di-test.injection.Label');
     @Injectable()
     class Labeled {
@@ -331,7 +331,7 @@ describe('[6.3] @Injectable and injection', () => {
     assert.equal(new Labeled().label, 'global');
   });
 
-  test('[6.3.11] two services that import each other, with no module; one lazyRef closes the cycle (site card no-modules)', async () => {
+  test('[common-t436] two services that import each other, with no module; one lazyRef closes the cycle (site card no-modules)', async () => {
     // order.service.ts first: it loads payment.service.ts, whose lazyRef reads OrderService later.
     const { OrderService } = await import('./fixtures/no-modules/order.service.ts');
     const { PaymentService } = await import('./fixtures/no-modules/payment.service.ts');
@@ -342,7 +342,7 @@ describe('[6.3] @Injectable and injection', () => {
     assert.equal(c.get(PaymentService).orders.payments, c.get(PaymentService));
   });
 
-  test('[6.3.12] inject() needs the class as a value: with import type it does not compile (site card standard-decorators)', async () => {
+  test('[common-t437] inject() needs the class as a value: with import type it does not compile (site card standard-decorators)', async () => {
     const fixture = fileURLToPath(
       new URL('fixtures/standard-decorators/order.service.ts', import.meta.url),
     );
@@ -381,8 +381,8 @@ describe('[6.3] @Injectable and injection', () => {
   });
 });
 
-describe('[6.4] async providers and bootstrap', () => {
-  test('[6.4.1] resolves async factories at init, in parallel, after their dependencies', async () => {
+describe('async providers and bootstrap', () => {
+  test('[common-t438] resolves async factories at init, in parallel, after their dependencies', async () => {
     const order: string[] = [];
     const URL = token<string>('di-test.async.Url');
     const CONN = token<string>('di-test.async.Conn');
@@ -412,7 +412,7 @@ describe('[6.4] async providers and bootstrap', () => {
     testMatch.same(order, ['conn', 'cache']);
   });
 
-  test('[6.4.2] collects every failed provider into one error', async () => {
+  test('[common-t439] collects every failed provider into one error', async () => {
     const A = token<string>('di-test.async.FailA');
     const B = token<string>('di-test.async.FailB');
     const C = token<string>('di-test.async.DependsOnA');
@@ -437,7 +437,7 @@ describe('[6.4] async providers and bootstrap', () => {
     );
   });
 
-  test('[6.4.3] rejects factory dependency cycles before running any factory', async () => {
+  test('[common-t440] rejects factory dependency cycles before running any factory', async () => {
     const X = token<number>('di-test.async.CycleX');
     const Y = token<number>('di-test.async.CycleY');
     let calls = 0;
@@ -455,7 +455,7 @@ describe('[6.4] async providers and bootstrap', () => {
     assert.equal(calls, 0);
   });
 
-  test('[6.4.4] creates eager singletons at init', async () => {
+  test('[common-t441] creates eager singletons at init', async () => {
     let created = 0;
     @Injectable({ eager: true })
     class Warm {
@@ -469,7 +469,7 @@ describe('[6.4] async providers and bootstrap', () => {
     assert.equal(c.isResolved(Warm), true);
   });
 
-  test('[6.4.5] an async factory cannot be transient', () => {
+  test('[common-t442] an async factory cannot be transient', () => {
     const T = token<number>('di-test.async.Transient');
     const c = new Container();
     c.provide(T, { useFactory: () => Promise.resolve(1), scope: 'transient' });
@@ -479,7 +479,7 @@ describe('[6.4] async providers and bootstrap', () => {
     );
   });
 
-  test('[6.4.6] a key provided by a transient class gives a new instance every time', () => {
+  test('[common-t443] a key provided by a transient class gives a new instance every time', () => {
     abstract class Clock {
       abstract now(): number;
     }
@@ -493,7 +493,7 @@ describe('[6.4] async providers and bootstrap', () => {
     assert.notEqual(c.get(Clock), c.get(Clock));
   });
 
-  test('[6.4.7] init keeps the scope of a factory dependency and refuses a captured call scope', async () => {
+  test('[common-t444] init keeps the scope of a factory dependency and refuses a captured call scope', async () => {
     const MADE = token<object>('di-test.async.Made');
     const USER = token<object>('di-test.async.User');
     const c = new Container();
@@ -518,7 +518,7 @@ describe('[6.4] async providers and bootstrap', () => {
     );
   });
 
-  test('[6.4.8] an instance a factory made reads its @Inject accessors from that container', () => {
+  test('[common-t445] an instance a factory made reads its @Inject accessors from that container', () => {
     const NAME = token<string>('di-test.async.Name');
     class Greeter {
       @Inject(NAME) accessor name!: string;
@@ -530,7 +530,7 @@ describe('[6.4] async providers and bootstrap', () => {
     assert.equal(c.get(GREETER).name, 'own');
   });
 
-  test('[6.4.9] an async factory that never settles fails init within its time, by its name', async () => {
+  test('[common-t446] an async factory that never settles fails init within its time, by its name', async () => {
     const STUCK = token<string>('di-test.async.Stuck');
     const FAST = token<string>('di-test.async.Fast');
     const c = new Container();
@@ -550,7 +550,7 @@ describe('[6.4] async providers and bootstrap', () => {
     assert.equal(c.get(FAST), 'fast');
   });
 
-  test('[6.4.10] an async value that settles after its time limit is disposed, never stored', async () => {
+  test('[common-t447] an async value that settles after its time limit is disposed, never stored', async () => {
     const LATE = token<object>('di-test.async.Late');
     let isDisposed = false;
     const late = {
@@ -576,7 +576,7 @@ describe('[6.4] async providers and bootstrap', () => {
     assert.ok(!c.isResolved(LATE));
   });
 
-  test('[6.4.11] an @Inject accessor without a provider fails the start, not its first read', async () => {
+  test('[common-t448] an @Inject accessor without a provider fails the start, not its first read', async () => {
     const MAILER = token<string>('di-test.lock.Mailer');
     const ARCHIVE = token<string>('di-test.lock.Archive');
     @Injectable()
@@ -613,7 +613,7 @@ describe('[6.4] async providers and bootstrap', () => {
     assert.equal(c.get(Notifier).templates.mailer, 'smtp');
   });
 
-  test('[6.4.12] the accessors a controller reaches are checked at the start, before any call creates it', async () => {
+  test('[common-t449] the accessors a controller reaches are checked at the start, before any call creates it', async () => {
     const AUDIT = token<string>('di-test.lock.Audit');
     const hostDef = defineHost({ fqn: 'di-test.lock.Controller', context: 'http' });
     const Host = hostDef.factory(() => hostDef.decorate());
@@ -635,8 +635,8 @@ describe('[6.4] async providers and bootstrap', () => {
   });
 });
 
-describe('[6.5] fork, order and test helpers', () => {
-  test('[6.5.1] fork creates a separate injectable class with its own FQN and instance', () => {
+describe('fork, order and test helpers', () => {
+  test('[common-t450] fork creates a separate injectable class with its own FQN and instance', () => {
     @Injectable()
     class Client {
       readonly id = Symbol('client');
@@ -649,7 +649,7 @@ describe('[6.5] fork, order and test helpers', () => {
     assert.notEqual(c.get(Replica), c.get(Client));
   });
 
-  test('[6.5.2] orders keys after their dependencies, also through other keys', () => {
+  test('[common-t451] orders keys after their dependencies, also through other keys', () => {
     @Injectable()
     class Db {}
     @Injectable()
@@ -664,9 +664,9 @@ describe('[6.5] fork, order and test helpers', () => {
     testMatch.same(c.order([Api, Db]), [Db, Api]);
   });
 
-  test('[6.5.3] $testOverride replaces a provider after the lock; $testReset forgets everything', () => {
+  test('[common-t452] $testOverride replaces a provider after the lock; $testReset forgets everything', () => {
     const MODE = token<string>('di-test.helpers.Mode');
-    // No classes: the lock checks the accessors of every controller it sees (test [6.4.12]'s).
+    // No classes: the lock checks the accessors of every controller it sees (common-t449's).
     const c = new Container({ classes: [] });
     c.provide(MODE, { useValue: 'real' });
     c.lock();
@@ -677,7 +677,7 @@ describe('[6.5] fork, order and test helpers', () => {
     assert.equal(c.has(MODE), false);
   });
 
-  test('[6.5.4] containerOf gives the container that created the instance, the global one for new', () => {
+  test('[common-t453] containerOf gives the container that created the instance, the global one for new', () => {
     @Injectable()
     class Host {}
     const own = new Container({ classes: [Host] });
@@ -687,8 +687,8 @@ describe('[6.5] fork, order and test helpers', () => {
   });
 });
 
-describe('[6.6] graph', () => {
-  test('[6.6.1] emits components dependencies first and finds the cycle path', () => {
+describe('graph', () => {
+  test('[common-t454] emits components dependencies first and finds the cycle path', () => {
     const edges: Record<string, string[]> = { a: ['b'], b: ['c'], c: ['b'], d: [] };
     const edgesOf = (node: string): string[] => edges[node] ?? [];
     const components = stronglyConnected(['a', 'b', 'c', 'd'], edgesOf);
@@ -698,6 +698,83 @@ describe('[6.6] graph', () => {
     testMatch.same(
       cycleIn(['x'], () => ['x']),
       ['x', 'x'],
+    );
+  });
+});
+
+describe('async factories reached through classes (common-147)', () => {
+  test('[common-t455] an async factory that needs a class calling inject() on another async factory waits for it', async () => {
+    const DB = token<string>('di-test.reach.Db');
+    const REPORTS = token<string>('di-test.reach.Reports');
+    @Injectable()
+    class Repo {
+      readonly db = inject(DB);
+    }
+    const c = new Container({ classes: [Repo] });
+    c.provide(DB, {
+      useFactory: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return 'db';
+      },
+    });
+    c.provide(REPORTS, {
+      useFactory: (repo: Repo) => Promise.resolve(`reports(${repo.db})`),
+      deps: [Repo],
+    });
+    await c.init();
+    assert.equal(c.get(REPORTS), 'reports(db)');
+  });
+
+  test('[common-t456] a loop of async factories through inject() is a cycle, not not-ready', async () => {
+    const A = token<string>('di-test.reach.LoopA');
+    const B = token<string>('di-test.reach.LoopB');
+    @Injectable()
+    class NeedsB {
+      readonly b = inject(B);
+    }
+    @Injectable()
+    class NeedsA {
+      readonly a = inject(A);
+    }
+    const c = new Container({ classes: [NeedsA, NeedsB] });
+    c.provide(A, { useFactory: async (x: NeedsB) => Promise.resolve(x.b), deps: [NeedsB] });
+    c.provide(B, { useFactory: async (x: NeedsA) => Promise.resolve(x.a), deps: [NeedsA] });
+    const error = await testTool.rejectionOf(c.init());
+    const items = error instanceof MultipleError ? error.items : [error];
+    assert.ok(items.length > 0);
+    assert.equal(
+      items.every((i) => i instanceof DeveloperError && i.code === 'leyyo.core.di.cycle'),
+      true,
+    );
+  });
+
+  test('[common-t457] a failed async factory answers its own error on later reads', async () => {
+    const DOWN = token<string>('di-test.reach.Down');
+    const c = new Container();
+    c.provide(DOWN, { useFactory: () => Promise.reject(new Error('db down')) });
+    const error = await testTool.rejectionOf(c.init());
+    assert.ok(error instanceof MultipleError);
+    const read = testTool.errorOf(() => c.get(DOWN));
+    assert.ok(read instanceof ProviderError);
+    assert.equal(read, error.items[0]);
+  });
+
+  test('[common-t458] inject() in a factory run while a class is constructed is charged to the factory', () => {
+    const CLOCK = token<string>('di-test.reach.Clock');
+    const STAMP = token<string>('di-test.reach.Stamp');
+    @Injectable()
+    class Audit {
+      readonly stamp = inject(STAMP);
+    }
+    const c = new Container({ classes: [Audit] });
+    c.provide(CLOCK, { useValue: 'now' });
+    c.provide(STAMP, { useFactory: () => `stamp(${inject(CLOCK)})` });
+    assert.equal(c.get(Audit).stamp, 'stamp(now)');
+    // The factory depends on the clock, so the clock comes first; charged to Audit, the factory
+    // would have no dependency and keep the order it was given.
+    testMatch.same(
+      c.order([STAMP, CLOCK]).map((k) => k.fqn),
+      ['di-test.reach.Clock', 'di-test.reach.Stamp'],
     );
   });
 });

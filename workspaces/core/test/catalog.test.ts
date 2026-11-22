@@ -22,8 +22,8 @@ function setup(...names: string[]) {
 
 const greeterModule = () => import('./fixtures/unit-greeter.ts');
 
-describe('[8.1] catalog and loading', () => {
-  test('[8.1.1] knows the entries of a unit before anything is loaded', () => {
+describe('catalog and loading', () => {
+  test('[common-t294] knows the entries of a unit before anything is loaded', () => {
     const unit = defineUnit('unit-test.catalog.Known', {
       entries: { 'unit-test.catalog.known.Thing': () => Promise.resolve() },
     });
@@ -45,7 +45,7 @@ describe('[8.1] catalog and loading', () => {
     );
   });
 
-  test('[8.1.2] a unit loaded before the start joins the start', async () => {
+  test('[common-t295] a unit loaded before the start joins the start', async () => {
     const { greeterLog, GREETING, Greeter } = await greeterModule();
     greeterLog.length = 0;
     const unit = defineUnit('unit-test.catalog.Early', {
@@ -65,7 +65,7 @@ describe('[8.1] catalog and loading', () => {
     testMatch.same(greeterLog, ['bootstrap early', 'shutdown greeter']);
   });
 
-  test('[8.1.3] a unit loaded while running resolves its providers and runs its hooks at once', async () => {
+  test('[common-t296] a unit loaded while running resolves its providers and runs its hooks at once', async () => {
     const lateModule = () => import('./fixtures/unit-late.ts');
     const unit = defineUnit('unit-test.catalog.Late', {
       entries: { 'unit-test.late.LateGreeter': lateModule },
@@ -86,7 +86,7 @@ describe('[8.1] catalog and loading', () => {
     testMatch.same(lateLog, ['bootstrap late', 'shutdown late']);
   });
 
-  test('[8.1.4] loads dependencies first and shares one load between callers', async () => {
+  test('[common-t297] loads dependencies first and shares one load between callers', async () => {
     const order: string[] = [];
     const base = defineUnit('unit-test.catalog.Base', {
       entries: {
@@ -116,14 +116,14 @@ describe('[8.1] catalog and loading', () => {
     assert.equal(top.state, 'failed');
   });
 
-  test('[8.1.5] resolve() rejects an FQN that no unit lists', async () => {
+  test('[common-t298] resolve() rejects an FQN that no unit lists', async () => {
     const error = await testTool.rejectionOf(catalog.resolve('unit-test.catalog.Nowhere'));
     assert.equal((error as DeveloperError).code, 'leyyo.core.catalog.unknown-entry');
   });
 });
 
-describe('[8.2] failures', () => {
-  test('[8.2.1] a failing hook hides the unit, shuts down what it created, and a retry works', async () => {
+describe('failures', () => {
+  test('[common-t299] a failing hook hides the unit, shuts down what it created, and a retry works', async () => {
     const brokenModule = () => import('./fixtures/unit-broken.ts');
     const unit = defineUnit('unit-test.catalog.Broken', {
       entries: {
@@ -148,7 +148,7 @@ describe('[8.2] failures', () => {
     testMatch.same(brokenLog, ['pool closed', 'broken started']);
   });
 
-  test('[8.2.2] an entry whose module defines no target with its FQN fails the load', async () => {
+  test('[common-t300] an entry whose module defines no target with its FQN fails the load', async () => {
     const unit = defineUnit('unit-test.catalog.Plain', {
       entries: { 'unit-test.plain.Value': () => import('./fixtures/unit-plain.ts') },
     });
@@ -156,7 +156,7 @@ describe('[8.2] failures', () => {
     assert.equal((error as DeveloperError).code, 'leyyo.core.unit.entry-missing');
   });
 
-  test('[8.2.3] reports units that depend on each other', async () => {
+  test('[common-t301] reports units that depend on each other', async () => {
     const left = defineUnit('unit-test.catalog.Left', {
       deps: [() => right],
       entries: {},
@@ -169,7 +169,7 @@ describe('[8.2] failures', () => {
     assert.equal((error as DeveloperError).code, 'leyyo.core.unit.cycle');
   });
 
-  test('[8.2.4] refuses to load after the application stopped', async () => {
+  test('[common-t302] refuses to load after the application stopped', async () => {
     const unit = defineUnit('unit-test.catalog.TooLate', { entries: {} });
     const { lifecycle, options } = setup();
     await lifecycle.start();
@@ -178,7 +178,7 @@ describe('[8.2] failures', () => {
     assert.equal((error as DeveloperError).code, 'leyyo.core.unit.lifecycle-busy');
   });
 
-  test('[8.2.5] wraps an import failure', async () => {
+  test('[common-t303] wraps an import failure', async () => {
     const unit = defineUnit('unit-test.catalog.Missing', {
       entries: { 'unit-test.missing.Thing': () => Promise.reject(new Error('module not found')) },
     });
@@ -186,7 +186,7 @@ describe('[8.2] failures', () => {
     assert.ok(error instanceof UnitLoadError);
   });
 
-  test('[8.2.6] a unit that keeps failing keeps a bounded number of reports; the rest is counted and logged', async () => {
+  test('[common-t304] a unit that keeps failing keeps a bounded number of reports; the rest is counted and logged', async () => {
     const unit = defineUnit('unit-test.catalog.Retried', {
       entries: { 'unit-test.retried.Failing': () => import('./fixtures/unit-retried.ts') },
     });

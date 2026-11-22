@@ -8,8 +8,8 @@ import en from '../src/assets/i18n/en.json' with { type: 'json' };
 const texts = en as Record<string, Record<string, string> | undefined>;
 const PREFIX = 'leyyo.core.';
 
-describe('[49.1] en texts', () => {
-  test('[49.1.1] every value of every literal of the core has a text, and nothing else', () => {
+describe('en texts', () => {
+  test('[common-t1077] every value of every literal of the core has a text, and nothing else', () => {
     const literals = stereotypes.list('literal').filter((e) => e.name.startsWith(PREFIX));
     assert.ok(literals.length > 0);
     for (const { name, target } of literals) {
@@ -18,7 +18,7 @@ describe('[49.1] en texts', () => {
     }
   });
 
-  test('[49.1.2] the literal lists that are exported carry their FQN', async () => {
+  test('[common-t1078] the literal lists that are exported carry their FQN', async () => {
     const core = await import('@leyyo/core');
     const lists = Object.entries(core).filter(([key]) => key.endsWith('Items'));
     assert.ok(lists.length > 0);
@@ -27,7 +27,7 @@ describe('[49.1] en texts', () => {
     }
   });
 
-  test('[49.1.3] every error class of the core has a text', () => {
+  test('[common-t1079] every error class of the core has a text', () => {
     const errors = texts['leyyo.core.error'] ?? {};
     const classes = stereotypes
       .list('error')
