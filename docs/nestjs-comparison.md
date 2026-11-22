@@ -25,7 +25,7 @@ piecemeal.
 - **Defects against defects:** Leyyo's open audit items against Nest's everyday pitfalls (section
   26), never Leyyo's design against Nest's bugs or the other way round.
 - **Measured against measured:** speed, cold start and throughput are claims until the benchmark
-  against Nest (`docs/todo.md` [78]) runs; the text says so where it makes one.
+  against Nest (`docs/todo.md`, common-78) runs; the text says so where it makes one.
 
 ## 1. Decorators and metadata
 
@@ -956,15 +956,15 @@ use have found in Nest, and more may come.
 
 ## Still being built
 
-| Item                                                      | Where                                 |
-| --------------------------------------------------------- | ------------------------------------- |
-| Catalogs (units) generated from the manifest              | leyyo/cli-mono `docs/todo.md` [1]     |
-| GraphQL: the Angular client                               | leyyo/graphql-mono `docs/todo.md` [2] |
-| Event sourcing                                            | `docs/todo.md` [15]                   |
-| A Temporal driver for sagas that wait for days            | leyyo/saga-mono `docs/todo.md` [5]    |
-| Master keys of the key ring in a KMS                      | leyyo/protect-mono `docs/todo.md` [1] |
-| `leyyo dev` for several services together                 | leyyo/cli-mono `docs/todo.md` [22]    |
-| Checks compiled into one function (typia is faster today) | `docs/todo.md` [65]                   |
-| `leyyo convert nest` (a ts-morph codemod)                 | `docs/todo.md` [4], leyyo/cli-mono    |
-| Benchmarks against Nest                                   | `docs/todo.md` [78]                   |
-| Angular forms from the type records; Dart models          | `docs/todo.md` [66], [67]             |
+| Item                                                      | Where                                |
+| --------------------------------------------------------- | ------------------------------------ |
+| Catalogs (units) generated from the manifest              | `docs/todo.md`, cli-1                |
+| GraphQL: the Angular client                               | `docs/todo.md`, graphql-2            |
+| Event sourcing                                            | `docs/todo.md`, common-15            |
+| A Temporal driver for sagas that wait for days            | `docs/todo.md`, saga-5               |
+| Master keys of the key ring in a KMS                      | `docs/todo.md`, protect-1            |
+| `leyyo dev` for several services together                 | `docs/todo.md`, cli-22               |
+| Checks compiled into one function (typia is faster today) | `docs/todo.md`, common-65            |
+| `leyyo convert nest` (a ts-morph codemod)                 | `docs/todo.md`, cli-32               |
+| Benchmarks against Nest                                   | `docs/todo.md`, common-78            |
+| Angular forms from the type records; Dart models          | `docs/todo.md`, common-66, common-67 |

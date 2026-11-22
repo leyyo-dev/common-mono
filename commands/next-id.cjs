@@ -1,16 +1,21 @@
 'use strict';
 
 /**
- * The ids of the leyyo projects' numbered things (to-do items, use cases): `{project}-{n}`, where
- * `n` comes from one counter per project, shared by every kind and never going back, so a number
- * is never given twice, also after its item was deleted (the leyyo `tdo` rules). The counters
- * live in `docs/ids.json`.
+ * The ids of the leyyo projects' numbered things: `{project}-{kind}{n}` (`t` a test, `u` a use
+ * case, `e` an edge case, `d` a mistake not to make) and `{project}-{n}` for to-do items, where `n`
+ * comes from one counter per project, shared by every kind and never going back, so a number is
+ * never given twice, also after its thing was deleted (the leyyo `tdo` and `tst` rules). The
+ * counters live in `docs/ids.json`.
  *
- *   node commands/next-id.cjs <project> [count]   takes the next ids of a project and prints them
- *   node commands/next-id.cjs --check             checks the to-do list and every use-case file
+ *   node commands/next-id.cjs <project> [count] [--kind t|u|e|d]   takes the next ids and prints them
+ *   node commands/next-id.cjs --check                               checks every id of every project
  *
- * `--check` fails when an id is above its project's counter (taken by hand, not from here) or
- * is used twice within its project across the to-do list and the use cases.
+ * `--check` reads the to-do list, the label lines of every `docs/use-cases.md` (`**server-u43**
+ * server-t1290, ...`), the use-case headings still numbered the old way (`## [server-43] Title`)
+ * and the test names of every `*.test.ts` and of the shared suites and helpers that define tests
+ * (`src/testing`, `src/vitest`, `test/`). It fails when an id is above its project's counter
+ * (taken by hand, not from here), when a number is used twice within its project, or when a use
+ * case names a test that does not exist.
  */
 
 const fs = require('node:fs');
@@ -44,7 +49,7 @@ function readIds() {
   return JSON.parse(fs.readFileSync(IDS, 'utf8'));
 }
 
-function take(project, count) {
+function take(project, count, kind) {
   if (!PROJECT.test(project)) {
     console.error(`not a project name: ${project} (its folder without -mono, e.g. server)`);
     process.exit(2);
@@ -56,43 +61,71 @@ function take(project, count) {
     const sorted = Object.fromEntries(Object.keys(ids).sort().map((k) => [k, ids[k]]));
     fs.writeFileSync(`${IDS}.tmp`, `${JSON.stringify(sorted, null, 2)}\n`);
     fs.renameSync(`${IDS}.tmp`, IDS);
-    return Array.from({ length: count }, (_, i) => `${project}-${from + i}`);
+    return Array.from({ length: count }, (_, i) => `${project}-${kind}${from + i}`);
   });
 }
 
-function sources() {
-  const files = [path.join(MONO, 'docs', 'todo.md')];
-  for (const dir of fs.readdirSync(LEYYO)) {
-    const file = path.join(LEYYO, dir, 'docs', 'use-cases.md');
-    if (fs.existsSync(file)) files.push(file);
+function walk(dir, test, out) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.name === 'node_modules' || e.name === 'dist' || e.name.startsWith('.') || e.name === '_backup') continue;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) walk(full, test, out);
+    else if (test(e.name)) out.push(full);
   }
-  return files;
+  return out;
 }
 
 function check() {
   const ids = readIds();
-  const seen = new Map();
+  const numbers = new Map();
+  const tests = new Set();
+  const named = [];
   const problems = [];
-  const pattern = /^(?:- |#+ )\[([a-z0-9]+)-(\d+)\]/gm;
-  for (const file of sources()) {
+  const at = (file, text, index) => `${path.relative(LEYYO, file)}:${text.slice(0, index).split('\n').length}`;
+  const add = (project, kind, n, where) => {
+    const id = `${project}-${kind}${n}`;
+    if (n > (ids[project] ?? 0)) problems.push(`${where}: ${id} is above the counter of ${project} (${ids[project] ?? 0})`);
+    const key = `${project}-${n}`;
+    if (numbers.has(key)) problems.push(`${where}: number ${key} is used twice (${id}, also ${numbers.get(key)})`);
+    else numbers.set(key, `${id} at ${where}`);
+  };
+  const todo = path.join(MONO, 'docs', 'todo.md');
+  const todoText = fs.readFileSync(todo, 'utf8');
+  for (const m of todoText.matchAll(/^- \[([a-z0-9]+)-(\d+)\]/gm)) add(m[1], '', +m[2], at(todo, todoText, m.index));
+  for (const dir of fs.readdirSync(LEYYO)) {
+    const file = path.join(LEYYO, dir, 'docs', 'use-cases.md');
+    if (!fs.existsSync(file)) continue;
     const text = fs.readFileSync(file, 'utf8');
-    for (const m of text.matchAll(pattern)) {
-      const id = `${m[1]}-${m[2]}`;
-      const where = `${path.relative(LEYYO, file)}:${text.slice(0, m.index).split('\n').length}`;
-      if (+m[2] > (ids[m[1]] ?? 0)) problems.push(`${where}: ${id} is above the counter of ${m[1]} (${ids[m[1]] ?? 0})`);
-      if (seen.has(id)) problems.push(`${where}: ${id} is used twice (also ${seen.get(id)})`);
-      else seen.set(id, where);
+    for (const m of text.matchAll(/^#+ \[([a-z0-9]+)-(\d+)\]/gm)) add(m[1], 'u', +m[2], at(file, text, m.index));
+    for (const m of text.matchAll(/^\*\*([a-z0-9]+)-([ued])(\d+)\*\*(.*)$/gm)) {
+      const where = at(file, text, m.index);
+      add(m[1], m[2], +m[3], where);
+      for (const t of m[4].split(' — ')[0].matchAll(/\b([a-z0-9]+-t\d+)\b/g)) named.push([t[1], where]);
     }
   }
+  // Test files, and the shared suites and helpers that define tests (`src/testing`, `src/vitest`, `test/`)
+  const isTestSource = (file) =>
+    file.endsWith('.test.ts') || (file.endsWith('.ts') && !file.endsWith('.d.ts') && /\/(test|testing|vitest)\//.test(file));
+  for (const file of walk(LEYYO, (n) => n.endsWith('.ts'), []).filter(isTestSource)) {
+    const text = fs.readFileSync(file, 'utf8');
+    for (const m of text.matchAll(/[(,]\s*['"`]\[([a-z0-9]+)-t(\d+)\] /g)) {
+      add(m[1], 't', +m[2], at(file, text, m.index));
+      tests.add(`${m[1]}-t${m[2]}`);
+    }
+  }
+  for (const [id, where] of named) if (!tests.has(id)) problems.push(`${where}: ${id} names no test`);
   for (const p of problems) console.error(p);
-  console.log(problems.length === 0 ? `ok, ${seen.size} ids` : `${problems.length} problem(s)`);
+  console.log(problems.length === 0 ? `ok, ${numbers.size} ids (${tests.size} tests)` : `${problems.length} problem(s)`);
   process.exit(problems.length === 0 ? 0 : 1);
 }
 
-const [arg, count] = process.argv.slice(2);
-if (arg === undefined) {
-  console.error('usage: node commands/next-id.cjs <project> [count] | --check');
+const args = process.argv.slice(2);
+const kindAt = args.indexOf('--kind');
+const kind = kindAt === -1 ? '' : (args.splice(kindAt, 2)[1] ?? '');
+const [arg, count] = args;
+if (arg === undefined || !/^[tued]?$/.test(kind)) {
+  console.error('usage: node commands/next-id.cjs <project> [count] [--kind t|u|e|d] | --check');
   process.exit(2);
 }
 if (arg === '--check') check();
-else console.log(take(arg, Math.max(1, Number(count ?? 1) || 1)).join('\n'));
+else console.log(take(arg, Math.max(1, Number(count ?? 1) || 1), kind).join('\n'));

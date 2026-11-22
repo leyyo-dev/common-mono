@@ -1,0 +1,66 @@
+# Release plan
+
+The plan for the first public release of Leyyo, agreed with the user on 2026-11-22: 1.0 within two
+to three months, about twelve weeks from 2026-11-23. The work items live in `docs/todo.md`; this
+file holds the decisions and the order.
+
+## Decisions
+
+| Topic                     | Decision                                                                                                                                                                                                             |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Domain                    | `leyyo.net` (the site at `leyyo.net`, the docs at `docs.leyyo.net`)                                                                                                                                                  |
+| Stable, 1.0               | Every package that is not a driver: leyyo/core, the contracts, the `base` package of every monorepo, rule, security, caller, app, log, test, cli, and the rest of the platform                                       |
+| Stable drivers, 1.0       | The main path a first user takes: `@leyyo/server-node`, `@leyyo/server-express`, `@leyyo/server-fastify`, `@leyyo/sql-postgres`, `@leyyo/broker-kafka`, `@leyyo/cache-redis`; the list grows only by the user's word |
+| Experimental drivers, 0.x | Every other driver (a package that binds one technology): published with the release, marked experimental in its README and on the site, no stability promise until it moves to 1.0                                  |
+| Runtime                   | Node.js 26 and later, ESM only; edge runtimes are not a 1.0 target, but nothing in the public API may block them later (see "Edge readiness")                                                                        |
+
+Versions follow the packages' own versioning: a stable package goes to `1.0.0`, an experimental one
+stays at `0.x`. Only minor and major versions go to npm (`npm.1.4`).
+
+## Order
+
+1. **Weeks 1–2, scope and safety.** Close the `hot` items. Add a shared input fuzz suite: the
+   same requests (queries, bodies, headers, multipart) sent to node, Express and Fastify, their
+   answers compared, so the input-edge defects (inherited query keys, `__proto__`, header spoofing)
+   are found by a test, not one by one. Mark every package stable or experimental.
+2. **Weeks 3–6, stabilization of the stable packages.** The `mid` items that touch stable packages,
+   project by project (`tdo.2`); the edge-readiness abstractions that change the public API; the
+   benchmark against NestJS (common-78); a security review of security-mono, caller-mono, protect-mono and the
+   input pipeline.
+3. **End of week 6, API freeze.** From here a stable package takes only fixes; new features go to a
+   list for after 1.0.
+4. **Weeks 1–10, documentation in parallel** (leyyo/site, `site-*` items): getting started with
+   `leyyo new`, the concepts in order (what is familiar from NestJS first), a page for readers
+   coming from NestJS, a page for every stable package, the test catalog with use cases, edge cases
+   and common mistakes, and the playbook service as an end-to-end check.
+5. **Weeks 9–10, release candidate.** `1.0.0-rc` of the stable packages on npm, a few early users,
+   `SECURITY.md`, a changelog, the versioning and deprecation policy, the Node.js requirement
+   written out.
+6. **Weeks 11–12, 1.0.**
+
+## 1.0 scope
+
+Agreed with the user on 2026-11-22: every `hot` item, and these `mid` items of `docs/todo.md`, by
+the question "would doing it after 1.0 break users, or spoil the first impression?". The other `mid`
+items went down to `low` that day.
+
+**Scope gate.** Until the release, a new item takes `mid` only when the answer to that question is
+yes; everything else goes in as `low`. **Weekly check:** `node commands/todo-stats.cjs` counts the
+open 1.0 scope (`hot` and `mid`) per project; on 2026-11-22 it was 109 (5 hot, 104 mid). By the end
+of week 4 the API-changing groups should be nearly done, or the freeze of week 6 is at risk.
+
+- **Edge, public API (docs/edge.md)** (25): common-210, common-211, common-212, common-213, common-214, common-215, app-35, bucket-21, server-72, websocket-30, graphql-31, sql-22, entity-77, entity-78, broker-30, queue-27, pubsub-19, scheduler-32, migrate-3, doc-22, template-12, protect-9, http-36, payment-44, mqtt-27.
+- **Wire formats and contracts that are hard to change later** (9): broker-12, queue-12, saga-6, security-4, entity-33, server-25, server-42, server-26, server-39.
+- **Security and correctness** (23): common-216, common-156, cli-412, cli-29, app-17, broker-5, broker-8, queue-7, bucket-22, cache-4, caller-5, caller-6, caller-10, document-6, entity-35, scheduler-14, server-27, server-30, server-315, security-11, sql-7, rule-15, doc-110.
+- **Release mechanics and first impression** (20): common-221, common-222, common-223, common-224, common-228, common-229, common-230, common-231, common-232, cli-33, test-2, graphql-6, grpc-19, site-3, site-4, site-5, site-6, site-7, site-8, site-10.
+- **README and shipped docs that are wrong (cheap; they feed llms.md)** (27): app-10, app-11, cache-5, caller-8, caller-9, cli-18, cli-19, cli-20, cli-21, doc-7, entity-32, http-12, http-13, mqtt-9, orm-3, pubsub-3, queue-9, queue-10, rule-11, rule-12, rule-13, scheduler-15, server-32, sql-10, text-1, text-2, util-3.
+
+## Edge readiness
+
+Edge runtimes (Cloudflare Workers, Deno, Bun, Vercel Edge) are not supported in 1.0, but the user
+decided on 2026-11-22 that nothing may stand in their way later: every Node.js-specific dependency
+goes behind an abstraction before the API freeze, its Node.js implementation doing exactly what the
+code does today, so an edge implementation can be added later without a breaking change and
+without cutting a feature. What cannot run on an edge runtime by its nature (a pooled TCP driver,
+a long-lived consumer, FTP or SSH) is marked as Node.js-only, not removed. The design is `docs/edge.md`;
+the items are in `docs/todo.md`.

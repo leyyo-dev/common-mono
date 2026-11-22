@@ -1,7 +1,7 @@
 # Products of Leyyo
 
-Talked over with the user on 2026-11-15 and put on hold; the work is items [52] to [58] (and [22],
-[23] for the site) of `docs/todo.md`. Applications of Leyyo itself, designed like the impala-rd
+Talked over with the user on 2026-11-15 and put on hold; the work is items common-52 to common-58 (and site-1,
+site-2 for the site) of `docs/todo.md`. Applications of Leyyo itself, designed like the impala-rd
 ones (backend services and Angular UIs) but built in leyyo on Leyyo's own packages.
 
 ## The products and their hosts

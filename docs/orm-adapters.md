@@ -140,7 +140,7 @@ Kullanıcı tek bir sınıf yazar, TypeORM arkada üretilen şemayı kullanır. 
 ## Neden değerli?
 
 - **`leyyo convert nest` codemod'unun en büyük eksiğini kapatıyor.** Veri katmanı codemod'da kapsam
-  dışıydı (cli-mono `docs/todo.md`). Adaptörler olunca bir NestJS projesi veri katmanına dokunmadan
+  dışıydı (`cli-*` maddeleri, `docs/todo.md`). Adaptörler olunca bir NestJS projesi veri katmanına dokunmadan
   Leyyo'ya geçebilir: önce framework değişir, veri katmanı sonra ve isteğe bağlı olarak
   entity-mono'ya taşınır.
 - **Geçiş korkusunu azaltır.** "Prisma'nı bırakmak zorunda değilsin" benimsemede önemli bir mesaj.
@@ -318,7 +318,7 @@ Yok (2026-11-08).
     ilişki decorator'ları, `@Column`; ayarlar `@leyyo/sql-postgres`'ten, havuz kendisinin.
   - 0.1.5: pair ve search (`@InPair`, `@Search`, `@SearchIndex`, `OrmListing`) Mongoose ve
     TypeORM'da; Prisma'da setup seçenekleriyle gelecek.
-  - Testler `my-postgres` ve `my-mongo`'ya karşı geçiyor. Kalanlar orm-mono'nun `docs/todo.md`'sinde
+  - Testler `my-postgres` ve `my-mongo`'ya karşı geçiyor. Kalanlar `docs/todo.md`'nin `orm-*` maddelerinde
     (Mongoose ve TypeORM metrikleri, diğer veritabanları, MikroORM).
 - **2026-11-08, 0.1.22:** orm-mono'nun açık maddeleri bitti:
   - Prisma: MySQL (`PrismaMariaDb`), SQL Server (`PrismaMssql`), SQLite (`PrismaBetterSqlite3`);
@@ -331,4 +331,4 @@ Yok (2026-11-08).
   - Sequelize: metrikler (`sequelize_queries_total`), MySQL, SQL Server, Oracle, SQLite.
   - Testler `my-postgres`, `my-mysql`, `my-mssql`, `my-oracle` ve geçici SQLite dosyalarına karşı
     geçiyor. Kalanlar (MikroORM'da SQL Server metrikleri ve Oracle, Drizzle'da SQL Server ve Oracle)
-    orm-mono'nun `docs/todo.md`'sinde; ikisi de kütüphanelerin desteğini bekliyor.
+    `docs/todo.md`'nin `orm-*` maddelerinde; ikisi de kütüphanelerin desteğini bekliyor.
