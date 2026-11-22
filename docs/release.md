@@ -52,7 +52,7 @@ of week 4 the API-changing groups should be nearly done, or the freeze of week 6
 - **Edge, public API (docs/edge.md)** (25): common-210, common-211, common-212, common-213, common-214, common-215, app-35, bucket-21, server-72, websocket-30, graphql-31, sql-22, entity-77, entity-78, broker-30, queue-27, pubsub-19, scheduler-32, migrate-3, doc-22, template-12, protect-9, http-36, payment-44, mqtt-27.
 - **Wire formats and contracts that are hard to change later** (9): broker-12, queue-12, saga-6, security-4, entity-33, server-25, server-42, server-26, server-39.
 - **Security and correctness** (23): common-216, common-156, cli-412, cli-29, app-17, broker-5, broker-8, queue-7, bucket-22, cache-4, caller-5, caller-6, caller-10, document-6, entity-35, scheduler-14, server-27, server-30, server-315, security-11, sql-7, rule-15, doc-110.
-- **Release mechanics and first impression** (20): common-221, common-222, common-223, common-224, common-228, common-229, common-230, common-231, common-232, cli-33, test-2, graphql-6, grpc-19, site-3, site-4, site-5, site-6, site-7, site-8, site-10.
+- **Release mechanics and first impression** (19): common-221, common-222, common-223, common-224, common-228, common-229, common-230, common-231, common-232, cli-33, test-2, graphql-6, grpc-19, site-3, site-4, site-5, site-7, site-8, site-10.
 - **README and shipped docs that are wrong (cheap; they feed llms.md)** (27): app-10, app-11, cache-5, caller-8, caller-9, cli-18, cli-19, cli-20, cli-21, doc-7, entity-32, http-12, http-13, mqtt-9, orm-3, pubsub-3, queue-9, queue-10, rule-11, rule-12, rule-13, scheduler-15, server-32, sql-10, text-1, text-2, util-3.
 
 ## Edge readiness
