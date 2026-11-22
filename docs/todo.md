@@ -257,6 +257,12 @@ the settings, what changes while running, and its page on the site (site-1).
   core 5, cli 3, llm 3, ...), 63 have no message, and 17 calls build their key at run time
   (`leyyo.${owner.area}.no-config`), so they get no page; `node commands/error-keys.cjs`
   (`--skipped`) in leyyo/site lists them (2026-11-22).
+- [common-1292][low] Write text log lines instead of JSON on a developer machine (the app of `leyyo
+new` under `npm run dev`), and keep the ".env not found. Continuing without it." line of
+  `--env-file-if-exists` out of a newcomer's first run (leyyo-site, getting-started, 2026-11-22).
+- [common-1293][mid] Name the items of a `ValidationError` by their FQN like the error itself: they
+  show as `TypeMismatchError` while the error is `leyyo.core.ValidationError` (leyyo-site,
+  getting-started, 2026-11-22).
 
 ## app
 
@@ -632,6 +638,10 @@ manifest`).
   `leyyo new`; `--fix` rewrites its scripts (cli cycle, 2026-11-22).
 - [cli-435][low] Let the namespace quick fix of `@leyyo/cli-ts` offer `defineNamespace()` without an
   argument (derived from the package, common-220) besides an explicit prefix (2026-11-22).
+- [cli-436][mid] Make `leyyo gen` say `export interface` when a handler input is an interface that
+  is not exported: today it asks for `@Fqn(FQN)` or `defineLiteral(..., FQN.of(...))`, which do not
+  fit an interface, and `npm run dev` fails to restart; AGENTS.md of the template says an input must
+  be an exported interface or a class (leyyo-site, getting-started, 2026-11-22).
 
 ## cloud
 
