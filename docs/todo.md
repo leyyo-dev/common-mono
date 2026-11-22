@@ -241,6 +241,22 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-230][mid] Add `@Deprecated({ since, removeIn, use })` before the API freeze: every use is a `DeveloperWarning` naming the replacement, the manifest records it, and the site and the `llms.md` of cli-416 show it; so the first removal after 1.0 has a path.
 - [common-231][mid] Secure the supply chain of the release (with common-223): publish with npm provenance, an SBOM per package, 2FA on the npm account, and an OpenSSF Scorecard of the repositories.
 - [common-232][mid] Measure the footprint of an application made by `leyyo new` (cli-413) against NestJS's hello world: the size of `node_modules`, the number of dependencies and the time to the first answer; part of the benchmark of common-78.
+- [common-1288][mid] Move the interface-input logic of server-mono's `input-shape.ts` into
+  `sourcesOf` of `@leyyo/common-http` (today it takes classes only), so the remote client of
+  leyyo/http-mono writes the path params and headers of an interface input too; likely the same bug
+  as server-314 on the client side (2026-11-22).
+- [common-1289][low] Refuse a route path with a partial param (`:name.ext`, `:a-:b`) when
+  `@leyyo/common-http`'s `routesOf` reads it (today it reads `name.ext` as a param name);
+  server-mono already closes such routes at start (2026-11-22).
+- [common-1290][mid] Keep `leyyo.core.security.none` from warning on every application made by
+  `leyyo new`: an application without security on purpose should not start with a warning (e.g. the
+  hello template sets it as acknowledged, or the warning waits for a first route that needs
+  security) (cli cycle, 2026-11-22).
+- [common-1291][mid] Give every DeveloperError and DeveloperWarning key a `fix` and a message of its
+  own, and literal keys only (common-229 prints their page): 45 keys have no `fix` (sql 15, queue 6,
+  core 5, cli 3, llm 3, ...), 63 have no message, and 17 calls build their key at run time
+  (`leyyo.${owner.area}.no-config`), so they get no page; `node commands/error-keys.cjs`
+  (`--skipped`) in leyyo/site lists them (2026-11-22).
 
 ## app
 
@@ -611,6 +627,11 @@ manifest`).
   - write an expression for indexed access and inline types;
   - give unexported local types an FQN;
   - exit with zero when only other repos' types are open, so `--check` can pass.
+- [cli-434][mid] Let `leyyo doctor` check a user's application, not only leyyo's own repositories:
+  the repository rules it applies today (scripts, tooling, guard files) do not fit an app made by
+  `leyyo new`; `--fix` rewrites its scripts (cli cycle, 2026-11-22).
+- [cli-435][low] Let the namespace quick fix of `@leyyo/cli-ts` offer `defineNamespace()` without an
+  argument (derived from the package, common-220) besides an explicit prefix (2026-11-22).
 
 ## cloud
 
@@ -1711,6 +1732,9 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   token any transport writes, or a challenge carried by the error that the server writes) and
   leyyo/server; then `authSchemes.register` takes a `challenge`. Kept out of the cycle of
   security-10 by the user (2026-11-22).
+- [security-177][low] Add a `@leyyo/security/testing` entry with a test security provider (a fixed
+  subject, permissions and claims per call), so applications and leyyo packages test secured routes
+  without a JWT (security-4 cycle, 2026-11-22).
 
 ## server
 
@@ -1795,6 +1819,17 @@ at startup, also written to `.TODO.md` on a developer machine.
 - [server-73][low] Add `@leyyo/server-fetch` (`fetch(Request, env, ctx) → Response`) with what it needs inside the base (`docs/edge.md`, "After 1.0"): a `MultipartParser` (busboy on Node.js, `Request.formData()` on edge), a `ReplyCompressor` (zlib, or `CompressionStream` with gzip and deflate) and the ETag hash, a `StaticSource`, and `shouldBufferStreams` on the function provider.
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
+
+- [server-329][mid] Keep the GCP function platform from answering malformed or refused JSON (a
+  top-level number, broken text) with the Functions Framework's own HTML page, which holds a stack
+  trace with server paths; answer the Leyyo error instead (found in the server-mono cycle,
+  2026-11-22).
+- [server-330][low] Read headers and cookies into an interface input too: a tag type that `leyyo
+gen` records marks a field as a header or a cookie (interface inputs take path, query and body
+  since server-314, 2026-11-22).
+- [server-331][low] Replace `@Input('unknown')` in the tests that ignore their input with
+  `@NoInput()` now that core 2.0.77 is published (the server-mono cycle typed them to pass on both
+  cores, 2026-11-22).
 
 ## site
 
