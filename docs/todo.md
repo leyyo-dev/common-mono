@@ -9,8 +9,10 @@ it; the details live in that repository's own `docs/todo.md` where it has one. W
 ### cli
 
 - [4][low] Grow `leyyo convert nest` (user, 2026-11-08; the first version built 2026-11-20 in
-  leyyo/cli-mono, named `convert` by the user since `migrate` is for data) while the NestJS
-  projects move to impala-rd: what is left is in cli-mono's `docs/todo.md` [3].
+  leyyo/cli-mono, named `convert` by the user since `migrate` is for data; the constructs of its
+  list converted 2026-11-22) while the NestJS projects move to impala-rd: run it on them and turn
+  every fix done by hand into a rule (cli-mono `docs/todo.md` [3]); `@Subscription` and
+  `@ResolveReference` of `@nestjs/graphql` are left (its [23]).
 
 ## Phase 4
 
