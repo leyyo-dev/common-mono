@@ -397,22 +397,38 @@ describe('[14.1] logger', () => {
   test('[14.1.13] PII keys: built in, env, code and the rules of a log package', () => {
     const lines = logger.$testCapture();
     config.load({ sources: [testTool.source({ LOG_PII_KEYS: 'iban' }, 'env')] });
-    logger.addPiiKeys(['Email']);
-    logger.useRules({ levelOf: () => undefined, piiKeys: () => ['phone'] });
-    logger.info('keys', { email: 'a@b.c', iban: 'TR00', phone: '555', password: 'x', name: 'Ada' });
+    logger.addPiiKeys(['Nickname']);
+    logger.useRules({ levelOf: () => undefined, piiKeys: () => ['birthDate'] });
+    logger.info('keys', {
+      nickname: 'ada77',
+      iban: 'TR00',
+      birthDate: '1990-01-01',
+      password: 'x',
+      email: 'ann@mail.example',
+      phone: '+90 532 123 45 67',
+      name: 'Ada',
+    });
     const line = lines.find((l) => l.message === 'keys');
     testMatch.same(line?.fields, {
-      email: '[Redacted]',
+      nickname: '[Redacted]',
       iban: '[Redacted]',
-      phone: '[Redacted]',
+      birthDate: '[Redacted]',
       password: '[Redacted]',
+      email: 'a***@mail.example',
+      phone: '*************5 67',
       name: 'Ada',
     });
     const sources = new Map(logger.piiKeys().map((k) => [k.key, k.source]));
     testMatch.same(
-      [sources.get('password'), sources.get('iban'), sources.get('email'), sources.get('phone')],
+      [
+        sources.get('password'),
+        sources.get('iban'),
+        sources.get('nickname'),
+        sources.get('birthdate'),
+      ],
       ['builtin', 'env', 'code', 'rules'],
     );
+    assert.equal(sources.get('email'), 'builtin');
   });
 
   test('[14.1.14] values once seen as personal data are masked bare too, but not numbers', () => {
@@ -423,11 +439,11 @@ describe('[14.1] logger', () => {
       @Field('leyyo.core.PlainText') @Pii() pin!: string;
     }
     parseInput({ email: 'ada@example.com', pin: '48213' }, Signup);
-    logger.info('bare', { contact: 'ada@example.com', code: '48213', other: 'ada@example.org' });
+    logger.info('bare', { contact: 'ada@example.com', code: '48213', other: 'Corvelli Strada' });
     testMatch.same(lines[0]?.fields, {
       contact: '[Redacted]',
       code: '48213',
-      other: 'ada@example.org',
+      other: 'Corvelli Strada',
     });
   });
 

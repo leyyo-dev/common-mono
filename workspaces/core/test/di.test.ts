@@ -9,6 +9,7 @@ import {
   Config,
   Container,
   container as globalContainer,
+  containerOf,
   cycleIn,
   defineHost,
   DeveloperError,
@@ -674,6 +675,15 @@ describe('[6.5] fork, order and test helpers', () => {
     c.$testReset();
     assert.equal(c.isLocked, false);
     assert.equal(c.has(MODE), false);
+  });
+
+  test('[6.5.4] containerOf gives the container that created the instance, the global one for new', () => {
+    @Injectable()
+    class Host {}
+    const own = new Container({ classes: [Host] });
+    const instance = own.get(Host);
+    assert.equal(containerOf(instance), own);
+    assert.equal(containerOf(new Host()), globalContainer);
   });
 });
 

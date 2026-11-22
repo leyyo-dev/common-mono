@@ -865,8 +865,11 @@ export class RootLogger extends Logger {
   /**
    * The value as a log line holds it, without the size limits of a line: `@Pii` and `@Secret`
    * fields masked, values under the keys of `piiKeys()` and credentials written as text
-   * `[Redacted]`, values seen as personal data `[Redacted]` too. Never throws. The params of an
-   * error leave the service through it (`toPublicJSON`).
+   * `[Redacted]`, values seen in a `@Pii` field or a `pii` context field in the last 10 minutes
+   * `[Redacted]` too. E-mail addresses and international phone numbers are masked by their shape
+   * under any key (`a***@mail.example`, `*********4567`), as are the values under contact keys
+   * (`email`, `customerEmail`, `phone`, `phoneNumber`). Never throws. The params of an error leave
+   * the service through it (`toPublicJSON`), on every transport.
    */
   mask(value: unknown): unknown {
     const { options } = valueSetup(this._rootState);

@@ -215,6 +215,7 @@ export {
 export {
   Container,
   container,
+  containerOf,
   inject,
   Injectable,
   type ClassProvider,

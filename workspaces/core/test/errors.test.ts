@@ -173,14 +173,17 @@ describe('[2.3] cast and from', () => {
     assert.ok(!('cause' in err));
   });
 
-  test("[2.3.4] the wrapper's defParams override the inner $ fields", () => {
-    const err = DbError.from(new UserNotFoundError('x', { userId: 42 }));
-    assert.deepEqual(err.params, { userId: 42, $status: 503, $code: 'DB_UNAVAILABLE' });
+  test('[2.3.4] the wrapper has its own defParams; the inner params stay on the cause', () => {
+    const inner = new UserNotFoundError('x', { userId: 42 });
+    const err = DbError.from(inner);
+    assert.deepEqual(err.params, { $status: 503, $code: 'DB_UNAVAILABLE' });
+    assert.equal(err.$causes[0], inner);
   });
 
-  test('[2.3.5] a wrapper without defParams keeps the inner values, not its class params', () => {
+  test('[2.3.5] a wrapper without defParams takes neither the inner values nor its class params', () => {
     const err = ServiceError.from(new UserNotFoundError('x', { userId: 42 }));
-    assert.deepEqual(err.params, { userId: 42 });
+    assert.deepEqual(err.params, {});
+    assert.deepEqual((err.$causes[0] as BaseError).params['userId'], 42);
   });
 
   test("[2.3.6] the wrapped error's fields do not override defParams", () => {
@@ -193,11 +196,11 @@ describe('[2.3] cast and from', () => {
     assert.deepEqual(err.sensitive, { source: 'lib', $code: 'LIB', extra: 1 });
   });
 
-  test('[2.3.7] params of a BaseError in a native cause chain are kept', () => {
+  test('[2.3.7] params of a BaseError in a native cause chain are kept by the plain BaseError only', () => {
     const notFound = new UserNotFoundError('User not found', { userId: 42 });
     const lib = Object.assign(new Error('lib failed', { cause: notFound }), { code: 'E_LIB' });
     const err = ServiceError.cast(lib);
-    assert.deepEqual(err.params, { userId: 42 });
+    assert.deepEqual(err.params, {});
     assert.deepEqual(err.sensitive, { code: 'E_LIB' });
     assert.deepEqual(BaseError.cast(lib).params, {
       userId: 42,
@@ -742,6 +745,52 @@ describe('[2.11] personal data leaving with an error', () => {
     const error = MultipleError.of([new LineError('bad', { token: 'abc123', line: 3 })]);
     testMatch.same(error.toPublicJSON().items?.[0]?.params, { token: '[Redacted]', line: 3 });
   });
+
+  test('[2.11.3] an e-mail address and a phone number leave masked without addPiiKeys', () => {
+    class ContactRefusedError extends BaseError {}
+    const error = new ContactRefusedError('The contact was refused', {
+      email: 'ann@mail.example',
+      phone: '+905321234567',
+      city: 'Izmir',
+    });
+    testMatch.same(error.toPublicJSON().params, {
+      email: 'a***@mail.example',
+      phone: '*********4567',
+      city: 'Izmir',
+    });
+    logger.$testReset();
+    const lines = logger.$testCapture();
+    try {
+      logger.error('contact refused', error);
+      const logged = JSON.stringify(lines[0]);
+      assert.ok(!logged.includes('ann@mail.example'), logged);
+      assert.ok(!logged.includes('+905321234567'), logged);
+    } finally {
+      logger.$testReset();
+    }
+  });
+
+  test('[2.11.4] e-mail addresses and international phone numbers are masked under any key', () => {
+    class DeliveryFailedError extends BaseError {}
+    const error = new DeliveryFailedError('The delivery failed', {
+      to: 'ann@mail.example',
+      recipients: ['liam@mail.example', 'shop'],
+      mobile: '+44 20 7946 0958',
+      offset: '+0300',
+      count: '+12',
+      packageName: '@leyyo/core',
+      note: 'ann at mail',
+    });
+    testMatch.same(error.toPublicJSON().params, {
+      to: 'a***@mail.example',
+      recipients: ['l***@mail.example', 'shop'],
+      mobile: '************0958',
+      offset: '+0300',
+      count: '+12',
+      packageName: '@leyyo/core',
+      note: 'ann at mail',
+    });
+  });
 });
 
 describe('[2.12] plain objects', () => {
@@ -764,7 +813,7 @@ describe('[2.13] the status of a wrapped error', () => {
     const outer = ServiceError.from(inner);
     assert.equal(outer.params['$status'], undefined);
     assert.equal(outer.params['$code'], undefined);
-    assert.equal(outer.params['id'], '42');
+    assert.equal(outer.params['id'], undefined);
     const db = DbError.from(inner);
     assert.equal(db.params['$status'], 503);
     assert.equal(db.params['$code'], 'DB_UNAVAILABLE');
@@ -774,5 +823,34 @@ describe('[2.13] the status of a wrapped error', () => {
     const inner = new UserNotFoundError('missing');
     const library = new Error('library failed', { cause: inner });
     assert.equal(BaseError.cast(library).params['$status'], 404);
+  });
+
+  test('[2.13.3] the data of a wrapped call never reaches the answer; the log line writes it on the cause', () => {
+    class CallFailedError extends BaseError {
+      static override readonly defParams: ErrorParams = { $status: 402 };
+    }
+    const call = new BaseError('request failed', {
+      method: 'POST',
+      url: 'https://api.provider.example/v1/charges',
+      status: 402,
+      token: 'abc123',
+    });
+    const error = CallFailedError.from(call, 'The card was declined', {
+      reason: 'insufficient-funds',
+    });
+    testMatch.same(error.toPublicJSON().params, { $status: 402, reason: 'insufficient-funds' });
+    logger.$testReset();
+    const lines = logger.$testCapture();
+    try {
+      logger.error('payment failed', error);
+      testMatch.same(lines[0]?.error?.causes?.[0]?.params, {
+        method: 'POST',
+        url: 'https://api.provider.example/v1/charges',
+        status: 402,
+        token: '[Redacted]',
+      });
+    } finally {
+      logger.$testReset();
+    }
   });
 });

@@ -1092,7 +1092,10 @@ export const container: Container = ((globalThis as Record<symbol, Container | u
 
 /**
  * The container that created the instance; instances created with `new` use the global one.
- * @internal
+ * A host of a package (a broker, a queue, an HTTP server) takes its handler classes from the
+ * container of the application it runs in, not from the whole process:
+ * `containerOf(this).classesBy(listenerDef)` in its hook, so a test application with its own
+ * `classes` starts only its own handlers.
  */
 export function containerOf(instance: object): Container {
   return owners.get(instance) ?? container;

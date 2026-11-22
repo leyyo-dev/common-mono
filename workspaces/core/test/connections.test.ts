@@ -293,7 +293,7 @@ describe('[46.2] retry backoff', () => {
     }
   });
 
-  test('[46.2.2] the probe pings a connected source and connects one that is not', async () => {
+  test('[46.2.4] the probe pings a connected source and connects one that is not', async () => {
     const calls: string[] = [];
     const source = {
       isConnected: true,
@@ -313,8 +313,8 @@ describe('[46.2] retry backoff', () => {
   });
 });
 
-describe('[46.2] closing clients', () => {
-  test('[46.2.1] a failed close is logged as warn and never thrown', async () => {
+describe('[46.4] closing clients', () => {
+  test('[46.4.1] a failed close is logged as warn and never thrown', async () => {
     const lines = logger.$testCapture();
     await closing.quietly(() => Promise.reject(new TypeError('socket gone')), {
       area: 'cache',

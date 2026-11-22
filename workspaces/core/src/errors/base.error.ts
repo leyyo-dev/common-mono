@@ -191,8 +191,10 @@ export class BaseError extends Error {
   /**
    * Returns `error` as is when it is already of this class; otherwise wraps it: its own fields
    * move to `sensitive`, its causes to `$causes` and its stack becomes a "Caused by" section.
-   * The params of a wrapped BaseError are kept, but not its `$status`, `$group` and `$code`: they
-   * come from this class, so a class without a status answers a hidden 500 whatever it wraps.
+   * The params of a wrapped BaseError stay on it (in `$causes`, logged with it): only the plain
+   * `BaseError` takes them over. A class of its own has its own status, group and params, so a
+   * class without a status answers a hidden 500 whatever it wraps, and the wrapped error's data
+   * never reaches an answer; pass what the caller may see explicitly.
    */
   static from<T extends BaseError>(
     this: ErrorClass<T>,
@@ -265,8 +267,6 @@ function publicParamsOf(params: ErrorParams): ErrorParams {
 }
 
 /** Own properties of a wrapped error that are not copied into sensitive. */
-/** The reserved params that make a class, never taken from a wrapped error by another class. */
-const CLASS_PARAMS = new Set<string>(['$status', '$group', '$code']);
 
 const EXCLUDED_KEYS = new Set<PropertyKey>([
   'message',
@@ -374,21 +374,13 @@ function wrapError<T extends BaseError>(
 /**
  * The params a wrapped BaseError gives the error around it. The plain `BaseError` (`cast` of a
  * library's error) keeps them all, so the status of an error a library wrapped survives. A class
- * of its own keeps the data but never the reserved params that make a class (`$status`, `$group`,
- * `$code`): its status and group are its own (`err.1.2`), so a `401` of an HTTP call wrapped in
- * `EmailAuthenticationError` answers the class's hidden 500, not the call's 401.
+ * of its own takes none: its status and group are its own (`err.1.2`), and the data of the wrapped
+ * error (an HTTP call's `method`, `url`, `status`) stays on that error in `$causes`, written to the
+ * log with it and never sent in an answer. What the caller may see is passed explicitly:
+ * `PaymentDeclinedError.from(e, { reason })`.
  */
 function paramsOfInner(ctor: ErrorClass, inner: ErrorParams): ErrorParams {
-  if (ctor === BaseError) {
-    return inner;
-  }
-  const params: ErrorParams = {};
-  for (const key of Object.keys(inner)) {
-    if (!CLASS_PARAMS.has(key)) {
-      setOwn(params, key, inner[key]);
-    }
-  }
-  return params;
+  return ctor === BaseError ? inner : {};
 }
 
 /**

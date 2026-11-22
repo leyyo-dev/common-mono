@@ -58,7 +58,10 @@ publish` pushes, tests, builds and publishes what the registry lacks (Verdaccio 
   Forwarding (`linkReplacement`/`resolveForward`/`resolveOriginal`), stable topological sort.
 - **Phase 1.2, errors** (`workspaces/core/src/errors`):
   `BaseError` (params flattening, `$status`, sensitive values, `$causes`, lazy stack with
-  Caused by / Suppressed), `from`/`cast`, `MultipleError.of`, `toJSON` vs `toPublicJSON`.
+  Caused by / Suppressed), `from`/`cast`, `MultipleError.of`, `toJSON` vs `toPublicJSON`. A class
+  of its own that wraps an error takes none of the wrapped BaseError's params (2026-11-22): they
+  stay on the cause, a log line writes them masked under its `causes`, and an answer never carries
+  them; only the plain `BaseError` (`cast` of a library's error) takes them over, status included.
   Error classes may have their own constructor, but it only builds message/params; extra fields
   are getters over params (hydration skips the constructor). `@ErrorDef({ code, message, status,
 params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
@@ -306,7 +309,11 @@ http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_L
   never the others); `logger.piiKeys()`. Known personal data values (`knownPii`): strings of 5
   characters or more that are not just digits, seen in a `@Pii`/`@Secret` field when
   `parseInput` reads it or when a DTO is logged, are masked also where they show up bare, for
-  10 minutes (at most 10,000). Size limits (`DEFAULT_LOG_LIMITS`: 8192 characters per string,
+  10 minutes (at most 10,000). Contact data is masked without a key list (2026-11-22): a value
+  that is an e-mail address or an international phone number (`+` and 8 to 15 digits) under any
+  key, and the values under keys ending in `email`, `emailAddress`, `phone` or `phoneNumber`, in
+  the shape of `@Pii`'s masks (`a***@mail.example`, `*********4567`); `email` and `phone` are in
+  the built-in list. Size limits (`DEFAULT_LOG_LIMITS`: 8192 characters per string,
   100 items, 100 keys, depth 10, 65,536 characters of fields; `LOG_MAX_*`, `setLimits` once);
   a cut line carries `truncated`. Errors: `ERROR_LOGGED` marks an error once written (a hidden
   property, a WeakMap for frozen errors); a second line has only its head and `alreadyLogged`.

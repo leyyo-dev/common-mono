@@ -1,38 +1,41 @@
-# Roadmap
+# Todo
 
-The work left across the leyyo repositories, by phase. Each item names the repository that owns
-it; the details live in that repository's own `docs/todo.md` where it has one. What is done is in
-`docs/STATUS.md`.
+The open work of every leyyo project, in one file (the user, 2026-11-22). Each item is
+`- [<project>-<n>][<level>]`: the project is its folder without `-mono` (`server` for
+leyyo/server-mono), the number is never changed or reused. A bare `todo [17]` in a project's code
+or docs means that project's item (`server-17` in leyyo/server-mono). The rules are the leyyo `tdo` rules: one
+section per project, and a project's `hot`, `mid` and `low` items weighed together when it is
+worked on, so it is tested and committed once per cycle.
 
-## Phase 2
+## common
 
-### cli
+The work of leyyo/common-mono and what belongs to no single repository, by phase. What is done
+is in `docs/STATUS.md`.
 
-- [4][low] Grow `leyyo convert nest` (user, 2026-11-08; the first version built 2026-11-20 in
-  leyyo/cli-mono, named `convert` by the user since `migrate` is for data; the constructs of its
-  list converted 2026-11-22) while the NestJS projects move to impala-rd: run it on them and turn
-  every fix done by hand into a rule (cli-mono `docs/todo.md` [3]).
+### Phase 2
 
-## Phase 4
+#### cli
 
-### cqrs and event sourcing
+### Phase 4
 
-- [15][nth] Add event sourcing: the state of a record built from its stored events, with
+#### cqrs and event sourcing
+
+- [common-15][nth] Add event sourcing: the state of a record built from its stored events, with
   snapshots.
 
-## From Spring (user, 2026-11-15)
+### From Spring (user, 2026-11-15)
 
 What Spring has and Leyyo lacks.
 
-- [47][low] Add a state machine (Spring Statemachine): states, transitions and guards, tied to an
+- [common-47][low] Add a state machine (Spring Statemachine): states, transitions and guards, tied to an
   entity's status field.
 
-## Comparisons with other frameworks (user, 2026-11-15)
+### Comparisons with other frameworks (user, 2026-11-15)
 
 Done so far: NestJS (`docs/nestjs-comparison.md`), Spring, ASP.NET Core and Laravel (the sections
 above).
 
-- [51][nth] Compare Leyyo with the other frameworks and add what is worth taking to this list, in
+- [common-51][nth] Compare Leyyo with the other frameworks and add what is worth taking to this list, in
   this order:
   - ABP Framework (.NET): multi-tenancy, audit log, settings, feature management per tenant or
     plan, permissions, ready modules.
@@ -48,63 +51,67 @@ above).
     Kratos.
   - TypeScript frameworks born as answers to NestJS (user, 2026-11-22): Deepkit (runtime types,
     the same line as Leyyo's type reflection), Elysia with Eden (a typed client and its speed; a
-    yardstick for the benchmark, [78]) and Effect (typed errors, DI in layers).
+    yardstick for the benchmark, common-78) and Effect (typed errors, DI in layers).
+  - Hono (user, 2026-11-22), built for serverless and the edge: Web Standard `Request` /
+    `Response`, one code on Cloudflare Workers, Deno, Bun, AWS Lambda and Node.js, a tiny bundle
+    and a fast cold start, its typed RPC client (`hc`) and OpenAPI from zod; set against the
+    serverless providers of leyyo/server-mono and Leyyo's Node.js-only target.
 
-## Type reflection (user, 2026-11-15)
+### Type reflection (user, 2026-11-15)
 
-The design is `docs/type-reflection.md`; the scanner is [4] of leyyo/cli-mono, the format types
-[9] of leyyo/rule-mono.
+The design is `docs/type-reflection.md`; the scanner is cli-4, the format types
+rule-9.
 
-- [65][nth] Compile a class's checks into one function at its first use (as ajv and typia do),
+- [common-65][nth] Compile a class's checks into one function at its first use (as ajv and typia do),
   instead of walking it field by field; fits the lazy design (`docs/type-reflection.md`). Measured
   2026-11-18: `parseInput` of a DTO with 7 fields and a list of 5 items takes 28.5 µs a call, about
   class-validator's; worth it only with a measured need (user, `nth`).
-- [66][low] Check Angular forms with the rules of the records of a `-types` package
+- [common-66][low] Check Angular forms with the rules of the records of a `-types` package
   (`formOf<T>()`, a typed `FormGroup`), with browser copies of the format checks; with
-  Precognition (leyyo/rule-mono [8]). Postponed (user, 2026-11-15).
+  Precognition (rule-8). Postponed (user, 2026-11-15).
 
-## Products (user, 2026-11-15)
+### Products (user, 2026-11-15)
 
 Applications of Leyyo itself, designed like the impala-rd ones (backend services and Angular UIs)
 but built in leyyo on Leyyo's own packages; each on its own subdomain of the corporate domain (not
 chosen yet, written `{domain}` here). The design, their links and the open questions are in
-`docs/products.md`. The site (`{domain}`, `docs.{domain}`) is [22] and [23].
+`docs/products.md`. The site (`{domain}`, `docs.{domain}`) is site-1 and site-2.
 
-- [52][low] Build `portal-mono`, the shared base of the products: one machine-readable list of
+- [common-52][low] Build `portal-mono`, the shared base of the products: one machine-readable list of
   the Leyyo packages (purpose, peers, area, kind) that radar, market, studio and the site all
   read, the accounts and teams, and the Angular shell (`portal-ng`). Sign-in (`id.{domain}`) and
   authorization are impala-rd's OIDC server and IAM, not written in leyyo (user, 2026-11-15); the
   gateway is at `api.{domain}`. One monorepo per product besides it (`docs/products.md`). When
   the domain is chosen, also fill `domains` in leyyo's `placeholders.md` (`bugs.email`,
   `author.email` of g:npm).
-- [53][low] Build radar (`radar.{domain}`, `radar-mono`): a developer adds projects by their
+- [common-53][low] Build radar (`radar.{domain}`, `radar-mono`): a developer adds projects by their
   `package.json` name with their `@leyyo/*` packages, or pastes a `package.json` /
   `dependencies` / `package-lock.json`; only the `@leyyo/*` entries are kept. Notifies of new
   features, version raises (by semver part, against the declared range), vulnerabilities,
   deprecated and migrated packages, compatibility (which packages to raise together), `engines`
   and peer changes, end of support and yanked versions; by email, webhook, Slack/Teams, RSS, with
   digests and snoozing; `leyyo doctor` can sync a project from CI with a token.
-- [54][low] Build market (`market.{domain}`, `market-mono`): a catalog of community npm packages
+- [common-54][low] Build market (`market.{domain}`, `market-mono`): a catalog of community npm packages
   built on Leyyo (plugins) and of apps in git repositories (showcase); metadata read from npm or
   the repository, never code run; a `leyyo` field in `package.json` (`provides`, `area`, `name`)
   for plugin manifests, `leyyo-plugin` keyword for discovery; badges `official`, `verified`,
   `unverified`; compatibility from the peer ranges, OSV scan, reports and takedown. "hub" is not
   a possible name (`@leyyo/app-hub`).
-- [55][low] Build studio (`studio.{domain}`, `studio-mono`): build a project by drag and drop
+- [common-55][low] Build studio (`studio.{domain}`, `studio-mono`): build a project by drag and drop
   (a blueprint; not "playbook", which is leyyo/playbook-mono); the blueprint is a manifest that the
   same generator as `leyyo new` / `leyyo generate` turns into code, as a zip or with
   `leyyo new --from <blueprint-id>`; community plugins of market in its palette.
-- [56][low] Decide whether to run an own npm registry (`registry.{domain}`): build-number and
+- [common-56][low] Decide whether to run an own npm registry (`registry.{domain}`): build-number and
   beta versions for early users, a mirror of npmjs, closed distribution of paid packages. If so,
   write it as a Leyyo service (tokens from `id`, tarballs on leyyo/bucket-mono, publish events to
   radar) instead of a hosted Verdaccio.
-- [57][low] Add a status page (`status.{domain}`) once radar's API or studio are used from outside:
+- [common-57][low] Add a status page (`status.{domain}`) once radar's API or studio are used from outside:
   the state of every product, incidents, planned maintenance, subscriptions; on infrastructure
   apart from the products (Uptime Kuma, Gatus or Upptime).
-- [58][low] Decide how paid packages are sold: a public package with a license key checked at
-  runtime (no registry needed), or closed distribution through the registry of [56]; and, for paid
+- [common-58][low] Decide how paid packages are sold: a public package with a license key checked at
+  runtime (no registry needed), or closed distribution through the registry of common-56; and, for paid
   plugins of others in market, whether market takes the payment and issues the license.
-- [59][low] Build the object catalog of portal: every enum, literal, decorator, class, error,
+- [common-59][low] Build the object catalog of portal: every enum, literal, decorator, class, error,
   config schema, i18n catalog, bundle and the like as an object with its FQN, per package version;
   `dist/leyyo.catalog.json` written at build from the TypeScript compiler and a dump of the
   registry; FQNs of non-class objects derived from the scope and the export name, `@fqn` /
@@ -119,44 +126,1606 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   - The `namespace` level (the user, 2026-11-20; see "Stereotypes and cards" in
     `docs/site-home.md`): the list of namespaces (every FQN prefix, nested) and queries by prefix,
     the objects classified under their namespace.
-- [60][low] Add namespaces to portal: an account owns FQN scope roots and npm scopes, proven by a
+- [common-60][low] Add namespaces to portal: an account owns FQN scope roots and npm scopes, proven by a
   DNS TXT record, GitHub (`io.github.<user>`) or npm; `leyyo.*` and `@leyyo` reserved; needed
   before the first publish, not to sign up; the catalog and market accept objects only under owned
   scopes, `leyyo new` only warns (`docs/products.md`, "Namespaces").
-  - The root an account owns is the top `namespace` (the user, 2026-11-20): one concept, [60]
-    owns the root, the catalog ([59]) classifies by every namespace below it.
-- [61][low] Lead the users of Leyyo to literals instead of enums and interfaces instead of classes
+  - The root an account owns is the top `namespace` (the user, 2026-11-20): one concept, common-60
+    owns the root, the catalog (common-59) classifies by every namespace below it.
+- [common-61][low] Lead the users of Leyyo to literals instead of enums and interfaces instead of classes
   (types only, erased by `import type`): `type-only` / `runtime` marks in the catalog, interface
   first in the documents, `leyyo generate` and studio writing only literals and interfaces,
   `leyyo doctor` reporting enums, value imports of types and class imports where an interface
   exists, `consistent-type-imports` and no enums in the ESLint config of `leyyo new`
   (`docs/products.md`, "Literals over enums, interfaces over classes").
 
-## From the notes (user, 2026-11-17)
+### From the notes (user, 2026-11-17)
 
-- [78][low] Write a benchmark of Leyyo against NestJS (NestJS findings, 2026-11-14).
-- [83][low] Decide what happens to the staged entries of the root `~/projects/leyyo` repo (old
+- [common-78][low] Write a benchmark of Leyyo against NestJS (NestJS findings, 2026-11-14).
+- [common-83][low] Decide what happens to the staged entries of the root `~/projects/leyyo` repo (old
   component links).
-- [84][low] Decide about `Fener77!!` committed in 13 repos (tests, `playbook/hook/.env.example`)
+- [common-84][low] Decide about `Fener77!!` committed in 13 repos (tests, `playbook/hook/.env.example`)
   before any of them goes public.
-- [86][low] Decide the `@leyyo` proxy of Verdaccio to npmjs while the npm scope `@leyyo` is not
+- [common-86][low] Decide the `@leyyo` proxy of Verdaccio to npmjs while the npm scope `@leyyo` is not
   the org's; with it, whether `create-leyyo` goes to npmjs and what happens to the 32 old
   `@leyyo/*` packages there (deprecate or leave).
 
-## Phase 6 (last): documentation and adoption, after the platform itself (user, 2026-11-06)
+### Phase 6 (last): documentation and adoption, after the platform itself (user, 2026-11-06)
 
-- [67][low] Generate the Dart models of the monorepo rules from `types.json` instead of quicktype,
+- [common-67][low] Generate the Dart models of the monorepo rules from `types.json` instead of quicktype,
   with their checks; last of all (user, 2026-11-15).
-- [20][low] Write detailed examples: an example service built on every part (the former
+- [common-20][low] Write detailed examples: an example service built on every part (the former
   "starter").
-- [21][low] Write a playbook: how to build, run and operate a Leyyo service, decision by decision.
-- [136][low] Document and refactor the example applications of leyyo/playbook-mono (user,
+- [common-21][low] Write a playbook: how to build, run and operate a Leyyo service, decision by decision.
+
+### Impala products (user, 2026-11-21)
+
+Products built in impala-rd that a leyyo service hooks into. Each is first a to-do of impala-rd
+(written there); once it is built, the leyyo side below starts: the client, the hook channels,
+the settings, what changes while running, and its page on the site (site-1).
+
+- [common-137][low] Once impala-rd's i18n-mono is built, connect leyyo to it: the texts of every service
+  are managed there (leyyo/i18n-mono is its client); write its site page.
+- [common-138][low] Once impala-rd's config-mono is built, connect leyyo to it: config and secret values,
+  bundles read at start (`@leyyo/app-config-client`, app-4); write its site page.
+- [common-139][low] Once impala-rd's oidc-mono is built, connect leyyo to it: the OpenID Connect provider
+  whose tokens the security middlewares check; write its site page.
+- [common-140][low] Once impala-rd's iam-mono is built, connect leyyo to it: roles, permissions and
+  scopes per app (the user's own IAM design, `~/.claude/notes/leyyo-iam.md`); write its site page.
+- [common-141][low] Once impala-rd's registry-mono is built, connect leyyo to it: the identity card of
+  every project (its manifest, stereotypes, FQNs); write its site page.
+- [common-142][low] Once impala-rd's resource-mono (new) is built, connect leyyo to it: the data sources
+  of the services managed in one place (SQL, NewSQL, document, search, cache, object storage,
+  brokers and the other areas of leyyo); write its site page.
+- [common-143][low] Confirm with the user which other impala products get such an item: gateway,
+  scheduler, history, trash, search (id search), messages (SMS and email), notifications
+  (WebSocket, inbox), file storage, schema catalog (its PII labels, linked from
+  `/personal-data/`), launchpad, users, devices; later, once they hold code: ingest, data lake,
+  AI (LLM, MCP), business rules, push, export.
+
+### From the SDK list (user, 2026-11-18)
+
+- [common-121][low] Create **leyyo/notify-mono**: one contract for notifications beside email-mono and
+  sms-mono; push (FCM, APNs, Web Push, Expo, OneSignal) and chat (Slack, Microsoft Teams, Discord,
+  Telegram, WhatsApp Business); a notification class with its template (leyyo/template-mono), sent
+  at once or through a queue.
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [common-145][hot] Stop handlers from failing open when they have no input type: with no `@Input` and no
+  signature in `types.json`, `handler/compile.ts` (near 177) hands the handler `ctx.raw` unchecked,
+  and with no output type nothing is whitelisted (near 208); `signatureOf` (`pipeline/type-records.ts`
+  near 142) returns `undefined` quietly. Refuse it at startup or warn, like the route checks of
+  leyyo/server-mono.
+- [common-146][hot] Give `HandlerContext` an `AbortSignal` and let timeouts stop the work: `@Timeout`
+  (`handler/duration.ts` near 134) only races the call, so after the 504 the call-scoped instances
+  get `fail` and `release` (`compile.ts` near 288) while the handler still runs (a released
+  transaction used); a lifecycle hook past its timeout is not cancelled and is still called with
+  `timeoutMs` 0 after the deadline (`lifecycle.ts` near 779, 861). Join the client-disconnect
+  signal of server-27.
+- [common-147][mid] Fix three DI defects of `di/container.ts`: an async factory reached through a class
+  that calls `inject()` on another async factory fails with `not-ready` instead of being awaited
+  (near 974, 912), and such a loop shows as `not-ready`, not `cycle` (the check covers factories only,
+  near 499); a failed async factory stays in `_pending`, so later reads report `not-ready` instead
+  of its error (near 868, 999); `inject()` inside a `useFactory` run during another class's
+  construction is charged to that class (the global `constructions` stack, near 222, 1072).
+- [common-148][mid] Check the order of class-level middleware across a class chain:
+  `entries.reverse()` in `handler/compile.ts` (near 411) also reverses parent and subclass entries
+  and those added with `registry.assign`, so a subclass's middleware may run before its parent's.
+  Add a test either way.
+- [common-149][mid] Map errors per error class (Nest's exception filters): today every error goes through
+  `toErrorResult` (`handler/compile.ts` near 275), and input is parsed before the interceptors (near
+  177), so no interceptor sees a validation or check error.
+- [common-150][mid] Make `testTool.lifecycle()` check the real registry: it creates `new Registry()`
+  (`testing/test-tool.ts` near 274), which is empty, so `registry.lock()` and `check()` in a test
+  lifecycle validate nothing.
+- [common-151][low] Export the dependency graph of an application (providers, units, routes, middleware)
+  as JSON and Mermaid from the registry and the container, as nestjs-spelunker and Nest Devtools
+  do.
+- [common-156][mid] Take the controllers and handlers of server-mono (HTTP `httpServer.mount`),
+  websocket (`server.ts` near 449), grpc (`server.ts` near 490), graphql (`resolverClasses()`),
+  scheduler (`scheduler.ts` near 561), the AsyncAPI document of doc-mono (`asyncapi.ts` near 602)
+  and the migrate hooks (`hooks.ts` near 27) from the application's container
+  (`containerOf(this).classesBy(def)`), as common-152 did for broker, queue, MQTT, pub/sub and the
+  OpenAPI host on 2026-11-22; server-mono's test [1.2.6] relies on the old behavior. cqrs handlers
+  and app-events are already right.
+- [common-154][mid] Name an error the same way everywhere and answer hooks like HTTP (found by the
+  site session, 2026-11-22): a log line names an error by its class name while the answer names it
+  by its FQN; `hookReply.fail` ignores `isShown` and localizes nothing.
+- [common-155][low] Tidy `docs/standards.md` (found by the site session, 2026-11-22): 24 standards
+  have no `@see` in any source (AMQP 0-9-1, MQTT, Prometheus, W3C Baggage, RFC 7519, PCI DSS, ...;
+  the list is in `~/.claude/orgs/leyyo/notes/site-pipes-2026-11-20.md`): add the tag where the code
+  follows them or drop the row; the RFC 9110 row names a package `openapi` that does not exist
+  (likely `doc-openapi`).
+- [cli-33][mid] Fix what the site session found running the CLI 2.0.50/2.0.51 (2026-11-22): `leyyo g
+dto X --fields n:integer=0` writes `n: number = 0`, which the project's own lint refuses, so `npm
+run check` fails right after generate; `leyyo codemod formats` always fails "There is no codemod
+  codemod" (`parsed.args[0]` is the command name in `commands.ts`); `leyyo convert clear --dry-run`
+  says "record removed"; `leyyo doctor` fails in every installed `leyyo new` project with "A second
+  copy of @leyyo/core was loaded" (doctor-lint loads the project's `@leyyo/cli-eslint` in the CLI's
+  process); `leyyo list contracts` gives fqn "" for a contract of `leyyo g contract`; the
+  native-error lint rules live in each repo's ESLint config, not in the shipped `@leyyo/cli-eslint`.
+
+## app
+
+### Infra
+
+- [app-2][low] Add an option to serve the `/infra` routes on a port of their own (proposed
+  2026-11-10; `management.server.port` of Spring Boot Actuator): the probes of Kubernetes and
+  Prometheus call that port, the Service opens only the main one, so `/infra` cannot be reached
+  from outside whatever stands in front of the service. One port stays the default. Decide
+  whether it belongs here or to `@leyyo/server` of leyyo/server-mono (a second listener of the
+  HTTP server provider).
+
+### Config
+
+- [app-4][mid] Build the config server in impala-rd, with how a service and the server prove who they
+  are (postponed by the user on 2026-11-13 to the end, with the other impala-rd work). The leyyo
+  side is built: `@leyyo/app-config-client`, the contract of `@leyyo/app-types`, the hub channels
+  (`docs/design.md`, section 1).
+
+### From the notes (user, 2026-11-17)
+
+- [app-9][low] **Config and hub answers**: `config-client/src/config-server.ts` near 146 lets a `null`
+  answer through (`body.version` throws a TypeError) and throws a wrong server answer as a
+  `DeveloperError` (a runtime failure, g:err.1.3); `_applyLate` (near 165) applies values without
+  comparing their version with the hub's; `hub/src/logger/logger-area.ts` near 67, 86 and
+  `config/config-area.ts` near 111 mark a version applied before applying it; `errors/error-hub.ts`
+  near 425 takes any number as a version (`hubData.isVersioned`); `events/src/local-events.ts` near
+  76 awaits listeners without a time limit (audit 3, C7, S5-S7, C8).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [app-10][mid] `workspaces/config/README.md` still writes `@Field('text')`, `@Field('integer')` and
+  `FQN.of('Db')`; the code uses `leyyo.core.PlainText`, `leyyo.core.Integer` and a string FQN.
+- [app-11][mid] The config-client README says late values carry `actor: config-server`; the code uses
+  `values.actor ?? 'config-server'`, so an actor the server sends wins.
+
+### From the SDK list (user, 2026-11-18)
+
+- [app-12][mid] Add **feature flags on OpenFeature** (the CNCF standard): one `@leyyo/app-flags` contract
+  (`flags.boolean(key, default)`, `string`, `number`, `object`) whose evaluation context comes
+  from the call (user, tenant, language, the caller's fields); providers for flagd, LaunchDarkly,
+  Unleash, GrowthBook and PostHog through their OpenFeature providers, and an in-memory one for
+  tests. Flag changes reach every pod like config changes.
+- [app-13][mid] Add **secret sources** for the secret fields of config: AWS Secrets Manager, GCP Secret
+  Manager, Azure Key Vault and HashiCorp Vault / OpenBao, each a source next to the environment and
+  the mounted files (the config server never stores secrets); refresh on rotation, and a secret
+  never reaches logs, `configChanges.schema()` or the hub.
+- [app-14][low] Add a **Sentry exporter** for the watched errors (`hubAreas.errors`): a folded error
+  goes to Sentry with its params (PII redacted), the call's context and the release. Datadog, New
+  Relic, Axiom and Honeycomb need no package: they read OTLP from `@leyyo/app-otel`; say so in
+  its README and in `docs/use-cases.md`.
+- [app-15][low] Add a **product analytics sink**: events of `@leyyo/app-events` chosen by name sent
+  to PostHog, Segment, Mixpanel or Amplitude, with the user from the call and PII left out.
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [app-17][mid] Keep `/infra/info` and the details of `/ready` from fingerprinting the service:
+  `infoDependencies = 'declared'` (`infra/src/config/infra.config.ts`) lists dependency versions on
+  a public route, and `/ready` lists component names and `usedBy`. Default to none, or put them
+  behind the metrics token.
+- [app-18][mid] Export metrics through the OpenTelemetry metrics SDK (OTLP) next to Prometheus; `otel`
+  exports traces only.
+
+### Open standards (user, 2026-11-22)
+
+- [app-19][mid] Send the log lines through the **OpenTelemetry logs** bridge (OTLP) next to the ECS,
+  pino and stdout writers of leyyo/log-mono, joined to the span of the call; with app-18, Leyyo
+  exports traces, metrics and logs over OTLP.
+
+## broker
+
+- [broker-3][acc] **AWS and Azure against real servers** (2026-11-08): `@leyyo/broker-aws` was last run
+  against LocalStack before the `dsr` migration; `localstack/localstack:latest` now asks for an
+  account token (`LOCALSTACK_AUTH_TOKEN`), so `my-localstack` does not start. Run its suite with
+  `BROKER_AWS_ENDPOINT` (LocalStack with a token, or a real account). `@leyyo/broker-azure` has
+  not run against Service Bus or its emulator; run it with `BROKER_AZURE_CONNECTION_STRING`. Their
+  replay (`isKept`: the SQS queue and the `dead-letters` subscription of `<topic>.dlq`, 2026-11-12)
+  has not run on a server either.
+
+### From the notes (user, 2026-11-17)
+
+- [broker-5][mid] **Stop running handlers on shutdown**: `close()` aborts only the waits between tries
+  (`base/src/base.ts` near 742), not the running try; the aws batch loop (`aws/src/aws.ts` near 563)
+  handles the rest of a batch without a stop check. A drain waits for the full handler timeout
+  (audit 3, g3 M3).
+- [broker-6][low] The replay timer (`base/src/base.ts` near 948) overwrites a timer `onAssigned` → `idle()`
+  may have set, so a replay can end early (audit 3, L6).
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [broker-8][mid] Make the Kafka producer idempotent and the consumer concurrent per partition: the
+  producer is created without `idempotent: true` (`workspaces/kafka/src/kafka.ts` near 154), so
+  retries may duplicate or reorder within a partition, against the per-record order of the outbox;
+  `consumer.run({ eachMessage })` (near 319) handles one message at a time across all partitions,
+  and a retry holds the line.
+- [broker-9][low] Add a consumer inbox: a dedup table per handler keyed by message id, so handlers need
+  not be idempotent on their own (`base.ts` near 70 asks them to be).
+
+### Open standards (user, 2026-11-22)
+
+- [broker-10][mid] Add a **CloudEvents** mode to the broker (CNCF CloudEvents 1.0): the binary and the
+  structured mode on Kafka, AMQP, NATS and MQTT, `ce-type` from the event's FQN, `ce-source` from the
+  service, `ce-id` from the outbox id, `ce-dataschema` with the data version; consumers read both
+  Leyyo's own envelope and CloudEvents. The AsyncAPI documents of leyyo/doc-mono name the
+  binding. The HTTP side (event triggers) is server-36.
+- [broker-11][low] Check payloads against a **schema registry** (Confluent Schema Registry, Apicurio, AWS
+  Glue): Avro, Protobuf or JSON Schema, the schema id in the message, the schema registered from
+  the event's DTO at startup or by `leyyo-build`, compatibility checked before a deploy.
+- [broker-12][mid] Write the FQN of the error class into `dlq-error` of a dead letter, not its class
+  name, so it matches the answers and revives on the other side (found by the site session,
+  2026-11-22; queue and saga have the same gap).
+- [broker-13][low] Refuse a topic with a version segment (`rentals.rental-created.v2`): `nam.9.2`
+  says a topic never carries a version, but the check lets extra dotted segments through (it must
+  for `.dlq` and `leyyo.*`) (found by the site session, 2026-11-22).
+- [broker-14][low] Load `@leyyo/broker/testing` in a plain Node process: it imports vitest at load
+  through its suite ("Vitest failed to access its internal state"); a separate `/testing/suite`
+  entry or a lazy import (found by the site session, 2026-11-22; entity has the same).
+
+## bucket
+
+### Later
+
+- [bucket-1][acc] **Real servers.** The S3 drivers have run on local MinIO, Garage, SeaweedFS and Ceph
+  RGW only (Ceph not since the vendor packages, 2026-11-08), GCS on fake-gcs-server only, Azure on
+  Azurite only. Run the suites of `@leyyo/bucket-aws` (`BUCKET_AWS_NAME`, `_REGION`), `-r2`, `-b2`,
+  `-wasabi` and `-spaces` (their `BUCKET_{VENDOR}_*` keys) with accounts, a GCS bucket with a
+  service account (`GOOGLE_APPLICATION_CREDENTIALS` also runs the link tests) and an Azure storage
+  account (also once with `url` and a token credential, for the user delegation links).
+- [bucket-2][acc] **Atomic put on the other vendors.** Wasabi, DigitalOcean Spaces, Ceph and B2 are not
+  known to keep `If-None-Match: *` on a put. When a run shows that one does, override
+  `hasConditionalPut` in its package, so its `canOverwrite: false` becomes atomic without the
+  check first.
+- [bucket-3][nth] **`canOverwrite: false` with a stream.** It is refused
+  (`leyyo.bucket.stream-create-only`) because the multipart upload of S3 has no `If-None-Match`;
+  GCS and Azure could do it.
+- [bucket-4][nth] **Azure batch delete.** `deleteMany` deletes blob by blob (100 at a time); the Blob
+  Batch API sends 256 in one request but Azurite does not have it.
+- [bucket-5][nth] **Multipart limits.** A stream upload to S3 uses the 5 MB parts of `Upload`, so an
+  object ends at about 50 GB (10 000 parts); Azure uses 8 MB blocks (about 400 GB). A
+  `.bucket({ partSizeBytes })` option when an application needs more.
+- [bucket-6][mid] **CDN.** Links point at the storage itself; a CDN in front of public objects (signed
+  CDN URLs) is not in the first phase. Left for the end of the leyyo work (the user, 2026-11-13).
+
+#### From the notes (user, 2026-11-17)
+
+- [bucket-8][low] sftp: `_final` of the writer waits for the remote `'close'` without a time limit
+  (`sftp/src/files.ts` near 137); gridfs never sweeps the chunks of a killed upload (audit 3, L2,
+  L9).
+
+## cache
+
+- [cache-2][nth] **More drivers**: the rest of `workspaces.md` (Valkey, an in-process cache, L1/L2).
+- [cache-3][nth] Take **cache-aside revisions from Redis** instead of the pods' clocks, so clock skew
+  between pods can't keep an old value: a counter per key bumped inside the compare-and-set
+  script, the source record's own version, or at least Redis `TIME` inside the script.
+
+### From the notes (user, 2026-11-17)
+
+- [cache-4][mid] Cache **"not found" in `readBy`** of `@leyyo/cache-aside` (`aside/src/cache-aside.ts`,
+  near line 298): a missing link key reaches the loader on every read today (g:cas.1.1, the
+  negative cache of 5 minutes, cleared by an insert).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [cache-5][mid] The README leaves out the `aside` workspace (`@leyyo/cache-aside`).
+
+### From the SDK list (user, 2026-11-18)
+
+- [cache-6][low] Add **Upstash Redis** over HTTP (`@upstash/redis`) as a cache driver, and as a store of
+  `@leyyo/caller-limit` (leyyo/caller-mono).
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [cache-7][low] Add a response cache for HTTP routes (Nest's `CacheInterceptor`, `@CacheKey`,
+  `@CacheTTL`), keyed by route, query and the caller's isolation, with `ETag` and
+  `Cache-Control`; `@Cacheable` works on methods only.
+
+## caller
+
+- [caller-5][mid] **Renew the CSRF token on its own** after a login: `@leyyo/caller-csrf` follows the
+  session changes of `@leyyo/caller-session` (`regenerate()`, `destroy()`) and calls
+  `csrfGuard.renew(ctx)` itself, so applications no longer call it after every login (added as an
+  explicit call on 2026-11-16).
+
+### From the notes (user, 2026-11-17)
+
+- [caller-6][mid] **Time limits and catches of the session and limit packages**: the sweep
+  (`session/src/sessions.ts` near 311) has no time limit, so one hang keeps `_isSweeping` true for
+  good; `limiter.consume(who)` (`limit/src/rate-limiter.ts` near 117) waits on Redis without a
+  timeout; `sessions.save` after the handler (`session/src/interceptor.ts` near 18) has no catch and
+  turns a finished call into a 5xx (audit 3, 1.8, 1.9, 2.4).
+- [caller-7][low] Put the **session store** behind a cache-aside layer with a negative cache
+  (`session/src/store.ts` near 99; g:cas.1.1, the user, 2026-11-17).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [caller-8][mid] `workspaces/geo/README.md` still writes `@Field('text')` / `@Field('integer')`.
+- [caller-9][mid] Say in the README of `@leyyo/caller-geo` that its `IsCountry` (`leyyo.caller.IsCountry`)
+  is not the one of `@leyyo/rule-format` (`leyyo.rule.IsCountry`), and when to use which.
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [caller-10][mid] Give sessions an absolute lifetime: with `isRolling: true` a session used often never
+  expires (`workspaces/session/src/config`); end it after a configured time since its creation.
+
+## cli
+
+- [cli-1][low] Generate the catalogs (units) of `@leyyo/build` from the manifest, once a real lazy
+  unit exists (user, 2026-11-06).
+- [cli-2][nth] Port what is left of the legacy `@leyyo/leyyo-cli`: the package.json rule engine
+  (`apply`; the rules and their sessions do it now), `init`, `assets` (`copy-assets.cjs`), `minify`
+  (terser, javascript-obfuscator) and the changelog writer.
+
+### `leyyo convert nest` (user, 2026-11-08; named `convert` on 2026-11-20)
+
+- [cli-3][mid] Run `leyyo convert nest` (`workspaces/base/src/convert/`) on the NestJS projects that
+  move to impala-rd: every fix done by hand there becomes a rule of the converter (`nest-tables.ts`
+  and its helpers), the counts of `manual` and `unknown` per reason feed its next version.
+
+### Type reflection (user, 2026-11-15)
+
+- [cli-16][mid] Type reflection, step E, what is left (done 2026-11-17: the `leyyo.fill` settings
+  `ignore` and `replace`, notes on a union of formats, a redundant tag, a format named like a global
+  and a setting that never matched, JSDoc `@deprecated`, `@example` and `@since` in the records,
+  `leyyo gen --watch`; 2026-11-18 the warnings of `leyyo gen` and `leyyo fill` on what is said
+  twice: a validator the format implies, `@ServerSet()` / `@Secret()` on `ServerSet<T>` /
+  `Secret<T>`, a `@Field` repeating the type of an `@Infer` field, a tag written twice, `@Dto()` of
+  an `@Infer` class, `@Strict()` with `@Dto({ extra: 'reject' })`): `leyyo doctor` offering a class
+  for `@Infer` when its record matches its `@Field`s, and `--fix` removing redundant validators
+  (never pipes); a note on a redundant pipe only when safe; the JSDoc tags in the catalog; the tests
+  of a project generating `types.json` first (a Vitest global setup the templates of `leyyo new`
+  write).
+- [cli-17][mid] Type reflection, step F, what is left (done 2026-11-17: shapes of other packages found
+  by their `types.json` and put into the `packages` map; an application's merged file with the
+  records it reaches, `merged: true`; 2026-11-18 the merged file goes next to a bundle with
+  `leyyo-build assets`): the types of libraries without records flattened into the record with a
+  note.
+
+### Editor support (user, 2026-11-15)
+
+`@leyyo/cli-ts`, `@leyyo/cli-eslint`, `@leyyo/cli-schemas` and `leyyo editor` are built
+(2026-11-18), with the editor entries of core, common-i18n, server, entity and grpc.
+
+- [cli-25][mid] Try the editor support in a real VS Code and IntelliJ on a project prepared with
+  `leyyo editor`: the completions, warnings and fixes of `@leyyo/cli-ts` and the area entries,
+  the ESLint rules, the JSON schemas and the tasks / run configurations (only tested through a
+  tsserver started in a test so far); `typescript.tsserver.nodePath` when the editor's Node is
+  older than 26.
+- [cli-26][mid] Add `@leyyo/cli-eslint` (its `configs.recommended`) and `@leyyo/cli-ts` to the Leyyo
+  repositories; none loads them yet, only the projects of `leyyo new`. Swap the
+  `// claude-ignore sty.3` marker of scheduler-mono (`workspaces/http/src/api.ts`, `SchedulerApi`)
+  for `// eslint-disable-next-line leyyo/max-endpoints -- ...` once it loads the plugin.
+- [cli-27][mid] Clean up what the dry run of the new ESLint rules found (2026-11-18): 49 FQNs typed by
+  hand (`leyyo/prefer-fqn-of`; grpc-mono, playbook-mono), 14 `DeveloperError` keys that are not
+  literals (`leyyo/developer-error-key`; core's err.2.12 exceptions, entity, orm, sql and others),
+  2 warning keys in core and 3 config classes outside `src/config/` (sql-mono
+  `migrate/src/config.ts`, doc-mono `api-doc.config.ts`).
+- [cli-28][mid] Rename the FQNs of leyyo/playbook-mono's `orders` from `leyyo.playbook.orders.*` to
+  `velo.orders.*` (y:prd.8.2), and fix the five `leyyo.fqn.name` findings of `@leyyo/cli-ts` in
+  `workspaces/orders/src/orders/orders.api.ts` (`@Fqn('leyyo.playbook.orders.Order')` on
+  `OrderDto` and four like it); update `docs/nestjs-comparison.md` of leyyo/common-mono, which
+  quotes them.
+
+### From the notes (user, 2026-11-17)
+
+- [cli-10][low] Decide the topic-name check (nam.9) per driver: MQTT topics use `/`, Pub/Sub has
+  topics and subscriptions (`~/.claude/notes/leyyo-cli.md`, transport kinds).
+- [cli-11][mid] **`leyyo commit` and `leyyo bump`**: `commit` stages the version files (`git add`)
+  before the guard runs and does not restore the index when it fails (`base/src/local/release.ts`
+  near 113); `bump` alone writes the package.json files before it parses `package-lock.json`
+  (`version.ts` near 359), so a broken lock leaves them half written; `npx buf` runs without
+  `--no-install` (`local/proto.ts` near 96) (deep audit; audit 3, 4.5).
+- [cli-12][low] An **app template for `leyyo new`** (it makes library monorepos only;
+  `assets/templates/` has `mono/`), with the first real leyyo app (`~/.claude/notes/leyyo-cli.md`).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [cli-18][mid] `workspaces/base/README.md` describes the cascade with `npm run version:bump` and `npm
+run publish:<registry>`; `cluster.ts` now runs `npm install`, `npm run check`, a commit and the
+  publish of `local/release.ts` (with the load check).
+- [cli-19][mid] `workspaces/base/README.md` says `generate` has 28 kinds; the code registers 42.
+- [cli-20][mid] `workspaces/runner/README.md` says `g test` writes `it.todo`; the code writes
+  `test.todo`.
+- [cli-21][mid] cli-6 and cli-17 speak of `leyyo build`, which is not a command: builds run `npm run build`,
+  ending with `leyyo-build manifest`. Name the command that copies the assets (a new `leyyo build`,
+  or `leyyo-build`).
+
+### `leyyo dev` (user, 2026-11-18)
+
+- [cli-22][mid] Run several services together with `leyyo dev`: the applications of a monorepo or the
+  services of a playbook, each with its servers (one container per server, shared), their
+  addresses given to each other (the URL of one service in the `.env` of those that call it) and
+  their logs merged in one terminal, each line with its service. v1 runs one service (design in
+  `docs/design.md`).
+
+### From the card check against NestJS 12.5 (user, 2026-11-20)
+
+- [cli-29][mid] Report a controller without an FQN in `leyyo gen`: `handlersOf` of
+  `workspaces/manifest/src/gen.ts` answers `{}` for a class without `@Fqn` and says nothing, so its
+  handlers get no record in `types.json`: no input check and no output whitelist from the
+  signature, and no warning (test `[14.3.4]` always uses `@Fqn`).
+- [cli-30][low] Write the first sentence of an entry's JSDoc into `leyyo.manifest.json` (`doc`) and
+  record the kinds the manifest misses today (services and entities registered without a decorator
+  it reads: 4 services, 2 entities, 1 type on 2026-11-20); both for the stereotypes menu of the
+  site (common-mono `docs/site-home.md`, "The stereotypes menu"; `@leyyo/build`, `leyyo-build
+manifest`).
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [cli-31][low] Let applications write CLI commands on the DI container (a command stereotype with
+  typed options from a DTO, run as `node dist/main.js <command>`), as nest-commander does; the
+  arguments of `leyyo` itself are parsed by hand (`workspaces/base/src/commands.ts` near 1144).
+
+### Moved from common (2026-11-22)
+
+- [cli-32][low] Grow `leyyo convert nest` (user, 2026-11-08; the first version built 2026-11-20 in
+  leyyo/cli-mono, named `convert` by the user since `migrate` is for data; the constructs of its
+  list converted 2026-11-22) while the NestJS projects move to impala-rd: run it on them and turn
+  every fix done by hand into a rule (cli-3). (Was common-4.)
+
+## cloud
+
+### Accounts (2026-11-22)
+
+- [cloud-4][acc] Run the credential chains on real accounts, which the tests reach only through the
+  clouds' libraries with fakes: AWS profiles, assumed roles and IRSA (web identity) on EKS; Azure
+  managed identity and AKS workload identity, and Cosmos DB's data plane with Entra ID; Google
+  Cloud impersonation and Gmail's domain-wide delegation (`subject`), with ADC on GKE.
+
+## columnar
+
+- [columnar-1][nth] **Query labels**: `.columnar({ labels })` for BigQuery labels, Snowflake query tags and
+  ClickHouse `log_comment`.
+- [columnar-2][acc] **Real accounts**: the Snowflake, Redshift Data API and Databricks suites have not run
+  against a real account yet, and BigQuery only on the emulator; run them once credentials exist.
+  - The records (`[n.5]`, 2026-11-20) need it most: Snowflake's create is a `MERGE` that must take
+    the table lock even when it only inserts, Databricks counts on Delta conflicts of two `MERGE`s
+    (`delta.isolationLevel = 'Serializable'`, deletion vectors off), BigQuery on its DML conflicts (a `MERGE` with a `WHEN MATCHED ... DELETE` that never fires,
+    so it counts as mutating; the emulator counts no DML rows), Redshift on `LOCK` under snapshot
+    isolation and on the counts of a Data API batch;
+    `[n.5.4]` (four takers, one wins) tells. A ClickHouse cluster (ReplicatedMergeTree, Cloud) checks
+    the deduplication through Keeper and `select_sequential_consistency` of the read-back.
+- [columnar-3][nth] **Druid ingestion**: an `insert` through an MSQ task
+  (`INSERT ... SELECT ... FROM TABLE(EXTERN(inline))`, waiting for the task), if a use needs it.
+- [columnar-4][nth] **BigQuery Storage Write API**: a faster and cheaper `insert` than `insertAll`, with
+  column defaults.
+- [columnar-5][nth] **Snowflake pool**: one connection today; snowflake-sdk's `createPool` when one is not
+  enough.
+- [columnar-6][nth] **Streams and pages**: large selects as a stream or page by page; until then through
+  `native`.
+- [columnar-7][nth] **Async jobs as objects**: a BigQuery job, a Snowflake async query or a Redshift Data
+  API statement started and awaited later; `execute` waits for them today.
+- [columnar-8][nth] **Bulk loads from files**: `COPY`, stages, `read_parquet`; through `native` and
+  `execute`.
+- [columnar-9][nth] **ClickHouse `affected`**: the summary of a command has `written_rows`; mutations
+  (`ALTER ... UPDATE`) run in the background and tell nothing.
+
+### From the notes (user, 2026-11-17)
+
+- [columnar-10][low] databricks: `new DBSQLClient({ logger: silent })` with no `'error'` listener
+  (`databricks/src/databricks.ts` near 164) silences its errors (audit 3, L8).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [columnar-11][mid] `docs/design.md` puts metrics out of scope; `base/src/metrics.ts` makes them.
+- [columnar-12][low] Let `insert` of `@leyyo/columnar-duckdb` fill `DATE` and `TIMESTAMP` columns
+  from plain JSON values: `_appendRow` hands an ISO date text to the appender as it is (`input is
+not a DuckDBDateValue`), which ClickHouse takes (found by the site session).
+
+## cqrs
+
+### Transports
+
+- [cqrs-1][low] Finish sending commands to other services (moved from leyyo/app-mono's cqrs-8 on
+  2026-11-14; the queue and HTTP transports and the routes of the base are built):
+  - A command through a queue answers the id of its job, while its class declares the result of
+    its handler (`CommandDto<R>`); decide whether the route should check this in the types.
+  - A command through a queue whose sender waits for the result (request and reply over the
+    queue), if a service needs it.
+  - Run the queue transport against BullMQ (`my-redis`) and SQS; only the memory queue and pg-boss
+    ran so far.
+  - A sending service routes every command and query class it imports, one call each; decide
+    whether `route` takes a list, or the classes of a whole contracts package.
+
+### From the notes (user, 2026-11-17)
+
+- [cqrs-2][low] `queue/src/cqrs-queue-worker.ts` near 94 calls `commands.receive(...)` without a
+  `signal`, and nothing warns when a worker has no `authorize` (audit 3, L12, L17).
+
+## doc
+
+### Later
+
+### From the notes (user, 2026-11-17)
+
+- [doc-6][low] Read `LEYYO_CLI_REQUEST` through the env of `@leyyo/core`, not `process.env`
+  (`api-doc-cli.ts`, y:env.1.2).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [doc-7][mid] The `CustomerDto` example of `workspaces/base/README.md` still writes `@Field('text')` /
+  `@Field('integer')`.
+
+### From the validator page (user, 2026-11-20)
+
+- [doc-8][mid] Read the class-level rules of a DTO (`classRulesOf` of `@leyyo/core`) in `SchemaBuilder`
+  of `@leyyo/doc`: today it reads the rules of fields only, so `RequiresAny`, `RequiresEvery`,
+  `BanKeysAny` and `BanKeysEvery` on a DTO class never reach the OpenAPI document (their
+  `json-schema` part, e.g. `anyOf: [{ required: ['email'] }, ...]`, belongs on the object's schema).
+  When fixed, the JSON Schema box of the cross-field cards of the site changes (leyyo/site
+  `npm run validators:generate`).
+
+## document
+
+- [document-2][nth] **More drivers**: the rest of `workspaces.md`; CouchDB only when a project needs one
+  (`docs/design.md` D6).
+- [document-4][acc] **Cosmos DB against an account**: the shared suite of `@leyyo/document-cosmos` passes
+  on the Linux emulator (`vnext-preview`, `my-cosmos`, 2026-11-07), which is a separate
+  implementation on PostgreSQL. Run it once on a real account (`DOCUMENT_COSMOS_ENDPOINT`,
+  `DOCUMENT_COSMOS_KEY`): the ETag on a batch delete, the read checks by patch (`docs/design.md`
+  section 3) and `BETWEEN` in parentheses were seen only there.
+- [document-5][low] **DynamoDB through indexes**: queries on a global secondary index (`Query` instead of
+  `Scan`) when a condition names its key; `ensureIndex` creates nothing until then.
+
+### From the notes (user, 2026-11-17)
+
+- [document-6][mid] **The caller's own error marks the store down**: `guarded` in `base/src/calls.ts` near 79
+  reports the error that `own()` returns, so a 503 thrown by the work inside `store.transaction`
+  marks an optional store down (audit 3, g4 M5). Also: firestore has no call timeout (only
+  `pingTimeoutMs`, y:dsr.10.3); mongodb's `DNS_CODES` (`mongodb/src/mongodb.ts` near 103) copies
+  codes of core's `networkErrors`.
+
+## email
+
+### Mail (user, 2026-11-15)
+
+- [email-1][low] Add mail classes like Laravel's Mailables: a class per mail (`OrderShippedMail`) with
+  its recipients, subject, body from a template of leyyo/template-mono (HTML and text) and its
+  attachments; sent through the provider of the area (`workspaces.md`), or put on a queue
+  (leyyo/queue-mono) and sent later; a preview of the rendered mail in development.
+
+### Future providers (2026-11-21)
+
+Clouds that send e-mail but have no public HTTP API to send it; SMTP (`@leyyo/email-smtp`) reaches
+those with an SMTP host. Each becomes a driver once its cloud publishes a send API.
+
+- [email-2][np] Add a Huawei Cloud driver once KooMessage has a public e-mail send API. Today: KooMessage
+  e-mail is sent from its console or by SMTP (`sg-smtp.koomessage.7k2k1.cn`, 465 SSL or 587
+  STARTTLS, an account from KooMessage's staff; the smtp README); its APIs (`huaweicloud-sdk-go-v3`
+  `services/koomessage`: `aim`, `aim-sa`, `sms`, `vms`) send no e-mail, and Simple Message
+  Notification (SMN) only mails a topic's subscribers. Checked 2026-11-21 (`docs/design.md`
+  decision 21).
+- [email-3][np] Add an IBM Cloud driver once IBM has a send API of its own. Today: IBM Cloud's Email
+  Delivery is SendGrid's service sold through IBM's catalog (SMTP or SendGrid's API with the
+  credentials IBM provisions), so `@leyyo/email-sendgrid` or SMTP already sends through it; IBM has
+  no API of its own.
+- [email-4][np] Add a DigitalOcean driver once DigitalOcean offers an e-mail service. Today: none;
+  DigitalOcean points to third-party senders (SendGrid, Postmark, Mailgun: drivers here), and
+  outbound SMTP (port 25) is blocked on new Droplets.
+- [email-5][np] Add a Hetzner driver once Hetzner offers a transactional e-mail service. Today: only the
+  mailboxes of its web hosting (konsoleH), reached by SMTP; no send API.
+- [email-6][np] Add an OVHcloud driver once OVHcloud publishes a send API. Today: its mail products
+  (MX Plan, Email Pro, Exchange, the e-mail scripts of web hosting) send by SMTP; the OVHcloud API
+  manages them but sends no message.
+- [email-7][np] Add an Akamai (Linode) driver once Akamai offers an e-mail service. Today: none; SMTP
+  ports are closed on new Linodes until support opens them, and Akamai points to third-party
+  senders.
+
+### Accounts (2026-11-22)
+
+- [email-8][acc] Run the live tests on real accounts (`EMAIL_{DRIVER}_*` and the test recipient of each
+  README): every driver moved off its SDK (Tencent, ACS, Alibaba on `@leyyo/http-signers`) and
+  every driver on `@leyyo/cloud-*` (SES and Yandex, Azure Graph and ACS with Entra ID, Gmail with
+  domain-wide delegation and `subject`) has run only against fakes.
+- [email-22][low] Give the email drivers the `errorReasonOf` hook of payment-mono and sms-mono, so
+  the provider's error code goes as `reason` of the mapped error class (the README does not promise
+  it yet; 2026-11-22).
+
+## entity
+
+Postponed on 2026-11-01 while designing (see `design.md`).
+
+### Later
+
+- [entity-6][low] Run **Cosmos DB partitions per isolation** on an account (built offline on 2026-11-13:
+  `.isolationKeys(true)` and `cosmosEntityPartitions.partitioner`, design 6.1): the repository
+  tests of `workspaces/base` on `DOCUMENT_COSMOS_ENDPOINT` with both on, and a way to move the
+  documents of an existing store to the keys that start with the isolation.
+- [entity-12][nth] Add **storage per tenant**: a collection or scope per isolation value.
+- [entity-24][low] Build a **trash component** under entity (a workspace of its own; decided
+  2026-11-16) and give it the search tombstones and the order of search writes:
+  - Tombstones: `searchIndexHook` writes `{index}_tombstone` on every removal and never cleans
+    it; purge those older than the longest redelivery window, on their own age (not the trash
+    retention), also for entities without a trash.
+  - Order of writes: two processes writing the same record at once can still land out of order
+    in search (`docs/search.md` section 4); `@leyyo/search` has no conditional write, so this
+    needs external versioning per engine (OpenSearch/Elasticsearch `version_type=external`) or a
+    lock per record.
+
+- [entity-33][mid] Make UUID v7 the default id of `ids: 'uuid'` (`_newId` in `base/src/repo.ts`, today
+  `randomUUID()`, a v4) with the UUID v7 of leyyo/util-mono: time-ordered ids go into a B-tree
+  index in order (a clustered primary key of MySQL InnoDB above all) instead of splitting pages,
+  and sort roughly by creation (user, 2026-11-18). Records keep the ids they have.
+
+### Lifecycle hooks and notifications (user, 2026-11-15)
+
+- [entity-23][mid] Add **lifecycle hooks** of a record, like Laravel's model events and observers:
+  `beforeInsert`, `afterInsert`, `beforeUpdate`, `afterUpdate`, `beforeTrash`, `afterTrash`,
+  `beforeRecover`, `afterRecover`, `beforeRemove`, `afterRemove`, on the entity class or in an
+  observer class.
+  - A `before*` hook runs inside the write (in its transaction where the store has one): it may
+    change the record or refuse the write with an error.
+  - An `after*` hook runs after the write is committed, so it never sees a record that was rolled
+    back; one that must not be lost goes through the outbox, like the record events.
+  - **Notifications** are built on the `after*` hooks: a notification class (`OrderShipped`) sent
+    to its recipients on the channels each one chooses (mail of leyyo/email-mono, SMS of
+    leyyo/sms-mono, websocket, a database inbox), as Laravel's `notify()`.
+
+### From the notes (user, 2026-11-17)
+
+- [entity-26][low] Cache "not found" in the **pair cache** (`base/src/relations.ts` near 204 and 295;
+  g:cas.1.1, the user, 2026-11-17); it skips it on purpose today.
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [entity-29][mid] `docs/design.md` section 9 reads trashed records through `repo.trashed(trashId)`, which
+  `base/src/repo.ts` does not have; it also still lists the `restrict` and `detach` cascades, left
+  out by section 4.3.3 (`OnDeleteItems` is `keep`, `mark`, `cascade`).
+- [entity-30][mid] `docs/design.md` section 11.1 lists `filter`, `count`, `set` and `unset` as `Repo`
+  methods; the code has `list`, `setInternal`, and `unset` as an option of `update`.
+- [entity-31][mid] `docs/design.md` section 15 calls route subsets a later phase; they were built on
+  2026-11-12 (`{ routes }`, `{ except }`). Its examples still write `@Field('text')`.
+- [entity-32][mid] The README lists 5 workspaces; there are 17 (the store adapters, `document`, `sql` and
+  `clickhouse` are missing).
+
+### From the card check against NestJS 12.5 (user, 2026-11-20)
+
+- [entity-35][mid] Check the operators of a filter against the field's type in
+  `workspaces/base/src/filter-check.ts` and `store/query.ts`: today only the operator's name, the
+  number of values, scalar values, text for the string operators and one type for the ordering
+  operators are checked, so `gt` on a text field such as `status` and `starts` with `["1"]` on a
+  number field pass; `httpListFilter` of `@leyyo/common-http` checks them (`OPS_OF`), so the two
+  paths differ.
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [entity-36][mid] Let a list skip its count and page by cursor: every list runs `find` and `count` in
+  parallel (`workspaces/base/src/repo.ts` near 913), costly on large tables; add an option that
+  answers `more` instead of `total` (`pag.3.2`), and keyset pagination over the sort fields.
+
+### Open standards (user, 2026-11-22)
+
+- [entity-37][low] Take **JSON Merge Patch** (RFC 7396, `application/merge-patch+json`) and **JSON Patch**
+  (RFC 6902, `application/json-patch+json`) on the PATCH routes of the entity controllers: `null`
+  clears a field, each operation passes the field rules (`@CanUpdate`, `@CanClear`) and the
+  record's checks, and the OpenAPI documents name both media types.
+- [entity-38][low] Load `@leyyo/entity/testing` in a plain Node process: it imports vitest at load
+  through its suite; a separate `/testing/suite` entry or a lazy import (found by the site session,
+  2026-11-22; broker has the same).
+
+## graphdb
+
+- [graphdb-1][acc] **Neptune on a real cluster** (postponed by the user, 2026-11-07):
+  `@leyyo/graphdb-neptune` is tested only against a fake server; run `graphSuite` with
+  `GRAPHDB_NEPTUNE_URL` (and `GRAPHDB_NEPTUNE_REGION` for IAM) once a cluster is at hand. With it, check the records (`[2.6]`, 2026-11-20): that Neptune takes the openCypher of `getRecord` / `setRecordIf` (`OPTIONAL MATCH … WHERE e IS NULL CREATE`, `count` after `DELETE`) and that concurrent writers are serialized or fail with `ConcurrentModificationException`; the fake server answers one request at a time and cannot show a race.
+- [graphdb-3][acc] **Neptune Gremlin with IAM**: `@leyyo/graphdb-gremlin` connects to Neptune without IAM
+  today; a signer of the WebSocket handshake (SigV4 headers, refreshed on reconnect) would add it,
+  in `@leyyo/graphdb-neptune` on top of the Gremlin driver.
+- [graphdb-4][nth] **Neptune over Bolt**: openCypher over Bolt with a SigV4 auth token, if HTTPS is ever
+  too slow; it would make the Neptune driver depend on `@leyyo/graphdb-neo4j`.
+- [graphdb-5][low] **Dgraph writes in `execute`**: an upsert block run and committed by `execute`; today
+  mutations go through `native` (`design.md` section 11). Then `transaction` with `newTxn()`.
+- [graphdb-6][low] **Streams**: large answers as a stream (Neo4j `session.run` as a stream, ArangoDB
+  batches, Gremlin `client.stream`).
+- [graphdb-7][nth] **More databases**: JanusGraph and Cosmos DB need nothing of their own (Gremlin);
+  TigerGraph, NebulaGraph or FalkorDB as drivers of their own when a project needs them.
+- [graphdb-8][nth] **An entity layer for graphs** (the user, 2026-11-11): a model of nodes and edges with
+  their properties, like `@leyyo/entity` for documents (or an ORM), that a project writes to once
+  and every graph driver runs (Memgraph, Neo4j, Neptune, Gremlin, ArangoDB, Dgraph), compiling the
+  queries per driver. Until then a project that queries a graph picks one query language (the
+  openCypher family) and its graph drivers are fixed; with it, the others become options.
+  - Its commands, named like the repository of `@leyyo/entity` (`get` throws, `find` returns
+    `undefined`): nodes `insertNode`, `upsertNode`, `getNode` / `findNode`, `updateNode` (set and
+    unset properties), `removeNode` (with its edges), `listNodes(label, where, { limit, offset })`;
+    edges `link`, `upsertLink`, `unlink`, `hasLink`, `linksOf(node, { type, direction })`,
+    `listLinks(type, where, { limit, offset })`; walks `reachable(from, { types, direction,
+maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `descendants`,
+    `wouldCycle(from, type, to)`; `match(pattern)` (hops with a type, a direction, a repeat range
+    and an edge filter, returning chosen node and edge fields); `count`, `batch(ops)` in one
+    transaction, and `run(query)` as the escape hatch.
+  - Edge properties are filterable in every walk (an owner, an expiry), since products scope
+    their graphs by them.
+
+### From the notes (user, 2026-11-17)
+
+- [graphdb-9][low] dgraph parses an answer with `JSON.parse` unguarded (`dgraph/src/dgraph.ts` near 135); a
+  non-JSON 2xx becomes a native `SyntaxError` (defect catalog D5).
+
+## graphql
+
+The decisions are in `docs/design.md`; this file lists what is still to build or to decide.
+
+### Later
+
+- [graphql-2][low] Write the Angular client: the GraphQL client over `HttpClient`, with the enum
+  translation link. Postponed 2026-11-06; on 2026-11-22 the user kept it waiting: leyyo has no
+  Angular project yet (no library, no application), so the client has no package to live in (the
+  org's Angular library would hold it with the interceptors and the translation layer) and no
+  application to use it. Write it with the first leyyo Angular application (e.g. `portal-ng` of
+  the products) or the org's Angular library, whichever comes first.
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [graphql-5][mid] `docs/design.md` mentions `@defer` / `@stream` only in the gateway-bulk note (they work
+  over HTTP `multipart/mixed` and WebSocket), does not list `@GraphqlSubscription`, and shows
+  `EntityResolver(Bike)` without `@GraphqlResolver(Bike)`.
+- [graphql-6][mid] The hint of `leyyo.graphql.invalid-name` (`workspaces/base/src/resolver.ts` near 72)
+  suggests `@GraphqlQuery({ name: 'orders' })`, but the decorator takes a plain string: the hint
+  leads to code that does not compile.
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [graphql-7][low] Add a cost analysis per field (weights, list sizes from `first` / `limit`) next to the
+  depth and field-count limits (`workspaces/base/src/graphql-engine.ts` near 636), and persisted
+  queries.
+- [graphql-9][mid] Add an error filter hook, as the HTTP server has, and keep the items of an
+  `isShown` 5xx in the answer (they are dropped today) (found by the site session, 2026-11-22).
+
+## grpc
+
+### Later
+
+- [grpc-9][low] Add the gRPC port to the Kubernetes yaml and the gateway (the devops topic).
+- [grpc-12][np] Fill `peer` of `GRPC_CALL` with Connect (its handler context does not give the
+  client's address).
+
+### From the notes (user, 2026-11-17)
+
+- [grpc-16][low] Make the Connect test `[13.1.1]` (`duration.test.ts`) stable under load; it fails on
+  timing (NestJS findings, 2026-11-14).
+- [grpc-17][low] `_paramsOf` (`base/src/wire/status.ts` near 268) parses a remote `ErrorInfo` with
+  `JSON.parse` unguarded; a bad one gives a native `SyntaxError` (audit 3, 1.7).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [grpc-18][mid] `docs/design.md` says "Plaintext only"; TLS and mutual TLS exist (`tls` in `.grpc(...)`
+  and the client options, checked by `grpcTlsTool`). It also leaves out the code-first contracts
+  (`@GrpcApi`, `@Rpc`, `ProtoNumbers`), health and reflection, `GrpcMethodOptions.each` and
+  `grpcMetrics`.
+- [grpc-19][mid] The JSDoc of `GrpcApi` (`workspaces/base/src/contract/grpc-api.ts` near 117) names
+  `grpcProtoExport`, which does not exist; the API is `grpcContract.files(cls, numbers)`.
+
+### Services defined once (user, 2026-11-19)
+
+- [grpc-20][mid] Let `GrpcClient` take a service of `@RemoteService` (`@leyyo/util-remote`, decided
+  2026-11-19 with http-14): its address, its token sent as `authorization` metadata, its
+  time limit, retry and circuit (one circuit per service, named after its FQN, shared with the
+  HTTP clients), and its `remote` name. The definition has only an HTTP `baseUrl` yet: add the
+  gRPC target to it.
+- [grpc-21][mid] Add an error filter hook, as the HTTP server has, and send the `time` and
+  `services` of an error answer, which gRPC drops today (found by the site session, 2026-11-22).
+
+## history
+
+The open work of leyyo/history-mono; the decisions are in `design.md`.
+
+### Later (design section 6)
+
+- [history-1][low] Show **protected values** in clear to callers with a permission, through a key ring of
+  `@leyyo/protect` (the purpose `entity.history.<FQN>.<field>` and one nested purpose per
+  isolation value); until then they are answered as the payloads they came as.
+- [history-2][low] Put **permissions on the routes** with `@leyyo/security`, once the service runs behind
+  the gateway; today `HistoryApi` is open.
+- [history-3][low] Add a **retention purge** (`HISTORY_RETENTION_DAYS`) as a scheduled job of
+  `@leyyo/scheduler`: the only delete of the table, by `at`.
+- [history-4][low] Take **the entities from the hub** instead of `HISTORY_ENTITIES`, subscribing to the
+  topics of an entity when it appears.
+
+## http
+
+### Later
+
+- [http-8][low] Bring the hooks of the old `@leyyo/client` (`@OnHttpRequest`, `@OnHttpSuccess`,
+  `@OnHttpError`) as middleware of the `http-client` context.
+- [http-10][low] Let `HttpClient` carry requests that graphdb-mono's ArcadeDB and Neptune drivers need
+  (2026-11-16), so `graphHttp` moves from the `http-client` provider onto `HttpClient`: a request
+  signer or an own `Authorization` scheme (Neptune signs with SigV4; htp.5.2 reserves the header
+  and only `Bearer` and `Basic` are written), and a raw-reply mode that returns an error status
+  with its body instead of an `HttpError` (the drivers map the database's own answer; htp.6.2,
+  htp.6.4).
+
+### From the notes (user, 2026-11-17)
+
+- [http-11][low] got relies on `body.once('error', reject)` (`got/src/got.ts` near 131); give it a
+  permanent listener as superagent has (audit 3, 1.11).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [http-12][mid] The README says errors of another service come back as their classes; `statusError`
+  (`workspaces/base/src/client.ts` near 1000) keeps a revived error only when its class matches the
+  status of the answer, else it throws the status class (`NotFoundError`). Say so.
+- [http-13][mid] Say that `durationThreshold` writes no log: it sets the duration headers and the error
+  params only.
+
+## i18n
+
+- [i18n-2][low] Add plural texts: a text that takes a `count` and has one form per plural category of
+  the language (`one`, `other`, and `few`, `many`, `two`, `zero` where the language has them),
+  chosen with `Intl.PluralRules` ("1 order" / "3 orders"; Turkish needs one form, Arabic six).
+  Asked on 2026-11-13 while writing the helpers of leyyo/template-mono.
+  - The catalogs, `texts.find` of `@leyyo/common-i18n` and the `t` helper of `@leyyo/template`
+    (`TemplateHelpers`) take it together; the export format of the catalogs carries the forms.
+
+### From the notes (user, 2026-11-17)
+
+- [i18n-3][low] `void listening.then((l) => l?.stop())` in `client/src/text-hub.ts` near 303 has no
+  `.catch` (audit 3, 1.10).
+
+## legacy
+
+### Later
+
+- [legacy-1][nth] **SMTP** (sending mail) is not a legacy system; it belongs to a mail repo of its own if
+  needed.
+- [legacy-2][acc] **Real servers**: LDAP has run on lldap only (modify refused, a duplicate add answered
+  with code 1), not on OpenLDAP or Active Directory, and StartTLS never on a server; IMAP's
+  STARTTLS and XOAUTH2 not on a server; FTP's implicit FTPS not on a server; SOAP only on its
+  in-process server.
+- [legacy-3][low] IMAP's own **`NET_CODES`** (`imap/src/imap.ts`) gives way to `network-errors.ts` of
+  `@leyyo/core` (audit of 2026-11-15, section 7).
+
+#### From the notes (user, 2026-11-17)
+
+- [legacy-4][low] ssh: a timed-out exec keeps running on the server (`ssh/src/ssh.ts` near 578 closes the
+  channel, sends no `signal('KILL')`); export a quoting helper (`_quote` is private, near 496);
+  `base/src/host.ts` near 34 opens with `Promise.all`, so a failed start can leave connects running
+  (audit 3, 3.3, 4.3, 1.8).
+
+#### Flaky tests (user, 2026-11-20)
+
+- [legacy-6][mid] Make sftp test `[3.2.9]` (a write on a server that went silent times out) stable: it
+  fails about 1 run in 3 (2 of 5 on 2026-11-20) at `workspaces/sftp/test/sftp.test.ts` near 375,
+  where the write's rejection is not a `LegacyTimeoutError`; the `timeoutMs: 300` and
+  `keepaliveIntervalMs: 100` race with `dead.freeze()`. Find what it rejects with instead.
+
+## llm
+
+- [llm-1][acc] **Suites against the real providers**: not run yet for OpenAI, Qwen, Anthropic, Google,
+  Mistral and Bedrock, nor for the new Azure OpenAI driver (no keys on the developer machine). Run
+  them with the `LLM_{DRIVER}_*` keys of `CONTRIBUTING.md` and fix what the providers answer
+  differently.
+- [llm-6][low] **`@leyyo/llm-computer`**: a workspace that drives a computer for the computer calls of
+  `@leyyo/llm-openai` (`openaiComputer`): runs their actions and takes the screenshots (e.g. with
+  Playwright for the `browser` environment), and gives `run` a handler for them.
+
+- [llm-9][nth] **More drivers**: DeepSeek, Groq, xAI and Together run through `@leyyo/llm-openai` with
+  a `baseUrl` today; own packages if their differences grow. Cohere, Vertex AI's Anthropic models.
+
+### From the notes (user, 2026-11-17)
+
+- [llm-12][low] `base/src/host.ts` near 34 opens with `Promise.all`, so a failed start can leave
+  connects running (audit 3, 1.8).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [llm-13][mid] `workspaces.md` writes `baseURL`; the config field is `baseUrl`.
+- [llm-14][mid] `docs/design.md` puts `retryAfterMs` on `LlmQuotaError` itself; it is in `e.params`.
+
+### From the SDK list (user, 2026-11-18)
+
+- [llm-15][low] Add **rerank** as a capability (`hasRerank`, `rerank(query, documents)`) with Cohere,
+  Voyage and Jina, and Voyage's embeddings; named presets for the OpenAI-compatible servers of llm-9
+  (`baseUrl` and defaults by name: Groq, Together, OpenRouter, DeepSeek, xAI).
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [llm-16][low] Serve tools as an MCP server (Model Context Protocol): handlers marked as tools, their
+  input schema from the DTO, on the same pipeline and security, as @rekog/mcp-nest does for Nest.
+
+### Open standards (user, 2026-11-22)
+
+- [llm-17][low] Speak the **Agent2Agent (A2A)** protocol after the MCP server of llm-16: an agent card
+  from the service's handlers, tasks on the same pipeline and security, and a client to call
+  other agents.
+
+## migrate
+
+- [migrate-1][low] Register `$testReset` of `createStepBooks` with `testResets` of `@leyyo/core`, as
+  the pools do, so the steps of one test app go with `app.stop()` and a later app may define the
+  same version (`leyyo.migrate.duplicate-version` today) (found by the site session).
+
+## mqtt
+
+- [mqtt-1][acc] **AWS IoT against an account**: `@leyyo/mqtt-aws` runs the shared suite against
+  Mosquitto (`MQTT_AWS_AUTH=none`); X.509, SigV4 and custom authorizers are tested only by their
+  types until an account is at hand. A refused subscription of aws-crt is untested too (Mosquitto
+  grants every filter).
+- [mqtt-2][acc] **Azure** (`@leyyo/mqtt-azure`, when needed): Event Grid's MQTT broker works with the
+  MQTT.js driver already; the IoT Hub device SDK (`azure-iot-device-mqtt`) fits devices, not
+  services, so it waits for a need.
+- [mqtt-3][low] **Broker over WebSocket**: Aedes listens on TCP only; WebSocket (for browsers and
+  devices behind proxies) through `ws`, on a port of its own or on the `http-server`.
+- [mqtt-4][np] **Broker on MQTT 5**: Aedes speaks MQTT 3.1 and 3.1.1 only; when it supports MQTT 5, the
+  in-process tests cover the headers too.
+- [mqtt-5][low] **Broker clustering**: Aedes keeps its subscriptions and retained messages in memory;
+  several pods need `aedes-persistence-redis` and `mqemitter-redis`, on `@leyyo/cache-redis`.
+- [mqtt-6][nth] **A connection inside the broker**: services in the same process as the broker connect
+  over TCP today; a driver on the broker's own `publish` / `subscribe` would skip the socket.
+- [mqtt-8][low] **Instances by token**: `@MqttSubscriber({ mqtt })` and `@MqttPublisher({ mqtt })` take
+  a name; a DI token and the instance are the other forms of `prv.6.3`.
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [mqtt-9][mid] The README of `@leyyo/mqtt` names `MESSAGING_COMMANDS`; the hub reads
+  `HUB_MESSAGING_COMMANDS` (`app-mono/workspaces/hub/src/config/hub-messaging.config.ts`).
+
+## newsql
+
+- [newsql-1][nth] **More drivers**: OceanBase (MySQL protocol, like TiDB), SingleStore (MySQL protocol),
+  YDB (its own SDK) and Aurora DSQL (PostgreSQL protocol, IAM tokens as passwords), when a use
+  needs them.
+- [newsql-3][nth] **YugabyteDB smart driver**: `@yugabytedb/pg`, which spreads the connections over the
+  nodes; one host per connection today.
+- [newsql-4][low] **Spanner**: the PostgreSQL dialect (`$1` parameters), the emulator without the
+  environment variable (`emulatorHost` in `.sql(...)`), partitioned DML, mutations and stale
+  reads; until then through `native`.
+- [newsql-5][acc] **Real clusters**: the suites ran only against local containers (CockroachDB,
+  YugabyteDB, TiDB) and the Spanner emulator; run them on real clusters, the migrations (`[3.9]`)
+  included: CockroachDB's advisory lock across nodes, Spanner's lease row and schema changes on a
+  real instance.
+
+### From the notes (user, 2026-11-17)
+
+- [newsql-7][low] cockroachdb maps `40003` to a plain `SqlUnavailableError`
+  (`cockroachdb/src/cockroachdb.ts` near 29); mark it ambiguous, so a caller that retries a 503 does
+  not write twice (audit 3, L5).
+
+## orm
+
+The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2026-11-08).
+
+### `@leyyo/orm-mikroorm`
+
+- [orm-1][low] **SQL Server metrics** (its pool is MikroORM's own) and **Oracle** (MikroORM's Oracle
+  connection sets the session schema itself).
+
+### `@leyyo/orm-drizzle`
+
+- [orm-2][np] **SQL Server and Oracle** when Drizzle has drivers for them.
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [orm-3][mid] The READMEs of `workspaces/typeorm`, `mongoose` and `drizzle` still write
+  `@Field('text')` / `@Field('integer')`.
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [orm-4][mid] Join TypeORM, Prisma and Drizzle to `@Transactional` of leyyo/sql-mono: none of their
+  packages reads `sqlTransactionScope`, so a method marked `@Transactional` does not cover their
+  writes (@nestjs-cls/transactional has adapters for all three).
+- [orm-5][low] Refuse field types that are no type names of the platform: `@Field('text')` and
+  `@Field('integer')` are accepted without a word, read as `unknown` and mapped to JSON by every
+  adapter (`@Field('integer') @PrimaryKey({ generated: 'increment' })` fails on SQLite); fix the 16
+  READMEs that write them (found by the site session).
+- [orm-6][low] Bootstrap the adapter hosts (e.g. `OrmTypeormHost`) after the search engine (`after:
+[SearchHost]`, or `SqlHost` when sharing), so `.search()` does not make its index before the
+  engine is open (`SearchUnavailableError ... (ensure-index)` at start; the tests hide it by
+  connecting the engine first) (found by the site session).
+
+## payment
+
+### Future providers (2026-11-21)
+
+- [payment-2][np] Add the Turkish banks' virtual POS (Garanti BBVA Sanal POS, İş Bankası Sanal POS, Yapı
+  Kredi Posnet) only if a model without card data on the server appears: their 3-D Secure models
+  post the card number, the expiry and the CVC from the merchant, which decision 4 rules out (PCI
+  DSS beyond SAQ A). Their cards are taken through Craftgate and PayTR meanwhile.
+- [payment-4][low] Add an Alipay+ (Antom) driver: its requests carry `client-id`, `request-time` and
+  `signature: algorithm=RSA256, keyVersion=…, signature=…` (SHA256withRSA of
+  `<METHOD> <URI>\n<client-id>.<request-time>.<body>` with the merchant's private key), headers of
+  their own that `HttpClient` can send; answers and notifications are checked with Antom's public
+  key. Needs an Antom merchant account. Alipay is also a method of Stripe and Adyen.
+- [payment-6][low] Add drivers for the other providers of `workspaces.md` as they are asked for: the global
+  ones (Worldpay, Authorize.Net, 2Checkout / Verifone, CyberSource, Airwallex, Payoneer,
+  FastSpring, Lemon Squeezy, Skrill, NETELLER), the Turkish ones (Sipay, Param, Moka, Hepsipay),
+  North America, Europe (Klarna, Viva Wallet, Nexi, Worldline, Trustly, ...), Asia Pacific (Cashfree,
+  Paytm, PhonePe, Xendit, ...), Latin America (PagSeguro, dLocal, EBANX, ...) and the Middle East and
+  Africa (PayTabs, Tap, Paymob, Flutterwave, Paystack, ...); each checked against decisions 4 and 11
+  first.
+
+### The base (2026-11-21)
+
+- [payment-8][low] Add the URL (or the query) of a notification to `PaymentNotification`, so
+  `@leyyo/payment-mercadopago` checks the `data.id` of the query that Mercado Pago signs, not the
+  one of the body.
+- [payment-9][low] Let a payment of an asynchronous modification have no amount (or a `PaymentModification`
+  answer), so `@leyyo/payment-adyen` gets `cancel` (`/cancels`, `/reversals`) and a full refund
+  through `/reversals`.
+- [payment-10][low] Let a driver give its own default of `webhookToleranceMs` (Paddle's SDKs allow 5
+  seconds), and a second string on `create` beside `paymentMethod` (Mercado Pago's
+  `payment_method_id`, now `<id>:<token>`).
+- [payment-11][low] Add a route helper for leyyo/server-mono that hands a webhook's raw body and headers to
+  `verify` and answers the status (and PayTR's plain `OK`).
+
+### Later phases (2026-11-21)
+
+- [payment-12][low] Add subscriptions and billing (the scope of Laravel Cashier): Stripe Billing, Paddle
+  Billing, Mollie subscriptions, and the billing services Chargebee, Recurly, Zuora, Maxio,
+  Lago, Orb and Polar (plans, trials, coupons, invoices, dunning), as an area of its own.
+- [payment-13][low] Add payouts (Stripe payouts, PayPal Payouts, Adyen transfers, Razorpay X).
+- [payment-14][low] Add marketplaces and split payments (Stripe Connect, Adyen for Platforms, PayPal
+  partner payments, Mangopay, Craftgate and iyzico sub-merchants).
+- [payment-15][low] Add disputes and chargebacks: their notification events in `PaymentEvent`, and reading
+  and answering a dispute.
+- [payment-16][low] Add saved cards and customers (Stripe customers and PaymentMethods, PayPal vault,
+  Braintree vault, Craftgate card storage `POST /payment/v1/cards`, Mollie mandates), then `create`
+  for PayPal with `vault_id`.
+
+### Drivers (2026-11-21)
+
+- [payment-17][low] `@leyyo/payment-adyen`: allow a manual capture on hosted sessions once Adyen's docs
+  confirm it (refused now).
+- [payment-18][low] `@leyyo/payment-checkoutcom`: check Checkout.com's digits of every currency against ISO
+  4217 (ISO is assumed now), its error codes `payment_not_found` and `idempotency_key_reused`, and
+  the refund's `reason` and `metadata`.
+- [payment-19][low] `@leyyo/payment-square`: a partial capture through `UpdatePayment` before `complete`,
+  and the metadata of the order of a payment link (up to 10 entries).
+- [payment-20][low] `@leyyo/payment-paypal`: an offline webhook check (CRC32 of the body and a certificate
+  of `PAYPAL-CERT-URL`, SHA256withRSA, with a host allow-list and a chain check), to save the call
+  per notification.
+- [payment-21][low] `@leyyo/payment-mollie`: send `lines` from the items (Klarna, in3, Billie, Riverty,
+  vouchers need them), and drop the classic webhook path once Mollie opens next-gen events of
+  payments to every account.
+- [payment-22][low] `@leyyo/payment-braintree`: `verify` of `bt_signature` / `bt_payload` (HMAC-SHA1 keyed
+  by SHA-1 of the private key, base64 XML that needs a parser), mapping `transaction_settled`,
+  `transaction_settlement_declined` and `transaction_disbursed`; and one connection for several
+  merchant accounts (a map from the currency to `merchantAccountId`).
+- [payment-23][low] `@leyyo/payment-razorpay`: Orders with a `client` action for `checkout.js`, and its S2S
+  payment APIs if they open without Razorpay's approval; check three-decimal currencies (KWD, BHD,
+  OMR) on a test account.
+- [payment-24][low] `@leyyo/payment-mercadopago`: the identification types of each country for
+  `nationalId`, and its newer Orders API (`/v1/orders`).
+- [payment-25][low] `@leyyo/payment-paddle`: catalog prices and Paddle customers (`ctm_`), and a pinned
+  `Paddle-Version`.
+- [payment-26][low] `@leyyo/payment-craftgate`: check on a sandbox account what its login-only docs hide
+  (the statuses of errors, the unit of `eventTimestamp`, `payloadId` of each event, `returnBackUrl`,
+  the unit of `ttl`, the page language, cancel through the refund API, a partial `paidPrice` on
+  post-auth), then map `expiresAt` to `ttl` and `locale`; partial refunds of payments with several
+  transactions; 3-D Secure on `create` (`3ds-init`, `3ds-complete` and its callback hash).
+- [payment-27][low] `@leyyo/payment-paytr`: show pending and failed payments in `get` once PayTR documents
+  them (they read as not found now), its bank-transfer iFrame, and check on a test store whether a
+  reused `merchant_oid` is refused and the texts of its errors.
+
+### Accounts (2026-11-21)
+
+- [payment-28][acc] Run the live tests on sandbox and test accounts (`PAYMENT_{DRIVER}_*`, each README) and
+  check what the fakes could only guess: Adyen's `/sessions` answer and its code of an idempotency
+  conflict, Square's status of a decline, PayPal's issue names and the event
+  `PAYMENT.CAPTURE.DECLINED`, Mollie's answer of a released authorization, Braintree's decline
+  codes (2000 to 3000) and a reused `apiRequestKey`, Razorpay's answers of an unknown id and its
+  `refund.*` and `payment_link.*` payloads, Mercado Pago's error body and `expiration_date_to`,
+  Paddle's error statuses and digits of each currency, PayTR's `returns` and its `TL`; iyzico's
+  signature of an answer with a missing field (signed as empty text now), its HTTP status of each
+  error and the result of an unpaid form; Amazon Pay's sandbox; WeChat Pay's error codes and the
+  H5 `redirect_url` (API v3 has no sandbox: a merchant id is needed); a Checkout.com key of the
+  previous platform (`sk_test_<uuid>`, sent without `Bearer`).
+
+### Drivers (2026-11-22)
+
+- [payment-29][low] `@leyyo/payment-amazonpay`: add `verify` for Amazon Pay's notifications (IPN), which
+  come through Amazon SNS: the signature of the SNS message checked with the certificate of its
+  `SigningCertURL` (a host allow-list of `sns.<region>.amazonaws.com`, the certificate cached),
+  the subscription confirmation answered, then the charge or the refund read with `get`.
+- [payment-30][low] `@leyyo/payment-iyzico`: refund a basket of several items (iyzico's refund v1 per item,
+  by its `paymentTransactionId`), refused now with `reason: several-items`.
+
+## playbook
+
+### hook (`workspaces/hook`)
+
+- [playbook-1][mid] **Modules of later areas**: entity (the search documents of leyyo/entity-mono, which
+  `deliver` and must not be lost) and i18n, each a module of its own on `hookChannels`. Left for
+  the end of the leyyo work (the user, 2026-11-13).
+- [playbook-3][low] **Persistence**: everything is in memory and one process serves everything. A real
+  server keeps the registry and the channels in a store and shares the shared-poll cursors between
+  its replicas.
+- [playbook-4][low] **Kafka**: the broker side supports NATS and RabbitMQ; Kafka (`@leyyo/broker-kafka`)
+  needs its native module, left out for now.
+
+### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
+
+Same phase as playbook-1; no level yet (the user: "same phase as playbook, not now").
+
+- [playbook-7] Deliver the alerts of the errors module outside the hook server: a webhook, a chat message,
+  a ticket; today an alert is the polled channel `errors.alerted` and a log line.
+- [playbook-8] Add routes that queue the maintenance commands `http.maintenance-on` and
+  `http.maintenance-off` (an operator credential, signed like the others); the channels are only
+  reserved so far (`src/maintenance/maintenance-module.ts`).
+- [playbook-9] Sign with a key per area on the server (`HUB_ERRORS_SIGNING_KEY`, `HUB_LOGGER_SIGNING_KEY`,
+  ...) like the services can verify per area; the server signs everything with `HUB_SIGNING_KEY`.
+
+### From the notes (user, 2026-11-17)
+
+- [playbook-5][low] Load **`@leyyo/app-otel`** in the playbook services (y:inf; deep audit, group 10).
+
+### Moved from common (2026-11-22)
+
+- [playbook-10][low] Document and refactor the example applications of leyyo/playbook-mono (user,
   2026-11-20: all of it in this phase). With it, the acknowledgement of `shared` polls on its hook
   server (`docs/hooks.md` section 3; the transport side is in `@leyyo/http` 2.0.16): leases per
   group, `POST /leyyo/hooks/{channel}/ack`, `HOOK_ACK_LEASE_MS` (30 s), `HOOK_MAX_DELIVERIES` (5).
   It was built and tested on 2026-11-20 and kept out of the repository; the diff is in
-  `playbook-mono/_backup/hook-ack-2026-11-20.patch` (`git apply` it, then update `@leyyo/http`).
-- [22][low] Finish the corporate website of Leyyo in leyyo/site (Astro and Starlight, static, on
+  `playbook-mono/_backup/hook-ack-2026-11-20.patch` (`git apply` it, then update `@leyyo/http`). (Was common-136.)
+
+## protect
+
+### Keys
+
+- [protect-1][mid] Add master keys in a KMS: AWS KMS, Google Cloud KMS, Azure Key Vault and Vault Transit
+  wrap and unwrap the data keys instead of `PROTECT_MASTER_KEYS` (the user, 2026-11-18), one driver
+  package each (`@leyyo/protect-aws`, ...), chosen per application; the stored keys keep their
+  format with the KMS key in `masterId`. See `design.md` section 8.
+- [protect-2][low] Tell the other pods of a new or revoked key through a broker (`keyRing.onChange` to
+  publish, a broadcast consumer that calls `keyRing.refresh()`), so a revocation reaches every pod
+  at once instead of within `refreshMs`.
+- [protect-3][low] Authenticate the revocation in the store (a MAC of `revokedAt` by the master key), so
+  someone who may write the store cannot lift a revocation.
+- [protect-4][nth] Purge keys that are expired and revoked for a set time (`keyRing.purge(before)`),
+  with a report of what it would delete first.
+
+### Users
+
+- [protect-5][low] Bind an `@Encrypted` field of leyyo/entity-mono to its record id too (a nested purpose),
+  so a payload cannot be moved between two records of the same tenant; needs a migration of the
+  stored values.
+- [protect-6][low] Encrypt the stored values of a field that becomes `@Encrypted` (a bulk job like
+  `upgradeStored` of `@leyyo/entity`); until then such records fail to read.
+- [protect-7][nth] One-time tokens: a payload that is refused after its first use (a record of used ids
+  until their end).
+
+## pubsub
+
+### From the notes (user, 2026-11-17)
+
+- [pubsub-2][low] NATS reconnect loop (`nats/src/nats.ts` near 183): when `open()` is reached by another
+  path (the core probe) while the loop waits, the loop sees `isConnected` and exits without
+  subscribing the listeners again (deep audit).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [pubsub-3][mid] The README of `@leyyo/pubsub` names `MESSAGING_COMMANDS`; the hub reads
+  `HUB_MESSAGING_COMMANDS` (`app-mono/workspaces/hub/src/config/hub-messaging.config.ts`).
+
+## queue
+
+### From the notes (user, 2026-11-17)
+
+- [queue-7][mid] **Stop running handlers on shutdown**: `stopping` only frees overrun slots
+  (`base/src/base.ts` near 1300 and 1875); a handler's signal is aborted only by its timeout (audit
+  3, g3 M3).
+- [queue-8][low] bullmq throws a bare `BaseError` (`bullmq/src/bullmq.ts` near 406); give it a class
+  (g:err.1.2).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [queue-9][mid] The env table of `workspaces/pgboss/README.md` misses `QUEUE_PGBOSS_CALL_TIMEOUT_MS`,
+  `_JOB_TIMEOUT_MS` and `_HEARTBEAT_SECONDS` (check `_JOB_GRACE_MS` and `_MAX_QUEUES` too).
+- [queue-10][mid] The errors table of `workspaces/base/README.md` misses `QueueJobInvalidError`, which its
+  text names and the code has.
+
+### From the SDK list (user, 2026-11-18)
+
+- [queue-11][low] Add **Upstash QStash** as a queue driver: jobs delivered over HTTP to a route of the
+  service, its signature checked (server-37).
+- [queue-12][mid] Keep the FQN of the error class in `FailedJob.reason`, not its class name (found
+  by the site session, 2026-11-22; broker and saga have the same gap).
+
+## rule
+
+### Named properties and scopes
+
+- [rule-1][low] Add, once leyyo/core has them: a pipe's mode chosen at use, as `dir` was
+  (`@Trim({ mode: 'response' })`), if needed; nested scopes (items of items).
+
+### Validators on zod
+
+- [rule-2][low] Add more of zod's formats (CIDR, MAC, ISO durations, JWT, ...) when a use needs them.
+
+### Formats on the validator library
+
+- [rule-3][low] Add the formats left out: `Folder` (own path code, no library), `Utf8` (buffers),
+  `LocaleDate` (free date formats), until a use needs them.
+- [rule-4][low] Add a Turkish citizen number (TCKN) validator: it is not in the validator library;
+  with format-based PII types later.
+
+### Texts
+
+- [rule-5][low] Add the texts in other languages.
+
+### Open
+
+- [rule-6][low] Handle the pipes that are not idempotent. `Multiply` and `Divide`: leyyo/core runs
+  every pipe of a field once per `parseInput`, so they are safe on plain fields; a DTO inside a
+  union may be visited for more than one member, so keep them off fields of such DTOs. No
+  `idempotent` flag for now.
+  - `Escape` and `Unescape` of `@leyyo/rule-format` are not idempotent either, like `Multiply`.
+  - `Substring` and `Extract` may change their own result again (`Substring({ start: 1 })`).
+
+### Precognition (user, 2026-11-15)
+
+- [rule-8][mid] Run the validators and the pipes of an input without running its handler, like
+  Laravel's Precognition: a front end asks for one field or the whole input while the user fills a
+  form and gets the same errors the real call would give.
+  - The call is the handler's own route with a header (`Precognition: true`, and
+    `Precognition-Validate-Only` for the fields); the server answers 204 or the validation
+    errors and never reaches the handler (leyyo/server-mono).
+  - Checks of the `request` stage (authentication, authorization) still run.
+
+### Format types (user, 2026-11-15)
+
+- [rule-10][mid] Add the new format types and their validators (split from rule-9, user, 2026-11-17), in
+  this order:
+  - `DotParts` (kebab-case parts joined by `.`) and the named formats on it, each with its own FQN:
+    `KafkaTopic` (two parts, never `.dlq`), `ConsumerGroup` (two parts), `I18nKey` (three or more);
+    `RedisKey` (parts joined by `:`, three or more, the last one free); `MetricName`
+    (`Cased<'snake'>` and `_total` for counters); `Fqn` with its own validator.
+  - the basics (`Natural`, `Decimal<{ scale }>`, `Percent`, `Money` in minor units); safety
+    (`SafePath`: relative, no `..`; `FileName`; `Password<{ minLength, classes }>`; `Otp`); time
+    (`TimeZone`, `IsoDuration`, `YearMonth`, `UnixTimestamp`, `CronExpression`); identifiers
+    (`Ulid`, `Cuid2`, `NanoId`, `Slug`, `Urn`, `Fqn`);
+  - Everything of one country lives in one package of that country, its types, validators and
+    pipes together (user, 2026-11-17): `workspaces/tr` is `@leyyo/rule-tr` (`Tckn`, `Vkn` with their
+    check digits, `MersisNo`, their canonical pipes; personal data), FQNs `leyyo.rule.tr.*`; its
+    types also in the dependency-free subpath `@leyyo/rule-tr/types` for `-types` packages and
+    Angular. Another country is another workspace (`rule-de`, ...). Formats shared by countries
+    stay generic with a country option (`PostalCode<{ country }>`, `VatNumber`, `PhoneNumber`,
+    `Iban<{ countries }>`).
+  - then as needed: commerce (`Gtin` / `Ean13` / `Upc`, `Isbn`, `Isin`, `Lei`, `VatNumber`,
+    `PostalCode<{ country }>`, `CardExpiry`; no CVV), network (`IpCidr`, `Hostname`, `Jwt`,
+    `Base64`, `Base64Url`, `JsonText`, `HttpHeaderName`), i18n (`LanguageCode`, `Subdivision`).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [rule-11][mid] The READMEs of `workspaces/validator`, `pipe`, `format` and `sanitize` and the JSDoc of
+  `sanitize/src/sanitize-html.ts` still write `@Field('text')` / `@Field('integer')`; use
+  `leyyo.core.PlainText` / `leyyo.core.Integer`.
+- [rule-12][mid] The JSDoc of `RequiresAny` (`workspaces/validator/src/list.ts`) shows
+  `@RequiresAny('email', 'phone')`; the signature takes one array, `@RequiresAny(['email',
+'phone'])`.
+- [rule-13][mid] The root README and `CONTRIBUTING.md` leave `workspaces/types` (`@leyyo/rule-types`) out
+  of their workspace lists.
+
+### Standard Schema (user, 2026-11-18)
+
+- [rule-14][mid] Add a rule that takes any **Standard Schema** value (`~standard.validate`: Valibot,
+  ArkType, TypeBox, zod) and runs it in the field pipeline like `@leyyo/rule-zod`: its issues
+  become items of the one `ValidationError` with their paths, and the JSON Schema comes from the
+  library when it gives one. The API is not decided; `@leyyo/rule-zod` stays for zod's texts and
+  its one copy.
+
+### From the validator inventory (user, 2026-11-20)
+
+- [rule-15][mid] Give the validators of the format types `Base32`, `Base58` and `Base64`
+  (`format/src/encoding.ts`) their `primitive`: used as a type (`Base64` of `@leyyo/rule-types`)
+  `formatOf` throws `leyyo.core.format.no-primitive` (read from the code, not run); the tag form
+  `string & leyyo.IsBase64` works.
+- [rule-16][low] Give `IsTrimmed` a text per side (`validator/src/string.ts` near 225,
+  `validator/src/assets/i18n/en.json` near 33): with its default side `'both'` it says "Must have no
+  white space at the both".
+- [rule-17][low] Write the JSDoc example of `RequiresAny` with the array option,
+  `@RequiresAny(['email', 'phone'])`, not `@RequiresAny('email', 'phone')`
+  (`validator/src/list.ts` near 176, `types/src/tags.ts` near 931).
+
+### From the validator page (user, 2026-11-20)
+
+- [rule-18][mid] Add validators that compare two fields of one object (`confirm` equals `password`,
+  `endedAt` after `startedAt`, `max` at least `min`): none exists today (`compare.ts` compares with
+  constants; the key rules `RequiresAny` / `BanKeys*` look only at which keys are present), so a
+  project writes its own `defineValidator` with `targets: ['field', 'class']`. With their tags in
+  `@leyyo/rule-types` for the interface form, their JSON Schema part, and a card on the site's
+  validator page (card 60 says leyyo has none).
+
+### Open standards (user, 2026-11-22)
+
+- [rule-19][mid] Expose Leyyo's DTOs and rules as **Standard Schema** (`~standard.validate` and the types
+  of input and output), the outward side of rule-14: form libraries and typed clients that take a
+  Standard Schema then run the same rules as the server, with the issues' paths and texts of the
+  one `ValidationError`.
+
+## saga
+
+### Steps
+
+- [saga-1][mid] Wait for the reply of a command sent through a queue (`@leyyo/cqrs-queue`), so a step may
+  be handled by a worker: the run waits (`waiting`, with the job id) until the reply comes
+  (request and reply over the queue, cqrs-1). Until then a step routed to a queue
+  counts as done when its job is queued; also refuse such a step at start once `@leyyo/cqrs` tells
+  which transport a class is routed to.
+- [saga-2][low] Wait for an event as a step (an order paid by a bank transfer, a parcel delivered), with
+  a deadline after which the run is undone.
+- [saga-3][low] Give a whole run a deadline (`timeoutMs` of the saga): past it, the run is undone even
+  while its steps keep failing at runtime.
+
+### Operations
+
+- [saga-4][low] Let a person act on a `failed` run: try its compensation again from where it stopped,
+  or close it as handled; count the runs by saga and status in metrics
+  (`saga_runs_total{saga, status}`, the duration of a run).
+
+### Drivers
+
+- [saga-5][low] Add a Temporal driver (`@leyyo/saga-temporal`) when long-running processes are needed:
+  waits of days, human approvals and signals, timers, branching flows, replies from a queue (the
+  user, 2026-11-18). The step definitions (`run` / `compensate` as commands) stay the same; the
+  driver keeps the state and the recovery in Temporal instead of the entity store. The cost: a
+  Temporal cluster (or Temporal Cloud), workflow code in its deterministic sandbox (no asl or DI
+  there, only in activities), and the state outside the service's own database (no outbox in the
+  same transaction). See `design.md` section 7.
+- [saga-6][mid] Keep the FQN of the error class in the errors of a saga, not its class name (found
+  by the site session, 2026-11-22; broker and queue have the same gap).
+- [saga-7][low] Fix the README and the JSDoc of `saga.ts`: they build commands with `X.of({...})`,
+  but `CommandDto` of `@leyyo/cqrs` has no static `of` (found by the site session, 2026-11-22).
+
+## scheduler
+
+Postponed on 2026-11-06 while designing (see `design.md`).
+
+### Later
+
+- [scheduler-10][low] **Hooks: `request` of a transport** (2026-11-08, `design.md` sections 7 and 8): the
+  commands come only through `consume`; `request` is not used (no command needs an answer back
+  yet).
+
+### From the notes (user, 2026-11-17)
+
+- [scheduler-14][mid] **Overlapping polls of the run feed**: `http/src/run-feed.ts` near 236 starts a poll
+  while one is running (no in-flight guard), and the SSE streams have no cap (audit 3, C5, R2).
+  The background run chains got their final catch 2026-11-18.
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [scheduler-15][mid] The "Hooks" section of `workspaces/broker/README.md` has a sentence that does not parse.
+- [scheduler-16][mid] `docs/design.md` still says "draft ... no code yet"; every package is built.
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [scheduler-17][low] Pass a fencing token (the lease's revision) to the job, so a job that writes elsewhere
+  can refuse a stale run: the lease is a time lease (`updated_at < now - staleMs`,
+  `workspaces/sql/src/sql-store.ts` near 304), and a long pause can still let two runs overlap.
+
+## search
+
+- [search-1][acc] Run the **Algolia suite**: not run yet; no account here. Run it with
+  `SEARCH_ALGOLIA_APP_ID` and `SEARCH_ALGOLIA_API_KEY`.
+- [search-2][acc] Run the **Azure AI Search suite**: not run yet; no service here and no emulator. Run it
+  with `SEARCH_AZURE_ENDPOINT` and `SEARCH_AZURE_API_KEY`.
+
+### From the notes (user, 2026-11-17)
+
+- [search-12][low] manticore parses a 2xx answer with `JSON.parse` unguarded (`manticore/src/manticore.ts`
+  near 541) (audit 3, L6; defect catalog D5).
+- [search-13][acc] Test `[3.1.5]` fails on a real Atlas cluster, also at HEAD; fix it and rerun the suite
+  on the account (deep audit).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [search-14][mid] `docs/design.md` is out of date: it says seven drivers (16 exist); facets, highlights,
+  synonyms, analyzers and ranking out of scope (they exist); conditions joined only with AND (`or` /
+  `and` groups exist); out-of-range paging a `DeveloperError` (it is corrected; user mistakes are
+  `SearchRequestError`, 422); skipping the write wait to do (`isWaiting`, `batchSize` exist);
+  metrics out of scope (`search_operations_total` exists).
+- [search-15][low] End a `snippetWords` cut outside a tag of the text: a cut inside `</b>` leaves
+  `&lt;/b` without its `&gt;` (`base/src/highlighter.ts`; safe, as it is escaped, but a broken
+  token) (found by the site session).
+
+## security
+
+### From the notes (user, 2026-11-17)
+
+- [security-3][low] Make **`@LoadPermissions` an enricher**: it is a check (`defineCheck`,
+  `workspaces/base/src/security.ts`) but writes the context; check `@LoadSubject` the same way
+  (`~/.claude/notes/leyyo-iam.md`, "Open" 2). Its callback answers a result instead of writing the
+  context: `{ permissions, roles, groups, ... }`, `true` or `false`, applied by a replaceable
+  `setApply` (the user, 2026-11-17).
+- [security-4][mid] Build the **`security` provider area** decided on 2026-11-11: `SecurityProvider` /
+  `SecuritySetup`, one hook method per decorator, a JWT provider a product's provider extends,
+  attached with `.security({ defaultSchemes })`; it replaces `setCallback` and the `install()` of
+  each package (`~/.claude/notes/leyyo-iam.md`, decision 2).
+- [security-5][low] **Passport** for federated sign-in (strategies by name) and a **claims mapper per
+  identity provider** (Keycloak `realm_access` / `resource_access`, Auth0 `permissions` into roles,
+  permissions and groups for IAM); layers 3 and 4 of the call-security design
+  (`~/.claude/notes/leyyo-iam.md`).
+- [security-6][low] **`@ApiKey` per route**: where the key is read
+  (`{ in: 'header' | 'query' | 'cookie', name }`), and the same option feeds the OpenAPI security
+  scheme of doc-mono, so it is never passed by hand (`~/.claude/notes/leyyo-iam.md`, the user,
+  2026-11-17).
+- [security-7][low] **`basic` only over TLS**: refuse a Basic request that did not come over TLS, judged by
+  the trusted `Forwarded` / `X-Forwarded-Proto` of core (TLS ends at the ingress); on a developer
+  machine only a warning (the user, 2026-11-17).
+- [security-8][nth] An **`mtls` scheme** (client certificates), when a partner needs it without a service
+  mesh; service-to-service trust stays with the mesh and the tokens (the user, 2026-11-17).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [security-9][mid] The first paragraph of `workspaces/base/README.md` is the monorepo's description pasted
+  before the package's own, with no break between them.
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [security-10][hot] Keep `@Authorize` from running writes it refuses: it runs the handler first and checks
+  its result afterwards (`workspaces/base/src/policy.ts` near 464), so on a mutating route the write
+  commits before the 403. Refuse it at startup on other than read routes (pointing to
+  `@AuthorizeRecord` / `@AuthorizeQuery`), or load and check the record first. On a list it keeps
+  `pagination.total` as the handler gave it (near 476), which tells the caller how many records it
+  may not see.
+- [security-11][mid] Give the api-key and basic schemes a constant-time comparison helper (hashed sides, as
+  `metrics-access.ts` of leyyo/app-mono does) instead of leaving it to the application's verifier
+  (`api-key-auth.ts` near 86, `basic-auth.ts` near 76), and answer their 401 with a
+  `WWW-Authenticate` challenge.
+
+## server
+
+### Workspaces
+
+- [server-1][low] Add `@leyyo/server-koa` (npm `koa`)
+- [server-2][low] Add `@leyyo/server-hono` (npm `hono`)
+- [server-3][low] Add `@leyyo/server-elysia` (npm `elysia`)
+- [server-4][acc] Add `@leyyo/server-yandex`: Serverless Containers
+- [server-5][acc] Add `@leyyo/server-aliyun`: Function Compute, Serverless App Engine
+- [server-6][acc] Add `@leyyo/server-oci`: OCI Functions
+- [server-7][acc] Add `@leyyo/server-cloudflare`: Workers
+- [server-8][acc] Add `@leyyo/server-vercel`: Vercel Functions
+- [server-9][acc] Add `@leyyo/server-netlify`: Netlify Functions
+- [server-10][acc] Add `@leyyo/server-tencent`: Serverless Cloud Function
+- [server-11][acc] Add `@leyyo/server-huawei`: FunctionGraph
+- [server-12][acc] Add `@leyyo/server-digital-ocean`: App Platform
+- [server-13][acc] Add `@leyyo/server-scaleway`: Serverless Containers
+- [server-14][acc] Add `@leyyo/server-ibm`: Code Engine
+
+### Route checks at startup (user, 2026-11-15)
+
+Every check runs once, as the route table is built; nothing is added to a call. A problem never
+stops the application (the developer-problem rule of the global rules): it is a developer warning
+at startup, also written to `.TODO.md` on a developer machine.
+
+- [server-24][mid] Warn, the route running as usual: a handler answering an entity instead of a DTO
+  (internal fields may leak), a `GET` answering a plain array instead of `{ items, pagination }`
+  (the `pag` rules), both on the types of the type reflection (common-62); paths
+  against the naming rules (`nam.6`: lowercase kebab-case parts, a plural resource first, no verbs
+  such as `/getUsers`), a prefix written twice (`/api/api/...`), two paths that differ only in
+  case.
+- [server-25][mid] Answer 405 with an `Allow` header when the path has routes but none for the method
+  (today 404), answer `HEAD` for every `GET` route without a body, and `OPTIONS` with `Allow`
+  outside CORS preflights (today only static files take `HEAD`, only CORS takes `OPTIONS`).
+
+### Legacy routes and silencing warnings (user, 2026-11-15)
+
+- [server-26][mid] Make case sensitivity the same on every provider and let legacy APIs be imitated.
+  - Today the own router and Fastify match case-sensitively, Express does not (its default): `/Users`
+    works on Express and is a 404 on Fastify.
+  - The default is case-sensitive everywhere (RFC 3986, Spring, Fastify); Express is given
+    `caseSensitive: true`.
+  - A controller or the application can ask for case-insensitive matching, to imitate an old .NET
+    API (`@Controller('/api/Users', { caseInsensitive: true })`); the naming and case warnings of
+    server-24 are then silent for it.
+  - The route warnings of server-21–server-24 are `DeveloperWarning`s with dot-case keys
+    (`leyyo.server.route.naming`, `leyyo.server.route.unsecured`, ...), so `@Suppress` of the
+    core silences them on a controller or a handler, with a reason:
+    `@Suppress('leyyo.server.route.naming', 'paths of the old .NET API')` (common-63).
+    Leyyo forbids nothing here; it warns, and every warning has a way out.
+
+### From the audit (user, 2026-11-16)
+
+- [server-27][mid] Give **the request an abort signal** that fires when the client disconnects, so a
+  handler (and a GraphQL query over HTTP, `GRAPHQL_SIGNAL` of leyyo/graphql-mono) can stop work
+  nobody waits for; today only a finished answer or a multipart stream's `return()` ends it.
+
+#### From the notes (user, 2026-11-17)
+
+- [server-28][low] Let the GCP functions take the trace through `@leyyo/app-otel` / the core propagation
+  instead of parsing `traceparent` themselves (`workspaces/gcp/src/functions.ts`, y:inf).
+- [server-29][low] Find why `[1.1.32]` (an unreadable path) hung once; no cause known (deep audit, stage
+  7).
+- [server-30][mid] **A redirect to a URL with characters above U+00FF answers 500** (`redirect.ts` near
+  43: `CONTROL_OR_SPACE` lets them through, nothing encodes them, Node refuses the `Location`
+  header); encode them (audit 3, 2.6). The throwing upgrade handler was fixed 2026-11-18.
+
+#### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [server-32][mid] The example of `workspaces/base/README.md` writes `@Field('integer')`; use
+  `leyyo.core.Integer`.
+
+#### Platforms and edge (user, 2026-11-18)
+
+From the proposals in `docs/use-cases.md`.
+
+- [server-34][low] Add the **platform catalog**: one list of platforms as data (name, kind, support, the
+  package, the variable that shows it, the reason when unsupported), read by the READMEs, the site,
+  portal's package catalog and the CLI. `@leyyo/platform` with a subpath per container platform
+  (`@leyyo/platform/fly`), each only `config.preset` calls for the platform's proxy headers and
+  settings, every platform name in `keywords`; it replaces server-4, server-12-server-14. At start a platform seen
+  by its own variable (`FLY_APP_NAME`) without its preset gives a developer warning; `leyyo doctor`
+  checks the same and `leyyo new --platform fly` writes the preset (leyyo/cli-mono).
+- [server-35][low] Add `@leyyo/server-fetch`: a provider from a standard `Request` to a Leyyo call and its
+  answer to a `Response`, passing `serverSuite`; server-2, server-3 and server-7-server-9 become thin wrappers over it.
+- [server-36][mid] Add a **CloudEvents binding**: `ce-*` headers and the JSON envelope mapped to Leyyo's
+  messages (`id` and the correlation id, `dataschema` and the data version, `source` and `type` and
+  the topic), so event triggers (Eventarc, Event Grid, Knative) run through the handler pipeline of
+  a broker message.
+
+#### From the SDK list (user, 2026-11-18)
+
+- [server-37][mid] Check the **signatures of incoming webhooks** before the handler: a route decorator and
+  a check over the raw body for the Standard Webhooks spec (`webhook-id`, `webhook-timestamp`,
+  `webhook-signature`; Svix, Resend, ...) and the own schemes of Stripe, GitHub, Slack and
+  Shopify; the secret from config, a time window against replays, the id kept for idempotency; a
+  bad signature never reaches the handler. leyyo/payment-mono needs it.
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [server-39][mid] Make the rest of the body and path handling the same on every provider (with server-26):
+  Fastify has no parser for vendor `+json` (allowed by `media-version.ts`) or XML, so they arrive as
+  bytes, while node and Express parse them (`fastify.ts` near 147); `__proto__` in a JSON body is a
+  400 on Fastify and an own key on node and Express; `:name.ext` is one parameter `name.ext` in the
+  own router but `name` plus `.ext` in Express (path-to-regexp 8). Add them to the shared suite.
+- [server-40][mid] Support the `Idempotency-Key` header (IETF draft): a route option that stores the first
+  answer per key and caller for a time, answers a repeat with it, and refuses a repeat with another
+  body (422) or one still running (409).
+- [server-41][low] Close the smaller HTTP gaps against Nest: wildcard and regex path parameters, URI and
+  header versioning next to the media type (`media-version.ts`), uploads written to disk instead of
+  memory (`body.ts` near 287), and a check of an upload's type by its first bytes, not the client's
+  MIME type (`server.ts` near 935). The raw body for webhooks is server-37.
+- [server-42][mid] Answer 405 with an `Allow` header for a path that exists under another method
+  (`MethodNotAllowedError` exists as a class only); today an unmatched method is a 404 (found by the
+  site session, 2026-11-22).
+
+## site
+
+### Moved from common (2026-11-22)
+
+- [site-1][low] Finish the corporate website of Leyyo in leyyo/site (Astro and Starlight, static, on
   Cloudflare Workers; its skeleton with the landing page and six cards was built 2026-11-18 and is
   live on `leyyo-site.mustafayelmer.workers.dev` since 2026-11-19).
   - Add `leyyo.net` and `docs.leyyo.net` to the Worker `leyyo-site` once the domain is bought.
@@ -201,76 +1770,331 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
       (llm-mono); utilities (util-mono: Either, builder, circuit breaker, retry, cloak, uuid);
       text tools (text-mono).
     - Fill the gateway page (`/platform/behind-a-gateway/`, a placeholder since 2026-11-21) with
-      examples that run, once the gateway of impala-rd exists (see [143]).
+      examples that run, once the gateway of impala-rd exists (see common-143).
     - Messaging to people and payments (the code is built since 2026-11-22): e-mail
       (email-mono: 19 drivers, provider templates), SMS (sms-mono: 17 drivers, `senderChars`, the
       Turkish senders) and payments (payment-mono: 15 drivers, hosted checkout, verified
       notifications, no card data), and the cloud credentials beside them (cloud-mono:
       cloud-aws, cloud-azure, cloud-gcp); handed to the leyyo-site session on 2026-11-22.
-      samples-mono and playbook-mono belong to the tutorials of [23].
-- [23][low] Write tutorials and a getting-started guide.
+      samples-mono and playbook-mono belong to the tutorials of site-2. (Was common-22.)
+- [site-2][low] Write tutorials and a getting-started guide. (Was common-23.)
+- [site-3][mid] Regenerate the personal data and error examples of the site once core 2.0.76 is on
+  Verdaccio: an e-mail and a phone in error params are masked without `addPiiKeys`, and a class that
+  wraps an error no longer carries the wrapped error's params in its answer (2026-11-22).
 
-## Impala products (user, 2026-11-21)
+## sms
 
-Products built in impala-rd that a leyyo service hooks into. Each is first a to-do of impala-rd
-(written there); once it is built, the leyyo side below starts: the client, the hook channels,
-the settings, what changes while running, and its page on the site (todo [22]).
+### Future providers (2026-11-21)
 
-- [137][low] Once impala-rd's i18n-mono is built, connect leyyo to it: the texts of every service
-  are managed there (leyyo/i18n-mono is its client); write its site page.
-- [138][low] Once impala-rd's config-mono is built, connect leyyo to it: config and secret values,
-  bundles read at start (`@leyyo/app-config-client`, app-mono todo [4]); write its site page.
-- [139][low] Once impala-rd's oidc-mono is built, connect leyyo to it: the OpenID Connect provider
-  whose tokens the security middlewares check; write its site page.
-- [140][low] Once impala-rd's iam-mono is built, connect leyyo to it: roles, permissions and
-  scopes per app (the user's own IAM design, `~/.claude/notes/leyyo-iam.md`); write its site page.
-- [141][low] Once impala-rd's registry-mono is built, connect leyyo to it: the identity card of
-  every project (its manifest, stereotypes, FQNs); write its site page.
-- [142][low] Once impala-rd's resource-mono (new) is built, connect leyyo to it: the data sources
-  of the services managed in one place (SQL, NewSQL, document, search, cache, object storage,
-  brokers and the other areas of leyyo); write its site page.
-- [143][low] Confirm with the user which other impala products get such an item: gateway,
-  scheduler, history, trash, search (id search), messages (SMS and email), notifications
-  (WebSocket, inbox), file storage, schema catalog (its PII labels, linked from
-  `/personal-data/`), launchpad, users, devices; later, once they hold code: ingest, data lake,
-  AI (LLM, MCP), business rules, push, export.
+- [sms-2][np] Add a Google Cloud driver once Google offers a general SMS send service. Today: none;
+  Identity Platform / Firebase `accounts.sendVerificationCode` sends only sign-in codes whose text
+  cannot be set. Checked 2026-11-21.
+- [sms-3][low] Add a Yandex Cloud driver for Cloud Notification Service SMS (GA in Q2 2026): its
+  SNS-compatible `Publish` at `https://notifications.yandexcloud.net/` (`PhoneNumber` in E.164,
+  Russian numbers only, `MessageAttributes` `AWS.SNS.SMS.SenderID` and `AWS.SNS.SMS.SMSType`),
+  with an IAM token as Bearer (`tokenProvider`, refreshed) or static keys with SigV4 through
+  `@aws-sdk/client-sns` and its endpoint; a sandbox sends only to verified numbers, an own sender
+  takes 2 to 4 weeks to register. Checked 2026-11-21.
+- [sms-4][low] Add a Bird driver (`@leyyo/sms-bird`) on the Bird platform
+  (`https://{us1|eu1}.platform.bird.com/v1/sms/messages` or `/v1/sms/batches`, `Authorization:
+Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer), not on the
+  legacy MessageBird API (`rest.messagebird.com/messages`, `Authorization: AccessKey <key>` only,
+  which `HttpClient` cannot send; `messagebird` npm 4.0.1 unmaintained since 2023-01). Checked
+  2026-11-21.
+- [sms-5][low] Add the SMS channel of the Sinch Conversation API: Sinch put its standalone SMS REST
+  API (the driver's) on end of sale on 2026-04-15; new projects are pointed to the Conversation
+  API.
 
-## From the SDK list (user, 2026-11-18)
+### The HTTP client (2026-11-21)
 
-- [121][low] Create **leyyo/notify-mono**: one contract for notifications beside email-mono and
-  sms-mono; push (FCM, APNs, Web Push, Expo, OneSignal) and chat (Slack, Microsoft Teams, Discord,
-  Telegram, WhatsApp Business); a notification class with its template (leyyo/template-mono), sent
-  at once or through a queue.
+- [sms-8][low] Add `client_secret_post` to `oidcClientCredentials` of `@leyyo/http`, so
+  `@leyyo/sms-infobip` can take an OAuth token (`POST /auth/1/oauth2/token` takes the client id and
+  secret in the form body).
 
-## From the NestJS comparison (user, 2026-11-22)
+### Features (2026-11-21)
 
-- [145][hot] Stop handlers from failing open when they have no input type: with no `@Input` and no
-  signature in `types.json`, `handler/compile.ts` (near 177) hands the handler `ctx.raw` unchecked,
-  and with no output type nothing is whitelisted (near 208); `signatureOf` (`pipeline/type-records.ts`
-  near 142) returns `undefined` quietly. Refuse it at startup or warn, like the route checks of
-  leyyo/server-mono.
-- [146][hot] Give `HandlerContext` an `AbortSignal` and let timeouts stop the work: `@Timeout`
-  (`handler/duration.ts` near 134) only races the call, so after the 504 the call-scoped instances
-  get `fail` and `release` (`compile.ts` near 288) while the handler still runs (a released
-  transaction used); a lifecycle hook past its timeout is not cancelled and is still called with
-  `timeoutMs` 0 after the deadline (`lifecycle.ts` near 779, 861). Join the client-disconnect
-  signal of leyyo/server-mono [27].
-- [147][mid] Fix three DI defects of `di/container.ts`: an async factory reached through a class
-  that calls `inject()` on another async factory fails with `not-ready` instead of being awaited
-  (near 974, 912), and such a loop shows as `not-ready`, not `cycle` (the check covers factories only,
-  near 499); a failed async factory stays in `_pending`, so later reads report `not-ready` instead
-  of its error (near 868, 999); `inject()` inside a `useFactory` run during another class's
-  construction is charged to that class (the global `constructions` stack, near 222, 1072).
-- [148][mid] Check the order of class-level middleware across a class chain:
-  `entries.reverse()` in `handler/compile.ts` (near 411) also reverses parent and subclass entries
-  and those added with `registry.assign`, so a subclass's middleware may run before its parent's.
-  Add a test either way.
-- [149][mid] Map errors per error class (Nest's exception filters): today every error goes through
-  `toErrorResult` (`handler/compile.ts` near 275), and input is parsed before the interceptors (near
-  177), so no interceptor sees a validation or check error.
-- [150][mid] Make `testTool.lifecycle()` check the real registry: it creates `new Registry()`
-  (`testing/test-tool.ts` near 274), which is empty, so `registry.lock()` and `check()` in a test
-  lifecycle validate nothing.
-- [151][low] Export the dependency graph of an application (providers, units, routes, middleware)
-  as JSON and Mermaid from the registry and the container, as nestjs-spelunker and Nest Devtools
-  do.
+- [sms-9][low] Add delivery reports: a parser per driver that turns the provider's webhook (Twilio's
+  status callback, Vonage's DLR, Infobip's report, ...) into one `SmsReport` (`messageId`, `to`,
+  a status literal such as `delivered`, `failed`, `expired`, the provider's reason, the time), with
+  the provider's signature check (`X-Twilio-Signature`, Vonage's signed webhooks), and a route
+  helper for leyyo/server-mono.
+- [sms-10][low] Add verification (OTP) through the providers' verify APIs (Twilio Verify, Vonage
+  Verify, Infobip 2FA, Sinch Verification) as an area of its own (`sendCode`, `checkCode`), not on
+  `SmsBase`: the provider keeps the code, the channel may be voice or e-mail, the errors differ.
+- [sms-11][low] Count the parts with the national language shift tables of 3GPP TS 23.038 (Turkish
+  first) in `smsSegmentTool`, as an option, so the Turkish drivers report what the operators bill.
+- [sms-12][low] Add signed requests to `@leyyo/sms-vonage` (`signatureSecret`, `signatureMethod`) for
+  accounts that require them, after settling how the string to sign is built (the docs and
+  Vonage's SDK differ).
+- [sms-13][low] Map Netgsm's templates (`POST /sms/v3/send/template`) in `@leyyo/sms-netgsm`.
+- [sms-14][low] Send Alibaba Cloud templates to the Chinese mainland from international-site accounts
+  through `SendMessageWithTemplate` (Dysmsapi 2018-05-01).
+- [sms-15][low] Let `@leyyo/sms-mutlucell` send to numbers outside Turkey once Mutlucell documents
+  their form.
+- [sms-16][low] Send Plivo's bulk `dst` (up to 1,000 numbers, `<`-joined) in one call once Plivo
+  documents that the uuids follow the order of the numbers.
+- [sms-17][low] Add an `encoding` option to `@leyyo/sms-telnyx` (`auto`, `gsm7`, `ucs2`).
+
+### Accounts (2026-11-21)
+
+- [sms-18][acc] Run the live tests on real accounts (`SMS_{DRIVER}_*` and `SMS_{DRIVER}_TEST_TO`, each
+  README), and check what the fakes could only guess: which reason AWS answers for a bad number
+  (`ValidationException` / `ConflictException`), ACS's codes besides 400 and 401, Plivo's error
+  texts, Vonage's answer to wrong Basic credentials, the per-message statuses of ClickSend, the
+  answers of Mutlucell and Verimor, and whether Huawei takes the base64 of the raw digest as
+  `PasswordDigest` (`E000105` means it wants the hex form; then `huaweiWsseSigner` of
+  leyyo/http-mono needs that form as an option; `docs/design.md` decision 15).
+
+### Drivers (2026-11-22)
+
+- [sms-19][low] Move `@leyyo/sms-mobildev` to Mobildev's JSON API (`/v1/transactional/send`, an API
+  key and an HMAC-SHA256 signature in `X-Signature`, a `signer` of `HttpClient`) once Mobildev
+  settles its request and answer (its document shows both XML and JSON examples and placeholder
+  answers).
+- [sms-20][low] Check Mobildev's `EDate` on a real account: the driver sends it as the end of the
+  validity (`sendAt` or now, plus `validityMs`), inferred from its name and Mutlucell's `bitis`;
+  Mobildev documents it nowhere.
+- [sms-21][low] Send Infobip's API key (`Authorization: App <key>`) in `@leyyo/sms-infobip` through a
+  `signer` of `HttpClient`, beside Basic (`docs/design.md` decision 11).
+- [sms-22][low] Check BTK's board decision 398/2025 (alphanumeric sender ids of 3 to 11 characters, no
+  leading, trailing or double spaces, no letters that imitate digits) from its PDF, and apply what
+  it says to the Turkish drivers only (Netgsm, İleti Merkezi, Verimor, Mutlucell, Mobildev), not to
+  the base. Found only in search excerpts on 2026-11-22; the PDF on btk.gov.tr did not open.
+
+## sql
+
+- [sql-3][np] **Parameter rewriting**: one placeholder style for every database, if it is ever needed;
+  today every database keeps its own (`design.md` section 7).
+
+### From the notes (user, 2026-11-17)
+
+- [sql-5][low] oracle: `commit` closes the connection unguarded after `connection.commit()`
+  (`oracle/src/oracle.ts` near 339; `run` near 297 too), so a failed close is reported as a failed
+  commit (audit 3, L2).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [sql-6][mid] `docs/design.md` section 1 puts transactions, streams, batches, metrics and pings out of
+  scope; `SqlBase` has `transaction` (isolation, read-only, deadlock retries), `stream`, `batch`,
+  `ping` and `sqlMetrics`.
+- [sql-7][mid] The comments of `SqlBase` and `SqlTransactionOptions` say the newsql drivers set their
+  own transaction retries; none overrides `transactionRetries`, so it stays 0 (as newsql's
+  `design.md` says).
+
+### From the SDK list (user, 2026-11-18)
+
+- [sql-8][low] Add the **serverless drivers**: Neon (`@neondatabase/serverless`, Postgres over
+  HTTP / WebSocket), PlanetScale (`@planetscale/database`, MySQL over HTTP) and libSQL / Turso
+  (`@libsql/client`, beside `workspaces/sqlite`).
+
+### Ids and seeds (user, 2026-11-18)
+
+- [sql-9][mid] Give `SqlResult` an `insertId?: number | bigint | string`, filled where the driver
+  tells it: mysql2's `insertId` and `node:sqlite`'s `lastInsertRowid`, today lost by `execute`;
+  PostgreSQL, SQL Server and SQLite 3.35+ already give the id as a row (`RETURNING`,
+  `OUTPUT INSERTED`). Add Oracle's `RETURNING ... INTO` (an out bind), which `execute` cannot read
+  today.
+- [sql-10][mid] Write the rule for seeds of tables with ids the database makes (`AUTO_INCREMENT`,
+  `SERIAL`, `IDENTITY`, a sequence) in the README of `@leyyo/sql-migrate`: a seed upserts by a
+  natural key (`ON CONFLICT (code)`, `ON DUPLICATE KEY UPDATE`, `MERGE`) and refers to another
+  table's record by a subquery on its natural key; a TS seed may take the id from `RETURNING` or
+  `insertId` (sql-9) for the next record.
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [sql-11][low] Add the `nested` propagation (a savepoint inside the running transaction) to
+  `@Transactional`; `SqlPropagationItems` has six modes.
+
+## template
+
+- [template-1][low] Write the other engines of the `template` area as providers (moved from
+  leyyo/common-mono's template-26 on 2026-11-13; `@leyyo/template` and `@leyyo/template-mustache`
+  are built), in this order: `@leyyo/template-nunjucks` (layouts, macros, filters),
+  `@leyyo/template-handlebars` (the `hbs` templates of NestJS projects move as they are),
+  `@leyyo/template-liquid` (templates edited by someone who is not a developer),
+  `@leyyo/template-pug`.
+  - No EJS and no Eta (decided 2026-11-10): their templates run any JavaScript; a template gets
+    only the data it is given.
+  - Each one escapes HTML by default and gives the helpers of `TemplateHelpers` (`t`, `date`,
+    `number`, `config`, `context`, `app`, `user`) and the added ones (`helpers.extras`, such as
+    `source` of `@leyyo/template-sources`) in its own syntax.
+
+### Phase 2: editor support (user, 2026-11-15; moved to phase 2, 2026-11-19)
+
+- [template-2][low] Bring the editor features of `@leyyo/template` through `"leyyo": { "editor" }` of
+  leyyo/cli-mono (its template-7): complete template names in `render('…')` from the templates
+  folder and go to the `.mustache` file, warn on a missing one; check `{{field}}` of a template
+  against its `TemplateDataMap` entry and the helpers against `templateHelpers.names` and the
+  added ones; the same check as `leyyo template check` for the terminal and CI. Completion inside
+  the `.mustache` file needs a VS Code extension and an IntelliJ plugin; later.
+
+- [template-4][mid] Complete inside the `.mustache` files (field names of the template's `TemplateDataMap`
+  entry, the helpers, the partials) through a VS Code extension and an IntelliJ plugin; the
+  TypeScript plugin of template-2 does not see these files (the user, 2026-11-19).
+
+### From the notes (user, 2026-11-17)
+
+- [template-3][low] Read `LEYYO_CLI_REQUEST` through the env of `@leyyo/core`, not `process.env`
+  (`template-cli.ts`, y:env.1.2).
+
+## test
+
+### Next
+
+- [test-1][low] Move the repos to the shared Vitest helper for the **`module` condition** (dropped for
+  the AWS SDK and the LLM SDKs): `vitestConditions.of(mode, sourceCondition)` of
+  `@leyyo/test/vitest` exists, but no repo's `vitest.shared.ts` uses it yet; the 14 repos still copy
+  it (audit of 2026-11-15, section 7).
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [test-2][mid] Let `vitestKit.mockOf` mock what Leyyo's own style exports: it mocks prototype methods
+  only (`workspaces/base/src/vitest/index.ts` near 118), not getters, instance fields or an instance
+  typed by its interface (`slugTool: SlugTool`). Add a deep mock by interface, as
+  `createMock` of @golevelup/ts-jest does.
+
+## text
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [text-1][mid] The README of `@leyyo/text-case` keys the case names as `kebab-case: Kebab case` under
+  `leyyo.text.CaseType`; the key in `en.json` is `kebab`.
+- [text-2][mid] The READMEs of text-mono still write `@Field('text')`; use `leyyo.core.PlainText`.
+
+## timeseries
+
+- [timeseries-1][nth] **Add TDengine and Apache IoTDB**: here (not in mqtt-mono), in a much later phase
+  (2026-11-07); their Node.js clients are weak.
+- [timeseries-2][nth] **Range in Redis and VictoriaMetrics, in the database**: both read raw samples and the
+  base aggregates them (`design.md` 7a). `TS.MRANGE ... AGGREGATION` and `*_over_time` with a step
+  could do it there, if large ranges need it; their buckets and windows differ from the epoch
+  buckets of `range`, so it needs care.
+- [timeseries-3][low] **Range options**: empty buckets filled (`fill`), several fields at once, `limit`.
+- [timeseries-4][low] **Retention and downsampling rules** as setup options (Redis `RETENTION`, Timescale
+  policies), if they are wanted in Leyyo and not in migrations.
+- [timeseries-5][nth] **VictoriaMetrics export**: `/api/v1/export` answers JSON lines with a JSON content
+  type, which `HttpClient` cannot parse; raw samples are read with a range selector (`m[30d]`) for
+  now.
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [timeseries-6][mid] `docs/design.md` never mentions metrics; `base/src/metrics.ts` makes them.
+- [timeseries-7][low] Count the rows of `range` after `rangeTool.seriesOf` buckets them, not the raw
+  points `fetch` gave: on Redis, VictoriaMetrics and the memory database (no native aggregation)
+  `maxRows` refuses an aggregated query the README says fits (`base/src/base.ts`) (found by the site
+  session).
+
+## util
+
+- [util-1][low] One **wildcard matcher** (`*`, `?`, `/regex/` of the `matches` operator, g:pag.2.5):
+  document-mono `base/src/query.ts` and entity-mono `base/src/store/query.ts` have one each
+  (audit of 2026-11-15, section 7).
+
+### From the notes (user, 2026-11-17)
+
+- [util-2][low] `enveloper/src/enveloper.ts` near 125 checks `mapped instanceof Promise`, so a non-native
+  thenable slips through; use `_isPromise` (audit 3, S2).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [util-3][mid] The README of `@leyyo/util-cloak` still writes `@Field('text')`; use
+  `leyyo.core.PlainText`.
+
+## vector
+
+- [vector-1][acc] **Pinecone suite**: not run yet. Pinecone Local does not take the API version of
+  `@pinecone-database/pinecone` 9 (2026-07); run it against Pinecone with
+  `VECTOR_PINECONE_API_KEY`. The index is created with the `indexes` API and a dense vector field
+  named `values`; check that the data plane writes `values` into it.
+- [vector-2][nth] **Couchbase vector indexes**: the suite passes on Couchbase 8 (2026-11-08) with exact
+  queries; later the Hyperscale / Composite vector indexes of Couchbase 8 with
+  `APPROX_VECTOR_DISTANCE`, instead of exact queries.
+- [vector-3][acc] **S3 Vectors suite**: not run yet (no emulator); run it with `VECTOR_AWS_BUCKET` and AWS
+  credentials, and check that the euclidean distance is the L2 distance, not its square.
+- [vector-4][nth] **OR filters and nested conditions**: a filter tree once a use needs it.
+- [vector-5][nth] **Hybrid search, sparse vectors, reranking**: through `native` until then.
+- [vector-6][nth] **Batches**: `upsert` sends one request; large loads split by the application.
+- [vector-7][nth] **Index options**: HNSW parameters (`m`, `efConstruction`, `ef`) per collection.
+- [vector-8][acc] **Weaviate suite** (2026-11-08): not run after the `dsr` migration; `cr.weaviate.io` did
+  not resolve on the developer machine, so `my-weaviate` could not be pulled. Run it with
+  `VECTOR_WEAVIATE_HTTP_HOST`, `_HTTP_PORT`, `_GRPC_PORT`.
+- [vector-9][nth] **SQLite sharing**: `VectorSqlite` always opens its own connection, since sqlite-vec
+  needs `allowExtension` in `.native(...)` and `shareOf` never shares a root with `.native(...)`.
+  Sharing would need `shareOf` to compare the `.native(...)` options too (`dsr.5.5` allows it).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [vector-10][mid] `docs/design.md` puts metrics out of scope (they exist) and its errors table misses
+  `VectorTimeoutError`.
+
+## websocket
+
+### Workspaces
+
+- [websocket-1][nth] Add `@leyyo/websocket-uws` (npm > uWebSockets.js); it is not on npm and opens its own
+  server, so it cannot share the port of the `http-server` provider.
+- [websocket-2][acc] Add `@leyyo/websocket-aws` (API Gateway WebSocket APIs); connections live in the
+  gateway, the function only sees messages.
+
+### Later
+
+- [websocket-3][low] Socket.IO long polling: needs the HTTP provider to hand on the raw requests of its path
+  too.
+- [websocket-8][low] `leyyo generate ws-controller` in leyyo/cli-mono (the `ws` kind of its "later" list).
+- [websocket-9][low] A message contract shared with front ends (`@WsApi`, like `@HttpApi`) in a types
+  package.
+
+### From the notes (user, 2026-11-17)
+
+- [websocket-11][low] Make the test `[3.3.2]` stable; it fails now and then (deep audit, stage 7).
+
+### Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [websocket-12][mid] `docs/design.md` writes `pubSubRelay()` once (the export is `pubsubRelay()`) and its
+  package table leaves out `@leyyo/websocket-pubsub`.
+
+### From the NestJS comparison (user, 2026-11-22)
+
+- [websocket-13][low] Limit the messages per connection per time window, next to the cap on handlers in
+  flight (`workspaces/base/src/ws/server.ts` near 583).
+- [websocket-14][mid] Add an error filter hook to the WebSocket server, as the HTTP server has
+  (`httpErrorFilters`, `@ErrorFilter`), so an application changes the answer of an error class on
+  every transport (found by the site session, 2026-11-22).
+
+## widecolumn
+
+- [widecolumn-1][low] **Versions and timestamps**: reading older versions of a cell, writing with a timestamp,
+  the number of versions a family keeps (one today, set by `createTable`).
+- [widecolumn-2][low] **TTL**: a time to live per cell or per family (Cassandra `USING TTL`, the GC rules of
+  Bigtable, `TTL` of an HBase family); Azure Table Storage has none.
+- [widecolumn-3][low] **Counters and conditional writes**: `increment` (Bigtable `ReadModifyWriteRow`, HBase
+  increments, Cassandra counter tables) and check-and-put (Bigtable `CheckAndMutateRow`, HBase
+  `checkAndPut`, Cassandra lightweight transactions).
+- [widecolumn-4][low] **Reading many rows by key**: `findMany(table, keys)` in one call where the database has
+  one.
+- [widecolumn-5][low] **Streams and pages**: large scans as a stream or page by page; `scan` reads up to
+  `limit` rows today.
+- [widecolumn-6][low] **Bulk writes**: many rows in one call (Bigtable `mutateRows`, HBase multi-row cell
+  sets); `put` writes one row.
+- [widecolumn-7][acc] **Real accounts**: Bigtable has run only on the emulator, Azure only on Azurite,
+  Cassandra only on ScyllaDB; run their suites once credentials or a cluster exist
+  (`WIDECOLUMN_BIGTABLE_PROJECT_ID` and `_INSTANCE_ID` without `_API_ENDPOINT`,
+  `WIDECOLUMN_AZURE_CONNECTION_STRING`, `WIDECOLUMN_CASSANDRA_*`).
+- [widecolumn-8][acc] **HBase on a real server**: the HBase suite has run only on the fake REST server of its
+  tests; `dajobe/hbase` (amd64 only) did not start under emulation on an arm64 machine
+  (2026-11-07). Run it with `WIDECOLUMN_HBASE_URL` against a cluster or on an amd64 machine; the
+  statuses and texts HBase gives for an unknown family and an empty scan are what the fake
+  assumes, not yet seen.
+- [widecolumn-9][nth] **Alibaba Cloud Tablestore**: `@leyyo/widecolumn-aliyun` when a project needs it.

@@ -4,6 +4,7 @@ import { kindTool } from '../errors/kind.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import { knownPii } from '../pipeline/known-pii.ts';
 import { redact } from '../pipeline/output.ts';
+import { piiMasker } from '../pipeline/pii-masker.ts';
 
 /** What replaces a masked value. */
 export const REDACTED = '[Redacted]';
@@ -37,6 +38,8 @@ export const BUILTIN_PII_KEYS: readonly string[] = Object.freeze([
   'api_key',
   'cardNumber',
   'cvv',
+  'email',
+  'phone',
 ]);
 
 /** Bearer or Basic credentials, and raw JWTs (a base64url header starting with `{"`). */
@@ -63,10 +66,76 @@ const PII_KEY_ENDINGS: readonly string[] = Object.freeze([
   'privatekey',
 ]);
 
-/** Whether a key ends with a key word of `PII_KEY_ENDINGS` (`apiToken`, `db_password`). */
+/**
+ * Key words of contact data whose keys are masked whatever comes before them (`customerEmail`,
+ * `contact_phone`), in the shape of their value (`a***@mail.example`, `*********4567`) like the
+ * mask of `@Pii`, so a value already masked by `@Pii` stays as it is. Compared like
+ * `PII_KEY_ENDINGS`.
+ */
+const CONTACT_KEY_ENDINGS: readonly string[] = Object.freeze([
+  'email',
+  'emailaddress',
+  'phone',
+  'phonenumber',
+]);
+
+/** Whether a key ends with a key word of `PII_KEY_ENDINGS` or `CONTACT_KEY_ENDINGS` (`apiToken`, `db_password`, `customerEmail`). */
 export function isPiiKeyName(key: string): boolean {
   const plain = key.toLowerCase().replace(/[-_]/g, '');
-  return PII_KEY_ENDINGS.some((ending) => plain.endsWith(ending));
+  return (
+    PII_KEY_ENDINGS.some((ending) => plain.endsWith(ending)) ||
+    CONTACT_KEY_ENDINGS.some((ending) => plain.endsWith(ending))
+  );
+}
+
+/** Whether a key ends with a key word of `CONTACT_KEY_ENDINGS`. */
+function isContactKeyName(key: string): boolean {
+  const plain = key.toLowerCase().replace(/[-_]/g, '');
+  return CONTACT_KEY_ENDINGS.some((ending) => plain.endsWith(ending));
+}
+
+/** A whole value that is an e-mail address: `ann@mail.example`. */
+const EMAIL_VALUE = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/;
+
+/** A whole value that is a phone number in the international form, once spaces, `-`, `.` and parentheses are gone. */
+const PHONE_VALUE = /^\+[1-9]\d{7,14}$/;
+
+/** What a phone number may hold besides its digits and `+`. */
+const PHONE_PUNCTUATION = /[\s().-]/g;
+
+/**
+ * A string value that is personal data by its shape, masked as `@Pii` masks it: an e-mail address
+ * (`a***@mail.example`) or a phone number in the international form (`*********4567`);
+ * `undefined` for any other value. A safety net for values under keys nobody marked, not a
+ * permission to log them. A value masked already keeps its form.
+ * @see RFC 5322 3.4.1
+ * @see ITU-T E.164
+ */
+function maskPiiValue(text: string): string | undefined {
+  if (text.length > 320) {
+    return undefined;
+  }
+  if (text.includes('@')) {
+    return EMAIL_VALUE.test(text) ? piiMasker.email(text) : undefined;
+  }
+  if (text.startsWith('+') && PHONE_VALUE.test(text.replace(PHONE_PUNCTUATION, ''))) {
+    return piiMasker.last(text, 4);
+  }
+  return undefined;
+}
+
+/**
+ * The value under a contact key: a string in the shape of `@Pii`'s mask, anything else
+ * `[Redacted]`; a value masked already (`[Redacted]`, `***`) stays as it is.
+ */
+function maskContact(value: unknown): string {
+  if (typeof value !== 'string') {
+    return REDACTED;
+  }
+  if (value === REDACTED || value.includes('***')) {
+    return value;
+  }
+  return value.includes('@') ? piiMasker.email(value) : piiMasker.last(value, 4);
 }
 
 /** At most this many causes of an error are written. */
@@ -136,6 +205,11 @@ export interface LoggedCause {
   readonly message: string;
   readonly code?: string;
   readonly group?: string;
+  /**
+   * Params of a BaseError cause without the reserved `$` keys, masked like the fields of a line:
+   * a class of its own does not take them over, so the log is where they show.
+   */
+  readonly params?: Readonly<Record<string, unknown>>;
   /** The cause was already written by an earlier line. */
   readonly alreadyLogged?: true;
 }
@@ -323,11 +397,22 @@ function causesOf(error: Error, options: LogValueOptions, track: LogValueTrack):
     }
     const code = cause instanceof DeveloperError ? cause.code : undefined;
     const group = cause instanceof BaseError ? cause.group : undefined;
+    const params =
+      cause instanceof BaseError
+        ? toLogFields(
+            Object.fromEntries(
+              Object.entries(cause.params).filter(([key]) => !key.startsWith('$')),
+            ),
+            options,
+            track,
+          )
+        : undefined;
     return {
       name: kindTool.getName(cause),
       message: cut(maskText(cause.message), options, track),
       ...(code === undefined ? {} : { code }),
       ...(group === undefined ? {} : { group }),
+      ...(params === undefined ? {} : { params }),
       ...(markOf(cause) === undefined ? {} : { alreadyLogged: true as const }),
     };
   });
@@ -399,7 +484,10 @@ function toPlain(
 ): unknown {
   switch (typeof value) {
     case 'string':
-      return knownPii.has(value) ? REDACTED : cut(maskText(value), options, track);
+      if (knownPii.has(value)) {
+        return REDACTED;
+      }
+      return maskPiiValue(value) ?? cut(maskText(value), options, track);
     case 'number':
       return Number.isFinite(value) ? value : String(value);
     case 'bigint':
@@ -450,9 +538,12 @@ function toPlain(
   const out: Record<string, unknown> = {};
   for (const [rawKey, item] of entries.slice(0, maxKeys)) {
     const key = String(rawKey);
-    const plain = options.isPiiKey(key.toLowerCase())
-      ? REDACTED
-      : toPlain(item, path, depth + 1, options, track);
+    const lower = key.toLowerCase();
+    const plain = isContactKeyName(lower)
+      ? maskContact(item)
+      : options.isPiiKey(lower)
+        ? REDACTED
+        : toPlain(item, path, depth + 1, options, track);
     if (plain !== undefined) {
       Object.defineProperty(out, key, {
         value: plain,
