@@ -139,10 +139,6 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   the org's; with it, whether `create-leyyo` goes to npmjs and what happens to the 32 old
   `@leyyo/*` packages there (deprecate or leave).
 
-- [97][low] **Rule conformance of the audit**, what is left: `policyEngine` (security-mono) and
-  the server of websocket-mono implement another interface and have no interface of their own
-  (g:sty.2.3).
-
 ## Phase 6 (last): documentation and adoption, after the platform itself (user, 2026-11-06)
 
 - [67][low] Generate the Dart models of the monorepo rules from `types.json` instead of quicktype,
