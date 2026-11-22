@@ -180,6 +180,19 @@ describe('[9.1] DTO cast', () => {
       { message: /@Field must be on a public instance field: #id/ },
     );
   });
+
+  test('[9.1.6] an undeclared __proto__ of @Dto({ extra: "allow" }) is an own field, never the prototype', () => {
+    @Dto({ extra: 'allow' })
+    class Open {
+      @Field('leyyo.core.Integer') id!: number;
+    }
+    const input = JSON.parse('{ "id": 1, "__proto__": { "isAdmin": true } }') as object;
+    const out = cast(input, Open);
+    assert.ok(out instanceof Open);
+    assert.equal(Object.getPrototypeOf(out), Open.prototype);
+    assert.equal((out as unknown as { isAdmin?: boolean }).isAdmin, undefined);
+    assert.ok(Object.hasOwn(out, '__proto__'));
+  });
 });
 
 describe('[9.2] input pipeline', () => {

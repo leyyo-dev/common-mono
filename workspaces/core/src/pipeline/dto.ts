@@ -1,4 +1,5 @@
 import { DeveloperError } from '../errors/base.error.ts';
+import { setOwn } from '../errors/param-tool.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import { setClassTypeProvider } from '../types/type-registry.ts';
 import { substituteType, type TypeNode } from '../types/node.ts';
@@ -157,8 +158,10 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
           }
           hasFailed = true;
         } else if (extra.length > 0 && mode === 'allow') {
+          // An own property even for `__proto__`: a plain assignment would swap the prototype of
+          // the instance with what the caller sent.
           for (const key of extra) {
-            output[key] = input[key];
+            setOwn(output, key, input[key]);
           }
         } else if (extra.length > 0) {
           logDropped(cls, name, extra, ctx.side);

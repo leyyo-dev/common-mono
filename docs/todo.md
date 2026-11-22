@@ -39,12 +39,16 @@ above).
   - Quarkus and Micronaut (Java): Dev Services (containers started from the dependencies),
     continuous testing, DI, AOP and HTTP clients generated at build time.
   - Dapr and Encore: building blocks with swappable drivers, workflows; infrastructure declared in
-    code, typed calls between services, a local dashboard.
+    code, typed calls between services, a local dashboard. Encore.ts (user, 2026-11-22): its local
+    development dashboard, service catalog and traces, as ideas for `leyyo dev`.
   - AdonisJS (Node.js, close to Laravel), Moleculer (microservices, resilience built in),
     LoopBack 4, FeathersJS.
   - Django (the admin panel), Ruby on Rails, Phoenix (channels, Presence, supervision trees),
     Axon Framework (CQRS, event sourcing, sagas), Temporal (durable workflows), go-kit and
     Kratos.
+  - TypeScript frameworks born as answers to NestJS (user, 2026-11-22): Deepkit (runtime types,
+    the same line as Leyyo's type reflection), Elysia with Eden (a typed client and its speed; a
+    yardstick for the benchmark, [78]) and Effect (typed errors, DI in layers).
 
 ## Type reflection (user, 2026-11-15)
 
@@ -198,7 +202,11 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
       text tools (text-mono).
     - Fill the gateway page (`/platform/behind-a-gateway/`, a placeholder since 2026-11-21) with
       examples that run, once the gateway of impala-rd exists (see [143]).
-    - email-mono, sms-mono and payment-mono get a page once they hold code (only plans today);
+    - Messaging to people and payments (the code is built since 2026-11-22): e-mail
+      (email-mono: 19 drivers, provider templates), SMS (sms-mono: 17 drivers, `senderChars`, the
+      Turkish senders) and payments (payment-mono: 15 drivers, hosted checkout, verified
+      notifications, no card data), and the cloud credentials beside them (cloud-mono:
+      cloud-aws, cloud-azure, cloud-gcp); handed to the leyyo-site session on 2026-11-22.
       samples-mono and playbook-mono belong to the tutorials of [23].
 - [23][low] Write tutorials and a getting-started guide.
 
@@ -233,3 +241,36 @@ the settings, what changes while running, and its page on the site (todo [22]).
   sms-mono; push (FCM, APNs, Web Push, Expo, OneSignal) and chat (Slack, Microsoft Teams, Discord,
   Telegram, WhatsApp Business); a notification class with its template (leyyo/template-mono), sent
   at once or through a queue.
+
+## From the NestJS comparison (user, 2026-11-22)
+
+- [145][hot] Stop handlers from failing open when they have no input type: with no `@Input` and no
+  signature in `types.json`, `handler/compile.ts` (near 177) hands the handler `ctx.raw` unchecked,
+  and with no output type nothing is whitelisted (near 208); `signatureOf` (`pipeline/type-records.ts`
+  near 142) returns `undefined` quietly. Refuse it at startup or warn, like the route checks of
+  leyyo/server-mono.
+- [146][hot] Give `HandlerContext` an `AbortSignal` and let timeouts stop the work: `@Timeout`
+  (`handler/duration.ts` near 134) only races the call, so after the 504 the call-scoped instances
+  get `fail` and `release` (`compile.ts` near 288) while the handler still runs (a released
+  transaction used); a lifecycle hook past its timeout is not cancelled and is still called with
+  `timeoutMs` 0 after the deadline (`lifecycle.ts` near 779, 861). Join the client-disconnect
+  signal of leyyo/server-mono [27].
+- [147][mid] Fix three DI defects of `di/container.ts`: an async factory reached through a class
+  that calls `inject()` on another async factory fails with `not-ready` instead of being awaited
+  (near 974, 912), and such a loop shows as `not-ready`, not `cycle` (the check covers factories only,
+  near 499); a failed async factory stays in `_pending`, so later reads report `not-ready` instead
+  of its error (near 868, 999); `inject()` inside a `useFactory` run during another class's
+  construction is charged to that class (the global `constructions` stack, near 222, 1072).
+- [148][mid] Check the order of class-level middleware across a class chain:
+  `entries.reverse()` in `handler/compile.ts` (near 411) also reverses parent and subclass entries
+  and those added with `registry.assign`, so a subclass's middleware may run before its parent's.
+  Add a test either way.
+- [149][mid] Map errors per error class (Nest's exception filters): today every error goes through
+  `toErrorResult` (`handler/compile.ts` near 275), and input is parsed before the interceptors (near
+  177), so no interceptor sees a validation or check error.
+- [150][mid] Make `testTool.lifecycle()` check the real registry: it creates `new Registry()`
+  (`testing/test-tool.ts` near 274), which is empty, so `registry.lock()` and `check()` in a test
+  lifecycle validate nothing.
+- [151][low] Export the dependency graph of an application (providers, units, routes, middleware)
+  as JSON and Mermaid from the registry and the container, as nestjs-spelunker and Nest Devtools
+  do.

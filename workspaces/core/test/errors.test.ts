@@ -178,9 +178,9 @@ describe('[2.3] cast and from', () => {
     assert.deepEqual(err.params, { userId: 42, $status: 503, $code: 'DB_UNAVAILABLE' });
   });
 
-  test('[2.3.5] a wrapper without defParams keeps the inner values', () => {
+  test('[2.3.5] a wrapper without defParams keeps the inner values, not its class params', () => {
     const err = ServiceError.from(new UserNotFoundError('x', { userId: 42 }));
-    assert.deepEqual(err.params, { userId: 42, $status: 404, $code: 'USER_NOT_FOUND' });
+    assert.deepEqual(err.params, { userId: 42 });
   });
 
   test("[2.3.6] the wrapped error's fields do not override defParams", () => {
@@ -197,8 +197,13 @@ describe('[2.3] cast and from', () => {
     const notFound = new UserNotFoundError('User not found', { userId: 42 });
     const lib = Object.assign(new Error('lib failed', { cause: notFound }), { code: 'E_LIB' });
     const err = ServiceError.cast(lib);
-    assert.deepEqual(err.params, { userId: 42, $status: 404, $code: 'USER_NOT_FOUND' });
+    assert.deepEqual(err.params, { userId: 42 });
     assert.deepEqual(err.sensitive, { code: 'E_LIB' });
+    assert.deepEqual(BaseError.cast(lib).params, {
+      userId: 42,
+      $status: 404,
+      $code: 'USER_NOT_FOUND',
+    });
   });
 
   test('[2.3.8] non-Error input', () => {
@@ -560,7 +565,7 @@ describe('[2.7] MultipleError', () => {
 
   test('[2.7.12] a MultipleError wrapped by another class keeps its items out of params', () => {
     const err = ServiceError.from(MultipleError.of([new EmailInvalidError()]));
-    assert.deepEqual(err.params, { $status: 422 });
+    assert.deepEqual(err.params, {});
     assert.ok(err.$causes[0] instanceof MultipleError);
   });
 });
@@ -750,5 +755,24 @@ describe('[2.12] plain objects', () => {
       ),
       [true, true, true, false, false, false, false, false, false, false],
     );
+  });
+});
+
+describe('[2.13] the status of a wrapped error', () => {
+  test('[2.13.1] a class of its own never takes the status, group or code of the error it wraps', () => {
+    const inner = UserNotFoundError.cast(new Error('inner'), { id: '42' });
+    const outer = ServiceError.from(inner);
+    assert.equal(outer.params['$status'], undefined);
+    assert.equal(outer.params['$code'], undefined);
+    assert.equal(outer.params['id'], '42');
+    const db = DbError.from(inner);
+    assert.equal(db.params['$status'], 503);
+    assert.equal(db.params['$code'], 'DB_UNAVAILABLE');
+  });
+
+  test('[2.13.2] the plain BaseError keeps the status of an error a library wrapped', () => {
+    const inner = new UserNotFoundError('missing');
+    const library = new Error('library failed', { cause: inner });
+    assert.equal(BaseError.cast(library).params['$status'], 404);
   });
 });

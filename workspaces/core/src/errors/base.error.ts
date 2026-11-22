@@ -191,6 +191,8 @@ export class BaseError extends Error {
   /**
    * Returns `error` as is when it is already of this class; otherwise wraps it: its own fields
    * move to `sensitive`, its causes to `$causes` and its stack becomes a "Caused by" section.
+   * The params of a wrapped BaseError are kept, but not its `$status`, `$group` and `$code`: they
+   * come from this class, so a class without a status answers a hidden 500 whatever it wraps.
    */
   static from<T extends BaseError>(
     this: ErrorClass<T>,
@@ -263,6 +265,9 @@ function publicParamsOf(params: ErrorParams): ErrorParams {
 }
 
 /** Own properties of a wrapped error that are not copied into sensitive. */
+/** The reserved params that make a class, never taken from a wrapped error by another class. */
+const CLASS_PARAMS = new Set<string>(['$status', '$group', '$code']);
+
 const EXCLUDED_KEYS = new Set<PropertyKey>([
   'message',
   'stack',
@@ -338,8 +343,10 @@ function wrapError<T extends BaseError>(
 
   const causes = collectCauses(error);
   // The nearest BaseError in the chain contributes its params and sensitive values as the
-  // innermost layer, so that e.g. its $status survives a library wrapping it in a plain Error.
+  // innermost layer; for the plain BaseError (`cast`) also its $status, so the status survives
+  // a library wrapping it in a plain Error (`paramsOfInner`).
   const innerError = causes.find((cause): cause is BaseError => kindTool.isBase(cause));
+  const innerParams = innerError === undefined ? {} : paramsOfInner(ctor, innerError.params);
 
   // The wrapped error's message stays visible in the stack; pass it explicitly to reuse it.
   const err = createError(
@@ -347,7 +354,7 @@ function wrapError<T extends BaseError>(
     message ?? ctor.defMessage ?? error.message,
     {
       ...explicitParams,
-      params: innerError?.params ?? {},
+      params: innerParams,
       $sensitive: paramTool.mergeSensitive(explicitParams, {
         ...paramTool.flatten(fields),
         params: innerError?.sensitive ?? {},
@@ -362,6 +369,26 @@ function wrapError<T extends BaseError>(
   stackTool.defineLazy(err, boundary, error);
   tellWatcher(err);
   return err;
+}
+
+/**
+ * The params a wrapped BaseError gives the error around it. The plain `BaseError` (`cast` of a
+ * library's error) keeps them all, so the status of an error a library wrapped survives. A class
+ * of its own keeps the data but never the reserved params that make a class (`$status`, `$group`,
+ * `$code`): its status and group are its own (`err.1.2`), so a `401` of an HTTP call wrapped in
+ * `EmailAuthenticationError` answers the class's hidden 500, not the call's 401.
+ */
+function paramsOfInner(ctor: ErrorClass, inner: ErrorParams): ErrorParams {
+  if (ctor === BaseError) {
+    return inner;
+  }
+  const params: ErrorParams = {};
+  for (const key of Object.keys(inner)) {
+    if (!CLASS_PARAMS.has(key)) {
+      setOwn(params, key, inner[key]);
+    }
+  }
+  return params;
 }
 
 /**
