@@ -307,7 +307,7 @@ Yok (2026-11-08).
 
 ## Durum
 
-- **2026-11-08:** `leyyonet/orm-mono` (private) kuruldu ve Verdaccio'ya yayınlandı (0.1.4):
+- **2026-11-08:** `leyyo-dev/orm-mono` (private) kuruldu ve Verdaccio'ya yayınlandı (0.1.4):
   - `@leyyo/orm`: isimli havuz (`createOrmPool`), setup tabanı (`OrmSetup`), bağlantı paylaşımı
     (`ormShare`), `@Field` okuyucu (`ormModel`), metrik tipleri.
   - `@leyyo/orm-prisma`: PostgreSQL, `@leyyo/sql-postgres`'in Pool'unu paylaşır; `$extends` ile

@@ -1,15 +1,14 @@
 # The home page of the site
 
-The home page of `leyyo.net` (todo [22]), talked over with the user on 2026-11-18. The site and
+The home page of `leyyo.dev` (todo [22]), talked over with the user on 2026-11-18. The site and
 its tooling are in `docs/products.md`; this file holds what the home page shows: its structure and
 the comparisons with NestJS, card by card.
 
 ## Decisions and proposals
 
-- Domain: `leyyo.net` (the user, 2026-11-18: to be bought). `leyyo.com` and `leyyo.dev` are worth
-  checking first, to keep them from others.
-- Tooling (proposed by Claude; built on it with the user's go-ahead, 2026-11-18): Starlight (Astro) for `leyyo.net` and
-  `docs.leyyo.net`; the products (radar, studio, market, portal) stay Angular. A docs site is
+- Domain: `leyyo.dev` (bought by the user, 2026-11-24; `leyyo.net` was the first choice of 2026-11-18).
+- Tooling (proposed by Claude; built on it with the user's go-ahead, 2026-11-18): Starlight (Astro) for `leyyo.dev` and
+  `docs.leyyo.dev`; the products (radar, studio, market, portal) stay Angular. A docs site is
   static pages from Markdown: Starlight brings search (Pagefind), dark mode, i18n, "edit this page"
   and code blocks; Angular would need all of them written. The versions of the docs come from one
   source (see "Versions of the docs" below). The project is leyyo/site, one project of type
@@ -18,14 +17,14 @@ the comparisons with NestJS, card by card.
   or template engine at runtime. Content changes through a pull request; CI builds and publishes.
   The comparison cards are one data file read by the landing page and the full comparison; search
   is a static Pagefind index; the tag filter is a small script. Anything dynamic (a newsletter,
-  download counts, feedback) goes to a small leyyo service on `api.leyyo.net`.
+  download counts, feedback) goes to a small leyyo service on `api.leyyo.dev`.
 - Hosting: Cloudflare (the user, 2026-11-18). Set up 2026-11-19 as Workers Builds, not Pages: the
   Worker `leyyo-site` serves `dist/` as static assets (`wrangler.jsonc`), built on Node.js 24
-  (`NODE_VERSION`), at `leyyo-site.mustafayelmer.workers.dev` until the domain is connected. `leyyo.net` and
-  `docs.leyyo.net` are its custom domains.
+  (`NODE_VERSION`), at `leyyo-site.mustafayelmer.workers.dev` until the domain is connected. `leyyo.dev` and
+  `docs.leyyo.dev` are its custom domains.
 - The look: the brand of `docs/brand/` (Jost, blue `#4F46E5` / `#818CF8`, turquoise `#14B8A6` /
   `#5EEAD4`), a hero with the motto, then the comparison cards, then a link to the full comparison
-  (`docs.leyyo.net/nestjs`, made from `docs/nestjs-comparison.md`).
+  (`docs.leyyo.dev/nestjs`, made from `docs/nestjs-comparison.md`).
 
 ## Versions of the docs
 
@@ -44,8 +43,8 @@ be made in each copy.
 - A part of a page that differs uses blocks: `<Since v="3">...</Since>`, `<Until v="2">...</Until>`
   (both inclusive). A page whose blocks grow past about a third of it is split into two pages with
   ranges that don't overlap; the blocks are for small differences.
-- The build makes one route per line and page: `docs.leyyo.net/v2/...`, `docs.leyyo.net/v3/...`;
-  the routes without a line (`docs.leyyo.net/...`) are the `current` line. A line only gets the
+- The build makes one route per line and page: `docs.leyyo.dev/v2/...`, `docs.leyyo.dev/v3/...`;
+  the routes without a line (`docs.leyyo.dev/...`) are the `current` line. A line only gets the
   pages whose range holds it, and the sidebar of a line lists only those.
 - A switch in the header changes the line and keeps the page; when the page is not in that line,
   it opens the line's start page and says so.
@@ -133,7 +132,7 @@ Drawn with the user on 2026-11-18, in this order:
    side with NestJS".
 3. **Who are you?** (the user, 2026-11-19; it replaced "What matters" on the landing page). Four
    answers, each with a sentence, its next steps (only pages that exist) and the cards of its tags
-   (any of them); the choice goes into the address (`leyyo.net/?for=serverless`). An answer whose
+   (any of them); the choice goes into the address (`leyyo.dev/?for=serverless`). An answer whose
    tags have no card on the page is not shown. The data is `src/data/personas.ts` of leyyo/site.
 
    | Answer                                  | Tags                                                         |
@@ -160,7 +159,7 @@ Drawn with the user on 2026-11-18, in this order:
 
    A click shows only the cards of that tag, with a line "Safe by default: 2 examples" and "Show
    all"; a second click on the same answer shows all again. The tags on a card are buttons too
-   and do the same. The choice goes into the address (`leyyo.net/#security`), so a link opens the
+   and do the same. The choice goes into the address (`leyyo.dev/#security`), so a link opens the
    page on that tag; without a choice every card shows.
 
 4. The cards, the strongest first: personal data (15), metrics and traces (22; it replaced one

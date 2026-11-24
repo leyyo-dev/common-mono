@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/common-i18n",
-  "version": "2.0.50",
+  "version": "2.0.51",
   "description": "The texts of the Leyyo platform for Node.js: the i18n files of every package and of the application in layers, the language of the call, error texts, a text server and OTA",
   "keywords": [
     "leyyo",
@@ -11,13 +11,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/common-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/common-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/common-mono/issues"
+    "url": "https://github.com/leyyo-dev/common-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/common-mono.git",
+    "url": "git+https://github.com/leyyo-dev/common-mono.git",
     "directory": "workspaces/i18n"
   },
   "license": "ISC",

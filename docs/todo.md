@@ -97,10 +97,12 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   for plugin manifests, `leyyo-plugin` keyword for discovery; badges `official`, `verified`,
   `unverified`; compatibility from the peer ranges, OSV scan, reports and takedown. "hub" is not
   a possible name (`@leyyo/app-hub`).
+  - Outside review (2026-11-24): a capability card per package from its manifest (the env keys it reads, the hosts it calls, whether it adds global middleware), shown by market and `leyyo info`; domain kits (an error set, literals, rules and texts of one domain) as a category beside single objects; a `verified` badge from the shared conformance suites only once they can run in a sandbox.
 - [common-55][low] Build studio (`studio.{domain}`, `studio-mono`): build a project by drag and drop
   (a blueprint; not "playbook", which is leyyo/playbook-mono); the blueprint is a manifest that the
   same generator as `leyyo new` / `leyyo generate` turns into code, as a zip or with
   `leyyo new --from <blueprint-id>`; community plugins of market in its palette.
+  - Outside review (2026-11-24): keep the blueprint in the repository (`leyyo.blueprint.json`), edit the code both ways with ts-morph (studio updates only the decorators and fields it owns, the hand-written code stays), group the palette by intent (data and types, validation and pipes, storage and queries, security and privacy), and open the result in a coding agent.
 - [common-56][low] Decide whether to run an own npm registry (`registry.{domain}`): build-number and
   beta versions for early users, a mirror of npmjs, closed distribution of paid packages. If so,
   write it as a Leyyo service (tokens from `id`, tarballs on leyyo/bucket-mono, publish events to
@@ -132,6 +134,7 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   scopes, `leyyo new` only warns (`docs/products.md`, "Namespaces").
   - The root an account owns is the top `namespace` (the user, 2026-11-20): one concept, common-60
     owns the root, the catalog (common-59) classifies by every namespace below it.
+  - The npm scope can be the proof of a root (outside review, 2026-11-24): `@acme` owns `acme.*`, so the trademark question stays with npm; fix how a dash maps (`@velo-bikes` -> `velo-bikes.*` or `velobikes.*`, as `leyyo new --scope` derives it), and give unscoped packages no root.
 - [common-61][low] Lead the users of Leyyo to literals instead of enums and interfaces instead of classes
   (types only, erased by `import type`): `type-only` / `runtime` marks in the catalog, interface
   first in the documents, `leyyo generate` and studio writing only literals and interfaces,
@@ -237,7 +240,7 @@ the settings, what changes while running, and its page on the site (site-1).
 
 ### Release, more proposals (user, 2026-11-22)
 
-- [common-229][mid] Give every `DeveloperError` and `DeveloperWarning` key an address and print it in the message: `leyyo.net/e-<key>/` (as Angular's `NG0100` and Rust's `E0382`); the pages are site-10, so a person clicks and an agent reads the `.md` twin.
+- [common-229][mid] Give every `DeveloperError` and `DeveloperWarning` key an address and print it in the message: `leyyo.dev/e-<key>/` (as Angular's `NG0100` and Rust's `E0382`); the site has the pages (done 2026-11-24), so a person clicks and an agent reads the `.md` twin.
 - [common-230][mid] Add `@Deprecated({ since, removeIn, use })` before the API freeze: every use is a `DeveloperWarning` naming the replacement, the manifest records it, and the site and the `llms.md` of cli-416 show it; so the first removal after 1.0 has a path.
 - [common-231][mid] Secure the supply chain of the release (with common-223): publish with npm provenance, an SBOM per package, 2FA on the npm account, and an OpenSSF Scorecard of the repositories.
 - [common-232][mid] Measure the footprint of an application made by `leyyo new` (cli-413) against NestJS's hello world: the size of `node_modules`, the number of dependencies and the time to the first answer; part of the benchmark of common-78.
@@ -260,9 +263,13 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-1292][low] Write text log lines instead of JSON on a developer machine (the app of `leyyo
 new` under `npm run dev`), and keep the ".env not found. Continuing without it." line of
   `--env-file-if-exists` out of a newcomer's first run (leyyo-site, getting-started, 2026-11-22).
-- [common-1293][mid] Name the items of a `ValidationError` by their FQN like the error itself: they
-  show as `TypeMismatchError` while the error is `leyyo.core.ValidationError` (leyyo-site,
-  getting-started, 2026-11-22).
+- [common-1293][mid] Name `InternalError` and the items of a `ValidationError` by their FQN like the other errors:
+  they show as `InternalError` and `TypeMismatchError` while the others are `leyyo.core.ValidationError`, `leyyo.core.NotFoundError` (leyyo-site,
+  getting-started, 2026-11-22; `InternalError` 2026-11-24).
+
+### From an outside review of the site (user, 2026-11-24)
+
+- [common-1294][low] Name the hint of a developer error and warning the same in its params and in the text log: the params say `hint`, the block of the text log prints it as `why:`; one word for both (or a note where the formatter renames it), so code that reads `error.params` finds what a developer saw.
 
 ## app
 
@@ -642,6 +649,12 @@ manifest`).
   is not exported: today it asks for `@Fqn(FQN)` or `defineLiteral(..., FQN.of(...))`, which do not
   fit an interface, and `npm run dev` fails to restart; AGENTS.md of the template says an input must
   be an exported interface or a class (leyyo-site, getting-started, 2026-11-22).
+
+### From an outside review of the site (user, 2026-11-24)
+
+- [cli-437][low] Keep the agent context of an application current: after `leyyo add` and `leyyo update`, list the `dist/llms.md` of the installed `@leyyo/*` packages in `AGENTS.md` (or a file it points to), so an agent reads the docs of the versions installed and of nothing else.
+- [cli-438][low] Add `leyyo mcp`, an MCP server for coding agents: the routes, config keys and manifest of the project, `leyyo doctor` and `leyyo fill` with their findings as JSON, and the search of cli-439.
+- [cli-439][low] Add `leyyo search <words> [--kind driver|validator|pipe|literal|error|config]`: find in the manifests of the published `@leyyo/*` packages (later market's catalog, common-54) what a project can use, with its FQN, package and site page, and `--json` for agents; `leyyo add` installs what it found.
 
 ## cloud
 
@@ -1848,10 +1861,10 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 - [site-1][low] Finish the corporate website of Leyyo in leyyo/site (Astro and Starlight, static, on
   Cloudflare Workers; its skeleton with the landing page and six cards was built 2026-11-18 and is
   live on `leyyo-site.mustafayelmer.workers.dev` since 2026-11-19).
-  - Add `leyyo.net` and `docs.leyyo.net` to the Worker `leyyo-site` once the domain is bought.
+  - Add `docs.leyyo.dev` to the Worker `leyyo-site` when the docs get their own host (`leyyo.dev` is live since 2026-11-24, a custom domain of the Worker; `www` redirects to it).
   - Move the other cards of `docs/site-home.md` into `src/data/cards.ts`, after the checks listed
     there ("Before publishing").
-  - The documents per line of the platform from one source (`docs.leyyo.net/v3/...`: `minVer` /
+  - The documents per line of the platform from one source (`docs.leyyo.dev/v3/...`: `minVer` /
     `maxVer` per page, `<Since>` / `<Until>` blocks; "Versions of the docs" in
     `docs/site-home.md`); radar's notifications link to its changelog and migration pages, its
     tutorials open their blueprint in studio.
@@ -1897,25 +1910,38 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
       notifications, no card data), and the cloud credentials beside them (cloud-mono:
       cloud-aws, cloud-azure, cloud-gcp); handed to the leyyo-site session on 2026-11-22.
       samples-mono and playbook-mono belong to the tutorials of site-2. (Was common-22.)
-- [site-2][low] Write tutorials and a getting-started guide. (Was common-23.)
-- [site-3][mid] Regenerate the personal data and error examples of the site once core 2.0.76 is on
-  Verdaccio: an e-mail and a phone in error params are masked without `addPiiKeys`, and a class that
-  wraps an error no longer carries the wrapped error's params in its answer (2026-11-22).
+- [site-2][low] Write the tutorials (the getting-started guide is done, 2026-11-24). (Was common-23.)
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
-- [site-4][mid] Write a page for readers coming from NestJS: the concepts in the order a Nest developer meets them (what is familiar first), each with the Nest way next to the Leyyo way, and the pitfalls Leyyo removes; the material is `common-mono/docs/nestjs-comparison.md` and the `d` lines.
 - [site-5][mid] Write a decision guide: `entity` or `sql` or `orm`, and the other "which one" choices (the data source areas, broker or queue or pubsub, `@Cacheable` or the cache-aside API); one page, one table each.
 - [site-7][mid] Close the coverage gaps found on 2026-11-22 (`node commands/coverage.cjs`): pages for scheduler-mono, llm-mono, legacy-mono, util-mono (`@Retryable`, `@CircuitBreaker`), history-mono, template-mono and text-mono; the call scope (`CallScoped`, `complete`/`fail`/`release`, `call-scope-captured`) and the method decorators (`defineMethodInterceptor`) on the platform pages; media-type versioning, the trusted-proxy model, the config server client, lease fencing, the cache revision guard and single flight on their pages.
 
+### From an outside review of the site (user, 2026-11-24)
+
+- [site-13][mid] Take the internal product name off the public pages: "the Impala products" on `/behind-a-gateway/`, `/iam/`, `/log-manager/` and in the planned items of `src/data/groups.ts` becomes a neutral wording ("the central log manager", "the gateway").
+- [site-14][mid] Use one FQN for the bike kind on `/literals/`: `velo.shop.BikeKind` everywhere, not `velo.shop.Kind` in the i18n example.
+- [site-15][mid] Read the config in the `main.ts` of `/providers/` (`CacheRedis...configure(CACHE_REDIS_CONFIG)`), not `process.env.REDIS_URL`.
+- [site-16][mid] Rename the `const caller = defineAslRules(...)` of the examples on `/carrying-values/` (asl) and `/personal-data/` (pii), so it is not taken for `caller` of `@leyyo/caller`.
+- [site-17][mid] Show `–` with a note instead of `0` for a standard no `@see` tag names yet on `/standards/` (24 of 99 today), so it is not read as "not supported".
+- [site-18][mid] Give the 63 keys without a message a fallback on `/developer-error-keys/` and their pages (the first sentence of the hint), so no row is empty (`leyyo.bulk.no-request`).
+- [site-19][mid] Explain or link the sample markers on the code of the home page cards (`cli#4`, `entity#1`), or hide them.
+- [site-20][mid] Add an errors / warnings filter and a mark for the keys a test shows to `/developer-error-keys/`.
+- [site-21][mid] Group the tests of one name under one item on `/common-mistakes/` ("each setup method is called once" four times in broker-d264), with a badge per package, and make the package badges a filter.
+- [site-22][mid] Say on `/pipes/` in what order several pipes of a field run, and why no built-in pipe is `afterValidate` (what it is for: hashing a checked password, a slug from a checked title).
+- [site-23][mid] Say on `/http-server/` why a list with conditions is `POST .../filter` and a plain page is `GET` (the `pag` contract), and what the default upper limit of `limit` is and where it is set.
+- [site-24][mid] Say on `/test-kit/` that `out(...)` of the examples only prints for the site, with a five-line test that asserts with `node:assert` next to it.
+- [site-25][mid] Comment the `store` of the `Crud` example on `/class-rules/` (one per rule call; a real one injects a repository).
+- [site-26][mid] Put the everyday flow of an application (`new` -> `dev` -> `generate` -> `fill` -> `doctor`) at the top of `/cli/`, before the commands of library monorepos.
+- [site-27][mid] Fold the long value lists of `/literal-catalog/` (`LanguageCode`, 184 values) after the first dozen, with "show all".
+
 ### AI-assisted development (user, 2026-11-22)
 
-- [site-8][mid] Serve the docs for AI agents in one place: `leyyo.net/llms.txt` (an index of every package and page, as the llms.txt proposal describes), `leyyo.net/llms-full.txt` (all of it in one file), and a `.md` twin of every page at `/<name>.md` (`leyyo.net/sql.md`; the site addresses are flat, `/<name>/`), built from the packages' `llms.md` of cli-416, never a second source.
+- [site-8][mid] Fill the package part of `leyyo.dev/llms.txt` and `llms-full.txt` from the packages' `llms.md` (cli-416) once every package is republished with `@leyyo/build` ^2.0.32, which writes it; the page part (both files and a `.md` twin of every page) is done (2026-11-24).
 - [site-9][low] Register the docs with the services agents read docs from (Context7 and the like), once site-8 is live.
 
 ### Release, more proposals (user, 2026-11-22)
 
-- [site-10][mid] Generate a page per `DeveloperError` and `DeveloperWarning` key at `leyyo.net/e-<key>/` from the registry (its message, hint and fix, an example, the `d` line that shows it), with its `.md` twin at `/e-<key>.md` (site-8); the address printed by common-229.
 - [site-11][low] Show a status table of every package: stable or experimental (common-222), the number of tests, the coverage, and when it last ran against a real server or account.
 - [site-12][low] Let people try Leyyo in the browser (StackBlitz, WebContainers), after checking that they run Node.js 26.
 
@@ -2101,6 +2127,15 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   only (`workspaces/base/src/vitest/index.ts` near 118), not getters, instance fields or an instance
   typed by its interface (`slugTool: SlugTool`). Add a deep mock by interface, as
   `createMock` of @golevelup/ts-jest does.
+- [test-128][mid] Apply the `overrides` of `testKit.app({ classes, overrides })` to `app.inject`
+  too: today they reach `app.call` only, so an HTTP route of the same app runs with the real
+  provider (a controller with `@Inject(PriceList)` answers 15 through `app.call` with a `useValue`
+  override and 24 through `app.inject` with the real one); the route seems to use a container or a
+  controller instance the overrides never reach (leyyo-site, 2026-11-24).
+
+### From an outside review of the site (user, 2026-11-24)
+
+- [test-129][low] Give `@leyyo/test` a waiting helper (`testKit.until(check, { timeoutMs })`) for what arrives later (a message consumed, a job run): the examples of pub/sub, queues and MQTT on the site each write their own loop.
 
 ## text
 

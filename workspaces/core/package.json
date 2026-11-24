@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/core",
-  "version": "2.0.77",
+  "version": "2.0.78",
   "description": "Leyyo core for Node.js: decorator registry, type system, DI, lifecycle, handler pipeline, async local storage, config, logging",
   "keywords": [
     "leyyo",
@@ -17,13 +17,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/common-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/common-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/common-mono/issues"
+    "url": "https://github.com/leyyo-dev/common-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/common-mono.git",
+    "url": "git+https://github.com/leyyo-dev/common-mono.git",
     "directory": "workspaces/core"
   },
   "license": "ISC",

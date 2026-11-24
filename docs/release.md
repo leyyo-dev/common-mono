@@ -8,7 +8,7 @@ file holds the decisions and the order.
 
 | Topic                     | Decision                                                                                                                                                                                                             |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Domain                    | `leyyo.net` (the site at `leyyo.net`, the docs at `docs.leyyo.net`)                                                                                                                                                  |
+| Domain                    | `leyyo.dev` (the site at `leyyo.dev`, the docs at `docs.leyyo.dev`)                                                                                                                                                  |
 | Stable, 1.0               | Every package that is not a driver: leyyo/core, the contracts, the `base` package of every monorepo, rule, security, caller, app, log, test, cli, and the rest of the platform                                       |
 | Stable drivers, 1.0       | The main path a first user takes: `@leyyo/server-node`, `@leyyo/server-express`, `@leyyo/server-fastify`, `@leyyo/sql-postgres`, `@leyyo/broker-kafka`, `@leyyo/cache-redis`; the list grows only by the user's word |
 | Experimental drivers, 0.x | Every other driver (a package that binds one technology): published with the release, marked experimental in its README and on the site, no stability promise until it moves to 1.0                                  |

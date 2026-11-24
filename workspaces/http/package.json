@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/common-http",
-  "version": "2.0.48",
+  "version": "2.0.49",
   "description": "The HTTP contract of the Leyyo platform for Node.js: routes, field sources, statuses, errors and lists, shared by the server (leyyo/server-mono) and the remote client (leyyo/http-mono)",
   "keywords": [
     "leyyo",
@@ -11,13 +11,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/common-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/common-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/common-mono/issues"
+    "url": "https://github.com/leyyo-dev/common-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/common-mono.git",
+    "url": "git+https://github.com/leyyo-dev/common-mono.git",
     "directory": "workspaces/http"
   },
   "license": "ISC",

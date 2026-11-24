@@ -6,7 +6,7 @@ ones (backend services and Angular UIs) but built in leyyo on Leyyo's own packag
 
 ## The products and their hosts
 
-The corporate domain is `leyyo.net` (the user, 2026-11-18; to be bought); `{domain}` stands for it
+The corporate domain is `leyyo.dev` (bought by the user, 2026-11-24); `{domain}` stands for it
 below.
 
 | Host                       | Product                                                           | Monorepo      |

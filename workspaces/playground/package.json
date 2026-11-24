@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/playground",
-  "version": "2.0.47",
+  "version": "2.0.48",
   "private": true,
   "keywords": [
     "leyyo",
@@ -9,13 +9,13 @@
     "x-bare-app",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/common-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/common-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/common-mono/issues"
+    "url": "https://github.com/leyyo-dev/common-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/common-mono.git",
+    "url": "git+https://github.com/leyyo-dev/common-mono.git",
     "directory": "workspaces/playground"
   },
   "license": "ISC",
