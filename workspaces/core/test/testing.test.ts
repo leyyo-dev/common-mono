@@ -174,10 +174,10 @@ describe('the recording transport', () => {
     await transport.deliver('c', 1);
     testMatch.same(got, [1]);
     await stop();
-    assert.equal(
-      await testTool.rejectionCodeOf(transport.deliver('c', 2)),
-      'leyyo.core.testing.not-consumed',
-    );
+    const refused = await transport.deliver('c', 2).catch((e: unknown) => e);
+    assert.ok(refused instanceof DeveloperError);
+    assert.equal(refused.code, 'leyyo.core.testing.not-consumed');
+    assert.match(String(refused.params['fix']), /Start the code that consumes c/);
   });
 });
 

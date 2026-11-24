@@ -452,6 +452,11 @@ function collectCauses(error: Error): Error[] {
   return causes;
 }
 
+/** The keys of leyyo's own developer errors and warnings, the ones the site has a page for. */
+const LEYYO_KEY = 'leyyo.';
+/** Where the site keeps the page of a key: `https://leyyo.dev/e-<key>/`. */
+const KEY_PAGES = 'https://leyyo.dev/e-';
+
 /**
  * Error caused by a mistake in the code, its setup or its configuration (wrong usage, a missing
  * option, a conflicting registration, a cycle), not by the user or a runtime failure. Retrying never
@@ -460,7 +465,8 @@ function collectCauses(error: Error): Error[] {
  * It guides the developer in four parts: the message says what happened, with the application's
  * own names; `where` is the line of the application's code; the `hint` param says why, the rule in
  * one sentence; the `fix` param says how to fix it, a snippet to copy or the choices. The text log
- * of a developer machine prints them as a block; the JSON log keeps them as fields.
+ * of a developer machine prints them as a block; the JSON log keeps them as fields. A leyyo key
+ * has a page of its own on the site (`address`), printed under them.
  */
 export class DeveloperError extends BaseError {
   static override readonly defGroup: string = 'developer';
@@ -506,9 +512,30 @@ export class DeveloperError extends BaseError {
     return typeof code === 'string' && code !== '' ? code : this.name;
   }
 
+  /**
+   * The page of the key on the leyyo site, `https://leyyo.dev/e-<key>/` (common-229): what
+   * happened, why, how to fix it and the tests that show it; a person opens it, an agent reads its
+   * `.md` twin. `undefined` for a key outside leyyo (an application's own
+   * `sales.order.reserved-key`), which has no page there. Kept out of the message and the params,
+   * so neither changes; the logs print it (`address` of the JSON line, `docs:` of the text block).
+   */
+  get address(): string | undefined {
+    return DeveloperError.addressOf(this.code);
+  }
+
   /** JSON for logs, with the key as `code`. */
   override toJSON(): SerializedError {
     return { ...super.toJSON(), code: this.code };
+  }
+
+  /**
+   * The page of a developer error or warning key on the leyyo site:
+   * `DeveloperError.addressOf('leyyo.core.asl.no-context')` is
+   * `https://leyyo.dev/e-leyyo.core.asl.no-context/`; `undefined` for a key that does not start
+   * with `leyyo.`.
+   */
+  static addressOf(key: string): string | undefined {
+    return key.startsWith(LEYYO_KEY) ? `${KEY_PAGES}${key}/` : undefined;
   }
 }
 

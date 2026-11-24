@@ -33,6 +33,10 @@ export function finishSetup(): void {
  * it. Setup checks (decorator constraints, definitions, providers...) create their errors with
  * it, so they need not know when they run. Errors of work that runs per call, and errors of changes while running,
  * never use it.
+ *
+ * `code` is passed through as it is: every caller writes it as a literal, with its message, `hint`
+ * and `fix`, and the site's catalog of keys reads them at the call of `setupError` (the leyyo
+ * `err.2.12` exception), not here.
  */
 export function setupError(
   code: string,

@@ -30,6 +30,7 @@ import {
   HttpApi,
   HttpList,
   HttpPagination,
+  inputShapes,
   isHttpFile,
   joinPath,
   PAGE_LIMITS,
@@ -524,5 +525,125 @@ describe('signatures from types.json', () => {
     // @Output wins over the record; the input still comes from it.
     testMatch.like(count.output, { kind: 'ref', name: 'leyyo.core.PlainText' });
     assert.equal(count.inputClass, LineDto);
+  });
+});
+
+describe('input shapes', () => {
+  /** The order part of a line: a parent of `LineInput`, recorded on its own. */
+  interface OrderPart {
+    orderId: number;
+  }
+
+  /** A line of an order: an interface, known only by its record. */
+  interface LineInput extends OrderPart {
+    quantity: number;
+  }
+
+  class NoteDto {
+    @Path() @Field('leyyo.core.Integer') orderId!: number;
+    @Header('Accept-Language') @Field('leyyo.core.PlainText') language!: string;
+    @Field('leyyo.core.PlainText') text!: string;
+  }
+
+  @HttpApi('/orders')
+  @Fqn('shape-test.LineApi')
+  class LineApi {
+    @Post('/:orderId/lines')
+    create(input: LineInput): Promise<void> {
+      return contract(input);
+    }
+
+    @Get('/:orderId/lines')
+    list(input: LineInput): Promise<void> {
+      return contract(input);
+    }
+
+    @Post('/:orderId/notes')
+    @Input(NoteDto)
+    note(input: NoteDto): Promise<void> {
+      return contract(input);
+    }
+
+    @Post('/:orderId/raw')
+    @Input('unknown')
+    raw(input: unknown): Promise<void> {
+      return contract(input);
+    }
+  }
+
+  /** Writes the types.json `leyyo gen` would write for `LineApi`, as the application's. */
+  function recordTypes(): void {
+    const dir = mkdtempSync(join(tmpdir(), 'leyyo-input-shape-'));
+    onTestFinished(() => {
+      packageAssets.$testReset();
+      typeRecords.$testReset();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    mkdirSync(join(dir, 'leyyo'));
+    const integer = { type: 'leyyo.core.Integer' };
+    writeFileSync(
+      join(dir, 'leyyo', 'types.json'),
+      JSON.stringify({
+        version: 1,
+        package: { name: 'app' },
+        types: {
+          'shapetest.OrderPart': { fields: { orderId: integer } },
+          'shapetest.LineInput': {
+            extends: ['shapetest.OrderPart'],
+            fields: { quantity: integer },
+          },
+        },
+        handlers: {
+          'shape-test.LineApi.create': { input: 'shapetest.LineInput', output: 'void' },
+          'shape-test.LineApi.list': { input: 'shapetest.LineInput', output: 'void' },
+        },
+      }),
+    );
+    packageAssets.useAppDir(dir);
+    typeRecords.$testReset();
+  }
+
+  const by = (sources: readonly { field: string; source: string; key: string }[]) =>
+    Object.fromEntries(sources.map((s) => [s.field, `${s.source}:${s.key}`]));
+
+  test('[common-t1321] an interface input takes its path parameters by name and its other fields by the method, inherited ones too', () => {
+    recordTypes();
+    const [create, list] = routesOf(LineApi);
+    assert.ok(create !== undefined && list !== undefined);
+    const created = inputShapes.of(create);
+    assert.equal(created.kind, 'fields');
+    assert.equal(created.name, 'shapetest.LineInput');
+    testMatch.same(by(created.sources), { orderId: 'path:orderId', quantity: 'body:quantity' });
+    testMatch.same(by(inputShapes.of(list).sources), {
+      orderId: 'path:orderId',
+      quantity: 'query:quantity',
+    });
+    // A default source given by the caller wins over the method's.
+    testMatch.same(by(inputShapes.of(list, 'body').sources), {
+      orderId: 'path:orderId',
+      quantity: 'body:quantity',
+    });
+  });
+
+  test('[common-t1322] a class input keeps its declared sources, as sourcesOf gives them', () => {
+    const note = routesOf(LineApi)[2];
+    assert.ok(note !== undefined);
+    const shape = inputShapes.of(note);
+    testMatch.like(shape, { kind: 'fields', name: 'NoteDto' });
+    testMatch.same(by(shape.sources), {
+      orderId: 'path:orderId',
+      language: 'header:accept-language',
+      text: 'body:text',
+    });
+  });
+
+  test('[common-t1323] a type without recorded fields is a value; without a record the route has no input type', () => {
+    const [create, , , raw] = routesOf(LineApi);
+    assert.ok(create !== undefined && raw !== undefined);
+    testMatch.same(inputShapes.of(raw), { kind: 'value', sources: [], name: undefined });
+    // No types.json: the interface input is unknown, so the handler would get the request.
+    testMatch.same(inputShapes.of(create), { kind: 'request', sources: [], name: undefined });
+    assert.equal(inputShapes.defaultSourceOf('DELETE'), 'query');
+    assert.equal(inputShapes.defaultSourceOf('PATCH'), 'body');
   });
 });

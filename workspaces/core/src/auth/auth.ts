@@ -237,3 +237,68 @@ class FieldGuardImpl implements FieldGuard {
 
 /** The field visibility of the process. */
 export const fieldGuard: FieldGuard = new FieldGuardImpl();
+
+/**
+ * Whether the application has something a security layer would guard: a compiled handler that is
+ * not open to every caller, i.e. neither it nor its class carries a decorator tagged
+ * `opens-security` (`@Public` of a security package). The lifecycle's warning about a missing
+ * security layer (`leyyo.core.security.none`) waits for the first such handler, so an
+ * application whose handlers are all `@Public` (the one `leyyo new` makes) starts without it
+ * (common-1290).
+ * @internal
+ */
+export interface SecurityNeeds {
+  /** The first closed handler compiled (`OrderController.get`); `undefined` while there is none. */
+  readonly firstClosed: string | undefined;
+  /**
+   * Notes a compiled handler; the handler compiler calls it.
+   * @param handler `Class.member`.
+   * @param isOpen Whether it or its class is open (`opens-security`).
+   */
+  note(handler: string, isOpen: boolean): void;
+  /**
+   * Calls `callback` once with the first closed handler: at once when one was compiled, else when
+   * the first one is (a handler compiled while running). A later call replaces a waiting callback.
+   */
+  whenClosed(callback: (handler: string) => void): void;
+  /** Forgets the handlers and the waiting callback. Only for tests. */
+  $testReset(): void;
+}
+
+class SecurityNeedsImpl implements SecurityNeeds {
+  private _firstClosed: string | undefined;
+  private _waiting: ((handler: string) => void) | undefined;
+
+  get firstClosed(): string | undefined {
+    return this._firstClosed;
+  }
+
+  note(handler: string, isOpen: boolean): void {
+    if (isOpen || this._firstClosed !== undefined) {
+      return;
+    }
+    this._firstClosed = handler;
+    const waiting = this._waiting;
+    this._waiting = undefined;
+    waiting?.(handler);
+  }
+
+  whenClosed(callback: (handler: string) => void): void {
+    if (this._firstClosed === undefined) {
+      this._waiting = callback;
+      return;
+    }
+    callback(this._firstClosed);
+  }
+
+  $testReset(): void {
+    this._firstClosed = undefined;
+    this._waiting = undefined;
+  }
+}
+
+/**
+ * The handlers a security layer would guard, noted by the handler compiler.
+ * @internal
+ */
+export const securityNeeds: SecurityNeeds = new SecurityNeedsImpl();

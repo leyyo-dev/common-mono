@@ -17,7 +17,7 @@ import { callScope, runInScope } from '../handler/scope.ts';
 import { appCall } from '../asl/call.ctx.ts';
 import { logger } from '../log/logger.ts';
 import { provider } from '../provider/pool.ts';
-import { fieldGuard, permissionCheck } from '../auth/auth.ts';
+import { fieldGuard, permissionCheck, securityNeeds } from '../auth/auth.ts';
 import { config as globalConfig, emitConfigWarning, type ConfigEngine } from '../config/engine.ts';
 import { settings as globalSettings, type SettingsEngine } from '../config/settings.ts';
 import { finishSetup } from './setup.ts';
@@ -267,18 +267,24 @@ export class Lifecycle {
       let unmatched: readonly string[] = [];
       try {
         if (!this._settings.isLoaded) {
-          unmatched = this._settings.load();
+          this._settings.load();
+          unmatched = this._settings.unmatched;
         }
       } finally {
         if (!isConfigLoaded) {
           this._logConfig();
         }
       }
-      for (const warning of unmatched) {
-        developerWarnings.warn('leyyo.core.settings.unmatched', warning, {
-          hint: 'A settings file holds values by the FQN of a @Settings class; one that names no class is most likely a typo or a class that was renamed, and its values are ignored.',
-          fix: 'Correct the FQN in assets/settings/default.json to the one of the @Settings class, or remove the entry.',
-        });
+      for (const fqn of unmatched) {
+        developerWarnings.warn(
+          'leyyo.core.settings.unmatched',
+          `settings ${fqn} matches no @Settings class`,
+          {
+            fqn,
+            hint: 'A settings file holds values by the FQN of a @Settings class; one that names no class is most likely a typo or a class that was renamed, and its values are ignored.',
+            fix: `Correct ${fqn} in assets/settings/default.json to the FQN of its @Settings class, or remove the entry.`,
+          },
+        );
       }
       if (this._config.get(LifecycleConfig).shouldWarmUpTypes) {
         typeRecords.warmUp();
@@ -334,9 +340,20 @@ export class Lifecycle {
       this._moveTo('running');
       provider.print();
       if (!permissionCheck.hasHook && !fieldGuard.hasHook) {
-        developerWarnings.warn('leyyo.core.security.none', 'no security layer', {
-          hint: 'Nothing fills permissionCheck and fieldGuard, so permission checks allow and every field is sent; fine for an application without security.',
-          fix: 'For security, attach a security provider of @leyyo/security at startup, e.g. JwtSecurityProvider.create().jwt({ ... }).security({ ... }).attach().',
+        // Only a handler that is not open (`@Public`) needs a security layer: the warning waits
+        // for the first one, also one compiled while running (common-1290).
+        securityNeeds.whenClosed((handler) => {
+          if (!permissionCheck.hasHook && !fieldGuard.hasHook) {
+            developerWarnings.warn(
+              'leyyo.core.security.none',
+              `no security layer, yet ${handler} is not @Public`,
+              {
+                handler,
+                hint: 'Nothing fills permissionCheck and fieldGuard, so permission checks allow and every field is sent: a handler that is not @Public is open to every caller all the same.',
+                fix: `For security, attach a security provider of @leyyo/security at startup, e.g. JwtSecurityProvider.create().jwt({ ... }).security({ ... }).attach().\nOpen on purpose: mark ${handler} @Public(), or for an application without security list the key in WarningSettings: { "leyyo.core.WarningSettings": { "suppress": { "leyyo.core.security.none": "<reason>" } } }.`,
+              },
+            );
+          }
         });
       }
       printOverrides();

@@ -28,7 +28,7 @@ import { pipeline as globalPipeline, type PipelineSettings } from './pipeline.ts
 import { serialize, toErrorResult, type HandlerResult } from './result.ts';
 import { callScope, runInScope } from './scope.ts';
 import { logger, type Logger } from '../log/logger.ts';
-import { GROUPS, PERMISSIONS, ROLES } from '../auth/auth.ts';
+import { GROUPS, PERMISSIONS, ROLES, securityNeeds } from '../auth/auth.ts';
 import { StreamStoppedError } from './stream-stopped.error.ts';
 
 /** Options of `compileHandler`. */
@@ -291,6 +291,14 @@ export function compileHandler(
     return { ok: true, body: toBody(result) };
   };
 
+  // A handler that neither it nor its class opens (`@Public`) is one a security layer would
+  // guard: the lifecycle's warning about a missing one waits for it (common-1290).
+  securityNeeds.note(
+    where,
+    registry
+      .decoratorsOf(cls, { tags: ['opens-security'] })
+      .some((e) => e.member === undefined || e.member === member),
+  );
   // One logger per handler: it reads the class's name when it writes, so it is made once.
   const log = logger.named(cls);
   return {

@@ -2,6 +2,7 @@
 import './guard.ts';
 
 export { isHttpFile, type HttpFile } from './file.ts';
+export { inputShapes, type InputShape, type InputShapes } from './input-shape.ts';
 export { mediaVersion, type MediaVersion, type VersionChoice } from './media-version.ts';
 export { UnacceptableVersionError } from './unacceptable-version.error.ts';
 export { UnsupportedVersionError } from './unsupported-version.error.ts';

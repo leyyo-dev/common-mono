@@ -63,6 +63,14 @@ export class DeveloperWarning {
     }
   }
 
+  /**
+   * The page of the key on the leyyo site, `https://leyyo.dev/e-<key>/` (common-229); `undefined`
+   * for a key outside leyyo. Kept out of the message and the params; the logs print it.
+   */
+  get address(): string | undefined {
+    return DeveloperError.addressOf(this.key);
+  }
+
   /** Whether `key` has the form of a warning key: dot case, at least two words. */
   static isKey(key: string): boolean {
     return KEY.test(key);

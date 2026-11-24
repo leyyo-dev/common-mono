@@ -213,7 +213,7 @@ class VariantResolverImpl implements VariantResolver {
     const declared = [...(fromLocal ?? []), ...(fromRegistry ?? [])];
     if (spec !== undefined && declared.length > 0) {
       if (spec.isOptional) {
-        throw this._structureError(union, info.name, field, `${field} of ${info.name} is optional`);
+        throw this._structureError(union, info.name, field, 'it is optional');
       }
       const allowed = literals?.map(String);
       const off = declared.filter((v) => allowed !== undefined && !allowed.includes(String(v)));
@@ -222,7 +222,7 @@ class VariantResolverImpl implements VariantResolver {
           union,
           info.name,
           field,
-          `${info.name}.${field} does not allow ${off.map((v) => JSON.stringify(v)).join(', ')}`,
+          `it does not allow ${off.map((v) => JSON.stringify(v)).join(', ')}`,
         );
       }
     }
@@ -314,7 +314,7 @@ class VariantResolverImpl implements VariantResolver {
           union,
           info?.name ?? formatType(member),
           key,
-          `${key} is not a required field of ${info?.name ?? formatType(member)}`,
+          'it is not a required field',
         );
       }
       const others = infos.filter((o) => o !== info && o.fields.has(key)).map((o) => o.name);
@@ -323,7 +323,7 @@ class VariantResolverImpl implements VariantResolver {
           union,
           info.name,
           key,
-          `${key} of ${info.name} is a field of ${others.join(', ')} too`,
+          `it is a field of ${others.join(', ')} too`,
         );
       }
     }
@@ -343,19 +343,28 @@ class VariantResolverImpl implements VariantResolver {
     return { by: 'key', keys };
   }
 
+  /**
+   * The error of a rule of `union` that does not fit the field of a member; `problem` says how,
+   * e.g. `it is optional`.
+   */
   private _structureError(
     union: string,
     type: string,
     field: string,
-    message: string,
+    problem: string,
   ): DeveloperError {
-    return new DeveloperError('leyyo.core.variants.structure', message, {
-      union,
-      type,
-      field,
-      hint: 'A rule of a union must fit the member’s own fields: the field there and required, the value one it allows, the key on no other member.',
-      fix: `Change the rule or the type ${type} so they agree on ${field}.`,
-    });
+    return new DeveloperError(
+      'leyyo.core.variants.structure',
+      `The rule of ${union} does not fit ${type}.${field}: ${problem}`,
+      {
+        union,
+        type,
+        field,
+        problem,
+        hint: 'A rule of a union must fit the member’s own fields: the field there and required, the value one it allows, the key on no other member.',
+        fix: `Change the rule or the type ${type} so they agree on ${field}: make ${field} a required field of ${type} whose type allows the value of the rule, or give the rule another field or value.`,
+      },
+    );
   }
 }
 

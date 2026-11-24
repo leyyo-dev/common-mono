@@ -390,10 +390,18 @@ developer machine prints them under the error:
     why:   The handler's return value is cast to its @Output type; ...
     fix:   Fix in what OrderController.get returns, or in its @Output type:
            $.total: expected number, got string
+    docs:  https://leyyo.dev/e-leyyo.core.handler.invalid-output/
 ```
 
 The JSON log keeps `where`, `hint` and `fix` as fields. They never hold values that may be
 personal data or secrets: keys, field paths and type names only.
+
+A key of leyyo (`leyyo.*`) has a page of its own on the site, `https://leyyo.dev/e-<key>/`: what
+happened, why, how to fix it and the tests that show it (an agent reads its `.md` twin). The error
+and the warning carry it as `address` (`DeveloperError.addressOf(key)` for a key alone), the JSON
+log as the `address` field, the text log as the `docs:` line and `.TODO.md` under the heading. It
+is never part of the message or the params, so neither changes; an application's own key has
+none.
 
 Its key (`leyyo.core.handler.invalid-output`) is `error.code`, kept in `$code`; it is the only
 code an error has. Other errors have no `code`: they are told apart by their class, and their
@@ -411,6 +419,7 @@ logs it at `warn`, once per key, place and message, and the text log prints the 
     where: src/main.ts:12
     why:   An overrider replaces its target everywhere the container resolves it; ...
     fix:   Write again the @Overridable members of PriceService that PriceOverrider should change, ...
+    docs:  https://leyyo.dev/e-leyyo.core.override.empty/
 ```
 
 Its key is dot case, lowercase words joined by `.` (`leyyo.core.config.unmatched`); a key with a
@@ -419,17 +428,17 @@ errors stay kebab (`leyyo.core.dto.no-type`), so the two are never mixed up.
 
 The core warns at start for:
 
-| Key                                   | When                                                                           |
-| ------------------------------------- | ------------------------------------------------------------------------------ |
-| `leyyo.core.settings.unmatched`       | a settings file names an FQN that no `@Settings` class has                     |
-| `leyyo.core.config.unmatched`         | a key with the prefix of a config section matches no field                     |
-| `leyyo.core.config.alias.differs`     | a config key and its alias both have a value, and they differ                  |
-| `leyyo.core.security.none`            | nothing fills `permissionCheck` and `fieldGuard`                               |
-| `leyyo.core.override.empty`           | an `@Overrider` writes no member of its target                                 |
-| `leyyo.core.hub.signature.none`       | the hub takes downstream messages without a signature                          |
-| `leyyo.core.hub.signature.shared`     | the hub checks downstream messages with a shared key                           |
-| `leyyo.core.messaging.policy.outside` | a messaging target is used outside its policy                                  |
-| `leyyo.core.types.major.differs`      | an installed types package has another major version than its referrer expects |
+| Key                                   | When                                                                             |
+| ------------------------------------- | -------------------------------------------------------------------------------- |
+| `leyyo.core.settings.unmatched`       | a settings file names an FQN that no `@Settings` class has                       |
+| `leyyo.core.config.unmatched`         | a key with the prefix of a config section matches no field                       |
+| `leyyo.core.config.alias.differs`     | a config key and its alias both have a value, and they differ                    |
+| `leyyo.core.security.none`            | nothing fills `permissionCheck` and `fieldGuard`, and a handler is not `@Public` |
+| `leyyo.core.override.empty`           | an `@Overrider` writes no member of its target                                   |
+| `leyyo.core.hub.signature.none`       | the hub takes downstream messages without a signature                            |
+| `leyyo.core.hub.signature.shared`     | the hub checks downstream messages with a shared key                             |
+| `leyyo.core.messaging.policy.outside` | a messaging target is used outside its policy                                    |
+| `leyyo.core.types.major.differs`      | an installed types package has another major version than its referrer expects   |
 
 Runtime states (a connection down, a probe timed out, dropped lifecycle reports) stay plain `warn`
 logs.

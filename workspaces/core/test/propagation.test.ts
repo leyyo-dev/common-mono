@@ -9,6 +9,7 @@ import {
   DeveloperError,
   defineAslRules,
   propagation,
+  token,
 } from '@leyyo/core';
 
 interface TradeCtx {
@@ -208,6 +209,18 @@ describe('trust of inbound baggage', () => {
       },
       (e: unknown) => e instanceof DeveloperError && e.code === 'leyyo.core.asl.no-context',
     );
+  });
+
+  test('[common-t1320] a context read outside a context has a fix: its own, or the default', () => {
+    const own = testTool.errorOf(() => {
+      propagation.fromHeaders({});
+    });
+    assert.ok(own instanceof DeveloperError);
+    assert.match(String(own.params['fix']), /propagation\.fromHeaders\(headers\)/);
+    const general = testTool.errorOf(() => asl.get(token<string>('propagation-test.Place')));
+    assert.ok(general instanceof DeveloperError);
+    assert.equal(general.code, 'leyyo.core.asl.no-context');
+    assert.match(String(general.params['fix']), /inside a unit of work: asl\.run\('app'/);
   });
 });
 

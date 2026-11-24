@@ -79,4 +79,13 @@ describe('developer to-dos', () => {
     assert.equal(text.split('\n## ').length, 1);
     assert.match(text, /"type": "velo.todo.Missing"/);
   });
+
+  test('[common-t1316] the entry of a leyyo key links its page on the site', () => {
+    local(true);
+    developerTodos.report(new DeveloperError('leyyo.core.asl.no-context', 'x needs a context'));
+    developerTodos.report(new DeveloperError('test.todo.own', 'an own key'));
+    const [first = '', second = ''] = fs.readFileSync(developerTodos.path, 'utf8').split('\n## ');
+    assert.match(first, /\n\nSee https:\/\/leyyo\.dev\/e-leyyo\.core\.asl\.no-context\/\n/);
+    assert.ok(!second.includes('See '));
+  });
 });

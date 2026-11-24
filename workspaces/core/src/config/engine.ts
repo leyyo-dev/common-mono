@@ -120,21 +120,16 @@ interface Section {
 
 /**
  * Logs a warning of the config load as a `DeveloperWarning`, about its config class when known.
+ * The key is forwarded as the warning's maker wrote it: a literal at each `ConfigWarning` of
+ * `load` (`leyyo.core.config.unmatched`, `leyyo.core.config.alias.differs`), where the message,
+ * `hint` and `fix` are written too, so the site's catalog of keys finds them there.
  * @internal
  */
 export function emitConfigWarning(warning: ConfigWarning): void {
-  const isAlias = warning.key === 'leyyo.core.config.alias.differs';
   developerWarnings.warn(
     warning.key,
     warning.message,
-    {
-      hint: isAlias
-        ? 'A key and its alias both have a value and they differ; only the key is read, so the alias is likely left over.'
-        : 'A key with the prefix of a config section that no field reads is most likely a typo; its value is ignored.',
-      fix: isAlias
-        ? 'Remove the alias from the environment, or give both the same value.'
-        : 'Correct the name of the key to the one of its field, or remove it; on purpose, put @Suppress(key, reason) on the config class.',
-    },
+    warning.params,
     warning.cls === undefined ? undefined : { cls: warning.cls },
   );
 }
@@ -175,6 +170,8 @@ export interface ConfigWarning {
   readonly key: string;
   /** Names only, never values. */
   readonly message: string;
+  /** Why it is a warning and how to fix it, as the warning carries them. */
+  readonly params: { readonly hint: string; readonly fix: string };
   /** The config class it is about, when one is known. */
   readonly cls?: AnyClass;
 }
@@ -922,6 +919,10 @@ export class ConfigEngine {
         warnings.push({
           key: 'leyyo.core.config.alias.differs',
           message: `${plan.key} and its alias ${shadowed} differ; ${plan.key} is used`,
+          params: {
+            hint: 'A key and its alias both have a value and they differ; only the key is read, so the alias is likely left over.',
+            fix: `Remove ${shadowed} from the environment, or give ${plan.key} and ${shadowed} the same value.`,
+          },
           cls: section.cls,
         });
       }
@@ -1102,6 +1103,10 @@ export class ConfigEngine {
           warnings.push({
             key: 'leyyo.core.config.unmatched',
             message: `${key} (${source.name}) matches no config field`,
+            params: {
+              hint: 'A key with the prefix of a config section that no field reads is most likely a typo; its value is ignored.',
+              fix: `Correct ${key} to the key of its field, or remove it; on purpose, put @Suppress('leyyo.core.config.unmatched', reason) on the config class.`,
+            },
             ...(cls === undefined ? {} : { cls }),
           });
         }
@@ -1114,6 +1119,10 @@ export class ConfigEngine {
         warnings.push({
           key: 'leyyo.core.config.unmatched',
           message: `${key} (preset) matches no config field`,
+          params: {
+            hint: 'A key given in code (a preset or a fixed value) is meant for a config field; one that matches none is most likely a typo, and its value is ignored.',
+            fix: `Correct ${key} to the key of its field, or remove it from the presets; on purpose, put @Suppress('leyyo.core.config.unmatched', reason) on the config class.`,
+          },
           ...(cls === undefined ? {} : { cls }),
         });
       }

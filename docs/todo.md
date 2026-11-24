@@ -239,7 +239,6 @@ the settings, what changes while running, and its page on the site (site-1).
 
 ### Release, more proposals (user, 2026-11-22)
 
-- [common-229][mid] Give every `DeveloperError` and `DeveloperWarning` key an address and print it in the message: `leyyo.dev/e-<key>/` (as Angular's `NG0100` and Rust's `E0382`); the site has the pages (done 2026-11-24), so a person clicks and an agent reads the `.md` twin.
 - [common-230][mid] Add `@Deprecated({ since, removeIn, use })` before the API freeze: every use is a `DeveloperWarning` naming the replacement, the manifest records it, and the site and the `llms.md` of cli-416 show it; so the first removal after 1.0 has a path.
   - Keep the JSDoc `@deprecated` next to the decorator (the user's question, 2026-11-24): only the tag makes the editor strike a use through and `@typescript-eslint/no-deprecated` report it; the build warns when the two disagree, and the removal version stays in the tag's text (`Removed in 3.0.`), as no tool knows an `@until` tag.
   - Per object, not per API (the user, 2026-11-24): everything with an FQN can be deprecated: error classes, services, DTOs and their fields, literals and single values of a literal, config, settings and environment keys, events and routes. The deprecation is kept on the FQN in the registry, so the manifest and every catalog (errors, literals, environment keys, ...) show it from one place.
@@ -247,31 +246,25 @@ the settings, what changes while running, and its page on the site (site-1).
   - After the removal (the user, 2026-11-24): a removed, deleted or moved object stays known with a `removed` version: the first `major.minor` without it, not an `until` (the last version with it reads two ways). Its life is `since` -> `deprecated` (with `use` and `removeIn`) -> `removed` (with `movedTo` when it moved). The build finds it itself: an FQN of the last published manifest that is gone is `removed` in the version being built; a move needs the new FQN, from the deprecation's `use` or a note in the package. The code no longer holds it, so a file of its own keeps it, not the manifest (the user, 2026-11-24: the manifest says only what exists): `removed.json` at the package's root (the user, 2026-11-24), committed and shipped in `dist/`; the build adds an entry when an FQN of the last published manifest is gone, never deletes one, and the site and `llms.md` read it.
 - [common-231][mid] Secure the supply chain of the release (with common-223): publish with npm provenance, an SBOM per package, 2FA on the npm account, and an OpenSSF Scorecard of the repositories.
 - [common-232][mid] Measure the footprint of an application made by `leyyo new` (cli-413) against NestJS's hello world: the size of `node_modules`, the number of dependencies and the time to the first answer; part of the benchmark of common-78.
-- [common-1288][mid] Move the interface-input logic of server-mono's `input-shape.ts` into
-  `sourcesOf` of `@leyyo/common-http` (today it takes classes only), so the remote client of
-  leyyo/http-mono writes the path params and headers of an interface input too; likely the same bug
-  as server-314 on the client side (2026-11-22).
+- [common-1288][mid] Use `inputShapes.of(route)` of `@leyyo/common-http` in `requestOf` of
+  leyyo/http-mono (`workspaces/base/src/remote.ts`), so the remote client writes the path params and
+  headers of an interface input too (server-mono uses it since 2026-11-25); optionally let
+  server-mono's own `QUERY_METHODS` become `inputShapes.defaultSourceOf`.
 - [common-1289][low] Refuse a route path with a partial param (`:name.ext`, `:a-:b`) when
   `@leyyo/common-http`'s `routesOf` reads it (today it reads `name.ext` as a param name);
   server-mono already closes such routes at start (2026-11-22).
-- [common-1290][mid] Keep `leyyo.core.security.none` from warning on every application made by
-  `leyyo new`: an application without security on purpose should not start with a warning (e.g. the
-  hello template sets it as acknowledged, or the warning waits for a first route that needs
-  security) (cli cycle, 2026-11-22).
-- [common-1291][mid] Give every DeveloperError and DeveloperWarning key a `fix` and a message of its
-  own, and literal keys only (common-229 prints their page): 45 keys have no `fix` (sql 15, queue 6,
-  core 5, cli 3, llm 3, ...), 63 have no message, and 17 calls build their key at run time
-  (`leyyo.${owner.area}.no-config`), so they get no page; `node commands/error-keys.cjs`
-  (`--skipped`) in leyyo/site lists them (2026-11-22).
-  - Raise each with a literal message (with `{params}`), a hint and a fix, so leyyo/site's
-    `npm run error-keys:generate` finds them; 30 keys have none today (leyyo-site, 2026-11-24):
-    `leyyo.cli.commit.failed`, `leyyo.cli.reset.failed`, `leyyo.core.log.unsupported`,
-    `leyyo.core.settings.unmatched`, `leyyo.core.variants.structure`, `leyyo.document.invalid-group`,
-    `leyyo.entity.http.invalid-routes`, `leyyo.entity.store.invalid-group`, `leyyo.queue.no-debounce`,
-    `.no-failed-jobs`, `.no-flows`, `.no-groups`, `.no-key-windows`, `.no-rate-limit`,
-    `leyyo.rule.invalid-option`, `leyyo.sql.knex.{duplicate-name, duplicate-type, missing-driver,
-missing-options, not-found, not-resolved, unknown-type}`, `leyyo.sql.kysely.{the same seven}`,
-    `leyyo.util.remote.invalid-options`.
+- [common-1291][mid] Finish the literal keys of developer errors and warnings (all keys have a
+  message, a hint and a fix since 2026-11-25):
+  - the per-area keys of `config/source-settings.ts` (`leyyo.${owner.area}.no-config`,
+    `.wrong-config`) stay as they are under `err.2.12` until the user decides; a literal key with the
+    area in params would change the tests of sql, cache, pubsub, queue, timeseries, llm, sms, email,
+    vector, mqtt and broker, so they get no page yet;
+  - the pass-through calls (core `config/engine.ts`, `lifecycle/setup.ts`,
+    `log/developer-warnings.ts`, server-mono `route-checks.ts`, rule-mono's `assert.dev`) stay in
+    `--skipped` of leyyo/site's `error-keys.cjs`; the script could skip a key that is a parameter of
+    its function;
+  - two placeholders name a local, not a param: `{short}` of `leyyo.rule.invalid-option` (param
+    `rule`) and `{fqn}` of `leyyo.saga.invalid-step` (param `saga`).
 - [common-1292][low] Write text log lines instead of JSON on a developer machine (the app of `leyyo
 new` under `npm run dev`), and keep the ".env not found. Continuing without it." line of
   `--env-file-if-exists` out of a newcomer's first run (leyyo-site, getting-started, 2026-11-22).
@@ -625,27 +618,20 @@ manifest`).
 
 ### Moved from the common section (2026-11-22)
 
-- [cli-421][mid] Close the gaps of `leyyo gen` found while typing scheduler-mono and playbook-mono
-  with it (2026-11-22; `void` is cli-412), so a first application gets its types from gen alone:
-  - record the item type `T` of an `AsyncIterable<T>` return;
-  - keep the fields of aliases of `Record` / `Pick` (they vanish today);
-  - see endpoints of `defineEndpoint` and undecorated overrides (a job's `run`) as handlers;
-  - do not record a raw handler (`@RawInput` / `@RawOutput`) as `unknown`, which makes it
-    raw-and-typed;
+- [cli-421][mid] Close the last gaps of `leyyo gen` found while typing scheduler-mono and
+  playbook-mono with it (2026-11-22; stream returns, utility-type aliases, indexed access,
+  `defineEndpoint` handlers and overrides, raw handlers and other repos' types as warnings done
+  2026-11-25):
+  - write an expression for inline object types (`{ limit: number; ... }`): needs a decision on the
+    FQN of the generated record, a public contract;
   - give types of other repos (`PageQuery`, `HttpRequest`, `HookPollResponse`, `JobDeclaration`,
-    `JobControl`) an FQN and a record;
-  - write an expression for indexed access and inline types;
-  - give unexported local types an FQN;
-  - exit with zero when only other repos' types are open, so `--check` can pass.
-- [cli-434][mid] Let `leyyo doctor` check a user's application, not only leyyo's own repositories:
-  the repository rules it applies today (scripts, tooling, guard files) do not fit an app made by
-  `leyyo new`; `--fix` rewrites its scripts (cli cycle, 2026-11-22).
+    `JobControl`) an FQN and a record, in common-http, server, http and scheduler;
+  - decide whether "give unexported local types an FQN" is dropped: cli-436 (done) asks for
+    `export interface` instead;
+  - mapped types (scheduler's `StoredValue<T>`), function-type option fields and the global
+    `AbortSignal` are still problems.
 - [cli-435][low] Let the namespace quick fix of `@leyyo/cli-ts` offer `defineNamespace()` without an
   argument (derived from the package, common-220) besides an explicit prefix (2026-11-22).
-- [cli-436][mid] Make `leyyo gen` say `export interface` when a handler input is an interface that
-  is not exported: today it asks for `@Fqn(FQN)` or `defineLiteral(..., FQN.of(...))`, which do not
-  fit an interface, and `npm run dev` fails to restart; AGENTS.md of the template says an input must
-  be an exported interface or a class (leyyo-site, getting-started, 2026-11-22).
 
 ### From an outside review of the site (user, 2026-11-24)
 

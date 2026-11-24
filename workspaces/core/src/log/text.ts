@@ -56,8 +56,9 @@ export function renderText(record: LogRecord): string {
 }
 
 /**
- * The guide of a developer error under its head: where in the application's code, why (`hint`)
- * and how to fix it (`fix`, a snippet kept on its lines). Only developer errors, whose texts the
+ * The guide of a developer error under its head: where in the application's code, why (`hint`),
+ * how to fix it (`fix`, a snippet kept on its lines) and the page of its key on the leyyo site
+ * (`docs`, common-229). Only developer errors, whose texts the
  * code writes, span lines; every line is escaped on its own.
  */
 function guideLines(error: NonNullable<LogRecord['error']>): string[] {
@@ -76,6 +77,9 @@ function guideLines(error: NonNullable<LogRecord['error']>): string[] {
   if (typeof fix === 'string' && fix !== '') {
     const [first = '', ...rest] = fix.split('\n');
     lines.push(`    fix:   ${escape(first)}`, ...rest.map((l) => `           ${escape(l)}`));
+  }
+  if (error.address !== undefined) {
+    lines.push(`    docs:  ${escape(error.address)}`);
   }
   return lines;
 }

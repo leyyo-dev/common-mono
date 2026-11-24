@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { CommonConfig } from '../config/common.config.ts';
 import { config } from '../config/engine.ts';
-import { BaseError } from '../errors/base.error.ts';
+import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
 import { logger } from './logger.ts';
 
@@ -85,12 +85,17 @@ class DeveloperTodosImpl implements DeveloperTodos {
     }
   }
 
-  /** One entry: a heading, the params with the sensitive values, the stack with its causes. */
+  /**
+   * One entry: a heading, the page of a leyyo key on the site, the params with the sensitive
+   * values, the stack with its causes.
+   */
   private _entryOf(error: BaseError): string {
     const values = { ...error.params, ...error.sensitive };
+    const address = error instanceof DeveloperError ? error.address : undefined;
     return [
       `## ${new Date().toISOString()} ${error.name}: ${error.message}`,
       '',
+      ...(address === undefined ? [] : [`See ${address}`, '']),
       '```json',
       this._json(values),
       '```',

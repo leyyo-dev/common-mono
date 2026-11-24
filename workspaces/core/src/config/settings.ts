@@ -101,7 +101,7 @@ export class SettingsEngine {
   private _state: State = { files: [], layers: [] };
   private _instances = new Map<AnyClass, object>();
   private _isLoaded = false;
-  private _warnings: readonly string[] = [];
+  private _unmatched: readonly string[] = [];
   private readonly _changes = new ChangeRegistrations(
     (cls) => this._changeSection(cls),
     'settings',
@@ -138,7 +138,15 @@ export class SettingsEngine {
 
   /** Warnings of the last load: FQNs in the files or the values of the load that no `@Settings` class has. */
   get warnings(): readonly string[] {
-    return this._warnings;
+    return this._unmatched.map((fqn) => `settings ${fqn} matches no @Settings class`);
+  }
+
+  /**
+   * The FQNs of the last load that no `@Settings` class has, found in the files or the values of
+   * the load; the lifecycle warns about each (`leyyo.core.settings.unmatched`).
+   */
+  get unmatched(): readonly string[] {
+    return this._unmatched;
   }
 
   /**
@@ -161,8 +169,8 @@ export class SettingsEngine {
     this._instances = this._buildAll(state);
     this._state = state;
     this._isLoaded = true;
-    this._warnings = this._unknown(state);
-    return this._warnings;
+    this._unmatched = this._unknown(state);
+    return this.warnings;
   }
 
   /**
@@ -236,7 +244,7 @@ export class SettingsEngine {
     this._state = { files: [], layers: [] };
     this._instances = new Map();
     this._isLoaded = false;
-    this._warnings = [];
+    this._unmatched = [];
     this._changes.clear();
   }
 
@@ -264,9 +272,9 @@ export class SettingsEngine {
 
   private _unknown(state: State): readonly string[] {
     const fqns = new Set(this._classes().map((c) => peekFqn(c)));
-    return [...new Set([...state.files, ...state.layers].flatMap((l) => Object.keys(l.values)))]
-      .filter((fqn) => !fqns.has(fqn))
-      .map((fqn) => `settings ${fqn} matches no @Settings class`);
+    return [
+      ...new Set([...state.files, ...state.layers].flatMap((l) => Object.keys(l.values))),
+    ].filter((fqn) => !fqns.has(fqn));
   }
 
   private _buildAll(state: State, classes = this._classes()): Map<AnyClass, object> {

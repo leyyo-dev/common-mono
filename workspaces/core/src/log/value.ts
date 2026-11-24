@@ -229,6 +229,11 @@ export interface LoggedError {
   readonly causes?: readonly LoggedCause[];
   /** The line of the application's code a developer error or warning points at (`where`). */
   readonly where?: string;
+  /**
+   * The page of the key of a leyyo developer error or warning on the site,
+   * `https://leyyo.dev/e-<key>/` (common-229).
+   */
+  readonly address?: string;
   /** Group of the error (`developer`, `validation`, `security`...), when it has one. */
   readonly group?: string;
   /** The errors a `MultipleError` or an `AggregateError` holds. */
@@ -310,6 +315,7 @@ export function toLoggedError(
       name: error.name,
       code: error.key,
       ...(error.where === undefined ? {} : { where: error.where }),
+      ...(error.address === undefined ? {} : { address: error.address }),
       group: error.group,
       message: cut(maskText(error.message), options, track),
       ...(params === undefined ? {} : { params }),
@@ -326,6 +332,9 @@ export function toLoggedError(
     name: kindTool.getPublicName(error),
     ...(base instanceof DeveloperError ? { code: base.code } : {}),
     ...(base instanceof DeveloperError && base.where !== undefined ? { where: base.where } : {}),
+    ...(base instanceof DeveloperError && base.address !== undefined
+      ? { address: base.address }
+      : {}),
     ...(base?.group === undefined ? {} : { group: base.group }),
     message: cut(maskText(error.message), options, track),
   };

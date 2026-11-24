@@ -133,6 +133,24 @@ describe('by a field', () => {
     );
   });
 
+  test('[common-t1318] the error names the union, the member’s field and what does not fit', () => {
+    variants.define('type', undefined, { sedan: Car });
+    class Yard {
+      @Field('velo.var.Car | velo.var.Truck') vehicle!: Car | Truck;
+    }
+    const error = testTool.errorOf(() => parseInput({ vehicle: { type: 'car' } }, Yard));
+    assert.ok(error instanceof DeveloperError);
+    assert.match(
+      error.message,
+      /^The rule of .+ does not fit velo\.var\.Car\.type: it does not allow "sedan"$/,
+    );
+    testMatch.like(error.params, {
+      type: 'velo.var.Car',
+      field: 'type',
+      problem: 'it does not allow "sedan"',
+    });
+  });
+
   test('[common-t1135] discriminatorOf tells how a union picks', () => {
     const [field] = fieldsOf(
       class {

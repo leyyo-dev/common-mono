@@ -963,28 +963,30 @@ export class RootLogger extends Logger {
    */
   verify(): void {
     const state = this._rootState;
-    const problems: string[] = [];
     const format = effectiveFormat(state);
     const schema = effectiveSchema(state);
     const writer = state.writer ?? CONSOLE_OUTPUT;
-    if (!writer.supports(format, schema.tech)) {
-      const what = format === 'json' ? `json in schema "${schema.tech}"` : format;
-      problems.push(`log writer "${writer.label}" cannot write ${what}`);
-    }
-    if (problems.length === 0) {
+    if (writer.supports(format, schema.tech)) {
       return;
     }
+    const what = format === 'json' ? `json in schema "${schema.tech}"` : format;
     if (!isLocal()) {
-      throw new DeveloperError('leyyo.core.log.unsupported', problems.join('; '), {
-        problems,
-        hint: 'The log setup is checked once the config is loaded; on a server a writer that cannot write the format would lose lines.',
-        fix: 'Pick a format and schema the writer supports (setFormat, LOG_FORMAT, the log schema), and correct the LOG_LEVELS and LOG_SHORTCUTS entries named in the message.',
-      });
+      throw new DeveloperError(
+        'leyyo.core.log.unsupported',
+        `log writer "${writer.label}" cannot write ${what}`,
+        {
+          writer: writer.label,
+          format,
+          schema: schema.tech,
+          problems: [`log writer "${writer.label}" cannot write ${what}`],
+          hint: 'The log setup is checked once the config is loaded; on a server a writer that cannot write the format would lose lines.',
+          fix: `Pick a format and schema that ${writer.label} supports (logger.setFormat(...), LOG_FORMAT, the log schema), or attach a log writer that writes ${what}.`,
+        },
+      );
     }
-    const log = this.named('leyyo.core.Logger');
-    for (const problem of problems) {
-      log.warn('log setup problem', { problem });
-    }
+    this.named('leyyo.core.Logger').warn('log setup problem', {
+      problem: `log writer "${writer.label}" cannot write ${what}`,
+    });
   }
 
   /** Waits until the writer has written the lines handed over so far. */

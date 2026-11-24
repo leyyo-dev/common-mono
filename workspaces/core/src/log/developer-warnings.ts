@@ -71,6 +71,8 @@ class DeveloperWarningsImpl implements DeveloperWarnings {
     params: ErrorParams = {},
     target?: WarningTarget,
   ): DeveloperWarning {
+    // `key` is passed through as it is: every caller of `warn` writes it as a literal, with its
+    // message, `hint` and `fix`, and the site's catalog of keys reads them there.
     const warning = new DeveloperWarning(key, message, params);
     this.emit(warning, target);
     return warning;

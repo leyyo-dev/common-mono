@@ -173,6 +173,8 @@ class RecordingTransportImpl implements RecordingTransport {
       return Promise.reject(
         new DeveloperError('leyyo.core.testing.not-consumed', 'Nobody consumes the channel', {
           channel,
+          hint: 'The recording transport of testTool hands a delivered message to the handler consumed on its channel; with none, the message would be lost silently.',
+          fix: `Start the code that consumes ${channel} (its hook on this transport) before deliver(...), or deliver to a channel it consumes; transport.handlers lists the consumed channels.`,
         }),
       );
     }

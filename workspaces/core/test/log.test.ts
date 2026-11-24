@@ -343,7 +343,11 @@ describe('logger', () => {
       () => {
         logger.verify();
       },
-      { message: /log writer "elastic" cannot write json in schema "leyyo"/ },
+      testMatch.error({
+        code: 'leyyo.core.log.unsupported',
+        message: 'log writer "elastic" cannot write json in schema "leyyo"',
+        params: { writer: 'elastic', format: 'json', schema: 'leyyo' },
+      }),
     );
     config.$testReset();
     config.load({ sources: [testTool.source({ LOG_FORMAT: 'json', IS_LOCAL: 'true' }, 'env')] });
@@ -786,6 +790,8 @@ describe('what the core logs', () => {
         throw new BaseError('close failed');
       }
     }
+    // A handler that is not @Public: without a security layer the start warns about it.
+    plan('ok');
     const container = new Container({ classes: [Closer] });
     const lifecycle = new Lifecycle({ container, registry: new Registry() });
     await lifecycle.start();

@@ -1,5 +1,5 @@
 import { asl } from '../asl/asl.ts';
-import { fieldGuard, permissionCheck } from '../auth/auth.ts';
+import { fieldGuard, permissionCheck, securityNeeds } from '../auth/auth.ts';
 import { correlation } from '../asl/correlation.ts';
 import { callLanguage, errorTexts } from '../asl/language.ts';
 import { languagePolicy } from '../asl/language-policy.ts';
@@ -93,6 +93,9 @@ testResets.register('leyyo.core.permission-check', () => {
 });
 testResets.register('leyyo.core.field-guard', () => {
   fieldGuard.$testReset();
+});
+testResets.register('leyyo.core.security-needs', () => {
+  securityNeeds.$testReset();
 });
 testResets.register('leyyo.core.registry', () => {
   registry.$testUnlock();

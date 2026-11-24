@@ -5,9 +5,12 @@ import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
+  compileHandler,
   config,
   Config,
   Container,
+  defineEndpoint,
+  defineHost,
   defineNamespace,
   DeveloperError,
   DeveloperWarning,
@@ -17,6 +20,7 @@ import {
   logger,
   packageAssets,
   Registry,
+  registry,
   renderText,
   settings,
   Suppress,
@@ -45,6 +49,43 @@ class QuieterService extends QuietService {}
 @Suppress('leyyo.core.config.unmatched', 'the deployment sets WTDB_LEGACY for an old release')
 class QuietDbConfig {
   @Field('leyyo.core.PlainText') host = 'localhost';
+}
+
+const hostDef = defineHost({ fqn: 'warning.test.Host', context: 'http' });
+const Host = hostDef.factory(() => hostDef.decorate());
+const callDef = defineEndpoint({ fqn: 'warning.test.Call', context: 'http' });
+const Call = callDef.factory(() => callDef.decorate());
+// What `@Public` of a security package is to the handler compiler: a decorator tagged
+// `opens-security`.
+const openDef = registry.define({
+  fqn: 'warning.test.Open',
+  targets: ['class', 'method'],
+  tags: ['opens-security'],
+});
+const Open = openDef.factory(() => openDef.decorate());
+
+@Host()
+class OrderHost {
+  @Call() list(): string {
+    return 'orders';
+  }
+
+  @Call() @Open() ping(): string {
+    return 'pong';
+  }
+}
+
+@Host()
+@Open()
+class StatusHost {
+  @Call() status(): string {
+    return 'up';
+  }
+}
+
+/** Compiles a handler, as a transport does at start. */
+function compile(cls: typeof OrderHost | typeof StatusHost, member: string): void {
+  compileHandler(cls, member, { container: new Container({ classes: [cls] }) });
 }
 
 /** The warnings and debug lines of developer warnings, captured at `debug`. */
@@ -312,6 +353,7 @@ describe('warnings silenced by the settings', () => {
     settings.load({
       values: suppressing({ 'leyyo.core.security.none': 'an internal tool without users' }),
     });
+    compile(OrderHost, 'list');
     const lifecycle = new Lifecycle({ container: new Container(), registry: new Registry() });
     await lifecycle.start();
     await lifecycle.stop();
@@ -423,5 +465,78 @@ describe('warnings silenced by the settings', () => {
     assert.equal(settings.isLoaded, false);
     assert.equal(developerWarnings.emit(new DeveloperWarning('warning.test.early')), true);
     assert.equal(settings.isLoaded, false);
+  });
+});
+
+describe('the warning about a missing security layer', () => {
+  /** Starts and stops a lifecycle; the lines of `leyyo.core.security.none` it logged. */
+  async function startAndStop(lines: ReturnType<typeof logger.$testCapture>) {
+    const lifecycle = new Lifecycle({ container: new Container(), registry: new Registry() });
+    await lifecycle.start();
+    await lifecycle.stop();
+    return lines.filter((l) => l.error?.code === 'leyyo.core.security.none');
+  }
+
+  test('[common-t1311] an application without handlers, or with only open ones, starts without it', async () => {
+    const lines = logger.$testCapture();
+    assert.equal((await startAndStop(lines)).length, 0);
+    compile(OrderHost, 'ping');
+    compile(StatusHost, 'status');
+    assert.equal((await startAndStop(lines)).length, 0);
+  });
+
+  test('[common-t1312] the start warns about the first handler that is not open, by name', async () => {
+    const lines = logger.$testCapture();
+    compile(OrderHost, 'ping');
+    compile(OrderHost, 'list');
+    const warned = await startAndStop(lines);
+    assert.equal(warned.length, 1);
+    testMatch.like(warned[0]?.error, {
+      message: 'no security layer, yet OrderHost.list is not @Public',
+      params: { handler: 'OrderHost.list' },
+    });
+    assert.match(String(warned[0]?.error?.params?.['fix']), /@Public\(\)/);
+  });
+
+  test('[common-t1313] a handler that is not open, compiled while running, warns then', async () => {
+    const lines = logger.$testCapture();
+    const lifecycle = new Lifecycle({ container: new Container(), registry: new Registry() });
+    await lifecycle.start();
+    onTestFinished(async () => {
+      await lifecycle.stop();
+    });
+    const warned = () => lines.filter((l) => l.error?.code === 'leyyo.core.security.none');
+    assert.equal(warned().length, 0);
+    compile(OrderHost, 'list');
+    assert.equal(warned().length, 1);
+    testMatch.like(warned()[0]?.error, { params: { handler: 'OrderHost.list' } });
+  });
+});
+
+describe('developer warnings of the start and the config', () => {
+  test('[common-t1317] a settings FQN that matches no class is named in the message and the params', async () => {
+    useSettingsFile({ 'warning.test.NoSuchSettings': { size: 1 } });
+    const lines = logger.$testCapture();
+    const lifecycle = new Lifecycle({ container: new Container(), registry: new Registry() });
+    await lifecycle.start();
+    await lifecycle.stop();
+    const line = lines.find((l) => l.error?.code === 'leyyo.core.settings.unmatched');
+    testMatch.like(line?.error, {
+      message: 'settings warning.test.NoSuchSettings matches no @Settings class',
+      params: { fqn: 'warning.test.NoSuchSettings' },
+    });
+    assert.match(String(line?.error?.params?.['fix']), /warning\.test\.NoSuchSettings/);
+    testMatch.same(settings.unmatched, ['warning.test.NoSuchSettings']);
+    testMatch.same(settings.warnings, [
+      'settings warning.test.NoSuchSettings matches no @Settings class',
+    ]);
+  });
+
+  test('[common-t1319] a config warning carries the hint and the fix of its own key', () => {
+    config.load({ sources: [testTool.source({ WTDB_HOTS: 'typo' }, 'env')] });
+    const [warning] = config.$leyyo.warnings();
+    assert.equal(warning?.key, 'leyyo.core.config.unmatched');
+    assert.match(warning.params.fix, /WTDB_HOTS/);
+    assert.match(warning.params.hint, /typo/);
   });
 });

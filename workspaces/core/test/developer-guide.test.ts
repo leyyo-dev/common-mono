@@ -9,6 +9,8 @@ import {
   defineEndpoint,
   defineHost,
   DeveloperError,
+  DeveloperWarning,
+  developerWarnings,
   Field,
   inject,
   Injectable,
@@ -116,5 +118,54 @@ describe('developer errors that guide', () => {
     assert.equal(error.code, 'leyyo.core.di.cycle');
     assert.ok(String(error.params['fix']).includes('accessor'));
     assert.equal(typeof error.params['hint'], 'string');
+  });
+});
+
+describe('the page of a key on the leyyo site', () => {
+  test('[common-t1314] a leyyo key has its address, kept out of the message and the params', () => {
+    const error = new DeveloperError('leyyo.core.asl.no-context', 'x needs an active context', {
+      action: 'x',
+    });
+    assert.equal(error.address, 'https://leyyo.dev/e-leyyo.core.asl.no-context/');
+    assert.equal(error.message, 'x needs an active context');
+    testMatch.same(Object.keys(error.params).sort(), ['$code', 'action']);
+    assert.equal(
+      new DeveloperWarning('leyyo.core.settings.unmatched', 'x').address,
+      'https://leyyo.dev/e-leyyo.core.settings.unmatched/',
+    );
+    // An application's own key has no page on the leyyo site.
+    assert.equal(new DeveloperError('guide-test.wrong', 'Wrong').address, undefined);
+    assert.equal(new DeveloperWarning('guide.test.wide', 'Wide').address, undefined);
+    assert.equal(
+      DeveloperError.addressOf('leyyo.http.invalid-header'),
+      'https://leyyo.dev/e-leyyo.http.invalid-header/',
+    );
+  });
+
+  test('[common-t1315] the JSON log keeps the address as a field, the text log prints it as docs', () => {
+    const lines = logger.$testCapture();
+    logger.named('guide-test').error(
+      'setup failed',
+      new DeveloperError('leyyo.core.asl.no-context', 'x needs an active context', {
+        hint: 'The rule in one sentence.',
+        fix: 'Do this.',
+      }),
+    );
+    developerWarnings.warn(
+      'leyyo.core.settings.unmatched',
+      'settings x matches no @Settings class',
+    );
+    developerWarnings.warn('guide.test.wide', 'Wide');
+    assert.equal(lines[0]?.error?.address, 'https://leyyo.dev/e-leyyo.core.asl.no-context/');
+    assert.equal(lines[1]?.error?.address, 'https://leyyo.dev/e-leyyo.core.settings.unmatched/');
+    assert.equal(lines[2]?.error?.address, undefined);
+    const empty = { level: 'info', time: new Date(), message: '' } as const;
+    const text = renderText(lines[0]);
+    assert.ok(
+      text.includes(
+        '\n    fix:   Do this.\n    docs:  https://leyyo.dev/e-leyyo.core.asl.no-context/',
+      ),
+    );
+    assert.ok(!renderText(lines[2] ?? empty).includes('docs:'));
   });
 });
