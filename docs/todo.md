@@ -242,6 +242,10 @@ the settings, what changes while running, and its page on the site (site-1).
 
 - [common-229][mid] Give every `DeveloperError` and `DeveloperWarning` key an address and print it in the message: `leyyo.dev/e-<key>/` (as Angular's `NG0100` and Rust's `E0382`); the site has the pages (done 2026-11-24), so a person clicks and an agent reads the `.md` twin.
 - [common-230][mid] Add `@Deprecated({ since, removeIn, use })` before the API freeze: every use is a `DeveloperWarning` naming the replacement, the manifest records it, and the site and the `llms.md` of cli-416 show it; so the first removal after 1.0 has a path.
+  - Keep the JSDoc `@deprecated` next to the decorator (the user's question, 2026-11-24): only the tag makes the editor strike a use through and `@typescript-eslint/no-deprecated` report it; the build warns when the two disagree, and the removal version stays in the tag's text (`Removed in 3.0.`), as no tool knows an `@until` tag.
+  - Per object, not per API (the user, 2026-11-24): everything with an FQN can be deprecated: error classes, services, DTOs and their fields, literals and single values of a literal, config, settings and environment keys, events and routes. The deprecation is kept on the FQN in the registry, so the manifest and every catalog (errors, literals, environment keys, ...) show it from one place.
+  - What still runs until the removal: a deprecated literal value or environment key is still accepted and read, with the warning; a deprecated route still answers, with the `Deprecation` (RFC 9745) and `Sunset` (RFC 8594) headers and `deprecated: true` in its OpenAPI operation. A single literal value cannot take a decorator; it is named in the literal's definition.
+  - After the removal (the user, 2026-11-24): a removed, deleted or moved object stays known with a `removed` version: the first `major.minor` without it, not an `until` (the last version with it reads two ways). Its life is `since` -> `deprecated` (with `use` and `removeIn`) -> `removed` (with `movedTo` when it moved). The build finds it itself: an FQN of the last published manifest that is gone is `removed` in the version being built; a move needs the new FQN, from the deprecation's `use` or a note in the package. The code no longer holds it, so a file of its own keeps it, not the manifest (the user, 2026-11-24: the manifest says only what exists): `removed.json` at the package's root (the user, 2026-11-24), committed and shipped in `dist/`; the build adds an entry when an FQN of the last published manifest is gone, never deletes one, and the site and `llms.md` read it.
 - [common-231][mid] Secure the supply chain of the release (with common-223): publish with npm provenance, an SBOM per package, 2FA on the npm account, and an OpenSSF Scorecard of the repositories.
 - [common-232][mid] Measure the footprint of an application made by `leyyo new` (cli-413) against NestJS's hello world: the size of `node_modules`, the number of dependencies and the time to the first answer; part of the benchmark of common-78.
 - [common-1288][mid] Move the interface-input logic of server-mono's `input-shape.ts` into
@@ -269,6 +273,9 @@ new` under `npm run dev`), and keep the ".env not found. Continuing without it."
 
 ### From an outside review of the site (user, 2026-11-24)
 
+- [common-1296][low] Record `since` on every object when it is first defined (the user, 2026-11-24): like the deprecation (common-230), per FQN: error classes, services, DTOs and their fields, literals and their values, config, settings and environment keys, events, routes. The manifest records it, `llms.md` of cli-416 prints it, the catalogs show it (site-28); what exists today is `since 2.0.0` (below).
+  - Decided (the user, 2026-11-24): the build fills `since` itself, as the `major.minor` of the version being built, comparing the FQNs with the manifest of the package's last published version (a new FQN takes the version being built), instead of a hand-written JSDoc `@since` that can be forgotten or mistyped; a hand-written one stays only for an object that moved between packages.
+  - Decided (the user, 2026-11-24): every object of today is `since 2.0.0`, in every package (also the 62 below 2.x), not taken from the git history (it starts with the move into the monorepos, 2026-10-25, with no tags). Objects added later take the `major.minor` of the version that brings them, the versions that reach npm (npm.1.4), never a build number that stays on Verdaccio.
 - [common-1294][low] Name the hint of a developer error and warning the same in its params and in the text log: the params say `hint`, the block of the text log prints it as `why:`; one word for both (or a note where the formatter renames it), so code that reads `error.params` finds what a developer saw.
 
 ## app
@@ -1428,6 +1435,9 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
   group, `POST /leyyo/hooks/{channel}/ack`, `HOOK_ACK_LEASE_MS` (30 s), `HOOK_MAX_DELIVERIES` (5).
   It was built and tested on 2026-11-20 and kept out of the repository; the diff is in
   `playbook-mono/_backup/hook-ack-2026-11-20.patch` (`git apply` it, then update `@leyyo/http`). (Was common-136.)
+  - Make `leyyo gen -w hook` write every type: it leaves 10 open (`leyyo.cli.gen.open`), as
+    `PageQuery`, `HttpRequest` and `HookPollResponse` have no FQN in their packages and the `void` of
+    `HooksController.send` has no type expression (2026-11-24).
 
 ## protect
 
@@ -1919,6 +1929,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### From an outside review of the site (user, 2026-11-24)
 
+- [site-28][low] Show versions per API on the site, from the manifest: a "since 1.1" mark where `@since` says so (common-1296) a deprecated mark on every object of the catalogs (error, literal, environment key, ...) and a page of every deprecated object with its replacement and removal version (common-230); a removed or moved object stays on the site with "removed in 3.0" or "moved to ...", and so does the page of a removed developer error key (`/e-<key>/`), as services on older versions still print its address; the package docs at `/p-<name>.md` show the latest version only, and version folders wait for the first major after 1.0 (the user, 2026-11-24).
 - [site-13][mid] Take the internal product name off the public pages: "the Impala products" on `/behind-a-gateway/`, `/iam/`, `/log-manager/` and in the planned items of `src/data/groups.ts` becomes a neutral wording ("the central log manager", "the gateway").
 - [site-14][mid] Use one FQN for the bike kind on `/literals/`: `velo.shop.BikeKind` everywhere, not `velo.shop.Kind` in the i18n example.
 - [site-15][mid] Read the config in the `main.ts` of `/providers/` (`CacheRedis...configure(CACHE_REDIS_CONFIG)`), not `process.env.REDIS_URL`.
@@ -1937,7 +1948,6 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### AI-assisted development (user, 2026-11-22)
 
-- [site-8][mid] Fill the package part of `leyyo.dev/llms.txt` and `llms-full.txt` from the packages' `llms.md` (cli-416) once every package is republished with `@leyyo/build` ^2.0.32, which writes it; the page part (both files and a `.md` twin of every page) is done (2026-11-24).
 - [site-9][low] Register the docs with the services agents read docs from (Context7 and the like), once site-8 is live.
 
 ### Release, more proposals (user, 2026-11-22)
