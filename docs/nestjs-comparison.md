@@ -486,7 +486,7 @@ draining → shutdown` (and `failed`).
   the start; it is retried in the background (1 s doubling to 30 s with jitter; a try that takes longer than
   `CONNECTIONS_PROBE_TIMEOUT_MS`, 10 s, is logged and given up), its operations fail at once
   with the area's unavailable error instead of a network timeout, and `/infra/ready` shows
-  `required` and `usedBy` per connection. Nest's `@nestjs/terminus` 12.2 answers
+  `required` and `usedBy` per connection to the holder of the metrics credentials. Nest's `@nestjs/terminus` 12.2 answers
   `503 {"status":"shutting_down"}` from SIGTERM on (during `gracefulShutdownTimeoutMs`) and a
   check with `degradedOnFailure()` gives `200 {"status":"degraded"}`; its checks are listed by
   hand per route, and a driver's error text (host, port) goes into the answer. Nest's shutdown

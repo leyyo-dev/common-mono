@@ -90,13 +90,24 @@ platform defines, by stereotype, down to one page per object. Nothing of it is b
    state in the address (`?package=@leyyo/entity&ns=leyyo.entity`), so a filtered list can be
    linked. No paging: a few hundred rows need none.
 3. `/o-<fqn>/`: one object, the lasting link of the catalog (`/o-leyyo.core.RecordNotFoundError/`,
-   `/v3/o-...` in another line; flat addresses with a prefix of the kind, the user 2026-11-24: `e-` key, `p-` package, `o-` object, `n-` namespace; each with its Markdown twin `/o-<fqn>.md`): its FQN, namespace, package and source file (a link to GitHub at
+   `/v3/o-...` in another line; flat addresses with a prefix of the kind, the user 2026-11-24: `e-` key, `p-` package, `o-` object, `n-` namespace, `c-` environment key; each with its Markdown twin `/o-<fqn>.md`): its FQN, namespace, package and source file (a link to GitHub at
    the line), its fields or options (for a config: the environment keys), its HTTP status and
    params (for an error), the use case (a link to the section of its repository's
    `docs/use-cases.md`), a sample, where the samples and the playbook use it, and its counterpart in
    NestJS when it has one.
 4. `/n-<namespace>/`: the index of a namespace, like an `index.html` of its folder (the user, 2026-11-24): the objects of a namespace and the namespaces below it (the `namespace`
    stereotype above), so `leyyo.entity` lists what leyyo/entity-mono defines.
+5. `/c-<ENV_KEY>/`: one environment key of a config section (the user, 2026-11-24), named as the
+   application sees it (`/c-CACHE_REDIS_URL/`, its twin `/c-CACHE_REDIS_URL.md`), the address a
+   developer error about a missing or wrong key prints: its type, default, whether it is required or
+   secret, its path in the config files when it has one (`@ConfigKey`), its section (a link to the
+   `o-` page of the section's FQN), its package and the other keys of the section. A section of a
+   connection that can be named reads `<PREFIX>_<NAME>_*` for a name other than `main`; the page is
+   the one of the main key, titled with the pattern too (`CACHE_REDIS_URL`, `CACHE_REDIS_{NAME}_URL`),
+   with a "Forked variables" part below: the named form and the keys of the `forkConfig` copies
+   the packages make. No braces in the address. 1708 keys of 227 sections today. Settings have no
+   environment keys: a settings field is shown on the `o-` page of its section, with an anchor
+   (`#graceDays`); the letter `s-` stays free for them if they ever need pages of their own.
 
 ### Data
 
@@ -1008,8 +1019,9 @@ export interface UserDto {
 | The API document                        | `"type": "string"`                                              | `"x-pii": true` (leyyo/doc-mono)                                                   |
 
 Honest limits for the card and the full comparison: pino's `redact` takes wildcards (`*.email`),
-one level per `*`; `knownPii` matches a whole value, not a value inside a sentence, and keeps a
-value 10 minutes (at most 10,000, 5 to 256 characters). The answer to the caller is not masked by
+one level per `*`; `knownPii` matches a whole value, not a value inside a sentence; a value of a call
+masks that call's lines and goes with it, a value seen outside a call is kept 10 minutes for the
+whole process (at most 10,000, 5 to 256 characters). The answer to the caller is not masked by
 `Pii`: the owner sees their own data; `@Exclude`, `@Secret`, views and field access decide what
 leaves.
 

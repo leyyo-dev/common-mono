@@ -177,7 +177,9 @@ enrichers (the request checks, the input pipeline, the input checks), so it sees
 
 An error goes by one name everywhere it leaves the code: the FQN of its class when it has one
 (`kindTool.getPublicName`), in an answer, a hook reply, a log line, `callHandler.errorType` and
-the span. A hook reply is made like an HTTP answer: a 4xx or a shown 5xx (`@ErrorDef({ isShown:
+the span. The errors of the type system have theirs, also as the items of a `ValidationError`:
+`leyyo.core.TypeMismatchError`, `leyyo.core.ChoiceMismatchError`, `leyyo.core.TypeCheckError` and
+`leyyo.core.TypeSyntaxError`. A hook reply is made like an HTTP answer: a 4xx or a shown 5xx (`@ErrorDef({ isShown:
 true })`) with its message in the language of the call, anything else as a bare
 `InternalServerError`.
 
@@ -495,7 +497,8 @@ setup says `.optional()` on purpose. The hosts of the packages open them through
 - An operation reports its result (`report(error?)`): an unavailable error marks the connection
   down, a success marks it up; only the changes are logged.
 - The packages that take a connection from the pool tell who uses it (`use('OrderRepo')`);
-  `/infra/ready` of `@leyyo/app-infra` shows `required` and `usedBy` for each connection.
+  the full report of `/infra/ready` of `@leyyo/app-infra` (for the holder of the metrics
+  credentials) shows `required` and `usedBy` for each connection.
 
 ## Health checks, metrics and drain needs
 
@@ -538,7 +541,8 @@ const serving = await healthChecks.isReady(); // UP or DEGRADED; true without a 
 
 `networkErrors` holds the one table of the codes of Node.js for a server that cannot be reached
 or a connection that broke (`ECONNREFUSED`, `ECONNRESET`, `ETIMEDOUT`, `ENOTFOUND`, `EAI_AGAIN`,
-`EPIPE`, ..., and undici's `UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`).
+`EPIPE`, ..., `node:dns`'s `ETIMEOUT` and `ESERVFAIL` for a DNS server that gave no answer in time
+or failed, and undici's `UND_ERR_SOCKET`, `UND_ERR_CONNECT_TIMEOUT`).
 `networkErrors.codeOf(e)` finds the code on the error, in its `cause` chain (`fetch failed`) or in
 the `errors` of an `AggregateError`, at most 5 levels deep; a driver maps such an error to its
 unavailable error: `networkErrors.isNetwork(e) ? SqlUnavailableError.from(e) : e`.

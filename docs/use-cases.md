@@ -745,12 +745,13 @@ export class OrderLockedError extends ConflictError {
 
 **What it brings.**
 
-- Errors are told apart by class, never by codes compared as strings.
+- Errors are told apart by class, never by codes compared as strings; an answer names an error and
+  the items of a `ValidationError` by FQN (`leyyo.core.TypeMismatchError`).
 - Internals of a 5xx never reach a client by accident.
 - The same error model on HTTP, WebSocket, gRPC, GraphQL and messages: no exception filter per
   transport.
 
-**common-u176** common-t526, common-t560, common-t494, common-t516, common-t518, common-t705, common-t708
+**common-u176** common-t526, common-t560, common-t494, common-t516, common-t518, common-t705, common-t708, common-t1297
 
 **common-e1228** common-t593, common-t603, common-t610
 
@@ -1351,8 +1352,10 @@ field (`type`, `full`, `partial`, `remove`), `@Secret`, `@Exclude`, a built-in l
 keys (`authorization`, `password`, `token`, ...; `LOG_PII_KEYS` adds more), Bearer, Basic and JWT
 values. E-mail addresses and international phone numbers are masked by their shape under any key
 (`a***@mail.example`, `*********4567`), in log lines and in the params of an error answer alike.
-`knownPii` remembers values recently seen in such a field and masks them also where they show up
-bare. Lines have size limits, an error is written in full only once, and causes are kept.
+`knownPii` remembers values seen in such a field and masks them also where they show up bare: a
+value seen in a call (a request, an event, a job) masks the logs of that call and of the work it
+forks, and goes away with the call; a value seen outside a call or at startup masks every log line
+of the process. Lines have size limits, an error is written in full only once, and causes are kept.
 
 ```ts
 class UserDto {
@@ -1372,13 +1375,17 @@ log.info('order created', () => ({ orderId, user }));
 - Text lines on a developer machine, JSON on a server; writers and schemas (stdout, pino, ECS) are
   providers of leyyo/log-mono.
 
-**Why it is shaped this way.** `knownPii` is a safety net, not a guarantee: values stay 10 minutes,
-at most 10,000 of them, and only strings of 5 to 256 characters that are neither digits only nor
-one plain word, so common values never blind the logs.
+**Why it is shaped this way.** `knownPii` is a safety net, not a guarantee: only strings of 5 to
+256 characters that are neither digits only nor one plain word are kept, at most 10,000 of them
+(10 minutes at most), so common values never blind the logs. The values of a call stay with that
+call, so a caller cannot blind the logs of other calls by sending their text as personal data, and
+the personal data of a request does not stay in the memory of the process after it; only the values
+of the process (the startup, the settings) mask everything, and only they count in
+`knownPii.size` and `bytes`.
 
-**common-u193** common-t603, common-t606, common-t892, common-t837, common-t844, common-t847, common-t848
+**common-u193** common-t603, common-t606, common-t892, common-t837, common-t844, common-t847, common-t848, common-t1298
 
-**common-e1259** common-t850, common-t857, common-t859
+**common-e1259** common-t850, common-t857, common-t859, common-t1299
 
 ## Optional connections and health without a hard dependency
 
@@ -1416,12 +1423,16 @@ if (!healthChecks.has('broker-main')) {
 
 - A down cache does not stop a deploy, and calls fail fast instead of waiting for a network
   timeout.
-- `/infra/ready` shows `required` and `usedBy` per connection.
+- `/infra/ready` shows `required` and `usedBy` per connection to the holder of the metrics
+  credentials.
+- A network failure is told the same way in every driver (`networkErrors`), a DNS server that
+  gives no answer (`ETIMEOUT`, `ESERVFAIL` of `node:dns`) included, so it becomes the area's
+  unavailable error, never a bug.
 - Libraries stay light: what they register before a backend exists is handed to it later.
 
 **common-u194** common-t366, common-t367, common-t782, common-t788, app-t113, broker-t130
 
-**common-e1260** common-t656, common-t368, common-t371
+**common-e1260** common-t656, common-t368, common-t371, common-t1300
 
 **common-d1261** common-t370, common-t784, common-t789
 

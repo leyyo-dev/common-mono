@@ -309,7 +309,9 @@ http#4·ab12cd34`, line breaks of values escaped, no colors. Levels: env (`LOG_L
   never the others); `logger.piiKeys()`. Known personal data values (`knownPii`): strings of 5
   characters or more that are not just digits, seen in a `@Pii`/`@Secret` field when
   `parseInput` reads it or when a DTO is logged, are masked also where they show up bare, for
-  10 minutes (at most 10,000). Contact data is masked without a key list (2026-11-22): a value
+  10 minutes (at most 10,000); since 2026-11-24 a value seen in a call masks only that call and
+  its forks and goes with it, and only values seen outside a call or at startup mask the whole
+  process. Contact data is masked without a key list (2026-11-22): a value
   that is an e-mail address or an international phone number (`+` and 8 to 15 digits) under any
   key, and the values under keys ending in `email`, `emailAddress`, `phone` or `phoneNumber`, in
   the shape of `@Pii`'s masks (`a***@mail.example`, `*********4567`); `email` and `phone` are in

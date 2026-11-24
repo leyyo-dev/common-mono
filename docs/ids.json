@@ -1,5 +1,5 @@
 {
-  "app": 148,
+  "app": 149,
   "broker": 290,
   "bucket": 229,
   "cache": 146,
@@ -37,8 +37,8 @@
   "scheduler": 216,
   "search": 355,
   "security": 177,
-  "server": 338,
-  "site": 30,
+  "server": 339,
+  "site": 31,
   "sms": 272,
   "sql": 276,
   "template": 75,
