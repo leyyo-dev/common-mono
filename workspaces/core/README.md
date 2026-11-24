@@ -183,6 +183,19 @@ the span. The errors of the type system have theirs, also as the items of a `Val
 true })`) with its message in the language of the call, anything else as a bare
 `InternalServerError`.
 
+An error may ask its answer to carry headers, for the transports that write headers (the HTTP
+server of `@leyyo/server`): `WWW-Authenticate` of a 401, `Retry-After` of a 429 or 503.
+`errorHeaders.set(error, headers)` adds them (a header set twice keeps the last value) and answers
+the error, so it can be thrown at once; `errorHeaders.of(error)` reads them, merged with those of
+its causes (`cause`, the `$causes` of a `BaseError`), the error's own winning, or `undefined` when
+none asked for any. The headers live beside the error, never in its params, so they are never
+shown, logged or put in the body. An error that a mapper puts in place of another keeps the
+other's headers only when it has it as its `cause`.
+
+```ts
+throw errorHeaders.set(new UnauthorizedError(), { 'WWW-Authenticate': 'Bearer' });
+```
+
 A transport whose own schema types its I/O (the `.proto` of a proto-first gRPC method, the SDL of
 a schema-first GraphQL field) says so with `defineEndpoint({ ..., typedBySchema: true })` for every
 handler of its endpoint decorator (tagged `typed-by-schema`), or with the `typedBySchema` option of

@@ -287,6 +287,15 @@ new` under `npm run dev`), and keep the ".env not found. Continuing without it."
   `InvalidValueError` an FQN: they are defined in `base.error.ts`, which cannot use `@ErrorDef` (an
   import cycle), so they show and are recorded under bare names (saga runs, items of a
   `MultipleError`) (2026-11-24).
+- [common-1304][nth] Let a `@Config` or `@Settings` field say what its value varies by, so devops
+  can lay out the Secrets, ConfigMaps and Helm values from the manifest (`@VariesBy(...)`, a literal
+  list: `platform`, `project`, `environment`, `region`, `cluster`, `namespace`, `tenant` (a tenant
+  installed in a namespace of its own), `deployment`, `release`). Several combine: `project` and
+  `environment` is a value every app of a monorepo shares in one environment. A field with a default
+  and no mark stays out of the values; one without a default goes in, by `environment` when
+  unmarked. A value that never changes is a constant in code, one changed while running is a
+  `@Settings` value; a value of the pod (`HOSTNAME`, a StatefulSet ordinal) comes from Kubernetes,
+  not the values. Secret or ConfigMap comes from `@Secret` already (the user, 2026-11-25).
 
 ## app
 
@@ -1721,12 +1730,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [security-11][mid] Answer every 401 of `@Authenticate` with a `WWW-Authenticate` header carrying
-  the challenges of the route's schemes (`Bearer`, `Basic realm=...`; the constant-time helper
-  `secretMatcher` of the same item was done on 2026-11-22). It needs leyyo/core (a response-header
-  token any transport writes, or a challenge carried by the error that the server writes) and
-  leyyo/server; then `authSchemes.register` takes a `challenge`. Kept out of the cycle of
-  security-10 by the user (2026-11-22).
 - [security-177][low] Add a `@leyyo/security/testing` entry with a test security provider (a fixed
   subject, permissions and claims per call), so applications and leyyo packages test secured routes
   without a JWT (security-4 cycle, 2026-11-22).
@@ -1885,7 +1888,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
 - [site-7][mid] Close the coverage gaps found on 2026-11-22 (`node commands/coverage.cjs`): pages for scheduler-mono, llm-mono, legacy-mono, util-mono (`@Retryable`, `@CircuitBreaker`), history-mono, template-mono and text-mono; the call scope (`CallScoped`, `complete`/`fail`/`release`, `call-scope-captured`) and the method decorators (`defineMethodInterceptor`) on the platform pages; media-type versioning, the trusted-proxy model, the config server client, lease fencing, the cache revision guard and single flight on their pages.
-  - Also without a page of their own (`node commands/coverage.cjs`, 2026-11-24; 29% of 5717 exported names written): entity-mono (9%, the data layer the decision guide `/which-one/` points to), i18n-mono (1%), grpc-mono (4%), graphql-mono (8%), websocket-mono (8%), cqrs-mono (17%), protect-mono (8%).
+  - Also without a page of their own (`node commands/coverage.cjs`, 2026-11-24; 29% of 5717 exported names written): i18n-mono (1%), grpc-mono (4%), graphql-mono (8%), websocket-mono (8%), cqrs-mono (17%), protect-mono (8%).
 
 ### From an outside review of the site (user, 2026-11-24)
 
@@ -2085,7 +2088,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   only (`workspaces/base/src/vitest/index.ts` near 118), not getters, instance fields or an instance
   typed by its interface (`slugTool: SlugTool`). Add a deep mock by interface, as
   `createMock` of @golevelup/ts-jest does.
-- [test-128][mid] Add the test of the overrides of `testKit.app` reaching `app.inject` (test-t130, kept in the session's scratchpad as `test-128-overrides-inject.test.ts`) and raise the `@leyyo/server` range once the server with server-t333 is published: `HttpServerHost` now mounts the controllers of its own container (2026-11-24).
 
 ### From an outside review of the site (user, 2026-11-24)
 

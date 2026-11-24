@@ -104,6 +104,7 @@ export {
 } from './errors/error-text-source.ts';
 export type { ErrorClass } from './errors/kind.ts';
 export { errorServices, type ErrorServices } from './errors/error-services.ts';
+export { errorHeaders, type ErrorHeaders } from './errors/error-headers.ts';
 export { ErrorsConfig } from './config/errors.config.ts';
 export { ConnectionsConfig } from './config/connections.config.ts';
 export { HubConfig } from './config/hub.config.ts';
