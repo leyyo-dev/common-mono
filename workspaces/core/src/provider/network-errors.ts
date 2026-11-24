@@ -15,6 +15,9 @@ const NETWORK_CODES: ReadonlySet<string> = new Set([
   'ENETDOWN',
   'ENOTFOUND',
   'EAI_AGAIN',
+  // node:dns: the DNS server gave no answer in time, or failed.
+  'ETIMEOUT',
+  'ESERVFAIL',
   'EPIPE',
   'UND_ERR_SOCKET',
   'UND_ERR_CONNECT_TIMEOUT',

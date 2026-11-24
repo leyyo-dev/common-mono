@@ -7,8 +7,12 @@ the comparisons with NestJS, card by card.
 ## Decisions and proposals
 
 - Domain: `leyyo.dev` (bought by the user, 2026-11-24; `leyyo.net` was the first choice of 2026-11-18).
-- Tooling (proposed by Claude; built on it with the user's go-ahead, 2026-11-18): Starlight (Astro) for `leyyo.dev` and
-  `docs.leyyo.dev`; the products (radar, studio, market, portal) stay Angular. A docs site is
+- One host (the user, 2026-11-24): the guides, the reference pages (`e-`, `p-`, `o-`, `n-`), the
+  lines of the docs and the files for agents all live on `leyyo.dev`; there is no `docs.` host,
+  not even a redirect: nothing was ever published there (the user, 2026-11-24). One search index, one `llms.txt`, links that stay on one host, and the mechanical
+  pages kept out of search engines by `noindex` (site-29) instead of a host of their own. When the
+  catalog becomes an application of its own (portal, common-59), it may move to a host then.
+- Tooling (proposed by Claude; built on it with the user's go-ahead, 2026-11-18): Starlight (Astro) for `leyyo.dev`; the products (radar, studio, market, portal) stay Angular. A docs site is
   static pages from Markdown: Starlight brings search (Pagefind), dark mode, i18n, "edit this page"
   and code blocks; Angular would need all of them written. The versions of the docs come from one
   source (see "Versions of the docs" below). The project is leyyo/site, one project of type
@@ -20,11 +24,11 @@ the comparisons with NestJS, card by card.
   download counts, feedback) goes to a small leyyo service on `api.leyyo.dev`.
 - Hosting: Cloudflare (the user, 2026-11-18). Set up 2026-11-19 as Workers Builds, not Pages: the
   Worker `leyyo-site` serves `dist/` as static assets (`wrangler.jsonc`), built on Node.js 24
-  (`NODE_VERSION`), at `leyyo-site.mustafayelmer.workers.dev` until the domain is connected. `leyyo.dev` and
-  `docs.leyyo.dev` are its custom domains.
+  (`NODE_VERSION`), at `leyyo-site.mustafayelmer.workers.dev` until the domain is connected. `leyyo.dev` is its custom domain
+  (2026-11-24); `www.leyyo.dev` redirects to it.
 - The look: the brand of `docs/brand/` (Jost, blue `#4F46E5` / `#818CF8`, turquoise `#14B8A6` /
   `#5EEAD4`), a hero with the motto, then the comparison cards, then a link to the full comparison
-  (`docs.leyyo.dev/nestjs`, made from `docs/nestjs-comparison.md`).
+  (`leyyo.dev/vs-nestjs/`, made from `docs/nestjs-comparison.md`).
 
 ## Versions of the docs
 
@@ -43,8 +47,8 @@ be made in each copy.
 - A part of a page that differs uses blocks: `<Since v="3">...</Since>`, `<Until v="2">...</Until>`
   (both inclusive). A page whose blocks grow past about a third of it is split into two pages with
   ranges that don't overlap; the blocks are for small differences.
-- The build makes one route per line and page: `docs.leyyo.dev/v2/...`, `docs.leyyo.dev/v3/...`;
-  the routes without a line (`docs.leyyo.dev/...`) are the `current` line. A line only gets the
+- The build makes one route per line and page: `leyyo.dev/v2/...`, `leyyo.dev/v3/...`;
+  the routes without a line (`leyyo.dev/...`) are the `current` line. A line only gets the
   pages whose range holds it, and the sidebar of a line lists only those.
 - A switch in the header changes the line and keeps the page; when the page is not in that line,
   it opens the line's start page and says so.
@@ -85,13 +89,13 @@ platform defines, by stereotype, down to one page per object. Nothing of it is b
    page (the biggest kind, `error`, has 322 today); the filter is a small script and keeps its
    state in the address (`?package=@leyyo/entity&ns=leyyo.entity`), so a filtered list can be
    linked. No paging: a few hundred rows need none.
-3. `/o/<fqn>/`: one object, the lasting link of the catalog (`/o/leyyo.core.RecordNotFoundError/`,
-   `/v3/o/...` in another line): its FQN, namespace, package and source file (a link to GitHub at
+3. `/o-<fqn>/`: one object, the lasting link of the catalog (`/o-leyyo.core.RecordNotFoundError/`,
+   `/v3/o-...` in another line; flat addresses with a prefix of the kind, the user 2026-11-24: `e-` key, `p-` package, `o-` object, `n-` namespace; each with its Markdown twin `/o-<fqn>.md`): its FQN, namespace, package and source file (a link to GitHub at
    the line), its fields or options (for a config: the environment keys), its HTTP status and
    params (for an error), the use case (a link to the section of its repository's
    `docs/use-cases.md`), a sample, where the samples and the playbook use it, and its counterpart in
    NestJS when it has one.
-4. `/ns/<namespace>/`: the objects of a namespace and the namespaces below it (the `namespace`
+4. `/n-<namespace>/`: the index of a namespace, like an `index.html` of its folder (the user, 2026-11-24): the objects of a namespace and the namespaces below it (the `namespace`
    stereotype above), so `leyyo.entity` lists what leyyo/entity-mono defines.
 
 ### Data
@@ -109,7 +113,7 @@ platform defines, by stereotype, down to one page per object. Nothing of it is b
   the diff of the file shows what a release added or removed.
 - Written by hand, per stereotype, not per object: `src/data/stereotypes.ts` (the NestJS
   counterpart, a sample, the use case). Per object only for the ones worth it (`@Timeout`,
-  `HttpList`, `RecordNotFoundError`): a page `src/content/docs/o/<fqn>.mdx` whose text is shown
+  `HttpList`, `RecordNotFoundError`): a page `src/content/docs/o-<fqn>.mdx` whose text is shown
   above the generated part.
 - The lines of an object come from the catalogs: an FQN that is in the catalog of leyyo 2 and not
   in leyyo 3 gets `maxVer: '2'` without anyone writing it.

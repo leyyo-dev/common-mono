@@ -9,6 +9,7 @@ import type { ErrorParams } from '../errors/types.ts';
 @ErrorDef({
   status: 422,
   message: 'Expected {{expected}} at {{path}}, got {{actual}}',
+  fqn: 'leyyo.core.TypeMismatchError',
   group: 'validation',
 })
 export class TypeMismatchError extends BaseError {
@@ -55,6 +56,7 @@ const ALLOWED_SHOWN = 10;
 @ErrorDef({
   status: 422,
   message: 'Expected one of {{allowed}} at {{path}} ({{expected}})',
+  fqn: 'leyyo.core.ChoiceMismatchError',
   group: 'validation',
 })
 export class ChoiceMismatchError extends TypeMismatchError {

@@ -14,6 +14,11 @@ describe('network errors', () => {
     assert.ok(networkErrors.codes.has('UND_ERR_SOCKET'));
   });
 
+  test('[common-t1300] the DNS failures of node:dns are network errors', () => {
+    assert.equal(networkErrors.isNetwork(coded('ETIMEOUT')), true);
+    assert.equal(networkErrors.isNetwork(coded('ESERVFAIL')), true);
+  });
+
   test('[common-t867] other codes and other values are not network errors', () => {
     assert.equal(networkErrors.codeOf(coded('ENOENT')), undefined);
     assert.equal(networkErrors.isNetwork(new Error('boom')), false);

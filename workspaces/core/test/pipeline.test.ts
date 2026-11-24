@@ -40,6 +40,7 @@ import {
   transform,
   TypeCheckError,
   TypeMismatchError,
+  toErrorResult,
   ValidationError,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -226,6 +227,30 @@ describe('input pipeline', () => {
     assert.equal(violation.path, '$.name');
     assert.ok(items[0] instanceof TypeMismatchError);
     assert.equal(error.params['$status'], 422);
+  });
+
+  test('[common-t1297] an error answer names the error and its items by their FQNs', () => {
+    const thrown = testTool.errorOf(() =>
+      parseInput({ name: ' ab ', age: 'x', address: { city: 'R' }, tags: [] }, UserDto),
+    );
+    const result = toErrorResult(thrown);
+    assert.equal(result.ok, false);
+    assert.equal(result.status, 422);
+    assert.equal(result.body.name, 'leyyo.core.ValidationError');
+    testMatch.same(
+      (result.body.items ?? []).map((item) => item.name),
+      [
+        'leyyo.core.TypeMismatchError',
+        'leyyo.core.RuleViolationError',
+        'leyyo.core.RuleViolationError',
+        'leyyo.core.RuleViolationError',
+      ],
+    );
+    const castError = testTool.errorOf(() => cast(1.5, 'leyyo.core.Integer'));
+    assert.ok(castError instanceof TypeCheckError);
+    const castJson = castError.toPublicJSON();
+    assert.equal(castJson.name, 'leyyo.core.TypeCheckError');
+    assert.equal(castJson.items?.[0]?.name, 'leyyo.core.TypeMismatchError');
   });
 
   test('[common-t891] a pipe that throws is a developer error', () => {

@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { DeveloperError } from '../errors/base.error.ts';
-import { knownPii } from '../pipeline/known-pii.ts';
+import { knownPii, PiiValues } from '../pipeline/known-pii.ts';
 import { setCallScope, type CallScope } from '../handler/scope.ts';
 import type { Token } from '../di/token.ts';
 import { noContextError } from './no-context.ts';
@@ -24,7 +24,15 @@ interface Frame {
   readonly inbound: Map<Token<unknown>, unknown>;
   readonly memo: Map<Token<unknown>, unknown>;
   readonly frozen: Set<Token<unknown>>;
+  /**
+   * The values seen as personal data in this call, shared with the contexts it forks, so they
+   * mask its logs only and go with it (`knownPii`); made on the first one.
+   */
+  readonly pii: { values: PiiValues | undefined };
 }
+
+/** The kind of the startup and shutdown context, whose personal data values belong to the process. */
+const PROCESS_KIND = 'app';
 
 /** Options of `asl.run`. */
 export interface RunOptions {
@@ -62,6 +70,11 @@ export interface AslLeyyo {
    * context: read only while no local value is set, never frozen, replaced by the first local set.
    */
   suggest(key: Token<unknown>, value: unknown): void;
+  /**
+   * The personal data values of the active call (`knownPii`), made when `create` is set;
+   * `undefined` outside a context and in the startup's `app` context.
+   */
+  callPii(create: boolean): PiiValues | undefined;
 }
 
 /**
@@ -91,6 +104,7 @@ export class Asl implements CallScope {
         this._frame(`suggest ${key.fqn}`).inbound.set(key, value);
         this._learn(key, value);
       },
+      callPii: (create) => this._callPii(create),
     };
     return this._view;
   }
@@ -177,11 +191,15 @@ export class Asl implements CallScope {
       inbound: new Map(),
       memo: new Map(),
       frozen: new Set(),
+      pii: { values: undefined },
     };
-    for (const [key, value] of frame.values) {
-      this._learn(key, value);
-    }
-    return this._storage.run(frame, fn);
+    return this._storage.run(frame, () => {
+      // Learned inside the new context, so its personal data values belong to it.
+      for (const [key, value] of frame.values) {
+        this._learn(key, value);
+      }
+      return fn();
+    });
   }
 
   /**
@@ -203,6 +221,7 @@ export class Asl implements CallScope {
       inbound: new Map(parent.inbound),
       memo: new Map(),
       frozen: new Set(parent.frozen),
+      pii: parent.pii,
     };
     return this._storage.run(frame, fn);
   }
@@ -247,11 +266,29 @@ export class Asl implements CallScope {
     this._piiKeys.add(key);
   }
 
-  /** A personal data value is remembered, so the log masks it also where it shows up bare. */
+  /**
+   * A personal data value is remembered in the active call (`knownPii`), so its log masks the
+   * value also where it shows up bare.
+   */
   private _learn(key: Token<unknown>, value: unknown): void {
     if (this._piiKeys.has(key)) {
       knownPii.add(value);
     }
+  }
+
+  /**
+   * The personal data values of the active call, made when `create` is set; `undefined` outside
+   * a context and in the startup's context, whose values belong to the process.
+   */
+  private _callPii(create: boolean): PiiValues | undefined {
+    const frame = this._storage.getStore();
+    if (frame === undefined || frame.kind === PROCESS_KIND) {
+      return undefined;
+    }
+    if (create) {
+      frame.pii.values ??= new PiiValues();
+    }
+    return frame.pii.values;
   }
 
   /**
@@ -373,3 +410,4 @@ const ASL_KEY = Symbol.for('leyyo.core.asl');
 export const asl: Asl = ((globalThis as Record<symbol, Asl | undefined>)[ASL_KEY] ??= new Asl());
 
 setCallScope(asl);
+knownPii.setCallFinder((create) => asl.$leyyo.callPii(create));

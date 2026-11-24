@@ -1,6 +1,7 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  asl,
   BaseError,
   compileHandler,
   config,
@@ -445,6 +446,45 @@ describe('logger', () => {
       code: '48213',
       other: 'Corvelli Strada',
     });
+  });
+
+  test('[common-t1298] personal data seen in a call masks the logs of that call only', () => {
+    const lines = logger.$testCapture();
+    class Signup {
+      @Field('leyyo.core.PlainText') @Pii() name!: string;
+    }
+    asl.run('http', () => {
+      parseInput({ name: 'Ada Corvelli' }, Signup);
+      logger.info('in the call', { note: 'Ada Corvelli' });
+      asl.fork('job', () => {
+        logger.info('in a fork of the call', { note: 'Ada Corvelli' });
+      });
+    });
+    asl.run('http', () => {
+      logger.info('in another call', { note: 'Ada Corvelli' });
+    });
+    logger.info('outside a call', { note: 'Ada Corvelli' });
+    testMatch.same(
+      lines.map((line) => line.fields?.['note']),
+      ['[Redacted]', '[Redacted]', 'Ada Corvelli', 'Ada Corvelli'],
+    );
+    assert.equal(knownPii.size, 0);
+  });
+
+  test('[common-t1299] personal data seen outside a call or at the startup masks every call', () => {
+    const lines = logger.$testCapture();
+    class Settings {
+      @Field('leyyo.core.PlainText') @Secret() apiKey!: string;
+    }
+    parseInput({ apiKey: 'sk-outside-1' }, Settings);
+    asl.run('app', () => {
+      parseInput({ apiKey: 'sk-startup-2' }, Settings);
+    });
+    asl.run('http', () => {
+      logger.info('in a call', { first: 'sk-outside-1', second: 'sk-startup-2' });
+    });
+    testMatch.same(lines[0]?.fields, { first: '[Redacted]', second: '[Redacted]' });
+    assert.equal(knownPii.size, 2);
   });
 
   test('[common-t849] values are cut to the limits and the line is marked truncated', () => {

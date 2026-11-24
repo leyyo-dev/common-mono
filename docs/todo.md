@@ -219,7 +219,6 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-213][mid] Make **`hubSigning.sign` and `verify` async**, or put them behind a `HubCrypto` port (`docs/edge.md` E4): WebCrypto Ed25519 is async only (`hub/hub-signing.ts`).
 - [common-214][mid] Add **`ProcessHost`** to leyyo/core (`docs/edge.md` E5): signals, exit, fatal errors (`log/uncaught.ts`) and uptime behind one contract, and config values given at the first request (`config.load({ env })`, the bindings of Workers); app-35 moves app-infra onto it.
 - [common-215][mid] Add a core **"scheduled" entry point** (`docs/edge.md` E11) that a platform cron calls with the time and the pattern, and that the rounds of entity-78 and scheduler-32 hang on.
-- [common-216][mid] Check `known-pii.ts` (near 90): a process-wide set of values; if it is filled per call, the values of one call mask and stay in memory for every other call, on Node.js too (`docs/edge.md`, "Defects found on the way").
 - [common-217][low] Add the small portable helpers to leyyo/core and use them in every repository (`docs/edge.md`, "After 1.0"): a `timerTool` whose `unref` does nothing where timers are numbers, `ReturnType<typeof setTimeout>` instead of `NodeJS.Timeout`, `TextEncoder`/`Uint8Array` helpers instead of `Buffer` inside, a crypto port (WebCrypto on edge), a pure `isIP`, `queueMicrotask` instead of `process.nextTick`, the global `performance`, an own table instead of `STATUS_CODES` of `node:http`, and `exports` conditions that keep the `node:*` imports of core out of edge bundles.
 - [common-218][low] Add cron and alarm hosts for edge that call the public rounds: `OutboxRelay.runOnce()`, `EntityWorker.purgeTrash()`, `sagas.recover()`, the scheduler's `runDue` (`docs/edge.md`, "After 1.0").
 - [common-219][low] Mark every Node.js-only package (a keyword and a line in its README) so the site and `leyyo doctor` can tell (`docs/edge.md`, "Node.js only by nature").
@@ -264,12 +263,19 @@ the settings, what changes while running, and its page on the site (site-1).
   core 5, cli 3, llm 3, ...), 63 have no message, and 17 calls build their key at run time
   (`leyyo.${owner.area}.no-config`), so they get no page; `node commands/error-keys.cjs`
   (`--skipped`) in leyyo/site lists them (2026-11-22).
+  - Raise each with a literal message (with `{params}`), a hint and a fix, so leyyo/site's
+    `npm run error-keys:generate` finds them; 30 keys have none today (leyyo-site, 2026-11-24):
+    `leyyo.cli.commit.failed`, `leyyo.cli.reset.failed`, `leyyo.core.log.unsupported`,
+    `leyyo.core.settings.unmatched`, `leyyo.core.variants.structure`, `leyyo.document.invalid-group`,
+    `leyyo.entity.http.invalid-routes`, `leyyo.entity.store.invalid-group`, `leyyo.queue.no-debounce`,
+    `.no-failed-jobs`, `.no-flows`, `.no-groups`, `.no-key-windows`, `.no-rate-limit`,
+    `leyyo.rule.invalid-option`, `leyyo.sql.knex.{duplicate-name, duplicate-type, missing-driver,
+missing-options, not-found, not-resolved, unknown-type}`, `leyyo.sql.kysely.{the same seven}`,
+    `leyyo.util.remote.invalid-options`.
 - [common-1292][low] Write text log lines instead of JSON on a developer machine (the app of `leyyo
 new` under `npm run dev`), and keep the ".env not found. Continuing without it." line of
   `--env-file-if-exists` out of a newcomer's first run (leyyo-site, getting-started, 2026-11-22).
-- [common-1293][mid] Name `InternalError` and the items of a `ValidationError` by their FQN like the other errors:
-  they show as `InternalError` and `TypeMismatchError` while the others are `leyyo.core.ValidationError`, `leyyo.core.NotFoundError` (leyyo-site,
-  getting-started, 2026-11-22; `InternalError` 2026-11-24).
+- [common-1293][mid] Name the hidden 5xx answer `leyyo.core.InternalError` instead of `InternalError` (`toErrorResult`, `src/handler/result.ts` near 137): export a constant or an `isHiddenError(body)` helper from the core first and switch the repos that compare the literal (server-mono `errors.ts`, websocket-mono `ws/server.ts`, grpc-mono `wire/status.ts`, graphql-mono `graphql-language.ts`, and the tests and suites of server, http, grpc, websocket, graphql), then change the value. The type errors got their FQNs on 2026-11-24.
 
 ### From an outside review of the site (user, 2026-11-24)
 
@@ -277,6 +283,10 @@ new` under `npm run dev`), and keep the ".env not found. Continuing without it."
   - Decided (the user, 2026-11-24): the build fills `since` itself, as the `major.minor` of the version being built, comparing the FQNs with the manifest of the package's last published version (a new FQN takes the version being built), instead of a hand-written JSDoc `@since` that can be forgotten or mistyped; a hand-written one stays only for an object that moved between packages.
   - Decided (the user, 2026-11-24): every object of today is `since 2.0.0`, in every package (also the 62 below 2.x), not taken from the git history (it starts with the move into the monorepos, 2026-10-25, with no tags). Objects added later take the `major.minor` of the version that brings them, the versions that reach npm (npm.1.4), never a build number that stays on Verdaccio.
 - [common-1294][low] Name the hint of a developer error and warning the same in its params and in the text log: the params say `hint`, the block of the text log prints it as `why:`; one word for both (or a note where the formatter renames it), so code that reads `error.params` finds what a developer saw.
+- [common-1301][mid] Give `BaseError`, `MultipleError`, `DeveloperError`, `LateSetupError` and
+  `InvalidValueError` an FQN: they are defined in `base.error.ts`, which cannot use `@ErrorDef` (an
+  import cycle), so they show and are recorded under bare names (saga runs, items of a
+  `MultipleError`) (2026-11-24).
 
 ## app
 
@@ -335,10 +345,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [app-17][mid] Keep `/infra/info` and the details of `/ready` from fingerprinting the service:
-  `infoDependencies = 'declared'` (`infra/src/config/infra.config.ts`) lists dependency versions on
-  a public route, and `/ready` lists component names and `usedBy`. Default to none, or put them
-  behind the metrics token.
 - [app-18][low] Export metrics through the OpenTelemetry metrics SDK (OTLP) next to Prometheus; `otel`
   exports traces only.
 
@@ -365,10 +371,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the notes (user, 2026-11-17)
 
-- [broker-5][mid] **Stop running handlers on shutdown**: `close()` aborts only the waits between tries
-  (`base/src/base.ts` near 742), not the running try; the aws batch loop (`aws/src/aws.ts` near 563)
-  handles the rest of a batch without a stop check. A drain waits for the full handler timeout
-  (audit 3, g3 M3).
 - [broker-6][low] The replay timer (`base/src/base.ts` near 948) overwrites a timer `onAssigned` → `idle()`
   may have set, so a replay can end early (audit 3, L6).
 
@@ -392,9 +394,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [broker-11][low] Check payloads against a **schema registry** (Confluent Schema Registry, Apicurio, AWS
   Glue): Avro, Protobuf or JSON Schema, the schema id in the message, the schema registered from
   the event's DTO at startup or by `leyyo-build`, compatibility checked before a deploy.
-- [broker-12][mid] Write the FQN of the error class into `dlq-error` of a dead letter, not its class
-  name, so it matches the answers and revives on the other side (found by the site session,
-  2026-11-22; queue and saga have the same gap).
 - [broker-13][low] Refuse a topic with a version segment (`rentals.rental-created.v2`): `nam.9.2`
   says a topic never carries a version, but the check lets extra dotted segments through (it must
   for `.dlq` and `leyyo.*`) (found by the site session, 2026-11-22).
@@ -440,7 +439,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### Edge readiness (user, 2026-11-22)
 
 - [bucket-21][mid] Use web streams in the public types (`docs/edge.md` E7): `BucketBody` takes `ReadableStream<Uint8Array>` and `AsyncIterable<Uint8Array>` (Node.js keeps `Readable` as an input), `BucketObject.body` is a `ReadableStream` with `nodeStream()` for Node.js, the driver helpers (`base.ts` near 985, 1008) take web streams, and the idle guard is a `TransformStream`.
-- [bucket-22][mid] Fix `answer.Body instanceof Readable` in `workspaces/s3/src/s3.ts` (near 285): it throws where the AWS SDK returns a web stream (`docs/edge.md`, "Defects found on the way").
 - [bucket-23][low] Add a driver over the native R2 binding of Cloudflare Workers (`docs/edge.md`, "After 1.0").
 
 ## cache
@@ -451,10 +449,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   script, the source record's own version, or at least Redis `TIME` inside the script.
 
 ### From the notes (user, 2026-11-17)
-
-- [cache-4][mid] Cache **"not found" in `readBy`** of `@leyyo/cache-aside` (`aside/src/cache-aside.ts`,
-  near line 298): a missing link key reaches the loader on every read today (g:cas.1.1, the
-  negative cache of 5 minutes, cleared by an insert).
 
 ### Docs out of date (user, 2026-11-17)
 
@@ -480,18 +474,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## caller
 
-- [caller-5][mid] **Renew the CSRF token on its own** after a login: `@leyyo/caller-csrf` follows the
-  session changes of `@leyyo/caller-session` (`regenerate()`, `destroy()`) and calls
-  `csrfGuard.renew(ctx)` itself, so applications no longer call it after every login (added as an
-  explicit call on 2026-11-16).
-
 ### From the notes (user, 2026-11-17)
 
-- [caller-6][mid] **Time limits and catches of the session and limit packages**: the sweep
-  (`session/src/sessions.ts` near 311) has no time limit, so one hang keeps `_isSweeping` true for
-  good; `limiter.consume(who)` (`limit/src/rate-limiter.ts` near 117) waits on Redis without a
-  timeout; `sessions.save` after the handler (`session/src/interceptor.ts` near 18) has no catch and
-  turns a finished call into a 5xx (audit 3, 1.8, 1.9, 2.4).
 - [caller-7][low] Put the **session store** behind a cache-aside layer with a negative cache
   (`session/src/store.ts` near 99; g:cas.1.1, the user, 2026-11-17).
 
@@ -504,9 +488,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   is not the one of `@leyyo/rule-format` (`leyyo.rule.IsCountry`), and when to use which.
 
 ### From the NestJS comparison (user, 2026-11-22)
-
-- [caller-10][mid] Give sessions an absolute lifetime: with `isRolling: true` a session used often never
-  expires (`workspaces/session/src/config`); end it after a configured time since its creation.
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -785,15 +766,12 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the notes (user, 2026-11-17)
 
-- [document-6][mid] **The caller's own error marks the store down**: `guarded` in `base/src/calls.ts` near 79
-  reports the error that `own()` returns, so a 503 thrown by the work inside `store.transaction`
-  marks an optional store down (audit 3, g4 M5). Also: firestore has no call timeout (only
-  `pingTimeoutMs`, y:dsr.10.3); mongodb's `DNS_CODES` (`mongodb/src/mongodb.ts` near 103) copies
-  codes of core's `networkErrors`.
-
 ### Edge readiness (user, 2026-11-22)
 
 - [document-20][low] Add a Firestore driver over REST for edge (`docs/edge.md`, "After 1.0").
+- [document-203][low] Drop `DNS_ONLY_CODES` of `workspaces/mongodb/src/mongodb.ts` once
+  `@leyyo/core` with `ETIMEOUT` and `ESERVFAIL` in its network codes (common-t1300) is published
+  (2026-11-24).
 
 ## email
 
@@ -905,13 +883,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   `clickhouse` are missing).
 
 ### From the card check against NestJS 12.5 (user, 2026-11-20)
-
-- [entity-35][mid] Check the operators of a filter against the field's type in
-  `workspaces/base/src/filter-check.ts` and `store/query.ts`: today only the operator's name, the
-  number of values, scalar values, text for the string operators and one type for the ordering
-  operators are checked, so `gt` on a text field such as `status` and `starts` with `["1"]` on a
-  number field pass; `httpListFilter` of `@leyyo/common-http` checks them (`OPS_OF`), so the two
-  paths differ.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
@@ -1496,9 +1467,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the notes (user, 2026-11-17)
 
-- [queue-7][mid] **Stop running handlers on shutdown**: `stopping` only frees overrun slots
-  (`base/src/base.ts` near 1300 and 1875); a handler's signal is aborted only by its timeout (audit
-  3, g3 M3).
 - [queue-8][low] bullmq throws a bare `BaseError` (`bullmq/src/bullmq.ts` near 406); give it a class
   (g:err.1.2).
 
@@ -1515,12 +1483,12 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [queue-11][low] Add **Upstash QStash** as a queue driver: jobs delivered over HTTP to a route of the
   service, its signature checked (server-37).
-- [queue-12][mid] Keep the FQN of the error class in `FailedJob.reason`, not its class name (found
-  by the site session, 2026-11-22; broker and saga have the same gap).
 
 ### Edge readiness (user, 2026-11-22)
 
 - [queue-27][mid] Add **push delivery**: `workers.deliver(queue, WireReceived[]) → JobOutcome[]`, with `WireReceived` and `JobOutcome` as stable public contracts (`workspaces/base/src/base.ts` near 407) (`docs/edge.md` E10).
+- [queue-187][mid] Find why `[queue-t51]` (a delayed job waits for its time) fails on bullmq against
+  `my-redis`; it fails without the changes of 2026-11-24 too.
 
 ## rule
 
@@ -1665,8 +1633,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   Temporal cluster (or Temporal Cloud), workflow code in its deterministic sandbox (no asl or DI
   there, only in activities), and the state outside the service's own database (no outbox in the
   same transaction). See `design.md` section 7.
-- [saga-6][mid] Keep the FQN of the error class in the errors of a saga, not its class name (found
-  by the site session, 2026-11-22; broker and queue have the same gap).
 - [saga-7][low] Fix the README and the JSDoc of `saga.ts`: they build commands with `X.of({...})`,
   but `CommandDto` of `@leyyo/cqrs` has no static `of` (found by the site session, 2026-11-22).
 
@@ -1681,10 +1647,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
   yet).
 
 ### From the notes (user, 2026-11-17)
-
-- [scheduler-14][mid] **Overlapping polls of the run feed**: `http/src/run-feed.ts` near 236 starts a poll
-  while one is running (no in-flight guard), and the SSE streams have no cap (audit 3, C5, R2).
-  The background run chains got their final catch 2026-11-18.
 
 ### Docs out of date (user, 2026-11-17)
 
@@ -1853,16 +1815,15 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
-- [server-329][mid] Keep the GCP function platform from answering malformed or refused JSON (a
-  top-level number, broken text) with the Functions Framework's own HTML page, which holds a stack
-  trace with server paths; answer the Leyyo error instead (found in the server-mono cycle,
-  2026-11-22).
 - [server-330][low] Read headers and cookies into an interface input too: a tag type that `leyyo
 gen` records marks a field as a header or a cookie (interface inputs take path, query and body
   since server-314, 2026-11-22).
 - [server-331][low] Replace `@Input('unknown')` in the tests that ignore their input with
   `@NoInput()` now that core 2.0.77 is published (the server-mono cycle typed them to pass on both
   cores, 2026-11-22).
+- [server-338][low] Align compressed bodies: the GCP Functions Framework decompresses gzip, deflate
+  and br bodies before Leyyo sees them, so GCP takes a valid gzip JSON body while the providers on a
+  port read the compressed bytes and answer 400 (found with server-329, 2026-11-24).
 
 ## site
 
@@ -1871,10 +1832,9 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 - [site-1][low] Finish the corporate website of Leyyo in leyyo/site (Astro and Starlight, static, on
   Cloudflare Workers; its skeleton with the landing page and six cards was built 2026-11-18 and is
   live on `leyyo-site.mustafayelmer.workers.dev` since 2026-11-19).
-  - Add `docs.leyyo.dev` to the Worker `leyyo-site` when the docs get their own host (`leyyo.dev` is live since 2026-11-24, a custom domain of the Worker; `www` redirects to it).
   - Move the other cards of `docs/site-home.md` into `src/data/cards.ts`, after the checks listed
     there ("Before publishing").
-  - The documents per line of the platform from one source (`docs.leyyo.dev/v3/...`: `minVer` /
+  - The documents per line of the platform from one source (`leyyo.dev/v3/...`: `minVer` /
     `maxVer` per page, `<Since>` / `<Until>` blocks; "Versions of the docs" in
     `docs/site-home.md`); radar's notifications link to its changelog and migration pages, its
     tutorials open their blueprint in studio.
@@ -1924,27 +1884,14 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
-- [site-5][mid] Write a decision guide: `entity` or `sql` or `orm`, and the other "which one" choices (the data source areas, broker or queue or pubsub, `@Cacheable` or the cache-aside API); one page, one table each.
 - [site-7][mid] Close the coverage gaps found on 2026-11-22 (`node commands/coverage.cjs`): pages for scheduler-mono, llm-mono, legacy-mono, util-mono (`@Retryable`, `@CircuitBreaker`), history-mono, template-mono and text-mono; the call scope (`CallScoped`, `complete`/`fail`/`release`, `call-scope-captured`) and the method decorators (`defineMethodInterceptor`) on the platform pages; media-type versioning, the trusted-proxy model, the config server client, lease fencing, the cache revision guard and single flight on their pages.
+  - Also without a page of their own (`node commands/coverage.cjs`, 2026-11-24; 29% of 5717 exported names written): entity-mono (9%, the data layer the decision guide `/which-one/` points to), i18n-mono (1%), grpc-mono (4%), graphql-mono (8%), websocket-mono (8%), cqrs-mono (17%), protect-mono (8%).
 
 ### From an outside review of the site (user, 2026-11-24)
 
-- [site-28][low] Show versions per API on the site, from the manifest: a "since 1.1" mark where `@since` says so (common-1296) a deprecated mark on every object of the catalogs (error, literal, environment key, ...) and a page of every deprecated object with its replacement and removal version (common-230); a removed or moved object stays on the site with "removed in 3.0" or "moved to ...", and so does the page of a removed developer error key (`/e-<key>/`), as services on older versions still print its address; the package docs at `/p-<name>.md` show the latest version only, and version folders wait for the first major after 1.0 (the user, 2026-11-24).
-- [site-13][mid] Take the internal product name off the public pages: "the Impala products" on `/behind-a-gateway/`, `/iam/`, `/log-manager/` and in the planned items of `src/data/groups.ts` becomes a neutral wording ("the central log manager", "the gateway").
-- [site-14][mid] Use one FQN for the bike kind on `/literals/`: `velo.shop.BikeKind` everywhere, not `velo.shop.Kind` in the i18n example.
-- [site-15][mid] Read the config in the `main.ts` of `/providers/` (`CacheRedis...configure(CACHE_REDIS_CONFIG)`), not `process.env.REDIS_URL`.
-- [site-16][mid] Rename the `const caller = defineAslRules(...)` of the examples on `/carrying-values/` (asl) and `/personal-data/` (pii), so it is not taken for `caller` of `@leyyo/caller`.
-- [site-17][mid] Show `–` with a note instead of `0` for a standard no `@see` tag names yet on `/standards/` (24 of 99 today), so it is not read as "not supported".
-- [site-18][mid] Give the 63 keys without a message a fallback on `/developer-error-keys/` and their pages (the first sentence of the hint), so no row is empty (`leyyo.bulk.no-request`).
-- [site-19][mid] Explain or link the sample markers on the code of the home page cards (`cli#4`, `entity#1`), or hide them.
-- [site-20][mid] Add an errors / warnings filter and a mark for the keys a test shows to `/developer-error-keys/`.
-- [site-21][mid] Group the tests of one name under one item on `/common-mistakes/` ("each setup method is called once" four times in broker-d264), with a badge per package, and make the package badges a filter.
-- [site-22][mid] Say on `/pipes/` in what order several pipes of a field run, and why no built-in pipe is `afterValidate` (what it is for: hashing a checked password, a slug from a checked title).
-- [site-23][mid] Say on `/http-server/` why a list with conditions is `POST .../filter` and a plain page is `GET` (the `pag` contract), and what the default upper limit of `limit` is and where it is set.
-- [site-24][mid] Say on `/test-kit/` that `out(...)` of the examples only prints for the site, with a five-line test that asserts with `node:assert` next to it.
-- [site-25][mid] Comment the `store` of the `Crud` example on `/class-rules/` (one per rule call; a real one injects a repository).
-- [site-26][mid] Put the everyday flow of an application (`new` -> `dev` -> `generate` -> `fill` -> `doctor`) at the top of `/cli/`, before the commands of library monorepos.
-- [site-27][mid] Fold the long value lists of `/literal-catalog/` (`LanguageCode`, 184 values) after the first dozen, with "show all".
+- [site-28][low] Show versions per API on the site, from the manifest: a "since 2.1" mark on every object (common-1296), a deprecated mark on every object of the catalogs (error, literal, environment key, ...) and a page of every deprecated object with its replacement and removal version (common-230); a removed or moved object stays on the site with "removed in 3.0" or "moved to ...", and so does the page of a removed developer error key (`/e-<key>/`), as services on older versions still print its address; the package docs at `/p-<name>.md` show the latest version only, and version folders wait for the first major after 1.0 (the user, 2026-11-24).
+- [site-29][mid] Keep the mechanical pages out of search engines (the user, 2026-11-24: the object and namespace pages are a list, very mechanical): `noindex, follow` on `o-` and `n-` pages and on `e-` pages without a message, hint or test; `X-Robots-Tag: noindex` on every `.md` twin and `p-*.md` through `public/_headers`; the sitemap leaves them out. Guides and full `e-` pages stay indexed (people search an error as it is printed).
+- [site-30][low] Add a version selector at the top right (the user, 2026-11-24), once a second line exists: the lines of the platform (`current`, `/v2/...`), Starlight's header overridden with a component of its own (the pages are `.astro` pages, so the `starlight-versions` plugin, which versions `src/content/docs`, does not cover them); on an `o-`, `n-` or `e-` page it leads to the same address in the other line, or says "removed in" / "added in" from `removed.json` and `since` (site-28); older lines point their canonical to the current page.
 
 ### AI-assisted development (user, 2026-11-22)
 
@@ -2137,11 +2084,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   only (`workspaces/base/src/vitest/index.ts` near 118), not getters, instance fields or an instance
   typed by its interface (`slugTool: SlugTool`). Add a deep mock by interface, as
   `createMock` of @golevelup/ts-jest does.
-- [test-128][mid] Apply the `overrides` of `testKit.app({ classes, overrides })` to `app.inject`
-  too: today they reach `app.call` only, so an HTTP route of the same app runs with the real
-  provider (a controller with `@Inject(PriceList)` answers 15 through `app.call` with a `useValue`
-  override and 24 through `app.inject` with the real one); the route seems to use a container or a
-  controller instance the overrides never reach (leyyo-site, 2026-11-24).
+- [test-128][mid] Add the test of the overrides of `testKit.app` reaching `app.inject` (test-t130, kept in the session's scratchpad as `test-128-overrides-inject.test.ts`) and raise the `@leyyo/server` range once the server with server-t333 is published: `HttpServerHost` now mounts the controllers of its own container (2026-11-24).
 
 ### From an outside review of the site (user, 2026-11-24)
 

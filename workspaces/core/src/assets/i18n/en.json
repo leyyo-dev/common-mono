@@ -2,6 +2,7 @@
   "leyyo.core.error": {
     "BadGatewayError": "Bad Gateway",
     "BadRequestError": "Bad Request",
+    "ChoiceMismatchError": "Expected one of {{allowed}} at {{path}} ({{expected}})",
     "ConfigLoadError": "Config could not be loaded",
     "ConfigValueError": "{{key}}: {{problem}}",
     "ConflictError": "Conflict",
@@ -45,6 +46,9 @@
     "StreamStoppedError": "The reader stopped the stream before its end",
     "TooEarlyError": "Too Early",
     "TooManyRequestsError": "Too Many Requests",
+    "TypeCheckError": "Value does not match {{type}}",
+    "TypeMismatchError": "Expected {{expected}} at {{path}}, got {{actual}}",
+    "TypeSyntaxError": "Invalid type expression at column {{column}}: {{reason}}",
     "UnauthorizedError": "Unauthorized",
     "UnavailableForLegalReasonsError": "Unavailable For Legal Reasons",
     "UnitLoadError": "Unit {{unit}} could not be loaded",

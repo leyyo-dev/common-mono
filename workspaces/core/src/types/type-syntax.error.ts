@@ -5,6 +5,7 @@ import { BaseError } from '../errors/base.error.ts';
 @ErrorDef({
   status: 400,
   message: 'Invalid type expression at column {{column}}: {{reason}}',
+  fqn: 'leyyo.core.TypeSyntaxError',
 })
 export class TypeSyntaxError extends BaseError {
   /**

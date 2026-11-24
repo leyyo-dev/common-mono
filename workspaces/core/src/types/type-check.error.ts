@@ -6,6 +6,7 @@ import type { TypeMismatchError } from './type-mismatch.error.ts';
 @ErrorDef({
   status: 422,
   message: 'Value does not match {{type}}',
+  fqn: 'leyyo.core.TypeCheckError',
   group: 'validation',
 })
 export class TypeCheckError extends MultipleError {
