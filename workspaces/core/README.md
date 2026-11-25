@@ -282,8 +282,9 @@ Each transport adds a set of its own (`http`: method, route, path; `grpc`: servi
 `cron`: job, run id, attempt...). `callHandler.source` names the call within its kind in one text
 for every kind: the route pattern of `http` with its method unless `GET` (`/users/:id`,
 `PUT /users`), the field of `graphql`, the event of `ws`, the service and method of `grpc`, the
-destination of `event` and `mqtt`, the job of `cron`, the command of `cli` and of CQRS, the stage of
-`app`. The values describe the call this process runs, so none of them
+destination of `event` and `mqtt`, the job of `cron`, the stage of `app`; the command of `cli` when
+the code that opens the context writes it (none does yet). A CQRS command runs in its caller's
+context and keeps the caller's source. The values describe the call this process runs, so none of them
 is propagated to remote calls. A nested unit of work (`asl.fork`: a WebSocket message, a GraphQL
 resolver, a stream message, a bulk sub-request) starts with the values of its parent and writes
 its own over them. Values known only at the end (a status, an exit code) are written then.

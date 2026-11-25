@@ -382,4 +382,18 @@ describe('checks of a setup', () => {
     assert.ok(plain instanceof DeveloperError);
     assert.ok(String(plain.params['fix']).endsWith("e.g. SmsGateway.named('other-name')."));
   });
+
+  test('[common-t1334] the class a setup names is the one of its driver, from its config class', () => {
+    class SqlSqliteConfig {
+      file = 'a.db';
+    }
+    class Plain {
+      file = 'a.db';
+    }
+    assert.equal(setupChecks.classOf(SqlSqliteConfig, 'SqlPostgres'), 'SqlSqlite');
+    assert.equal(setupChecks.classOf(undefined, 'SqlPostgres'), 'SqlPostgres');
+    assert.equal(setupChecks.classOf(Plain, 'SqlPostgres'), 'SqlPostgres');
+    assert.equal(setupChecks.configTokenOf('SqlSqlite'), 'SQL_SQLITE_CONFIG');
+    assert.equal(setupChecks.configTokenOf('WidecolumnHbase'), 'WIDECOLUMN_HBASE_CONFIG');
+  });
 });

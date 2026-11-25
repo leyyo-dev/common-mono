@@ -1,4 +1,5 @@
 import { DeveloperError } from '../errors/base.error.ts';
+import type { AnyClass } from '../registry/registry.ts';
 
 /** The setup a check is about: its area, its name and, for the fix, the class to name. */
 export interface SetupCheckSubject {
@@ -30,6 +31,16 @@ export interface SetupChecks {
    * @throws {DeveloperError} `leyyo.core.setup.attached`.
    */
   open(isUsed: boolean, setup: SetupCheckSubject, method?: string): void;
+  /**
+   * The driver class a setup builds, for the examples of its errors: the name of the driver's own
+   * config class without `Config` (`SqlSqliteConfig` -> `SqlSqlite`); `example` for a setup without
+   * one (a memory driver), so a SQLite setup never names `SqlPostgres` in its fix.
+   */
+  classOf(config: AnyClass | undefined, example: string): string;
+  /**
+   * The FQN token of a driver's config, as its fix names it: `SqlSqlite` -> `SQL_SQLITE_CONFIG`.
+   */
+  configTokenOf(className: string): string;
 }
 
 class SetupChecksImpl implements SetupChecks {
@@ -67,6 +78,17 @@ class SetupChecksImpl implements SetupChecks {
         fix: `Call the setup methods (.configure, .native, .hook, ...) before .attach() on the "${name}" setup; for another connection create a new setup${this._example(setup, method)}.`,
       },
     );
+  }
+
+  classOf(config: AnyClass | undefined, example: string): string {
+    const name = config?.name ?? '';
+    return name.endsWith('Config') && name.length > 'Config'.length
+      ? name.slice(0, -'Config'.length)
+      : example;
+  }
+
+  configTokenOf(className: string): string {
+    return `${className.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase()}_CONFIG`;
   }
 
   /**

@@ -23,9 +23,10 @@ export interface CallHandlerFields {
    * | `grpc` | the service and the method | `orders.OrderService/Create` |
    * | `event`, `mqtt` | the destination: a topic, a queue, a subscription filter | `orders.order-created`, `meters/+/reading` |
    * | `cron` | the job | `nightly-cleanup` |
-   * | `cli` | the command | `db migrate` |
-   * | `command` | the command of CQRS | `PlaceOrder` |
+   * | `cli` | the command, when the code that opens the context writes it (none does yet) | `db migrate` |
    * | `app` | the stage of the lifecycle | `bootstrap` |
+   *
+   * A CQRS command runs in the context of its caller and keeps the caller's source.
    */
   readonly source: string;
   /** Whether the call succeeded; written when it ends. */
