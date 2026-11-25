@@ -242,6 +242,7 @@ the settings, what changes while running, and its page on the site (site-1).
 
 - [common-221][mid] Run a security review of leyyo/security-mono, leyyo/caller-mono, leyyo/protect-mono and the input pipeline of core before the API freeze (`docs/release.md`, weeks 3–6), in a session of its own, with the input fuzz suite of server-313 as its base.
 - [common-222][mid] Mark every package stable or experimental (`docs/release.md`): stable are every package that is not a driver and the six main drivers, experimental every other driver; a keyword and a line in its README, shown on the site and by `leyyo doctor`.
+  - The site's `/package-status/` (built 2026-11-25) reads the keyword from each package.json for its column.
 - [common-223][mid] Write the release documents (`docs/release.md`, weeks 9–10): `SECURITY.md` (how to report, which versions get fixes), a changelog per package, the versioning and deprecation policy, and the Node.js requirement written out.
 - [common-224][mid] Run a first-hour test after cli-413: a developer who knows NestJS and not Leyyo writes a small service from the docs alone, without help, the screen recorded; every place they get stuck becomes a docs or default item.
 - [common-225][low] Let the contract of `@HttpApi` catch a controller that narrows its input: TypeScript checks method parameters bivariantly, so a controller may take a narrower DTO than the API without a compile error (nestia generates from the real signatures); a startup check or a lint rule.
@@ -1850,56 +1851,16 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 ### Moved from common (2026-11-22)
 
 - [site-1][low] Finish the corporate website of Leyyo in leyyo/site (Astro and Starlight, static, on
-  Cloudflare Workers; its skeleton with the landing page and six cards was built 2026-11-18 and is
-  live on `leyyo-site.mustafayelmer.workers.dev` since 2026-11-19).
-  - Move the other cards of `docs/site-home.md` into `src/data/cards.ts`, after the checks listed
-    there ("Before publishing").
+  Cloudflare Workers, live since 2026-11-19); every topic page and card of `docs/site-home.md` is
+  built (2026-11-25, site 0.1.69) but card 10 (off on purpose) and card 25 (waits for the text
+  server). What is left waits for something else:
   - The documents per line of the platform from one source (`leyyo.dev/v3/...`: `minVer` /
     `maxVer` per page, `<Since>` / `<Until>` blocks; "Versions of the docs" in
-    `docs/site-home.md`); radar's notifications link to its changelog and migration pages, its
-    tutorials open their blueprint in studio.
-  - Write a page of its own for each of these topics (the user, 2026-11-21), in the sidebar group
-    "Platform", like `/personal-data/` (built 2026-11-21): examples that run against the built
-    packages through `commands/examples.cjs` (a curated file per page), real outputs, the NestJS
-    12.5 way at the end of each section:
-    - Grow the security page (`/platform/security/`, built 2026-11-21 from leyyo/security-mono:
-      JWT, schemes, permissions, claims, policies, field rules) with gates, record rules
-      (`@AuthorizeQuery`, `@AuthorizeRecord`) and facets, and with the security rewrite and IAM,
-      which wait for the user's own design (`~/.claude/notes/leyyo-iam.md`).
-  - The rest of the code, a page each (from a pass over core and every repository, the user,
-    2026-11-21), in the same way, grouped as the sidebar groups them:
-    - Platform (core): on the errors page (built 2026-11-21), error groups and `MultipleError`;
-      on the logging page (built 2026-11-21), `.TODO.md` of developer machines and the schemas
-      (ECS, the index template); the stereotypes menu of
-      `docs/site-home.md`: a page for every stereotype like those of validators and pipes, one
-      by one (the user, 2026-11-21: "the stereotypes screen is thin"), then a page per object
-      `/o/<fqn>/` and per namespace; the platform page on stereotypes and FQNs was built
-      2026-11-21.
-    - HTTP and transports (the HTTP group: server, remote client and the two together built
-      2026-11-21; caller middleware on reading headers and on cookies, sessions and limits):
-      serverless and the HTTP frameworks of server-mono; GraphQL (graphql-mono); gRPC
-      (grpc-mono); WebSocket (websocket-mono); API documents (OpenAPI, AsyncAPI, Swagger UI; doc-mono).
-    - Data: data sources (the shared contract, choosing a driver); SQL and NewSQL; document
-      stores; wide-column; columnar; time series; graph; vector; search; object storage
-      (bucket-mono); caches and cache-aside; entities (entity-mono: a full API from one entity,
-      portions, projections, isolation, trash); migrations and seeds (migrate-mono); ORM adapters
-      (orm-mono); record history (history-mono).
-    - Messaging and jobs: brokers (dead letters, retries); pub/sub; job queues; MQTT; CQRS;
-      sagas; scheduled jobs (scheduler-mono).
-    - Security and data protection: the key ring (rotating keys, encrypted cookies and fields;
-      protect-mono), beside the security page above.
-    - Tools: the leyyo CLI (`new`, `generate`, `doctor`, `dev`, `convert nest`, the cascade
-      publish; cli-mono); texts and languages (i18n-mono); templates (template-mono); LLMs
-      (llm-mono); utilities (util-mono: Either, builder, circuit breaker, retry, cloak, uuid);
-      text tools (text-mono).
-    - Add the gateway's side to `/behind-a-gateway/` (the leyyo side has run examples since
-      2026-11-25: header, trust, format) once the gateway of impala-rd exists (see common-143).
-    - Messaging to people and payments (the code is built since 2026-11-22): e-mail
-      (email-mono: 19 drivers, provider templates), SMS (sms-mono: 17 drivers, `senderChars`, the
-      Turkish senders) and payments (payment-mono: 15 drivers, hosted checkout, verified
-      notifications, no card data), and the cloud credentials beside them (cloud-mono:
-      cloud-aws, cloud-azure, cloud-gcp); handed to the leyyo-site session on 2026-11-22.
-      samples-mono and playbook-mono belong to the tutorials of site-2. (Was common-22.)
+    `docs/site-home.md`), once a second line exists, like site-30; radar's notifications link to
+    its changelog and migration pages, its tutorials open their blueprint in studio.
+  - The security rewrite and IAM on the security page, once the user's design is done
+    (`~/.claude/notes/leyyo-iam.md`).
+  - The gateway's side of `/behind-a-gateway/`, once the gateway of impala-rd exists (common-143).
 - [site-2][low] Write the tutorials (the getting-started guide is done, 2026-11-24). (Was common-23.)
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
@@ -1916,7 +1877,8 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### Release, more proposals (user, 2026-11-22)
 
-- [site-11][low] Show a status table of every package: stable or experimental (common-222), the number of tests, the coverage, and when it last ran against a real server or account.
+- [site-32][mid] Write a coverage summary per package that the site's `/package-status/` reads: the `json-summary` reporter of Vitest coverage in every repo, the file committed or shipped in the package (to decide). Today no repo writes one; only a few stale HTML reports exist (leyyo/caller-mono `workspaces/gateway/coverage`). The page lists the tests and the objects of every package since 2026-11-25.
+- [site-33][low] Record the last run of each package against a real server or account: a committed file per repo (`docs/real-runs.json` with `{ package, target, date, result }`), a line added when a suite on an account passes (Cosmos, Neptune, HBase, Weaviate, AWS, Azure, ...); the site's `/package-status/` shows it.
 - [site-12][low] Let people try Leyyo in the browser (StackBlitz, WebContainers), after checking that they run Node.js 26.
 
 ## sms

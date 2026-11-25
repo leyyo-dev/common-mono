@@ -7,6 +7,7 @@ export { mediaVersion, type MediaVersion, type VersionChoice } from './media-ver
 export { UnacceptableVersionError } from './unacceptable-version.error.ts';
 export { UnsupportedVersionError } from './unsupported-version.error.ts';
 export { HttpList, HttpPagination, PAGE_LIMITS, PageQuery } from './list.ts';
+export { SystemParamItems, type SystemParam } from './system-param.ts';
 export {
   HttpFilterCondition,
   HttpFilterOrder,
