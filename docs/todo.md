@@ -16,6 +16,7 @@ is in `docs/STATUS.md`.
 
 #### cli
 
+- [common-1345][mid] Count only handlers a caller can reach for `leyyo.core.security.none` (`securityNeeds.note` in `handler/compile.ts` near 328): a job no user calls (a delayed job of leyyo/delayed-mono, a run of `@Scheduler`, a queue `@OnJob`, an event listener) is no open route, yet today it raises the warning in an application without a security layer (found by the site session on `velo.billing.ReceiptMailJob.run`, 2026-11-26). Either the contexts without a caller (`event`, `cron`) never count, or `defineHost` takes `tags` so a transport marks its host `opens-security`; decide which.
 - [common-1346][low] Move the shared suites out of the `/testing` entry of every data-source area (`brokerSuite`, `cacheSuite`, `queueSuite`, `pubsubSuite`, `mqttSuite`, `sqlSuite`, the document suites, ...) into an entry of their own (`/suite`): they import Vitest, so loading two `/testing` entries outside Vitest (a site example running `BrokerMemory` next to `CacheMemory`) fails with "Vitest failed to access its internal state" (leyyo-site, 2026-11-26).
 - [cli-468][low] Bring the template of `leyyo new <name> --mono` up to the rules (found with leyyo/delayed-mono, 2026-11-25): without `--scope` the packages are named `delayed`, not `@leyyo/delayed`; `leyyo g fqn` writes `defineNamespace('delayed')` instead of `leyyo.delayed`; the ESLint config still asks for `[1.4.2]` test titles instead of `[{{project}}-t12]` (`tst.2`), and has no `expect-expect` and `consistent-test-it` of flow-mono; `knip.json` lacks `ignoreDependencies: ["vitest"]` for a base package with `/testing`; the package test uses `it` and `expect`.
 - [cli-457][mid] Resolve a constant FQN in the manifest of `@leyyo/build`: 179 of 233 config
@@ -747,25 +748,10 @@ application attaches, tied to records; see its `docs/design.md`.
 
 - [delayed-3][low] Run the runner on the scheduled entry point of common-215 (`runDue(at)` per tick) for
   edge platforms.
-- [delayed-4][low] Let a due job be handed to a queue of leyyo/queue-mono instead of running in the
-  runner's pod.
-- [delayed-35][low] Let a developer see and handle parked jobs: `listParked(page)` on `delayedJobs` and the stores (`limit`, `offset`, `{ items, pagination }` of `pag`), next to `reschedule` (waits again) and `cancel` (removes) that already take parked jobs.
-
-### stores
-
-- [delayed-41][low] Add Spanner to `@leyyo/delayed-sql` (`@leyyo/newsql-spanner`, `tech` `spanner`): its DDL (`PRIMARY KEY (id)` after the columns, through the driver's schema updates), named `@p1` parameters and a claim in steps; run the shared suite on `my-spanner-emulator`.
-- [delayed-46][low] Run the shared suite of `@leyyo/delayed-document` on the other document stores: Firestore and DynamoDB on their emulators of the container catalog, Cosmos DB on an account (`DOCUMENT_COSMOS_*`, like document-mono's suite); MongoDB, Couchbase and the memory store passed on 2026-11-25.
 
 ### entity
 
-- [delayed-58][low] Check records of another service in `@leyyo/delayed-entity`: a tie to an entity the service has no repository of, read through its remote (`pairSources`), so a job is skipped when that record is gone. (Was part of delayed-7.)
-- [delayed-57][low] Remove the jobs of a removed record at once instead of at their time (optional): `@leyyo/delayed-entity` hears `{entity}.record-removed` and cancels the waiting jobs tied to it, which needs a list of jobs by record in the stores. Only worth it when many long jobs pile up.
-
-### users
-
-- [delayed-8][low] Let leyyo/sms-mono and leyyo/email-mono send at a time through it: `sendAt` where the
-  provider cannot schedule (Vonage, ACS, Huawei; Telnyx only 5 minutes to 5 days ahead), and a
-  reminder tied to its record.
+- [delayed-57][nth] Remove the jobs of a removed record at once instead of at their time (optional): `@leyyo/delayed-entity` hears `{entity}.record-removed` and cancels the waiting jobs tied to it, which needs a list of jobs by record in the stores. Only worth it when many long jobs pile up.
 
 ## doc
 
