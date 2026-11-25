@@ -14,6 +14,12 @@ export {
 export { DeveloperWarning } from './errors/developer-warning.ts';
 export { tasks, type TaskRequest, type Tasks, type TaskSpec } from './lifecycle/tasks.ts';
 export {
+  SchemaConfig,
+  schemaSteps,
+  type SchemaStep,
+  type SchemaSteps,
+} from './lifecycle/schema-steps.ts';
+export {
   connections,
   type Connection,
   type Connections,

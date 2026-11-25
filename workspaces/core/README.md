@@ -527,6 +527,25 @@ one) neither is a developer error at start, `leyyo.core.environment.unset`: a po
 environment, since running as `development` would make the entity schema at start and turn on
 development checks. Set `DEPLOY_ENV` in every deployment (env or ConfigMap).
 
+## The schema of every package
+
+A package that keeps data (collections, tables, indexes) adds its step to `schemaSteps`
+(`entity` of `@leyyo/entity`, `delayed` of `@leyyo/delayed`). One deploy step makes them all:
+`leyyo run core.schema` (`--dry-run` prints the plans, `--step <name>` limits it), as a Job or an
+init container in staging and production, where the application's database user does not change
+the schema. `SCHEMA_ON_START` runs them at start instead, on by default in `development` and `test`
+only; each package runs its own step from its host once its store is open
+(`schemaSteps.isOnStart(own)`, where a setting of the package such as `ENTITY_SCHEMA_ON_START`
+wins).
+
+```ts
+schemaSteps.add({
+  name: 'delayed',
+  plan: () => ['delayed_jobs: ix_delayed_jobs_available'],
+  apply: () => store.ensure(),
+});
+```
+
 ## Tasks
 
 Work that needs the application's config and connections without serving (creating collections
