@@ -754,16 +754,12 @@ application attaches, tied to records; see its `docs/design.md`.
 ### stores
 
 - [delayed-41][low] Add Spanner to `@leyyo/delayed-sql` (`@leyyo/newsql-spanner`, `tech` `spanner`): its DDL (`PRIMARY KEY (id)` after the columns, through the driver's schema updates), named `@p1` parameters and a claim in steps; run the shared suite on `my-spanner-emulator`.
-- [delayed-6][mid] Add `@leyyo/delayed-document` in `workspaces/document`: the store on a store of
-  `@leyyo/document`, like `@leyyo/scheduler-document`.
+- [delayed-46][low] Run the shared suite of `@leyyo/delayed-document` on the other document stores: Firestore and DynamoDB on their emulators of the container catalog, Cosmos DB on an account (`DOCUMENT_COSMOS_*`, like document-mono's suite); MongoDB, Couchbase and the memory store passed on 2026-11-25.
 
 ### entity
 
-- [delayed-7][mid] Add `@leyyo/delayed-entity` in `workspaces/entity` (`docs/design.md` section 5): a job
-  as an entity tied to records by `cascade` and `mark` relations, `skipWhen: 'any' | 'all'`, skipped
-  when due in the trash (the user, 2026-11-25), skipped when its record moved on from what it
-  expects (a state or a revision; leyyo/flow-mono flow-18). It also serves impala/iam-mono's write
-  journal, access refreshes and webhook deliveries (the former entity-560). (Was entity-561.)
+- [delayed-58][low] Check records of another service in `@leyyo/delayed-entity`: a tie to an entity the service has no repository of, read through its remote (`pairSources`), so a job is skipped when that record is gone. (Was part of delayed-7.)
+- [delayed-57][low] Remove the jobs of a removed record at once instead of at their time (optional): `@leyyo/delayed-entity` hears `{entity}.record-removed` and cancels the waiting jobs tied to it, which needs a list of jobs by record in the stores. Only worth it when many long jobs pile up.
 
 ### users
 
