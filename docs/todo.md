@@ -746,6 +746,7 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ### base
 
+- [delayed-63][mid] Join the schema steps of `@leyyo/core` 2.0.95 (asked by leyyo-refactor for impala/iam-mono, 2026-11-26): a step `delayed` (`schemaSteps.add({ name, plan, apply })`) that makes the table or collection and its index of the attached store (`@leyyo/delayed-sql`, `@leyyo/delayed-document`), run by `DelayedHost` at bootstrap after the store opens when `schemaSteps.isOnStart()`, and by `leyyo run core.schema`; then `shouldCreateTables` / `shouldCreateCollections` go or default to it. Waits for core 2.0.95 on Verdaccio; tell the `impala` session the version when it is out.
 - [delayed-3][low] Run the runner on the scheduled entry point of common-215 (`runDue(at)` per tick) for
   edge platforms.
 
