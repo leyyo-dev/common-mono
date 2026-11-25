@@ -987,22 +987,22 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 - [flow-21][low] Make names where none is given (flow-mono `docs/design.md` section 4.6): from a kind and
   a counter of the container (`node-1`, `flow-1`), kept with the definition, never renumbered or
   given again; with `@leyyo/flow-types` and the engine.
-- [flow-22][low] Take the run record, lease, recovery and deadlines out of `@leyyo/flow-saga` into
-  `@leyyo/flow` (`workspaces/base`), shared by the sagas and the engine; with the runner (flow-35),
-  when its needs are known.
+- [flow-22][low] Decide whether the sagas move onto the engine's runs (a run store with leases and
+  recovery, built in `@leyyo/flow-engine`) instead of a shared `@leyyo/flow` base; the engine kept
+  its own lease and recovery on its attached store.
 - [flow-34][low] Check the values of a connector given by a JSON Schema too (today only a DTO's field
   rules check them), and start and stop the `listen` of triggers with the lifecycle of the runner.
-- [flow-35][low] Add the attached parts of the engine: the run store (memory, `@leyyo/flow-entity`),
-  the delayer (in process, `@leyyo/delayed-entity`), the signal index and the queue (in process, queue-mono); a run
-  is one record written once per step with its revision, nodes read and write their share through
-  `ctx.state`.
-- [flow-36][low] Add the built-in logic nodes on the same descriptor: if, switch, foreach, while (with
-  `maxIterations`), merge `any` / `all` (`any` cancels the late branches), wait for a signal, delay
-  and retry.
-- [flow-37][low] Add the blueprint store as an attached part of the engine: in memory for tests and
-  flows defined in code, on entities in `@leyyo/flow-entity`, a record's `draft` / `published` /
-  `archived` moved by a machine of `@leyyo/flow-fsm`, a published version never changed (flow-mono
-  `docs/design.md` section 4.2).
+- [flow-35][low] Grow the runner of `@leyyo/flow-engine` past one process (flow-mono `docs/design.md`
+  section 4): steps through a queue of leyyo/queue-mono across pods, a host in the lifecycle that
+  calls `flowEngine.recover()` (like `SagaHost`), and in `@leyyo/flow-entity` the run store and the
+  blueprint store on entities and a delayer on delayed jobs (waits, signals, leases, recovery and
+  retries are built).
+- [flow-36][low] Add the logic nodes that repeat: foreach (with a limit of items in flight) and while
+  (with `maxIterations`); let `Merge` `any` stop the late branches of its round (If, Switch, Merge,
+  Delay and Wait are built).
+- [flow-37][low] Add the blueprint store on entities in `@leyyo/flow-entity` (the store in memory is
+  built): a record's `draft` / `published` / `archived` moved by a machine of `@leyyo/flow-fsm`, a
+  published version never changed (flow-mono `docs/design.md` section 4.2).
 - [flow-38][low] Add the `flow-call` logic node: the callee a run of its own naming the caller, the
   modes wait and start, the version pinned when the callee starts, cycles refused at publishing, a
   depth limit at run time, cancellation passed down, `$ctx` passed and the tenant kept, the called
