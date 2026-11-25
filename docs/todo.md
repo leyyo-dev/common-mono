@@ -997,15 +997,12 @@ leyyo/saga-mono), the planned `@leyyo/flow-entity` and the flow engine; see its 
   there, only in activities), and the state outside the service's own database (no outbox in the
   same transaction). See flow-mono `docs/design.md` section 5.7; weigh it against the engine
   (flow-mono `docs/design.md` section 4). (Was saga-5.)
-- [flow-32][low] Fix the README and the JSDoc of `saga.ts`: they build commands with `X.of({...})`,
-  but `CommandDto` of `@leyyo/cqrs` has no static `of` (found by the site session, 2026-11-22).
-  (Was saga-7.)
 
 ### engine
 
-- [flow-21][low] Add optional names (section 4.6): event names for the moves of `@leyyo/flow-fsm`
-  beside the matrix (`send('approve')`); names made from a kind and a counter (`node-1`, `flow-1`,
-  `event-1`) where none is given, kept with the definition, never renumbered or given again.
+- [flow-21][low] Make names where none is given (flow-mono `docs/design.md` section 4.6): from a kind and
+  a counter of the container (`node-1`, `flow-1`), kept with the definition, never renumbered or
+  given again; with `@leyyo/flow-types` and the engine.
 - [flow-22][low] Take the run record, lease, recovery and deadlines out of `@leyyo/flow-saga` into
   `@leyyo/flow` (`workspaces/base`), shared by the sagas and the engine.
 - [flow-33][low] Add `@leyyo/flow-types` (`workspaces/types`, an `x-js-component`): the blueprint
