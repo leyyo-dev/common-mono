@@ -219,7 +219,8 @@ export interface RegistryLeyyo {
   defineSystem<O = undefined>(spec: Omit<DecoratorSpec<O>, 'category'>): DecoratorDef<O>;
   /**
    * Defines a decorator whose definition is a subclass of `DecoratorDef` (e.g. a middleware
-   * definition with a callback); the same checks as `define` apply.
+   * definition with a callback); the same checks as `define` apply, except the reserved
+   * categories: `defineMethodInterceptor` defines its `method-interceptor` decorators through it.
    */
   defineAs<O, D extends DecoratorDef<O>>(
     spec: DecoratorSpec<O>,
@@ -558,6 +559,8 @@ export class Registry {
    * Defines a new decorator.
    * @throws {DeveloperError} `leyyo.core.decorator.unknown-category`,
    * `leyyo.core.decorator.reserved-category` (`system` is for the core),
+   * `leyyo.core.method-interceptor.invalid` (category `method-interceptor` is for
+   * `defineMethodInterceptor`),
    * `leyyo.core.decorator.unknown-context`, `leyyo.core.decorator.no-context` (middleware).
    */
   define<O = undefined>(spec: DecoratorSpec<O>): DecoratorDef<O> {
@@ -569,6 +572,17 @@ export class Registry {
           decorator: spec.fqn,
           hint: 'System decorators change how the language behaves (FQN, final classes); only the core defines them.',
           fix: `Give ${spec.fqn} another category: a built-in one (marker, di, field, validator, ...) or your own added with registry.defineCategory(name).`,
+        },
+      );
+    }
+    if (spec.category === 'method-interceptor') {
+      throw new DeveloperError(
+        'leyyo.core.method-interceptor.invalid',
+        `@${spec.fqn} is a method interceptor but was not defined with defineMethodInterceptor`,
+        {
+          decorator: spec.fqn,
+          hint: 'A wrapped method runs only definitions that know their around function; one defined here would replace methods unchecked.',
+          fix: `Define @${spec.fqn} with defineMethodInterceptor({ fqn: '${spec.fqn}', around: (call, next) => next() }) instead of registry.define(...) with category 'method-interceptor'.`,
         },
       );
     }

@@ -630,6 +630,9 @@ manifest`).
     `export interface` instead;
   - mapped types (scheduler's `StoredValue<T>`), function-type option fields and the global
     `AbortSignal` are still problems.
+  - `leyyo gen` in scheduler-mono's base empties its `types.json` (768 lines; "the package has no FQN
+    prefix for its interfaces", `src/commands.ts`), so that file is edited by hand until gen can
+    write it (2026-11-25).
 - [cli-435][low] Let the namespace quick fix of `@leyyo/cli-ts` offer `defineNamespace()` without an
   argument (derived from the package, common-220) besides an explicit prefix (2026-11-22).
 
@@ -1860,8 +1863,8 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
       publish; cli-mono); texts and languages (i18n-mono); templates (template-mono); LLMs
       (llm-mono); utilities (util-mono: Either, builder, circuit breaker, retry, cloak, uuid);
       text tools (text-mono).
-    - Fill the gateway page (`/platform/behind-a-gateway/`, a placeholder since 2026-11-21) with
-      examples that run, once the gateway of impala-rd exists (see common-143).
+    - Add the gateway's side to `/behind-a-gateway/` (the leyyo side has run examples since
+      2026-11-25: header, trust, format) once the gateway of impala-rd exists (see common-143).
     - Messaging to people and payments (the code is built since 2026-11-22): e-mail
       (email-mono: 19 drivers, provider templates), SMS (sms-mono: 17 drivers, `senderChars`, the
       Turkish senders) and payments (payment-mono: 15 drivers, hosted checkout, verified
@@ -1871,8 +1874,6 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 - [site-2][low] Write the tutorials (the getting-started guide is done, 2026-11-24). (Was common-23.)
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
-
-- [site-7][mid] Close the coverage gaps found on 2026-11-22 (`node commands/coverage.cjs`; the repo pages are done 2026-11-25): the call scope (`CallScoped`, `complete`/`fail`/`release`, `call-scope-captured`) and the method decorators (`defineMethodInterceptor`) on the platform pages; media-type versioning, the trusted-proxy model, the config server client, lease fencing, the cache revision guard and single flight on their pages.
 
 ### From an outside review of the site (user, 2026-11-24)
 

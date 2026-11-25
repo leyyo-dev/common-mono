@@ -506,7 +506,7 @@ export class Container {
     for (const component of stronglyConnected(factories, edgesOf)) {
       const cycle = cycleIn(component, edgesOf);
       if (cycle !== undefined) {
-        throw cycleError(cycle);
+        throw cycleError(cycle, this._kindOf);
       }
     }
     const results = await Promise.allSettled(factories.map((key) => this._resolveAsync(key)));
@@ -623,6 +623,10 @@ export class Container {
     const target = resolveForward(cls);
     return !this._hidden.has(target) && (this._classes === undefined || this._classes(target));
   }
+
+  /** What a key is provided by (`class`, `factory`, ...), for the fix of a cycle. */
+  private readonly _kindOf = (key: InjectionKey): Entry['kind'] | undefined =>
+    this._entryOf(this._target(key))?.kind;
 
   private _entryOf(key: InjectionKey): Entry | undefined {
     if (this._hidden.has(key)) {
@@ -808,7 +812,7 @@ export class Container {
     }
     const at = this._resolving.indexOf(key);
     if (at >= 0) {
-      throw cycleError([...this._resolving.slice(at), key]);
+      throw cycleError([...this._resolving.slice(at), key], this._kindOf);
     }
     this._resolving.push(key);
     const isCreating = entry.kind === 'class' || entry.kind === 'factory';
@@ -969,7 +973,7 @@ export class Container {
     }
     const path = this._waitPath(target, owner);
     if (path !== undefined) {
-      throw cycleError([owner, ...path]);
+      throw cycleError([owner, ...path], this._kindOf);
     }
     const waits = this._waits.get(owner) ?? new Set();
     waits.add(target);
@@ -1158,15 +1162,48 @@ function isCall(entry: Entry | undefined): boolean {
   return entry !== undefined && 'scope' in entry && entry.scope === 'call';
 }
 
-function cycleError(cycle: readonly InjectionKey[]): DeveloperError {
+/**
+ * The developer error of a dependency cycle. The fix depends on what the keys are: a class breaks
+ * the cycle with a lazy `@Inject` accessor, a factory (whose deps are all resolved before it runs)
+ * by reading the other key when its value is used instead of listing it in its deps.
+ * @param cycle The keys of the cycle, the first one again at its end.
+ * @param kindOf What each key of the cycle is provided by (`class`, `factory`, ...).
+ */
+function cycleError(
+  cycle: readonly InjectionKey[],
+  kindOf: (key: InjectionKey) => Entry['kind'] | undefined,
+): DeveloperError {
   const chain = cycle.map((k) => keyLabel(k));
+  // The cycle ends with its first key again; each key needs the one after it.
+  const links = cycle.slice(0, -1).map((key, index) => ({
+    key,
+    owner: chain[index] ?? '',
+    other: chain[index + 1] ?? '',
+  }));
+  const classLink = links.find((l) => kindOf(l.key) === 'class');
+  if (classLink !== undefined || links.every((l) => kindOf(l.key) !== 'factory')) {
+    const owner = classLink?.owner ?? chain.at(-2) ?? chain[0] ?? '';
+    const other = classLink?.other ?? chain.at(-1) ?? '';
+    return new DeveloperError(
+      'leyyo.core.di.cycle',
+      `Dependency cycle: ${chain.join(' → ')}; break it with a lazy @Inject accessor`,
+      {
+        chain,
+        hint: 'Each class needs the other to be created first, so neither can be; a lazy accessor reads its dependency on first use, after both exist.',
+        fix: `In one of the classes (${owner}), take the other as a lazy accessor instead of a constructor-time value:\n@Inject(${other}) accessor other!: ${other};\nor move what both use into a third class.`,
+      },
+    );
+  }
+  const link = links.find((l) => kindOf(l.key) === 'factory') ?? links[0];
+  const owner = link?.owner ?? '';
+  const other = link?.other ?? '';
   return new DeveloperError(
     'leyyo.core.di.cycle',
-    `Dependency cycle: ${chain.join(' → ')}; break it with a lazy @Inject accessor`,
+    `Dependency cycle: ${chain.join(' → ')}; break it by reading one dependency when it is used`,
     {
       chain,
-      hint: 'Each class needs the other to be created first, so neither can be; a lazy accessor reads its dependency on first use, after both exist.',
-      fix: `In one of the classes (${chain[chain.length - 2] ?? chain[0] ?? ''}), take the other as a lazy accessor instead of a constructor-time value:\n@Inject(${chain[chain.length - 1] ?? ''}) accessor other!: ${chain[chain.length - 1] ?? ''};\nor move what both use into a third class.`,
+      hint: 'A factory runs only after every key of its deps is resolved, so factories that list each other in their deps can never run; an @Inject accessor does not help them, as a factory has no fields.',
+      fix: `Remove ${other} from the deps of the factory of ${owner} and read it when its value is used, after both exist:\ncontainer.provide(${owner}, { useFactory: () => create(() => container.get(${other})) });\nor move what both use into a third provider listed in the deps of both.`,
     },
   );
 }

@@ -357,4 +357,29 @@ describe('checks of a setup', () => {
     assert.equal(attached.code, 'leyyo.core.setup.attached');
     testMatch.like(attached.params, { area: 'bucket', name: 'invoices' });
   });
+
+  test('[common-t1330] the example of the fix calls the method the check is about', () => {
+    const subject = { area: 'sms', name: 'main', className: 'SmsGateway' };
+    const repeated = testTool.errorOf(() => {
+      setupChecks.once({}, 'sender', subject);
+    });
+    assert.ok(repeated instanceof DeveloperError);
+    const fix = String(repeated.params['fix']);
+    assert.ok(fix.includes('.sender(...) call'));
+    assert.ok(fix.endsWith("e.g. SmsGateway.named('other-name').sender(...)."));
+    assert.ok(!fix.includes('.configure('));
+    const attached = testTool.errorOf(() => {
+      setupChecks.open(true, subject, 'sender');
+    });
+    assert.ok(attached instanceof DeveloperError);
+    assert.equal(attached.params['method'], 'sender');
+    assert.ok(
+      String(attached.params['fix']).endsWith("e.g. SmsGateway.named('other-name').sender(...)."),
+    );
+    const plain = testTool.errorOf(() => {
+      setupChecks.open(true, subject);
+    });
+    assert.ok(plain instanceof DeveloperError);
+    assert.ok(String(plain.params['fix']).endsWith("e.g. SmsGateway.named('other-name')."));
+  });
 });

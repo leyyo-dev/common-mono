@@ -114,7 +114,9 @@ export function PartialType<T>(base: DtoClass<T>): DtoClass<Partial<T>> {
 
 /**
  * A DTO with every field of `base` required: `undefined` taken out of the type of an optional
- * field. Rules, pipes and defaults come along.
+ * field. Rules and pipes come along, and so do the defaults `base` has: its field initializers.
+ * A `PartialType` has none (it drops them, so a missing field stays missing), so
+ * `RequiredType(PartialType(X))` has no defaults either: a field it requires must be sent.
  */
 export function RequiredType<T>(base: DtoClass<T>): DtoClass<Required<T>> {
   return mapped(
@@ -149,7 +151,10 @@ export function withoutNothing(
   return kept.length === 1 && only !== undefined ? only : unionType(...kept);
 }
 
-/** A DTO with only the given fields of `base`, with their rules and defaults. */
+/**
+ * A DTO with only the given fields of `base`, with their rules and the defaults `base` has (none
+ * for a `PartialType`).
+ */
 export function PickType<T, K extends keyof T & string>(
   base: DtoClass<T>,
   keys: readonly K[],
@@ -164,7 +169,10 @@ export function PickType<T, K extends keyof T & string>(
   );
 }
 
-/** A DTO with every field of `base` but the given ones, with their rules and defaults. */
+/**
+ * A DTO with every field of `base` but the given ones, with their rules and the defaults `base`
+ * has (none for a `PartialType`).
+ */
 export function OmitType<T, K extends keyof T & string>(
   base: DtoClass<T>,
   keys: readonly K[],
@@ -180,7 +188,8 @@ export function OmitType<T, K extends keyof T & string>(
 }
 
 /**
- * A DTO with the fields of both classes, with their rules and defaults.
+ * A DTO with the fields of both classes, with their rules and the defaults they have (none for a
+ * `PartialType`).
  * @throws {DeveloperError} `leyyo.core.dto.field-conflict` when both have a field of the same name.
  */
 export function IntersectionType<A, B>(first: DtoClass<A>, second: DtoClass<B>): DtoClass<A & B> {

@@ -1,7 +1,7 @@
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { defineMethodInterceptor, Injectable, Container } from '@leyyo/core';
-import { testMatch } from '@leyyo/core/testing';
+import { defineMethodInterceptor, Injectable, Container, registry } from '@leyyo/core';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 const log: string[] = [];
 
@@ -91,5 +91,20 @@ describe('method interceptors', () => {
     const once = new Flaky();
     once.failures = 5;
     await assert.rejects(once.load(), /down/);
+  });
+
+  test('[common-t1331] a method-interceptor decorator not made by defineMethodInterceptor is refused at definition', () => {
+    assert.equal(
+      testTool.codeOf(() =>
+        registry.define({
+          fqn: 'com.test.mi.Handmade',
+          targets: ['method'],
+          category: 'method-interceptor',
+          replace: (_options, value) => value,
+        }),
+      ),
+      'leyyo.core.method-interceptor.invalid',
+    );
+    assert.equal(registry.find('com.test.mi.Handmade'), undefined);
   });
 });

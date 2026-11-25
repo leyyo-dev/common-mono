@@ -36,11 +36,17 @@ export interface MessagingPolicyTool {
   nameOf(target: MessagingTarget): string;
   /** The policy of a target, `undefined` for a plain name. */
   policyOf(target: MessagingTarget): MessagingPolicy | undefined;
-  /** Whether the service (this one by default) may take the role; `true` without a policy. */
+  /**
+   * Whether the service (this one by default) may take the role; `true` without a policy.
+   * Also `true` when the service has no name (`systemInfo.serviceName` is `undefined`: no
+   * package.json found, as in a script or a REPL), on purpose: an unnamed process cannot be matched
+   * against `access`, and refusing it would refuse every listed target to it. The policy is a
+   * guardrail for named services; the broker's ACLs are the protection.
+   */
   isAllowed(policy: MessagingPolicy | undefined, role: MessagingRole, service?: string): boolean;
   /**
    * Refuses a reader or a writer declared in code (a subscribe, a `@Publish`) that the policy does
-   * not allow.
+   * not allow; a service without a name is never refused (see `isAllowed`).
    * @throws {DeveloperError} `leyyo.core.messaging.not-allowed`.
    */
   checkDeclared(area: string, target: MessagingTarget, role: MessagingRole): void;

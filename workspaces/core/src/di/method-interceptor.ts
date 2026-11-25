@@ -1,9 +1,9 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import { stableTopologicalSort } from '../registry/order.ts';
 import {
+  DecoratorDef,
   registry,
   type AnyClass,
-  type DecoratorDef,
   type DecoratorEntry,
   type DecoratorFactory,
 } from '../registry/registry.ts';
@@ -64,24 +64,28 @@ const plans = new WeakMap<AnyClass, Map<string, readonly Planned[]>>();
 export function defineMethodInterceptor<O = undefined>(
   spec: MethodInterceptorSpec<O>,
 ): DecoratorDef<O> {
-  const def = registry.define<O>({
-    fqn: spec.fqn,
-    targets: ['method'],
-    category: 'method-interceptor',
-    repeat: spec.repeat ?? 'once',
-    ...(spec.tags === undefined ? {} : { tags: spec.tags }),
-    ...(spec.validate === undefined ? {} : { validate: spec.validate }),
-    replace(_options, value, context) {
-      if (typeof value !== 'function' || context.kind !== 'method') {
-        return undefined;
-      }
-      // One dispatcher per method, whatever the number of interceptors on it.
-      if ((value as { [DISPATCH]?: true })[DISPATCH] === true) {
-        return value;
-      }
-      return dispatcherOf(value as (...args: unknown[]) => unknown, String(context.name));
+  // The category is refused by registry.define: only this function knows the around function.
+  const def = registry.$leyyo.defineAs<O, DecoratorDef<O>>(
+    {
+      fqn: spec.fqn,
+      targets: ['method'],
+      category: 'method-interceptor',
+      repeat: spec.repeat ?? 'once',
+      ...(spec.tags === undefined ? {} : { tags: spec.tags }),
+      ...(spec.validate === undefined ? {} : { validate: spec.validate }),
+      replace(_options, value, context) {
+        if (typeof value !== 'function' || context.kind !== 'method') {
+          return undefined;
+        }
+        // One dispatcher per method, whatever the number of interceptors on it.
+        if ((value as { [DISPATCH]?: true })[DISPATCH] === true) {
+          return value;
+        }
+        return dispatcherOf(value as (...args: unknown[]) => unknown, String(context.name));
+      },
     },
-  });
+    (owner, given) => new DecoratorDef<O>(owner, given),
+  );
   specs.set(def as DecoratorDef<unknown>, spec as MethodInterceptorSpec<unknown>);
   return def;
 }

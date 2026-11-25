@@ -455,6 +455,22 @@ describe('async providers and bootstrap', () => {
     assert.equal(calls, 0);
   });
 
+  test('[common-t1329] the fix of a factory cycle drops a dep instead of asking for an accessor', async () => {
+    const X = token<number>('di-test.async.FixX');
+    const Y = token<number>('di-test.async.FixY');
+    const c = new Container();
+    c.provide(X, { useFactory: (y: number) => y, deps: [Y] });
+    c.provide(Y, { useFactory: (x: number) => x, deps: [X] });
+    const error = await testTool.rejectionOf(c.init());
+    assert.ok(error instanceof DeveloperError);
+    assert.equal(error.code, 'leyyo.core.di.cycle');
+    const fix = String(error.params['fix']);
+    assert.ok(!fix.includes('accessor'));
+    assert.ok(fix.includes('Remove Token(di-test.async.FixY) from the deps of the factory of'));
+    assert.ok(fix.includes('container.get(Token(di-test.async.FixY))'));
+    assert.match(error.message, /reading one dependency when it is used$/);
+  });
+
   test('[common-t441] creates eager singletons at init', async () => {
     let created = 0;
     @Injectable({ eager: true })

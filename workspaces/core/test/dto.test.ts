@@ -25,6 +25,7 @@ import {
   parseInput,
   PartialType,
   PickType,
+  RequiredType,
   Pii,
   Secret,
   redact,
@@ -36,6 +37,7 @@ import {
   Input,
   PipelineSettings,
   TypeSyntaxError,
+  TypeCheckError,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
@@ -289,6 +291,18 @@ describe('mapped types', () => {
     assert.equal(
       testTool.codeOf(() => IntersectionType(CreateUserDto, CreateUserDto)),
       'leyyo.core.dto.field-conflict',
+    );
+  });
+
+  test('[common-t1332] RequiredType keeps the defaults of its base, none from a PartialType', () => {
+    class FullDto extends RequiredType(CreateUserDto) {}
+    class RequiredAgainDto extends RequiredType(PartialType(CreateUserDto)) {}
+    assert.equal(cast<FullDto>({ name: 'Ann', email: 'a@b.c' }, FullDto).age, 18);
+    // No default to fall back on: the required age must be sent.
+    assert.throws(() => cast({ name: 'Ann', email: 'a@b.c' }, RequiredAgainDto), TypeCheckError);
+    assert.equal(
+      cast<RequiredAgainDto>({ name: 'Ann', email: 'a@b.c', age: 30 }, RequiredAgainDto).age,
+      30,
     );
   });
 });

@@ -547,7 +547,14 @@ export class DeveloperError extends BaseError {
  */
 export class LateSetupError extends DeveloperError {}
 
-/** A value that does not fit what is expected (wrong type, out of range, unknown option...). */
+/**
+ * A value that does not fit what is expected (wrong type, out of range, unknown option...) inside
+ * the code: a value the application itself holds or builds, not the input of a caller. It is
+ * internal on purpose: it has no status, so a handler answers it as the hidden 500
+ * `InternalError` (the caller cannot fix what the code got wrong). Input of a caller is refused
+ * with a `ValidationError` (422) or an `UnprocessableContentError` instead. It has no FQN yet
+ * (`base.error.ts` cannot use `@ErrorDef`, todo common-1301), so it is recorded under its bare name.
+ */
 export class InvalidValueError extends BaseError {
   static override readonly defGroup: string = 'validation';
   static override readonly defMessage: string = 'Invalid value';

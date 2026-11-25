@@ -23,9 +23,13 @@ export interface SetupChecks {
   once(value: unknown, method: string, setup: SetupCheckSubject): void;
   /**
    * Fails when the setup is attached already (`isUsed`).
+   * @param isUsed Whether the setup is attached already.
+   * @param setup The setup the check is about.
+   * @param method The setup method called too late (`sender`), for the example of the fix; without
+   * it the example names only the new setup.
    * @throws {DeveloperError} `leyyo.core.setup.attached`.
    */
-  open(isUsed: boolean, setup: SetupCheckSubject): void;
+  open(isUsed: boolean, setup: SetupCheckSubject, method?: string): void;
 }
 
 class SetupChecksImpl implements SetupChecks {
@@ -42,12 +46,12 @@ class SetupChecksImpl implements SetupChecks {
         name,
         method,
         hint: 'Each setup method sets one group of options; a second call would silently replace the first.',
-        fix: `Pass everything in one .${method}(...) call on the "${name}" setup; for a second connection create another setup${this._example(setup)}.`,
+        fix: `Pass everything in one .${method}(...) call on the "${name}" setup; for a second connection create another setup${this._example(setup, method)}.`,
       },
     );
   }
 
-  open(isUsed: boolean, setup: SetupCheckSubject): void {
+  open(isUsed: boolean, setup: SetupCheckSubject, method?: string): void {
     if (!isUsed) {
       return;
     }
@@ -58,17 +62,23 @@ class SetupChecksImpl implements SetupChecks {
       {
         area,
         name,
+        ...(method === undefined ? {} : { method }),
         hint: 'A setup builds its connection once, at .attach() or at bootstrap; changing it afterwards would not reach the connection.',
-        fix: `Call the setup methods (.configure, .native, .hook, ...) before .attach() on the "${name}" setup; for another connection create a new setup${this._example(setup)}.`,
+        fix: `Call the setup methods (.configure, .native, .hook, ...) before .attach() on the "${name}" setup; for another connection create a new setup${this._example(setup, method)}.`,
       },
     );
   }
 
-  /** `, e.g. BucketS3.named('other-name').configure(...)` when the class is known. */
-  private _example(setup: SetupCheckSubject): string {
-    return setup.className === undefined
-      ? ' with another name'
-      : `, e.g. ${setup.className}.named('other-name').configure(...)`;
+  /**
+   * `, e.g. BucketS3.named('other-name').sender(...)` when the class is known, with the method the
+   * check is about (`.named('other-name')` alone without one).
+   */
+  private _example(setup: SetupCheckSubject, method: string | undefined): string {
+    if (setup.className === undefined) {
+      return ' with another name';
+    }
+    const call = method === undefined ? '' : `.${method}(...)`;
+    return `, e.g. ${setup.className}.named('other-name')${call}`;
   }
 }
 
