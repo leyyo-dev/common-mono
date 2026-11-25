@@ -1537,3 +1537,122 @@ describe('errors mapped per class and interceptors around the whole call (common
     testMatch.same(seen, ['ValidationError']);
   });
 });
+
+describe('streamed inputs', () => {
+  @Controller()
+  class UploadController {
+    @Post('/orders/upload')
+    @Input(CreateOrderDto)
+    @RawOutput()
+    async upload(orders: AsyncIterable<CreateOrderDto>): Promise<unknown> {
+      const seen: unknown[] = [];
+      for await (const order of orders) {
+        seen.push({ isDto: order instanceof CreateOrderDto, code: order.code, n: order.quantity });
+      }
+      return seen;
+    }
+
+    @Post('/orders/chat')
+    @Input(CreateOrderDto)
+    @Output(OrderDto)
+    async *chat(orders: AsyncIterable<CreateOrderDto>): AsyncGenerator {
+      for await (const order of orders) {
+        yield { code: order.code, createdAt: new Date(0), tags: [], note: 'n', extra: 1 };
+      }
+    }
+  }
+
+  const planOf = (member: string, streamInput = true) =>
+    compileHandler(UploadController, member, {
+      container: new Container({ classes: [UploadController] }),
+      pipeline: new PipelineSettings(),
+      streamInput,
+    });
+  async function* source(items: readonly unknown[], reads: string[] = []): AsyncGenerator {
+    for (const [index, item] of items.entries()) {
+      await Promise.resolve();
+      reads.push(`sent ${String(index)}`);
+      yield item;
+    }
+  }
+
+  test('[common-t1324] streamInput checks and converts each item of the input as it is read', async () => {
+    const reads: string[] = [];
+    const result = await planOf('upload').invoke(
+      source(
+        [
+          { code: 'ab', quantity: '3' },
+          { code: 'cd', quantity: 4 },
+        ],
+        reads,
+      ),
+    );
+    testMatch.like(result, {
+      ok: true,
+      body: [
+        { isDto: true, code: 'AB', n: 3 },
+        { isDto: true, code: 'CD', n: 4 },
+      ],
+    });
+    testMatch.same(reads, ['sent 0', 'sent 1']);
+  });
+
+  test('[common-t1325] a bad item fails the call with the error a unary input gets', async () => {
+    const reads: string[] = [];
+    const result = await planOf('upload').invoke(
+      source(
+        [
+          { code: 'ab', quantity: 1 },
+          { code: '', quantity: 2 },
+          { code: 'ef', quantity: 3 },
+        ],
+        reads,
+      ),
+    );
+    const unary = await plan('create').invoke({ code: '', quantity: 2 });
+    assert.equal(result.ok, false);
+    assert.equal(unary.ok, false);
+    assert.equal(result.status, unary.status);
+    assert.equal(result.body.name, 'leyyo.core.ValidationError');
+    assert.equal(result.body.name, unary.body.name);
+    testMatch.same(reads, ['sent 0', 'sent 1']);
+  });
+
+  test('[common-t1326] a stream in and a stream out: each input item is checked, each output item shaped', async () => {
+    const result = await planOf('chat').invoke(
+      source([
+        { code: 'ab', quantity: 1 },
+        { code: '', quantity: 2 },
+      ]),
+    );
+    assert.ok(result.ok);
+    const items: unknown[] = [];
+    let error: unknown;
+    try {
+      for await (const item of result.stream ?? []) {
+        items.push(item);
+      }
+    } catch (e) {
+      error = e;
+    }
+    testMatch.same(items, [
+      { code: 'AB', createdAt: '1970-01-01T00:00:00.000Z', tags: [], note: '***' },
+    ]);
+    assert.ok(error instanceof BaseError);
+    assert.equal(error.name, 'ValidationError');
+  });
+
+  test('[common-t1327] without streamInput an iterable input is refused as a whole', async () => {
+    const result = await planOf('upload', false).invoke(source([{ code: 'ab', quantity: 1 }]));
+    assert.equal(result.ok, false);
+    assert.equal(result.body.name, 'leyyo.core.ValidationError');
+  });
+
+  test('[common-t1328] with streamInput a raw input that is not a stream fails the call', async () => {
+    const records = logger.$testCapture();
+    const result = await planOf('upload').invoke({ code: 'ab', quantity: 1 });
+    assert.equal(result.ok, false);
+    assert.equal(result.status, 500);
+    assert.ok(records.some((r) => r.error?.code === 'leyyo.core.handler.not-a-stream'));
+  });
+});

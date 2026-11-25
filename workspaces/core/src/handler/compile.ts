@@ -55,6 +55,16 @@ export interface CompileOptions {
    * per handler (a resolver of a field of the SDL).
    */
   readonly typedBySchema?: boolean;
+  /**
+   * The handler takes a stream: the transport passes an async iterable (a gRPC client or bidi
+   * stream) as the raw input, and the input pipeline checks and converts its items one by one, as
+   * they are read, instead of the whole value; `@Input` (or the recorded input) is the type of an
+   * item, like `@Output` is for a returned stream. An item that fails ends the stream with the
+   * error a unary input would get (a `ValidationError`). Explicit, so a handler compiled without
+   * it still refuses an iterable as its input. A raw input that is not an async iterable fails the
+   * call with `leyyo.core.handler.not-a-stream`.
+   */
+  readonly streamInput?: boolean;
 }
 
 /** A middleware of a plan with its options. */
@@ -82,6 +92,7 @@ export interface HandlerPlan {
   readonly member: string;
   /** The endpoint decorators of the method (e.g. its routes), with their options. */
   readonly endpoints: readonly DecoratorEntry[];
+  /** The type of the input; of each item of it when compiled with `streamInput`. */
   readonly input: TypeNode | undefined;
   readonly output: TypeNode | undefined;
   /** Middleware in running order: enrichers, request checks, input checks, interceptors. */
@@ -221,6 +232,29 @@ export function compileHandler(
   const callInterceptors = interceptors.filter((m) => m.def.wraps === 'call');
   const handlerInterceptors = interceptors.filter((m) => m.def.wraps !== 'call');
 
+  /** The input pipeline over one value: the whole input, or an item of a streamed one. */
+  const parseValue = (value: unknown): unknown => {
+    const inputNode = inputNodeOf();
+    return inputNode === undefined
+      ? value
+      : parseInput(value, inputNode, groups === undefined ? {} : { groups });
+  };
+  // A streamed input: each item goes through the input pipeline when the handler reads it.
+  const parseStream = (raw: unknown): unknown => {
+    if (!isAsyncIterable(raw)) {
+      throw new DeveloperError(
+        'leyyo.core.handler.not-a-stream',
+        `${where} takes a stream, but its input is not an async iterable`,
+        {
+          target: where,
+          hint: 'A handler compiled with streamInput reads its input item by item; the transport passes the stream of the call (e.g. a gRPC client stream), not a value.',
+          fix: `Pass an async iterable to invoke of ${where}, or compile it without streamInput.`,
+        },
+      );
+    }
+    return inputNodeOf() === undefined ? raw : mapItems(raw, parseValue);
+  };
+
   /** The running handler of each call, so an interceptor that answered early can wait for it. */
   const runs = new WeakMap<HandlerContext, Promise<unknown>>();
   const run = async (ctx: HandlerContext): Promise<HandlerResult> => {
@@ -232,13 +266,12 @@ export function compileHandler(
       for (const m of requestChecks) {
         await m.def.$leyyo.enforce(ctx, m.options);
       }
-      const inputNode = isNoInput ? undefined : inputNodeOf();
       ctx.$leyyo.setInput(
         isNoInput
           ? undefined
-          : inputNode === undefined
-            ? ctx.raw
-            : parseInput(ctx.raw, inputNode, groups === undefined ? {} : { groups }),
+          : options.streamInput === true
+            ? parseStream(ctx.raw)
+            : parseValue(ctx.raw),
       );
       for (const m of inputChecks) {
         await m.def.$leyyo.enforce(ctx, m.options);

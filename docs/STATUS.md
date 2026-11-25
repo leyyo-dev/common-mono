@@ -743,6 +743,10 @@ import.meta.url)` adds the `assets` folder next to a package's guard file; the a
   runs in the call's context (bound when the stream is made), and the call's outcome, failure log
   and duration come when the stream ends, fails (a `BaseError`) or is stopped. For gRPC server
   streams, GraphQL subscriptions, WebSocket and server-sent events.
+- **Stream inputs** (`handler/compile.ts`, `CompileOptions.streamInput`): a handler compiled with
+  it takes an async iterable as its raw input (gRPC client and bidi streams); each item goes through
+  the input pipeline when it is read (`@Input` is the type of an item), and a bad item fails the
+  call with the unary input's error. Without the option an iterable input is refused as before.
 - **Config on demand and aliases** (`workspaces/core/src/config`), for the drivers of the data
   source repos (the leyyo `dsr` rule): `@Config(fqn, { prefix, onDemand: true })` is skipped by
   `config.load()` and built on its first read (`config.get`, `isEnabled`), all problems at once
