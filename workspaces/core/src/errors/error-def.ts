@@ -1,4 +1,4 @@
-import { setFqn } from '../registry/fqn.ts';
+import { classFqnOf, Namespace, setFqn, type FqnName } from '../registry/fqn.ts';
 import { registry, type DecoratorDef } from '../registry/registry.ts';
 import { kindTool, type ErrorClass } from './kind.ts';
 import { assignItems, createError, defineHidden, DeveloperError, BaseError } from './base.error.ts';
@@ -19,8 +19,11 @@ export interface ErrorDefOptions {
   readonly status?: number;
   /** Further default params; inherited defaults are kept unless overridden here. */
   readonly params?: ErrorParams;
-  /** Java-style fully qualified name of the error class, e.g. `com.yelmer.sales.OrderLockedError`. */
-  readonly fqn?: string;
+  /**
+   * Java-style fully qualified name of the error class, e.g. `com.yelmer.sales.OrderLockedError`,
+   * or the namespace of the project (`fqn: FQN`), which adds the class name.
+   */
+  readonly fqn?: string | Namespace;
   /** Group of the class (see `BaseError.defGroup`); subclasses inherit it unless they set their own. */
   readonly group?: string;
   /**
@@ -88,7 +91,7 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
         Object.defineProperty(cls, 'isShown', { value: options.isShown, configurable: true });
       }
       if (options.fqn !== undefined) {
-        setFqn(cls, options.fqn);
+        setFqn(cls, classFqnOf(options.fqn, context.name, '@ErrorDef'));
       }
       errorPool.register(cls);
     });
@@ -97,12 +100,15 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
 
 /**
  * Declares an error class: its FQN, default message, status, group and params, and registers it so it
- * can be revived from JSON received from other services.
+ * can be revived from JSON received from other services. The FQN comes first, from the namespace of
+ * the package (`@ErrorDef(FQN, { ... })` adds the class name; `FQN.of('Other')` for another
+ * name), never typed by hand. The form with `fqn` in the options is the older one, kept while the
+ * packages move (`leyyo/error-def-fqn` rewrites it).
  * The status comes from the HTTP error class it extends (`ConflictError` is 409); never set it here
  * for an error of an application (leyyo rule `err.1.9`).
  * @example
  * ```ts
- * @ErrorDef({ fqn: 'velo.sales.OrderLockedError', message: 'Order {{orderId}} is locked' })
+ * @ErrorDef(FQN, { message: 'Order {{orderId}} is locked' })
  * export class OrderLockedError extends ConflictError {
  *   constructor(orderId: number, lockedBy: string) {
  *     super({ orderId, lockedBy });
@@ -113,8 +119,11 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
  * }
  * ```
  */
-export const ErrorDef = errorDef.factory((options: ErrorDefOptions = {}) =>
-  errorDef.decorate(options),
+export const ErrorDef = errorDef.factory(
+  (first: Namespace | FqnName | ErrorDefOptions = {}, options: Omit<ErrorDefOptions, 'fqn'> = {}) =>
+    errorDef.decorate(
+      typeof first === 'string' || first instanceof Namespace ? { ...options, fqn: first } : first,
+    ),
 );
 
 /** How deep the items of a revived `MultipleError` go; deeper ones are dropped. */

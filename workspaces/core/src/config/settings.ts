@@ -4,7 +4,7 @@ import { parseInput } from '../pipeline/input.ts';
 import { ValidationError } from '../pipeline/validation.error.ts';
 import { fieldsOf } from '../pipeline/rules.ts';
 import { builtin } from '../registry/builtins.ts';
-import { peekFqn, setFqn } from '../registry/fqn.ts';
+import { classFqnOf, peekFqn, setFqn, type Namespace } from '../registry/fqn.ts';
 import { resolveForward } from '../registry/forward.ts';
 import { packageAssets } from '../registry/package-assets.ts';
 import { registry, type AnyClass, type UniversalDecorator } from '../registry/registry.ts';
@@ -47,7 +47,7 @@ const settingsDef = builtin('leyyo.core.Settings', () =>
 
 /**
  * Declares settings: tuning values that do not depend on the environment (timeouts, retries,
- * batch sizes), e.g. `@Settings(FQN.of('WorkerSettings')) class WorkerSettings { @Field('leyyo.core.Integer')
+ * batch sizes), e.g. `@Settings(FQN) class WorkerSettings { @Field('leyyo.core.Integer')
  * batchSize = 500 }`. Unlike `@Config` they are never read from the environment and hold no
  * secrets; every field has its default in code. Layers, later wins: the default in code, the
  * packages' `assets/settings/default.json`, the application's, values given to `settings.load`,
@@ -55,11 +55,12 @@ const settingsDef = builtin('leyyo.core.Settings', () =>
  * them by FQN: `{ "<fqn>": { "batchSize": 200 } }`. Read them with `settings.get(Cls)`.
  */
 export const Settings = settingsDef.factory(
-  (fqn: string): UniversalDecorator =>
+  (fqn: string | Namespace): UniversalDecorator =>
     (value, context) => {
       settingsDef.decorate()(value, context);
+      const name = classFqnOf(fqn, context.name, '@Settings');
       context.addInitializer(function (this: unknown) {
-        setFqn(this as object, fqn);
+        setFqn(this as object, name);
       });
     },
 );

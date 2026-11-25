@@ -6,6 +6,16 @@ const FQN_PATTERN = /^[A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$-]*)*$/;
 
 type Target = object;
 
+declare const fqnBrand: unique symbol;
+
+/**
+ * An FQN made from a namespace (`FQN.of('Order')`) or read from a target (`getFqn(Order)`), never
+ * typed by hand: a package names what it defines only through its namespace (`src/namespace.ts`),
+ * so two names never clash by a typo. Strings stay for finding what others defined (`findByFqn`,
+ * type expressions, config keys); at run time it is a plain string.
+ */
+export type FqnName = string & { readonly [fqnBrand]: true };
+
 const fqnOf = new WeakMap<Target, string>();
 /**
  * The target of each FQN, held strongly: a type named only by its FQN text (`'x.SysUserViewDto |
@@ -163,7 +173,7 @@ export class Namespace {
    * The FQN of a name in this namespace: `FQN.of('UserService')` → `com.yelmer.sales.UserService`.
    * @throws {DeveloperError} `leyyo.core.fqn.invalid` when the result is not a valid FQN.
    */
-  of(name: string): string {
+  of(name: string): FqnName {
     const fqn = `${this.prefix}.${name}`;
     if (!isValidFqn(fqn)) {
       throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN "${fqn}"`, {
@@ -173,7 +183,7 @@ export class Namespace {
         fix: `Pass identifier segments without a leading or trailing dot to the namespace ${this.prefix}: FQN.of('OrderService') or FQN.of('orders.OrderService').`,
       });
     }
-    return fqn;
+    return fqn as FqnName;
   }
 
   /** A narrower namespace inside this one: `FQN.sub('orders')` → `com.yelmer.sales.orders`. */
@@ -209,4 +219,36 @@ export function defineNamespace(prefix?: string): Namespace {
     void import('../log/developer-warnings.ts').then((m) => m.developerWarnings.emit(warning));
   }
   return new Namespace(derived.prefix);
+}
+
+/**
+ * The FQN a class decorator gives its class: the name as given, or the class name in a namespace
+ * (`@Fqn(FQN)`, `@ErrorDef({ fqn: FQN })`, `@Config(FQN, ...)`), so the class name is never typed
+ * twice.
+ * @param given - The FQN, or the namespace of the project.
+ * @param className - The name of the decorated class (`context.name`).
+ * @param decorator - The decorator, for the error: `@Fqn`, `@ErrorDef`, ...
+ * @throws {DeveloperError} `leyyo.core.fqn.anonymous` for a namespace on a class without a name.
+ */
+export function classFqnOf(
+  given: string | Namespace,
+  className: unknown,
+  decorator: string,
+): string {
+  if (!(given instanceof Namespace)) {
+    return given;
+  }
+  if (typeof className !== 'string' || className === '') {
+    throw new DeveloperError(
+      'leyyo.core.fqn.anonymous',
+      `${decorator} with a namespace needs a named class; give the name: FQN.of(...)`,
+      {
+        namespace: given.prefix,
+        decorator,
+        hint: `${decorator} with the namespace adds the class name to it, and an anonymous class has none.`,
+        fix: "Name the class (class OrderService ...), or give the name yourself: FQN.of('OrderService').",
+      },
+    );
+  }
+  return given.of(className);
 }

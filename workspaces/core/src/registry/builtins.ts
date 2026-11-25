@@ -1,6 +1,6 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import { linkReplacement } from './forward.ts';
-import { Namespace, setFqn } from './fqn.ts';
+import { classFqnOf, Namespace, setFqn } from './fqn.ts';
 import {
   registry,
   type AnyClass,
@@ -84,23 +84,7 @@ const fqnDecorator = builtin('leyyo.core.Fqn', () =>
       }
     },
     onDecorate(fqn, context) {
-      let name: string;
-      if (fqn instanceof Namespace) {
-        if (context.name === undefined || typeof context.name !== 'string') {
-          throw new DeveloperError(
-            'leyyo.core.fqn.anonymous',
-            '@Fqn with a namespace needs a named class; give the name: @Fqn(FQN.of(...))',
-            {
-              namespace: fqn.prefix,
-              hint: '@Fqn(FQN) adds the class name to the namespace, and an anonymous class has none.',
-              fix: "Name the class (class OrderService ...), or give the name yourself: @Fqn(FQN.of('OrderService')).",
-            },
-          );
-        }
-        name = fqn.of(context.name);
-      } else {
-        name = fqn;
-      }
+      const name = classFqnOf(fqn, context.name, '@Fqn');
       context.addInitializer(function (this: unknown) {
         setFqn(this as object, name);
       });

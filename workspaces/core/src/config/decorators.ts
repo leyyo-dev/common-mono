@@ -3,7 +3,7 @@ import { injectableDef } from '../di/container.ts';
 import type { LazyRef } from '../di/token.ts';
 import { definePipe } from '../pipeline/rules.ts';
 import { builtin } from '../registry/builtins.ts';
-import { setFqn } from '../registry/fqn.ts';
+import { classFqnOf, setFqn, type Namespace } from '../registry/fqn.ts';
 import { registry, type AnyClass, type UniversalDecorator } from '../registry/registry.ts';
 import { ConfigKeyCaseItems, type ConfigKeyCase } from './config-key-case.ts';
 
@@ -132,14 +132,16 @@ const configDef = builtin('leyyo.core.Config', () =>
 /**
  * Declares a config section: a DTO whose `@Field`s are read from the config sources under
  * `<prefix>_<FIELD>` keys, e.g.
- * `@Config(FQN.of('Db'), { prefix: 'DB' }) class DbConfig { @Field('leyyo.core.PlainText') host!: string }`.
+ * `@Config(FQN, { prefix: 'DB' }) class DbConfig { @Field('leyyo.core.PlainText') host!: string }`
+ * (the namespace adds the class name; `FQN.of('Other')` for another name).
  */
 export const Config = configDef.factory(
-  (fqn: string, options: ConfigOptions): UniversalDecorator =>
+  (fqn: string | Namespace, options: ConfigOptions): UniversalDecorator =>
     (value, context) => {
       configDef.decorate(options)(value, context);
+      const name = classFqnOf(fqn, context.name, '@Config');
       context.addInitializer(function (this: unknown) {
-        setFqn(this as object, fqn);
+        setFqn(this as object, name);
       });
     },
 );

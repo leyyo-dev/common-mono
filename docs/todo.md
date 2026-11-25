@@ -1882,7 +1882,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 - [site-32][mid] Write a coverage summary per package that the site's `/package-status/` reads: the `json-summary` reporter of Vitest coverage in every repo, the file committed or shipped in the package (to decide). Today no repo writes one; only a few stale HTML reports exist (leyyo/caller-mono `workspaces/gateway/coverage`). The page lists the tests and the objects of every package since 2026-11-25.
 - [site-33][low] Record the last run of each package against a real server or account: a committed file per repo (`docs/real-runs.json` with `{ package, target, date, result }`), a line added when a suite on an account passes (Cosmos, Neptune, HBase, Weaviate, AWS, Azure, ...); the site's `/package-status/` shows it.
-- [site-12][low] Let people try Leyyo in the browser (StackBlitz, WebContainers), after checking that they run Node.js 26.
+- [site-12][low] Let people try Leyyo in the browser (StackBlitz, WebContainers), after checking that they run Node.js 24 (the floor since 2026-11-25). It also needs leyyo 2.x on the public npm registry (registry.npmjs.org has `@leyyo/core` 1.1.3); publishing there is the user's decision.
 
 ## sms
 

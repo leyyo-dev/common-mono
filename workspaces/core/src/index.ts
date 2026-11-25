@@ -118,6 +118,8 @@ export type {
   SerializedMultipleError,
 } from './errors/types.ts';
 export {
+  classFqnOf,
+  type FqnName,
   defineNamespace,
   ensureName,
   findByFqn,
