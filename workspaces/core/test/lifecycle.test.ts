@@ -314,6 +314,29 @@ describe('failures', () => {
     await lifecycle.stop();
   });
 
+  test('[common-t1344] a pod without DEPLOY_ENV or NODE_ENV fails its start; with one, or outside Kubernetes, it starts', async () => {
+    onTestFinished(() => {
+      config.$testReset();
+    });
+    config.load({ sources: [testTool.source({ KUBERNETES_SERVICE_HOST: '10.0.0.1' }, 'env')] });
+    const error = (await testTool.rejectionOf(setup([]).lifecycle.start())) as DeveloperError;
+    assert.equal(error.message, 'A pod needs DEPLOY_ENV (or NODE_ENV); neither is set');
+    config.$testReset();
+    config.load({
+      sources: [
+        testTool.source({ KUBERNETES_SERVICE_HOST: '10.0.0.1', NODE_ENV: 'production' }, 'env'),
+      ],
+    });
+    const inPod = setup([]).lifecycle;
+    await inPod.start();
+    await inPod.stop();
+    config.$testReset();
+    config.load({ sources: [testTool.source({}, 'env')] });
+    const local = setup([]).lifecycle;
+    await local.start();
+    await local.stop();
+  });
+
   test('[common-t821] LIFECYCLE_STOP_TIMEOUT_MS of the loaded config limits the stop, also a drain hook with a longer limit', async () => {
     config.load({ sources: [testTool.source({ LIFECYCLE_STOP_TIMEOUT_MS: '100' }, 'env')] });
     onTestFinished(() => {

@@ -35,9 +35,17 @@ const GitCommit = defineValidator({
  */
 @Config('leyyo.core.CommonConfig', { prefix: '' })
 export class CommonConfig {
-  /** `NODE_ENV`; when it is not set, `DEPLOY_ENV`; `development` when neither is. */
+  /**
+   * `NODE_ENV`; when it is not set, `DEPLOY_ENV`; `development` when neither is, which only a
+   * process outside Kubernetes may leave so (`kubernetesServiceHost`).
+   */
   @Field('leyyo.core.Environment') @Alias('DEPLOY_ENV') nodeEnv: Environment = 'development';
-  /** `DEPLOY_ENV`; when it is not set, `NODE_ENV`; `development` when neither is. */
+  /**
+   * `DEPLOY_ENV`; when it is not set, `NODE_ENV`; `development` when neither is. In a Kubernetes
+   * pod neither is a developer error at start, `leyyo.core.environment.unset`: a pod states its
+   * environment, since `development` there would make the entity schema at start and loosen
+   * checks.
+   */
   @Field('leyyo.core.Environment') @Alias('NODE_ENV') deployEnv: Environment = 'development';
   @Field('leyyo.core.PlainText | undefined') region: string | undefined;
   @Field('leyyo.core.PlainText') @TimeZone() tz = 'UTC';
@@ -59,4 +67,9 @@ export class CommonConfig {
   @Field('leyyo.core.PlainText | undefined') podNamespace: string | undefined;
   /** The address of the pod (`status.podIP` through the Downward API). */
   @Field('leyyo.core.PlainText | undefined') podIp: string | undefined;
+  /**
+   * `KUBERNETES_SERVICE_HOST`, which Kubernetes sets in every pod: whether the process runs in a
+   * pod, where `DEPLOY_ENV` (or `NODE_ENV`) must be set (`leyyo.core.environment.unset`).
+   */
+  @Field('leyyo.core.PlainText | undefined') kubernetesServiceHost: string | undefined;
 }

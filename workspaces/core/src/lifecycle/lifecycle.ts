@@ -18,6 +18,7 @@ import { appCall, callHandler } from '../asl/call.ctx.ts';
 import { logger } from '../log/logger.ts';
 import { provider } from '../provider/pool.ts';
 import { fieldGuard, permissionCheck, securityNeeds } from '../auth/auth.ts';
+import { CommonConfig } from '../config/common.config.ts';
 import { config as globalConfig, emitConfigWarning, type ConfigEngine } from '../config/engine.ts';
 import { settings as globalSettings, type SettingsEngine } from '../config/settings.ts';
 import { finishSetup } from './setup.ts';
@@ -275,6 +276,7 @@ export class Lifecycle {
           this._logConfig();
         }
       }
+      this._checkEnvironment();
       for (const fqn of unmatched) {
         developerWarnings.warn(
           'leyyo.core.settings.unmatched',
@@ -680,6 +682,30 @@ export class Lifecycle {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /**
+   * A pod states its environment: in Kubernetes (`KUBERNETES_SERVICE_HOST`) without `DEPLOY_ENV`
+   * and `NODE_ENV` the start fails, since the default `development` is meant for a developer's
+   * machine (it makes the entity schema at start and turns on development checks).
+   * @throws {DeveloperError} `leyyo.core.environment.unset`.
+   */
+  private _checkEnvironment(): void {
+    if (this._config.get(CommonConfig).kubernetesServiceHost === undefined) {
+      return;
+    }
+    const line = this._config.report().find((r) => r.key === 'DEPLOY_ENV');
+    if (line?.status !== 'default') {
+      return;
+    }
+    throw new DeveloperError(
+      'leyyo.core.environment.unset',
+      'A pod needs DEPLOY_ENV (or NODE_ENV); neither is set',
+      {
+        hint: 'Outside Kubernetes the environment falls back to development, for a developer machine; a pod would run as development without saying so.',
+        fix: 'Set DEPLOY_ENV in the deployment (env or ConfigMap): production, staging, test or development.',
+      },
+    );
   }
 
   /** Logs the warnings and a summary of the config report once, after the load. */
