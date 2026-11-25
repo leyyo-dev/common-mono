@@ -37,11 +37,23 @@ export function isValidFqn(value: string): boolean {
  * the package or conflicting names); assigning the same FQN to the same target again is ignored.
  */
 export function setFqn(target: Target, fqn: string): void {
+  // A namespace given where a name is wanted would read as its prefix: refused, never coerced.
+  if (typeof fqn !== 'string') {
+    throw new DeveloperError(
+      'leyyo.core.fqn.not-a-name',
+      'An FQN is a name, not a namespace or another value',
+      {
+        given: String(fqn),
+        hint: 'A namespace (FQN of src/namespace.ts) names a class only through a decorator that adds the class name, or through FQN.of(...).',
+        fix: "Pass FQN.of('Name'), or a decorator that takes the namespace: @Fqn(FQN), @ErrorDef(FQN, { ... }).",
+      },
+    );
+  }
   if (!isValidFqn(fqn)) {
     throw new DeveloperError('leyyo.core.fqn.invalid', `Invalid FQN "${fqn}"`, {
       fqn,
       hint: 'An FQN is dot-separated identifier segments (letters, digits, _, $, -), so it can name the target everywhere the same way.',
-      fix: "Use dotted identifier segments, no spaces or empty segments: @Fqn('velo.sales.OrderService').",
+      fix: "Name it from the namespace of the package: @Fqn(FQN), or FQN.of('OrderService') for another name.",
     });
   }
   const current = fqnOf.get(target);
@@ -68,7 +80,7 @@ export function setFqn(target: Target, fqn: string): void {
       {
         fqn,
         hint: 'An FQN is read once (by a decorator, a registry, a log line) and kept; a later one cannot reach them.',
-        fix: `Give the class its FQN where it is defined:\n@Fqn('${fqn}')\nclass ...`,
+        fix: 'Give the class its FQN where it is defined, from the namespace of its package:\n@Fqn(FQN)\nclass ...',
       },
     );
   }
@@ -145,7 +157,7 @@ export function ensureName(target: (...args: never[]) => unknown, prefix = 'Anon
 }
 
 /**
- * The namespace of a project (its FQN prefix), defined once (e.g. in `src/fqn.ts`) and never exported from the
+ * The namespace of a project (its FQN prefix), defined once (in `src/namespace.ts`) and never exported from the
  * package, so nobody writes `com.yelmer.sales.` by hand:
  * `export const FQN = defineNamespace('com.yelmer.sales')`, then `FQN.of('UserService')`.
  */
@@ -223,7 +235,7 @@ export function defineNamespace(prefix?: string): Namespace {
 
 /**
  * The FQN a class decorator gives its class: the name as given, or the class name in a namespace
- * (`@Fqn(FQN)`, `@ErrorDef({ fqn: FQN })`, `@Config(FQN, ...)`), so the class name is never typed
+ * (`@Fqn(FQN)`, `@ErrorDef(FQN, { ... })`, `@Config(FQN, ...)`), so the class name is never typed
  * twice.
  * @param given - The FQN, or the namespace of the project.
  * @param className - The name of the decorated class (`context.name`).

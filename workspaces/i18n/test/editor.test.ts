@@ -24,7 +24,7 @@ const MODULES = {
     'export declare class LateSetupError extends DeveloperError {}',
     'export declare class HttpError extends BaseError {}',
     'export declare class ConflictError extends HttpError {}',
-    'export declare function ErrorDef(options: object): (target: unknown, context: unknown) => void;',
+    'export declare function ErrorDef(...args: unknown[]): (target: unknown, context: unknown) => void;',
     '',
   ].join('\n'),
   'node_modules/@leyyo/common-i18n/package.json': JSON.stringify({
@@ -47,7 +47,7 @@ const MODULES = {
 const ERRORS = [
   "import { ConflictError, DeveloperError, ErrorDef } from '@leyyo/core';",
   "import { FQN } from '../fqn.ts';",
-  "@ErrorDef({ message: 'Bike {{bikeId}} is out of stock', fqn: FQN.of('OutOfStockError') })",
+  "@ErrorDef(FQN, { message: 'Bike {{bikeId}} is out of stock' })",
   'export class OutOfStockError extends ConflictError {}',
   "@ErrorDef({ fqn: FQN.of('CartLockedError') })",
   'export class CartLockedError extends ConflictError {}',

@@ -188,10 +188,14 @@ class I18nEditorImpl implements EditorEntry {
       ) {
         continue;
       }
+      // `@ErrorDef(FQN, { message })`, or the older `@ErrorDef({ fqn, message })`.
       const def = editorSyntax.decorator(ts, s, 'ErrorDef');
-      const options = def?.arguments[0];
+      const [first, second] = def?.arguments ?? [];
+      const isOld = first !== undefined && ts.isObjectLiteralExpression(first);
+      const options = isOld ? first : second;
+      const given = isOld ? editorSyntax.property(ts, first, 'fqn') : first;
       const fqn =
-        editorSyntax.fqnOf(ts, editorSyntax.property(ts, options, 'fqn'), pkg?.fqnPrefix) ??
+        editorSyntax.fqnOf(ts, given, pkg?.fqnPrefix, s.name.text) ??
         editorSyntax.fqnOf(
           ts,
           editorSyntax.decorator(ts, s, 'Fqn')?.arguments[0],

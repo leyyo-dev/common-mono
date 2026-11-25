@@ -49,7 +49,7 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
         {
           status: String(options.status),
           hint: 'The status is the HTTP status the error answers with, so it is a whole number such as 404 or 409.',
-          fix: "Give an integer HTTP status: @ErrorDef({ status: 409, message: '...' }).",
+          fix: "Give an integer HTTP status: @ErrorDef(FQN, { status: 409, message: '...' }).",
         },
       );
     }
