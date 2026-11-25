@@ -969,9 +969,12 @@ leyyo/saga-mono), the planned `@leyyo/flow-entity` and the flow engine; see its 
 
 ### fsm
 
-- [flow-18][low] Decide the timed moves of a state (flow-mono `docs/design.md` section 3): a timeout
-  declared as data in `@leyyo/flow-fsm`, scheduled by `@leyyo/flow-entity` as a deferred job
-  (delayed-7 of leyyo/delayed-mono, which already carries what flow needs: the expected state or revision, and a told skip).
+- [flow-18][low] Add timed moves (flow-mono `docs/design.md` section 3): a
+  `timeout: { after, to?, action?, trigger? }` on a state in `@leyyo/flow-fsm` (an ISO 8601
+  duration or a function of the document),
+  scheduled by `@leyyo/flow-entity` as an `EntityDelayedJob` tied with `recordTies`, cancelled when
+  the record leaves the state, once per entry; `trigger` starts a flow or an event through the
+  outbox after the save.
 - [flow-19][low] Add `@leyyo/flow-entity` in `workspaces/entity`: a machine tied to the status
   field of an entity of `@leyyo/entity` (through `beforeUpdate` and `actionsOf` of its repository),
   the move saved with the record's revision, its event in the outbox in the same transaction.
@@ -997,17 +1000,16 @@ leyyo/saga-mono), the planned `@leyyo/flow-entity` and the flow engine; see its 
   Temporal cluster (or Temporal Cloud), workflow code in its deterministic sandbox (no asl or DI
   there, only in activities), and the state outside the service's own database (no outbox in the
   same transaction). See flow-mono `docs/design.md` section 5.7; weigh it against the engine
-  (flow-20). (Was saga-5.)
+  (flow-mono `docs/design.md` section 4). (Was saga-5.)
 - [flow-32][low] Fix the README and the JSDoc of `saga.ts`: they build commands with `X.of({...})`,
   but `CommandDto` of `@leyyo/cqrs` has no static `of` (found by the site session, 2026-11-22).
   (Was saga-7.)
 
 ### engine
 
-- [flow-20][low] Decide the split of the flow engine (flow-mono `docs/design.md` section 4): the
-  engine as a library in leyyo; the editor, an inbox of approvals and business layers left to the
-  application built on it.
-- [flow-21][low] Decide whether the engine needs events (names for moves) in `@leyyo/flow-fsm`.
+- [flow-21][low] Add optional names (section 4.6): event names for the moves of `@leyyo/flow-fsm`
+  beside the matrix (`send('approve')`); names made from a kind and a counter (`node-1`, `flow-1`,
+  `event-1`) where none is given, kept with the definition, never renumbered or given again.
 - [flow-22][low] Take the run record, lease, recovery and deadlines out of `@leyyo/flow-saga` into
   `@leyyo/flow` (`workspaces/base`), shared by the sagas and the engine.
 - [flow-33][low] Add `@leyyo/flow-types` (`workspaces/types`, an `x-js-component`): the blueprint
@@ -1018,7 +1020,7 @@ leyyo/saga-mono), the planned `@leyyo/flow-entity` and the flow engine; see its 
   JSON Schema derived from the input and output DTOs, the values checked with the same rules,
   `execute` and `listen` (a trigger started and stopped with the lifecycle), no connector built in.
 - [flow-35][low] Add the attached parts of the engine: the run store (memory, `@leyyo/flow-entity`),
-  the delayer (in process, delayed-7), the signal index and the queue (in process, queue-mono); a run
+  the delayer (in process, `@leyyo/delayed-entity`), the signal index and the queue (in process, queue-mono); a run
   is one record written once per step with its revision, nodes read and write their share through
   `ctx.state`.
 - [flow-36][low] Add the built-in logic nodes on the same descriptor: if, switch, foreach, while (with
@@ -1032,6 +1034,24 @@ leyyo/saga-mono), the planned `@leyyo/flow-entity` and the flow engine; see its 
   modes wait and start, the version pinned when the callee starts, cycles refused at publishing, a
   depth limit at run time, cancellation passed down, `$ctx` passed and the tenant kept, the called
   flows in the manifest of an export and in the preflight of an import.
+- [flow-39][low] Add the human task node (flow-mono `docs/design.md` section 4.3): a form from a DTO's
+  JSON Schema, a port per button with its own fields, at least two buttons, the fixed `timeout`,
+  `cancelled` and `error` ports, assignment, N-of-M results, deadlines and escalation through the
+  delayer, `flowTasks.complete`, the inbox as a query of an attached task index.
+- [flow-40][low] Add the port kinds (`positive`, `negative`, `neutral`, `warning`, `error`) as a
+  literal on every port of the descriptor, the fixed ports' kinds, a colour hint only; count runs by
+  the kind of the port they ended on.
+- [flow-41][low] Add `flowEngine.simulate` (section 4.4): samples per node and scenarios, `sideEffects`
+  on the descriptor, virtual time, secrets never resolved, the trace with unreached nodes and
+  samples that miss their schema, scenarios made from the negative ports.
+- [flow-42][low] Add the lookup and the decision table nodes (section 4.5): tables in the node or as
+  named, versioned resources; hit policies first, unique and all; conditions with the operators of
+  `pag`.
+- [flow-43][low] Choose the safe expression language of the engine (no `eval`; a JSONata-like one)
+  and add its node.
+- [flow-44][low] Add `@leyyo/flow-code`, off by default: code of a blueprint run in QuickJS on
+  WebAssembly with time and memory limits, no network or files, switched on by the application and
+  limited to a permission.
 
 ## graphdb
 
