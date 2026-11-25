@@ -157,7 +157,10 @@ export interface IntegerOptions {
 
 /**
  * A text with no surrounding spaces and at least one character, of the given length and one line
- * when asked: `PlainText<{ max: 200 }>` of `@leyyo/rule-types`.
+ * when asked: `PlainText<{ max: 200 }>` of `@leyyo/rule-types`. An empty text is refused on purpose
+ * (`leyyo.rule.NotEmpty`); a field that may be empty says so: `PlainText | ''`
+ * (`'leyyo.core.PlainText | \'\''` as an expression) takes `''` and trims the rest, or
+ * `PlainText | undefined` leaves the field out.
  */
 export const PlainText = defineValidator<PlainTextOptions | undefined>({
   fqn: 'leyyo.core.PlainText',

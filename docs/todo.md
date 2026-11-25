@@ -16,6 +16,7 @@ is in `docs/STATUS.md`.
 
 #### cli
 
+- [cli-468][low] Bring the template of `leyyo new <name> --mono` up to the rules (found with leyyo/delayed-mono, 2026-11-25): without `--scope` the packages are named `delayed`, not `@leyyo/delayed`; `leyyo g fqn` writes `defineNamespace('delayed')` instead of `leyyo.delayed`; the ESLint config still asks for `[1.4.2]` test titles instead of `[{{project}}-t12]` (`tst.2`), and has no `expect-expect` and `consistent-test-it` of flow-mono; `knip.json` lacks `ignoreDependencies: ["vitest"]` for a base package with `/testing`; the package test uses `it` and `expect`.
 - [cli-457][mid] Resolve a constant FQN in the manifest of `@leyyo/build`: 179 of 233 config
   entries have no `fqn` because it is a constant
   (`@Config(BROKER_KAFKA_CONFIG, { prefix: 'BROKER_KAFKA' })`,
@@ -655,7 +656,6 @@ manifest`).
 - [cli-460][mid] Verify with a real `npm run dev` that a stop ends the dev server: `WatchedCommand` of `gen --watch --run` now stops on SIGINT, SIGTERM and SIGHUP, waits up to 5 s after SIGTERM for the group, then SIGKILLs it, and kills the group again on exit (2026-11-25, not yet run end to end); the leyyo-site tutorial saw `node src/main.ts` left on port 3000 in 2 of 7 quick stops.
 - [cli-461][low] `leyyo g error` writes the message with its params (`Bike taken: {{bikeId}}, {{rentalId}}`) into both the class and `en.json`; without the i18n package the answer takes the `@ErrorDef` message, so the `en.json` copy is unused there. Decide which one the generator writes.
 - [cli-462][low] When a generator refuses an existing file (`g fqn` after `leyyo new` wrote `src/namespace.ts`), say that it exists and how to change it.
-- [cli-463][low] `g remote` without `@leyyo/http` suggests `npm i @leyyo/http -w my-api`; `-w` only fits a monorepo.
 - [cli-464][low] `leyyo.namespace.prefix` of package.json keeps the old value after a given prefix replaces it, and `doctor` does not see it; `g dto` writes `@Fqn(FQN)`, which is the intended short form (the class name is added), not a bug.
 
 ### From impala IAM (user, 2026-11-25)
@@ -736,6 +736,38 @@ not a DuckDBDateValue`), which ClickHouse takes (found by the site session).
 
 - [cqrs-2][low] `queue/src/cqrs-queue-worker.ts` near 94 calls `commands.receive(...)` without a
   `signal`, and nothing warns when a worker has no `authorize` (audit 3, L12, L17).
+
+## delayed
+
+The delayed jobs of leyyo/delayed-mono (2026-11-25): one-off jobs at a time, in a store the
+application attaches, tied to records; see its `docs/design.md`.
+
+### base
+
+- [delayed-3][low] Run the runner on the scheduled entry point of common-215 (`runDue(at)` per tick) for
+  edge platforms.
+- [delayed-4][low] Let a due job be handed to a queue of leyyo/queue-mono instead of running in the
+  runner's pod.
+- [delayed-35][low] Let a developer see and handle parked jobs: `listParked(page)` on `delayedJobs` and the stores (`limit`, `offset`, `{ items, pagination }` of `pag`), next to `reschedule` (waits again) and `cancel` (removes) that already take parked jobs.
+
+### stores
+
+- [delayed-6][mid] Add `@leyyo/delayed-document` in `workspaces/document`: the store on a store of
+  `@leyyo/document`, like `@leyyo/scheduler-document`.
+
+### entity
+
+- [delayed-7][mid] Add `@leyyo/delayed-entity` in `workspaces/entity` (`docs/design.md` section 5): a job
+  as an entity tied to records by `cascade` and `mark` relations, `skipWhen: 'any' | 'all'`, skipped
+  when due in the trash (the user, 2026-11-25), skipped when its record moved on from what it
+  expects (a state or a revision; leyyo/flow-mono flow-18). It also serves impala/iam-mono's write
+  journal, access refreshes and webhook deliveries (the former entity-560). (Was entity-561.)
+
+### users
+
+- [delayed-8][low] Let leyyo/sms-mono and leyyo/email-mono send at a time through it: `sendAt` where the
+  provider cannot schedule (Vonage, ACS, Huawei; Telnyx only 5 minutes to 5 days ahead), and a
+  reminder tied to its record.
 
 ## doc
 
@@ -927,7 +959,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### From impala IAM (user, 2026-11-25)
 
 - [entity-551][low] Publish an entity store on SQLite (`@leyyo/entity-sqlite`) for tutorials and small services; the rentals tutorial of the site uses plain `@leyyo/sql-sqlite` with migrations for lack of it.
-- [entity-560][mid] Let the outbox hold deferred items: enqueue an item without a record write and with a `notBefore` time, run by `OutboxRelay` with its attempts, backoff, parking and claim, so a delayed, claimed, retried queue lives on the entity store (impala/iam-mono's write journal, access refreshes and webhook deliveries; queue-mono needs PostgreSQL or Redis, which is a cache only).
 
 ## flow
 
@@ -1582,6 +1613,11 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [queue-27][mid] Add **push delivery**: `workers.deliver(queue, WireReceived[]) → JobOutcome[]`, with `WireReceived` and `JobOutcome` as stable public contracts (`workspaces/base/src/base.ts` near 407) (`docs/edge.md` E10).
 - [queue-187][mid] Find why `[queue-t51]` (a delayed job waits for its time) fails on bullmq against
   `my-redis`; it fails without the changes of 2026-11-24 too.
+
+### Deferred jobs (user, 2026-11-25)
+
+- [queue-188][mid] Let every driver say its longest delay (`maxDelayMs`: SQS 900000) and refuse a longer `delayMs` when the job is added, with a hint to leyyo/delayed-mono for long waits; no `runAt` here (`docs/design.md` section 1 of delayed-mono).
+- [queue-189][mid] Add `cancel(target, id)` behind a `hasCancel` capability: removes a waiting or delayed job on bullmq and pgboss (SQS deletes no message by id, `false` there); a job that started finishes, an unknown id is skipped.
 
 ## rule
 

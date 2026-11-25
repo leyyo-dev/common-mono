@@ -4,6 +4,7 @@ import { CommonConfig } from '../config/common.config.ts';
 import { config } from '../config/engine.ts';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
+import { peekFqn } from '../registry/fqn.ts';
 import { logger } from './logger.ts';
 
 const log = logger.named('leyyo.core.DeveloperTodos');
@@ -93,7 +94,8 @@ class DeveloperTodosImpl implements DeveloperTodos {
     const values = { ...error.params, ...error.sensitive };
     const address = error instanceof DeveloperError ? error.address : undefined;
     return [
-      `## ${new Date().toISOString()} ${error.name}: ${error.message}`,
+      // Named by the FQN of its class, as its log line names it (`leyyo.core.DeveloperError`).
+      `## ${new Date().toISOString()} ${peekFqn(error.constructor) ?? error.name}: ${error.message}`,
       '',
       ...(address === undefined ? [] : [`See ${address}`, '']),
       '```json',

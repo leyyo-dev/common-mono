@@ -43,7 +43,7 @@ describe('developer to-dos', () => {
     });
     assert.equal(developerTodos.report(error), true);
     const text = fs.readFileSync(developerTodos.path, 'utf8');
-    assert.match(text, /^## \d{4}-.* DeveloperError: a record is missing/);
+    assert.match(text, /^## \d{4}-.* leyyo\.core\.DeveloperError: a record is missing/);
     assert.match(text, /"type": "velo.Order"/);
     assert.match(text, /"token": "s3cret"/);
     assert.match(text, /```text\nDeveloperError/);
