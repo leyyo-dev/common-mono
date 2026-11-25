@@ -10,6 +10,24 @@ import { defineAslRules, type AslRuleSet } from './rules.ts';
 export interface CallHandlerFields {
   /** The handler: its host class (FQN or name) and method, e.g. `velo.OrderController.create`. */
   readonly name: string;
+  /**
+   * What names the call within its kind, in one text that every reader shares (the writer of
+   * `createdBy` of leyyo/entity-mono, logs): written by the transport that opens the context, a
+   * bounded value, never one with ids or personal data in it.
+   *
+   * | Kind | Source | Example |
+   * | --- | --- | --- |
+   * | `http` | the route pattern, with the method in front unless it is `GET` | `/users/:id`, `PUT /users`, `DELETE /users/:id` |
+   * | `graphql` | the field resolved | `createOrder` |
+   * | `ws` | the event of the message | `chat.send` |
+   * | `grpc` | the service and the method | `orders.OrderService/Create` |
+   * | `event`, `mqtt` | the destination: a topic, a queue, a subscription filter | `orders.order-created`, `meters/+/reading` |
+   * | `cron` | the job | `nightly-cleanup` |
+   * | `cli` | the command | `db migrate` |
+   * | `command` | the command of CQRS | `PlaceOrder` |
+   * | `app` | the stage of the lifecycle | `bootstrap` |
+   */
+  readonly source: string;
   /** Whether the call succeeded; written when it ends. */
   readonly isOk: boolean;
   /** The name of the error class of a failed call, e.g. `NotFoundError`; written when it ends. */
@@ -20,13 +38,15 @@ export interface CallHandlerFields {
 
 /**
  * The running handler, written by `compileHandler`: its name when a call starts, its outcome when
- * it ends, inside the call's context, so the log line of a failed call carries it. Transports add
- * their own fields in sets of their own (`http`, `grpc`, `cron`...).
+ * it ends, inside the call's context, so the log line of a failed call carries it. Its `source` is
+ * written by the transport (the lifecycle for `app`). Transports add their own fields in sets of
+ * their own (`http`, `grpc`, `cron`...).
  */
 export const callHandler: AslRuleSet<CallHandlerFields> = defineAslRules<CallHandlerFields>(
   'leyyo.core.CallHandler',
   {
     name: { type: 'leyyo.core.PlainText', attribute: 'code.function.name' },
+    source: 'leyyo.core.PlainText',
     isOk: 'boolean',
     errorType: { type: 'leyyo.core.PlainText', attribute: 'error.type' },
     errorStatus: 'leyyo.core.Integer',

@@ -477,7 +477,7 @@ describe('call fields', () => {
     @Injectable()
     class Watcher {
       @OnBootstrap() start(): void {
-        stages.push(appCall.stage);
+        stages.push(appCall.stage, callHandler.source);
       }
     }
     const lifecycle = new Lifecycle({
@@ -485,7 +485,7 @@ describe('call fields', () => {
       registry: new Registry(),
     });
     await lifecycle.start();
-    testMatch.same(stages, ['bootstrap']);
+    testMatch.same(stages, ['bootstrap', 'bootstrap']);
   });
 
   test('[common-t252] messaging and cli fields belong to their kinds and are never propagated', () => {

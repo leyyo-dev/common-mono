@@ -14,7 +14,7 @@ import { stableTopologicalSort, type OrderConstraint } from '../registry/order.t
 import { registry as globalRegistry, type AnyClass, type Registry } from '../registry/registry.ts';
 import { hookDefOf, hooksOf, type HookCall, type HookStage } from './hooks.ts';
 import { callScope, runInScope } from '../handler/scope.ts';
-import { appCall } from '../asl/call.ctx.ts';
+import { appCall, callHandler } from '../asl/call.ctx.ts';
 import { logger } from '../log/logger.ts';
 import { provider } from '../provider/pool.ts';
 import { fieldGuard, permissionCheck, securityNeeds } from '../auth/auth.ts';
@@ -753,6 +753,7 @@ export class Lifecycle {
     this._state = next;
     if (callScope()?.kind === 'app') {
       appCall.set('stage', next);
+      callHandler.set('source', next);
     }
   }
 

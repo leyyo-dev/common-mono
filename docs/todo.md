@@ -16,6 +16,18 @@ is in `docs/STATUS.md`.
 
 #### cli
 
+- [cli-457][mid] Resolve a constant FQN in the manifest of `@leyyo/build`: 179 of 233 config
+  entries have no `fqn` because it is a constant
+  (`@Config(BROKER_KAFKA_CONFIG, { prefix: 'BROKER_KAFKA' })`,
+  leyyo/broker-mono `workspaces/kafka/src/config/kafka.config.ts:27`); the site reads them with
+  `getFqn` at run time meanwhile (leyyo-site, 2026-11-25).
+- [cli-458][mid] Write `doc` (the first JSDoc sentence) into every manifest entry; no entry has it,
+  so the site's `o-` pages of decorators, checks, DTOs and so on say only their kind and package
+  (`docs/site-home.md`, "Missing in the manifest").
+- [cli-459][low] See `BucketSftpConfig` (leyyo/bucket-mono `workspaces/sftp/src/config/sftp.config.ts:37`,
+  `forkConfig`) as a fork in the manifest's class chain, like the 16 other `forkConfig` sections;
+  its base is probably not exported, so the site can't link the forked keys.
+
 ### Phase 4
 
 #### cqrs and event sourcing
@@ -128,6 +140,9 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   - The `namespace` level (the user, 2026-11-20; see "Stereotypes and cards" in
     `docs/site-home.md`): the list of namespaces (every FQN prefix, nested) and queries by prefix,
     the objects classified under their namespace.
+  - The site's `o-` and `n-` pages (built 2026-11-25) read `objects` of
+    `src/data/catalogs.generated.json` of the site (`commands/manifest-catalogs.cjs`), made from
+    today's manifests; a richer catalog only has to reach that file.
 - [common-60][low] Add namespaces to portal: an account owns FQN scope roots and npm scopes, proven by a
   DNS TXT record, GitHub (`io.github.<user>`) or npm; `leyyo.*` and `@leyyo` reserved; needed
   before the first publish, not to sign up; the catalog and market accept objects only under owned
@@ -903,6 +918,20 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [entity-77][mid] Take `connectionScope` of sql-22 in `PooledEntityStore` and the entity hosts (`docs/edge.md` E9).
 - [entity-78][mid] Add `EntityLoop.tick(deadline)` (`loop-host.ts`) on the scheduled entry point of common-215, so the outbox relay, the workers and the feeders run without a loop of their own (`docs/edge.md` E11).
 - [entity-79][low] Set the edge defaults: a short time to live of the local cache with the shared cache authoritative, as the hub cannot reach every isolate (`entity-cache-clear.ts`) (`docs/edge.md`, "After 1.0").
+
+### From impala IAM (user, 2026-11-25)
+
+- [entity-80][hot] Let a repository filter on the token paths of `_auth` (today any `_auth.*` filter
+  is refused with `FilterFieldError`, checked on the memory store), on every store, with
+  `intersects` / `includes` over the token arrays and over `lineage`.
+  - impala/iam-mono's SDK (`recordAcls`, `recordSubject` of `workspaces/common`) needs it to find
+    the records under a parent: to fill `allowParents` / `denyParents` of `RecordSubject`, so a
+    deny on a parent reaches its children, and to rewrite a subtree when a record moves (today
+    the parent is fixed with the first ACL, `RecordAclMoveError`).
+  - The filter stays internal: never open to the filters of an HTTP caller (`pag.2.8`).
+- [entity-81][hot] Add a `revision` option to `Repo.setInternal(id, name, value)`, as `update` has:
+  a stale revision throws `RevisionConflictError`. impala/iam-mono's `recordAcls.set` reads the
+  record, checks the lineage and writes `_auth`; without it two writers can overwrite each other.
 
 ## graphdb
 
@@ -1877,8 +1906,8 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### From an outside review of the site (user, 2026-11-24)
 
-- [site-28][low] Show versions per API on the site, from the manifest: a "since 2.1" mark on every object (common-1296), a deprecated mark on every object of the catalogs (error, literal, environment key, ...) and a page of every deprecated object with its replacement and removal version (common-230); a removed or moved object stays on the site with "removed in 3.0" or "moved to ...", and so does the page of a removed developer error key (`/e-<key>/`), as services on older versions still print its address; the package docs at `/p-<name>.md` show the latest version only, and version folders wait for the first major after 1.0 (the user, 2026-11-24).
-- [site-31][low] Build the reference pages on `leyyo.dev` (the user, 2026-11-24/25; `docs/site-home.md`): `o-<fqn>` per object, `n-<namespace>` as the index of a namespace, `c-<ENV_KEY>` per environment key with its "Forked variables", each with its `.md` twin, from the catalog of common-59. Only after those pages are live (the user, 2026-11-25: not removed before), the catalogs of the site stop repeating them: the error catalog, the literal catalog and the environment keys become the list of their kind, a row per object with one line and a link to its page (as `/developer-error-keys/` lists the `e-` pages), with the search and filters; the details live only on the object pages. Each of these pages gets `noindex, follow` and stays out of the sitemap, like the `e-` pages without a message, hint or test (done 2026-11-25); its `.md` already gets `X-Robots-Tag: noindex` from `public/_headers`.
+- [site-28][low] Show the rest of the versions per API on the site, from the manifest: a "since 2.1" mark on every object (waits for common-1296), and a deprecated mark on every object of the catalogs (error, literal, environment key, ...) with a page of every deprecated object, its replacement and removal version (waits for common-230); the package docs at `/p-<name>.md` show the latest version only, and version folders wait for the first major after 1.0 (the user, 2026-11-24). Removed and moved objects, env keys and developer error keys keep their pages (done 2026-11-25, ledger `src/data/removed.json` of the site).
+  - Whoever removes or renames an FQN, an env key or a developer error key publishes the package with its version raised before the site regenerates: the ledger records the local version as "removed in".
 - [site-30][low] Add a version selector at the top right (the user, 2026-11-24), once a second line exists: the lines of the platform (`current`, `/v2/...`), Starlight's header overridden with a component of its own (the pages are `.astro` pages, so the `starlight-versions` plugin, which versions `src/content/docs`, does not cover them); on an `o-`, `n-` or `e-` page it leads to the same address in the other line, or says "removed in" / "added in" from `removed.json` and `since` (site-28); older lines point their canonical to the current page. Older lines keep only the `.md` twins of the reference pages (`e-`, `o-`, `n-`, `c-`; the user, 2026-11-25): one line of them is about 9000 files, and Cloudflare serves at most 20000 per version.
 
 ### AI-assisted development (user, 2026-11-22)
