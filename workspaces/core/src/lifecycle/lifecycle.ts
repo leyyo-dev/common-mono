@@ -694,8 +694,11 @@ export class Lifecycle {
     if (this._config.get(CommonConfig).kubernetesServiceHost === undefined) {
       return;
     }
-    const line = this._config.report().find((r) => r.key === 'DEPLOY_ENV');
-    if (line?.status !== 'default') {
+    // Both keys, each with the other as its alias: neither given leaves both at their default.
+    const given = this._config
+      .report()
+      .some((r) => (r.key === 'DEPLOY_ENV' || r.key === 'NODE_ENV') && r.status !== 'default');
+    if (given) {
       return;
     }
     throw new DeveloperError(

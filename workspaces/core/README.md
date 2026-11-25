@@ -518,6 +518,15 @@ The size of classes (public methods of a service, endpoints of a class) is not c
 `leyyo/max-methods` and `leyyo/max-endpoints` of `@leyyo/cli-eslint` check it in the editor, in
 `leyyo doctor` and in CI, with the limit in the project's ESLint config.
 
+## The environment of a process
+
+`CommonConfig.deployEnv` (`production`, `staging`, `test`, `development`) comes from `DEPLOY_ENV`,
+else `NODE_ENV`. Outside Kubernetes a process that sets neither runs as `development`, so a
+developer's machine needs nothing. In a pod (Kubernetes sets `KUBERNETES_SERVICE_HOST` in every
+one) neither is a developer error at start, `leyyo.core.environment.unset`: a pod states its
+environment, since running as `development` would make the entity schema at start and turn on
+development checks. Set `DEPLOY_ENV` in every deployment (env or ConfigMap).
+
 ## Tasks
 
 Work that needs the application's config and connections without serving (creating collections

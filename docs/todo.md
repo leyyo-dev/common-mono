@@ -16,6 +16,7 @@ is in `docs/STATUS.md`.
 
 #### cli
 
+- [common-1346][low] Move the shared suites out of the `/testing` entry of every data-source area (`brokerSuite`, `cacheSuite`, `queueSuite`, `pubsubSuite`, `mqttSuite`, `sqlSuite`, the document suites, ...) into an entry of their own (`/suite`): they import Vitest, so loading two `/testing` entries outside Vitest (a site example running `BrokerMemory` next to `CacheMemory`) fails with "Vitest failed to access its internal state" (leyyo-site, 2026-11-26).
 - [cli-468][low] Bring the template of `leyyo new <name> --mono` up to the rules (found with leyyo/delayed-mono, 2026-11-25): without `--scope` the packages are named `delayed`, not `@leyyo/delayed`; `leyyo g fqn` writes `defineNamespace('delayed')` instead of `leyyo.delayed`; the ESLint config still asks for `[1.4.2]` test titles instead of `[{{project}}-t12]` (`tst.2`), and has no `expect-expect` and `consistent-test-it` of flow-mono; `knip.json` lacks `ignoreDependencies: ["vitest"]` for a base package with `/testing`; the package test uses `it` and `expect`.
 - [cli-457][mid] Resolve a constant FQN in the manifest of `@leyyo/build`: 179 of 233 config
   entries have no `fqn` because it is a constant
@@ -660,7 +661,6 @@ manifest`).
 
 ### From impala IAM (user, 2026-11-25)
 
-- [cli-467][mid] Make the id counter of `commands/next-id.cjs` reusable as `leyyo id <project> [count] [--kind t|u|e|d]` (and `--check`), reading the `docs/ids.json` of the org it runs in (the nearest one up, or `--root`), so impala numbers its tests (`[iam-t{n}]`, `~/projects/impala/docs/ids.json`) with leyyo's tool instead of a copy (impala, 2026-11-25).
 - [cli-470][low] Add `leyyo generate` kinds for a security provider (a subclass of a provider of `@leyyo/security-*`, with `@Fqn(FQN)`) and a policy (leyyo-site `/tutorial-security/`, 2026-11-25).
 
 ## cloud
@@ -1831,8 +1831,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [security-177][low] Add a `@leyyo/security/testing` entry with a test security provider (a fixed
   subject, permissions and claims per call), so applications and leyyo packages test secured routes
   without a JWT (security-4 cycle, 2026-11-22).
-- [security-184][mid] Move the record ACL's parent and move machinery from impala/iam-mono (`workspaces/common/src` of `@impala-work/iam-common` 0.1.21) into leyyo (the user, 2026-11-25: "leyyo'ya taşınsın"; never write again in impala what leyyo has): `recordTree` (the classes above and below a record class from `@Contains`, any depth, a class may contain itself), `recordParents.of({ key, cls, tokens })` (on the ancestor classes the records whose `_auth.allowTokens` / `_auth.denyTokens` intersect the caller's tokens, read inside `queryFilters.without`, with a cap: allow cut, deny over the cap -> `'none'`), the atomic ACL writes (`setInternal` with `revision`, tries) and the moves (`_auth.isMoving` / `movingSince`, the records below rewritten top down from their parents until a pass changes none, in the call up to a limit, else in the background; `resume()` and a task for stopped moves). The token format (`<role>~<actor>`) and the `do.` / `ro.` ids stay impala's: its SDK only gives the tokens.
-  - Cache the parents by `cas` (10 min, 5 min negative), cleared on every pod by a broadcast channel of the hub of `@leyyo/core` when an ACL is written (today 30 s in impala, clearing only the writing pod).
+- [security-184][mid] Cache the parents of `recordParents` (`@leyyo/security-entity`) by `cas` (10 min, 5 min negative), cleared on every pod by a broadcast channel of the hub of `@leyyo/core` when an ACL is written; today they are kept 30 s in the process and cleared only on the writing pod (`SECURITY_RECORD_ACL_PARENTS_TTL_MS`). The rest of security-184 (recordTree, recordParents, recordAcls with moves and resume) moved into leyyo on 2026-11-26.
 - [security-185][low] Let record rules (`@Authorize` with `@Policy`) work on interface DTOs: today they need a record class, so a project with DTOs as interfaces (types.json) writes the rule as SQL by hand (leyyo-site `/tutorial-security/`, 2026-11-25).
 - [security-186][low] Let field rules (`@CanView`, `@DenyView`) reach interface DTOs: a tag of `@leyyo/rule-types` or a rule of `defineShape`, so a field is hidden from a caller who may not see it (leyyo-site `/tutorial-security/`, 2026-11-25).
 
