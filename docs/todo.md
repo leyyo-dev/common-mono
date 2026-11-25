@@ -957,6 +957,10 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### From impala IAM (user, 2026-11-25)
 
 - [entity-551][low] Publish an entity store on SQLite (`@leyyo/entity-sqlite`) for tutorials and small services; the rentals tutorial of the site uses plain `@leyyo/sql-sqlite` with migrations for lack of it.
+- [entity-562][low] Let a job or an event handler write in a given isolation: `entityContext.runIn(isolation,
+work)` (or an `isolation` option of `update`), so the isolation readers of the application are not
+  asked inside `work`. `@leyyo/flow-entity` needs it for the timeouts of isolated records (flow-67);
+  `readIn` and `stateIn` already read in a given isolation.
 
 ## flow
 
@@ -965,9 +969,9 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 
 ### fsm and entity
 
-- [flow-67][low] Let `@leyyo/flow-entity` move records of an isolated entity: the timeout's tie
-  carries the record's isolation values (`recordTies.of(..., { isolation })`), and the job reads the
-  record in them.
+- [flow-67][low] Let `@leyyo/flow-entity` move records of an isolated entity: the timeout's tie carries the
+  record's isolation values (`recordTies.of(..., { isolation })`), and the job reads and writes the
+  record in them. Waits for entity-562 (a write in a given isolation from a job).
 
 ### saga
 
@@ -998,14 +1002,10 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
   a counter of the container (`node-1`, `flow-1`), kept with the definition, never renumbered or
   given again; with `@leyyo/flow-types` and the engine.
 - [flow-22][low] Take the run record, lease, recovery and deadlines out of `@leyyo/flow-saga` into
-  `@leyyo/flow` (`workspaces/base`), shared by the sagas and the engine.
-- [flow-33][low] Add `@leyyo/flow-types` (`workspaces/types`, an `x-js-component`): the blueprint
-  (nodes, ports, edges, the version it was published with) and the connector descriptor (FQN,
-  version, kind, ports, input and output schema, secrets, defaults, look hints) as plain JSON types
-  (flow-mono `docs/design.md` section 4.1).
-- [flow-34][low] Add the connector pool of `@leyyo/flow-engine`: `attach` with the descriptor, the
-  JSON Schema derived from the input and output DTOs, the values checked with the same rules,
-  `execute` and `listen` (a trigger started and stopped with the lifecycle), no connector built in.
+  `@leyyo/flow` (`workspaces/base`), shared by the sagas and the engine; with the runner (flow-35),
+  when its needs are known.
+- [flow-34][low] Check the values of a connector given by a JSON Schema too (today only a DTO's field
+  rules check them), and start and stop the `listen` of triggers with the lifecycle of the runner.
 - [flow-35][low] Add the attached parts of the engine: the run store (memory, `@leyyo/flow-entity`),
   the delayer (in process, `@leyyo/delayed-entity`), the signal index and the queue (in process, queue-mono); a run
   is one record written once per step with its revision, nodes read and write their share through
