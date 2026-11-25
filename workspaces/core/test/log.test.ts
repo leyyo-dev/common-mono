@@ -142,7 +142,7 @@ describe('logger', () => {
     logger.error('plain', new TypeError('bad input'));
     testMatch.like(lines[0], {
       fields: { step: 2 },
-      error: { name: 'BaseError', message: 'Boom', params: { orderId: 1 } },
+      error: { name: 'leyyo.core.BaseError', message: 'Boom', params: { orderId: 1 } },
     });
     assert.ok(lines[0]?.error?.stack?.includes('Boom') === true);
     testMatch.same(lines[1]?.error, { name: 'unknown', message: 'just a string' });
@@ -516,10 +516,10 @@ describe('logger', () => {
     logger.error('native', native);
     logger.error('many', new AggregateError([new Error('a'), new Error('b')], 'both failed'));
     testMatch.same(lines[1]?.error?.causes, [
-      { name: 'BaseError', message: 'db down', alreadyLogged: true },
+      { name: 'leyyo.core.BaseError', message: 'db down', alreadyLogged: true },
     ]);
     testMatch.same(lines[2]?.error, {
-      name: 'BaseError',
+      name: 'leyyo.core.BaseError',
       message: 'db down',
       alreadyLogged: { logger: 'test.log.Repo', count: 2 },
     });

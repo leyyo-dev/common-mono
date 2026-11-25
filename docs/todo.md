@@ -292,10 +292,6 @@ new` under `npm run dev`), and keep the ".env not found. Continuing without it."
   - Decided (the user, 2026-11-24): the build fills `since` itself, as the `major.minor` of the version being built, comparing the FQNs with the manifest of the package's last published version (a new FQN takes the version being built), instead of a hand-written JSDoc `@since` that can be forgotten or mistyped; a hand-written one stays only for an object that moved between packages.
   - Decided (the user, 2026-11-24): every object of today is `since 2.0.0`, in every package (also the 62 below 2.x), not taken from the git history (it starts with the move into the monorepos, 2026-10-25, with no tags). Objects added later take the `major.minor` of the version that brings them, the versions that reach npm (npm.1.4), never a build number that stays on Verdaccio.
 - [common-1294][low] Name the hint of a developer error and warning the same in its params and in the text log: the params say `hint`, the block of the text log prints it as `why:`; one word for both (or a note where the formatter renames it), so code that reads `error.params` finds what a developer saw.
-- [common-1301][mid] Give `BaseError`, `MultipleError`, `DeveloperError`, `LateSetupError` and
-  `InvalidValueError` an FQN: they are defined in `base.error.ts`, which cannot use `@ErrorDef` (an
-  import cycle), so they show and are recorded under bare names (saga runs, items of a
-  `MultipleError`) (2026-11-24).
 - [common-1304][nth] Let a `@Config` or `@Settings` field say what its value varies by, so devops
   can lay out the Secrets, ConfigMaps and Helm values from the manifest (`@VariesBy(...)`, a literal
   list: `platform`, `project`, `environment`, `region`, `cluster`, `namespace`, `tenant` (a tenant
@@ -671,6 +667,8 @@ manifest`).
 
 ### From impala IAM (user, 2026-11-25)
 
+- [cli-467][mid] Make the id counter of `commands/next-id.cjs` reusable as `leyyo id <project> [count] [--kind t|u|e|d]` (and `--check`), reading the `docs/ids.json` of the org it runs in (the nearest one up, or `--root`), so impala numbers its tests (`[iam-t{n}]`, `~/projects/impala/docs/ids.json`) with leyyo's tool instead of a copy (impala, 2026-11-25).
+
 ## cloud
 
 ### Accounts (2026-11-22)
@@ -936,6 +934,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### From impala IAM (user, 2026-11-25)
 
 - [entity-551][low] Publish an entity store on SQLite (`@leyyo/entity-sqlite`) for tutorials and small services; the rentals tutorial of the site uses plain `@leyyo/sql-sqlite` with migrations for lack of it.
+- [entity-560][mid] Let the outbox hold deferred items: enqueue an item without a record write and with a `notBefore` time, run by `OutboxRelay` with its attempts, backoff, parking and claim, so a delayed, claimed, retried queue lives on the entity store (impala/iam-mono's write journal, access refreshes and webhook deliveries; queue-mono needs PostgreSQL or Redis, which is a cache only).
 
 ## graphdb
 
@@ -1754,6 +1753,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [security-177][low] Add a `@leyyo/security/testing` entry with a test security provider (a fixed
   subject, permissions and claims per call), so applications and leyyo packages test secured routes
   without a JWT (security-4 cycle, 2026-11-22).
+- [security-184][mid] Move the record ACL's parent and move machinery from impala/iam-mono (`workspaces/common/src` of `@impala-work/iam-common` 0.1.21) into leyyo (the user, 2026-11-25: "leyyo'ya taşınsın"; never write again in impala what leyyo has): `recordTree` (the classes above and below a record class from `@Contains`, any depth, a class may contain itself), `recordParents.of({ key, cls, tokens })` (on the ancestor classes the records whose `_auth.allowTokens` / `_auth.denyTokens` intersect the caller's tokens, read inside `queryFilters.without`, with a cap: allow cut, deny over the cap -> `'none'`), the atomic ACL writes (`setInternal` with `revision`, tries) and the moves (`_auth.isMoving` / `movingSince`, the records below rewritten top down from their parents until a pass changes none, in the call up to a limit, else in the background; `resume()` and a task for stopped moves). The token format (`<role>~<actor>`) and the `do.` / `ro.` ids stay impala's: its SDK only gives the tokens.
+  - Cache the parents by `cas` (10 min, 5 min negative), cleared on every pod by a broadcast channel of the hub of `@leyyo/core` when an ACL is written (today 30 s in impala, clearing only the writing pod).
 
 ## server
 
@@ -1880,8 +1881,11 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### Release, more proposals (user, 2026-11-22)
 
-- [site-32][mid] Write a coverage summary per package that the site's `/package-status/` reads: the `json-summary` reporter of Vitest coverage in every repo, the file committed or shipped in the package (to decide). Today no repo writes one; only a few stale HTML reports exist (leyyo/caller-mono `workspaces/gateway/coverage`). The page lists the tests and the objects of every package since 2026-11-25.
-- [site-33][low] Record the last run of each package against a real server or account: a committed file per repo (`docs/real-runs.json` with `{ package, target, date, result }`), a line added when a suite on an account passes (Cosmos, Neptune, HBase, Weaviate, AWS, Azure, ...); the site's `/package-status/` shows it.
+- [site-32][mid] Ship each package's coverage in the package, next to its manifest (the user, 2026-11-25): `dist/leyyo.coverage.json` = `{ "version": "<package version>", "total": <the "total" block of Vitest's coverage-summary.json> }`, no date in it, so the file stays stable; the site reads `total.{lines,statements,functions,branches}.pct` (its `/package-status/` Coverage column is built).
+  - Add `json-summary` to the coverage reporters of every repo, write the file when the package is published (a small command of `@leyyo/build` run by the build or prepublish step, from `vitest run --coverage`, so the numbers are those of the published version) and keep it inside the npm `files`.
+- [site-33][low] Record the runs against real servers per repo in `docs/real-runs.json` (the site's `/package-status/` "Last real run" column is built, 2026-11-25): `{ "runs": [ { "package": "@leyyo/graphdb-neptune", "target": "Amazon Neptune 1.4", "kind": "account", "date": "2026-11-25", "result": "pass", "tests": 41 } ] }`, append-only (the site keeps the newest line per package and target); `kind` is `account` (a cloud service or a paid plan), `server` (a real server the team runs), `container` (an image of the Docker catalog) or `emulator`; `result` is `pass` or `fail`, `date` `YYYY-MM-DD`, `tests` optional.
+  - A helper in `@leyyo/test` (or the shared suites) appends a line when a suite that needs a real server ran, only when its env keys were set, so a skipped suite writes nothing.
+  - Then the runs known already: Couchbase on `my-couchbase` (container), the emulator runs of Bigtable, Azurite and the Pub/Sub emulator.
 - [site-12][low] Let people try Leyyo in the browser (StackBlitz, WebContainers), after checking that they run Node.js 24 (the floor since 2026-11-25). It also needs leyyo 2.x on the public npm registry (registry.npmjs.org has `@leyyo/core` 1.1.3); publishing there is the user's decision.
 
 ## sms

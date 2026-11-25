@@ -199,7 +199,7 @@ describe('tracing', () => {
     assert.equal(result.ok, false);
     const [span] = tracer.spans;
     assert.equal(span?.error?.message, 'Locked');
-    assert.equal(span.attributes?.['error.type'], 'BaseError');
+    assert.equal(span.attributes?.['error.type'], 'leyyo.core.BaseError');
   });
 
   test('[common-t1085] a second tracer is refused; the reset unplugs it', async () => {

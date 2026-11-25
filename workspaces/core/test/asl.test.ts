@@ -571,7 +571,7 @@ describe('call outcome', () => {
     }
     testMatch.same(seen, [
       [true, undefined, undefined],
-      [false, 'BaseError', 409],
+      [false, 'leyyo.core.BaseError', 409],
     ]);
   });
 });

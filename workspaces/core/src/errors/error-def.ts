@@ -1,7 +1,15 @@
 import { classFqnOf, Namespace, setFqn, type FqnName } from '../registry/fqn.ts';
 import { registry, type DecoratorDef } from '../registry/registry.ts';
 import { kindTool, type ErrorClass } from './kind.ts';
-import { assignItems, createError, defineHidden, DeveloperError, BaseError } from './base.error.ts';
+import {
+  assignItems,
+  createError,
+  defineHidden,
+  DeveloperError,
+  BaseError,
+  InvalidValueError,
+  LateSetupError,
+} from './base.error.ts';
 import { assertErrorGroup } from './group.ts';
 import { MultipleError } from './multiple.error.ts';
 import { errorPool } from './error-pool.ts';
@@ -33,9 +41,21 @@ export interface ErrorDefOptions {
   readonly isShown?: boolean;
 }
 
-errorPool.register(BaseError);
-errorPool.register(MultipleError);
-errorPool.register(DeveloperError);
+// The base error classes are defined where @ErrorDef cannot reach them (`base.error.ts` and
+// `multiple.error.ts` load before the registry: an import cycle), so they get their FQNs here,
+// after the registry and before the pool records them (common-1301). Names are written out, never
+// read from the classes, which a bundler may rename.
+const CORE_ERRORS = new Namespace('leyyo.core');
+for (const [cls, name] of [
+  [BaseError, 'BaseError'],
+  [MultipleError, 'MultipleError'],
+  [DeveloperError, 'DeveloperError'],
+  [LateSetupError, 'LateSetupError'],
+  [InvalidValueError, 'InvalidValueError'],
+] as const) {
+  setFqn(cls, CORE_ERRORS.of(name));
+  errorPool.register(cls);
+}
 
 const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>({
   fqn: 'leyyo.core.ErrorDef',
