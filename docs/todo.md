@@ -667,20 +667,9 @@ manifest`).
 - [cli-461][low] `leyyo g error` writes the message with its params (`Bike taken: {{bikeId}}, {{rentalId}}`) into both the class and `en.json`; without the i18n package the answer takes the `@ErrorDef` message, so the `en.json` copy is unused there. Decide which one the generator writes.
 - [cli-462][low] When a generator refuses an existing file (`g fqn` after `leyyo new` wrote `src/namespace.ts`), say that it exists and how to change it.
 - [cli-463][low] `g remote` without `@leyyo/http` suggests `npm i @leyyo/http -w my-api`; `-w` only fits a monorepo.
-- [cli-464][low] `leyyo.namespace.prefix` of package.json keeps the old value after a given prefix replaces it, and `doctor` does not see it; `g dto` writes `@Fqn(FQN)` (the namespace object) instead of `@Fqn(FQN.of(...))`.
+- [cli-464][low] `leyyo.namespace.prefix` of package.json keeps the old value after a given prefix replaces it, and `doctor` does not see it; `g dto` writes `@Fqn(FQN)`, which is the intended short form (the class name is added), not a bug.
 
 ### From impala IAM (user, 2026-11-25)
-
-- [cli-465][hot] Let `leyyo gen` give an FQN to the literals and template literal aliases of a
-  types-only package (`-types`, no `@leyyo/core`, so it registers nothing, `lit.1.4`): a
-  `(typeof ITEMS)[number]` alias with the `leyyo-define:literal` marker is no shape and has no
-  manifest entry, so every field of that type is a problem in the package and "left out" in its
-  users; a generic template alias (`` type TypedId<T extends TypeCode> = `${T}.${string}` ``) is
-  the same, though the design says simple templates become a `Matches` pattern and
-  `(typeof ITEMS)[number]` is supported. impala/iam-mono works around it with
-  `leyyo.fill.replace` (to the base package's `defineLiteral` FQNs and `leyyo.core.PlainText`).
-  Record such literals in the types-only package's `types.json` (or find the base package's
-  registration), and write template aliases as patterns.
 
 ## cloud
 
@@ -946,17 +935,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From impala IAM (user, 2026-11-25)
 
-- [entity-80][hot] Let a repository filter on the token paths of `_auth` (today any `_auth.*` filter
-  is refused with `FilterFieldError`, checked on the memory store), on every store, with
-  `intersects` / `includes` over the token arrays and over `lineage`.
-  - impala/iam-mono's SDK (`recordAcls`, `recordSubject` of `workspaces/common`) needs it to find
-    the records under a parent: to fill `allowParents` / `denyParents` of `RecordSubject`, so a
-    deny on a parent reaches its children, and to rewrite a subtree when a record moves (today
-    the parent is fixed with the first ACL, `RecordAclMoveError`).
-  - The filter stays internal: never open to the filters of an HTTP caller (`pag.2.8`).
-- [entity-81][hot] Add a `revision` option to `Repo.setInternal(id, name, value)`, as `update` has:
-  a stale revision throws `RevisionConflictError`. impala/iam-mono's `recordAcls.set` reads the
-  record, checks the lineage and writes `_auth`; without it two writers can overwrite each other.
 - [entity-551][low] Publish an entity store on SQLite (`@leyyo/entity-sqlite`) for tutorials and small services; the rentals tutorial of the site uses plain `@leyyo/sql-sqlite` with migrations for lack of it.
 
 ## graphdb
