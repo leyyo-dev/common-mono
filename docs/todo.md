@@ -961,19 +961,13 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ## flow
 
 The flows of leyyo/flow-mono (2026-11-25): `@leyyo/flow-fsm`, `@leyyo/flow-saga` (moved from
-leyyo/saga-mono), the planned `@leyyo/flow-entity` and the flow engine; see its `docs/design.md`.
+leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `docs/design.md`.
 
-### fsm
+### fsm and entity
 
-- [flow-18][low] Add timed moves (flow-mono `docs/design.md` section 3): a
-  `timeout: { after, to?, action?, trigger? }` on a state in `@leyyo/flow-fsm` (an ISO 8601
-  duration or a function of the document),
-  scheduled by `@leyyo/flow-entity` as an `EntityDelayedJob` tied with `recordTies`, cancelled when
-  the record leaves the state, once per entry; `trigger` starts a flow or an event through the
-  outbox after the save.
-- [flow-19][low] Add `@leyyo/flow-entity` in `workspaces/entity`: a machine tied to the status
-  field of an entity of `@leyyo/entity` (through `beforeUpdate` and `actionsOf` of its repository),
-  the move saved with the record's revision, its event in the outbox in the same transaction.
+- [flow-67][low] Let `@leyyo/flow-entity` move records of an isolated entity: the timeout's tie
+  carries the record's isolation values (`recordTies.of(..., { isolation })`), and the job reads the
+  record in them.
 
 ### saga
 
