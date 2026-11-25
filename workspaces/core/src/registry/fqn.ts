@@ -7,7 +7,13 @@ const FQN_PATTERN = /^[A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$-]*)*$/;
 type Target = object;
 
 const fqnOf = new WeakMap<Target, string>();
-const targetOf = new Map<string, WeakRef<Target>>();
+/**
+ * The target of each FQN, held strongly: a type named only by its FQN text (`'x.SysUserViewDto |
+ * undefined'`) must stay findable; with a weak reference a collection removed it and the type
+ * resolved no more (common-1339). FQNs are given to classes and objects that live as long as their
+ * module, so nothing is kept that would be freed otherwise.
+ */
+const targetOf = new Map<string, Target>();
 /** Targets whose FQN was read while they had none; assigning one later would make that read stale. */
 const readBeforeSet = new WeakSet<Target>();
 
@@ -56,7 +62,7 @@ export function setFqn(target: Target, fqn: string): void {
       },
     );
   }
-  const owner = targetOf.get(fqn)?.deref();
+  const owner = targetOf.get(fqn);
   if (owner !== undefined && owner !== target) {
     throw new DeveloperError('leyyo.core.fqn.duplicated', `FQN "${fqn}" is already used`, {
       fqn,
@@ -65,7 +71,7 @@ export function setFqn(target: Target, fqn: string): void {
     });
   }
   fqnOf.set(target, fqn);
-  targetOf.set(fqn, new WeakRef(target));
+  targetOf.set(fqn, target);
 }
 
 /**
@@ -109,7 +115,7 @@ export function nameOf(target: Target): string {
 
 /** Returns the target that owns the FQN, if it is still alive. */
 export function findByFqn(fqn: string): Target | undefined {
-  return targetOf.get(fqn)?.deref();
+  return targetOf.get(fqn);
 }
 
 let anonymousCounter = 0;

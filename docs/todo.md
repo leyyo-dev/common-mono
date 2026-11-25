@@ -305,10 +305,11 @@ new` under `npm run dev`), and keep the ".env not found. Continuing without it."
   unmarked. A value that never changes is a constant in code, one changed while running is a
   `@Settings` value; a value of the pod (`HOSTNAME`, a StatefulSet ordinal) comes from Kubernetes,
   not the values. Secret or ConfigMap comes from `@Secret` already (the user, 2026-11-25).
-- [common-1335][mid] Give `PageQuery` of `@leyyo/common-http` an FQN that `leyyo gen` records, so a handler typed `list(input: PageQuery)` starts without `@Input(PageQuery)`; today `gen` says "PageQuery has no FQN in @leyyo/common-http" and the start fails with `leyyo.core.handler.untyped-input` (leyyo-site tutorial, 2026-11-25).
-- [common-1336][mid] Check SIGTERM against the drain and shutdown docs: a served app that gets SIGTERM exits with no `stopping` log, and no SIGTERM handler of the lifecycle was found in core (leyyo-site tutorial, 2026-11-25). The signals are handled by `@leyyo/app-infra` (`shutdown.ts`, see app-35), which the tutorial's app does not import: decide whether an app without it should drain on SIGTERM too.
+- [common-1336][mid] Check SIGTERM against the drain and shutdown docs (with common-214, which gives core the signals): a served app that gets SIGTERM exits with no `stopping` log, and no SIGTERM handler of the lifecycle was found in core (leyyo-site tutorial, 2026-11-25). The signals are handled by `@leyyo/app-infra` (`shutdown.ts`, see app-35), which the tutorial's app does not import: decide whether an app without it should drain on SIGTERM too.
 - [common-1337][low] Reword the message of `leyyo.core.PlainText` with a length rule: "Must be a text of 3 to 20 characters on any lines" reads oddly (`lines: any`).
 - [common-1338][low] Decide how a branded type of a shared interface (`Email`) is passed by a client of the remote: today a plain string needs a cast (`as Email`) (leyyo-site tutorial, 2026-11-25).
+
+### From impala IAM (user, 2026-11-25)
 
 ## app
 
@@ -662,11 +663,24 @@ manifest`).
 - [cli-437][low] Keep the agent context of an application current: after `leyyo add` and `leyyo update`, list the `dist/llms.md` of the installed `@leyyo/*` packages in `AGENTS.md` (or a file it points to), so an agent reads the docs of the versions installed and of nothing else.
 - [cli-438][low] Add `leyyo mcp`, an MCP server for coding agents: the routes, config keys and manifest of the project, `leyyo doctor` and `leyyo fill` with their findings as JSON, and the search of cli-439.
 - [cli-439][low] Add `leyyo search <words> [--kind driver|validator|pipe|literal|error|config]`: find in the manifests of the published `@leyyo/*` packages (later market's catalog, common-54) what a project can use, with its FQN, package and site page, and `--json` for agents; `leyyo add` installs what it found.
-- [cli-460][mid] Stop the dev server with `npm run dev`: the `WatchedCommand` of `gen --watch --run` spawns the server detached and relies on its own SIGTERM handler, so `kill -- -<pgid>` left `node src/main.ts` on port 3000 (parent 1) in 2 of 7 quick stops (leyyo-site tutorial, 2026-11-25).
+- [cli-460][mid] Verify with a real `npm run dev` that a stop ends the dev server: `WatchedCommand` of `gen --watch --run` now stops on SIGINT, SIGTERM and SIGHUP, waits up to 5 s after SIGTERM for the group, then SIGKILLs it, and kills the group again on exit (2026-11-25, not yet run end to end); the leyyo-site tutorial saw `node src/main.ts` left on port 3000 in 2 of 7 quick stops.
 - [cli-461][low] `leyyo g error` writes the message with its params (`Bike taken: {{bikeId}}, {{rentalId}}`) into both the class and `en.json`; without the i18n package the answer takes the `@ErrorDef` message, so the `en.json` copy is unused there. Decide which one the generator writes.
 - [cli-462][low] When a generator refuses an existing file (`g fqn` after `leyyo new` wrote `src/namespace.ts`), say that it exists and how to change it.
 - [cli-463][low] `g remote` without `@leyyo/http` suggests `npm i @leyyo/http -w my-api`; `-w` only fits a monorepo.
 - [cli-464][low] `leyyo.namespace.prefix` of package.json keeps the old value after a given prefix replaces it, and `doctor` does not see it; `g dto` writes `@Fqn(FQN)` (the namespace object) instead of `@Fqn(FQN.of(...))`.
+
+### From impala IAM (user, 2026-11-25)
+
+- [cli-465][hot] Let `leyyo gen` give an FQN to the literals and template literal aliases of a
+  types-only package (`-types`, no `@leyyo/core`, so it registers nothing, `lit.1.4`): a
+  `(typeof ITEMS)[number]` alias with the `leyyo-define:literal` marker is no shape and has no
+  manifest entry, so every field of that type is a problem in the package and "left out" in its
+  users; a generic template alias (`` type TypedId<T extends TypeCode> = `${T}.${string}` ``) is
+  the same, though the design says simple templates become a `Matches` pattern and
+  `(typeof ITEMS)[number]` is supported. impala/iam-mono works around it with
+  `leyyo.fill.replace` (to the base package's `defineLiteral` FQNs and `leyyo.core.PlainText`).
+  Record such literals in the types-only package's `types.json` (or find the base package's
+  registration), and write template aliases as patterns.
 
 ## cloud
 
@@ -1107,7 +1121,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [http-36][mid] Type `SignTool.hmac` as `Uint8Array` instead of `Buffer` (`workspaces/signers/src/sign-tool.ts` near 69) (`docs/edge.md` E6).
 - [http-37][low] Move `nodeBodyOf` out of the client base into a helper the axios, got, superagent and undici providers import, so the base and `http-fetch` carry no `node:stream` (`workspaces/base/src/provider.ts` near 394) (`docs/edge.md`, "After 1.0").
-- [http-259][mid] Let `@Remote` read the input of a route typed by an interface (its record in `types.json`): `classOf` of `@leyyo/common-http` (`route.ts`) resolves only classes registered by FQN, so `inputClass` is undefined and the remote fills no path param and sends the whole input as the body: `@Get('/:id') one(input: RentalId)` fails with `leyyo.http.remote.missing-path-param`. The common-http README says interface routes work for `@Remote` (leyyo-site tutorial, 2026-11-25).
 
 ## i18n
 
