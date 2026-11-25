@@ -35,13 +35,6 @@ is in `docs/STATUS.md`.
 - [common-15][nth] Add event sourcing: the state of a record built from its stored events, with
   snapshots.
 
-### From Spring (user, 2026-11-15)
-
-What Spring has and Leyyo lacks.
-
-- [common-47][low] Add a state machine (Spring Statemachine): states, transitions and guards, tied to an
-  entity's status field.
-
 ### Comparisons with other frameworks (user, 2026-11-15)
 
 Done so far: NestJS (`docs/nestjs-comparison.md`), Spring, ASP.NET Core and Laravel (the sections
@@ -280,7 +273,7 @@ the settings, what changes while running, and its page on the site (site-1).
     `--skipped` of leyyo/site's `error-keys.cjs`; the script could skip a key that is a parameter of
     its function;
   - two placeholders name a local, not a param: `{short}` of `leyyo.rule.invalid-option` (param
-    `rule`) and `{fqn}` of `leyyo.saga.invalid-step` (param `saga`).
+    `rule`) and `{fqn}` of `leyyo.flow.saga.invalid-step` (param `saga`).
 - [common-1292][low] Write text log lines instead of JSON on a developer machine (the app of `leyyo
 new` under `npm run dev`), and keep the ".env not found. Continuing without it." line of
   `--env-file-if-exists` out of a newcomer's first run (leyyo-site, getting-started, 2026-11-22).
@@ -935,6 +928,77 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [entity-551][low] Publish an entity store on SQLite (`@leyyo/entity-sqlite`) for tutorials and small services; the rentals tutorial of the site uses plain `@leyyo/sql-sqlite` with migrations for lack of it.
 - [entity-560][mid] Let the outbox hold deferred items: enqueue an item without a record write and with a `notBefore` time, run by `OutboxRelay` with its attempts, backoff, parking and claim, so a delayed, claimed, retried queue lives on the entity store (impala/iam-mono's write journal, access refreshes and webhook deliveries; queue-mono needs PostgreSQL or Redis, which is a cache only).
+
+## flow
+
+The flows of leyyo/flow-mono (2026-11-25): `@leyyo/flow-fsm`, `@leyyo/flow-saga` (moved from
+leyyo/saga-mono), the planned `@leyyo/flow-entity` and the flow engine; see its `docs/design.md`.
+
+### fsm
+
+- [flow-18][low] Decide the timed moves of a state (flow-mono `docs/design.md` section 3): a timeout
+  declared as data in `@leyyo/flow-fsm`, scheduled by `@leyyo/flow-entity` as a deferred job
+  (delayed-7 of leyyo/delayed-mono, which already carries what flow needs: the expected state or revision, and a told skip).
+- [flow-19][low] Add `@leyyo/flow-entity` in `workspaces/entity`: a machine tied to the status
+  field of an entity of `@leyyo/entity` (through `beforeUpdate` and `actionsOf` of its repository),
+  the move saved with the record's revision, its event in the outbox in the same transaction.
+
+### saga
+
+- [flow-27][low] Wait for the reply of a command sent through a queue (`@leyyo/cqrs-queue`), so a step
+  may be handled by a worker: the run waits (`waiting`, with the job id) until the reply comes
+  (request and reply over the queue, cqrs-1). Until then a step routed to a queue counts as done
+  when its job is queued; also refuse such a step at start once `@leyyo/cqrs` tells which transport
+  a class is routed to. (Was saga-1.)
+- [flow-28][low] Wait for an event as a step (an order paid by a bank transfer, a parcel delivered),
+  with a deadline after which the run is undone; the same wait as the engine's signal. (Was saga-2.)
+- [flow-29][low] Give a whole run a deadline (`timeoutMs` of the saga): past it, the run is undone even
+  while its steps keep failing at runtime; a deferred job like flow-18. (Was saga-3.)
+- [flow-30][low] Let a person act on a `failed` run: try its compensation again from where it stopped,
+  or close it as handled; count the runs by saga and status in metrics
+  (`saga_runs_total{saga, status}`, the duration of a run). (Was saga-4.)
+- [flow-31][low] Add a Temporal driver (`@leyyo/flow-saga-temporal`) when long-running processes are
+  needed: waits of days, human approvals and signals, timers, branching flows, replies from a queue
+  (the user, 2026-11-18). The step definitions (`run` / `compensate` as commands) stay the same; the
+  driver keeps the state and the recovery in Temporal instead of the entity store. The cost: a
+  Temporal cluster (or Temporal Cloud), workflow code in its deterministic sandbox (no asl or DI
+  there, only in activities), and the state outside the service's own database (no outbox in the
+  same transaction). See flow-mono `docs/design.md` section 5.7; weigh it against the engine
+  (flow-20). (Was saga-5.)
+- [flow-32][low] Fix the README and the JSDoc of `saga.ts`: they build commands with `X.of({...})`,
+  but `CommandDto` of `@leyyo/cqrs` has no static `of` (found by the site session, 2026-11-22).
+  (Was saga-7.)
+
+### engine
+
+- [flow-20][low] Decide the split of the flow engine (flow-mono `docs/design.md` section 4): the
+  engine as a library in leyyo; the editor, an inbox of approvals and business layers left to the
+  application built on it.
+- [flow-21][low] Decide whether the engine needs events (names for moves) in `@leyyo/flow-fsm`.
+- [flow-22][low] Take the run record, lease, recovery and deadlines out of `@leyyo/flow-saga` into
+  `@leyyo/flow` (`workspaces/base`), shared by the sagas and the engine.
+- [flow-33][low] Add `@leyyo/flow-types` (`workspaces/types`, an `x-js-component`): the blueprint
+  (nodes, ports, edges, the version it was published with) and the connector descriptor (FQN,
+  version, kind, ports, input and output schema, secrets, defaults, look hints) as plain JSON types
+  (flow-mono `docs/design.md` section 4.1).
+- [flow-34][low] Add the connector pool of `@leyyo/flow-engine`: `attach` with the descriptor, the
+  JSON Schema derived from the input and output DTOs, the values checked with the same rules,
+  `execute` and `listen` (a trigger started and stopped with the lifecycle), no connector built in.
+- [flow-35][low] Add the attached parts of the engine: the run store (memory, `@leyyo/flow-entity`),
+  the delayer (in process, delayed-7), the signal index and the queue (in process, queue-mono); a run
+  is one record written once per step with its revision, nodes read and write their share through
+  `ctx.state`.
+- [flow-36][low] Add the built-in logic nodes on the same descriptor: if, switch, foreach, while (with
+  `maxIterations`), merge `any` / `all` (`any` cancels the late branches), wait for a signal, delay
+  and retry.
+- [flow-37][low] Add the blueprint store as an attached part of the engine: in memory for tests and
+  flows defined in code, on entities in `@leyyo/flow-entity`, a record's `draft` / `published` /
+  `archived` moved by a machine of `@leyyo/flow-fsm`, a published version never changed (flow-mono
+  `docs/design.md` section 4.2).
+- [flow-38][low] Add the `flow-call` logic node: the callee a run of its own naming the caller, the
+  modes wait and start, the version pinned when the callee starts, cycles refused at publishing, a
+  depth limit at run time, cancellation passed down, `$ctx` passed and the tenant kept, the called
+  flows in the manifest of an export and in the preflight of an import.
 
 ## graphdb
 
@@ -1632,38 +1696,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   of input and output), the outward side of rule-14: form libraries and typed clients that take a
   Standard Schema then run the same rules as the server, with the issues' paths and texts of the
   one `ValidationError`.
-
-## saga
-
-### Steps
-
-- [saga-1][low] Wait for the reply of a command sent through a queue (`@leyyo/cqrs-queue`), so a step may
-  be handled by a worker: the run waits (`waiting`, with the job id) until the reply comes
-  (request and reply over the queue, cqrs-1). Until then a step routed to a queue
-  counts as done when its job is queued; also refuse such a step at start once `@leyyo/cqrs` tells
-  which transport a class is routed to.
-- [saga-2][low] Wait for an event as a step (an order paid by a bank transfer, a parcel delivered), with
-  a deadline after which the run is undone.
-- [saga-3][low] Give a whole run a deadline (`timeoutMs` of the saga): past it, the run is undone even
-  while its steps keep failing at runtime.
-
-### Operations
-
-- [saga-4][low] Let a person act on a `failed` run: try its compensation again from where it stopped,
-  or close it as handled; count the runs by saga and status in metrics
-  (`saga_runs_total{saga, status}`, the duration of a run).
-
-### Drivers
-
-- [saga-5][low] Add a Temporal driver (`@leyyo/saga-temporal`) when long-running processes are needed:
-  waits of days, human approvals and signals, timers, branching flows, replies from a queue (the
-  user, 2026-11-18). The step definitions (`run` / `compensate` as commands) stay the same; the
-  driver keeps the state and the recovery in Temporal instead of the entity store. The cost: a
-  Temporal cluster (or Temporal Cloud), workflow code in its deterministic sandbox (no asl or DI
-  there, only in activities), and the state outside the service's own database (no outbox in the
-  same transaction). See `design.md` section 7.
-- [saga-7][low] Fix the README and the JSDoc of `saga.ts`: they build commands with `X.of({...})`,
-  but `CommandDto` of `@leyyo/cqrs` has no static `of` (found by the site session, 2026-11-22).
 
 ## scheduler
 

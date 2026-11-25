@@ -10,7 +10,7 @@ guide among them) and its npm packages give it on that day. Documentation, websi
 adoption are left out on purpose. Sources: the code of leyyo/core, leyyo/common-i18n,
 leyyo/server-mono, leyyo/http-mono, leyyo/security-mono, leyyo/rule-mono, leyyo/test-mono,
 leyyo/caller-mono, leyyo/app-mono, leyyo/cli-mono, leyyo/util-mono, leyyo/cache-mono,
-leyyo/sql-mono, leyyo/entity-mono, leyyo/saga-mono, leyyo/protect-mono, leyyo/graphql-mono and the
+leyyo/sql-mono, leyyo/entity-mono, leyyo/flow-mono, leyyo/protect-mono, leyyo/graphql-mono and the
 `orders` service of leyyo/playbook-mono.
 
 Leyyo is in development and not published yet; what is still being built is listed at the end and
@@ -689,7 +689,7 @@ gives is covered by `overrides` above.
   Nest has none of them built in; teams add `typeorm-transactional` or the transactional plugin of
   `nestjs-cls`, a retry or breaker library of their choice, and `cacheManager` by hand
   (`CacheInterceptor` caches whole HTTP answers only).
-- **Sagas** (leyyo/saga-mono, `@leyyo/saga`): orchestrated sagas whose steps are `@leyyo/cqrs`
+- **Sagas** (leyyo/flow-mono, `@leyyo/flow-saga`): orchestrated sagas whose steps are `@leyyo/cqrs`
   commands with compensating commands; a refused step (4xx) undoes the completed ones, last first,
   a runtime failure is tried again first; the run is an entity record written after every step
   with its revision, and its end event (`completed`, `compensated`, `failed`) goes to the entity
@@ -698,8 +698,8 @@ gives is covered by `overrides` above.
   `@nestjs/cqrs` sagas are RxJS streams in memory: no state, no compensation, nothing survives the
   process. Temporal is left out of the first driver on purpose (a cluster beside every
   application, no call context or DI in its workflow sandbox, state outside the service's
-  database; saga-mono `docs/design.md` section 7); a Temporal driver is planned for processes that
-  wait for days (saga-mono todo [5]).
+  database; flow-mono `docs/design.md` section 5.7); a Temporal driver is planned for processes that
+  wait for days (flow-31).
 
 - **Stereotypes and hooks:** every class has a role the tools read, and every area reports what it
   has (connections, endpoints, jobs) to a central registry through hooks (`docs/hooks.md`):
