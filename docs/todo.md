@@ -1128,7 +1128,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [llm-13][low] `workspaces.md` writes `baseURL`; the config field is `baseUrl`.
-- [llm-14][low] `docs/design.md` puts `retryAfterMs` on `LlmQuotaError` itself; it is in `e.params`.
 
 ### From the SDK list (user, 2026-11-18)
 
@@ -1873,8 +1872,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
-- [site-7][mid] Close the coverage gaps found on 2026-11-22 (`node commands/coverage.cjs`): pages for scheduler-mono, llm-mono, legacy-mono, util-mono (`@Retryable`, `@CircuitBreaker`), history-mono, template-mono and text-mono; the call scope (`CallScoped`, `complete`/`fail`/`release`, `call-scope-captured`) and the method decorators (`defineMethodInterceptor`) on the platform pages; media-type versioning, the trusted-proxy model, the config server client, lease fencing, the cache revision guard and single flight on their pages.
-  - Also without a page of their own (`node commands/coverage.cjs`, 2026-11-24; 29% of 5717 exported names written): i18n-mono (1%), grpc-mono (4%), graphql-mono (8%), websocket-mono (8%), cqrs-mono (17%), protect-mono (8%).
+- [site-7][mid] Close the coverage gaps found on 2026-11-22 (`node commands/coverage.cjs`; the repo pages are done 2026-11-25): the call scope (`CallScoped`, `complete`/`fail`/`release`, `call-scope-captured`) and the method decorators (`defineMethodInterceptor`) on the platform pages; media-type versioning, the trusted-proxy model, the config server client, lease fencing, the cache revision guard and single flight on their pages.
 
 ### From an outside review of the site (user, 2026-11-24)
 
