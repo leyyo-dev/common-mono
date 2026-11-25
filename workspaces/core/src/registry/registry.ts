@@ -167,8 +167,26 @@ export type ConflictTarget = DecoratorRef | DecoratorFactory<unknown> | string;
  */
 export type DecoratorLike = DecoratorRef | DecoratorFactory<unknown>;
 
-/** A decorator usable on any target; the registry checks the target at run time. */
-export type UniversalDecorator = (value: unknown, context: DecoratorContext) => void;
+/**
+ * The context of a class whose constructor is protected or private (`class VeloSecurity extends
+ * JwtSecurityProvider`): TypeScript's own `ClassDecoratorContext<C>` needs a public constructor,
+ * so a decorator typed with `DecoratorContext` alone cannot be put on such a class (TS1238).
+ */
+export interface RestrictedClassContext {
+  readonly kind: 'class';
+  readonly name: string | undefined;
+  addInitializer(initializer: (this: unknown) => void): void;
+  readonly metadata: DecoratorMetadata;
+}
+
+/**
+ * A decorator usable on any target, also a class with a protected constructor; the registry
+ * checks the target at run time.
+ */
+export type UniversalDecorator = (
+  value: unknown,
+  context: DecoratorContext | RestrictedClassContext,
+) => void;
 
 const ENTRIES = Symbol.for('leyyo.core.registry.entries');
 const CLEAR = Symbol.for('leyyo.core.registry.clear');
@@ -492,8 +510,9 @@ export class DecoratorDef<O = undefined> implements DecoratorRef {
    */
   decorate(...args: undefined extends O ? [options?: O] : [options: O]): UniversalDecorator {
     const options = this.resolveOptions(args[0]);
-    return (value: unknown, context: DecoratorContext) =>
-      this._registry.$leyyo.apply(this, options, value, context);
+    // A restricted class context is a class context at run time.
+    return (value: unknown, context: DecoratorContext | RestrictedClassContext) =>
+      this._registry.$leyyo.apply(this, options, value, context as DecoratorContext);
   }
 }
 

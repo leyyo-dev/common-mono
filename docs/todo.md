@@ -661,6 +661,7 @@ manifest`).
 ### From impala IAM (user, 2026-11-25)
 
 - [cli-467][mid] Make the id counter of `commands/next-id.cjs` reusable as `leyyo id <project> [count] [--kind t|u|e|d]` (and `--check`), reading the `docs/ids.json` of the org it runs in (the nearest one up, or `--root`), so impala numbers its tests (`[iam-t{n}]`, `~/projects/impala/docs/ids.json`) with leyyo's tool instead of a copy (impala, 2026-11-25).
+- [cli-470][low] Add `leyyo generate` kinds for a security provider (a subclass of a provider of `@leyyo/security-*`, with `@Fqn(FQN)`) and a policy (leyyo-site `/tutorial-security/`, 2026-11-25).
 
 ## cloud
 
@@ -752,6 +753,7 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ### stores
 
+- [delayed-41][low] Add Spanner to `@leyyo/delayed-sql` (`@leyyo/newsql-spanner`, `tech` `spanner`): its DDL (`PRIMARY KEY (id)` after the columns, through the driver's schema updates), named `@p1` parameters and a claim in steps; run the shared suite on `my-spanner-emulator`.
 - [delayed-6][mid] Add `@leyyo/delayed-document` in `workspaces/document`: the store on a store of
   `@leyyo/document`, like `@leyyo/scheduler-document`.
 
@@ -1567,6 +1569,7 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
 - [protect-45][low] Let encrypted fields be searched: a blind index (an HMAC of the value under a key of the ring) next to an `@Encrypted` field that is marked searchable, with leyyo/entity-mono.
+- [protect-47][low] Add `@leyyo/protect-sql`: a key store on a SQL pool with its own host ordered after the pool and its migrations and before `ProtectionHost`, as `@leyyo/protect-entity` does for entity stores; today the application writes that host itself (README "A store of your own", 2026-11-25).
 
 ## pubsub
 
@@ -1823,6 +1826,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   without a JWT (security-4 cycle, 2026-11-22).
 - [security-184][mid] Move the record ACL's parent and move machinery from impala/iam-mono (`workspaces/common/src` of `@impala-work/iam-common` 0.1.21) into leyyo (the user, 2026-11-25: "leyyo'ya taşınsın"; never write again in impala what leyyo has): `recordTree` (the classes above and below a record class from `@Contains`, any depth, a class may contain itself), `recordParents.of({ key, cls, tokens })` (on the ancestor classes the records whose `_auth.allowTokens` / `_auth.denyTokens` intersect the caller's tokens, read inside `queryFilters.without`, with a cap: allow cut, deny over the cap -> `'none'`), the atomic ACL writes (`setInternal` with `revision`, tries) and the moves (`_auth.isMoving` / `movingSince`, the records below rewritten top down from their parents until a pass changes none, in the call up to a limit, else in the background; `resume()` and a task for stopped moves). The token format (`<role>~<actor>`) and the `do.` / `ro.` ids stay impala's: its SDK only gives the tokens.
   - Cache the parents by `cas` (10 min, 5 min negative), cleared on every pod by a broadcast channel of the hub of `@leyyo/core` when an ACL is written (today 30 s in impala, clearing only the writing pod).
+- [security-185][low] Let record rules (`@Authorize` with `@Policy`) work on interface DTOs: today they need a record class, so a project with DTOs as interfaces (types.json) writes the rule as SQL by hand (leyyo-site `/tutorial-security/`, 2026-11-25).
+- [security-186][low] Let field rules (`@CanView`, `@DenyView`) reach interface DTOs: a tag of `@leyyo/rule-types` or a rule of `defineShape`, so a field is hidden from a caller who may not see it (leyyo-site `/tutorial-security/`, 2026-11-25).
 
 ## server
 

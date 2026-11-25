@@ -142,7 +142,15 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
         });
         if (result === FAILED) {
           hasFailed = true;
-        } else if (ctx.mode === 'cast') {
+        } else if (
+          ctx.mode === 'cast' &&
+          // An absent field that stays undefined gets no key: an interface DTO keeps the shape of
+          // its JSON (a remote's answer equals the server's). A class keeps the key its field
+          // declaration made.
+          (result !== undefined ||
+            Object.hasOwn(input, field.name) ||
+            Object.hasOwn(output, field.name))
+        ) {
           output[field.name] = result;
         }
       }

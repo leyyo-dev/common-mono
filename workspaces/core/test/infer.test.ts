@@ -369,6 +369,21 @@ describe('shapes', () => {
     );
   });
 
+  test('[common-t1343] an optional field the input left out gets no key, so the shape keeps its JSON', () => {
+    useRecords({
+      'velo.shape.Rental': {
+        fields: { id: { type: 'string' }, phone: { type: 'string | undefined' } },
+      },
+    });
+    const rental = parseInput<object>({ id: 'r-1' }, 'velo.shape.Rental');
+    assert.deepEqual(rental, { id: 'r-1' });
+    assert.equal('phone' in rental, false);
+    assert.equal(
+      'phone' in parseInput<object>({ id: 'r-1', phone: undefined }, 'velo.shape.Rental'),
+      true,
+    );
+  });
+
   test('[common-t757] defineShape adds what the type cannot say', () => {
     useRecords({
       'velo.shape.Account': {

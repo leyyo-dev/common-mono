@@ -181,6 +181,7 @@ export {
   type DecoratorRepeat,
   type DecoratorSpec,
   type DecoratorTarget,
+  type RestrictedClassContext,
   type UniversalDecorator,
 } from './registry/registry.ts';
 export {

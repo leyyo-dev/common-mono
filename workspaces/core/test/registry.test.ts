@@ -853,6 +853,23 @@ describe('project namespace', () => {
     assert.equal(findByFqn('test.scope.billing.InvoiceService'), InvoiceService);
     assert.throws(() => Fqn(''), { message: /@Fqn requires a non-empty name/ });
   });
+
+  test('[common-t1342] @Fqn names a subclass of a class with a protected constructor', () => {
+    // TypeScript's ClassDecoratorContext needs a public constructor; this compiles only because a
+    // decorator also takes the context of a restricted class (`npm run x:type` checks it).
+    const FQN = defineNamespace('test.scope.security');
+    class Provider {
+      protected constructor(readonly name: string) {}
+    }
+    @Fqn(FQN)
+    class VeloProvider extends Provider {
+      static create(): VeloProvider {
+        return new VeloProvider('velo');
+      }
+    }
+    assert.equal(getFqn(VeloProvider), 'test.scope.security.VeloProvider');
+    assert.equal(VeloProvider.create().name, 'velo');
+  });
 });
 
 describe('a namespace derived from the package name (common-220)', () => {
