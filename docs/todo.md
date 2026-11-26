@@ -978,13 +978,8 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 - [flow-21][low] Make names where none is given (flow-mono `docs/design.md` section 4.6): from a kind and
   a counter of the container (`node-1`, `flow-1`), kept with the definition, never renumbered or
   given again; with `@leyyo/flow-types` and the engine.
-- [flow-22][low] Move the sagas onto `@leyyo/flow` (the user, 2026-11-26: shared code goes there):
-  `SagaHost` replaced by a recovery registered with `flowRecoveries`, the waits and deadlines of
-  flow-28 and flow-29 on its delayer; the sagas keep their own model and their `saga-t*` tests.
 - [flow-34][low] Check the values of a connector given by a JSON Schema too (today only a DTO's field
   rules check them), and start and stop the `listen` of triggers with the lifecycle of the runner.
-- [flow-35][low] Run the steps of one run on several pods through a queue of leyyo/queue-mono (the
-  runner, waits, leases, recovery host, retries, timeouts and the entity stores are built).
 - [flow-37][low] Add the blueprint store on entities in `@leyyo/flow-entity` (the store in memory is
   built): a record's `draft` / `published` / `archived` moved by a machine of `@leyyo/flow-fsm`, a
   published version never changed (flow-mono `docs/design.md` section 4.2).
