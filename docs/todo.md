@@ -12,6 +12,11 @@ worked on, so it is tested and committed once per cycle.
 The work of leyyo/common-mono and what belongs to no single repository, by phase. What is done
 is in `docs/STATUS.md`.
 
+- [common-1429][low] Field-path errors for async checks on routes without an entity (the user, 2026-11-26, from the NestJS comparison): entity-610 covers CRUD through the repository hooks; a custom route has only an input-stage `defineCheck`, one error, not a field-path 422 joined with the others.
+  - A `stage` option on enrichers: `request` (the default, before the input pipeline: the fetch depends on context values such as the caller or the tenant) and `input` (after the DTO is checked: the fetch depends on the input, ids or a coupon code).
+  - A check or rule reports field-path errors into the same 422, in the body shape of the input pipeline and entity-610.
+  - Fetches over arrays (`lines[].productId`) are one fetch, not one per item. Uniqueness stays at the write (common-1391 decision A, sql-282).
+
 - [common-1418][low] Write the reason next to three decisions the docs only state (found by leyyo-site, 2026-11-26):
   - leyyo/http-mono `workspaces/base/README.md`: one client per target service; an address-guard refusal is never retried; the metrics are labelled by `name`.
   - leyyo/caller-mono `workspaces/session/README.md` (near 37 and 85): a session is written only when it changed; no cookie is sent for an empty session.
@@ -285,22 +290,11 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-1292][low] Write text log lines instead of JSON on a developer machine (the app of `leyyo
 new` under `npm run dev`), and keep the ".env not found. Continuing without it." line of
   `--env-file-if-exists` out of a newcomer's first run (leyyo-site, getting-started, 2026-11-22).
-- [common-1293][mid] Switch the repos that still compare the hidden 5xx answer with the old
-  `'InternalError'` to `HIDDEN_ERROR_NAME` of `@leyyo/core` before they take a core of 2026-11-26 or
-  later (the core answers `leyyo.core.InternalError` since then; common-mono, server-mono and
-  http-mono are switched): a hidden error would otherwise be localized and get `Content-Language`.
-  - code: websocket-mono `base/src/ws/server.ts` (near 1442) and `live/src/live-answers.ts` (near
-    20), grpc-mono `base/src/wire/status.ts` (near 156), graphql-mono `base/src/graphql-language.ts`
-    (near 56);
-  - tests: websocket-mono `relay.test.ts`, `ws.test.ts`, `unsecured.test.ts`; grpc-mono
-    `status.test.ts`; graphql-mono `graphql-engine.test.ts` (also the `InternalError` key of the
-    `MapErrorTextSource` near 747), `ws/test/graphql-ws.test.ts`; doc-mono `base/test/doc.test.ts`
-    (near 756); app-mono `bulk/test/bulk.test.ts` (a comment);
-  - docs: the READMEs of websocket-mono base, graphql-mono base, http and ws, grpc-mono base,
-    app-mono bulk; websocket-mono and graphql-mono `docs/design.md`, graphql-mono
-    `docs/use-cases.md`; scheduler-mono `http/src/event-stream-limit.error.ts` (a comment);
-    leyyo/site (`src/data/*.curated.ts`, `error-catalog.astro`, `graphql.astro`, the generated
-    `public/p-*.md`).
+- [common-1293][mid] Switch leyyo/site from the old hidden 5xx name `InternalError` to
+  `leyyo.core.InternalError` (`HIDDEN_ERROR_NAME` of `@leyyo/core` 2.0.105; every repo is switched):
+  `src/data/*.curated.ts` (errors, devErrors, handlers, graphql, remote, http-api, from-nestjs,
+  email, ...), `error-catalog.astro`, `graphql.astro`, then regenerate the `*.generated.json` and
+  `public/p-*.md`.
 
 ### From an outside review of the site (user, 2026-11-24)
 
@@ -965,15 +959,12 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## file
 
-The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11-26). It builds on `@leyyo/server` (the routes) and `@leyyo/bucket` (where a file ends), and holds the upload rules and the probe too: `@leyyo/bucket-upload` and `@leyyo/bucket-probe` move here as `@leyyo/file-upload` and `@leyyo/file-probe` (the user, 2026-11-26). bucket-mono keeps the storages only.
+The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11-26). It builds on `@leyyo/server` (the routes) and `@leyyo/bucket` (where a file ends), and holds the upload rules and the probe too: `@leyyo/bucket-upload` and `@leyyo/bucket-probe` moved here as `@leyyo/file-upload` and `@leyyo/file-probe` (the user, 2026-11-26). bucket-mono keeps the storages only.
 
-- [file-1][mid] Chunked, resumable uploads, opt in per route: `@ChunkedUpload({ chunkSize })` of a package the application imports (`@leyyo/file-chunked`), nothing for a service that does not.
-  - Follow the tus protocol 1.0 (tus.io: create, `PATCH` with `Upload-Offset`, `HEAD` to resume, termination, expiration), so front ends use tus-js-client or Uppy instead of a client of ours; say where Leyyo departs from it.
-  - Chunks and the session state live in a database (`@leyyo/sql` or `@leyyo/document`), shared by the pods, since the next `PATCH` may reach another one (the user, 2026-11-26). The finished file goes into a target bucket (S3-compatible) when one is attached; without one the handler gets it as bytes (`as: 'buffer'`, with a hard `maxSize`) or as a temp file path (`as: 'path'`, removed after the call unless moved).
-  - The storages are wired with a setup and `.attach()` (the `prv`/`dsr` way; the user, 2026-11-26); a route's `@ChunkedUpload` names only its setup when there are several.
-  - The rules of `@leyyo/bucket-upload` run on what the client declares at the start (name, media type, size) and the probe on the content at the end; a failed check deletes what was written.
-  - Sessions expire and their parts are removed; a chunk sent twice (a retry) is idempotent by its offset; the caller of every request is the one who started it.
-  - Sample a chunked upload in a samples entry and a use case with the NestJS comparison (no built-in; teams wire tus-node-server or multer by hand).
+- [file-1][mid] Finish the chunked uploads of `@leyyo/file-chunked` (leyyo/file-mono, built 2026-11-26 with the SQL store on PostgreSQL and SQLite):
+  - a store on `@leyyo/document` (`@leyyo/file-chunked-document`; chunks as documents, MongoDB's 16 MB limit and Couchbase's 20 MB bound `maxChunkBytes`), and the SQL dialects of MySQL/TiDB (`LONGBLOB` within `max_allowed_packet`), SQL Server and Oracle;
+  - the storage's native parts kept across requests behind `ChunkStore` (S3 `UploadPart`, GCS resumable sessions, Azure blocks), so a chunk goes to the bucket once instead of through the database;
+  - hooks of an upload's life (created, completed, expired; `prd.2.1`).
 - [file-2][low] Move the temp-folder storage of uploads (server-375) to share its code with file-1 if both need it, one copy.
 - [file-3][low] Downloads with ranges and resumes through the service when a bucket has no links (GridFS), and signed-link redirects when it has.
 
@@ -2212,6 +2203,11 @@ Webhooks of leyyo/webhook-mono (2026-11-26): sending to URLs that users register
 check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ## websocket
+
+- [websocket-167][low] Refuse an unauthenticated WebSocket upgrade with 401 when the credentials come with the upgrade request (a header or a cookie), instead of accepting it and closing with 1008 (`ws/server.ts` near 1150) (the user, 2026-11-26, from the NestJS comparison).
+  - Keep the 1008 path for authentication by the first message (`@OnAuthenticate`) and its timeout: a browser cannot set headers and cannot read an upgrade's status, so it learns of a refusal only by a close.
+  - A token in the query is still never read (decided 2026-11-15: credentials never travel in a URL).
+  - Both adapters (ws, Socket.IO) and their suites.
 
 ### Workspaces
 
