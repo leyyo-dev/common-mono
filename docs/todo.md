@@ -952,18 +952,9 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 
 ### saga
 
-- [flow-27][low] Wait for the reply of a command sent through a queue (`@leyyo/cqrs-queue`), so a step
-  may be handled by a worker: the run waits (`waiting`, with the job id) until the reply comes
-  (request and reply over the queue, cqrs-1). Until then a step routed to a queue counts as done
-  when its job is queued; also refuse such a step at start once `@leyyo/cqrs` tells which transport
-  a class is routed to. (Was saga-1.)
-- [flow-28][low] Wait for an event as a step (an order paid by a bank transfer, a parcel delivered),
-  with a deadline after which the run is undone; the same wait as the engine's signal. (Was saga-2.)
-- [flow-29][low] Give a whole run a deadline (`timeoutMs` of the saga): past it, the run is undone even
-  while its steps keep failing at runtime; a deferred job like flow-18. (Was saga-3.)
-- [flow-30][low] Let a person act on a `failed` run: try its compensation again from where it stopped,
-  or close it as handled; count the runs by saga and status in metrics
-  (`saga_runs_total{saga, status}`, the duration of a run). (Was saga-4.)
+- [flow-27][low] Wait for the reply of a command sent through a queue as a step of its own, once cqrs-1
+  answers replies over a queue; until then a step sends the command and the next step waits for
+  the worker's reply event with `waitFor` (built 2026-11-26).
 - [flow-31][low] Add a Temporal driver (`@leyyo/flow-saga-temporal`) when long-running processes are
   needed: waits of days, human approvals and signals, timers, branching flows, replies from a queue
   (the user, 2026-11-18). The step definitions (`run` / `compensate` as commands) stay the same; the
@@ -971,40 +962,24 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
   Temporal cluster (or Temporal Cloud), workflow code in its deterministic sandbox (no asl or DI
   there, only in activities), and the state outside the service's own database (no outbox in the
   same transaction). See flow-mono `docs/design.md` section 5.7; weigh it against the engine
-  (flow-mono `docs/design.md` section 4). (Was saga-5.)
+  (flow-mono `docs/design.md` section 4). (Was saga-5.) Decided by the user on 2026-11-26: write it.
 
 ### engine
 
-- [flow-21][low] Make names where none is given (flow-mono `docs/design.md` section 4.6): from a kind and
-  a counter of the container (`node-1`, `flow-1`), kept with the definition, never renumbered or
-  given again; with `@leyyo/flow-types` and the engine.
-- [flow-34][low] Check the values of a connector given by a JSON Schema too (today only a DTO's field
-  rules check them), and start and stop the `listen` of triggers with the lifecycle of the runner.
-- [flow-37][low] Add the blueprint store on entities in `@leyyo/flow-entity` (the store in memory is
-  built): a record's `draft` / `published` / `archived` moved by a machine of `@leyyo/flow-fsm`, a
-  published version never changed (flow-mono `docs/design.md` section 4.2).
-- [flow-38][low] Add the `flow-call` logic node: the callee a run of its own naming the caller, the
-  modes wait and start, the version pinned when the callee starts, cycles refused at publishing, a
-  depth limit at run time, cancellation passed down, `$ctx` passed and the tenant kept, the called
-  flows in the manifest of an export and in the preflight of an import.
-- [flow-39][low] Add the human task node (flow-mono `docs/design.md` section 4.3): a form from a DTO's
-  JSON Schema, a port per button with its own fields, at least two buttons, the fixed `timeout`,
-  `cancelled` and `error` ports, assignment, N-of-M results, deadlines and escalation through the
-  delayer, `flowTasks.complete`, the inbox as a query of an attached task index.
-- [flow-40][low] Add the port kinds (`positive`, `negative`, `neutral`, `warning`, `error`) as a
-  literal on every port of the descriptor, the fixed ports' kinds, a colour hint only; count runs by
-  the kind of the port they ended on.
-- [flow-41][low] Add `flowEngine.simulate` (section 4.4): samples per node and scenarios, `sideEffects`
-  on the descriptor, virtual time, secrets never resolved, the trace with unreached nodes and
-  samples that miss their schema, scenarios made from the negative ports.
-- [flow-42][low] Add the lookup and the decision table nodes (section 4.5): tables in the node or as
-  named, versioned resources; hit policies first, unique and all; conditions with the operators of
-  `pag`.
-- [flow-43][low] Choose the safe expression language of the engine (no `eval`; a JSONata-like one)
-  and add its node.
-- [flow-44][low] Add `@leyyo/flow-code`, off by default: code of a blueprint run in QuickJS on
-  WebAssembly with time and memory limits, no network or files, switched on by the application and
-  limited to a permission.
+- [flow-38][low] Grow `FlowCall` of `@leyyo/flow-engine` (built 2026-11-26): "the latest published"
+  version resolved and pinned when the callee starts (the blueprint store finds the latest
+  published of an FQN), and the called flows in the manifest of an export and in the preflight of
+  an import.
+- [flow-39][low] Grow the `Task` node of `@leyyo/flow-engine` (built 2026-11-26; flow-mono
+  `docs/design.md` section 4.3): reminders and "remind me later" through the delayer, escalation
+  steps and a business calendar, every port of a task connected when a flow is published (and no
+  edge to a button a new version removed), and who did what in the history.
+- [flow-41][low] Grow `flowEngine.simulate` (built 2026-11-26; flow-mono `docs/design.md` section
+  4.4): samples kept with the draft and taken by an export when asked, scenarios made from the
+  negative ports, called flows simulated with their own samples, the state changes in the trace.
+- [flow-42][low] Add a store of the named tables of `Lookup` and `DecisionTable` on entities, with
+  versions (`velo.tax.Rates@2`), in `@leyyo/flow-entity` (the nodes and the `TableStore` interface
+  built 2026-11-26).
 
 ## graphdb
 
