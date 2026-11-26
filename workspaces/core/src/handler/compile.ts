@@ -339,13 +339,15 @@ export function compileHandler(
 
   // A handler that neither it nor its class opens (`@Public`) is one a security layer would
   // guard: the lifecycle's warning about a missing one waits for it (common-1290). A handler no
-  // caller reaches (a job, a cron run, an event of the service's own broker) is none.
+  // caller reaches (a job, a cron run, an event of the service's own broker) is none, nor one whose
+  // middleware checks the caller by itself (`secures-itself`: a webhook's signature, common-1378).
   if (!CALLERLESS_CONTEXTS.has(context)) {
     securityNeeds.note(
       where,
-      registry
-        .decoratorsOf(cls, { tags: ['opens-security'] })
-        .some((e) => e.member === undefined || e.member === member),
+      middleware.some((m) => m.def.tags.includes('secures-itself')) ||
+        registry
+          .decoratorsOf(cls, { tags: ['opens-security'] })
+          .some((e) => e.member === undefined || e.member === member),
     );
   }
   // One logger per handler: it reads the class's name when it writes, so it is made once.

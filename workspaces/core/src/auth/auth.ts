@@ -241,7 +241,9 @@ export const fieldGuard: FieldGuard = new FieldGuardImpl();
 /**
  * Whether the application has something a security layer would guard: a compiled handler that is
  * not open to every caller, i.e. neither it nor its class carries a decorator tagged
- * `opens-security` (`@Public` of a security package). The lifecycle's warning about a missing
+ * `opens-security` (`@Public` of a security package), and none of its middleware is tagged
+ * `secures-itself` (it checks the caller without a security layer, e.g. `@VerifyWebhook` of
+ * `@leyyo/webhook-receiver` by the signature of the body). The lifecycle's warning about a missing
  * security layer (`leyyo.core.security.none`) waits for the first such handler, so an
  * application whose handlers are all `@Public` (the one `leyyo new` makes) starts without it
  * (common-1290).
@@ -253,7 +255,8 @@ export interface SecurityNeeds {
   /**
    * Notes a compiled handler; the handler compiler calls it.
    * @param handler `Class.member`.
-   * @param isOpen Whether it or its class is open (`opens-security`).
+   * @param isOpen Whether it or its class is open (`opens-security`), or its middleware secures it
+   * by itself (`secures-itself`).
    */
   note(handler: string, isOpen: boolean): void;
   /**

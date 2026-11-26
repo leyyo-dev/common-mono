@@ -2193,6 +2193,30 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [websocket-30][mid] Let `WsProvider.start` take an upgrade source instead of `HttpServerProvider`, and `handshakeOf` a neutral input instead of `IncomingMessage` (`workspaces/base/src/ws/provider.ts` near 174, 304) (`docs/edge.md` E8).
 - [websocket-31][low] Add a WebSocket host on Durable Objects (serializable sessions, alarms instead of timers, `WsRelay` as forwarding between objects), shared with graphql-ws (`docs/edge.md`, "After 1.0").
 
+### Live: calls up, events down (user, 2026-11-26)
+
+- [websocket-110][mid] Build `@leyyo/websocket-live` (`workspaces/live` of leyyo/websocket-mono, a plug like
+  `websocket-pubsub`), its up direction first: the reserved `http` message calls a route through
+  `httpServer.dispatch` and answers `{ status, headers, body }` with `replyTo`; a connection that sends
+  `http` before `auth` is closed. The rules are the section "Live" of its `docs/design.md`; nothing
+  changes for a server without it.
+- [websocket-111][mid] Move the header lists and the check of bulk (`NEVER_SET`, `NEVER_SET_PREFIXES`,
+  `RESULT_HEADERS`, the allowed entry headers and their caps in `app-mono/workspaces/bulk/src/bulk-runner.ts`)
+  to `@leyyo/common-http`, used by `@leyyo/app-bulk` and `@leyyo/websocket-live` alike; before websocket-110.
+- [websocket-112][low] Add `WS_AUTH_CLOSE_CODE` (default 1008) to leyyo/websocket-mono, so a service closes a
+  connection for its token (deadline, expiry, the axiom of Live) with 4401 instead; opt-in, no client of
+  today sees another code.
+- [websocket-113][mid] The down direction of `@leyyo/websocket-live`: thin events (`{ id, revision }`, the
+  entity's lifecycle topics taken from the hub on every pod), `subscribe` / `unsubscribe` with a room per
+  topic and isolation, refused with 403 to a caller that may not list the entity.
+- [websocket-114][mid] The `position` of a live event and `since` of `subscribe`: a short buffer per room
+  (a cache, `g:cas.1.3`) answers the events a client missed, or `resync` when it no longer reaches back.
+- [websocket-115][low] The catalog of live events: declared on the plug, listed in the service's manifest
+  and written as an AsyncAPI document by leyyo/doc-mono next to its OpenAPI.
+- [websocket-116][low] The types front ends load for Live: the shape of a live event's `data`, the
+  literal list of a service's live types and the `http` message and answer, in a types package without
+  runtime code (with websocket-9).
+
 ## widecolumn
 
 - [widecolumn-1][low] **Versions and timestamps**: reading older versions of a cell, writing with a timestamp,
