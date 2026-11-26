@@ -940,24 +940,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 The flows of leyyo/flow-mono (2026-11-25): `@leyyo/flow-fsm`, `@leyyo/flow-saga` (moved from
 leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `docs/design.md`.
 
-### fsm and entity
-
-- [flow-67][low] Let `@leyyo/flow-entity` move records of an isolated entity: the timeout's tie carries the
-  record's isolation values (`recordTies.of(..., { isolation })`), and the job reads and writes the
-  record in them. Waits for the release of `entityContext.runIn` of `@leyyo/entity` (entity-562, written
-  2026-11-26, not committed yet).
-
-### engine
-
-- [flow-38][low] Grow `FlowCall` of `@leyyo/flow-engine` (built 2026-11-26): "the latest published"
-  version resolved and pinned when the callee starts (the blueprint store finds the latest
-  published of an FQN), and the called flows in the manifest of an export and in the preflight of
-  an import.
-- [flow-39][low] Give the `Task` node of `@leyyo/flow-engine` a business calendar for its deadlines,
-  reminders and escalations, and write who did what to the history (reminders, snooze, escalations
-  and the publishing check built 2026-11-26).
-- [flow-41][low] Let an export of flows take the samples of a version when asked (`flowBlueprints.saveSamples`
-  keeps them; the rest of the simulation grown 2026-11-26), once flows are exported (flow-38).
+Nothing is open (2026-11-26).
 
 ## graphdb
 
