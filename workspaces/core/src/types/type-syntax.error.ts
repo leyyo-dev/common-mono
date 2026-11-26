@@ -1,11 +1,11 @@
 import { ErrorDef } from '../errors/error-def.ts';
 import { BaseError } from '../errors/base.error.ts';
+import { FQN } from '../namespace.ts';
 
 /** A type expression could not be parsed. `column` is 1-based. */
-@ErrorDef({
+@ErrorDef(FQN, {
   status: 400,
   message: 'Invalid type expression at column {{column}}: {{reason}}',
-  fqn: 'leyyo.core.TypeSyntaxError',
 })
 export class TypeSyntaxError extends BaseError {
   /**

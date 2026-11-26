@@ -11,10 +11,14 @@ import {
   MapErrorTextSource,
   type LanguagePolicy,
   languageTags,
+  defineNamespace,
 } from '@leyyo/core';
 import { testMatch } from '@leyyo/core/testing';
 
-@ErrorDef({ message: 'Order {{orderId}} is locked', fqn: 'language-test.OrderLockedError' })
+/** The FQN prefix of the errors of this test file. */
+const FQN = defineNamespace('language-test');
+
+@ErrorDef(FQN, { message: 'Order {{orderId}} is locked' })
 class OrderLockedError extends ConflictError {}
 
 /** A policy that takes every well-formed tag as it is, as a locale package would. */

@@ -1,9 +1,9 @@
 import { ErrorDef } from '../errors/error-def.ts';
 import { BaseError } from '../errors/base.error.ts';
+import { FQN } from '../namespace.ts';
 
 /** A lifecycle hook threw. */
-@ErrorDef({
+@ErrorDef(FQN, {
   message: '{{stage}} hook {{target}}.{{member}} failed',
-  fqn: 'leyyo.core.LifecycleHookError',
 })
 export class LifecycleHookError extends BaseError {}

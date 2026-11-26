@@ -1,12 +1,12 @@
 import { ErrorDef } from '../errors/error-def.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import type { TypeMismatchError } from './type-mismatch.error.ts';
+import { FQN } from '../namespace.ts';
 
 /** A value does not match its type; `items` holds one `TypeMismatchError` per wrong field. */
-@ErrorDef({
+@ErrorDef(FQN, {
   status: 422,
   message: 'Value does not match {{type}}',
-  fqn: 'leyyo.core.TypeCheckError',
   group: 'validation',
 })
 export class TypeCheckError extends MultipleError {

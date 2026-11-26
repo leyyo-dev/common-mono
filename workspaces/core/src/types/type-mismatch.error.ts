@@ -1,15 +1,15 @@
 import { ErrorDef } from '../errors/error-def.ts';
 import { BaseError } from '../errors/base.error.ts';
 import type { ErrorParams } from '../errors/types.ts';
+import { FQN } from '../namespace.ts';
 
 /**
  * One value does not match its type. Only type names are kept in params; the value itself goes to
  * `sensitive`, because it may be personal data.
  */
-@ErrorDef({
+@ErrorDef(FQN, {
   status: 422,
   message: 'Expected {{expected}} at {{path}}, got {{actual}}',
-  fqn: 'leyyo.core.TypeMismatchError',
   group: 'validation',
 })
 export class TypeMismatchError extends BaseError {
@@ -53,10 +53,9 @@ const ALLOWED_SHOWN = 10;
  * A value that is none of the allowed values of a literal or an enum: the message names them (the
  * first ten), so the caller can correct it without reading the documents.
  */
-@ErrorDef({
+@ErrorDef(FQN, {
   status: 422,
   message: 'Expected one of {{allowed}} at {{path}} ({{expected}})',
-  fqn: 'leyyo.core.ChoiceMismatchError',
   group: 'validation',
 })
 export class ChoiceMismatchError extends TypeMismatchError {

@@ -1,10 +1,10 @@
 import { ErrorDef } from '../errors/error-def.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
+import { FQN } from '../namespace.ts';
 
 /** Config could not be loaded; `items` holds one error per problem, by key. */
-@ErrorDef({
+@ErrorDef(FQN, {
   message: 'Config could not be loaded',
-  fqn: 'leyyo.core.ConfigLoadError',
   // A configuration mistake: the deployment has to be fixed.
   group: 'developer',
 })

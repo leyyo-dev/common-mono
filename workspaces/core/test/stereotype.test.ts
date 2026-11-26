@@ -33,8 +33,12 @@ import {
   Settings,
   Stereotypes,
   stereotypes,
+  defineNamespace,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
+
+/** The FQN prefix of the errors of this test file. */
+const FQN = defineNamespace('com.test.stereo');
 
 declare module '@leyyo/core' {
   interface StereotypeMap {
@@ -260,7 +264,7 @@ describe('roles given by the decorators', () => {
   });
 
   test('[common-t1032] error classes with an FQN are errors', () => {
-    @ErrorDef({ fqn: 'com.test.stereo.OrderLockedError' })
+    @ErrorDef(FQN)
     class OrderLockedError extends BaseError {}
     testMatch.like(stereotypes.of(OrderLockedError), {
       kind: 'error',

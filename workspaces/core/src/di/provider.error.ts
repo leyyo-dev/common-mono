@@ -1,9 +1,9 @@
 import { ErrorDef } from '../errors/error-def.ts';
 import { BaseError } from '../errors/base.error.ts';
+import { FQN } from '../namespace.ts';
 
 /** A provider failed while it was being resolved. */
-@ErrorDef({
+@ErrorDef(FQN, {
   message: 'Provider {{provider}} could not be resolved',
-  fqn: 'leyyo.core.ProviderError',
 })
 export class ProviderError extends BaseError {}

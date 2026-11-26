@@ -13,6 +13,7 @@ import {
   ServiceUnavailableError,
   sourceHooks,
   systemInfo,
+  defineNamespace,
 } from '@leyyo/core';
 import {
   Config,
@@ -34,6 +35,9 @@ import {
   type SourceOpened,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
+
+/** The FQN prefix of the errors of this test file. */
+const FQN = defineNamespace('hook-test');
 
 @Config('hook.test.PoolConfig', { prefix: 'HT_POOL' })
 class PoolConfig {
@@ -353,11 +357,11 @@ describe('hook replies', () => {
 });
 
 describe('hook replies made like HTTP answers (common-154)', () => {
-  @ErrorDef({ fqn: 'hook-test.MaintenanceError', isShown: true })
+  @ErrorDef(FQN, { isShown: true })
   class MaintenanceError extends ServiceUnavailableError {
     static override readonly defMessage: string = 'Down for maintenance until {{until}}';
   }
-  @ErrorDef({ fqn: 'hook-test.JobLockedError' })
+  @ErrorDef(FQN)
   class JobLockedError extends ConflictError {
     static override readonly defMessage: string = 'Job {{job}} is locked';
   }

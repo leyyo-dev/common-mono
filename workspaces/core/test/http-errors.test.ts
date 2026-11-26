@@ -17,7 +17,11 @@ import {
   ServiceUnavailableError,
   UnauthorizedError,
   UnprocessableContentError,
+  defineNamespace,
 } from '@leyyo/core';
+
+/** The FQN prefix of the errors of this test file. */
+const FQN = defineNamespace('test.http');
 
 describe('HTTP errors', () => {
   test('[common-t705] one class per status, with its code, message and status', () => {
@@ -51,7 +55,7 @@ describe('HTTP errors', () => {
   });
 
   test('[common-t708] a subclass inherits the status; it is found by its FQN or name, never a code', () => {
-    @ErrorDef({ fqn: 'test.http.OrderLockedError', message: 'Order {{orderId}} is locked' })
+    @ErrorDef(FQN, { message: 'Order {{orderId}} is locked' })
     class OrderLockedError extends LockedError {}
     const error = new OrderLockedError({ orderId: 3 });
     assert.ok(error instanceof LockedError);
