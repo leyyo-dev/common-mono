@@ -734,19 +734,6 @@ not a DuckDBDateValue`), which ClickHouse takes (found by the site session).
 
 ## cqrs
 
-### Transports
-
-- [cqrs-1][low] Finish sending commands to other services (moved from leyyo/app-mono's cqrs-8 on
-  2026-11-14; the queue and HTTP transports and the routes of the base are built):
-  - A command through a queue answers the id of its job, while its class declares the result of
-    its handler (`CommandDto<R>`); decide whether the route should check this in the types.
-  - A command through a queue whose sender waits for the result (request and reply over the
-    queue), if a service needs it.
-  - Run the queue transport against BullMQ (`my-redis`) and SQS; only the memory queue and pg-boss
-    ran so far.
-  - A sending service routes every command and query class it imports, one call each; decide
-    whether `route` takes a list, or the classes of a whole contracts package.
-
 ### From the notes (user, 2026-11-17)
 
 - [cqrs-2][low] `queue/src/cqrs-queue-worker.ts` near 94 calls `commands.receive(...)` without a
@@ -947,10 +934,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### From impala IAM (user, 2026-11-25)
 
 - [entity-551][low] Publish an entity store on SQLite (`@leyyo/entity-sqlite`) for tutorials and small services; the rentals tutorial of the site uses plain `@leyyo/sql-sqlite` with migrations for lack of it.
-- [entity-562][low] Let a job or an event handler write in a given isolation: `entityContext.runIn(isolation,
-work)` (or an `isolation` option of `update`), so the isolation readers of the application are not
-  asked inside `work`. `@leyyo/flow-entity` needs it for the timeouts of isolated records (flow-67);
-  `readIn` and `stateIn` already read in a given isolation.
 
 ## flow
 
@@ -961,13 +944,8 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 
 - [flow-67][low] Let `@leyyo/flow-entity` move records of an isolated entity: the timeout's tie carries the
   record's isolation values (`recordTies.of(..., { isolation })`), and the job reads and writes the
-  record in them. Waits for entity-562 (a write in a given isolation from a job).
-
-### saga
-
-- [flow-27][low] Wait for the reply of a command sent through a queue as a step of its own, once cqrs-1
-  answers replies over a queue; until then a step sends the command and the next step waits for
-  the worker's reply event with `waitFor` (built 2026-11-26).
+  record in them. Waits for the release of `entityContext.runIn` of `@leyyo/entity` (entity-562, written
+  2026-11-26, not committed yet).
 
 ### engine
 
@@ -975,16 +953,11 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
   version resolved and pinned when the callee starts (the blueprint store finds the latest
   published of an FQN), and the called flows in the manifest of an export and in the preflight of
   an import.
-- [flow-39][low] Grow the `Task` node of `@leyyo/flow-engine` (built 2026-11-26; flow-mono
-  `docs/design.md` section 4.3): reminders and "remind me later" through the delayer, escalation
-  steps and a business calendar, every port of a task connected when a flow is published (and no
-  edge to a button a new version removed), and who did what in the history.
-- [flow-41][low] Grow `flowEngine.simulate` (built 2026-11-26; flow-mono `docs/design.md` section
-  4.4): samples kept with the draft and taken by an export when asked, scenarios made from the
-  negative ports, called flows simulated with their own samples, the state changes in the trace.
-- [flow-42][low] Add a store of the named tables of `Lookup` and `DecisionTable` on entities, with
-  versions (`velo.tax.Rates@2`), in `@leyyo/flow-entity` (the nodes and the `TableStore` interface
-  built 2026-11-26).
+- [flow-39][low] Give the `Task` node of `@leyyo/flow-engine` a business calendar for its deadlines,
+  reminders and escalations, and write who did what to the history (reminders, snooze, escalations
+  and the publishing check built 2026-11-26).
+- [flow-41][low] Let an export of flows take the samples of a version when asked (`flowBlueprints.saveSamples`
+  keeps them; the rest of the simulation grown 2026-11-26), once flows are exported (flow-38).
 
 ## graphdb
 
