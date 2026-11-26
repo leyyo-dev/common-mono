@@ -1312,9 +1312,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [payment-9][low] Let a payment of an asynchronous modification have no amount (or a `PaymentModification`
   answer), so `@leyyo/payment-adyen` gets `cancel` (`/cancels`, `/reversals`) and a full refund
   through `/reversals`.
-- [payment-10][low] Let a driver give its own default of `webhookToleranceMs` (Paddle's SDKs allow 5
-  seconds), and a second string on `create` beside `paymentMethod` (Mercado Pago's
-  `payment_method_id`, now `<id>:<token>`).
 
 ### Later phases (2026-11-21)
 
@@ -1339,9 +1336,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   the refund's `reason` and `metadata`.
 - [payment-19][low] `@leyyo/payment-square`: a partial capture through `UpdatePayment` before `complete`,
   and the metadata of the order of a payment link (up to 10 entries).
-- [payment-20][low] `@leyyo/payment-paypal`: an offline webhook check (CRC32 of the body and a certificate
-  of `PAYPAL-CERT-URL`, SHA256withRSA, with a host allow-list and a chain check), to save the call
-  per notification.
 - [payment-21][low] `@leyyo/payment-mollie`: send `lines` from the items (Klarna, in3, Billie, Riverty,
   vouchers need them), and drop the classic webhook path once Mollie opens next-gen events of
   payments to every account.
@@ -1409,8 +1403,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 Same phase as playbook-1; no level yet (the user: "same phase as playbook, not now").
 
-- [playbook-7][low] Deliver the alerts of the errors module outside the hook server: a webhook, a chat message,
-  a ticket; today an alert is the polled channel `errors.alerted` and a log line.
 - [playbook-8][low] Add routes that queue the maintenance commands `http.maintenance-on` and
   `http.maintenance-off` (an operator credential, signed like the others); the channels are only
   reserved so far (`src/maintenance/maintenance-module.ts`).
@@ -1502,11 +1494,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   `_JOB_TIMEOUT_MS` and `_HEARTBEAT_SECONDS` (check `_JOB_GRACE_MS` and `_MAX_QUEUES` too).
 - [queue-10][mid] The errors table of `workspaces/base/README.md` misses `QueueJobInvalidError`, which its
   text names and the code has.
-
-### From the SDK list (user, 2026-11-18)
-
-- [queue-11][low] Add **Upstash QStash** as a queue driver: jobs delivered over HTTP to a route of the
-  service, its signature checked (`@VerifyWebhook` of `@leyyo/webhook-receiver`, with a scheme for QStash).
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -1891,11 +1878,12 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
 
 ### Features (2026-11-21)
 
-- [sms-9][low] Add delivery reports: a parser per driver that turns the provider's webhook (Twilio's
-  status callback, Vonage's DLR, Infobip's report, ...) into one `SmsReport` (`messageId`, `to`,
-  a status literal such as `delivered`, `failed`, `expired`, the provider's reason, the time), with
-  the provider's signature check (`X-Twilio-Signature`, Vonage's signed webhooks), and a route
-  helper for leyyo/server-mono.
+- [sms-23][low] Read the delivery reports of the other drivers with `reportsOf` (done for Twilio, Plivo,
+  Telnyx, Vonage, Infobip, Sinch, 2026-11-26): ClickSend, Azure Communication Services (Event Grid),
+  AWS (End User Messaging event destinations), Alibaba, Tencent, Huawei, Netgsm, İleti Merkezi,
+  Verimor, Mutlucell, Mobildev; each from its provider's docs, with its signature or the secret of
+  the address. Check Vonage's signed receipts (`sig`) with sms-12, and whether Telnyx's portal key
+  is the 32 bytes or an SPKI (the driver takes both).
 - [sms-10][low] Add verification (OTP) through the providers' verify APIs (Twilio Verify, Vonage
   Verify, Infobip 2FA, Sinch Verification) as an area of its own (`sendCode`, `checkCode`), not on
   `SmsBase`: the provider keeps the code, the channel may be voice or e-mail, the errors differ.
