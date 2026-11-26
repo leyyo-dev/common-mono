@@ -1315,8 +1315,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [payment-10][low] Let a driver give its own default of `webhookToleranceMs` (Paddle's SDKs allow 5
   seconds), and a second string on `create` beside `paymentMethod` (Mercado Pago's
   `payment_method_id`, now `<id>:<token>`).
-- [payment-11][low] Add a route helper for leyyo/server-mono that hands a webhook's raw body and headers to
-  `verify` and answers the status (and PayTR's plain `OK`).
 
 ### Later phases (2026-11-21)
 
@@ -1823,22 +1821,6 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 - [server-338][low] Align compressed bodies: the GCP Functions Framework decompresses gzip, deflate
   and br bodies before Leyyo sees them, so GCP takes a valid gzip JSON body while the providers on a
   port read the compressed bytes and answer 400 (found with server-329, 2026-11-24).
-
-### Signed links (user, 2026-11-26)
-
-- [server-344][mid] Let a signed link be used once (`@Signed({ once: true })`, `signedRoutes.url(..., { once: true })`)
-  for e-mail confirmations, password resets and magic links: the link carries an id (a `jti` inside
-  the signature), and the route takes it only when a store marks it used, atomically (two clicks at
-  once: one wins, the other gets 410 `UrlSignatureUsedError`).
-  - `@leyyo/server` holds only the contract (`SignedLinkStore`: `use(id, expiresAt)` answering
-    `used` or `already`, and a cleanup of marks past their link's end) and a memory store under
-    `/testing`; the developer attaches the store of the database they have, like the stores of
-    leyyo/delayed-mono and leyyo/webhook-mono: one on a connection of `@leyyo/sql` and one on a store
-    of `@leyyo/document`, each passing a shared store suite. No store on a cache: a lost mark would
-    open a used link again (`g:cas.1.3`).
-  - A route with `once` and no attached store stops the start (a developer error), never runs open.
-  - The link is marked used before the handler runs (the user, 2026-11-26): it never works twice,
-    also when the handler fails; a user whose confirmation failed asks for a new link.
 
 ## site
 
