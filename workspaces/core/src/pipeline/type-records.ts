@@ -76,6 +76,11 @@ export interface TypeRecords {
   /** Reads the files now instead of at the first lookup. */
   warmUp(): void;
   /**
+   * The records read so far, by FQN, without reading the files: `undefined` when nothing asked
+   * for one yet. The start checks their rules (`checkRecordRules`) without forcing the read.
+   */
+  peek(): ReadonlyMap<string, TypeRecord> | undefined;
+  /**
    * Calls `listener` with the error of a missing record, once per FQN in a run (the developer's
    * to-dos of `@leyyo/core` write it to `.TODO.md`); `get` throws it all the same. A later call
    * replaces the listener.
@@ -187,6 +192,10 @@ class TypeRecordsImpl implements TypeRecords {
 
   warmUp(): void {
     this._load();
+  }
+
+  peek(): ReadonlyMap<string, TypeRecord> | undefined {
+    return this._records;
   }
 
   $testReset(): void {

@@ -134,6 +134,19 @@ describe('booleans', () => {
     }
   });
 
+  test('[common-t1453] a long text is refused as a number at once, never by a slow match', () => {
+    assert.equal(cast('12', 'number'), 12);
+    assert.equal(cast('-1.5e3', 'number'), -1500);
+    assert.equal(cast('.5', 'number'), 0.5);
+    assert.equal(cast('1.', 'number'), 1);
+    assert.ok(issuesOf(() => cast('0x10', 'number')).length > 0);
+    // Digits then a character the pattern refuses: the old pattern backtracked on them.
+    const started = performance.now();
+    assert.ok(issuesOf(() => cast(`${'1'.repeat(40_000)}x`, 'number')).length > 0);
+    assert.ok(issuesOf(() => cast(`${'1'.repeat(300)}.${'1'.repeat(300)}x`, 'number')).length > 0);
+    assert.ok(performance.now() - started < 50);
+  });
+
   test('[common-t1098] cast fixes the classic Boolean("false") mistake', () => {
     assert.equal(cast('false', 'boolean'), false);
     assert.equal(cast(['true'], 'boolean'), true);

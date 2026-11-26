@@ -305,6 +305,13 @@ message, from the upgrade request of its connection. Middleware that reads crede
 caller's headers (the schemes of `@Authenticate`, the caller enrichers) reads only it, so it works
 on every such transport and depends on none.
 
+`CallRequest` has two addresses. `peer` is the one no header can change: the remote address of the
+connection, or what a function platform's own front end saw; everything that trusts an address
+reads it (the rate limit and the address lists of `@leyyo/caller-ip`, which walks `X-Forwarded-For`
+and `Forwarded` itself and only from trusted proxies; the trusted gateways of
+`@leyyo/caller-gateway`). `ip` is what the framework reports, which follows its trust-proxy setting
+(the left-most `X-Forwarded-For`, chosen by the client, when that is on): for logs only.
+
 ## Across services
 
 Transports carry two things of a context to the next service; services never write them:

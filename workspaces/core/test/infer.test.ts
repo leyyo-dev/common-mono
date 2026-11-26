@@ -508,6 +508,76 @@ describe('class-level rules', () => {
     );
   });
 
+  test("[common-t1445] a project's own class rule of a record or of defineShape checks a shape", () => {
+    // `interface InvoiceDto extends foobar.SameCurrency` and `foobar.TaxRule<{ max: 20 }>` of
+    // `RuleTag`, read by leyyo gen into the record.
+    defineValidator({
+      fqn: 'foobar.SameCurrency',
+      targets: ['class'],
+      message: 'Must be in one currency',
+      check: (value) => {
+        const { net, vat } = value as { net?: { cur?: string }; vat?: { cur?: string } };
+        return net?.cur === vat?.cur ? undefined : {};
+      },
+    });
+    defineValidator<{ readonly max: number }>({
+      fqn: 'foobar.TaxRule',
+      message: 'Must be at most {{max}}',
+      check: (value, options) =>
+        (value as number) <= options.max ? undefined : { max: options.max },
+    });
+    const NoNote = defineValidator({
+      fqn: 'foobar.NoNote',
+      targets: ['class'],
+      message: 'Must have no note',
+      check: (value) => ((value as { note?: string }).note === undefined ? undefined : {}),
+    });
+    const money = { type: 'velo.shape.Money' };
+    useRecords({
+      'velo.shape.Money': { fields: { cur: { type: 'string' } } },
+      'velo.shape.Invoice': {
+        fields: {
+          net: money,
+          vat: money,
+          rate: { type: 'number', rules: [{ fqn: 'foobar.TaxRule', options: { max: 20 } }] },
+          note: { type: 'string | undefined' },
+        },
+        rules: [{ fqn: 'foobar.SameCurrency' }],
+      },
+    });
+    defineShape<{ note?: string }>('velo.shape.Invoice', {}, [NoNote()]);
+    class Request {
+      @Field('velo.shape.Invoice') invoice!: object;
+    }
+    const good = { net: { cur: 'TRY' }, vat: { cur: 'TRY' }, rate: 20 };
+    testMatch.same(parseInput<Request>({ invoice: good }, Request).invoice, good);
+    testMatch.same(
+      pathsOf(() => parseInput({ invoice: { ...good, vat: { cur: 'EUR' } } }, Request)),
+      ['$.invoice'],
+    );
+    testMatch.same(
+      pathsOf(() => parseInput({ invoice: { ...good, rate: 21 } }, Request)),
+      ['$.invoice.rate'],
+    );
+    testMatch.same(
+      pathsOf(() => parseInput({ invoice: { ...good, note: 'x' } }, Request)),
+      ['$.invoice'],
+    );
+  });
+
+  test('[common-t1446] a record rule of a type whose validator checks fields only is a developer error', () => {
+    defineValidator({ fqn: 'foobar.FieldOnly', message: 'x', check: () => undefined });
+    useRecords({
+      'velo.shape.Odd': { fields: { a: { type: 'string' } }, rules: [{ fqn: 'foobar.FieldOnly' }] },
+    });
+    const cls = shapeClassOf('velo.shape.Odd');
+    assert.ok(cls !== undefined);
+    assert.equal(
+      testTool.codeOf(() => classRulesOf(cls)),
+      'leyyo.core.types.not-class-rule',
+    );
+  });
+
   test('[common-t762] a validator without the class target cannot be put on a class', () => {
     assert.equal(
       testTool.codeOf(() => {
@@ -818,6 +888,47 @@ describe('files of packages and of the application', () => {
     const error = await start({ LIFECYCLE_SHOULD_WARM_UP_TYPES: 'true' });
     assert.ok(error instanceof DeveloperError);
     assert.equal(error.code, 'leyyo.core.types.version');
+  });
+
+  test('[common-t1447] a tag whose FQN no module defines stops the start, naming the field and the FQN', async () => {
+    useRecords({
+      'velo.app.Invoice': {
+        fields: { vat: { type: 'number', rules: [{ fqn: 'foobar.Missing', options: 1 }] } },
+      },
+    });
+    config.load({ sources: [testTool.source({ LIFECYCLE_SHOULD_WARM_UP_TYPES: 'true' }, 'env')] });
+    const lifecycle = new Lifecycle({
+      container: new Container({ classes: [] }),
+      registry: new Registry(),
+    });
+    const error = await lifecycle.start().then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    assert.ok(error instanceof DeveloperError);
+    testMatch.like(error, {
+      code: 'leyyo.core.types.unknown-rule',
+      params: { field: 'velo.app.Invoice.vat', rule: 'foobar.Missing' },
+    });
+  });
+
+  test('[common-t1448] a class tag whose FQN no module defines stops the start too', async () => {
+    useRecords({
+      'velo.app.Pay': { fields: { a: { type: 'string' } }, rules: [{ fqn: 'foobar.Gone' }] },
+    });
+    config.load({ sources: [testTool.source({ LIFECYCLE_SHOULD_WARM_UP_TYPES: 'true' }, 'env')] });
+    const lifecycle = new Lifecycle({
+      container: new Container({ classes: [] }),
+      registry: new Registry(),
+    });
+    const error = await lifecycle.start().then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    testMatch.like(error, {
+      code: 'leyyo.core.types.unknown-rule',
+      params: { class: 'velo.app.Pay', rule: 'foobar.Gone' },
+    });
   });
 });
 

@@ -12,8 +12,23 @@ export interface CallRequest {
   readonly headers: Readonly<Record<string, string>>;
   /** The query parameters; a list for a repeated one. */
   readonly query: Readonly<Record<string, string | readonly string[]>>;
-  /** The client's address, when the transport knows it. */
+  /**
+   * The client's address as the transport's framework reports it, when it knows it. A framework
+   * with a trust-proxy setting turned on (Express's `trust proxy`, which the GCP Functions
+   * Framework turns on; Fastify's `trustProxy`) takes it from the left-most `X-Forwarded-For`
+   * value, which the client chooses. For logs only; never base a decision on it: read `peer`.
+   */
   readonly ip?: string;
+  /**
+   * The address the call came from that no header can change: the remote address of the
+   * connection (`socket.remoteAddress`) on a server, the address the platform's own front end saw
+   * on a function platform (each provider says which). A proxy's address when the call came
+   * through one. Everything that trusts an address reads this one: the rate limit, the address
+   * lists and the geo lookup of `@leyyo/caller-ip`, which walks the forwarded headers itself, and
+   * only from trusted proxies; the trusted gateways of `@leyyo/caller-gateway`. Absent when the
+   * transport does not know it; then no address is trusted.
+   */
+  readonly peer?: string;
 }
 
 /**

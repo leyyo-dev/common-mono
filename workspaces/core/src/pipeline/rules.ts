@@ -846,22 +846,44 @@ export type ShapeRules<T> = Readonly<
 /** The classes made for shapes, by FQN, and their FQNs. */
 const shapeClasses = new Map<string, AnyClass>();
 const shapeFqns = new WeakMap<AnyClass, string>();
-/** The rules of `defineShape`, by FQN, until the shape is made. */
+/** The rules of `defineShape`, by FQN, until the shape is made: of its fields and of itself. */
 const shapeRules = new Map<
   string,
-  Readonly<Record<string, readonly UniversalDecorator[] | undefined>>
+  {
+    readonly fields: Readonly<Record<string, readonly UniversalDecorator[] | undefined>>;
+    readonly own: readonly UniversalDecorator[];
+  }
 >();
 
 /**
  * Gives the fields of a shape (a plain interface or type alias that is a DTO) what its type cannot
  * say: views, groups, `ValidateIf`, any decorator of a field, keyed by `keyof T`:
- * `defineShape<CreateOrderDto>('velo.CreateOrderDto', { password: [Exclude()] })`. The FQN is
- * written by `leyyo fill` (`defineShape<T>({ ... })` gets it), never derived from `T`, which does
- * not exist at runtime. Call it while the modules load, before the shape is used.
+ * `defineShape<CreateOrderDto>('velo.CreateOrderDto', { password: [Exclude()] })`. The class-level
+ * rules of the shape follow, as on a class (`@RequiresAny([...])`, a project's own validator with
+ * `targets: ['class']`): `defineShape<InvoiceDto>('velo.InvoiceDto', {}, [SameCurrency()])`. The
+ * FQN is written by `leyyo fill` (`defineShape<T>({ ... })` gets it), never derived from `T`,
+ * which does not exist at runtime. Call it while the modules load, before the shape is used.
  * @throws {DeveloperError} `leyyo.core.shape.no-fqn` without an FQN, `leyyo.core.shape.late` after
  * the shape was used, `leyyo.core.shape.repeated` for a second call of one FQN.
  */
-export function defineShape<T>(fqnOrRules: string | ShapeRules<T>, rules?: ShapeRules<T>): void {
+export function defineShape<T>(
+  fqn: string,
+  rules?: ShapeRules<T>,
+  classRules?: readonly UniversalDecorator[],
+): void;
+/**
+ * The form before `leyyo fill` wrote the FQN; it throws `leyyo.core.shape.no-fqn`.
+ * @throws {DeveloperError} `leyyo.core.shape.no-fqn`.
+ */
+export function defineShape<T>(
+  rules: ShapeRules<T>,
+  classRules?: readonly UniversalDecorator[],
+): void;
+export function defineShape<T>(
+  fqnOrRules: string | ShapeRules<T>,
+  rules?: ShapeRules<T> | readonly UniversalDecorator[],
+  classRules?: readonly UniversalDecorator[],
+): void {
   if (typeof fqnOrRules !== 'string') {
     throw new DeveloperError('leyyo.core.shape.no-fqn', 'defineShape() has no FQN yet', {
       hint: 'The rules of a shape are found by its FQN; leyyo fill writes it from the type argument.',
@@ -883,7 +905,10 @@ export function defineShape<T>(fqnOrRules: string | ShapeRules<T>, rules?: Shape
       fix: `Merge the two defineShape calls of ${fqn} into one.`,
     });
   }
-  shapeRules.set(fqn, rules ?? {});
+  shapeRules.set(fqn, {
+    fields: Array.isArray(rules) ? {} : ((rules as ShapeRules<T> | undefined) ?? {}),
+    own: classRules ?? [],
+  });
 }
 
 /**
@@ -908,7 +933,8 @@ export function shapeClassOf(fqn: string): AnyClass | undefined {
   cls = made;
   const metadata: DecoratorMetadataObject = Object.create(null) as DecoratorMetadataObject;
   Object.defineProperty(cls, Symbol.metadata, { value: metadata });
-  for (const [field, decorators] of Object.entries(shapeRules.get(fqn) ?? {})) {
+  const given = shapeRules.get(fqn);
+  for (const [field, decorators] of Object.entries(given?.fields ?? {})) {
     for (const decorator of decorators ?? []) {
       // The TC39 protocol of a field decorator, as if the shape were a class written in source.
       const context = {
@@ -925,6 +951,16 @@ export function shapeClassOf(fqn: string): AnyClass | undefined {
         context,
       );
     }
+  }
+  for (const decorator of given?.own ?? []) {
+    // The TC39 protocol of a class decorator, as if `@SameCurrency()` were written on the class.
+    const context = {
+      kind: 'class',
+      name,
+      metadata,
+      addInitializer: () => undefined,
+    } as unknown as ClassDecoratorContext;
+    (decorator as (value: AnyClass, context: ClassDecoratorContext) => unknown)(cls, context);
   }
   shapeClasses.set(fqn, cls);
   shapeFqns.set(cls, fqn);
@@ -971,7 +1007,8 @@ function mappedClassRulesOf(cls: AnyClass): readonly FieldValidator[] {
 /**
  * The class-level rules of a DTO: validators written on the class (`@RequiresAny(['email',
  * 'phone'])`) and the `rules` of its record; they check the whole input object after its fields.
- * @throws {DeveloperError} `leyyo.core.types.unknown-rule` for a record rule no validator has.
+ * @throws {DeveloperError} `leyyo.core.types.unknown-rule` for a record rule no validator has,
+ * `leyyo.core.types.not-class-rule` for one whose validator does not target a class.
  */
 export function classRulesOf(cls: AnyClass): readonly FieldValidator[] {
   let rules = classRuleCache.get(cls);
@@ -984,19 +1021,7 @@ export function classRulesOf(cls: AnyClass): readonly FieldValidator[] {
         return validator === undefined ? [] : [withOptions(validator, e.options)];
       });
     const recorded = (inferredRecordOf(cls)?.rules ?? []).map((rule) => {
-      const spec = formatValidatorOf(rule.fqn);
-      if (spec === undefined) {
-        throw new DeveloperError(
-          'leyyo.core.types.unknown-rule',
-          `${cls.name} names a rule that is not defined: ${rule.fqn}`,
-          {
-            class: cls.name,
-            rule: rule.fqn,
-            hint: 'A marker interface of a type (leyyo.RequiresAny<[...]>) names its validator by FQN; the package that defines it is not loaded.',
-            fix: `Import the package of ${rule.fqn} (e.g. @leyyo/rule-validator) before the type is used, or run leyyo gen again.`,
-          },
-        );
-      }
+      const spec = classRuleSpecOf(cls.name, rule);
       spec.validate?.(rule.options);
       return { spec, scope: 'self' as const, options: rule.options };
     });
@@ -1004,6 +1029,77 @@ export function classRulesOf(cls: AnyClass): readonly FieldValidator[] {
     classRuleCache.set(cls, rules);
   }
   return rules;
+}
+
+/**
+ * The validator of a class-level rule of a record (a tag the type extends: `leyyo.RequiresAny<[...]>`,
+ * a project's own `foobar.SameCurrency`).
+ * @throws {DeveloperError} `leyyo.core.types.unknown-rule` when no validator has the FQN,
+ * `leyyo.core.types.not-class-rule` when the validator does not target a class.
+ */
+function classRuleSpecOf(where: string, rule: RecordRule): ValidatorSpec<unknown> {
+  const spec = formatValidatorOf(rule.fqn);
+  if (spec === undefined) {
+    throw new DeveloperError(
+      'leyyo.core.types.unknown-rule',
+      `${where} names a rule that is not defined: ${rule.fqn}`,
+      {
+        class: where,
+        rule: rule.fqn,
+        hint: "A tag a type extends (leyyo.RequiresAny<[...]>, a project's own RuleTag) names its validator by FQN; no loaded module defines it.",
+        fix: `Import the package or the module that defines ${rule.fqn} (defineValidator({ fqn: '${rule.fqn}', targets: ['class'], ... })) before the type is used, or run leyyo gen again.`,
+      },
+    );
+  }
+  if (spec.targets?.includes('class') !== true) {
+    throw new DeveloperError(
+      'leyyo.core.types.not-class-rule',
+      `${where} extends ${rule.fqn}, which checks fields only`,
+      {
+        class: where,
+        rule: rule.fqn,
+        hint: 'A tag a type extends is a rule of the whole value; its validator must list the class among its targets.',
+        fix: `Add targets: ['field', 'class'] (or ['class']) to the defineValidator of ${rule.fqn}, or put the tag on a field (number & ${rule.fqn.slice(rule.fqn.lastIndexOf('.') + 1)}).`,
+      },
+    );
+  }
+  return spec;
+}
+
+/**
+ * Checks the rules of every type record read so far (`types.json`): each tag of a field names a
+ * validator or a pipe, each tag a type extends a validator of a class. The lifecycle calls it when
+ * the application starts, so a tag whose FQN no loaded module defines stops the start instead of
+ * failing the first call that uses the type. Records not read yet are checked at their first use.
+ * @throws {DeveloperError} `leyyo.core.types.unknown-rule`, `leyyo.core.types.not-class-rule`.
+ */
+export function checkRecordRules(): void {
+  for (const [fqn, record] of typeRecords.peek() ?? []) {
+    for (const rule of record.rules ?? []) {
+      classRuleSpecOf(fqn, rule);
+    }
+    for (const [name, field] of Object.entries(record.fields ?? {})) {
+      for (const rule of field.rules ?? []) {
+        if (formatValidatorOf(rule.fqn) === undefined && pipeOf(rule.fqn) === undefined) {
+          throw unknownFieldRule(`${fqn}.${name}`, rule.fqn);
+        }
+      }
+    }
+  }
+}
+
+/** The error of a field's tag whose FQN no validator or pipe has. */
+function unknownFieldRule(where: string, fqn: string): DeveloperError {
+  return new DeveloperError(
+    'leyyo.core.types.unknown-rule',
+    `${where} names a rule that is not defined: ${fqn}`,
+    {
+      field: where,
+      rule: fqn,
+      hint: "A tag of a type (leyyo.MaxLength<200>, a project's own RuleTag) names its validator or pipe by FQN; no loaded module defines it.",
+      fix: `Import the package or the module that defines ${fqn} (e.g. @leyyo/rule-validator, or the defineValidator / definePipe of a project) before the type is used, or run leyyo gen again.`,
+    },
+  );
 }
 
 /** Whether the class declares (or inherits, also from a mapped type) `@Field`s. */
@@ -1244,16 +1340,7 @@ function addRecordRules(
         { spec: pipe, scope: 'self', options: rule.options },
       ]);
     } else {
-      throw new DeveloperError(
-        'leyyo.core.types.unknown-rule',
-        `${where} names a rule that is not defined: ${rule.fqn}`,
-        {
-          field: where,
-          rule: rule.fqn,
-          hint: 'A tag of a type (leyyo.MaxLength<200>) names its validator or pipe by FQN; the package that defines it is not loaded.',
-          fix: `Import the package of ${rule.fqn} (e.g. @leyyo/rule-validator) before the class is used, or run leyyo gen again.`,
-        },
-      );
+      throw unknownFieldRule(where, rule.fqn);
     }
   }
 }

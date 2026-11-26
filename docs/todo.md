@@ -12,6 +12,10 @@ worked on, so it is tested and committed once per cycle.
 The work of leyyo/common-mono and what belongs to no single repository, by phase. What is done
 is in `docs/STATUS.md`.
 
+- [common-1460][] Bring `docs/nestjs-comparison.md` up to date (the user, 2026-11-27: level left empty, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`): the measured results of leyyo-dev/nest-vs-leyyo-mono (26 scenarios) with the claims Nest disproved (A7, A9, A26, A28) and weakened (A1, A11, A24); section 26 "Defects against defects", whose leyyo items are fixed or moved; federation exists (no router of its own); Node `>=24`; the trade-offs and the pros-and-cons pages of the site.
+
+- [common-1449][mid] Keep test tooling out of production installs: 39 leyyo packages declare `vitest` as an optional peer for their `/testing/suite` exports, so an application with vitest as a dev dependency gets vitest and its tree marked `devOptional`, and `npm ci --omit=dev` keeps it: about 62 MB and 49 packages (rolldown, esbuild, lightningcss, vite) in every production install of `leyyo new` (found by the footprint measure of common-232, 2026-11-27; `docs/benchmark.md`). Without it a Leyyo app is 29 packages and 7.5 MB against NestJS's 99 and 11.1 MB. Decide the fix once for all repos: the suites in their own packages (`@leyyo/<x>-testing`), or no peer at all (the suite imports vitest, the test project brings it); then apply it everywhere.
+
 - [common-1429][low] Field-path errors for async checks on routes without an entity (the user, 2026-11-26, from the NestJS comparison): entity-610 covers CRUD through the repository hooks; a custom route has only an input-stage `defineCheck`, one error, not a field-path 422 joined with the others.
   - A `stage` option on enrichers: `request` (the default, before the input pipeline: the fetch depends on context values such as the caller or the tenant) and `input` (after the DTO is checked: the fetch depends on the input, ids or a coupon code).
   - A check or rule reports field-path errors into the same 422, in the body shape of the input pipeline and entity-610.
@@ -249,7 +253,6 @@ the settings, what changes while running, and its page on the site (site-1).
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
-- [common-221][mid] Run a security review of leyyo/security-mono, leyyo/caller-mono, leyyo/protect-mono and the input pipeline of core before the API freeze (`docs/release.md`, weeks 3–6), in a session of its own, with the input fuzz suite of server-313 as its base.
 - [common-222][mid] Mark every package stable or experimental (`docs/release.md`): stable are every package that is not a driver and the six main drivers, experimental every other driver; a keyword and a line in its README, shown on the site and by `leyyo doctor`.
   - The site's `/package-status/` (built 2026-11-25) reads the keyword from each package.json for its column.
 - [common-223][mid] Write the release documents (`docs/release.md`, weeks 9–10): `SECURITY.md` (how to report, which versions get fixes), a changelog per package, the versioning and deprecation policy, and the Node.js requirement written out.
@@ -270,7 +273,6 @@ the settings, what changes while running, and its page on the site (site-1).
   - What still runs until the removal: a deprecated literal value or environment key is still accepted and read, with the warning; a deprecated route still answers, with the `Deprecation` (RFC 9745) and `Sunset` (RFC 8594) headers and `deprecated: true` in its OpenAPI operation. A single literal value cannot take a decorator; it is named in the literal's definition.
   - After the removal (the user, 2026-11-24): a removed, deleted or moved object stays known with a `removed` version: the first `major.minor` without it, not an `until` (the last version with it reads two ways). Its life is `since` -> `deprecated` (with `use` and `removeIn`) -> `removed` (with `movedTo` when it moved). The build finds it itself: an FQN of the last published manifest that is gone is `removed` in the version being built; a move needs the new FQN, from the deprecation's `use` or a note in the package. The code no longer holds it, so a file of its own keeps it, not the manifest (the user, 2026-11-24: the manifest says only what exists): `removed.json` at the package's root (the user, 2026-11-24), committed and shipped in `dist/`; the build adds an entry when an FQN of the last published manifest is gone, never deletes one, and the site and `llms.md` read it.
 - [common-231][mid] Secure the supply chain of the release (with common-223): publish with npm provenance, an SBOM per package, 2FA on the npm account, and an OpenSSF Scorecard of the repositories.
-- [common-232][mid] Measure the footprint of an application made by `leyyo new` (cli-413) against NestJS's hello world: the size of `node_modules`, the number of dependencies and the time to the first answer; part of the benchmark of common-78.
 - [common-1289][low] Refuse a route path with a partial param (`:name.ext`, `:a-:b`) when
   `@leyyo/common-http`'s `routesOf` reads it (today it reads `name.ext` as a param name);
   server-mono already closes such routes at start (2026-11-22).
@@ -313,7 +315,20 @@ new` under `npm run dev`), and keep the ".env not found. Continuing without it."
 
 ### From impala IAM (user, 2026-11-25)
 
+### Security review (common-221, 2026-11-27)
+
+See `docs/security-review-2026-11.md`.
+
+- [common-1454][mid] Never let a log copy fall back to the raw value: `copy()` behind `redact` recurses without a depth limit (`workspaces/core/src/pipeline/output.ts` near 141–221), and `logCopyOf` returns the value itself when `redact` throws (`workspaces/core/src/log/value.ts` near 299–305: `catch { return value; }`). `unknown`, `any` and `object` fields and `allow` extras keep the input as it came (`types/builtins.ts` near 259 and 320, `pipeline/dto.ts` near 173), out of reach of `maxDepth`, so a body `{"salary":98000,"diagnosis":"hiv","meta":[[[[…about 4,000 levels, 8 KB]]]]}` to a DTO with two `@Pii()` fields and `meta: unknown` is logged with both values unmasked (proved 2026-11-27; a shallow body masks them). `knownPii` misses numbers, short and long strings. Give `copy()` a depth limit that writes `[Deep]` (about 64), and let `logCopyOf` return a placeholder (`[Unreadable]`) on any failure, a throwing pipe included.
+- [common-1455][mid] Unwrap an entity reference `{ id }` in the string cast once, not recursively: `toStringValue` calls itself on `value['id']` (`workspaces/core/src/types/builtins.ts` near 107–125) outside the walk's `maxDepth`, so `{"name":{"id":{"id":{…12,000 levels, about 80 KB}}}}` to any `string` or `PlainText` field throws `RangeError: Maximum call stack size exceeded` out of `parseInput` (proved 2026-11-27): a 500 instead of a 422. Accept `{ id }` only when `id` is a string, number or bigint.
+- [common-1456][mid] Cap the problems one input collects: `fail` always pushes and the walk goes on (`workspaces/core/src/types/walk.ts` near 293–298), and `parseInput` puts all of them into one `ValidationError` (`pipeline/input.ts` near 266); `maxItems` limits each collection, not the total. A 1 MiB body of `Array<Array<number>>` with 25 × 10,000 `"x"` makes 250,000 `TypeMismatchError`s (each with a stack): 2.2 s of CPU per request; reading `.stack` builds a 322 MB string in 2.7 s, and `JSON.stringify(err.toJSON())` throws `RangeError: Invalid string length` (measured 2026-11-27; whether the server or a logger reads them on a 422 is not checked). Add `maxIssues` (about 100) to the walk context, stop the walk after it with one "too many problems" item, and keep `MultipleError` from joining the stacks of more than a few.
+- [common-1457][low] Make the date cast strict: `"2020-02-30"` becomes 2020-03-01 and `"2021-02-29"` 2021-03-01, and a date-time without an offset (`"2020-01-01T10:00"`) is read in the server's time zone while a date alone is UTC (`workspaces/core/src/types/builtins.ts` near 305–312). Check that the parsed year, month and day equal the text, and read a missing offset as UTC (or require one).
+- [common-1458][low] Let `learnPii` learn the strings inside a `@Pii` list or record too: it returns unless the value is a string (`workspaces/core/src/pipeline/input.ts` near 177–187), so `@Pii() emails: string[]` never reaches `knownPii` and a later bare copy (an echoed database error) is not masked. Walk the items and values with `fieldMasker.each`.
+- [common-1459][low] Bound and document the untyped parts of an input: `unknown`, `any` and `object` fields and `allow` extras keep own `__proto__` and `constructor` keys and have no depth or key limits, so application code that does `Object.assign(target, dto.meta)` or a deep merge sets prototypes, and the comment of server-mono's input suite ("the input pipeline drops the keys a type does not declare") does not hold for them; `cast`/`tryCast` default `maxItems`/`maxKeys` to `Infinity` (`workspaces/core/src/types/walk.ts` near 238–239), only `parseInput` applies the `INPUT_*` limits. Apply `maxDepth`/`maxKeys` to those payloads in the walk, and say it in the docs of `unknown` and `allow`.
+
 ## app
+
+- [app-163][low] Let a listener of the local events (`@leyyo/app-events`) take a pattern over dotted event names: `*` one segment, `**` any number (`order.*`, `**`), matched when the listener registers, as `@nestjs/event-emitter` (EventEmitter2) allows; keep the failure isolation of app-t72 (one failing listener is logged, the others still run) (from the NestJS comparison, 2026-11-27).
 
 ### Infra
 
@@ -505,6 +520,19 @@ new` under `npm run dev`), and keep the ".env not found. Continuing without it."
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
 - [caller-200][low] Fall back on `Origin` and `Sec-Fetch-Site` in the CSRF guard when the token is missing, as a second line of defence (`workspaces/csrf/src/csrf-guard.ts`).
+
+### Security review (common-221, 2026-11-27)
+
+See `common-mono/docs/security-review-2026-11.md`.
+
+- [caller-211][mid] Key the rate limit of an IPv6 caller by its prefix: `ip:${ip}` uses the full address (`workspaces/limit/src/rate-limiter.ts` near 172 and 209), so a host with a routed /64 (common at home and in clouds) takes a new address per request and gets a new counter each time, which leaves a login or OTP brute force unlimited and grows `RateLimiterMemory` by one key per address. Mask IPv6 to a prefix before keying, a setting `CALLER_LIMIT_IPV6_PREFIX` with 64 as default (express-rate-limit's `ipv6Subnet`), in both `_callerOf('ip')` and `_anonymousOf`.
+- [caller-212][mid] Count `by: 'session'` only for sessions that exist: without `CALLER_COOKIE_SECRETS`, `_cookieId` takes the raw cookie (`workspaces/session/src/sessions.ts` near 416) and `identify()` publishes it as `caller.sessionId` without asking the store (near 208), which the limiter keys on (`rate-limiter.ts` near 207); a client sends `Cookie: sid=<random>` each time and gets a fresh counter. With secrets any signed id counts, also one not in the store. Publish only stored ids (or leave `caller.sessionId` unset until `load()`), fall back to the IP for a session that is not stored, and refuse `by: 'session'` with unsigned ids.
+- [caller-213][low] Name the session cookie `__Host-sid` when it is `Secure` with no `Domain`, as the CSRF cookie already does (`csrf-guard.ts` near 127): today it is plain `sid` (`session/src/config/session.config.ts` line 10), the cookie parser keeps the first of two cookies with one name and browsers send the longer path first, so a hostile sibling subdomain plants its own signed `sid` with `Path=/specific` and forces the victim into its session (login CSRF). Add a `sessions.signIn(ctx)` that regenerates, or warn when `caller.userId` changes without a `regenerate()`.
+- [caller-214][low] Refuse an unbound CSRF token while a session cookie is present: `_isBound` answers `true` when the call has no `caller.sessionId` (`workspaces/csrf/src/csrf-guard.ts` near 158), which happens when an application uses `@CallerSession` without `@CallerSessionId`, and the CSRF cookie is plain `csrf` when Secure is off or `CALLER_COOKIE_DOMAIN` is set; then the classic double-submit tossing works (a token fetched by the attacker, planted as a cookie from a sibling subdomain, sent in the form). Make `@CallerSession` without `@CallerSessionId` a start error or warning.
+- [caller-215][low] Sign the name with the value of an `s:` cookie (`name=value`), with a verify-old fallback while rotating: `cookie-jar.ts` near 166 signs the value only, so one cookie's signed value is accepted as another cookie (no exploit found today; the `p:` form already binds the name through `forPurpose(name)`).
+- [caller-216][low] Key the session store by the SHA-256 of the session id instead of the id itself (`workspaces/session/src/store.ts` near 205–226), so a read-only leak of the database or a backup does not hand over live sessions; look up by the raw id as a fallback for one TTL.
+- [caller-217][low] Keep signed-in sessions when the memory session store is full: it evicts the oldest record (`store.ts` near 165–176), so an attacker who opens 100,000 anonymous sessions that store something (a cart) signs everyone out; evict anonymous sessions first, or document the limit beside the warning it already logs outside a local run.
+- [caller-218][low] Add an allow-list mode to the origin check (`allowOnly: 'known'`) and make a WebSocket upgrade require a known or local `Origin`: `CallerOriginCheck` refuses only `forbidden` hosts, and an upgrade is a GET (a safe method), so cross-site WebSocket hijacking is not covered.
 
 ## cli
 
@@ -906,12 +934,29 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11-26). It builds on `@leyyo/server` (the routes) and `@leyyo/bucket` (where a file ends), and holds the upload rules and the probe too: `@leyyo/bucket-upload` and `@leyyo/bucket-probe` moved here as `@leyyo/file-upload` and `@leyyo/file-probe` (the user, 2026-11-26). bucket-mono keeps the storages only.
 
+- [file-51][mid] Key the anonymous caller of a chunked upload by `request.peer`, not `request.ip` (`workspaces/chunked/src/upload-flow.ts` near 131): `ip` follows a framework's trust-proxy setting (the client's own `X-Forwarded-For` on the GCP Functions Framework), so a new header per request is a new caller (caller-210, 2026-11-27); better still `caller.ip` of `@leyyo/caller-ip` when it runs.
+- [file-48][mid] Files as a hook the application attaches, agnostic of who serves them (the user, 2026-11-27):
+  - `@leyyo/file-types` (no runtime code): `FilePortion extends Portion` (what an entity keeps), `FilePair extends Pair` with `mimeType`, `sizeBytes`, `thumbUrl?` (`url` of `Pair` is the link), and `FileWrap<E> = PairWrap<FilePair, E>`; a generic `PairWrap<T extends Pair, E>` in `@leyyo/entity-types`. Both ways stay: a field of the file itself extends `FilePair`, a field of its use in one record goes into `FileWrap`'s `custom`.
+  - A file hook (a port) that an outside service implements and an SDK attaches with `.attach()`: pairs of portions, save (a new upload becomes a file in the `newly` state), confirm (a record that keeps the file claims it), delete (a record lets it go). Leyyo calls it; it serves no file records of its own.
+  - A chunked upload with a target answers the `FilePair` of a `newly` file; an entity's write confirms the files its `FilePortion` fields gained and lets go of the ones they lost, in the same flow as its other relations; its reads give `FilePair`s through the hook as a pair source.
+  - Not Leyyo's work: where file records live, visibility and links, owners, the expiry of a `newly` file nobody confirmed. Those belong to the service behind the hook (the user, 2026-11-27).
+  - A memory implementation of the hook for tests only.
+
 - [file-1][mid] Finish the chunked uploads of `@leyyo/file-chunked` (leyyo/file-mono, built 2026-11-26 with the SQL store on PostgreSQL and SQLite):
   - a store on `@leyyo/document` (`@leyyo/file-chunked-document`; chunks as documents, MongoDB's 16 MB limit and Couchbase's 20 MB bound `maxChunkBytes`), and the SQL dialects of MySQL/TiDB (`LONGBLOB` within `max_allowed_packet`), SQL Server and Oracle;
   - the storage's native parts kept across requests behind `ChunkStore` (S3 `UploadPart`, GCS resumable sessions, Azure blocks), so a chunk goes to the bucket once instead of through the database;
   - hooks of an upload's life (created, completed, expired; `prd.2.1`).
 - [file-2][low] Move the temp-folder storage of uploads (server-375) to share its code with file-1 if both need it, one copy.
-- [file-3][low] Downloads with ranges and resumes through the service when a bucket has no links (GridFS), and signed-link redirects when it has.
+- [file-3][mid] `@FileDownload(...)` of file-mono: a route answers the file a handler names (a `FilePortion` with the file hook, a bucket key without it), streamed, never whole in memory (the user, 2026-11-27):
+  - The answer's headers are the decorator's: the file name (fixed, made from the result, or the `FilePair`'s `name`; non-ASCII as `filename*`), whether the browser saves or shows it (`Content-Disposition: attachment` or `inline`; by default `inline` only for safe types such as images and PDF, `attachment` otherwise), the media type (the pair's `mimeType`, an override, or `application/octet-stream`), `X-Content-Type-Options: nosniff`, `Cache-Control`, `Content-Length`, `ETag`.
+  - `Range`: `206` with `Content-Range`, `416` for a range outside the file, `Accept-Ranges: bytes`; `If-None-Match` answers `304`.
+  - With the hook: the pair names the file; a pair with a signed `url` answers a redirect (302) by default, `mode: 'stream'` streams it through the service (the user, 2026-11-27); else `content(fileId, range)` of the hook. Without it: `get(key, { range })` of the bucket.
+  - It reuses the `Content-Disposition` writing of `@leyyo/server`'s `@Download`, one copy; the route's own security runs first.
+  - An option checks the first bytes against the stored media type before the answer (`@leyyo/file-probe`) and refuses a file whose content does not match.
+  - The file name, first that is given (the user, 2026-11-27; never `unknown.xlsx`): the decorator's `fileName` (fixed or from the result) → the name the handler returns with the file → the `FilePair`'s `name` (the name it was uploaded with) → `{service basic-name}-{yyyyMMdd-HHmmss}.{ext}` in UTC (`orders-api-20261127-143005.xlsx`), never the framework's name. The extension comes from the media type through one table in file-mono (`mediaTypes.extensionOf`), and is added when a given name lacks it or carries another; a name is cleaned (no path parts, no control characters, at most 200 characters) before `Content-Disposition`.
+- [file-53][mid] Uploads straight to the bucket: the service hands out a presigned upload link (`signUrl` of `@leyyo/bucket`, a `put` link that binds the media type and the size) and takes the file at the end (save on the file hook, the probe on the object), so a large file never passes through the service (the user, 2026-11-27).
+- [file-54][mid] Download several files as one zip, streamed and never whole in memory, through `@FileDownload` (a list of `FilePortion`s or bucket keys; names made unique inside the archive) (the user, 2026-11-27).
+- [file-55][mid] Export helpers: a route answers a large list as CSV or XLSX streamed row by row (an async iterable of rows, the columns and their texts in the caller's language, the file name rule of file-3), so "export the orders to Excel" needs no buffer (the user, 2026-11-27).
 
 ## flow
 
@@ -968,7 +1013,7 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
 
 The decisions are in `docs/design.md`; this file lists what is still to build or to decide.
 
-- [graphql-209][mid] Read the types of a resolver from an interface too: `typeOf` (`workspaces/base/src/resolver.ts` near 323) takes only `@Input`/`@Output`, with no fallback to `typeRecords.signatureOf`, while `docs/type-reflection.md` of leyyo/common-mono says interfaces work for GraphQL inputs as for HTTP (found by leyyo-site, 2026-11-26).
+- [graphql-223][mid] Set `CALL_REQUEST.peer` in graphql-ws (`workspaces/ws/src/graphql-ws.ts`, the neutral upgrade input) beside `ip`, from the upgrade's socket, once `@leyyo/core` with `peer` is published (caller-210, 2026-11-27); without it caller-ip gives no address over WebSocket subscriptions (like websocket-168, grpc-148).
 
 ### Later
 
@@ -986,9 +1031,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [graphql-5][low] `docs/design.md` mentions `@defer` / `@stream` only in the gateway-bulk note (they work
   over HTTP `multipart/mixed` and WebSocket), does not list `@GraphqlSubscription`, and shows
   `EntityResolver(Bike)` without `@GraphqlResolver(Bike)`.
-- [graphql-6][mid] The hint of `leyyo.graphql.invalid-name` (`workspaces/base/src/resolver.ts` near 72)
-  suggests `@GraphqlQuery({ name: 'orders' })`, but the decorator takes a plain string: the hint
-  leads to code that does not compile.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
@@ -998,13 +1040,10 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [graphql-9][low] Add an error filter hook, as the HTTP server has, and keep the items of an
   `isShown` 5xx in the answer (they are dropped today) (found by the site session, 2026-11-22).
 
-### Edge readiness (user, 2026-11-22)
-
-- [graphql-31][mid] Give graphql-ws's `extra.request` a neutral input instead of `IncomingMessage` (`workspaces/ws/src/graphql-ws.ts` near 28, 107) (`docs/edge.md` E8).
-
 ## grpc
 
-- [grpc-147][mid] Read the messages of an RPC from an interface too: `rpcsOf` (`workspaces/base/src/grpc-api.ts` near 148) takes only `@Input`/`@Output`, with no fallback to `typeRecords.signatureOf`, while `docs/type-reflection.md` of leyyo/common-mono says interfaces work for gRPC messages (found by leyyo-site, 2026-11-26).
+- [grpc-148][mid] Set `peer` (`CallRequest.peer` of leyyo/core, 2026-11-27) beside `ip` in `requestOf` (`workspaces/base/src/server/server.ts` near 84, from `call.peer`) and in Connect and gRPC-Web (`connect-services.ts` near 36, `grpc-web.ts` near 126, which pass `request.ip` of `@leyyo/server` as the peer: pass `request.peer`): `@leyyo/caller-ip` and the trusted gateways read only `peer` since caller-210.
+- [grpc-147][mid] Let a client-streaming or bidi `@Rpc` take an interface request without `@Input`: `rpcsOf` reads the recorded signature since 2026-11-27 and takes the item `T` of a recorded `AsyncIterable<T>`, but `leyyo gen` (leyyo/cli-mono `manifest/src/gen.ts`, `handlersOf`) records the first parameter as it is, not its item, and `compileHandler` with `streamInput` checks each request against the whole recorded input; unwrap the stream there (the cli and core sides), then test it in `connect/test/interface.test.ts`.
 
 ### Later
 
@@ -1027,8 +1066,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   and the client options, checked by `grpcTlsTool`). It also leaves out the code-first contracts
   (`@GrpcApi`, `@Rpc`, `ProtoNumbers`), health and reflection, `GrpcMethodOptions.each` and
   `grpcMetrics`.
-- [grpc-19][mid] The JSDoc of `GrpcApi` (`workspaces/base/src/contract/grpc-api.ts` near 117) names
-  `grpcProtoExport`, which does not exist; the API is `grpcContract.files(cls, numbers)`.
 
 ### Services defined once (user, 2026-11-19)
 
@@ -1074,19 +1111,8 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 - [http-11][low] got relies on `body.once('error', reject)` (`got/src/got.ts` near 131); give it a
   permanent listener as superagent has (audit 3, 1.11).
 
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [http-12][mid] The README says errors of another service come back as their classes; `statusError`
-  (`workspaces/base/src/client.ts` near 1000) keeps a revived error only when its class matches the
-  status of the answer, else it throws the status class (`NotFoundError`). Say so.
-- [http-13][mid] Say that `durationThreshold` writes no log: it sets the duration headers and the error
-  params only.
-
 ### Edge readiness (user, 2026-11-22)
 
-- [http-36][mid] Type `SignTool.hmac` as `Uint8Array` instead of `Buffer` (`workspaces/signers/src/sign-tool.ts` near 69) (`docs/edge.md` E6).
 - [http-37][low] Move `nodeBodyOf` out of the client base into a helper the axios, got, superagent and undici providers import, so the base and `http-fetch` carry no `node:stream` (`workspaces/base/src/provider.ts` near 394) (`docs/edge.md`, "After 1.0").
 
 ## i18n
@@ -1240,6 +1266,14 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [newsql-7][low] cockroachdb maps `40003` to a plain `SqlUnavailableError`
   (`cockroachdb/src/cockroachdb.ts` near 29); mark it ambiguous, so a caller that retries a 503 does
   not write twice (audit 3, L5).
+
+## nvl
+
+The NestJS comparison repository leyyo-dev/nest-vs-leyyo-mono (private until leyyo is on npm).
+
+- [nvl-6][] A fourth round of scenarios for the advantages only asserted today (the user, 2026-11-27: level left empty, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`): duplicate framework copies (`packageGuard` against two `@nestjs/core`); translated validation messages; the raw body next to the parsed JSON for a webhook signature; config validation reporting every error at once, and config apart from `process.env` in tests; the size of a test's setup (override one provider); `forRoot`/`forRootAsync` against the provider chain; an `APP_GUARD` in a feature module turning global; WS and SSE listener cleanup; a remote error revived as its class across services (Nest: a plain `HttpException` or axios error). Nest as its docs say, real processes, every disproved claim reported.
+- [nvl-7][] Turn on the CI of the scenarios (the schedule and push triggers commented out in `.github/workflows/scenarios.yml`) once the leyyo packages are on a registry GitHub Actions can reach (the user, 2026-11-27: level left empty, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`).
+- [nvl-8][] Run the scenarios again after the fixes ship and update the README table (the user, 2026-11-27: level left empty, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`): server-370 → samples-t19, graphql-210 → nvl-t3 and t4, broker-8 → the Kafka rows, server-375 → a new upload scenario against multer `diskStorage`.
 
 ## orm
 
@@ -1456,26 +1490,21 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
 - [protect-45][low] Let encrypted fields be searched: a blind index (an HMAC of the value under a key of the ring) next to an `@Encrypted` field that is marked searchable, with leyyo/entity-mono.
 - [protect-47][low] Add `@leyyo/protect-sql`: a key store on a SQL pool with its own host ordered after the pool and its migrations and before `ProtectionHost`, as `@leyyo/protect-entity` does for entity stores; today the application writes that host itself (README "A store of your own", 2026-11-25).
 
-## pubsub
+### Security review (common-221, 2026-11-27)
 
-- [pubsub-157][mid] Log a failed handler inside the message's event context (`workspaces/base/src/base.ts` near 1369 logs after `asl.run`), so the line carries the message's correlation id as the broker's dead-letter step does, and the error through `BaseError.from` (the site shows `"name": "Error"`) (found by leyyo-site, 2026-11-26).
+See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocation flag found there is protect-3.
+
+- [protect-50][low] Stop protecting with an expired default key after a grace period: `_default` falls back to the expired candidates (`key-ring.ts` near 377–382) and warns once per key (near 253–263), so while refreshes keep failing new payloads go under a key past its lifetime with no end. Throw `ProtectionKeyNotFoundError` once the default key is expired by more than a set time (`renewBeforeMs`), and warn periodically.
+- [protect-51][low] Read the stored keys of `EntityKeyStore.list` in a fixed order: it pages by offset without a sort (`workspaces/entity/src/entity-key-store.ts` near 50–58), so with more than 100 keys a store without a stable default order may skip a key (its payloads then fail as an unknown key) and `_insert`'s `max + 1` may miss the highest id. Pass `orderBy: [{ name: 'id', direction: 'asc' }]` or page by `id`.
+- [protect-52][low] Refuse texts with lone surrogates (`!text.isWellFormed()`) in `checkPurpose`, `sign` and `verify` (`protector.ts` near 94, 149, 166, `crypto.ts` near 291): `Buffer.from(x, 'utf8')` turns `"\uD800"`, `"\uDFFF"` and `"�"` into the same bytes, so a signature of one verifies for the others and two purposes that differ only there share keys.
+
+## pubsub
 
 ### From the notes (user, 2026-11-17)
 
 - [pubsub-2][low] NATS reconnect loop (`nats/src/nats.ts` near 183): when `open()` is reached by another
   path (the core probe) while the loop waits, the loop sees `isConnected` and exits without
   subscribing the listeners again (deep audit).
-
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [pubsub-3][mid] The README of `@leyyo/pubsub` names `MESSAGING_COMMANDS`; the hub reads
-  `HUB_MESSAGING_COMMANDS` (`app-mono/workspaces/hub/src/config/hub-messaging.config.ts`).
-
-### Edge readiness (user, 2026-11-22)
-
-- [pubsub-19][mid] Add **push delivery** in the shape of broker-30 and queue-27 (`workspaces/base/src/base.ts` near 222) (`docs/edge.md` E10).
 
 ## queue
 
@@ -1484,33 +1513,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [queue-8][low] bullmq throws a bare `BaseError` (`bullmq/src/bullmq.ts` near 406); give it a class
   (g:err.1.2).
 
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [queue-9][mid] The env table of `workspaces/pgboss/README.md` misses `QUEUE_PGBOSS_CALL_TIMEOUT_MS`,
-  `_JOB_TIMEOUT_MS` and `_HEARTBEAT_SECONDS` (check `_JOB_GRACE_MS` and `_MAX_QUEUES` too).
-- [queue-10][mid] The errors table of `workspaces/base/README.md` misses `QueueJobInvalidError`, which its
-  text names and the code has.
-
-### Edge readiness (user, 2026-11-22)
-
-- [queue-27][mid] Add **push delivery**: `workers.deliver(queue, WireReceived[]) → JobOutcome[]`, with `WireReceived` and `JobOutcome` as stable public contracts (`workspaces/base/src/base.ts` near 407) (`docs/edge.md` E10).
-- [queue-187][mid] Find why `[queue-t51]` (a delayed job waits for its time) fails on bullmq against
-  `my-redis`; it fails without the changes of 2026-11-24 too.
-
-### Deferred jobs (user, 2026-11-25)
-
-- [queue-188][mid] Let every driver say its longest delay (`maxDelayMs`: SQS 900000) and refuse a longer `delayMs` when the job is added, with a hint to leyyo/delayed-mono for long waits; no `runAt` here (`docs/design.md` section 1 of delayed-mono).
-- [queue-189][mid] Add `cancel(target, id)` behind a `hasCancel` capability: removes a waiting or delayed job on bullmq and pgboss (SQS deletes no message by id, `false` there); a job that started finishes, an unknown id is skipped.
-
 ## rule
-
-- [rule-210][mid] Let a project write its own rules as interface tags, in its own namespace (`foobar.TaxRule`), as Leyyo's are (user, 2026-11-26):
-  - `@leyyo/rule-types` exports `ruleTag` and a helper `RuleTag<F extends string, O = undefined>` (`{ readonly [ruleTag]?: { fqn: F; options: O } }`), so a tag is `interface TaxRule<O extends TaxRuleOpt> extends RuleTag<'foobar.TaxRule', O> {}`: the options type is shared with `defineValidator<TaxRuleOpt>`, the IDE completes and checks it, and the literal stays in `O` for `leyyo gen`.
-  - An interface takes a project's own class-level rule (a marker it extends), not only the four key rules; `defineShape` takes it too (`rules.ts` near 841 of the core).
-  - A tag whose FQN no validator or pipe defines stops the start with a developer error naming the field and the FQN.
-  - A sample with the namespace `foobar` in `docs/type-reflection.md` and the README of `@leyyo/rule-types` (found by leyyo-site, 2026-11-26).
 
 ### Named properties and scopes
 
@@ -1574,19 +1577,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
     `PostalCode<{ country }>`, `CardExpiry`; no CVV), network (`IpCidr`, `Hostname`, `Jwt`,
     `Base64`, `Base64Url`, `JsonText`, `HttpHeaderName`), i18n (`LanguageCode`, `Subdivision`).
 
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [rule-11][mid] The READMEs of `workspaces/validator`, `pipe`, `format` and `sanitize` and the JSDoc of
-  `sanitize/src/sanitize-html.ts` still write `@Field('text')` / `@Field('integer')`; use
-  `leyyo.core.PlainText` / `leyyo.core.Integer`.
-- [rule-12][mid] The JSDoc of `RequiresAny` (`workspaces/validator/src/list.ts`) shows
-  `@RequiresAny('email', 'phone')`; the signature takes one array, `@RequiresAny(['email',
-'phone'])`.
-- [rule-13][mid] The root README and `CONTRIBUTING.md` leave `workspaces/types` (`@leyyo/rule-types`) out
-  of their workspace lists.
-
 ### Standard Schema (user, 2026-11-18)
 
 - [rule-14][low] Add a rule that takes any **Standard Schema** value (`~standard.validate`: Valibot,
@@ -1597,16 +1587,9 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the validator inventory (user, 2026-11-20)
 
-- [rule-15][mid] Give the validators of the format types `Base32`, `Base58` and `Base64`
-  (`format/src/encoding.ts`) their `primitive`: used as a type (`Base64` of `@leyyo/rule-types`)
-  `formatOf` throws `leyyo.core.format.no-primitive` (read from the code, not run); the tag form
-  `string & leyyo.IsBase64` works.
 - [rule-16][low] Give `IsTrimmed` a text per side (`validator/src/string.ts` near 225,
   `validator/src/assets/i18n/en.json` near 33): with its default side `'both'` it says "Must have no
   white space at the both".
-- [rule-17][low] Write the JSDoc example of `RequiresAny` with the array option,
-  `@RequiresAny(['email', 'phone'])`, not `@RequiresAny('email', 'phone')`
-  (`validator/src/list.ts` near 176, `types/src/tags.ts` near 931).
 
 ### From the validator page (user, 2026-11-20)
 
@@ -1727,9 +1710,21 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [security-185][low] Let record rules (`@Authorize` with `@Policy`) work on interface DTOs: today they need a record class, so a project with DTOs as interfaces (types.json) writes the rule as SQL by hand (leyyo-site `/tutorial-security/`, 2026-11-25).
 - [security-186][low] Let field rules (`@CanView`, `@DenyView`) reach interface DTOs: a tag of `@leyyo/rule-types` or a rule of `defineShape`, so a field is hidden from a caller who may not see it (leyyo-site `/tutorial-security/`, 2026-11-25).
 
+### Security review (common-221, 2026-11-27)
+
+See `common-mono/docs/security-review-2026-11.md`.
+
+- [security-200][low] Answer 401, not 503, for a token whose `alg` does not fit the key: with `SECURITY_JWT_SECRET` and `SECURITY_JWT_ALGORITHMS` holding an asymmetric algorithm (`RS256;HS256`), a token with `alg: RS256` makes jose throw a `TypeError`, which `!(e instanceof errors.JOSEError)` maps to `ServiceUnavailableError` (`workspaces/jwt/src/jwt-security-provider.ts` near 189–200 and 404–411; jose 6.2.17, proved 2026-11-27); clients retry a 503 and alerts fire. Refuse algorithms that do not fit the key type in `_checkTrust` (`ConfigValueError`), and map any other non-JOSE error of `jwtVerify` to `TokenInvalidError` (`RemoteKeySet` already wraps its fetch failures as `KeySetUnavailableError`).
+- [security-201][low] Require `https:` for `SECURITY_JWT_JWKS_URL` outside a local run, or behind an explicit opt-in (`jwt-security-provider.ts` near 375 checks only `URL.canParse`): over plain HTTP someone on the path to the identity provider serves their own key and signs any token.
+- [security-202][low] Keep `jwksUrl`, `kid` and `status` of `KeySetUnavailableError` out of the public params (`workspaces/jwt/src/remote-key-set.ts` near 103–212): `toPublicJSON` of core sends params to the client, so a 503 tells the internal identity provider's host, path and query and echoes the `kid`; move them to `$sensitive` and leave `reason` public.
+- [security-203][low] Find the policy of a record by its prototype, `Object.getPrototypeOf(record)?.constructor`, not `record.constructor` (`workspaces/base/src/policy.ts` near 324): a record with an own data key `constructor` (a plain row, or an instance filled with `Object.assign` from stored data) makes `policyOf` throw a `DeveloperError`, and in `list: 'filter'` mode one such record fails the whole list for everyone (whether a store can hand such a record is not checked).
+- [security-204][low] Look names up only among own keys: `gates.ts` near 172 (`this._provided()[name]`, names from grants) and the `boundaries` object of `record-markers.ts` near 74–89, indexed in `record-access.ts` near 260 by model names of the IAM `RecordSubject`, reach `Object.prototype` members for names such as `constructor`; IAM data is set by admins, and the gate fails closed, but a model `constructor` gives a condition whose path is a function. Use `Object.hasOwn`, `Object.create(null)` or a `Map`.
+- [security-205][low] Check the field rules of new elements of a `Set<Dto>` field on writes: `Set` is classified as a list (`workspaces/base/src/field-access.ts` near 158–167) but `entriesOf` reads only arrays (near 195), so when the value reaching `authorizeWrite` is already a `Set` the rules of its elements' fields are skipped (whether the input pipeline hands a `Set` there is not checked yet).
+
 ## server
 
-- [server-371][mid] Keep an error answer's `status` in the body equal to the HTTP status when an error filter changes it: a filter returning `{ ...standard, status: 423 }` (`workspaces/base/src/server/error-filters.ts` near 18) keeps `body.status` at 409, since `toErrorResult` of the core (`handler/result.ts` near 128) wrote it before (found by leyyo-site, 2026-11-26).
+- [server-387][mid] Answer an unmatched route (`RouteNotFoundError`, 404) inside a call context of its own: today every 404 carries the same `correlation`, the one of the application's start, across separate requests, while a matched route gets a fresh `Correlation-Id` (found by the footprint measure of common-232, 2026-11-27; `docs/benchmark.md`).
+- [server-395][low] Add what leyyo/file-mono needs of the routes (reported 2026-11-26): a body limit per route (over `bodyLimitBytes`/`uploadLimitBytes`), an optional streamed body handed to the handler unread, a route that answers `OPTIONS` itself (before the 204 with `Allow` of `unmatchedReply`), and a `HEAD` route method in `@leyyo/common-http` (leyyo/http-mono) beside the fall-back to `GET`.
 
 ### Workspaces
 
@@ -1761,13 +1756,6 @@ at startup, also written to `.TODO.md` on a developer machine.
   such as `/getUsers`), a prefix written twice (`/api/api/...`), two paths that differ only in
   case.
 
-### Legacy routes and silencing warnings (user, 2026-11-15)
-
-- [server-26][mid] Let a controller (or the application) opt into case-insensitive matching, to imitate a
-  legacy API: `@Controller({ caseInsensitive })`. The default is case-sensitive on every provider
-  since 2026-11-22 (Express given `caseSensitive: true`); Fastify's find-my-way has no per-route
-  case option, so the option needs its own matching there.
-
 ### From the audit (user, 2026-11-16)
 
 - [server-28][low] Let the GCP functions take the trace through `@leyyo/app-otel` / the core propagation
@@ -1794,21 +1782,11 @@ at startup, also written to `.TODO.md` on a developer machine.
   answer per key and caller for a time, answers a repeat with it, and refuses a repeat with another
   body (422) or one still running (409).
 - [server-41][low] Close the smaller HTTP gaps against Nest: wildcard and regex path parameters, URI and
-  header versioning next to the media type (`media-version.ts`), uploads written to disk instead of
-  memory (`body.ts` near 287), and a check of an upload's type by its first bytes, not the client's
+  header versioning next to the media type (`media-version.ts`), and a check of an upload's type by its first bytes, not the client's
   MIME type (`server.ts` near 935).
-- [server-375][mid] Let uploads go to a temp folder instead of memory (the user's proposal, 2026-11-26; the disk part of server-41):
-  - `uploadStorage`: `'memory'` (today), `'temp'`, or a spill threshold (memory up to N bytes, then a temp file, as Python's SpooledTemporaryFile and formidable do); a server option, overridden per `@Upload`.
-  - The folder: `os.tmpdir()` by default, `SERVER_UPLOAD_TEMP_DIR` to change it; documented for Kubernetes (the pod's emptyDir and its ephemeral-storage limit) and Lambda (`/tmp`).
-  - Safety: random file names, never the client's; mode 0600; the size limits and the type check by the first bytes (server-41) run on the stream, as today.
-  - Cleanup: files are deleted when the call ends (its release, also on an error or a timeout); `file.moveTo(path)` keeps one (a rename, not a copy); files left by a crash are removed at start by a prefix of their own.
-  - One `HttpFile` shape for both (`stream()`, `arrayBuffer()`, `path` when on disk), so a handler does not change with the storage.
-  - Edge providers have no disk: `'temp'` is refused there with a capability flag and a `DeveloperError` (prd.5.5).
-  - NestJS: multer's memory storage by default, `dest`/`diskStorage` on `FileInterceptor`; leyyo would match it, and add the spill threshold, the cleanup with the call and the magic-byte check.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [server-72][mid] Name the Node.js parts of the HTTP server (`docs/edge.md` E7, E8): a `NodeHttpServerProvider` mid-class takes the timeouts, `listenOn`, `serveGuarded` and `drain` out of `HttpServerProvider`; `HttpUpgrade(IncomingMessage, Duplex, Buffer)` becomes `NodeHttpUpgrade` with room for a fetch variant; `pipeStream`/`guardStall(Writable)` move to a Node.js sub-export.
 - [server-73][low] Add `@leyyo/server-fetch` (`fetch(Request, env, ctx) → Response`) with what it needs inside the base (`docs/edge.md`, "After 1.0"): a `MultipartParser` (busboy on Node.js, `Request.formData()` on edge), a `ReplyCompressor` (zlib, or `CompressionStream` with gzip and deflate) and the ETag hash, a `StaticSource`, and `shouldBufferStreams` on the function provider.
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
@@ -1952,8 +1930,6 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
 
 ## sql
 
-- [sql-281][mid] Let users see the statements `@leyyo/sql` sends: a statement hook (text, params masked by the PII keys, duration, rows) beside the connection hooks of `workspaces/base/src/hooks.ts`, or a debug log line per statement; today only metrics count them (`base.ts` near 364), so the site wrapped `pg.Client.prototype.query` to show what the entity layer sends (found by leyyo-site, 2026-11-26).
-
 - [sql-3][np] **Parameter rewriting**: one placeholder style for every database, if it is ever needed;
   today every database keeps its own (`design.md` section 7).
 
@@ -1970,9 +1946,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [sql-6][low] `docs/design.md` section 1 puts transactions, streams, batches, metrics and pings out of
   scope; `SqlBase` has `transaction` (isolation, read-only, deadlock retries), `stream`, `batch`,
   `ping` and `sqlMetrics`.
-- [sql-7][mid] The comments of `SqlBase` and `SqlTransactionOptions` say the newsql drivers set their
-  own transaction retries; none overrides `transactionRetries`, so it stays 0 (as newsql's
-  `design.md` says).
 
 ### From the SDK list (user, 2026-11-18)
 
@@ -1987,11 +1960,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   PostgreSQL, SQL Server and SQLite 3.35+ already give the id as a row (`RETURNING`,
   `OUTPUT INSERTED`). Add Oracle's `RETURNING ... INTO` (an out bind), which `execute` cannot read
   today.
-- [sql-10][mid] Write the rule for seeds of tables with ids the database makes (`AUTO_INCREMENT`,
-  `SERIAL`, `IDENTITY`, a sequence) in the README of `@leyyo/sql-migrate`: a seed upserts by a
-  natural key (`ON CONFLICT (code)`, `ON DUPLICATE KEY UPDATE`, `MERGE`) and refers to another
-  table's record by a subquery on its natural key; a TS seed may take the id from `RETURNING` or
-  `insertId` (sql-9) for the next record.
+  - Then name `insertId` in "Ids the database makes" of the README of `@leyyo/sql-migrate`, which
+    reads MySQL's and Oracle's ids back by their natural key today (2026-11-27).
 
 ### From the NestJS comparison (user, 2026-11-22)
 
@@ -2000,7 +1970,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [sql-22][mid] Add `connectionScope: 'process' | 'request'` to the data sources (default `process`, today) and document that `native` may be scoped to a request, as Workers forbid reusing a socket across requests (`workspaces/base/src/base.ts` near 262) (`docs/edge.md` E9); the other data source bases take the same option.
+- [sql-22][mid] Give the other data source bases (document, cache, broker, queue, pubsub, ...) the `connectionScope` option that `@leyyo/sql` has since 2026-11-27 (`SqlConnectionScope`, `connectionScopes` of the driver, `leyyo.sql.unsupported-scope`; sql-mono `docs/design.md` section 5) (`docs/edge.md` E9).
 - [sql-23][low] Connect on the first call instead of at `@OnBootstrap` where the scope is a request; `connect()` is already idempotent (`base.ts` near 293) (`docs/edge.md`, "After 1.0").
 - [sql-24][low] Add edge drivers: Neon serverless (an optional client factory for `pg.Pool` in `postgres.ts` near 24), PlanetScale, D1, libsql/Turso, TiDB serverless (`docs/edge.md`, "After 1.0").
 
@@ -2149,6 +2119,7 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ## websocket
 
+- [websocket-168][mid] Set `peer` (`CallRequest.peer` of leyyo/core, 2026-11-27) on the upgrade's `CALL_REQUEST` from the socket (`handshakeOf`, `ws/provider.ts` near 209, sets only `ip`): `@leyyo/caller-ip` and `callerGateway.isTrusted` read only `peer` since caller-210, so a WebSocket call has no `caller.ip` and its rate limit `by: 'ip'` falls back until then.
 - [websocket-167][low] Refuse an unauthenticated WebSocket upgrade with 401 when the credentials come with the upgrade request (a header or a cookie), instead of accepting it and closing with 1008 (`ws/server.ts` near 1150) (the user, 2026-11-26, from the NestJS comparison).
   - Keep the 1008 path for authentication by the first message (`@OnAuthenticate`) and its timeout: a browser cannot set headers and cannot read an upgrade's status, so it learns of a refusal only by a close.
   - A token in the query is still never read (decided 2026-11-15: credentials never travel in a URL).

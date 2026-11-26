@@ -499,8 +499,9 @@ export namespace leyyo {
     libraries (`Min`, `Max`, `Trim`, `Unique`, `Strict`, `Default`) or the user's own types;
   - a reader sees at once that `leyyo.X` is a rule;
   - the decorators keep their names (`@MaxLength(200)`, `@Strict()`), a value apart from the tag;
-  - another scope puts its own tags under its own namespace (`velo.TaxRule<...>`, FQN
-    `velo.TaxRule`), so the owner of a rule is read from the code.
+  - another scope puts its own tags under its own namespace (`foobar.TaxRule<...>`, FQN
+    `foobar.TaxRule`, made with `RuleTag`; see "A project's own tags"), so the owner of a rule is
+    read from the code.
 - Not `$leyyo`: in the core it means the members only Leyyo packages use (`@internal`,
   `registry.$leyyo`, `ruleSets.$leyyo`), and `$` names are the developer's. Not `tags`: the
   registry already has `tags` (`registry.define({ tags: ['view'] })`). Not `rules`: the mixin
@@ -549,6 +550,75 @@ looks at the whole input to decide whether a field's rules run.
 - So the two ways do not drift apart, a class gets the same rules as class decorators:
   `@RequiresAny(['email', 'phone'])` on the class (the object validators gaining `class` among their
   targets), `@Strict()`, `@AllowExtraProperties()`.
+
+### A project's own tags (user, 2026-11-26; built 2026-11-27, todo rule-210)
+
+A project writes its own rules as tags in its own namespace, as Leyyo's are: `RuleTag<F, O>` of
+`@leyyo/rule-types` carries the FQN `F` and the options `O`, and the options type is the one its
+`defineValidator<O>` (or `definePipe<O>`) takes, so the IDE completes and checks the options of a
+tag and `leyyo gen` reads them from the literal written in `O`. The sample uses the namespace
+`foobar`:
+
+```ts
+// src/rules/tax-rule.ts: the validators of the project
+import { defineValidator } from '@leyyo/core';
+
+export interface TaxRuleOpt {
+  readonly max: number;
+}
+export const TaxRule = defineValidator<TaxRuleOpt>({
+  fqn: 'foobar.TaxRule',
+  message: 'Must be at most {{max}}',
+  check: (value, options) => ((value as number) <= options.max ? undefined : { max: options.max }),
+});
+export const SameCurrency = defineValidator({
+  fqn: 'foobar.SameCurrency',
+  targets: ['class'], // a rule of the whole DTO
+  message: 'Must be in one currency',
+  check: (value) => {
+    const { net, vat } = value as { net: { cur: string }; vat: { cur: string } };
+    return net.cur === vat.cur ? undefined : {};
+  },
+});
+
+// src/rules/tags.ts: the tags, exported as a namespace from src/rules/index.ts
+// (`export type * as foobar from './tags.ts'`)
+import type { RuleTag } from '@leyyo/rule-types';
+import type { TaxRuleOpt } from './tax-rule.ts';
+
+export type TaxRule<O extends TaxRuleOpt> = RuleTag<'foobar.TaxRule', O>;
+export type SameCurrency = RuleTag<'foobar.SameCurrency'>;
+
+// src/invoice.ts: a DTO
+import type { foobar } from './rules/index.ts';
+
+export interface InvoiceDto extends foobar.SameCurrency {
+  net: Money;
+  vat: Money;
+  rate: number & foobar.TaxRule<{ max: 20 }>;
+}
+```
+
+- A tag is a type alias of `RuleTag` or an interface that extends it
+  (`interface TaxRule<O extends TaxRuleOpt> extends RuleTag<'foobar.TaxRule', O> {}`): the two
+  are the same tag to TypeScript and to `leyyo gen`, but typescript-eslint's
+  `no-empty-object-type` (in its `recommended` config) refuses the empty interface, so the samples
+  use the alias.
+- `leyyo gen` finds the tag through the project's imports: a namespace (`foobar.TaxRule`, from
+  `export type * as foobar` or `import type * as foobar`), a named import or a tag of the same
+  file. A tag is a rule, never a record of its own. A tag of another package is read from its
+  declaration files the same way, under its namespace export.
+- A tag a DTO interface extends is a rule of the whole DTO, like `leyyo.RequiresAny<[...]>`; its
+  validator lists `class` among its `targets`, else the first use is the developer error
+  `leyyo.core.types.not-class-rule`. `defineShape` takes class rules too, after the field rules:
+  `defineShape<InvoiceDto>('foobar.InvoiceDto', {}, [SameCurrency()])`.
+- A tag whose FQN no loaded module defines (the module of its `defineValidator` was never
+  imported, the FQN has a typo) is the developer error `leyyo.core.types.unknown-rule`, naming the
+  field (`foobar.InvoiceDto.rate`) or the type and the FQN. The start checks the rules of every
+  record read by then (a warm-up, `LIFECYCLE_SHOULD_WARM_UP_TYPES`, or the signatures of the
+  mounted handlers) and stops; a record read later fails at its first use, as before. The check
+  does not read the files itself, so an application that never reads a record still starts
+  without reading them.
 
 ## Implied rules and the one place they are read
 

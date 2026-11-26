@@ -58,8 +58,10 @@ export function parseNumber(value: unknown): number | undefined {
       return value ? 1 : 0;
     case 'string': {
       const text = value.trim();
-      // `Number('')` is 0 and `Number('0x10')` is 16; only plain decimal notation is accepted.
-      if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(text)) {
+      // `Number('')` is 0 and `Number('0x10')` is 16; only plain decimal notation is accepted. The
+      // pattern is linear (no two quantifiers over the same digits, common-1450) and a text longer
+      // than any number needs is refused before it is tested.
+      if (text.length > MAX_NUMBER_TEXT || !DECIMAL_NUMBER.test(text)) {
         return undefined;
       }
       const number = Number(text);
@@ -72,6 +74,12 @@ export function parseNumber(value: unknown): number | undefined {
       return undefined;
   }
 }
+
+/** The longest text read as a number: a double needs at most 17 significant digits. */
+const MAX_NUMBER_TEXT = 400;
+
+/** Plain decimal notation, matched in linear time: `12`, `-1.5`, `.5`, `1.`, `2e-3`. */
+const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 
 /** In lenient mode a one-item array stands for its item (`?id=1` parsed as `['1']`). */
 function unwrapSingle(value: unknown, ctx: WalkContext): unknown {

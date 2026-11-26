@@ -32,6 +32,7 @@ import { LifecycleHookError } from './lifecycle-hook.error.ts';
 import { LifecycleTimeoutError } from './lifecycle-timeout.error.ts';
 import { DEFAULT_STOP_TIMEOUT_MS, LifecycleConfig } from '../config/lifecycle.config.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
+import { checkRecordRules } from '../pipeline/rules.ts';
 import { variants } from '../pipeline/variants.ts';
 import { metadataKey } from '../registry/metadata-key.ts';
 import { developerTodos } from '../log/developer-todos.ts';
@@ -341,6 +342,9 @@ export class Lifecycle {
       metadataKey.check();
       // A union whose members cannot be told apart fails the start, not the first call.
       variants.check(this._registry);
+      // So does a tag of a type record whose FQN no loaded module defines (records read by now:
+      // a warm-up, the signatures of the mounted handlers).
+      checkRecordRules();
       finishSetup();
       this._moveTo('running');
       // Without app-infra (or a handler of the application) Node.js would end at SIGTERM at once.
