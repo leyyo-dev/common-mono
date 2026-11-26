@@ -9,6 +9,12 @@ export { UnsupportedVersionError } from './unsupported-version.error.ts';
 export { HttpList, HttpPagination, PAGE_LIMITS, PageQuery } from './list.ts';
 export { SystemParamItems, type SystemParam } from './system-param.ts';
 export {
+  virtualCallHeaders,
+  type VirtualCallHeaders,
+  type VirtualCallLimits,
+  type VirtualCallRefusal,
+} from './virtual-call-headers.ts';
+export {
   HttpFilterCondition,
   HttpFilterOrder,
   HttpFilterRequest,
