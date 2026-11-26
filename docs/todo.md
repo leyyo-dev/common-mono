@@ -1785,7 +1785,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [security-177][low] Add a `@leyyo/security/testing` entry with a test security provider (a fixed
   subject, permissions and claims per call), so applications and leyyo packages test secured routes
   without a JWT (security-4 cycle, 2026-11-22).
-- [security-184][mid] Cache the parents of `recordParents` (`@leyyo/security-entity`) by `cas` (10 min, 5 min negative), cleared on every pod by a broadcast channel of the hub of `@leyyo/core` when an ACL is written; today they are kept 30 s in the process and cleared only on the writing pod (`SECURITY_RECORD_ACL_PARENTS_TTL_MS`). The rest of security-184 (recordTree, recordParents, recordAcls with moves and resume) moved into leyyo on 2026-11-26.
 - [security-185][low] Let record rules (`@Authorize` with `@Policy`) work on interface DTOs: today they need a record class, so a project with DTOs as interfaces (types.json) writes the rule as SQL by hand (leyyo-site `/tutorial-security/`, 2026-11-25).
 - [security-186][low] Let field rules (`@CanView`, `@DenyView`) reach interface DTOs: a tag of `@leyyo/rule-types` or a rule of `defineShape`, so a field is hidden from a caller who may not see it (leyyo-site `/tutorial-security/`, 2026-11-25).
 
