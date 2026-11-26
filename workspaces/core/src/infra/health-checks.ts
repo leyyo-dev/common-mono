@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { DeveloperError } from '../errors/base.error.ts';
 import type { Connection } from '../provider/connections.ts';
 
@@ -16,7 +17,9 @@ export interface HealthCheckSpec {
   readonly connection?: Connection;
   /**
    * Resolves for `UP` (with anything, or with `{ status, details }`), throws for `DOWN`. The signal
-   * is aborted when the check runs out of time. A check never logs; the report holds the result.
+   * is aborted when the check runs out of time; `healthChecks.register` makes every check give up
+   * then with the signal's reason, so a check need not watch it (it may, to cancel its work). A
+   * check never logs; the report holds the result.
    */
   check(signal: AbortSignal): Promise<unknown>;
 }
@@ -98,8 +101,11 @@ class HealthChecksImpl implements HealthChecks {
         },
       );
     }
-    this._checks.set(check.name, check);
-    this._backend?.register(check);
+    // Every check gives up when its signal aborts, also one whose driver ignores the signal: the
+    // race lives here once instead of in every package that registers a check (common-1366).
+    const raced: HealthCheckSpec = { ...check, check: (signal) => this._race(check, signal) };
+    this._checks.set(check.name, raced);
+    this._backend?.register(raced);
   }
 
   has(name: string): boolean {
@@ -131,6 +137,25 @@ class HealthChecksImpl implements HealthChecks {
     this._backend = backend;
     for (const check of this._checks.values()) {
       backend.register(check);
+    }
+  }
+
+  /**
+   * Runs `spec.check`, rejecting with the signal's reason as soon as the signal aborts (at once
+   * when it is aborted already); the work of the check is not cancelled, only no longer awaited.
+   */
+  private async _race(spec: HealthCheckSpec, signal: AbortSignal): Promise<unknown> {
+    signal.throwIfAborted();
+    // Ends the wait for the abort once the check settled, so no listener stays on the signal.
+    const settled = new AbortController();
+    const aborted = once(signal, 'abort', { signal: settled.signal }).then(() => {
+      signal.throwIfAborted();
+    });
+    try {
+      return await Promise.race([Promise.resolve().then(() => spec.check(signal)), aborted]);
+    } finally {
+      settled.abort();
+      aborted.catch(() => undefined);
     }
   }
 

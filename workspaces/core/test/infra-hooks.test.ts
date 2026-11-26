@@ -72,6 +72,48 @@ describe('healthChecks', () => {
     );
   });
 
+  test('[common-t1389] a check that ignores its signal still gives up with its reason when the signal aborts', async () => {
+    const infra = testTool.infra();
+    let isDone = false;
+    healthChecks.register({
+      name: 'stuck-main',
+      // A driver that ignores the signal and never answers.
+      check: () => new Promise<void>(() => undefined),
+    });
+    const spec = infra.checks.get('stuck-main');
+    assert.ok(spec);
+    const reason = new Error('out of time');
+    const aborted = new AbortController();
+    aborted.abort(reason);
+    await assert.rejects(spec.check(aborted.signal), (e: unknown) => e === reason);
+    const later = new AbortController();
+    const running = spec.check(later.signal).finally(() => {
+      isDone = true;
+    });
+    await Promise.resolve();
+    assert.equal(isDone, false);
+    later.abort(reason);
+    await assert.rejects(running, (e: unknown) => e === reason);
+  });
+
+  test('[common-t1390] a check answers as it did without an abort: its value, or its error, thrown or rejected', async () => {
+    const infra = testTool.infra();
+    const failure = new Error('down');
+    healthChecks.register({ name: 'up-main', check: () => Promise.resolve({ status: 'UP' }) });
+    healthChecks.register({
+      name: 'down-main',
+      check: () => {
+        throw failure;
+      },
+    });
+    const signal = new AbortController().signal;
+    assert.deepEqual(await infra.checks.get('up-main')?.check(signal), { status: 'UP' });
+    await assert.rejects(
+      infra.checks.get('down-main')?.check(signal) ?? Promise.resolve(),
+      (e: unknown) => e === failure,
+    );
+  });
+
   test('[common-t786] $testReset forgets the checks and unplugs the backend', () => {
     testTool.infra();
     healthChecks.register(checkOf('sql-main'));

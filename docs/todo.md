@@ -836,6 +836,8 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 Postponed on 2026-11-01 while designing (see `design.md`).
 
+- [entity-598][mid] `FilterFieldError` sends `$status` inside `params` on the wire; `$` fields are the error's own and stay on the server (found by leyyo-site, 2026-11-26; with history-40). Also offer a typed form of a stored record (`Stored<T>`, its `_revision`, `createdBy`, ... typed) so a class need not `declare readonly _revision: number`.
+
 ### Later
 
 - [entity-6][low] Run **Cosmos DB partitions per isolation** on an account (built offline on 2026-11-13:
@@ -1044,6 +1046,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 The open work of leyyo/history-mono; the decisions are in `design.md`.
 
+- [history-40][mid] Check what the 400 answer of the history filter sends: `$status` inside `params` and `services: ["rentals"]` (the test kit's default name) reach the client; a `$` field never should, and the service list only if meant (found by leyyo-site, 2026-11-26; the same `$status` in entity-598).
+
 ### Later (design section 6)
 
 - [history-1][low] Show **protected values** in clear to callers with a permission, through a key ring of
@@ -1242,6 +1246,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ## orm
 
 The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2026-11-08).
+
+- [orm-189][mid] Fill the params of an error the ORM names itself before wrapping it (`orm-mono/workspaces/base/src/error-mapper.ts` near 117, `cls.from(e)`): TypeORM on SQLite, a duplicate insert, gives the message "SQL database {{database}} rejected the statement: the key is taken ({{op}})" with its placeholders (found by leyyo-site, 2026-11-26).
 
 ### `@leyyo/orm-mikroorm`
 
@@ -2019,6 +2025,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [template-12][mid] Read the templates through `AssetSource` of common-210 instead of `fs.existsSync`/`readFileSync` (`workspaces/base/src/provider.ts` near 235) (`docs/edge.md` E1).
 
 ## test
+
+- [test-138][low] Let `logger.$testCapture` see the log lines written while `testKit.app` starts (the `.native` override warning, "A knex shares a SQL connection"), or say in the README that only `app.logs` has them (found by leyyo-site, 2026-11-26).
 
 ### Next
 
