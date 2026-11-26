@@ -229,7 +229,7 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-212][mid] Add **work after the answer** (`docs/edge.md` E3): `CallScope.defer(promise)` and a `BackgroundWork` service (`every`, `retryLater`, `defer`); on Node.js timers with `unref` as today, on edge `ctx.waitUntil`. Move the fire-and-forget calls (`base.error.ts` near 53, `tracing.ts` near 186, `package-assets.ts` near 165, log flushes) and the loops of core onto it.
 - [common-213][mid] Make **`hubSigning.sign` and `verify` async**, or put them behind a `HubCrypto` port (`docs/edge.md` E4): WebCrypto Ed25519 is async only (`hub/hub-signing.ts`).
 - [common-214][mid] Add **`ProcessHost`** to leyyo/core (`docs/edge.md` E5): signals, exit, fatal errors (`log/uncaught.ts`) and uptime behind one contract, and config values given at the first request (`config.load({ env })`, the bindings of Workers); app-35 moves app-infra onto it.
-- [common-215][mid] Add a core **"scheduled" entry point** (`docs/edge.md` E11) that a platform cron calls with the time and the pattern, and that the rounds of entity-78 and scheduler-32 hang on.
+- [common-215][mid] Add a core **"scheduled" entry point** (`docs/edge.md` E11) that a platform cron calls with the time and the pattern, and that the rounds of entity-78 and scheduler-32 hang on, and `delayedJobs.tick(...)` of leyyo/delayed-mono (built 2026-11-26; set `DelayedSettings.isTimed: false` there).
 - [common-217][low] Add the small portable helpers to leyyo/core and use them in every repository (`docs/edge.md`, "After 1.0"): a `timerTool` whose `unref` does nothing where timers are numbers, `ReturnType<typeof setTimeout>` instead of `NodeJS.Timeout`, `TextEncoder`/`Uint8Array` helpers instead of `Buffer` inside, a crypto port (WebCrypto on edge), a pure `isIP`, `queueMicrotask` instead of `process.nextTick`, the global `performance`, an own table instead of `STATUS_CODES` of `node:http`, and `exports` conditions that keep the `node:*` imports of core out of edge bundles.
 - [common-218][low] Add cron and alarm hosts for edge that call the public rounds: `OutboxRelay.runOnce()`, `EntityWorker.purgeTrash()`, `sagas.recover()`, the scheduler's `runDue` (`docs/edge.md`, "After 1.0").
 - [common-219][low] Mark every Node.js-only package (a keyword and a line in its README) so the site and `leyyo doctor` can tell (`docs/edge.md`, "Node.js only by nature").
@@ -742,17 +742,7 @@ not a DuckDBDateValue`), which ClickHouse takes (found by the site session).
 ## delayed
 
 The delayed jobs of leyyo/delayed-mono (2026-11-25): one-off jobs at a time, in a store the
-application attaches, tied to records; see its `docs/design.md`.
-
-### base
-
-- [delayed-63][mid] Join the schema steps of `@leyyo/core` 2.0.95 (asked by leyyo-refactor for impala/iam-mono, 2026-11-26): a step `delayed` (`schemaSteps.add({ name, plan, apply })`) that makes the table or collection and its index of the attached store (`@leyyo/delayed-sql`, `@leyyo/delayed-document`), run by `DelayedHost` at bootstrap after the store opens when `schemaSteps.isOnStart()`, and by `leyyo run core.schema`; then `shouldCreateTables` / `shouldCreateCollections` go or default to it. Waits for core 2.0.95 on Verdaccio; tell the `impala` session the version when it is out.
-- [delayed-3][low] Run the runner on the scheduled entry point of common-215 (`runDue(at)` per tick) for
-  edge platforms.
-
-### entity
-
-- [delayed-57][nth] Remove the jobs of a removed record at once instead of at their time (optional): `@leyyo/delayed-entity` hears `{entity}.record-removed` and cancels the waiting jobs tied to it, which needs a list of jobs by record in the stores. Only worth it when many long jobs pile up.
+application attaches, tied to records; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ## doc
 
