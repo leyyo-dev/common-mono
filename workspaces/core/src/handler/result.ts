@@ -100,7 +100,8 @@ export type HandlerResult =
       /**
        * The items of a handler that returned an async iterable (a server stream, a subscription,
        * server-sent events), each one through the output pipeline like a body; `body` is
-       * `undefined` then. It runs in the call's context; a failing item ends it with a
+       * `undefined` then; the bytes of a handler tagged `answers-result` (`ANSWERS_RESULT_TAG`)
+       * pass as they are. It runs in the call's context; a failing item ends it with a
        * `BaseError`, logged once.
        */
       readonly stream?: AsyncIterable<unknown>;

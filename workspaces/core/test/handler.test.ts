@@ -861,6 +861,50 @@ describe('bytes in the output', () => {
     const buffer = Buffer.from('pdf');
     testMatch.same(serialize({ file: buffer }), { file: buffer });
   });
+
+  test('[common-t1461] a stream of a route that answers its result passes its bytes as they are; others take the pipeline', async () => {
+    // A file streamed by a download decorator: its chunks are bytes, never items to shape.
+    const fileDef = defineInterceptor({
+      fqn: 'handler-test.StreamedFile',
+      contexts: ['http'],
+      tags: [ANSWERS_RESULT_TAG],
+    });
+    const StreamedFile = fileDef.factory(() => fileDef.decorate());
+    fileDef.setCallback((_ctx, _options, call) => call());
+    const chunk = Buffer.from('chunk');
+    @Controller()
+    class ChunkController {
+      @Post('/file')
+      @StreamedFile()
+      @Output(CreateOrderDto)
+      async *file(): AsyncGenerator {
+        await Promise.resolve();
+        yield chunk;
+        yield { code: 'A', quantity: 1, extra: 'dropped' };
+      }
+
+      @Post('/plain')
+      @Output(CreateOrderDto)
+      async *plain(): AsyncGenerator {
+        await Promise.resolve();
+        yield chunk;
+      }
+    }
+    const items: unknown[] = [];
+    const file = await plan('file', ChunkController).invoke(undefined);
+    for await (const item of (file.ok ? file.stream : undefined) ?? []) {
+      items.push(item);
+    }
+    assert.equal(items[0], chunk);
+    testMatch.same(items[1], { code: 'A', quantity: 1 });
+    // Without the tag the bytes take the pipeline like any item: they are no CreateOrderDto.
+    const plain = await plan('plain', ChunkController).invoke(undefined);
+    await assert.rejects(async () => {
+      for await (const item of (plain.ok ? plain.stream : undefined) ?? []) {
+        items.push(item);
+      }
+    });
+  });
 });
 
 describe('signatures from types.json', () => {

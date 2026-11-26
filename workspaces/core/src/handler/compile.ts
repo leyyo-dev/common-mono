@@ -198,6 +198,8 @@ export function compileHandler(
       isRawInput,
     });
   }
+  // A middleware makes the answer from the result itself (`@Download` writes it as a file).
+  const isResultAnswered = middleware.some((m) => m.def.tags.includes(ANSWERS_RESULT_TAG));
   const io = checkIo({
     where,
     // A handler marked @NoInput takes none, whatever its parameters say.
@@ -208,7 +210,7 @@ export function compileHandler(
     isRawInput,
     isRawOutput,
     isSchemaTyped,
-    isResultAnswered: middleware.some((m) => m.def.tags.includes(ANSWERS_RESULT_TAG)),
+    isResultAnswered,
   });
   // A recorded `void` input means the handler takes none: nothing is passed or checked. A `void`
   // return type is `undefined`: a value it returns fails the call.
@@ -332,7 +334,13 @@ export function compileHandler(
       );
     // A stream's items go through the pipeline one by one; `@Output` is the type of an item.
     if (isAsyncIterable(result)) {
-      return { ok: true, body: undefined, stream: mapItems(result, toBody) };
+      // The bytes of a handler whose middleware answers its result (a file streamed by
+      // `@Download`) go out as they are: a chunk of a file has no fields to shape, and a large
+      // file would pay the pipeline once per chunk. Other items still take the pipeline.
+      const toItem = isResultAnswered
+        ? (item: unknown): unknown => (item instanceof Uint8Array ? item : toBody(item))
+        : toBody;
+      return { ok: true, body: undefined, stream: mapItems(result, toItem) };
     }
     return { ok: true, body: toBody(result) };
   };

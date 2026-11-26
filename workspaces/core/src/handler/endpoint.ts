@@ -53,9 +53,11 @@ export const TYPED_BY_SCHEMA_TAG = 'typed-by-schema';
  * The tag of a middleware decorator that turns the handler's result into the answer itself, so
  * the result is never sent as it is (`@Download` of leyyo/server-mono writes it as a file): a
  * handler with it and without `@Output` (or a record in types.json) is not refused as
- * `leyyo.core.handler.untyped-output` and may return a value (common-145). A decorator that only
- * sometimes answers (a redirect whose address may be `undefined`) is not tagged, since the result
- * then goes out as usual.
+ * `leyyo.core.handler.untyped-output` and may return a value (common-145). When such a handler
+ * returns an async iterable (a file read as it is sent), its `Uint8Array` items (a `Buffer` too)
+ * skip the output pipeline and reach the transport as they are; other items take it as usual.
+ * A decorator that only sometimes answers (a redirect whose address may be `undefined`) is not
+ * tagged, since the result then goes out as usual.
  */
 export const ANSWERS_RESULT_TAG = 'answers-result';
 

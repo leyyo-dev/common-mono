@@ -445,6 +445,7 @@ See `docs/security-review-2026-11.md`.
 
 ### Later
 
+- [bucket-278][low] Make the gaps of the shared `bucketSuite` apply again: it reads the gap key with `^\[\d+\.([\d.]+)\]`, which never matches titles like `[bucket-t47]`, and SeaweedFS still declares its gap as `'1.3'`; so bucket-t47 fails on my-seaweedfs although a gap is declared (found 2026-11-27). Key gaps by test id and check the sibling suites (`serverSuite`, the other `*Suite`s) for the same pattern.
 - [bucket-1][acc] **Real servers.** The S3 drivers have run on local MinIO, Garage, SeaweedFS and Ceph
   RGW only (Ceph not since the vendor packages, 2026-11-08), GCS on fake-gcs-server only, Azure on
   Azurite only. Run the suites of `@leyyo/bucket-aws` (`BUCKET_AWS_NAME`, `_REGION`), `-r2`, `-b2`,
@@ -851,6 +852,8 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 Postponed on 2026-11-01 while designing (see `design.md`).
 
+- [entity-628][low] Say a required field is required in the 422 of an insert: a missing required `Integer` field is reported as "Expected leyyo.core.Integer | undefined at $.bikes" (the insert input is checked as a partial type), and the `| undefined` misleads; report the field's own type, or a missing-field error (found by leyyo-site, 2026-11-27).
+
 - [entity-604][low] Read pairs with only the pair fields: `Repo.pairs` (`workspaces/base/src/repo.ts` near 2606) reads them through `_getMany`, so the SQL store selects the whole `d."value"` although `pairSelect()` (near 1165) exists and the store can cut records in SQL (found by leyyo-site, 2026-11-26).
 - [entity-605][low] Fix the JSDoc of `select` (`workspaces/base/src/repo.ts` near 199): it says views need whole records, but views on picked records work (the site's portions-pairs-fields example) (found by leyyo-site, 2026-11-26).
 
@@ -934,14 +937,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11-26). It builds on `@leyyo/server` (the routes) and `@leyyo/bucket` (where a file ends), and holds the upload rules and the probe too: `@leyyo/bucket-upload` and `@leyyo/bucket-probe` moved here as `@leyyo/file-upload` and `@leyyo/file-probe` (the user, 2026-11-26). bucket-mono keeps the storages only.
 
-- [file-51][mid] Key the anonymous caller of a chunked upload by `request.peer`, not `request.ip` (`workspaces/chunked/src/upload-flow.ts` near 131): `ip` follows a framework's trust-proxy setting (the client's own `X-Forwarded-For` on the GCP Functions Framework), so a new header per request is a new caller (caller-210, 2026-11-27); better still `caller.ip` of `@leyyo/caller-ip` when it runs.
-- [file-48][mid] Files as a hook the application attaches, agnostic of who serves them (the user, 2026-11-27):
-  - `@leyyo/file-types` (no runtime code): `FilePortion extends Portion` (what an entity keeps), `FilePair extends Pair` with `mimeType`, `sizeBytes`, `thumbUrl?` (`url` of `Pair` is the link), and `FileWrap<E> = PairWrap<FilePair, E>`; a generic `PairWrap<T extends Pair, E>` in `@leyyo/entity-types`. Both ways stay: a field of the file itself extends `FilePair`, a field of its use in one record goes into `FileWrap`'s `custom`.
-  - A file hook (a port) that an outside service implements and an SDK attaches with `.attach()`: pairs of portions, save (a new upload becomes a file in the `newly` state), confirm (a record that keeps the file claims it), delete (a record lets it go). Leyyo calls it; it serves no file records of its own.
-  - A chunked upload with a target answers the `FilePair` of a `newly` file; an entity's write confirms the files its `FilePortion` fields gained and lets go of the ones they lost, in the same flow as its other relations; its reads give `FilePair`s through the hook as a pair source.
-  - Not Leyyo's work: where file records live, visibility and links, owners, the expiry of a `newly` file nobody confirmed. Those belong to the service behind the hook (the user, 2026-11-27).
-  - A memory implementation of the hook for tests only.
-
 - [file-1][mid] Finish the chunked uploads of `@leyyo/file-chunked` (leyyo/file-mono, built 2026-11-26 with the SQL store on PostgreSQL and SQLite):
   - a store on `@leyyo/document` (`@leyyo/file-chunked-document`; chunks as documents, MongoDB's 16 MB limit and Couchbase's 20 MB bound `maxChunkBytes`), and the SQL dialects of MySQL/TiDB (`LONGBLOB` within `max_allowed_packet`), SQL Server and Oracle;
   - the storage's native parts kept across requests behind `ChunkStore` (S3 `UploadPart`, GCS resumable sessions, Azure blocks), so a chunk goes to the bucket once instead of through the database;
@@ -1013,8 +1008,6 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
 
 The decisions are in `docs/design.md`; this file lists what is still to build or to decide.
 
-- [graphql-223][mid] Set `CALL_REQUEST.peer` in graphql-ws (`workspaces/ws/src/graphql-ws.ts`, the neutral upgrade input) beside `ip`, from the upgrade's socket, once `@leyyo/core` with `peer` is published (caller-210, 2026-11-27); without it caller-ip gives no address over WebSocket subscriptions (like websocket-168, grpc-148).
-
 ### Later
 
 - [graphql-2][low] Write the Angular client: the GraphQL client over `HttpClient`, with the enum
@@ -1042,7 +1035,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## grpc
 
-- [grpc-148][mid] Set `peer` (`CallRequest.peer` of leyyo/core, 2026-11-27) beside `ip` in `requestOf` (`workspaces/base/src/server/server.ts` near 84, from `call.peer`) and in Connect and gRPC-Web (`connect-services.ts` near 36, `grpc-web.ts` near 126, which pass `request.ip` of `@leyyo/server` as the peer: pass `request.peer`): `@leyyo/caller-ip` and the trusted gateways read only `peer` since caller-210.
 - [grpc-147][mid] Let a client-streaming or bidi `@Rpc` take an interface request without `@Input`: `rpcsOf` reads the recorded signature since 2026-11-27 and takes the item `T` of a recorded `AsyncIterable<T>`, but `leyyo gen` (leyyo/cli-mono `manifest/src/gen.ts`, `handlersOf`) records the first parameter as it is, not its item, and `compileHandler` with `streamInput` checks each request against the whole recorded input; unwrap the stream there (the cli and core sides), then test it in `connect/test/interface.test.ts`.
 
 ### Later
@@ -1274,6 +1266,7 @@ The NestJS comparison repository leyyo-dev/nest-vs-leyyo-mono (private until ley
 - [nvl-6][] A fourth round of scenarios for the advantages only asserted today (the user, 2026-11-27: level left empty, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`): duplicate framework copies (`packageGuard` against two `@nestjs/core`); translated validation messages; the raw body next to the parsed JSON for a webhook signature; config validation reporting every error at once, and config apart from `process.env` in tests; the size of a test's setup (override one provider); `forRoot`/`forRootAsync` against the provider chain; an `APP_GUARD` in a feature module turning global; WS and SSE listener cleanup; a remote error revived as its class across services (Nest: a plain `HttpException` or axios error). Nest as its docs say, real processes, every disproved claim reported.
 - [nvl-7][] Turn on the CI of the scenarios (the schedule and push triggers commented out in `.github/workflows/scenarios.yml`) once the leyyo packages are on a registry GitHub Actions can reach (the user, 2026-11-27: level left empty, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`).
 - [nvl-8][] Run the scenarios again after the fixes ship and update the README table (the user, 2026-11-27: level left empty, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`): server-370 → samples-t19, graphql-210 → nvl-t3 and t4, broker-8 → the Kafka rows, server-375 → a new upload scenario against multer `diskStorage`.
+- [nvl-9][] Measure lazy loading against Nest (the user's request relayed by leyyo-site, 2026-11-26; level left empty): one application with 4–5 feature areas (rentals, billing, reports, notifications, admin), each with a controller, a service and a heavier dependency of its own. leyyo loads them as catalog units (`defineUnit`); Nest gets two rows, eager modules and `LazyModuleLoader`. After start and after a first request to one area, measure the modules loaded (an ESM loader hook or `process.moduleLoadList`, the same on both sides), the time to the first answer and the heap after start. Use built output, the same Node and module system (what `nest new` 12.x generates, stated) and fresh processes, N ≥ 10, median and spread; say what was not measured (bundled, Lambda). If Nest's lazy row matches leyyo, say so. Results and code excerpts go to leyyo-site (/measured-vs-nestjs/, /lazy-loading/) and the vs-nestjs session.
 
 ## orm
 
@@ -2119,7 +2112,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ## websocket
 
-- [websocket-168][mid] Set `peer` (`CallRequest.peer` of leyyo/core, 2026-11-27) on the upgrade's `CALL_REQUEST` from the socket (`handshakeOf`, `ws/provider.ts` near 209, sets only `ip`): `@leyyo/caller-ip` and `callerGateway.isTrusted` read only `peer` since caller-210, so a WebSocket call has no `caller.ip` and its rate limit `by: 'ip'` falls back until then.
 - [websocket-167][low] Refuse an unauthenticated WebSocket upgrade with 401 when the credentials come with the upgrade request (a header or a cookie), instead of accepting it and closing with 1008 (`ws/server.ts` near 1150) (the user, 2026-11-26, from the NestJS comparison).
   - Keep the 1008 path for authentication by the first message (`@OnAuthenticate`) and its timeout: a browser cannot set headers and cannot read an upgrade's status, so it learns of a refusal only by a close.
   - A token in the query is still never read (decided 2026-11-15: credentials never travel in a URL).
