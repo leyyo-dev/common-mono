@@ -1689,7 +1689,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### Later (user, 2026-11-26)
 
-- [scanner-106][low] Run the suites of `@leyyo/scanner-aws` and `@leyyo/scanner-azure` against the real
+- [scanner-106][acc] Run the suites of `@leyyo/scanner-aws` and `@leyyo/scanner-azure` against the real
   services: a bucket protected by GuardDuty Malware Protection for S3 with tagging on, and a storage
   account with Defender for Storage malware scanning (index tags and an Event Grid topic). Today
   they run on MinIO and Azurite with the tag written by the test, and the events only from the
