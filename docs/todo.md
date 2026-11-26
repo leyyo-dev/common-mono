@@ -2196,8 +2196,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 Webhooks of leyyo/webhook-mono (2026-11-26): sending to URLs that users register, and the signature
 check of received ones; see its `docs/design.md`. Its decisions were taken on 2026-11-26.
 
-- [webhook-4][low] Add `@leyyo/webhook-http` (the management routes of section 10) and
-  `@leyyo/webhook-types`, once the sender runs in a service.
 - [webhook-5][low] Add asymmetric signing (`v1a`, ed25519) to `@leyyo/webhook-signature`.
 
 ## websocket
