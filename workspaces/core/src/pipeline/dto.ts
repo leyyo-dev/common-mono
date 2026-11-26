@@ -180,13 +180,8 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
         for (const rule of classRulesOf(cls)) {
           const params = rule.spec.check(output, rule.options, ctx);
           if (params !== undefined) {
-            ctx.violation(
-              new RuleViolationError(rule.spec.message, {
-                ...params,
-                path: ctx.path,
-                rule: rule.spec.fqn,
-              }),
-            );
+            // The message of the variant its check named, as for a rule of a field.
+            ctx.violation(RuleViolationError.of(rule.spec, ctx.path, params));
             hasFailed = true;
           }
         }

@@ -1,7 +1,6 @@
 import { config } from '../config/engine.ts';
 import { InputConfig } from '../config/input.config.ts';
 import { DeveloperError } from '../errors/base.error.ts';
-import type { ErrorParams } from '../errors/types.ts';
 import { toNode, type CastOptions, type TypeInput } from '../types/cast.ts';
 import { formatType } from '../types/node.ts';
 import { resolveType } from '../types/type-registry.ts';
@@ -24,7 +23,6 @@ import {
   type FieldPipe,
   type FieldSpec,
   type PipeMode,
-  type ValidatorSpec,
 } from './rules.ts';
 import { eachScope, mapScope, scopeNodeOf } from './scope.ts';
 import { RuleViolationError } from './rule-violation.error.ts';
@@ -149,7 +147,7 @@ function runField(
         }
         const params = validator.spec.check(part, validator.options, ctx);
         if (params !== undefined) {
-          ctx.violation(violationOf(validator.spec, ctx.path, params));
+          ctx.violation(RuleViolationError.of(validator.spec, ctx.path, params));
         }
       };
       if (validator.scope === 'self') {
@@ -230,7 +228,7 @@ export function checkRule(
     }
     const params = spec.check(part, ruleOptions, ctx);
     if (params !== undefined) {
-      violations.push(violationOf(spec, ctx.path, params));
+      violations.push(RuleViolationError.of(spec, ctx.path, params));
     }
   };
   if (scope === 'self') {
@@ -243,17 +241,6 @@ export function checkRule(
     });
   }
   return violations;
-}
-
-function violationOf(
-  spec: Pick<ValidatorSpec<unknown>, 'fqn' | 'message' | 'variants'>,
-  path: string,
-  params: ErrorParams,
-): RuleViolationError {
-  const variant = params['$variant'];
-  const message =
-    (typeof variant === 'string' ? spec.variants?.[variant] : undefined) ?? spec.message;
-  return new RuleViolationError(message, { ...params, path, rule: spec.fqn });
 }
 
 /**

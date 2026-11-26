@@ -471,6 +471,27 @@ describe('class-level rules', () => {
     );
   });
 
+  test('[common-t1350] a rule of a class takes the message of the variant its check names, as on a field', () => {
+    const MinWidth = defineValidator<number>({
+      fqn: 'velo.test.MinWidth',
+      targets: ['field', 'class'],
+      message: 'Must be an image size',
+      variants: { 'min-width': 'Width must be at least {{limit}} pixels' },
+      check: (value, limit) => {
+        const width = (value as { width?: number } | undefined)?.width ?? 0;
+        return width >= limit ? undefined : { $variant: 'min-width', limit, actual: width };
+      },
+    });
+    @MinWidth(640)
+    class Image {
+      @Field('number') width!: number;
+    }
+    const error = testTool.errorOf(() => parseInput({ width: 64 }, Image)) as ValidationError;
+    assert.ok(error instanceof ValidationError);
+    const [violation] = error.items as { message: string }[];
+    assert.equal(violation?.message, 'Width must be at least 640 pixels');
+  });
+
   test('[common-t761] the rules of a record check the whole value of a shape', () => {
     useRecords({
       'velo.shape.Reach': {
