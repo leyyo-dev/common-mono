@@ -955,14 +955,9 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 - [flow-27][low] Wait for the reply of a command sent through a queue as a step of its own, once cqrs-1
   answers replies over a queue; until then a step sends the command and the next step waits for
   the worker's reply event with `waitFor` (built 2026-11-26).
-- [flow-31][low] Add a Temporal driver (`@leyyo/flow-saga-temporal`) when long-running processes are
-  needed: waits of days, human approvals and signals, timers, branching flows, replies from a queue
-  (the user, 2026-11-18). The step definitions (`run` / `compensate` as commands) stay the same; the
-  driver keeps the state and the recovery in Temporal instead of the entity store. The cost: a
-  Temporal cluster (or Temporal Cloud), workflow code in its deterministic sandbox (no asl or DI
-  there, only in activities), and the state outside the service's own database (no outbox in the
-  same transaction). See flow-mono `docs/design.md` section 5.7; weigh it against the engine
-  (flow-mono `docs/design.md` section 4). (Was saga-5.) Decided by the user on 2026-11-26: write it.
+- [flow-179][low] Grow `@leyyo/flow-saga-temporal` (built 2026-11-26): `retryCompensation` and `close`
+  of a failed run, the saga metrics, and a signal by event and key that finds the run (a search
+  attribute of Temporal), like `sagas.signal` of the entity store.
 
 ### engine
 
