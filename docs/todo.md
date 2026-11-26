@@ -955,9 +955,6 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 - [flow-27][low] Wait for the reply of a command sent through a queue as a step of its own, once cqrs-1
   answers replies over a queue; until then a step sends the command and the next step waits for
   the worker's reply event with `waitFor` (built 2026-11-26).
-- [flow-179][low] Grow `@leyyo/flow-saga-temporal` (built 2026-11-26): `retryCompensation` and `close`
-  of a failed run, the saga metrics, and a signal by event and key that finds the run (a search
-  attribute of Temporal), like `sagas.signal` of the entity store.
 
 ### engine
 
