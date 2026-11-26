@@ -1,7 +1,7 @@
 {
   "app": 152,
   "broker": 292,
-  "bucket": 266,
+  "bucket": 269,
   "cache": 150,
   "caller": 207,
   "cli": 473,
@@ -36,7 +36,7 @@
   "rule": 209,
   "saga": 48,
   "samples": 0,
-  "scanner": 85,
+  "scanner": 106,
   "scheduler": 219,
   "search": 355,
   "security": 186,

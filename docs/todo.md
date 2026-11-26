@@ -1683,12 +1683,13 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### Later (user, 2026-11-26)
 
-- [scanner-85][low] Take the **verdicts of the cloud scanners as events**: GuardDuty's EventBridge
-  event `GuardDuty Malware Protection Object Scan Result` for `@leyyo/scanner-aws` and Defender's
-  Event Grid event `Microsoft.Security.MalwareScanningResult` for `@leyyo/scanner-azure` (both carry
-  the threat names the tags lack). Needs a consumer (a queue, a webhook) and a place to keep the
-  verdicts until `scanObject` asks (leyyo/scanner-mono `docs/design.md`, "Verdicts as events,
-  later").
+- [scanner-106][low] Run the suites of `@leyyo/scanner-aws` and `@leyyo/scanner-azure` against the real
+  services: a bucket protected by GuardDuty Malware Protection for S3 with tagging on, and a storage
+  account with Defender for Storage malware scanning (index tags and an Event Grid topic). Today
+  they run on MinIO and Azurite with the tag written by the test, and the events only from the
+  samples of the docs; check the object key encoding of the EventBridge event (`objectKey`) and the
+  exact CloudEvents form of Defender's event there (`SCANNER_AWS_*` without `_ENDPOINT`,
+  `SCANNER_AZURE_*`, `dsr.7.1`).
 
 ## scheduler
 
