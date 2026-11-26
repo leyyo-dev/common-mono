@@ -1688,18 +1688,12 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### Later (user, 2026-11-26)
 
-- [scanner-42][low] Add **`scanObject`** to `ScannerBase` for scanners whose verdict comes later:
-  a cloud service scans an object in its own storage and reports the result as an event or a tag
-  of the object, so `scan(source)` cannot answer it. Decide its shape (start the scan and wait
-  with a time limit, or return a pending result and take the verdict from an event), how a driver
-  says which of `scan` and `scanObject` it supports, and how `scanners.scan` and `@IsVirusFree`
-  treat a pending result (never `clean`). Its first user is scanner-43.
-- [scanner-43][low] Add **cloud scanner drivers** on `scanObject` (scanner-42): `@leyyo/scanner-aws`
-  (GuardDuty Malware Protection for S3: the verdict as the object tag `GuardDutyMalwareScanStatus`
-  or an EventBridge event) and `@leyyo/scanner-azure` (Microsoft Defender for Storage: the verdict
-  as the blob index tag `Malware Scanning scan result` or an Event Grid event). They are the first
-  to throw `ScannerQuotaError`; their suites run with a cloud account (`SCANNER_AWS_*`,
-  `SCANNER_AZURE_*`, `dsr.7.1`).
+- [scanner-85][low] Take the **verdicts of the cloud scanners as events**: GuardDuty's EventBridge
+  event `GuardDuty Malware Protection Object Scan Result` for `@leyyo/scanner-aws` and Defender's
+  Event Grid event `Microsoft.Security.MalwareScanningResult` for `@leyyo/scanner-azure` (both carry
+  the threat names the tags lack). Needs a consumer (a queue, a webhook) and a place to keep the
+  verdicts until `scanObject` asks (leyyo/scanner-mono `docs/design.md`, "Verdicts as events,
+  later").
 
 ## scheduler
 
