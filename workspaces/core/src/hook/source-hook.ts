@@ -246,7 +246,7 @@ class SourceHookToolImpl implements SourceHookTool {
 
   /** The service and the pod an event comes from. */
   private _origin(): { service: string; pod: string } {
-    return { service: systemInfo.serviceName ?? 'unknown', pod: systemInfo.hostname };
+    return { service: systemInfo.serviceName ?? 'unknown', pod: systemInfo.instance };
   }
 
   private _configOf(section: ConfigClass<object>): SourceConfigInfo {

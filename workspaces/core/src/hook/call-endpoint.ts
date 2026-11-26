@@ -156,7 +156,7 @@ class CallEndpointToolImpl implements CallEndpointTool {
     }
     const endpoint: CallEndpoint = {
       service: systemInfo.serviceName ?? 'unknown',
-      pod: systemInfo.hostname,
+      pod: systemInfo.instance,
       ...(systemInfo.version === undefined ? {} : { serviceVersion: systemInfo.version }),
       ...input,
       kind,
@@ -172,9 +172,7 @@ class CallEndpointToolImpl implements CallEndpointTool {
     };
     try {
       const channel = `${input.area}.endpoint-${kind}`;
-      Promise.resolve(transport.send(channel, hubSigning.signReport(channel, endpoint))).catch(
-        failed,
-      );
+      Promise.resolve(hubSigning.sendReport(transport, channel, endpoint)).catch(failed);
     } catch (e) {
       failed(e);
     }

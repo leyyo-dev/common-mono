@@ -15,6 +15,15 @@ export { DeveloperWarning } from './errors/developer-warning.ts';
 export { tasks, type TaskRequest, type Tasks, type TaskSpec } from './lifecycle/tasks.ts';
 export { shutdownSignals, type ShutdownSignals } from './lifecycle/shutdown-signals.ts';
 export {
+  isolateProcessHost,
+  nodeProcessHost,
+  processHost,
+  type CurrentProcessHost,
+  type ProcessFatalKind,
+  type ProcessHost,
+  type ProcessSignal,
+} from './lifecycle/process-host.ts';
+export {
   SchemaConfig,
   schemaSteps,
   type SchemaStep,
@@ -150,6 +159,12 @@ export {
   type AssetFile,
   type AssetFolder,
 } from './registry/package-assets.ts';
+export {
+  BundledAssetSource,
+  nodeAssetSource,
+  type AssetSource,
+  type InstalledPackage,
+} from './registry/asset-source.ts';
 export {
   PackageGuard,
   packageGuard,
@@ -697,7 +712,9 @@ export {
   flattenConfig,
   type ConfigKeyReport,
   type ConfigKeyStatus,
+  type ConfigEnv,
   type ConfigLeyyo,
+  type ConfigLoadOptions,
   type ConfigSource,
 } from './config/engine.ts';
 export { ConfigLoadError } from './config/config-load.error.ts';
@@ -856,7 +873,15 @@ export {
   type EnvSourceOptions,
   type FileSourceOptions,
 } from './config/sources.ts';
-export { readProject, readSystemInfo, systemInfo, type SystemInfo } from './config/system.ts';
+export {
+  readProject,
+  readSystemInfo,
+  runtimeInfo,
+  systemInfo,
+  type RuntimeInfo,
+  type SystemInfo,
+  type SystemInfoValues,
+} from './config/system.ts';
 export { handleUncaught, $leyyoUncaughtHandler, type UncaughtOptions } from './log/uncaught.ts';
 
 // The resets of the singletons above, for testResets.$testRun() of a test kit.

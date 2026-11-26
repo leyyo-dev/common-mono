@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { DeveloperError } from '../errors/base.error.ts';
+import type { AssetSource } from '../registry/asset-source.ts';
+import { packageAssets } from '../registry/package-assets.ts';
 import { flattenConfig, type ConfigSource } from './engine.ts';
 
 /** Options of `envSource`. */
@@ -43,8 +43,13 @@ export function envSource(options: EnvSourceOptions = {}): ConfigSource {
 
 /** Options of `fileSource`. */
 export interface FileSourceOptions {
-  /** Folder of the files; `config` under the working directory by default. */
+  /**
+   * Folder of the files, a location of `source`; `config` under the working directory by default
+   * (the key `config` of a bundle).
+   */
   readonly dir?: string;
+  /** Where the files are read from; the asset source of `packageAssets` by default. */
+  readonly source?: AssetSource;
   /** The environment whose file is read after `default.json`, e.g. `production`. */
   readonly environment?: string;
   /** Variables for `${VAR}` in values; `process.env` by default. */
@@ -57,7 +62,9 @@ const VAR = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
  * The environment whose config file is read: `DEPLOY_ENV`, else `NODE_ENV`; a blank value is
  * unset, so `DEPLOY_ENV=` never hides `NODE_ENV`.
  */
-export function deployEnvironment(env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function deployEnvironment(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string | undefined {
   for (const value of [env['DEPLOY_ENV'], env['NODE_ENV']]) {
     if (value !== undefined && value.trim() !== '') {
       return value.trim();
@@ -76,7 +83,8 @@ export function deployEnvironment(env: NodeJS.ProcessEnv = process.env): string 
  * that names an unknown variable.
  */
 export function fileSource(options: FileSourceOptions = {}): ConfigSource {
-  const dir = options.dir ?? join(process.cwd(), 'config');
+  const source = options.source ?? packageAssets.source;
+  const dir = options.dir ?? source.join(source.workLocation(), 'config');
   const env = options.env ?? process.env;
   const values = new Map<string, unknown>();
   const files = [
@@ -84,13 +92,14 @@ export function fileSource(options: FileSourceOptions = {}): ConfigSource {
     ...(options.environment === undefined ? [] : [`${options.environment}.json`]),
   ];
   for (const file of files) {
-    const path = join(dir, file);
-    if (!existsSync(path)) {
+    const path = source.join(dir, file);
+    const text = source.readText(path);
+    if (text === undefined) {
       continue;
     }
     let parsed: unknown;
     try {
-      parsed = JSON.parse(readFileSync(path, 'utf8'));
+      parsed = JSON.parse(text);
     } catch (e) {
       throw DeveloperError.from(e, `Config file ${file} is not valid JSON`, {
         $code: 'leyyo.core.config.invalid-file',

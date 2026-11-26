@@ -290,6 +290,22 @@ function prepare(raw: unknown, field: FieldSpec, key: string): unknown {
   return raw;
 }
 
+/** The variables a config is loaded from: the environment, or the bindings of a Worker. */
+export type ConfigEnv = Readonly<Record<string, string | undefined>>;
+
+/** Options of `config.load`. */
+export interface ConfigLoadOptions {
+  /** The sources to load from, instead of those set before; later sources win. */
+  readonly sources?: readonly ConfigSource[];
+  /**
+   * The variables of the default sources instead of `process.env`: the files of `config/` with
+   * `${VAR}` and `DEPLOY_ENV` / `NODE_ENV` taken from them, then the variables themselves. For a
+   * runtime that gives them with the first request (the `env` bindings of Cloudflare Workers).
+   * Never with `sources`, nor after own sources were set (`useSources`).
+   */
+  readonly env?: ConfigEnv;
+}
+
 /**
  * The config engine: sections (`@Config` DTOs) are read from layered sources (field defaults <
  * sources in order < layers of a config package), checked with their types and validators, frozen
@@ -297,6 +313,10 @@ function prepare(raw: unknown, field: FieldSpec, key: string): unknown {
  */
 export class ConfigEngine {
   private _sources: readonly ConfigSource[] = [];
+  /** Builds the default sources from variables (`useDefaultSources`). */
+  private _defaults: ((env: ConfigEnv) => readonly ConfigSource[]) | undefined;
+  /** Whether the sources are the default ones, so `load({ env })` may build them again. */
+  private _isDefault = false;
   /** Layers of a config package (remote values, changes while running), later wins. */
   private _layers = new Map<string, LayerValues>();
   private _keyCase: ConfigKeyCase = 'as-is';
@@ -374,6 +394,21 @@ export class ConfigEngine {
   /** Sets the sources used by `load` when it gets none; later sources win. */
   useSources(...sources: ConfigSource[]): this {
     this._sources = sources;
+    this._isDefault = false;
+    return this;
+  }
+
+  /**
+   * Sets how the default sources are built from variables, and builds them from `process.env`
+   * when no sources are set. `@leyyo/core` calls it when it loads (the files of `config/`, then
+   * the environment); `load({ env })` builds them again from the variables it gets.
+   */
+  useDefaultSources(build: (env: ConfigEnv) => readonly ConfigSource[]): this {
+    this._defaults = build;
+    if (this._sources.length === 0) {
+      this._sources = build(process.env);
+      this._isDefault = true;
+    }
     return this;
   }
 
@@ -391,11 +426,16 @@ export class ConfigEngine {
    * Loads every section from the sources, all or nothing. Returns warnings: keys with a
    * section's prefix that no field reads (likely typos), names only.
    * @throws {ConfigLoadError} with one error per problem.
-   * @throws {DeveloperError} `leyyo.core.config.duplicate-prefix`, `leyyo.core.config.duplicate-key`.
+   * @throws {DeveloperError} `leyyo.core.config.duplicate-prefix`, `leyyo.core.config.duplicate-key`,
+   * `leyyo.core.config.env-with-sources` for `env` with own sources.
    */
-  load(options: { readonly sources?: readonly ConfigSource[] } = {}): readonly string[] {
-    if (options.sources !== undefined) {
+  load(options: ConfigLoadOptions = {}): readonly string[] {
+    if (options.env !== undefined) {
+      this._sources = this._defaultsOf(options.env, options.sources !== undefined);
+      this._isDefault = true;
+    } else if (options.sources !== undefined) {
       this._sources = options.sources;
+      this._isDefault = false;
     }
     const sections = this._sections();
     const built = this._buildAll(sections.filter((s) => this._isActive(s)));
@@ -531,9 +571,32 @@ export class ConfigEngine {
     this._off.delete(resolveForward(cls as AnyClass));
   }
 
+  /**
+   * The default sources built from `env`.
+   * @throws {DeveloperError} `leyyo.core.config.env-with-sources` when own sources are given or set.
+   */
+  private _defaultsOf(env: ConfigEnv, hasSources: boolean): readonly ConfigSource[] {
+    if (
+      hasSources ||
+      this._defaults === undefined ||
+      (this._sources.length > 0 && !this._isDefault)
+    ) {
+      throw new DeveloperError(
+        'leyyo.core.config.env-with-sources',
+        'config.load({ env }) builds the default sources, but own sources are set',
+        {
+          hint: 'The variables of load({ env }) feed the default sources (the files of config/ and the environment); sources set with useSources or load({ sources }) do not take them.',
+          fix: 'Pass the variables to your own source instead: config.load({ sources: [fileSource({ env }), envSource({ env })] }), or drop useSources.',
+        },
+      );
+    }
+    return this._defaults(env);
+  }
+
   /** Forgets every value, source, layer and listener. Only for tests. */
   $testReset(): void {
     this._sources = [];
+    this._isDefault = false;
     this._layers = new Map();
     this._keyCase = 'as-is';
     this._captured.clear();

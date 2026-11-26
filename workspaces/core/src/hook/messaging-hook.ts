@@ -245,7 +245,7 @@ class MessagingHookToolImpl implements MessagingHookTool {
       input.policy !== undefined && !messagingPolicyTool.isAllowed(input.policy, input.role);
     return {
       service: systemInfo.serviceName ?? 'unknown',
-      pod: systemInfo.hostname,
+      pod: systemInfo.instance,
       ...(fields as Omit<MessagingEndpointInput, 'own'>),
       ...(isOutside ? { isOutsidePolicy: true } : {}),
       kind,

@@ -389,7 +389,7 @@ class HubImpl implements Hub {
     }
     this._isStarted = true;
     this._generation += 1;
-    this._checkSigning();
+    await this._checkSigning();
     for (const area of this._areas.values()) {
       const transport = this.transportOf(area.name);
       if (transport !== undefined) {
@@ -626,7 +626,7 @@ class HubImpl implements Hub {
         channel.channel,
         async (data) => {
           try {
-            const opened = this._open(area, channel.channel, data);
+            const opened = await this._open(area, channel.channel, data);
             if (!opened.ok) {
               return;
             }
@@ -688,10 +688,10 @@ class HubImpl implements Hub {
   }
 
   /**
-   * Checks the keys at start (a short one stops it) and warns once, outside local runs, when the
-   * downstream messages are taken without a signature.
+   * Checks the keys at start (a short one or a PEM that is not an Ed25519 key stops it) and warns
+   * once, outside local runs, when the downstream messages are taken without a signature.
    */
-  private _checkSigning(): void {
+  private async _checkSigning(): Promise<void> {
     let isUnsigned = false;
     let isShared = false;
     for (const area of this._areas.values()) {
@@ -699,7 +699,14 @@ class HubImpl implements Hub {
       if (!listens || this.transportOf(area.name) === undefined) {
         continue;
       }
-      const current = hubSigning.keysOf(area.signingKeys?.()).current;
+      const keys = hubSigning.keysOf(area.signingKeys?.());
+      const current = keys.current;
+      // Reading the keys checks their bytes too, before the first message needs them.
+      for (const key of [keys.current, keys.previous]) {
+        if (key !== undefined) {
+          await hubSigning.keyIdOf(key);
+        }
+      }
       if (current === undefined) {
         isUnsigned = true;
       } else if (!hubSigning.isKeyPair(current)) {
@@ -733,12 +740,12 @@ class HubImpl implements Hub {
    * The data of a downstream message without its signature, when its signature holds (or no key
    * is set); a refused message is warned about, at most once a minute per channel and reason.
    */
-  private _open(
+  private async _open(
     area: HubArea,
     channel: string,
     data: unknown,
-  ): { ok: true; data: unknown } | { ok: false } {
-    const opened = hubSigning.open(channel, data, hubSigning.keysOf(area.signingKeys?.()));
+  ): Promise<{ ok: true; data: unknown } | { ok: false }> {
+    const opened = await hubSigning.open(channel, data, hubSigning.keysOf(area.signingKeys?.()));
     if (opened.ok) {
       return opened;
     }
@@ -835,11 +842,11 @@ class HubImpl implements Hub {
         const answer = await this._bounded(
           transport.request(
             resync.channel,
-            hubSigning.signReport(resync.channel, resync.request()),
+            await hubSigning.signReport(resync.channel, resync.request()),
           ),
           { step: 'request', area: area.name, channel: resync.channel },
         );
-        const opened = this._open(area, resync.channel, answer);
+        const opened = await this._open(area, resync.channel, answer);
         if (opened.ok) {
           await resync.apply(opened.data);
         }
@@ -858,7 +865,7 @@ class HubImpl implements Hub {
         await this._bounded(
           transport.send(
             channel,
-            hubSigning.signReport(channel, {
+            await hubSigning.signReport(channel, {
               ...declaration,
               ...(systemInfo.version === undefined ? {} : { serviceVersion: systemInfo.version }),
             }),

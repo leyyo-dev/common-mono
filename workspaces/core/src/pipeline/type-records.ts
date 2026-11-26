@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
 import { DeveloperError } from '../errors/base.error.ts';
 import { DeveloperWarning } from '../errors/developer-warning.ts';
 import { peekFqn } from '../registry/fqn.ts';
@@ -267,28 +265,26 @@ class TypeRecordsImpl implements TypeRecords {
 
   /**
    * The files of the packages `content` refers to (its `packages` map) that did not register,
-   * resolved by Node.js's lookup from the referring file: `node_modules/<package>` in its folder
-   * or one above. A package of another major version than the one the file was written against is
-   * a warning: its records may differ from what the referring package expects.
+   * found by the asset source as installed for the referring file (on Node.js: Node.js's lookup,
+   * `node_modules/<package>` in its folder or one above). A package of another major version than
+   * the one the file was written against is a warning: its records may differ from what the
+   * referring package expects.
    */
   private _referred(file: AssetFile, content: TypesFile, seen: ReadonlySet<string>): AssetFile[] {
     const out: AssetFile[] = [];
+    const source = packageAssets.source;
     for (const name of new Set(Object.values(content.packages ?? {}))) {
       if (seen.has(name)) {
         continue;
       }
-      const dir = this._installedDir(dirname(file.path), name);
-      if (dir === undefined) {
+      const found = source.installed(name, file.path);
+      if (found === undefined) {
         continue;
       }
-      const installed = (
-        JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
-          version?: unknown;
-        }
-      ).version;
+      const installed = found.version;
       const expected = content.versions?.[name];
       if (
-        typeof installed === 'string' &&
+        installed !== undefined &&
         expected !== undefined &&
         installed.split('.')[0] !== expected.split('.')[0]
       ) {
@@ -311,14 +307,10 @@ class TypeRecordsImpl implements TypeRecords {
         );
       }
       for (const folder of ['dist', 'src']) {
-        const path = join(dir, folder, 'assets', 'leyyo', 'types.json');
-        if (existsSync(path)) {
-          out.push({
-            origin: name,
-            name: 'types.json',
-            path,
-            value: JSON.parse(readFileSync(path, 'utf8')),
-          });
+        const path = source.join(found.location, folder, 'assets', 'leyyo', 'types.json');
+        const text = source.readText(path);
+        if (text !== undefined) {
+          out.push({ origin: name, name: 'types.json', path, value: JSON.parse(text) });
           break;
         }
       }
@@ -332,19 +324,6 @@ class TypeRecordsImpl implements TypeRecords {
       this._pendingWarnings.push(warning);
     } else {
       this._onWarning(warning);
-    }
-  }
-
-  /** The folder of a package installed for `from`: `node_modules/<name>` there or above. */
-  private _installedDir(from: string, name: string): string | undefined {
-    for (let at = resolve(from); ; at = dirname(at)) {
-      const candidate = join(at, 'node_modules', name);
-      if (existsSync(join(candidate, 'package.json'))) {
-        return candidate;
-      }
-      if (dirname(at) === at) {
-        return undefined;
-      }
     }
   }
 }

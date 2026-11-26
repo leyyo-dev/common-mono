@@ -1,9 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { basename, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** Values the system sets by itself: the application's package, Node.js and the process. */
+/**
+ * Values the system sets by itself: the application's package, the runtime and the process.
+ * The fields of a Node.js process (`nodeVersion`, `pid`, `hostname`) are `undefined` on a runtime
+ * without them (an isolate of an edge runtime); `instance` always names the running instance.
+ */
 export interface SystemInfo {
   /** Package name of the application, e.g. `@yelmer/foobar-service`. */
   readonly name: string | undefined;
@@ -20,11 +25,22 @@ export interface SystemInfo {
   readonly project: string | undefined;
   /** The version of `@leyyo/core` the process runs on. */
   readonly coreVersion: string | undefined;
-  readonly nodeVersion: string;
+  /** The version of Node.js (also given by Bun and Deno); `undefined` without it. */
+  readonly nodeVersion: string | undefined;
+  /** The operating system (`linux`, `darwin`); `unknown` where the runtime does not say. */
   readonly platform: string;
+  /** The processor architecture (`x64`, `arm64`); `unknown` where the runtime does not say. */
   readonly arch: string;
-  readonly pid: number;
-  readonly hostname: string;
+  /** The id of the process; `undefined` without one. */
+  readonly pid: number | undefined;
+  /** The name of the host (the pod in Kubernetes); `undefined` without one. */
+  readonly hostname: string | undefined;
+  /**
+   * The name of this running instance, never empty: the host name (the pod) where there is one,
+   * else an id made once per isolate (`isolate-<8 hex>`). Hub messages and reports name the pod
+   * with it.
+   */
+  readonly instance: string;
   readonly startedAt: Date;
 }
 
@@ -110,7 +126,11 @@ export function readProject(dir: string): string | undefined {
   );
 }
 
-const startedAt = new Date();
+/**
+ * When core was loaded. An isolate that reads the clock while it loads gets the epoch (Cloudflare
+ * Workers), so the first read of `systemInfo` takes its place there.
+ */
+const loadedAt = Date.now();
 
 /** The version of `@leyyo/core`: its package.json, two folders above this file (`src/config`, `dist/config`). */
 function readCoreVersion(): string | undefined {
@@ -123,26 +143,149 @@ function readCoreVersion(): string | undefined {
   }
 }
 
-/** Reads the system values; the package falls back to `npm_package_*` when none is found. */
-export function readSystemInfo(main: string | undefined = process.argv[1]): SystemInfo {
+/** The host name, or `undefined` where the runtime has none (or `node:os` throws). */
+function readHostname(): string | undefined {
+  try {
+    const name = hostname();
+    return name === '' ? undefined : name;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The `process` object where the runtime has one. */
+function processOf(): NodeJS.Process | undefined {
+  return (globalThis as { process?: NodeJS.Process }).process;
+}
+
+/**
+ * Reads the system values; the package falls back to `npm_package_*` when none is found. A
+ * runtime without a process (an isolate) leaves its fields `undefined` and gets a made-up
+ * instance name.
+ */
+export function readSystemInfo(main: string | undefined = processOf()?.argv[1]): SystemInfo {
+  const proc = processOf();
+  const env = proc?.env ?? {};
   const found = findPackage(main === undefined ? undefined : dirname(main));
   const pkg = found?.json;
-  const name = pkg?.name ?? process.env['npm_package_name'];
+  const name = pkg?.name ?? env['npm_package_name'];
+  const host = proc === undefined ? undefined : readHostname();
   return Object.freeze({
     name,
     serviceName: name?.replace(/^@[^/]+\//, ''),
-    version: pkg?.version ?? process.env['npm_package_version'],
-    description: pkg?.description ?? process.env['npm_package_description'],
+    version: pkg?.version ?? env['npm_package_version'],
+    description: pkg?.description ?? env['npm_package_description'],
     project: found === undefined ? undefined : readProject(found.dir),
     coreVersion: readCoreVersion(),
-    nodeVersion: process.versions.node,
-    platform: process.platform,
-    arch: process.arch,
-    pid: process.pid,
-    hostname: hostname(),
-    startedAt,
+    nodeVersion: proc?.versions.node,
+    platform: proc?.platform ?? 'unknown',
+    arch: proc?.arch ?? 'unknown',
+    pid: proc?.pid,
+    hostname: host,
+    instance: host ?? `isolate-${randomUUID().slice(0, 8)}`,
+    startedAt: new Date(loadedAt > 0 ? loadedAt : Date.now()),
   });
 }
 
-/** The system values of this process. */
-export const systemInfo: SystemInfo = readSystemInfo();
+/** The values a runtime cannot read itself, given by the application (`runtimeInfo.use`). */
+export type SystemInfoValues = Partial<Omit<SystemInfo, 'serviceName'>>;
+
+/**
+ * Reads the system values once, on first use rather than when core loads: an edge runtime runs
+ * no I/O and has no clock while a module loads, and a value read early would be wrong there.
+ * Values the runtime cannot read (the name and version of the application in a bundle, which has
+ * no package.json) are given with `use`.
+ */
+export interface RuntimeInfo {
+  /** The system values; read on the first call. */
+  read(): SystemInfo;
+  /**
+   * Gives values instead of reading them; they win over what is read (`serviceName` follows
+   * `name`). Call it before the application starts; a later call replaces the values read.
+   * @example runtimeInfo.use({ name: '@acme/orders', version: '1.4.0' });
+   */
+  use(values: SystemInfoValues): void;
+  /** Forgets the values read and given. Only for tests. */
+  $testReset(): void;
+}
+
+class RuntimeInfoImpl implements RuntimeInfo {
+  private _info: SystemInfo | undefined;
+  private _given: SystemInfoValues = {};
+
+  read(): SystemInfo {
+    if (this._info === undefined) {
+      const read = readSystemInfo();
+      const name = this._given.name ?? read.name;
+      this._info = Object.freeze({
+        ...read,
+        ...this._given,
+        serviceName: name?.replace(/^@[^/]+\//, ''),
+      });
+    }
+    return this._info;
+  }
+
+  use(values: SystemInfoValues): void {
+    this._given = { ...this._given, ...values };
+    this._info = undefined;
+  }
+
+  $testReset(): void {
+    this._info = undefined;
+    this._given = {};
+  }
+}
+
+/** The system values of the process, read on first use: `runtimeInfo.read().version`. */
+export const runtimeInfo: RuntimeInfo = new RuntimeInfoImpl();
+
+/** A view of `runtimeInfo.read()`: each field is read on its first use, not when core loads. */
+class SystemInfoView implements SystemInfo {
+  get name(): string | undefined {
+    return runtimeInfo.read().name;
+  }
+  get serviceName(): string | undefined {
+    return runtimeInfo.read().serviceName;
+  }
+  get version(): string | undefined {
+    return runtimeInfo.read().version;
+  }
+  get description(): string | undefined {
+    return runtimeInfo.read().description;
+  }
+  get project(): string | undefined {
+    return runtimeInfo.read().project;
+  }
+  get coreVersion(): string | undefined {
+    return runtimeInfo.read().coreVersion;
+  }
+  get nodeVersion(): string | undefined {
+    return runtimeInfo.read().nodeVersion;
+  }
+  get platform(): string {
+    return runtimeInfo.read().platform;
+  }
+  get arch(): string {
+    return runtimeInfo.read().arch;
+  }
+  get pid(): number | undefined {
+    return runtimeInfo.read().pid;
+  }
+  get hostname(): string | undefined {
+    return runtimeInfo.read().hostname;
+  }
+  get instance(): string {
+    return runtimeInfo.read().instance;
+  }
+  get startedAt(): Date {
+    return runtimeInfo.read().startedAt;
+  }
+  /** The values as a plain object, for logs and JSON. */
+  toJSON(): SystemInfo {
+    return runtimeInfo.read();
+  }
+}
+
+/** The system values of this process, read on first use (see `runtimeInfo`). */
+export const systemInfo: SystemInfo = new SystemInfoView();

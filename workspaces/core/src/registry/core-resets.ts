@@ -6,11 +6,13 @@ import { languagePolicy } from '../asl/language-policy.ts';
 import { tracing } from '../asl/tracing.ts';
 import { config } from '../config/engine.ts';
 import { settings } from '../config/settings.ts';
+import { runtimeInfo } from '../config/system.ts';
 import { container } from '../di/container.ts';
 import { sourceHooks } from '../hook/source-hook.ts';
 import { pipeline } from '../handler/pipeline.ts';
 import { lifecycle } from '../lifecycle/lifecycle.ts';
 import { $testResetSetup } from '../lifecycle/setup.ts';
+import { processHost } from '../lifecycle/process-host.ts';
 import { shutdownSignals } from '../lifecycle/shutdown-signals.ts';
 import { tasks } from '../lifecycle/tasks.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
@@ -103,6 +105,12 @@ testResets.register('leyyo.core.registry', () => {
 });
 testResets.register('leyyo.core.container', () => {
   container.$testReset();
+});
+testResets.register('leyyo.core.runtime-info', () => {
+  runtimeInfo.$testReset();
+});
+testResets.register('leyyo.core.process-host', () => {
+  processHost.$testReset();
 });
 testResets.register('leyyo.core.shutdown-signals', () => {
   shutdownSignals.$testReset();

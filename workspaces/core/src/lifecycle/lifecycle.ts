@@ -24,6 +24,7 @@ import { config as globalConfig, emitConfigWarning, type ConfigEngine } from '..
 import { settings as globalSettings, type SettingsEngine } from '../config/settings.ts';
 import { finishSetup } from './setup.ts';
 import { tasks, type TaskRequest } from './tasks.ts';
+import { processHost } from './process-host.ts';
 import { shutdownSignals } from './shutdown-signals.ts';
 import { lifecycleExtensions } from './extensions.ts';
 import { hub } from '../hook/hub.ts';
@@ -376,7 +377,7 @@ export class Lifecycle {
         // An asynchronous writer still holds the lines; exiting now would lose them. A flush that
         // never ends (a stuck transport) must not keep the task's process alive.
         await this._within(logger.flush(), this._flushTimeoutMs(), 'log flush timed out');
-        process.exit(1);
+        processHost.exit(1);
       }
       throw e;
     }
@@ -418,7 +419,7 @@ export class Lifecycle {
     this._state = 'shutdown';
     if (request.shouldExit) {
       await this._within(logger.flush(), this._flushTimeoutMs(), 'log flush timed out');
-      process.exit(0);
+      processHost.exit(0);
     }
   }
 

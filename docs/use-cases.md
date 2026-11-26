@@ -1974,6 +1974,26 @@ with the server. One place to leave them out means no transport can forget it.
 
 **common-d1413** common-t1408 — An error answer never carries the server's own bookkeeping (`$status` inside `params`); in Nest an `HttpException` sends whatever object it was given
 
+## One application on Node.js and on an edge runtime (2026-11-27)
+
+**Situation.** A service built on Leyyo may later have to run where there is no file system, no
+process signals and no `node:crypto`: Cloudflare Workers, Deno Deploy, Vercel Edge. A framework
+that reads its texts and settings with `fs`, reads the host name when it loads, signs with
+`node:crypto` and listens to `SIGTERM` itself cannot follow; the application would be rewritten.
+
+**What Leyyo offers.** Every runtime-bound need of the core sits behind a port whose Node.js side is
+the default and does what the core always did: shipped files through `packageAssets.source`
+(`nodeAssetSource`, or `BundledAssetSource` with the files of the bundle), the system values read
+on first use with `instance` naming the pod and `runtimeInfo.use(...)` for what a bundle cannot
+read, the hub signatures on WebCrypto (async), signals, exit, fatal errors and uptime through
+`processHost` (`isolateProcessHost` on an edge runtime), and `config.load({ env })` for the
+variables a Worker gets with its first request. The doc viewers read their files the same way.
+
+**Why.** Made before 1.0, each of these is an additive port; made after, each would change a public
+type. A Node.js application sees nothing new.
+
+**common-u1444** common-t1430, common-t1431, common-t1432, common-t1433, common-t1434, common-t1435, common-t1436, common-t1437, common-t1438, common-t1439, common-t1440, common-t1441, common-t1442, common-t1443, app-t161, app-t162, doc-t136
+
 ## At parity with NestJS
 
 Some features of these packages work about as well in Nest, natively or with a well-known package,

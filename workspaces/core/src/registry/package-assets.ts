@@ -1,7 +1,5 @@
-import { existsSync, readdirSync, readFileSync, watch, type FSWatcher } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { DeveloperError } from '../errors/base.error.ts';
+import { nodeAssetSource, type AssetSource } from './asset-source.ts';
 
 /** A JSON file of an asset folder, with where it comes from. */
 export interface AssetFile {
@@ -9,7 +7,7 @@ export interface AssetFile {
   readonly origin: string;
   /** The file name, e.g. `en.json`. */
   readonly name: string;
-  /** The absolute path of the file. */
+  /** The location of the file in the asset source: its absolute path on Node.js. */
   readonly path: string;
   /** The parsed JSON. */
   readonly value: unknown;
@@ -19,7 +17,10 @@ export interface AssetFile {
 export interface AssetFolder {
   /** The package name, or `app`. */
   readonly origin: string;
-  /** The absolute path of the `assets` folder. */
+  /**
+   * The location of the `assets` folder in the asset source: its absolute path on Node.js, a key
+   * of the bundle on an edge runtime. Read its files through `packageAssets.source`.
+   */
   readonly dir: string;
 }
 
@@ -28,11 +29,31 @@ export interface AssetFolder {
  * settings), read in layers: the packages in the order they registered, then the application, so
  * the application's files win. A package's folder is the `assets` folder next to its guard file
  * (`dist/assets` when built, `src/assets` in its own repository); the application's is the
- * `assets` folder next to its main script (`dist/assets` for `node dist/main.js`).
+ * `assets` folder next to its main script (`dist/assets` for `node dist/main.js`). Every file is
+ * read through the asset source (`useSource`): the disk on Node.js, a module of the bundle on an
+ * edge runtime.
  */
 export class PackageAssets {
-  private readonly _packages = new Map<string, string>();
+  private readonly _packages = new Map<string, { readonly moduleUrl: string }>();
   private _appDir: string | undefined;
+  private _source: AssetSource = nodeAssetSource;
+  /** The location of each package's folder in the current source, found on first use. */
+  private readonly _located = new Map<string, string>();
+
+  /** The source every shipped file is read from; `nodeAssetSource` by default. */
+  get source(): AssetSource {
+    return this._source;
+  }
+
+  /**
+   * Reads every shipped file from `source` from now on: on an edge runtime the bundled files
+   * (`new BundledAssetSource(files)`), before the application starts. The folders of the packages
+   * registered so far are located in it again.
+   */
+  useSource(source: AssetSource): void {
+    this._source = source;
+    this._located.clear();
+  }
 
   /**
    * Adds the asset folder of a package: the `assets` folder next to the module of `moduleUrl`
@@ -40,27 +61,31 @@ export class PackageAssets {
    * it runs from a bundle (`assets/@leyyo/core`). `packageGuard.register` calls it.
    */
   add(packageName: string, moduleUrl: string): void {
-    const assets = join(dirname(fileURLToPath(moduleUrl)), 'assets');
-    // In a bundle every package's module is the bundle, so `leyyo-build assets` puts each
-    // package's files into a folder of its own (`assets/@leyyo/core/...`); it wins when it exists.
-    const own = join(assets, ...packageName.split('/'));
-    this._packages.set(packageName, existsSync(own) ? own : assets);
+    // Located when read, so a source set later (`useSource`) finds the folder too.
+    this._packages.set(packageName, { moduleUrl });
+    this._located.delete(packageName);
   }
 
   /** Sets the application's asset folder, instead of the one next to the main script. */
   useAppDir(dir: string): void {
-    this._appDir = resolve(dir);
+    this._appDir = this._source.resolve(dir);
   }
 
-  /** The application's asset folder. */
+  /** The location of the application's asset folder. */
   get appDir(): string {
-    const main = process.argv[1];
-    return this._appDir ?? join(main === undefined ? process.cwd() : dirname(main), 'assets');
+    return this._appDir ?? this._source.appLocation();
   }
 
   /** Every asset folder in layer order: the packages as they registered, then the application. */
   folders(): readonly AssetFolder[] {
-    const out: AssetFolder[] = [...this._packages].map(([origin, dir]) => ({ origin, dir }));
+    const out: AssetFolder[] = [...this._packages].map(([origin, { moduleUrl }]) => {
+      let dir = this._located.get(origin);
+      if (dir === undefined) {
+        dir = this._source.locate(origin, moduleUrl);
+        this._located.set(origin, dir);
+      }
+      return { origin, dir };
+    });
     const app = this.appDir;
     // In a package's own repository its folder may be the application's too; it is read once.
     return out.some((f) => f.dir === app) ? out : [...out, { origin: 'app', dir: app }];
@@ -73,25 +98,23 @@ export class PackageAssets {
    */
   read(kind: string, file?: string): readonly AssetFile[] {
     const out: AssetFile[] = [];
+    const source = this._source;
     for (const folder of this.folders()) {
-      const dir = join(folder.dir, kind);
-      if (!existsSync(dir)) {
+      const dir = source.join(folder.dir, kind);
+      const entries = source.list(dir);
+      if (entries === undefined) {
         continue;
       }
-      const names =
-        file === undefined
-          ? readdirSync(dir)
-              .filter((n) => n.endsWith('.json'))
-              .sort()
-          : [file];
+      const names = file === undefined ? entries.filter((n) => n.endsWith('.json')).sort() : [file];
       for (const name of names) {
-        const path = join(dir, name);
-        if (!existsSync(path)) {
+        const path = source.join(dir, name);
+        const text = source.readText(path);
+        if (text === undefined) {
           continue;
         }
         let value: unknown;
         try {
-          value = JSON.parse(readFileSync(path, 'utf8'));
+          value = JSON.parse(text);
         } catch (e) {
           throw DeveloperError.from(e, `Asset file ${path} is not valid JSON`, {
             $code: 'leyyo.core.assets.invalid-file',
@@ -115,16 +138,13 @@ export class PackageAssets {
    * Returns a function that stops watching.
    */
   watch(kind: string, listener: () => void, delayMs = 100): () => void {
-    let timer: NodeJS.Timeout | undefined;
-    const watchers: FSWatcher[] = [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stops: (() => void)[] = [];
     for (const folder of this.folders()) {
-      const dir = join(folder.dir, kind);
-      if (!existsSync(dir)) {
-        continue;
-      }
-      let watcher: FSWatcher;
-      try {
-        watcher = watch(dir, () => {
+      const dir = this._source.join(folder.dir, kind);
+      const stop = this._source.watch(
+        dir,
+        () => {
           clearTimeout(timer);
           timer = setTimeout(() => {
             // A listener that throws would end the process from this timer.
@@ -134,27 +154,21 @@ export class PackageAssets {
               this._warn('asset change listener failed', e, dir);
             }
           }, delayMs);
-          timer.unref();
-        });
-      } catch (e) {
-        // ENOSPC (the inotify limit), EMFILE, EPERM: the folder is not watched, the start goes on.
-        this._warn('asset folder not watched', e, dir);
-        continue;
+          // Where timers are objects (Node.js), waiting never keeps the process alive.
+          (timer as { unref?: () => void }).unref?.();
+        },
+        (message, e) => {
+          this._warn(message, e, dir);
+        },
+      );
+      if (stop !== undefined) {
+        stops.push(stop);
       }
-      // A folder removed while watched (a ConfigMap taken away) ends this watcher, never the
-      // process.
-      watcher.on('error', (e) => {
-        watcher.close();
-        this._warn('asset folder watch stopped', e, dir);
-      });
-      // Watching never keeps the process alive.
-      watcher.unref();
-      watchers.push(watcher);
     }
     return () => {
       clearTimeout(timer);
-      for (const watcher of watchers) {
-        watcher.close();
+      for (const stop of stops) {
+        stop();
       }
     };
   }
@@ -169,13 +183,19 @@ export class PackageAssets {
       .catch(() => undefined);
   }
 
-  /** Forgets the folders of `packageName`, or of every package and the application. Only for tests. */
+  /**
+   * Forgets the folders of `packageName`, or of every package, the application and the source.
+   * Only for tests.
+   */
   $testReset(packageName?: string): void {
     if (packageName === undefined) {
       this._packages.clear();
       this._appDir = undefined;
+      this._source = nodeAssetSource;
+      this._located.clear();
     } else {
       this._packages.delete(packageName);
+      this._located.delete(packageName);
     }
   }
 }

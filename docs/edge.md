@@ -43,6 +43,41 @@ Each of these changes a public type or contract; made after 1.0, it would break 
 | E11 | **Scheduled entry points**: a core "scheduled" hook, `EntityLoop.tick(deadline)`, the scheduler's `runTick(at, cron?)` with a pure pattern matcher on `SchedulerProvider`.                                                                                                                                                                                                                                                   | core; entity-mono `loop-host.ts`; scheduler-mono `scheduler.ts`, `provider.ts`                                                                      |
 | E12 | **Migration steps from a source**: `StepSource` (Node.js: the files of today; edge: a manifest generated at build time); the lease owner without `process.pid`.                                                                                                                                                                                                                                                              | migrate-mono `files.ts`, `lease.ts`; sql-mono `migrate`                                                                                             |
 
+### Built on 2026-11-27: E1, E2, E4, E5
+
+- **E1 `AssetSource`** (`registry/asset-source.ts`): `list`, `readText`, `readBytes`, `watch`,
+  `installed(name, from)` over opaque locations built with `locate`, `appLocation`,
+  `workLocation`, `resolve` and `join`. `nodeAssetSource` is the disk as before (the folder of a
+  package is located when first read, so a source set later locates it too);
+  `BundledAssetSource` takes a map of keys (`<package>/<path>`, `app/<path>`, `config/<file>`,
+  `node_modules/<package>/<path>`) and watches nothing. `packageAssets.useSource(...)`,
+  `packageAssets.source`; `type-records.ts` finds referred packages with `installed`,
+  `fileSource` reads `config/` through it (`source` option). `AssetFolder.dir` and
+  `AssetFile.path` keep their names and are paths on Node.js. The doc viewers read their files
+  through it (`apiDocServing.installedFile`, doc-mono). Left: the generator of the bundled map
+  (`leyyo-build assets` in leyyo/cli-mono), and the template provider (template-12) and the
+  static files of leyyo/server-mono, which still join `dir` with `node:path`.
+- **E2 `RuntimeInfo`** (`config/system.ts`): `runtimeInfo.read()` reads once, on first use;
+  `systemInfo` is a view of it. `nodeVersion`, `pid` and `hostname` are optional; `platform` and
+  `arch` fall back to `unknown`; the new `instance` (the host name, else `isolate-<8 hex>`) names
+  the pod in hub messages, events and leases. `runtimeInfo.use({ name, version })` gives what a
+  bundle cannot read. `startedAt` is the load time, or the first read where the clock was zero
+  while loading (Workers). log-ecs needed no change (absent fields are left out).
+- **E4 async signing**: made async rather than a port, as a port of a sync API cannot be backed by
+  WebCrypto. One implementation on `crypto.subtle` (HMAC-SHA256, Ed25519, SHA-256 for key ids)
+  for every runtime, Vercel Edge included; the signatures and key ids are byte for byte those of
+  `node:crypto`. `keysOf` stays sync and checks a PEM by its form (label and algorithm id); its
+  bytes are read by the first use, and the hub reads every key at start (`keyIdOf`), so a bad key
+  still stops the start. `sendReport` sends at once without `HUB_REPORT_KEY`, so the order of
+  unsigned reports is as before.
+- **E5 `ProcessHost`** (`lifecycle/process-host.ts`): `onSignal`, `hasSignalListener`, `exit`,
+  `onFatal`, `uptimeSeconds`; `nodeProcessHost` (default) and `isolateProcessHost`, switched with
+  `processHost.use(...)`. The shutdown signals, the exits of the lifecycle's tasks,
+  `handleUncaught` and app-infra (`InfraHost`, the force exit, `/infra/info`'s uptime) go through
+  it. `config.load({ env })` builds the default sources from the variables
+  (`config.useDefaultSources`, set by core when it loads); with own sources it is the developer
+  error `leyyo.core.config.env-with-sources`.
+
 ## After 1.0: no API change
 
 - HTTP: a `MultipartParser` (busboy on Node.js, `Request.formData()` on edge), a

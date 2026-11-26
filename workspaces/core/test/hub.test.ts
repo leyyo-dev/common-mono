@@ -635,7 +635,7 @@ describe('signed messages', () => {
     );
     await transport.deliver(
       'sig-a.changed',
-      hubSigning.sign('sig-a.changed', { version: 2, on: ['x'] }),
+      await hubSigning.sign('sig-a.changed', { version: 2, on: ['x'] }),
     );
     testMatch.same(applied, [{ version: 2, on: ['x'] }]);
   });
@@ -644,19 +644,19 @@ describe('signed messages', () => {
     config.load({ sources: [testTool.source({ HUB_SIGNING_KEY: KEY, IS_LOCAL: 'true' }, 'env')] });
     const { applied, transport } = areaOf('sig-b');
     await hub.start();
-    const signed = hubSigning.sign('sig-b.changed', { version: 1, on: ['a'] });
+    const signed = await hubSigning.sign('sig-b.changed', { version: 1, on: ['a'] });
     await transport.deliver('sig-b.changed', { ...signed, on: ['*'] });
     await transport.deliver(
       'sig-b.changed',
-      hubSigning.sign('sig-other.changed', { version: 1, on: ['a'] }),
+      await hubSigning.sign('sig-other.changed', { version: 1, on: ['a'] }),
     );
     await transport.deliver(
       'sig-b.changed',
-      hubSigning.sign('sig-b.changed', { version: 1 }, undefined, Date.now() - 301_000),
+      await hubSigning.sign('sig-b.changed', { version: 1 }, undefined, Date.now() - 301_000),
     );
     await transport.deliver(
       'sig-b.changed',
-      hubSigning.sign('sig-b.changed', { version: 1 }, { current: 'z'.repeat(32) }),
+      await hubSigning.sign('sig-b.changed', { version: 1 }, { current: 'z'.repeat(32) }),
     );
     testMatch.same(applied, []);
     await transport.deliver('sig-b.changed', signed);
@@ -678,14 +678,17 @@ describe('signed messages', () => {
     await hub.start();
     await plain.transport.deliver(
       'sig-c.changed',
-      hubSigning.sign('sig-c.changed', { version: 1 }, { current: OLD }),
+      await hubSigning.sign('sig-c.changed', { version: 1 }, { current: OLD }),
     );
     testMatch.same(plain.applied, [{ version: 1 }]);
-    await own.transport.deliver('sig-d.changed', hubSigning.sign('sig-d.changed', { version: 1 }));
+    await own.transport.deliver(
+      'sig-d.changed',
+      await hubSigning.sign('sig-d.changed', { version: 1 }),
+    );
     testMatch.same(own.applied, []);
     await own.transport.deliver(
       'sig-d.changed',
-      hubSigning.sign('sig-d.changed', { version: 2 }, { current: AREA_KEY }),
+      await hubSigning.sign('sig-d.changed', { version: 2 }, { current: AREA_KEY }),
     );
     testMatch.same(own.applied, [{ version: 2 }]);
   });
@@ -726,7 +729,7 @@ describe('signed messages', () => {
     await hub.start();
     testMatch.same(answers, []);
     await hub.stop();
-    transport.answer = hubSigning.sign('sig-g.state', { version: 4 });
+    transport.answer = await hubSigning.sign('sig-g.state', { version: 4 });
     await hub.start();
     testMatch.same(answers, [{ version: 4 }]);
   });
@@ -745,10 +748,16 @@ describe('signed messages', () => {
       return transport.sent.find((e) => e.channel === `${name}.declared`)?.data;
     };
     const signed = await declaredOf('sig-h', { HUB_SIGNING_KEY: KEY, HUB_REPORT_KEY: REPORT });
-    testMatch.like(signed, { readers: ['x'], $signature: { keyId: hubSigning.keyIdOf(REPORT) } });
+    testMatch.like(signed, {
+      readers: ['x'],
+      $signature: { keyId: await hubSigning.keyIdOf(REPORT) },
+    });
     config.load({ sources: [testTool.source({ HUB_REPORT_KEY: REPORT }, 'env')] });
-    testMatch.like(hubSigning.openReport('sig-h.declared', signed), { ok: true, isSigned: true });
-    testMatch.like(hubSigning.openReport('sig-h.declared', { readers: ['x'] }), {
+    testMatch.like(await hubSigning.openReport('sig-h.declared', signed), {
+      ok: true,
+      isSigned: true,
+    });
+    testMatch.like(await hubSigning.openReport('sig-h.declared', { readers: ['x'] }), {
       ok: false,
       reason: 'unsigned',
     });
@@ -765,13 +774,13 @@ describe('signed messages', () => {
     const pair = generateKeyPairSync('ed25519');
     const privatePem = pair.privateKey.export({ type: 'pkcs8', format: 'pem' });
     const publicPem = pair.publicKey.export({ type: 'spki', format: 'pem' });
-    const signed = hubSigning.sign(
+    const signed = await hubSigning.sign(
       'sig-j.changed',
       { version: 1, on: ['a'] },
       { current: privatePem },
     );
-    testMatch.like(signed, { $signature: { keyId: hubSigning.keyIdOf(publicPem) } });
-    assert.equal(hubSigning.keyIdOf(privatePem), hubSigning.keyIdOf(publicPem));
+    testMatch.like(signed, { $signature: { keyId: await hubSigning.keyIdOf(publicPem) } });
+    assert.equal(await hubSigning.keyIdOf(privatePem), await hubSigning.keyIdOf(publicPem));
     config.load({
       sources: [testTool.source({ HUB_VERIFY_KEY: publicPem, IS_LOCAL: 'true' }, 'env')],
     });
@@ -780,7 +789,7 @@ describe('signed messages', () => {
     await transport.deliver('sig-j.changed', { ...signed, on: ['*'] });
     await transport.deliver(
       'sig-j.changed',
-      hubSigning.sign('sig-j.changed', { version: 1 }, { current: KEY }),
+      await hubSigning.sign('sig-j.changed', { version: 1 }, { current: KEY }),
     );
     // A shared key's MAC under the pair's id is no downgrade either.
     await transport.deliver('sig-j.changed', {
@@ -792,8 +801,8 @@ describe('signed messages', () => {
     await transport.deliver('sig-j.changed', signed);
     await transport.deliver('sig-j.changed', signed);
     testMatch.same(applied, [{ version: 1, on: ['a'] }]);
-    assert.throws(
-      () => hubSigning.sign('sig-j.changed', { version: 2 }, { current: publicPem }),
+    await assert.rejects(
+      hubSigning.sign('sig-j.changed', { version: 2 }, { current: publicPem }),
       testMatch.error({ code: 'leyyo.core.hub.public-signing-key' }),
     );
   });
@@ -808,7 +817,10 @@ describe('signed messages', () => {
     });
     const { applied, transport } = areaOf('sig-k');
     await hub.start();
-    await transport.deliver('sig-k.changed', hubSigning.sign('sig-k.changed', { version: 1 }));
+    await transport.deliver(
+      'sig-k.changed',
+      await hubSigning.sign('sig-k.changed', { version: 1 }),
+    );
     testMatch.same(applied, [{ version: 1 }]);
     await hub.stop();
     hub.$testReset();

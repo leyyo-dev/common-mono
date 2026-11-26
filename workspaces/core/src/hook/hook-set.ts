@@ -180,7 +180,7 @@ export class HookSet<H extends object> {
 
   /** Sends an event up, signed with `HUB_REPORT_KEY` when it is set (`hubSigning.signReport`). */
   private _sendSigned(transport: HookTransport, channel: string, data: object): unknown {
-    return transport.send(channel, hubSigning.signReport(channel, data));
+    return hubSigning.sendReport(transport, channel, data);
   }
 
   private async _deliver(

@@ -1,3 +1,4 @@
+import { processHost } from './process-host.ts';
 import { tasks } from './tasks.ts';
 
 /** The signals a running application drains on: Kubernetes sends `SIGTERM`, a terminal `SIGINT`. */
@@ -33,6 +34,7 @@ export interface ShutdownSignals {
 
 class ShutdownSignalsImpl implements ShutdownSignals {
   private readonly _running = new Set<Stoppable>();
+  /** The function that stops each listener of a signal. */
   private readonly _listeners = new Map<NodeJS.Signals, () => void>();
   private _isStopping = false;
   /** Tells the signal (the lifecycle logs it; this module imports no log, which imports the lifecycle). */
@@ -47,7 +49,7 @@ class ShutdownSignalsImpl implements ShutdownSignals {
       return;
     }
     this._onSignal ??= onSignal;
-    if (!this.isListening && SIGNALS.some((s) => process.listenerCount(s) > 0)) {
+    if (!this.isListening && SIGNALS.some((s) => processHost.hasSignalListener(s))) {
       // Another owner (app-infra, the application) answers them.
       return;
     }
@@ -56,11 +58,12 @@ class ShutdownSignalsImpl implements ShutdownSignals {
       return;
     }
     for (const signal of SIGNALS) {
-      const listener = (): void => {
-        this._stop(signal);
-      };
-      this._listeners.set(signal, listener);
-      process.on(signal, listener);
+      this._listeners.set(
+        signal,
+        processHost.onSignal(signal, () => {
+          this._stop(signal);
+        }),
+      );
     }
   }
 
@@ -69,8 +72,8 @@ class ShutdownSignalsImpl implements ShutdownSignals {
     if (this._running.size > 0 || this._isStopping) {
       return;
     }
-    for (const [signal, listener] of this._listeners) {
-      process.off(signal, listener);
+    for (const stop of this._listeners.values()) {
+      stop();
     }
     this._listeners.clear();
   }
@@ -79,8 +82,8 @@ class ShutdownSignalsImpl implements ShutdownSignals {
     this._isStopping = false;
     this._running.clear();
     this._onSignal = undefined;
-    for (const [signal, listener] of this._listeners) {
-      process.off(signal, listener);
+    for (const stop of this._listeners.values()) {
+      stop();
     }
     this._listeners.clear();
   }
@@ -97,7 +100,7 @@ class ShutdownSignalsImpl implements ShutdownSignals {
       const isFailed = results.some(
         (r) => r.status === 'rejected' || r.value.some((h) => h.error !== undefined),
       );
-      process.exit(isFailed ? 1 : 0);
+      processHost.exit(isFailed ? 1 : 0);
     });
   }
 }

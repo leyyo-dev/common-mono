@@ -140,7 +140,7 @@ class MessagingCommandToolImpl implements MessagingCommandTool {
   private _isForMe(command: MessagingReaderCommand): boolean {
     return (
       (command.service === undefined || command.service === systemInfo.serviceName) &&
-      (command.pod === undefined || command.pod === systemInfo.hostname)
+      (command.pod === undefined || command.pod === systemInfo.instance)
     );
   }
 }
