@@ -1878,12 +1878,21 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
 
 ### Features (2026-11-21)
 
-- [sms-23][low] Read the delivery reports of the other drivers with `reportsOf` (done for Twilio, Plivo,
-  Telnyx, Vonage, Infobip, Sinch, 2026-11-26): ClickSend, Azure Communication Services (Event Grid),
-  AWS (End User Messaging event destinations), Alibaba, Tencent, Huawei, Netgsm, İleti Merkezi,
-  Verimor, Mutlucell, Mobildev; each from its provider's docs, with its signature or the secret of
-  the address. Check Vonage's signed receipts (`sig`) with sms-12, and whether Telnyx's portal key
-  is the 32 bytes or an SPKI (the driver takes both).
+- [sms-23][low] Read the delivery reports of the remaining drivers with `reportsOf` (done 2026-11-26 for
+  Twilio, Plivo, Telnyx, Vonage, Infobip, Sinch, Alibaba, Huawei, İleti Merkezi, Verimor), each from
+  its provider's docs, which could not be read then:
+  - ClickSend: its developer docs answered 404 and the help center has no delivery receipt page.
+  - Azure Communication Services: the event (`Microsoft.Communication.SMSDeliveryReportReceived`,
+    `deliveryStatus` `Delivered` / `Failed`) is known; the Event Grid validation handshake
+    (`SubscriptionValidationEvent`, `validationCode`) needs an answer `report` cannot give.
+  - AWS End User Messaging: the events reach a webhook only through SNS; check its signature
+    (SignatureVersion 2, the certificate's host, the string to sign) from the SNS pages.
+  - Tencent: the page of the status callback was not found.
+  - Netgsm: its docs page shows no report push.
+  - Mutlucell: its API page failed TLS verification.
+  - Mobildev: its domain did not resolve.
+  - Vonage's signed receipts (`sig`): check them with sms-12. Telnyx: check whether the portal key
+    is the 32 bytes or an SPKI (the driver takes both).
 - [sms-10][low] Add verification (OTP) through the providers' verify APIs (Twilio Verify, Vonage
   Verify, Infobip 2FA, Sinch Verification) as an area of its own (`sendCode`, `checkCode`), not on
   `SmsBase`: the provider keeps the code, the channel may be voice or e-mail, the errors differ.
