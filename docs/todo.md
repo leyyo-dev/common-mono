@@ -1526,7 +1526,11 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## rule
 
-- [rule-210][low] Let an interface carry a rule of its own on the whole object: `defineShape` takes field rules only (`rules.ts` near 841 of core) and `ruleTag` is not exported from `@leyyo/rule-types`, so only the four key rules work as interface markers (found by leyyo-site, 2026-11-26).
+- [rule-210][mid] Let a project write its own rules as interface tags, in its own namespace (`foobar.TaxRule`), as Leyyo's are (user, 2026-11-26):
+  - `@leyyo/rule-types` exports `ruleTag` and a helper `RuleTag<F extends string, O = undefined>` (`{ readonly [ruleTag]?: { fqn: F; options: O } }`), so a tag is `interface TaxRule<O extends TaxRuleOpt> extends RuleTag<'foobar.TaxRule', O> {}`: the options type is shared with `defineValidator<TaxRuleOpt>`, the IDE completes and checks it, and the literal stays in `O` for `leyyo gen`.
+  - An interface takes a project's own class-level rule (a marker it extends), not only the four key rules; `defineShape` takes it too (`rules.ts` near 841 of the core).
+  - A tag whose FQN no validator or pipe defines stops the start with a developer error naming the field and the FQN.
+  - A sample with the namespace `foobar` in `docs/type-reflection.md` and the README of `@leyyo/rule-types` (found by leyyo-site, 2026-11-26).
 
 ### Named properties and scopes
 
@@ -1656,6 +1660,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 Postponed on 2026-11-06 while designing (see `design.md`).
 
+- [scheduler-224][low] Two replicas that create the scheduler tables at once (`shouldCreateTables`) log `the scheduler store did not open; trying again` (`SqlQueryError`) once; the retry succeeds. Make the creation take the race quietly (`IF NOT EXISTS` and a duplicate-object error read as done) (found by the samples-mono 05.1 round 2, 2026-11-26).
+
 ### Later
 
 - [scheduler-10][low] **Hooks: `request` of a transport** (2026-11-08, `design.md` sections 7 and 8): the
@@ -1744,6 +1750,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [security-186][low] Let field rules (`@CanView`, `@DenyView`) reach interface DTOs: a tag of `@leyyo/rule-types` or a rule of `defineShape`, so a field is hidden from a caller who may not see it (leyyo-site `/tutorial-security/`, 2026-11-25).
 
 ## server
+
+- [server-370][mid] Drain a keep-alive connection when its request ends during shutdown: the node provider's `close()` (`workspaces/node/src/node.ts`) runs `closeIdleConnections()` once, at the start, so a connection that finishes its in-flight request stays open, `close` waits the whole `drainTimeoutMs` (10 s), which equals the drain hook's limit, so the hook fails (`drain hook HttpServerHost.stop did not finish within 10000 ms`) and the process exits 1; answer with `Connection: close` (or close each connection once its answer is sent) while shutting down, check the other Node providers, and keep the hook's limit above `drainTimeoutMs` (found by the samples-mono 05.1 round 2, samples-t19, 2026-11-26).
 
 ### Workspaces
 
