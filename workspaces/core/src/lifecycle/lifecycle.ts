@@ -23,6 +23,7 @@ import { config as globalConfig, emitConfigWarning, type ConfigEngine } from '..
 import { settings as globalSettings, type SettingsEngine } from '../config/settings.ts';
 import { finishSetup } from './setup.ts';
 import { tasks, type TaskRequest } from './tasks.ts';
+import { shutdownSignals } from './shutdown-signals.ts';
 import { lifecycleExtensions } from './extensions.ts';
 import { hub } from '../hook/hub.ts';
 import { LifecycleHookError } from './lifecycle-hook.error.ts';
@@ -340,6 +341,10 @@ export class Lifecycle {
       variants.check(this._registry);
       finishSetup();
       this._moveTo('running');
+      // Without app-infra (or a handler of the application) Node.js would end at SIGTERM at once.
+      shutdownSignals.take(this, (signal) => {
+        log.info('shutting down', { signal });
+      });
       provider.print();
       if (!permissionCheck.hasHook && !fieldGuard.hasHook) {
         // Only a handler that is not open (`@Public`) needs a security layer: the warning waits
@@ -549,6 +554,7 @@ export class Lifecycle {
 
   /** Back to `define` with no reports. Only for tests. */
   $testReset(): void {
+    shutdownSignals.release(this);
     this._state = 'define';
     this._reports.length = 0;
     this._unitReportCount = 0;
@@ -560,6 +566,7 @@ export class Lifecycle {
   private async _stop(): Promise<readonly HookReport[]> {
     // Unit reports dropped meanwhile would shift an index: the stop's reports are the new ones.
     const before = new Set(this._reports);
+    shutdownSignals.release(this);
     this._moveTo('draining');
     // The deadline covers the hub too: a channel or consumer that never stops cannot hold it.
     const deadline = performance.now() + this._stopTimeoutMs;

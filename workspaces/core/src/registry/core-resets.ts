@@ -11,6 +11,7 @@ import { sourceHooks } from '../hook/source-hook.ts';
 import { pipeline } from '../handler/pipeline.ts';
 import { lifecycle } from '../lifecycle/lifecycle.ts';
 import { $testResetSetup } from '../lifecycle/setup.ts';
+import { shutdownSignals } from '../lifecycle/shutdown-signals.ts';
 import { tasks } from '../lifecycle/tasks.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
 import { logger } from '../log/logger.ts';
@@ -102,6 +103,9 @@ testResets.register('leyyo.core.registry', () => {
 });
 testResets.register('leyyo.core.container', () => {
   container.$testReset();
+});
+testResets.register('leyyo.core.shutdown-signals', () => {
+  shutdownSignals.$testReset();
 });
 testResets.register('leyyo.core.lifecycle', () => {
   lifecycle.$testReset();
