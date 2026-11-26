@@ -12,6 +12,11 @@ worked on, so it is tested and committed once per cycle.
 The work of leyyo/common-mono and what belongs to no single repository, by phase. What is done
 is in `docs/STATUS.md`.
 
+- [common-1417][mid] Never show the internal counter of an unnamed class in a public message: the 422 of a DTO without `@Fqn` names it `CustomerPatchDto$3` (`TypeMismatchError` `expected`); messages and params go through `contractNames` (class name plus the `leyyo.core.fqn.missing` warning) like contracts (found by nest-vs-leyyo-mono A27, 2026-11-26).
+
+- [common-1415][mid] Keep the masks of a DTO given directly as the fields of a log call: `log.info('bike registered', bike)` is spread into a plain object (`workspaces/core/src/log/logger.ts` near 447), so the class's masks are lost (a `defineType` mask on `frame` logged as `[Redacted]`, `spares: ['TRK-000001']` logged unmasked), while `{ bike }` masks both; keep the class when the fields are an instance, or warn. Personal data can leak (found by leyyo-site, 2026-11-26).
+- [common-1416][low] Say why an empty text is refused in a `PlainText` list: it fails as "Expected leyyo.core.PlainText at $.extras[0], got string", with no hint that it was empty (found by leyyo-site, 2026-11-26).
+
 - [common-1414][low] Let a test drop one config section (a reset per section), so an `@Infer` config section can be shown beside others in one process (found by leyyo-site, 2026-11-26).
 
 - [common-1391][low] Decide with the user how field rules check asynchronously ("email already taken"): `ValidatorSpec.check` is synchronous (`core/src/pipeline/rules.ts` near 144), so such a check is a `defineCheck` of the input with one error, not a 422 on the field path; e.g. an async stage after the synchronous walk whose errors join the same 422 (NestJS complaint sweep, 2026-11-26; `~/.claude/orgs/leyyo/notes/nestjs-complaints-2026-11-26.md`).
@@ -471,6 +476,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## cache
 
+- [cache-153][low] Write leyyo/cache-mono's `docs/design.md`: why cache-aside with negative entries and one read per key (the `cas` rule), the tiers, what `@CacheEvict` reaches across pods, what is out of scope; today its "why" is only in leyyo/entity-mono's design, section 16 (found by leyyo-site, 2026-11-26).
+
 - [cache-2][nth] **More drivers**: the rest of `workspaces.md` (Valkey, an in-process cache, L1/L2).
 - [cache-3][nth] Take **cache-aside revisions from Redis** instead of the pods' clocks, so clock skew
   between pods can't keep an old value: a counter per key bumped inside the compare-and-set
@@ -745,6 +752,8 @@ application attaches, tied to records; see its `docs/design.md`. Nothing is open
 
 ## doc
 
+- [doc-132][low] Show the key rules of a DTO or an interface (`RequiresAny`, `BanKeysEvery`, ...) in OpenAPI, as field rules are (`x-leyyo-rules`); and give `EntityApi`'s create body as a `$ref` to its derived component (`velo.orders.OrderCreate`) instead of inline, unless inline is meant (found by leyyo-site, 2026-11-26).
+
 ### Later
 
 ### From the notes (user, 2026-11-17)
@@ -944,6 +953,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 The flows of leyyo/flow-mono (2026-11-25): `@leyyo/flow-fsm`, `@leyyo/flow-saga` (moved from
 leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `docs/design.md`.
 
+- [flow-216][low] Let `move()` of the entity machines (`workspaces/entity/src/entity-machines.ts` near 80) return `Stored<D>` like the repository methods (entity 2.0.44), so callers need no cast (found by leyyo-site, 2026-11-26).
+
 Nothing is open (2026-11-26).
 
 ## graphdb
@@ -991,6 +1002,9 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
 ## graphql
 
 The decisions are in `docs/design.md`; this file lists what is still to build or to decide.
+
+- [graphql-210][mid] Decide how a field rule (`@CanView({ role: ['staff'] })`) works under a fully public operation: the security middleware never runs there, so the roles are never loaded and even the staff reads `null`; e.g. load the caller when there is a token, without requiring one (found by nest-vs-leyyo-mono A27, 2026-11-26).
+- [graphql-211][low] A batch field's parents are the `@Output`-shaped objects, so a field the DTO does not declare (`customerId`) is dropped and the batch fails as `leyyo.core.handler.invalid-output` with one "got undefined" per parent; give the batch the records as returned, or say in the error that the parent DTO lacks the field (found by nest-vs-leyyo-mono A27, 2026-11-26).
 
 - [graphql-209][mid] Read the types of a resolver from an interface too: `typeOf` (`workspaces/base/src/resolver.ts` near 323) takes only `@Input`/`@Output`, with no fallback to `typeRecords.signatureOf`, while `docs/type-reflection.md` of leyyo/common-mono says interfaces work for GraphQL inputs as for HTTP (found by leyyo-site, 2026-11-26).
 
@@ -1750,6 +1764,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [security-186][low] Let field rules (`@CanView`, `@DenyView`) reach interface DTOs: a tag of `@leyyo/rule-types` or a rule of `defineShape`, so a field is hidden from a caller who may not see it (leyyo-site `/tutorial-security/`, 2026-11-25).
 
 ## server
+
+- [server-371][mid] Keep an error answer's `status` in the body equal to the HTTP status when an error filter changes it: a filter returning `{ ...standard, status: 423 }` (`workspaces/base/src/server/error-filters.ts` near 18) keeps `body.status` at 409, since `toErrorResult` of the core (`handler/result.ts` near 128) wrote it before (found by leyyo-site, 2026-11-26).
 
 - [server-370][mid] Drain a keep-alive connection when its request ends during shutdown: the node provider's `close()` (`workspaces/node/src/node.ts`) runs `closeIdleConnections()` once, at the start, so a connection that finishes its in-flight request stays open, `close` waits the whole `drainTimeoutMs` (10 s), which equals the drain hook's limit, so the hook fails (`drain hook HttpServerHost.stop did not finish within 10000 ms`) and the process exits 1; answer with `Connection: close` (or close each connection once its answer is sent) while shutting down, check the other Node providers, and keep the hook's limit above `drainTimeoutMs` (found by the samples-mono 05.1 round 2, samples-t19, 2026-11-26).
 
