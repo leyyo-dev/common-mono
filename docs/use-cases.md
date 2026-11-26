@@ -1835,6 +1835,8 @@ listed the same way.
 
 **common-d1281** common-t406, common-t407, common-t412
 
+**common-d1388** common-t1379, common-t1380 — Middleware that checks the caller by itself (a webhook signature) tagged only `security`: `leyyo.core.security.none` still comes; tag it `secures-itself` too.
+
 ## Checks compiled into one function (planned, todo [65])
 
 **Situation.** A hot endpoint takes a large DTO thousands of times a second; walking it field by

@@ -298,12 +298,6 @@ new` under `npm run dev`), and keep the ".env not found. Continuing without it."
 - [common-1337][low] Reword the message of `leyyo.core.PlainText` with a length rule: "Must be a text of 3 to 20 characters on any lines" reads oddly (`lines: any`).
 - [common-1338][low] Decide how a branded type of a shared interface (`Email`) is passed by a client of the remote: today a plain string needs a cast (`as Email`) (leyyo-site tutorial, 2026-11-25).
 
-### From the outside code review (user, 2026-11-26)
-
-Found by an outside review of the repositories (2026-11-25); the fixed ones were done on 2026-11-26.
-
-- [common-1366][mid] Give the memory or fake target of each data source family a `drop(connection, isDropped)` (`dataSourceContractSuite` of leyyo/test-mono runs test-t136 only when the target has one: health turns down, an operation fails with the unavailable class, health comes back up after it); add the case of an aborted health signal answering at once.
-
 ### From impala IAM (user, 2026-11-25)
 
 ## app
@@ -2145,8 +2139,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 - [websocket-3][low] Socket.IO long polling: needs the HTTP provider to hand on the raw requests of its path
   too.
 - [websocket-8][low] `leyyo generate ws-controller` in leyyo/cli-mono (the `ws` kind of its "later" list).
-- [websocket-9][low] A message contract shared with front ends (`@WsApi`, like `@HttpApi`) in a types
-  package.
 
 ### From the notes (user, 2026-11-17)
 
