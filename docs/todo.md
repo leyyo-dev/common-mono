@@ -1404,12 +1404,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [payment-44][mid] Type `WireNotification.bytes` as `Uint8Array` instead of `Buffer` (`workspaces/base/src/request.ts` near 257) (`docs/edge.md` E6).
 
-### Webhooks (2026-11-26)
-
-- [payment-292][low] Replace `paymentWebhookTool` (`workspaces/base/src/payment-webhook.tool.ts`) with
-  `webhookHmac` of `@leyyo/webhook-signature` once it is published: the same HMAC, constant-time
-  compare and freshness check; the drivers keep their own schemes.
-
 ## playbook
 
 ### hook (`workspaces/hook`)
@@ -1524,7 +1518,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### From the SDK list (user, 2026-11-18)
 
 - [queue-11][low] Add **Upstash QStash** as a queue driver: jobs delivered over HTTP to a route of the
-  service, its signature checked (server-37).
+  service, its signature checked (`@VerifyWebhook` of `@leyyo/webhook-receiver`, with a scheme for QStash).
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -1813,16 +1807,6 @@ at startup, also written to `.TODO.md` on a developer machine.
   the topic), so event triggers (Eventarc, Event Grid, Knative) run through the handler pipeline of
   a broker message.
 
-#### From the SDK list (user, 2026-11-18)
-
-- [server-37][low] Check the **signatures of incoming webhooks** before the handler: a route decorator and
-  a check over the raw body for the Standard Webhooks spec (`webhook-id`, `webhook-timestamp`,
-  `webhook-signature`; Svix, Resend, ...) and the own schemes of Stripe, GitHub, Slack and
-  Shopify; the secret from config, a time window against replays, the id kept for idempotency; a
-  bad signature never reaches the handler. leyyo/payment-mono needs it. The Standard Webhooks check is
-  `webhookSignature.verify` of `@leyyo/webhook-signature`, never a second copy; the
-  provider schemes build on its `webhookHmac`.
-
 ### From the NestJS comparison (user, 2026-11-22)
 
 - [server-40][low] Support the `Idempotency-Key` header (IETF draft): a route option that stores the first
@@ -1831,7 +1815,7 @@ at startup, also written to `.TODO.md` on a developer machine.
 - [server-41][low] Close the smaller HTTP gaps against Nest: wildcard and regex path parameters, URI and
   header versioning next to the media type (`media-version.ts`), uploads written to disk instead of
   memory (`body.ts` near 287), and a check of an upload's type by its first bytes, not the client's
-  MIME type (`server.ts` near 935). The raw body for webhooks is server-37.
+  MIME type (`server.ts` near 935).
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -1849,6 +1833,22 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 - [server-338][low] Align compressed bodies: the GCP Functions Framework decompresses gzip, deflate
   and br bodies before Leyyo sees them, so GCP takes a valid gzip JSON body while the providers on a
   port read the compressed bytes and answer 400 (found with server-329, 2026-11-24).
+
+### Signed links (user, 2026-11-26)
+
+- [server-344][mid] Let a signed link be used once (`@Signed({ once: true })`, `signedRoutes.url(..., { once: true })`)
+  for e-mail confirmations, password resets and magic links: the link carries an id (a `jti` inside
+  the signature), and the route takes it only when a store marks it used, atomically (two clicks at
+  once: one wins, the other gets 410 `UrlSignatureUsedError`).
+  - `@leyyo/server` holds only the contract (`SignedLinkStore`: `use(id, expiresAt)` answering
+    `used` or `already`, and a cleanup of marks past their link's end) and a memory store under
+    `/testing`; the developer attaches the store of the database they have, like the stores of
+    leyyo/delayed-mono and leyyo/webhook-mono: one on a connection of `@leyyo/sql` and one on a store
+    of `@leyyo/document`, each passing a shared store suite. No store on a cache: a lost mark would
+    open a used link again (`g:cas.1.3`).
+  - A route with `once` and no attached store stops the start (a developer error), never runs open.
+  - The link is marked used before the handler runs (the user, 2026-11-26): it never works twice,
+    also when the handler fails; a user whose confirmation failed asks for a new link.
 
 ## site
 
