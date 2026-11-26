@@ -531,7 +531,7 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   `@leyyo/http-node` is `@leyyo/server-node` (`workspaces/server-node`) and stays here; Express,
   Fastify and AWS Lambda moved to leyyo/server-mono as `@leyyo/server-express`,
   `@leyyo/server-fastify` and `@leyyo/server-aws`, installing `@leyyo/core` and `@leyyo/server`
-  from the registry. The shared provider tests are `serverSuite` of `@leyyo/server/testing`
+  from the registry. The shared provider tests are `serverSuite` of `@leyyo/server/testing/suite`
   (Vitest is an optional peer dependency of `@leyyo/server`). Test runs are quiet: test workers
   write nothing to stdout (`vitest.setup.ts`).
 - **No providers in the core** (the leyyo `prv.5.5` rule): `ConsoleWriterProvider`,

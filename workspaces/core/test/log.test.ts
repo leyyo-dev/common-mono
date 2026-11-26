@@ -171,6 +171,22 @@ describe('logger', () => {
     testMatch.same(lines[1]?.error?.params, { userId: 3 });
   });
 
+  test('[common-t1358] a message filled from a param of personal data is masked in the log, the stack and the JSON', () => {
+    const lines = logger.$testCapture();
+    const cause = new BaseError('Mail {{email}} bounced', { email: 'ada@example.com' });
+    const error = new BaseError('User {{email}} not found', { email: 'ada@example.com' });
+    error.$causes.push(cause);
+    assert.equal(error.message, 'User ada@example.com not found');
+    logger.error('lookup failed', error);
+    const written = JSON.stringify(lines[0]);
+    assert.ok(!written.includes('ada@example.com'), written);
+    assert.ok(!JSON.stringify(error.toPublicJSON()).includes('ada@example.com'));
+    assert.equal(
+      error.toPublicJSON().message,
+      `User ${String(error.toPublicJSON().params['email'])} not found`,
+    );
+  });
+
   test('[common-t838] carries the group of the error', () => {
     const lines = logger.$testCapture();
     logger.error('mistake', new DeveloperError('test.dev', 'wrong setup'));
@@ -800,6 +816,8 @@ describe('what the core logs', () => {
       lines.map((l) => l.message),
       [
         'config loaded',
+        // No DEPLOY_ENV in this test: the security checks act as in production.
+        'DEPLOY_ENV is not set: the security checks act as in production',
         'providers',
         'developer warning',
         'application started',
@@ -807,8 +825,8 @@ describe('what the core logs', () => {
         'application stopped',
       ],
     );
-    testMatch.like(lines[2], { level: 'warn', error: { code: 'leyyo.core.security.none' } });
-    testMatch.like(lines[4], {
+    testMatch.like(lines[3], { level: 'warn', error: { code: 'leyyo.core.security.none' } });
+    testMatch.like(lines[5], {
       level: 'error',
       logger: 'leyyo.core.Lifecycle',
       fields: { stage: 'shutdown', member: 'close' },

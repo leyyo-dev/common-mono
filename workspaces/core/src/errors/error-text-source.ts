@@ -1,5 +1,5 @@
 import { peekFqn } from '../registry/fqn.ts';
-import { DeveloperError, type BaseError } from './base.error.ts';
+import { DeveloperError, publicParamsOf, templateOf, type BaseError } from './base.error.ts';
 import type { ErrorParams } from './types.ts';
 
 /** Source of translated error texts, e.g. a map loaded from files or set by a config server. */
@@ -80,7 +80,11 @@ function paramText(value: unknown): string {
  * the error's own message is used when none is found.
  */
 export function localizeError(error: BaseError, locale: string, source: ErrorTextSource): string {
-  return formatErrorText(findErrorText(error, locale, source) ?? error.message, error.params);
+  // The text goes to the caller: filled with the masked params, like the message of its JSON.
+  const template = findErrorText(error, locale, source) ?? templateOf(error);
+  return template === undefined
+    ? error.message
+    : formatErrorText(template, publicParamsOf(error.params));
 }
 
 /**

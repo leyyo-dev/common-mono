@@ -1,10 +1,5 @@
-import { DeveloperError, type BaseError } from '../errors/base.error.ts';
-import {
-  formatErrorText,
-  findErrorText,
-  localizeError,
-  type ErrorTextSource,
-} from '../errors/error-text-source.ts';
+import { DeveloperError, publicMessageOf, type BaseError } from '../errors/base.error.ts';
+import { findErrorText, localizeError, type ErrorTextSource } from '../errors/error-text-source.ts';
 import { languagePolicy } from './language-policy.ts';
 import { aslInboundFilter, defineAslRules } from './rules.ts';
 import { languageTags } from './language-tags.ts';
@@ -197,8 +192,9 @@ class ErrorTextsImpl implements ErrorTexts {
   }
 
   localize(error: BaseError, language: string = callLanguage.locale): string {
+    // The text goes to the caller: a template is filled with the masked params.
     return this._source === undefined
-      ? formatErrorText(error.message, error.params)
+      ? publicMessageOf(error)
       : localizeError(error, language, this._source);
   }
 

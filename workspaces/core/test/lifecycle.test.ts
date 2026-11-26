@@ -2,7 +2,9 @@ import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
 import {
+  CommonConfig,
   config,
+  deployment,
   Container,
   hub,
   Inject,
@@ -335,6 +337,38 @@ describe('failures', () => {
     const local = setup([]).lifecycle;
     await local.start();
     await local.stop();
+  });
+
+  test('[common-t1355] deployment.environment is production until DEPLOY_ENV or NODE_ENV states it', () => {
+    onTestFinished(() => {
+      config.$testReset();
+    });
+    config.$testReset();
+    assert.equal(deployment.environment, 'production');
+    config.load({ sources: [testTool.source({}, 'env')] });
+    assert.equal(config.get(CommonConfig).deployEnv, 'development');
+    assert.equal(deployment.isStated, false);
+    assert.equal(deployment.environment, 'production');
+    config.$testReset();
+    config.load({ sources: [testTool.source({ NODE_ENV: 'test' }, 'env')] });
+    assert.equal(deployment.isStated, true);
+    assert.equal(deployment.environment, 'test');
+  });
+
+  test('[common-t1356] a start outside Kubernetes without DEPLOY_ENV warns that the security checks act as in production', async () => {
+    onTestFinished(() => {
+      config.$testReset();
+    });
+    config.$testReset();
+    config.load({ sources: [testTool.source({}, 'env')] });
+    const records = logger.$testCapture();
+    const { lifecycle } = setup([]);
+    await lifecycle.start();
+    await lifecycle.stop();
+    testMatch.like(
+      records.find((r) => r.message.startsWith('DEPLOY_ENV is not set')),
+      { level: 'warn' },
+    );
   });
 
   test('[common-t821] LIFECYCLE_STOP_TIMEOUT_MS of the loaded config limits the stop, also a drain hook with a longer limit', async () => {

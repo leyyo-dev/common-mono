@@ -709,6 +709,7 @@ export {
   type SettingsValues,
 } from './config/settings.ts';
 export { CommonConfig } from './config/common.config.ts';
+export { deployment, type Deployment } from './config/deployment.ts';
 export { EnvironmentItems, type Environment } from './config/environment.ts';
 export { LogConfig } from './config/log.config.ts';
 export { InputConfig } from './config/input.config.ts';

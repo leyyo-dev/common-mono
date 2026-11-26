@@ -65,7 +65,7 @@ function mapped<T>(
   };
   Object.defineProperty(Mapped, 'name', { value: name, configurable: true });
   setMappedFields(Mapped, fieldsOnce);
-  setMappedBases(Mapped, bases);
+  setMappedBases(Mapped, bases, sub);
   stereotypes.$leyyo.mark(Mapped, 'dto', { sub });
   return Mapped as unknown as DtoClass<T>;
 }

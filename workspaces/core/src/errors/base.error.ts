@@ -82,8 +82,10 @@ function initializeError(
   defineHidden(err, '$causes', []);
   const [builtParams, sensitive] = paramTool.build(ctor, params);
   err.params = builtParams;
-  // Messages may refer to params, e.g. `Order {{orderId}} is locked`.
+  // Messages may refer to params, e.g. `Order {{orderId}} is locked`. The template is kept, so
+  // the message leaves the service filled with the masked params (`publicMessageOf`).
   if (err.message.includes('{{')) {
+    defineHidden(err, '_template', err.message);
     err.message = formatErrorText(err.message, builtParams);
   }
   defineHidden(err, '_sensitive', sensitive);
@@ -233,7 +235,7 @@ export class BaseError extends Error {
     // A revived error of an unknown class keeps the name it came with.
     return {
       name: kindTool.getPublicName(this),
-      message: this.message,
+      message: publicMessageOf(this),
       params: publicParamsOf(this.params),
     };
   }
@@ -252,8 +254,33 @@ export function setPublicParamsMasker(masker: (value: unknown) => unknown): void
   publicMasker = masker;
 }
 
-/** The params of an error as they leave: masked, the reserved `$` params as they are. */
-function publicParamsOf(params: ErrorParams): ErrorParams {
+/**
+ * The template of an error's message (`Order {{orderId}} is locked`), when it had placeholders.
+ * @internal
+ */
+export function templateOf(error: Error): string | undefined {
+  const template = (error as { _template?: unknown })._template;
+  return typeof template === 'string' ? template : undefined;
+}
+
+/**
+ * The message of an error as it leaves the service (its JSON, the log, a localized text): the
+ * template filled with the masked params, so a param marked as personal data never goes out in
+ * the message while its own value is masked. A message without placeholders as it is.
+ * @internal
+ */
+export function publicMessageOf(error: BaseError): string {
+  const template = templateOf(error);
+  return template === undefined
+    ? error.message
+    : formatErrorText(template, publicParamsOf(error.params));
+}
+
+/**
+ * The params of an error as they leave: masked, the reserved `$` params as they are.
+ * @internal
+ */
+export function publicParamsOf(params: ErrorParams): ErrorParams {
   const own = Object.fromEntries(Object.entries(params).filter(([key]) => !key.startsWith('$')));
   const reserved = Object.fromEntries(
     Object.entries(params).filter(([key]) => key.startsWith('$')),
@@ -277,6 +304,7 @@ const EXCLUDED_KEYS = new Set<PropertyKey>([
   'name',
   '$causes',
   '_sensitive',
+  '_template',
 ]);
 
 /** Wraps `error` with `ctor`; see `BaseError.from`. */

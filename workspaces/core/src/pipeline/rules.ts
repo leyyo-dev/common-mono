@@ -426,6 +426,17 @@ export function extraModeOf(cls: AnyClass): ExtraMode | undefined {
   if (registry.decoratorsOf(cls, { def: allowExtraDef }).length > 0) {
     return 'allow';
   }
+  const bases = mappedAncestorOf(cls)?.bases;
+  if (bases !== undefined) {
+    // A mapped type keeps the word of the classes it was made from: `PartialType` of a `@Strict`
+    // DTO still rejects undeclared fields; of several, the strictest.
+    const modes = bases.map((b) => extraModeOf(b));
+    return modes.includes('reject')
+      ? 'reject'
+      : modes.includes('strip')
+        ? 'strip'
+        : modes.find((m) => m !== undefined);
+  }
   return inferredRecordOf(cls)?.extra;
 }
 
@@ -714,13 +725,44 @@ function dtoOptionsOf(cls: AnyClass): DtoOptions {
 
 /** Classes made by mapped types, with the classes they were made from. */
 const mappedBases = new WeakMap<AnyClass, readonly AnyClass[]>();
+/** The kind of mapped type a class was made by. */
+const mappedKinds = new WeakMap<AnyClass, MappedKind>();
 
 /**
- * Notes the classes a mapped type was made from; it takes their type parameters.
+ * The nearest class made by a mapped type: the class itself or a class it extends
+ * (`class UpdateDto extends PartialType(CreateDto) {}`).
+ */
+function mappedAncestorOf(
+  cls: AnyClass,
+): { readonly bases: readonly AnyClass[]; readonly kind: MappedKind } | undefined {
+  for (
+    let current: unknown = cls;
+    typeof current === 'function' && current !== Function.prototype;
+    current = Object.getPrototypeOf(current)
+  ) {
+    const bases = mappedBases.get(current as AnyClass);
+    if (bases !== undefined) {
+      return { bases, kind: mappedKinds.get(current as AnyClass) ?? 'intersection' };
+    }
+  }
+  return undefined;
+}
+
+/** The mapped types: `PartialType`, `RequiredType`, `PickType`, `OmitType`, `IntersectionType`. */
+export type MappedKind = 'partial' | 'required' | 'pick' | 'omit' | 'intersection';
+
+/**
+ * Notes the classes a mapped type was made from; it takes their type parameters, their mode of
+ * undeclared fields and their class rules.
  * @internal
  */
-export function setMappedBases(cls: AnyClass, bases: readonly AnyClass[]): void {
+export function setMappedBases(
+  cls: AnyClass,
+  bases: readonly AnyClass[],
+  kind: MappedKind = 'intersection',
+): void {
   mappedBases.set(cls, bases);
+  mappedKinds.set(cls, kind);
 }
 
 /**
@@ -910,6 +952,22 @@ export function fieldsOfNode(node: TypeNode): readonly FieldSpec[] | undefined {
 const classRuleCache = new WeakMap<AnyClass, readonly FieldValidator[]>();
 
 /**
+ * The class rules a mapped type takes from the classes it was made from, as its fields take their
+ * rules: all of them, except that `PartialType` drops the ones that also check an empty input
+ * (`runOnEmpty`), like the required rules of its fields.
+ */
+function mappedClassRulesOf(cls: AnyClass): readonly FieldValidator[] {
+  const ancestor = mappedAncestorOf(cls);
+  if (ancestor === undefined) {
+    return [];
+  }
+  const isPartial = ancestor.kind === 'partial';
+  return ancestor.bases
+    .flatMap((b) => classRulesOf(b))
+    .filter((r) => !isPartial || r.spec.runOnEmpty !== true);
+}
+
+/**
  * The class-level rules of a DTO: validators written on the class (`@RequiresAny(['email',
  * 'phone'])`) and the `rules` of its record; they check the whole input object after its fields.
  * @throws {DeveloperError} `leyyo.core.types.unknown-rule` for a record rule no validator has.
@@ -941,7 +999,7 @@ export function classRulesOf(cls: AnyClass): readonly FieldValidator[] {
       spec.validate?.(rule.options);
       return { spec, scope: 'self' as const, options: rule.options };
     });
-    rules = [...recorded, ...written];
+    rules = [...recorded, ...written, ...mappedClassRulesOf(cls)];
     classRuleCache.set(cls, rules);
   }
   return rules;

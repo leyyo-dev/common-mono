@@ -251,6 +251,32 @@ describe('data-source events', () => {
     assert.ok(!JSON.stringify(event).includes('Fener77'));
   });
 
+  test('[common-t1362] options of a driver without a config class: secret keys and credentials never go out as they are', async () => {
+    const hooks = new HookSet<SourceHook>('test', '@leyyo/core');
+    const got: SourceOpened[] = [];
+    hooks.add({ opened: (e) => void got.push(e) }, { digestKey: KEY });
+    const options = {
+      host: 'db',
+      basicAuth: { username: 'ada', password: 'Fener77!!' },
+      headers: { Authorization: 'Bearer abc.def', accept: 'json' },
+    };
+    const settings = sourceSettings.of(options, undefined, { area: 'test', name: 'main' }, 'main');
+    sourceHookTool.opened(hooks, {
+      area: 'test',
+      tech: 'fake',
+      name: 'main',
+      driver: new FakeDriver(),
+      settings,
+      options,
+      library: {},
+    });
+    await testTool.settle();
+    const written = JSON.stringify(got);
+    assert.ok(!written.includes('Fener77'), written);
+    assert.ok(!written.includes('abc.def'), written);
+    assert.equal(got[0]?.fields['host'], 'db');
+  });
+
   test('[common-t683] without a key secrets are left out; a config names its section and keys', async () => {
     config.load({
       sources: [testTool.source({ HT_DRIVER_HOST: 'db', HT_DRIVER_PASSWORD: 'p' }, 'env')],

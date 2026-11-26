@@ -10,6 +10,7 @@ import { HookSet, type HookEmitScope } from './hook-set.ts';
 import type { DigestKey, HookAddOptions, HookTransport } from './hook-transport.ts';
 import { useEverySource, type MessagingHook } from './messaging-hook.ts';
 import { isPlainObject } from '../constants.ts';
+import { isPiiKeyName, isSecretText } from '../log/value.ts';
 
 /**
  * A secret as it leaves the process: the HMAC-SHA256 of it with the hook's key. One-way, so
@@ -271,7 +272,12 @@ class SourceHookToolImpl implements SourceHookTool {
       if (value === undefined) {
         continue;
       }
-      const isSecret = cls !== undefined && fieldMarks(cls, name).isSecret;
+      // Marked `@Secret` on its config class; without a class (a driver that takes options only,
+      // a nested object of the library) a key that names a secret (`password`, `apiKey`,
+      // `token`, ...) is one too.
+      const isSecret =
+        (cls !== undefined ? fieldMarks(cls, name).isSecret : isPiiKeyName(name)) ||
+        (typeof value === 'string' && isSecretText(value));
       if (isSecret) {
         if (key !== undefined && (typeof value === 'string' || typeof value === 'number')) {
           out[name] = this.digest(String(value), key);
@@ -287,7 +293,14 @@ class SourceHookToolImpl implements SourceHookTool {
           omitted.push(at);
         }
       } else if (isPlainObject(value)) {
-        out[name] = this._fieldsOf(value, this._nestedOf(cls, name), key, at, omitted);
+        const nested = this._nestedOf(cls, name);
+        if (nested === undefined && cls !== undefined) {
+          // An object no config class describes (`basicAuth`, `headers`, `credential` of a
+          // library): nothing says which of its values are secret, so it is left out.
+          omitted.push(at);
+        } else {
+          out[name] = this._fieldsOf(value, nested, key, at, omitted);
+        }
       } else {
         omitted.push(at);
       }

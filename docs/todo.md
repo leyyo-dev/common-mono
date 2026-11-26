@@ -17,7 +17,6 @@ is in `docs/STATUS.md`.
 #### cli
 
 - [common-1345][mid] Count only handlers a caller can reach for `leyyo.core.security.none` (`securityNeeds.note` in `handler/compile.ts` near 328): a job no user calls (a delayed job of leyyo/delayed-mono, a run of `@Scheduler`, a queue `@OnJob`, an event listener) is no open route, yet today it raises the warning in an application without a security layer (found by the site session on `velo.billing.ReceiptMailJob.run`, 2026-11-26). Either the contexts without a caller (`event`, `cron`) never count, or `defineHost` takes `tags` so a transport marks its host `opens-security`; decide which.
-- [common-1346][low] Move the shared suites out of the `/testing` entry of every data-source area (`brokerSuite`, `cacheSuite`, `queueSuite`, `pubsubSuite`, `mqttSuite`, `sqlSuite`, the document suites, ...) into an entry of their own (`/suite`): they import Vitest, so loading two `/testing` entries outside Vitest (a site example running `BrokerMemory` next to `CacheMemory`) fails with "Vitest failed to access its internal state" (leyyo-site, 2026-11-26).
 - [cli-468][low] Bring the template of `leyyo new <name> --mono` up to the rules (found with leyyo/delayed-mono, 2026-11-25): without `--scope` the packages are named `delayed`, not `@leyyo/delayed`; `leyyo g fqn` writes `defineNamespace('delayed')` instead of `leyyo.delayed`; the ESLint config still asks for `[1.4.2]` test titles instead of `[{{project}}-t12]` (`tst.2`), and has no `expect-expect` and `consistent-test-it` of flow-mono; `knip.json` lacks `ignoreDependencies: ["vitest"]` for a base package with `/testing`; the package test uses `it` and `expect`.
 - [cli-457][mid] Resolve a constant FQN in the manifest of `@leyyo/build`: 179 of 233 config
   entries have no `fqn` because it is a constant
@@ -297,9 +296,23 @@ new` under `npm run dev`), and keep the ".env not found. Continuing without it."
   unmarked. A value that never changes is a constant in code, one changed while running is a
   `@Settings` value; a value of the pod (`HOSTNAME`, a StatefulSet ordinal) comes from Kubernetes,
   not the values. Secret or ConfigMap comes from `@Secret` already (the user, 2026-11-25).
-- [common-1336][mid] Check SIGTERM against the drain and shutdown docs (with common-214, which gives core the signals): a served app that gets SIGTERM exits with no `stopping` log, and no SIGTERM handler of the lifecycle was found in core (leyyo-site tutorial, 2026-11-25). The signals are handled by `@leyyo/app-infra` (`shutdown.ts`, see app-35), which the tutorial's app does not import: decide whether an app without it should drain on SIGTERM too.
 - [common-1337][low] Reword the message of `leyyo.core.PlainText` with a length rule: "Must be a text of 3 to 20 characters on any lines" reads oddly (`lines: any`).
 - [common-1338][low] Decide how a branded type of a shared interface (`Email`) is passed by a client of the remote: today a plain string needs a cast (`as Email`) (leyyo-site tutorial, 2026-11-25).
+
+### From the outside code review (user, 2026-11-26)
+
+Found by an outside review of the repositories (2026-11-25); the fixed ones were done on 2026-11-26.
+
+- [common-1363][mid] Close the endpoints without security on every transport, not only the routes of HTTP controllers (`leyyo.http.unsecured-route` of leyyo/server-mono): GraphQL operations, gRPC methods, `@OnMessage` of WebSocket, MQTT and broker handlers, `addRoute`; with `deployment.environment` of core.
+- [common-1364][mid] Let filters, sorts and reports of leyyo/entity-mono respect the field rules (`fieldGuard.viewerOf` of leyyo/security-mono): `POST .../filter` and the sort refuse a field the caller cannot see (`FilterFieldError`), report rows, `groupBy` and sums leave it out (`repo.ts` `_checkListField`, `_isColumn`, the report).
+- [common-1365][mid] Payments of leyyo/payment-mono: compare the currency of a refund or capture with the payment's; a connection that drops before the answer is an outcome not known (a class of its own), not "unreachable"; never tell to try again with the same idempotency key at a provider without keys.
+- [common-1366][mid] Add a "connection dropped after open" part to `dataSourceContractSuite` of leyyo/test-mono: an optional `drop(connection)` of the target; health turns down, an operation fails with the unavailable class, the host opens it again; an operation after `close()` is unavailable; an aborted health signal answers at once.
+- [common-1367][mid] Give every `llms.md` of `@leyyo/build` a "Pitfalls" part made from the code (the `fix` texts of the developer errors, the capability flags of the drivers, test names) and a "Signatures" part from the `.d.ts`; a short hand-written `limits.md` per package for what the code cannot tell.
+- [common-1368][low] Mask the log lines kept before the config loads with `LOG_PII_KEYS` too (`logger.ts` builds them with the options of that moment and `release()` writes them as they are).
+- [common-1369][low] Let leyyo/history-mono drop a second copy of an event by its id (the outbox sends it as the `event-id` header since 2026-11-26), so a record created again under the same id keeps its history.
+- [common-1370][low] Give `useClass` of `container.provide` the scope of the class's `@Injectable` when the provider names none (today `singleton`, so a call-scoped class provided by `useClass` is shared).
+- [common-1371][mid] Messaging and jobs: a broker-level redelivery without a limit; a failed `.dlq` handler that deletes the dead letter; a scheduler takeover written once as `skipped` leaves a dead run `running`, and its control record has no CAS; the outbox order follows the clock of the writing pod; four migrate families ignore a `false` of `setRecordIf`.
+- [common-1372][low] Sort with a fixed locale in the CLI (about ten `localeCompare` calls without one in `workspaces/base/src` of leyyo/cli-mono: doctor, texts, add, version, generate, convert), so a tr-TR machine writes the same files.
 
 ### From impala IAM (user, 2026-11-25)
 

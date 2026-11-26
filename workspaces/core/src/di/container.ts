@@ -306,7 +306,8 @@ export class Container {
       forget: (keys) => {
         this._forget(keys);
       },
-      isCallScoped: (key) => isCall(this._entryOf(this._target(key))),
+      // Through aliases: `@Injectable({ provide, scope: 'call' })` is reached by its abstract key.
+      isCallScoped: (key) => this._scopeOf(this._target(key)) === 'call',
     };
     return this._view;
   }
@@ -445,7 +446,8 @@ export class Container {
    * @throws {DeveloperError} `leyyo.core.di.call-scope-captured`.
    */
   private _checkCapture(owner: InjectionKey, target: InjectionKey): void {
-    if (isCall(this._entryOf(target)) && !isCall(this._entryOf(owner))) {
+    // Through aliases on both sides: an abstract key of a call-scoped class is call-scoped too.
+    if (this._scopeOf(target) === 'call' && this._scopeOf(owner) !== 'call') {
       throw new DeveloperError(
         'leyyo.core.di.call-scope-captured',
         `${keyLabel(owner)} takes ${keyLabel(target)} once, so it would keep the instance of one ` +

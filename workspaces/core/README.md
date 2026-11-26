@@ -527,6 +527,13 @@ one) neither is a developer error at start, `leyyo.core.environment.unset`: a po
 environment, since running as `development` would make the entity schema at start and turn on
 development checks. Set `DEPLOY_ENV` in every deployment (env or ConfigMap).
 
+The security checks read `deployment.environment` instead: the stated environment, and
+`production` while neither key is set. A process that forgot the key outside Kubernetes keeps the
+developer conveniences of `development` but not its openings: routes without security stay closed,
+and the metrics, the API document and GraphQL introspection need their tokens. Its start logs a
+warning; `npm run dev` of `leyyo new` states `DEPLOY_ENV=development` when the shell and `.env`
+state nothing.
+
 ## Shutdown signals
 
 Node.js ends a process at once on `SIGTERM` when nothing listens to it, so a consumer would never

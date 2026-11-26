@@ -509,6 +509,39 @@ describe('async providers and bootstrap', () => {
     assert.notEqual(c.get(Clock), c.get(Clock));
   });
 
+  test('[common-t1360] a singleton that takes a call-scoped class by its abstract key is refused, like by the class', () => {
+    abstract class UnitOfWork {
+      abstract commit(): void;
+    }
+    @Injectable({ provide: UnitOfWork, scope: 'call' })
+    class DbUnitOfWork extends UnitOfWork {
+      commit(): void {
+        return undefined;
+      }
+
+      complete(): void {
+        return undefined;
+      }
+
+      fail(): void {
+        return undefined;
+      }
+
+      release(): void {
+        return undefined;
+      }
+    }
+    @Injectable()
+    class OrderService {
+      readonly work = inject(UnitOfWork);
+    }
+    const c = new Container({ classes: [DbUnitOfWork, OrderService] });
+    assert.equal(
+      testTool.codeOf(() => c.get(OrderService)),
+      'leyyo.core.di.call-scope-captured',
+    );
+  });
+
   test('[common-t444] init keeps the scope of a factory dependency and refuses a captured call scope', async () => {
     const MADE = token<object>('di-test.async.Made');
     const USER = token<object>('di-test.async.User');

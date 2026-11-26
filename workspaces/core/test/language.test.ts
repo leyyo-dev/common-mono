@@ -122,6 +122,16 @@ describe('the language of the call', () => {
 });
 
 describe('error texts of the process', () => {
+  test('[common-t1359] a localized text is filled with the masked params, also without a text of its own', () => {
+    const error = new ConflictError('User {{email}} is taken', { email: 'ada@example.com' });
+    assert.ok(!errorTexts.localize(error).includes('ada@example.com'));
+    errorTexts.use(
+      new MapErrorTextSource({ tr: { 'leyyo.core.ConflictError': '{{email}} alınmış' } }),
+    );
+    assert.ok(!errorTexts.localize(error, 'tr').includes('ada@example.com'));
+    assert.ok(errorTexts.localize(error, 'tr').endsWith(' alınmış'));
+  });
+
   test('[common-t800] the error in the language of the call, its own message without a text', () => {
     const error = new OrderLockedError({ orderId: 7 });
     assert.equal(errorTexts.localize(error), 'Order 7 is locked');

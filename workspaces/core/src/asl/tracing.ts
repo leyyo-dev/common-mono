@@ -69,10 +69,14 @@ export interface Tracing {
   end(span: TraceSpan | undefined, error?: BaseError): void;
   /**
    * Keeps the trace context of incoming headers in the running context, as the parent of the
-   * call's span. `propagation.fromHeaders` calls it.
+   * call's span. `propagation.fromHeaders` calls it. A tracer that throws (a malformed
+   * `traceparent`) is logged once and the call starts a trace of its own.
    */
   extract(headers: HeaderBag): void;
-  /** Writes the trace context into outgoing headers. `propagation.toHeaders` calls it. */
+  /**
+   * Writes the trace context into outgoing headers. `propagation.toHeaders` calls it; a tracer that
+   * throws is logged once and the call goes on without them.
+   */
   inject(headers: Record<string, string>): void;
   /** The ids of the active span, for the log lines. */
   activeIds(): TraceIds | undefined;
@@ -155,14 +159,25 @@ class TracingImpl implements Tracing {
     if (this._tracer === undefined || scope?.isActive !== true) {
       return;
     }
-    const parent = this._tracer.extract(headers);
-    if (parent !== undefined) {
-      scope.set(PARENT, parent);
+    // A malformed traceparent of a caller, or a tracer that throws, never fails the call: the call
+    // starts a trace of its own.
+    try {
+      const parent = this._tracer.extract(headers);
+      if (parent !== undefined) {
+        scope.set(PARENT, parent);
+      }
+    } catch (e) {
+      this._warn('the trace of a call could not be read', e);
     }
   }
 
   inject(headers: Record<string, string>): void {
-    this._tracer?.inject(headers);
+    // An outgoing call goes on without its trace headers rather than failing.
+    try {
+      this._tracer?.inject(headers);
+    } catch (e) {
+      this._warn('the trace headers of a call could not be written', e);
+    }
   }
 
   activeIds(): TraceIds | undefined {

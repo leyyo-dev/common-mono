@@ -25,6 +25,7 @@ import {
   parseInput,
   PartialType,
   PickType,
+  Strict,
   RequiredType,
   Pii,
   Secret,
@@ -266,6 +267,31 @@ describe('mapped types', () => {
     assert.equal(update.age, undefined);
     assert.throws(() => parseInput({ name: 'ab' }, UpdateUserDto), ValidationError);
     assert.equal((redact(update) as UpdateUserDto).email, '***');
+  });
+
+  test('[common-t1361] a mapped type keeps @Strict and the class rules of its base; PartialType drops the ones that check empty input', () => {
+    const NameOrEmail = defineValidator({
+      fqn: 'dto.test.NameOrEmail',
+      message: 'Name or email',
+      targets: ['field', 'class'],
+      check: (value) => {
+        const input = value as { name?: unknown; email?: unknown };
+        return input.name === undefined && input.email === undefined ? {} : undefined;
+      },
+    });
+    @Strict()
+    @NameOrEmail()
+    class ContactDto {
+      @Field('leyyo.core.PlainText | undefined') name: string | undefined;
+      @Field('leyyo.core.PlainText | undefined') email: string | undefined;
+    }
+    class UpdateContactDto extends PartialType(ContactDto) {}
+    const NameOnly = PickType(ContactDto, ['name']);
+    for (const cls of [UpdateContactDto, NameOnly]) {
+      assert.throws(() => parseInput({ name: 'Ann', extra: 1 }, cls), ValidationError);
+      assert.throws(() => parseInput({}, cls), ValidationError);
+      assert.ok(parseInput({ name: 'Ann' }, cls));
+    }
   });
 
   test('[common-t470] PickType and OmitType keep rules and defaults of the chosen fields', () => {

@@ -698,14 +698,18 @@ export class Lifecycle {
    * @throws {DeveloperError} `leyyo.core.environment.unset`.
    */
   private _checkEnvironment(): void {
-    if (this._config.get(CommonConfig).kubernetesServiceHost === undefined) {
-      return;
-    }
     // Both keys, each with the other as its alias: neither given leaves both at their default.
     const given = this._config
       .report()
       .some((r) => (r.key === 'DEPLOY_ENV' || r.key === 'NODE_ENV') && r.status !== 'default');
     if (given) {
+      return;
+    }
+    if (this._config.get(CommonConfig).kubernetesServiceHost === undefined) {
+      log.warn('DEPLOY_ENV is not set: the security checks act as in production', {
+        hint: 'Routes without security stay closed and the metrics, the API document and GraphQL introspection need their tokens until the environment is stated (deployment.environment).',
+        fix: 'Set DEPLOY_ENV=development on a developer machine (npm run dev of leyyo new sets it), or the environment of the deployment.',
+      });
       return;
     }
     throw new DeveloperError(

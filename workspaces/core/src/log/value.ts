@@ -1,4 +1,4 @@
-import { BaseError, DeveloperError } from '../errors/base.error.ts';
+import { BaseError, DeveloperError, publicMessageOf, templateOf } from '../errors/base.error.ts';
 import { DeveloperWarning } from '../errors/developer-warning.ts';
 import { kindTool } from '../errors/kind.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
@@ -336,7 +336,9 @@ export function toLoggedError(
       ? { address: base.address }
       : {}),
     ...(base?.group === undefined ? {} : { group: base.group }),
-    message: cut(maskText(error.message), options, track),
+    // A message with placeholders is filled again with the masked params: a param of personal
+    // data must not stay readable in it while its own value is masked.
+    message: cut(maskText(messageOf(error)), options, track),
   };
   if (!isNested) {
     const mark = markOf(error);
@@ -361,7 +363,9 @@ export function toLoggedError(
           track,
         );
   const stack =
-    error.stack === undefined ? undefined : cut(options.shortenStack(error.stack), options, track);
+    error.stack === undefined
+      ? undefined
+      : cut(maskText(maskMessages(options.shortenStack(error.stack), error)), options, track);
   const causes = causesOf(error, options, track);
   const members = membersOf(error);
   return {
@@ -418,7 +422,7 @@ function causesOf(error: Error, options: LogValueOptions, track: LogValueTrack):
         : undefined;
     return {
       name: kindTool.getPublicName(cause),
-      message: cut(maskText(cause.message), options, track),
+      message: cut(maskText(messageOf(cause)), options, track),
       ...(code === undefined ? {} : { code }),
       ...(group === undefined ? {} : { group }),
       ...(params === undefined ? {} : { params }),
@@ -450,6 +454,14 @@ function setMark(error: Error, mark: ErrorLoggedMark): void {
  * The text, `[Redacted]` when it is a credential itself, else with the credentials inside it
  * replaced: `retried with Basic [Redacted]`.
  */
+/**
+ * Whether a text is a credential by its shape: an `Authorization` value (`Bearer ...`,
+ * `Basic ...`) or a JWT.
+ */
+export function isSecretText(text: string): boolean {
+  return SECRET_TEXT.test(text.trim());
+}
+
 function maskText(text: string): string {
   if (SECRET_TEXT.test(text.trim())) {
     return REDACTED;
@@ -567,4 +579,32 @@ function toPlain(
     out['…'] = `[+${String(entries.length - maxKeys)} keys]`;
   }
   return out;
+}
+
+/** The message of an error as the log writes it: a template filled with the masked params. */
+function messageOf(error: Error): string {
+  return error instanceof BaseError ? publicMessageOf(error) : error.message;
+}
+
+/**
+ * The stack with the messages of the error and of its causes, which head its sections ("Caused by"),
+ * written as the log writes the messages themselves.
+ */
+function maskMessages(stack: string, error: Error, seen = new Set<Error>()): string {
+  if (seen.has(error)) {
+    return stack;
+  }
+  seen.add(error);
+  let masked = stack;
+  if (error instanceof BaseError && templateOf(error) !== undefined) {
+    masked = masked.split(error.message).join(publicMessageOf(error));
+  }
+  const causes = [
+    ...(error.cause instanceof Error ? [error.cause] : []),
+    ...(error instanceof BaseError ? error.$causes.filter((c) => c instanceof Error) : []),
+  ];
+  for (const cause of causes) {
+    masked = maskMessages(masked, cause, seen);
+  }
+  return masked;
 }

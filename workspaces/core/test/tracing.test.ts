@@ -192,6 +192,28 @@ describe('tracing', () => {
     );
   });
 
+  test('[common-t1357] a tracer that throws on a traceparent or on writing one never fails the call', async () => {
+    const tracer = new FakeTracer();
+    tracer.extract = () => {
+      throw new TypeError('malformed traceparent');
+    };
+    tracer.inject = () => {
+      throw new TypeError('no trace');
+    };
+    tracing.use(tracer);
+    const result = await plan('ok').invoke({}, () => {
+      propagation.fromHeaders({ traceparent: 'garbage' });
+    });
+    assert.equal(result.ok, true);
+    assert.equal(tracer.spans[0]?.parent, undefined);
+    const headers: Record<string, string> = {};
+    await asl.$test({}, () => {
+      tracing.inject(headers);
+      return Promise.resolve();
+    });
+    testMatch.same(headers, {});
+  });
+
   test('[common-t1084] a failed call ends its span with the error', async () => {
     const tracer = new FakeTracer();
     tracing.use(tracer);
