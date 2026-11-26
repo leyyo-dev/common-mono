@@ -988,19 +988,13 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 - [flow-21][low] Make names where none is given (flow-mono `docs/design.md` section 4.6): from a kind and
   a counter of the container (`node-1`, `flow-1`), kept with the definition, never renumbered or
   given again; with `@leyyo/flow-types` and the engine.
-- [flow-22][low] Decide whether the sagas move onto the engine's runs (a run store with leases and
-  recovery, built in `@leyyo/flow-engine`) instead of a shared `@leyyo/flow` base; the engine kept
-  its own lease and recovery on its attached store.
+- [flow-22][low] Move the sagas onto `@leyyo/flow` (the user, 2026-11-26: shared code goes there):
+  `SagaHost` replaced by a recovery registered with `flowRecoveries`, the waits and deadlines of
+  flow-28 and flow-29 on its delayer; the sagas keep their own model and their `saga-t*` tests.
 - [flow-34][low] Check the values of a connector given by a JSON Schema too (today only a DTO's field
   rules check them), and start and stop the `listen` of triggers with the lifecycle of the runner.
-- [flow-35][low] Grow the runner of `@leyyo/flow-engine` past one process (flow-mono `docs/design.md`
-  section 4): steps through a queue of leyyo/queue-mono across pods, a host in the lifecycle that
-  calls `flowEngine.recover()` (like `SagaHost`), and in `@leyyo/flow-entity` the run store and the
-  blueprint store on entities and a delayer on delayed jobs (waits, signals, leases, recovery and
-  retries are built).
-- [flow-36][low] Add the logic nodes that repeat: foreach (with a limit of items in flight) and while
-  (with `maxIterations`); let `Merge` `any` stop the late branches of its round (If, Switch, Merge,
-  Delay and Wait are built).
+- [flow-35][low] Run the steps of one run on several pods through a queue of leyyo/queue-mono (the
+  runner, waits, leases, recovery host, retries, timeouts and the entity stores are built).
 - [flow-37][low] Add the blueprint store on entities in `@leyyo/flow-entity` (the store in memory is
   built): a record's `draft` / `published` / `archived` moved by a machine of `@leyyo/flow-fsm`, a
   published version never changed (flow-mono `docs/design.md` section 4.2).
