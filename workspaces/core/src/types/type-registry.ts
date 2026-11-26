@@ -83,6 +83,18 @@ export function classNode(cls: abstract new (...args: never[]) => unknown): RefN
 }
 
 /**
+ * The class a synthetic name of `classNode` stands for; `undefined` for any other name (an FQN, a
+ * built-in). The synthetic name is the registry's own key and never names the class in a
+ * contract (`contractNames`).
+ * @internal
+ */
+export function unnamedClassOf(name: string): AnyClassOf | undefined {
+  return unnamedClasses.get(name) as AnyClassOf | undefined;
+}
+
+type AnyClassOf = abstract new (...args: never[]) => unknown;
+
+/**
  * Registers a built-in type (`string`, `Map`...).
  * @internal
  */

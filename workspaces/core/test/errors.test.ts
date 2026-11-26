@@ -714,7 +714,7 @@ describe('watcher', () => {
 });
 
 describe('personal data leaving with an error', () => {
-  test('[common-t603] the public params are masked as a log line masks them; $ params stay', () => {
+  test('[common-t603] the public params are masked as a log line masks them; $ params never leave', () => {
     class ApplicantDto {
       @Field('leyyo.core.Email') @Pii() email!: string;
       @Field('leyyo.core.PlainText') city!: string;
@@ -734,10 +734,34 @@ describe('personal data leaving with an error', () => {
       applicant: { email: 'n***@mail.example', city: 'Izmir' },
       password: '[Redacted]',
       reason: 'closed',
-      $status: 409,
     });
     // The error itself keeps its params for the code that catches it.
     assert.equal((error.params['applicant'] as ApplicantDto).email, 'noah@mail.example');
+  });
+
+  test('[common-t1408] no $ param leaves with a refused input, neither the error nor its items', () => {
+    class OrderDto {
+      @Field('leyyo.core.PlainText') code!: string;
+      @Field('leyyo.core.Integer') quantity!: number;
+    }
+    let thrown: unknown;
+    try {
+      parseInput({ code: 7, quantity: 'many' }, OrderDto);
+    } catch (e) {
+      thrown = e;
+    }
+    assert.ok(thrown instanceof MultipleError);
+    // The status stays on the error for the transport; the wire never carries it.
+    assert.equal(thrown.params['$status'], 422);
+    const json = thrown.toPublicJSON();
+    const keys = [json.params, ...(json.items ?? []).map((i) => i.params)].flatMap((params) =>
+      Object.keys(params),
+    );
+    assert.ok((json.items ?? []).length > 0);
+    assert.deepEqual(
+      keys.filter((key) => key.startsWith('$')),
+      [],
+    );
   });
 
   test('[common-t604] the items of a MultipleError are masked too', () => {
@@ -838,7 +862,7 @@ describe('the status of a wrapped error', () => {
     const error = CallFailedError.from(call, 'The card was declined', {
       reason: 'insufficient-funds',
     });
-    testMatch.same(error.toPublicJSON().params, { $status: 402, reason: 'insufficient-funds' });
+    testMatch.same(error.toPublicJSON().params, { reason: 'insufficient-funds' });
     logger.$testReset();
     const lines = logger.$testCapture();
     try {

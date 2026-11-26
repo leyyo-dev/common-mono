@@ -181,8 +181,9 @@ describe('compiled handlers', () => {
     testMatch.like(conflict, {
       ok: false,
       status: 409,
-      body: { message: 'Order is locked', params: { $code: 'handler-test.locked' } },
+      body: { message: 'Order is locked' },
     });
+    assert.equal(conflict.ok ? undefined : conflict.body.params['$code'], undefined);
     const crash = await plan('crash').invoke(undefined);
     testMatch.like(crash, { ok: false, status: 500, body: { message: 'Internal error' } });
     assert.ok(!JSON.stringify(crash.ok ? undefined : crash.body).includes('hunter2'));

@@ -52,6 +52,13 @@ export interface PublicError extends ErrorItem {
 
 /** The body of an error answer: the error, when it happened and where it went. */
 export interface ErrorResponse extends PublicError {
+  /**
+   * The status of the answer (400-599), as the HTTP status gives it; in the body too, so a
+   * transport without a status of its own (a WebSocket frame, a server-sent `error` event) carries
+   * it, and a caller that does not know the error's class keeps a client status (`reviveError`).
+   * The error's own `$status` param never travels. Missing in an answer of an older core.
+   */
+  status?: number;
   /** When the answer was made, UTC epoch milliseconds. */
   time: number;
   /** The correlation id of the call. */

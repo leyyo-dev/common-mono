@@ -228,20 +228,37 @@ export class BaseError extends Error {
   /**
    * JSON for clients and other services: its name (the FQN of its class when it has one), message
    * and params only. Personal data in the params is masked as a log line masks it (`@Pii` and
-   * `@Secret` fields, keys such as `password`, values seen as personal data); the reserved `$`
-   * params stay as they are.
+   * `@Secret` fields, keys such as `password`, values seen as personal data). The reserved `$`
+   * params (`$status`, `$group`, `$code`, ...) are the error's own and never leave the service:
+   * the status travels in the transport (the HTTP status, the gRPC code, `HookReply.status`).
    */
   toPublicJSON(): PublicError {
+    // A class of its own without an FQN leaves the service under its bare class name.
+    if (this.name === this.constructor.name) {
+      unnamedReporter?.(this.constructor as ErrorClass);
+    }
     // A revived error of an unknown class keeps the name it came with.
     return {
       name: kindTool.getPublicName(this),
       message: publicMessageOf(this),
-      params: publicParamsOf(this.params),
+      params: wireParamsOf(this.params),
     };
   }
 }
 
 kindTool.registerBase(BaseError);
+
+/** Hears the class of every error sent over the wire; set by `contractNames`, which warns. */
+let unnamedReporter: ((cls: ErrorClass) => void) | undefined;
+
+/**
+ * Sets what hears the class of an error as it leaves the service (`toPublicJSON`), so a class
+ * without an FQN is warned about (`leyyo.core.fqn.missing`); `contractNames` sets it.
+ * @internal
+ */
+export function setUnnamedErrorReporter(report: (cls: ErrorClass) => void): void {
+  unnamedReporter = report;
+}
 
 /** Masks the params of an error as they leave the service; set by the logger, which knows them. */
 let publicMasker: ((value: unknown) => unknown) | undefined;
@@ -293,6 +310,16 @@ export function publicParamsOf(params: ErrorParams): ErrorParams {
     ...(typeof masked === 'object' && masked !== null ? (masked as ErrorParams) : {}),
     ...reserved,
   };
+}
+
+/**
+ * The params of an error on the wire (`toPublicJSON`): masked, without the reserved `$` params,
+ * which belong to the error and stay on the server (history-40, entity-598).
+ */
+function wireParamsOf(params: ErrorParams): ErrorParams {
+  return Object.fromEntries(
+    Object.entries(publicParamsOf(params)).filter(([key]) => !key.startsWith('$')),
+  );
 }
 
 /** Own properties of a wrapped error that are not copied into sensitive. */

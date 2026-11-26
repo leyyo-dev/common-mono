@@ -237,6 +237,33 @@ describe('reviveError', () => {
     });
     assert.equal(hidden.constructor, BaseError);
   });
+
+  test('[common-t1409] an unknown error keeps the client status its transport received', () => {
+    const json = { name: 'velo.billing.CardExpiredError', message: 'The card expired', params: {} };
+    const err = reviveError(json, 402);
+    assert.ok(err instanceof PaymentRequiredError);
+    assert.equal(err.params['$status'], 402);
+    // The transport's status wins over a `$status` of a peer on an older core; 5xx stays hidden.
+    assert.equal(reviveError({ ...json, params: { $status: 409 } }, 402).params['$status'], 402);
+    assert.equal(reviveError(json, 503).constructor, BaseError);
+    // A known class keeps its own status whatever the transport says.
+    assert.equal(
+      reviveError({ name: 'test.ConflictError', message: 'x', params: {} }, 400).params['$status'],
+      409,
+    );
+  });
+
+  test('[common-t1411] an answer carries its status; a revived MultipleError of unknown items keeps it', () => {
+    const result = toErrorResult(MultipleError.of([new ConflictError({ job: 'a' })]));
+    assert.ok(!result.ok);
+    assert.equal(result.body.status, 409);
+    const revived = reviveError({
+      ...result.body,
+      items: [{ name: 'other.SlotTakenError', message: 'taken', params: { slot: 3 } }],
+    });
+    assert.ok(revived instanceof MultipleError);
+    assert.equal(revived.params['$status'], 409);
+  });
 });
 
 describe('i18n', () => {
@@ -435,8 +462,9 @@ describe('error answers', () => {
     testMatch.like(bodyOf(new OffError({ until: 'noon' })), {
       name: 'test.errors.OffError',
       message: 'Off until noon',
-      params: { until: 'noon', $status: 503 },
+      params: { until: 'noon' },
     });
+    assert.equal(bodyOf(new OffError({ until: 'noon' })).params['$status'], undefined);
     assert.equal(bodyOf(new LongOffError({ until: 'noon' })).message, 'Off until noon');
     assert.equal(bodyOf(new HiddenOffError()).name, 'InternalError');
     assert.equal(bodyOf(new ServiceUnavailableError()).name, 'InternalError');

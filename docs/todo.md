@@ -12,6 +12,17 @@ worked on, so it is tested and committed once per cycle.
 The work of leyyo/common-mono and what belongs to no single repository, by phase. What is done
 is in `docs/STATUS.md`.
 
+- [common-1414][low] Let a test drop one config section (a reset per section), so an `@Infer` config section can be shown beside others in one process (found by leyyo-site, 2026-11-26).
+
+- [common-1391][low] Decide with the user how field rules check asynchronously ("email already taken"): `ValidatorSpec.check` is synchronous (`core/src/pipeline/rules.ts` near 144), so such a check is a `defineCheck` of the input with one error, not a 422 on the field path; e.g. an async stage after the synchronous walk whose errors join the same 422 (NestJS complaint sweep, 2026-11-26; `~/.claude/orgs/leyyo/notes/nestjs-complaints-2026-11-26.md`).
+- [common-1392][low] Prove end to end what only unit tests cover today (NestJS complaint sweep, 2026-11-26; `~/.claude/orgs/leyyo/notes/nestjs-complaints-2026-11-26.md`):
+  - leyyo/server-mono: `?active=false` through a route is `false` (only `cast`: common-t1098); a field `T | undefined` against `T | null` with `null` sent (common-t1102); a request in flight finishes during the shutdown drain (server-t124 covers the close only).
+  - leyyo/common-mono: a default interceptor (`wraps: 'handler'`) does not see a 401 of a check, `wraps: 'call'` does (common-t672 to t674 cover the 422).
+  - leyyo/broker-mono and leyyo/queue-mono: `@Injectable({ scope: 'call' })` gives one instance per message (`listener.ts` near 240, `worker.ts` near 242); the language of the call travels with a message and a job.
+  - leyyo/websocket-mono: `@Authenticate` right on an `@OnConnect` handler.
+  - leyyo/graphql-mono: a refused operation logs at debug for 4xx and at error for 5xx (`graphql-engine.ts` near 645).
+  - leyyo/cli-mono: `leyyo update` and `leyyo doctor` (`base/src/commands.ts` near 750 and 837).
+
 ### Phase 2
 
 #### cli
@@ -373,6 +384,10 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [app-152][mid] Add `@leyyo/app-web` (app-mono `docs/design.md` section 3, the user, 2026-11-25): `/favicon.ico`, `/robots.txt` (`Disallow: /` by default), `/llms.txt` (and `/llms-full.txt`) made from the service and its API documents, `/.well-known/security.txt` when a contact is configured, `/.well-known/api-catalog` (RFC 9727); the application's own files in `src/assets/web/` win; no authentication, cached; `leyyo new` adds it.
 
 ## broker
+
+- [broker-299][mid] Name the classes of events on the wire through `contractNames` of `@leyyo/core` (2026-11-26): check whether leyyo/broker-mono, queue-mono, pubsub-mono and mqtt-mono put a class name into a message (a type header, an envelope field); where they do, take it from `contractNames.nameOf`, so a class without an FQN gets `leyyo.core.fqn.missing` and never a counter. Not done with the contract names because these repos were being committed then; the AsyncAPI documents already name through it.
+
+- [broker-298][low] Health beyond a ping for brokers and queues: whether the consumers of the pod are alive and how far behind they are (lag), not only `ping` of the server (`base/src/host.ts` near 74; the same in leyyo/queue-mono) (NestJS complaint sweep, 2026-11-26; `~/.claude/orgs/leyyo/notes/nestjs-complaints-2026-11-26.md`).
 
 - [broker-3][acc] **AWS and Azure against real servers** (2026-11-08): `@leyyo/broker-aws` was last run
   against LocalStack before the `dsr` migration; `localstack/localstack:latest` now asks for an
@@ -836,7 +851,10 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 Postponed on 2026-11-01 while designing (see `design.md`).
 
-- [entity-598][mid] `FilterFieldError` sends `$status` inside `params` on the wire; `$` fields are the error's own and stay on the server (found by leyyo-site, 2026-11-26; with history-40). Also offer a typed form of a stored record (`Stored<T>`, its `_revision`, `createdBy`, ... typed) so a class need not `declare readonly _revision: number`.
+- [entity-608][mid] `@Infer` on an entity: `declare readonly createdBy: SysUser` makes `leyyo gen` fail ("SysUser has no FQN in @leyyo/entity-types"; give the types of `@leyyo/entity-types` FQNs), and `leyyo gen` records `declare` fields (`_revision`) as data fields, so the system fields the repository writes become input fields; a `declare` field is not data (found by leyyo-site, 2026-11-26).
+
+- [entity-604][low] Read pairs with only the pair fields: `Repo.pairs` (`workspaces/base/src/repo.ts` near 2606) reads them through `_getMany`, so the SQL store selects the whole `d."value"` although `pairSelect()` (near 1165) exists and the store can cut records in SQL (found by leyyo-site, 2026-11-26).
+- [entity-605][low] Fix the JSDoc of `select` (`workspaces/base/src/repo.ts` near 199): it says views need whole records, but views on picked records work (the site's portions-pairs-fields example) (found by leyyo-site, 2026-11-26).
 
 ### Later
 
@@ -974,6 +992,8 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
 
 The decisions are in `docs/design.md`; this file lists what is still to build or to decide.
 
+- [graphql-209][mid] Read the types of a resolver from an interface too: `typeOf` (`workspaces/base/src/resolver.ts` near 323) takes only `@Input`/`@Output`, with no fallback to `typeRecords.signatureOf`, while `docs/type-reflection.md` of leyyo/common-mono says interfaces work for GraphQL inputs as for HTTP (found by leyyo-site, 2026-11-26).
+
 ### Later
 
 - [graphql-2][low] Write the Angular client: the GraphQL client over `HttpClient`, with the enum
@@ -1007,6 +1027,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [graphql-31][mid] Give graphql-ws's `extra.request` a neutral input instead of `IncomingMessage` (`workspaces/ws/src/graphql-ws.ts` near 28, 107) (`docs/edge.md` E8).
 
 ## grpc
+
+- [grpc-147][mid] Read the messages of an RPC from an interface too: `rpcsOf` (`workspaces/base/src/grpc-api.ts` near 148) takes only `@Input`/`@Output`, with no fallback to `typeRecords.signatureOf`, while `docs/type-reflection.md` of leyyo/common-mono says interfaces work for gRPC messages (found by leyyo-site, 2026-11-26).
 
 ### Later
 
@@ -1045,8 +1067,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ## history
 
 The open work of leyyo/history-mono; the decisions are in `design.md`.
-
-- [history-40][mid] Check what the 400 answer of the history filter sends: `$status` inside `params` and `services: ["rentals"]` (the test kit's default name) reach the client; a `$` field never should, and the service list only if meant (found by leyyo-site, 2026-11-26; the same `$status` in entity-598).
 
 ### Later (design section 6)
 
@@ -1246,8 +1266,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ## orm
 
 The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2026-11-08).
-
-- [orm-189][mid] Fill the params of an error the ORM names itself before wrapping it (`orm-mono/workspaces/base/src/error-mapper.ts` near 117, `cls.from(e)`): TypeORM on SQLite, a duplicate insert, gives the message "SQL database {{database}} rejected the statement: the key is taken ({{op}})" with its placeholders (found by leyyo-site, 2026-11-26).
 
 ### `@leyyo/orm-mikroorm`
 
@@ -1507,6 +1525,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [queue-189][mid] Add `cancel(target, id)` behind a `hasCancel` capability: removes a waiting or delayed job on bullmq and pgboss (SQS deletes no message by id, `false` there); a job that started finishes, an unknown id is skipped.
 
 ## rule
+
+- [rule-210][low] Let an interface carry a rule of its own on the whole object: `defineShape` takes field rules only (`rules.ts` near 841 of core) and `ruleTag` is not exported from `@leyyo/rule-types`, so only the four key rules work as interface markers (found by leyyo-site, 2026-11-26).
 
 ### Named properties and scopes
 
@@ -1938,6 +1958,8 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
 
 ## sql
 
+- [sql-281][mid] Let users see the statements `@leyyo/sql` sends: a statement hook (text, params masked by the PII keys, duration, rows) beside the connection hooks of `workspaces/base/src/hooks.ts`, or a debug log line per statement; today only metrics count them (`base.ts` near 364), so the site wrapped `pg.Client.prototype.query` to show what the entity layer sends (found by leyyo-site, 2026-11-26).
+
 - [sql-3][np] **Parameter rewriting**: one placeholder style for every database, if it is ever needed;
   today every database keeps its own (`design.md` section 7).
 
@@ -2025,8 +2047,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [template-12][mid] Read the templates through `AssetSource` of common-210 instead of `fs.existsSync`/`readFileSync` (`workspaces/base/src/provider.ts` near 235) (`docs/edge.md` E1).
 
 ## test
-
-- [test-138][low] Let `logger.$testCapture` see the log lines written while `testKit.app` starts (the `.native` override warning, "A knex shares a SQL connection"), or say in the README that only `app.logs` has them (found by leyyo-site, 2026-11-26).
 
 ### Next
 

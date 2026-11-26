@@ -126,6 +126,7 @@ export function toErrorResult(thrown: unknown, correlationId?: string): HandlerR
       ? declared
       : 500;
   const around = {
+    status,
     time: Date.now(),
     ...(correlationId === undefined ? {} : { correlation: correlationId }),
     ...servicesOf(error),

@@ -1,6 +1,7 @@
 import { stereotypes } from '../registry/stereotype.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { refType, unionType, type TypeNode } from '../types/node.ts';
+import { derivedNames, type DerivationContext, type DerivedName } from '../types/derived-name.ts';
 import { fieldsOf, setMappedBases, setMappedFields, type FieldSpec } from './rules.ts';
 
 /** A DTO class: created by cast without arguments. */
@@ -43,6 +44,7 @@ function mapped<T>(
   bases: readonly DtoClass[],
   hasDefaults: boolean,
   sub: 'partial' | 'required' | 'pick' | 'omit' | 'intersection',
+  derived: DerivedName,
 ): DtoClass<T> {
   let resolved: readonly FieldSpec[] | undefined;
   const fieldsOnce = (): readonly FieldSpec[] => (resolved ??= fields());
@@ -67,7 +69,37 @@ function mapped<T>(
   setMappedFields(Mapped, fieldsOnce);
   setMappedBases(Mapped, bases, sub);
   stereotypes.$leyyo.mark(Mapped, 'dto', { sub });
+  derivedNames.set(Mapped, derived);
   return Mapped as unknown as DtoClass<T>;
+}
+
+/**
+ * The contract name of a mapped type, in the namespace of its base: `PartialType` of
+ * `velo.orders.OrderDto` is `velo.orders.PartialOrderDto`, as its class is `PartialOrderDto`.
+ */
+function prefixed(ctx: DerivationContext, base: DtoClass, prefix: string, suffix = ''): string {
+  const name = ctx.nameOf(base);
+  const at = name.lastIndexOf('.') + 1;
+  return `${name.slice(0, at)}${prefix}${name.slice(at)}${suffix}`;
+}
+
+/**
+ * How a mapped type of one base is named in contracts: `velo.orders.PickOrderDto`. Its key is the
+ * base and the names picked or omitted, so two `PartialType(OrderDto)` are one type, and two picks
+ * of other fields are two (a clash of one name: the developer names them with subclasses).
+ */
+function derivedOf(
+  sub: string,
+  prefix: string,
+  base: DtoClass,
+  keys?: readonly string[],
+): DerivedName {
+  const list = keys === undefined ? '' : `, [${[...keys].sort().join(', ')}]`;
+  return {
+    name: (ctx) => prefixed(ctx, base, prefix),
+    key: (ctx) => `${sub}(${ctx.keyOf(base)}${list})`,
+    origin: (ctx) => `${prefix}Type(${ctx.nameOf(base)}${list})`,
+  };
 }
 
 /** Fails for names the class has no field of. */
@@ -109,6 +141,7 @@ export function PartialType<T>(base: DtoClass<T>): DtoClass<Partial<T>> {
     [base],
     false,
     'partial',
+    derivedOf('partial', 'Partial', base),
   );
 }
 
@@ -128,6 +161,7 @@ export function RequiredType<T>(base: DtoClass<T>): DtoClass<Required<T>> {
     [base],
     true,
     'required',
+    derivedOf('required', 'Required', base),
   );
 }
 
@@ -166,6 +200,7 @@ export function PickType<T, K extends keyof T & string>(
     [base],
     true,
     'pick',
+    derivedOf('pick', 'Pick', base, keys),
   );
 }
 
@@ -184,6 +219,7 @@ export function OmitType<T, K extends keyof T & string>(
     [base],
     true,
     'omit',
+    derivedOf('omit', 'Omit', base, keys),
   );
 }
 
@@ -215,5 +251,13 @@ export function IntersectionType<A, B>(first: DtoClass<A>, second: DtoClass<B>):
     [first, second],
     true,
     'intersection',
+    {
+      name: (ctx) => {
+        const other = ctx.nameOf(second);
+        return prefixed(ctx, first, '', `And${other.slice(other.lastIndexOf('.') + 1)}`);
+      },
+      key: (ctx) => `intersection(${ctx.keyOf(first)}, ${ctx.keyOf(second)})`,
+      origin: (ctx) => `IntersectionType(${ctx.nameOf(first)}, ${ctx.nameOf(second)})`,
+    },
   );
 }

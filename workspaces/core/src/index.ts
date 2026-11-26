@@ -348,6 +348,13 @@ export {
   type TypeInput,
 } from './types/cast.ts';
 export { classNode, classOfNode } from './types/type-registry.ts';
+export {
+  contractNames,
+  type ContractNames,
+  type ContractNameScope,
+  type ContractOwner,
+} from './types/contract-names.ts';
+export type { DerivationContext, DerivedName } from './types/derived-name.ts';
 export { Catalog, catalog } from './catalog/catalog.ts';
 export {
   defineUnit,

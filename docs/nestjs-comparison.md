@@ -770,14 +770,14 @@ application's own work.
 
 ## 24. Build and runtime
 
-| Topic                           | NestJS 12                                                                              | Leyyo                                                  |
-| ------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Node                            | 20.19+ or 22.12+ (the CLI's generators 22.22.3+, 24.15+ or 26+)                        | `>=26`, ESM only, `.ts` extensions in relative imports |
-| Modules                         | Packages ESM; an application CommonJS (through `require(esm)`) or ESM, `nest new` asks | ESM only                                               |
-| Build                           | `nest build` (tsc, SWC; Rspack for monorepos, webpack deprecated)                      | `tsc` + `leyyo-build manifest` (ts-morph)              |
-| Lint and tests of a new project | oxlint (Trilon's post: ESLint for CommonJS); Vitest (ESM) or Jest (CommonJS)           | ESLint with `@leyyo/cli-eslint`, Vitest                |
-| Bun, Deno                       | Partly (bun as a package manager since 12.0)                                           | Node.js only                                           |
-| Bundling and minification       | `emitDecoratorMetadata` can break; a missing one is warned at startup since 12.4.1     | Metadata does not depend on source text; FQNs survive  |
+| Topic                           | NestJS 12                                                                              | Leyyo                                                                    |
+| ------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Node                            | 20.19+ or 22.12+ (the CLI's generators 22.22.3+, 24.15+ or 26+)                        | `>=24` (developed on 26), ESM only, `.ts` extensions in relative imports |
+| Modules                         | Packages ESM; an application CommonJS (through `require(esm)`) or ESM, `nest new` asks | ESM only                                                                 |
+| Build                           | `nest build` (tsc, SWC; Rspack for monorepos, webpack deprecated)                      | `tsc` + `leyyo-build manifest` (ts-morph)                                |
+| Lint and tests of a new project | oxlint (Trilon's post: ESLint for CommonJS); Vitest (ESM) or Jest (CommonJS)           | ESLint with `@leyyo/cli-eslint`, Vitest                                  |
+| Bun, Deno                       | Partly (bun as a package manager since 12.0)                                           | Node.js only                                                             |
+| Bundling and minification       | `emitDecoratorMetadata` can break; a missing one is warned at startup since 12.4.1     | Metadata does not depend on source text; FQNs survive                    |
 
 With 12.0 Nest closed most of the ESM gap: its packages are ESM and a new project may be ESM from
 the start. It keeps CommonJS applications working, at a price its migration guide names: AWS

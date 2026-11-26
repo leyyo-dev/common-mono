@@ -161,24 +161,28 @@ const REVIVE_MAX_SERVICES = 100;
  *
  * What comes from another service is not trusted: `$sensitive` and every reserved `$` param
  * (`$status`, `$group`, `$code`, ...) are dropped, so the status and the group come from the
- * revived class; only a `DeveloperError` keeps its key (`$code`), and an unknown class keeps a
- * received `$status` of 400-499 (a client error passes on; anything else is a hidden 500). A
+ * revived class; only a `DeveloperError` keeps its key (`$code`), and an unknown class keeps the
+ * status the transport received (`status`: the HTTP status, the status of a gRPC code, a hook
+ * reply's), else the `status` of an error answer, when it is 400-499 (a client error passes on;
+ * anything else is a hidden 500). The `$` params no longer travel (`toPublicJSON`); a `$status`
+ * in the params of a peer on an older core is still read when neither is given. A
  * `MultipleError` holds at most `REVIVE_MAX_ITEMS` items in all, `REVIVE_MAX_DEPTH` levels deep;
  * the error whose items were cut says how many in its `droppedItems` param. The `services` of an
  * answer (the last 100) stay with the error (`errorServices`), so passing it on
  * as it is adds this service to them.
  */
-export function reviveError(json: PublicError | ErrorResponse): BaseError {
-  return revive(json, 0, { left: REVIVE_MAX_ITEMS });
+export function reviveError(json: PublicError | ErrorResponse, status?: number): BaseError {
+  return revive(json, 0, { left: REVIVE_MAX_ITEMS }, status);
 }
 
 function revive(
   json: PublicError | ErrorResponse,
   depth: number,
   budget: { left: number },
+  transportStatus?: number,
 ): BaseError {
   const found = errorPool.find(json.name);
-  const status = passedStatus(json, found);
+  const status = passedStatus(json, found, transportStatus);
   // An unknown class whose status passes on is the class of that status (`PaymentRequiredError`
   // for a 402), with the received name, so `instanceof` of the status works on the caller's side.
   const ctor =
@@ -198,13 +202,13 @@ function revive(
         });
       }
     }
-    if (status !== undefined) {
-      params['$status'] = status;
-    }
     const code = (received as ErrorParams)['$code'];
     if (err instanceof DeveloperError && typeof code === 'string') {
       params['$code'] = code;
     }
+  }
+  if (status !== undefined) {
+    params['$status'] = status;
   }
   for (const key of Object.keys(err.params)) {
     if (key.startsWith('$') && !Object.hasOwn(params, key)) {
@@ -230,18 +234,45 @@ function revive(
     if (taken < given.length) {
       err.params['droppedItems'] = given.length - taken;
     }
-    assignItems(err, items, reviveError);
+    // Items no longer carry their `$status`: a class without its own status takes the client
+    // status of the answer instead of one derived from items of classes unknown here.
+    const answered = clientStatusOf(json, transportStatus);
+    const isOwnStatus = Object.hasOwn(ctor.defParams ?? {}, '$status');
+    if (answered !== undefined && !isOwnStatus) {
+      assignItems(err, items, reviveError, { $status: answered });
+      err.params['$status'] = answered;
+    } else {
+      assignItems(err, items, reviveError);
+    }
   }
   return err;
 }
 
-/** The received `$status` of an unknown class when it passes on: a client error, 400-499. */
-function passedStatus(json: PublicError | ErrorResponse, found: unknown): number | undefined {
+/** The status of an unknown class when it passes on: its client status (`clientStatusOf`). */
+function passedStatus(
+  json: PublicError | ErrorResponse,
+  found: unknown,
+  given: number | undefined,
+): number | undefined {
+  return found === undefined ? clientStatusOf(json, given) : undefined;
+}
+
+/**
+ * The client status (400-499) an error came with: the one the transport received, else the
+ * `status` of an error answer, else a `$status` in the params of a peer on an older core.
+ */
+function clientStatusOf(
+  json: PublicError | ErrorResponse,
+  given: number | undefined,
+): number | undefined {
   const received: unknown = json.params;
-  if (found !== undefined || typeof received !== 'object' || received === null) {
-    return undefined;
-  }
-  const status = (received as ErrorParams)['$status'];
+  const answered = (json as Partial<ErrorResponse>).status;
+  const status =
+    given ??
+    (typeof answered === 'number' ? answered : undefined) ??
+    (typeof received === 'object' && received !== null
+      ? (received as ErrorParams)['$status']
+      : undefined);
   return Number.isInteger(status) && (status as number) >= 400 && (status as number) < 500
     ? (status as number)
     : undefined;

@@ -349,6 +349,24 @@ describe('hook replies', () => {
     assert.equal(thrown.params['job'], 'x');
   });
 
+  test('[common-t1410] a failed reply carries its status, so an unknown class keeps a client status', () => {
+    @ErrorDef({ fqn: 'test.hook.SlotTakenError', status: 409 })
+    class SlotTakenError extends BaseError {}
+    const reply = hookReplyTool.fail(new SlotTakenError({ slot: 3 }));
+    assert.ok(!reply.isOk);
+    assert.equal(reply.status, 409);
+    assert.equal(reply.error.params['$status'], undefined);
+    let thrown: unknown;
+    try {
+      hookReplyTool.unwrap({ ...reply, error: { ...reply.error, name: 'other.SlotTakenError' } });
+    } catch (e) {
+      thrown = e;
+    }
+    assert.ok(thrown instanceof ConflictError);
+    assert.equal(thrown.name, 'other.SlotTakenError');
+    assert.equal(thrown.params['slot'], 3);
+  });
+
   test('[common-t687] an unknown name keeps its name; a foreign error leaves as InternalServerError', () => {
     let thrown: unknown;
     try {

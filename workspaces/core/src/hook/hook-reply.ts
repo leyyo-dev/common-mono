@@ -10,7 +10,17 @@ import { toErrorResult } from '../handler/result.ts';
  * with, as every Leyyo error travels (`toPublicJSON`).
  */
 export type HookReply<R> =
-  { readonly isOk: true; readonly data: R } | { readonly isOk: false; readonly error: PublicError };
+  | { readonly isOk: true; readonly data: R }
+  | {
+      readonly isOk: false;
+      readonly error: PublicError;
+      /**
+       * The status of the error (400-599), as an HTTP answer has it; the `$` params of the error
+       * never travel (`toPublicJSON`), so this is how a client error of a class unknown on the
+       * other side keeps its status. Missing in a reply of a peer on an older core.
+       */
+      readonly status?: number;
+    };
 
 /** Builds and opens `HookReply`s; both sides of a transport use it. */
 export interface HookReplyTool {
@@ -44,13 +54,14 @@ class HookReplyToolImpl implements HookReplyTool {
       result.ok ||
       (result.status >= 500 && (result.error.constructor as typeof BaseError).isShown !== true)
     ) {
-      return { isOk: false, error: new InternalServerError().toPublicJSON() };
+      return { isOk: false, error: new InternalServerError().toPublicJSON(), status: 500 };
     }
     // The error itself, without what only an HTTP answer carries (time, correlation, services).
     const { name, message, params, items } = result.body;
     return {
       isOk: false,
       error: { name, message, params, ...(items === undefined ? {} : { items }) },
+      status: result.status,
     };
   }
 
@@ -58,7 +69,7 @@ class HookReplyToolImpl implements HookReplyTool {
     if (reply.isOk) {
       return reply.data;
     }
-    throw reviveError(reply.error);
+    throw reviveError(reply.error, typeof reply.status === 'number' ? reply.status : undefined);
   }
 
   isReply(value: unknown): value is HookReply<unknown> {

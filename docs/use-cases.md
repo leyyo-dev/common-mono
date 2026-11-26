@@ -1910,6 +1910,60 @@ nothing of the runtime is loaded into the editor.
 
 **common-e1284** common-t484, common-t487, common-t1177
 
+## Contract names the same on every run (2026-11-26)
+
+**Situation.** A service publishes its OpenAPI document, its AsyncAPI document and its GraphQL
+schema, and clients generate code from them. A class without an FQN used to get a number
+(`View_1`, `OrderDto$3`, `Order001`) that depended on the order modules were loaded, so a
+regenerated client changed for no reason, and two classes of one name hid behind `_2`.
+
+**In NestJS.** `@nestjs/swagger` names a schema by its class name. Two DTOs of one name in two
+modules overwrite each other in `components.schemas` without a word, and a generic answer needs a
+hand-written class per item type to get a name at all.
+
+**What Leyyo offers.** `contractNames` of `@leyyo/core` names every class a contract meets: by its
+FQN; a class the framework makes (an entity's view, a mapped type, the inputs of `EntityApi`) by a
+name derived from its source (`velo.orders.OrderView`, `velo.orders.PartialOrderDto`); a class
+without an FQN by its class name, with the developer warning `leyyo.core.fqn.missing` once per
+class (its fix: `@Fqn(FQN)`). An error sent over the wire without an FQN gets the same warning.
+Two types with one name in one contract are the developer error
+`leyyo.core.contract.name-clash`, naming both and where they were met. The OpenAPI and AsyncAPI
+documents and the GraphQL schema all name through it.
+
+**Why.** A name in a contract is an interface with every client; it must not move when the code
+is loaded in another order, and a clash must stop the build instead of shipping two types under
+one name.
+
+**common-u1405** common-t1393, common-t1394, common-t1396, common-t1397, common-t1399, common-t1403, doc-t46, doc-t126, doc-t127, graphql-t117, graphql-t204, entity-t600
+
+**common-e1406** common-t1395, common-t1398, common-t1400, common-t1402, common-t1404, doc-t124, doc-t125, graphql-t205, entity-t601, entity-t602
+
+**common-d1407** common-t1401, doc-t113, doc-t123, graphql-t116, graphql-t118 — Two classes named `CustomerDto` in two packages without FQNs: Leyyo refuses the document; in Nest one schema silently replaces the other
+
+## The `$` params of an error stay on the server (2026-11-26)
+
+**Situation.** An error carries reserved params of its own: `$status`, `$group`, the key of a
+developer error. They are how the error tells the server what to answer, not data for the
+caller. A refused input (422) or a filter of a field that is not filterable (400) used to send
+`$status` inside `params`, so every client saw a field it should never read, and a client written
+against it would break when the server changed how it keeps the status.
+
+**What Leyyo offers.** `toPublicJSON` leaves every `$` param out, in one place, so the body of an
+HTTP answer, a gRPC failure, a GraphQL error, a WebSocket frame, a server-sent `error` event and a
+hook reply all lose them alike. The status travels where a transport keeps it: the HTTP status,
+the gRPC code, `status` of the GraphQL extensions, and now `status` of the error answer itself
+(`ErrorResponse.status`) and of a failed hook reply, for transports without a status of their own.
+`reviveError(json, status?)` takes the status the transport received, so a caller that does not
+know the error's class still keeps a client status; a `$status` in the params of a peer on an
+older core is still read.
+
+**Why.** A field of the wire is a contract; a reserved param is the error's own and may change
+with the server. One place to leave them out means no transport can forget it.
+
+**common-u1412** common-t1408, common-t1409, common-t1410, common-t1411, graphql-t199
+
+**common-d1413** common-t1408 — An error answer never carries the server's own bookkeeping (`$status` inside `params`); in Nest an `HttpException` sends whatever object it was given
+
 ## At parity with NestJS
 
 Some features of these packages work about as well in Nest, natively or with a well-known package,
