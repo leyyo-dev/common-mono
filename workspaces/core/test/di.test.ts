@@ -542,6 +542,34 @@ describe('async providers and bootstrap', () => {
     );
   });
 
+  test('[common-t1375] a key provided with useClass of a call-scoped class takes its scope', () => {
+    const WORK = token<object>('di-test.useclass.Work');
+    @Injectable({ scope: 'call' })
+    class CallWork {
+      complete(): void {
+        return undefined;
+      }
+
+      fail(): void {
+        return undefined;
+      }
+
+      release(): void {
+        return undefined;
+      }
+    }
+    @Injectable()
+    class Holder {
+      readonly work = inject(WORK);
+    }
+    const c = new Container({ classes: [Holder] });
+    c.provide(WORK, { useClass: CallWork });
+    assert.equal(
+      testTool.codeOf(() => c.get(Holder)),
+      'leyyo.core.di.call-scope-captured',
+    );
+  });
+
   test('[common-t444] init keeps the scope of a factory dependency and refuses a captured call scope', async () => {
     const MADE = token<object>('di-test.async.Made');
     const USER = token<object>('di-test.async.User');

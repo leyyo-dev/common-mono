@@ -1147,7 +1147,12 @@ function normalize<T>(provider: ProviderSpec<T>): Entry {
     return {
       kind: 'class',
       cls: () => (isLazyRef(ref) ? ref.get() : ref),
-      scope: provider.scope ?? 'singleton',
+      // Without a scope of its own the provider takes the class's (`@Injectable({ scope })`), so
+      // a call-scoped class is never shared; a lazy reference is read later, so it stays a singleton.
+      scope:
+        provider.scope ??
+        (isLazyRef(ref) ? undefined : injectableOptions(ref)?.scope) ??
+        'singleton',
       eager: provider.eager ?? false,
     };
   }

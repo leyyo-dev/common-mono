@@ -31,6 +31,19 @@ import { logger, type Logger } from '../log/logger.ts';
 import { GROUPS, PERMISSIONS, ROLES, securityNeeds } from '../auth/auth.ts';
 import { StreamStoppedError } from './stream-stopped.error.ts';
 
+/**
+ * The contexts whose handlers no outside caller reaches: jobs of a queue or of delayed jobs and
+ * events of the service's own broker (`event`), scheduled runs (`cron`), commands of a terminal
+ * (`cli`), and the client sides (`http-client`, `event-publisher`). They need no security layer,
+ * so `leyyo.core.security.none` does not count them; `mqtt`, a message of a device, does count.
+ */
+const CALLERLESS_CONTEXTS: ReadonlySet<string> = new Set([
+  'event',
+  'cron',
+  'cli',
+  'http-client',
+  'event-publisher',
+]);
 /** Options of `compileHandler`. */
 export interface CompileOptions {
   /** Where the host instance comes from; the global container by default. */
@@ -325,13 +338,16 @@ export function compileHandler(
   };
 
   // A handler that neither it nor its class opens (`@Public`) is one a security layer would
-  // guard: the lifecycle's warning about a missing one waits for it (common-1290).
-  securityNeeds.note(
-    where,
-    registry
-      .decoratorsOf(cls, { tags: ['opens-security'] })
-      .some((e) => e.member === undefined || e.member === member),
-  );
+  // guard: the lifecycle's warning about a missing one waits for it (common-1290). A handler no
+  // caller reaches (a job, a cron run, an event of the service's own broker) is none.
+  if (!CALLERLESS_CONTEXTS.has(context)) {
+    securityNeeds.note(
+      where,
+      registry
+        .decoratorsOf(cls, { tags: ['opens-security'] })
+        .some((e) => e.member === undefined || e.member === member),
+    );
+  }
   // One logger per handler: it reads the class's name when it writes, so it is made once.
   const log = logger.named(cls);
   return {

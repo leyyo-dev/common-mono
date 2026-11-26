@@ -533,6 +533,21 @@ function logSettings(): LogConfig | undefined {
   }
 }
 
+/**
+ * `LOG_PII_KEYS` of the process, a comma separated list, for the lines built before the config
+ * loads: a start-up line is masked with the keys the application asked for, not only the built-in
+ * ones.
+ */
+function envPiiKeys(): string[] {
+  const given = process.env['LOG_PII_KEYS'];
+  return given === undefined
+    ? []
+    : given
+        .split(',')
+        .map((k) => k.trim())
+        .filter((k) => k !== '');
+}
+
 function isLocal(): boolean {
   try {
     return config.isLoaded && config.get(CommonConfig).isLocal;
@@ -605,7 +620,8 @@ function valueSetup(state: LogState): ValueSetup {
   const keys = new Set(
     [
       ...BUILTIN_PII_KEYS,
-      ...(settings?.piiKeys ?? []),
+      // Before the config loads (the lines held for the start), the process's own variable.
+      ...(settings?.piiKeys ?? envPiiKeys()),
       ...state.codePiiKeys,
       ...(state.rules?.piiKeys() ?? []),
     ].map((key) => key.toLowerCase()),

@@ -1,4 +1,4 @@
-import { afterEach, describe, test, vi } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   asl,
@@ -413,6 +413,25 @@ describe('logger', () => {
       @InjectLogger() accessor log!: Logger;
     }
     assert.equal(new Injected().log.name, 'test.log.Injected');
+  });
+
+  test('[common-t1376] before the config loads, a line is masked with LOG_PII_KEYS of the process too', () => {
+    const lines = logger.$testCapture();
+    const saved = process.env['LOG_PII_KEYS'];
+    onTestFinished(() => {
+      if (saved === undefined) {
+        Reflect.deleteProperty(process.env, 'LOG_PII_KEYS');
+      } else {
+        process.env['LOG_PII_KEYS'] = saved;
+      }
+    });
+    process.env['LOG_PII_KEYS'] = 'iban, taxNo';
+    config.$testReset();
+    logger.info('early', { iban: 'TR00', taxNo: '123', city: 'Izmir' });
+    const fields = lines.find((l) => l.message === 'early')?.fields as Record<string, unknown>;
+    assert.notEqual(fields['iban'], 'TR00');
+    assert.notEqual(fields['taxNo'], '123');
+    assert.equal(fields['city'], 'Izmir');
   });
 
   test('[common-t847] PII keys: built in, env, code and the rules of a log package', () => {
