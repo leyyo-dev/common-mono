@@ -1709,6 +1709,23 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   Standard Schema then run the same rules as the server, with the issues' paths and texts of the
   one `ValidationError`.
 
+## scanner
+
+### Later (user, 2026-11-26)
+
+- [scanner-42][low] Add **`scanObject`** to `ScannerBase` for scanners whose verdict comes later:
+  a cloud service scans an object in its own storage and reports the result as an event or a tag
+  of the object, so `scan(source)` cannot answer it. Decide its shape (start the scan and wait
+  with a time limit, or return a pending result and take the verdict from an event), how a driver
+  says which of `scan` and `scanObject` it supports, and how `scanners.scan` and `@IsVirusFree`
+  treat a pending result (never `clean`). Its first user is scanner-43.
+- [scanner-43][low] Add **cloud scanner drivers** on `scanObject` (scanner-42): `@leyyo/scanner-aws`
+  (GuardDuty Malware Protection for S3: the verdict as the object tag `GuardDutyMalwareScanStatus`
+  or an EventBridge event) and `@leyyo/scanner-azure` (Microsoft Defender for Storage: the verdict
+  as the blob index tag `Malware Scanning scan result` or an Event Grid event). They are the first
+  to throw `ScannerQuotaError`; their suites run with a cloud account (`SCANNER_AWS_*`,
+  `SCANNER_AZURE_*`, `dsr.7.1`).
+
 ## scheduler
 
 Postponed on 2026-11-06 while designing (see `design.md`).
