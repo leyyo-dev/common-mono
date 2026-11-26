@@ -2196,14 +2196,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 Webhooks of leyyo/webhook-mono (2026-11-26): sending to URLs that users register, and the signature
 check of received ones; see its `docs/design.md`. Its decisions were taken on 2026-11-26.
 
-- [webhook-2][mid] Build `@leyyo/webhook` (sections 4 to 8 and 11): endpoints with owners and type
-  filters, `emit` with fan-out and `key`, the sender (claims with a lease, Svix's retry schedule,
-  `Retry-After`, `410` disables, pause after 3 dead deliveries for 30 min, disable after 5 days),
-  attempts kept 7 days, secrets protected by `@leyyo/protect`, the local events, the metrics;
-  the memory store, the memory receiver and the shared store suite under `/testing`. It sends
-  through a client with `addressGuard` of `@leyyo/http` (needs its release with the guard).
-- [webhook-3][mid] Build `@leyyo/webhook-sql` and `@leyyo/webhook-document`, the stores on `@leyyo/sql`
-  and `@leyyo/document`, passing the shared store suite.
 - [webhook-4][low] Add `@leyyo/webhook-http` (the management routes of section 10) and
   `@leyyo/webhook-types`, once the sender runs in a service.
 - [webhook-5][low] Add asymmetric signing (`v1a`, ed25519) to `@leyyo/webhook-signature`.
