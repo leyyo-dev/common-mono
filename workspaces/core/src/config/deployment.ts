@@ -1,6 +1,6 @@
 import { CommonConfig } from './common.config.ts';
 import { config } from './engine.ts';
-import type { Environment } from './environment.ts';
+import { EnvironmentItems, type Environment } from './environment.ts';
 
 /** The keys that state the environment, each an alias of the other in `CommonConfig`. */
 const ENVIRONMENT_KEYS: readonly string[] = ['DEPLOY_ENV', 'NODE_ENV'];
@@ -14,24 +14,42 @@ const ENVIRONMENT_KEYS: readonly string[] = ['DEPLOY_ENV', 'NODE_ENV'];
  */
 export interface Deployment {
   /**
-   * The stated environment: `DEPLOY_ENV`, else `NODE_ENV`; `production` when neither is set or
-   * the config is not loaded yet.
+   * The stated environment: `DEPLOY_ENV`, else `NODE_ENV`, of the loaded config, else of the
+   * process (a config loaded from other sources than the environment, as in tests); `production`
+   * when neither states it.
    */
   readonly environment: Environment;
-  /** Whether `DEPLOY_ENV` or `NODE_ENV` was set. */
+  /** Whether `DEPLOY_ENV` or `NODE_ENV` was set, in the config or in the process. */
   readonly isStated: boolean;
 }
 
 class DeploymentImpl implements Deployment {
   get environment(): Environment {
-    return this.isStated ? config.get(CommonConfig).deployEnv : 'production';
+    if (this._isInConfig()) {
+      return config.get(CommonConfig).deployEnv;
+    }
+    const given = process.env['DEPLOY_ENV'] ?? process.env['NODE_ENV'];
+    return (EnvironmentItems as readonly string[]).includes(given ?? '')
+      ? (given as Environment)
+      : 'production';
   }
 
   get isStated(): boolean {
+    return this._isInConfig() || this._isInProcess();
+  }
+
+  /** Whether the loaded config states the environment. */
+  private _isInConfig(): boolean {
     return (
       config.isLoaded &&
       config.report().some((r) => ENVIRONMENT_KEYS.includes(r.key) && r.status !== 'default')
     );
+  }
+
+  /** Whether the process states a known environment. */
+  private _isInProcess(): boolean {
+    const given = process.env['DEPLOY_ENV'] ?? process.env['NODE_ENV'];
+    return (EnvironmentItems as readonly string[]).includes(given ?? '');
   }
 }
 

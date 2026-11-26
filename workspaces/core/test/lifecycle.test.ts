@@ -340,9 +340,20 @@ describe('failures', () => {
   });
 
   test('[common-t1355] deployment.environment is production until DEPLOY_ENV or NODE_ENV states it', () => {
+    const saved = { DEPLOY_ENV: process.env['DEPLOY_ENV'], NODE_ENV: process.env['NODE_ENV'] };
     onTestFinished(() => {
       config.$testReset();
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) {
+          Reflect.deleteProperty(process.env, key);
+        } else {
+          process.env[key] = value;
+        }
+      }
     });
+    // Vitest sets NODE_ENV=test: the process states an environment too.
+    Reflect.deleteProperty(process.env, 'DEPLOY_ENV');
+    Reflect.deleteProperty(process.env, 'NODE_ENV');
     config.$testReset();
     assert.equal(deployment.environment, 'production');
     config.load({ sources: [testTool.source({}, 'env')] });
@@ -353,12 +364,27 @@ describe('failures', () => {
     config.load({ sources: [testTool.source({ NODE_ENV: 'test' }, 'env')] });
     assert.equal(deployment.isStated, true);
     assert.equal(deployment.environment, 'test');
+    // A config loaded from other sources: the process's own variable states it.
+    config.$testReset();
+    config.load({ sources: [testTool.source({})] });
+    process.env['NODE_ENV'] = 'development';
+    assert.equal(deployment.environment, 'development');
   });
 
   test('[common-t1356] a start outside Kubernetes without DEPLOY_ENV warns that the security checks act as in production', async () => {
+    const saved = { DEPLOY_ENV: process.env['DEPLOY_ENV'], NODE_ENV: process.env['NODE_ENV'] };
     onTestFinished(() => {
       config.$testReset();
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) {
+          Reflect.deleteProperty(process.env, key);
+        } else {
+          process.env[key] = value;
+        }
+      }
     });
+    Reflect.deleteProperty(process.env, 'DEPLOY_ENV');
+    Reflect.deleteProperty(process.env, 'NODE_ENV');
     config.$testReset();
     config.load({ sources: [testTool.source({}, 'env')] });
     const records = logger.$testCapture();

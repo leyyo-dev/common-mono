@@ -19,6 +19,7 @@ import { logger } from '../log/logger.ts';
 import { provider } from '../provider/pool.ts';
 import { fieldGuard, permissionCheck, securityNeeds } from '../auth/auth.ts';
 import { CommonConfig } from '../config/common.config.ts';
+import { deployment } from '../config/deployment.ts';
 import { config as globalConfig, emitConfigWarning, type ConfigEngine } from '../config/engine.ts';
 import { settings as globalSettings, type SettingsEngine } from '../config/settings.ts';
 import { finishSetup } from './setup.ts';
@@ -706,6 +707,10 @@ export class Lifecycle {
       return;
     }
     if (this._config.get(CommonConfig).kubernetesServiceHost === undefined) {
+      if (deployment.isStated) {
+        // The process states it, outside the sources of this config (a test).
+        return;
+      }
       log.warn('DEPLOY_ENV is not set: the security checks act as in production', {
         hint: 'Routes without security stay closed and the metrics, the API document and GraphQL introspection need their tokens until the environment is stated (deployment.environment).',
         fix: 'Set DEPLOY_ENV=development on a developer machine (npm run dev of leyyo new sets it), or the environment of the deployment.',

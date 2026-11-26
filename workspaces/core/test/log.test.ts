@@ -816,8 +816,6 @@ describe('what the core logs', () => {
       lines.map((l) => l.message),
       [
         'config loaded',
-        // No DEPLOY_ENV in this test: the security checks act as in production.
-        'DEPLOY_ENV is not set: the security checks act as in production',
         'providers',
         'developer warning',
         'application started',
@@ -825,8 +823,8 @@ describe('what the core logs', () => {
         'application stopped',
       ],
     );
-    testMatch.like(lines[3], { level: 'warn', error: { code: 'leyyo.core.security.none' } });
-    testMatch.like(lines[5], {
+    testMatch.like(lines[2], { level: 'warn', error: { code: 'leyyo.core.security.none' } });
+    testMatch.like(lines[4], {
       level: 'error',
       logger: 'leyyo.core.Lifecycle',
       fields: { stage: 'shutdown', member: 'close' },
