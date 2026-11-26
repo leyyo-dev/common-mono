@@ -417,7 +417,7 @@ export class Container {
           key: keyLabel(target),
           ...(requester === undefined ? {} : { requiredBy: keyLabel(requester) }),
           hint: 'The container creates only @Injectable classes it sees and keys given to container.provide.',
-          fix: `Mark the class @Injectable(), or provide the key before start:\ncontainer.provide(${keyLabel(target)}, { useValue: ... })  // or useClass / useFactory\nCheck that the module defining it is imported (or listed in a loaded unit).`,
+          fix: `Mark the class @Injectable(), or provide the key before start:\ncontainer.provide(${keyLabel(target)}, { useValue: ... })  // or useClass / useFactory\nCheck that the file defining it is imported somewhere (or listed in a loaded unit).`,
         },
       );
     }
@@ -744,7 +744,7 @@ export class Container {
               requiredBy: keyLabel(key),
               accessor,
               hint: 'An @Inject accessor reads its key on first use; the start checks that every accessor reached from the created instances, the controllers and the policies has a provider, so a missing one fails the start instead of a call.',
-              fix: `Mark the class @Injectable(), or provide the key before start:\ncontainer.provide(${keyLabel(target)}, { useValue: ... })  // or useClass / useFactory\nCheck that the module defining it is imported, or remove the accessor ${point.member} from ${keyLabel(key)}.`,
+              fix: `Mark the class @Injectable(), or provide the key before start:\ncontainer.provide(${keyLabel(target)}, { useValue: ... })  // or useClass / useFactory\nCheck that the file defining it is imported somewhere, or remove the accessor ${point.member} from ${keyLabel(key)}.`,
             },
           );
         }

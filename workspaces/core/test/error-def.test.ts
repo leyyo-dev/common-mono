@@ -1,6 +1,7 @@
 import { afterEach, describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  HIDDEN_ERROR_NAME,
   checkRevivable,
   config,
   defineErrorGroup,
@@ -443,7 +444,11 @@ describe('error answers', () => {
 
   test('[common-t516] a 5xx hides the error but keeps the time and the services', () => {
     const body = bodyOf(new BaseError('secret'));
-    testMatch.like(body, { name: 'InternalError', message: 'Internal error', params: {} });
+    testMatch.like(body, {
+      name: 'leyyo.core.InternalError',
+      message: 'Internal error',
+      params: {},
+    });
     testMatch.same(body.services, [own]);
     assert.equal(typeof body.time, 'number');
   });
@@ -466,8 +471,8 @@ describe('error answers', () => {
     });
     assert.equal(bodyOf(new OffError({ until: 'noon' })).params['$status'], undefined);
     assert.equal(bodyOf(new LongOffError({ until: 'noon' })).message, 'Off until noon');
-    assert.equal(bodyOf(new HiddenOffError()).name, 'InternalError');
-    assert.equal(bodyOf(new ServiceUnavailableError()).name, 'InternalError');
+    assert.equal(bodyOf(new HiddenOffError()).name, HIDDEN_ERROR_NAME);
+    assert.equal(bodyOf(new ServiceUnavailableError()).name, HIDDEN_ERROR_NAME);
   });
 
   test("[common-t519] a text source that throws answers with the error's own message", () => {
@@ -507,7 +512,7 @@ describe('errors from other services', () => {
   test('[common-t521] an unknown class keeps only a 4xx status; a 5xx or another value is hidden as 500', () => {
     for (const status of [200, 302, 503, 1e9, -1, 404.5, '401']) {
       const err = reviveError({ name: 'com.other.X', message: 'x', params: { $status: status } });
-      testMatch.same(resultOf(err), { status: 500, name: 'InternalError' });
+      testMatch.same(resultOf(err), { status: 500, name: HIDDEN_ERROR_NAME });
     }
     assert.equal(
       resultOf(reviveError({ name: 'com.other.X', message: 'x', params: { $status: 404 } })).status,
@@ -518,11 +523,11 @@ describe('errors from other services', () => {
   test('[common-t522] the answer clamps a status outside 400-599 to 500', () => {
     testMatch.same(resultOf(new BaseError({ $status: 200 })), {
       status: 500,
-      name: 'InternalError',
+      name: HIDDEN_ERROR_NAME,
     });
     testMatch.same(resultOf(new BaseError({ $status: 1e9 })), {
       status: 500,
-      name: 'InternalError',
+      name: HIDDEN_ERROR_NAME,
     });
     assert.equal(resultOf(new BaseError({ $status: 404 })).status, 404);
   });

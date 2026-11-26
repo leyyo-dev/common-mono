@@ -1,5 +1,6 @@
 import { DeveloperError, setUnnamedErrorReporter } from '../errors/base.error.ts';
-import { developerWarnings } from '../log/developer-warnings.ts';
+import { DeveloperWarning } from '../errors/developer-warning.ts';
+import type { WarningTarget } from '../log/suppress.ts';
 import { getFqn, peekFqn } from '../registry/fqn.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import { testResets } from '../registry/test-resets.ts';
@@ -69,6 +70,13 @@ export interface ContractNames {
    */
   labelOf(node: TypeNode): string;
   /**
+   * How a message or a param that can leave the process (a 422, a log) names a type expression,
+   * or a type's name as type nodes carry it: FQNs as they are, a derived class by its derived
+   * name, a class without an FQN by its class name (with the warning `leyyo.core.fqn.missing`);
+   * never the type registry's own key (`OrderDto$3`). Reads FQNs without fixing them (`peekFqn`).
+   */
+  textOf(type: TypeNode | string): string;
+  /**
    * Declares how a class the framework makes is named in contracts, from its source:
    * `contractNames.derive(View, { name: (c) => \`${c.nameOf(entity)}View\`, origin: ... })`.
    * Its FQN, if it gets one, still wins.
@@ -76,6 +84,13 @@ export interface ContractNames {
   derive(cls: AnyClass, derived: DerivedName): void;
   /** A new scope for one contract: `contractNames.scope('OpenAPI')`. */
   scope(contract: string): ContractNameScope;
+  /**
+   * Calls `listener` with the warnings `leyyo.core.fqn.missing`; `developerWarnings` of
+   * `@leyyo/core` registers itself here when it loads, so this module never imports the log (an
+   * import cycle: the type walk names types through it). A warning found before a listener is
+   * registered waits and is handed to the first one. A later call replaces the listener.
+   */
+  onWarning(listener: (warning: DeveloperWarning, target: WarningTarget) => void): void;
   /** Forgets which classes were warned about. Only for tests. */
   $testReset(): void;
 }
@@ -119,6 +134,9 @@ class ContractNameScopeImpl implements ContractNameScope {
 
 class ContractNamesImpl implements ContractNames {
   private _warned = new WeakSet<AnyClass>();
+  private _onWarning: ((warning: DeveloperWarning, target: WarningTarget) => void) | undefined;
+  /** Warnings found before a listener was registered. */
+  private _pendingWarnings: [DeveloperWarning, WarningTarget][] = [];
   private readonly _ctx: DerivationContext = {
     nameOf: (cls) => this.nameOf(cls),
     keyOf: (cls) => this.keyOfClass(cls),
@@ -155,12 +173,28 @@ class ContractNamesImpl implements ContractNames {
     return formatType(this._map(node, (ref) => this._refLabel(ref)));
   }
 
+  textOf(type: TypeNode | string): string {
+    if (typeof type === 'string') {
+      return unnamedClassOf(type) === undefined ? type : this._refText(refType(type));
+    }
+    return formatType(this._map(type, (ref) => this._refText(ref)));
+  }
+
   derive(cls: AnyClass, derived: DerivedName): void {
     derivedNames.set(cls, derived);
   }
 
   scope(contract: string): ContractNameScope {
     return new ContractNameScopeImpl(contract);
+  }
+
+  onWarning(listener: (warning: DeveloperWarning, target: WarningTarget) => void): void {
+    this._onWarning = listener;
+    const pending = this._pendingWarnings;
+    this._pendingWarnings = [];
+    for (const [warning, target] of pending) {
+      listener(warning, target);
+    }
   }
 
   $testReset(): void {
@@ -202,6 +236,24 @@ class ContractNamesImpl implements ContractNames {
     return `${cls.name === '' ? 'Anonymous' : cls.name} (a class without an FQN)`;
   }
 
+  private _refText(ref: RefNode): string {
+    const cls = unnamedClassOf(ref.name);
+    if (cls === undefined) {
+      return ref.name;
+    }
+    const fqn = peekFqn(cls);
+    if (fqn !== undefined) {
+      return fqn;
+    }
+    const derived = derivedNames.find(cls);
+    if (derived !== undefined) {
+      return derived.name(this._ctx);
+    }
+    const name = cls.name === '' ? 'Anonymous' : cls.name;
+    this._warn(cls, name);
+    return name;
+  }
+
   /** The node with its named types renamed by `name`; arguments too. */
   private _map(node: TypeNode, name: (ref: RefNode) => string): TypeNode {
     switch (node.kind) {
@@ -223,7 +275,7 @@ class ContractNamesImpl implements ContractNames {
       return;
     }
     this._warned.add(cls);
-    developerWarnings.warn(
+    const warning = new DeveloperWarning(
       'leyyo.core.fqn.missing',
       `${name} reaches a contract (an API document, a schema or the wire) without an FQN, so it is named ${name} there`,
       {
@@ -231,8 +283,12 @@ class ContractNamesImpl implements ContractNames {
         hint: 'A contract names a class by its FQN: the same on every run and different for two packages; a bare class name may clash with a class of another package and changes when the class is renamed.',
         fix: `Give the class an FQN from the namespace of its project (FQN of src/namespace.ts):\n@Fqn(FQN)\nclass ${name} { ... }`,
       },
-      { cls },
     );
+    if (this._onWarning === undefined) {
+      this._pendingWarnings.push([warning, { cls }]);
+    } else {
+      this._onWarning(warning, { cls });
+    }
   }
 }
 

@@ -1,6 +1,7 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import type { AnyClass } from '../registry/registry.ts';
-import { formatType, type TypeNode } from '../types/node.ts';
+import { contractNames } from '../types/contract-names.ts';
+import { formatType, refType, type TypeNode } from '../types/node.ts';
 import { classNode } from '../types/type-registry.ts';
 
 /** A member of a union in a declaration: its class, or its FQN (an interface, a shape). */
@@ -79,7 +80,10 @@ export interface VariantResolver {
 }
 
 interface MemberInfo extends VariantMemberInfo {
+  /** Its name in type nodes, the key of the rules. */
   readonly name: string;
+  /** How an error names it (`contractNames.labelOf`). */
+  readonly label: string;
 }
 
 class VariantResolverImpl implements VariantResolver {
@@ -89,10 +93,12 @@ class VariantResolverImpl implements VariantResolver {
     rules: VariantRules,
     declaration?: VariantDeclaration,
   ): VariantDiscriminator {
-    const union = formatType(node);
+    // Errors name the types by `labelOf`, never by the registry's key of a class (`Car$3`).
+    const union = contractNames.labelOf(node);
     const infos: readonly MemberInfo[] = given.map((m) => ({
       ...m,
       name: m.node.kind === 'ref' ? m.node.name : formatType(m.node),
+      label: contractNames.labelOf(m.node),
     }));
     if (declaration !== undefined && 'keys' in declaration) {
       return this._byKeys(union, infos, rules, declaration.keys);
@@ -134,7 +140,7 @@ class VariantResolverImpl implements VariantResolver {
             (i) =>
               this._valuesOf(union, i, rules, declaration.field, declaration.map) === undefined,
           )
-          .map((i) => i.name);
+          .map((i) => i.label);
         throw new DeveloperError(
           'leyyo.core.variants.no-value',
           `${without.join(', ')} of ${union} has no value of ${field}`,
@@ -172,14 +178,14 @@ class VariantResolverImpl implements VariantResolver {
         if (other !== undefined && other !== info.node) {
           throw new DeveloperError(
             'leyyo.core.variants.same-value',
-            `${formatType(other)} and ${info.name} of ${union} both have ${field} ${JSON.stringify(value)}`,
+            `${contractNames.labelOf(other)} and ${info.label} of ${union} both have ${field} ${JSON.stringify(value)}`,
             {
               union,
               field,
               value,
-              types: [formatType(other), info.name],
+              types: [contractNames.labelOf(other), info.label],
               hint: 'A value of the field names one member; two members with one value cannot be told apart.',
-              fix: `Give ${info.name} another value of ${field}.`,
+              fix: `Give ${info.label} another value of ${field}.`,
             },
           );
         }
@@ -213,14 +219,14 @@ class VariantResolverImpl implements VariantResolver {
     const declared = [...(fromLocal ?? []), ...(fromRegistry ?? [])];
     if (spec !== undefined && declared.length > 0) {
       if (spec.isOptional) {
-        throw this._structureError(union, info.name, field, 'it is optional');
+        throw this._structureError(union, info.label, field, 'it is optional');
       }
       const allowed = literals?.map(String);
       const off = declared.filter((v) => allowed !== undefined && !allowed.includes(String(v)));
       if (off.length > 0) {
         throw this._structureError(
           union,
-          info.name,
+          info.label,
           field,
           `it does not allow ${off.map((v) => JSON.stringify(v)).join(', ')}`,
         );
@@ -232,13 +238,13 @@ class VariantResolverImpl implements VariantResolver {
       if (differs.length > 0) {
         throw new DeveloperError(
           'leyyo.core.variants.conflict',
-          `The discriminator of ${union} gives ${info.name} ${field} ${differs.map((v) => JSON.stringify(v)).join(', ')}, its rule ${registered.map((v) => JSON.stringify(v)).join(', ')}`,
+          `The discriminator of ${union} gives ${info.label} ${field} ${differs.map((v) => JSON.stringify(v)).join(', ')}, its rule ${registered.map((v) => JSON.stringify(v)).join(', ')}`,
           {
             union,
-            type: info.name,
+            type: info.label,
             field,
             hint: 'A rule belongs to its type; a declaration at one field may repeat it, never change it.',
-            fix: `Use the value of the rule of ${info.name} in the map, or drop it from the map.`,
+            fix: `Use the value of the rule of ${info.label} in the map, or drop it from the map.`,
           },
         );
       }
@@ -267,21 +273,21 @@ class VariantResolverImpl implements VariantResolver {
     declared: Readonly<Record<string, VariantMember>> | undefined,
   ): VariantDiscriminator {
     const keys = new Map<string, TypeNode>();
-    const names = new Set(infos.map((i) => i.name));
     if (declared !== undefined) {
       for (const [key, member] of Object.entries(declared)) {
         const name = nameOf(member);
         const info = infos.find((i) => i.name === name);
         if (info === undefined) {
+          const label = contractNames.labelOf(refType(name));
           throw new DeveloperError(
             'leyyo.core.variants.not-member',
-            `${name} of the keys is not a member of ${union}`,
+            `${label} of the keys is not a member of ${union}`,
             {
               union,
-              type: name,
-              members: [...names],
+              type: label,
+              members: infos.map((i) => i.label),
               hint: 'The keys of @DiscriminatorKeys name members of the field’s union.',
-              fix: `Add ${name} to the union of @Field, or remove ${key} from the keys.`,
+              fix: `Add ${label} to the union of @Field, or remove ${key} from the keys.`,
             },
           );
         }
@@ -312,22 +318,22 @@ class VariantResolverImpl implements VariantResolver {
       if (info === undefined || spec === undefined || spec.isOptional) {
         throw this._structureError(
           union,
-          info?.name ?? formatType(member),
+          info?.label ?? contractNames.labelOf(member),
           key,
           'it is not a required field',
         );
       }
-      const others = infos.filter((o) => o !== info && o.fields.has(key)).map((o) => o.name);
+      const others = infos.filter((o) => o !== info && o.fields.has(key)).map((o) => o.label);
       if (others.length > 0) {
         throw this._structureError(
           union,
-          info.name,
+          info.label,
           key,
           `it is a field of ${others.join(', ')} too`,
         );
       }
     }
-    const without = infos.filter((i) => ![...keys.values()].includes(i.node)).map((i) => i.name);
+    const without = infos.filter((i) => ![...keys.values()].includes(i.node)).map((i) => i.label);
     if (without.length > 0) {
       throw new DeveloperError(
         'leyyo.core.variants.indistinct',

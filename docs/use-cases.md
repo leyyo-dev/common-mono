@@ -747,7 +747,10 @@ export class OrderLockedError extends ConflictError {
 
 - Errors are told apart by class, never by codes compared as strings; an answer names an error and
   the items of a `ValidationError` by FQN (`leyyo.core.TypeMismatchError`).
-- Internals of a 5xx never reach a client by accident.
+- Internals of a 5xx never reach a client by accident. The hidden answer is named by an FQN like
+  every other error, `leyyo.core.InternalError` (`HIDDEN_ERROR_NAME`), so it never clashes with an
+  application's own `InternalError`; a transport compares the name with the constant, never with a
+  text of its own.
 - The same error model on HTTP, WebSocket, gRPC, GraphQL and messages: no exception filter per
   transport.
 
@@ -1372,6 +1375,11 @@ log.info('order created', () => ({ orderId, user }));
 
 - A forgotten redact path does not leak; the DTO says what is personal.
 - Fields as a function are built only when the line is written.
+- A DTO given as the fields (`log.info('bike registered', bike)`), as the fixed fields of `child`,
+  or as the params of an error or a developer warning is masked by its class as it is under a key
+  (`{ bike }`), with its fields at the top of the line. Never spread it yourself
+  (`{ ...bike, step }`): a spread is a plain object, so the masks of the class are gone; pass
+  `{ bike, step }` instead.
 - Text lines on a developer machine, JSON on a server; writers and schemas (stdout, pino, ECS) are
   providers of leyyo/log-mono.
 
@@ -1386,6 +1394,8 @@ of the process (the startup, the settings) mask everything, and only they count 
 **common-u193** common-t603, common-t606, common-t892, common-t837, common-t844, common-t847, common-t848, common-t1298
 
 **common-e1259** common-t850, common-t857, common-t859, common-t1299
+
+**common-d1424** common-t1419, common-t1420, common-t1421, common-t1422, common-t1423
 
 ## Optional connections and health without a hard dependency
 

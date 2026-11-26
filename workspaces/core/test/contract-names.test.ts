@@ -4,18 +4,23 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   BaseError,
   classNode,
+  DeveloperError,
   contractNames,
   Field,
   generic,
   IntersectionType,
   logger,
   OmitType,
+  parseInput,
   PartialType,
   PickType,
   RequiredType,
   setFqn,
   testResets,
   toNode,
+  tryCast,
+  TypeMismatchError,
+  ValidationError,
   type RefNode,
 } from '@leyyo/core';
 
@@ -249,5 +254,86 @@ describe('errors on the wire', () => {
       revived.toPublicJSON();
     });
     assert.equal(warnings.length, 0);
+  });
+});
+
+describe('names of types in messages', () => {
+  /** The validation error `run` throws. */
+  function refusal(run: () => unknown): ValidationError {
+    try {
+      run();
+    } catch (e) {
+      assert.ok(e instanceof ValidationError);
+      return e;
+    }
+    assert.fail('nothing was refused');
+  }
+
+  /** Whether a text shows the type registry's key of a class (`OrderDto$3`). */
+  const hasCounter = (text: string): boolean => /[A-Za-z]\$\d/.test(text);
+
+  test('[common-t1425] a DTO without an FQN refused at $ is named by its class name, never a counter', () => {
+    class CustomerPatchDto {
+      @Field('string') name!: string;
+    }
+    const warnings = missingWarnings(() => {
+      const error = refusal(() => parseInput(null, CustomerPatchDto));
+      assert.equal(error.params['type'], 'CustomerPatchDto');
+      const item = error.items[0];
+      assert.ok(item instanceof TypeMismatchError);
+      assert.equal(item.message, 'Expected CustomerPatchDto at $, got null');
+      assert.equal(item.params['expected'], 'CustomerPatchDto');
+      assert.equal(hasCounter(JSON.stringify(error.toPublicJSON())), false);
+      const checked = tryCast(null, CustomerPatchDto);
+      assert.equal(checked.ok, false);
+      assert.equal(checked.error.params['type'], 'CustomerPatchDto');
+    });
+    testMatch.like(warnings, [{ class: 'CustomerPatchDto' }]);
+  });
+
+  test('[common-t1426] a DTO without an FQN refused at a field is named by its class name', () => {
+    class AddressDto {
+      @Field('string') city!: string;
+    }
+    class CustomerDto {
+      @Field(AddressDto) address!: AddressDto;
+    }
+    const error = refusal(() => parseInput({ address: 'Istanbul' }, CustomerDto));
+    assert.equal(error.params['type'], 'CustomerDto');
+    const item = error.items[0];
+    assert.ok(item instanceof TypeMismatchError);
+    assert.equal(item.message, 'Expected AddressDto at $.address, got string');
+    assert.equal(item.params['expected'], 'AddressDto');
+  });
+
+  test('[common-t1427] a DTO with an FQN is named by its FQN', () => {
+    class InvoicePatchDto {
+      @Field('string') number!: string;
+    }
+    setFqn(InvoicePatchDto, 'velo.billing.InvoicePatchDto');
+    const error = refusal(() => parseInput(null, InvoicePatchDto));
+    assert.equal(error.params['type'], 'velo.billing.InvoicePatchDto');
+    const item = error.items[0];
+    assert.ok(item instanceof TypeMismatchError);
+    assert.equal(item.message, 'Expected velo.billing.InvoicePatchDto at $, got null');
+  });
+
+  test('[common-t1428] a developer error names a class without an FQN without a counter', () => {
+    class NoteDto {
+      @Field('string') text!: string;
+    }
+    let thrown: unknown;
+    try {
+      parseInput({ text: 'x' }, generic(NoteDto, 'string'));
+    } catch (e) {
+      thrown = e;
+    }
+    assert.ok(thrown instanceof DeveloperError);
+    assert.equal(thrown.code, 'leyyo.core.type.arity');
+    assert.equal(
+      thrown.message,
+      'NoteDto (a class without an FQN) takes 0 type argument(s), got 1',
+    );
+    assert.equal(hasCounter(JSON.stringify(thrown.params)), false);
   });
 });

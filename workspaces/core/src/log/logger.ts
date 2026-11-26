@@ -10,6 +10,7 @@ import { provider } from '../provider/pool.ts';
 import { nameOf } from '../registry/fqn.ts';
 import { LogConfig } from '../config/log.config.ts';
 import { DeveloperWarning } from '../errors/developer-warning.ts';
+import { setOwn } from '../errors/param-tool.ts';
 import { isLevelOn, type LineLevel } from './level.ts';
 import type { LogFormat } from './log-format.ts';
 import type { LogLevel } from './log-level.ts';
@@ -193,7 +194,11 @@ function switchOf(state: LogState, name: string): LevelSwitch {
 export class Logger {
   private readonly _state: LogState;
   private readonly _target: LoggerTarget | undefined;
-  private readonly _fields: LogFields;
+  /**
+   * The fixed fields of `child`, one entry per call, merged when a line is built: a DTO given to
+   * `child` keeps its class, so its masks (a spread would drop them).
+   */
+  private readonly _fields: readonly LogFields[];
   private readonly _tags: readonly string[];
   private _sw: LevelSwitch | undefined;
   /** The methods of the levels bound to this logger, for the switch functions they were made of. */
@@ -207,7 +212,7 @@ export class Logger {
   constructor(
     state: LogState,
     target: LoggerTarget | undefined,
-    fields: LogFields,
+    fields: readonly LogFields[],
     tags: readonly string[],
   ) {
     this._state = state;
@@ -256,7 +261,7 @@ export class Logger {
 
   /** A logger that adds fixed fields to every line, e.g. `{ module: 'billing' }`; never per-call values. */
   child(fields: LogFields): Logger {
-    return new Logger(this._state, this._target, { ...this._fields, ...fields }, this._tags);
+    return new Logger(this._state, this._target, [...this._fields, snapshotOf(fields)], this._tags);
   }
 
   /** A logger whose lines carry tags, e.g. `audit`; providers can take or leave them by tag. */
@@ -442,10 +447,12 @@ export class Logger {
         fields = undefined;
       }
     }
-    const merged =
-      typeof fields === 'object' && fields !== null
-        ? toLogFields({ ...this._fields, ...(fields as LogFields) }, options, track)
-        : toLogFields(this._fields, options, track);
+    // The fields stay as they were given: a DTO is masked by its class, never spread first.
+    const merged = toLogFields(
+      typeof fields === 'object' && fields !== null ? [...this._fields, fields] : this._fields,
+      options,
+      track,
+    );
     const name = this.name;
     const context = readContext();
     let mapped: Readonly<Record<string, unknown>> | undefined;
@@ -475,6 +482,21 @@ export class Logger {
       ...(problems.length === 0 ? {} : { problems }),
     };
   }
+}
+
+/**
+ * The own fields of an object as they are now, in an object of the same class: the fixed fields of
+ * `child` do not change with their source, and a DTO keeps its class, so its masks.
+ */
+function snapshotOf(fields: LogFields): LogFields {
+  const copy = Object.create(Object.getPrototypeOf(fields) as object | null) as Record<
+    string,
+    unknown
+  >;
+  for (const key of Object.keys(fields)) {
+    setOwn(copy, key, fields[key]);
+  }
+  return copy;
 }
 
 /** The context of the active call scope, if any. */
@@ -793,7 +815,7 @@ export class RootLogger extends Logger {
 
   /** @internal */
   constructor(state: LogState) {
-    super(state, undefined, {}, []);
+    super(state, undefined, [], []);
     this._rootState = state;
     // A change of the config values (LOG_LEVEL) rebuilds the switches on their next use.
     configCommits.on(() => {

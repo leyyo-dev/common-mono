@@ -1,7 +1,8 @@
 import { DeveloperError, LateSetupError } from '../errors/base.error.ts';
 import { builtin } from '../registry/builtins.ts';
 import { registry, type DecoratorEntry, type Registry } from '../registry/registry.ts';
-import { formatType, type TypeNode, type UnionNode } from '../types/node.ts';
+import { contractNames } from '../types/contract-names.ts';
+import type { TypeNode, UnionNode } from '../types/node.ts';
 import { classOfNode } from '../types/type-registry.ts';
 import { setUnionPicker, type Visited, type WalkContext } from '../types/walk.ts';
 import { Field, fieldsOf, Infer, setFieldNodeWrapper, type FieldSpec } from './rules.ts';
@@ -377,7 +378,7 @@ class VariantsImpl implements Variants {
         `${where} has a discriminator but no union of object types`,
         {
           where,
-          type: formatType(node),
+          type: contractNames.labelOf(node),
           hint: '@Discriminator and @DiscriminatorKeys tell apart the members of a union of DTOs, interfaces or shapes.',
           fix: `Remove the discriminator from ${where}, or give it a union such as 'velo.Car | velo.Truck'.`,
         },
@@ -436,7 +437,7 @@ class VariantsImpl implements Variants {
         value,
         found.size === 0
           ? `has none of the keys that tell its type: ${keys}`
-          : `has the keys of ${[...found].map((m) => formatType(m)).join(' and ')}: ${matched.map(([k]) => k).join(', ')}`,
+          : `has the keys of ${[...found].map((m) => contractNames.textOf(m)).join(' and ')}: ${matched.map(([k]) => k).join(', ')}`,
       ),
     };
   }

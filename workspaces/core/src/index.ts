@@ -462,7 +462,12 @@ export {
   type IoOptions,
   type OutputOptions,
 } from './handler/endpoint.ts';
-export { serialize, toErrorResult, type HandlerResult } from './handler/result.ts';
+export {
+  HIDDEN_ERROR_NAME,
+  serialize,
+  toErrorResult,
+  type HandlerResult,
+} from './handler/result.ts';
 export {
   compileHandler,
   type CompileOptions,

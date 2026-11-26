@@ -1,4 +1,5 @@
 import { DeveloperError } from '../errors/base.error.ts';
+import { contractNames } from '../types/contract-names.ts';
 import { formatType, refType, type TypeNode } from '../types/node.ts';
 import {
   classNode,
@@ -71,12 +72,13 @@ function dtoClassOf(node: TypeNode): DtoClass | undefined {
 function dtoOf(node: TypeNode, operator: string): DtoClass {
   const cls = dtoClassOf(node);
   if (cls === undefined) {
+    const type = contractNames.labelOf(node);
     throw new DeveloperError(
       'leyyo.core.type.not-dto',
-      `${operator} takes a DTO class, not ${formatType(node)}`,
+      `${operator} takes a DTO class, not ${type}`,
       {
         operator,
-        type: formatType(node),
+        type,
         hint: `${operator} of a type expression maps the fields of a DTO class, named by its FQN.`,
         fix: `Name a DTO class by its FQN: ${operator}<velo.OrderDto>; for another type write the type itself.`,
       },
@@ -92,12 +94,13 @@ function keysOf(node: TypeNode, operator: string): string[] {
     i.kind === 'literal' && typeof i.value === 'string' ? [i.value] : [],
   );
   if (keys.length !== items.length) {
+    const type = contractNames.labelOf(node);
     throw new DeveloperError(
       'leyyo.core.type.not-keys',
-      `${operator} takes field names, not ${formatType(node)}`,
+      `${operator} takes field names, not ${type}`,
       {
         operator,
-        type: formatType(node),
+        type,
         hint: `The second argument of ${operator} names fields as string literals.`,
         fix: `Write the names as literals: ${operator}<velo.OrderDto, 'id' | 'total'>.`,
       },

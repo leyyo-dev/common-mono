@@ -2,6 +2,7 @@ import { settings } from '../config/settings.ts';
 import { DeveloperWarning } from '../errors/developer-warning.ts';
 import type { ErrorParams } from '../errors/types.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
+import { contractNames } from '../types/contract-names.ts';
 import { logger } from './logger.ts';
 import { suppressions, type WarningTarget } from './suppress.ts';
 import { WarningSettings } from './warning.settings.ts';
@@ -106,4 +107,8 @@ export const developerWarnings: DeveloperWarnings = new DeveloperWarningsImpl();
 // warnings over here.
 typeRecords.onWarning((warning) => {
   developerWarnings.emit(warning);
+});
+// So does the naming of contracts: the type walk names types through it.
+contractNames.onWarning((warning, target) => {
+  developerWarnings.emit(warning, target);
 });

@@ -14,6 +14,13 @@ import type { AnyClass } from '../registry/registry.ts';
 const log = logger.named('leyyo.core.ErrorTexts');
 
 /**
+ * The `name` of the answer of a hidden error (a 5xx, or an error without a status, whose class is
+ * not shown): the error itself stays in the process. Compare an answer's name with it, never with
+ * the text, to tell a hidden error from a public one (common-1293).
+ */
+export const HIDDEN_ERROR_NAME = 'leyyo.core.InternalError';
+
+/**
  * Turns a handler's output into plain JSON-ready data: DTO instances and other objects become
  * plain objects (own enumerable fields), lists and sets arrays, maps objects, dates ISO strings,
  * bigints strings; bytes (`Uint8Array`, `Buffer`) stay bytes. `undefined` fields are left out. Circular references are refused.
@@ -112,8 +119,8 @@ export type HandlerResult =
  * Maps any thrown value to the result a transport sends: the body of an error answer with the
  * error's public JSON (no stack, no sensitive values), its message and its items' in the language
  * of the running call (`errorTexts.localize`), the time, the correlation id and the services it
- * went through. Errors without a status, and 5xx ones, are hidden behind a generic message, so
- * internal details never leave the process, unless their class is shown (`@ErrorDef({ isShown:
+ * went through. Errors without a status, and 5xx ones, are hidden behind a generic message and the
+ * name `HIDDEN_ERROR_NAME` (`leyyo.core.InternalError`), so internal details never leave the process, unless their class is shown (`@ErrorDef({ isShown:
  * true })`). Call it in the call's context.
  */
 export function toErrorResult(thrown: unknown, correlationId?: string): HandlerResult {
@@ -135,7 +142,7 @@ export function toErrorResult(thrown: unknown, correlationId?: string): HandlerR
     return {
       ok: false,
       status,
-      body: { name: 'InternalError', message: 'Internal error', params: {}, ...around },
+      body: { name: HIDDEN_ERROR_NAME, message: 'Internal error', params: {}, ...around },
       error,
     };
   }

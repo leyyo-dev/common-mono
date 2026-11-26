@@ -12,14 +12,19 @@ worked on, so it is tested and committed once per cycle.
 The work of leyyo/common-mono and what belongs to no single repository, by phase. What is done
 is in `docs/STATUS.md`.
 
-- [common-1417][mid] Never show the internal counter of an unnamed class in a public message: the 422 of a DTO without `@Fqn` names it `CustomerPatchDto$3` (`TypeMismatchError` `expected`); messages and params go through `contractNames` (class name plus the `leyyo.core.fqn.missing` warning) like contracts (found by nest-vs-leyyo-mono A27, 2026-11-26).
+- [common-1418][low] Write the reason next to three decisions the docs only state (found by leyyo-site, 2026-11-26):
+  - leyyo/http-mono `workspaces/base/README.md`: one client per target service; an address-guard refusal is never retried; the metrics are labelled by `name`.
+  - leyyo/caller-mono `workspaces/session/README.md` (near 37 and 85): a session is written only when it changed; no cookie is sent for an empty session.
+  - leyyo/i18n-mono `docs/design.md` (near 270): locales are sealed at the first call.
+  - leyyo/common-mono core (DI): why a unit's `deps` are functions (`unit.ts` near 27), why `setOnce` throws instead of overwriting, why the topological order is stable.
+  - leyyo/flow-mono: when to pick the engine, a saga or a state machine; why fsm JSON keeps its functions in code; why orchestration over choreography; why compensation runs in reverse order; and that cancelling a parent run cancels its callees' tasks (written nowhere).
+  - leyyo/entity-mono: why relays share work by claims instead of electing one leader relay.
+  - leyyo/util-mono `util-circuit`: why the half-open state makes trial calls.
 
-- [common-1415][mid] Keep the masks of a DTO given directly as the fields of a log call: `log.info('bike registered', bike)` is spread into a plain object (`workspaces/core/src/log/logger.ts` near 447), so the class's masks are lost (a `defineType` mask on `frame` logged as `[Redacted]`, `spares: ['TRK-000001']` logged unmasked), while `{ bike }` masks both; keep the class when the fields are an instance, or warn. Personal data can leak (found by leyyo-site, 2026-11-26).
 - [common-1416][low] Say why an empty text is refused in a `PlainText` list: it fails as "Expected leyyo.core.PlainText at $.extras[0], got string", with no hint that it was empty (found by leyyo-site, 2026-11-26).
 
 - [common-1414][low] Let a test drop one config section (a reset per section), so an `@Infer` config section can be shown beside others in one process (found by leyyo-site, 2026-11-26).
 
-- [common-1391][low] Decide with the user how field rules check asynchronously ("email already taken"): `ValidatorSpec.check` is synchronous (`core/src/pipeline/rules.ts` near 144), so such a check is a `defineCheck` of the input with one error, not a 422 on the field path; e.g. an async stage after the synchronous walk whose errors join the same 422 (NestJS complaint sweep, 2026-11-26; `~/.claude/orgs/leyyo/notes/nestjs-complaints-2026-11-26.md`).
 - [common-1392][low] Prove end to end what only unit tests cover today (NestJS complaint sweep, 2026-11-26; `~/.claude/orgs/leyyo/notes/nestjs-complaints-2026-11-26.md`):
   - leyyo/server-mono: `?active=false` through a route is `false` (only `cast`: common-t1098); a field `T | undefined` against `T | null` with `null` sent (common-t1102); a request in flight finishes during the shutdown drain (server-t124 covers the close only).
   - leyyo/common-mono: a default interceptor (`wraps: 'handler'`) does not see a 401 of a check, `wraps: 'call'` does (common-t672 to t674 cover the 422).
@@ -33,14 +38,6 @@ is in `docs/STATUS.md`.
 #### cli
 
 - [cli-468][low] Bring the template of `leyyo new <name> --mono` up to the rules (found with leyyo/delayed-mono, 2026-11-25): without `--scope` the packages are named `delayed`, not `@leyyo/delayed`; `leyyo g fqn` writes `defineNamespace('delayed')` instead of `leyyo.delayed`; the ESLint config still asks for `[1.4.2]` test titles instead of `[{{project}}-t12]` (`tst.2`), and has no `expect-expect` and `consistent-test-it` of flow-mono; `knip.json` lacks `ignoreDependencies: ["vitest"]` for a base package with `/testing`; the package test uses `it` and `expect`.
-- [cli-457][mid] Resolve a constant FQN in the manifest of `@leyyo/build`: 179 of 233 config
-  entries have no `fqn` because it is a constant
-  (`@Config(BROKER_KAFKA_CONFIG, { prefix: 'BROKER_KAFKA' })`,
-  leyyo/broker-mono `workspaces/kafka/src/config/kafka.config.ts:27`); the site reads them with
-  `getFqn` at run time meanwhile (leyyo-site, 2026-11-25).
-- [cli-458][mid] Write `doc` (the first JSDoc sentence) into every manifest entry; no entry has it,
-  so the site's `o-` pages of decorators, checks, DTOs and so on say only their kind and package
-  (`docs/site-home.md`, "Missing in the manifest").
 - [cli-459][low] See `BucketSftpConfig` (leyyo/bucket-mono `workspaces/sftp/src/config/sftp.config.ts:37`,
   `forkConfig`) as a fork in the manifest's class chain, like the 16 other `forkConfig` sections;
   its base is probably not exported, so the site can't link the forked keys.
@@ -272,10 +269,6 @@ the settings, what changes while running, and its page on the site (site-1).
   - After the removal (the user, 2026-11-24): a removed, deleted or moved object stays known with a `removed` version: the first `major.minor` without it, not an `until` (the last version with it reads two ways). Its life is `since` -> `deprecated` (with `use` and `removeIn`) -> `removed` (with `movedTo` when it moved). The build finds it itself: an FQN of the last published manifest that is gone is `removed` in the version being built; a move needs the new FQN, from the deprecation's `use` or a note in the package. The code no longer holds it, so a file of its own keeps it, not the manifest (the user, 2026-11-24: the manifest says only what exists): `removed.json` at the package's root (the user, 2026-11-24), committed and shipped in `dist/`; the build adds an entry when an FQN of the last published manifest is gone, never deletes one, and the site and `llms.md` read it.
 - [common-231][mid] Secure the supply chain of the release (with common-223): publish with npm provenance, an SBOM per package, 2FA on the npm account, and an OpenSSF Scorecard of the repositories.
 - [common-232][mid] Measure the footprint of an application made by `leyyo new` (cli-413) against NestJS's hello world: the size of `node_modules`, the number of dependencies and the time to the first answer; part of the benchmark of common-78.
-- [common-1288][mid] Use `inputShapes.of(route)` of `@leyyo/common-http` in `requestOf` of
-  leyyo/http-mono (`workspaces/base/src/remote.ts`), so the remote client writes the path params and
-  headers of an interface input too (server-mono uses it since 2026-11-25); optionally let
-  server-mono's own `QUERY_METHODS` become `inputShapes.defaultSourceOf`.
 - [common-1289][low] Refuse a route path with a partial param (`:name.ext`, `:a-:b`) when
   `@leyyo/common-http`'s `routesOf` reads it (today it reads `name.ext` as a param name);
   server-mono already closes such routes at start (2026-11-22).
@@ -289,12 +282,25 @@ the settings, what changes while running, and its page on the site (site-1).
     `log/developer-warnings.ts`, server-mono `route-checks.ts`, rule-mono's `assert.dev`) stay in
     `--skipped` of leyyo/site's `error-keys.cjs`; the script could skip a key that is a parameter of
     its function;
-  - two placeholders name a local, not a param: `{short}` of `leyyo.rule.invalid-option` (param
-    `rule`) and `{fqn}` of `leyyo.flow.saga.invalid-step` (param `saga`).
 - [common-1292][low] Write text log lines instead of JSON on a developer machine (the app of `leyyo
 new` under `npm run dev`), and keep the ".env not found. Continuing without it." line of
   `--env-file-if-exists` out of a newcomer's first run (leyyo-site, getting-started, 2026-11-22).
-- [common-1293][mid] Name the hidden 5xx answer `leyyo.core.InternalError` instead of `InternalError` (`toErrorResult`, `src/handler/result.ts` near 137): export a constant or an `isHiddenError(body)` helper from the core first and switch the repos that compare the literal (server-mono `errors.ts`, websocket-mono `ws/server.ts`, grpc-mono `wire/status.ts`, graphql-mono `graphql-language.ts`, and the tests and suites of server, http, grpc, websocket, graphql), then change the value. The type errors got their FQNs on 2026-11-24.
+- [common-1293][mid] Switch the repos that still compare the hidden 5xx answer with the old
+  `'InternalError'` to `HIDDEN_ERROR_NAME` of `@leyyo/core` before they take a core of 2026-11-26 or
+  later (the core answers `leyyo.core.InternalError` since then; common-mono, server-mono and
+  http-mono are switched): a hidden error would otherwise be localized and get `Content-Language`.
+  - code: websocket-mono `base/src/ws/server.ts` (near 1442) and `live/src/live-answers.ts` (near
+    20), grpc-mono `base/src/wire/status.ts` (near 156), graphql-mono `base/src/graphql-language.ts`
+    (near 56);
+  - tests: websocket-mono `relay.test.ts`, `ws.test.ts`, `unsecured.test.ts`; grpc-mono
+    `status.test.ts`; graphql-mono `graphql-engine.test.ts` (also the `InternalError` key of the
+    `MapErrorTextSource` near 747), `ws/test/graphql-ws.test.ts`; doc-mono `base/test/doc.test.ts`
+    (near 756); app-mono `bulk/test/bulk.test.ts` (a comment);
+  - docs: the READMEs of websocket-mono base, graphql-mono base, http and ws, grpc-mono base,
+    app-mono bulk; websocket-mono and graphql-mono `docs/design.md`, graphql-mono
+    `docs/use-cases.md`; scheduler-mono `http/src/event-stream-limit.error.ts` (a comment);
+    leyyo/site (`src/data/*.curated.ts`, `error-catalog.astro`, `graphql.astro`, the generated
+    `public/p-*.md`).
 
 ### From an outside review of the site (user, 2026-11-24)
 
@@ -390,9 +396,12 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## broker
 
+- [broker-305][low] Fix the hint of `leyyo.broker.invalid-data-version` (`workspaces/base/src/base.ts` near 1675): consumers drop only an invalid version, not every other one (README near 119) (found by leyyo-site, 2026-11-26).
+- [broker-306][low] Write `docs/design.md` for leyyo/broker-mono, leyyo/pubsub-mono and leyyo/queue-mono: the reasons now scattered over READMEs and JSDoc, among them why a consumer group is `<service>.<purpose>` (`nam.9.6`) (found by leyyo-site, 2026-11-26).
+
 - [broker-299][mid] Name the classes of events on the wire through `contractNames` of `@leyyo/core` (2026-11-26): check whether leyyo/broker-mono, queue-mono, pubsub-mono and mqtt-mono put a class name into a message (a type header, an envelope field); where they do, take it from `contractNames.nameOf`, so a class without an FQN gets `leyyo.core.fqn.missing` and never a counter. Not done with the contract names because these repos were being committed then; the AsyncAPI documents already name through it.
 
-- [broker-298][low] Health beyond a ping for brokers and queues: whether the consumers of the pod are alive and how far behind they are (lag), not only `ping` of the server (`base/src/host.ts` near 74; the same in leyyo/queue-mono) (NestJS complaint sweep, 2026-11-26; `~/.claude/orgs/leyyo/notes/nestjs-complaints-2026-11-26.md`).
+- [broker-298][low] Read the lag of the consumers at the health check on the other drivers, each in one cheap call (`WireConsumer.lag`; Kafka and memory have it since 2026-11-26): RabbitMQ the `messageCount` of a passive declare of the group's queue, NATS the `num_pending` of the consumer info, SQS `ApproximateNumberOfMessages`, Service Bus the `activeMessageCount` of the subscription; Pub/Sub has none without Cloud Monitoring. The same in leyyo/queue-mono (`WireProcessor.waiting`; BullMQ and memory have it): pg-boss the queue size, SQS its approximate count. Decide whether pubsub-mono and mqtt-mono check their readers too (the shared messaging rules).
 
 - [broker-3][acc] **AWS and Azure against real servers** (2026-11-08): `@leyyo/broker-aws` was last run
   against LocalStack before the `dsr` migration; `localstack/localstack:latest` now asks for an
@@ -860,6 +869,12 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 Postponed on 2026-11-01 while designing (see `design.md`).
 
+- [entity-610][mid] Let `beforeInsert` / `beforeUpdate` of a repository report field errors that join one 422 (the user, 2026-11-26): today a check there throws one error, not on a field path (`$.couponCode`) and not with the write's other field errors.
+  - Shape: a collector given to the hook (`issues.add('$.couponCode', new InvalidCouponError(...))`) or a returned list; the repository throws one `ValidationError` (422) with them all, in the body shape of the input pipeline's 422, before the store is touched; one class per kind with the field in its params (`err.1.2`).
+  - In the base repository, so every store's suite covers it.
+  - NestJS: such checks live in the service by hand and throw one exception; class-validator's async constraints run per value with awkward DI (nest#528).
+  - Design note only, unless the user asks: a `stage` option on enrichers (`request` before the input, `input` after the DTO is checked), for routes that need a fetch before a rule that depends on a context value.
+
 - [entity-608][mid] `@Infer` on an entity: `declare readonly createdBy: SysUser` makes `leyyo gen` fail ("SysUser has no FQN in @leyyo/entity-types"; give the types of `@leyyo/entity-types` FQNs), and `leyyo gen` records `declare` fields (`_revision`) as data fields, so the system fields the repository writes become input fields; a `declare` field is not data (found by leyyo-site, 2026-11-26).
 
 - [entity-604][low] Read pairs with only the pair fields: `Repo.pairs` (`workspaces/base/src/repo.ts` near 2606) reads them through `_getMany`, so the SQL store selects the whole `d."value"` although `pairSelect()` (near 1165) exists and the store can cut records in SQL (found by leyyo-site, 2026-11-26).
@@ -948,6 +963,20 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [entity-551][low] Publish an entity store on SQLite (`@leyyo/entity-sqlite`) for tutorials and small services; the rentals tutorial of the site uses plain `@leyyo/sql-sqlite` with migrations for lack of it.
 
+## file
+
+The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11-26). It builds on `@leyyo/server` (the routes) and `@leyyo/bucket` (where a file ends), and holds the upload rules and the probe too: `@leyyo/bucket-upload` and `@leyyo/bucket-probe` move here as `@leyyo/file-upload` and `@leyyo/file-probe` (the user, 2026-11-26). bucket-mono keeps the storages only.
+
+- [file-1][mid] Chunked, resumable uploads, opt in per route: `@ChunkedUpload({ chunkSize })` of a package the application imports (`@leyyo/file-chunked`), nothing for a service that does not.
+  - Follow the tus protocol 1.0 (tus.io: create, `PATCH` with `Upload-Offset`, `HEAD` to resume, termination, expiration), so front ends use tus-js-client or Uppy instead of a client of ours; say where Leyyo departs from it.
+  - Chunks and the session state live in a database (`@leyyo/sql` or `@leyyo/document`), shared by the pods, since the next `PATCH` may reach another one (the user, 2026-11-26). The finished file goes into a target bucket (S3-compatible) when one is attached; without one the handler gets it as bytes (`as: 'buffer'`, with a hard `maxSize`) or as a temp file path (`as: 'path'`, removed after the call unless moved).
+  - The storages are wired with a setup and `.attach()` (the `prv`/`dsr` way; the user, 2026-11-26); a route's `@ChunkedUpload` names only its setup when there are several.
+  - The rules of `@leyyo/bucket-upload` run on what the client declares at the start (name, media type, size) and the probe on the content at the end; a failed check deletes what was written.
+  - Sessions expire and their parts are removed; a chunk sent twice (a retry) is idempotent by its offset; the caller of every request is the one who started it.
+  - Sample a chunked upload in a samples entry and a use case with the NestJS comparison (no built-in; teams wire tus-node-server or multer by hand).
+- [file-2][low] Move the temp-folder storage of uploads (server-375) to share its code with file-1 if both need it, one copy.
+- [file-3][low] Downloads with ranges and resumes through the service when a bucket has no links (GridFS), and signed-link redirects when it has.
+
 ## flow
 
 The flows of leyyo/flow-mono (2026-11-25): `@leyyo/flow-fsm`, `@leyyo/flow-saga` (moved from
@@ -1002,9 +1031,6 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
 ## graphql
 
 The decisions are in `docs/design.md`; this file lists what is still to build or to decide.
-
-- [graphql-210][mid] Decide how a field rule (`@CanView({ role: ['staff'] })`) works under a fully public operation: the security middleware never runs there, so the roles are never loaded and even the staff reads `null`; e.g. load the caller when there is a token, without requiring one (found by nest-vs-leyyo-mono A27, 2026-11-26).
-- [graphql-211][low] A batch field's parents are the `@Output`-shaped objects, so a field the DTO does not declare (`customerId`) is dropped and the batch fails as `leyyo.core.handler.invalid-output` with one "got undefined" per parent; give the batch the records as returned, or say in the error that the parent DTO lacks the field (found by nest-vs-leyyo-mono A27, 2026-11-26).
 
 - [graphql-209][mid] Read the types of a resolver from an interface too: `typeOf` (`workspaces/base/src/resolver.ts` near 323) takes only `@Input`/`@Output`, with no fallback to `typeRecords.signatureOf`, while `docs/type-reflection.md` of leyyo/common-mono says interfaces work for GraphQL inputs as for HTTP (found by leyyo-site, 2026-11-26).
 
@@ -1258,6 +1284,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## newsql
 
+- [newsql-106][low] After `@leyyo/sql` with `SqlDuplicateError.fields` is published (sql-282): set `fields: 'reported'` (CockroachDB, YugabyteDB) or `'declared'` (TiDB, Spanner) in each `sqlSuite` dialect and pass `uniques` to `.uniques(...)`, so sql-t283 runs instead of being skipped; optionally read the table of a Spanner clash ("in table X").
+
 - [newsql-1][nth] **More drivers**: OceanBase (MySQL protocol, like TiDB), SingleStore (MySQL protocol),
   YDB (its own SDK) and Aurora DSQL (PostgreSQL protocol, IAM tokens as passwords), when a use
   needs them.
@@ -1494,6 +1522,8 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
 
 ## pubsub
 
+- [pubsub-157][mid] Log a failed handler inside the message's event context (`workspaces/base/src/base.ts` near 1369 logs after `asl.run`), so the line carries the message's correlation id as the broker's dead-letter step does, and the error through `BaseError.from` (the site shows `"name": "Error"`) (found by leyyo-site, 2026-11-26).
+
 ### From the notes (user, 2026-11-17)
 
 - [pubsub-2][low] NATS reconnect loop (`nats/src/nats.ts` near 183): when `open()` is reached by another
@@ -1674,8 +1704,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 Postponed on 2026-11-06 while designing (see `design.md`).
 
-- [scheduler-224][low] Two replicas that create the scheduler tables at once (`shouldCreateTables`) log `the scheduler store did not open; trying again` (`SqlQueryError`) once; the retry succeeds. Make the creation take the race quietly (`IF NOT EXISTS` and a duplicate-object error read as done) (found by the samples-mono 05.1 round 2, 2026-11-26).
-
 ### Later
 
 - [scheduler-10][low] **Hooks: `request` of a transport** (2026-11-08, `design.md` sections 7 and 8): the
@@ -1767,8 +1795,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [server-371][mid] Keep an error answer's `status` in the body equal to the HTTP status when an error filter changes it: a filter returning `{ ...standard, status: 423 }` (`workspaces/base/src/server/error-filters.ts` near 18) keeps `body.status` at 409, since `toErrorResult` of the core (`handler/result.ts` near 128) wrote it before (found by leyyo-site, 2026-11-26).
 
-- [server-370][mid] Drain a keep-alive connection when its request ends during shutdown: the node provider's `close()` (`workspaces/node/src/node.ts`) runs `closeIdleConnections()` once, at the start, so a connection that finishes its in-flight request stays open, `close` waits the whole `drainTimeoutMs` (10 s), which equals the drain hook's limit, so the hook fails (`drain hook HttpServerHost.stop did not finish within 10000 ms`) and the process exits 1; answer with `Connection: close` (or close each connection once its answer is sent) while shutting down, check the other Node providers, and keep the hook's limit above `drainTimeoutMs` (found by the samples-mono 05.1 round 2, samples-t19, 2026-11-26).
-
 ### Workspaces
 
 - [server-1][low] Add `@leyyo/server-koa` (npm `koa`)
@@ -1835,6 +1861,14 @@ at startup, also written to `.TODO.md` on a developer machine.
   header versioning next to the media type (`media-version.ts`), uploads written to disk instead of
   memory (`body.ts` near 287), and a check of an upload's type by its first bytes, not the client's
   MIME type (`server.ts` near 935).
+- [server-375][mid] Let uploads go to a temp folder instead of memory (the user's proposal, 2026-11-26; the disk part of server-41):
+  - `uploadStorage`: `'memory'` (today), `'temp'`, or a spill threshold (memory up to N bytes, then a temp file, as Python's SpooledTemporaryFile and formidable do); a server option, overridden per `@Upload`.
+  - The folder: `os.tmpdir()` by default, `SERVER_UPLOAD_TEMP_DIR` to change it; documented for Kubernetes (the pod's emptyDir and its ephemeral-storage limit) and Lambda (`/tmp`).
+  - Safety: random file names, never the client's; mode 0600; the size limits and the type check by the first bytes (server-41) run on the stream, as today.
+  - Cleanup: files are deleted when the call ends (its release, also on an error or a timeout); `file.moveTo(path)` keeps one (a rename, not a copy); files left by a crash are removed at start by a prefix of their own.
+  - One `HttpFile` shape for both (`stream()`, `arrayBuffer()`, `path` when on disk), so a handler does not change with the storage.
+  - Edge providers have no disk: `'temp'` is refused there with a capability flag and a `DeveloperError` (prd.5.5).
+  - NestJS: multer's memory storage by default, `dest`/`diskStorage` on `FileInterceptor`; leyyo would match it, and add the spill threshold, the cleanup with the call and the magic-byte check.
 
 ### Edge readiness (user, 2026-11-22)
 

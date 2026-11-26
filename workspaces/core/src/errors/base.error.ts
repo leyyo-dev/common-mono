@@ -136,7 +136,7 @@ export class BaseError extends Error {
 
   /**
    * Whether a 5xx of the class is answered as it is (its name, message and params) instead of the
-   * hidden `InternalError`: a maintenance with its reason and end. Set with `@ErrorDef({ isShown:
+   * hidden `leyyo.core.InternalError`: a maintenance with its reason and end. Set with `@ErrorDef({ isShown:
    * true })`; inherited, a subclass overrides it.
    */
   static readonly isShown?: boolean;
@@ -298,18 +298,19 @@ export function publicMessageOf(error: BaseError): string {
  * @internal
  */
 export function publicParamsOf(params: ErrorParams): ErrorParams {
-  const own = Object.fromEntries(Object.entries(params).filter(([key]) => !key.startsWith('$')));
   const reserved = Object.fromEntries(
     Object.entries(params).filter(([key]) => key.startsWith('$')),
   );
-  if (publicMasker === undefined || Object.keys(own).length === 0) {
+  if (publicMasker === undefined || Object.keys(params).every((key) => key.startsWith('$'))) {
     return { ...params };
   }
-  const masked = publicMasker(own);
-  return {
-    ...(typeof masked === 'object' && masked !== null ? (masked as ErrorParams) : {}),
-    ...reserved,
-  };
+  // Masked as they are, never spread first: params given as a DTO keep the masks of its class.
+  const masked = publicMasker(params);
+  const own =
+    typeof masked === 'object' && masked !== null
+      ? Object.fromEntries(Object.entries(masked).filter(([key]) => !key.startsWith('$')))
+      : {};
+  return { ...own, ...reserved };
 }
 
 /**
@@ -351,10 +352,9 @@ function wrapError<T extends BaseError>(
     const plain = createError(
       ctor,
       message ?? ctor.defMessage ?? String(error),
-      {
-        ...explicitParams,
+      paramTool.withFields(explicitParams, {
         $sensitive: paramTool.mergeSensitive(explicitParams, { originalValue: error }),
-      },
+      }),
       boundary,
     );
     tellWatcher(plain);
@@ -409,14 +409,13 @@ function wrapError<T extends BaseError>(
   const err = createError(
     ctor,
     message ?? ctor.defMessage ?? error.message,
-    {
-      ...explicitParams,
+    paramTool.withFields(explicitParams, {
       params: innerParams,
       $sensitive: paramTool.mergeSensitive(explicitParams, {
         ...paramTool.flatten(fields),
         params: innerError?.sensitive ?? {},
       }),
-    },
+    }),
     boundary,
   );
   if (error instanceof AggregateError && kindTool.isMultiple(err)) {
@@ -606,7 +605,7 @@ export class LateSetupError extends DeveloperError {}
  * A value that does not fit what is expected (wrong type, out of range, unknown option...) inside
  * the code: a value the application itself holds or builds, not the input of a caller. It is
  * internal on purpose: it has no status, so a handler answers it as the hidden 500
- * `InternalError` (the caller cannot fix what the code got wrong). Input of a caller is refused
+ * `leyyo.core.InternalError` (the caller cannot fix what the code got wrong). Input of a caller is refused
  * with a `ValidationError` (422) or an `UnprocessableContentError` instead. Its FQN,
  * `leyyo.core.InvalidValueError`, is given in `error-def.ts`, since this file cannot use `@ErrorDef`.
  */

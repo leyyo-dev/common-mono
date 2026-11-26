@@ -31,8 +31,12 @@ export interface ParamTool {
    * - A `params` value that is not a plain object is moved under `$params`.
    * - Conflicting fields are combined into a deduplicated array, ordered from outer to inner.
    * - For `$`-prefixed fields, the outer level wins.
+   * - A class instance (a DTO given as the params) gives an object of its class, so the log and
+   *   the answer still mask it by the class (`@Pii`, masked types).
    */
   flatten(input: ErrorParams, seenParams?: unknown): ErrorParams;
+  /** A copy of `params` with `fields` added, of the same class (a DTO keeps its masks). */
+  withFields(params: ErrorParams, fields: ErrorParams): ErrorParams;
   /** Whether the value is a plain object (created by `{}` or `Object.create(null)`). */
   isPlainObject(value: unknown): value is ErrorParams;
 }
@@ -73,7 +77,7 @@ class ParamToolImpl implements ParamTool {
       return {};
     }
     seenParams.add(input);
-    const result: ErrorParams = {};
+    const result = this._emptyOf(input);
     const nestedParams = input['params'];
     if (this.isPlainObject(nestedParams)) {
       const nested = this.flatten(nestedParams, seenParams);
@@ -97,8 +101,25 @@ class ParamToolImpl implements ParamTool {
     return result;
   }
 
+  withFields(params: ErrorParams, fields: ErrorParams): ErrorParams {
+    const result = this._emptyOf(params);
+    for (const source of [params, fields]) {
+      for (const key of Reflect.ownKeys(source)) {
+        setOwn(result, key, source[key]);
+      }
+    }
+    return result;
+  }
+
   isPlainObject(value: unknown): value is ErrorParams {
     return isPlainObject(value);
+  }
+
+  /** An empty object of the class of `input`: plain for a plain object or an array. */
+  private _emptyOf(input: ErrorParams): ErrorParams {
+    return isPlainObject(input) || Array.isArray(input)
+      ? {}
+      : (Object.create(Object.getPrototypeOf(input) as object | null) as ErrorParams);
   }
 
   /** Flattens a `$sensitive` value; one that is not a plain object is moved under `$value`. */

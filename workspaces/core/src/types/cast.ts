@@ -1,7 +1,8 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import './builtins.ts';
 import { TypeCheckError } from './type-check.error.ts';
-import { formatType, refType, type TypeNode } from './node.ts';
+import { contractNames } from './contract-names.ts';
+import { refType, type TypeNode } from './node.ts';
 import { parseType } from './parser.ts';
 import { classNode, resolveType } from './type-registry.ts';
 import { FAILED, WalkContext, type WalkMode, type WalkOptions } from './walk.ts';
@@ -32,11 +33,12 @@ export function toNode(type: TypeInput): TypeNode {
 export function generic(base: TypeInput, ...args: TypeInput[]): TypeNode {
   const node = toNode(base);
   if (node.kind !== 'ref' || node.args.length > 0) {
+    const type = contractNames.labelOf(node);
     throw new DeveloperError(
       'leyyo.core.type.not-generic',
-      `generic() needs a named type without arguments, not ${formatType(node)}`,
+      `generic() needs a named type without arguments, not ${type}`,
       {
-        type: formatType(node),
+        type,
         hint: 'generic() adds the type arguments to a generic type, so it takes the bare type, not one that already has arguments.',
         fix: 'Pass the generic class and its arguments: generic(Page, OrderDto) for Page<OrderDto>.',
       },
@@ -54,7 +56,10 @@ function walk(
   const ctx = new WalkContext(mode, resolveType, options);
   const result = ctx.visit(value, node);
   if (result === FAILED || ctx.issues.length > 0) {
-    return { ok: false, error: TypeCheckError.of(ctx.issues, { type: formatType(node) }) };
+    return {
+      ok: false,
+      error: TypeCheckError.of(ctx.issues, { type: contractNames.textOf(node) }),
+    };
   }
   return { ok: true, value: result };
 }

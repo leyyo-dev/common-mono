@@ -2,7 +2,7 @@ import { config } from '../config/engine.ts';
 import { InputConfig } from '../config/input.config.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { toNode, type CastOptions, type TypeInput } from '../types/cast.ts';
-import { formatType } from '../types/node.ts';
+import { contractNames } from '../types/contract-names.ts';
 import { resolveType } from '../types/type-registry.ts';
 import {
   FAILED,
@@ -265,7 +265,7 @@ export function parseInput<T = unknown>(
   const result = ctx.visit(value, node);
   const problems = [...ctx.issues, ...ctx.violations];
   if (result === FAILED || problems.length > 0) {
-    throw ValidationError.of(problems, { type: formatType(node) });
+    throw ValidationError.of(problems, { type: contractNames.textOf(node) });
   }
   return result as T;
 }

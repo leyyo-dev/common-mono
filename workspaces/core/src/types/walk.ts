@@ -1,13 +1,7 @@
 import { DeveloperError, type BaseError } from '../errors/base.error.ts';
 import { ChoiceMismatchError, TypeMismatchError } from './type-mismatch.error.ts';
-import {
-  formatType,
-  refType,
-  type ArrayNode,
-  type LiteralNode,
-  type RefNode,
-  type TypeNode,
-} from './node.ts';
+import { refType, type ArrayNode, type LiteralNode, type RefNode, type TypeNode } from './node.ts';
+import { contractNames } from './contract-names.ts';
 import { tagType } from './tag.ts';
 import { mergedIntersection } from './type-registry.ts';
 
@@ -297,7 +291,8 @@ export class WalkContext {
 
   /** Records a problem at the current path and returns `FAILED`. */
   fail(expected: string | TypeNode, value: unknown, reason?: string): typeof FAILED {
-    const expectedText = typeof expected === 'string' ? expected : formatType(expected);
+    // A message that leaves the process never shows the registry's key of a class (`OrderDto$3`).
+    const expectedText = contractNames.textOf(expected);
     this._issues.push(new TypeMismatchError(this.path, expectedText, kindOf(value), value, reason));
     return FAILED;
   }
@@ -308,7 +303,15 @@ export class WalkContext {
     value: unknown,
     allowed: readonly (string | number)[],
   ): typeof FAILED {
-    this._issues.push(new ChoiceMismatchError(this.path, expected, kindOf(value), value, allowed));
+    this._issues.push(
+      new ChoiceMismatchError(
+        this.path,
+        contractNames.textOf(expected),
+        kindOf(value),
+        value,
+        allowed,
+      ),
+    );
     return FAILED;
   }
 
@@ -449,15 +452,16 @@ export class WalkContext {
     const def = this._resolve(node.name);
     const params = def.params ?? 0;
     if (node.args.length !== params) {
+      const type = contractNames.labelOf(refType(node.name));
       throw new DeveloperError(
         'leyyo.core.type.arity',
-        `${node.name} takes ${String(params)} type argument(s), got ${String(node.args.length)}`,
+        `${type} takes ${String(params)} type argument(s), got ${String(node.args.length)}`,
         {
-          type: node.name,
+          type,
           expected: params,
           actual: node.args.length,
           hint: 'A generic type fills each of its type parameters from the arguments of a use, so their count must match.',
-          fix: `Give ${node.name} exactly ${String(params)} type argument(s), e.g. generic(${node.name}, ...) with ${String(params)} argument(s), or check @Dto({ params }) of ${node.name}.`,
+          fix: `Give ${type} exactly ${String(params)} type argument(s), e.g. generic(${type}, ...) with ${String(params)} argument(s), or check @Dto({ params }) of ${type}.`,
         },
       );
     }

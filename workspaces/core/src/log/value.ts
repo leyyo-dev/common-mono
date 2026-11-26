@@ -2,6 +2,7 @@ import { BaseError, DeveloperError, publicMessageOf, templateOf } from '../error
 import { DeveloperWarning } from '../errors/developer-warning.ts';
 import { kindTool } from '../errors/kind.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
+import { setOwn } from '../errors/param-tool.ts';
 import { knownPii } from '../pipeline/known-pii.ts';
 import { redact } from '../pipeline/output.ts';
 import { piiMasker } from '../pipeline/pii-masker.ts';
@@ -254,30 +255,36 @@ export function toLogValue(
   options: LogValueOptions,
   track: LogValueTrack,
 ): unknown {
-  let copy: unknown;
-  try {
-    copy = redact(value);
-  } catch {
-    copy = value;
-  }
-  try {
-    return toPlain(copy, [], 0, options, track);
-  } catch {
-    // A getter, a Proxy or the stack shaper threw while the value was read.
-    return '[Unreadable]';
-  }
+  return plainOf(logCopyOf(value), options, track);
 }
 
 /**
- * Fields of a line, masked; `undefined` when none is left.
+ * Fields of a line, masked; `undefined` when none is left. Each source is copied for the log by
+ * its own class before the sources are merged, later keys winning: a DTO given as the fields
+ * (`log.info('bike registered', bike)`) keeps the masks of its class at the top of the line, as it
+ * keeps them under a key (`{ bike }`). A spread (`{ ...bike }`) would drop the class and its masks.
+ * `isLeftOut` leaves keys out after the copy (the reserved `$` params of an error).
  * @internal
  */
 export function toLogFields(
-  fields: Readonly<Record<string, unknown>>,
+  sources: readonly object[],
   options: LogValueOptions,
   track: LogValueTrack,
+  isLeftOut?: (key: string) => boolean,
 ): Readonly<Record<string, unknown>> | undefined {
-  const plain = toLogValue(fields, options, track);
+  const merged: Record<string, unknown> = {};
+  for (const source of sources) {
+    const copy = logCopyOf(source);
+    if (typeof copy !== 'object' || copy === null) {
+      continue;
+    }
+    for (const key of Object.keys(copy)) {
+      if (isLeftOut?.(key) !== true) {
+        setOwn(merged, key, (copy as Record<string, unknown>)[key]);
+      }
+    }
+  }
+  const plain = plainOf(merged, options, track);
   if (typeof plain !== 'object' || plain === null || Object.keys(plain).length === 0) {
     return undefined;
   }
@@ -287,6 +294,25 @@ export function toLogFields(
     return { '…': `[Too large: ${String(size)} chars]` };
   }
   return plain as Record<string, unknown>;
+}
+
+/** The log copy of a value: DTOs by their class (`@Pii`, `@Secret`, `@Exclude`, masked types). */
+function logCopyOf(value: unknown): unknown {
+  try {
+    return redact(value);
+  } catch {
+    return value;
+  }
+}
+
+/** A log copy as plain JSON-ready data, masked and cut; `[Unreadable]` when reading it throws. */
+function plainOf(copy: unknown, options: LogValueOptions, track: LogValueTrack): unknown {
+  try {
+    return toPlain(copy, [], 0, options, track);
+  } catch {
+    // A getter, a Proxy or the stack shaper threw while the value was read.
+    return '[Unreadable]';
+  }
 }
 
 /**
@@ -305,11 +331,10 @@ export function toLoggedError(
   if (error instanceof DeveloperWarning) {
     // Never thrown, so no stack and no causes: the key, the guide and the place.
     const params = toLogFields(
-      Object.fromEntries(
-        Object.entries(error.params).filter(([key]) => !key.startsWith('$') && key !== 'where'),
-      ),
+      [error.params],
       options,
       track,
+      (key) => key.startsWith('$') || key === 'where',
     );
     return {
       name: error.name,
@@ -355,13 +380,7 @@ export function toLoggedError(
     setMark(error, { logger, at: new Date(), count: 1 });
   }
   const params =
-    base === undefined
-      ? undefined
-      : toLogFields(
-          Object.fromEntries(Object.entries(base.params).filter(([key]) => !key.startsWith('$'))),
-          options,
-          track,
-        );
+    base === undefined ? undefined : toLogFields([base.params], options, track, isReservedParam);
   const stack =
     error.stack === undefined
       ? undefined
@@ -412,13 +431,7 @@ function causesOf(error: Error, options: LogValueOptions, track: LogValueTrack):
     const group = cause instanceof BaseError ? cause.group : undefined;
     const params =
       cause instanceof BaseError
-        ? toLogFields(
-            Object.fromEntries(
-              Object.entries(cause.params).filter(([key]) => !key.startsWith('$')),
-            ),
-            options,
-            track,
-          )
+        ? toLogFields([cause.params], options, track, isReservedParam)
         : undefined;
     return {
       name: kindTool.getPublicName(cause),
@@ -434,6 +447,11 @@ function causesOf(error: Error, options: LogValueOptions, track: LogValueTrack):
     causes.push({ name: '…', message: `[+${String(chain.length - MAX_CAUSES)} more]` });
   }
   return causes;
+}
+
+/** Whether a param is reserved (`$status`, `$group`, ...): the error's own, never logged as a param. */
+function isReservedParam(key: string): boolean {
+  return key.startsWith('$');
 }
 
 function markOf(error: Error): ErrorLoggedMark | undefined {

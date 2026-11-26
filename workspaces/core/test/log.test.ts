@@ -8,7 +8,10 @@ import {
   Container,
   defineEndpoint,
   defineHost,
+  defineType,
   DeveloperError,
+  DeveloperWarning,
+  developerWarnings,
   Field,
   Injectable,
   Lifecycle,
@@ -875,5 +878,111 @@ describe('what the core logs', () => {
       written.some((t) => t.includes('booting')),
       true,
     );
+  });
+});
+
+defineType({
+  name: 'test.log.Frame',
+  apply: (value, _args, ctx) => (typeof value === 'string' ? value : ctx.fail('Frame', value)),
+  mask: (value) => `${String(value).slice(0, 3)}***`,
+});
+
+/**
+ * The case of the site: a masked type on `frame`, a PII rule on the items of `spares`. A class
+ * without an index signature is no `LogFields` for TypeScript, so the tests cast it, as a value
+ * typed `any` (parsed JSON, plain JavaScript) reaches the logger.
+ */
+class Bike {
+  @Field('leyyo.core.PlainText') model!: string;
+  @Field('test.log.Frame') frame!: string;
+  @Field('string[]') @Pii.items({ mask: 'partial' }) spares!: string[];
+}
+
+const BIKE_MASKED = { model: 'Fixie', frame: 'WTU***', spares: ['******0001'] };
+
+function bikeOf(): Record<string, unknown> {
+  return parseInput<Bike>(
+    { model: 'Fixie', frame: 'WTU123456', spares: ['TRK-000001'] },
+    Bike,
+  ) as unknown as Record<string, unknown>;
+}
+
+describe('fields given as a DTO', () => {
+  test('[common-t1419] a DTO given as the fields is masked by its class, as under a key; also as fixed fields of child', () => {
+    const lines = logger.$testCapture();
+    const bike = bikeOf();
+    logger.info('direct', bike);
+    logger.info('wrapped', { bike });
+    logger.info('lazy', () => bike);
+    logger.child(bike).info('child', { extra: 1 });
+    testMatch.same(lines[0]?.fields, BIKE_MASKED);
+    testMatch.same(lines[1]?.fields, { bike: BIKE_MASKED });
+    testMatch.same(lines[2]?.fields, BIKE_MASKED);
+    testMatch.same(lines[3]?.fields, { ...BIKE_MASKED, extra: 1 });
+  });
+
+  test('[common-t1420] a DTO given as the fields stays masked through a writer and in a line held before the config loads', () => {
+    const written: string[] = [];
+    const saved = process.env['LOG_PII_KEYS'];
+    onTestFinished(() => {
+      if (saved === undefined) {
+        Reflect.deleteProperty(process.env, 'LOG_PII_KEYS');
+      } else {
+        process.env['LOG_PII_KEYS'] = saved;
+      }
+    });
+    process.env['LOG_PII_KEYS'] = 'model';
+    ArrayWriterProvider.create(written).attach();
+    logger.$leyyo.hold();
+    logger.info('held', bikeOf());
+    logger.$leyyo.release();
+    config.load({ sources: [testTool.source({ LOG_FORMAT: 'json' }, 'env')] });
+    logger.info('written', bikeOf());
+    assert.equal(written.length, 2);
+    for (const line of written) {
+      assert.equal(line.includes('WTU123456'), false);
+      assert.equal(line.includes('TRK-000001'), false);
+    }
+    testMatch.like(JSON.parse(written[1] ?? ''), { fields: BIKE_MASKED });
+    // The held line was built before the config: masked with LOG_PII_KEYS of the process too.
+    assert.equal(written[0]?.includes('Fixie'), false);
+  });
+
+  test('[common-t1421] plain objects as fields keep their behaviour: merged with child fields, later keys win, child fields fixed', () => {
+    const lines = logger.$testCapture();
+    const fixed = { module: 'orders', step: 1 };
+    const log = logger.child(fixed);
+    fixed.step = 2;
+    log.info('plain', { step: 3, password: 'p4ss', city: 'Izmir' });
+    log.info('none');
+    log.info('not an object', () => 'text' as never);
+    testMatch.same(lines[0]?.fields, {
+      module: 'orders',
+      step: 3,
+      password: '[Redacted]',
+      city: 'Izmir',
+    });
+    testMatch.same(lines[1]?.fields, { module: 'orders', step: 1 });
+    testMatch.same(lines[2]?.fields, { module: 'orders', step: 1 });
+  });
+
+  test('[common-t1422] error params given as a DTO are masked by its class in the line and in the public JSON, also when wrapping', () => {
+    const lines = logger.$testCapture();
+    const bike = bikeOf();
+    const error = new BaseError('Bike refused', bike);
+    const wrapped = BaseError.from(new TypeError('inner'), 'Bike refused', bike);
+    logger.error('refused', error);
+    logger.error('wrapped', wrapped);
+    testMatch.like(lines[0]?.error?.params, BIKE_MASKED);
+    testMatch.like(lines[1]?.error?.params, BIKE_MASKED);
+    testMatch.like(error.toPublicJSON().params, BIKE_MASKED);
+    // The code that throws still reads the values as they are.
+    assert.equal(error.params['frame'], 'WTU123456');
+  });
+
+  test('[common-t1423] the params of a developer warning given as a DTO are masked by its class', () => {
+    const lines = logger.$testCapture();
+    developerWarnings.emit(new DeveloperWarning('test.log.bike', 'bike', bikeOf()));
+    testMatch.like(lines[0]?.error?.params, BIKE_MASKED);
   });
 });

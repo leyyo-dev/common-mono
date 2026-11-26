@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
 import type { List } from '@leyyo/core';
 import {
+  HIDDEN_ERROR_NAME,
   timeLimits,
   asl,
   BaseError,
@@ -194,7 +195,7 @@ describe('compiled handlers', () => {
     testMatch.like(result, {
       ok: false,
       status: 500,
-      body: { name: 'InternalError', params: {} },
+      body: { name: HIDDEN_ERROR_NAME, params: {} },
     });
   });
 

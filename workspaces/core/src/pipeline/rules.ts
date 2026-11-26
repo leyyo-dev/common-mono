@@ -28,7 +28,8 @@ import { ruleRelations, type RuleCover } from './rule-relations.ts';
 import type { ExtraMode } from './extra-mode.ts';
 import { classOfNode } from '../types/type-registry.ts';
 import { ruleSets, type RuleSet, type RuleSetKind, type RuleSetRef } from './rule-set.ts';
-import { formatType, type TypeNode } from '../types/node.ts';
+import { contractNames } from '../types/contract-names.ts';
+import type { TypeNode } from '../types/node.ts';
 import type { TypeDef, TypePropertyContext, WalkContext } from '../types/walk.ts';
 import { dynamicOptions } from './dynamic.ts';
 import { scopeNodeOf, type RuleScope } from './scope.ts';
@@ -1503,13 +1504,14 @@ function checkScopes(where: string, scopes: ReadonlySet<RuleScope>, nodeOf: () =
   const node = nodeOf();
   for (const scope of scoped) {
     if (scopeNodeOf(node, scope) === undefined) {
+      const type = contractNames.labelOf(node);
       throw new DeveloperError(
         'leyyo.core.rule.scope-mismatch',
-        `${where} (${formatType(node)}) has no ${scope}: a collection has items, a Map or Record keys and values`,
+        `${where} (${type}) has no ${scope}: a collection has items, a Map or Record keys and values`,
         {
           field: where,
           scope,
-          type: formatType(node),
+          type,
           hint: `A rule in the ${scope} scope runs on the parts of a value; the field's type has no such parts.`,
           fix: `Use the rule without .${scope} on ${where}, or give the field a type with ${scope} (an array or Set for items, a Map or Record for keys and values).`,
         },

@@ -2,6 +2,7 @@ import { DeveloperError } from '../errors/base.error.ts';
 import { setOwn } from '../errors/param-tool.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import { setClassTypeProvider } from '../types/type-registry.ts';
+import { contractNames } from '../types/contract-names.ts';
 import { substituteType, type TypeNode } from '../types/node.ts';
 import { FAILED, type TypeDef } from '../types/walk.ts';
 import { RuleViolationError } from './rule-violation.error.ts';
@@ -46,7 +47,11 @@ function logDropped(
     return;
   }
   logged.set(cls, now);
-  log.warn(DROPPED[side].message, { type: name, keys, fix: DROPPED[side].fix });
+  log.warn(DROPPED[side].message, {
+    type: contractNames.textOf(name),
+    keys,
+    fix: DROPPED[side].fix,
+  });
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

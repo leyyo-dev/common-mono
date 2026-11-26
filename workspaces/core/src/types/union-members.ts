@@ -1,3 +1,4 @@
+import { contractNames } from './contract-names.ts';
 import { formatType, unionType, type TypeNode } from './node.ts';
 
 /** A member of a union that another member already holds, with what the union means. */
@@ -63,7 +64,8 @@ class UnionMembersImpl implements UnionMembers {
     union: TypeNode & { readonly kind: 'union' },
     primitiveOf: (name: string) => string | undefined,
   ): HeldMember | undefined {
-    const text = formatType(union);
+    // The texts are for errors: `labelOf`, never the registry's key of a class (`OrderDto$3`).
+    const text = contractNames.labelOf(union);
     const names = new Set(union.items.flatMap((i) => (i.kind === 'ref' ? [i.name] : [])));
     for (const item of union.items) {
       if (item.kind !== 'ref' || item.args.length > 0) {
@@ -71,7 +73,7 @@ class UnionMembersImpl implements UnionMembers {
       }
       const primitive = primitiveOf(item.name);
       if (primitive !== undefined && primitive !== item.name && names.has(primitive)) {
-        const rest = formatType(
+        const rest = contractNames.labelOf(
           unionType(...union.items.filter((i) => !(i.kind === 'ref' && i.name === primitive))),
         );
         return { member: item.name, holder: primitive, union: text, reason: 'format', rest };
@@ -90,7 +92,7 @@ class UnionMembersImpl implements UnionMembers {
         continue;
       }
       const key = formatType(element);
-      const spelled = formatType(item);
+      const spelled = contractNames.labelOf(item);
       const earlier = seen.get(key);
       if (earlier !== undefined) {
         return { member: spelled, holder: earlier, union: text, reason: 'spelling', rest: text };
