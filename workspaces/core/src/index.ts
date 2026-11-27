@@ -375,6 +375,14 @@ export type { DerivationContext, DerivedName } from './types/derived-name.ts';
 export { Catalog, catalog } from './catalog/catalog.ts';
 export { lazyEntry, type LazyEntry } from './catalog/lazy-entry.ts';
 export {
+  lazyFqnOf,
+  lazyHost,
+  type LazyEntryLike,
+  type LazyHost,
+  type LazyHostErrors,
+  type LazyHostSpec,
+} from './handler/lazy-host.ts';
+export {
   defineUnit,
   Unit,
   type UnitLoadOptions,
