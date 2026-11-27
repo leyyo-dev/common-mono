@@ -1849,11 +1849,9 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 ### Moved from common (2026-11-22)
 
 - [site-34][hot] Write the nvl-68 results on /measured-vs-nestjs/ and /lazy-loading/: the step curve over 20 areas, calls per minute, hour, day and week, scheduled jobs at 10 minutes, hourly, daily and weekly, and the unload note (the user approved in the leyyo-site session, 2026-11-27).
-- [site-35][hot] Document scheduler-230 (lazy scheduled jobs) on /scheduler/ and /lazy-loading/ when it ships (the user approved in the leyyo-site session, 2026-11-27).
 - [site-36][mid] Put the packages' "why" texts on their site pages as they are written (common-1418, broker-306) (the user approved in the leyyo-site session, 2026-11-27).
-- [site-37][mid] Draw the remaining flow diagrams: a tenant's record through isolation, the outbox and its listener; a signed webhook end to end (emit → outbox → sender → address guard → receiver → once by id); generated diagrams of state machines and flow blueprints from their code (the user approved in the leyyo-site session, 2026-11-27).
 - [site-38][low] Draw the flows of the planned impala servers (config, i18n, error, log and IAM) once those are built (the user approved in the leyyo-site session, 2026-11-27).
-- [site-39][low] Update the site outputs and texts that wait on releases: grpc `messageType`; WebSocket `@WsApi` (websocket-9); the file-chunked repeat answering the handler's answer again (file-119); the security fail-closed warning logging `scheme` instead of `sub` (the user approved in the leyyo-site session, 2026-11-27).
+- [site-39][low] Update the site outputs and texts that wait on releases: grpc `messageType`; WebSocket `@WsApi` (websocket-9); the file-chunked repeat answering the handler's answer again (file-119) (the user approved in the leyyo-site session, 2026-11-27).
 - [site-1][low] Finish the corporate website of Leyyo in leyyo/site (Astro and Starlight, static, on
   Cloudflare Workers, live since 2026-11-19); every topic page and card of `docs/site-home.md` is
   built (2026-11-25, site 0.1.69) but card 10 (off on purpose) and card 25 (waits for the text
