@@ -358,7 +358,10 @@ requires, onAttach })`, which checks the class, a second provider or name and un
   process's `exit` write what is left. `asl.isPii(key)` comes from the `pii` rule of
   `defineAslRules`, and a value set under such a key is learned by `knownPii`. `handleUncaught()`
   (opt-in, once in the entry point): an uncaught exception or unhandled rejection becomes a
-  `fatal` line, the writer is flushed (2 seconds at most), the process exits.
+  `fatal` line, the writer is flushed (2 seconds at most), the process exits. A failed
+  `lifecycle.start()` is logged as `application start failed` (`error`, `durationMs`) and thrown
+  on; when nothing catches it the process exits with 1 without a second line or an uncaught trace
+  (`$leyyoExitWhenUncaught`, 2026-11-27).
 
 - **Phase 2f-3, ECS log schema** (`workspaces/log-ecs`, `@leyyo/log-ecs`, a package of its own):
   `EcsSchemaProvider` writes Elastic Common Schema lines, nested: `@timestamp`, `log.level`,
@@ -755,7 +758,10 @@ import.meta.url)` adds the `assets` folder next to a package's guard file; the a
 - **Config on demand and aliases** (`workspaces/core/src/config`), for the drivers of the data
   source repos (the leyyo `dsr` rule): `@Config(fqn, { prefix, onDemand: true })` is skipped by
   `config.load()` and built on its first read (`config.get`, `isEnabled`), all problems at once
-  (`ConfigLoadError`); its secrets are cleared then; once read, `load` and `loadRemote` rebuild it;
+  (`ConfigLoadError`); a section named by `.configure(ref)` (`sourceSettings.of`) is demanded
+  (`config.$leyyo.demand`), and `lifecycle.start()` builds it with every other section in one pass
+  (`$leyyo.loadForStart`) before the first driver opens, so one `ConfigLoadError` names every
+  missing key (2026-11-27); its secrets are cleared then; once read, `load` and `loadRemote` rebuild it;
   a fork keeps `onDemand`. `@Alias('PGHOST', ...)` gives a field other environment keys, full keys
   without the prefix, read in order when its own key is not set: shared by several fields or
   another field's own key, never followed further; the key itself wins, a different alias value is

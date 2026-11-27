@@ -1329,8 +1329,9 @@ fallback chains are code in `useFactory`.
 
 **What Leyyo offers.** `@Alias('PGHOST')` gives a field other environment keys, read in order when
 its own key is missing; `fallback: 'SQL_POSTGRES'` makes that prefix the last alias of every
-non-secret field; `onDemand: true` builds a section on its first read, with all its problems at
-once.
+non-secret field; `onDemand: true` leaves a section out of `config.load()`: the start builds it
+with every other section once the application gives the driver its config with
+`.configure(X_CONFIG)`, else it is built on its first read, with all its problems at once.
 
 ```ts
 @Config('leyyo.sql.postgres.SqlPostgresConfig', { prefix: 'SQL_POSTGRES', onDemand: true })
@@ -1343,7 +1344,7 @@ export class SqlPostgresConfig {
 **What it brings.**
 
 - The standard variables of a tool work without a line of code.
-- A driver that is never used costs nothing at start.
+- A driver that is imported but never configured costs nothing at start.
 - `config.report()` says whether a value came from the key, an alias, a fallback or a default.
 
 **common-u191** common-t305, common-t306, common-t310, common-t317, bucket-t168
@@ -1351,6 +1352,48 @@ export class SqlPostgresConfig {
 **common-e1255** common-t309, common-t311, common-t313
 
 **common-d1256** common-t316, common-t318
+
+## Every missing key of a pod in one start
+
+**Situation.** A pod is deployed with half its environment: the ConfigMap of the database is
+there, the broker's secret is not, a key of the application was renamed. The start fails on the
+first missing key, the next deploy on the second, and each round trip through the pipeline names
+one more key. A driver that opens its connection only on its first use reports its keys even
+later, at the first request that needs it.
+
+**In NestJS.** `ConfigModule` validates the application's schema (Joi or `validate`) at bootstrap;
+each driver module reads its options in its own `useFactory`, so the missing keys of the
+application and of every driver show one module at a time, and a lazily created client only when
+it is first used.
+
+**What Leyyo offers.** `lifecycle.start()` checks the whole config before the first driver opens:
+the application's sections, the infra packages' and the section of every driver configured with
+`.configure(X_CONFIG)`, also one whose connection opens on its first use. All the problems come in
+one `ConfigLoadError`. A failed start is logged once as `application start failed` (`error`, with
+`durationMs` and the error), and an entry point that only awaits it ends with exit code 1 instead
+of an uncaught trace.
+
+```ts
+BrokerKafka.configure(BROKER_KAFKA_CONFIG);
+SqlPostgres.create('fleet').configure(SQL_POSTGRES_CONFIG).attach();
+
+await lifecycle.start();
+// ConfigLoadError: ORDERS_REGION, BROKER_KAFKA_BROKERS, SQL_POSTGRES_FLEET_HOST
+```
+
+**What it brings.**
+
+- One failed deploy names every missing key, of the application and of every configured driver.
+- A connection left for its first use still fails the start for its config, not the first request.
+- Nothing has opened when the config fails: no half-connected pod to clean up.
+- One `error` line and exit code 1, which Kubernetes reports as a failed start; a caller that
+  catches the error (a test, a Worker) keeps its process.
+
+**Why it is shaped this way.** `config.load()` alone still builds no driver's section, so an
+imported driver that the application never configures makes no key required; the start knows
+which drivers were configured and checks exactly those.
+
+**common-u1500** common-t1497, common-t1498, common-t1499
 
 ## Settings next to config, and listeners of changes
 

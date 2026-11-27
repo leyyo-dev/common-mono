@@ -889,7 +889,7 @@ export class OrderService {
 
 ```text
 leyyo, npm start (IS_LOCAL=true):
-FATAL  leyyo.core.Process  uncaught exception
+ERROR  leyyo.core.Lifecycle  application start failed  durationMs=41
   DeveloperError [leyyo.core.di.no-provider, developer]: No provider for StockService, required by the @Inject accessor OrderService.stock
     where: src/main.ts:5
     why:   An @Inject accessor reads its key on first use; the start checks that every accessor reached from the created instances, the controllers and the policies has a provider, so a missing one fails the start instead of a call.
