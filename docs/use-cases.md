@@ -1388,12 +1388,16 @@ await lifecycle.start();
 - Nothing has opened when the config fails: no half-connected pod to clean up.
 - One `error` line and exit code 1, which Kubernetes reports as a failed start; a caller that
   catches the error (a test, a Worker) keeps its process.
+- The line comes in the format the developer asked for, though the config failed: `LOG_FORMAT`,
+  else `text` under `IS_LOCAL`, read from the config sources. On a developer machine the failed
+  start is a readable block with the error's `why` and `fix` and every missing key; a pod with
+  `LOG_FORMAT=json` gets one JSON line for its log pipeline.
 
 **Why it is shaped this way.** `config.load()` alone still builds no driver's section, so an
 imported driver that the application never configures makes no key required; the start knows
 which drivers were configured and checks exactly those.
 
-**common-u1500** common-t1497, common-t1498, common-t1499
+**common-u1500** common-t1497, common-t1498, common-t1499, common-t1501, common-t1502
 
 ## Settings next to config, and listeners of changes
 

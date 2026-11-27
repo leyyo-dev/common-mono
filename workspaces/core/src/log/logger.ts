@@ -81,6 +81,11 @@ interface LogState {
   /** The one schema; without one, JSON lines have the core's own `leyyo` shape. */
   schema: LogSchemaProvider | undefined;
   format: LogFormat | undefined;
+  /**
+   * The format the sources give before the config loads (`LOG_FORMAT`, `IS_LOCAL`), read once:
+   * forgotten when the config commits, when the start holds or releases its lines, and on reset.
+   */
+  peekedFormat: LogFormat | undefined;
   /** The rules of a log package; without them every logger has the general level. */
   rules: LogRules | undefined;
   /** Raised on every change of the settings in code; the value cache is valid for one version. */
@@ -578,8 +583,23 @@ function isLocal(): boolean {
   }
 }
 
+/**
+ * The format in effect: code, else `LOG_FORMAT`, else `text` on a developer machine (`IS_LOCAL`)
+ * and `json` elsewhere. Before the config loads, or when it failed to load (the lines of a start
+ * that failed on config), `LOG_FORMAT` and `IS_LOCAL` are read from the sources as they are now,
+ * so those lines come in the format the developer asked for, not in JSON.
+ */
 function effectiveFormat(state: LogState): LogFormat {
-  return state.format ?? logSettings()?.format ?? (isLocal() ? 'text' : 'json');
+  if (state.format !== undefined) {
+    return state.format;
+  }
+  if (config.isLoaded) {
+    return logSettings()?.format ?? (isLocal() ? 'text' : 'json');
+  }
+  state.peekedFormat ??=
+    config.$leyyo.peek(LogConfig)?.format ??
+    (config.$leyyo.peek(CommonConfig)?.isLocal === true ? 'text' : 'json');
+  return state.peekedFormat;
 }
 
 function effectiveSchema(state: LogState): LineSchema {
@@ -820,6 +840,7 @@ export class RootLogger extends Logger {
     // A change of the config values (LOG_LEVEL) rebuilds the switches on their next use.
     configCommits.on(() => {
       invalidate(state);
+      state.peekedFormat = undefined;
     });
   }
 
@@ -831,7 +852,8 @@ export class RootLogger extends Logger {
 
   /**
    * The format lines are written in: code, else `LOG_FORMAT`, else `text` on a developer
-   * machine and `json` elsewhere.
+   * machine (`IS_LOCAL`) and `json` elsewhere. Before the config loads, or when it failed to load,
+   * `LOG_FORMAT` and `IS_LOCAL` are read from the config sources as they are.
    */
   get format(): LogFormat {
     return effectiveFormat(this._rootState);
@@ -1044,6 +1066,7 @@ export class RootLogger extends Logger {
    * @internal
    */
   private _hold(): void {
+    this._rootState.peekedFormat = undefined;
     this._rootState.held ??= [];
   }
 
@@ -1054,6 +1077,8 @@ export class RootLogger extends Logger {
   private _release(): void {
     const held = this._rootState.held;
     this._rootState.held = undefined;
+    // The sources as they are now: a start that failed on config writes in LOG_FORMAT all the same.
+    this._rootState.peekedFormat = undefined;
     for (const record of held ?? []) {
       deliver(this._rootState, record);
     }
@@ -1080,6 +1105,7 @@ export class RootLogger extends Logger {
     provider.$testClear('log-writer');
     provider.$testClear('log-schema');
     state.format = undefined;
+    state.peekedFormat = undefined;
     state.rules = undefined;
     bump(state);
     state.held = undefined;
@@ -1109,6 +1135,7 @@ function createState(): LogState {
     writer: undefined,
     schema: undefined,
     format: undefined,
+    peekedFormat: undefined,
     rules: undefined,
     version: 0,
     switches: new Map(),

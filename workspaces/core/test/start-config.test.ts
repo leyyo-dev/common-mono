@@ -177,4 +177,60 @@ describe('the config of a start', () => {
     assert.equal(fake.listeners.size, 0);
     testMatch.same(fake.exits, [1]);
   });
+
+  test('[common-t1501] a start failing on config writes its line in text under LOG_FORMAT=text, and under IS_LOCAL', async () => {
+    processHost.use(fakeHost().host);
+    const written: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((text: unknown) => {
+      written.push(String(text));
+    });
+    configure(KafkaConfig, 'broker');
+    config.useSources(testTool.source({ SC_APP_REGION: 'eu', LOG_FORMAT: 'text' }, 'env'));
+    await testTool.rejectionOf(testTool.lifecycle([]).start());
+    const failed = written.filter((w) => w.includes('application start failed'));
+    assert.equal(failed.length, 1);
+    const block = failed[0] ?? '';
+    // The text writer's block: the head, the error with its group, why and fix with every key.
+    assert.match(
+      block,
+      /^\d{2}:\d{2}:\d{2}\.\d{3} {2}ERROR {2}leyyo\.core\.Lifecycle {2}application start failed/,
+    );
+    assert.match(
+      block,
+      /\n {2}leyyo\.core\.ConfigLoadError \[developer\]: Config could not be loaded\n/,
+    );
+    assert.match(block, /\n {4}why: {3}The config is checked as a whole at start/);
+    assert.match(block, /\n {11}SC_KAFKA_BROKERS: /);
+    assert.equal(block.startsWith('{'), false);
+    // Without LOG_FORMAT, a developer machine (IS_LOCAL) gets text as the logger would pick it.
+    config.$testReset();
+    written.length = 0;
+    configure(KafkaConfig, 'broker');
+    config.useSources(testTool.source({ SC_APP_REGION: 'eu', IS_LOCAL: 'true' }, 'env'));
+    await testTool.rejectionOf(testTool.lifecycle([]).start());
+    const local = written.find((w) => w.includes('application start failed')) ?? '';
+    assert.match(local, /ERROR {2}leyyo\.core\.Lifecycle {2}application start failed/);
+    assert.match(local, /\n {11}SC_KAFKA_BROKERS: /);
+  });
+
+  test('[common-t1502] a start failing on config writes its line in JSON under LOG_FORMAT=json', async () => {
+    processHost.use(fakeHost().host);
+    const written: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((text: unknown) => {
+      written.push(String(text));
+    });
+    configure(KafkaConfig, 'broker');
+    config.useSources(
+      testTool.source({ SC_APP_REGION: 'eu', LOG_FORMAT: 'json', IS_LOCAL: 'true' }, 'env'),
+    );
+    await testTool.rejectionOf(testTool.lifecycle([]).start());
+    const failed = written.filter((w) => w.includes('application start failed'));
+    assert.equal(failed.length, 1);
+    const line: unknown = JSON.parse(failed[0] ?? '');
+    testMatch.like(line, {
+      level: 'error',
+      message: 'application start failed',
+      error: { name: 'leyyo.core.ConfigLoadError', group: 'developer' },
+    });
+  });
 });

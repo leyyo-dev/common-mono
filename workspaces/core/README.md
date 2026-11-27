@@ -566,6 +566,17 @@ then the error is thrown on. An entry point that only awaits the start, as above
 code 1 and no uncaught trace (`handleUncaught` writes no second line for it); a caller that catches
 the error keeps its process. A run of `leyyo run` logs `task failed` instead and exits with 1.
 
+The lines written before the config loads, or after it failed to load (the line of a start that
+failed on config), come in the format the logger picks once it is loaded: `LOG_FORMAT`, else
+`text` under `IS_LOCAL` (a developer machine), else `json`. The two keys are read from the config
+sources as they are then (`config.$leyyo.peek(...)`, which builds a section without loading it),
+so a key given in the environment or in a file of `config/` counts though the config failed. A
+start that fails on config on a developer machine so writes the text block: the head line, the
+`ConfigLoadError` with its group, its `why` and `fix`, and every missing key; with
+`LOG_FORMAT=json` it is one JSON line. A format set in code (`setFormat`) wins as always. The
+stacks of these lines are shortened only when `@leyyo/log-stack` is installed, as any other
+line's.
+
 ## Shutdown signals
 
 Node.js ends a process at once on `SIGTERM` when nothing listens to it, so a consumer would never

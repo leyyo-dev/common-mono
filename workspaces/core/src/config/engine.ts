@@ -177,6 +177,13 @@ export interface ConfigLeyyo {
    * @throws {ConfigLoadError} with one error per problem, of every section.
    */
   loadForStart(): void;
+  /**
+   * The values of a section as the sources give them now, built without loading: nothing is
+   * kept, no key is cleared from its source, no warning is logged. `undefined` when the section
+   * has a problem or is switched off. For what is needed before the config loads or after it
+   * failed to load: the log format of the lines of a failed start (`LOG_FORMAT`, `IS_LOCAL`).
+   */
+  peek<T>(cls: ConfigClass<T>): T | undefined;
 }
 
 /** A warning of the config load: a key that likely is a typo, an alias that differs. */
@@ -381,6 +388,14 @@ export class ConfigEngine {
           this._loadDemanded();
         } else {
           this._load({}, true);
+        }
+      },
+      peek: <T>(cls: ConfigClass<T>): T | undefined => {
+        try {
+          return this._build(this._sectionOf(resolveForward(cls as AnyClass))).instance as
+            T | undefined;
+        } catch {
+          return undefined;
         }
       },
     };
