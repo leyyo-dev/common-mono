@@ -27,6 +27,7 @@ import { tasks, type TaskRequest } from './tasks.ts';
 import { processHost } from './process-host.ts';
 import { shutdownSignals } from './shutdown-signals.ts';
 import { lifecycleExtensions } from './extensions.ts';
+import { catalog } from '../catalog/catalog.ts';
 import { hub } from '../hook/hub.ts';
 import { LifecycleHookError } from './lifecycle-hook.error.ts';
 import { LifecycleTimeoutError } from './lifecycle-timeout.error.ts';
@@ -299,6 +300,9 @@ export class Lifecycle {
       provider.verify();
       logger.$leyyo.release();
       this._moveTo('bootstrap');
+      // A lazy entry made before the start names an FQN that a unit must list: a typo fails here,
+      // not at the first call that loads it.
+      catalog.$leyyo.check();
       for (const extension of lifecycleExtensions.list()) {
         if (extension.bootstrap !== undefined) {
           // An extension that never settles cannot hold the start: it has the time of a hook.

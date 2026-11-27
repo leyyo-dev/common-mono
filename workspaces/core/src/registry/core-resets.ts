@@ -1,4 +1,5 @@
 import { asl } from '../asl/asl.ts';
+import { catalog } from '../catalog/catalog.ts';
 import { fieldGuard, permissionCheck, securityNeeds } from '../auth/auth.ts';
 import { correlation } from '../asl/correlation.ts';
 import { callLanguage, errorTexts } from '../asl/language.ts';
@@ -31,6 +32,9 @@ import { testResets } from './test-resets.ts';
 // "setup done" last. The registry of decorators is only unlocked and the package guard is not
 // reset: they hold what the modules defined when they loaded, which a test cannot load again.
 testResets.register('leyyo.core.setup', $testResetSetup);
+testResets.register('leyyo.core.catalog', () => {
+  catalog.$testReset();
+});
 testResets.register('leyyo.core.type-records', () => {
   typeRecords.$testReset();
 });

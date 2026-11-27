@@ -1,11 +1,14 @@
-import { describe, test } from 'vitest';
+import { afterEach, beforeEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
 import {
   catalog,
   Container,
+  container as globalContainer,
   defineUnit,
+  lazyEntry,
   Lifecycle,
+  MultipleError,
   logger,
   Registry,
   UnitLoadError,
@@ -208,5 +211,80 @@ describe('failures', () => {
     } finally {
       logger.$testReset();
     }
+  });
+});
+
+describe('lazy entries', () => {
+  const lazyModule = () => import('./fixtures/unit-lazy.ts');
+  type LazyReports = InstanceType<Awaited<ReturnType<typeof lazyModule>>['LazyReports']>;
+  // One unit lists the fixture's entries: an entry belongs to one unit.
+  defineUnit('unit-test.catalog.Lazy', {
+    entries: { 'unit-test.lazy.LazyReports': lazyModule, 'unit-test.lazy.Value': lazyModule },
+  });
+  // Earlier tests started applications: a lazy entry is checked by the next start only after a reset.
+  beforeEach(() => {
+    catalog.$testReset();
+  });
+  afterEach(() => {
+    catalog.$testReset();
+  });
+
+  test('[common-t1476] loads the class of an entry and its instance, typed, without a cast', async () => {
+    const reports = lazyEntry<LazyReports>('unit-test.lazy.LazyReports');
+    assert.equal(reports.fqn, 'unit-test.lazy.LazyReports');
+    const { LazyReports } = await lazyModule();
+    assert.equal(await reports.load(), LazyReports);
+    const instance = await reports.get();
+    assert.equal(instance.monthly('2026-11'), 'report of 2026-11');
+    assert.equal(instance, globalContainer.get(LazyReports));
+    const value = lazyEntry<string>('unit-test.lazy.Value');
+    const error = await testTool.rejectionOf(value.load());
+    assert.equal((error as DeveloperError).code, 'leyyo.core.catalog.not-a-class');
+  });
+
+  test('[common-t1477] get(container) takes the instance from the given container', async () => {
+    const { container } = setup('LazyReports');
+    const reports = lazyEntry<LazyReports>('unit-test.lazy.LazyReports');
+    const instance = await reports.get(container);
+    const { LazyReports } = await lazyModule();
+    assert.equal(instance, container.get(LazyReports));
+    assert.notEqual(instance, new Container({ classes: () => true }).get(LazyReports));
+  });
+
+  test('[common-t1478] a lazy entry made before the start that no unit lists fails the start', async () => {
+    lazyEntry<LazyReports>('unit-test.lazy.LazyReports');
+    lazyEntry<LazyReports>('unit-test.lazy.LazyTypo');
+    const { lifecycle } = setup();
+    const error = await testTool.rejectionOf(lifecycle.start());
+    assert.equal((error as DeveloperError).code, 'leyyo.core.catalog.unknown-entry');
+    assert.equal((error as DeveloperError).message, 'No unit lists unit-test.lazy.LazyTypo');
+    testMatch.like((error as DeveloperError).params, { fqn: 'unit-test.lazy.LazyTypo' });
+
+    catalog.$testReset();
+    lazyEntry<LazyReports>('unit-test.lazy.First');
+    lazyEntry<LazyReports>('unit-test.lazy.Second');
+    const several = await testTool.rejectionOf(setup().lifecycle.start());
+    assert.ok(several instanceof MultipleError);
+    assert.equal(several.items.length, 2);
+
+    // A known entry passes the start.
+    catalog.$testReset();
+    lazyEntry<LazyReports>('unit-test.lazy.LazyReports');
+    const started = setup();
+    await started.lifecycle.start();
+    await started.lifecycle.stop();
+  });
+
+  test('[common-t1479] a lazy entry made after the start is checked at its first use', async () => {
+    const { lifecycle } = setup();
+    await lifecycle.start();
+    const late = lazyEntry<LazyReports>('unit-test.lazy.LateTypo');
+    const next = setup();
+    // Made after a start, it is not held for another one.
+    await next.lifecycle.start();
+    const error = await testTool.rejectionOf(late.get());
+    assert.equal((error as DeveloperError).code, 'leyyo.core.catalog.unknown-entry');
+    await next.lifecycle.stop();
+    await lifecycle.stop();
   });
 });

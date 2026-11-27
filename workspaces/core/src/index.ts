@@ -372,6 +372,7 @@ export {
 } from './types/contract-names.ts';
 export type { DerivationContext, DerivedName } from './types/derived-name.ts';
 export { Catalog, catalog } from './catalog/catalog.ts';
+export { lazyEntry, type LazyEntry } from './catalog/lazy-entry.ts';
 export {
   defineUnit,
   Unit,

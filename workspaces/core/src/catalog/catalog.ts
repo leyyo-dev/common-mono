@@ -1,4 +1,5 @@
 import { DeveloperError } from '../errors/base.error.ts';
+import { MultipleError } from '../errors/multiple.error.ts';
 import type { Unit, UnitLoadOptions } from './unit.ts';
 
 /**
@@ -8,6 +9,18 @@ import type { Unit, UnitLoadOptions } from './unit.ts';
 interface CatalogLeyyo {
   /** Adds a unit; called by its constructor. */
   add(unit: Unit): void;
+  /**
+   * Notes the FQN of a `lazyEntry` made before the start, so the start checks that a unit lists
+   * it; after the start nothing is noted and the entry is checked at its first use.
+   */
+  expect(fqn: string): void;
+  /**
+   * Checks the noted FQNs; called by the start at the bootstrap stage. Later entries are checked
+   * at their first use.
+   * @throws {DeveloperError} `leyyo.core.catalog.unknown-entry` for an FQN that no unit lists.
+   * @throws {MultipleError} of those errors when several FQNs are unknown.
+   */
+  check(): void;
 }
 
 /** Every defined unit, and which unit holds which entry. */
@@ -23,12 +36,23 @@ export class Catalog {
       add: (unit) => {
         this._add(unit);
       },
+      expect: (fqn) => {
+        if (!this._isChecked) {
+          this._expected.add(fqn);
+        }
+      },
+      check: () => {
+        this._check();
+      },
     };
     return this._view;
   }
 
   private readonly _units = new Map<string, Unit>();
   private readonly _byEntry = new Map<string, Unit>();
+  /** FQNs of the lazy entries made before the start, checked by it. */
+  private readonly _expected = new Set<string>();
+  private _isChecked = false;
 
   /**
    * Adds a unit; called by its constructor.
@@ -73,14 +97,52 @@ export class Catalog {
   async resolve(fqn: string, options?: UnitLoadOptions): Promise<object> {
     const unit = this._byEntry.get(fqn);
     if (unit === undefined) {
-      throw new DeveloperError('leyyo.core.catalog.unknown-entry', `No unit lists ${fqn}`, {
+      throw this._unknown(
         fqn,
-        hint: 'catalog.resolve(...) loads the unit that lists the FQN among its entries; no defined unit lists it.',
-        fix: `Add ${fqn} to the entries of a unit: entries: { '${fqn}': () => import('./the-module.ts') }, and check the FQN for a typo.`,
-      });
+        'catalog.resolve(...) loads the unit that lists the FQN among its entries; no defined unit lists it.',
+      );
     }
     await unit.load(options);
     return unit.targetOf(fqn);
+  }
+
+  /**
+   * Forgets the lazy entries noted before a start and that a start checked them; the units stay,
+   * as their modules defined them when they loaded. Only for tests.
+   */
+  $testReset(): void {
+    this._expected.clear();
+    this._isChecked = false;
+  }
+
+  private _check(): void {
+    this._isChecked = true;
+    const unknown = [...this._expected].filter((fqn) => !this._byEntry.has(fqn));
+    // Checked once: a failed start does not leave them for the next one.
+    this._expected.clear();
+    const errors = unknown.map((fqn) =>
+      this._unknown(
+        fqn,
+        `lazyEntry('${fqn}') was made before the start, so the start checks that a defined unit lists the FQN among its entries; none does.`,
+      ),
+    );
+    const [first] = errors;
+    if (first !== undefined && errors.length === 1) {
+      throw first;
+    }
+    if (errors.length > 1) {
+      throw MultipleError.of(errors, 'Lazy entries name FQNs that no unit lists', {
+        fqns: unknown,
+      });
+    }
+  }
+
+  private _unknown(fqn: string, hint: string): DeveloperError {
+    return new DeveloperError('leyyo.core.catalog.unknown-entry', `No unit lists ${fqn}`, {
+      fqn,
+      hint,
+      fix: `Add ${fqn} to the entries of a unit: entries: { '${fqn}': () => import('./the-module.ts') }, check the FQN for a typo, and import the module that defines the unit before the start.`,
+    });
   }
 }
 
