@@ -417,11 +417,6 @@ See `docs/security-review-2026-11.md`.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [broker-8][mid] Make the Kafka producer idempotent and the consumer concurrent per partition: the
-  producer is created without `idempotent: true` (`workspaces/kafka/src/kafka.ts` near 154), so
-  retries may duplicate or reorder within a partition, against the per-record order of the outbox;
-  `consumer.run({ eachMessage })` (near 319) handles one message at a time across all partitions,
-  and a retry holds the line.
 - [broker-9][low] Add a consumer inbox: a dedup table per handler keyed by message id, so handlers need
   not be idempotent on their own (`base.ts` near 70 asks them to be).
 
