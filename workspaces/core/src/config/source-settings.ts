@@ -34,7 +34,10 @@ export interface SourceSettingsTool {
    * The settings of a value of `.configure(...)`: an object is the options; a reference names the
    * driver's config, read under the instance's name. The default name reads the driver's own
    * section; another name reads a fork of it, made once, with the name added to the prefix
-   * (`SQL_POSTGRES_REPORTS_*`) and the FQN, so its keys are known before the load.
+   * (`SQL_POSTGRES_REPORTS_*`) and the FQN, so its keys are known before the load. The section of
+   * a reference is demanded (`config.$leyyo.demand`): the start builds it before the first driver
+   * opens, together with every other section, so one `ConfigLoadError` names every missing key of
+   * every driver.
    * @throws {DeveloperError} `leyyo.<area>.no-config` for a reference to a driver without a config.
    */
   of<O extends object, C extends object>(
@@ -81,6 +84,9 @@ class SourceSettingsToolImpl implements SourceSettingsTool {
       );
     }
     const section = owner.name === defaultName ? own : this._forkOf(own, owner.name, owner);
+    // Read at bootstrap, so the start checks it with every other section in one pass (also for a
+    // connection that opens on its first use, `dsr.3.8`): one start lists every missing key.
+    config.$leyyo.demand(section);
     return { ref: value, own, section };
   }
 

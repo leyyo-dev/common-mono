@@ -15,6 +15,14 @@ export interface UncaughtOptions {
 
 const INSTALLED = Symbol.for('leyyo.core.uncaught');
 
+/** Errors their owner logged already (a failed start): the fatal handler adds no second line. */
+const reported = new WeakSet<object>();
+
+/** Whether `handleUncaught` was called in this process. */
+function isInstalled(): boolean {
+  return (globalThis as Record<symbol, boolean | undefined>)[INSTALLED] === true;
+}
+
 /**
  * What happens to an uncaught exception or an unhandled rejection: a `fatal` line, the writer
  * flushed (within the time limit), then the process ends.
@@ -32,7 +40,9 @@ export function $leyyoUncaughtHandler(
     // The process ends whatever the writer does: a line or a flush that throws must not reject
     // this handler, or its rejection would run it again, line after line, and never exit.
     try {
-      log.fatal(kind === 'exception' ? 'uncaught exception' : 'unhandled rejection', error);
+      if (typeof error !== 'object' || error === null || !reported.has(error)) {
+        log.fatal(kind === 'exception' ? 'uncaught exception' : 'unhandled rejection', error);
+      }
       const timeout = new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, options.flushTimeoutMs ?? 2000);
         // Where timers are objects (Node.js), the wait never keeps the process alive.
@@ -54,14 +64,44 @@ export function $leyyoUncaughtHandler(
  * written and flushed, and the platform decides about the isolate.
  */
 export function handleUncaught(options: UncaughtOptions = {}): void {
-  const slot = globalThis as Record<symbol, boolean | undefined>;
-  if (slot[INSTALLED] === true) {
+  if (isInstalled()) {
     return;
   }
-  slot[INSTALLED] = true;
+  (globalThis as Record<symbol, boolean | undefined>)[INSTALLED] = true;
   const handle = $leyyoUncaughtHandler(options);
   // Through the process host: `process` events on Node.js, the global error events of an isolate.
   processHost.onFatal((kind, e) => {
     void handle(kind, e);
   });
+}
+
+/**
+ * Ends the process with exit code 1 when `error`, logged already by its owner (a failed start of
+ * the lifecycle), is rethrown and nothing catches it: the rejection of `await lifecycle.start()` in
+ * an entry point. Without it Node.js would print the error a second time, as an uncaught trace. A
+ * caller that catches it keeps the process; the watch ends on the next turn of the event loop, by
+ * when Node.js has reported a rejection nobody handles. Another fatal error in that turn is
+ * handled as `handleUncaught` does, unless `handleUncaught` was called (it handles it then).
+ * @internal
+ */
+export function $leyyoExitWhenUncaught(error: unknown, options: UncaughtOptions = {}): void {
+  if (typeof error === 'object' && error !== null) {
+    reported.add(error);
+  }
+  const exit =
+    options.exit ??
+    ((code: number) => {
+      processHost.exit(code);
+    });
+  const stop = processHost.onFatal((kind, fatal) => {
+    stop();
+    if (fatal === error) {
+      exit(options.exitCode ?? 1);
+    } else if (!isInstalled()) {
+      void $leyyoUncaughtHandler(options)(kind, fatal);
+    }
+  });
+  const timer = setTimeout(stop, 0);
+  // Where timers are objects (Node.js), the watch never keeps the process alive.
+  (timer as { unref?: () => void }).unref?.();
 }

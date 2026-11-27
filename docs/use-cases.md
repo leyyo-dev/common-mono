@@ -1034,8 +1034,10 @@ revived from another service names a class this process has not loaded yet.
 **In NestJS.** `LazyModuleLoader` loads a module on demand, by an import the code writes.
 
 **What Leyyo offers.** `defineUnit(fqn, { deps, entries, setup })` lists its content by FQN up front
-and imports it on demand; `catalog.resolve(fqn)` loads the unit that holds a name. A load is all or
-nothing: a failed unit's providers are dropped and its instances shut down.
+and imports it on demand; `catalog.resolve(fqn)` loads the unit that holds a name, and
+`lazyEntry<T>(fqn)` gives a typed handle on a class of it (`load()` the class, `get()` the
+instance). A load is all or nothing: a failed unit's providers are dropped and its instances shut
+down.
 
 ```ts
 export const reportsUnit = defineUnit('velo.reports.ReportsUnit', {
@@ -1057,6 +1059,42 @@ export const reportsUnit = defineUnit('velo.reports.ReportsUnit', {
 **common-e1242** common-t302, common-t304
 
 **common-d1243** common-t298, common-t300, common-t301
+
+## A lazy class taken without a string or a cast, its FQN checked at start
+
+**Situation.** A controller takes a service from a lazily loaded unit on its first call. Written
+with a string and a cast at every call, a typo in the FQN or a wrong cast shows only when the first
+request reaches that handler, perhaps in production, days after the deploy.
+
+**In NestJS.** `LazyModuleLoader` is checked only when it runs: each handler writes the `import()`
+of the module and of the class and calls `load`, and a wrong path or class fails at that request.
+
+**What Leyyo offers.** `lazyEntry<T>(fqn)` names the class once, where the handle is made; the
+handler calls `get()` and has a typed instance. A handle made before the start is checked by the
+start: an FQN that no unit lists fails it (`leyyo.core.catalog.unknown-entry`, several at once as
+a `MultipleError`). A handle made after the start is checked at its first use; an entry that is not
+a class is `leyyo.core.catalog.not-a-class`.
+
+```ts
+import type { ReportsService } from './reports.service.ts';
+
+const reports = lazyEntry<ReportsService>('velo.shop.ReportsService');
+
+// in the handler
+return (await reports.get()).monthly('2026-11');
+```
+
+**What it brings.**
+
+- A typo in a lazy FQN fails the start, not the first request.
+- No cast and no string at the call; `import type` keeps the class out of the start.
+- `get(containerOf(this))` takes the instance from a container of its own.
+
+**common-u1486** common-t1476, common-t1477
+
+**common-e1487** common-t1479
+
+**common-d1488** common-t1478
 
 ## One middleware model on every transport
 
@@ -1457,6 +1495,35 @@ if (!healthChecks.has('broker-main')) {
 **common-e1260** common-t656, common-t368, common-t371, common-t1300
 
 **common-d1261** common-t370, common-t784, common-t789
+
+## Connections that open on their first use
+
+**Situation.** A service sends a mail or calls a payment provider once a day, and a web pod never
+consumes from the broker it publishes to. Opening every client at start makes every pod pay the
+connect at start, and a slow server of a rarely used client holds the start.
+
+**In NestJS.** A provider connects where its module creates it, usually at bootstrap; deferring it
+is code each provider writes on its own.
+
+**What Leyyo offers.** Every driver declares a `ConnectionDirection`: `inbound`, `outbound` or
+`mixed`. A host that starts its connection with `connections.start(spec)` opens it at start only
+when it is eager, inbound, or something inbound (a consumer, a worker, a subscriber) is mounted on
+it; otherwise it stays idle and opens on its first use (`ensureOpen()`), concurrent first uses
+sharing one open. Readiness counts an idle connection healthy (`{ connection: 'idle' }`).
+
+**What it brings.**
+
+- One driver opens at start in an application that consumes from it, and on first use in one that
+  only sends, with nothing written.
+- A listener mounted on a driver that only sends is a developer error
+  (`leyyo.core.connections.inbound-on-outbound`), not a listener that never receives.
+- A pod is not reported unready for a connection nothing has used yet.
+
+**common-u1489** common-t1481, common-t1482
+
+**common-e1490** common-t1483
+
+**common-d1491** common-t1484
 
 ## Tasks that run with the application's config
 

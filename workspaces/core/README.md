@@ -541,6 +541,31 @@ and the metrics, the API document and GraphQL introspection need their tokens. I
 warning; `npm run dev` of `leyyo new` states `DEPLOY_ENV=development` when the shell and `.env`
 state nothing.
 
+## The config of a start
+
+`lifecycle.start()` checks the whole config before the first driver opens: every section that
+`config.load()` builds, and the on-demand section of every driver given a config reference with
+`.configure(X_CONFIG)` (a fork of it under another name too), also one whose connection opens only
+on its first use. The problems of all of them come in one `ConfigLoadError`, one item per problem,
+so a pod started with half its environment names every missing key of the application, the infra
+packages and every configured driver in one start. When the config was loaded before the start
+(`config.load({ env })`), the start builds only the sections of the configured drivers that are not
+built yet, again in one pass.
+
+`config.load()` alone never builds an on-demand section: a driver that is imported but never
+configured makes no key required, and its section is built on its first read.
+
+```ts
+// main.ts
+await lifecycle.start();
+```
+
+A failed start shuts down what it created, moves the lifecycle to `failed`, and is logged once by
+`leyyo.core.Lifecycle` at `error` as `application start failed`, with `durationMs` and the error;
+then the error is thrown on. An entry point that only awaits the start, as above, ends with exit
+code 1 and no uncaught trace (`handleUncaught` writes no second line for it); a caller that catches
+the error keeps its process. A run of `leyyo run` logs `task failed` instead and exits with 1.
+
 ## Shutdown signals
 
 Node.js ends a process at once on `SIGTERM` when nothing listens to it, so a consumer would never
@@ -587,7 +612,7 @@ core always did, so a Node.js application changes nothing.
 - **Config at the first request**: a Worker gets its variables with the first request, not in
   `process.env`. `config.load({ env })` builds the default sources from them (the files of
   `config/` with `${VAR}` and `DEPLOY_ENV` taken from them, then the variables themselves); the
-  start then finds the config loaded.
+  start then finds the config loaded and builds only the sections of the configured drivers.
 
   ```ts
   export default {
@@ -628,18 +653,53 @@ Work that needs the application's config and connections without serving (creati
 and indexes, replaying dead letters) is a task: a package defines it with
 `tasks.define({ name: 'entity.schema', description, run(args) })`, and `leyyo run entity.schema
 [args]` runs it. The CLI starts the application's entry with `LEYYO_TASK` and `LEYYO_TASK_ARGS`
-(a JSON array); `lifecycle.start()` then runs the bootstrap stage only (the connections open, no
-server listens), runs the task, shuts down and exits, with 1 when the task failed. Hosts that take
+(a JSON array); `lifecycle.start()` then runs the bootstrap stage only (the connections that open
+at start open, the others on their first use; no server listens), runs the task, shuts down and exits, with 1 when the task failed. Hosts that take
 messages (listeners, workers, subscribers) check `tasks.isTask` and do not mount them.
 `LEYYO_TASK=list` (`leyyo run` without a task) prints the tasks.
+
+## Lazy units
+
+A unit lists classes by FQN and imports their modules on demand; a handle made with `lazyEntry`
+loads one of them without a string or a cast at the call:
+
+```ts
+// reports.unit.ts
+defineUnit('velo.shop.ReportsUnit', {
+  entries: { 'velo.shop.ReportsService': () => import('./reports.service.ts') },
+});
+
+// reports.controller.ts
+import type { ReportsService } from './reports.service.ts';
+
+const reports = lazyEntry<ReportsService>('velo.shop.ReportsService');
+
+// in a handler: the first call loads the unit, later calls find it loaded
+return (await reports.get()).monthly('2026-11');
+```
+
+- `lazyEntry<T>(fqn)` gives a `LazyEntry<T>`: `fqn`, `load(options?)`, which loads the unit and
+  returns the class, and `get(container?)`, which loads the unit into the container and returns
+  the instance from it. Without a container it is the process-wide one; a class created by a
+  container of its own passes `containerOf(this)`. Take the class with `import type`, so the
+  handle does not import it at start.
+- A handle made before the start is checked by the start, at its bootstrap stage: an FQN that no
+  unit lists fails the start with `leyyo.core.catalog.unknown-entry`, and several such FQNs with a
+  `MultipleError` of those errors. The module that defines the unit is imported before the start.
+  A handle made after the start is checked at its first use, with the same error.
+- An entry whose target is not a class (a token, a value) is `leyyo.core.catalog.not-a-class` for
+  `lazyEntry`; `catalog.resolve(fqn)` loads any entry and returns its target as an `object`, and
+  `catalog.unitOf(fqn)` tells the unit of a name without loading it.
 
 ## Required and optional connections
 
 Every connection of a data source (a database, a cache, a broker) is required, caches too; its
-setup says `.optional()` on purpose. The hosts of the packages open them through
-`connections.open({ area, name, open, unavailable })`:
+setup says `.optional()` on purpose. The hosts of the packages hand the core a spec,
+`{ area, name, open, unavailable, direction, isEager }`, through `connections.open(spec)`,
+`connections.start(spec)` or `connections.register(spec)`:
 
-- A required connection that cannot open stops the start, as before.
+- A required connection whose open fails at start stops the start; one opened on its first use
+  rethrows the error of its open there, and its next use tries again.
 - An optional one is logged once as `connection down`, tried again in the background (1 s,
   doubling up to 30 s, each wait with equal jitter: a random value between half of the step and
   the step, so pods that lost the same server do not come back to it at the same moment) and
@@ -650,6 +710,29 @@ setup says `.optional()` on purpose. The hosts of the packages open them through
 - The packages that take a connection from the pool tell who uses it (`use('OrderRepo')`);
   the full report of `/infra/ready` of `@leyyo/app-infra` (for the holder of the metrics
   credentials) shows `required` and `usedBy` for each connection.
+
+### When a connection opens
+
+`direction` is a `ConnectionDirection` (`ConnectionDirectionItems`): `inbound` for a driver that
+takes calls or messages (an HTTP server, a scheduler), `outbound` for one that only makes calls
+(an HTTP remote, a cache, a mail client), `mixed` for both (a broker, a queue, a database); a spec
+without one is `mixed`.
+
+- `connections.open(spec)` opens the connection now.
+- `connections.start(spec)` opens it at start only when it should (`shouldOpenAtStart`): it is
+  eager (`isEager`, the `eager: true` of its setup), its driver is `inbound`, or something inbound
+  was mounted on it before (`connections.register(spec)`, then `use('OrderListener', 'inbound')`;
+  `hasInbound`). Otherwise it stays idle (`isIdle`) and opens on its first use.
+- `connection.ensureOpen()` is that first use: it does nothing once the connection opened, and
+  concurrent first uses wait on one open. An optional connection known to be down fails at once;
+  one whose open fails is marked down, tried again in the background, and the error comes out. A
+  connection whose area was stopped (`connections.stop(area)`, at shutdown) never opens again and
+  fails with its unavailable error.
+- `use(user, 'inbound')` on an `outbound` connection is `leyyo.core.connections.inbound-on-outbound`:
+  nothing can listen on a driver that only sends. `assertInbound(user)` makes the same check
+  without making the connection open at start, for a listener held back until it is started.
+- Readiness counts an idle connection healthy: a health check whose `connection` is idle does not
+  run and answers `UP` with `{ connection: 'idle' }`, plus what its `idleDetails()` gives.
 
 ## Health checks, metrics and drain needs
 

@@ -162,6 +162,21 @@ export interface ConfigLeyyo {
    * about; the lifecycle logs them once, so `@Suppress` on a config class silences them.
    */
   warnings(): readonly ConfigWarning[];
+  /**
+   * Marks an on-demand section that will be read when the application starts (the section of a
+   * driver given a config reference with `.configure(...)`, the leyyo `dsr` rule), so the start
+   * builds it before the first driver opens: `loadForStart` checks it with every other section
+   * and reports the problems of all of them in one `ConfigLoadError`. `config.load()` alone never
+   * builds it, as an imported driver never makes its keys required.
+   */
+  demand(cls: AnyClass): void;
+  /**
+   * Loads the config of a start: every section `load` builds and every demanded one, all checked
+   * in one pass. When the config was loaded before, only the demanded sections not built yet are
+   * built, again in one pass.
+   * @throws {ConfigLoadError} with one error per problem, of every section.
+   */
+  loadForStart(): void;
 }
 
 /** A warning of the config load: a key that likely is a typo, an alias that differs. */
@@ -335,6 +350,8 @@ export class ConfigEngine {
   private _warnings: readonly ConfigWarning[] = [];
   private readonly _changes = new ChangeRegistrations((cls) => this._changeSection(cls), 'config');
   private _view: ConfigLeyyo | undefined;
+  /** On-demand sections read at start (`$leyyo.demand`), built with the others by `loadForStart`. */
+  private readonly _demanded = new Set<AnyClass>();
 
   /**
    * Members only leyyo packages use.
@@ -356,6 +373,16 @@ export class ConfigEngine {
         stage: (layer, values) => this._stage(layer, values),
       }),
       warnings: () => this._warnings,
+      demand: (cls) => {
+        this._demanded.add(resolveForward(cls));
+      },
+      loadForStart: () => {
+        if (this._isLoaded) {
+          this._loadDemanded();
+        } else {
+          this._load({}, true);
+        }
+      },
     };
     return this._view;
   }
@@ -430,6 +457,11 @@ export class ConfigEngine {
    * `leyyo.core.config.env-with-sources` for `env` with own sources.
    */
   load(options: ConfigLoadOptions = {}): readonly string[] {
+    return this._load(options, false);
+  }
+
+  /** `load`, with the demanded on-demand sections too when `withDemanded`. */
+  private _load(options: ConfigLoadOptions, withDemanded: boolean): readonly string[] {
     if (options.env !== undefined) {
       this._sources = this._defaultsOf(options.env, options.sources !== undefined);
       this._isDefault = true;
@@ -438,7 +470,9 @@ export class ConfigEngine {
       this._isDefault = false;
     }
     const sections = this._sections();
-    const built = this._buildAll(sections.filter((s) => this._isActive(s)));
+    const built = this._buildAll(
+      sections.filter((s) => this._isActive(s) || (withDemanded && this._demanded.has(s.cls))),
+    );
     this._commit(built);
     this._clear(built.values());
     this._isLoaded = true;
@@ -608,7 +642,32 @@ export class ConfigEngine {
     this._isLoaded = false;
     this._warnings = [];
     this._changes.clear();
+    this._demanded.clear();
     configCommits.fire();
+  }
+
+  /**
+   * Builds the demanded sections that are not built yet in one pass, after a load: one
+   * `ConfigLoadError` holds the problems of all of them.
+   */
+  private _loadDemanded(): void {
+    const pending = this._sections().filter(
+      (s) => this._demanded.has(s.cls) && !this._instances.has(s.cls) && !this._off.has(s.cls),
+    );
+    if (pending.length === 0) {
+      return;
+    }
+    const built = this._buildAll(pending);
+    this._commit(built);
+    this._clear(built.values());
+    const warnings = [...built.values()].flatMap((b) => b.warnings);
+    if (warnings.length > 0) {
+      // The lifecycle logged the warnings of the earlier load; these are logged here, once.
+      this._warnings = [...this._warnings, ...warnings];
+      for (const warning of warnings) {
+        emitConfigWarning(warning);
+      }
+    }
   }
 
   /** Whether a load builds the section: always, or once it was read when it is on demand. */

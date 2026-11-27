@@ -331,6 +331,28 @@ See `docs/security-review-2026-11.md`.
 - [common-1480][mid] Name the missing keys when a named connection's config cannot load: a task
   failing on `SQL_POSTGRES_FLEET_*` logs only `ConfigLoadError: Config could not be loaded`
   (leyyo-site, /tutorial-entities/, 2026-11-27)
+- [common-1485][mid] Make `[common-t1074]` (a large object checks its keys in linear time,
+  `workspaces/core/test/testing.test.ts`) robust on a loaded machine: it measures wall time and
+  fails under load (three commits of 2026-11-25 to 2026-11-27 had to retry it); compare the work
+  done (comparisons counted, or the ratio of two sizes measured in the same run) instead of a fixed
+  time (2026-11-27).
+- [common-1493][mid] Refuse to start in production when hub messages are unsigned: with
+  `DEPLOY_ENV=production` and no signing key unsigned hub messages are accepted with only the
+  warning `leyyo.core.hub.signature.none`; make the missing key a start error there (the user,
+  2026-11-27, on Claude's proposal) (leyyo-site, /tutorial-production/, 2026-11-27)
+- [common-1494][mid] Keep the hub over the app's own broker (`brokerHookTransport`) from publishing
+  source hooks (`sql.closed`, `queue.closed`, `broker.opened`) before the broker connects and after
+  it closes: every start and stop logs "a hook failed / leyyo.broker.not-open" and a "connection
+  down", also in tasks (the tutorial limits `areas: ['logger']`; the first-use open of broker-308
+  may cover the start side) (leyyo-site, /tutorial-production/, 2026-11-27)
+- [common-1495][low] Log the steps of a stop at info/debug: consumers leaving, the worker stopping,
+  connections closing; today only "shutting down" and "application stopped" (leyyo-site,
+  /tutorial-production/, 2026-11-27)
+- [common-1496][low] Smaller start and info points: routes answer before "application started" is
+  logged (the hub starts after the server listens); the hub's broadcast consumer reads only messages
+  after it joined, so a level change sent at start is lost (`HUB_LOGGER_SHOULD_FETCH_ON_START` needs
+  someone to answer); `/infra/info` `coreVersion` is the resolved version (leyyo-site,
+  /tutorial-production/, 2026-11-27)
 
 ## app
 
@@ -448,6 +470,11 @@ See `docs/security-review-2026-11.md`.
 - [broker-326][mid] Find why `[broker-t314]` and `[broker-t315]` (kafka) and `[broker-t300]` (gcp, a
   120 s timeout) fail against `my-kafka` and the Pub/Sub emulator; they failed without the
   broker-308 changes too (2026-11-27).
+- [broker-329][mid] Carry the trace across Kafka and pg-boss: the message carries `traceparent`, but
+  the listener's error line has no `traceId` and the mail job runs under another trace id; the
+  consumer and the queue worker start their span as a child of the message's trace (queue-mono's
+  worker too; the correlation id already flows end to end) (leyyo-site, /tutorial-production/,
+  2026-11-27)
 
 ## bucket
 

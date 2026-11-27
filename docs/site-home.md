@@ -799,9 +799,11 @@ export const reportsUnit = defineUnit('velo.orders.ReportsUnit', {
 // report.facade.ts
 import type { ReportService } from './report.service.js';
 
-const Service = (await catalog.resolve('velo.orders.ReportService')) as typeof ReportService;
-return container.get(Service).build();
+const reports = lazyEntry<ReportService>('velo.orders.ReportService');
+
+return (await reports.get()).build();
 // The unit's hooks run: @OnBootstrap and @OnReady when it loads, @OnShutdown at stop.
+// A typo in the FQN fails the start, not the first report.
 ```
 
 Both sides drop a failed load and let a later one try again (Nest since 12.5: `removeModules` in

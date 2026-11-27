@@ -105,7 +105,12 @@ params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
 - **Phase 2b, catalog and lazy units** (`workspaces/core/src/catalog`): `defineUnit(fqn, { deps,
 entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog.unitOf(fqn)`
   knows the unit of a name before anything loads (the old predictor) and
-  `catalog.resolve(fqn)` loads it (the old lazy). `unit.load()` is deduplicated, loads deps
+  `catalog.resolve(fqn)` loads it (the old lazy). `lazyEntry<T>(fqn)` is a typed handle on a
+  class entry (`fqn`, `load(options?)` the class, `get(container?)` the instance; an entry that is
+  not a class is `leyyo.core.catalog.not-a-class`); one made before the start is checked at its
+  bootstrap stage, so an FQN that no unit lists fails the start (`leyyo.core.catalog.unknown-entry`,
+  several in a `MultipleError`), one made later at its first use (2026-11-27). `unit.load()` is
+  deduplicated, loads deps
   first (load cycles: `leyyo.core.unit.cycle`), imports the entries, checks every entry FQN
   exists (`entry-missing`), runs `setup` (async allowed; `container.$leyyo.provideLate` works after the lock,
   new keys only). Before the start the start covers the unit; while ready/running its
@@ -785,6 +790,15 @@ defaultName)` turns what `.configure(...)` takes into `SourceSettings` (the opti
   came before a backend is handed to it when it is plugged in. `@leyyo/app-infra` plugs in its
   `health`, `metrics` and `shutdown` when it is imported, so the packages of the outside systems
   stop importing it (`prd.3.5`); `testTool.infra()` is their recording fake.
+- **Connections opened on first use** (`workspaces/core/src/provider/connections.ts`,
+  2026-11-27): `ConnectionDirection` (`inbound`, `outbound`, `mixed`, the default) and `isEager` in
+  the `ConnectionSpec`; `connections.register(spec)` makes a connection known without opening it,
+  `connections.start(spec)` opens it only when `shouldOpenAtStart` (eager, inbound, or with an
+  inbound user: `use(user, 'inbound')`), else it stays idle (`isIdle`) until
+  `Connection.ensureOpen()`, which shares one open among concurrent first uses. An inbound user of
+  an outbound connection is `leyyo.core.connections.inbound-on-outbound` (`assertInbound` checks
+  it without opening at start). A health check whose connection is idle does not run and answers
+  `UP` with `{ connection: 'idle' }` and `HealthCheckSpec.idleDetails`.
 - **One name for logs and traces** (2026-11-09): `callAttributes` reads the call fields whose
   rule names an `attribute`; the logger writes them to every line (`LogRecord.attributes`, ECS
   fields typed in its template) and `tracing` to the span, with `ctx.kind` and

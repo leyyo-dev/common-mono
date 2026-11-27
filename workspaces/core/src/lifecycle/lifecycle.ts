@@ -25,6 +25,7 @@ import { settings as globalSettings, type SettingsEngine } from '../config/setti
 import { finishSetup } from './setup.ts';
 import { tasks, type TaskRequest } from './tasks.ts';
 import { processHost } from './process-host.ts';
+import { $leyyoExitWhenUncaught } from '../log/uncaught.ts';
 import { shutdownSignals } from './shutdown-signals.ts';
 import { lifecycleExtensions } from './extensions.ts';
 import { catalog } from '../catalog/catalog.ts';
@@ -243,8 +244,13 @@ export class Lifecycle {
 
   /**
    * Starts the application: resolves the providers, creates the instances that have hooks, runs
-   * the bootstrap hooks, locks the registry and the container, runs the ready hooks.
+   * the bootstrap hooks, locks the registry and the container, runs the ready hooks. The config is
+   * checked first as a whole, the sections of the drivers given a config reference included, so a
+   * start that fails on config names every missing key at once. A failed start is logged
+   * (`application start failed`) and rethrown; when nothing catches the rejection (an entry point
+   * that only awaits it), the process ends with exit code 1 instead of an uncaught trace.
    * @throws {DeveloperError} `leyyo.core.lifecycle.invalid-transition` unless the state is `define`.
+   * @throws {ConfigLoadError} with every problem of the config, of every section.
    * @throws {BaseError} The first error of the start (a `MultipleError` of providers, a hook error...).
    */
   start(): Promise<void> {
@@ -260,9 +266,9 @@ export class Lifecycle {
       // Lines written while starting wait until the log providers and format are known.
       logger.$leyyo.hold();
       const isConfigLoaded = this._config.isLoaded;
-      if (!isConfigLoaded) {
-        this._config.load();
-      }
+      // Every section, the drivers' demanded ones too (`.configure(X_CONFIG)`), in one pass before
+      // the first driver opens: one start reports every missing key in one `ConfigLoadError`.
+      this._config.$leyyo.loadForStart();
       // The developer's to-dos hold the problems of this run only.
       if (developerTodos.isOn) {
         developerTodos.clear();
@@ -386,6 +392,14 @@ export class Lifecycle {
         // never ends (a stuck transport) must not keep the task's process alive.
         await this._within(logger.flush(), this._flushTimeoutMs(), 'log flush timed out');
         processHost.exit(1);
+      } else {
+        // The start failure is a log line of its own, whoever calls `start`; an entry point that
+        // only awaits it (`await lifecycle.start()`) ends with exit code 1 instead of a trace.
+        log.error('application start failed', e, {
+          durationMs: Math.round(performance.now() - started),
+        });
+        await this._within(logger.flush(), this._flushTimeoutMs(), 'log flush timed out');
+        $leyyoExitWhenUncaught(e);
       }
       throw e;
     }
