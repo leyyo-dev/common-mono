@@ -328,6 +328,9 @@ See `docs/security-review-2026-11.md`.
 - [common-1457][low] Make the date cast strict: `"2020-02-30"` becomes 2020-03-01 and `"2021-02-29"` 2021-03-01, and a date-time without an offset (`"2020-01-01T10:00"`) is read in the server's time zone while a date alone is UTC (`workspaces/core/src/types/builtins.ts` near 305–312). Check that the parsed year, month and day equal the text, and read a missing offset as UTC (or require one).
 - [common-1458][low] Let `learnPii` learn the strings inside a `@Pii` list or record too: it returns unless the value is a string (`workspaces/core/src/pipeline/input.ts` near 177–187), so `@Pii() emails: string[]` never reaches `knownPii` and a later bare copy (an echoed database error) is not masked. Walk the items and values with `fieldMasker.each`.
 - [common-1459][low] Bound and document the untyped parts of an input: `unknown`, `any` and `object` fields and `allow` extras keep own `__proto__` and `constructor` keys and have no depth or key limits, so application code that does `Object.assign(target, dto.meta)` or a deep merge sets prototypes, and the comment of server-mono's input suite ("the input pipeline drops the keys a type does not declare") does not hold for them; `cast`/`tryCast` default `maxItems`/`maxKeys` to `Infinity` (`workspaces/core/src/types/walk.ts` near 238–239), only `parseInput` applies the `INPUT_*` limits. Apply `maxDepth`/`maxKeys` to those payloads in the walk, and say it in the docs of `unknown` and `allow`.
+- [common-1480][mid] Name the missing keys when a named connection's config cannot load: a task
+  failing on `SQL_POSTGRES_FLEET_*` logs only `ConfigLoadError: Config could not be loaded`
+  (leyyo-site, /tutorial-entities/, 2026-11-27)
 
 ## app
 
@@ -685,6 +688,12 @@ manifest`).
 ### From impala IAM (user, 2026-11-25)
 
 - [cli-470][low] Add `leyyo generate` kinds for a security provider (a subclass of a provider of `@leyyo/security-*`, with `@Fqn(FQN)`) and a policy (leyyo-site `/tutorial-security/`, 2026-11-25).
+- [cli-502][mid] Let an explicit `@Field` win over `@Infer` on a relation or enum field
+  (`@Field('object') @Relation(...) brand?: { id: string }`): `leyyo gen` still tries to write the
+  TS type and fails with "this kind of type has no type expression" (leyyo-site,
+  /tutorial-entities/, 2026-11-27)
+- [cli-503][mid] Refuse two types that share one FQN in `leyyo gen` (`velo.rentals.BikeRef` declared
+  in two files is merged silently today) (leyyo-site, /tutorial-entities/, 2026-11-27)
 
 ## cloud
 
@@ -932,6 +941,24 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### From impala IAM (user, 2026-11-25)
 
 - [entity-551][low] Publish an entity store on SQLite (`@leyyo/entity-sqlite`) for tutorials and small services; the rentals tutorial of the site uses plain `@leyyo/sql-sqlite` with migrations for lack of it.
+- [entity-629][mid] Check the filter operators of literal-typed fields and of portion paths against
+  their type (entity-35 left them): `includes` on `kind: BikeKind` answers 200 with no items instead
+  of 422, and `brand.country.id` with `true` is not checked (leyyo-site, /tutorial-entities/,
+  2026-11-27)
+- [entity-630][mid] Fail a missing repository at mount or start, not at the first call
+  (`leyyo.entity.no-repository`, a 500 today), and find a repository module that nothing imports
+  (leyyo-site, /tutorial-entities/, 2026-11-27)
+- [entity-631][mid] Let a client bring a record back over HTTP: `EntityApi` has no recover route and
+  `DELETE` answers 204 without the trash id (the tutorial adds its own `POST /bikes/:id/recover`
+  through `repo.stateIn`) (leyyo-site, /tutorial-entities/, 2026-11-27)
+- [entity-632][mid] Record the task as `createdBy` of the writes a task makes
+  (`fleet.import-bikes`), not the lifecycle state (`{ kind: 'app', source: 'lock' }`) (leyyo-site,
+  /tutorial-entities/, 2026-11-27)
+- [entity-633][low] Plan an index for a nested portion path that is `@Filterable`
+  (`brand.country.id`), as `entity.schema` does for a relation (`brand.id`) (leyyo-site,
+  /tutorial-entities/, 2026-11-27)
+- [entity-634][low] Create the PostgreSQL schema named in `.schema('velo_fleet')` in `entity.schema`
+  when it is missing (leyyo-site, /tutorial-entities/, 2026-11-27)
 
 ## file
 
