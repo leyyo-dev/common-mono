@@ -335,7 +335,10 @@ Transports carry two things of a context to the next service; services never wri
   reads the local value when the service set one, else the inbound one, else its default, and
   `toHeaders` carries an inbound value on to the next hop until a local one replaces it. An
   inbound value never freezes a `setOnce` field: the first local set (the tenant or the caller
-  identity written by the authentication) replaces it and only then freezes the field. The call's
+  identity written by the authentication) replaces it and only then freezes the field. A later
+  local set throws `leyyo.core.asl.set-once` (also in a fork) instead of overwriting: the tenant or
+  the identity the call started with stays for the whole call, so code further down cannot switch
+  the rest of the call to another one without it showing. The call's
   language and locale from the baggage go through the language policy like `callLanguage.set`;
   a tag it does not accept is dropped. Other fields get such a check with
   `aslInboundFilter(ruleSet.tokens.field, (value) => kept ?? undefined)`, set next to their rule
@@ -701,6 +704,12 @@ return (await reports.get()).monthly('2026-11');
 - An entry whose target is not a class (a token, a value) is `leyyo.core.catalog.not-a-class` for
   `lazyEntry`; `catalog.resolve(fqn)` loads any entry and returns its target as an `object`, and
   `catalog.unitOf(fqn)` tells the unit of a name without loading it.
+- A unit names the units it needs in `deps`, each as a function
+  (`() => import('@leyyo/core').then((m) => m.coreUnit)`), called when the unit loads, before its
+  own entries. Defining a unit therefore imports none of its deps: a unit that is never loaded
+  never brings its dependencies' modules into the cold start, and a dep of another package is
+  reached through `import()` only then. Two units that list each other fail the load with
+  `leyyo.core.unit.cycle`.
 
 ## Required and optional connections
 
@@ -874,6 +883,10 @@ class StockService {
   `next(args?)` runs the next interceptor, then the method, with other arguments when given.
 - The interceptors of one method run in their written order, the first outermost; `after: [Other]`
   puts one inside another whatever the order. The chain is planned once per class and method.
+  The order is a stable topological sort (`stableTopologicalSort`, also behind the middleware of
+  the pipeline and the `after` / `before` of lifecycle hooks): what no constraint moves keeps its
+  place in the order given (here the written one), and an `after` moves only what it names, so
+  the order can be read from the code and one new constraint does not reshuffle the rest.
 - The method is wrapped where the decorator is written: a subclass that overrides it writes the
   decorators again.
 

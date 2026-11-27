@@ -21,15 +21,6 @@ is in `docs/STATUS.md`.
   - A check or rule reports field-path errors into the same 422, in the body shape of the input pipeline and entity-610.
   - Fetches over arrays (`lines[].productId`) are one fetch, not one per item. Uniqueness stays at the write (common-1391 decision A, sql-282).
 
-- [common-1418][low] Write the reason next to three decisions the docs only state (found by leyyo-site, 2026-11-26):
-  - leyyo/http-mono `workspaces/base/README.md`: one client per target service; an address-guard refusal is never retried; the metrics are labelled by `name`.
-  - leyyo/caller-mono `workspaces/session/README.md` (near 37 and 85): a session is written only when it changed; no cookie is sent for an empty session.
-  - leyyo/i18n-mono `docs/design.md` (near 270): locales are sealed at the first call.
-  - leyyo/common-mono core (DI): why a unit's `deps` are functions (`unit.ts` near 27), why `setOnce` throws instead of overwriting, why the topological order is stable.
-  - leyyo/flow-mono: when to pick the engine, a saga or a state machine; why fsm JSON keeps its functions in code; why orchestration over choreography; why compensation runs in reverse order; and that cancelling a parent run cancels its callees' tasks (written nowhere).
-  - leyyo/entity-mono: why relays share work by claims instead of electing one leader relay.
-  - leyyo/util-mono `util-circuit`: why the half-open state makes trial calls.
-
 - [common-1416][low] Say why an empty text is refused in a `PlainText` list: it fails as "Expected leyyo.core.PlainText at $.extras[0], got string", with no hint that it was empty (found by leyyo-site, 2026-11-26).
 
 - [common-1414][low] Let a test drop one config section (a reset per section), so an `@Infer` config section can be shown beside others in one process (found by leyyo-site, 2026-11-26).
@@ -353,6 +344,10 @@ See `docs/security-review-2026-11.md`.
   after it joined, so a level change sent at start is lost (`HUB_LOGGER_SHOULD_FETCH_ON_START` needs
   someone to answer); `/infra/info` `coreVersion` is the resolved version (leyyo-site,
   /tutorial-production/, 2026-11-27)
+- [common-1503][low] Mark a `connections` entry open when a dependent driver opens its shared root
+  with `connect()` directly (the search/vector/pubsub/timeseries forks over cache-redis or
+  sql-postgres): the root stays idle in `connections`, so its health check skips the ping until
+  something calls `ensureOpen` (broker-308, 2026-11-27).
 
 ## app
 
@@ -425,7 +420,6 @@ See `docs/security-review-2026-11.md`.
 - [broker-309][mid] Let a listener's handler load on its first message (the user, 2026-11-27; widened the same day to a shared rule): the subscription (topic or queue, group, options: retry, DLQ, concurrency) declared by FQN in a unit entry, as scheduler-230 does for jobs; the listener connects and subscribes at start, the handler's file (and its heavy imports) loads on the first message; a load failure sends the message to retry or the DLQ, never stops the listener. Opt-in: a class mounted with its decorator stays eager (a decorator cannot make its own file lazy); the docs recommend it for rare and heavy handlers. Scope: broker-mono consumers, queue-mono workers, pubsub-mono and mqtt-mono subscribers, and websocket-mono gateway message handlers (on the first connection; the server keeps listening for upgrades, and `socket.io` may load on the first upgrade, its cost stated).
   - Decided (the user, 2026-11-27): `listeners.lazy(entry, { topics, group, retry, dlq, concurrency })`, the twin of `scheduler.lazy`, taking a `LazyEntry` or an FQN; a shared lazy-declaration helper in core (`handler/lazy-host.ts`) for the scheduler, broker, queue, pubsub, mqtt and websocket; phase 3.
 - [broker-305][low] Fix the hint of `leyyo.broker.invalid-data-version` (`workspaces/base/src/base.ts` near 1675): consumers drop only an invalid version, not every other one (README near 119) (found by leyyo-site, 2026-11-26).
-- [broker-306][low] Write `docs/design.md` for leyyo/broker-mono, leyyo/pubsub-mono and leyyo/queue-mono: the reasons now scattered over READMEs and JSDoc, among them why a consumer group is `<service>.<purpose>` (`nam.9.6`) (found by leyyo-site, 2026-11-26).
 
 - [broker-298][low] Read the lag of the consumers at the health check on the other drivers, each in one cheap call (`WireConsumer.lag`; Kafka and memory have it since 2026-11-26): RabbitMQ the `messageCount` of a passive declare of the group's queue, NATS the `num_pending` of the consumer info, SQS `ApproximateNumberOfMessages`, Service Bus the `activeMessageCount` of the subscription; Pub/Sub has none without Cloud Monitoring. The same in leyyo/queue-mono (`WireProcessor.waiting`; BullMQ and memory have it): pg-boss the queue size, SQS its approximate count. Decide whether pubsub-mono and mqtt-mono check their readers too (the shared messaging rules).
 
@@ -1589,6 +1583,9 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 - [queue-8][low] bullmq throws a bare `BaseError` (`bullmq/src/bullmq.ts` near 406); give it a class
   (g:err.1.2).
+- [queue-233][mid] Find why `[queue-t51]` (`workspaces/bullmq/test/cluster.test.ts`, a delayed job
+  waits for its time) times out on the Redis Cluster (`my-redis-cluster`, ioredis "Command timed
+  out"); it failed before the changes of 2026-11-27 too.
 
 ## rule
 
@@ -1750,6 +1747,10 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### Edge readiness (user, 2026-11-22)
 
 - [search-28][low] Add OpenSearch and Elasticsearch over a fetch transport, and Typesense, for edge (`docs/edge.md`, "After 1.0").
+- [search-372][mid] Keep a seed history in search-migrate as vector-migrate does: with
+  `SEARCH_SEED_ON_START` a search seed has no history marker, so nothing records that it ran
+  (vector's seed runner reads and writes one, which is also its first use of the store) (found with
+  search-t370, 2026-11-27).
 
 ## security
 
@@ -2048,6 +2049,11 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [sql-22][mid] Give the other data source bases (document, cache, broker, queue, pubsub, ...) the `connectionScope` option that `@leyyo/sql` has since 2026-11-27 (`SqlConnectionScope`, `connectionScopes` of the driver, `leyyo.sql.unsupported-scope`; sql-mono `docs/design.md` section 5) (`docs/edge.md` E9).
 - [sql-23][low] Connect on the first call instead of at `@OnBootstrap` where the scope is a request; `connect()` is already idempotent (`base.ts` near 293) (`docs/edge.md`, "After 1.0").
 - [sql-24][low] Add edge drivers: Neon serverless (an optional client factory for `pg.Pool` in `postgres.ts` near 24), PlanetScale, D1, libsql/Turso, TiDB serverless (`docs/edge.md`, "After 1.0").
+- [sql-313][low] Find why knex `[sql-t123]` (knex on the pool of Oracle) times out on one of its
+  pools against `my-oracle`; it fails without the changes of 2026-11-27.
+- [sql-314][low] Decide whether the knex and Kysely layers open lazily too: they still open at their
+  bootstrap and re-export `knex` / `kysely` from their main entries, because `kx.native` is
+  synchronous (broker-308, 2026-11-27).
 
 ## template
 
@@ -2167,6 +2173,10 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [vector-10][low] `docs/design.md` puts metrics out of scope (they exist) and its errors table misses
   `VectorTimeoutError`.
+- [vector-222][mid] Find why `[vector-t37]` fails on Chroma (an upsert merges the metadata instead
+  of replacing it) and why Milvus `[vector-t143]` and the shared suite's open fail with
+  `VectorUnavailableError (connect)` against `my-chroma` / `my-milvus`; both fail without the
+  changes of 2026-11-27.
 
 ## webhook
 

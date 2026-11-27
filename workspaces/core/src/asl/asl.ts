@@ -245,7 +245,7 @@ export class Asl implements CallScope {
         {
           key: key.fqn,
           hint: 'The key was frozen after its first write, so later code can trust the value (e.g. the caller identity).',
-          fix: `Set ${key.fqn} once, where the call starts; to use another value for nested work, run it in its own context: asl.fork(kind, () => ...).`,
+          fix: `Set ${key.fqn} once, where the call starts; a fork keeps it, so work that needs another value starts a context of its own: asl.run(kind, () => ..., { correlationId: asl.correlationId }).`,
         },
       );
     }

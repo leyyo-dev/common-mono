@@ -239,7 +239,7 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
         {
           key: field.token.fqn,
           hint: 'The field has setOnce in its rule, so the first value of a context stays (e.g. a tenant or the caller identity).',
-          fix: `Set ${field.token.fqn} once, where the call starts; nested work that needs another value runs in its own context (asl.fork(kind, () => ...)), or drop setOnce from its rule.`,
+          fix: `Set ${field.token.fqn} once, where the call starts; a fork keeps it, so work that needs another value starts a context of its own (asl.run(kind, () => ..., { correlationId: asl.correlationId })), or drop setOnce from its rule.`,
         },
       );
     }
