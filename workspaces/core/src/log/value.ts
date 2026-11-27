@@ -274,7 +274,8 @@ export function toLogFields(
 ): Readonly<Record<string, unknown>> | undefined {
   const merged: Record<string, unknown> = {};
   for (const source of sources) {
-    const copy = logCopyOf(source);
+    const whole = logCopyOf(source);
+    const copy = whole === UNREADABLE ? fieldsCopyOf(source) : whole;
     if (typeof copy !== 'object' || copy === null) {
       continue;
     }
@@ -296,13 +297,44 @@ export function toLogFields(
   return plain as Record<string, unknown>;
 }
 
-/** The log copy of a value: DTOs by their class (`@Pii`, `@Secret`, `@Exclude`, masked types). */
+/** What a log writes for a value whose copy or reading threw. */
+const UNREADABLE = '[Unreadable]';
+
+/**
+ * The log copy of a value: DTOs by their class (`@Pii`, `@Secret`, `@Exclude`, masked types).
+ * `[Unreadable]` when the copy throws (a pipe, a getter, a Proxy): never the value itself, which
+ * would put its personal data into the log unmasked.
+ */
 function logCopyOf(value: unknown): unknown {
   try {
     return redact(value);
   } catch {
-    return value;
+    return UNREADABLE;
   }
+}
+
+/**
+ * The log copy of a source of fields key by key, after the copy of the whole source threw: only
+ * the field that throws is `[Unreadable]`, the others keep their masked copies.
+ */
+function fieldsCopyOf(source: object): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  let keys: string[];
+  try {
+    keys = Object.keys(source);
+  } catch {
+    return { '…': UNREADABLE };
+  }
+  for (const key of keys) {
+    let copy: unknown;
+    try {
+      copy = logCopyOf((source as Record<string, unknown>)[key]);
+    } catch {
+      copy = UNREADABLE;
+    }
+    setOwn(out, key, copy);
+  }
+  return out;
 }
 
 /** A log copy as plain JSON-ready data, masked and cut; `[Unreadable]` when reading it throws. */
@@ -311,7 +343,7 @@ function plainOf(copy: unknown, options: LogValueOptions, track: LogValueTrack):
     return toPlain(copy, [], 0, options, track);
   } catch {
     // A getter, a Proxy or the stack shaper threw while the value was read.
-    return '[Unreadable]';
+    return UNREADABLE;
   }
 }
 

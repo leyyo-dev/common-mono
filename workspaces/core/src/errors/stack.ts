@@ -1,4 +1,4 @@
-import { MAX_CAUSE_DEPTH, MAX_CAUSE_SCAN } from './constants.ts';
+import { MAX_CAUSE_DEPTH, MAX_CAUSE_SCAN, MAX_SUPPRESSED } from './constants.ts';
 import { kindTool } from './kind.ts';
 
 /** The function or class whose frame and the frames above it are left out of a captured stack. */
@@ -52,10 +52,15 @@ class StackToolImpl implements StackTool {
       this._formatHeader(target.name, target.message),
     );
     if (kindTool.isMultiple(target) && target.items.length > 0) {
-      const itemStacks = target.items.map(
-        (item) => item.stack ?? this._formatHeader(item.name, item.message),
-      );
+      // The first few items only: the stacks of the others are never built.
+      const itemStacks = target.items
+        .slice(0, MAX_SUPPRESSED)
+        .map((item) => item.stack ?? this._formatHeader(item.name, item.message));
       ownStack = this._appendSuppressed(ownStack, itemStacks);
+      const omittedCount = target.items.length - itemStacks.length;
+      if (omittedCount > 0) {
+        ownStack += `\n${INDENT}... ${String(omittedCount)} more suppressed`;
+      }
     }
     const causeStack = cause === undefined ? undefined : this._buildCauseStack(cause);
     return this._limitSections(this._chain(ownStack, causeStack));

@@ -84,10 +84,13 @@ function specOf(field: FieldInfo): FieldSpec | undefined {
 }
 
 /** The application's input settings (`INPUT_*`), once the config is loaded. */
-function inputDefaults(): Pick<WalkOptions, 'extra' | 'maxItems' | 'maxKeys' | 'maxDepth'> {
+function inputDefaults(): Pick<
+  WalkOptions,
+  'extra' | 'maxItems' | 'maxKeys' | 'maxDepth' | 'maxIssues'
+> {
   if (!config.isLoaded) {
     // The defaults of InputConfig, until the config is loaded.
-    return { extra: 'strip', maxItems: 10_000, maxKeys: 1_000, maxDepth: 64 };
+    return { extra: 'strip', maxItems: 10_000, maxKeys: 1_000, maxDepth: 64, maxIssues: 100 };
   }
   const input = config.get(InputConfig);
   return {
@@ -95,6 +98,7 @@ function inputDefaults(): Pick<WalkOptions, 'extra' | 'maxItems' | 'maxKeys' | '
     maxItems: input.maxItems,
     maxKeys: input.maxKeys,
     maxDepth: input.maxDepth,
+    maxIssues: input.maxIssues,
   };
 }
 
@@ -246,7 +250,8 @@ export function checkRule(
 /**
  * Takes input into a type through the whole input pipeline: for each DTO field `beforeCast`
  * pipes, cast, `beforeValidate` pipes, validators, `afterValidate` pipes; nested DTOs, lists and
- * maps in the same pass. Every problem is collected.
+ * maps in the same pass. Every problem is collected, up to `maxIssues` (`INPUT_MAX_ISSUES`, 100):
+ * then the walk stops and the list ends with a `TooManyIssuesError`.
  * @throws {ValidationError} with one item per wrong value or broken rule.
  */
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- T is the caller's expected type

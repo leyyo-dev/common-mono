@@ -1,5 +1,6 @@
 import { DeveloperError, type BaseError } from '../errors/base.error.ts';
 import { ChoiceMismatchError, TypeMismatchError } from './type-mismatch.error.ts';
+import { TooManyIssuesError } from './too-many-issues.error.ts';
 import { refType, type ArrayNode, type LiteralNode, type RefNode, type TypeNode } from './node.ts';
 import { contractNames } from './contract-names.ts';
 import { tagType } from './tag.ts';
@@ -125,6 +126,12 @@ export interface WalkOptions {
    */
   readonly maxKeys?: number;
   /**
+   * Most problems (type issues and rule violations together) one walk collects; at the limit the
+   * walk stops and adds one `TooManyIssuesError`. Defaults to 100; `parseInput` takes the
+   * application's `INPUT_MAX_ISSUES` (100 by default).
+   */
+  readonly maxIssues?: number;
+  /**
    * What a DTO does with input fields it does not declare, unless it says so itself: `strip`
    * (drop them, the default), `allow` (keep them as they came) or `reject` (an error).
    */
@@ -216,6 +223,12 @@ export class WalkContext {
   readonly maxItems: number;
   /** Most keys of a DTO's input object. */
   readonly maxKeys: number;
+  /** Most problems before the walk stops; lowered to 1 inside a `trial`. */
+  private _maxIssues: number;
+  /** The `maxIssues` of the walk as given, named by its `TooManyIssuesError`. */
+  private _issueLimit: number;
+  /** Set once `_maxIssues` problems were found: every further visit fails at once. */
+  private _isStopped = false;
   /** What a DTO does with undeclared input fields, unless it says so itself. */
   readonly extra: 'strip' | 'allow' | 'reject';
   /** Which side of a handler the walked value is; see `WalkOptions.side`. */
@@ -237,6 +250,8 @@ export class WalkContext {
     this._maxDepth = options.maxDepth ?? 64;
     this.maxItems = options.maxItems ?? Number.POSITIVE_INFINITY;
     this.maxKeys = options.maxKeys ?? Number.POSITIVE_INFINITY;
+    this._maxIssues = Math.max(1, options.maxIssues ?? 100);
+    this._issueLimit = this._maxIssues;
     this.extra = options.extra ?? 'strip';
     this.side = options.side ?? 'input';
     this._resolve = resolve;
@@ -267,9 +282,21 @@ export class WalkContext {
     return this._violations;
   }
 
+  /**
+   * Whether the walk found `maxIssues` problems and stopped: further visits fail at once, and
+   * loops over items or fields may end early.
+   */
+  get isStopped(): boolean {
+    return this._isStopped;
+  }
+
   /** Records a rule violation (a failed validator). */
   violation(error: BaseError): void {
+    if (this._isStopped) {
+      return;
+    }
     this._violations.push(error);
+    this._limitIssues();
   }
 
   /** Runs `fn` with `segment` added to the path, e.g. to report a field's rule violations. */
@@ -289,11 +316,15 @@ export class WalkContext {
       : this._fieldRunner(raw, field, this);
   }
 
-  /** Records a problem at the current path and returns `FAILED`. */
+  /** Records a problem at the current path and returns `FAILED`; nothing once the walk stopped. */
   fail(expected: string | TypeNode, value: unknown, reason?: string): typeof FAILED {
     // A message that leaves the process never shows the registry's key of a class (`OrderDto$3`).
+    if (this._isStopped) {
+      return FAILED;
+    }
     const expectedText = contractNames.textOf(expected);
     this._issues.push(new TypeMismatchError(this.path, expectedText, kindOf(value), value, reason));
+    this._limitIssues();
     return FAILED;
   }
 
@@ -303,6 +334,9 @@ export class WalkContext {
     value: unknown,
     allowed: readonly (string | number)[],
   ): typeof FAILED {
+    if (this._isStopped) {
+      return FAILED;
+    }
     this._issues.push(
       new ChoiceMismatchError(
         this.path,
@@ -312,6 +346,7 @@ export class WalkContext {
         allowed,
       ),
     );
+    this._limitIssues();
     return FAILED;
   }
 
@@ -321,6 +356,9 @@ export class WalkContext {
       this._path.push(segment);
     }
     try {
+      if (this._isStopped) {
+        return FAILED;
+      }
       if (this._path.length > this._maxDepth) {
         return this.fail(node, value, `deeper than ${String(this._maxDepth)} levels`);
       }
@@ -372,8 +410,13 @@ export class WalkContext {
   trial(fn: () => Visited): { readonly ok: boolean; readonly value: Visited } {
     const saved = this._issues;
     const savedViolations = this._violations;
+    const savedMax = this._maxIssues;
+    const wasStopped = this._isStopped;
     this._issues = [];
     this._violations = [];
+    // A trial fails on its first problem; the rest would be dropped anyway.
+    this._maxIssues = 1;
+    this._isStopped = false;
     try {
       const value = fn();
       const ok = value !== FAILED && this._issues.length === 0 && this._violations.length === 0;
@@ -384,6 +427,8 @@ export class WalkContext {
     } finally {
       this._issues = saved;
       this._violations = savedViolations;
+      this._maxIssues = savedMax;
+      this._isStopped = wasStopped;
     }
   }
 
@@ -392,21 +437,40 @@ export class WalkContext {
     if (mode === this.mode) {
       return fn(this);
     }
+    if (this._isStopped) {
+      return FAILED;
+    }
     const other = new WalkContext(mode, this._resolve, {
       strict: this.strict,
       maxDepth: this._maxDepth,
       maxItems: this.maxItems,
       maxKeys: this.maxKeys,
+      // What is left of this walk's budget; the other walk's stop is this walk's stop.
+      maxIssues: this._maxIssues - this._issues.length - this._violations.length,
       extra: this.extra,
       side: this.side,
       path: this._root,
       ...(this._fieldRunner === undefined ? {} : { fieldRunner: this._fieldRunner }),
     });
     other._path.push(...this._path);
+    other._issueLimit = this._issueLimit;
     const result = fn(other);
     this._issues.push(...other._issues);
     this._violations.push(...other._violations);
+    this._isStopped ||= other._isStopped;
     return result;
+  }
+
+  /**
+   * Stops the walk once it holds `maxIssues` problems, with one `TooManyIssuesError` at the end,
+   * so one input cannot make the service build an error per wrong value of a huge body.
+   */
+  private _limitIssues(): void {
+    if (this._isStopped || this._issues.length + this._violations.length < this._maxIssues) {
+      return;
+    }
+    this._isStopped = true;
+    this._issues.push(new TooManyIssuesError(this._root, this._issueLimit));
   }
 
   private _recall(value: unknown, node: TypeNode): unknown {

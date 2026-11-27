@@ -125,11 +125,17 @@ function toStringValue(value: unknown): string | undefined {
     case 'object':
     case 'symbol':
     case 'undefined':
-      // An entity reference such as `{ id: 5 }` stands for its id.
-      return isPlainObject(value) && Object.hasOwn(value, 'id')
-        ? toStringValue(value['id'])
-        : undefined;
+      // An entity reference such as `{ id: 5 }` stands for its id, one level only: a nested
+      // `{ id: { id: … } }` is no reference, and unwrapping it would recurse as deep as the input.
+      return isPlainObject(value) && Object.hasOwn(value, 'id') ? idText(value['id']) : undefined;
   }
+}
+
+/** The text of an entity reference's id: a string, a finite number or a bigint; else `undefined`. */
+function idText(id: unknown): string | undefined {
+  return typeof id === 'string' || typeof id === 'number' || typeof id === 'bigint'
+    ? toStringValue(id)
+    : undefined;
 }
 
 const isText = (value: unknown): boolean =>
@@ -176,6 +182,10 @@ function collection(
       let hasFailed = false;
       for (const [index, item] of items.entries()) {
         const result = ctx.visit(item, itemType, index);
+        if (ctx.isStopped) {
+          // Too many problems: the rest of the items is not walked.
+          return FAILED;
+        }
         hasFailed ||= result === FAILED;
         results.push(result);
       }
@@ -243,6 +253,10 @@ function keyed(
           valueType,
           typeof key === 'string' || typeof key === 'number' ? key : index,
         );
+        if (ctx.isStopped) {
+          // Too many problems: the rest of the entries is not walked.
+          return FAILED;
+        }
         hasFailed ||= keyResult === FAILED || itemResult === FAILED;
         results.push([keyResult, itemResult]);
       }

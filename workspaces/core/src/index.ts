@@ -320,6 +320,7 @@ export { List, type ListPredicate } from './types/list.ts';
 export { asType, cloneTagged, getTypeTag, tagType, TYPE_TAG } from './types/tag.ts';
 export { TypeCheckError } from './types/type-check.error.ts';
 export { ChoiceMismatchError, TypeMismatchError } from './types/type-mismatch.error.ts';
+export { TooManyIssuesError } from './types/too-many-issues.error.ts';
 export {
   FAILED,
   formatPath,

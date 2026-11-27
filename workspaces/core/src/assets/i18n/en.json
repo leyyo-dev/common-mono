@@ -58,6 +58,7 @@
     "ServiceUnavailableError": "Service Unavailable",
     "StreamStoppedError": "The reader stopped the stream before its end",
     "TooEarlyError": "Too Early",
+    "TooManyIssuesError": "More than {{limit}} problems below {{path}}; the rest is not checked",
     "TooManyRequestsError": "Too Many Requests",
     "TypeCheckError": "Value does not match {{type}}",
     "TypeMismatchError": "Expected {{expected}} at {{path}}, got {{actual}}",

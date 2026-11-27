@@ -869,6 +869,32 @@ ruleRelations.cover('com.other.Code', { rules: ['leyyo.rule.IsUppercase'] });
 The manifest of a package carries them, so the CLI sees the relations of packages it does not
 import.
 
+## Limits on hostile input
+
+`parseInput` takes the limits of `InputConfig`, so the shape of a small body cannot tie up a
+service or reach the logs unmasked:
+
+```text
+INPUT_MAX_ITEMS=10000    # per array, list, set, map or record
+INPUT_MAX_KEYS=1000      # per input object of a DTO
+INPUT_MAX_DEPTH=64       # levels
+INPUT_MAX_ISSUES=100     # problems collected before the walk stops
+```
+
+- The walk counts type problems and broken rules together. At `maxIssues` it stops, and the
+  `ValidationError` ends with one `TooManyIssuesError` (`More than 100 problems below $; the rest
+is not checked`); a union's trial of a member stops at its first problem. `cast` and
+  `parseInput` take `maxIssues` per call too.
+- A `MultipleError` joins the stacks of its first five items into its own as "Suppressed"
+  sections and ends with `... N more suppressed`; the stacks of the others are never built.
+- A `string` or `PlainText` field takes an entity reference `{ id }` as its id only when `id` is a
+  string, a number or a bigint, one level deep: `{ "id": 5 }` is `"5"`, `{ "id": { "id": 5 } }`
+  is a validation error.
+- The log copy (`redact`, every value a logger writes) goes 64 levels into objects and writes
+  deeper ones as `[Deep]`: `unknown` fields and `allow` extras are kept as they came, out of reach
+  of `INPUT_MAX_DEPTH`. A copy that throws (a pipe, a getter, a Proxy) writes `[Unreadable]` for the
+  field, never the value. The `response` copy has no such limit.
+
 ## Editor features (`@leyyo/core/editor`)
 
 `@leyyo/cli-ts`, the TypeScript plugin of the leyyo CLI, loads `@leyyo/core/editor` through

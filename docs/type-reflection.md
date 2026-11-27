@@ -746,6 +746,22 @@ are build-time settings, so they live in `package.json`:
   items for arrays, sets, maps and records, and of keys for objects, with a default and an option,
   so a huge body cannot tie up a service; recursive types (`children: TreeNode[]`) are resolved
   through lazy references, never in a loop.
+- Hostile input, fixed 2026-11-27 (the security review of `docs/security-review-2026-11.md`):
+  - Problems: `maxIssues` (100, `INPUT_MAX_ISSUES`) counts type problems and broken rules of one
+    walk together; at the limit the walk stops, every later visit fails at once and the list ends
+    with one `TooManyIssuesError` (a `TypeMismatchError` at the root path, so `issues` stays one
+    type). A `trial` stops at its first problem, as it fails on any; `withMode` hands the other
+    walk what is left of the budget. Before, a 1 MiB body of 250,000 wrong numbers built as many
+    errors, 2.2 s of CPU per request, and a stack string of 322 MB when it was read. A
+    `MultipleError` joins only the stacks of its first five items (`MAX_SUPPRESSED`).
+  - Entity references: the string cast unwraps `{ id }` once, and only an id that is a string, a
+    number or a bigint; a nested reference recursed outside `maxDepth` and overflowed the stack (a
+    500 instead of a 422).
+  - The log copy: values kept as they came (`unknown`, `allow` extras) are out of reach of
+    `maxDepth`, so `redact` stops at 64 levels with `[Deep]`, and a copy that throws gives
+    `[Unreadable]` (per field of a log line), never the raw value. Before, a deep `meta` made the
+    copy overflow and the line was written unmasked. The `response` copy keeps no limit: an
+    overflow there fails the answer, which is closed, not open.
 
 ## What a class gives, for interfaces (user, 2026-11-15)
 

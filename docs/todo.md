@@ -45,6 +45,11 @@ is in `docs/STATUS.md`.
 
 ### Phase 2
 
+#### core
+
+- [common-1475][hot] Lazy by manifest: let a decorated class stay lazy with its declaration on the class (the user, 2026-11-27: hot, phase 2). `leyyo gen` reads the decorators statically and writes what start needs into the manifest (`assets/leyyo/types.json` or a sibling), keyed by FQN with the file to import; at start core and the areas read the manifest instead of importing the class, and import the file on first use. Covers: scheduled jobs (`@Scheduler({ pattern })` stays on the class, lazy without `scheduler.lazy(...)`; reworks the one-source rule of scheduler-230), listeners (broker-309: topic, group and options from the decorator), controllers (routes known at start, the controller's file loaded on its first request), and `@Isolated` workers (common-1463). Unit entries become generated. Guard: a class whose record is missing or stale (no `leyyo gen`) is imported as today, and a class marked lazy that loads at start says so (`leyyo gen` was not run). To weigh: the manifest becomes part of the build (CI and `leyyo dev` keep it fresh), a stale manifest must be detected (a hash of the source per record), and start-time checks that need the class (DTO shapes, decorator conflicts) move to `leyyo gen` or to first use.
+- [common-1463][hot] Run rarely used code in a worker thread that is terminated after its work, so what it loaded is really unloaded (the user, 2026-11-27: hot, phase 2, not now): in-process modules can never be unloaded (core `catalog/unit.ts`; Nest's `LazyModuleLoader` the same, nvl-68), but a `worker_threads` Worker has its own V8 isolate, and `terminate()` frees everything it imported. An opt-in "isolated" mode for lazy jobs (scheduler-230) and units: start the worker, run, terminate. To solve: its start cost (about 30–50 ms plus the imports), data passed as messages (structured clone), the worker's own DI container, logger and config, and the call's context (correlation id, caller, language) carried across. For whole jobs a Kubernetes CronJob (`@leyyo/scheduler-k8s` one-job mode) already keeps the code out of the application's pods; say so beside it in the docs. Carrying the context (2026-11-27): plain data only, rebuilt in the worker, with the codecs already used for outgoing HTTP and broker calls: the correlation id, the caller's claims and grants, the language, the tenant, `traceparent` and the deadline (absolute) go along, and the worker opens a call scope with them (`asl.run`); an abort of the call is a message that aborts the worker's own signal; connections are the worker's own (opened on first use, broker-308); log lines and metrics go back to the main thread as messages, so there is one writer and one `/metrics`; errors cross in leyyo's error envelope and are revived by FQN; arguments and results by structured clone, DTOs rebuilt on the other side. Config behaves differently inside a worker or child process (the user, 2026-11-27): core's config sees it runs there (`isMainThread === false` or leyyo's marker in `workerData`) and reads a "parent" source instead of the environment and files; the main thread hands it the resolved config at start, memory to memory (`workerData`, or the first IPC message of a child process), so `config.get(X)` stays synchronous and developer code does not change; a change while running (`@OnConfigChange`, a value from a hook) is forwarded as a message, so the two never drift; secrets never go back into `process.env` (`@Secret` removed them there), and the worker's config is read-only (sealed keys included).
+
 #### cli
 
 - [cli-468][low] Bring the template of `leyyo new <name> --mono` up to the rules (found with leyyo/delayed-mono, 2026-11-25): without `--scope` the packages are named `delayed`, not `@leyyo/delayed`; `leyyo g fqn` writes `defineNamespace('delayed')` instead of `leyyo.delayed`; the ESLint config still asks for `[1.4.2]` test titles instead of `[{{project}}-t12]` (`tst.2`), and has no `expect-expect` and `consistent-test-it` of flow-mono; `knip.json` lacks `ignoreDependencies: ["vitest"]` for a base package with `/testing`; the package test uses `it` and `expect`.
@@ -247,7 +252,7 @@ the settings, what changes while running, and its page on the site (site-1).
 
 - [common-210][mid] Generate the module of `BundledAssetSource` with `leyyo-build assets` (leyyo/cli-mono): every shipped file of the packages and the application (`<package>/<path>`, `app/<path>`, `config/<file>`, the installed files the viewers read as `node_modules/<package>/<path>`), so an edge bundle calls `packageAssets.useSource(new BundledAssetSource(files))` (`docs/edge.md` E1; the source itself is built, 2026-11-27).
 - [common-212][mid] Add **work after the answer** (`docs/edge.md` E3): `CallScope.defer(promise)` and a `BackgroundWork` service (`every`, `retryLater`, `defer`); on Node.js timers with `unref` as today, on edge `ctx.waitUntil`. Move the fire-and-forget calls (`base.error.ts` near 53, `tracing.ts` near 186, `package-assets.ts` near 165, log flushes) and the loops of core onto it.
-- [common-215][mid] Add a core **"scheduled" entry point** (`docs/edge.md` E11) that a platform cron calls with the time and the pattern, and that the rounds of entity-78 and scheduler-32 hang on, and `delayedJobs.tick(...)` of leyyo/delayed-mono (built 2026-11-26; set `DelayedSettings.isTimed: false` there).
+- [common-215][mid] Add a core **"scheduled" entry point** (`docs/edge.md` E11) that a platform cron calls with the time and the pattern, and that the rounds of entity-78 and `scheduler.runTick(at, cron?)` of leyyo/scheduler-mono (built 2026-11-27) hang on, and `delayedJobs.tick(...)` of leyyo/delayed-mono (built 2026-11-26; set `DelayedSettings.isTimed: false` there).
 - [common-217][low] Add the small portable helpers to leyyo/core and use them in every repository (`docs/edge.md`, "After 1.0"): a `timerTool` whose `unref` does nothing where timers are numbers, `ReturnType<typeof setTimeout>` instead of `NodeJS.Timeout`, `TextEncoder`/`Uint8Array` helpers instead of `Buffer` inside, a crypto port (WebCrypto on edge), a pure `isIP`, `queueMicrotask` instead of `process.nextTick`, the global `performance`, an own table instead of `STATUS_CODES` of `node:http`, and `exports` conditions that keep the `node:*` imports of core out of edge bundles.
 - [common-218][low] Add cron and alarm hosts for edge that call the public rounds: `OutboxRelay.runOnce()`, `EntityWorker.purgeTrash()`, `sagas.recover()`, the scheduler's `runDue` (`docs/edge.md`, "After 1.0").
 - [common-219][low] Mark every Node.js-only package (a keyword and a line in its README) so the site and `leyyo doctor` can tell (`docs/edge.md`, "Node.js only by nature").
@@ -320,9 +325,6 @@ new` under `npm run dev`), and keep the ".env not found. Continuing without it."
 
 See `docs/security-review-2026-11.md`.
 
-- [common-1454][mid] Never let a log copy fall back to the raw value: `copy()` behind `redact` recurses without a depth limit (`workspaces/core/src/pipeline/output.ts` near 141–221), and `logCopyOf` returns the value itself when `redact` throws (`workspaces/core/src/log/value.ts` near 299–305: `catch { return value; }`). `unknown`, `any` and `object` fields and `allow` extras keep the input as it came (`types/builtins.ts` near 259 and 320, `pipeline/dto.ts` near 173), out of reach of `maxDepth`, so a body `{"salary":98000,"diagnosis":"hiv","meta":[[[[…about 4,000 levels, 8 KB]]]]}` to a DTO with two `@Pii()` fields and `meta: unknown` is logged with both values unmasked (proved 2026-11-27; a shallow body masks them). `knownPii` misses numbers, short and long strings. Give `copy()` a depth limit that writes `[Deep]` (about 64), and let `logCopyOf` return a placeholder (`[Unreadable]`) on any failure, a throwing pipe included.
-- [common-1455][mid] Unwrap an entity reference `{ id }` in the string cast once, not recursively: `toStringValue` calls itself on `value['id']` (`workspaces/core/src/types/builtins.ts` near 107–125) outside the walk's `maxDepth`, so `{"name":{"id":{"id":{…12,000 levels, about 80 KB}}}}` to any `string` or `PlainText` field throws `RangeError: Maximum call stack size exceeded` out of `parseInput` (proved 2026-11-27): a 500 instead of a 422. Accept `{ id }` only when `id` is a string, number or bigint.
-- [common-1456][mid] Cap the problems one input collects: `fail` always pushes and the walk goes on (`workspaces/core/src/types/walk.ts` near 293–298), and `parseInput` puts all of them into one `ValidationError` (`pipeline/input.ts` near 266); `maxItems` limits each collection, not the total. A 1 MiB body of `Array<Array<number>>` with 25 × 10,000 `"x"` makes 250,000 `TypeMismatchError`s (each with a stack): 2.2 s of CPU per request; reading `.stack` builds a 322 MB string in 2.7 s, and `JSON.stringify(err.toJSON())` throws `RangeError: Invalid string length` (measured 2026-11-27; whether the server or a logger reads them on a 422 is not checked). Add `maxIssues` (about 100) to the walk context, stop the walk after it with one "too many problems" item, and keep `MultipleError` from joining the stacks of more than a few.
 - [common-1457][low] Make the date cast strict: `"2020-02-30"` becomes 2020-03-01 and `"2021-02-29"` 2021-03-01, and a date-time without an offset (`"2020-01-01T10:00"`) is read in the server's time zone while a date alone is UTC (`workspaces/core/src/types/builtins.ts` near 305–312). Check that the parsed year, month and day equal the text, and read a missing offset as UTC (or require one).
 - [common-1458][low] Let `learnPii` learn the strings inside a `@Pii` list or record too: it returns unless the value is a string (`workspaces/core/src/pipeline/input.ts` near 177–187), so `@Pii() emails: string[]` never reaches `knownPii` and a later bare copy (an echoed database error) is not masked. Walk the items and values with `fieldMasker.each`.
 - [common-1459][low] Bound and document the untyped parts of an input: `unknown`, `any` and `object` fields and `allow` extras keep own `__proto__` and `constructor` keys and have no depth or key limits, so application code that does `Object.assign(target, dto.meta)` or a deep merge sets prototypes, and the comment of server-mono's input suite ("the input pipeline drops the keys a type does not declare") does not hold for them; `cast`/`tryCast` default `maxItems`/`maxKeys` to `Infinity` (`workspaces/core/src/types/walk.ts` near 238–239), only `parseInput` applies the `INPUT_*` limits. Apply `maxDepth`/`maxKeys` to those payloads in the walk, and say it in the docs of `unknown` and `allow`.
@@ -529,8 +531,6 @@ See `docs/security-review-2026-11.md`.
 
 See `common-mono/docs/security-review-2026-11.md`.
 
-- [caller-211][mid] Key the rate limit of an IPv6 caller by its prefix: `ip:${ip}` uses the full address (`workspaces/limit/src/rate-limiter.ts` near 172 and 209), so a host with a routed /64 (common at home and in clouds) takes a new address per request and gets a new counter each time, which leaves a login or OTP brute force unlimited and grows `RateLimiterMemory` by one key per address. Mask IPv6 to a prefix before keying, a setting `CALLER_LIMIT_IPV6_PREFIX` with 64 as default (express-rate-limit's `ipv6Subnet`), in both `_callerOf('ip')` and `_anonymousOf`.
-- [caller-212][mid] Count `by: 'session'` only for sessions that exist: without `CALLER_COOKIE_SECRETS`, `_cookieId` takes the raw cookie (`workspaces/session/src/sessions.ts` near 416) and `identify()` publishes it as `caller.sessionId` without asking the store (near 208), which the limiter keys on (`rate-limiter.ts` near 207); a client sends `Cookie: sid=<random>` each time and gets a fresh counter. With secrets any signed id counts, also one not in the store. Publish only stored ids (or leave `caller.sessionId` unset until `load()`), fall back to the IP for a session that is not stored, and refuse `by: 'session'` with unsigned ids.
 - [caller-213][low] Name the session cookie `__Host-sid` when it is `Secure` with no `Domain`, as the CSRF cookie already does (`csrf-guard.ts` near 127): today it is plain `sid` (`session/src/config/session.config.ts` line 10), the cookie parser keeps the first of two cookies with one name and browsers send the longer path first, so a hostile sibling subdomain plants its own signed `sid` with `Path=/specific` and forces the victim into its session (login CSRF). Add a `sessions.signIn(ctx)` that regenerates, or warn when `caller.userId` changes without a `regenerate()`.
 - [caller-214][low] Refuse an unbound CSRF token while a session cookie is present: `_isBound` answers `true` when the call has no `caller.sessionId` (`workspaces/csrf/src/csrf-guard.ts` near 158), which happens when an application uses `@CallerSession` without `@CallerSessionId`, and the CSRF cookie is plain `csrf` when Secure is off or `CALLER_COOKIE_DOMAIN` is set; then the classic double-submit tossing works (a token fetched by the attacker, planted as a cookie from a sibling subdomain, sent in the form). Make `@CallerSession` without `@CallerSessionId` a start error or warning.
 - [caller-215][low] Sign the name with the value of an `s:` cookie (`name=value`), with a verify-old fallback while rotating: `cookie-jar.ts` near 166 signs the value only, so one cookie's signed value is accepted as another cookie (no exploit found today; the `p:` form already binds the name through `forPurpose(name)`).
@@ -700,6 +700,7 @@ manifest`).
 
 ## columnar
 
+- [columnar-222][low] Bring decision 8 of `docs/design.md` section 11 up to date: it still describes a `.columnar(...)` method and "the driver's own methods", which decision 22 (the `dsr` rule) replaced (found by leyyo-site, 2026-11-27).
 - [columnar-1][nth] **Query labels**: `.columnar({ labels })` for BigQuery labels, Snowflake query tags and
   ClickHouse `log_comment`.
 - [columnar-2][acc] **Real accounts**: the Snowflake, Redshift Data API and Databricks suites have not run
@@ -758,6 +759,7 @@ application attaches, tied to records; see its `docs/design.md`. Nothing is open
 
 ## doc
 
+- [doc-137][mid] Write a field's state machine into the OpenAPI document and the JSON Schema (the user through leyyo-site, 2026-11-27; doc-openapi and flow-entity): a field bound to a machine (flow-entity) keeps its `enum` of states and carries only the machine's FQN, `x-leyyo-state-machine: 'velo.fleet.BikeState'` (the user: "sadece fqn yetmez mi"); the machine is written once, keyed by FQN, under `components` as `x-leyyo-state-machines: { '<fqn>': { initial, states, transitions } }` (from `machine.toJSON()`, guards and actions by name only), like `components/schemas` with `$ref`, so ten fields on one machine carry no ten copies; a plain JSON Schema puts the same block at its root. Information, not validation (a schema checks one document, not a move; guards decide at run time, so it shows the possible moves, not the ones allowed now); unknown keywords are annotations in JSON Schema 2020-12 and `x-` extensions are allowed in OpenAPI 3.1. Uses: "where can this go next" buttons, the field's state diagram in API docs, moves for code generators and AI agents. Tell leyyo-site at release (StateDiagram next to the field).
 - [doc-132][low] Show the key rules of a DTO or an interface (`RequiresAny`, `BanKeysEvery`, ...) in OpenAPI, as field rules are (`x-leyyo-rules`); and give `EntityApi`'s create body as a `$ref` to its derived component (`velo.orders.OrderCreate`) instead of inline, unless inline is meant (found by leyyo-site, 2026-11-26).
 
 ### Later
@@ -775,8 +777,6 @@ application attaches, tied to records; see its `docs/design.md`. Nothing is open
   `json-schema` part, e.g. `anyOf: [{ required: ['email'] }, ...]`, belongs on the object's schema).
   When fixed, the JSON Schema box of the cross-field cards of the site changes (leyyo/site
   `npm run validators:generate`).
-
-### Edge readiness (user, 2026-11-22)
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
@@ -940,7 +940,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11-26). It builds on `@leyyo/server` (the routes) and `@leyyo/bucket` (where a file ends), and holds the upload rules and the probe too: `@leyyo/bucket-upload` and `@leyyo/bucket-probe` moved here as `@leyyo/file-upload` and `@leyyo/file-probe` (the user, 2026-11-26). bucket-mono keeps the storages only.
 
-- [file-119][mid] Answer a repeat of the last chunk after completion with the handler's answer again (found by leyyo-site, 2026-11-27): `_repeat` → `_settled` → `_accepted` in `workspaces/chunked/src/upload-flow.ts` answers 204 with `Upload-Offset`, so a tus client that lost the first answer never gets its `FilePair` (file-e45 says "answered again"). Keep the handler's status and body on the record (`file-chunked` and `file-chunked-sql`) and answer them on a repeat.
 - [file-1][mid] Finish the chunked uploads of `@leyyo/file-chunked` (leyyo/file-mono, built 2026-11-26 with the SQL store on PostgreSQL and SQLite):
   - a store on `@leyyo/document` (`@leyyo/file-chunked-document`; chunks as documents, MongoDB's 16 MB limit and Couchbase's 20 MB bound `maxChunkBytes`), and the SQL dialects of MySQL/TiDB (`LONGBLOB` within `max_allowed_packet`), SQL Server and Oracle;
   - the storage's native parts kept across requests behind `ChunkStore` (S3 `UploadPart`, GCS resumable sessions, Azure blocks), so a chunk goes to the bucket once instead of through the database;
@@ -1029,7 +1028,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## grpc
 
-- [grpc-147][mid] Let a client-streaming or bidi `@Rpc` take an interface request without `@Input`: `rpcsOf` reads the recorded signature since 2026-11-27 and takes the item `T` of a recorded `AsyncIterable<T>`, but `leyyo gen` (leyyo/cli-mono `manifest/src/gen.ts`, `handlersOf`) records the first parameter as it is, not its item, and `compileHandler` with `streamInput` checks each request against the whole recorded input; unwrap the stream there (the cli and core sides), then test it in `connect/test/interface.test.ts`.
+- [grpc-147][mid] Let a client-streaming or bidi `@Rpc` take an interface request without `@Input`: `rpcsOf` reads the recorded signature since 2026-11-27 and takes the item `T` of a recorded `AsyncIterable<T>`, but `leyyo gen` (leyyo/cli-mono `manifest/src/gen.ts`, `handlersOf`) records the first parameter as it is, not its item, and `compileHandler` with `streamInput` checks each request against the whole recorded input; unwrap the stream there (the cli and core sides), then test it in `connect/test/interface.test.ts`. Found 2026-11-27: `leyyo gen` records a stream handler's input as written (`AsyncIterable<X>`), and core's `compileHandler` with `streamInput` checks each item against that record, so the call fails with `leyyo.core.type.unknown: Unknown type "AsyncIterable"`; grpc-mono's `.proto` side already unwraps it (`itemOf`). Fix in leyyo/cli-mono `handlersOf` (record the item type of an `AsyncIterable`/iterator/generator input, as it does for outputs), and in core unwrap a recorded stream type when `streamInput` is on (its JSDoc already says the record is one item); then the grpc tests (client-stream, bidi, a bad item → `ValidationError`), README and use cases.
 
 ### Later
 
@@ -1219,19 +1218,9 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [mqtt-8][low] **Instances by token**: `@MqttSubscriber({ mqtt })` and `@MqttPublisher({ mqtt })` take
   a name; a DI token and the instance are the other forms of `prv.6.3`.
 
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [mqtt-9][mid] The README of `@leyyo/mqtt` names `MESSAGING_COMMANDS`; the hub reads
-  `HUB_MESSAGING_COMMANDS` (`app-mono/workspaces/hub/src/config/hub-messaging.config.ts`).
-
-### Edge readiness (user, 2026-11-22)
-
-- [mqtt-27][mid] Type the payloads of `MqttWireIncoming` and `MqttWireOutgoing` as `Uint8Array` instead of `Buffer` (`workspaces/base/src/base.ts` near 219) (`docs/edge.md` E6).
-
 ## newsql
 
+- [newsql-107][mid] Find why `NewsqlSpanner.create('accounts').configure({...})` without `.attach()`, in an application with no SqlHost, fails the start with Google's "Could not load the default credentials" while the same line with `.attach()` passes (found by leyyo-site, 2026-11-27): a setup attached at start seems to build the Spanner client eagerly; fix it so both forms behave alike (`dsr.4.5`), and check the sibling drivers' setups attached at start.
 - [newsql-106][low] After `@leyyo/sql` with `SqlDuplicateError.fields` is published (sql-282): set `fields: 'reported'` (CockroachDB, YugabyteDB) or `'declared'` (TiDB, Spanner) in each `sqlSuite` dialect and pass `uniques` to `.uniques(...)`, so sql-t283 runs instead of being skipped; optionally read the table of a Spanner clash ("in table X").
 
 - [newsql-1][nth] **More drivers**: OceanBase (MySQL protocol, like TiDB), SingleStore (MySQL protocol),
@@ -1257,12 +1246,13 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 The NestJS comparison repository leyyo-dev/nest-vs-leyyo-mono (private until leyyo is on npm).
 
-- [nvl-68][hot] Measure where lazy loading pays (follow-up of nvl-9; the user through leyyo-site, 2026-11-27, hot): 20 areas, each importing something real (the five heavy packages spread plus lighter ones), leyyo units against Nest eager and `LazyModuleLoader`. (1) A step curve: call the areas one by one (1…20), after each step record modules, heap after gc and that request's latency; show where lazy catches up with eager. (2) A realistic process life: most traffic on 3 areas, several areas never called, one weekly job area called once; modules and heap held over that life. Note that a loaded leyyo unit is never unloaded (core catalog `unit.ts`), so the gain is before first use and in pods that restart often. The method of nvl-9 (built output, fresh processes, N ≥ 10, median and min–max, a not-measured list). Results go to leyyo-site and the vs-nestjs session. Added by the user (through leyyo-site, 2026-11-27): each area gets a call frequency (per minute, hourly, daily, weekly, never) and modules and heap are reported over a simulated day and week (compression stated); the same for scheduled jobs every 10 minutes, hourly, daily and weekly, each importing something heavy: leyyo `@leyyo/scheduler` (a light job resolving its heavy service from a unit in `run()`, and the plain import as its own row) against `@nestjs/schedule` as documented and a job loading its module through `LazyModuleLoader`.
+- [nvl-76][] Rewrite the results of nvl-9 and nvl-68 like for like, with percentages (the user, 2026-11-27, through the vs-nestjs session: "elma ile elmayı karşılaştırıp değerleri de yüzdelik vermek lazım"; level left empty): add a leyyo eager row to nvl-68's area app (the 20 areas imported at start, no units), so areas have an eager-vs-eager line as jobs do (361 vs 391 ms); headline tables lazy vs lazy (leyyo units vs `LazyModuleLoader`) and eager vs eager, never leyyo lazy against Nest eager; every difference as (Nest − leyyo) / Nest next to the raw values with the spread, "equal" inside overlapping ranges. Check the vs-nestjs session's figures from today's data (nvl-9 lazy: modules −57%, heap −11%, first 200 16%, first area call equal; nvl-68 lazy: modules −56%, heap −9%, first 200 11%, all called equal, after a week modules −23%, heap −3%; jobs lazy: modules −54%, heap −14%, first 200 14%; jobs eager: modules −26%, heap −7%, first 200 8%). The same shape for every later nvl item, nvl-75 first. Results go to leyyo-site and the vs-nestjs session.
+- [nvl-75][] Measure the first minute as a serverless function lives it (the user, 2026-11-27, through the vs-nestjs session: "yada ilk 1 dk, çünkü serverless'te önemli olan o"; level left empty; extends nvl-68's curve and nvl-14's cold start). The 20-area app of nvl-68, rows leyyo units, Nest eager, Nest `LazyModuleLoader`. The waking request: spawn to the answer of the first request, with a light (rentals), a heavy (billing/stripe) and the heaviest (admin/exceljs) first request. The first 60 s of nvl-68's per-minute traffic at 1, 10, 30 and 60 s: total time answering, p50/p99 per request, modules, heap and RSS. On a function-shaped machine too (one vCPU, 512 MB and 1024 MB, a container limit is fine), built as plain `node dist` and bundled into one file with esbuild; Lambda's own init and snapshotting are not measured unless a real Lambda can run. What each side writes to be bundled. Keep the raw JSON output this time. Results go to leyyo-site and the vs-nestjs session.
 - [nvl-6][mid] A fourth round of scenarios for the advantages only asserted today (the user, 2026-11-27: mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`): duplicate framework copies (`packageGuard` against two `@nestjs/core`); translated validation messages; the raw body next to the parsed JSON for a webhook signature; config validation reporting every error at once, and config apart from `process.env` in tests; the size of a test's setup (override one provider); `forRoot`/`forRootAsync` against the provider chain; an `APP_GUARD` in a feature module turning global; WS and SSE listener cleanup; a remote error revived as its class across services (Nest: a plain `HttpException` or axios error). Nest as its docs say, real processes, every disproved claim reported. Overlaps nvl-35 (two services, one using the other's SDK).
 - [nvl-7][mid] Turn on the CI of the scenarios (the schedule and push triggers commented out in `.github/workflows/scenarios.yml`) once the leyyo packages are on a registry GitHub Actions can reach (the user, 2026-11-27: mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`).
 - [nvl-8][mid] Run the scenarios again after the fixes ship and update the README table (the user, 2026-11-27: mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`): server-370 → samples-t19, graphql-210 → nvl-t3 and t4, broker-8 → the Kafka rows, server-375 → a new upload scenario against multer `diskStorage`.
 - [nvl-13][mid] Measure rules (parametric bases): the same CRUD-ish behaviour for 3 entities through `extends Crud({...})` / `rules(A(), B())`; Nest rows: hand-written mixins, and `@nestjsx/crud` (unmaintained, say so). Measure the code per entity and whether validation, output and errors stay the same across the three. (requested 2026-11-27 through the vs-nestjs session; named by the user; mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27). Nest as its docs tell a normal team, the common community package as its own row; real processes, built output; count what each side writes (files, lines); report what was not measured and every row where Nest is equal or ahead. Results and code excerpts go to leyyo-site and the vs-nestjs session.
-- [nvl-14][mid] Measure cold start: process start to the first answer for the same app at about 50 and 200 routes, eager on both sides, unbundled and bundled, plus the heap after start; apart from nvl-9 (lazy) and common-78 (throughput). (requested 2026-11-27 through the vs-nestjs session; named by the user; mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27). Nest as its docs tell a normal team, the common community package as its own row; real processes, built output; count what each side writes (files, lines); report what was not measured and every row where Nest is equal or ahead. Results and code excerpts go to leyyo-site and the vs-nestjs session.
+- [nvl-14][mid] Measure cold start: process start to the first answer for the same app at about 50 and 200 routes, eager on both sides, unbundled and bundled, plus the heap after start; apart from nvl-9 (lazy) and common-78 (throughput). (requested 2026-11-27 through the vs-nestjs session; named by the user; mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27). Nest as its docs tell a normal team, the common community package as its own row; real processes, built output; count what each side writes (files, lines); report what was not measured and every row where Nest is equal or ahead. Results and code excerpts go to leyyo-site and the vs-nestjs session. Overlaps nvl-75 (the first minute of a serverless function).
 - [nvl-15][mid] Measure the HTTP API contract: one `@HttpApi` contract giving the server and the typed `@Remote` client; Nest rows: a controller plus a hand-written client (`HttpService`/axios), and nestia. Measure the code and how many places change when a route or DTO changes. (requested 2026-11-27 through the vs-nestjs session; named by the user; mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27). Nest as its docs tell a normal team, the common community package as its own row; real processes, built output; count what each side writes (files, lines); report what was not measured and every row where Nest is equal or ahead. Results and code excerpts go to leyyo-site and the vs-nestjs session.
 - [nvl-16][mid] Measure context without passing `req` (ASL): the correlation id, the caller and the language from an HTTP request through a service, an outgoing HTTP call and a Kafka publish to the consumer's log; Nest rows: `req` by hand, `REQUEST` scope (instances per request, latency cost), and nestjs-cls. (requested 2026-11-27 through the vs-nestjs session; named by the user; mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27). Nest as its docs tell a normal team, the common community package as its own row; real processes, built output; count what each side writes (files, lines); report what was not measured and every row where Nest is equal or ahead. Results and code excerpts go to leyyo-site and the vs-nestjs session. Overlaps nvl-31, which follows only the correlation id across every hop.
 - [nvl-17][mid] Measure decorator utilities: all classes with decorator X, methods of category Y, a decorator where it doesn't belong, two conflicting decorators, an alias that narrows; Nest: `DiscoveryService` + `Reflector` + `applyDecorators`. Measure the code and which mistakes each side catches at start versus never. (requested 2026-11-27 through the vs-nestjs session; named by the user; mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27). Nest as its docs tell a normal team, the common community package as its own row; real processes, built output; count what each side writes (files, lines); report what was not measured and every row where Nest is equal or ahead. Results and code excerpts go to leyyo-site and the vs-nestjs session.
@@ -1324,19 +1314,13 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 ### `@leyyo/orm-mikroorm`
 
+- [orm-198][mid] Let the adapter's host wait for `SearchHost` at start, so the pairs/search example needs no search engine opened by hand before the start (found by leyyo-site, 2026-11-27).
 - [orm-1][low] **SQL Server metrics** (its pool is MikroORM's own) and **Oracle** (MikroORM's Oracle
   connection sets the session schema itself).
 
 ### `@leyyo/orm-drizzle`
 
 - [orm-2][np] **SQL Server and Oracle** when Drizzle has drivers for them.
-
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [orm-3][mid] The READMEs of `workspaces/typeorm`, `mongoose` and `drizzle` still write
-  `@Field('text')` / `@Field('integer')`.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
@@ -1455,10 +1439,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [payment-30][low] `@leyyo/payment-iyzico`: refund a basket of several items (iyzico's refund v1 per item,
   by its `paymentTransactionId`), refused now with `reason: several-items`.
 
-### Edge readiness (user, 2026-11-22)
-
-- [payment-44][mid] Type `WireNotification.bytes` as `Uint8Array` instead of `Buffer` (`workspaces/base/src/request.ts` near 257) (`docs/edge.md` E6).
-
 ## playbook
 
 ### hook (`workspaces/hook`)
@@ -1523,10 +1503,6 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
   `upgradeStored` of `@leyyo/entity`); until then such records fail to read.
 - [protect-7][nth] One-time tokens: a payload that is refused after its first use (a record of used ids
   until their end).
-
-### Edge readiness (user, 2026-11-22)
-
-- [protect-9][mid] Type `Protector.protectBytes`/`unprotectBytes` and the key ring's `material` as `Uint8Array` instead of `Buffer` (`protector.ts` near 54, `key-ring.ts` near 89) (`docs/edge.md` E6).
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
@@ -1678,7 +1654,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
-- [scheduler-15][mid] The "Hooks" section of `workspaces/broker/README.md` has a sentence that does not parse.
 - [scheduler-16][low] `docs/design.md` still says "draft ... no code yet"; every package is built.
 
 ### From the NestJS comparison (user, 2026-11-22)
@@ -1686,10 +1661,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [scheduler-17][low] Pass a fencing token (the lease's revision) to the job, so a job that writes elsewhere
   can refuse a stale run: the lease is a time lease (`updated_at < now - staleMs`,
   `workspaces/sql/src/sql-store.ts` near 304), and a long pause can still let two runs overlap.
-
-### Edge readiness (user, 2026-11-22)
-
-- [scheduler-32][mid] Add `runTick(at, cron?)` that runs every job whose pattern matches, with a pure matcher on `SchedulerProvider` (`provider.ts` near 178), and let the pod beat and the take-over run once per tick (`scheduler.ts` near 626) (`docs/edge.md` E11).
 
 ## search
 
@@ -1766,7 +1737,7 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ## server
 
-- [server-387][mid] Answer an unmatched route (`RouteNotFoundError`, 404) inside a call context of its own: today every 404 carries the same `correlation`, the one of the application's start, across separate requests, while a matched route gets a fresh `Correlation-Id` (found by the footprint measure of common-232, 2026-11-27; `docs/benchmark.md`).
+- [server-410][low] Answer the provider's other errors outside a route inside a call context too, as server-387 did for 404, 405 and the `OPTIONS` 204 (`unmatchedReply`, `_unmatchedInCall`): a refused request target, a body that cannot be read before the route runs, and a CORS preflight; each gets a correlation id in the header and the body, its log line, metrics with `route=""` and the access log. Cost of the context measured 2026-11-27: about +3 µs in memory, +5 µs over `node:http`.
 - [server-395][low] Add what leyyo/file-mono needs of the routes (reported 2026-11-26): a body limit per route (over `bodyLimitBytes`/`uploadLimitBytes`), an optional streamed body handed to the handler unread, a route that answers `OPTIONS` itself (before the 204 with `Allow` of `unmatchedReply`), and a `HEAD` route method in `@leyyo/common-http` (leyyo/http-mono) beside the fall-back to `GET`.
 
 ### Workspaces
@@ -1848,7 +1819,6 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### Moved from common (2026-11-22)
 
-- [site-34][hot] Write the nvl-68 results on /measured-vs-nestjs/ and /lazy-loading/: the step curve over 20 areas, calls per minute, hour, day and week, scheduled jobs at 10 minutes, hourly, daily and weekly, and the unload note (the user approved in the leyyo-site session, 2026-11-27).
 - [site-36][mid] Put the packages' "why" texts on their site pages as they are written (common-1418, broker-306) (the user approved in the leyyo-site session, 2026-11-27).
 - [site-38][low] Draw the flows of the planned impala servers (config, i18n, error, log and IAM) once those are built (the user approved in the leyyo-site session, 2026-11-27).
 - [site-39][low] Update the site outputs and texts that wait on releases: grpc `messageType`; WebSocket `@WsApi` (websocket-9); the file-chunked repeat answering the handler's answer again (file-119) (the user approved in the leyyo-site session, 2026-11-27).
@@ -1917,7 +1887,7 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
 
 ### Features (2026-11-21)
 
-- [sms-23][low] Read the delivery reports of the remaining drivers with `reportsOf` (done 2026-11-26 for
+- [sms-290][low] Read the delivery reports of the remaining drivers with `reportsOf` (done 2026-11-26 for
   Twilio, Plivo, Telnyx, Vonage, Infobip, Sinch, Alibaba, Huawei, İleti Merkezi, Verimor), each from
   its provider's docs, which could not be read then:
   - ClickSend: its developer docs answered 404 and the help center has no delivery receipt page.
@@ -2066,26 +2036,9 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   `@leyyo/test/vitest` exists, but no repo's `vitest.shared.ts` uses it yet; the 14 repos still copy
   it (audit of 2026-11-15, section 7).
 
-### From the NestJS comparison (user, 2026-11-22)
-
-- [test-2][mid] Let `vitestKit.mockOf` mock what Leyyo's own style exports: it mocks prototype methods
-  only (`workspaces/base/src/vitest/index.ts` near 118), not getters, instance fields or an instance
-  typed by its interface (`slugTool: SlugTool`). Add a deep mock by interface, as
-  `createMock` of @golevelup/ts-jest does.
-
 ### From an outside review of the site (user, 2026-11-24)
 
 - [test-129][low] Give `@leyyo/test` a waiting helper (`testKit.until(check, { timeoutMs })`) for what arrives later (a message consumed, a job run): the examples of pub/sub, queues and MQTT on the site each write their own loop.
-
-## text
-
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [text-1][mid] The README of `@leyyo/text-case` keys the case names as `kebab-case: Kebab case` under
-  `leyyo.text.CaseType`; the key in `en.json` is `kebab`.
-- [text-2][mid] The READMEs of text-mono still write `@Field('text')`; use `leyyo.core.PlainText`.
 
 ## timeseries
 
@@ -2114,6 +2067,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## util
 
+- [util-195][low] Add reserved UUIDs to `@leyyo/uuid` (the user, 2026-11-27: low): a reserved id is all zeros but its last x hex digits (`00000000-0000-0000-0000-0000000xxxxx`), x set by the project (`UUID_RESERVED_DIGITS`, a default such as 5), for fixed records a project seeds (a system user, a root tenant). `uuidTool.reserved(n)` gives one (n out of range is a developer error), `uuidTool.isReserved(id)` tells one; a project names its own (`const SYSTEM_USER = uuidTool.reserved(1)`). Their version digit is 0, so a v4 or v7 generator can never make one: no collision, and one check is exact. Validators that ask for a version (a v7 id) accept reserved ids too, or a seeded record fails its own check; entity-mono's `'uuid'` id type the same. A create that brings a reserved id from a client is refused (entity-mono, the write path), reading one is fine. A generated id that falls in the reserved range is made again silently, at most 5 times; if all 5 are reserved, the generator is broken: a developer error `leyyo.uuid.reserved-only` (the user, 2026-11-27). v4 and v7 cannot produce one, so the check costs one comparison and guards other generators.
 - [util-1][low] One **wildcard matcher** (`*`, `?`, `/regex/` of the `matches` operator, g:pag.2.5):
   document-mono `base/src/query.ts` and entity-mono `base/src/store/query.ts` have one each
   (audit of 2026-11-15, section 7).
@@ -2122,13 +2076,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [util-2][low] `enveloper/src/enveloper.ts` near 125 checks `mapped instanceof Promise`, so a non-native
   thenable slips through; use `_isPromise` (audit 3, S2).
-
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [util-3][mid] The README of `@leyyo/util-cloak` still writes `@Field('text')`; use
-  `leyyo.core.PlainText`.
 
 ## vector
 
@@ -2210,6 +2157,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## widecolumn
 
+- [widecolumn-133][low] Fix `docs/design.md:247` ("the base has no check-and-set"): the base has `putIf` and `deleteIf` (`workspaces/base/src/base.ts:642`) (found by leyyo-site, 2026-11-27).
 - [widecolumn-1][low] **Versions and timestamps**: reading older versions of a cell, writing with a timestamp,
   the number of versions a family keeps (one today, set by `createTable`).
 - [widecolumn-2][low] **TTL**: a time to live per cell or per family (Cassandra `USING TTL`, the GC rules of

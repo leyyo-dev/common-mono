@@ -90,8 +90,15 @@ export function transform(
   mode: 'response' | 'log',
   options: ViewOptions = {},
 ): unknown {
-  return copy(value, mode, new WeakMap(), options);
+  return copy(value, mode, new WeakMap(), options, 0);
 }
+
+/**
+ * How many levels of objects the log copy goes into; deeper values are written as `[Deep]`. Input
+ * kept as it came (`unknown` fields, `allow` extras) is out of reach of the walk's `maxDepth`, and
+ * a copy that ran out of stack would leave nothing masked.
+ */
+const LOG_COPY_MAX_DEPTH = 64;
 
 /**
  * Whether a field leaves in this mode and view: never when excluded, never a secret in responses
@@ -133,7 +140,10 @@ function fieldMapOf(cls: AnyClass): ReadonlyMap<string, FieldSpec> {
   return map;
 }
 
-/** The copy of a value for logs and error params: `@Pii` fields masked. */
+/**
+ * The copy of a value for logs and error params: `@Pii` fields masked; objects nested deeper than
+ * 64 levels are written as `[Deep]`.
+ */
 export function redact(value: unknown): unknown {
   return transform(value, 'log');
 }
@@ -143,6 +153,7 @@ function copy(
   mode: 'response' | 'log',
   seen: WeakMap<object, unknown>,
   options: ViewOptions,
+  depth: number,
 ): unknown {
   if (typeof value !== 'object' || value === null) {
     return value;
@@ -151,11 +162,14 @@ function copy(
   if (known !== undefined) {
     return known;
   }
+  if (mode === 'log' && depth >= LOG_COPY_MAX_DEPTH) {
+    return '[Deep]';
+  }
   if (Array.isArray(value)) {
     const out: unknown[] = value instanceof List ? new List() : [];
     seen.set(value, out);
     for (const item of value as unknown[]) {
-      out.push(copy(item, mode, seen, options));
+      out.push(copy(item, mode, seen, options, depth + 1));
     }
     return out;
   }
@@ -163,7 +177,7 @@ function copy(
     const out = new Set<unknown>();
     seen.set(value, out);
     for (const item of value) {
-      out.add(copy(item, mode, seen, options));
+      out.add(copy(item, mode, seen, options, depth + 1));
     }
     return out;
   }
@@ -171,7 +185,7 @@ function copy(
     const out = new Map<unknown, unknown>();
     seen.set(value, out);
     for (const [key, item] of value) {
-      out.set(key, copy(item, mode, seen, options));
+      out.set(key, copy(item, mode, seen, options, depth + 1));
     }
     return out;
   }
@@ -190,7 +204,7 @@ function copy(
   const isVisible =
     dto && mode === 'response' ? fieldGuard.viewerOf(cls as AnyClass, options.caller) : undefined;
   for (const key of Object.keys(value)) {
-    const item = copy((value as Record<string, unknown>)[key], mode, seen, options);
+    const item = copy((value as Record<string, unknown>)[key], mode, seen, options, depth + 1);
     const field: FieldSpec | undefined = fields?.get(key);
     if (field !== undefined && !isSent(field, mode, options)) {
       continue;

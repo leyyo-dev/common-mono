@@ -612,6 +612,7 @@ INPUT_EXTRA=strip        # strip, allow or reject when a DTO says nothing
 INPUT_MAX_ITEMS=10000    # per array, list, set, map or record
 INPUT_MAX_KEYS=1000      # per input object
 INPUT_MAX_DEPTH=64
+INPUT_MAX_ISSUES=100     # problems collected before the walk stops
 ```
 
 **What it brings.**
@@ -2004,6 +2005,62 @@ variables a Worker gets with its first request. The doc viewers read their files
 type. A Node.js application sees nothing new.
 
 **common-u1444** common-t1430, common-t1431, common-t1432, common-t1433, common-t1434, common-t1435, common-t1436, common-t1437, common-t1438, common-t1439, common-t1440, common-t1441, common-t1442, common-t1443, app-t161, app-t162, doc-t136
+
+## A small body cannot unmask the logs (2026-11-27)
+
+**Situation.** A DTO marks `salary` and `diagnosis` with `@Pii()` and keeps `meta: unknown` for
+pass-through data. An attacker sends the two values with `meta` nested 4,000 arrays deep, 8 KB in
+all, and the handler logs the DTO.
+
+**In NestJS.** Nothing masks a DTO's fields in logs; whatever the logger serializes is written, and
+a deep value is left to the logger.
+
+**What Leyyo offers.** The log copy goes 64 levels into objects and writes deeper ones as `[Deep]`;
+a copy that throws (a pipe, a getter, a Proxy) writes `[Unreadable]` for that field. The masked
+fields stay masked whatever sits next to them.
+
+**Why it is shaped this way.** `unknown` fields and `allow` extras are kept as they came, so the
+walk's `INPUT_MAX_DEPTH` never sees them; a fallback to the raw value was the one way around the
+masks.
+
+**common-u1472** common-t1464, common-t1465
+
+## An entity reference is read one level deep (2026-11-27)
+
+**Situation.** A `string` field takes `{ "id": 5 }` as `"5"`, so a client may send the reference
+it read. An attacker sends `{ "id": { "id": … } }` 12,000 levels deep, about 80 KB.
+
+**In NestJS.** class-validator's `@IsString()` refuses an object; there is no reference to unwrap.
+
+**What Leyyo offers.** The cast unwraps `{ id }` once, and only when the id is a string, a number or
+a bigint; anything else is a validation error at the field's path, a 422.
+
+**Why it is shaped this way.** The unwrapping recursed outside the walk's depth limit and overflowed
+the stack: a 500 from 80 KB.
+
+**common-u1473** common-t1466, common-t1467
+
+## One input, at most a hundred problems (2026-11-27)
+
+**Situation.** A 1 MiB body of `Array<Array<number>>` holds 250,000 `"x"`, each one wrong.
+
+**In NestJS.** class-validator collects every error too; `stopAtFirstError` stops at the first
+error of each property, not of the input.
+
+**What Leyyo offers.** `INPUT_MAX_ISSUES` (100) counts type problems and broken rules together; at
+the limit the walk stops and the `ValidationError` ends with a `TooManyIssuesError`. A
+`MultipleError` joins the stacks of five items and counts the rest.
+
+**What it brings.**
+
+- A hostile body costs milliseconds, not 2.2 s of CPU per request.
+- A logger that reads the error's stack or JSON gets a few kilobytes, not a 322 MB string.
+- A client still sees the first hundred problems and knows the rest was not checked.
+
+**Why it is shaped this way.** `maxItems` limits each collection, not the total; only a count per
+walk bounds the work. A union's trial of a member stops at its first problem, as it fails on any.
+
+**common-u1474** common-t1468, common-t1469, common-t1470, common-t1471
 
 ## At parity with NestJS
 
