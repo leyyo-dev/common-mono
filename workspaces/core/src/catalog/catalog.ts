@@ -1,5 +1,9 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
+import { developerWarnings } from '../log/developer-warnings.ts';
+import { peekFqn } from '../registry/fqn.ts';
+import { registry } from '../registry/registry.ts';
+import { lazyDef, lazyMode, type LazyRecord } from './lazy.ts';
 import type { Unit, UnitLoadOptions } from './unit.ts';
 
 /**
@@ -21,6 +25,20 @@ interface CatalogLeyyo {
    * @throws {MultipleError} of those errors when several FQNs are unknown.
    */
   check(): void;
+  /** Adds the record of a lazy class with the unit that imports its file; `lazyRecords.register`. */
+  addRecord(record: LazyRecord, unit: Unit): void;
+  /** The record of the lazy class with the FQN; `undefined` without one. */
+  recordOf(fqn: string): LazyRecord | undefined;
+  /** The records, in the order they were added. */
+  records(): readonly LazyRecord[];
+  /** The unit made for the record of the FQN, also after a `$testReset` forgot the record. */
+  recordUnitOf(fqn: string): Unit | undefined;
+  /**
+   * Called by the start before anything else: with `LEYYO_LAZY=off` it loads the unit of every
+   * record, as if the entry imported the classes; otherwise nothing.
+   * @throws {DeveloperError} `leyyo.core.lazy.invalid-mode`, and the errors of `Unit.load`.
+   */
+  loadRecords(options: UnitLoadOptions): Promise<void>;
 }
 
 /** Every defined unit, and which unit holds which entry. */
@@ -43,6 +61,24 @@ export class Catalog {
       },
       check: () => {
         this._check();
+        this._checkLazy();
+      },
+      addRecord: (record, unit) => {
+        this._records.set(record.fqn, record);
+        this._recordUnits.set(record.fqn, unit);
+      },
+      recordOf: (fqn) => this._records.get(fqn),
+      records: () => [...this._records.values()],
+      recordUnitOf: (fqn) => this._recordUnits.get(fqn),
+      loadRecords: async (options) => {
+        if (!lazyMode.isOff) {
+          return;
+        }
+        const units = [...this._records.keys()].flatMap((fqn) => {
+          const unit = this._recordUnits.get(fqn);
+          return unit === undefined ? [] : [unit];
+        });
+        await Promise.all(units.map((unit) => unit.load(options)));
       },
     };
     return this._view;
@@ -53,6 +89,10 @@ export class Catalog {
   /** FQNs of the lazy entries made before the start, checked by it. */
   private readonly _expected = new Set<string>();
   private _isChecked = false;
+  /** The records of the lazy classes (`@Lazy`), by FQN. */
+  private readonly _records = new Map<string, LazyRecord>();
+  /** The unit made for each record; kept by `$testReset`, as the catalog keeps every unit. */
+  private readonly _recordUnits = new Map<string, Unit>();
 
   /**
    * Adds a unit; called by its constructor.
@@ -107,12 +147,51 @@ export class Catalog {
   }
 
   /**
-   * Forgets the lazy entries noted before a start and that a start checked them; the units stay,
-   * as their modules defined them when they loaded. Only for tests.
+   * Forgets the lazy entries noted before a start, that a start checked them and the records of
+   * the lazy classes; the units stay, as their modules defined them when they loaded (a record
+   * registered again takes its unit back). Only for tests.
    */
   $testReset(): void {
     this._expected.clear();
     this._isChecked = false;
+    this._records.clear();
+  }
+
+  /**
+   * Warns of every lazy class (`@Lazy`) already loaded at the start: it works as an eager one, so
+   * its file is in memory from the start. Without a record it always warns (`leyyo gen` was not
+   * run); with one only while `LEYYO_LAZY` is on (`off` loads them all on purpose).
+   */
+  private _checkLazy(): void {
+    const isOff = lazyMode.isOff;
+    for (const cls of registry.classesBy(lazyDef)) {
+      const fqn = peekFqn(cls);
+      const record = fqn === undefined ? undefined : this._records.get(fqn);
+      if (record === undefined) {
+        developerWarnings.warn(
+          'leyyo.core.lazy.loaded.at.start',
+          `${fqn ?? cls.name} is marked @Lazy() but has no record; it loads at start`,
+          {
+            class: cls.name,
+            fqn,
+            hint: 'A lazy class is known at start from its record in src/leyyo.lazy.gen.ts, which leyyo gen writes; without one only an import loads it, and that import happened at start.',
+            fix: 'Run leyyo gen (npm run dev keeps it fresh), import ./leyyo.lazy.gen.ts in main.ts, give the class an FQN (@Fqn(FQN)), and remove the imports of its file.',
+          },
+        );
+      } else if (!isOff) {
+        developerWarnings.warn(
+          'leyyo.core.lazy.loaded.at.start',
+          `${record.fqn} is marked @Lazy() but was loaded at start`,
+          {
+            class: cls.name,
+            fqn: record.fqn,
+            file: record.file,
+            hint: 'A lazy class is imported on its first use, through its record; another module imported its file before the start, so it runs as an eager class and stays in memory.',
+            fix: `Remove the imports of ${record.file} (a value import of the class; import type keeps it lazy) and use the entry of src/leyyo.lazy.gen.ts, or remove @Lazy().`,
+          },
+        );
+      }
+    }
   }
 
   private _check(): void {

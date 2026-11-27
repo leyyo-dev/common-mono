@@ -260,6 +260,11 @@ export class Lifecycle {
 
   private async _start(): Promise<void> {
     const started = performance.now();
+    if (this._state === 'define') {
+      // `LEYYO_LAZY=off` (tests): the lazy classes load now, as if the entry imported them, while
+      // units still join the start; otherwise nothing.
+      await catalog.$leyyo.loadRecords({ container: this._container, lifecycle: this });
+    }
     // A second start fails here, before anything is held: the logger never stays holding.
     this._moveTo('config');
     try {

@@ -374,6 +374,8 @@ export {
 export type { DerivationContext, DerivedName } from './types/derived-name.ts';
 export { Catalog, catalog } from './catalog/catalog.ts';
 export { lazyEntry, type LazyEntry } from './catalog/lazy-entry.ts';
+export { Lazy, lazyMode, type LazyMode, type LazyRecord } from './catalog/lazy.ts';
+export { lazyRecords, type LazyRecords } from './catalog/lazy-records.ts';
 export {
   lazyFqnOf,
   lazyHost,

@@ -711,6 +711,37 @@ return (await reports.get()).monthly('2026-11');
   reached through `import()` only then. Two units that list each other fail the load with
   `leyyo.core.unit.cycle`.
 
+### Lazy classes of an area: `lazyHost`
+
+The areas that run handlers declare a class by its FQN and import its file on its first use:
+`scheduler.lazy(...)` of `@leyyo/scheduler` and `listeners.lazy(...)` of `@leyyo/broker` (lazy
+listeners) both rest on `lazyHost`. An area that adds such a declaration builds on it too; an
+application uses the area's own `lazy`, never `lazyHost`.
+
+```ts
+const host = lazyHost<LoadedJob>(entry, {
+  errors: { invalid, unlisted, loadFailed }, // DeveloperErrors keyed in the area
+  prepare: (target, fqn) => compileJob(target, fqn), // checks the class, once per load
+  onLoaded: (loaded, loadMs) => {}, // optional, e.g. to log the load time
+});
+
+host.check(); // at the area's start: no unit lists the FQN, the start fails
+const job = await host.load(); // on the first run, message or call
+```
+
+- `entry` is a `LazyEntryLike`: the FQN of a class a unit lists, or its `lazyEntry` handle;
+  `lazyFqnOf(entry)` gives the FQN of either. An FQN that is no dotted name throws the area's
+  `invalid` error where `lazyHost` is called.
+- `check()` throws the area's `unlisted` error when no unit lists the FQN; it imports nothing.
+  The area calls it at its start, so a typo fails the start instead of the first use.
+- `load(options?)` loads the unit through the catalog and passes the target to `prepare`, once:
+  concurrent first uses share one load, later uses get its result (`isLoaded`, `loaded`). A unit
+  that does not load throws the area's `loadFailed` error with the failure as `cause`; what
+  `prepare` throws reaches the caller as it is. A failed load is forgotten, so the next use loads
+  again.
+- What a failure means (a failed run, a message retried or sent to the dead letters) is the
+  area's decision; the host only throws. Every `lazyHost` call gives a new host with its own load.
+
 ## Required and optional connections
 
 Every connection of a data source (a database, a cache, a broker) is required, caches too; its

@@ -1096,6 +1096,33 @@ return (await reports.get()).monthly('2026-11');
 
 **common-d1488** common-t1478
 
+## One lazy form for jobs, listeners and the other handler areas
+
+**Situation.** A scheduled job and a broker listener are both declared by the FQN of a class that a
+unit lists and loaded on their first run or message. Written once per area, each would answer the
+same questions its own way: when a typo in the FQN shows, what two first messages arriving at once
+do, and whether a load that failed once is ever tried again.
+
+**In NestJS.** Every provider of a module is created at start; `LazyModuleLoader` loads a module by
+an `import()` the handler writes, and a scheduled method or a message handler cannot be declared
+lazily at all.
+
+**What Leyyo offers.** `lazyHost(entry, { errors, prepare, onLoaded })` of `@leyyo/core` is the one
+lazy declaration under `scheduler.lazy` and the broker's `listeners.lazy`. `check()` at the area's
+start fails it when no unit lists the FQN, importing nothing; `load()` imports the unit once,
+shared by concurrent first uses; a failed load reaches the caller and is forgotten, so the next use
+loads again. The errors are the area's own (`invalid`, `unlisted`, `loadFailed`), and what a failure
+means (a failed run, a retried message) stays the area's decision.
+
+**What it brings.**
+
+- A lazy job and a lazy listener behave the same way: checked at start, loaded once, retried after
+  a failure.
+- An area added later (queue workers, subscribers, socket gateways) gets the same behaviour without
+  writing it again.
+
+**common-u1507** common-t1504, common-t1505, common-t1506
+
 ## One middleware model on every transport
 
 **Situation.** The same authentication, tenant check and timing must run on HTTP routes, on each

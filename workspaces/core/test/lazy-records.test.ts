@@ -1,0 +1,196 @@
+import { afterEach, describe, onTestFinished, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import {
+  catalog,
+  Container,
+  DeveloperError,
+  Fqn,
+  Lazy,
+  lazyRecords,
+  Lifecycle,
+  logger,
+  Registry,
+  testResets,
+  type AnyClass,
+  type LazyRecord,
+} from '@leyyo/core';
+import { testMatch, testTool } from '@leyyo/core/testing';
+
+afterEach(async () => {
+  await testResets.$testRun();
+});
+
+let sequence = 0;
+
+interface Recorded {
+  readonly fqn: string;
+  readonly record: LazyRecord;
+  /** How many times the record's file was imported. */
+  imports: number;
+}
+
+/**
+ * A record of a lazy class under a new FQN, whose import defines the class (`@Lazy()`), counting
+ * the imports, as `src/leyyo.lazy.gen.ts` would register it. Not registered yet.
+ */
+const recorded = (data: Record<string, unknown> = { pattern: '0 3 * * *' }): Recorded => {
+  sequence++;
+  const fqn = `unit-test.lazy-records.Report${String(sequence)}`;
+  const result: Recorded = {
+    fqn,
+    imports: 0,
+    record: {
+      fqn,
+      kind: 'unit-test',
+      file: `src/report-${String(sequence)}.ts`,
+      data,
+      hash: lazyRecords.hashOf('unit-test', data),
+      load: () => {
+        result.imports++;
+        defineLazy(fqn);
+        return Promise.resolve();
+      },
+    },
+  };
+  return result;
+};
+
+/** Defines a lazy class under the FQN, as its module does when it is imported. */
+const defineLazy = (fqn: string): AnyClass => {
+  @Fqn(fqn)
+  @Lazy()
+  class Report {}
+  return Report;
+};
+
+/** A lifecycle over a container of its own that sees no class. */
+const setup = (): { container: Container; lifecycle: Lifecycle } => {
+  const container = new Container({ classes: () => false });
+  return { container, lifecycle: new Lifecycle({ container, registry: new Registry() }) };
+};
+
+/** Sets `LEYYO_LAZY` for the test. */
+const lazyEnv = (value: string): void => {
+  process.env['LEYYO_LAZY'] = value;
+  onTestFinished(() => {
+    delete process.env['LEYYO_LAZY'];
+  });
+};
+
+const codeOf = (work: () => unknown): string | undefined => {
+  try {
+    work();
+  } catch (e) {
+    return e instanceof DeveloperError ? e.code : 'not a developer error';
+  }
+  return undefined;
+};
+
+/** The developer warnings of the key about the FQN among the captured lines. */
+const warningsOf = (
+  lines: ReturnType<typeof logger.$testCapture>,
+  key: string,
+  fqn: string,
+): number => lines.filter((l) => l.error?.code === key && l.error.params?.['fqn'] === fqn).length;
+
+describe('the records of lazy classes', () => {
+  test('[common-t1508] a record is an entry of a unit of its own, loaded on its first use only', async () => {
+    const report = recorded();
+    const entry = lazyRecords.register<object>(report.record);
+    assert.equal(entry.fqn, report.fqn);
+    assert.equal(catalog.unitOf(report.fqn)?.fqn, `${report.fqn}.lazy`);
+    assert.equal(lazyRecords.find(report.fqn), report.record);
+    assert.ok(lazyRecords.of('unit-test').includes(report.record));
+    testMatch.same(lazyRecords.of('another-area'), []);
+    // The generated module loaded twice registers the same record again.
+    assert.equal(lazyRecords.register<object>(report.record).fqn, report.fqn);
+    assert.equal(report.imports, 0);
+
+    const other = recorded({ pattern: '0 4 * * *' });
+    assert.equal(
+      codeOf(() => lazyRecords.register({ ...other.record, fqn: report.fqn })),
+      'leyyo.core.lazy.duplicate-record',
+    );
+    assert.equal(
+      codeOf(() => lazyRecords.register({ ...other.record, fqn: 'not a name' })),
+      'leyyo.core.fqn.invalid',
+    );
+
+    const cls = await entry.load();
+    assert.equal(cls.name, 'Report');
+    await entry.load();
+    assert.equal(report.imports, 1);
+  });
+
+  test('[common-t1509] a lazy class loaded at start says so, recorded or not', async () => {
+    const imported = recorded();
+    lazyRecords.register(imported.record);
+    defineLazy(imported.fqn);
+    const untouched = recorded();
+    lazyRecords.register(untouched.record);
+    sequence++;
+    const unrecorded = `unit-test.lazy-records.Unrecorded${String(sequence)}`;
+    defineLazy(unrecorded);
+
+    const lines = logger.$testCapture();
+    const { lifecycle } = setup();
+    await lifecycle.start();
+    assert.equal(warningsOf(lines, 'leyyo.core.lazy.loaded.at.start', imported.fqn), 1);
+    assert.equal(warningsOf(lines, 'leyyo.core.lazy.loaded.at.start', unrecorded), 1);
+    assert.equal(warningsOf(lines, 'leyyo.core.lazy.loaded.at.start', untouched.fqn), 0);
+    assert.equal(untouched.imports, 0);
+    await lifecycle.stop();
+  });
+
+  test('[common-t1510] LEYYO_LAZY=off loads every recorded class before the start', async () => {
+    lazyEnv('off');
+    assert.equal(lazyRecords.isOff, true);
+    const report = recorded();
+    lazyRecords.register(report.record);
+    sequence++;
+    const unrecorded = `unit-test.lazy-records.Unrecorded${String(sequence)}`;
+    defineLazy(unrecorded);
+
+    const lines = logger.$testCapture();
+    const { lifecycle } = setup();
+    await lifecycle.start();
+    assert.equal(report.imports, 1);
+    assert.equal(catalog.unitOf(report.fqn)?.state, 'ready');
+    // Loaded on purpose: no warning; a class without a record still has one.
+    assert.equal(warningsOf(lines, 'leyyo.core.lazy.loaded.at.start', report.fqn), 0);
+    assert.equal(warningsOf(lines, 'leyyo.core.lazy.loaded.at.start', unrecorded), 1);
+    await lifecycle.stop();
+
+    lazyEnv('sometimes');
+    const error = await testTool.rejectionOf(setup().lifecycle.start());
+    assert.equal((error as DeveloperError).code, 'leyyo.core.lazy.invalid-mode');
+  });
+
+  test('[common-t1511] a record whose class declares something else is stale', () => {
+    assert.equal(
+      lazyRecords.hashOf('scheduler', { pattern: '0 3 * * *', timeoutMs: 60_000 }),
+      lazyRecords.hashOf('scheduler', {
+        timeoutMs: 60_000,
+        pattern: '0 3 * * *',
+        onError: undefined,
+      }),
+    );
+    assert.notEqual(
+      lazyRecords.hashOf('scheduler', { pattern: '0 3 * * *' }),
+      lazyRecords.hashOf('listener', { pattern: '0 3 * * *' }),
+    );
+    const report = recorded({ pattern: '0 3 * * *', nested: { b: [1, 2], a: true } });
+    lazyRecords.register(report.record);
+
+    const lines = logger.$testCapture();
+    assert.equal(
+      lazyRecords.verify(report.fqn, { nested: { a: true, b: [1, 2] }, pattern: '0 3 * * *' }),
+      true,
+    );
+    assert.equal(lazyRecords.verify('unit-test.lazy-records.NoRecord', { pattern: 'x' }), true);
+    assert.equal(warningsOf(lines, 'leyyo.core.lazy.stale.record', report.fqn), 0);
+    assert.equal(lazyRecords.verify(report.fqn, { pattern: '0 4 * * *' }), false);
+    assert.equal(warningsOf(lines, 'leyyo.core.lazy.stale.record', report.fqn), 1);
+    testMatch.like(lines.at(-1)?.error?.params, { file: report.record.file, kind: 'unit-test' });
+  });
+});

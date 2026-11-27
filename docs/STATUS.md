@@ -124,7 +124,11 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
   `unit.load()` adds some) are kept up to `LifecycleOptions.maxUnitReports` (200 by default); the
   oldest goes, counted in `lifecycle.droppedReports` and logged at most once a minute
   (`lifecycle unit reports dropped`). The reports of the start and the stop are always kept
-  (2026-11-15).
+  (2026-11-15). `lazyHost(entry, { errors, prepare, onLoaded })` (`LazyHost`, `LazyHostSpec`,
+  `LazyHostErrors`, `LazyEntryLike`, `lazyFqnOf`) is the lazy declaration the areas share
+  (`scheduler.lazy`, `listeners.lazy` of the broker): `check()` at the area's start, one shared
+  `load()` on the first use, a failed load tried again on the next use, the errors keyed in the
+  area (2026-11-27).
 
 - **Phase 2c-1, DTOs, rules and PII** (`workspaces/core/src/pipeline`): `@Field(type)` on public
   instance fields (type required: an expression, a class or a `lazyRef`), `@Dto({ extra:

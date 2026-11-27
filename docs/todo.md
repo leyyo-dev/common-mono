@@ -32,6 +32,10 @@ is in `docs/STATUS.md`.
   - leyyo/websocket-mono: `@Authenticate` right on an `@OnConnect` handler.
   - leyyo/graphql-mono: a refused operation logs at debug for 4xx and at error for 5xx (`graphql-engine.ts` near 645).
   - leyyo/cli-mono: `leyyo update` and `leyyo doctor` (`base/src/commands.ts` near 750 and 837).
+- [common-1512][low] Run a `leyyo run` task in a context of its own (found with entity-632,
+  2026-11-27): core runs it inside the lifecycle's `app` context at the `lock` stage, so writers see
+  `{ kind: 'app', source: 'lock' }`; give it kind `task` and `callHandler.source` = the task name
+  for every package, then drop entity-mono's own detection in `workspaces/base/src/context.ts`.
 
 ### Phase 2
 
@@ -417,9 +421,6 @@ See `docs/security-review-2026-11.md`.
 
 - [broker-308][mid] Open every outbound client on its first use, not at bootstrap (the user, 2026-11-27: lazy by default, `eager: true` on request; widened the same day from the broker publisher to a shared rule): at start the config and the addresses are still checked (a wrong config still stops the start), but no connection opens and the driver's library is not imported (`await import(...)` in the driver); the first call loads it and connects, concurrent calls wait on one open; `.configure({ eager: true })` keeps today's open. Readiness counts a never-opened client as healthy (not connected yet). Scope: the publishers of broker-mono, pubsub-mono and mqtt-mono (a publish-only client), the enqueue side of queue-mono, the outbound WebSocket client of websocket-mono, the clients of email-mono, sms-mono, payment-mono and llm-mono (heavy SDKs: OCI, AWS, Mistral, Stripe), and the other data source drivers (bucket, search, vector, cache, ...). Listeners (consumers, subscribers, workers, a WebSocket server, an embedded broker) still open at start. Write the exception into the datasource rule (`dsr`, "the connection opens at bootstrap") with the user's decision; the docs say the first call pays the connect and a wrong secret shows there. Direction (the user, 2026-11-27): every driver declares a literal `'inbound' | 'outbound' | 'mixed'` (http-remote, email, sms, payment, llm, bucket, search, vector, cache, a WebSocket client: outbound; http-server, grpc, websocket server, graphql, an embedded MQTT broker, scheduler: inbound; broker, queue, pubsub, an MQTT client, sql: mixed). The open is decided at run time: a connection opens at start when something inbound is mounted on it (a consumer, a worker, a subscriber), else on its first outbound use; so one driver is eager in one application and lazy in another with nothing written. The developer forces it with `eager: true` (the setup's `.configure({ eager: true })`, and an env key such as `BROKER_KAFKA_EAGER` so operations can force it without code); not a decorator, since what is forced is a connection, not a class. The manifest and the site show the direction; a listener mounted on an outbound driver is a developer error at start. Inbound may be held back too (the user, 2026-11-27, on Claude's proposal): there is no first use for a listener, so `lazy: true` (setup) means not started at start, started by `listeners.start(...)` or a command; an env key such as `BROKER_KAFKA_LISTENERS=off` lets one image run web pods without consumers and worker pods with them; a held-back listener is logged once at start (`info`) and readiness shows it as waiting, so it never stays silent.
   - Decided (the user, 2026-11-27): the literal `ConnectionDirection` in core (`provider/connections.ts`), declared as `static direction` on each base and overridden by drivers; env keys per driver (`BROKER_KAFKA_EAGER`, `BROKER_KAFKA_LISTENERS`) and per area (`BROKER_EAGER`, `BROKER_LISTENERS`), the area keys win; drivers load their library with `await import()` in `open()`; phase 2, broker first, then one repo per release.
-- [broker-309][mid] Let a listener's handler load on its first message (the user, 2026-11-27; widened the same day to a shared rule): the subscription (topic or queue, group, options: retry, DLQ, concurrency) declared by FQN in a unit entry, as scheduler-230 does for jobs; the listener connects and subscribes at start, the handler's file (and its heavy imports) loads on the first message; a load failure sends the message to retry or the DLQ, never stops the listener. Opt-in: a class mounted with its decorator stays eager (a decorator cannot make its own file lazy); the docs recommend it for rare and heavy handlers. Scope: broker-mono consumers, queue-mono workers, pubsub-mono and mqtt-mono subscribers, and websocket-mono gateway message handlers (on the first connection; the server keeps listening for upgrades, and `socket.io` may load on the first upgrade, its cost stated).
-  - Decided (the user, 2026-11-27): `listeners.lazy(entry, { topics, group, retry, dlq, concurrency })`, the twin of `scheduler.lazy`, taking a `LazyEntry` or an FQN; a shared lazy-declaration helper in core (`handler/lazy-host.ts`) for the scheduler, broker, queue, pubsub, mqtt and websocket; phase 3.
-  - Left (2026-11-27): core `lazyHost` (`handler/lazy-host.ts`), `scheduler.lazy` on it and broker-mono's `listeners.lazy` are built; queue-mono workers, pubsub-mono and mqtt-mono subscribers and websocket-mono gateways follow. broker-mono keeps its own option names (`purpose` for the group, `retries`/`retryDelayMs`/`retryMaxDelayMs`, the DLQ always `<topic>.dlq`, no concurrency option); confirm or add the decided names.
 - [broker-305][low] Fix the hint of `leyyo.broker.invalid-data-version` (`workspaces/base/src/base.ts` near 1675): consumers drop only an invalid version, not every other one (README near 119) (found by leyyo-site, 2026-11-26).
 
 - [broker-298][low] Read the lag of the consumers at the health check on the other drivers, each in one cheap call (`WireConsumer.lag`; Kafka and memory have it since 2026-11-26): RabbitMQ the `messageCount` of a passive declare of the group's queue, NATS the `num_pending` of the consumer info, SQS `ApproximateNumberOfMessages`, Service Bus the `activeMessageCount` of the subscription; Pub/Sub has none without Cloud Monitoring. The same in leyyo/queue-mono (`WireProcessor.waiting`; BullMQ and memory have it): pg-boss the queue size, SQS its approximate count. Decide whether pubsub-mono and mqtt-mono check their readers too (the shared messaging rules).
@@ -728,10 +729,6 @@ manifest`).
   clouds' libraries with fakes: AWS profiles, assumed roles and IRSA (web identity) on EKS; Azure
   managed identity and AKS workload identity, and Cosmos DB's data plane with Entra ID; Google
   Cloud impersonation and Gmail's domain-wide delegation (`subject`), with ADC on GKE.
-- [cloud-60][mid] Load the credential libraries of `@leyyo/cloud-aws`, `cloud-gcp` and `cloud-azure`
-  (`@aws-sdk/credential-providers`, `google-auth-library`, `@azure/identity`) on first use, not at
-  import, so a lazy driver (`dsr.3.8`) that uses them loads nothing at start; part of broker-308's
-  scope (2026-11-27).
 
 ## columnar
 
@@ -970,19 +967,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### From impala IAM (user, 2026-11-25)
 
 - [entity-551][low] Publish an entity store on SQLite (`@leyyo/entity-sqlite`) for tutorials and small services; the rentals tutorial of the site uses plain `@leyyo/sql-sqlite` with migrations for lack of it.
-- [entity-629][mid] Check the filter operators of literal-typed fields and of portion paths against
-  their type (entity-35 left them): `includes` on `kind: BikeKind` answers 200 with no items instead
-  of 422, and `brand.country.id` with `true` is not checked (leyyo-site, /tutorial-entities/,
-  2026-11-27)
-- [entity-630][mid] Fail a missing repository at mount or start, not at the first call
-  (`leyyo.entity.no-repository`, a 500 today), and find a repository module that nothing imports
-  (leyyo-site, /tutorial-entities/, 2026-11-27)
-- [entity-631][mid] Let a client bring a record back over HTTP: `EntityApi` has no recover route and
-  `DELETE` answers 204 without the trash id (the tutorial adds its own `POST /bikes/:id/recover`
-  through `repo.stateIn`) (leyyo-site, /tutorial-entities/, 2026-11-27)
-- [entity-632][mid] Record the task as `createdBy` of the writes a task makes
-  (`fleet.import-bikes`), not the lifecycle state (`{ kind: 'app', source: 'lock' }`) (leyyo-site,
-  /tutorial-entities/, 2026-11-27)
 - [entity-633][low] Plan an index for a nested portion path that is `@Filterable`
   (`brand.country.id`), as `entity.schema` does for a relation (`brand.id`) (leyyo-site,
   /tutorial-entities/, 2026-11-27)
@@ -1748,10 +1732,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### Edge readiness (user, 2026-11-22)
 
 - [search-28][low] Add OpenSearch and Elasticsearch over a fetch transport, and Typesense, for edge (`docs/edge.md`, "After 1.0").
-- [search-372][mid] Keep a seed history in search-migrate as vector-migrate does: with
-  `SEARCH_SEED_ON_START` a search seed has no history marker, so nothing records that it ran
-  (vector's seed runner reads and writes one, which is also its first use of the store) (found with
-  search-t370, 2026-11-27).
 
 ## security
 
@@ -2093,6 +2073,16 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## test
 
+- [test-153][low] Run the lazy part of `dataSourceContractSuite` (`lazy: { setup, native, hold }`,
+  test-mono 2026-11-27) in every data-source area that opens on first use (graphdb, search,
+  timeseries, columnar, widecolumn, bucket, llm, vector, document, cache, broker, ...), trimming the
+  area's own lazy tests to what stays area-specific; add an optional `listen` part for held
+  listeners.
+- [test-154][low] Let `testKit.app(...)` run a class that a unit loads lazily (found by leyyo-site,
+  2026-11-27): with a fixed `classes` list the container never sees the class `lazyHost` loads, so a
+  lazy listener or job fails with `leyyo.core.di.no-provider` and the site's example builds its own
+  `Container` by hand; e.g. an option that lets units add their classes.
+
 ### Next
 
 - [test-1][low] Move the repos to the shared Vitest helper for the **`module` condition** (dropped for
@@ -2103,10 +2093,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### From an outside review of the site (user, 2026-11-24)
 
 - [test-129][low] Give `@leyyo/test` a waiting helper (`testKit.until(check, { timeoutMs })`) for what arrives later (a message consumed, a job run): the examples of pub/sub, queues and MQTT on the site each write their own loop.
-- [test-149][mid] Give `dataSourceContractSuite` a lazy variant: it expects an open at bootstrap, so
-  broker-mono's contract test runs with `.configure({ eager: true })` since broker-308; a driver
-  that opens on its first use (`dsr.3.8`) needs the suite to check the idle start, the first-use
-  open and the held listeners too (2026-11-27).
 
 ## timeseries
 
@@ -2173,10 +2159,12 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [vector-10][low] `docs/design.md` puts metrics out of scope (they exist) and its errors table misses
   `VectorTimeoutError`.
-- [vector-222][mid] Find why `[vector-t37]` fails on Chroma (an upsert merges the metadata instead
-  of replacing it) and why Milvus `[vector-t143]` and the shared suite's open fail with
-  `VectorUnavailableError (connect)` against `my-chroma` / `my-milvus`; both fail without the
-  changes of 2026-11-27.
+- [vector-222][mid] Run `[vector-t143]` and the shared suite on Milvus once `my-milvus` starts again
+  (2026-11-27: Chroma's vector-t37 fixed; `my-milvus`, milvusdb/milvus:latest with embedded etcd,
+  exits 134 on every restart on its data: Milvus reads its session key while the single etcd member
+  re-elects itself and panics on "leader changed"). The user decides: recreate it from the catalog
+  (test data; the crash may return on the next restart) or change the catalog entry (an external
+  etcd, or an embedded-etcd config through `etcd.config.path`).
 
 ## webhook
 
