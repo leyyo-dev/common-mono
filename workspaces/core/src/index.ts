@@ -34,6 +34,7 @@ export {
   type Connection,
   type Connections,
   type ConnectionSpec,
+  type ConnectionUse,
   type ProbeSource,
 } from './provider/connections.ts';
 export {
@@ -656,6 +657,10 @@ export {
 export { CallKindItems, type CallKind } from './hook/call-kind.ts';
 export { CallRoleItems, type CallRole } from './hook/call-role.ts';
 export { MessagingRoleItems, type MessagingRole } from './hook/messaging-role.ts';
+export {
+  ConnectionDirectionItems,
+  type ConnectionDirection,
+} from './provider/connection-direction.ts';
 export {
   hub,
   type Hub,

@@ -445,6 +445,9 @@ See `docs/security-review-2026-11.md`.
 ### Edge readiness (user, 2026-11-22)
 
 - [broker-30][mid] Add **push delivery** (`docs/edge.md` E10): `listeners.deliver({ broker, group, topic, messages, mode })`, `mount` with `'pull' | 'push'`, `WireMessage` and `ConsumeResult` as stable public contracts, and a `single-try` retry mode where the platform retries instead of `retryTool.wait` (`workspaces/base/src/base.ts` near 1776).
+- [broker-326][mid] Find why `[broker-t314]` and `[broker-t315]` (kafka) and `[broker-t300]` (gcp, a
+  120 s timeout) fail against `my-kafka` and the Pub/Sub emulator; they failed without the
+  broker-308 changes too (2026-11-27).
 
 ## bucket
 
@@ -703,6 +706,10 @@ manifest`).
   clouds' libraries with fakes: AWS profiles, assumed roles and IRSA (web identity) on EKS; Azure
   managed identity and AKS workload identity, and Cosmos DB's data plane with Entra ID; Google
   Cloud impersonation and Gmail's domain-wide delegation (`subject`), with ADC on GKE.
+- [cloud-60][mid] Load the credential libraries of `@leyyo/cloud-aws`, `cloud-gcp` and `cloud-azure`
+  (`@aws-sdk/credential-providers`, `google-auth-library`, `@azure/identity`) on first use, not at
+  import, so a lazy driver (`dsr.3.8`) that uses them loads nothing at start; part of broker-308's
+  scope (2026-11-27).
 
 ## columnar
 
@@ -2063,6 +2070,10 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### From an outside review of the site (user, 2026-11-24)
 
 - [test-129][low] Give `@leyyo/test` a waiting helper (`testKit.until(check, { timeoutMs })`) for what arrives later (a message consumed, a job run): the examples of pub/sub, queues and MQTT on the site each write their own loop.
+- [test-149][mid] Give `dataSourceContractSuite` a lazy variant: it expects an open at bootstrap, so
+  broker-mono's contract test runs with `.configure({ eager: true })` since broker-308; a driver
+  that opens on its first use (`dsr.3.8`) needs the suite to check the idle start, the first-use
+  open and the held listeners too (2026-11-27).
 
 ## timeseries
 

@@ -5,6 +5,7 @@ import { logger } from '../log/logger.ts';
 import { ConnectionsConfig, DEFAULT_PROBE_TIMEOUT_MS } from '../config/connections.config.ts';
 import { RetryBackoff } from './retry-backoff.ts';
 import { MAX_TIMER_MS } from '../constants.ts';
+import type { ConnectionDirection } from './connection-direction.ts';
 
 const log = logger.named('leyyo.core.Connections');
 
@@ -22,7 +23,20 @@ export interface ConnectionSpec {
   readonly probe?: () => Promise<void>;
   /** The error its operations fail with at once while it is known to be down. */
   readonly unavailable: () => Error;
+  /**
+   * What the driver does with its server (`static direction` of its base, overridden by a
+   * driver); `mixed` by default. Only `connections.start` reads it.
+   */
+  readonly direction?: ConnectionDirection;
+  /**
+   * Opens it at start whatever uses it (`eager: true` of its setup or its environment key);
+   * `false` by default. Only `connections.start` reads it.
+   */
+  readonly isEager?: boolean;
 }
+
+/** How something uses a connection: takes calls or messages through it, or makes calls. */
+export type ConnectionUse = Exclude<ConnectionDirection, 'mixed'>;
 
 /** The state of one connection a host opened. */
 export interface Connection {
@@ -38,6 +52,22 @@ export interface Connection {
   readonly isUp: boolean;
   /** What uses it (`OrderRepo`, `OrderListener`), told by the packages that take it from the pool. */
   readonly users: readonly string[];
+  /** What the driver does with its server; `mixed` when its spec did not say. */
+  readonly direction: ConnectionDirection;
+  /** Whether its setup or its environment key asked to open it at start (`eager: true`). */
+  readonly isEager: boolean;
+  /** Whether something inbound is mounted on it (a consumer, a worker, a subscriber). */
+  readonly hasInbound: boolean;
+  /**
+   * Whether it opens at start: it is eager, inbound, or has something inbound mounted on it.
+   * Otherwise it opens on its first outbound use (`ensureOpen`).
+   */
+  readonly shouldOpenAtStart: boolean;
+  /**
+   * Whether no open of it was begun yet: a connection left for its first use. Readiness counts it
+   * healthy (idle, not connected yet).
+   */
+  readonly isIdle: boolean;
   /**
    * Fails at once with the area's unavailable error while an optional connection is known to be
    * down, without waiting for a network timeout. Does nothing for a required one.
@@ -49,8 +79,29 @@ export interface Connection {
    * background; anything else marks it up.
    */
   report(error?: unknown): void;
-  /** Adds a user of the connection (a class name), once. */
-  use(user: string): void;
+  /**
+   * Adds a user of the connection (a class name), once; `inbound` for what takes calls or
+   * messages through it (a listener, a worker), which makes it open at start.
+   * @throws {DeveloperError} `leyyo.core.connections.inbound-on-outbound` for an inbound user of an
+   * outbound connection.
+   */
+  use(user: string, kind?: ConnectionUse): void;
+  /**
+   * Checks that something inbound (a listener, a worker) may be mounted on it, without making it
+   * open at start: for one held back until it is started by hand.
+   * @throws {DeveloperError} `leyyo.core.connections.inbound-on-outbound` for an outbound
+   * connection.
+   */
+  assertInbound(user: string): void;
+  /**
+   * Opens it on its first use: does nothing once it opened, and concurrent first uses wait on one
+   * open. An optional connection known to be down fails at once (`assertUp`); one whose open fails
+   * is marked down and tried again in the background, and the error comes out. A required one
+   * rethrows the error of its open, and its next use tries again. One whose area was stopped
+   * (`connections.stop`, at shutdown) never opens again: it fails with its unavailable error.
+   * @throws {Error} what its open throws, or its unavailable error.
+   */
+  ensureOpen(): Promise<void>;
 }
 
 /**
@@ -82,7 +133,19 @@ export interface Connections {
   /** Whether the setup of the connection said `.optional()`. */
   isOptional(area: string, name: string): boolean;
   /**
-   * Opens a connection. A required one rethrows the error of its open; an optional one is logged
+   * Makes a connection known without opening it: it stays idle until `start`, `open` or its first
+   * use (`ensureOpen`). Again for the same area and name: the same connection, with this spec.
+   */
+  register(spec: ConnectionSpec): Connection;
+  /**
+   * Opens a connection at start when it should (`Connection.shouldOpenAtStart`: eager, inbound,
+   * or with an inbound user told before); otherwise leaves it idle for its first use. Its host
+   * tells the inbound users first (`register`, then `use(user, 'inbound')`).
+   * @throws {Error} what `open` throws when it opens.
+   */
+  start(spec: ConnectionSpec): Promise<Connection>;
+  /**
+   * Opens a connection now. A required one rethrows the error of its open; an optional one is logged
    * as down and tried again in the background, unless the error is a `DeveloperError` (a mistake
    * of the setup), which always comes out.
    * @returns Its state.
@@ -108,8 +171,16 @@ class ConnectionImpl implements Connection {
   readonly area: string;
   readonly name: string;
   readonly isRequired: boolean;
-  private readonly _spec: ConnectionSpec;
+  private _spec: ConnectionSpec;
   private readonly _users: string[] = [];
+  /** The users that take calls or messages through it. */
+  private readonly _inbound = new Set<string>();
+  /** Whether an open was begun (at start, on a first use, or a failed one marked down). */
+  private _isBegun = false;
+  /** Whether it opened once (an open, an operation or a probe that succeeded). */
+  private _isOpened = false;
+  /** The open under way, shared by the callers meanwhile. */
+  private _opening: Promise<void> | undefined;
   private _isUp = true;
   private _timer: ReturnType<typeof setTimeout> | undefined;
   /** The jittered waits between its tries. */
@@ -139,6 +210,31 @@ class ConnectionImpl implements Connection {
     return this._users;
   }
 
+  get direction(): ConnectionDirection {
+    return this._spec.direction ?? 'mixed';
+  }
+
+  get isEager(): boolean {
+    return this._spec.isEager === true;
+  }
+
+  get hasInbound(): boolean {
+    return this._inbound.size > 0;
+  }
+
+  get shouldOpenAtStart(): boolean {
+    return this.isEager || this.direction === 'inbound' || this.hasInbound;
+  }
+
+  get isIdle(): boolean {
+    return !this._isBegun;
+  }
+
+  /** Takes the spec of its host again (a host started again gives new callbacks). */
+  respec(spec: ConnectionSpec): void {
+    this._spec = spec;
+  }
+
   assertUp(): void {
     if (!this._isUp && !this.isRequired) {
       throw this._spec.unavailable();
@@ -153,10 +249,79 @@ class ConnectionImpl implements Connection {
     }
   }
 
-  use(user: string): void {
+  use(user: string, kind?: ConnectionUse): void {
+    if (kind === 'inbound') {
+      this.assertInbound(user);
+      this._inbound.add(user);
+    }
     if (!this._users.includes(user)) {
       this._users.push(user);
     }
+  }
+
+  assertInbound(user: string): void {
+    if (this.direction === 'outbound') {
+      throw new DeveloperError(
+        'leyyo.core.connections.inbound-on-outbound',
+        `${user} takes calls or messages through ${this.area} ${this.name}, whose driver only makes calls`,
+        {
+          area: this.area,
+          connection: this.name,
+          user,
+          hint: 'An outbound driver only sends (a publish-only client, an HTTP remote); nothing can listen on it.',
+          fix: `Mount ${user} on a connection whose driver takes calls or messages (inbound or mixed), or remove it.`,
+        },
+      );
+    }
+  }
+
+  async ensureOpen(): Promise<void> {
+    if (this._isOpened) {
+      return;
+    }
+    if (this._isStopped) {
+      throw this._spec.unavailable();
+    }
+    this.assertUp();
+    try {
+      await this._begin();
+    } catch (e) {
+      // A mistake in the setup is never a connection that is down; a required one has no tries.
+      if (!this.isRequired && !(e instanceof DeveloperError)) {
+        this.markDown(e);
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * Opens it now, sharing an open under way. A required one rethrows the error of its open; an
+   * optional one is marked down and tried again, unless the error is a `DeveloperError`.
+   */
+  async openNow(): Promise<void> {
+    try {
+      await this._begin();
+    } catch (e) {
+      if (this.isRequired || e instanceof DeveloperError) {
+        throw e;
+      }
+      this.markDown(e);
+    }
+  }
+
+  /** Runs the open of its spec once at a time, and marks it up when it opened. */
+  private _begin(): Promise<void> {
+    this._isBegun = true;
+    // Called on the spec, so a spec object whose methods use `this` keeps it.
+    this._opening ??= Promise.resolve()
+      .then(() => this._spec.open())
+      .then(() => {
+        this.report();
+      })
+      .finally(() => {
+        this._opening = undefined;
+      });
+    return this._opening;
   }
 
   /**
@@ -164,6 +329,7 @@ class ConnectionImpl implements Connection {
    * one is only logged; its operations keep reaching the library.
    */
   markDown(error: unknown): void {
+    this._isBegun = true;
     if (!this._isUp) {
       // Already down and logged; a connection opened again after `halt` is tried again.
       if (!this.isRequired) {
@@ -182,10 +348,16 @@ class ConnectionImpl implements Connection {
     }
   }
 
-  /** Lets it be tried again after `halt`; its host opens it again. */
+  /**
+   * Lets it be tried again after `halt`; its host opens it again. A host started again starts it
+   * idle: its client was closed with the host, so its first use opens it again.
+   */
   resume(): void {
     this._isStopped = false;
     this._backoff.reset();
+    this._isOpened = false;
+    this._isBegun = false;
+    this._isUp = true;
   }
 
   /** Stops its tries. */
@@ -198,6 +370,8 @@ class ConnectionImpl implements Connection {
   }
 
   private _markUp(): void {
+    this._isBegun = true;
+    this._isOpened = true;
     if (this._isUp) {
       return;
     }
@@ -306,26 +480,22 @@ class ConnectionsImpl implements Connections {
     return this._optional.has(this._key(area, name));
   }
 
+  register(spec: ConnectionSpec): Connection {
+    return this._entry(spec);
+  }
+
+  async start(spec: ConnectionSpec): Promise<Connection> {
+    const connection = this._entry(spec);
+    if (connection.shouldOpenAtStart) {
+      await connection.openNow();
+    }
+    return connection;
+  }
+
   async open(spec: ConnectionSpec): Promise<Connection> {
-    const key = this._key(spec.area, spec.name);
-    let connection = this._connections.get(key);
-    if (connection === undefined) {
-      connection = new ConnectionImpl(spec, !this._optional.has(key));
-      this._connections.set(key, connection);
-    } else {
-      // Opened again after `stop(area)`: its tries may run again.
-      connection.resume();
-    }
-    try {
-      await spec.open();
-      connection.report();
-    } catch (e) {
-      // A mistake in the setup is never a connection that is down, optional or not.
-      if (connection.isRequired || e instanceof DeveloperError) {
-        throw e;
-      }
-      connection.markDown(e);
-    }
+    const connection = this._entry(spec);
+    // A mistake in the setup is never a connection that is down, optional or not.
+    await connection.openNow();
     return connection;
   }
 
@@ -351,6 +521,21 @@ class ConnectionsImpl implements Connections {
     }
     this._connections.clear();
     this._optional.clear();
+  }
+
+  /** The connection of the spec, made on its first call; again, it takes the new spec. */
+  private _entry(spec: ConnectionSpec): ConnectionImpl {
+    const key = this._key(spec.area, spec.name);
+    let connection = this._connections.get(key);
+    if (connection === undefined) {
+      connection = new ConnectionImpl(spec, !this._optional.has(key));
+      this._connections.set(key, connection);
+    } else {
+      // Opened again after `stop(area)`: its tries may run again.
+      connection.respec(spec);
+      connection.resume();
+    }
+    return connection;
   }
 
   private _key(area: string, name: string): string {

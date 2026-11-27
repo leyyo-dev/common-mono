@@ -278,6 +278,11 @@
     "zh": "Chinese",
     "zu": "Zulu"
   },
+  "leyyo.core.ConnectionDirection": {
+    "inbound": "Inbound",
+    "outbound": "Outbound",
+    "mixed": "Mixed"
+  },
   "leyyo.core.MessagingRole": {
     "reader": "Reader",
     "writer": "Writer"

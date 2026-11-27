@@ -16,7 +16,13 @@ export interface HealthCheckSpec {
    */
   readonly connection?: Connection;
   /**
-   * Resolves for `UP` (with anything, or with `{ status, details }`), throws for `DOWN`. The signal
+   * More details while its connection is idle (never opened, left for its first use): the check
+   * does not run then and answers `UP` with `{ connection: 'idle' }` and these.
+   */
+  readonly idleDetails?: () => Readonly<Record<string, unknown>> | undefined;
+  /**
+   * Resolves for `UP` (with anything, or with `{ status, details }`), throws for `DOWN`. It does
+   * not run while its `connection` is idle (see `idleDetails`). The signal
    * is aborted when the check runs out of time; `healthChecks.register` makes every check give up
    * then with the signal's reason, so a check need not watch it (it may, to cancel its work). A
    * check never logs; the report holds the result.
@@ -146,6 +152,10 @@ class HealthChecksImpl implements HealthChecks {
    */
   private async _race(spec: HealthCheckSpec, signal: AbortSignal): Promise<unknown> {
     signal.throwIfAborted();
+    // A connection left for its first use is healthy: there is nothing to ask its server yet.
+    if (spec.connection?.isIdle === true) {
+      return { status: 'UP', details: { connection: 'idle', ...spec.idleDetails?.() } };
+    }
     // Ends the wait for the abort once the check settled, so no listener stays on the signal.
     const settled = new AbortController();
     const aborted = once(signal, 'abort', { signal: settled.signal }).then(() => {

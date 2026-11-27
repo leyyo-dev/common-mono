@@ -3,6 +3,8 @@ import { strict as assert } from 'node:assert';
 import {
   config,
   closing,
+  ConnectionDirectionItems,
+  healthChecks,
   setupChecks,
   connections,
   DeveloperError,
@@ -395,5 +397,147 @@ describe('checks of a setup', () => {
     assert.equal(setupChecks.classOf(Plain, 'SqlPostgres'), 'SqlPostgres');
     assert.equal(setupChecks.configTokenOf('SqlSqlite'), 'SQL_SQLITE_CONFIG');
     assert.equal(setupChecks.configTokenOf('WidecolumnHbase'), 'WIDECOLUMN_HBASE_CONFIG');
+  });
+});
+
+describe('connections opened on first use', () => {
+  /** A spec of the direction that counts its opens; `wait` holds every open until it resolves. */
+  function lazySpec(
+    name: string,
+    state: { isDown: boolean; opens: number; wait?: Promise<void> },
+    extra: { direction?: 'inbound' | 'outbound' | 'mixed'; isEager?: boolean } = {},
+  ) {
+    return {
+      ...spec(name, state),
+      ...extra,
+      open: async () => {
+        state.opens += 1;
+        await state.wait;
+        if (state.isDown) {
+          throw new TestUnavailableError();
+        }
+      },
+    };
+  }
+
+  test('[common-t1481] start opens only an eager or inbound connection, or one with an inbound user', async () => {
+    assert.deepEqual([...ConnectionDirectionItems], ['inbound', 'outbound', 'mixed']);
+    const mixed = { isDown: false, opens: 0 };
+    const outbound = { isDown: false, opens: 0 };
+    const eager = { isDown: false, opens: 0 };
+    const inbound = { isDown: false, opens: 0 };
+    const used = { isDown: false, opens: 0 };
+    const idle = await connections.start(lazySpec('mixed', mixed));
+    await connections.start(lazySpec('outbound', outbound, { direction: 'outbound' }));
+    await connections.start(lazySpec('eager', eager, { direction: 'outbound', isEager: true }));
+    await connections.start(lazySpec('inbound', inbound, { direction: 'inbound' }));
+    const listened = connections.register(lazySpec('used', used));
+    listened.use('OrderListener', 'inbound');
+    listened.use('OrderProducer');
+    await connections.start(lazySpec('used', used));
+    testMatch.same(
+      [mixed.opens, outbound.opens, eager.opens, inbound.opens, used.opens],
+      [0, 0, 1, 1, 1],
+    );
+    assert.equal(idle.direction, 'mixed');
+    assert.equal(idle.isIdle, true);
+    assert.equal(idle.isUp, true);
+    assert.equal(idle.shouldOpenAtStart, false);
+    assert.equal(listened.hasInbound, true);
+    assert.equal(listened.isIdle, false);
+    testMatch.same(listened.users, ['OrderListener', 'OrderProducer']);
+  });
+
+  test('[common-t1482] the first uses share one open, a later use opens nothing, a failed required open is tried again', async () => {
+    let release = (): void => undefined;
+    const state = {
+      isDown: false,
+      opens: 0,
+      wait: new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+    };
+    const connection = await connections.start(lazySpec('main', state, { direction: 'outbound' }));
+    const uses = [connection.ensureOpen(), connection.ensureOpen(), connection.ensureOpen()];
+    release();
+    await Promise.all(uses);
+    await connection.ensureOpen();
+    assert.equal(state.opens, 1);
+    assert.equal(connection.isIdle, false);
+    const failing = { isDown: true, opens: 0 };
+    const required = await connections.start(lazySpec('other', failing));
+    await assert.rejects(required.ensureOpen(), TestUnavailableError);
+    await assert.rejects(required.ensureOpen(), TestUnavailableError);
+    failing.isDown = false;
+    await required.ensureOpen();
+    assert.equal(failing.opens, 3);
+    // Stopped at shutdown: an idle one never opens again.
+    const late = { isDown: false, opens: 0 };
+    const idle = await connections.start(lazySpec('late', late));
+    connections.stop('test-area');
+    await assert.rejects(idle.ensureOpen(), TestUnavailableError);
+    assert.equal(late.opens, 0);
+  });
+
+  test('[common-t1483] readiness counts an idle connection healthy without asking its server', async () => {
+    const infra = testTool.infra();
+    const connection = await connections.start(lazySpec('main', { isDown: false, opens: 0 }));
+    let asked = 0;
+    healthChecks.register({
+      name: 'test-main',
+      critical: false,
+      connection,
+      idleDetails: () => ({ held: ['OrderListener'] }),
+      check: () => {
+        asked += 1;
+        return Promise.reject(new TestUnavailableError());
+      },
+    });
+    const check = infra.checks.get('test-main');
+    assert.ok(check !== undefined);
+    testMatch.same(await check.check(new AbortController().signal), {
+      status: 'UP',
+      details: { connection: 'idle', held: ['OrderListener'] },
+    });
+    assert.equal(asked, 0);
+    await connection.ensureOpen();
+    await assert.rejects(check.check(new AbortController().signal), TestUnavailableError);
+    assert.equal(asked, 1);
+  });
+
+  test('[common-t1484] an inbound user of an outbound connection is a developer error; an optional first use that fails marks it down', async () => {
+    const outbound = connections.register(
+      lazySpec('out', { isDown: false, opens: 0 }, { direction: 'outbound' }),
+    );
+    assert.equal(
+      testTool.codeOf(() => {
+        outbound.use('OrderListener', 'inbound');
+      }),
+      'leyyo.core.connections.inbound-on-outbound',
+    );
+    assert.equal(
+      testTool.codeOf(() => {
+        outbound.assertInbound('HeldListener');
+      }),
+      'leyyo.core.connections.inbound-on-outbound',
+    );
+    outbound.use('OrderProducer', 'outbound');
+    assert.equal(outbound.hasInbound, false);
+    vi.useFakeTimers();
+    logger.$testCapture();
+    connections.markOptional('test-area', 'cache');
+    const state = { isDown: true, opens: 0 };
+    const optional = await connections.start(lazySpec('cache', state));
+    assert.equal(state.opens, 0);
+    await assert.rejects(optional.ensureOpen(), TestUnavailableError);
+    assert.equal(optional.isUp, false);
+    // Known down: the next use fails at once, the background tries open it.
+    await assert.rejects(optional.ensureOpen(), TestUnavailableError);
+    assert.equal(state.opens, 1);
+    state.isDown = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(optional.isUp, true);
+    await optional.ensureOpen();
+    assert.equal(state.opens, 2);
   });
 });
