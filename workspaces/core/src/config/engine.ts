@@ -10,6 +10,7 @@ import type { AnyClass } from '../registry/registry.ts';
 import type { TypeNode } from '../types/node.ts';
 import { classOfNode } from '../types/type-registry.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
+import type { Container } from '../di/container.ts';
 import {
   ChangeRegistrations,
   type ChangeAccess,
@@ -184,6 +185,42 @@ export interface ConfigLeyyo {
    * failed to load: the log format of the lines of a failed start (`LOG_FORMAT`, `IS_LOCAL`).
    */
   peek<T>(cls: ConfigClass<T>): T | undefined;
+  /**
+   * What an isolated worker of this process reads its config from (`isolated` of the core): the
+   * value of every key below the layers as the sources give it now (the secrets removed from the
+   * environment included), and the layers of a config package. Plain values, handed over memory to
+   * memory, never through the environment.
+   */
+  handover(): ConfigHandover;
+  /**
+   * Takes the config of the main thread in an isolated worker: its only source is the values of
+   * `handover` (`parent`), its layers those of the main thread. From then on the config is
+   * read-only: sources, presets and changes are the main thread's (`isReadOnly`).
+   */
+  adopt(handover: ConfigHandover): void;
+  /** Whether the config is read-only: taken from the main thread by an isolated worker (`adopt`). */
+  readonly isReadOnly: boolean;
+  /**
+   * Takes the layers of the main thread after a change there (an isolated worker): rebuilds the
+   * sections, then runs the listeners of the changed fields in `container` (`@OnConfigChange`).
+   * The main thread has applied and checked the change already, so nothing is refused here.
+   * @returns The FQNs of the sections that changed.
+   * @throws {MultipleError} of the listeners that failed, after all of them ran.
+   */
+  relayer(layers: ConfigHandover['layers'], container?: Container): Promise<readonly string[]>;
+}
+
+/** The config an isolated worker takes from the main thread (`config.$leyyo.handover()`). */
+export interface ConfigHandover {
+  /** The value of every key below the layers, the winner of each. */
+  readonly values: readonly (readonly [string, unknown])[];
+  /** The layers of a config package, in their order, with their values by key. */
+  readonly layers: readonly (readonly [string, readonly (readonly [string, unknown])[]])[];
+  /**
+   * The keys that never go back into the environment of a worker: the keys of the secret fields
+   * and the keys removed from their source after the load (`@Secret`, `@ClearEnv`).
+   */
+  readonly hidden: readonly string[];
 }
 
 /** A warning of the config load: a key that likely is a typo, an alias that differs. */
@@ -359,12 +396,16 @@ export class ConfigEngine {
   private _view: ConfigLeyyo | undefined;
   /** On-demand sections read at start (`$leyyo.demand`), built with the others by `loadForStart`. */
   private readonly _demanded = new Set<AnyClass>();
+  /** Whether the config was taken from the main thread (`$leyyo.adopt`): no own sources or changes. */
+  private _isReadOnly = false;
 
   /**
    * Members only leyyo packages use.
    * @internal
    */
   get $leyyo(): ConfigLeyyo {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the getter of the view reads the engine
+    const engine = this;
     this._view ??= {
       useChanges: () => ({
         sections: () =>
@@ -377,7 +418,10 @@ export class ConfigEngine {
         check: (container) => {
           this._changes.check(container);
         },
-        stage: (layer, values) => this._stage(layer, values),
+        stage: (layer, values) => {
+          this._refuseReadOnly('a change');
+          return this._stage(layer, values);
+        },
       }),
       warnings: () => this._warnings,
       demand: (cls) => {
@@ -398,6 +442,14 @@ export class ConfigEngine {
           return undefined;
         }
       },
+      handover: () => this._handover(),
+      adopt: (handover) => {
+        this._adopt(handover);
+      },
+      get isReadOnly(): boolean {
+        return engine._isReadOnly;
+      },
+      relayer: (layers, container) => this._relayer(layers, container),
     };
     return this._view;
   }
@@ -426,6 +478,10 @@ export class ConfigEngine {
     values: Readonly<Record<string, string | number | boolean>>,
     options: { readonly isFixed?: boolean } = {},
   ): this {
+    if (this._isReadOnly) {
+      // An isolated worker has the presets of the main thread in its values already.
+      return this;
+    }
     const target = options.isFixed === true ? this._fixed : this._presets;
     for (const [key, value] of Object.entries(values)) {
       target.set(key, typeof value === 'string' ? value : String(value));
@@ -435,6 +491,7 @@ export class ConfigEngine {
 
   /** Sets the sources used by `load` when it gets none; later sources win. */
   useSources(...sources: ConfigSource[]): this {
+    this._refuseReadOnly('useSources');
     this._sources = sources;
     this._isDefault = false;
     return this;
@@ -477,6 +534,9 @@ export class ConfigEngine {
 
   /** `load`, with the demanded on-demand sections too when `withDemanded`. */
   private _load(options: ConfigLoadOptions, withDemanded: boolean): readonly string[] {
+    if (options.env !== undefined || options.sources !== undefined) {
+      this._refuseReadOnly('config.load with sources');
+    }
     if (options.env !== undefined) {
       this._sources = this._defaultsOf(options.env, options.sources !== undefined);
       this._isDefault = true;
@@ -658,7 +718,128 @@ export class ConfigEngine {
     this._warnings = [];
     this._changes.clear();
     this._demanded.clear();
+    this._isReadOnly = false;
     configCommits.fire();
+  }
+
+  /**
+   * Refuses what would change the config of an isolated worker from inside it.
+   * @throws {DeveloperError} `leyyo.core.config.read-only` when the config is read-only.
+   */
+  private _refuseReadOnly(what: string): void {
+    if (!this._isReadOnly) {
+      return;
+    }
+    throw new DeveloperError(
+      'leyyo.core.config.read-only',
+      `The config of an isolated worker is read-only (${what})`,
+      {
+        what,
+        hint: 'An isolated worker reads the config the main thread handed over; a change made in the worker would make the two drift, so changes are made on the main thread and forwarded.',
+        fix: 'Change the value on the main thread (configChanges.apply of @leyyo/app-config); the worker takes it with its listeners (@OnConfigChange).',
+      },
+    );
+  }
+
+  /** The values and layers an isolated worker takes (`$leyyo.handover`). */
+  private _handover(): ConfigHandover {
+    const keys = new Set<string>([
+      ...this._presets.keys(),
+      ...this._captured.keys(),
+      ...this._fixed.keys(),
+    ]);
+    for (const source of this._sources) {
+      for (const key of source.keys()) {
+        keys.add(key);
+      }
+    }
+    const values: (readonly [string, unknown])[] = [];
+    for (const key of keys) {
+      const found = this._lookupBelowLayers(key);
+      if (found !== undefined) {
+        values.push([key, found.value]);
+      }
+    }
+    const hidden = new Set<string>(this._captured.keys());
+    for (const cls of configClasses()) {
+      try {
+        for (const plan of this._describe(cls).keys) {
+          if (plan.isSecret) {
+            hidden.add(plan.key);
+          }
+        }
+      } catch {
+        // A section that cannot be described fails the load on its own; it hides nothing here.
+      }
+    }
+    return {
+      values,
+      layers: [...this._layers].map(([name, layer]) => [name, [...layer]] as const),
+      hidden: [...hidden],
+    };
+  }
+
+  /** Takes the config of the main thread (`$leyyo.adopt`). */
+  private _adopt(handover: ConfigHandover): void {
+    const values = new Map(handover.values);
+    this._sources = [{ name: 'parent', keys: () => values.keys(), get: (key) => values.get(key) }];
+    this._isDefault = false;
+    this._layers = new Map(handover.layers.map(([name, layer]) => [name, new Map(layer)]));
+    this._isReadOnly = true;
+  }
+
+  /** Takes the layers of the main thread and tells the listeners (`$leyyo.relayer`). */
+  private async _relayer(
+    layers: ConfigHandover['layers'],
+    container?: Container,
+  ): Promise<readonly string[]> {
+    const sections = this._sections().filter((s) => this._isActive(s));
+    const saved = this._layers;
+    this._layers = new Map(layers.map(([name, layer]) => [name, new Map(layer)]));
+    let built: Map<AnyClass, Built>;
+    try {
+      built = this._buildAll(sections);
+    } catch (e) {
+      this._layers = saved;
+      throw e;
+    }
+    const previous = new Map(this._instances);
+    this._commit(built);
+    const changed: string[] = [];
+    const failures: unknown[] = [];
+    for (const [cls, b] of built) {
+      const before = previous.get(cls) as Record<string, unknown> | undefined;
+      const after = b.instance as Record<string, unknown> | undefined;
+      if (before === undefined || after === undefined) {
+        continue;
+      }
+      const changes: Record<string, { previous: unknown; next: unknown }> = {};
+      for (const field of fieldsOf(cls)) {
+        if (JSON.stringify(before[field.name]) !== JSON.stringify(after[field.name])) {
+          changes[field.name] = { previous: before[field.name], next: after[field.name] };
+        }
+      }
+      if (Object.keys(changes).length === 0) {
+        continue;
+      }
+      changed.push(peekFqn(cls) ?? cls.name);
+      const handlers = this._changes
+        .handlers(cls, container)
+        .filter((h) => h.field === undefined || Object.hasOwn(changes, h.field));
+      for (const handler of handlers) {
+        try {
+          await handler.run(changes);
+        } catch (e) {
+          failures.push(e);
+        }
+      }
+    }
+    if (failures.length > 0) {
+      throw MultipleError.of(failures, 'Listeners of a forwarded config change failed', {
+        sections: changed,
+      });
+    }
+    return changed;
   }
 
   /**
@@ -917,6 +1098,11 @@ export class ConfigEngine {
         return { value: values.get(key), source: name, rank: LAYER_RANK + index };
       }
     }
+    return this._lookupBelowLayers(key);
+  }
+
+  /** `_lookup` without the layers of a config package: presets, sources and removed keys. */
+  private _lookupBelowLayers(key: string): Found | undefined {
     if (this._fixed.has(key)) {
       return { value: this._fixed.get(key), source: 'preset (fixed)', rank: this._sources.length };
     }

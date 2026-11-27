@@ -47,12 +47,33 @@ export interface MetricBackend {
 }
 
 /**
+ * The members of `MetricFactory` only leyyo packages use: its `$leyyo` view.
+ * @internal
+ */
+export interface MetricFactoryLeyyo {
+  /**
+   * The metric of the name, created when it is not yet: a metric of an isolated worker measured in
+   * this process, which may have created it itself.
+   * @throws {DeveloperError} `leyyo.core.metric-factory.duplicate` when it exists as another kind.
+   */
+  obtain(
+    kind: 'counter' | 'histogram' | 'gauge',
+    spec: MetricSpec,
+  ): MetricCounter & MetricHistogram & MetricGauge;
+}
+
+/**
  * The metrics of the process: a package creates its metrics here, whenever it likes, and measures
  * with them. Nothing is measured until a metrics package is plugged in (`@leyyo/app-infra` does it
  * when the application imports it); the metrics created before are created in it then, and the
  * values measured before are lost.
  */
 export interface MetricFactory extends MetricBackend {
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  readonly $leyyo: MetricFactoryLeyyo;
   /** Whether a metrics package is plugged in. */
   readonly isOn: boolean;
   /**
@@ -120,6 +141,13 @@ class BoundMetric implements MetricCounter, MetricHistogram, MetricGauge {
 class MetricFactoryImpl implements MetricFactory {
   private readonly _metrics = new Map<string, BoundMetric>();
   private _backend: MetricBackend | undefined;
+
+  readonly $leyyo: MetricFactoryLeyyo = {
+    obtain: (kind, spec) => {
+      const known = this._metrics.get(spec.name);
+      return known?.kind === kind ? known : this._create(kind, spec);
+    },
+  };
 
   get isOn(): boolean {
     return this._backend !== undefined;

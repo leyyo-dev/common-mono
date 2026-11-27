@@ -48,6 +48,7 @@ export {
   type MetricBackend,
   type MetricCounter,
   type MetricFactory,
+  type MetricFactoryLeyyo,
   type MetricGauge,
   type MetricHistogram,
   type MetricLabels,
@@ -375,7 +376,13 @@ export type { DerivationContext, DerivedName } from './types/derived-name.ts';
 export { Catalog, catalog } from './catalog/catalog.ts';
 export { lazyEntry, type LazyEntry } from './catalog/lazy-entry.ts';
 export { Lazy, lazyMode, type LazyMode, type LazyRecord } from './catalog/lazy.ts';
-export { lazyRecords, type LazyRecords } from './catalog/lazy-records.ts';
+export {
+  lazyRecords,
+  type LazyHostData,
+  type LazyHostDecorators,
+  type LazyRecordMethod,
+  type LazyRecords,
+} from './catalog/lazy-records.ts';
 export {
   lazyFqnOf,
   lazyHost,
@@ -393,6 +400,21 @@ export {
   type UnitState,
 } from './catalog/unit.ts';
 export { UnitLoadError } from './catalog/unit-load.error.ts';
+export {
+  Isolated,
+  isolated,
+  type IsolatedArgs,
+  type IsolatedEntry,
+  type IsolatedMethod,
+  type IsolatedResult,
+  type IsolatedRunner,
+  type IsolatedRunnerLeyyo,
+  type IsolatedRunOptions,
+  type IsolatedTarget,
+} from './isolated/isolated.ts';
+export { IsolatedAbortedError } from './isolated/isolated-aborted.error.ts';
+export { IsolatedTimeoutError } from './isolated/isolated-timeout.error.ts';
+export { IsolatedWorkerError } from './isolated/isolated-worker.error.ts';
 export { dynamic } from './pipeline/dynamic.ts';
 export {
   defineValidator,

@@ -1,0 +1,101 @@
+import {
+  asl,
+  config,
+  DeveloperError,
+  Fqn,
+  Injectable,
+  Isolated,
+  isolated,
+  logger,
+  metricFactory,
+  NotFoundError,
+  OnConfigChange,
+  PERMISSIONS,
+} from '@leyyo/core';
+import { isolatedCtx, Period, ReportConfig, Summary } from './shared.ts';
+
+const log = logger.named('isolated-test.Report');
+const runs = metricFactory.createCounter({
+  name: 'isolated_test_runs_total',
+  help: 'Runs of the isolated report',
+  labelNames: ['method'],
+});
+
+/** The class the tests run in workers. */
+@Isolated()
+@Injectable()
+@Fqn('isolated-test.Report')
+export class Report {
+  private _heard: string | undefined;
+
+  /** What the worker sees of the call, as a DTO. */
+  summarize(period: Period): Summary {
+    runs.inc({ method: 'summarize' });
+    log.info('summarizing', { month: period.month });
+    const report = config.get(ReportConfig);
+    return Object.assign(new Summary(), {
+      month: period.month,
+      isPeriod: period instanceof Period,
+      isWorker: isolated.isWorker,
+      kind: asl.kind ?? '',
+      correlationId: asl.correlationId,
+      tenantId: isolatedCtx.tenantId ?? '',
+      permissions: [...(asl.find(PERMISSIONS) ?? [])],
+      title: report.title,
+      hasSecret: report.apiKey === 'k-1',
+      isSecretInEnv: process.env['IW_REPORT_API_KEY'] !== undefined,
+    });
+  }
+
+  /** Throws an error of the kind asked for. */
+  fail(kind: string): never {
+    if (kind === 'developer') {
+      throw new DeveloperError('isolated-test.report.broken', { part: 'totals' });
+    }
+    throw new NotFoundError({ entity: 'report', id: '7' });
+  }
+
+  /** Waits for the abort of its call and logs it. */
+  async hang(): Promise<void> {
+    const signal = isolated.signal;
+    await new Promise<void>((resolve) => {
+      signal?.addEventListener('abort', () => {
+        const reason: unknown = signal.reason;
+        log.info('aborted', { reason: reason instanceof Error ? reason.name : String(reason) });
+        resolve();
+      });
+    });
+  }
+
+  /** Waits until the title of the config is `expected`, as a change on the main thread sets it. */
+  async waitForTitle(expected: string): Promise<{ title: string; heard: string | undefined }> {
+    log.info('waiting for the title');
+    while (config.get(ReportConfig).title !== expected && isolated.signal?.aborted !== true) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    return { title: config.get(ReportConfig).title, heard: this._heard };
+  }
+
+  /** The key of the error of an own config source in the worker. */
+  useSources(): string {
+    try {
+      config.useSources();
+      return 'accepted';
+    } catch (e) {
+      return e instanceof DeveloperError ? e.code : 'other';
+    }
+  }
+
+  @OnConfigChange(ReportConfig, 'title')
+  titleChanged(next: unknown): void {
+    this._heard = String(next);
+  }
+}
+
+/** A class without `@Isolated`: no worker runs it. */
+@Fqn('isolated-test.Plain')
+export class Plain {
+  run(): string {
+    return 'ran';
+  }
+}

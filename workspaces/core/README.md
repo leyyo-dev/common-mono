@@ -474,6 +474,10 @@ The core warns at start for:
 | `leyyo.core.hub.signature.shared`     | the hub checks downstream messages with a shared key                                                                                                                                                                             |
 | `leyyo.core.messaging.policy.outside` | a messaging target is used outside its policy                                                                                                                                                                                    |
 | `leyyo.core.types.major.differs`      | an installed types package has another major version than its referrer expects                                                                                                                                                   |
+| `leyyo.core.lazy.loaded.at.start`     | a class marked `@Lazy()` is loaded at start: it has no record, or another module imported its file (see "Lazy classes from records")                                                                                             |
+
+`leyyo.core.lazy.stale.record` is logged later, when a lazy class loads and its declaration
+differs from its generated record.
 
 Runtime states (a connection down, a probe timed out, dropped lifecycle reports) stay plain `warn`
 logs.
@@ -741,6 +745,94 @@ const job = await host.load(); // on the first run, message or call
   again.
 - What a failure means (a failed run, a message retried or sent to the dead letters) is the
   area's decision; the host only throws. Every `lazyHost` call gives a new host with its own load.
+
+### Lazy classes from records: `@Lazy()`
+
+A class marked `@Lazy()` keeps its declaration where it is, on its own decorators, and its file
+is not imported at start. `leyyo gen` reads the declaration from the source and writes it into
+`src/leyyo.lazy.gen.ts`, one record per class; the entry imports that module first, and the area
+of the class (the scheduler, the broker's listeners) starts the class from its record: a job is
+timed, a listener subscribed. The file of the class loads on its first use (a run, a message),
+through a unit the record makes, as `lazyEntry` does. No unit and no `lazy(...)` call is written
+by hand.
+
+```ts
+// src/jobs/report.scheduler.ts
+@Fqn(FQN)
+@Lazy()
+@Scheduler({ pattern: '0 3 * * *' })
+export class ReportScheduler extends BaseScheduler { ... }
+
+// src/main.ts: the records first, never the files of the lazy classes
+import './leyyo.lazy.gen.ts';
+
+// src/leyyo.lazy.gen.ts, written by leyyo gen; never edited by hand
+import { lazyRecords, type LazyEntry } from '@leyyo/core';
+import type { ReportScheduler } from './jobs/report.scheduler.ts';
+
+export const reportSchedulerEntry: LazyEntry<ReportScheduler> = lazyRecords.register({
+  fqn: 'velo.shop.ReportScheduler',
+  kind: 'scheduler',
+  file: 'src/jobs/report.scheduler.ts',
+  data: { pattern: '0 3 * * *' },
+  hash: '…',
+  load: () => import('./jobs/report.scheduler.ts'),
+});
+```
+
+- A record (`LazyRecord`) has the FQN of the class, its `kind` (the area: `scheduler`,
+  `listener`), its `file`, the declaration the area needs at start as plain JSON (`data`: a job's
+  options of `@Scheduler`; a listener's options and its `@OnEvent` methods), the `hash` of that
+  declaration and a literal `load: () => import(...)`, so bundlers see the file. The exported
+  entry is a typed `LazyEntry` of the class.
+- `lazyRecords.register(record)` makes a unit of its own for the record (`<fqn>.lazy`) and returns
+  the `lazyEntry` of the class. The same record registered again (the module loaded twice) gives
+  the entry again; another record with the FQN is `leyyo.core.lazy.duplicate-record`, an FQN that
+  is no dotted name `leyyo.core.fqn.invalid`.
+- The options of a lazy class are literal values only (strings, numbers, booleans, `null`,
+  arrays and objects of them): the start reads them from the record, without the class, so a
+  constant or a policy imported from elsewhere cannot be read there. `leyyo gen` reports a lazy
+  class whose options are not literal, and one without an FQN, not exported or of no lazy area,
+  and leaves it out.
+- The hash is of the declaration (`lazyRecords.hashOf(kind, data)`: SHA-256 of the canonical JSON,
+  keys sorted, `undefined` left out), not of the source file: a change to the body of the class,
+  a comment or the formatting keeps the record fresh, and only a change to what the area reads at
+  start makes it stale.
+- `scheduler.lazy(...)` and `listeners.lazy(...)` stay: they declare a lazy class without `leyyo
+gen`, the declaration kept outside the class. A class is declared one way; a record and a
+  `lazy(...)` call for the same FQN fail the start (the area's `duplicate-job`,
+  `duplicate-listener`).
+
+For the authors of an area: `lazyRecords.of(kind)` gives the records of the area in the order
+they were registered, read at its start instead of importing the classes; `find(fqn)` one record.
+Once a lazy class is loaded (on its first use, or at start when it was imported early) the area
+calls `lazyRecords.verify(fqn, data)` with the declaration of the loaded class. The area adds its
+decorator to `LAZY_KINDS` of `@leyyo/cli-manifest`, so `leyyo gen` records its classes.
+
+**`LEYYO_LAZY`.** `on` (the default, also when unset or empty) imports each lazy class on its
+first use. `off` loads the unit of every record before the start, as if the entry imported the
+classes; tests want it, and the `vitest.config.ts` of `leyyo new` sets it (`test.env`).
+`lazyRecords.isOff` (and `lazyMode.isOff`) tells it. Another value fails the start with
+`leyyo.core.lazy.invalid-mode`.
+
+**Two developer warnings.**
+
+- `leyyo.core.lazy.loaded.at.start`: the start found a class marked `@Lazy()` already loaded. It
+  works as an eager class, its file in memory from the start. Without a record (`leyyo gen` was
+  not run, or the class has no FQN) it always warns; with one only while `LEYYO_LAZY` is on, since
+  `off` loads them on purpose. The fix: run `leyyo gen`, import `./leyyo.lazy.gen.ts` in
+  `main.ts`, and remove the value imports of the class's file (`import type` keeps it lazy).
+- `leyyo.core.lazy.stale.record`: the declaration of a loaded class differs from its record;
+  `leyyo gen` was not run after it changed. The area started the class by the record and keeps
+  it until the next start (a job keeps the recorded pattern); nothing is thrown, and `verify`
+  returns `false`. `npm run dev` runs `leyyo gen --watch`; `leyyo gen --check` in the commit hook
+  or CI catches it before.
+
+Both keys are dot case, as every developer warning's, so they can be silenced with
+`@Suppress(key, reason)` or `WarningSettings`; the errors of the same feature stay kebab
+(`leyyo.core.lazy.invalid-mode`, `duplicate-record`).
+
+`catalog.$testReset()` forgets the records too; a record registered again takes its unit back.
 
 ## Required and optional connections
 

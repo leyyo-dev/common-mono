@@ -1,4 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignore": ["commands/**"]
+  "ignore": ["commands/**"],
+  "workspaces": {
+    "workspaces/core": {
+      "entry": ["src/isolated/worker-main.ts"]
+    }
+  }
 }

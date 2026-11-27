@@ -1,0 +1,167 @@
+// The core comes first: its polyfill, and its config taking the main thread's (`install.ts`).
+import '../index.ts';
+import { parentPort, type MessagePort } from 'node:worker_threads';
+import { container } from '../di/container.ts';
+import type { ConcreteType } from '../di/token.ts';
+import { DeveloperError } from '../errors/base.error.ts';
+import { config } from '../config/engine.ts';
+import { lifecycle } from '../lifecycle/lifecycle.ts';
+import { logger } from '../log/logger.ts';
+import { findByFqn } from '../registry/fqn.ts';
+import type { AnyClass } from '../registry/registry.ts';
+import { isolatedCodec } from './codec.ts';
+import { IsolatedAbortedError } from './isolated-aborted.error.ts';
+import { IsolatedTimeoutError } from './isolated-timeout.error.ts';
+import { isIsolatedClass, isolated } from './isolated.ts';
+import type { IsolatedCall, ToWorkerMessage } from './messages.ts';
+import { isolatedWorkerBridge } from './worker-bridge.ts';
+import { isolatedWorkerMode, type IsolatedWorkerData } from './worker-mode.ts';
+
+const log = logger.named('leyyo.core.IsolatedWorker');
+
+/**
+ * The start of an isolated worker (`isolated.run`): ties it to the main thread, imports the
+ * module of the class, starts a lifecycle of its own, runs the one call in the caller's context,
+ * sends the answer, stops and says so; the main thread terminates it then.
+ */
+class IsolatedWorkerMain {
+  private readonly _controller = new AbortController();
+
+  constructor(
+    private readonly _port: MessagePort,
+    private readonly _data: IsolatedWorkerData,
+  ) {}
+
+  async run(): Promise<void> {
+    isolatedWorkerBridge.attach(this._port);
+    isolated.$leyyo.useSignal(this._controller.signal);
+    // The call is the main thread's own encoding of `IsolatedCall`.
+    const call = this._data.call as IsolatedCall;
+    const where = { target: this._data.target.fqn, method: call.method };
+    const { deadline } = call.context;
+    if (deadline !== undefined) {
+      setTimeout(
+        () => {
+          this._controller.abort(new IsolatedTimeoutError({ ...where, deadline }));
+        },
+        Math.max(0, deadline - Date.now()),
+      ).unref();
+    }
+    this._port.on('message', (message: ToWorkerMessage) => {
+      this._receive(message, where);
+    });
+    try {
+      const cls = await this._load();
+      if (!container.has(cls)) {
+        // The class is the worker's to create; it needs no @Injectable for it.
+        container.provide(cls, { useClass: cls as ConcreteType });
+      }
+      await lifecycle.start();
+      const instance = container.get(cls) as Record<string, unknown>;
+      const method = instance[call.method];
+      if (typeof method !== 'function') {
+        throw new DeveloperError(
+          'leyyo.core.isolated.unknown-method',
+          `${this._data.target.fqn} has no method ${call.method}`,
+          {
+            ...where,
+            hint: 'An isolated call names a method of the class; the worker found none of that name.',
+            fix: `Call a method ${this._data.target.fqn} defines, or add ${call.method} to it.`,
+          },
+        );
+      }
+      const args = call.args.map((a) => isolatedCodec.decodeValue(a));
+      const result: unknown = await isolatedCodec.runInContext(call.context, (): unknown =>
+        Reflect.apply(method, instance, args),
+      );
+      isolatedWorkerBridge.send(this._port, {
+        type: 'result',
+        value: isolatedCodec.encodeValue(result),
+      });
+    } catch (e) {
+      // The main thread rethrows it to the caller, who logs it once.
+      isolatedWorkerBridge.send(this._port, {
+        type: 'failure',
+        error: isolatedCodec.encodeError(e),
+      });
+    } finally {
+      await this._stop();
+    }
+  }
+
+  /** Takes a message of the main thread: an abort, a change of the config. */
+  private _receive(
+    message: ToWorkerMessage,
+    where: { readonly target: string; readonly method: string },
+  ): void {
+    if (message.type === 'abort') {
+      this._controller.abort(
+        message.reason === 'timeout'
+          ? new IsolatedTimeoutError(where)
+          : new IsolatedAbortedError(where),
+      );
+      return;
+    }
+    config.$leyyo.relayer(message.layers, container).catch((e: unknown) => {
+      log.error('a forwarded config change failed in the worker', e, where);
+    });
+  }
+
+  /**
+   * Imports the module of the class and finds it.
+   * @throws {DeveloperError} `leyyo.core.isolated.unknown-target`, `leyyo.core.isolated.not-isolated`.
+   */
+  private async _load(): Promise<AnyClass> {
+    const { fqn, url } = this._data.target;
+    await import(url);
+    const target = findByFqn(fqn);
+    if (typeof target !== 'function') {
+      throw new DeveloperError(
+        'leyyo.core.isolated.unknown-target',
+        `The module ${url} defines no class ${fqn}`,
+        {
+          fqn,
+          url,
+          hint: 'The worker imports the module of the URL and finds the class by its FQN; the module defined nothing under it.',
+          fix: `Check the URL and the FQN of the class: @Fqn(FQN) on it, and new URL('./its-file.ts', import.meta.url) beside the caller.`,
+        },
+      );
+    }
+    const cls = target as AnyClass;
+    if (!isIsolatedClass(cls)) {
+      throw new DeveloperError('leyyo.core.isolated.not-isolated', `${fqn} is not @Isolated`, {
+        fqn,
+        hint: 'Only a class marked to run in a worker runs there, so a class is never isolated by mistake (its connections, its state).',
+        fix: `Mark ${fqn} with @Isolated().`,
+      });
+    }
+    return cls;
+  }
+
+  /** Stops the worker's lifecycle and writes its last lines, then tells the main thread. */
+  private async _stop(): Promise<void> {
+    try {
+      if (lifecycle.state === 'running') {
+        await lifecycle.stop();
+      }
+      await logger.flush();
+    } catch (e) {
+      log.error('the isolated worker failed to stop', e);
+    } finally {
+      isolatedWorkerBridge.send(this._port, { type: 'done' });
+    }
+  }
+}
+
+const data = isolatedWorkerMode.data;
+if (parentPort === null || data === undefined) {
+  throw new DeveloperError(
+    'leyyo.core.isolated.not-a-worker',
+    'The isolated worker script runs only in a worker started by isolated.run',
+    {
+      hint: 'The script takes its config, class and call from the data isolated.run hands its worker.',
+      fix: 'Run the class with isolated.run(...) or isolated.entry(...).run(...); never start the script yourself.',
+    },
+  );
+}
+await new IsolatedWorkerMain(parentPort, data).run();

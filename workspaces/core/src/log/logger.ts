@@ -799,6 +799,11 @@ export interface RootLoggerLeyyo {
   hold(): void;
   /** Writes the lines kept back by `hold`, now with the writer and format set up. */
   release(): void;
+  /**
+   * Writes a line built elsewhere, already masked and checked against its level: a line of an
+   * isolated worker, so the process has one writer.
+   */
+  accept(record: LogRecord): void;
 }
 
 /**
@@ -826,6 +831,9 @@ export class RootLogger extends Logger {
       },
       release: () => {
         this._release();
+      },
+      accept: (record) => {
+        emit(this._rootState, record);
       },
     };
     return this._view;

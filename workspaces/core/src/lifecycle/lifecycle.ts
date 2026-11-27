@@ -1,3 +1,4 @@
+import { isolatedWorkerMode } from '../isolated/worker-mode.ts';
 import { stereotypes } from '../registry/stereotype.ts';
 import type { BaseError } from '../errors/base.error.ts';
 import { DeveloperError } from '../errors/base.error.ts';
@@ -275,7 +276,8 @@ export class Lifecycle {
       // the first driver opens: one start reports every missing key in one `ConfigLoadError`.
       this._config.$leyyo.loadForStart();
       // The developer's to-dos hold the problems of this run only.
-      if (developerTodos.isOn) {
+      // An isolated worker never clears the file the main thread writes (`isolated`).
+      if (developerTodos.isOn && !isolatedWorkerMode.isActive) {
         developerTodos.clear();
       }
       // The settings load before any warning of the start is logged, so `suppress` of
@@ -288,7 +290,8 @@ export class Lifecycle {
           unmatched = this._settings.unmatched;
         }
       } finally {
-        if (!isConfigLoaded) {
+        // The main thread logged the config an isolated worker takes over.
+        if (!isConfigLoaded && !isolatedWorkerMode.isActive) {
           this._logConfig();
         }
       }
@@ -349,8 +352,11 @@ export class Lifecycle {
       this._moveTo('ready');
       await this._runStage('ready', targets, false, Number.POSITIVE_INFINITY);
       await this._settlePending();
-      // The hub starts last: the connections its transport uses are open by now.
-      await this._startHub();
+      // The hub starts last: the connections its transport uses are open by now. An isolated
+      // worker has none: the main thread is the instance the hub knows.
+      if (!isolatedWorkerMode.isActive) {
+        await this._startHub();
+      }
       // Classes loaded after the lock (ready hooks, deferred loads) are checked before running.
       this._registry.check();
       // Symbol.metadata replaced by a library after the classes were decorated splits them.
@@ -362,6 +368,14 @@ export class Lifecycle {
       checkRecordRules();
       finishSetup();
       this._moveTo('running');
+      if (isolatedWorkerMode.isActive) {
+        // An isolated worker runs one call for the main thread: no signals (the main thread ends
+        // it), and what the main thread printed and warned is not repeated for every run.
+        log.debug('isolated worker started', {
+          durationMs: Math.round(performance.now() - started),
+        });
+        return;
+      }
       // Without app-infra (or a handler of the application) Node.js would end at SIGTERM at once.
       shutdownSignals.take(this, (signal) => {
         log.info('shutting down', { signal });
@@ -611,10 +625,15 @@ export class Lifecycle {
     this._moveTo('shutdown');
     await this._runStage('shutdown', targets, true, deadline);
     const reports = this._reports.filter((r) => !before.has(r));
-    log.info('application stopped', {
+    const stopped = {
       hooks: reports.length,
       failed: reports.filter((r) => r.error !== undefined).length,
-    });
+    };
+    if (isolatedWorkerMode.isActive) {
+      log.debug('isolated worker stopped', stopped);
+    } else {
+      log.info('application stopped', stopped);
+    }
     // The last step: asynchronous providers write what they still hold, within what is left of the
     // deadline, but never less than a second (or the whole stop time, when it is shorter), so the
     // last lines get a chance even after slow hooks.

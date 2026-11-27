@@ -1,0 +1,486 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Worker, type ResourceLimits } from 'node:worker_threads';
+import { lazyMode } from '../catalog/lazy.ts';
+import { configCommits } from '../config/commit-signal.ts';
+import { config } from '../config/engine.ts';
+import { DeveloperError } from '../errors/base.error.ts';
+import { metricFactory } from '../infra/metric-factory.ts';
+import { developerWarnings } from '../log/developer-warnings.ts';
+import { logger } from '../log/logger.ts';
+import { builtin } from '../registry/builtins.ts';
+import { registry, type AnyClass } from '../registry/registry.ts';
+import { testResets } from '../registry/test-resets.ts';
+import { isolatedCodec } from './codec.ts';
+import { IsolatedAbortedError } from './isolated-aborted.error.ts';
+import { IsolatedTimeoutError } from './isolated-timeout.error.ts';
+import { IsolatedWorkerError } from './isolated-worker.error.ts';
+import type { FromWorkerMessage, IsolatedCall, ToWorkerMessage } from './messages.ts';
+import {
+  ISOLATED_MARKER,
+  isolatedWorkerMode,
+  type IsolatedTarget,
+  type IsolatedWorkerData,
+} from './worker-mode.ts';
+
+export type { IsolatedTarget } from './worker-mode.ts';
+
+/** The definition of `@Isolated`. */
+const isolatedDef = builtin('leyyo.core.Isolated', () =>
+  registry.$leyyo.defineSystem({
+    fqn: 'leyyo.core.Isolated',
+    targets: ['class'],
+    inherit: 'none',
+    onDecorate(_options, context) {
+      // Defined on the main thread, its modules stay loaded there: what isolation was for is lost.
+      if (!isolatedWorkerMode.isActive && !lazyMode.isOff) {
+        const name = String(context.name ?? 'an anonymous class');
+        developerWarnings.warn(
+          'leyyo.core.isolated.loaded.in.main',
+          `${name} is @Isolated, yet it is loaded on the main thread`,
+          {
+            target: name,
+            hint: 'An isolated class runs in a worker that is terminated after its call, so what it imports is freed; imported on the main thread, it and its imports stay in memory for good.',
+            fix: `Import ${name} only with import type where it is called, and run it with isolated.entry<${name}>(fqn, new URL('./its-file.ts', import.meta.url)).run(...). Tests that call it directly set LEYYO_LAZY=off.`,
+          },
+        );
+      }
+    },
+  }),
+);
+
+/**
+ * Marks a class whose methods run in a worker thread of their own (`isolated.run`): the worker
+ * imports the class's module, runs one call and is terminated, so everything the call loaded is
+ * freed again. For rarely used code with heavy imports (a report, an export, a migration): a
+ * module imported in the main thread can never be unloaded. Only a class marked so runs isolated.
+ * ```ts
+ * @Isolated()
+ * @Fqn(FQN)
+ * export class MonthlyReport {
+ *   async build(month: string): Promise<ReportSummary> { ... }
+ * }
+ * ```
+ */
+export const Isolated = isolatedDef.factory(() => isolatedDef.decorate());
+
+/** The names of the methods of `T`. */
+export type IsolatedMethod<T> = {
+  [K in keyof T]: T[K] extends (...args: never[]) => unknown ? K : never;
+}[keyof T] &
+  string;
+
+/** The arguments of the method `M` of `T`. */
+export type IsolatedArgs<T, M extends keyof T> = T[M] extends (...args: infer A) => unknown
+  ? A
+  : never;
+
+/** The result of the method `M` of `T`, awaited. */
+export type IsolatedResult<T, M extends keyof T> = T[M] extends (...args: never[]) => infer R
+  ? Awaited<R>
+  : never;
+
+/** Options of an isolated call. */
+export interface IsolatedRunOptions {
+  /** Aborts the call: the worker's own signal (`isolated.signal`) aborts, then it is terminated. */
+  readonly signal?: AbortSignal;
+  /** The time the call has, in milliseconds; a deadline from now. */
+  readonly timeoutMs?: number;
+  /** When the call must end, UTC epoch milliseconds; wins over `timeoutMs`. */
+  readonly deadline?: number;
+  /**
+   * How long the worker may take to end after an abort or the deadline before it is terminated;
+   * 1000 ms by default.
+   */
+  readonly abortGraceMs?: number;
+  /**
+   * How long the worker may take to stop (its shutdown hooks, the last log lines) after it
+   * answered, before it is terminated; 10000 ms by default.
+   */
+  readonly stopTimeoutMs?: number;
+  /**
+   * Node.js options of the worker; those of this process by default, so a worker of `tsx` or
+   * `--conditions` loads its modules as the process does.
+   */
+  readonly execArgv?: readonly string[];
+  /** The memory limits of the worker's isolate (`maxOldGenerationSizeMb`, ...). */
+  readonly resourceLimits?: ResourceLimits;
+}
+
+/** A typed handle on an isolated class: names it once, then runs its methods in workers. */
+export interface IsolatedEntry<T> {
+  /** The FQN of the class. */
+  readonly fqn: string;
+  /** The URL of its module. */
+  readonly url: string;
+  /**
+   * Runs `method` with `args` in a worker of its own and returns its result (`isolated.run`).
+   * @throws {BaseError} as `isolated.run`.
+   */
+  run<M extends IsolatedMethod<T>>(
+    method: M,
+    args: IsolatedArgs<T, M>,
+    options?: IsolatedRunOptions,
+  ): Promise<IsolatedResult<T, M>>;
+}
+
+/**
+ * Runs methods of `@Isolated` classes in worker threads: each call starts a worker, which imports
+ * the class's module, starts a lifecycle of its own (its own container, config and logger) and
+ * runs the call in a context rebuilt from the caller's; then the worker stops and is terminated,
+ * and what it imported is freed. The config is handed over memory to memory and changes on the
+ * main thread are forwarded; log lines and metrics come back to the main thread; arguments and
+ * results cross as structured clones (DTOs rebuilt as their classes) and errors as leyyo's error
+ * envelope, revived by FQN. Starting a worker costs tens of milliseconds plus the imports.
+ */
+export interface IsolatedRunner {
+  /**
+   * Runs `method` of the class `target` names with `args` in a worker of its own.
+   * @throws {BaseError} The error of the call, revived as its class; `IsolatedAbortedError` when
+   * `signal` aborted; `IsolatedTimeoutError` at the deadline; `IsolatedWorkerError`
+   * when the worker ended without an answer; `DeveloperError`
+   * `leyyo.core.isolated.not-isolated` (the class is not `@Isolated`),
+   * `leyyo.core.isolated.unknown-target` (no class of the FQN in the module),
+   * `leyyo.core.isolated.unknown-method`.
+   */
+  run(
+    target: IsolatedTarget,
+    method: string,
+    args: readonly unknown[],
+    options?: IsolatedRunOptions,
+  ): Promise<unknown>;
+  /**
+   * A typed handle on the class of `fqn` in the module at `url`:
+   * `isolated.entry<MonthlyReport>('velo.shop.MonthlyReport', new URL('./monthly-report.ts',
+   * import.meta.url))`. Take the class with `import type`, so the main thread never loads it. A
+   * `.ts` URL whose file is missing is read as the `.js` beside it (a built application).
+   */
+  entry<T>(fqn: string, url: string | URL): IsolatedEntry<T>;
+  /** Whether this thread is an isolated worker. */
+  readonly isWorker: boolean;
+  /**
+   * The abort signal of the call this worker runs: aborted when the caller aborts or the deadline
+   * passes. `undefined` on the main thread.
+   */
+  readonly signal: AbortSignal | undefined;
+  /** The workers alive now. */
+  readonly running: number;
+  /** Terminates every worker alive, e.g. when the application stops. */
+  terminateAll(): Promise<void>;
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  readonly $leyyo: IsolatedRunnerLeyyo;
+  /** Only for tests: terminates the workers. */
+  $testReset(): Promise<void>;
+}
+
+/**
+ * The members of `IsolatedRunner` only leyyo packages use: its `$leyyo` view.
+ * @internal
+ */
+export interface IsolatedRunnerLeyyo {
+  /** Sets the signal of the call of this worker; the worker's start does it. */
+  useSignal(signal: AbortSignal): void;
+}
+
+/** The default time a worker has to end after an abort. */
+const ABORT_GRACE_MS = 1_000;
+/** The default time a worker has to stop after its answer. */
+const STOP_TIMEOUT_MS = 10_000;
+/** The environment keys of a `leyyo run` task: a worker never runs the task again. */
+const TASK_KEYS = new Set(['LEYYO_TASK', 'LEYYO_TASK_ARGS']);
+
+/** A worker alive and the layers of the config it has. */
+interface Running {
+  readonly worker: Worker;
+  layers: string;
+}
+
+class IsolatedEntryImpl<T> implements IsolatedEntry<T> {
+  constructor(
+    readonly fqn: string,
+    readonly url: string,
+    private readonly _runner: IsolatedRunner,
+  ) {}
+
+  async run<M extends IsolatedMethod<T>>(
+    method: M,
+    args: IsolatedArgs<T, M>,
+    options?: IsolatedRunOptions,
+  ): Promise<IsolatedResult<T, M>> {
+    // The worker ran the method of `T` the handle names; its result is the method's.
+    return (await this._runner.run(
+      { fqn: this.fqn, url: this.url },
+      method,
+      args,
+      options,
+    )) as IsolatedResult<T, M>;
+  }
+}
+
+class IsolatedRunnerImpl implements IsolatedRunner {
+  private readonly _running = new Set<Running>();
+  private _signal: AbortSignal | undefined;
+
+  constructor() {
+    // A change of the config on the main thread reaches the workers alive.
+    configCommits.on(() => {
+      this._forwardConfig();
+    });
+  }
+
+  get isWorker(): boolean {
+    return isolatedWorkerMode.isActive;
+  }
+
+  get signal(): AbortSignal | undefined {
+    return this._signal;
+  }
+
+  get running(): number {
+    return this._running.size;
+  }
+
+  readonly $leyyo: IsolatedRunnerLeyyo = {
+    useSignal: (signal) => {
+      this._signal = signal;
+    },
+  };
+
+  entry<T>(fqn: string, url: string | URL): IsolatedEntry<T> {
+    return new IsolatedEntryImpl<T>(fqn, this._resolve(url), this);
+  }
+
+  run(
+    target: IsolatedTarget,
+    method: string,
+    args: readonly unknown[],
+    options: IsolatedRunOptions = {},
+  ): Promise<unknown> {
+    const params = { target: target.fqn, method };
+    if (options.signal?.aborted === true) {
+      return Promise.reject(new IsolatedAbortedError(params));
+    }
+    const deadline =
+      options.deadline ??
+      (options.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs);
+    const handover = config.$leyyo.handover();
+    const call: IsolatedCall = {
+      method,
+      args: args.map((a) => isolatedCodec.encodeValue(a)),
+      context: isolatedCodec.captureContext(deadline),
+    };
+    const data: IsolatedWorkerData = {
+      config: { values: handover.values, layers: handover.layers, hidden: [] },
+      target: { fqn: target.fqn, url: this._resolve(target.url) },
+      call,
+    };
+    const worker = new Worker(WORKER_URL, {
+      workerData: { [ISOLATED_MARKER]: data },
+      env: this._envOf(handover.hidden),
+      execArgv: [...(options.execArgv ?? process.execArgv)],
+      ...(options.resourceLimits === undefined ? {} : { resourceLimits: options.resourceLimits }),
+    });
+    const running: Running = { worker, layers: JSON.stringify(handover.layers) };
+    this._running.add(running);
+    const where = `${target.fqn}.${method}`;
+    const grace = options.abortGraceMs ?? ABORT_GRACE_MS;
+    return new Promise<unknown>((resolve, reject) => {
+      let isSettled = false;
+      let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+      const terminateAfter = (ms: number): void => {
+        worker.unref();
+        setTimeout(() => {
+          void worker.terminate();
+        }, ms).unref();
+      };
+      const settle = (fn: () => void): void => {
+        if (isSettled) {
+          return;
+        }
+        isSettled = true;
+        clearTimeout(deadlineTimer);
+        options.signal?.removeEventListener('abort', onAbort);
+        fn();
+      };
+      const stop = (reason: 'aborted' | 'timeout'): void => {
+        this._post(worker, { type: 'abort', reason });
+        terminateAfter(grace);
+      };
+      const onTimeout = (): void => {
+        settle(() => {
+          reject(new IsolatedTimeoutError({ ...params, deadline }));
+        });
+        stop('timeout');
+      };
+      // The worker aborts its own signal at the deadline too: an answer after it is late.
+      const isLate = (): boolean => deadline !== undefined && Date.now() >= deadline;
+      const onAbort = (): void => {
+        settle(() => {
+          reject(new IsolatedAbortedError(params));
+        });
+        stop('aborted');
+      };
+      options.signal?.addEventListener('abort', onAbort, { once: true });
+      if (deadline !== undefined) {
+        deadlineTimer = setTimeout(onTimeout, Math.max(0, deadline - Date.now()));
+      }
+      worker.on('message', (message: FromWorkerMessage) => {
+        switch (message.type) {
+          case 'log':
+            logger.$leyyo.accept(message.record);
+            break;
+          case 'metric':
+            this._measure(message);
+            break;
+          case 'result':
+            if (isLate()) {
+              onTimeout();
+              break;
+            }
+            settle(() => {
+              resolve(isolatedCodec.decodeValue(message.value));
+            });
+            terminateAfter(options.stopTimeoutMs ?? STOP_TIMEOUT_MS);
+            break;
+          case 'failure':
+            if (isLate()) {
+              onTimeout();
+              break;
+            }
+            settle(() => {
+              reject(isolatedCodec.decodeError(message.error, where));
+            });
+            terminateAfter(options.stopTimeoutMs ?? STOP_TIMEOUT_MS);
+            break;
+          case 'done':
+            void worker.terminate();
+            break;
+        }
+      });
+      worker.on('error', (e: unknown) => {
+        settle(() => {
+          reject(IsolatedWorkerError.from(e, params));
+        });
+      });
+      worker.on('exit', (exitCode) => {
+        this._running.delete(running);
+        settle(() => {
+          reject(new IsolatedWorkerError({ ...params, exitCode }));
+        });
+      });
+    });
+  }
+
+  async terminateAll(): Promise<void> {
+    await Promise.all([...this._running].map((r) => r.worker.terminate()));
+    this._running.clear();
+  }
+
+  async $testReset(): Promise<void> {
+    await this.terminateAll();
+    this._signal = undefined;
+  }
+
+  /** Measures a metric of a worker in the metrics of this process. */
+  private _measure(message: Extract<FromWorkerMessage, { type: 'metric' }>): void {
+    const metric = metricFactory.$leyyo.obtain(message.kind, message.spec);
+    if (message.op === 'observe') {
+      metric.observe(message.labels, message.value ?? 0);
+    } else if (message.op === 'dec') {
+      metric.dec(message.labels, message.value);
+    } else {
+      metric.inc(message.labels, message.value);
+    }
+  }
+
+  /** Sends the layers of the config to the workers whose layers differ. */
+  private _forwardConfig(): void {
+    if (this._running.size === 0 || isolatedWorkerMode.isActive) {
+      return;
+    }
+    const layers = config.$leyyo.handover().layers;
+    const text = JSON.stringify(layers);
+    for (const running of this._running) {
+      if (running.layers !== text) {
+        running.layers = text;
+        this._post(running.worker, { type: 'config', layers });
+      }
+    }
+  }
+
+  /** Posts a message to a worker; one that ended already drops it. */
+  private _post(worker: Worker, message: ToWorkerMessage): void {
+    try {
+      worker.postMessage(message);
+    } catch {
+      // The worker has ended; nothing is left to tell.
+    }
+  }
+
+  /**
+   * The environment of a worker: this process's, without the keys of secrets and the keys the
+   * config removed (they reach the worker only through its config), and without a task request.
+   */
+  private _envOf(hidden: readonly string[]): Record<string, string> {
+    const drop = new Set([...hidden, ...TASK_KEYS]);
+    const env: Record<string, string> = {};
+    for (const [key, value] of Object.entries(process.env)) {
+      if (value !== undefined && !drop.has(key)) {
+        env[key] = value;
+      }
+    }
+    return env;
+  }
+
+  /**
+   * The URL of a module as a worker imports it: a `.ts` file that is missing is read as the `.js`
+   * beside it, so one URL serves the sources and the build.
+   * @throws {DeveloperError} `leyyo.core.isolated.invalid-url` for a URL that is not absolute.
+   */
+  private _resolve(url: string | URL): string {
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      throw new DeveloperError(
+        'leyyo.core.isolated.invalid-url',
+        `The module of an isolated class is no absolute URL: ${String(url)}`,
+        {
+          url: String(url),
+          hint: 'A worker imports the module by itself, so it needs a URL that does not depend on the caller; a relative path or a function to import it cannot cross into a worker.',
+          fix: "Give the URL beside the caller: new URL('./monthly-report.ts', import.meta.url).",
+        },
+      );
+    }
+    if (parsed.protocol === 'file:' && parsed.pathname.endsWith('.ts')) {
+      const path = fileURLToPath(parsed);
+      const built = `${path.slice(0, -3)}.js`;
+      if (!existsSync(path) && existsSync(built)) {
+        return pathToFileURL(built).href;
+      }
+    }
+    return parsed.href;
+  }
+}
+
+/** The script every isolated worker starts with, beside this module (sources or build). */
+const WORKER_URL = new URL(
+  import.meta.url.endsWith('.ts') ? './worker-main.ts' : './worker-main.js',
+  import.meta.url,
+);
+
+/**
+ * Whether a class is marked `@Isolated`.
+ * @internal
+ */
+export function isIsolatedClass(cls: AnyClass): boolean {
+  return registry.decoratorsOf(cls, { def: isolatedDef }).length > 0;
+}
+
+/** The isolated runner of the process: `isolated.entry<T>(fqn, url).run(method, args)`. */
+export const isolated: IsolatedRunner = new IsolatedRunnerImpl();
+
+testResets.register('leyyo.core.isolated', () => isolated.$testReset());

@@ -1,0 +1,167 @@
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import {
+  asl,
+  config,
+  DeveloperError,
+  isolated,
+  IsolatedAbortedError,
+  IsolatedTimeoutError,
+  logger,
+  metricFactory,
+  NotFoundError,
+  PERMISSIONS,
+  testResets,
+  type IsolatedRunOptions,
+  type MetricBackend,
+} from '@leyyo/core';
+import { testMatch, testTool } from '@leyyo/core/testing';
+import type { Plain, Report } from './fixtures/isolated/report.ts';
+import { isolatedCtx, Period, Summary } from './fixtures/isolated/shared.ts';
+
+afterEach(async () => {
+  await testResets.$testRun();
+});
+
+/** Workers of the tests load the TypeScript sources, as the test process does. */
+const OPTIONS: IsolatedRunOptions = {
+  execArgv: ['--conditions=@leyyo/source', '--import', 'tsx'],
+};
+const REPORT_URL = new URL('./fixtures/isolated/report.ts', import.meta.url);
+const report = isolated.entry<Report>('isolated-test.Report', REPORT_URL);
+
+const loadConfig = (): void => {
+  config.load({
+    sources: [testTool.source({ IW_REPORT_TITLE: 'Monthly', IW_REPORT_API_KEY: 'k-1' }, 'env')],
+  });
+};
+
+describe('isolated workers', { timeout: 30_000 }, () => {
+  test('[common-t1515] runs a call in a worker with the caller context, the config, DTOs, log lines and metrics', async () => {
+    const records = logger.$testCapture();
+    const counted: { name: string; labels: unknown }[] = [];
+    const backend: MetricBackend = {
+      createCounter: (spec) => ({
+        inc: (labels) => {
+          counted.push({ name: spec.name, labels });
+        },
+      }),
+      createHistogram: () => ({ observe: () => undefined }),
+      createGauge: () => ({ inc: () => undefined, dec: () => undefined }),
+    };
+    metricFactory.use(backend);
+    loadConfig();
+    const period = Object.assign(new Period(), { month: '2026-11' });
+    const { summary, correlationId } = await asl.run('cron', async () => {
+      isolatedCtx.set('tenantId', 't-1');
+      asl.set(PERMISSIONS, ['reports.read']);
+      return {
+        summary: await report.run('summarize', [period], OPTIONS),
+        correlationId: asl.correlationId,
+      };
+    });
+    assert.ok(summary instanceof Summary);
+    testMatch.same(summary, {
+      month: '2026-11',
+      isPeriod: true,
+      isWorker: true,
+      kind: 'cron',
+      correlationId,
+      tenantId: 't-1',
+      permissions: ['reports.read'],
+      title: 'Monthly',
+      hasSecret: true,
+      isSecretInEnv: false,
+    });
+    const line = records.find((r) => r.message === 'summarizing');
+    assert.equal(line?.logger, 'isolated-test.Report');
+    assert.equal(line.context?.correlationId, correlationId);
+    assert.deepEqual(counted, [
+      { name: 'isolated_test_runs_total', labels: { method: 'summarize' } },
+    ]);
+    assert.equal(isolated.isWorker, false);
+  });
+
+  test('[common-t1516] an error of the worker is revived as its class, with its params and the stack of the worker', async () => {
+    loadConfig();
+    const notFound = await report.run('fail', ['not-found'], OPTIONS).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    assert.ok(notFound instanceof NotFoundError);
+    assert.equal(notFound.params['entity'], 'report');
+    assert.equal(notFound.params['$status'], 404);
+    assert.match(notFound.stack ?? '', /report\.ts/);
+    assert.match(notFound.stack ?? '', /<isolated worker> \(isolated-test\.Report\.fail\)/);
+    const developer = await report.run('fail', ['developer'], OPTIONS).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    assert.ok(developer instanceof DeveloperError);
+    assert.equal(developer.code, 'isolated-test.report.broken');
+    assert.equal(developer.params['part'], 'totals');
+  });
+
+  test('[common-t1517] an abort and a deadline reach the signal of the worker and end the call', async () => {
+    const records = logger.$testCapture();
+    loadConfig();
+    const controller = new AbortController();
+    const hanging = report.run('hang', [], { ...OPTIONS, signal: controller.signal });
+    await testTool.until(() => isolated.running === 1);
+    // The worker is up once it logs its start; an abort before it reaches the call is the same.
+    controller.abort();
+    await assert.rejects(hanging, IsolatedAbortedError);
+    await testTool.until(() => records.find((r) => r.message === 'aborted'), {
+      timeoutMs: 10_000,
+    });
+    await assert.rejects(
+      report.run('hang', [], { ...OPTIONS, timeoutMs: 300 }),
+      IsolatedTimeoutError,
+    );
+    await testTool.until(
+      () =>
+        records.find(
+          (r) => r.message === 'aborted' && r.fields?.['reason'] === 'IsolatedTimeoutError',
+        ),
+      { timeoutMs: 10_000 },
+    );
+  });
+
+  test('[common-t1518] a change of the config on the main thread reaches the worker; the worker cannot change it', async () => {
+    const records = logger.$testCapture();
+    loadConfig();
+    const waiting = report.run('waitForTitle', ['Weekly'], { ...OPTIONS, timeoutMs: 15_000 });
+    await testTool.until(() => records.find((r) => r.message === 'waiting for the title'), {
+      timeoutMs: 10_000,
+    });
+    config.$leyyo
+      .useChanges()
+      .stage('change', { 'isolated.report': { title: 'Weekly' } })
+      .commit();
+    assert.deepEqual(await waiting, { title: 'Weekly', heard: 'Weekly' });
+    assert.equal(await report.run('useSources', [], OPTIONS), 'leyyo.core.config.read-only');
+  });
+
+  test('[common-t1519] refuses a class that is not @Isolated, a missing class and a relative URL', async () => {
+    loadConfig();
+    const plain = isolated.entry<Plain>('isolated-test.Plain', REPORT_URL);
+    const refused = await plain.run('run', [], OPTIONS).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    assert.ok(refused instanceof DeveloperError);
+    assert.equal(refused.code, 'leyyo.core.isolated.not-isolated');
+    const missing = await isolated
+      .run({ fqn: 'isolated-test.Missing', url: REPORT_URL.href }, 'run', [], OPTIONS)
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    assert.ok(missing instanceof DeveloperError);
+    assert.equal(missing.code, 'leyyo.core.isolated.unknown-target');
+    assert.throws(
+      () => isolated.entry('isolated-test.Report', './report.ts'),
+      (e: unknown) => e instanceof DeveloperError && e.code === 'leyyo.core.isolated.invalid-url',
+    );
+  });
+});

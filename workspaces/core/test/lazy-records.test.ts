@@ -3,6 +3,8 @@ import { strict as assert } from 'node:assert';
 import {
   catalog,
   Container,
+  defineEndpoint,
+  defineHost,
   DeveloperError,
   Fqn,
   Lazy,
@@ -192,5 +194,112 @@ describe('the records of lazy classes', () => {
     assert.equal(lazyRecords.verify(report.fqn, { pattern: '0 4 * * *' }), false);
     assert.equal(warningsOf(lines, 'leyyo.core.lazy.stale.record', report.fqn), 1);
     testMatch.like(lines.at(-1)?.error?.params, { file: report.record.file, kind: 'unit-test' });
+  });
+
+  test('[common-t1513] hostDataOf builds the data of a record from a loaded host class, in the order leyyo gen writes it', () => {
+    const hostDef = defineHost<{ purpose?: string } | undefined>({
+      fqn: 'unit-test.lazy-records.Host',
+      context: 'event',
+    });
+    const onDef = defineEndpoint<readonly string[]>({
+      fqn: 'unit-test.lazy-records.On',
+      context: 'event',
+    });
+    const Host = hostDef.factory((options?: { purpose?: string }) => hostDef.decorate(options));
+    const On = onDef.factory((topic: string, ...more: string[]) =>
+      onDef.decorate([topic, ...more]),
+    );
+    @Host({ purpose: 'reports' })
+    class Reports {
+      @On('reports.b-asked')
+      b(): string {
+        return this.constructor.name;
+      }
+      @On('reports.a-asked', 'reports.c-asked')
+      a(): string {
+        return this.constructor.name;
+      }
+    }
+    @Host()
+    class Bare {
+      @On('reports.d-asked')
+      d(): string {
+        return this.constructor.name;
+      }
+    }
+    const data = lazyRecords.hostDataOf(Reports, { host: Host, method: On });
+    // The literal leyyo gen writes: methods by member, the rest arguments as they were written.
+    const written = {
+      options: { purpose: 'reports' },
+      methods: [
+        { member: 'a', args: ['reports.a-asked', 'reports.c-asked'] },
+        { member: 'b', args: ['reports.b-asked'] },
+      ],
+    };
+    testMatch.same(data, written);
+    assert.equal(lazyRecords.hashOf('listener', data), lazyRecords.hashOf('listener', written));
+    testMatch.same(lazyRecords.hostDataOf(Bare, { host: hostDef, method: onDef }), {
+      options: {},
+      methods: [{ member: 'd', args: ['reports.d-asked'] }],
+    });
+  });
+
+  test('[common-t1514] keepArgs keeps the arguments of a decorator that turns them into other options', () => {
+    interface JobSpec {
+      readonly queue: string;
+      readonly concurrency?: number;
+    }
+    const hostDef = defineHost({ fqn: 'unit-test.lazy-records.JobHost', context: 'event' });
+    const onDef = defineEndpoint<JobSpec>({
+      fqn: 'unit-test.lazy-records.OnJob',
+      context: 'event',
+    });
+    const onPlainDef = defineEndpoint<JobSpec>({
+      fqn: 'unit-test.lazy-records.OnPlainJob',
+      context: 'event',
+    });
+    const Host = hostDef.factory(() => hostDef.decorate());
+    const OnJob = onDef.factory((...args: [queue: string, options?: { concurrency?: number }]) =>
+      onDef.decorate(lazyRecords.keepArgs({ ...args[1], queue: args[0] }, args)),
+    );
+    const OnPlainJob = onPlainDef.factory((queue: string, options: { concurrency?: number } = {}) =>
+      onPlainDef.decorate({ ...options, queue }),
+    );
+    @Host()
+    class Jobs {
+      @OnJob('emails.send-welcome', { concurrency: 5 })
+      send(): string {
+        return this.constructor.name;
+      }
+      @OnJob('emails.send-reminder', undefined)
+      remind(): string {
+        return this.constructor.name;
+      }
+      @OnJob('emails.send-digest', {})
+      digest(): string {
+        return this.constructor.name;
+      }
+    }
+    @Host()
+    class PlainJobs {
+      @OnPlainJob('emails.send-welcome', { concurrency: 5 })
+      send(): string {
+        return this.constructor.name;
+      }
+    }
+    testMatch.same(lazyRecords.hostDataOf(Jobs, { host: Host, method: OnJob }), {
+      options: {},
+      methods: [
+        // The arguments as written; a trailing undefined is left out, as leyyo gen leaves it out.
+        { member: 'digest', args: ['emails.send-digest', {}] },
+        { member: 'remind', args: ['emails.send-reminder'] },
+        { member: 'send', args: ['emails.send-welcome', { concurrency: 5 }] },
+      ],
+    });
+    // Without them the stored options are the one argument, which no record written from the
+    // source matches.
+    testMatch.same(lazyRecords.hostDataOf(PlainJobs, { host: Host, method: OnPlainJob }).methods, [
+      { member: 'send', args: [{ concurrency: 5, queue: 'emails.send-welcome' }] },
+    ]);
   });
 });

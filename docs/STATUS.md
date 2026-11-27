@@ -128,7 +128,12 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
   `LazyHostErrors`, `LazyEntryLike`, `lazyFqnOf`) is the lazy declaration the areas share
   (`scheduler.lazy`, `listeners.lazy` of the broker): `check()` at the area's start, one shared
   `load()` on the first use, a failed load tried again on the next use, the errors keyed in the
-  area (2026-11-27).
+  area (2026-11-27). `@Lazy()` (`lazyDef`) marks a class its area starts from a record:
+  `lazyRecords` (`LazyRecords`: `register`, `of(kind)`, `find`, `hashOf`, `verify`, `isOff`) and
+  `LazyRecord`, registered by `src/leyyo.lazy.gen.ts` of `leyyo gen`, one unit per record;
+  `lazyMode` (`LazyMode`) reads `LEYYO_LAZY` (`off` loads every record before the start;
+  `leyyo.core.lazy.invalid-mode`); the warnings `leyyo.core.lazy.loaded.at.start` and
+  `leyyo.core.lazy.stale.record`; `leyyo.core.lazy.duplicate-record` (2026-11-27).
 
 - **Phase 2c-1, DTOs, rules and PII** (`workspaces/core/src/pipeline`): `@Field(type)` on public
   instance fields (type required: an expression, a class or a `lazyRef`), `@Dto({ extra:

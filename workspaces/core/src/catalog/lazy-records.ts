@@ -1,10 +1,40 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
 import { isValidFqn } from '../registry/fqn.ts';
+import { registry, type AnyClass, type DecoratorLike } from '../registry/registry.ts';
 import { catalog } from './catalog.ts';
 import { lazyEntry, type LazyEntry } from './lazy-entry.ts';
 import { lazyHashOf, lazyMode, type LazyRecord } from './lazy.ts';
 import { defineUnit } from './unit.ts';
+
+/**
+ * A method of a lazy host class in its record: the member and the arguments its method decorator
+ * was given, as written (`{ member: 'created', args: ['orders.order-created'] }`). A method with
+ * the decorator twice gives two.
+ */
+export interface LazyRecordMethod {
+  readonly member: string;
+  readonly args: readonly unknown[];
+}
+
+/**
+ * The `data` of the record of a lazy host class (a listener, a worker, a subscriber): the first
+ * argument of its class decorator, `{}` without one, and its methods with the area's method
+ * decorator, sorted by member, then by the JSON of their arguments. `leyyo gen` writes it from the
+ * source; `lazyRecords.hostDataOf` builds the same from a loaded class.
+ */
+export interface LazyHostData {
+  readonly options: Readonly<Record<string, unknown>>;
+  readonly methods: readonly LazyRecordMethod[];
+}
+
+/** The decorators of a lazy host area: the one of its classes and the one of their methods. */
+export interface LazyHostDecorators {
+  /** The class decorator (`Listener`), its definition or its factory. */
+  readonly host: DecoratorLike;
+  /** The method decorator (`OnEvent`), its definition or its factory. */
+  readonly method: DecoratorLike;
+}
 
 /**
  * The records of the lazy classes (`@Lazy()`): `src/leyyo.lazy.gen.ts`, written by `leyyo gen`,
@@ -40,9 +70,38 @@ export interface LazyRecords {
    * @returns `false` when the record is stale; `true` when it fits or there is none.
    */
   verify(fqn: string, data: unknown): boolean;
+  /**
+   * The declaration of a loaded host class in the shape of its record (`LazyHostData`), in the
+   * order `leyyo gen` writes it, so `verify(fqn, lazyRecords.hostDataOf(cls, ...))` compares the
+   * two. The arguments of a method are those `keepArgs` kept with its options; without them the
+   * options themselves when they are an array (a decorator of rest arguments, `@OnEvent('a', 'b')`),
+   * else the options as the one argument. Trailing `undefined` arguments are left out, as
+   * `leyyo gen` leaves them out. Static methods are not read, as `leyyo gen` reads none.
+   */
+  hostDataOf(cls: AnyClass, decorators: LazyHostDecorators): LazyHostData;
+  /**
+   * Keeps the arguments a method decorator was given with the options it stores, for a decorator
+   * that turns them into other options (`@OnJob('emails.send', { concurrency: 5 })` stores
+   * `{ queue, concurrency }`): `hostDataOf` reads them back, so the record (the arguments as
+   * written) and the loaded class compare alike. The options are kept by identity: a definition
+   * with defaults copies them, so its arguments are lost; such a decorator keeps nothing.
+   * ```ts
+   * export const OnJob = onJobDef.factory((...args: [queue: MessagingTarget, options?: OnJobOptions]) =>
+   *   onJobDef.decorate(lazyRecords.keepArgs(specOf(...args), args)),
+   * );
+   * ```
+   * @returns The options.
+   */
+  keepArgs<O extends object>(options: O, args: readonly unknown[]): O;
 }
 
+/** The key that orders the methods of a record: by member, then by the JSON of the arguments. */
+const methodKeyOf = (m: LazyRecordMethod): string => `${m.member}\u0000${JSON.stringify(m.args)}`;
+
 class LazyRecordsImpl implements LazyRecords {
+  /** The arguments of the method decorators that turn them into other options, by those options. */
+  private readonly _args = new WeakMap<object, readonly unknown[]>();
+
   get isOff(): boolean {
     return lazyMode.isOff;
   }
@@ -113,6 +172,36 @@ class LazyRecordsImpl implements LazyRecords {
       },
     );
     return false;
+  }
+
+  hostDataOf(cls: AnyClass, decorators: LazyHostDecorators): LazyHostData {
+    const [host] = registry.decoratorsOf(cls, { def: decorators.host });
+    const options = (host?.options ?? {}) as Readonly<Record<string, unknown>>;
+    const methods = registry
+      .decoratorsOf(cls, { def: decorators.method })
+      .filter((e) => !e.isStatic)
+      .map((e) => ({ member: e.member ?? '', args: this._argsOf(e.options) }))
+      .sort((a, b) => {
+        const [left, right] = [methodKeyOf(a), methodKeyOf(b)];
+        return left < right ? -1 : left > right ? 1 : 0;
+      });
+    return { options, methods };
+  }
+
+  keepArgs<O extends object>(options: O, args: readonly unknown[]): O {
+    this._args.set(options, [...args]);
+    return options;
+  }
+
+  /** The arguments of a method decorator from the options it stored (`hostDataOf`). */
+  private _argsOf(options: unknown): readonly unknown[] {
+    const kept =
+      typeof options === 'object' && options !== null ? this._args.get(options) : undefined;
+    const args = [...(kept ?? (Array.isArray(options) ? (options as unknown[]) : [options]))];
+    while (args.length > 0 && args.at(-1) === undefined) {
+      args.pop();
+    }
+    return args;
   }
 }
 

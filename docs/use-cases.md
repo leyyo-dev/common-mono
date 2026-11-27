@@ -1123,6 +1123,55 @@ means (a failed run, a retried message) stays the area's decision.
 
 **common-u1507** common-t1504, common-t1505, common-t1506
 
+## A lazy class found from its record, not from a hand-written declaration
+
+**Situation.** A job that runs once a night and a listener of a rare topic should not be imported
+at start. Declaring them lazily by hand (`scheduler.lazy(fqn, options)`, a unit listing the file)
+moves their options away from the class and gives a second place to keep in step with it.
+
+**In NestJS.** Every provider of an imported module is created at start, and `@Cron` and the
+message handlers are found by scanning the loaded providers; a handler whose class is not loaded
+is never scheduled or subscribed.
+
+**What Leyyo offers.** `@Lazy()` on the class, with its declaration where it was
+(`@Scheduler({ pattern })`, `@Listener` and its `@OnEvent` methods). `leyyo gen` writes
+`src/leyyo.lazy.gen.ts`: per class a record with its FQN, its area, the literal declaration and its
+hash, registered with `lazyRecords.register`, which makes the unit. `main.ts` imports that module
+first; the area starts the class from the record, and the file loads on the first run or message.
+`LEYYO_LAZY=off` loads every recorded class before the start for tests.
+
+**What it brings.**
+
+- One declaration, on the class; no unit and no `lazy(...)` call to write.
+- A class that loads at start anyway (imported by other code, or without a record) is named by
+  the warning `leyyo.core.lazy.loaded.at.start` instead of losing the saving silently.
+- Tests run the lazy classes as eager ones with one variable.
+
+**common-u1520** common-t1508, common-t1509, common-t1510
+
+## A stale record is warned about, not run silently
+
+**Situation.** The declaration of a lazy class lives in two forms: on the class and in its
+generated record, which the start reads. A developer changes a job's pattern and forgets to run
+`leyyo gen`.
+
+**In NestJS.** There is no generated record: the decorators are read from the loaded class, so
+the question does not arise, and neither does the lazy start.
+
+**What Leyyo offers.** The record keeps a hash of the declaration (not of the source file, so an
+edit of the body or a comment keeps it fresh). When the class loads, its area compares the
+class's declaration with the record (`lazyRecords.verify`); a difference is the developer warning
+`leyyo.core.lazy.stale.record`, with the file, the recorded declaration and the fix. The area
+keeps the recorded declaration until the next start. `leyyo gen --check` fails while the module
+is out of date, for the commit hook and CI.
+
+**What it brings.**
+
+- A forgotten `leyyo gen` shows on the first load, with what to run.
+- Formatting and body changes never make a record stale.
+
+**common-u1521** common-t1511
+
 ## One middleware model on every transport
 
 **Situation.** The same authentication, tenant check and timing must run on HTTP routes, on each

@@ -111,3 +111,15 @@ at its version in `HEAD` or moves the version of a package that did not change.
   keys; the texts keep a local and a shared tier with an index set. Only the single-flight
   bookkeeping is alike, and sharing it would rewrite the entity's read path for a few dozen lines
   (todo [98] dropped for it, the user).
+
+## Notes on isolated workers (2026-11-27)
+
+- `isolated.run` (`workspaces/core/src/isolated/`) starts a `worker_threads` Worker from
+  `worker-main.ts` (listed as a knip entry: it is loaded by URL, never imported). A worker does not
+  go through Vitest's transform: tests give it the options
+  `['--conditions=@leyyo/source', '--import', 'tsx']` (`execArgv`), so it loads the TypeScript
+  sources (see `test/isolated.test.ts`).
+- Measured 2026-11-27 on the built core (Node 26, Apple silicon): a trivial isolated call takes
+  about 70 ms (worker start about 8 ms, importing the core about 55 ms, the worker's lifecycle start
+  and stop the rest); a call whose module imports `typescript` about 180 ms. With `tsx` (tests) a
+  call takes about 200 ms.
