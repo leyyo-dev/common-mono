@@ -43,6 +43,7 @@ is in `docs/STATUS.md`.
 
 - [common-1475][hot] Lazy by manifest: let a decorated class stay lazy with its declaration on the class (the user, 2026-11-27: hot, phase 2). `leyyo gen` reads the decorators statically and writes what start needs into the manifest (`assets/leyyo/types.json` or a sibling), keyed by FQN with the file to import; at start core and the areas read the manifest instead of importing the class, and import the file on first use. Covers: scheduled jobs (`@Scheduler({ pattern })` stays on the class, lazy without `scheduler.lazy(...)`; reworks the one-source rule of scheduler-230), listeners (broker-309: topic, group and options from the decorator), controllers (routes known at start, the controller's file loaded on its first request), and `@Isolated` workers (common-1463). Unit entries become generated. Guard: a class whose record is missing or stale (no `leyyo gen`) is imported as today, and a class marked lazy that loads at start says so (`leyyo gen` was not run). To weigh: the manifest becomes part of the build (CI and `leyyo dev` keep it fresh), a stale manifest must be detected (a hash of the source per record), and start-time checks that need the class (DTO shapes, decorator conflicts) move to `leyyo gen` or to first use.
   - Decided (the user, 2026-11-27): a generated TS module (`leyyo.lazy.gen.ts`, literal `() => import('./x.ts')` entries, typed `LazyEntry` exports, the records' data), not JSON paths; opt-in `@Lazy()` on the class, `leyyo.core.lazy.loaded-at-start` when one loads at start; staleness by `leyyo gen --check` in the hook and CI, `leyyo dev` regenerating, and a check at first load (`leyyo.core.lazy.stale-record`); route, decorator and pattern checks move to gen, DTO checks to first use; `LEYYO_LAZY=off` loads everything at start for tests; order: scheduler (the one-source rule of scheduler-230 goes), listeners, server controllers, `@Isolated`; phase 4.
+  - Left (2026-11-27): the foundation and the scheduler are built (core `@Lazy()`, `lazyRecords`, `LEYYO_LAZY`; `leyyo gen` writes `src/leyyo.lazy.gen.ts`; `@Lazy() @Scheduler` jobs timed from their record). Next: listeners (broker, queue, pubsub, mqtt), server controllers (routes from the record, the controller loaded on its first request), `@Isolated` (a resolvable specifier instead of the `load` thunk), and `leyyo doctor` reporting a stale lazy module. Decided as built (the user, 2026-11-27): dot-case warning keys (`leyyo.core.lazy.loaded.at.start`, `.stale.record`); the hash covers the declaration (kind and decorator data), not the source file; a `@Lazy()` class takes literal options only; `scheduler.lazy` stays; an app's gen does not merge its dependencies' lazy records; gen does not check cron patterns (mount does, from the record).
 - [common-1463][hot] Run rarely used code in a worker thread that is terminated after its work, so what it loaded is really unloaded (the user, 2026-11-27: hot, phase 2, not now): in-process modules can never be unloaded (core `catalog/unit.ts`; Nest's `LazyModuleLoader` the same, nvl-68), but a `worker_threads` Worker has its own V8 isolate, and `terminate()` frees everything it imported. An opt-in "isolated" mode for lazy jobs (scheduler-230) and units: start the worker, run, terminate. To solve: its start cost (about 30–50 ms plus the imports), data passed as messages (structured clone), the worker's own DI container, logger and config, and the call's context (correlation id, caller, language) carried across. For whole jobs a Kubernetes CronJob (`@leyyo/scheduler-k8s` one-job mode) already keeps the code out of the application's pods; say so beside it in the docs. Carrying the context (2026-11-27): plain data only, rebuilt in the worker, with the codecs already used for outgoing HTTP and broker calls: the correlation id, the caller's claims and grants, the language, the tenant, `traceparent` and the deadline (absolute) go along, and the worker opens a call scope with them (`asl.run`); an abort of the call is a message that aborts the worker's own signal; connections are the worker's own (opened on first use, broker-308); log lines and metrics go back to the main thread as messages, so there is one writer and one `/metrics`; errors cross in leyyo's error envelope and are revived by FQN; arguments and results by structured clone, DTOs rebuilt on the other side. Config behaves differently inside a worker or child process (the user, 2026-11-27): core's config sees it runs there (`isMainThread === false` or leyyo's marker in `workerData`) and reads a "parent" source instead of the environment and files; the main thread hands it the resolved config at start, memory to memory (`workerData`, or the first IPC message of a child process), so `config.get(X)` stays synchronous and developer code does not change; a change while running (`@OnConfigChange`, a value from a hook) is forwarded as a message, so the two never drift; secrets never go back into `process.env` (`@Secret` removed them there), and the worker's config is read-only (sealed keys included).
 
 #### cli
@@ -356,6 +357,9 @@ See `docs/security-review-2026-11.md`.
 ## app
 
 - [app-163][low] Let a listener of the local events (`@leyyo/app-events`) take a pattern over dotted event names: `*` one segment, `**` any number (`order.*`, `**`), matched when the listener registers, as `@nestjs/event-emitter` (EventEmitter2) allows; keep the failure isolation of app-t72 (one failing listener is logged, the others still run) (from the NestJS comparison, 2026-11-27).
+- [app-168][low] Let the parent read from the message's `traceparent` win in `OtelCallTracer.start`
+  when an instrumentation span (around the pg-boss or Kafka loop) is already active, so a job joins
+  its producer's trace (found with broker-329, 2026-11-27).
 
 ### Infra
 
@@ -432,6 +436,9 @@ See `docs/security-review-2026-11.md`.
   not run against Service Bus or its emulator; run it with `BROKER_AZURE_CONNECTION_STRING`. Their
   replay (`isKept`: the SQS queue and the `dead-letters` subscription of `<topic>.dlq`, 2026-11-12)
   has not run on a server either.
+- [broker-347][low] Log the base's retry and stop warnings inside the consumer span (`_inEvent`), so
+  they carry the `traceId` too (found with broker-329, 2026-11-27); the same in queue-mono,
+  pubsub-mono and mqtt-mono.
 
 ### From the notes (user, 2026-11-17)
 
@@ -463,14 +470,6 @@ See `docs/security-review-2026-11.md`.
 ### Edge readiness (user, 2026-11-22)
 
 - [broker-30][mid] Add **push delivery** (`docs/edge.md` E10): `listeners.deliver({ broker, group, topic, messages, mode })`, `mount` with `'pull' | 'push'`, `WireMessage` and `ConsumeResult` as stable public contracts, and a `single-try` retry mode where the platform retries instead of `retryTool.wait` (`workspaces/base/src/base.ts` near 1776).
-- [broker-326][mid] Find why `[broker-t314]` and `[broker-t315]` (kafka) and `[broker-t300]` (gcp, a
-  120 s timeout) fail against `my-kafka` and the Pub/Sub emulator; they failed without the
-  broker-308 changes too (2026-11-27).
-- [broker-329][mid] Carry the trace across Kafka and pg-boss: the message carries `traceparent`, but
-  the listener's error line has no `traceId` and the mail job runs under another trace id; the
-  consumer and the queue worker start their span as a child of the message's trace (queue-mono's
-  worker too; the correlation id already flows end to end) (leyyo-site, /tutorial-production/,
-  2026-11-27)
 
 ## bucket
 
@@ -1568,9 +1567,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 - [queue-8][low] bullmq throws a bare `BaseError` (`bullmq/src/bullmq.ts` near 406); give it a class
   (g:err.1.2).
-- [queue-233][mid] Find why `[queue-t51]` (`workspaces/bullmq/test/cluster.test.ts`, a delayed job
-  waits for its time) times out on the Redis Cluster (`my-redis-cluster`, ioredis "Command timed
-  out"); it failed before the changes of 2026-11-27 too.
 
 ## rule
 
