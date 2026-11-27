@@ -133,7 +133,12 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
   `LazyRecord`, registered by `src/leyyo.lazy.gen.ts` of `leyyo gen`, one unit per record;
   `lazyMode` (`LazyMode`) reads `LEYYO_LAZY` (`off` loads every record before the start;
   `leyyo.core.lazy.invalid-mode`); the warnings `leyyo.core.lazy.loaded.at.start` and
-  `leyyo.core.lazy.stale.record`; `leyyo.core.lazy.duplicate-record` (2026-11-27).
+  `leyyo.core.lazy.stale.record`; `leyyo.core.lazy.duplicate-record` (2026-11-27). For the host
+  areas (listeners, workers, subscribers): `lazyRecords.hostDataOf(cls, { host, method })` builds
+  the record data of a loaded class (`LazyHostData`: `options` and `methods`, each a
+  `LazyRecordMethod` `{ member, args }`, in the order of `leyyo gen`; `LazyHostDecorators`), and
+  `lazyRecords.keepArgs(options, args)` keeps the arguments of a method decorator that turns them
+  into other options (2026-11-27).
 
 - **Phase 2c-1, DTOs, rules and PII** (`workspaces/core/src/pipeline`): `@Field(type)` on public
   instance fields (type required: an expression, a class or a `lazyRef`), `@Dto({ extra:
@@ -836,6 +841,17 @@ defaultName)` turns what `.configure(...)` takes into `SourceSettings` (the opti
   `workspaces/http`. `@leyyo/server` (leyyo/server-mono) serves the versions of a path through
   one route, the remote of leyyo/http-mono sends them, the OpenAPI document of leyyo/doc-mono
   shows them as media types of one operation.
+- **Isolated workers** (`workspaces/core/src/isolated/`, 2026-11-27): `@Isolated()` marks a class
+  whose methods run in a `worker_threads` worker of their own, terminated after the call;
+  `isolated` (`IsolatedRunner`: `entry<T>(fqn, url)` gives an `IsolatedEntry<T>` typed with
+  `IsolatedMethod`, `IsolatedArgs`, `IsolatedResult`; `run(target, method, args, options?)` with
+  `IsolatedTarget` and `IsolatedRunOptions`; `isWorker`, `signal`, `running`, `terminateAll()`);
+  `IsolatedAbortedError`, `IsolatedTimeoutError`, `IsolatedWorkerError`. The call's context,
+  config (read-only in the worker, `leyyo.core.config.read-only`, changes forwarded), log lines and
+  metrics cross between the threads; the developer errors `leyyo.core.isolated.not-isolated`,
+  `unknown-target`, `unknown-method`, `invalid-url`, `not-a-worker` and the warnings
+  `leyyo.core.isolated.loaded.in.main`, `leyyo.core.isolated.dto.unknown`. `MetricFactoryLeyyo`
+  (`metricFactory.$leyyo.obtain`) and `IsolatedRunnerLeyyo` are the `$leyyo` views it uses.
 
 ## Build-time checks (for `@leyyo/build`)
 

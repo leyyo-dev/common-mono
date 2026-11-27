@@ -1134,7 +1134,8 @@ message handlers are found by scanning the loaded providers; a handler whose cla
 is never scheduled or subscribed.
 
 **What Leyyo offers.** `@Lazy()` on the class, with its declaration where it was
-(`@Scheduler({ pattern })`, `@Listener` and its `@OnEvent` methods). `leyyo gen` writes
+(`@Scheduler({ pattern })`, `@Listener` and its `@OnEvent` methods, `@Worker` and its `@OnJob`
+methods, `@Subscriber` and `@MqttSubscriber` with their methods). `leyyo gen` writes
 `src/leyyo.lazy.gen.ts`: per class a record with its FQN, its area, the literal declaration and its
 hash, registered with `lazyRecords.register`, which makes the unit. `main.ts` imports that module
 first; the area starts the class from the record, and the file loads on the first run or message.
@@ -1170,7 +1171,49 @@ is out of date, for the commit hook and CI.
 - A forgotten `leyyo gen` shows on the first load, with what to run.
 - Formatting and body changes never make a record stale.
 
-**common-u1521** common-t1511
+**common-u1521** common-t1511, common-t1513, common-t1514
+
+## A heavy report runs in a worker, and its memory is freed when it ends
+
+**Situation.** Once a month a service builds a report with a large spreadsheet library. Imported on the main thread, the library stays in memory on every
+pod until the process ends, although it runs a few minutes a month; a lazy unit only delays the
+import, since JavaScript cannot unload a module.
+
+**In NestJS.** Nest has no isolated calls. A team starts a `worker_threads` worker or a pool
+(piscina) by hand: the worker has no DI container, no config, no logger of the application and
+none of the caller's context, so the team passes the config through `workerData` or the
+environment, writes its own messages for logs and errors, and loses the error's class at the
+boundary.
+
+**What Leyyo offers.** `@Isolated()` on the class and `isolated.entry<MonthlyReport>(fqn, new
+URL('./monthly-report.ts', import.meta.url)).run('build', [period], { timeoutMs })` where it is
+called, with the class taken by `import type`. Each call starts a worker that imports the module,
+starts a lifecycle of its own, runs the method in a context rebuilt from the caller's (correlation
+id, propagated fields, trace context, the caller's claims and grants, the deadline) and is
+terminated after its answer. The config is handed over memory to memory, read-only in the worker,
+and changes on the main thread reach it with its `@OnConfigChange` listeners; secrets never go
+back into `process.env`. Log lines and metrics go through the main thread. DTOs are rebuilt as
+their classes and errors as theirs, with the worker's stack. An abort or the deadline reaches the
+worker's `isolated.signal`, then the worker is terminated.
+
+```ts
+const monthlyReport = isolated.entry<MonthlyReport>(
+  'velo.shop.MonthlyReport',
+  new URL('./monthly-report.ts', import.meta.url),
+);
+const summary = await monthlyReport.run('build', [period], { timeoutMs: 60_000 });
+```
+
+**What it brings.**
+
+- What the report imports is freed when its call ends; the pod's memory stays at its usual size.
+- The method is written like any service method: injection, config, logging and errors work as on
+  the main thread, typed from the class.
+- A class is isolated only when it says so; a class imported on the main thread anyway is named by
+  a developer warning.
+- About 70 ms per call (more with heavy imports): worth it for rare work, not for every request.
+
+**common-u1522** common-t1515, common-t1516, common-t1517, common-t1518, common-t1519
 
 ## One middleware model on every transport
 
