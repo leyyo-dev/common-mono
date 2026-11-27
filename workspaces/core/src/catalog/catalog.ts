@@ -1,10 +1,37 @@
+import type { Container } from '../di/container.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
+import { logger } from '../log/logger.ts';
 import { peekFqn } from '../registry/fqn.ts';
-import { registry } from '../registry/registry.ts';
+import { registry, type AnyClass } from '../registry/registry.ts';
 import { lazyDef, lazyMode, type LazyRecord } from './lazy.ts';
 import type { Unit, UnitLoadOptions } from './unit.ts';
+
+const log = logger.named('leyyo.core.Catalog');
+
+/**
+ * A unit that loads while the application is ready or running (`unit.load()`, a `lazyEntry`, a
+ * `lazyHost`, ...), given to the `catalog.onLoaded` listeners before any of its classes is created
+ * or called.
+ */
+export interface UnitLoadedEvent {
+  /** The unit that loads. */
+  readonly unit: Unit;
+  /**
+   * The classes the unit brings: those of its entries and every class its imports linked to the
+   * registry (in this load or an earlier one that failed), each once. The start never saw them.
+   */
+  readonly classes: readonly AnyClass[];
+  /** The container the unit loads into. */
+  readonly container: Container;
+}
+
+/**
+ * A listener of `catalog.onLoaded`: it checks the classes of a unit loaded after the start, as the
+ * start checked the classes it saw. Awaited; a throw (or a rejection) fails the load.
+ */
+export type UnitLoadedListener = (event: UnitLoadedEvent) => void | Promise<void>;
 
 /**
  * The members of `Catalog` only leyyo packages use: its `$leyyo` view.
@@ -39,6 +66,13 @@ interface CatalogLeyyo {
    * @throws {DeveloperError} `leyyo.core.lazy.invalid-mode`, and the errors of `Unit.load`.
    */
   loadRecords(options: UnitLoadOptions): Promise<void>;
+  /**
+   * Runs the `onLoaded` listeners for a unit that loads after the start, one after the other in
+   * the order they were added; called by `Unit.load` before the unit's providers are resolved and
+   * its hooks run. The first listener that throws stops the rest: its error is logged and thrown
+   * as it is, so the load fails with it.
+   */
+  loaded(event: UnitLoadedEvent): Promise<void>;
 }
 
 /** Every defined unit, and which unit holds which entry. */
@@ -80,6 +114,7 @@ export class Catalog {
         });
         await Promise.all(units.map((unit) => unit.load(options)));
       },
+      loaded: (event) => this._loaded(event),
     };
     return this._view;
   }
@@ -93,6 +128,8 @@ export class Catalog {
   private readonly _records = new Map<string, LazyRecord>();
   /** The unit made for each record; kept by `$testReset`, as the catalog keeps every unit. */
   private readonly _recordUnits = new Map<string, Unit>();
+  /** The listeners of `onLoaded`, in the order they were added. */
+  private _loadedListeners: UnitLoadedListener[] = [];
 
   /**
    * Adds a unit; called by its constructor.
@@ -147,14 +184,55 @@ export class Catalog {
   }
 
   /**
+   * Adds a listener for the units that load after the start (while the application is ready or
+   * running): it gets the classes each one brings before any of them is created or called, so a
+   * check that the start ran on the classes it saw runs on these too. Listeners run one after the
+   * other, each awaited; the first that throws fails the load (the unit is hidden, a later load
+   * tries again and runs the listeners again), so a class that fails a check never serves. A unit
+   * loaded before the start is not given: the start sees its classes.
+   * ```ts
+   * lifecycleExtensions.add({
+   *   name: 'velo.audit.Audited',
+   *   attach: () => {
+   *     verifyAudited(registry.classesBy(Audited));
+   *     return catalog.onLoaded(({ classes }) => {
+   *       verifyAudited(classes.filter((c) => registry.has(c, Audited)));
+   *     });
+   *   },
+   * });
+   * ```
+   * @returns What removes the listener.
+   */
+  onLoaded(listener: UnitLoadedListener): () => void {
+    this._loadedListeners.push(listener);
+    return () => {
+      this._loadedListeners = this._loadedListeners.filter((l) => l !== listener);
+    };
+  }
+
+  /**
    * Forgets the lazy entries noted before a start, that a start checked them and the records of
-   * the lazy classes; the units stay, as their modules defined them when they loaded (a record
+   * the lazy classes and the `onLoaded` listeners; the units stay, as their modules defined them when they loaded (a record
    * registered again takes its unit back). Only for tests.
    */
   $testReset(): void {
     this._expected.clear();
     this._isChecked = false;
     this._records.clear();
+    this._loadedListeners = [];
+  }
+
+  /** Runs the `onLoaded` listeners in order; the first error is logged and thrown as it is. */
+  private async _loaded(event: UnitLoadedEvent): Promise<void> {
+    // A copy: a listener removed (or added) meanwhile does not shift the others.
+    for (const listener of [...this._loadedListeners]) {
+      try {
+        await listener(event);
+      } catch (e) {
+        log.error('a check refused the classes of a loaded unit', e, { unit: event.unit.fqn });
+        throw e;
+      }
+    }
   }
 
   /**

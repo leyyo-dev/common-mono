@@ -36,6 +36,15 @@ is in `docs/STATUS.md`.
   2026-11-27): core runs it inside the lifecycle's `app` context at the `lock` stage, so writers see
   `{ kind: 'app', source: 'lock' }`; give it kind `task` and `callHandler.source` = the task name
   for every package, then drop entity-mono's own detection in `workspaces/base/src/context.ts`.
+- [common-1525][low] Check classes that arrive after the start without a unit (a plain `import()`
+  outside the catalog): `catalog.onLoaded` (2026-11-28) sees only unit loads, so the security checks
+  never see them; a registry hook on classes linked after the lock would; also run core's own start
+  checks (`variants.check`, `checkRecordRules`, `metadataKey.check`) on late units, and log a
+  refused load once (the catalog and the area both log it today).
+- [common-1526][low] Let a lazily loaded class resolve in a container given its own `classes`
+  (`testTool.lifecycle([...])`, an app's own list): a lazy controller or listener loads but answers
+  `leyyo.core.di.no-provider` (found by doc-mono and leyyo-site, 2026-11-28; test-154 is the testKit
+  side).
 
 ### Phase 2
 
@@ -800,6 +809,10 @@ application attaches, tied to records; see its `docs/design.md`. Nothing is open
 
 - [doc-137][mid] Write a field's state machine into the OpenAPI document and the JSON Schema (the user through leyyo-site, 2026-11-27; doc-openapi and flow-entity): a field bound to a machine (flow-entity) keeps its `enum` of states and carries only the machine's FQN, `x-leyyo-state-machine: 'velo.fleet.BikeState'` (the user: "sadece fqn yetmez mi"); the machine is written once, keyed by FQN, under `components` as `x-leyyo-state-machines: { '<fqn>': { initial, states, transitions } }` (from `machine.toJSON()`, guards and actions by name only), like `components/schemas` with `$ref`, so ten fields on one machine carry no ten copies; a plain JSON Schema puts the same block at its root. Information, not validation (a schema checks one document, not a move; guards decide at run time, so it shows the possible moves, not the ones allowed now); unknown keywords are annotations in JSON Schema 2020-12 and `x-` extensions are allowed in OpenAPI 3.1. Uses: "where can this go next" buttons, the field's state diagram in API docs, moves for code generators and AI agents. Tell leyyo-site at release (StateDiagram next to the field).
 - [doc-132][low] Show the key rules of a DTO or an interface (`RequiresAny`, `BanKeysEvery`, ...) in OpenAPI, as field rules are (`x-leyyo-rules`); and give `EntityApi`'s create body as a `$ref` to its derived component (`velo.orders.OrderCreate`) instead of inline, unless inline is meant (found by leyyo-site, 2026-11-26).
+- [doc-146][low] Include lazy classes in the AsyncAPI document and the hub's API-doc declaration:
+  lazy listeners, workers, subscribers and socket gateways are missing (`registry.classesBy`),
+  unlike the served OpenAPI document, which loads lazy controllers first (`httpServer.loadLazy`,
+  2026-11-28); needs a `loadLazy()` per area or a shared one in core.
 
 ### Later
 
@@ -1738,6 +1751,10 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [search-28][low] Add OpenSearch and Elasticsearch over a fetch transport, and Typesense, for edge (`docs/edge.md`, "After 1.0").
 
 ## security
+
+- [security-217][low] Register the gates of a `@GateHandler` class in a unit loaded after the start:
+  registration runs only at start, so a late `@Gate` naming it fails the load with
+  `leyyo.security.gate.unknown` (fail closed since 2026-11-28, not a feature).
 
 ### From the notes (user, 2026-11-17)
 

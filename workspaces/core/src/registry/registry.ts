@@ -254,6 +254,11 @@ export interface RegistryLeyyo {
   addClearRule(metadata: DecoratorMetadataObject, rule: ClearRule): void;
   /** Mark of the `ClosedForAssign` decorator. */
   markClosed(metadata: DecoratorMetadataObject): void;
+  /**
+   * The classes linked so far, in the order they were linked; a unit compares the list before and
+   * after its imports to find the classes they added.
+   */
+  linked(): readonly AnyClass[];
 }
 
 /** A decorator definition. `def.decorate(options)` produces the actual decorator. */
@@ -557,6 +562,7 @@ export class Registry {
     this._view ??= {
       defineSystem: (spec) => this._defineSystem(spec),
       defineAs: (spec, create) => this._defineAs(spec, create),
+      linked: () => [...this._classes],
       adopt: (def) => {
         this._adopt(def);
       },

@@ -8,7 +8,7 @@ import {
 import type { InjectionKey } from '../di/token.ts';
 import { lifecycle as globalLifecycle, type Lifecycle } from '../lifecycle/lifecycle.ts';
 import { findByFqn, isValidFqn, setFqn } from '../registry/fqn.ts';
-import type { AnyClass } from '../registry/registry.ts';
+import { registry, type AnyClass } from '../registry/registry.ts';
 import { catalog } from './catalog.ts';
 import { UnitLoadError } from './unit-load.error.ts';
 
@@ -72,6 +72,11 @@ export class Unit {
   private _loading: Promise<void> | undefined;
   private _targets: object[] = [];
   private _keys: InjectionKey[] = [];
+  /**
+   * The classes the imports of the unit linked to the registry, kept over failed loads: a retry
+   * finds the modules evaluated, links nothing new, and still checks them.
+   */
+  private readonly _linked = new Set<AnyClass>();
 
   /**
    * Creates the unit and adds it to the catalog; use `defineUnit`.
@@ -112,11 +117,14 @@ export class Unit {
 
   /**
    * Loads the unit after its dependencies; resolves when it is ready. While the application
-   * runs, its providers are resolved and its hooks run; before the start, the start does it.
+   * runs, the `catalog.onLoaded` listeners check its classes first (one that throws fails the
+   * load with its error), then its providers are resolved and its hooks run; before the start,
+   * the start does it.
    * Calls during a load share it; calls after a failure load again.
    * @throws {DeveloperError} `leyyo.core.unit.cycle`, `leyyo.core.unit.entry-missing`,
    * `leyyo.core.unit.lifecycle-busy` (during a start or after a stop).
-   * @throws {UnitLoadError} wrapping any other failure.
+   * @throws {UnitLoadError} wrapping any other failure; a `DeveloperError` of an `onLoaded`
+   * listener is thrown as it is.
    */
   load(options: UnitLoadOptions = {}): Promise<void> {
     if (this._state === 'ready') {
@@ -172,7 +180,11 @@ export class Unit {
       this._state = 'loading';
       const deps = await Promise.all((this._spec.deps ?? []).map((dep) => Promise.resolve(dep())));
       await Promise.all(deps.map((dep) => dep._awaitedBy(this, options)));
+      const linkedBefore = registry.$leyyo.linked().length;
       await Promise.all(Object.values(this._spec.entries).map((entry) => entry()));
+      for (const cls of registry.$leyyo.linked().slice(linkedBefore)) {
+        this._linked.add(cls);
+      }
       this._targets = this.entries.map((fqn) => this._findTarget(fqn));
       classes = this._targets.filter((t): t is AnyClass => typeof t === 'function');
 
@@ -189,6 +201,15 @@ export class Unit {
             fix: `Load ${this.fqn} before lifecycle.start() or after it, e.g. in an @OnReady hook or in a handler, never in @OnBootstrap or during the shutdown.`,
           },
         );
+      }
+      if (timing === 'now') {
+        // The start checked the classes it saw; these it never saw. Checked before anything of
+        // the unit is provided, created or called: a refused class never serves.
+        await catalog.$leyyo.loaded({
+          unit: this,
+          classes: [...new Set([...classes, ...this._linked])],
+          container,
+        });
       }
       await this._spec.setup?.({
         provide: (key, provider) => {

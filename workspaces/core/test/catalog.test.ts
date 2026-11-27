@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import type { DeveloperError } from '@leyyo/core';
 import {
   catalog,
+  DeveloperError,
   Container,
   container as globalContainer,
   defineUnit,
@@ -285,6 +285,95 @@ describe('lazy entries', () => {
     const error = await testTool.rejectionOf(late.get());
     assert.equal((error as DeveloperError).code, 'leyyo.core.catalog.unknown-entry');
     await next.lifecycle.stop();
+    await lifecycle.stop();
+  });
+});
+
+describe('checks of the classes a unit loads after the start', () => {
+  const checkedModule = () => import('./fixtures/unit-checked.ts');
+  const refusedModule = () => import('./fixtures/unit-refused.ts');
+  afterEach(() => {
+    catalog.$testReset();
+  });
+
+  test('[common-t1523] gives the listeners the classes of a unit loaded after the start, before its hooks run', async () => {
+    const events: { unit: string; classes: string[]; hooks: string[] }[] = [];
+    const stop = catalog.onLoaded(async ({ unit: loaded, classes, container }) => {
+      const { checkedLog } = await checkedModule();
+      assert.ok(container instanceof Container);
+      events.push({
+        unit: loaded.fqn,
+        classes: classes.map((c) => c.name),
+        hooks: [...checkedLog],
+      });
+    });
+    // Loaded before the start, a unit is not given: the start sees its classes.
+    await defineUnit('unit-test.catalog.CheckedEarly', { entries: {} }).load(setup().options);
+    testMatch.same(events, []);
+
+    const unit = defineUnit('unit-test.catalog.Checked', {
+      entries: { 'unit-test.checked.Checked': checkedModule },
+    });
+    const { lifecycle, options } = setup('Checked', 'CheckedHelper');
+    await lifecycle.start();
+    await unit.load(options);
+    const { checkedLog } = await checkedModule();
+    // The entry and the class its module defined next to it, before the bootstrap hook ran.
+    testMatch.same(events, [
+      { unit: 'unit-test.catalog.Checked', classes: ['Checked', 'CheckedHelper'], hooks: [] },
+    ]);
+    testMatch.same(checkedLog, ['bootstrap checked']);
+
+    // A removed listener is not called again.
+    stop();
+    const other = defineUnit('unit-test.catalog.CheckedOther', { entries: {} });
+    await other.load(options);
+    assert.equal(events.length, 1);
+    await lifecycle.stop();
+  });
+
+  test('[common-t1524] a listener that throws fails the load with its error, and a retry is checked again', async () => {
+    const seen: string[][] = [];
+    let refuses = true;
+    catalog.onLoaded(({ classes }) => {
+      seen.push(classes.map((c) => c.name));
+      if (refuses) {
+        throw new DeveloperError('unit-test.checked.refused', 'Refused is refused');
+      }
+    });
+    const passed: string[] = [];
+    catalog.onLoaded(({ unit: loaded }) => {
+      passed.push(loaded.fqn);
+    });
+    const unit = defineUnit('unit-test.catalog.Refused', {
+      entries: { 'unit-test.refused.Refused': refusedModule },
+    });
+    const { container, lifecycle, options } = setup('Refused', 'RefusedHelper');
+    await lifecycle.start();
+    const error = await testTool.rejectionOf(catalog.resolve('unit-test.refused.Refused', options));
+    // Thrown as it is, with its key; the listeners after it did not run.
+    assert.equal((error as DeveloperError).code, 'unit-test.checked.refused');
+    testMatch.same(passed, []);
+    assert.equal(unit.state, 'failed');
+    const { Refused, refusedLog } = await refusedModule();
+    // Nothing of the unit was created or called.
+    testMatch.same(refusedLog, []);
+    assert.equal(container.isResolved(Refused), false);
+    assert.equal(container.has(Refused), false);
+
+    // A retry finds the module evaluated and checks the same classes again.
+    const again = await testTool.rejectionOf(unit.load(options));
+    assert.equal((again as DeveloperError).code, 'unit-test.checked.refused');
+    testMatch.same(seen, [
+      ['Refused', 'RefusedHelper'],
+      ['Refused', 'RefusedHelper'],
+    ]);
+
+    refuses = false;
+    await unit.load(options);
+    assert.equal(unit.state, 'ready');
+    testMatch.same(passed, ['unit-test.catalog.Refused']);
+    testMatch.same(refusedLog, ['bootstrap refused']);
     await lifecycle.stop();
   });
 });
