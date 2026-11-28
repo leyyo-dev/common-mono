@@ -1688,6 +1688,60 @@ describe('streamed inputs', () => {
     assert.equal(error.name, 'ValidationError');
   });
 
+  test('[common-t1530] with streamInput a recorded stream input is read as its item', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'leyyo-signature-'));
+    onTestFinished(() => {
+      packageAssets.$testReset();
+      typeRecords.$testReset();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    mkdirSync(join(dir, 'leyyo'));
+    writeFileSync(
+      join(dir, 'leyyo', 'types.json'),
+      JSON.stringify({
+        version: 1,
+        package: { name: 'app' },
+        types: {
+          'handlertest.StreamLine': { fields: { quantity: { type: 'leyyo.core.Integer' } } },
+        },
+        handlers: {
+          // As an older leyyo gen records it: the whole stream, not its item.
+          'handler-test.StreamController.count': {
+            input: 'AsyncIterable<handlertest.StreamLine>',
+            output: 'number',
+          },
+        },
+      }),
+    );
+    packageAssets.useAppDir(dir);
+    typeRecords.$testReset();
+    @Controller()
+    @FqnOfSignature('handler-test.StreamController')
+    class StreamController {
+      @Post('/lines/count')
+      async count(lines: AsyncIterable<{ quantity: number }>): Promise<number> {
+        let total = 0;
+        for await (const line of lines) {
+          total += line.quantity;
+        }
+        return total;
+      }
+    }
+    const handler = compileHandler(StreamController, 'count', {
+      container: new Container({ classes: [StreamController] }),
+      pipeline: new PipelineSettings(),
+      streamInput: true,
+    });
+    testMatch.like(handler.input, { kind: 'ref', name: 'handlertest.StreamLine' });
+    testMatch.like(await handler.invoke(source([{ quantity: '2' }, { quantity: 3 }])), {
+      ok: true,
+      body: 5,
+    });
+    const bad = await handler.invoke(source([{ quantity: 1 }, { quantity: 'x' }]));
+    assert.equal(bad.ok, false);
+    assert.equal(bad.body.name, 'leyyo.core.ValidationError');
+  });
+
   test('[common-t1327] without streamInput an iterable input is refused as a whole', async () => {
     const result = await planOf('upload', false).invoke(source([{ code: 'ab', quantity: 1 }]));
     assert.equal(result.ok, false);

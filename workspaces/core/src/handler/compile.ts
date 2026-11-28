@@ -71,8 +71,8 @@ export interface CompileOptions {
   /**
    * The handler takes a stream: the transport passes an async iterable (a gRPC client or bidi
    * stream) as the raw input, and the input pipeline checks and converts its items one by one, as
-   * they are read, instead of the whole value; `@Input` (or the recorded input) is the type of an
-   * item, like `@Output` is for a returned stream. An item that fails ends the stream with the
+   * they are read, instead of the whole value; `@Input` (or the recorded input, a recorded
+   * `AsyncIterable<T>` read as `T`) is the type of an item, like `@Output` is for a returned stream. An item that fails ends the stream with the
    * error a unary input would get (a `ValidationError`). Explicit, so a handler compiled without
    * it still refuses an iterable as its input. A raw input that is not an async iterable fails the
    * call with `leyyo.core.handler.not-a-stream`.
@@ -217,9 +217,13 @@ export function compileHandler(
   const isNoInput = isMarkedNoInput || isRecordedNoInput;
   const fromRecord = (part: 'input' | 'output'): TypeNode | undefined => {
     const expression = signature?.[part];
-    return expression === undefined
-      ? undefined
-      : toNode(NO_VALUE.has(expression) ? 'undefined' : expression);
+    if (expression === undefined) {
+      return undefined;
+    }
+    const node = toNode(NO_VALUE.has(expression) ? 'undefined' : expression);
+    // A streamed input is checked item by item: a record of the whole stream (`AsyncIterable<T>`,
+    // as an older `leyyo gen` wrote it) is read as its item `T`.
+    return part === 'input' && options.streamInput === true ? streamItemOf(node) : node;
   };
   let inputCache: TypeNode | null | undefined = input === undefined ? null : toNode(input.type);
   let outputCache: TypeNode | null | undefined = output === undefined ? null : toNode(output.type);
@@ -690,6 +694,19 @@ function resolveViewSet(output: IoOptions, where: string): RuleSet | undefined {
 
 /** The recorded types that mean "no value": a `void` parameter or return type. */
 const NO_VALUE: ReadonlySet<string> = new Set(['void', 'undefined']);
+
+/** The wrappers of a streamed input whose first type argument is one item. */
+const INPUT_STREAMS: ReadonlySet<string> = new Set([
+  'AsyncIterable',
+  'AsyncIterableIterator',
+  'AsyncGenerator',
+]);
+
+/** The item `T` of a recorded stream (`AsyncIterable<T>`); any other type as it is. */
+function streamItemOf(node: TypeNode): TypeNode {
+  const [first] = node.kind === 'ref' && INPUT_STREAMS.has(node.name) ? node.args : [];
+  return first ?? node;
+}
 
 /** What `compileHandler` knows about the input and the output of a handler. */
 interface IoFacts {
