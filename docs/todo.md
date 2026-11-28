@@ -293,21 +293,14 @@ the settings, what changes while running, and its page on the site (site-1).
 
 ### Release, more proposals (user, 2026-11-22)
 
-- [common-230][mid] Finish `@Deprecated({ since, removeIn, use })` (2026-11-28: core built: classes
-  and members, the `leyyo.core.deprecated.used` warning once per object, DTO fields,
-  `deprecations.list()` / `of()`). Left: the user decides the routes (RFC 9745 `Deprecation` and RFC
-  8594 `Sunset` take HTTP dates while the decorator has versions: add a `sunset` date option, or
-  send `Deprecation: ?1` without `Sunset`), then server-mono / common-http send the headers and
-  doc-mono sets `deprecated: true`; the user decides how a single literal value and config, settings
-  or environment keys are deprecated (it changes the literal factory and `@Config` fields);
-  cli-mono: `leyyo-build manifest` records it, the build warns when the JSDoc `@deprecated` and the
-  decorator disagree, writes `removed.json`, `llms.md` shows it.
-  - Decided (the user, 2026-11-28): routes take option A, the date fields `deprecatedAt` and `sunset` on the decorator; a route sends `Deprecation: @<epoch>` (RFC 9745), `Sunset` (RFC 8594) and `Link: rel="successor-version"`, the OpenAPI operation `deprecated: true`; without dates no header goes, the warning and the OpenAPI mark still do.
-  - Decided (the user, 2026-11-28, the proposals): a literal value is deprecated in its definition
-    (`defineLiteral(ITEMS, { deprecated: { 'legacy-hold': { since, removeIn, use } } })`; a value
-    received as input warns, OpenAPI marks it); a config field takes `@Deprecated` (a set key warns
-    at load); a renamed key keeps its old name through `@Alias(old, { deprecated: { since, removeIn
-} })`, which warns when read.
+- [common-230][mid] Decide and build the `removed.json` of `@Deprecated` (the rest is built,
+  2026-11-28: core, the route headers of leyyo/server-mono, `deprecated: true` of leyyo/doc-mono,
+  the manifest's `deprecations`, the build's warning when the JSDoc `@deprecated` and the decorator
+  disagree, the `## Deprecated` of `llms.md`). Open for the user: what the build writes into
+  `removed.json` and where it keeps it between builds (`dist/` is cleaned): a committed ledger per
+  package that `leyyo-build manifest` fills from the previous manifest (what had `removeIn` and is
+  gone now), or the removal plan by version (`{ "3.0": [fqn, ...] }`) from the current
+  deprecations; the site's own ledger (`src/data/removed.json`) would then read it.
 - [common-231][mid] Secure the supply chain of the release (with common-223): `leyyo-build sbom` is built (2026-11-28, CycloneDX into `dist/`); left: run it in every repo's release steps after the last build (with common-1550), npm provenance (publishing from GitHub Actions, with the devops topic), 2FA on the npm account (the user), an OpenSSF Scorecard of the public repositories.
 - [common-1289][low] Refuse a route path with a partial param (`:name.ext`, `:a-:b`) when
   `@leyyo/common-http`'s `routesOf` reads it (today it reads `name.ext` as a param name);
