@@ -484,7 +484,7 @@ Its key is dot case, lowercase words joined by `.` (`leyyo.core.config.unmatched
 `-` or a capital is a `DeveloperError` (`leyyo.core.warning.invalid-key`). The keys of developer
 errors stay kebab (`leyyo.core.dto.no-type`), so the two are never mixed up.
 
-The core warns at start for:
+The core warns, at start unless the row says otherwise, for:
 
 | Key                                   | When                                                                                                                                                                                                                             |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -498,6 +498,7 @@ The core warns at start for:
 | `leyyo.core.messaging.policy.outside` | a messaging target is used outside its policy                                                                                                                                                                                    |
 | `leyyo.core.types.major.differs`      | an installed types package has another major version than its referrer expects                                                                                                                                                   |
 | `leyyo.core.lazy.loaded.at.start`     | a class marked `@Lazy()` is loaded at start: it has no record, or another module imported its file (see "Lazy classes from records")                                                                                             |
+| `leyyo.core.deprecated.used`          | a class or member marked `@Deprecated` is used, at the use and not at start: called, made by the container, carried by an input (see "Deprecating an API")                                                                       |
 
 **A hub without a key in production.** A hub area that listens (it has downstream channels or a
 resync, and the hub has a transport for it) with no key to check the messages
@@ -580,6 +581,128 @@ The size of classes (public methods of a service, endpoints of a class) is not c
 `leyyo/max-methods` and `leyyo/max-endpoints` of `@leyyo/cli-eslint` check it in the editor, in
 `leyyo doctor` and in CI, with the limit in the project's ESLint config.
 
+## Deprecating an API
+
+`@Deprecated({ since, removeIn, use? })` marks a class or a public member that will be removed:
+the version that deprecated it, the first version without it, and what to use instead. Keep the
+JSDoc `@deprecated` tag next to it: only the tag makes the editor strike a use through, while the
+decorator is what the running code, the API document and the tools read.
+
+```ts
+@Fqn(FQN)
+@Injectable()
+class OrderService {
+  /** @deprecated Use place; removed in 3.0. */
+  @Deprecated({ since: '2.4', removeIn: '3.0', use: 'OrderService.place' })
+  create(input: OrderInput): Promise<Order> {
+    return this.place(input);
+  }
+
+  place(input: OrderInput): Promise<Order> { ... }
+}
+
+@Fqn(FQN)
+@Injectable()
+class OrdersV1 {
+  @Deprecated({
+    since: '2.4',
+    removeIn: '3.0',
+    use: '/v2/orders',
+    deprecatedAt: '2026-12-01',
+    sunset: '2027-06-01',
+  })
+  list(): Promise<OrderList> { ... }
+}
+```
+
+- It goes on a class, a method, a getter, a setter, an accessor or a field, once per target. A
+  subclass of a deprecated class is not deprecated itself; a deprecated member stays deprecated in
+  a subclass.
+- `since` and `removeIn` are `major.minor` or `major.minor.patch` (`2.4`, `2.6.1`), and `removeIn`
+  comes after `since` (`3.0` and `3.0.0` are the same version).
+- `use` names the replacement: a class or member (`OrderService.place`), an FQN, or the path of a
+  route (`/v2/orders`). Leave it out when nothing replaces it.
+- `deprecatedAt` and `sunset` are days, `YYYY-MM-DD` in UTC, that a route sends as headers (below);
+  `sunset` comes after `deprecatedAt`. Both are optional: an object deprecated by versions only
+  still warns and is still marked in the API document, it sends no header.
+
+The checks run when the class is defined, as developer errors:
+
+| Key                                       | When                                                                                        |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `leyyo.core.deprecated.invalid-version`   | `since` or `removeIn` is not `major.minor[.patch]` (`v2`, `latest`)                         |
+| `leyyo.core.deprecated.removal-not-after` | `removeIn` is not after `since`                                                             |
+| `leyyo.core.deprecated.invalid-date`      | `deprecatedAt` or `sunset` is not a day `YYYY-MM-DD`, or not on the calendar (`2026-02-30`) |
+| `leyyo.core.deprecated.sunset-not-after`  | `sunset` is not after `deprecatedAt`                                                        |
+| `leyyo.core.deprecated.empty-use`         | `use` is empty or blank                                                                     |
+| `leyyo.core.deprecated.private-member`    | the decorator is on a private member, which is removed without a notice                     |
+
+### The warning of a use
+
+A use of a deprecated object is the developer warning `leyyo.core.deprecated.used`, once per
+object and process, naming the replacement and the line of the use (`where`):
+
+```text
+12:03:41.002 WARN  leyyo.core.DeveloperWarning  developer warning
+  DeveloperWarning [leyyo.core.deprecated.used, developer]: com.acme.orders.OrderService.create is deprecated since 2.4 and removed in 3.0; use OrderService.place
+    where: src/checkout/checkout.ts:31
+    why:   com.acme.orders.OrderService.create still works until 3.0, which no longer has it.
+    fix:   Use OrderService.place instead of com.acme.orders.OrderService.create before moving to 3.0.
+    docs:  https://leyyo.dev/e-leyyo.core.deprecated.used/
+```
+
+| Deprecated                       | A use is                                                                |
+| -------------------------------- | ----------------------------------------------------------------------- |
+| method, getter, setter, accessor | a call, a read or a write                                               |
+| class                            | an instance the container makes (`new` by hand is not seen)             |
+| error class                      | an error of that class made (not of a subclass)                         |
+| DTO field                        | an input that carries the field (`parseInput`); the field is still read |
+
+Its params are `name` (the FQN, `<class FQN>.<member>` for a member), `since`, `removeIn` and
+`use`. The warning is written lazily, as deferred work (`backgroundWork.defer`), so the use itself
+never waits for the logger.
+
+The warning names the deprecated object, not the code that uses it, so `@Suppress(key, reason)`
+silences it only on the deprecated class or member itself (a class suppression covers its
+members). To silence it in a whole application, list `leyyo.core.deprecated.used` in `suppress` of
+`WarningSettings` (see "Developer warnings").
+
+### What is deprecated: `deprecations`
+
+- `deprecations.list()` names every deprecated class and member of the classes loaded, each a
+  `Deprecation`: its `fqn` (`<class FQN>.<member>` for a member, the class name without an FQN),
+  its `kind` (`class`, `method`, `getter`, `field`, ...), and `since`, `removeIn`, `use`,
+  `deprecatedAt`, `sunset` as given. It is meant for the manifest, the site and `leyyo doctor`.
+- `deprecations.of(cls, member?)` gives the `DeprecatedOptions` of a class itself, or of a member
+  declared on it or a parent; `undefined` when it is not deprecated.
+- `deprecations.toHeaders(options)` gives the headers a route sends for its deprecation, by header
+  name. A server calls it for a route's options; it is empty without `deprecatedAt` and `sunset`.
+
+```ts
+const options = deprecations.of(OrdersV1, 'list');
+deprecations.toHeaders(options!);
+// {
+//   Deprecation: '@1796083200',
+//   Sunset: 'Tue, 01 Jun 2027 00:00:00 GMT',
+//   Link: '</v2/orders>; rel="successor-version"',
+// }
+```
+
+| Header        | From                                            | Form                                                                                      | Standard |
+| ------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------- | -------- |
+| `Deprecation` | `deprecatedAt`, at 00:00 UTC                    | `@<epoch seconds>`, a Structured Fields date: `Deprecation: @1796083200` for `2026-12-01` | RFC 9745 |
+| `Sunset`      | `sunset`, at 00:00 UTC                          | an HTTP date (IMF-fixdate, RFC 9110 5.6.7): `Sunset: Tue, 01 Jun 2027 00:00:00 GMT`       | RFC 8594 |
+| `Link`        | `use`, only when it is a path (starts with `/`) | `Link: </v2/orders>; rel="successor-version"`                                             | RFC 5829 |
+
+- Only the days given become headers: a `sunset` alone sends `Sunset` alone.
+- A `use` that names a class or member is no address and sends no `Link`; neither does a path with
+  a space, `<`, `>` or `"`.
+- An HTTP server merges the `Link` with a `Link` header of its own (a comma-separated list) rather
+  than replacing it.
+- Routes, literals and config keys that are deprecated by other means come later; the route headers
+  of leyyo/server-mono and the `deprecated: true` of the API document of leyyo/doc-mono are being
+  built on these.
+
 ## The environment of a process
 
 `CommonConfig.deployEnv` (`production`, `staging`, `test`, `development`) comes from `DEPLOY_ENV`,
@@ -633,6 +756,47 @@ start that fails on config on a developer machine so writes the text block: the 
 `LOG_FORMAT=json` it is one JSON line. A format set in code (`setFormat`) wins as always. The
 stacks of these lines are shortened only when `@leyyo/log-stack` is installed, as any other
 line's.
+
+## Checks after the ready hooks: `@OnVerify`
+
+`@OnVerify()` marks a method that checks what the start registered, once everything is registered.
+It runs in the `ready` state, after every `@OnReady` hook of every class and after the loads they
+deferred (`lifecycle.defer(...)`, units loaded by them), and before the hub starts and the
+application counts as `running`. `verify` is a stage of the hooks, not a state of the lifecycle:
+the hook's `HookCall.stage` is `verify`.
+
+```ts
+@Injectable()
+class RelationCheck {
+  @Inject(RelationSources) accessor sources!: RelationSources;
+  @Inject(Relations) accessor relations!: Relations;
+
+  @OnVerify() check(): void {
+    for (const relation of this.relations.list()) {
+      if (!this.sources.has(relation.source)) {
+        throw new DeveloperError('com.acme.relation.unknown-source', `${relation.name} names no source`, { ... });
+      }
+    }
+  }
+}
+```
+
+An `@OnReady` hook would run too early for such a check: a source registered by another class's
+ready hook, or by a unit that hook loads with `lifecycle.defer`, would not be there yet whatever
+the order of the classes.
+
+- Every `@OnReady` hook ends before the first `@OnVerify` hook starts. The verify hooks run among
+  themselves in dependency order; `after` and `before` order them only against other verify hooks.
+- Like the other hook decorators it goes on a public instance method of an `@Injectable` class,
+  and takes `{ timeoutMs, after, before }`.
+- A verify hook checks; it opens nothing and registers nothing (what it registered would miss the
+  verify hooks that ran before it).
+- A throw or a timeout stops the start like a failing ready hook: `LifecycleHookError` with
+  `stage: 'verify'` and the member, the instances created so far are shut down, and the state is
+  `failed`.
+- A unit loaded while the application runs runs its verify hooks right after its own ready hooks.
+- A run of `leyyo run <task>` stops after the bootstrap stage, so it runs neither ready nor verify
+  hooks.
 
 ## Shutdown signals
 
@@ -694,7 +858,257 @@ core always did, so a Node.js application changes nothing.
   };
   ```
 
+- **Work after the answer and timers**: `backgroundWork.use(isolateBackgroundWorkHost)` before the
+  start, and every call opened with the platform's `waitUntil`
+  (`asl.run(kind, fn, { waitUntil })`), so deferred work outlives the answer and the loops and
+  retries wait for `backgroundWork.runDue()`; a platform cron hands its tick to
+  `scheduledRounds.run(...)` (see "Work after the answer" and "Scheduled entry point").
+
 What cannot run on an edge runtime by its nature is listed in `docs/edge.md` of leyyo/common-mono.
+
+## Work after the answer
+
+Some work need not hold up an answer (an audit write, a warning loaded lazily), and some runs
+between calls (a refresh loop, the next try of a connection that failed). On Node.js both are
+timers and promises nobody waits for; on an edge runtime an isolate runs only while it answers, so
+the same code would be cut off. Such work goes through `backgroundWork`, whose host knows how to
+keep it going where the application runs.
+
+### `asl.defer`
+
+Inside a call, `asl.defer(promise)` keeps work going after the answer:
+
+```ts
+@Injectable()
+class OrderService {
+  @Inject(AuditLog) accessor audit!: AuditLog;
+
+  async place(input: OrderInput): Promise<Order> {
+    const order = await this.store.insert(input);
+    asl.defer(this.audit.write({ action: 'order-placed', id: order.id }));
+    return order; // the answer does not wait for the audit
+  }
+}
+```
+
+- When the call's context was opened with a `waitUntil` (`RunOptions.waitUntil`, below), the work
+  goes to it, so the platform keeps the isolate alive until it ends. Forks of the context
+  (`asl.fork`) inherit it.
+- Without one (Node.js), the work goes to the host, where the event loop runs it as it is.
+- A failure is logged, never thrown and never an unhandled rejection.
+- `asl.defer(work)` is `backgroundWork.defer(work)`; `asl.waitUntil` reads the `waitUntil` of the
+  active context.
+
+`lifecycle.defer(load)` is another thing: a load that belongs to the start, which the start waits
+for and fails with.
+
+### `backgroundWork`
+
+| Method                           | What it does                                                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `defer(promise)`                 | keeps `promise` going after the answer: the call's `waitUntil`, else the host                                      |
+| `every(name, intervalMs, run)`   | runs `run` every `intervalMs` until the returned `StopWork` is called                                              |
+| `retryLater(name, delayMs, run)` | runs `run` once after `delayMs` (the next try of what failed), unless the returned `StopWork` is called before     |
+| `runDue(at?)`                    | runs the loops and retries due at `at` (now by default) and resolves when they ended; only an isolate host has any |
+| `use(host)` / `host`             | the host in use, `nodeBackgroundWorkHost` by default                                                               |
+| `pending` / `settle()`           | the deferred work not yet settled, and a promise of none left (below)                                              |
+
+```ts
+const stop = backgroundWork.every('com.acme.rates.refresh', 60_000, () => rates.refresh());
+const cancel = backgroundWork.retryLater('com.acme.feed.try', 5_000, () => feed.connect());
+// at the shutdown hook
+stop();
+cancel();
+```
+
+- `name` says what the work does, for the log: `leyyo.core.EndpointMemory.refresh`,
+  `leyyo.core.Connections.try`.
+- A loop whose last run has not ended when the next is due skips that turn; two runs of one loop
+  never overlap.
+- A `StopWork` called twice does nothing.
+- The core's own loops and retries run on it: the refresh of the hub endpoints, the hub's retries,
+  the tries of a connection that is down, the watch of the asset files, the report of dropped log
+  lines, and the warnings it loads lazily.
+
+### The two hosts
+
+A `BackgroundWorkHost` decides how the work runs:
+
+| Host                        | `every` / `retryLater`                                                 | `defer` outside a call           | `runDue`          |
+| --------------------------- | ---------------------------------------------------------------------- | -------------------------------- | ----------------- |
+| `nodeBackgroundWorkHost`    | timers that never keep the process alive (`unref`); Node.js, Bun, Deno | the event loop runs it           | does nothing      |
+| `isolateBackgroundWorkHost` | no timers: each loop and retry waits until `runDue(at)` finds it due   | runs as long as the isolate does | runs the due work |
+
+On an edge runtime the entry sets the isolate host before the application starts; a loop or retry
+planned before stays on the host it was given to. Each call is opened with the platform's
+`waitUntil`, and the due work runs at a call or at a platform cron (the scheduled entry point):
+
+```ts
+import { asl, backgroundWork, config, isolateBackgroundWorkHost, lifecycle } from '@leyyo/core';
+
+backgroundWork.use(isolateBackgroundWorkHost);
+
+export default {
+  async fetch(
+    request: Request,
+    env: Record<string, string>,
+    ctx: ExecutionContext,
+  ): Promise<Response> {
+    if (!config.isLoaded) {
+      config.load({ env });
+      await lifecycle.start();
+    }
+    ctx.waitUntil(backgroundWork.runDue());
+    return asl.run('http', () => handle(request), { waitUntil: ctx.waitUntil.bind(ctx) });
+  },
+};
+```
+
+- On an isolate a retry runs once; a loop missed while the isolate slept runs once, then keeps its
+  interval from that run.
+- A `waitUntil` that refuses the work (the call has ended) leaves it to the host and is logged.
+- The work a host is given never rejects.
+
+### Failures
+
+Every failure is logged at `error` by `leyyo.core.BackgroundWork`, with the work's `name` and its
+error, and the work goes on:
+
+| Message                                           | Work                                                 |
+| ------------------------------------------------- | ---------------------------------------------------- |
+| `deferred work failed`                            | a promise of `defer` / `asl.defer` rejected          |
+| `background loop failed`                          | a run of `every` threw or rejected                   |
+| `planned retry failed`                            | a run of `retryLater` threw or rejected              |
+| `the waitUntil of the call refused deferred work` | the call's `waitUntil` threw; the host took the work |
+
+A loop keeps its turns after a failure; a retry that fails plans nothing by itself, its owner
+decides.
+
+### Pending work and the stop
+
+`backgroundWork.pending` counts the works handed to `defer` (`asl.defer`) that have not settled
+yet, wherever they run: on the host or in a call's `waitUntil`. The loops and retries of `every`
+and `retryLater` are not counted. The gauge `background_work_pending` follows it (through
+`metricFactory`, once a metrics package is plugged in). `backgroundWork.settle()` resolves once none
+is pending, also the work deferred while it waits; at once when none is, and it never rejects.
+
+`lifecycle.stop()` waits for it, so an audit write deferred by the last call is not cut by the
+shutdown hooks that close its connection. The stop runs the drain hooks, ends the isolated
+workers, then waits for the pending work before the shutdown hooks:
+
+- It waits only while some work is pending, at most a hook's time (`hookTimeoutMs`, 10 s by
+  default) and never past what is left of the stop's deadline (`LIFECYCLE_STOP_TIMEOUT_MS`).
+- What is still pending then is logged in one line and the stop goes on:
+
+  ```text
+  12:03:52.410 WARN  leyyo.core.Lifecycle  deferred work still pending at stop  pending=1 timeoutMs=10000
+  ```
+
+## Scheduled entry point
+
+Work that runs on timers on Node.js (a scheduler's jobs, delayed jobs, the loops of
+`backgroundWork`) needs a tick where there are none: a Cloudflare Workers `scheduled` handler, a
+Kubernetes CronJob, Vercel Cron. `scheduledRounds` is the one place a platform cron hands its
+tick to. Packages add their rounds at bootstrap; the platform calls `run`.
+
+```ts
+scheduledRounds.add('com.acme.reports', async (tick) => {
+  if (tick.cron === '0 6 * * *') {
+    await reports.sendDaily(tick.at);
+  }
+});
+```
+
+- `scheduledRounds.add(name, round)` adds a round, run at every tick, and returns a function that
+  removes it. The name is unique (`leyyo.scheduler`, `com.acme.reports`); a name added already, or
+  the built-in round's name, is the developer error `leyyo.core.scheduled.repeated`.
+  `scheduledRounds.names` lists the rounds in the order they were added.
+- A round is `(tick: ScheduledTick) => unknown`; the tick has `at` (the time the platform planned
+  it for), `cron` (the pattern of the trigger that fired, when the platform gives it) and
+  `deadline` (when the platform ends the invocation, when known; a round stops starting work after
+  it).
+- `scheduledRounds.run({ at?, cron?, deadline?, waitUntil? })` runs a tick: every round at once,
+  each in a `cron` context of its own opened with the `waitUntil` given (so what a round defers
+  goes to the platform), plus the built-in round `leyyo.core.background-work`, which runs the due
+  loops and retries of `backgroundWork` (`runDue(at)`). `at` is now by default.
+- It resolves when every round ended and never rejects: a round that throws is logged
+  (`scheduled round failed`, with its `name` and `at`) and reported, and the others go on.
+
+`run` resolves to a `ScheduledReport`:
+
+```ts
+{
+  tick: { at, cron: '*/5 * * * *', deadline },
+  isOk: false, // every round ended without an error
+  rounds: [
+    { name: 'leyyo.core.background-work', isOk: true, durationMs: 0.4 },
+    { name: 'leyyo.scheduler', isOk: true, durationMs: 12.1 },
+    { name: 'com.acme.reports', isOk: false, error, durationMs: 3.2 },
+  ],
+}
+```
+
+**A Workers `scheduled` handler.** The Worker's cron triggers (`[triggers] crons` of
+`wrangler.toml`) call `scheduled`; it starts the application as `fetch` does and hands the tick
+over:
+
+```ts
+export default {
+  async scheduled(
+    controller: ScheduledController,
+    env: Record<string, string>,
+    ctx: ExecutionContext,
+  ): Promise<void> {
+    if (!config.isLoaded) {
+      config.load({ env });
+      await lifecycle.start();
+    }
+    await scheduledRounds.run({
+      at: new Date(controller.scheduledTime),
+      cron: controller.cron,
+      waitUntil: ctx.waitUntil.bind(ctx),
+    });
+  },
+};
+```
+
+**A Kubernetes CronJob.** The job's container runs an entry of its own: it loads the application's
+classes and packages (without listening), starts the lifecycle, runs one tick, stops, and exits
+with 1 when a round failed. `concurrencyPolicy: Forbid` keeps two ticks from overlapping:
+
+```ts
+// src/tick.ts
+import { lifecycle, processHost, scheduledRounds } from '@leyyo/core';
+import './app.ts'; // the application's classes and packages, no server listening
+
+await lifecycle.start();
+const report = await scheduledRounds.run({ cron: process.env['TICK_CRON'] });
+await lifecycle.stop();
+processHost.exit(report.isOk ? 0 : 1);
+```
+
+```yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: orders-tick }
+spec:
+  schedule: '*/5 * * * *'
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: tick
+              image: registry.example.com/orders:1.4.0
+              command: ['node', 'dist/tick.js']
+              env: [{ name: TICK_CRON, value: '*/5 * * * *' }]
+```
+
+On Node.js a long-running pod needs no tick for the core: its loops run on timers, and the built-in
+round finds nothing due. The rounds of the scheduler, the delayed jobs and the entity loops are
+planned in their packages.
 
 ## The schema of every package
 

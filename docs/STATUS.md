@@ -92,7 +92,7 @@ params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
   `$testOverride`/`$testReset`. Registry: definitions may `replace` the decorated value;
   non-plain options (classes, tokens) are no longer spread.
   Lifecycle: `define → config → bootstrap → lock → ready → running → draining → shutdown`
-  (+ `failed`), invalid transitions throw. `@OnBootstrap/@OnReady/@OnDrain/@OnShutdown` (only in
+  (+ `failed`), invalid transitions throw. `@OnBootstrap/@OnReady/@OnVerify/@OnDrain/@OnShutdown` (only in
   `@Injectable` classes, public instance methods; their classes are eager), dependency order at
   start, reverse at stop, `after` and `before` override it, per-hook timeout and a total stop limit
   (the stop deadline also covers `hub.stop()`, at most a hook's time, and the last `logger.flush()`;
@@ -861,6 +861,37 @@ defaultName)` turns what `.configure(...)` takes into `SourceSettings` (the opti
   `leyyo.core.isolated.loaded.in.main`, `leyyo.core.isolated.dto.unknown`. `MetricFactoryLeyyo`
   (`metricFactory.$leyyo.obtain`), `IsolatedRunnerLeyyo` and `IsolatedRelayLeyyo` are the
   `$leyyo` views it uses.
+- **Work after the answer and the scheduled entry point** (`workspaces/core/src/lifecycle/`,
+  2026-11-28, edge readiness E3 and the core part of E11): `backgroundWork` (`BackgroundWork`:
+  `defer(promise)`, `every(name, ms, run)` and `retryLater(name, ms, run)` returning a `StopWork`,
+  `runDue(at?)`, `use(host)`, `host`, `pending`, `settle()`) on a `BackgroundWorkHost`,
+  `nodeBackgroundWorkHost` (unref'd timers, the default) or `isolateBackgroundWorkHost` (no timers;
+  loops and retries wait for `runDue`); `asl.defer(promise)` and `asl.waitUntil`, with
+  `RunOptions.waitUntil` (inherited by forks; a refusal falls back to the host) and
+  `CallScope.waitUntil` / `defer`. Failures are logged by `leyyo.core.BackgroundWork`, a loop still
+  running skips its turn; the gauge `background_work_pending`; `lifecycle.stop()` waits for the
+  pending deferred work after the isolated workers and before the shutdown hooks, within a hook's
+  time and the stop deadline, then logs `deferred work still pending at stop`. The core's own
+  loops and retries (hub endpoints and retries, connection tries, asset watch, dropped log lines,
+  lazily loaded warnings) run on it. `scheduledRounds` (`ScheduledRounds`: `add(name, round)`,
+  `names`, `run(input?)` with `ScheduledInput`, `ScheduledTick`, `ScheduledRound`, resolving to a
+  `ScheduledReport` of `ScheduledRoundResult`s, never rejecting; each round in a `cron` context;
+  the built-in round `leyyo.core.background-work`; `leyyo.core.scheduled.repeated`).
+- **`@Deprecated`** (`workspaces/core/src/registry/deprecated.ts`, 2026-11-28): `@Deprecated({
+since, removeIn, use?, deprecatedAt?, sunset? })` (`DeprecatedOptions`) on classes and public
+  members; a use (a call, an instance the container makes, an error made, a DTO field an input
+  carries) is the warning `leyyo.core.deprecated.used`, once per object; `deprecations`
+  (`Deprecations`: `list()` of `Deprecation`s by FQN, `of(cls, member?)`, `toHeaders(options)`
+  giving `Deprecation: @<epoch seconds>` (RFC 9745), `Sunset: <IMF-fixdate>` (RFC 8594) and
+  `Link: <path>; rel="successor-version"` (RFC 5829) when `use` is a path); the developer errors
+  `leyyo.core.deprecated.invalid-version`, `removal-not-after`, `invalid-date`,
+  `sunset-not-after`, `empty-use`, `private-member`. The route headers of leyyo/server-mono and
+  `deprecated: true` of leyyo/doc-mono are being built.
+- **`@OnVerify()`** (`workspaces/core/src/lifecycle/hooks.ts`, 2026-11-28): the hook stage
+  `verify`, run in `ready` after every `@OnReady` hook and the loads they deferred, before the hub
+  starts and `running`; `after` / `before` order verify hooks among themselves; a throw stops the
+  start (`LifecycleHookError`, stage `verify`); a unit loaded while running runs its verify hooks
+  after its ready hooks; a task runs none.
 
 ## Build-time checks (for `@leyyo/build`)
 

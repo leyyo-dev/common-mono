@@ -1026,6 +1026,40 @@ class OutboxWorker {
 
 **common-d1241** common-t824, common-t825
 
+## Checks that see everything the ready hooks registered (2026-11-28)
+
+**Situation.** Every entity relation names a source, and the sources are registered by the ready
+hooks of several classes, some of them in units those hooks load with `lifecycle.defer`. A check
+that each relation's source exists must run once all of them are in, or it fails on a source that
+is about to be registered, or passes before a missing one could be noticed.
+
+**In NestJS.** `onApplicationBootstrap` runs once every module is initialized, but the hooks of
+that same stage run in module order; a check in one of them does not see what another module's
+`onApplicationBootstrap` registers, nor modules loaded lazily by it. Teams order the modules by
+hand or move the check into a first request.
+
+**What Leyyo offers.** `@OnVerify()` runs after every `@OnReady` hook of every class and after the
+loads they deferred, before the hub starts and the application counts as running. Verify hooks
+run among themselves in dependency order (`after` / `before` against other verify hooks); a throw
+stops the start like a failing ready hook (`LifecycleHookError`, stage `verify`), and what was
+created is shut down. A unit loaded while running runs its verify hooks after its own ready hooks.
+
+```ts
+@Injectable()
+class RelationCheck {
+  @OnVerify() check(): void {
+    // every source of every relation is registered by now
+  }
+}
+```
+
+**What it brings.**
+
+- A check written once, in the class it concerns, that never depends on the order of the classes.
+- A broken setup fails the deploy at start, not the first call that follows the relation.
+
+**common-u1561** common-t1555
+
 ## Lazy units found by name
 
 **Situation.** A serverless function should not load every module at cold start, and an error
@@ -2257,6 +2291,44 @@ listed the same way.
 
 **common-d1388** common-t1379, common-t1380 — Middleware that checks the caller by itself (a webhook signature) tagged only `security`: `leyyo.core.security.none` still comes; tag it `secures-itself` too.
 
+## Deprecating an API with versions, days and a replacement (2026-11-28)
+
+**Situation.** A service renames `OrderService.create` to `place` and moves `GET /v1/orders` to
+`/v2/orders`. Both must keep working until the next major, every team that still uses them must
+hear about it, and API clients must learn the day the old route stops.
+
+**In NestJS.** The JSDoc `@deprecated` tag strikes a use through in the editor, and
+`@ApiOperation({ deprecated: true })` marks the OpenAPI document; nothing tells at run time that an
+old method or route is still used, and the `Deprecation` and `Sunset` headers are set by hand per
+route, if at all.
+
+**What Leyyo offers.** `@Deprecated({ since, removeIn, use?, deprecatedAt?, sunset? })` on a class
+or a public member, next to the JSDoc tag. A use (a call, an instance the container makes, an
+error of the class made, a DTO field an input carries) is the developer warning
+`leyyo.core.deprecated.used`, once per object, with the line of the use and what to use instead.
+The versions and days are checked when the class is defined. `deprecations.list()` names every
+deprecated object by its FQN; `deprecations.toHeaders(options)` gives a route's headers:
+`Deprecation: @<epoch seconds>` (RFC 9745), `Sunset: <IMF-fixdate>` (RFC 8594) and
+`Link: </v2/orders>; rel="successor-version"` (RFC 5829) when `use` is a path.
+
+```ts
+/** @deprecated Use place; removed in 3.0. */
+@Deprecated({ since: '2.4', removeIn: '3.0', use: 'OrderService.place' })
+create(input: OrderInput): Promise<Order> { ... }
+```
+
+**What it brings.**
+
+- The teams still using an old method or field see it in their own logs, with the replacement, before the
+  version that removes it.
+- Clients read the deprecation and its sunset from the standard headers, from one declaration.
+- The manifest, the site and `leyyo doctor` list what is deprecated without reading source text.
+
+**Why it is shaped this way.** A route deprecated by versions only sends no header: the headers
+carry days, and a guessed day would tell clients something untrue.
+
+**common-u1560** common-t1546, common-t1547, common-t1551, common-t1552
+
 ## Checks compiled into one function (planned, todo [65])
 
 **Situation.** A hot endpoint takes a large DTO thousands of times a second; walking it field by
@@ -2403,6 +2475,68 @@ variables a Worker gets with its first request. The doc viewers read their files
 type. A Node.js application sees nothing new.
 
 **common-u1444** common-t1430, common-t1431, common-t1432, common-t1433, common-t1434, common-t1435, common-t1436, common-t1437, common-t1438, common-t1439, common-t1440, common-t1441, common-t1442, common-t1443, app-t161, app-t162, doc-t136
+
+## Work after the answer, on Node.js and at the edge (2026-11-28)
+
+**Situation.** A call writes an audit entry that the answer need not wait for, and a connection
+that is down is tried again every few seconds. On Node.js both are a promise nobody awaits and an
+unref'd timer. On Cloudflare Workers the isolate runs only while it answers: the audit write is cut
+off and the timer never fires. At a deploy, the shutdown hook closes the audit store while the last
+call's write is still running.
+
+**In NestJS.** Fire-and-forget promises and `@nestjs/schedule` intervals are plain Node.js timers;
+there is no `waitUntil`, nothing counts the work still running, and the shutdown hooks close what
+it uses.
+
+**What Leyyo offers.** `asl.defer(promise)` hands the work to the platform's `waitUntil` the call
+was opened with (`asl.run(kind, fn, { waitUntil })`), else to the host. `backgroundWork.every`
+and `retryLater` run on `nodeBackgroundWorkHost` (unref'd timers) or on
+`isolateBackgroundWorkHost`, where they wait for `backgroundWork.runDue()` at the next call or a
+platform cron. Failures are logged with the work's name, never unhandled; a loop still running
+skips its turn. `backgroundWork.pending` and the gauge `background_work_pending` count the
+deferred work, and `lifecycle.stop()` waits for it before the shutdown hooks, within a hook's time,
+then logs what is left.
+
+```ts
+asl.defer(this.audit.write({ action: 'order-placed', id: order.id }));
+backgroundWork.every('com.acme.rates.refresh', 60_000, () => rates.refresh());
+```
+
+**What it brings.**
+
+- The same code runs on Node.js and in an isolate; only the entry picks the host.
+- An audit write deferred by the last call is not cut by the shutdown.
+- A stop never hangs on work that never ends.
+
+**common-u1558** common-t1542, common-t1543, common-t1544, common-t1553, common-t1554
+
+## One scheduled entry point for every platform cron (2026-11-28)
+
+**Situation.** A service runs its scheduled jobs and its retry loops on timers. Moved to a Worker,
+or run as a Kubernetes CronJob, there are no timers between invocations: the platform calls a
+`scheduled` handler, or starts a container, once per tick.
+
+**In NestJS.** `@nestjs/schedule` runs on timers inside the process; a CronJob or a Workers
+`scheduled` handler is wired per project, calling each job by hand.
+
+**What Leyyo offers.** Packages add their rounds to `scheduledRounds` at bootstrap; the platform
+hands each tick to `scheduledRounds.run({ at, cron, deadline, waitUntil })`. Every round runs at
+once in a `cron` context of its own, with the due loops and retries of `backgroundWork`; a round
+that fails is logged and reported while the others go on, and the call never rejects. The
+`ScheduledReport` says how each round ended.
+
+```ts
+async scheduled(controller, env, ctx) {
+  await scheduledRounds.run({ at: new Date(controller.scheduledTime), cron: controller.cron, waitUntil: ctx.waitUntil.bind(ctx) });
+}
+```
+
+**What it brings.**
+
+- One line of wiring per platform, whatever packages add rounds.
+- One failing round never stops the others, and the report tells which failed.
+
+**common-u1559** common-t1545
 
 ## A small body cannot unmask the logs (2026-11-27)
 

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
+  Alias,
   compileHandler,
   config,
   Config,
@@ -326,6 +327,39 @@ describe('warnings of the core', () => {
       [['warn', 'CACHE_LEGACY_HOST (env) matches no config field']],
     );
     assert.equal(config.get(CacheConfig).host, 'cache.local');
+  });
+
+  test('[common-t1556] at start, a differing alias is logged under the key its maker wrote, with its hint and fix', async () => {
+    @Config('warning.test.Alias', { prefix: 'WTAL' })
+    class AliasConfig {
+      @Field('leyyo.core.Integer') @Alias('WTAL_OLD_PORT') port = 1;
+    }
+    const lines = logger.$testCapture();
+    config.useSources(testTool.source({ WTAL_PORT: '2', WTAL_OLD_PORT: '3' }, 'env'));
+    const lifecycle = new Lifecycle({ container: new Container(), registry: new Registry() });
+    await lifecycle.start();
+    await lifecycle.stop();
+    const warned = lines.filter((l) => l.error?.code === 'leyyo.core.config.alias.differs');
+    testMatch.same(
+      warned.map((l) => [l.level, l.error?.message]),
+      [['warn', 'WTAL_PORT and its alias WTAL_OLD_PORT differ; WTAL_PORT is used']],
+    );
+    assert.match(String(warned[0]?.error?.params?.['hint']), /alias is likely left over/);
+    assert.match(String(warned[0]?.error?.params?.['fix']), /Remove WTAL_OLD_PORT/);
+    assert.equal(config.get(AliasConfig).port, 2);
+  });
+
+  test('[common-t1557] a key given in code that no field reads keeps its literal key, hint and fix', () => {
+    config.preset({ WTDB_HOTS: 'db.local' });
+    config.load({ sources: [] });
+    const [warning] = config.$leyyo.warnings();
+    testMatch.like(warning, {
+      key: 'leyyo.core.config.unmatched',
+      message: 'WTDB_HOTS (preset) matches no config field',
+      cls: QuietDbConfig,
+    });
+    assert.match(String(warning?.params.hint), /preset or a fixed value/);
+    assert.match(String(warning?.params.fix), /remove it from the presets/);
   });
 });
 

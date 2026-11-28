@@ -454,8 +454,8 @@ stopped. `hub.start()` as a whole has the time of a lifecycle hook: after it the
 (`hub start timed out; it goes on in the background`), so a hub that never answers cannot hold
 the application (2026-11-15).
 A channel that cannot be consumed at start is tried again in the background (1 s, doubling up to
-30 s, each wait with equal jitter between half of the step and the step (2026-11-16), an unref'd
-timer) until it is consumed; `hub.stop()` ends the tries (2026-11-15). The
+30 s, each wait with equal jitter between half of the step and the step (2026-11-16), planned with
+`backgroundWork.retryLater`, which never keeps the process alive) until it is consumed; `hub.stop()` ends the tries (2026-11-15). The
 lifecycle gives `hub.stop()` at most a hook's time (10 s by default) inside the stop deadline,
 and logs `hub stop timed out` when it takes longer.
 

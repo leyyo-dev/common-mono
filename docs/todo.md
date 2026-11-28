@@ -48,9 +48,17 @@ is in `docs/STATUS.md`.
 - [common-1549][low] Hang the rounds of the other repos on core's scheduled entry point
   (`scheduledRounds`, 2026-11-28): scheduler-mono in platform-cron mode
   (`scheduledRounds.add('leyyo.scheduler', (t) => scheduler.runTick(t.at, t.cron))`), delayed-mono
-  with `isTimed: false` (`delayedJobs.tick`), entity-78's `EntityLoop.tick`; move the unref'd timers
-  of log-mono's writers and other packages onto `backgroundWork`. The user decides whether the
-  lifecycle stop waits for deferred work (`backgroundWork.settle()` within the stop deadline).
+  with `isTimed: false` (`delayedJobs.tick`), entity-78's `EntityLoop.tick`. Move the loops, retries
+  and fire-and-forget calls of the other repos onto `backgroundWork` (log-mono needed none,
+  2026-11-28; found: app-mono error-hub; broker-mono aws broadcast queues; bucket-mono fs sweep;
+  caller-mono sessions; delayed-mono rounds and renew; file-mono chunked sweep; flow-mono
+  timer-delayer; http-mono hook-transport poll; i18n-mono broker retry; migrate-mono lease renew;
+  playbook-mono logger registry and pruner; pubsub-mono postgres retake; queue-mono pgboss relisten
+  and bullmq watch; scheduler-mono beat, preload, run heartbeat, run-feed, the grace close;
+  vector-mono faiss flush; webhook-mono sender rounds; websocket-mono relay retry, live sweep, ws
+  heartbeat; entity-mono record-acls subtree move; document-mono firestore terminate; per-message
+  lease heartbeats in broker/queue aws, nats and graphql-ws case by case). The stop waiting for
+  deferred work and the `pending` counter are built (core 2.0.126, the user's decision).
 - [common-1550][low] Add the leyyo-build steps to every repo (2026-11-28, `leyyo-build coverage` and
   `assets --module` are built): `json-summary` in the coverage reporters (`vitest.shared.ts`),
   `leyyo-build coverage` after coverage and the build in prepublish (a monorepo runs coverage once
@@ -62,6 +70,7 @@ is in `docs/STATUS.md`.
 
 #### core
 
+- Found by leyyo-site (2026-11-28): the order cannot work with the publish tools as they are: `npm run build` starts with `rimraf dist` and every publish path builds again (`x:prepublish`, `mono-publish.cjs`, `leyyo publish`), so a `dist/leyyo.coverage.json` written before is deleted. Let the publish tools run `leyyo-build coverage` after their build (or `build` run it, skipping without a summary).
 - [common-1475][hot] Lazy by manifest: let a decorated class stay lazy with its declaration on the class (the user, 2026-11-27: hot, phase 2). `leyyo gen` reads the decorators statically and writes what start needs into the manifest (`assets/leyyo/types.json` or a sibling), keyed by FQN with the file to import; at start core and the areas read the manifest instead of importing the class, and import the file on first use. Covers: scheduled jobs (`@Scheduler({ pattern })` stays on the class, lazy without `scheduler.lazy(...)`; reworks the one-source rule of scheduler-230), listeners (broker-309: topic, group and options from the decorator), controllers (routes known at start, the controller's file loaded on its first request), and `@Isolated` workers (common-1463). Unit entries become generated. Guard: a class whose record is missing or stale (no `leyyo gen`) is imported as today, and a class marked lazy that loads at start says so (`leyyo gen` was not run). To weigh: the manifest becomes part of the build (CI and `leyyo dev` keep it fresh), a stale manifest must be detected (a hash of the source per record), and start-time checks that need the class (DTO shapes, decorator conflicts) move to `leyyo gen` or to first use.
   - Decided (the user, 2026-11-27): a generated TS module (`leyyo.lazy.gen.ts`, literal `() => import('./x.ts')` entries, typed `LazyEntry` exports, the records' data), not JSON paths; opt-in `@Lazy()` on the class, `leyyo.core.lazy.loaded-at-start` when one loads at start; staleness by `leyyo gen --check` in the hook and CI, `leyyo dev` regenerating, and a check at first load (`leyyo.core.lazy.stale-record`); route, decorator and pattern checks move to gen, DTO checks to first use; `LEYYO_LAZY=off` loads everything at start for tests; order: scheduler (the one-source rule of scheduler-230 goes), listeners, server controllers, `@Isolated`; phase 4.
   - Left (2026-11-27): the foundation and the scheduler are built (core `@Lazy()`, `lazyRecords`, `LEYYO_LAZY`; `leyyo gen` writes `src/leyyo.lazy.gen.ts`; `@Lazy() @Scheduler` jobs timed from their record). Next: listeners (broker, queue, pubsub, mqtt), server controllers (routes from the record, the controller loaded on its first request), `@Isolated` (a resolvable specifier instead of the `load` thunk), `leyyo doctor` reporting a stale lazy module (its stale check reads only `types.json`; `--fix` rewrites both), and the `leyyo new` template's hook and CI running `leyyo gen --check`. From step 3 (2026-11-27): `lazyRecords.hostDataOf` reads inherited `@On...` methods while `leyyo gen` reads only the class's own, so a lazy class that inherits handlers gets a false stale warning (read own methods only, or let gen follow the base classes and report a base outside the package); `mqttSubscribers.lazy` keeps one subscription for all filters while a recorded subscriber has one per method. Decided as built (the user, 2026-11-27): dot-case warning keys (`leyyo.core.lazy.loaded.at.start`, `.stale.record`); the hash covers the declaration (kind and decorator data), not the source file; a `@Lazy()` class takes literal options only; `scheduler.lazy` stays; an app's gen does not merge its dependencies' lazy records; gen does not check cron patterns (mount does, from the record).
@@ -302,16 +311,12 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-1289][low] Refuse a route path with a partial param (`:name.ext`, `:a-:b`) when
   `@leyyo/common-http`'s `routesOf` reads it (today it reads `name.ext` as a param name);
   server-mono already closes such routes at start (2026-11-22).
-- [common-1291][mid] Finish the literal keys of developer errors and warnings (all keys have a
-  message, a hint and a fix since 2026-11-25):
-  - the per-area keys of `config/source-settings.ts` (`leyyo.${owner.area}.no-config`,
-    `.wrong-config`) stay as they are under `err.2.12` until the user decides; a literal key with the
-    area in params would change the tests of sql, cache, pubsub, queue, timeseries, llm, sms, email,
-    vector, mqtt and broker, so they get no page yet;
-  - the pass-through calls (core `config/engine.ts`, `lifecycle/setup.ts`,
-    `log/developer-warnings.ts`, server-mono `route-checks.ts`, rule-mono's `assert.dev`) stay in
-    `--skipped` of leyyo/site's `error-keys.cjs`; the script could skip a key that is a parameter of
-    its function;
+- [common-1291][mid] Decide the per-area keys of `config/source-settings.ts`
+  (`leyyo.${owner.area}.no-config`, `.wrong-config`), the last keys of core that are not literals
+  (2026-11-28: every other key is literal; the pass-through calls are skipped by leyyo/site's
+  `error-keys.cjs` already): they stay as they are under `err.2.12` until the user decides; one
+  literal key with the area in params would change the tests of sql, cache, pubsub, queue,
+  timeseries, llm, sms, email, vector, mqtt and broker, so they get no page yet.
 - [common-1292][low] Write text log lines instead of JSON on a developer machine (the app of `leyyo
 new` under `npm run dev`), and keep the ".env not found. Continuing without it." line of
   `--env-file-if-exists` out of a newcomer's first run (leyyo-site, getting-started, 2026-11-22).
@@ -807,6 +812,11 @@ application attaches, tied to records; see its `docs/design.md`. Nothing is open
 - [doc-150][low] Give `@leyyo/app-web` the path of the human API page (Swagger UI) for the API
   catalog's `service-doc` and `llms.txt`: put the page path on the served document, or register
   doc-mono's links with app-web when it is present (found with app-152, 2026-11-28).
+- [doc-152][low] Retire `@leyyo/doc`'s own `@Deprecated(reason?)` (`leyyo.doc.Deprecated`) in favour
+  of core's `@Deprecated` (2026-11-28): both mark the OpenAPI operation now and an app importing
+  both gets a name clash; mark doc's with core's `@Deprecated` first. Also decide what a merged
+  versioned operation (`mergeVersions`) shows when only one version is deprecated (today it keeps
+  the headers of whichever version described the response).
 
 ### Later
 

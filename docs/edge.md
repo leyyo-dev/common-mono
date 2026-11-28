@@ -147,3 +147,22 @@ Cloudflare Workers (with `nodejs_compat`), Deno and Bun (the user, 2026-11-22): 
   Node.js and a `BundledAssetSource` on the edge (keys `app/migrations/...`, `app/seeds/...`);
   no own manifest format. The lease owner is `<instance>:<uuid>`. Left: the timers' `.unref()` in
   `lease.ts` (E3) and `node:crypto` for checksums on Vercel Edge.
+
+### Built on 2026-11-28: E3, E11 (the core part)
+
+- **E3 work after the answer** (`lifecycle/background-work.ts`, common-212): `backgroundWork`
+  with `defer`, `every`, `retryLater`, `runDue`, `pending`, `settle` and `use(host)`;
+  `nodeBackgroundWorkHost` (unref'd timers, the default) and `isolateBackgroundWorkHost` (no timers;
+  loops and retries wait for `runDue`). `asl.defer` and `CallScope.defer` hand a call's work to
+  the `waitUntil` its context was opened with (`RunOptions.waitUntil`, inherited by forks), else
+  to the host. The core's loops and fire-and-forget calls moved onto it (`base.error.ts`,
+  `tracing.ts`, `hub.ts`, `endpoint-memory.ts`, `connections.ts`, `drop-report.ts`,
+  `package-assets.ts`, `fqn.ts`); `lifecycle.stop()` waits for the pending deferred work before
+  the shutdown hooks. Left: the loops and timers of the other repositories (`lease.ts` of
+  leyyo/migrate-mono among them), which the `backgroundWork` line of `CONTRIBUTING.md` now
+  requires.
+- **E11, the core part** (`lifecycle/scheduled-rounds.ts`, common-215): `scheduledRounds.add(name,
+round)` and `scheduledRounds.run({ at, cron, deadline, waitUntil })` → `ScheduledReport`, each
+  round in a `cron` context, with the built-in round that runs the due work of `backgroundWork`.
+  Left: the rounds of the scheduler (`runTick(at, cron?)`), the delayed jobs and the entity loops
+  (`EntityLoop.tick(deadline)`).
