@@ -25,6 +25,8 @@ was not obvious, decided by the user on 2026-11-28:
 - Stable: `cloud-aws`, `cloud-azure`, `cloud-gcp` (credentials of a cloud, not a driver),
   `http-fetch` (Node's own fetch, no library; the CLI depends on it), `doc-openapi`,
   `doc-asyncapi` (a standard, not a library).
+  `log-stdout` (the default writer, no library) and `security-jwt` (a scheme, not a technology)
+  stay stable, although `leyyo doctor` reads them as drivers by their role.
 - Experimental: `util-redis`, `doc-swagger-ui`, `doc-asyncapi-ui`, `graphql-ws`,
   `graphql-federation`, `grpc-web`, `log-ecs`, `rule-zod`, `flow-expression`, `flow-code`.
 

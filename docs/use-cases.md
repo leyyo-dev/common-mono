@@ -2538,6 +2538,40 @@ async scheduled(controller, env, ctx) {
 
 **common-u1559** common-t1545
 
+## A Workers `scheduled` handler drives every package's loops (2026-11-28)
+
+**Situation.** A service on Cloudflare Workers has nightly jobs, delayed jobs (a reminder 24 hours
+after a sign-up), webhook deliveries with retries and an outbox relay. On Node.js each runs on a
+timer of its own; in an isolate no timer survives the answer, and nothing ends a round still
+writing when a pod stops.
+
+**In NestJS.** `@nestjs/schedule`, BullMQ workers and hand-written relays each keep their own
+timers; a `scheduled` handler has to know every package and call each by hand, and the shutdown
+hooks close a store under a round still writing.
+
+**What Leyyo offers.** The packages add their rounds to `scheduledRounds` at bootstrap:
+`leyyo.scheduler` (the jobs due in the minute), `leyyo.delayed` and `leyyo.webhook` (with
+`isTimed: false`), `leyyo.entity.loops` (the relay and the trash purge). The handler calls only
+`scheduledRounds.run({ at, cron, deadline, waitUntil })`. A minute a timer already ran is not run
+twice. On a long-running pod the same packages defer the rounds, sweeps, wakes and writes a stop
+must not cut, so `lifecycle.stop()` waits for them before the shutdown hooks close the stores.
+
+```ts
+async scheduled(controller, env, ctx) {
+  await scheduledRounds.run({ at: new Date(controller.scheduledTime), cron: controller.cron, waitUntil: ctx.waitUntil.bind(ctx) });
+}
+```
+
+**What it brings.**
+
+- One line of wiring for every package the application imports, the same on Workers and in a
+  Kubernetes CronJob.
+- The same code runs on a pod with timers and in an isolate with ticks, without running a job
+  twice.
+- A deploy never cuts a round, a sweep or a heartbeat write halfway.
+
+**common-u1569** common-t1553, common-t1554, scheduler-t273, delayed-t75, delayed-t76, webhook-t133, scheduler-t274, scheduler-t275, delayed-t77, webhook-t134, flow-t223, bucket-t298, caller-t234, file-t133, app-t173, playbook-t131, vector-t233, entity-t651, document-t219
+
 ## A small body cannot unmask the logs (2026-11-27)
 
 **Situation.** A DTO marks `salary` and `diagnosis` with `@Pii()` and keeps `meta: unknown` for

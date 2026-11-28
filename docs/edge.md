@@ -19,7 +19,8 @@ passes over the source, tests left out); the work items are in `docs/todo.md`.
 - The HTTP client contract and `@leyyo/http-fetch`; the `CallTracer`, log writer providers,
   `HookTransport`, `connections`, `SessionStore`; the drivers' `open(options) → N` model.
 - Public rounds that a platform cron can call today: `OutboxRelay.runOnce()`,
-  `EntityWorker.purgeTrash()`, `sagas.recover()`, the scheduler's `runDue(target, scheduledAt)`.
+  `EntityWorker.purgeTrash()`, `sagas.recover()`, the scheduler's `runDue(target, scheduledAt)`;
+  the scheduler, delayed jobs, webhooks and entity loops are rounds of `scheduledRounds`.
 - Dynamic `import()` uses literal specifiers, so catalogs bundle.
 - Most `node:crypto` uses (`randomUUID`, `createHash`, `createHmac`, `timingSafeEqual`, AES-GCM,
   `hkdfSync`) exist under Workers' `nodejs_compat`, Deno and Bun.
@@ -145,8 +146,8 @@ Cloudflare Workers (with `nodejs_compat`), Deno and Bun (the user, 2026-11-22): 
 - **E12** (migrate-3, leyyo/migrate-mono 4ba1545): steps are read through a `StepSource`
   (`list`, `read`); the default `assetStepSource` reads core's asset source, so the disk on
   Node.js and a `BundledAssetSource` on the edge (keys `app/migrations/...`, `app/seeds/...`);
-  no own manifest format. The lease owner is `<instance>:<uuid>`. Left: the timers' `.unref()` in
-  `lease.ts` (E3) and `node:crypto` for checksums on Vercel Edge.
+  no own manifest format. The lease owner is `<instance>:<uuid>`. The renew timer of `lease.ts`
+  stays a plain timer (common-1549, below). Left: `node:crypto` for checksums on Vercel Edge.
 
 ### Built on 2026-11-28: E3, E11 (the core part)
 
@@ -158,11 +159,31 @@ Cloudflare Workers (with `nodejs_compat`), Deno and Bun (the user, 2026-11-22): 
   to the host. The core's loops and fire-and-forget calls moved onto it (`base.error.ts`,
   `tracing.ts`, `hub.ts`, `endpoint-memory.ts`, `connections.ts`, `drop-report.ts`,
   `package-assets.ts`, `fqn.ts`); `lifecycle.stop()` waits for the pending deferred work before
-  the shutdown hooks. Left: the loops and timers of the other repositories (`lease.ts` of
-  leyyo/migrate-mono among them), which the `backgroundWork` line of `CONTRIBUTING.md` now
-  requires.
+  the shutdown hooks. The loops and timers of the other repositories followed (common-1549,
+  below).
 - **E11, the core part** (`lifecycle/scheduled-rounds.ts`, common-215): `scheduledRounds.add(name,
 round)` and `scheduledRounds.run({ at, cron, deadline, waitUntil })` → `ScheduledReport`, each
   round in a `cron` context, with the built-in round that runs the due work of `backgroundWork`.
-  Left: the rounds of the scheduler (`runTick(at, cron?)`), the delayed jobs and the entity loops
-  (`EntityLoop.tick(deadline)`).
+  The rounds of the packages followed (common-1549, below).
+
+### Built on 2026-11-28: E3 and E11 in the packages (common-1549)
+
+- **The rounds**: `leyyo.scheduler` (`scheduler.runTick(at, cron)`), `leyyo.delayed` and
+  `leyyo.webhook` (`tick({ deadline })`, only with `DelayedSettings.isTimed` /
+  `WebhookSettings.isTimed` `false` and from the start until the drain) and `leyyo.entity.loops`
+  (`entityLoops.tick(deadline)`), each added by its host at `@OnBootstrap` and removed at
+  `@OnShutdown`. A Workers `scheduled` handler or a CronJob calls only `scheduledRounds.run`. The
+  scheduler's round is added always: a minute a timer ran already has the same run id and claim.
+- **Deferred, so the stop waits**: the scheduler's beat takeovers, heartbeat writes and grace
+  closes; the delayed and webhook rounds; the flow timer wakes; the sweeps of `@leyyo/bucket-fs`,
+  `@leyyo/caller-session` and `@leyyo/file-chunked`; the watched-error reports of
+  `@leyyo/app-hub`; the logger-level expiry of `@leyyo/playbook-hook`; the faiss flushes; the
+  background moves of large record ACL subtrees (`resume` finishes the rest); the firestore
+  terminates.
+- **On `backgroundWork`, not deferred** (idle, or about to be closed anyway): the HTTP hook
+  transport's poll, the i18n broker wait, the pubsub postgres retake, the pgboss relisten, the
+  websocket relay retry, the scheduler run feed and preloads, the broker aws heartbeat and reaper.
+- **Plain timers on purpose**: the lease heartbeats and renews that live inside one call (the
+  scheduler run heartbeat, the delayed and migrate lease renews, the message leases of broker aws
+  and nats and of queue aws) must keep beating inside an edge invocation, where a loop of
+  `backgroundWork.every` runs only at the next tick (`runDue`).

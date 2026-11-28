@@ -52,11 +52,6 @@ is in `docs/STATUS.md`.
 - [common-1568][low] Check flow-mono's `workspaces/engine/src/task-timers.ts` and
   `workspaces/saga/src/saga-delayer.ts` for plain timers that belong on `backgroundWork` (not in
   the common-1549 sweep, 2026-11-28).
-  - Open for the user (2026-11-28): CONTRIBUTING says "never a bare setInterval", but the
-    scheduler run heartbeat, the delayed and migrate lease renews and the per-message lease
-    heartbeats (broker aws and nats, queue aws) stay raw timers: they live inside one call or run
-    and must keep beating inside an edge invocation, where `every` runs only at `runDue`. Write
-    the exception ("a timer that lives inside one call or run") into CONTRIBUTING, or move them.
 - [webhook-135][low] Drop `@leyyo/core` from `webhook-mono/workspaces/types/package.json`: a
   `-types` package may not depend on core (`one.1.1.3`; found 2026-11-28).
 - [common-1550][low] Add the leyyo-build steps to every repo (2026-11-28, `leyyo-build coverage` and

@@ -876,7 +876,10 @@ defaultName)` turns what `.configure(...)` takes into `SourceSettings` (the opti
   lazily loaded warnings) run on it. `scheduledRounds` (`ScheduledRounds`: `add(name, round)`,
   `names`, `run(input?)` with `ScheduledInput`, `ScheduledTick`, `ScheduledRound`, resolving to a
   `ScheduledReport` of `ScheduledRoundResult`s, never rejecting; each round in a `cron` context;
-  the built-in round `leyyo.core.background-work`; `leyyo.core.scheduled.repeated`).
+  the built-in round `leyyo.core.background-work`; `leyyo.core.scheduled.repeated`). The packages
+  add their rounds (`leyyo.scheduler`, `leyyo.delayed`, `leyyo.webhook`, `leyyo.entity.loops`) and
+  defer the work a stop must finish (common-1549; the lists are in the core README, "Pending work
+  and the stop").
 - **`@Deprecated`** (`workspaces/core/src/registry/deprecated.ts`, 2026-11-28): `@Deprecated({
 since, removeIn, use?, deprecatedAt?, sunset? })` (`DeprecatedOptions`) on classes and public
   members; a use (a call, an instance the container makes, an error made, a DTO field an input
