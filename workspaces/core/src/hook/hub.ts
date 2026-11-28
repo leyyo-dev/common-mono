@@ -7,6 +7,7 @@ import { attachGuard } from '../provider/attach-guard.ts';
 import { RetryBackoff } from '../provider/retry-backoff.ts';
 import { testResets } from '../registry/test-resets.ts';
 import { logger } from '../log/logger.ts';
+import { backgroundWork, type StopWork } from '../lifecycle/background-work.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
 import type { DigestKey, HookConsumeOptions, HookTransport } from './hook-transport.ts';
 import { sourceHooks } from './source-hook.ts';
@@ -197,28 +198,26 @@ interface HubCallParams {
  * process alive.
  */
 class HubRetry {
-  private _timer: ReturnType<typeof setTimeout> | undefined;
+  private _cancel: StopWork | undefined;
   private readonly _backoff = new RetryBackoff();
 
   constructor(private readonly _run: () => void) {}
 
   /** Plans a try, unless one is planned already. */
   schedule(): void {
-    if (this._timer !== undefined) {
+    if (this._cancel !== undefined) {
       return;
     }
-    this._timer = setTimeout(() => {
-      this._timer = undefined;
+    this._cancel = backgroundWork.retryLater('leyyo.core.Hub.retry', this._backoff.next(), () => {
+      this._cancel = undefined;
       this._run();
-    }, this._backoff.next());
-    // Node keeps the process alive for a pending timer; browsers have no unref.
-    (this._timer as { unref?: () => void }).unref?.();
+    });
   }
 
   /** Drops the planned try and starts the waits from the first again. */
   clear(): void {
-    clearTimeout(this._timer);
-    this._timer = undefined;
+    this._cancel?.();
+    this._cancel = undefined;
     this._backoff.reset();
   }
 }

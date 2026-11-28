@@ -932,6 +932,31 @@ export {
 } from './config/system.ts';
 export { handleUncaught, $leyyoUncaughtHandler, type UncaughtOptions } from './log/uncaught.ts';
 
+export {
+  backgroundWork,
+  isolateBackgroundWorkHost,
+  nodeBackgroundWorkHost,
+  type BackgroundWork,
+  type BackgroundWorkHost,
+  type StopWork,
+} from './lifecycle/background-work.ts';
+export {
+  scheduledRounds,
+  type ScheduledInput,
+  type ScheduledReport,
+  type ScheduledRound,
+  type ScheduledRoundResult,
+  type ScheduledRounds,
+  type ScheduledTick,
+} from './lifecycle/scheduled-rounds.ts';
+export {
+  Deprecated,
+  deprecations,
+  type Deprecation,
+  type Deprecations,
+} from './registry/deprecated.ts';
+export type { DeprecatedOptions } from './registry/deprecation-marks.ts';
+
 // The resets of the singletons above, for testResets.$testRun() of a test kit.
 import './registry/core-resets.ts';
 

@@ -1,0 +1,186 @@
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
+import {
+  BaseError,
+  Container,
+  Deprecated,
+  deprecations,
+  Dto,
+  Field,
+  Fqn,
+  Injectable,
+  logger,
+  parseInput,
+  testResets,
+  type LogRecord,
+} from '@leyyo/core';
+import { testMatch, testTool } from '@leyyo/core/testing';
+
+afterEach(async () => {
+  await testResets.$testRun();
+});
+
+@Fqn('deprecated.test.PriceService')
+@Injectable()
+class PriceService {
+  @Deprecated({ since: '2.4', removeIn: '3.0', use: 'deprecated.test.PriceService.quote' })
+  price(amount: number): number {
+    return this.quote(amount);
+  }
+
+  @Deprecated({ since: '2.4', removeIn: '3.0' })
+  get rate(): number {
+    return this.quote(1);
+  }
+
+  quote(amount: number): number {
+    return amount * 2;
+  }
+}
+
+@Fqn('deprecated.test.OldPriceService')
+@Deprecated({ since: '2.5', removeIn: '3.0', use: 'deprecated.test.PriceService' })
+@Injectable()
+class OldPriceService {}
+
+@Fqn('deprecated.test.LockedError')
+@Deprecated({ since: '2.6.1', removeIn: '3.0', use: 'deprecated.test.OrderLockedError' })
+class LockedError extends BaseError {}
+
+@Fqn('deprecated.test.OrderInput')
+@Dto()
+class OrderInput {
+  @Field('leyyo.core.PlainText') name!: string;
+
+  @Deprecated({ since: '2.4', removeIn: '3.0', use: 'name' })
+  @Field('leyyo.core.PlainText | undefined')
+  title: string | undefined;
+}
+
+/** The deprecation warnings logged so far, once they are written. */
+async function warningsOf(lines: LogRecord[], count: number): Promise<LogRecord[]> {
+  return testTool.until(() => {
+    const found = lines.filter(
+      (l) => l.level === 'warn' && l.error?.params?.['since'] !== undefined,
+    );
+    return found.length >= count ? found : undefined;
+  });
+}
+
+describe('@Deprecated', () => {
+  test('[common-t1546] a call of a method or getter, an instance made by the container, an error of the class and a field an input carries are warned about once each, naming the replacement; deprecations lists them by FQN', async () => {
+    const lines = logger.$testCapture();
+    const service = new PriceService();
+    assert.equal(service.price(2), 4);
+    assert.equal(service.price(3), 6);
+    assert.equal(service.rate, 2);
+    new Container({ classes: [OldPriceService] }).get(OldPriceService);
+    assert.equal(new LockedError().name, 'LockedError');
+    testMatch.same(parseInput({ name: 'a', title: 'b' }, OrderInput), { name: 'a', title: 'b' });
+    parseInput({ name: 'c' }, OrderInput);
+    const warnings = await warningsOf(lines, 5);
+    await testTool.settle(10);
+    const messages = lines
+      .filter((l) => l.error?.params?.['since'] !== undefined)
+      .map((l) => l.error?.message)
+      .sort();
+    testMatch.same(messages, [
+      'deprecated.test.LockedError is deprecated since 2.6.1 and removed in 3.0; use deprecated.test.OrderLockedError',
+      'deprecated.test.OldPriceService is deprecated since 2.5 and removed in 3.0; use deprecated.test.PriceService',
+      'deprecated.test.OrderInput.title is deprecated since 2.4 and removed in 3.0; use name',
+      'deprecated.test.PriceService.price is deprecated since 2.4 and removed in 3.0; use deprecated.test.PriceService.quote',
+      'deprecated.test.PriceService.rate is deprecated since 2.4 and removed in 3.0',
+    ]);
+    testMatch.like(
+      warnings.find((w) => w.error?.params?.['name'] === 'deprecated.test.PriceService.price')
+        ?.error,
+      {
+        name: 'DeveloperWarning',
+        params: { removeIn: '3.0', use: 'deprecated.test.PriceService.quote' },
+      },
+    );
+
+    testMatch.same(
+      deprecations
+        .list()
+        .filter((d) => d.fqn.startsWith('deprecated.test.'))
+        .map((d) => [d.fqn, d.kind, d.since, d.removeIn, d.use])
+        .sort(),
+      [
+        [
+          'deprecated.test.LockedError',
+          'class',
+          '2.6.1',
+          '3.0',
+          'deprecated.test.OrderLockedError',
+        ],
+        ['deprecated.test.OldPriceService', 'class', '2.5', '3.0', 'deprecated.test.PriceService'],
+        ['deprecated.test.OrderInput.title', 'field', '2.4', '3.0', 'name'],
+        [
+          'deprecated.test.PriceService.price',
+          'method',
+          '2.4',
+          '3.0',
+          'deprecated.test.PriceService.quote',
+        ],
+        ['deprecated.test.PriceService.rate', 'getter', '2.4', '3.0', undefined],
+      ],
+    );
+    testMatch.like(deprecations.of(OrderInput, 'title'), { since: '2.4' });
+    assert.equal(deprecations.of(PriceService), undefined);
+    // A subclass of a deprecated class is not deprecated itself.
+    class NewLockedError extends LockedError {}
+    assert.equal(deprecations.of(NewLockedError), undefined);
+  });
+
+  test('[common-t1547] refuses a version that is not major.minor[.patch], a removal not after the deprecation, an empty use and a private member', () => {
+    const codeOfClass = (define: () => unknown): string | undefined => testTool.codeOf(define);
+    assert.equal(
+      codeOfClass(() => {
+        @Deprecated({ since: 'v2', removeIn: '3.0' })
+        class A {}
+        return A;
+      }),
+      'leyyo.core.deprecated.invalid-version',
+    );
+    assert.equal(
+      codeOfClass(() => {
+        @Deprecated({ since: '3.0', removeIn: '3.0.0' })
+        class B {}
+        return B;
+      }),
+      'leyyo.core.deprecated.removal-not-after',
+    );
+    assert.equal(
+      codeOfClass(() => {
+        @Deprecated({ since: '2.10', removeIn: '2.9' })
+        class C {}
+        return C;
+      }),
+      'leyyo.core.deprecated.removal-not-after',
+    );
+    assert.equal(
+      codeOfClass(() => {
+        @Deprecated({ since: '2.0', removeIn: '3.0', use: ' ' })
+        class D {}
+        return D;
+      }),
+      'leyyo.core.deprecated.empty-use',
+    );
+    assert.equal(
+      codeOfClass(() => {
+        class E {
+          @Deprecated({ since: '2.0', removeIn: '3.0' })
+          #run(): number {
+            return 1;
+          }
+          go(): number {
+            return this.#run();
+          }
+        }
+        return E;
+      }),
+      'leyyo.core.deprecated.private-member',
+    );
+  });
+});

@@ -2,6 +2,7 @@ import { config } from '../config/engine.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { ServiceUnavailableError } from '../errors/http.errors.ts';
 import { logger } from '../log/logger.ts';
+import { backgroundWork, type StopWork } from '../lifecycle/background-work.ts';
 import { ConnectionsConfig, DEFAULT_PROBE_TIMEOUT_MS } from '../config/connections.config.ts';
 import { RetryBackoff } from './retry-backoff.ts';
 import { MAX_TIMER_MS } from '../constants.ts';
@@ -182,7 +183,7 @@ class ConnectionImpl implements Connection {
   /** The open under way, shared by the callers meanwhile. */
   private _opening: Promise<void> | undefined;
   private _isUp = true;
-  private _timer: ReturnType<typeof setTimeout> | undefined;
+  private _cancelTry: StopWork | undefined;
   /** The jittered waits between its tries. */
   private readonly _backoff = new RetryBackoff();
   private _isStopped = false;
@@ -363,10 +364,8 @@ class ConnectionImpl implements Connection {
   /** Stops its tries. */
   halt(): void {
     this._isStopped = true;
-    if (this._timer !== undefined) {
-      clearTimeout(this._timer);
-      this._timer = undefined;
-    }
+    this._cancelTry?.();
+    this._cancelTry = undefined;
   }
 
   private _markUp(): void {
@@ -377,23 +376,24 @@ class ConnectionImpl implements Connection {
     }
     this._isUp = true;
     this._backoff.reset();
-    if (this._timer !== undefined) {
-      clearTimeout(this._timer);
-      this._timer = undefined;
-    }
+    this._cancelTry?.();
+    this._cancelTry = undefined;
     log.info('connection back', { area: this.area, connection: this.name });
   }
 
   private _schedule(): void {
-    if (this._isStopped || this._isTrying || this._timer !== undefined) {
+    if (this._isStopped || this._isTrying || this._cancelTry !== undefined) {
       return;
     }
-    this._timer = setTimeout(() => {
-      this._timer = undefined;
-      void this._try();
-    }, this._backoff.next());
-    // A try never keeps the process alive.
-    this._timer.unref();
+    // A try never keeps the process alive (`backgroundWork`).
+    this._cancelTry = backgroundWork.retryLater(
+      'leyyo.core.Connections.try',
+      this._backoff.next(),
+      () => {
+        this._cancelTry = undefined;
+        return this._try();
+      },
+    );
   }
 
   /**

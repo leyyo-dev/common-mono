@@ -5,6 +5,8 @@ import { kindTool, type ErrorClass } from './kind.ts';
 import { paramTool, setOwn } from './param-tool.ts';
 import { stackTool, type StackBoundary } from './stack.ts';
 import type { ErrorParams, PublicError, SerializedError } from './types.ts';
+import { backgroundWork } from '../lifecycle/background-work.ts';
+import { deprecationMarks } from '../registry/deprecation-marks.ts';
 
 /** Defines `key` on `target` as a writable, non-enumerable property. */
 export function defineHidden(target: object, key: PropertyKey, value: unknown): void {
@@ -49,13 +51,13 @@ function tellWatcher(error: BaseError): void {
     }
     hasWatcherFailed = true;
     // The logger is loaded then: it imports this module itself.
-    void import('../log/logger.ts')
-      .then(({ logger }) => {
+    backgroundWork.defer(
+      import('../log/logger.ts').then(({ logger }) => {
         logger
           .named('leyyo.core.ErrorWatcher')
           .warn('an error watcher failed; the error goes on as it is', e);
-      })
-      .catch(() => undefined);
+      }),
+    );
   }
 }
 
@@ -78,6 +80,10 @@ function initializeError(
   params: ErrorParams | undefined,
   boundary: StackBoundary,
 ): void {
+  const deprecation = deprecationMarks.ofClass(ctor);
+  if (deprecation !== undefined) {
+    deprecationMarks.warn(ctor, undefined, deprecation);
+  }
   defineHidden(err, 'name', ctor.name);
   defineHidden(err, '$causes', []);
   const [builtParams, sensitive] = paramTool.build(ctor, params);

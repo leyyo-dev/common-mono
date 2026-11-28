@@ -14,6 +14,9 @@ import { pipeline } from '../handler/pipeline.ts';
 import { lifecycle } from '../lifecycle/lifecycle.ts';
 import { $testResetSetup } from '../lifecycle/setup.ts';
 import { processHost } from '../lifecycle/process-host.ts';
+import { backgroundWork } from '../lifecycle/background-work.ts';
+import { deprecationMarks } from './deprecation-marks.ts';
+import { scheduledRounds } from '../lifecycle/scheduled-rounds.ts';
 import { shutdownSignals } from '../lifecycle/shutdown-signals.ts';
 import { tasks } from '../lifecycle/tasks.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
@@ -115,6 +118,15 @@ testResets.register('leyyo.core.runtime-info', () => {
 });
 testResets.register('leyyo.core.process-host', () => {
   processHost.$testReset();
+});
+testResets.register('leyyo.core.background-work', () => {
+  backgroundWork.$testReset();
+});
+testResets.register('leyyo.core.scheduled-rounds', () => {
+  scheduledRounds.$testReset();
+});
+testResets.register('leyyo.core.deprecation-marks', () => {
+  deprecationMarks.$testReset();
 });
 testResets.register('leyyo.core.shutdown-signals', () => {
   shutdownSignals.$testReset();

@@ -1,5 +1,6 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import { nodeAssetSource, type AssetSource } from './asset-source.ts';
+import { backgroundWork } from '../lifecycle/background-work.ts';
 
 /** A JSON file of an asset folder, with where it comes from. */
 export interface AssetFile {
@@ -138,24 +139,23 @@ export class PackageAssets {
    * Returns a function that stops watching.
    */
   watch(kind: string, listener: () => void, delayMs = 100): () => void {
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancel: (() => void) | undefined;
     const stops: (() => void)[] = [];
     for (const folder of this.folders()) {
       const dir = this._source.join(folder.dir, kind);
       const stop = this._source.watch(
         dir,
         () => {
-          clearTimeout(timer);
-          timer = setTimeout(() => {
+          cancel?.();
+          // Waiting never keeps the process alive (`backgroundWork`).
+          cancel = backgroundWork.retryLater('leyyo.core.PackageAssets.watch', delayMs, () => {
             // A listener that throws would end the process from this timer.
             try {
               listener();
             } catch (e) {
               this._warn('asset change listener failed', e, dir);
             }
-          }, delayMs);
-          // Where timers are objects (Node.js), waiting never keeps the process alive.
-          (timer as { unref?: () => void }).unref?.();
+          });
         },
         (message, e) => {
           this._warn(message, e, dir);
@@ -166,7 +166,7 @@ export class PackageAssets {
       }
     }
     return () => {
-      clearTimeout(timer);
+      cancel?.();
       for (const stop of stops) {
         stop();
       }
@@ -175,12 +175,12 @@ export class PackageAssets {
 
   /** Logs a failed watch; the logger is loaded then, as it imports this module itself. */
   private _warn(message: string, e: unknown, dir: string): void {
-    // A warning that cannot be written is dropped: it runs in a watcher, never awaited.
-    void import('../log/logger.ts')
-      .then(({ logger }) => {
+    // It runs in a watcher, never awaited.
+    backgroundWork.defer(
+      import('../log/logger.ts').then(({ logger }) => {
         logger.named('leyyo.core.PackageAssets').warn(message, e, { dir });
-      })
-      .catch(() => undefined);
+      }),
+    );
   }
 
   /**

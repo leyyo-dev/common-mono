@@ -1,3 +1,4 @@
+import { backgroundWork, type StopWork } from '../lifecycle/background-work.ts';
 import { logger } from '../log/logger.ts';
 
 /** What an endpoint tool remembers of each endpoint it reported. */
@@ -45,7 +46,7 @@ const log = logger.named('leyyo.core.EndpointMemory');
  */
 export class EndpointMemory<K extends RememberedEndpoint> {
   private readonly _known = new Map<string, K>();
-  private _timer: ReturnType<typeof setInterval> | undefined;
+  private _stopRefresh: StopWork | undefined;
   private _dropped = 0;
   private _droppedLoggedAt: number | undefined;
 
@@ -81,10 +82,11 @@ export class EndpointMemory<K extends RememberedEndpoint> {
         return known;
       }
       this._known.set(joined, known);
-      this._timer ??= setInterval(() => {
-        void this.refresh();
-      }, REFRESH_MS);
-      this._timer.unref();
+      this._stopRefresh ??= backgroundWork.every(
+        'leyyo.core.EndpointMemory.refresh',
+        REFRESH_MS,
+        () => this.refresh(),
+      );
     }
     return known;
   }
@@ -136,10 +138,8 @@ export class EndpointMemory<K extends RememberedEndpoint> {
     this._known.clear();
     this._dropped = 0;
     this._droppedLoggedAt = undefined;
-    if (this._timer !== undefined) {
-      clearInterval(this._timer);
-      this._timer = undefined;
-    }
+    this._stopRefresh?.();
+    this._stopRefresh = undefined;
   }
 
   private _drop(key: readonly string[]): void {

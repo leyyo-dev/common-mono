@@ -1,3 +1,5 @@
+import { backgroundWork, type StopWork } from '../lifecycle/background-work.ts';
+
 /** Lines a writer dropped because its stream did not keep up. */
 export interface LogDroppedLines {
   /** Lines dropped since the writer was created. */
@@ -27,7 +29,7 @@ export class LogDropReport {
   private _pendingLines = 0;
   private _pendingBytes = 0;
   private _reportedAt: number | undefined;
-  private _timer: NodeJS.Timeout | undefined;
+  private _cancel: StopWork | undefined;
 
   /** Takes the writer's label for the report; `isSilent` when the writer writes to stderr itself. */
   constructor(
@@ -49,25 +51,23 @@ export class LogDropReport {
     const now = Date.now();
     if (this._reportedAt === undefined || now - this._reportedAt >= REPORT_INTERVAL_MS) {
       this._report(limitBytes);
-    } else if (this._timer === undefined) {
+    } else {
       // Drops that come after a report are reported once the interval is over, also when no
       // more drops follow.
-      this._timer = setTimeout(
+      this._cancel ??= backgroundWork.retryLater(
+        'leyyo.core.LogDropReport.report',
+        this._reportedAt + REPORT_INTERVAL_MS - now,
         () => {
-          this._timer = undefined;
+          this._cancel = undefined;
           this._report(limitBytes);
         },
-        this._reportedAt + REPORT_INTERVAL_MS - now,
       );
-      this._timer.unref();
     }
   }
 
   private _report(limitBytes: number): void {
-    if (this._timer !== undefined) {
-      clearTimeout(this._timer);
-      this._timer = undefined;
-    }
+    this._cancel?.();
+    this._cancel = undefined;
     this._reportedAt = Date.now();
     const lines = this._pendingLines;
     const bytes = this._pendingBytes;

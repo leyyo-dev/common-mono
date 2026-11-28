@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { DeveloperError } from '../errors/base.error.ts';
 import { knownPii, PiiValues } from '../pipeline/known-pii.ts';
 import { setCallScope, type CallScope } from '../handler/scope.ts';
+import { backgroundWork } from '../lifecycle/background-work.ts';
 import type { Token } from '../di/token.ts';
 import { noContextError } from './no-context.ts';
 
@@ -29,6 +30,8 @@ interface Frame {
    * mask its logs only and go with it (`knownPii`); made on the first one.
    */
   readonly pii: { values: PiiValues | undefined };
+  /** The platform's `waitUntil` the context was opened with; shared with the contexts it forks. */
+  readonly waitUntil: ((work: Promise<unknown>) => void) | undefined;
 }
 
 /** The kind of the startup and shutdown context, whose personal data values belong to the process. */
@@ -40,6 +43,12 @@ export interface RunOptions {
   readonly correlationId?: string;
   /** Values the context starts with. */
   readonly values?: readonly (readonly [Token<unknown>, unknown])[];
+  /**
+   * The platform's `waitUntil` of the call (an edge runtime: `ctx.waitUntil.bind(ctx)`): the work
+   * the call defers (`asl.defer`, `backgroundWork.defer`) is handed to it, so it outlives the
+   * answer. Left out on Node.js, where the event loop runs it.
+   */
+  readonly waitUntil?: (work: Promise<unknown>) => void;
 }
 
 /** Options of `asl.$test`. */
@@ -192,6 +201,7 @@ export class Asl implements CallScope {
       memo: new Map(),
       frozen: new Set(),
       pii: { values: undefined },
+      waitUntil: options.waitUntil,
     };
     return this._storage.run(frame, () => {
       // Learned inside the new context, so its personal data values belong to it.
@@ -222,8 +232,23 @@ export class Asl implements CallScope {
       memo: new Map(),
       frozen: new Set(parent.frozen),
       pii: parent.pii,
+      waitUntil: parent.waitUntil,
     };
     return this._storage.run(frame, fn);
+  }
+
+  /** The platform's `waitUntil` the active context was opened with (`RunOptions.waitUntil`). */
+  get waitUntil(): ((work: Promise<unknown>) => void) | undefined {
+    return this._storage.getStore()?.waitUntil;
+  }
+
+  /**
+   * Keeps `work` going after the answer of the active call: to the `waitUntil` the context was
+   * opened with, else to the host of `backgroundWork`; a failure is logged, never thrown. Use it
+   * for work the answer need not wait for: `asl.defer(audit.write(entry))`.
+   */
+  defer(work: Promise<unknown>): void {
+    backgroundWork.defer(work);
   }
 
   /** Ties a callback to the active context, for libraries that would lose it (event emitters...). */

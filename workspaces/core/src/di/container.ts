@@ -1,6 +1,7 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import { builtin } from '../registry/builtins.ts';
+import { deprecationMarks } from '../registry/deprecation-marks.ts';
 import { peekFqn } from '../registry/fqn.ts';
 import { resolveForward } from '../registry/forward.ts';
 import { registry, type AnyClass } from '../registry/registry.ts';
@@ -862,6 +863,10 @@ export class Container {
           fix: `Remove the constructor parameters of ${keyLabel(target)}:\nreadonly db = inject(Db);  // resolved at once\n@Inject(Db) accessor db!: Db;  // resolved on first use\nor provide it with useFactory and deps.`,
         },
       );
+    }
+    const deprecation = deprecationMarks.ofClass(target);
+    if (deprecation !== undefined) {
+      deprecationMarks.warn(target, undefined, deprecation);
     }
     constructions.push({ container: this, key });
     let instance: unknown;

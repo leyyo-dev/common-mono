@@ -1,5 +1,6 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import { namespaceTool } from './namespace-tool.ts';
+import { backgroundWork } from '../lifecycle/background-work.ts';
 
 /** Java-style fully qualified name: dot-separated segments, e.g. `leyyo.core.Component`. */
 const FQN_PATTERN = /^[A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$-]*)*$/;
@@ -228,7 +229,9 @@ export function defineNamespace(prefix?: string): Namespace {
   const { warning } = derived;
   if (warning !== undefined) {
     // Loaded lazily: the log imports this module (an import cycle).
-    void import('../log/developer-warnings.ts').then((m) => m.developerWarnings.emit(warning));
+    backgroundWork.defer(
+      import('../log/developer-warnings.ts').then((m) => m.developerWarnings.emit(warning)),
+    );
   }
   return new Namespace(derived.prefix);
 }

@@ -1,6 +1,7 @@
 import { DeveloperError, type BaseError } from '../errors/base.error.ts';
 import { token } from '../di/token.ts';
 import { callScope } from '../handler/scope.ts';
+import { backgroundWork } from '../lifecycle/background-work.ts';
 import type { HeaderBag } from './correlation.ts';
 import { callAttributes, type CallAttributeValue } from './call-attributes.ts';
 
@@ -198,11 +199,11 @@ class TracingImpl implements Tracing {
       return;
     }
     this._warned.add(message);
-    void import('../log/logger.ts')
-      .then(({ logger }) => {
+    backgroundWork.defer(
+      import('../log/logger.ts').then(({ logger }) => {
         logger.named('leyyo.core.Tracing').warn(message, e);
-      })
-      .catch(() => undefined);
+      }),
+    );
   }
 }
 

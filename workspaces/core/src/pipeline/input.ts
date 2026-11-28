@@ -1,6 +1,7 @@
 import { config } from '../config/engine.ts';
 import { InputConfig } from '../config/input.config.ts';
 import { DeveloperError } from '../errors/base.error.ts';
+import { deprecationMarks } from '../registry/deprecation-marks.ts';
 import { toNode, type CastOptions, type TypeInput } from '../types/cast.ts';
 import { contractNames } from '../types/contract-names.ts';
 import { resolveType } from '../types/type-registry.ts';
@@ -135,6 +136,13 @@ function runField(
     return ctx.visit(raw, field.node, field.name);
   }
   const { name } = field;
+  if (raw !== undefined) {
+    const deprecation = deprecationMarks.ofMember(field.owner, name);
+    if (deprecation !== undefined) {
+      // A deprecated field is still read, with the warning.
+      deprecationMarks.warn(field.owner, name, deprecation);
+    }
+  }
   const input = runPipes(raw, spec.pipes.get('beforeCast'), 'beforeCast', field);
   const cast = ctx.visit(input, field.node, name);
   if (cast === FAILED) {

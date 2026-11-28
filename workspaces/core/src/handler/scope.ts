@@ -31,6 +31,16 @@ export interface CallScope {
   has(key: Token<unknown>): boolean;
   /** Binds `fn` to the active context, so it runs in it whenever it is called. */
   bind?<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R;
+  /**
+   * The platform's `waitUntil` of the active call, given when its context was opened (an edge
+   * call, a platform cron): the work handed to it outlives the answer. `undefined` on Node.js.
+   */
+  readonly waitUntil?: ((work: Promise<unknown>) => void) | undefined;
+  /**
+   * Keeps `work` going after the answer of the active call: to its `waitUntil`, else to
+   * `backgroundWork`; a failure is logged, never thrown.
+   */
+  defer?(work: Promise<unknown>): void;
 }
 
 const SCOPE_KEY = Symbol.for('leyyo.core.call-scope');

@@ -45,6 +45,18 @@ is in `docs/STATUS.md`.
   (`testTool.lifecycle([...])`, an app's own list): a lazy controller or listener loads but answers
   `leyyo.core.di.no-provider` (found by doc-mono and leyyo-site, 2026-11-28; test-154 is the testKit
   side).
+- [common-1549][low] Hang the rounds of the other repos on core's scheduled entry point
+  (`scheduledRounds`, 2026-11-28): scheduler-mono in platform-cron mode
+  (`scheduledRounds.add('leyyo.scheduler', (t) => scheduler.runTick(t.at, t.cron))`), delayed-mono
+  with `isTimed: false` (`delayedJobs.tick`), entity-78's `EntityLoop.tick`; move the unref'd timers
+  of log-mono's writers and other packages onto `backgroundWork`. The user decides whether the
+  lifecycle stop waits for deferred work (`backgroundWork.settle()` within the stop deadline).
+- [common-1550][low] Add the leyyo-build steps to every repo (2026-11-28, `leyyo-build coverage` and
+  `assets --module` are built): `json-summary` in the coverage reporters (`vitest.shared.ts`),
+  `leyyo-build coverage` after coverage and the build in prepublish (a monorepo runs coverage once
+  at the root, then the command per published workspace before `mono-publish.cjs`); doc-mono's
+  viewers list their files in `leyyo.bundleFiles` (`swagger-ui-dist`, `@asyncapi/react-component`)
+  and the fix of `leyyo.doc.viewer.not-installed` names it.
 
 ### Phase 2
 
@@ -256,9 +268,6 @@ the settings, what changes while running, and its page on the site (site-1).
 
 ### Edge readiness (user, 2026-11-22)
 
-- [common-210][mid] Generate the module of `BundledAssetSource` with `leyyo-build assets` (leyyo/cli-mono): every shipped file of the packages and the application (`<package>/<path>`, `app/<path>`, `config/<file>`, the installed files the viewers read as `node_modules/<package>/<path>`), so an edge bundle calls `packageAssets.useSource(new BundledAssetSource(files))` (`docs/edge.md` E1; the source itself is built, 2026-11-27).
-- [common-212][mid] Add **work after the answer** (`docs/edge.md` E3): `CallScope.defer(promise)` and a `BackgroundWork` service (`every`, `retryLater`, `defer`); on Node.js timers with `unref` as today, on edge `ctx.waitUntil`. Move the fire-and-forget calls (`base.error.ts` near 53, `tracing.ts` near 186, `package-assets.ts` near 165, log flushes) and the loops of core onto it.
-- [common-215][mid] Add a core **"scheduled" entry point** (`docs/edge.md` E11) that a platform cron calls with the time and the pattern, and that the rounds of entity-78 and `scheduler.runTick(at, cron?)` of leyyo/scheduler-mono (built 2026-11-27) hang on, and `delayedJobs.tick(...)` of leyyo/delayed-mono (built 2026-11-26; set `DelayedSettings.isTimed: false` there).
 - [common-217][low] Add the small portable helpers to leyyo/core and use them in every repository (`docs/edge.md`, "After 1.0"): a `timerTool` whose `unref` does nothing where timers are numbers, `ReturnType<typeof setTimeout>` instead of `NodeJS.Timeout`, `TextEncoder`/`Uint8Array` helpers instead of `Buffer` inside, a crypto port (WebCrypto on edge), a pure `isIP`, `queueMicrotask` instead of `process.nextTick`, the global `performance`, an own table instead of `STATUS_CODES` of `node:http`, and `exports` conditions that keep the `node:*` imports of core out of edge bundles.
 - [common-218][low] Add cron and alarm hosts for edge that call the public rounds: `OutboxRelay.runOnce()`, `EntityWorker.purgeTrash()`, `sagas.recover()`, the scheduler's `runDue` (`docs/edge.md`, "After 1.0").
 - [common-219][low] Mark every Node.js-only package (a keyword and a line in its README) so the site and `leyyo doctor` can tell (`docs/edge.md`, "Node.js only by nature").
@@ -279,11 +288,15 @@ the settings, what changes while running, and its page on the site (site-1).
 
 ### Release, more proposals (user, 2026-11-22)
 
-- [common-230][mid] Add `@Deprecated({ since, removeIn, use })` before the API freeze: every use is a `DeveloperWarning` naming the replacement, the manifest records it, and the site and the `llms.md` of cli-416 show it; so the first removal after 1.0 has a path.
-  - Keep the JSDoc `@deprecated` next to the decorator (the user's question, 2026-11-24): only the tag makes the editor strike a use through and `@typescript-eslint/no-deprecated` report it; the build warns when the two disagree, and the removal version stays in the tag's text (`Removed in 3.0.`), as no tool knows an `@until` tag.
-  - Per object, not per API (the user, 2026-11-24): everything with an FQN can be deprecated: error classes, services, DTOs and their fields, literals and single values of a literal, config, settings and environment keys, events and routes. The deprecation is kept on the FQN in the registry, so the manifest and every catalog (errors, literals, environment keys, ...) show it from one place.
-  - What still runs until the removal: a deprecated literal value or environment key is still accepted and read, with the warning; a deprecated route still answers, with the `Deprecation` (RFC 9745) and `Sunset` (RFC 8594) headers and `deprecated: true` in its OpenAPI operation. A single literal value cannot take a decorator; it is named in the literal's definition.
-  - After the removal (the user, 2026-11-24): a removed, deleted or moved object stays known with a `removed` version: the first `major.minor` without it, not an `until` (the last version with it reads two ways). Its life is `since` -> `deprecated` (with `use` and `removeIn`) -> `removed` (with `movedTo` when it moved). The build finds it itself: an FQN of the last published manifest that is gone is `removed` in the version being built; a move needs the new FQN, from the deprecation's `use` or a note in the package. The code no longer holds it, so a file of its own keeps it, not the manifest (the user, 2026-11-24: the manifest says only what exists): `removed.json` at the package's root (the user, 2026-11-24), committed and shipped in `dist/`; the build adds an entry when an FQN of the last published manifest is gone, never deletes one, and the site and `llms.md` read it.
+- [common-230][mid] Finish `@Deprecated({ since, removeIn, use })` (2026-11-28: core built: classes
+  and members, the `leyyo.core.deprecated.used` warning once per object, DTO fields,
+  `deprecations.list()` / `of()`). Left: the user decides the routes (RFC 9745 `Deprecation` and RFC
+  8594 `Sunset` take HTTP dates while the decorator has versions: add a `sunset` date option, or
+  send `Deprecation: ?1` without `Sunset`), then server-mono / common-http send the headers and
+  doc-mono sets `deprecated: true`; the user decides how a single literal value and config, settings
+  or environment keys are deprecated (it changes the literal factory and `@Config` fields);
+  cli-mono: `leyyo-build manifest` records it, the build warns when the JSDoc `@deprecated` and the
+  decorator disagree, writes `removed.json`, `llms.md` shows it.
 - [common-231][mid] Secure the supply chain of the release (with common-223): publish with npm provenance, an SBOM per package, 2FA on the npm account, and an OpenSSF Scorecard of the repositories.
 - [common-1289][low] Refuse a route path with a partial param (`:name.ext`, `:a-:b`) when
   `@leyyo/common-http`'s `routesOf` reads it (today it reads `name.ext` as a param name);
@@ -472,8 +485,6 @@ See `docs/security-review-2026-11.md`.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [broker-30][mid] Add **push delivery** (`docs/edge.md` E10): `listeners.deliver({ broker, group, topic, messages, mode })`, `mount` with `'pull' | 'push'`, `WireMessage` and `ConsumeResult` as stable public contracts, and a `single-try` retry mode where the platform retries instead of `retryTool.wait` (`workspaces/base/src/base.ts` near 1776).
-
 ## bucket
 
 ### Later
@@ -575,6 +586,10 @@ See `common-mono/docs/security-review-2026-11.md`.
   (terser, javascript-obfuscator) and the changelog writer.
 - [cli-529][low] Add `WebHost` of `@leyyo/app-web` to the application `leyyo new` makes (app-152
   asks for it, 2026-11-28).
+- [cli-538][low] Add `leyyo hub sign <channel> <json>`: signs a hub message with `hubSigning.sign`
+  of `@leyyo/core` (`HUB_SIGNING_KEY`, or a key file option) and prints it, for an operator who
+  sends a level change by hand (e.g. through the Kafka console producer); the production tutorial
+  uses a `node -e` one-liner until it ships (asked by leyyo-site, 2026-11-28).
 
 ### `leyyo convert nest` (user, 2026-11-08; named `convert` on 2026-11-20)
 
@@ -1552,6 +1567,11 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ## pubsub
 
+- [pubsub-186][low] Add push delivery to pubsub-mono as broker-mono has it since 2026-11-28
+  (`docs/edge.md` E10; broker's `listeners.useMode('push')`, `listeners.deliver`, `DeliveryOutcome`,
+  `RetryMode`; queue's `workers.deliver`), following the shared messaging rules; mqtt has no push
+  model.
+
 ### From the notes (user, 2026-11-17)
 
 - [pubsub-2][low] NATS reconnect loop (`nats/src/nats.ts` near 183): when `open()` is reached by another
@@ -1890,8 +1910,6 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### Release, more proposals (user, 2026-11-22)
 
-- [site-32][mid] Ship each package's coverage in the package, next to its manifest (the user, 2026-11-25): `dist/leyyo.coverage.json` = `{ "version": "<package version>", "total": <the "total" block of Vitest's coverage-summary.json> }`, no date in it, so the file stays stable; the site reads `total.{lines,statements,functions,branches}.pct` (its `/package-status/` Coverage column is built).
-  - Add `json-summary` to the coverage reporters of every repo, write the file when the package is published (a small command of `@leyyo/build` run by the build or prepublish step, from `vitest run --coverage`, so the numbers are those of the published version) and keep it inside the npm `files`.
 - [site-33][low] Record the runs against real servers per repo in `docs/real-runs.json` (the site's `/package-status/` "Last real run" column is built, 2026-11-25): `{ "runs": [ { "package": "@leyyo/graphdb-neptune", "target": "Amazon Neptune 1.4", "kind": "account", "date": "2026-11-25", "result": "pass", "tests": 41 } ] }`, append-only (the site keeps the newest line per package and target); `kind` is `account` (a cloud service or a paid plan), `server` (a real server the team runs), `container` (an image of the Docker catalog) or `emulator`; `result` is `pass` or `fail`, `date` `YYYY-MM-DD`, `tests` optional.
   - A helper in `@leyyo/test` (or the shared suites) appends a line when a suite that needs a real server ran, only when its env keys were set, so a skipped suite writes nothing.
   - Then the runs known already: Couchbase on `my-couchbase` (container), the emulator runs of Bigtable, Azurite and the Pub/Sub emulator.
@@ -2032,7 +2050,17 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [sql-22][mid] Give the other data source bases (document, cache, broker, queue, pubsub, ...) the `connectionScope` option that `@leyyo/sql` has since 2026-11-27 (`SqlConnectionScope`, `connectionScopes` of the driver, `leyyo.sql.unsupported-scope`; sql-mono `docs/design.md` section 5) (`docs/edge.md` E9).
+- [sql-22][mid] Give the other data source bases the `connectionScope` option that `@leyyo/sql` has
+  since 2026-11-27 (`SqlConnectionScope`, `connectionScopes` of the driver,
+  `leyyo.sql.unsupported-scope`; sql-mono `docs/design.md` section 5) (`docs/edge.md` E9). Done
+  2026-11-28: document and cache (every driver `process` only). Left: broker, queue, pubsub, mqtt,
+  search, vector, bucket, graphdb, widecolumn, columnar, timeseries, llm, email, sms, payment (the
+  brief: a literal `{Area}ConnectionScope`, `connectionScope?` on the options, `connectionScopes` of
+  the driver, `_checkScope` at attach and at config read, `leyyo.{area}.unsupported-scope`, two
+  tests). Decisions for the user: which drivers get `request` (HTTP ones such as DynamoDB and Cosmos
+  DB; it waits on core's per-request open of common-212); whether `eager: true` with `request` is
+  refused in every area (sql allows it); whether `request` is refused when an inbound user
+  (consumer, subscriber) is mounted.
 - [sql-23][low] Connect on the first call instead of at `@OnBootstrap` where the scope is a request; `connect()` is already idempotent (`base.ts` near 293) (`docs/edge.md`, "After 1.0").
 - [sql-24][low] Add edge drivers: Neon serverless (an optional client factory for `pg.Pool` in `postgres.ts` near 24), PlanetScale, D1, libsql/Turso, TiDB serverless (`docs/edge.md`, "After 1.0").
 - [sql-313][low] Find why knex `[sql-t123]` (knex on the pool of Oracle) times out on one of its
