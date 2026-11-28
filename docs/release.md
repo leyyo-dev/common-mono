@@ -17,6 +17,17 @@ file holds the decisions and the order.
 Versions follow the packages' own versioning: a stable package goes to `1.0.0`, an experimental one
 stays at `0.x`. Only minor and major versions go to npm (`npm.1.4`).
 
+Every published package carries the keyword `stable` or `experimental` and one README line
+(`Stability: stable — follows semantic versioning from 1.0.` or `Stability: experimental — 0.x, no
+stability promise yet.`); `leyyo doctor` checks both (`key.1.7`, 2026-11-28). Packages whose role
+was not obvious, decided by the user on 2026-11-28:
+
+- Stable: `cloud-aws`, `cloud-azure`, `cloud-gcp` (credentials of a cloud, not a driver),
+  `http-fetch` (Node's own fetch, no library; the CLI depends on it), `doc-openapi`,
+  `doc-asyncapi` (a standard, not a library).
+- Experimental: `util-redis`, `doc-swagger-ui`, `doc-asyncapi-ui`, `graphql-ws`,
+  `graphql-federation`, `grpc-web`, `log-ecs`, `rule-zod`, `flow-expression`, `flow-code`.
+
 ## Order
 
 1. **Weeks 1–2, scope and safety.** Close the `hot` items. Add a shared input fuzz suite: the

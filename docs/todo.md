@@ -288,9 +288,7 @@ the settings, what changes while running, and its page on the site (site-1).
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
-- [common-222][mid] Mark every package stable or experimental (`docs/release.md`): stable are every package that is not a driver and the six main drivers, experimental every other driver; a keyword and a line in its README, shown on the site and by `leyyo doctor`.
-  - The site's `/package-status/` (built 2026-11-25) reads the keyword from each package.json for its column.
-- [common-223][mid] Write the release documents (`docs/release.md`, weeks 9–10): `SECURITY.md` (how to report, which versions get fixes), a changelog per package, the versioning and deprecation policy, and the Node.js requirement written out.
+- [common-223][mid] Finish the release documents (`docs/release.md`, weeks 9–10): `SECURITY.md` is in every repo and `leyyo commit` writes `CHANGELOG.md` (2026-11-28); left: the versioning and deprecation policy and the Node.js requirement written out on the site (leyyo-site), and the org's `SECURITY.md` moved from `docs/SECURITY.org.md` to a `leyyo-dev/.github` repository once the user creates it.
 - [common-224][mid] Phase 2 (the user, 2026-11-28): run a first-hour test after cli-413: a developer who knows NestJS and not Leyyo writes a small service from the docs alone, without help, the screen recorded; every place they get stuck becomes a docs or default item.
 - [common-225][low] Let the contract of `@HttpApi` catch a controller that narrows its input: TypeScript checks method parameters bivariantly, so a controller may take a narrower DTO than the API without a compile error (nestia generates from the real signatures); a startup check or a lint rule.
 - [common-226][low] Allow plain per-call services: the call scope takes only classes that implement `CallScoped` (`di/call-instances.ts` near 61), so a service that only holds per-request state needs the full contract.
@@ -317,7 +315,7 @@ the settings, what changes while running, and its page on the site (site-1).
     received as input warns, OpenAPI marks it); a config field takes `@Deprecated` (a set key warns
     at load); a renamed key keeps its old name through `@Alias(old, { deprecated: { since, removeIn
 } })`, which warns when read.
-- [common-231][mid] Secure the supply chain of the release (with common-223): publish with npm provenance, an SBOM per package, 2FA on the npm account, and an OpenSSF Scorecard of the repositories.
+- [common-231][mid] Secure the supply chain of the release (with common-223): `leyyo-build sbom` is built (2026-11-28, CycloneDX into `dist/`); left: run it in every repo's release steps after the last build (with common-1550), npm provenance (publishing from GitHub Actions, with the devops topic), 2FA on the npm account (the user), an OpenSSF Scorecard of the public repositories.
 - [common-1289][low] Refuse a route path with a partial param (`:name.ext`, `:a-:b`) when
   `@leyyo/common-http`'s `routesOf` reads it (today it reads `name.ext` as a param name);
   server-mono already closes such routes at start (2026-11-22).
