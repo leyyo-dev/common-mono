@@ -297,6 +297,7 @@ the settings, what changes while running, and its page on the site (site-1).
   or environment keys are deprecated (it changes the literal factory and `@Config` fields);
   cli-mono: `leyyo-build manifest` records it, the build warns when the JSDoc `@deprecated` and the
   decorator disagree, writes `removed.json`, `llms.md` shows it.
+  - Decided (the user, 2026-11-28): routes take option A, the date fields `deprecatedAt` and `sunset` on the decorator; a route sends `Deprecation: @<epoch>` (RFC 9745), `Sunset` (RFC 8594) and `Link: rel="successor-version"`, the OpenAPI operation `deprecated: true`; without dates no header goes, the warning and the OpenAPI mark still do.
 - [common-231][mid] Secure the supply chain of the release (with common-223): publish with npm provenance, an SBOM per package, 2FA on the npm account, and an OpenSSF Scorecard of the repositories.
 - [common-1289][low] Refuse a route path with a partial param (`:name.ext`, `:a-:b`) when
   `@leyyo/common-http`'s `routesOf` reads it (today it reads `name.ext` as a param name);
@@ -2191,12 +2192,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [vector-10][low] `docs/design.md` puts metrics out of scope (they exist) and its errors table misses
   `VectorTimeoutError`.
-- [vector-222][mid] Run `[vector-t143]` and the shared suite on Milvus once `my-milvus` starts again
-  (2026-11-27: Chroma's vector-t37 fixed; `my-milvus`, milvusdb/milvus:latest with embedded etcd,
-  exits 134 on every restart on its data: Milvus reads its session key while the single etcd member
-  re-elects itself and panics on "leader changed"). The user decides: recreate it from the catalog
-  (test data; the crash may return on the next restart) or change the catalog entry (an external
-  etcd, or an embedded-etcd config through `etcd.config.path`).
 
 ## webhook
 

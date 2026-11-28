@@ -275,6 +275,7 @@ export {
   OnBootstrap,
   OnDrain,
   OnReady,
+  OnVerify,
   OnShutdown,
   type HookEntry,
   type HookCall,

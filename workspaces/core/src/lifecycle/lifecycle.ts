@@ -42,6 +42,7 @@ import { metadataKey } from '../registry/metadata-key.ts';
 import { developerTodos } from '../log/developer-todos.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
 import { MAX_TIMER_MS } from '../constants.ts';
+import { backgroundWork } from './background-work.ts';
 
 const log = logger.named('leyyo.core.Lifecycle');
 const overriderLog = logger.named('leyyo.core.Overrider');
@@ -113,7 +114,7 @@ export interface LifecycleOptions {
   readonly settings?: SettingsEngine;
 }
 
-const ALL_STAGES: readonly HookStage[] = ['bootstrap', 'ready', 'drain', 'shutdown'];
+const ALL_STAGES: readonly HookStage[] = ['bootstrap', 'ready', 'verify', 'drain', 'shutdown'];
 const STOP_STAGES: readonly HookStage[] = ['drain', 'shutdown'];
 /** The least time the last log flush of a stop gets, even after slow hooks. */
 const FLUSH_MIN_MS = 1000;
@@ -246,7 +247,8 @@ export class Lifecycle {
 
   /**
    * Starts the application: resolves the providers, creates the instances that have hooks, runs
-   * the bootstrap hooks, locks the registry and the container, runs the ready hooks. The config is
+   * the bootstrap hooks, locks the registry and the container, runs the ready hooks, waits for the
+   * loads they deferred, then runs the verify hooks (`@OnVerify`). The config is
    * checked first as a whole, the sections of the drivers given a config reference included, so a
    * start that fails on config names every missing key at once. A failed start is logged
    * (`application start failed`) and rethrown; when nothing catches the rejection (an entry point
@@ -352,6 +354,10 @@ export class Lifecycle {
       }
       this._moveTo('ready');
       await this._runStage('ready', targets, false, Number.POSITIVE_INFINITY);
+      await this._settlePending();
+      // The checks of what the ready hooks and their loads registered: after all of them, before
+      // the hub starts and the application runs. A failure stops the start like a ready hook's.
+      await this._runStage('verify', targets, false, Number.POSITIVE_INFINITY);
       await this._settlePending();
       // The hub starts last: the connections its transport uses are open by now. An isolated
       // worker has none: the main thread is the instance the hub knows.
@@ -517,7 +523,9 @@ export class Lifecycle {
 
   /**
    * Shuts the application down: runs the drain hooks, terminates the isolated workers still
-   * alive (`isolated.terminateAll`), then runs the shutdown hooks, both in reverse dependency
+   * alive (`isolated.terminateAll`), waits for the deferred work still pending
+   * (`backgroundWork.pending`, within a hook's time; what is left is logged), then runs the
+   * shutdown hooks, both in reverse dependency
    * order, within `stopTimeoutMs` in total. Calling it again returns the same result.
    * @returns The reports of this shutdown.
    * @throws {DeveloperError} `leyyo.core.lifecycle.invalid-transition` before `running`.
@@ -567,7 +575,7 @@ export class Lifecycle {
 
   /**
    * Brings the classes of a unit loaded while the application runs into the lifecycle: creates
-   * those with hooks and runs their bootstrap and ready hooks, in dependency order.
+   * those with hooks and runs their bootstrap, ready and verify hooks, in dependency order.
    * @throws {BaseError} The first hook error.
    * @internal
    */
@@ -578,6 +586,7 @@ export class Lifecycle {
     }
     await this._runStage('bootstrap', targets, false, Number.POSITIVE_INFINITY, true);
     await this._runStage('ready', targets, false, Number.POSITIVE_INFINITY, true);
+    await this._runStage('verify', targets, false, Number.POSITIVE_INFINITY, true);
   }
 
   /**
@@ -629,6 +638,7 @@ export class Lifecycle {
       Math.min(this._hookTimeoutMs, Math.max(0, deadline - performance.now())),
       'isolated workers not terminated',
     );
+    await this._settleBackgroundWork(deadline);
     this._detachListeners();
     // The shutdown hooks see their own stage, as the bootstrap and ready hooks see theirs.
     this._moveTo('shutdown');
@@ -652,6 +662,37 @@ export class Lifecycle {
       'log flush timed out',
     );
     return reports;
+  }
+
+  /**
+   * Waits for the deferred work still pending (`backgroundWork.pending`: audit writes, warnings
+   * loaded lazily) before the shutdown hooks close what it uses, within a hook's time and what is
+   * left of the stop's deadline; what is still pending then is logged in one line and the stop goes
+   * on. Nothing waits when no work is pending.
+   */
+  private async _settleBackgroundWork(deadline: number): Promise<void> {
+    if (backgroundWork.pending === 0) {
+      return;
+    }
+    const timeoutMs = Math.min(this._hookTimeoutMs, Math.max(0, deadline - performance.now()));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs);
+      // Node keeps the process alive for a pending timer; browsers have no unref.
+      (timer as { unref?: () => void } | undefined)?.unref?.();
+    });
+    try {
+      await Promise.race([backgroundWork.settle(), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+    const pending = backgroundWork.pending;
+    if (pending > 0) {
+      log.warn('deferred work still pending at stop', {
+        pending,
+        timeoutMs: Math.round(timeoutMs),
+      });
+    }
   }
 
   /**

@@ -1,4 +1,12 @@
 import { callScope } from '../handler/scope.ts';
+import { metricFactory, type MetricSpec } from '../infra/metric-factory.ts';
+
+/** The gauge of the deferred work not yet settled. */
+const PENDING_METRIC: MetricSpec = {
+  name: 'background_work_pending',
+  help: 'Work handed to backgroundWork.defer (asl.defer) that has not settled yet',
+  labelNames: [],
+};
 
 /** Stops a loop of `every` or cancels a planned `retryLater`; calling it again does nothing. */
 export type StopWork = () => void;
@@ -160,6 +168,18 @@ export interface BackgroundWork {
    */
   defer(work: Promise<unknown>): void;
   /**
+   * How many works handed to `defer` (`asl.defer`) have not settled yet, wherever they run: on the
+   * host or in a call's `waitUntil`. The gauge `background_work_pending` follows it (through
+   * `metricFactory`, once a metrics package is plugged in); `/infra/info` can read it.
+   */
+  readonly pending: number;
+  /**
+   * Resolves once no deferred work is pending, also the work deferred while waiting; at once when
+   * none is. Never rejects (deferred work never does). `lifecycle.stop()` waits for it within its
+   * deadline.
+   */
+  settle(): Promise<void>;
+  /**
    * Runs `run` every `intervalMs` until the returned function is called; a failure is logged with
    * `name`, and a run that has not ended when the next is due makes that one skip.
    * @param name What the loop does, for the log: `leyyo.core.EndpointMemory.refresh`.
@@ -176,12 +196,23 @@ export interface BackgroundWork {
    * an isolate has any, Node.js runs them on its timers.
    */
   runDue(at?: Date): Promise<void>;
-  /** Back to `nodeBackgroundWorkHost`, with the loops of the isolate host forgotten. Only for tests. */
+  /**
+   * Back to `nodeBackgroundWorkHost`, with the loops of the isolate host and the pending work
+   * forgotten (work still running is no longer counted). Only for tests.
+   */
   $testReset(): void;
 }
 
 class BackgroundWorkImpl implements BackgroundWork {
   private _host: BackgroundWorkHost = nodeBackgroundWorkHost;
+  /** The deferred work not yet settled; a set, so a reset forgets it and a late settle is a no-op. */
+  private _pending = new Set<Promise<void>>();
+  /** What `settle` waits on: resolved when the pending set becomes empty. */
+  private _idle: { readonly promise: Promise<void>; readonly resolve: () => void } | undefined;
+
+  get pending(): number {
+    return this._pending.size;
+  }
 
   get host(): BackgroundWorkHost {
     return this._host;
@@ -192,10 +223,16 @@ class BackgroundWorkImpl implements BackgroundWork {
   }
 
   defer(work: Promise<unknown>): void {
-    const guarded = Promise.resolve(work).then(
-      () => undefined,
-      (e: unknown) => this._fail('deferred work failed', e, undefined),
-    );
+    const guarded: Promise<void> = Promise.resolve(work)
+      .then(
+        () => undefined,
+        (e: unknown) => this._fail('deferred work failed', e, undefined),
+      )
+      .finally(() => {
+        this._settled(guarded);
+      });
+    this._pending.add(guarded);
+    this._gauge().inc({});
     const waitUntil = callScope()?.waitUntil;
     if (waitUntil === undefined) {
       this._host.defer(guarded);
@@ -208,6 +245,20 @@ class BackgroundWorkImpl implements BackgroundWork {
       this._host.defer(guarded);
       void this._fail('the waitUntil of the call refused deferred work', e, undefined);
     }
+  }
+
+  settle(): Promise<void> {
+    if (this._pending.size === 0) {
+      return Promise.resolve();
+    }
+    if (this._idle === undefined) {
+      let resolve!: () => void;
+      const promise = new Promise<void>((r) => {
+        resolve = r;
+      });
+      this._idle = { promise, resolve };
+    }
+    return this._idle.promise;
   }
 
   every(name: string, intervalMs: number, run: () => unknown): StopWork {
@@ -232,6 +283,31 @@ class BackgroundWorkImpl implements BackgroundWork {
   $testReset(): void {
     this._host = nodeBackgroundWorkHost;
     isolateHost.$testReset();
+    this._pending = new Set();
+    this._idle?.resolve();
+    this._idle = undefined;
+  }
+
+  /** Takes a settled work off the pending ones; the last one wakes `settle`. */
+  private _settled(work: Promise<void>): void {
+    if (!this._pending.delete(work)) {
+      // Forgotten by a reset of a test.
+      return;
+    }
+    this._gauge().dec({});
+    if (this._pending.size === 0 && this._idle !== undefined) {
+      const idle = this._idle;
+      this._idle = undefined;
+      idle.resolve();
+    }
+  }
+
+  /**
+   * The gauge of the pending work, asked of `metricFactory` each time (a map lookup): created on
+   * first use, and again after a test reset the metrics.
+   */
+  private _gauge(): ReturnType<typeof metricFactory.$leyyo.obtain> {
+    return metricFactory.$leyyo.obtain('gauge', PENDING_METRIC);
   }
 
   /**

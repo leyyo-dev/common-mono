@@ -183,4 +183,97 @@ describe('@Deprecated', () => {
       'leyyo.core.deprecated.private-member',
     );
   });
+
+  test('[common-t1551] the days deprecatedAt and sunset are kept for of and list and become the Deprecation, Sunset and Link headers of a route; without days no header goes', () => {
+    @Fqn('deprecated.test.OrdersV1')
+    @Injectable()
+    class OrdersV1 {
+      @Deprecated({
+        since: '2.4',
+        removeIn: '3.0',
+        use: '/v2/orders',
+        deprecatedAt: '2026-12-01',
+        sunset: '2027-06-01',
+      })
+      list(): number {
+        return 1;
+      }
+
+      @Deprecated({ since: '2.4', removeIn: '3.0', use: 'OrdersV2.find', sunset: '2027-06-01' })
+      find(): number {
+        return 2;
+      }
+    }
+    const options = deprecations.of(OrdersV1, 'list');
+    testMatch.like(options, { deprecatedAt: '2026-12-01', sunset: '2027-06-01' });
+    testMatch.like(
+      deprecations.list().find((d) => d.fqn === 'deprecated.test.OrdersV1.list'),
+      { kind: 'method', deprecatedAt: '2026-12-01', sunset: '2027-06-01', use: '/v2/orders' },
+    );
+    assert.ok(options !== undefined);
+    testMatch.same(deprecations.toHeaders(options), {
+      Deprecation: `@${String(Date.UTC(2026, 11, 1) / 1000)}`,
+      Sunset: 'Tue, 01 Jun 2027 00:00:00 GMT',
+      Link: '</v2/orders>; rel="successor-version"',
+    });
+    // A name is no address: no Link; only the day given becomes a header.
+    const find = deprecations.of(OrdersV1, 'find');
+    assert.ok(find !== undefined);
+    testMatch.same(deprecations.toHeaders(find), { Sunset: 'Tue, 01 Jun 2027 00:00:00 GMT' });
+    testMatch.same(
+      deprecations.toHeaders({ since: '2.4', removeIn: '3.0', use: '/v2/orders' }),
+      {},
+    );
+    assert.equal(
+      deprecations.list().find((d) => d.fqn === 'deprecated.test.PriceService.rate')?.sunset,
+      undefined,
+    );
+  });
+
+  test('[common-t1552] refuses a day that is not YYYY-MM-DD or not on the calendar, and a sunset not after deprecatedAt', () => {
+    const codeOfClass = (define: () => unknown): string | undefined => testTool.codeOf(define);
+    for (const day of ['2026-1-01', '01.12.2026', '2026-02-30', '2026-13-01']) {
+      assert.equal(
+        codeOfClass(() => {
+          @Deprecated({ since: '2.0', removeIn: '3.0', deprecatedAt: day })
+          class A {}
+          return A;
+        }),
+        'leyyo.core.deprecated.invalid-date',
+        day,
+      );
+    }
+    assert.equal(
+      codeOfClass(() => {
+        @Deprecated({ since: '2.0', removeIn: '3.0', sunset: 'tomorrow' })
+        class B {}
+        return B;
+      }),
+      'leyyo.core.deprecated.invalid-date',
+    );
+    for (const sunset of ['2026-12-01', '2026-11-30']) {
+      assert.equal(
+        codeOfClass(() => {
+          @Deprecated({ since: '2.0', removeIn: '3.0', deprecatedAt: '2026-12-01', sunset })
+          class C {}
+          return C;
+        }),
+        'leyyo.core.deprecated.sunset-not-after',
+        sunset,
+      );
+    }
+    assert.equal(
+      codeOfClass(() => {
+        @Deprecated({
+          since: '2.0',
+          removeIn: '3.0',
+          deprecatedAt: '2024-02-29',
+          sunset: '2024-03-01',
+        })
+        class D {}
+        return D;
+      }),
+      undefined,
+    );
+  });
 });

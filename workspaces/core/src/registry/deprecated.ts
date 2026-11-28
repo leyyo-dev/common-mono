@@ -7,6 +7,29 @@ import { registry, type AnyClass, type DecoratorTarget } from './registry.ts';
 /** A version as `@Deprecated` takes it: `major.minor` or `major.minor.patch`. */
 const VERSION = /^\d+\.\d+(\.\d+)?$/;
 
+/** A date as `@Deprecated` takes it: `YYYY-MM-DD`. */
+const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** A path `use` names that a route sends as its successor: `/v2/orders`, nothing a header breaks on. */
+const SUCCESSOR_PATH = /^\/[^\s<>"]*$/;
+
+/** The epoch milliseconds of a `YYYY-MM-DD` day at 00:00 UTC; `undefined` for no real day. */
+function dayOf(date: string): number | undefined {
+  const match = DATE.exec(date);
+  if (match === null) {
+    return undefined;
+  }
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const ms = Date.UTC(year, month - 1, day);
+  const back = new Date(ms);
+  // `Date.UTC` rolls 2026-02-30 over into March: a day that is not on the calendar comes back changed.
+  return back.getUTCFullYear() === year &&
+    back.getUTCMonth() === month - 1 &&
+    back.getUTCDate() === day
+    ? ms
+    : undefined;
+}
+
 /** The parts of a version, as numbers; a missing patch is 0. */
 function partsOf(version: string): readonly number[] {
   const parts = version.split('.').map(Number);
@@ -96,6 +119,43 @@ const deprecatedDef = builtin('leyyo.core.Deprecated', () =>
           },
         );
       }
+      const days: Partial<Record<'deprecatedAt' | 'sunset', number>> = {};
+      for (const name of ['deprecatedAt', 'sunset'] as const) {
+        const date = options[name];
+        if (date === undefined) {
+          continue;
+        }
+        const day = dayOf(date);
+        if (day === undefined) {
+          throw new DeveloperError(
+            'leyyo.core.deprecated.invalid-date',
+            `@Deprecated takes ${name} as a day YYYY-MM-DD: ${date}`,
+            {
+              option: name,
+              date,
+              hint: 'The day is sent in the Deprecation and Sunset headers of a route; only a real calendar day in the form YYYY-MM-DD can be.',
+              fix: `Write ${name} as a day: @Deprecated({ since: '2.4', removeIn: '3.0', ${name}: '2026-12-01' }).`,
+            },
+          );
+        }
+        days[name] = day;
+      }
+      if (
+        days.deprecatedAt !== undefined &&
+        days.sunset !== undefined &&
+        days.sunset <= days.deprecatedAt
+      ) {
+        throw new DeveloperError(
+          'leyyo.core.deprecated.sunset-not-after',
+          `@Deprecated sunsets on ${String(options.sunset)}, which is not after ${String(options.deprecatedAt)}`,
+          {
+            deprecatedAt: options.deprecatedAt,
+            sunset: options.sunset,
+            hint: 'A deprecated object keeps working from the day it was deprecated until its sunset, which comes later.',
+            fix: `Give sunset a day after ${String(options.deprecatedAt)}.`,
+          },
+        );
+      }
       if (options.use?.trim() === '') {
         throw new DeveloperError(
           'leyyo.core.deprecated.empty-use',
@@ -162,11 +222,14 @@ const deprecatedDef = builtin('leyyo.core.Deprecated', () =>
  * `DeveloperWarning` `leyyo.core.deprecated.used` naming the replacement (once per object and
  * process): a call of a method, getter, setter or accessor; an instance of a class made by the
  * container or an error of an error class; a DTO field an input carries. `deprecations.list()`
- * names every deprecated object by its FQN. Keep the JSDoc `@deprecated` tag next to it: only the
+ * names every deprecated object by its FQN. On a route the days `deprecatedAt` and `sunset` become
+ * the `Deprecation` and `Sunset` headers (`deprecations.toHeaders`). Keep the JSDoc `@deprecated` tag next to it: only the
  * tag makes the editor strike a use through.
  * @throws {DeveloperError} `leyyo.core.deprecated.invalid-version` for a version that is not
  * `major.minor[.patch]`, `leyyo.core.deprecated.removal-not-after` for a `removeIn` not after
- * `since`, `leyyo.core.deprecated.empty-use` for an empty `use`,
+ * `since`, `leyyo.core.deprecated.invalid-date` for a `deprecatedAt` or `sunset` that is not a day
+ * `YYYY-MM-DD`, `leyyo.core.deprecated.sunset-not-after` for a `sunset` not after `deprecatedAt`,
+ * `leyyo.core.deprecated.empty-use` for an empty `use`,
  * `leyyo.core.deprecated.private-member` on a private member; when the class is defined.
  */
 export const Deprecated = deprecatedDef.factory((options: DeprecatedOptions) =>
@@ -187,6 +250,24 @@ export interface Deprecations {
   list(): readonly Deprecation[];
   /** The deprecation of a class itself, or of a member of it (declared on it or a parent). */
   of(cls: AnyClass, member?: string): DeprecatedOptions | undefined;
+  /**
+   * The headers a route sends for its deprecation, by header name; empty without `deprecatedAt`
+   * and `sunset`, so an object deprecated by versions only sends none (its warning and the
+   * `deprecated: true` of the API document still go):
+   * - `Deprecation: @<epoch seconds>` of `deprecatedAt` at 00:00 UTC (RFC 9745, a Structured
+   *   Fields date);
+   * - `Sunset: <IMF-fixdate>` of `sunset` at 00:00 UTC (RFC 8594), e.g.
+   *   `Tue, 01 Jun 2027 00:00:00 GMT`;
+   * - `Link: </v2/orders>; rel="successor-version"` when `use` is a path (it starts with `/`); a
+   *   class or member name is no address and sends no `Link`.
+   *
+   * An HTTP server merges `Link` with a `Link` header of its own (a comma-separated list) rather
+   * than replacing it.
+   * @see RFC 9745 2
+   * @see RFC 8594 3
+   * @see RFC 9110 5.6.7
+   */
+  toHeaders(options: DeprecatedOptions): Readonly<Record<string, string>>;
 }
 
 class DeprecationsImpl implements Deprecations {
@@ -201,6 +282,8 @@ class DeprecationsImpl implements Deprecations {
           since: options.since,
           removeIn: options.removeIn,
           ...(options.use === undefined ? {} : { use: options.use }),
+          ...(options.deprecatedAt === undefined ? {} : { deprecatedAt: options.deprecatedAt }),
+          ...(options.sunset === undefined ? {} : { sunset: options.sunset }),
         };
       });
     });
@@ -210,6 +293,27 @@ class DeprecationsImpl implements Deprecations {
     return member === undefined
       ? deprecationMarks.ofClass(cls)
       : deprecationMarks.ofMember(cls, member);
+  }
+
+  toHeaders(options: DeprecatedOptions): Readonly<Record<string, string>> {
+    const deprecatedAt =
+      options.deprecatedAt === undefined ? undefined : dayOf(options.deprecatedAt);
+    const sunset = options.sunset === undefined ? undefined : dayOf(options.sunset);
+    if (deprecatedAt === undefined && sunset === undefined) {
+      return {};
+    }
+    const headers: Record<string, string> = {};
+    if (deprecatedAt !== undefined) {
+      headers['Deprecation'] = `@${String(Math.floor(deprecatedAt / 1000))}`;
+    }
+    if (sunset !== undefined) {
+      // `toUTCString` writes the IMF-fixdate: `Tue, 01 Jun 2027 00:00:00 GMT`.
+      headers['Sunset'] = new Date(sunset).toUTCString();
+    }
+    if (options.use !== undefined && SUCCESSOR_PATH.test(options.use)) {
+      headers['Link'] = `<${options.use}>; rel="successor-version"`;
+    }
+    return headers;
   }
 }
 

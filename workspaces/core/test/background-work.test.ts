@@ -217,3 +217,62 @@ describe('scheduled rounds', () => {
     assert.equal(plain.rounds.length, 3);
   });
 });
+
+describe('pending deferred work', () => {
+  test('[common-t1553] pending counts the deferred work until it settles, on the host and in a waitUntil alike, follows it with the background_work_pending gauge, and settle waits for the work deferred meanwhile', async () => {
+    const infra = testTool.infra();
+    assert.equal(backgroundWork.pending, 0);
+    await backgroundWork.settle();
+    let releaseFirst: (() => void) | undefined;
+    backgroundWork.defer(
+      new Promise<void>((resolve) => {
+        releaseFirst = resolve;
+      }),
+    );
+    let failSecond: ((e: unknown) => void) | undefined;
+    const kept: Promise<unknown>[] = [];
+    asl.run(
+      'http',
+      () => {
+        asl.defer(
+          new Promise<void>((_resolve, reject) => {
+            failSecond = reject;
+          }),
+        );
+      },
+      {
+        waitUntil: (work) => {
+          kept.push(work);
+        },
+      },
+    );
+    assert.equal(kept.length, 1);
+    assert.equal(backgroundWork.pending, 2);
+    let isSettled = false;
+    const settling = backgroundWork.settle().then(() => {
+      isSettled = true;
+    });
+    releaseFirst?.();
+    await testTool.until(() => backgroundWork.pending === 1);
+    // Work deferred while settle waits is waited for too.
+    let releaseThird: (() => void) | undefined;
+    backgroundWork.defer(
+      new Promise<void>((resolve) => {
+        releaseThird = resolve;
+      }),
+    );
+    failSecond?.(new Error('late'));
+    await testTool.until(() => backgroundWork.pending === 1);
+    assert.equal(isSettled, false);
+    releaseThird?.();
+    await settling;
+    assert.equal(backgroundWork.pending, 0);
+    const gauge = infra.metrics.get('background_work_pending');
+    assert.ok(gauge !== undefined);
+    assert.equal(gauge.kind, 'gauge');
+    testMatch.same(
+      gauge.calls.map((c) => `${c.op} ${String(c.value)}`),
+      ['inc 1', 'inc 1', 'dec 1', 'inc 1', 'dec 1', 'dec 1'],
+    );
+  });
+});

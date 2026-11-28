@@ -9,8 +9,11 @@ import {
 import { injectableDef, type KeyRef } from '../di/container.ts';
 import { MAX_TIMER_MS } from '../constants.ts';
 
-/** Stages whose hooks injectable classes can join. */
-export type HookStage = 'bootstrap' | 'ready' | 'drain' | 'shutdown';
+/**
+ * Stages whose hooks injectable classes can join. `verify` is no state of the lifecycle: its hooks
+ * run in `ready`, after every ready hook (`@OnVerify`).
+ */
+export type HookStage = 'bootstrap' | 'ready' | 'verify' | 'drain' | 'shutdown';
 
 /** Options of a lifecycle hook decorator. */
 export interface HookOptions {
@@ -50,6 +53,7 @@ export interface HookEntry {
 const NAMES: Readonly<Record<HookStage, string>> = {
   bootstrap: 'OnBootstrap',
   ready: 'OnReady',
+  verify: 'OnVerify',
   drain: 'OnDrain',
   shutdown: 'OnShutdown',
 };
@@ -113,6 +117,14 @@ const onReadyDef = builtin('leyyo.core.OnReady', () =>
     ...hookRules('ready'),
   }),
 );
+const onVerifyDef = builtin('leyyo.core.OnVerify', () =>
+  registry.define<HookOptions | undefined>({
+    fqn: 'leyyo.core.OnVerify',
+    targets: ['method'],
+    requiresClass: [injectableDef],
+    ...hookRules('verify'),
+  }),
+);
 const onDrainDef = builtin('leyyo.core.OnDrain', () =>
   registry.define<HookOptions | undefined>({
     fqn: 'leyyo.core.OnDrain',
@@ -133,6 +145,7 @@ const onShutdownDef = builtin('leyyo.core.OnShutdown', () =>
 const HOOK_DEFS: Readonly<Record<HookStage, DecoratorDef<HookOptions | undefined>>> = {
   bootstrap: onBootstrapDef,
   ready: onReadyDef,
+  verify: onVerifyDef,
   drain: onDrainDef,
   shutdown: onShutdownDef,
 };
@@ -144,6 +157,24 @@ export const OnBootstrap = onBootstrapDef.factory((options?: HookOptions) =>
 
 /** Runs the method once the application is locked and about to start running. */
 export const OnReady = onReadyDef.factory((options?: HookOptions) => onReadyDef.decorate(options));
+
+/**
+ * Runs the method after every `@OnReady` hook of every class, and after the loads they deferred
+ * (`lifecycle.defer`, units loaded by them), before the hub starts and the application counts as
+ * running: for checks that must see everything registered while ready (each relation names a
+ * source that some class registered). Ordering:
+ * - all `@OnReady` hooks end before the first `@OnVerify` hook starts, whatever the classes;
+ * - the verify hooks run among themselves in dependency order; `after` and `before` order them
+ *   only against other verify hooks;
+ * - a unit loaded while the application runs runs its verify hooks after its own ready hooks.
+ *
+ * A verify hook checks; it opens nothing and registers nothing (what it registered would miss the
+ * hooks before it). A throw or a timeout stops the start like a failing ready hook: the instances
+ * created so far are shut down and the state becomes `failed`.
+ */
+export const OnVerify = onVerifyDef.factory((options?: HookOptions) =>
+  onVerifyDef.decorate(options),
+);
 
 /** Runs the method when shutdown starts: stop taking new work and let running work finish. */
 export const OnDrain = onDrainDef.factory((options?: HookOptions) => onDrainDef.decorate(options));

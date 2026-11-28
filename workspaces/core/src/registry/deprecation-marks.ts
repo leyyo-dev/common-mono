@@ -6,8 +6,23 @@ export interface DeprecatedOptions {
   readonly since: string;
   /** The first version without it, `major.minor` (`3.0`) or `major.minor.patch`. */
   readonly removeIn: string;
-  /** What to use instead (`OrderService.place`, `leyyo.sales.PlaceOrder`); left out when nothing does. */
+  /**
+   * What to use instead (`OrderService.place`, `leyyo.sales.PlaceOrder`); left out when nothing does.
+   * On a route a path (`/v2/orders`) is sent as its successor (`deprecations.toHeaders`).
+   */
   readonly use?: string;
+  /**
+   * The day it was deprecated, `YYYY-MM-DD` (UTC): a route sends it as `Deprecation: @<epoch
+   * seconds>` (`deprecations.toHeaders`). Left out, no header is sent.
+   * @see RFC 9745
+   */
+  readonly deprecatedAt?: string;
+  /**
+   * The day it stops working, `YYYY-MM-DD` (UTC), after `deprecatedAt`: a route sends it as
+   * `Sunset: <IMF-fixdate>` (`deprecations.toHeaders`). Left out, no header is sent.
+   * @see RFC 8594
+   */
+  readonly sunset?: string;
 }
 
 /** The deprecation of a class itself, on its own metadata (a subclass is not deprecated by it). */

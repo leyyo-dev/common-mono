@@ -2,6 +2,7 @@ import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
 import {
+  backgroundWork,
   CommonConfig,
   config,
   deployment,
@@ -19,6 +20,7 @@ import {
   OnDrain,
   OnReady,
   OnShutdown,
+  OnVerify,
   ProviderTimeoutError,
   Registry,
   registry,
@@ -580,5 +582,117 @@ describe('hooks that run out of time (common-146)', () => {
     const skipped = lifecycle.reports.find((r) => r.target === 'Late');
     assert.ok(skipped?.error instanceof LifecycleTimeoutError);
     assert.equal(skipped.error.params['isSkipped'], true);
+  });
+});
+
+describe('verify hooks and deferred work (common-1549, common-230)', () => {
+  test('[common-t1554] stop waits for the deferred work still pending before the shutdown hooks, at most a hook time, then logs what is pending in one line; nothing waits without pending work', async () => {
+    onTestFinished(() => {
+      backgroundWork.$testReset();
+    });
+    const log: string[] = [];
+    @Injectable()
+    class Store {
+      @OnShutdown() close(): void {
+        log.push(`close, pending ${String(backgroundWork.pending)}`);
+      }
+    }
+    const first = setup([Store], 100);
+    await first.lifecycle.start();
+    let release: (() => void) | undefined;
+    backgroundWork.defer(
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }).then(() => {
+        log.push('audit written');
+      }),
+    );
+    setTimeout(() => release?.(), 20);
+    const records = logger.$testCapture();
+    await first.lifecycle.stop();
+    testMatch.same(log, ['audit written', 'close, pending 0']);
+    assert.equal(
+      records.some((r) => r.message === 'deferred work still pending at stop'),
+      false,
+    );
+
+    log.length = 0;
+    const second = setup([Store], 50);
+    await second.lifecycle.start();
+    backgroundWork.defer(new Promise<void>(() => undefined));
+    const started = performance.now();
+    await second.lifecycle.stop();
+    assert.ok(performance.now() - started < 1000);
+    testMatch.same(log, ['close, pending 1']);
+    testMatch.like(
+      records.filter((r) => r.message === 'deferred work still pending at stop'),
+      [{ level: 'warn', fields: { pending: 1, timeoutMs: 50 } }],
+    );
+  });
+
+  test('[common-t1555] verify hooks run after every ready hook and the loads they deferred, before running, in dependency order; a throw stops the start like a ready hook', async () => {
+    const log: string[] = [];
+    const holder: { lifecycle?: Lifecycle } = {};
+    @Injectable()
+    class Sources {
+      readonly names: string[] = [];
+      @OnVerify() check(call: HookCall): void {
+        log.push(`verify sources ${call.stage} ${String(this.names.length)}`);
+      }
+    }
+    @Injectable()
+    class Orders {
+      @Inject(Sources) accessor sources!: Sources;
+      @OnReady() ready(): void {
+        log.push('ready orders');
+        void holder.lifecycle?.defer(async () => {
+          await testTool.settle(20);
+          this.sources.names.push('late');
+          log.push('deferred load');
+        });
+      }
+      @OnVerify() check(): void {
+        log.push(`verify orders ${String(this.sources.names.length)}`);
+      }
+    }
+    @Injectable()
+    class Customers {
+      @Inject(Orders) accessor orders!: Orders;
+      @OnReady() ready(): void {
+        log.push('ready customers');
+      }
+    }
+    const { lifecycle } = setup([Sources, Orders, Customers]);
+    holder.lifecycle = lifecycle;
+    await lifecycle.start();
+    assert.equal(lifecycle.state, 'running');
+    testMatch.same(log, [
+      'ready orders',
+      'ready customers',
+      'deferred load',
+      'verify sources verify 1',
+      'verify orders 1',
+    ]);
+    await lifecycle.stop();
+
+    const closed: string[] = [];
+    @Injectable()
+    class Relations {
+      @OnReady() ready(): void {
+        closed.push('ready');
+      }
+      @OnVerify() check(): void {
+        throw new Error('relation source missing');
+      }
+      @OnShutdown() close(): void {
+        closed.push('closed');
+      }
+    }
+    const failing = setup([Relations]);
+    const error = await testTool.rejectionOf(failing.lifecycle.start());
+    assert.ok(error instanceof LifecycleHookError);
+    testMatch.like(error, { params: { stage: 'verify', member: 'check' } });
+    assert.equal(failing.lifecycle.state, 'failed');
+    testMatch.same(closed, ['ready', 'closed']);
   });
 });
