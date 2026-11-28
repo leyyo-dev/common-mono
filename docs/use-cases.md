@@ -1639,12 +1639,15 @@ await lifecycle.start();
   else `text` under `IS_LOCAL`, read from the config sources. On a developer machine the failed
   start is a readable block with the error's `why` and `fix` and every missing key; a pod with
   `LOG_FORMAT=json` gets one JSON line for its log pipeline.
+- A config read first in a lifecycle hook fails the hook with `LifecycleHookError`; the text line
+  still names every key to set, under `caused by: leyyo.core.ConfigLoadError [developer]` with its
+  `why` and `fix`.
 
 **Why it is shaped this way.** `config.load()` alone still builds no driver's section, so an
 imported driver that the application never configures makes no key required; the start knows
 which drivers were configured and checks exactly those.
 
-**common-u1500** common-t1497, common-t1498, common-t1499, common-t1501, common-t1502
+**common-u1500** common-t1497, common-t1498, common-t1499, common-t1501, common-t1502, common-t1536
 
 ## Settings next to config, and listeners of changes
 
@@ -1887,6 +1890,40 @@ metrics. Sending them through hooks would make traffic grow with the work instea
 **common-e1264** common-t704, common-t725, common-t729
 
 **common-d1265** common-t710, common-t730
+
+## A production hub never takes unsigned commands (2026-11-28)
+
+**Situation.** A service listens to the hub's commands over the company broker: log levels,
+watched errors, config values. The Secret with `HUB_VERIFY_KEY` was left out of the production
+deployment. Anyone who can publish to the broker could now send `logger.levels-changed` with
+`{"*":"silent"}` and blind every pod; the start logged one warning nobody read.
+
+**In NestJS.** There is no hub; a team that builds remote log levels or config pushes over a
+broker decides by itself whether and how they are signed, and nothing stops an unsigned setup from
+going to production.
+
+**What Leyyo offers.** In production (`DEPLOY_ENV`, else `NODE_ENV`, is `production`, and
+`IS_LOCAL` is not `true`) a hub area that listens with no key to check its messages stops the
+start: `hub.start()` throws `leyyo.core.hub.signature.required`, with the fix to set
+`HUB_VERIFY_KEY` (or `HUB_SIGNING_KEY`). In staging, test and development it stays the warning
+`leyyo.core.hub.signature.none`; a local run is quiet.
+
+```bash
+DEPLOY_ENV=production HUB_VERIFY_KEY="$(cat hub.pub.pem)" node dist/main.js
+```
+
+**What it brings.**
+
+- A missing key fails the deploy, before the pod takes any command, instead of a warning in a log.
+- Staging and development can try the hub before a central application signs anything.
+- The error says what to set; its page is `https://leyyo.dev/e-leyyo.core.hub.signature.required/`.
+
+**Why it is shaped this way.** A warning is read after the fact, while an unsigned command channel
+is open from the first second. Only production is strict, because only there does a forgotten key
+expose real services; a shared HMAC key still passes, with its own warning, since it signs and
+checks alike.
+
+**common-u1548** common-t1537
 
 ## One HTTP contract for the server and the client
 

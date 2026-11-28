@@ -687,21 +687,16 @@ manifest`).
 
 ### Moved from the common section (2026-11-22)
 
-- [cli-421][mid] Close the last gaps of `leyyo gen` found while typing scheduler-mono and
-  playbook-mono with it (2026-11-22; stream returns, utility-type aliases, indexed access,
-  `defineEndpoint` handlers and overrides, raw handlers and other repos' types as warnings done
-  2026-11-25):
-  - write an expression for inline object types (`{ limit: number; ... }`): needs a decision on the
-    FQN of the generated record, a public contract;
-  - give types of other repos (`PageQuery`, `HttpRequest`, `HookPollResponse`, `JobDeclaration`,
-    `JobControl`) an FQN and a record, in common-http, server, http and scheduler;
-  - decide whether "give unexported local types an FQN" is dropped: cli-436 (done) asks for
-    `export interface` instead;
-  - mapped types (scheduler's `StoredValue<T>`), function-type option fields and the global
-    `AbortSignal` are still problems.
-  - `leyyo gen` in scheduler-mono's base empties its `types.json` (768 lines; "the package has no FQN
-    prefix for its interfaces", `src/commands.ts`), so that file is edited by hand until gen can
-    write it (2026-11-25).
+- [cli-421][mid] Close the last gaps of `leyyo gen` found while typing scheduler-mono (2026-11-28:
+  the empty `types.json` no longer reproduces; function-type option fields and platform globals such
+  as `AbortSignal` are left out with a warning). Left: the user decides the FQN of the record
+  generated for an inline object type (`{ limit: number; ... }`; a public contract: scheduler's
+  `RunList.pagination`, the union members of `IsolatedRunNotice` / `IsolatedRunAnswer`) and whether
+  "give unexported local types an FQN" is dropped now that cli-436 asks for `export interface`; FQNs
+  and records for `PageQuery`, `HttpRequest`, `HookPollResponse`, `JobDeclaration`, `JobControl` in
+  common-http, server, http and scheduler; mapped types (`StoredValue<T>`) need a form in core's
+  type expressions first. scheduler's base reports 11 problems (7 inline object types, 4
+  `StoredValue`).
 - [cli-435][low] Let the namespace quick fix of `@leyyo/cli-ts` offer `defineNamespace()` without an
   argument (derived from the package, common-220) besides an explicit prefix (2026-11-22).
 
@@ -710,7 +705,6 @@ manifest`).
 - [cli-437][low] Keep the agent context of an application current: after `leyyo add` and `leyyo update`, list the `dist/llms.md` of the installed `@leyyo/*` packages in `AGENTS.md` (or a file it points to), so an agent reads the docs of the versions installed and of nothing else.
 - [cli-438][low] Add `leyyo mcp`, an MCP server for coding agents: the routes, config keys and manifest of the project, `leyyo doctor` and `leyyo fill` with their findings as JSON, and the search of cli-439.
 - [cli-439][low] Add `leyyo search <words> [--kind driver|validator|pipe|literal|error|config]`: find in the manifests of the published `@leyyo/*` packages (later market's catalog, common-54) what a project can use, with its FQN, package and site page, and `--json` for agents; `leyyo add` installs what it found.
-- [cli-460][mid] Verify with a real `npm run dev` that a stop ends the dev server: `WatchedCommand` of `gen --watch --run` now stops on SIGINT, SIGTERM and SIGHUP, waits up to 5 s after SIGTERM for the group, then SIGKILLs it, and kills the group again on exit (2026-11-25, not yet run end to end); the leyyo-site tutorial saw `node src/main.ts` left on port 3000 in 2 of 7 quick stops.
 - [cli-461][low] `leyyo g error` writes the message with its params (`Bike taken: {{bikeId}}, {{rentalId}}`) into both the class and `en.json`; without the i18n package the answer takes the `@ErrorDef` message, so the `en.json` copy is unused there. Decide which one the generator writes.
 - [cli-462][low] When a generator refuses an existing file (`g fqn` after `leyyo new` wrote `src/namespace.ts`), say that it exists and how to change it.
 - [cli-464][low] `leyyo.namespace.prefix` of package.json keeps the old value after a given prefix replaces it, and `doctor` does not see it; `g dto` writes `@Fqn(FQN)`, which is the intended short form (the class name is added), not a bug.
@@ -718,12 +712,6 @@ manifest`).
 ### From impala IAM (user, 2026-11-25)
 
 - [cli-470][low] Add `leyyo generate` kinds for a security provider (a subclass of a provider of `@leyyo/security-*`, with `@Fqn(FQN)`) and a policy (leyyo-site `/tutorial-security/`, 2026-11-25).
-- [cli-502][mid] Let an explicit `@Field` win over `@Infer` on a relation or enum field
-  (`@Field('object') @Relation(...) brand?: { id: string }`): `leyyo gen` still tries to write the
-  TS type and fails with "this kind of type has no type expression" (leyyo-site,
-  /tutorial-entities/, 2026-11-27)
-- [cli-503][mid] Refuse two types that share one FQN in `leyyo gen` (`velo.rentals.BikeRef` declared
-  in two files is merged silently today) (leyyo-site, /tutorial-entities/, 2026-11-27)
 
 ## cloud
 

@@ -645,8 +645,13 @@ change itself swallowed because it was written after the change, or `errors.watc
   one uses `HUB_SIGNING_KEY`. They only add separation when different publishers publish different
   areas (a config server holding only the config key cannot silence the logs); with one central
   application they add keys to manage and nothing else, so one key is the default.
-- **Without a key** everything works as before; the hub logs one warning at start outside local
-  runs (`IS_LOCAL`), naming the risk.
+- **Without a key** the downstream messages are taken unsigned; the hub logs one warning at start
+  outside local runs (`IS_LOCAL`), naming the risk (`leyyo.core.hub.signature.none`). In
+  production (`DEPLOY_ENV`, else `NODE_ENV`, is `production`, and `IS_LOCAL` is not `true`) a hub
+  area that listens without a key stops the start instead: `hub.start()` throws the
+  `DeveloperError` `leyyo.core.hub.signature.required` (decided 2026-11-28, common-1493). A warning
+  is read after the fact, while an unsigned command channel is open from the first second; staging
+  and development keep the warning, as a team trying the hub there may have no signer yet.
 - **Audit before apply.** A change of the logger levels or of the watched errors writes its audit
   line before it is applied, at `warn`, through a logger under `leyyo.audit` (tagged `audit`),
   which the over-the-air level rules of `@leyyo/log-levels` never reach: a `*: silent` can no

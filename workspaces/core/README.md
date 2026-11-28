@@ -431,6 +431,29 @@ developer machine prints them under the error:
 The JSON log keeps `where`, `hint` and `fix` as fields. They never hold values that may be
 personal data or secrets: keys, field paths and type names only.
 
+The text log shows the causes of an error too, nearest first, each under the error as
+`caused by: <name> [key, group]: <message>`; a developer error among them keeps its `where`,
+`why`, `fix` and `docs` lines, and the stack of the error follows the causes. So a developer error
+that another error wraps still tells what to do: a config that cannot load inside a lifecycle hook
+fails the hook with `LifecycleHookError`, and its `ConfigLoadError` names every key to set under
+it:
+
+```text
+12:03:41.002 ERROR leyyo.core.Lifecycle  application start failed  durationMs=38
+  leyyo.core.LifecycleHookError: bootstrap hook Fleet.open failed
+  caused by: leyyo.core.ConfigLoadError [developer]: Config could not be loaded
+    why:   The config is checked as a whole at start; every key that does not fit is listed, so one run shows them all.
+    fix:   Correct these keys (environment, .env or the config files), or unset them for their defaults:
+           SC_POSTGRES_HOST: ...
+    at Fleet.open (src/fleet.ts:12:12)
+```
+
+- A cause that is not a developer error gets its head line only; one an earlier line already
+  wrote (`alreadyLogged`) is left out.
+- At most 10 causes are written; the rest are counted on one line, `caused by: …: [+3 more]`.
+- The JSON log carries the same causes in the `causes` field of the error.
+- Every line is escaped on its own, so a message or a fix never forges a line.
+
 A key of leyyo (`leyyo.*`) has a page of its own on the site, `https://leyyo.dev/e-<key>/`: what
 happened, why, how to fix it and the tests that show it (an agent reads its `.md` twin). The error
 and the warning carry it as `address` (`DeveloperError.addressOf(key)` for a key alone), the JSON
@@ -475,6 +498,28 @@ The core warns at start for:
 | `leyyo.core.messaging.policy.outside` | a messaging target is used outside its policy                                                                                                                                                                                    |
 | `leyyo.core.types.major.differs`      | an installed types package has another major version than its referrer expects                                                                                                                                                   |
 | `leyyo.core.lazy.loaded.at.start`     | a class marked `@Lazy()` is loaded at start: it has no record, or another module imported its file (see "Lazy classes from records")                                                                                             |
+
+**A hub without a key in production.** A hub area that listens (it has downstream channels or a
+resync, and the hub has a transport for it) with no key to check the messages
+(`HUB_VERIFY_KEY`, `HUB_SIGNING_KEY`, or a key of its own area) would take commands from anyone
+who can publish to the transport: they change log levels, watched errors and config values. In
+production the start stops instead, with the `DeveloperError` `leyyo.core.hub.signature.required`
+from `hub.start()`; elsewhere it stays the warning `leyyo.core.hub.signature.none`.
+
+- Production is `CommonConfig.deployEnv === 'production'`: `DEPLOY_ENV`, else `NODE_ENV`, of the
+  loaded config. A process that states neither is `development` there, so it only warns.
+- A local run is `IS_LOCAL=true` (`CommonConfig.isLocal`): it neither stops nor warns, also with
+  `DEPLOY_ENV=production`.
+- Without a loaded config the hub neither stops nor warns.
+- `staging`, `test` and `development` outside a local run warn once.
+- A shared (HMAC) key passes in production too, with the warning
+  `leyyo.core.hub.signature.shared`; the central application should sign with an Ed25519 private
+  key (`HUB_SIGNING_KEY`, PEM) and the services hold its public key (`HUB_VERIFY_KEY`).
+
+Why it stops instead of warning: a warning in a pod's log is read after the fact, while an
+unsigned command channel is open from the first second; anyone who reaches the broker or the hook
+server could silence every service's logs. Staging and development keep the warning, since a
+team trying the hub there may have no central application to sign yet.
 
 `leyyo.core.lazy.stale.record` is logged later, when a lazy class loads and its declaration
 differs from its generated record. `leyyo.core.isolated.loaded.in.main` is logged when a class
@@ -542,7 +587,9 @@ else `NODE_ENV`. Outside Kubernetes a process that sets neither runs as `develop
 developer's machine needs nothing. In a pod (Kubernetes sets `KUBERNETES_SERVICE_HOST` in every
 one) neither is a developer error at start, `leyyo.core.environment.unset`: a pod states its
 environment, since running as `development` would make the entity schema at start and turn on
-development checks. Set `DEPLOY_ENV` in every deployment (env or ConfigMap).
+development checks. Set `DEPLOY_ENV` in every deployment (env or ConfigMap). With `production`
+a listening hub needs a key to check its commands (`leyyo.core.hub.signature.required`, see
+"Developer warnings").
 
 The security checks read `deployment.environment` instead: the stated environment, and
 `production` while neither key is set. A process that forgot the key outside Kubernetes keeps the
