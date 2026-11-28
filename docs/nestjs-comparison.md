@@ -801,7 +801,7 @@ Where Leyyo helps:
   endpoints or public methods) is checked by `leyyo/max-endpoints` and `leyyo/max-methods` of
   `@leyyo/cli-eslint` in the editor, `leyyo doctor` and CI, no longer at start.
 - `leyyo dev`: after `npm install`, a running service in one command. The CLI's catalog maps the
-  driver packages to their servers (`@leyyo/sql-postgres` -> `my-postgres`); it pulls, runs or starts each
+  driver packages to their servers (`@leyyo/sql-postgres` -> `ly-postgres`); it pulls, runs or starts each
   container from its catalog (never stopping or removing one), fills the missing variables of
   `.env`, starts the Aspire Dashboard and runs the service in watch mode with OTLP pointed at it,
   so the traces show up at once; a port clash stops it before anything runs. The Nest CLI starts

@@ -318,7 +318,7 @@ Yok (2026-11-08).
     ilişki decorator'ları, `@Column`; ayarlar `@leyyo/sql-postgres`'ten, havuz kendisinin.
   - 0.1.5: pair ve search (`@InPair`, `@Search`, `@SearchIndex`, `OrmListing`) Mongoose ve
     TypeORM'da; Prisma'da setup seçenekleriyle gelecek.
-  - Testler `my-postgres` ve `my-mongo`'ya karşı geçiyor. Kalanlar `docs/todo.md`'nin `orm-*` maddelerinde
+  - Testler `ly-postgres` ve `ly-mongo`'ya karşı geçiyor. Kalanlar `docs/todo.md`'nin `orm-*` maddelerinde
     (Mongoose ve TypeORM metrikleri, diğer veritabanları, MikroORM).
 - **2026-11-08, 0.1.22:** orm-mono'nun açık maddeleri bitti:
   - Prisma: MySQL (`PrismaMariaDb`), SQL Server (`PrismaMssql`), SQLite (`PrismaBetterSqlite3`);
@@ -329,6 +329,6 @@ Yok (2026-11-08).
   - MikroORM: metrikler (Kysely dialect'i üzerinden), MySQL, SQL Server, SQLite.
   - Drizzle: tablolar `@Field`'dan (`drizzleTables.of`, `@DrizzleTable`), MySQL, SQLite.
   - Sequelize: metrikler (`sequelize_queries_total`), MySQL, SQL Server, Oracle, SQLite.
-  - Testler `my-postgres`, `my-mysql`, `my-mssql`, `my-oracle` ve geçici SQLite dosyalarına karşı
+  - Testler `ly-postgres`, `ly-mysql`, `ly-mssql`, `ly-oracle` ve geçici SQLite dosyalarına karşı
     geçiyor. Kalanlar (MikroORM'da SQL Server metrikleri ve Oracle, Drizzle'da SQL Server ve Oracle)
     `docs/todo.md`'nin `orm-*` maddelerinde; ikisi de kütüphanelerin desteğini bekliyor.

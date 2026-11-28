@@ -211,8 +211,13 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 - [common-78][low] Write a benchmark of Leyyo against NestJS (NestJS findings, 2026-11-14).
 - [common-83][low] Decide what happens to the staged entries of the root `~/projects/leyyo` repo (old
   component links).
-- [common-84][low] Decide about `Fener77!!` committed in 13 repos (tests, `playbook/hook/.env.example`)
-  before any of them goes public.
+- [common-84][low] Phase 2 (the user, 2026-11-28): rewrite a repo's git history to drop the old local test password `Fener77!!`
+  right before that repo goes public, one repo at a time (the user, 2026-11-28): a backup first,
+  then `git filter-repo --replace-text`, a force push (allowed for this by the user), and the other
+  sessions told to fetch again. 21 repos hold it in their history (broker, cache, cli, columnar,
+  common, docker-compose, document, email, history, legacy, mqtt, nest-vs-leyyo, newsql, playbook,
+  pubsub, queue, samples, scanner, search, site, sql); nest-vs-leyyo-mono first (public around
+  2027-01-01). No working tree holds it since 2026-11-28 (leyyo dck.2.5).
 - [common-86][low] Decide the `@leyyo` proxy of Verdaccio to npmjs while the npm scope `@leyyo` is not
   the org's; with it, whether `create-leyyo` goes to npmjs and what happens to the 32 old
   `@leyyo/*` packages there (deprecate or leave).
@@ -446,7 +451,7 @@ See `docs/security-review-2026-11.md`.
 
 - [broker-3][acc] **AWS and Azure against real servers** (2026-11-08): `@leyyo/broker-aws` was last run
   against LocalStack before the `dsr` migration; `localstack/localstack:latest` now asks for an
-  account token (`LOCALSTACK_AUTH_TOKEN`), so `my-localstack` does not start. Run its suite with
+  account token (`LOCALSTACK_AUTH_TOKEN`), so `ly-localstack` does not start without `LOCALSTACK_AUTH_TOKEN` in `test-containers/.env` of leyyo/docker-compose. Run its suite with
   `BROKER_AWS_ENDPOINT` (LocalStack with a token, or a real account). `@leyyo/broker-azure` has
   not run against Service Bus or its emulator; run it with `BROKER_AZURE_CONNECTION_STRING`. Their
   replay (`isKept`: the SQS queue and the `dead-letters` subscription of `<topic>.dlq`, 2026-11-12)
@@ -499,7 +504,7 @@ See `docs/security-review-2026-11.md`.
 
 ### Later
 
-- [bucket-278][low] Make the gaps of the shared `bucketSuite` apply again: it reads the gap key with `^\[\d+\.([\d.]+)\]`, which never matches titles like `[bucket-t47]`, and SeaweedFS still declares its gap as `'1.3'`; so bucket-t47 fails on my-seaweedfs although a gap is declared (found 2026-11-27). Key gaps by test id and check the sibling suites (`serverSuite`, the other `*Suite`s) for the same pattern.
+- [bucket-278][low] Make the gaps of the shared `bucketSuite` apply again: it reads the gap key with `^\[\d+\.([\d.]+)\]`, which never matches titles like `[bucket-t47]`, and SeaweedFS still declares its gap as `'1.3'`; so bucket-t47 fails on ly-seaweedfs although a gap is declared (found 2026-11-27). Key gaps by test id and check the sibling suites (`serverSuite`, the other `*Suite`s) for the same pattern.
 - [bucket-1][acc] **Real servers.** The S3 drivers have run on local MinIO, Garage, SeaweedFS and Ceph
   RGW only (Ceph not since the vendor packages, 2026-11-08), GCS on fake-gcs-server only, Azure on
   Azurite only. Run the suites of `@leyyo/bucket-aws` (`BUCKET_AWS_NAME`, `_REGION`), `-r2`, `-b2`,
@@ -736,6 +741,19 @@ manifest`).
 
 - [cli-470][low] Add `leyyo generate` kinds for a security provider (a subclass of a provider of `@leyyo/security-*`, with `@Fqn(FQN)`) and a policy (leyyo-site `/tutorial-security/`, 2026-11-25).
 
+### Test containers (2026-11-28)
+
+- [cli-546][low] Let `leyyo dev` start its servers through a compose file instead of `docker run`: its
+  catalog equals the `ly-*` services of leyyo/docker-compose's `test-containers/compose.yaml`
+  since 2026-11-28 (names, `ly-*` host ports, `leyyo` / `Foobar123!!`, named volumes, the network
+  `ly`), but a container it creates with `docker run` carries no compose labels, so a later
+  `docker compose --profile <name> up -d` stops at the taken name, and a network `ly` it created
+  may be refused by compose for its missing label. A published CLI cannot read leyyo's compose
+  file from a developer's machine, so: ship a compose file as an asset of `@leyyo/cli` (or render
+  one from `catalog.json`), run
+  `docker compose -p leyyo-resources -f <file> --profile <server> up -d`, keep the overrides of `~/.leyyo/dev.json` and `leyyo.dev` (a generated override file),
+  and decide whether a developer may point `leyyo dev` at another compose file (leyyo's own).
+
 ## cloud
 
 ### Accounts (2026-11-22)
@@ -843,7 +861,7 @@ application attaches, tied to records; see its `docs/design.md`. Nothing is open
 - [document-2][nth] **More drivers**: the rest of `workspaces.md`; CouchDB only when a project needs one
   (`docs/design.md` D6).
 - [document-4][acc] **Cosmos DB against an account**: the shared suite of `@leyyo/document-cosmos` passes
-  on the Linux emulator (`vnext-preview`, `my-cosmos`, 2026-11-07), which is a separate
+  on the Linux emulator (`vnext-preview`, 2026-11-07; now `ly-cosmos`), which is a separate
   implementation on PostgreSQL. Run it once on a real account (`DOCUMENT_COSMOS_ENDPOINT`,
   `DOCUMENT_COSMOS_KEY`): the ETag on a batch delete, the read checks by patch (`docs/design.md`
   section 3) and `BETWEEN` in parentheses were seen only there.
@@ -1932,7 +1950,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 - [site-33][low] Record the runs against real servers per repo in `docs/real-runs.json` (the site's `/package-status/` "Last real run" column is built, 2026-11-25): `{ "runs": [ { "package": "@leyyo/graphdb-neptune", "target": "Amazon Neptune 1.4", "kind": "account", "date": "2026-11-25", "result": "pass", "tests": 41 } ] }`, append-only (the site keeps the newest line per package and target); `kind` is `account` (a cloud service or a paid plan), `server` (a real server the team runs), `container` (an image of the Docker catalog) or `emulator`; `result` is `pass` or `fail`, `date` `YYYY-MM-DD`, `tests` optional.
   - A helper in `@leyyo/test` (or the shared suites) appends a line when a suite that needs a real server ran, only when its env keys were set, so a skipped suite writes nothing.
-  - Then the runs known already: Couchbase on `my-couchbase` (container), the emulator runs of Bigtable, Azurite and the Pub/Sub emulator.
+  - Then the runs known already: Couchbase on `ly-couchbase` (container), the emulator runs of Bigtable, Azurite and the Pub/Sub emulator.
 - [site-12][low] Let people try Leyyo in the browser (StackBlitz, WebContainers), after checking that they run Node.js 24 (the floor since 2026-11-25). It also needs leyyo 2.x on the public npm registry (registry.npmjs.org has `@leyyo/core` 1.1.3); publishing there is the user's decision.
 
 ## sms
@@ -2085,10 +2103,11 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
     (common-218); now, in every base: `eager: true` with `request` is a developer error, and
     `request` is refused while an inbound user (consumer, worker, subscriber) is mounted on the
     connection.
+  - Decided (the user, 2026-11-28, the proposal): which drivers take `request` (sql, document, cache, entity adapters) is settled when the edge provider (common-218) is built, not before; until then every driver stays `process` only.
 - [sql-23][low] Connect on the first call instead of at `@OnBootstrap` where the scope is a request; `connect()` is already idempotent (`base.ts` near 293) (`docs/edge.md`, "After 1.0").
 - [sql-24][low] Add edge drivers: Neon serverless (an optional client factory for `pg.Pool` in `postgres.ts` near 24), PlanetScale, D1, libsql/Turso, TiDB serverless (`docs/edge.md`, "After 1.0").
 - [sql-313][low] Find why knex `[sql-t123]` (knex on the pool of Oracle) times out on one of its
-  pools against `my-oracle`; it fails without the changes of 2026-11-27.
+  pools against `ly-oracle`; it fails without the changes of 2026-11-27.
 - [sql-314][low] Decide whether the knex and Kysely layers open lazily too: they still open at their
   bootstrap and re-export `knex` / `kysely` from their main entries, because `kx.native` is
   synchronous (broker-308, 2026-11-27).
@@ -2203,7 +2222,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [vector-6][nth] **Batches**: `upsert` sends one request; large loads split by the application.
 - [vector-7][nth] **Index options**: HNSW parameters (`m`, `efConstruction`, `ef`) per collection.
 - [vector-8][acc] **Weaviate suite** (2026-11-08): not run after the `dsr` migration; `cr.weaviate.io` did
-  not resolve on the developer machine, so `my-weaviate` could not be pulled. Run it with
+  not resolve on the developer machine, so the image could not be pulled. Run it on `ly-weaviate` with
   `VECTOR_WEAVIATE_HTTP_HOST`, `_HTTP_PORT`, `_GRPC_PORT`.
 - [vector-9][nth] **SQLite sharing**: `VectorSqlite` always opens its own connection, since sqlite-vec
   needs `allowExtension` in `.native(...)` and `shareOf` never shares a root with `.native(...)`.
