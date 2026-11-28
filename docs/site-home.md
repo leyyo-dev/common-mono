@@ -1036,7 +1036,7 @@ Dropped: no real difference is left against NestJS 12.5.1. Its claim "Nest has n
 `node:http`, beside the Express and Fastify adapters, and switching the adapter is one line there
 too. What is left (raw `@Req`/`@Res` types and middleware that belong to the adapter) is small.
 The leyyo side holds (`FastifyProvider`, `ExpressProvider`, `NodeHttpProvider`, the shared
-`serverSuite` of `@leyyo/server/testing/suite`); card 17 stays the portability card, its result line
+`serverSuite` of `@leyyo/server-testing`); card 17 stays the portability card, its result line
 names Express, Fastify, bare Node, Azure and GCP.
 
 ### 17. Serverless without a wrapper

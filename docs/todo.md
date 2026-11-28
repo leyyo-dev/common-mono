@@ -14,12 +14,6 @@ is in `docs/STATUS.md`.
 
 - [common-1460][mid] Bring `docs/nestjs-comparison.md` up to date (the user, 2026-11-27: mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`): the measured results of leyyo-dev/nest-vs-leyyo-mono (26 scenarios) with the claims Nest disproved (A7, A9, A26, A28) and weakened (A1, A11, A24); section 26 "Defects against defects", whose leyyo items are fixed or moved; federation exists (no router of its own); Node `>=24`; the trade-offs and the pros-and-cons pages of the site.
 
-- [common-1449][mid] Finish moving the Vitest suites out of the production packages (decided 2026-11-28: one `@leyyo/<name>-testing` per monorepo in `workspaces/testing`; done uncommitted in 27 repos and cli-mono, measured: a `leyyo new` app on the changed `@leyyo/server` installs 29 packages without vitest under `npm ci --omit=dev`, against 77 with it):
-  - broker-mono and queue-mono: not moved yet, their trees had another session's changes (`workspaces/aws/src/aws.ts`, `workspaces/nats/src/nats.ts`); apply the same move (`@leyyo/broker-testing`, `@leyyo/queue-testing`).
-  - Publish each repo's base package and its new `-testing` package together; `@leyyo/cli-eslint` (its test sources now include `workspaces/testing/src`) before the local ESLint overrides of delayed, email, file, payment, scanner, sms and webhook are dropped.
-  - After `@leyyo/sql-testing` is published: newsql-mono's four drivers import `sqlSuite` from `@leyyo/sql-testing` (dev dependency) instead of `@leyyo/sql/testing/suite`.
-  - Rerun the footprint of common-232 (nest-vs-leyyo-mono `workspaces/footprint`) once `@leyyo/server` is published and update its table and `docs/benchmark.md`.
-
 - [common-1429][low] Field-path errors for async checks on routes without an entity (the user, 2026-11-26, from the NestJS comparison): entity-610 covers CRUD through the repository hooks; a custom route has only an input-stage `defineCheck`, one error, not a field-path 422 joined with the others.
   - A `stage` option on enrichers: `request` (the default, before the input pipeline: the fetch depends on context values such as the caller or the tenant) and `input` (after the DTO is checked: the fetch depends on the input, ids or a coupon code).
   - A check or rule reports field-path errors into the same 422, in the body shape of the input pipeline and entity-610.

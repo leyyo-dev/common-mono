@@ -2628,6 +2628,44 @@ walk bounds the work. A union's trial of a member stops at its first problem, as
 
 **common-u1474** common-t1468, common-t1469, common-t1470, common-t1471
 
+## Drivers keep their shared tests without shipping Vitest (2026-11-28)
+
+**Situation.** Every cache driver must pass the same tests, so the cache base ships them for the
+drivers and for a project's own driver. A test needs Vitest; a package that exports it declares
+Vitest, and an application installed with `npm ci --omit=dev` still pulls a test runner into
+production through the base.
+
+**In NestJS.** There are no shared driver tests: each community driver writes its own, and a
+helper that imports Jest stays in the driver's tests or ends up as a dependency of the package.
+
+**What Leyyo offers.** The suites that import Vitest live in a package of their own per
+monorepo, `@leyyo/<name>-testing` (`workspaces/testing`), which a driver or an application takes
+as a dev dependency next to Vitest:
+
+```bash
+npm install --save-dev vitest @leyyo/cache-testing
+```
+
+```ts
+import { cacheSuite } from '@leyyo/cache-testing';
+
+cacheSuite(1, (prefix) => CacheRedis.create(prefix).configure({ url, prefix }).attach());
+```
+
+No other published package declares Vitest, except the test kit `@leyyo/test`. `@leyyo/<x>/testing`
+of a base keeps the memory drivers, fakes and helpers, which need no Vitest. `@leyyo/cli-eslint`
+counts `workspaces/testing/src` as test sources (`node:assert` and `$test` calls are allowed
+there), and `leyyo doctor` marks a `-testing` package `stable`, like a `-types` package.
+
+**What it brings.**
+
+- A production install carries no test runner, whichever leyyo packages it uses.
+- Every driver, also one written outside Leyyo, still runs the same tests as the drivers of the
+  monorepo.
+- One import tells a reader that the file is a test: the package name says it.
+
+**common-u1570** cache-t46, sql-t25, cli-t433, cli-t554
+
 ## At parity with NestJS
 
 Some features of these packages work about as well in Nest, natively or with a well-known package,

@@ -12,7 +12,7 @@ Read only: every finding became a to-do item in `docs/todo.md`; nothing was fixe
 | Data protection                  | leyyo/protect-mono: `workspaces/base`, `entity`                                                                       |
 | The input pipeline               | leyyo/core: `src/pipeline`, `src/types/walk.ts`, `src/types/cast.ts`, the casts of `src/types/builtins.ts`            |
 
-The base is the input fuzz suite of server-313 (`server-mono/workspaces/base/src/testing/suite/input-suite.ts`):
+The base is the input fuzz suite of server-313 (`server-mono/workspaces/testing/src/input-suite.ts`):
 every provider hands the handler objects whose `__proto__`, `constructor` and `toString` are own keys,
 flat query keys, JSON for `+json`, text for XML and bytes for the rest. The review took those inputs
 and followed them through the pipeline and into the security, caller and protect code.
