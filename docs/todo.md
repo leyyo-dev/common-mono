@@ -260,13 +260,6 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-151][low] Export the dependency graph of an application (providers, units, routes, middleware)
   as JSON and Mermaid from the registry and the container, as nestjs-spelunker and Nest Devtools
   do.
-- [common-156][mid] Take the controllers and handlers of server-mono (HTTP `httpServer.mount`),
-  websocket (`server.ts` near 449), grpc (`server.ts` near 490), graphql (`resolverClasses()`),
-  scheduler (`scheduler.ts` near 561), the AsyncAPI document of doc-mono (`asyncapi.ts` near 602)
-  and the migrate hooks (`hooks.ts` near 27) from the application's container
-  (`containerOf(this).classesBy(def)`), as common-152 did for broker, queue, MQTT, pub/sub and the
-  OpenAPI host on 2026-11-22; server-mono's test server-t155 relies on the old behavior. cqrs handlers
-  and app-events are already right.
 - [common-155][low] Tidy `docs/standards.md` (found by the site session, 2026-11-22): 24 standards
   have no `@see` in any source (AMQP 0-9-1, MQTT, Prometheus, W3C Baggage, RFC 7519, PCI DSS, ...;
   the list is in `~/.claude/orgs/leyyo/notes/site-pipes-2026-11-20.md`): add the tag where the code
@@ -293,14 +286,6 @@ the settings, what changes while running, and its page on the site (site-1).
 
 ### Release, more proposals (user, 2026-11-22)
 
-- [common-230][mid] Decide and build the `removed.json` of `@Deprecated` (the rest is built,
-  2026-11-28: core, the route headers of leyyo/server-mono, `deprecated: true` of leyyo/doc-mono,
-  the manifest's `deprecations`, the build's warning when the JSDoc `@deprecated` and the decorator
-  disagree, the `## Deprecated` of `llms.md`). Open for the user: what the build writes into
-  `removed.json` and where it keeps it between builds (`dist/` is cleaned): a committed ledger per
-  package that `leyyo-build manifest` fills from the previous manifest (what had `removeIn` and is
-  gone now), or the removal plan by version (`{ "3.0": [fqn, ...] }`) from the current
-  deprecations; the site's own ledger (`src/data/removed.json`) would then read it.
 - [common-231][mid] Secure the supply chain of the release (with common-223): `leyyo-build sbom` is built (2026-11-28, CycloneDX into `dist/`); left: run it in every repo's release steps after the last build (with common-1550), npm provenance (publishing from GitHub Actions, with the devops topic), 2FA on the npm account (the user), an OpenSSF Scorecard of the public repositories.
 - [common-1289][low] Refuse a route path with a partial param (`:name.ext`, `:a-:b`) when
   `@leyyo/common-http`'s `routesOf` reads it (today it reads `name.ext` as a param name);
@@ -1929,7 +1914,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### From an outside review of the site (user, 2026-11-24)
 
-- [site-28][low] Show the rest of the versions per API on the site, from the manifest: a "since 2.1" mark on every object (waits for common-1296), and a deprecated mark on every object of the catalogs (error, literal, environment key, ...) with a page of every deprecated object, its replacement and removal version (waits for common-230); the package docs at `/p-<name>.md` show the latest version only, and version folders wait for the first major after 1.0 (the user, 2026-11-24). Removed and moved objects, env keys and developer error keys keep their pages (done 2026-11-25, ledger `src/data/removed.json` of the site).
+- [site-28][low] Show the rest of the versions per API on the site, from the manifest: a "since 2.1" mark on every object (waits for common-1296), and a deprecated mark on every object of the catalogs (error, literal, environment key, ...) with a page of every deprecated object, its replacement and removal version, and the removed ones from `dist/leyyo.removed.json` of each published package (built 2026-11-28, common-230); the package docs at `/p-<name>.md` show the latest version only, and version folders wait for the first major after 1.0 (the user, 2026-11-24). Removed and moved objects, env keys and developer error keys keep their pages (done 2026-11-25, ledger `src/data/removed.json` of the site).
   - Whoever removes or renames an FQN, an env key or a developer error key publishes the package with its version raised before the site regenerates: the ledger records the local version as "removed in".
 - [site-30][low] Add a version selector at the top right (the user, 2026-11-24), once a second line exists: the lines of the platform (`current`, `/v2/...`), Starlight's header overridden with a component of its own (the pages are `.astro` pages, so the `starlight-versions` plugin, which versions `src/content/docs`, does not cover them); on an `o-`, `n-` or `e-` page it leads to the same address in the other line, or says "removed in" / "added in" from `removed.json` and `since` (site-28); older lines point their canonical to the current page. Older lines keep only the `.md` twins of the reference pages (`e-`, `o-`, `n-`, `c-`; the user, 2026-11-25): one line of them is about 9000 files, and Cloudflare serves at most 20000 per version.
 
@@ -2305,3 +2290,4 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### Edge readiness (user, 2026-11-22)
 
 - [widecolumn-21][low] Add a driver over the Astra Data API for edge (`docs/edge.md`, "After 1.0").
+- [delayed-78][low] Mount delayed jobs from the application's container (`containerOf(this).classesBy(def)`), not the registry (`delayed-jobs.ts` near 356, `job-catalog.ts` near 91), as common-152 and common-156 did for the other hosts (found 2026-11-28).
