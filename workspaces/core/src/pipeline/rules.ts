@@ -30,7 +30,15 @@ import { classOfNode } from '../types/type-registry.ts';
 import { ruleSets, type RuleSet, type RuleSetKind, type RuleSetRef } from './rule-set.ts';
 import { contractNames } from '../types/contract-names.ts';
 import type { TypeNode } from '../types/node.ts';
-import type { TypeDef, TypePropertyContext, WalkContext } from '../types/walk.ts';
+import {
+  FAILED,
+  type TypeDef,
+  type TypeProperty,
+  type TypePropertyContext,
+  type Visited,
+  type WalkContext,
+} from '../types/walk.ts';
+import { RuleViolationError } from './rule-violation.error.ts';
 import { dynamicOptions } from './dynamic.ts';
 import { scopeNodeOf, type RuleScope } from './scope.ts';
 
@@ -1500,8 +1508,10 @@ function impliedRules(
 
 const formatTypes = new Map<string, TypeDef | undefined>();
 
-// A type expression may name a validator's FQN: the type casts to the validator's primitive, and
-// the field gets the validator (and its canonical pipe) implied (`impliedRules`).
+// A type expression may name a validator's FQN: the type casts to the validator's primitive. On a
+// DTO field's own value the field gets the validator (and its canonical pipe) implied
+// (`impliedRules`, with the options of the record, groups and `@ValidateIf`); anywhere else (the
+// whole input, an item, a key or a value) the type runs them itself (`formatType`).
 /**
  * The type of a type alias of a union (`type Payment = Card | Transfer`): with a discriminant the
  * member is picked by the literal of that field (`kind: 'card'`), so a value matches one member
@@ -1568,19 +1578,76 @@ setFormatTypeProvider((name) => {
     const primitive = spec === undefined ? undefined : resolveType(primitiveOfSpec(spec));
     formatTypes.set(
       name,
-      primitive === undefined
+      spec === undefined || primitive === undefined
         ? undefined
-        : {
-            name,
-            apply: (value, _args, ctx) => primitive.apply(value, [], ctx),
-            // The format masks its values as its validator does (`e***@mail.example`).
-            ...(spec?.mask === undefined ? {} : { mask: spec.mask }),
-            ...(primitive.properties === undefined ? {} : { properties: primitive.properties }),
-          },
+        : new FormatTypeDef(name, spec, primitive),
     );
   }
   return formatTypes.get(name);
 });
+
+/**
+ * The type of a format (a validator named as a type): it casts to the validator's primitive; a
+ * value that is not a DTO field's own (whose field checks it, `impliedRules`) also gets the
+ * canonical pipe (in cast mode) and the validator, and fails with a `RuleViolationError` of it.
+ * Outside a DTO the canonical pipe's owner is this class.
+ */
+class FormatTypeDef implements TypeDef {
+  readonly name: string;
+  readonly mask?: (value: unknown) => unknown;
+  readonly properties?: Readonly<Record<string, TypeProperty>>;
+  private readonly _spec: ValidatorSpec<unknown>;
+  private readonly _primitive: TypeDef;
+  private readonly _node: TypeNode;
+
+  constructor(name: string, spec: ValidatorSpec<unknown>, primitive: TypeDef) {
+    this.name = name;
+    this._spec = spec;
+    this._primitive = primitive;
+    this._node = parseType(name);
+    // The format masks its values as its validator does (`e***@mail.example`).
+    if (spec.mask !== undefined) {
+      this.mask = spec.mask;
+    }
+    if (primitive.properties !== undefined) {
+      this.properties = primitive.properties;
+    }
+  }
+
+  apply(value: unknown, _args: readonly TypeNode[], ctx: WalkContext): Visited {
+    if (ctx.isFieldSelf) {
+      return this._primitive.apply(value, [], ctx);
+    }
+    const spec = this._spec;
+    const canonical =
+      ctx.mode === 'cast' && spec.canonical !== undefined ? pipeOf(spec.canonical) : undefined;
+    const input = this._transform(canonical?.mode === 'beforeCast' ? canonical : undefined, value);
+    const cast = this._primitive.apply(input, [], ctx);
+    if (cast === FAILED) {
+      return FAILED;
+    }
+    const out = this._transform(canonical?.mode === 'beforeValidate' ? canonical : undefined, cast);
+    const params = spec.check(out, undefined, ctx);
+    if (params !== undefined) {
+      ctx.violation(RuleViolationError.of(spec, ctx.path, params));
+      return FAILED;
+    }
+    return out;
+  }
+
+  /** The value through the canonical pipe, when it runs at this step. */
+  private _transform(pipe: PipeSpec<unknown> | undefined, value: unknown): unknown {
+    return pipe === undefined
+      ? value
+      : pipe.transform(value, undefined, {
+          mode: pipe.mode,
+          owner: FormatTypeDef,
+          field: '$',
+          scope: 'self',
+          node: this._node,
+        });
+  }
+}
 
 /** A rule in the `items`, `keys` or `values` scope needs a field with such parts. */
 function checkScopes(where: string, scopes: ReadonlySet<RuleScope>, nodeOf: () => TypeNode): void {

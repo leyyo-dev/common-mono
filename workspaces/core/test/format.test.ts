@@ -168,3 +168,43 @@ describe('the primitive of a format', () => {
     );
   });
 });
+
+@Dto()
+class ContactInput {
+  @Field('leyyo.core.Email') email!: string;
+  @Field('leyyo.core.Email[]') copies: string[] = [];
+}
+
+describe('format types outside a DTO field', () => {
+  test('[common-t1566] the whole input and the items of a list run the canonical pipe and the validator; a field is checked once', () => {
+    const violationsOf = (work: () => unknown): unknown[][] => {
+      try {
+        work();
+      } catch (e) {
+        assert.ok(e instanceof ValidationError);
+        return e.items.map((i) => [i.params['rule'], i.params['path']]);
+      }
+      return [];
+    };
+    testMatch.same(
+      violationsOf(() => parseInput('not an address', 'leyyo.core.Email')),
+      [['leyyo.core.Email', '$']],
+    );
+    testMatch.same(parseInput('  Ali@Example.COM ', 'leyyo.core.Email'), 'Ali@example.com');
+    testMatch.same(
+      violationsOf(() => parseInput(['a@b.co', 'bad'], 'leyyo.core.Email[]')),
+      [['leyyo.core.Email', '$[1]']],
+    );
+    testMatch.same(parseInput([' A@B.CO'], 'leyyo.core.Email[]'), ['A@b.co']);
+    testMatch.same(
+      violationsOf(() => parseInput({ email: 'bad', copies: ['c@d.co', 'worse'] }, ContactInput)),
+      [
+        ['leyyo.core.Email', '$.email'],
+        ['leyyo.core.Email', '$.copies[1]'],
+      ],
+    );
+    testMatch.like(parseInput({ email: ' X@Y.CO', copies: [] }, ContactInput), {
+      email: 'X@y.co',
+    });
+  });
+});

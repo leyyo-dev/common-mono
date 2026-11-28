@@ -242,6 +242,8 @@ export class WalkContext {
   private _violations: BaseError[] = [];
   /** Results by source object and node; shared and circular references are walked once. */
   private readonly _seen: WeakMap<object, Map<TypeNode, unknown>>;
+  /** The depth of the DTO field being walked whose own rules check its formats (`asField`). */
+  private _fieldDepth = -1;
 
   /** Creates a context; use `cast`, `assertType` or `isType` instead of calling this directly. */
   constructor(mode: WalkMode, resolve: TypeResolver, options: WalkOptions = {}) {
@@ -307,6 +309,31 @@ export class WalkContext {
     } finally {
       this._path.pop();
     }
+  }
+
+  /**
+   * Runs `fn` as the walk of a DTO field's own value, at the current path: the field's rules check
+   * the formats of its type (`impliedRules`), so a format type there only casts (`isFieldSelf`).
+   * @internal
+   */
+  asField<R>(fn: () => R): R {
+    const saved = this._fieldDepth;
+    this._fieldDepth = this._path.length;
+    try {
+      return fn();
+    } finally {
+      this._fieldDepth = saved;
+    }
+  }
+
+  /**
+   * Whether the value walked now is a DTO field's own value (also a member of its union), whose
+   * formats the field's rules check; an item, key or value inside it, or a value outside a DTO,
+   * is not, so its format type checks it.
+   * @internal
+   */
+  get isFieldSelf(): boolean {
+    return this._path.length === this._fieldDepth;
   }
 
   /** Walks a DTO field: through the field runner when there is one, else only its type. */

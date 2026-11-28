@@ -144,7 +144,8 @@ function runField(
     }
   }
   const input = runPipes(raw, spec.pipes.get('beforeCast'), 'beforeCast', field);
-  const cast = ctx.visit(input, field.node, name);
+  // The field's validators check the formats of its own type; a format inside it checks itself.
+  const cast = ctx.at(name, () => ctx.asField(() => ctx.visit(input, field.node)));
   if (cast === FAILED) {
     return FAILED;
   }

@@ -307,16 +307,20 @@ the settings, what changes while running, and its page on the site (site-1).
   cli-mono: `leyyo-build manifest` records it, the build warns when the JSDoc `@deprecated` and the
   decorator disagree, writes `removed.json`, `llms.md` shows it.
   - Decided (the user, 2026-11-28): routes take option A, the date fields `deprecatedAt` and `sunset` on the decorator; a route sends `Deprecation: @<epoch>` (RFC 9745), `Sunset` (RFC 8594) and `Link: rel="successor-version"`, the OpenAPI operation `deprecated: true`; without dates no header goes, the warning and the OpenAPI mark still do.
+  - Decided (the user, 2026-11-28, the proposals): a literal value is deprecated in its definition
+    (`defineLiteral(ITEMS, { deprecated: { 'legacy-hold': { since, removeIn, use } } })`; a value
+    received as input warns, OpenAPI marks it); a config field takes `@Deprecated` (a set key warns
+    at load); a renamed key keeps its old name through `@Alias(old, { deprecated: { since, removeIn
+} })`, which warns when read.
 - [common-231][mid] Secure the supply chain of the release (with common-223): publish with npm provenance, an SBOM per package, 2FA on the npm account, and an OpenSSF Scorecard of the repositories.
 - [common-1289][low] Refuse a route path with a partial param (`:name.ext`, `:a-:b`) when
   `@leyyo/common-http`'s `routesOf` reads it (today it reads `name.ext` as a param name);
   server-mono already closes such routes at start (2026-11-22).
-- [common-1291][mid] Decide the per-area keys of `config/source-settings.ts`
-  (`leyyo.${owner.area}.no-config`, `.wrong-config`), the last keys of core that are not literals
-  (2026-11-28: every other key is literal; the pass-through calls are skipped by leyyo/site's
-  `error-keys.cjs` already): they stay as they are under `err.2.12` until the user decides; one
-  literal key with the area in params would change the tests of sql, cache, pubsub, queue,
-  timeseries, llm, sms, email, vector, mqtt and broker, so they get no page yet.
+- [common-1291][mid] Switch the area repos to core's literal config keys
+  `leyyo.core.config.no-config` / `wrong-config` (core 2026-11-28, the user's option A): the tests
+  of sql, cache, pubsub, queue, timeseries, llm, sms, email, vector, mqtt, broker and scanner assert
+  the old `leyyo.<area>.*-config` keys; the JSDoc `@throws` of every data-source base and setup, and
+  the docs (email README, sql/llm design, mqtt decisions) name them.
 - [common-1292][low] Write text log lines instead of JSON on a developer machine (the app of `leyyo
 new` under `npm run dev`), and keep the ".env not found. Continuing without it." line of
   `--env-file-if-exists` out of a newcomer's first run (leyyo-site, getting-started, 2026-11-22).
@@ -709,15 +713,13 @@ manifest`).
 ### Moved from the common section (2026-11-22)
 
 - [cli-421][mid] Close the last gaps of `leyyo gen` found while typing scheduler-mono (2026-11-28:
-  the empty `types.json` no longer reproduces; function-type option fields and platform globals such
-  as `AbortSignal` are left out with a warning). Left: the user decides the FQN of the record
-  generated for an inline object type (`{ limit: number; ... }`; a public contract: scheduler's
-  `RunList.pagination`, the union members of `IsolatedRunNotice` / `IsolatedRunAnswer`) and whether
-  "give unexported local types an FQN" is dropped now that cli-436 asks for `export interface`; FQNs
-  and records for `PageQuery`, `HttpRequest`, `HookPollResponse`, `JobDeclaration`, `JobControl` in
-  common-http, server, http and scheduler; mapped types (`StoredValue<T>`) need a form in core's
-  type expressions first. scheduler's base reports 11 problems (7 inline object types, 4
-  `StoredValue`).
+  inline object types get records named by their path, union members by their discriminating
+  literal; scheduler's base is down to 4 problems). Left: mapped types (`StoredValue<T>`) need a
+  form in core's type expressions; core's `PublicError` needs an FQN (scheduler's
+  `IsolatedRunNotice.error` is left out until then); FQNs and records for `PageQuery`,
+  `HttpRequest`, `HookPollResponse`, `JobDeclaration`, `JobControl` in common-http, server, http and
+  scheduler; core's union check cannot tell `{ ok: true; body }` from `{ ok: false }` apart by the
+  boolean literal alone.
 - [cli-435][low] Let the namespace quick fix of `@leyyo/cli-ts` offer `defineNamespace()` without an
   argument (derived from the package, common-220) besides an explicit prefix (2026-11-22).
 
@@ -915,6 +917,12 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 - [entity-604][low] Read pairs with only the pair fields: `Repo.pairs` (`workspaces/base/src/repo.ts` near 2606) reads them through `_getMany`, so the SQL store selects the whole `d."value"` although `pairSelect()` (near 1165) exists and the store can cut records in SQL (found by leyyo-site, 2026-11-26).
 - [entity-605][low] Fix the JSDoc of `select` (`workspaces/base/src/repo.ts` near 199): it says views need whole records, but views on picked records work (the site's portions-pairs-fields example) (found by leyyo-site, 2026-11-26).
+- [entity-648][low] Decide the edge side of entity-mono's loops and stores (2026-11-28:
+  `connectionScope` and `EntityLoop.tick` on `scheduledRounds` are built): under
+  `isolateBackgroundWorkHost`, should started loops (outbox relay, trash purge) still run their own
+  loop (waits due at `runDue`) or only through `tick`; should `tick` be required on `EntityLoop`;
+  which entity adapters run `request` (with sql-22) and whether `EntityStoreHost` opens a
+  request-scoped store per request (with sql-23).
 
 ### Later
 
@@ -984,8 +992,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [entity-77][mid] Take `connectionScope` of sql-22 in `PooledEntityStore` and the entity hosts (`docs/edge.md` E9).
-- [entity-78][mid] Add `EntityLoop.tick(deadline)` (`loop-host.ts`) on the scheduled entry point of common-215, so the outbox relay, the workers and the feeders run without a loop of their own (`docs/edge.md` E11).
 - [entity-79][low] Set the edge defaults: a short time to live of the local cache with the shared cache authoritative, as the hub cannot reach every isolate (`entity-cache-clear.ts`) (`docs/edge.md`, "After 1.0").
 
 ### From impala IAM (user, 2026-11-25)
@@ -1009,6 +1015,9 @@ The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11
   are reported one by one or per sweep; native parts (S3 `UploadPart`, GCS resumable sessions, Azure
   blocks), which need a multipart API in `@leyyo/bucket` and a `ChunkStore` change first;
   `@leyyo/file-chunked-document` on `@leyyo/document`.
+  - Decided (the user, 2026-11-28): option B, local events of the uploader (`.on('created' |
+'completed' | 'expired', ...)`), not core hooks; `expired` is one event per sweep with the ids
+    it expired; counts of started, completed and expired uploads go to metrics.
 - [file-2][low] Move the temp-folder storage of uploads (server-375) to share its code with file-1 if both need it, one copy.
 
 ## flow
@@ -2071,7 +2080,11 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   tests). Decisions for the user: which drivers get `request` (HTTP ones such as DynamoDB and Cosmos
   DB; it waits on core's per-request open of common-212); whether `eager: true` with `request` is
   refused in every area (sql allows it); whether `request` is refused when an inbound user
-  (consumer, subscriber) is mounted.
+  (consumer, subscriber) is mounted. Also: `shareOf` compares a root's options with `connectionScope`, so an explicit `'process'` on one side and none on the other stops two connections sharing (normalize it).
+  - Decided (the user, 2026-11-28, the proposal): no driver gets `request` until the edge provider
+    (common-218); now, in every base: `eager: true` with `request` is a developer error, and
+    `request` is refused while an inbound user (consumer, worker, subscriber) is mounted on the
+    connection.
 - [sql-23][low] Connect on the first call instead of at `@OnBootstrap` where the scope is a request; `connect()` is already idempotent (`base.ts` near 293) (`docs/edge.md`, "After 1.0").
 - [sql-24][low] Add edge drivers: Neon serverless (an optional client factory for `pg.Pool` in `postgres.ts` near 24), PlanetScale, D1, libsql/Turso, TiDB serverless (`docs/edge.md`, "After 1.0").
 - [sql-313][low] Find why knex `[sql-t123]` (knex on the pool of Oracle) times out on one of its

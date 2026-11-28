@@ -72,11 +72,12 @@ describe('settings of a data source', () => {
   });
 
   test('[common-t331] a reference needs a driver with a config', () => {
-    assert.equal(
-      testTool.codeOf(() =>
-        sourceSettings.of('source.test.DriverConfig', undefined, owner('main'), 'main'),
-      ),
-      'leyyo.test.no-config',
+    assert.throws(
+      () => sourceSettings.of('source.test.DriverConfig', undefined, owner('main'), 'main'),
+      testMatch.error({
+        code: 'leyyo.core.config.no-config',
+        params: { area: 'test', name: 'main' },
+      }),
     );
   });
 
@@ -97,9 +98,12 @@ describe('settings of a data source', () => {
       options: { host: 'a' },
     });
     const wrong = { ref: OtherConfig, own: DriverConfig, section: DriverConfig };
-    assert.equal(
-      testTool.codeOf(() => sourceSettings.read(wrong, owner('main'))),
-      'leyyo.test.wrong-config',
+    assert.throws(
+      () => sourceSettings.read(wrong, owner('main')),
+      testMatch.error({
+        code: 'leyyo.core.config.wrong-config',
+        params: { area: 'test', name: 'main', expected: 'DriverConfig', actual: 'OtherConfig' },
+      }),
     );
   });
 });

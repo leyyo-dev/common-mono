@@ -286,6 +286,16 @@
     "outbound": "Outbound",
     "mixed": "Mixed"
   },
+  "leyyo.core.DeprecationKind": {
+    "class": "Class",
+    "method": "Method",
+    "getter": "Getter",
+    "setter": "Setter",
+    "accessor": "Accessor",
+    "field": "Field",
+    "literal-value": "Literal value",
+    "config-alias": "Config alias"
+  },
   "leyyo.core.MessagingRole": {
     "reader": "Reader",
     "writer": "Writer"

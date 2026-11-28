@@ -3,7 +3,13 @@ import { injectableDef } from '../di/container.ts';
 import type { LazyRef } from '../di/token.ts';
 import { definePipe } from '../pipeline/rules.ts';
 import { builtin } from '../registry/builtins.ts';
-import { classFqnOf, setFqn, type Namespace } from '../registry/fqn.ts';
+import { deprecationCheck } from '../registry/deprecation-check.ts';
+import {
+  deprecationMarks,
+  type DeprecatedOptions,
+  type Deprecation,
+} from '../registry/deprecation-marks.ts';
+import { classFqnOf, getFqn, setFqn, type Namespace } from '../registry/fqn.ts';
 import { registry, type AnyClass, type UniversalDecorator } from '../registry/registry.ts';
 import { ConfigKeyCaseItems, type ConfigKeyCase } from './config-key-case.ts';
 
@@ -185,12 +191,30 @@ export function forkConfig<T>(
 /** An environment key: letters, digits and `_`, not starting with a digit. */
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+/** Options of `@Alias`, given after its keys. */
+export interface ConfigAliasOptions {
+  /**
+   * The keys are old names kept while they are renamed: `@Alias('PG_HOST', { deprecated: { since:
+   * '2.4', removeIn: '3.0' } })`. A value read from one of them warns once with the
+   * `DeveloperWarning` `leyyo.core.deprecated.used`, naming the field's own key as the new name
+   * (or `use`); `deprecations.list()` names it `<config FQN>.<field>#<KEY>`. Checked like the
+   * options of `@Deprecated`.
+   */
+  readonly deprecated?: DeprecatedOptions;
+}
+
+/** What `@Alias` keeps: its keys and their deprecation. */
+interface AliasMark {
+  readonly names: readonly string[];
+  readonly deprecated: DeprecatedOptions | undefined;
+}
+
 const aliasDef = builtin('leyyo.core.Alias', () =>
-  registry.define<readonly string[]>({
+  registry.define<AliasMark>({
     fqn: 'leyyo.core.Alias',
     targets: ['field', 'accessor'],
     tags: ['config'],
-    validate(names) {
+    validate({ names, deprecated }) {
       if (names.length === 0) {
         throw new DeveloperError(
           'leyyo.core.config.empty-alias',
@@ -226,8 +250,29 @@ const aliasDef = builtin('leyyo.core.Alias', () =>
           },
         );
       }
+      if (deprecated !== undefined) {
+        deprecationCheck.validate(deprecated, '@Alias');
+      }
     },
   }),
+);
+
+// The deprecated aliases of every config class loaded, for `deprecations.list()`.
+deprecationMarks.addLister(() =>
+  registry.classesBy(aliasDef).flatMap((cls) =>
+    registry.decoratorsOf(cls, { def: aliasDef }).flatMap((entry): Deprecation[] => {
+      const { names, deprecated } = entry.options as AliasMark;
+      if (deprecated === undefined || entry.member === undefined) {
+        return [];
+      }
+      const field = `${getFqn(cls) ?? cls.name}.${entry.member}`;
+      return names.map((name) => ({
+        ...deprecated,
+        fqn: `${field}#${name}`,
+        kind: 'config-alias',
+      }));
+    }),
+  ),
 );
 
 /**
@@ -236,9 +281,21 @@ const aliasDef = builtin('leyyo.core.Alias', () =>
  * full key, without the section's prefix, and may be shared by several fields or be another
  * field's own key. Aliases are not followed further, and they are read from the environment and
  * file sources by key, never under a section's path. A `@Secret` field has no aliases, and no
- * alias names the key of a `@Secret` field: secrets never move through aliases.
+ * alias names the key of a `@Secret` field: secrets never move through aliases. A renamed key
+ * keeps its old name with options last: `@Alias('PG_HOST', { deprecated: { since: '2.4',
+ * removeIn: '3.0' } })` warns when the old name is the one read (`ConfigAliasOptions`).
+ * @throws {DeveloperError} `leyyo.core.config.empty-alias`, `leyyo.core.config.invalid-alias`,
+ * `leyyo.core.config.repeated-alias`, and the errors of `@Deprecated`'s checks
+ * (`leyyo.core.deprecated.*`) for `deprecated`; when the class is defined.
  */
-export const Alias = aliasDef.factory((...names: string[]) => aliasDef.decorate(names));
+export const Alias = aliasDef.factory((...args: string[] | [...string[], ConfigAliasOptions]) => {
+  const last = args[args.length - 1];
+  const options = typeof last === 'object' ? last : undefined;
+  const names = (args as readonly (string | ConfigAliasOptions)[]).filter(
+    (arg): arg is string => typeof arg === 'string',
+  );
+  return aliasDef.decorate({ names, deprecated: options?.deprecated });
+});
 
 /**
  * Marks a field as a secret: masked in logs (like `@Pii`), never shown in reports or errors,
@@ -372,6 +429,8 @@ export interface FieldMarks {
   readonly configKey: ConfigKeyOptions | undefined;
   /** `@Alias` keys of the field, in order; empty without it. */
   readonly aliases: readonly string[];
+  /** The deprecation of the `@Alias` keys (`@Alias(old, { deprecated })`), if they are old names. */
+  readonly aliasDeprecation: DeprecatedOptions | undefined;
 }
 
 /**
@@ -380,6 +439,7 @@ export interface FieldMarks {
  */
 export function fieldMarks(cls: AnyClass, member: string): FieldMarks {
   const entries = registry.decoratorsOf(cls, { member });
+  const alias = entries.find((e) => e.def.isA(aliasDef))?.options as AliasMark | undefined;
   const secret = entries.find((e) => e.def.isA(registry.get(Secret)));
   const clear = entries.find((e) => e.def.isA(clearEnvDef));
   const isSecret = secret !== undefined;
@@ -392,8 +452,8 @@ export function fieldMarks(cls: AnyClass, member: string): FieldMarks {
       clear === undefined ? secretClears : ((clear.options as ClearEnvCheck | undefined) ?? true),
     configKey: entries.find((e) => e.def.isA(configKeyDef))?.options as
       ConfigKeyOptions | undefined,
-    aliases:
-      (entries.find((e) => e.def.isA(aliasDef))?.options as readonly string[] | undefined) ?? [],
+    aliases: alias?.names ?? [],
+    aliasDeprecation: alias?.deprecated,
   };
 }
 

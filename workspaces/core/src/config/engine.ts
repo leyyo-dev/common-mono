@@ -4,6 +4,7 @@ import { MultipleError } from '../errors/multiple.error.ts';
 import { parseInput } from '../pipeline/input.ts';
 import { ValidationError } from '../pipeline/validation.error.ts';
 import { fieldsOf, type FieldSpec } from '../pipeline/rules.ts';
+import { deprecationMarks, type DeprecatedOptions } from '../registry/deprecation-marks.ts';
 import { peekFqn } from '../registry/fqn.ts';
 import { resolveForward } from '../registry/forward.ts';
 import type { AnyClass } from '../registry/registry.ts';
@@ -93,6 +94,8 @@ interface KeyPlan {
   readonly fallback: unknown;
   /** `@Alias` keys, read in order when the key is not set. */
   readonly aliases: readonly string[];
+  /** The `@Alias` keys that are old names of the key, with their deprecation. */
+  readonly deprecatedAliases: ReadonlyMap<string, DeprecatedOptions>;
   readonly isSecret: boolean;
 }
 
@@ -1019,6 +1022,7 @@ export class ConfigEngine {
               fallbackKey === undefined || marks.isSecret || marks.aliases.includes(fallbackKey)
                 ? marks.aliases
                 : [...marks.aliases, fallbackKey],
+            deprecatedAliases: this._deprecatedAliases(marks.aliases, marks.aliasDeprecation),
             isSecret: marks.isSecret,
           });
         } else {
@@ -1213,6 +1217,7 @@ export class ConfigEngine {
       const plan = section.keys.find((k) => k.path.length === 1 && k.path[0] === field);
       const pathKeyOfField = keyField?.pathKey ?? field;
       pathKey.set(`$.${field}`, pathKeyOfField);
+      this._warnDeprecatedKey(section.cls, field, pathKeyOfField);
       try {
         raw[field] =
           plan === undefined ? found.value : prepare(found.value, plan.field, pathKeyOfField);
@@ -1256,6 +1261,12 @@ export class ConfigEngine {
           status: plan.fallback === undefined ? 'empty' : 'default',
         });
         continue;
+      }
+      // A deprecated field or an old key is still read, with the warning (once each).
+      this._warnDeprecatedKey(plan.owner, plan.field.name, alias ?? plan.key);
+      const aliasDeprecation = alias === undefined ? undefined : plan.deprecatedAliases.get(alias);
+      if (alias !== undefined && aliasDeprecation !== undefined) {
+        deprecationMarks.warnAlias(plan.owner, plan.field.name, alias, plan.key, aliasDeprecation);
       }
       let value: unknown;
       try {
@@ -1318,6 +1329,22 @@ export class ConfigEngine {
       throw MultipleError.of(problems);
     }
     return { instance: deepFreeze(instance), isOff: false, report, clear, captured, warnings };
+  }
+
+  /** The `@Alias` keys with their deprecation, when they are old names of the field's key. */
+  private _deprecatedAliases(
+    aliases: readonly string[],
+    deprecation: DeprecatedOptions | undefined,
+  ): ReadonlyMap<string, DeprecatedOptions> {
+    return new Map(deprecation === undefined ? [] : aliases.map((a) => [a, deprecation]));
+  }
+
+  /** Warns once that `key` sets the field `member` of `owner` when the field is `@Deprecated`. */
+  private _warnDeprecatedKey(owner: AnyClass, member: string, key: string): void {
+    const deprecation = deprecationMarks.ofMember(owner, member);
+    if (deprecation !== undefined) {
+      deprecationMarks.warnKey(owner, member, key, deprecation);
+    }
   }
 
   /**

@@ -1,5 +1,7 @@
 import { stereotypes } from '../registry/stereotype.ts';
 import { DeveloperError } from '../errors/base.error.ts';
+import { deprecationCheck } from '../registry/deprecation-check.ts';
+import { deprecationMarks, type DeprecatedOptions } from '../registry/deprecation-marks.ts';
 import { findByFqn, isValidFqn, peekFqn, setFqn } from '../registry/fqn.ts';
 import { refType, type IntersectionNode, type RefNode, type TypeNode } from './node.ts';
 import type { TypeDef, WalkContext } from './walk.ts';
@@ -8,6 +10,14 @@ import type { TypeDef, WalkContext } from './walk.ts';
 export interface EnumOptions<V extends string | number = string | number> {
   /** Extra spellings accepted by cast, e.g. `{ en: Language.English }`. Case-insensitive. */
   readonly alt?: Readonly<Record<string, V>>;
+  /**
+   * Values that still work but are going away, by value (its text for a number):
+   * `{ 'legacy-hold': { since: '2.4', removeIn: '3.0', use: 'on-hold' } }`, checked like the
+   * options of `@Deprecated`. An input or a config value that carries one is still taken, with
+   * the `DeveloperWarning` `leyyo.core.deprecated.used` (once per value and process);
+   * `deprecations.list()` names it `<FQN>#<value>`. Keep the value in the list until `removeIn`.
+   */
+  readonly deprecated?: Readonly<Partial<Record<`${V}`, DeprecatedOptions>>>;
 }
 
 const builtins = new Map<string, TypeDef>();
@@ -205,10 +215,47 @@ function enumValues(
   return entries;
 }
 
+/**
+ * The deprecated values of `options`, checked like `@Deprecated`'s options; each must be a value of
+ * the literal or the enum.
+ */
+function deprecatedOf<V extends string | number>(
+  fqn: string,
+  values: readonly V[],
+  options: EnumOptions<V>,
+): ReadonlyMap<string, DeprecatedOptions> {
+  const out = new Map<string, DeprecatedOptions>();
+  const given = (options.deprecated ?? {}) as Readonly<
+    Record<string, DeprecatedOptions | undefined>
+  >;
+  for (const [value, deprecation] of Object.entries(given)) {
+    if (deprecation === undefined) {
+      continue;
+    }
+    if (!values.some((item) => String(item) === value)) {
+      throw new DeveloperError(
+        'leyyo.core.deprecated.unknown-value',
+        `${fqn} deprecates ${value}, which is not one of its values`,
+        {
+          type: fqn,
+          value,
+          hint: 'A deprecated value still works until it is removed, so it stays in the list of values; a value not in it is a typo or was removed already.',
+          fix: `Add ${value} back to the values of ${fqn} until its removeIn, or remove it from deprecated.`,
+        },
+      );
+    }
+    deprecationCheck.validate(deprecation, `The deprecation of ${value} in ${fqn}`);
+    out.set(value, deprecation);
+  }
+  return out;
+}
+
 function choiceType<V extends string | number>(
   fqn: string,
   entries: ReadonlyMap<string, V>,
   alt: Readonly<Record<string, V>>,
+  owner: object,
+  deprecated: ReadonlyMap<string, DeprecatedOptions>,
 ): TypeDef {
   const values = [...entries.values()];
   const byLowerKey = new Map<string, V>();
@@ -219,19 +266,29 @@ function choiceType<V extends string | number>(
     name: fqn,
     properties: { 'json-schema': () => ({ enum: values }) },
     apply(value: unknown, _args, ctx: WalkContext) {
+      // A deprecated value is still taken; an input (a call, a config value) is warned about it.
+      const taken = (item: V): V => {
+        if (deprecated.size > 0 && ctx.mode === 'cast' && ctx.side === 'input') {
+          const deprecation = deprecated.get(String(item));
+          if (deprecation !== undefined) {
+            deprecationMarks.warnValue(owner, String(item), deprecation);
+          }
+        }
+        return item;
+      };
       if (values.includes(value as V)) {
-        return value;
+        return taken(value as V);
       }
       if (ctx.isLenient && (typeof value === 'string' || typeof value === 'number')) {
         const text = String(value).trim();
         // The value written as text ("1" for a numeric enum), then a key or an alternative.
         const byValue = values.find((item) => String(item) === text);
         if (byValue !== undefined) {
-          return byValue;
+          return taken(byValue);
         }
         const byKey = byLowerKey.get(text.toLowerCase());
         if (byKey !== undefined) {
-          return byKey;
+          return taken(byKey);
         }
       }
       return ctx.failChoice(fqn, value, values);
@@ -241,28 +298,49 @@ function choiceType<V extends string | number>(
 
 /**
  * Registers an enum (a TypeScript `enum` or a plain object of values) as a type and gives it an
- * FQN. Cast accepts its values, its keys and `alt` spellings, all case-insensitive.
+ * FQN. Cast accepts its values, its keys and `alt` spellings, all case-insensitive; `deprecated`
+ * names values that are going away (see `EnumOptions.deprecated`).
+ * @throws {DeveloperError} `leyyo.core.deprecated.unknown-value` for a deprecated value that is
+ * not a value of the enum, and the errors of `@Deprecated`'s checks (`leyyo.core.deprecated.*`).
  */
 export function defineEnum<V extends string | number>(
   target: Readonly<Record<string, V>>,
   fqn: string,
   options: EnumOptions<V> = {},
 ): void {
+  const entries = enumValues(target) as Map<string, V>;
+  const deprecated = deprecatedOf(fqn, [...entries.values()], options);
   setFqn(target, fqn);
-  addType(choiceType(fqn, enumValues(target) as Map<string, V>, options.alt ?? {}));
+  addType(choiceType(fqn, entries, options.alt ?? {}, target, deprecated));
+  deprecationMarks.markValues(target, deprecated);
   stereotypes.$leyyo.mark(target, 'enum');
 }
 
-/** Registers a list of allowed values, e.g. `['draft', 'active'] as const`, as a type with an FQN. */
+/**
+ * Registers a list of allowed values, e.g. `['draft', 'active'] as const`, as a type with an FQN;
+ * `deprecated` names values that are going away:
+ * `defineLiteral(OrderStatusItems, FQN.of('OrderStatus'), { deprecated: { 'legacy-hold': { since:
+ * '2.4', removeIn: '3.0', use: 'on-hold' } } })` (see `EnumOptions.deprecated`).
+ * @throws {DeveloperError} `leyyo.core.deprecated.unknown-value` for a deprecated value that is
+ * not in the list, and the errors of `@Deprecated`'s checks (`leyyo.core.deprecated.*`).
+ */
 export function defineLiteral<V extends string | number>(
   values: readonly V[],
   fqn: string,
   options: EnumOptions<V> = {},
 ): void {
+  const deprecated = deprecatedOf(fqn, values, options);
   setFqn(values, fqn);
   addType(
-    choiceType(fqn, new Map(values.map((value) => [String(value), value])), options.alt ?? {}),
+    choiceType(
+      fqn,
+      new Map(values.map((value) => [String(value), value])),
+      options.alt ?? {},
+      values,
+      deprecated,
+    ),
   );
+  deprecationMarks.markValues(values, deprecated);
   stereotypes.$leyyo.mark(values, 'literal');
 }
 

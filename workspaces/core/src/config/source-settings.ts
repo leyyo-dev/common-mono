@@ -20,7 +20,10 @@ export type SourceSettings<O extends object, C extends object> =
       readonly section: ConfigClass<C>;
     };
 
-/** Who asks, for the keys and the params of the errors: `leyyo.<area>.no-config`. */
+/**
+ * Who asks, for the params of the errors (`leyyo.core.config.no-config`,
+ * `leyyo.core.config.wrong-config`): the area and the instance name.
+ */
 export interface SourceOwner {
   /** The area of the data source, e.g. `sql`, `cache`. */
   readonly area: string;
@@ -38,7 +41,8 @@ export interface SourceSettingsTool {
    * a reference is demanded (`config.$leyyo.demand`): the start builds it before the first driver
    * opens, together with every other section, so one `ConfigLoadError` names every missing key of
    * every driver.
-   * @throws {DeveloperError} `leyyo.<area>.no-config` for a reference to a driver without a config.
+   * @throws {DeveloperError} `leyyo.core.config.no-config` (the area in params) for a reference to a
+   * driver without a config.
    */
   of<O extends object, C extends object>(
     value: O | ConfigRef<C>,
@@ -49,7 +53,8 @@ export interface SourceSettingsTool {
   /**
    * The values of settings: the options as they are, or the section's values (a `C`), read after
    * the config is loaded.
-   * @throws {DeveloperError} `leyyo.<area>.wrong-config` when the reference names another section,
+   * @throws {DeveloperError} `leyyo.core.config.wrong-config` (the area in params) when the reference
+   * names another section,
    * {ConfigLoadError} when the section's values are missing or wrong.
    */
   read<O extends object, C extends object>(
@@ -74,9 +79,10 @@ class SourceSettingsToolImpl implements SourceSettingsTool {
     }
     if (own === undefined) {
       throw new DeveloperError(
-        `leyyo.${owner.area}.no-config`,
+        'leyyo.core.config.no-config',
         `The ${owner.area} driver of ${owner.name} has no config; give .configure(...) its options`,
         {
+          area: owner.area,
           name: owner.name,
           hint: 'A config reference is read from the config section of the driver; this driver has none, so it takes only options.',
           fix: "Pass the options object to .configure(...): .configure({ ... }) with the fields of the driver's options.",
@@ -100,9 +106,10 @@ class SourceSettingsToolImpl implements SourceSettingsTool {
     const named = config.classOf(settings.ref);
     if (named !== settings.own) {
       throw new DeveloperError(
-        `leyyo.${owner.area}.wrong-config`,
-        `.configure(...) takes the driver's own config, ${settings.own.name}`,
+        'leyyo.core.config.wrong-config',
+        `.configure(...) of the ${owner.area} driver of ${owner.name} takes the driver's own config, ${settings.own.name}`,
         {
+          area: owner.area,
           name: owner.name,
           expected: settings.own.name,
           actual: named.name,
@@ -125,11 +132,16 @@ class SourceSettingsToolImpl implements SourceSettingsTool {
     const options = configOptionsOf(own);
     const fqn = getFqn(own) ?? own.name;
     if (options === undefined) {
-      throw new DeveloperError(`leyyo.${owner.area}.no-config`, `${fqn} is not a @Config class`, {
-        name,
-        hint: 'A named instance reads a fork of the driver config, which is made from the options of its @Config.',
-        fix: `Mark ${fqn} with @Config(FQN.of(...), { prefix: '...' }), or pass the options object to .configure(...).`,
-      });
+      throw new DeveloperError(
+        'leyyo.core.config.no-config',
+        `${fqn}, the config of the ${owner.area} driver of ${name}, is not a @Config class`,
+        {
+          area: owner.area,
+          name,
+          hint: 'A named instance reads a fork of the driver config, which is made from the options of its @Config.',
+          fix: `Mark ${fqn} with @Config(FQN.of(...), { prefix: '...' }), or pass the options object to .configure(...).`,
+        },
+      );
     }
     const words = name.split('-');
     const pascal = words.map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('');

@@ -660,6 +660,7 @@ export {
   Sealed,
   Secret,
   type ClearEnvCheck,
+  type ConfigAliasOptions,
   type ConfigClass,
   type ConfigRef,
   type ConfigKeyOptions,
@@ -957,6 +958,7 @@ export {
   type Deprecations,
 } from './registry/deprecated.ts';
 export type { DeprecatedOptions } from './registry/deprecation-marks.ts';
+export { DeprecationKindItems, type DeprecationKind } from './registry/deprecation-kind.ts';
 
 // The resets of the singletons above, for testResets.$testRun() of a test kit.
 import './registry/core-resets.ts';

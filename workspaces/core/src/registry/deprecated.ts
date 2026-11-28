@@ -1,53 +1,12 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import { builtin } from './builtins.ts';
-import { deprecationMarks, type DeprecatedOptions } from './deprecation-marks.ts';
+import { deprecationCheck } from './deprecation-check.ts';
+import { deprecationMarks, type DeprecatedOptions, type Deprecation } from './deprecation-marks.ts';
 import { getFqn } from './fqn.ts';
-import { registry, type AnyClass, type DecoratorTarget } from './registry.ts';
-
-/** A version as `@Deprecated` takes it: `major.minor` or `major.minor.patch`. */
-const VERSION = /^\d+\.\d+(\.\d+)?$/;
-
-/** A date as `@Deprecated` takes it: `YYYY-MM-DD`. */
-const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+import { registry, type AnyClass } from './registry.ts';
 
 /** A path `use` names that a route sends as its successor: `/v2/orders`, nothing a header breaks on. */
 const SUCCESSOR_PATH = /^\/[^\s<>"]*$/;
-
-/** The epoch milliseconds of a `YYYY-MM-DD` day at 00:00 UTC; `undefined` for no real day. */
-function dayOf(date: string): number | undefined {
-  const match = DATE.exec(date);
-  if (match === null) {
-    return undefined;
-  }
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const ms = Date.UTC(year, month - 1, day);
-  const back = new Date(ms);
-  // `Date.UTC` rolls 2026-02-30 over into March: a day that is not on the calendar comes back changed.
-  return back.getUTCFullYear() === year &&
-    back.getUTCMonth() === month - 1 &&
-    back.getUTCDate() === day
-    ? ms
-    : undefined;
-}
-
-/** The parts of a version, as numbers; a missing patch is 0. */
-function partsOf(version: string): readonly number[] {
-  const parts = version.split('.').map(Number);
-  return parts.length === 2 ? [...parts, 0] : parts;
-}
-
-/** Whether version `a` comes before `b`. */
-function isBefore(a: string, b: string): boolean {
-  const left = partsOf(a);
-  const right = partsOf(b);
-  for (let index = 0; index < 3; index += 1) {
-    const diff = (left[index] ?? 0) - (right[index] ?? 0);
-    if (diff !== 0) {
-      return diff < 0;
-    }
-  }
-  return false;
-}
 
 /** The declaring class of a member, found from `this` by the metadata its decorator saw. */
 function declaringClass(self: unknown, metadata: object): unknown {
@@ -90,82 +49,7 @@ const deprecatedDef = builtin('leyyo.core.Deprecated', () =>
     inherit: 'none',
     tags: ['deprecation'],
     validate(options) {
-      for (const [name, version] of [
-        ['since', options.since],
-        ['removeIn', options.removeIn],
-      ] as const) {
-        if (!VERSION.test(version)) {
-          throw new DeveloperError(
-            'leyyo.core.deprecated.invalid-version',
-            `@Deprecated takes ${name} as major.minor or major.minor.patch: ${version}`,
-            {
-              option: name,
-              version,
-              hint: 'The versions are compared and shown on the site; a tag or a word cannot be.',
-              fix: `Write ${name} as the version of the package: @Deprecated({ since: '2.4', removeIn: '3.0' }).`,
-            },
-          );
-        }
-      }
-      if (!isBefore(options.since, options.removeIn)) {
-        throw new DeveloperError(
-          'leyyo.core.deprecated.removal-not-after',
-          `@Deprecated removes in ${options.removeIn}, which is not after ${options.since}`,
-          {
-            since: options.since,
-            removeIn: options.removeIn,
-            hint: 'A deprecated object stays at least until the version that removes it, which comes after the one that deprecated it.',
-            fix: `Give removeIn a version after ${options.since}, usually the next major.`,
-          },
-        );
-      }
-      const days: Partial<Record<'deprecatedAt' | 'sunset', number>> = {};
-      for (const name of ['deprecatedAt', 'sunset'] as const) {
-        const date = options[name];
-        if (date === undefined) {
-          continue;
-        }
-        const day = dayOf(date);
-        if (day === undefined) {
-          throw new DeveloperError(
-            'leyyo.core.deprecated.invalid-date',
-            `@Deprecated takes ${name} as a day YYYY-MM-DD: ${date}`,
-            {
-              option: name,
-              date,
-              hint: 'The day is sent in the Deprecation and Sunset headers of a route; only a real calendar day in the form YYYY-MM-DD can be.',
-              fix: `Write ${name} as a day: @Deprecated({ since: '2.4', removeIn: '3.0', ${name}: '2026-12-01' }).`,
-            },
-          );
-        }
-        days[name] = day;
-      }
-      if (
-        days.deprecatedAt !== undefined &&
-        days.sunset !== undefined &&
-        days.sunset <= days.deprecatedAt
-      ) {
-        throw new DeveloperError(
-          'leyyo.core.deprecated.sunset-not-after',
-          `@Deprecated sunsets on ${String(options.sunset)}, which is not after ${String(options.deprecatedAt)}`,
-          {
-            deprecatedAt: options.deprecatedAt,
-            sunset: options.sunset,
-            hint: 'A deprecated object keeps working from the day it was deprecated until its sunset, which comes later.',
-            fix: `Give sunset a day after ${String(options.deprecatedAt)}.`,
-          },
-        );
-      }
-      if (options.use?.trim() === '') {
-        throw new DeveloperError(
-          'leyyo.core.deprecated.empty-use',
-          '@Deprecated names nothing to use instead',
-          {
-            hint: 'use names what replaces it; an empty one tells the reader nothing.',
-            fix: "Name the replacement (use: 'OrderService.place'), or leave use out when nothing replaces it.",
-          },
-        );
-      }
+      deprecationCheck.validate(options, '@Deprecated');
     },
     onDecorate(options, context) {
       if (context.kind !== 'class' && context.private) {
@@ -236,17 +120,15 @@ export const Deprecated = deprecatedDef.factory((options: DeprecatedOptions) =>
   deprecatedDef.decorate(options),
 );
 
-/** A deprecated object, as `deprecations.list()` names it. */
-export interface Deprecation extends DeprecatedOptions {
-  /** The FQN of the class, or of its member (`<class FQN>.<member>`); the class name without one. */
-  readonly fqn: string;
-  /** What is deprecated: the class, or the kind of its member (`method`, `field`, ...). */
-  readonly kind: DecoratorTarget;
-}
+export type { Deprecation } from './deprecation-marks.ts';
 
 /** The objects deprecated with `@Deprecated`, for the manifest, the site and `leyyo doctor`. */
 export interface Deprecations {
-  /** Every deprecated class and member of the classes loaded, by FQN. */
+  /**
+   * Every deprecated class and member of the classes loaded, by FQN; then every deprecated value
+   * of a literal or an enum (`<literal FQN>#<value>`) and every deprecated config alias
+   * (`<config FQN>.<field>#<KEY>`).
+   */
   list(): readonly Deprecation[];
   /** The deprecation of a class itself, or of a member of it (declared on it or a parent). */
   of(cls: AnyClass, member?: string): DeprecatedOptions | undefined;
@@ -272,7 +154,7 @@ export interface Deprecations {
 
 class DeprecationsImpl implements Deprecations {
   list(): readonly Deprecation[] {
-    return registry.classesBy(deprecatedDef).flatMap((cls) => {
+    const members = registry.classesBy(deprecatedDef).flatMap((cls) => {
       const name = getFqn(cls) ?? cls.name;
       return registry.decoratorsOf(cls, { def: deprecatedDef }).map((entry) => {
         const options = entry.options as DeprecatedOptions;
@@ -287,6 +169,15 @@ class DeprecationsImpl implements Deprecations {
         };
       });
     });
+    const values = [...deprecationMarks.values()].flatMap(([owner, byValue]) => {
+      const name = getFqn(owner) ?? 'literal';
+      return [...byValue].map(([value, options]): Deprecation => ({
+        ...options,
+        fqn: `${name}#${value}`,
+        kind: 'literal-value',
+      }));
+    });
+    return [...members, ...values, ...deprecationMarks.listers().flatMap((lister) => lister())];
   }
 
   of(cls: AnyClass, member?: string): DeprecatedOptions | undefined {
@@ -297,8 +188,9 @@ class DeprecationsImpl implements Deprecations {
 
   toHeaders(options: DeprecatedOptions): Readonly<Record<string, string>> {
     const deprecatedAt =
-      options.deprecatedAt === undefined ? undefined : dayOf(options.deprecatedAt);
-    const sunset = options.sunset === undefined ? undefined : dayOf(options.sunset);
+      options.deprecatedAt === undefined ? undefined : deprecationCheck.dayOf(options.deprecatedAt);
+    const sunset =
+      options.sunset === undefined ? undefined : deprecationCheck.dayOf(options.sunset);
     if (deprecatedAt === undefined && sunset === undefined) {
       return {};
     }
