@@ -1298,6 +1298,51 @@ await exporter.run('export', [query], {
 
 **common-u1535** common-t1528
 
+## A job in a worker publishes on the main thread's connections
+
+**Situation.** A nightly report runs in a worker to free its spreadsheet library after each run.
+When it ends, it publishes `reports.report-built` and adds a mail job. A worker that opened a
+Kafka client and a Redis connection of its own would pay their start on every run, show up as one
+more client on the servers each night, and write the headers, metrics and policy checks of a
+second copy of each area.
+
+**In NestJS.** A `worker_threads` worker has no providers of the application; the team either
+creates new clients in the worker or invents messages on the port and a dispatcher on the main
+thread that publishes for it, with the correlation id and the trace carried by hand.
+
+**What Leyyo offers.** In an isolated worker the producers relay to the main thread: a
+`@Publish`, `@Enqueue`, `@Emit` or `@PublishTopic` method, `publish`, `publishMany`, `add`,
+`addMany` and `addFlow` go through `isolated.relay` to the main thread's connection of the same
+name. The main thread publishes in the context of the worker's call, so the message carries the
+worker's correlation id, trace and propagated fields; it answers the job ids, or its error
+revived as its class. The calls start in the order the worker made them, the data crosses as the
+JSON that would be sent, and nothing opens, subscribes or listens in the worker. The channel is
+open for other work too: `isolated.relay.register(name, handler)` on the main thread,
+`isolated.relay.call(name, payload, { signal })` in the worker; an abort of the call aborts the
+handler's signal.
+
+```ts
+@Isolated()
+@Fqn(FQN)
+export class MonthlyReport {
+  private readonly _events = inject(ReportProducer);
+
+  async build(period: ReportPeriod): Promise<void> {
+    await this._write(period);
+    await this._events.built({ month: period.month }); // sent on the main thread's broker
+  }
+}
+```
+
+**What it brings.**
+
+- A class runs in a worker without changing how it publishes; no connection per run.
+- One set of clients, headers, metrics and topic policies per pod, whatever runs in its workers.
+- A refused publish fails the worker's call with the same error as on the main thread.
+- About 30 µs a publish, against the tens of milliseconds a worker costs anyway.
+
+**common-u1541** common-t1531, common-t1532, common-t1533
+
 ## One middleware model on every transport
 
 **Situation.** The same authentication, tenant check and timing must run on HTTP routes, on each

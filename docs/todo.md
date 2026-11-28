@@ -334,23 +334,6 @@ See `docs/security-review-2026-11.md`.
 - [common-1457][low] Make the date cast strict: `"2020-02-30"` becomes 2020-03-01 and `"2021-02-29"` 2021-03-01, and a date-time without an offset (`"2020-01-01T10:00"`) is read in the server's time zone while a date alone is UTC (`workspaces/core/src/types/builtins.ts` near 305–312). Check that the parsed year, month and day equal the text, and read a missing offset as UTC (or require one).
 - [common-1458][low] Let `learnPii` learn the strings inside a `@Pii` list or record too: it returns unless the value is a string (`workspaces/core/src/pipeline/input.ts` near 177–187), so `@Pii() emails: string[]` never reaches `knownPii` and a later bare copy (an echoed database error) is not masked. Walk the items and values with `fieldMasker.each`.
 - [common-1459][low] Bound and document the untyped parts of an input: `unknown`, `any` and `object` fields and `allow` extras keep own `__proto__` and `constructor` keys and have no depth or key limits, so application code that does `Object.assign(target, dto.meta)` or a deep merge sets prototypes, and the comment of server-mono's input suite ("the input pipeline drops the keys a type does not declare") does not hold for them; `cast`/`tryCast` default `maxItems`/`maxKeys` to `Infinity` (`workspaces/core/src/types/walk.ts` near 238–239), only `parseInput` applies the `INPUT_*` limits. Apply `maxDepth`/`maxKeys` to those payloads in the walk, and say it in the docs of `unknown` and `allow`.
-- [common-1480][mid] Name the missing keys when a named connection's config cannot load: a task
-  failing on `SQL_POSTGRES_FLEET_*` logs only `ConfigLoadError: Config could not be loaded`
-  (leyyo-site, /tutorial-entities/, 2026-11-27)
-- [common-1485][mid] Make `[common-t1074]` (a large object checks its keys in linear time,
-  `workspaces/core/test/testing.test.ts`) robust on a loaded machine: it measures wall time and
-  fails under load (three commits of 2026-11-25 to 2026-11-27 had to retry it); compare the work
-  done (comparisons counted, or the ratio of two sizes measured in the same run) instead of a fixed
-  time (2026-11-27).
-- [common-1493][mid] Refuse to start in production when hub messages are unsigned: with
-  `DEPLOY_ENV=production` and no signing key unsigned hub messages are accepted with only the
-  warning `leyyo.core.hub.signature.none`; make the missing key a start error there (the user,
-  2026-11-27, on Claude's proposal) (leyyo-site, /tutorial-production/, 2026-11-27)
-- [common-1494][mid] Keep the hub over the app's own broker (`brokerHookTransport`) from publishing
-  source hooks (`sql.closed`, `queue.closed`, `broker.opened`) before the broker connects and after
-  it closes: every start and stop logs "a hook failed / leyyo.broker.not-open" and a "connection
-  down", also in tasks (the tutorial limits `areas: ['logger']`; the first-use open of broker-308
-  may cover the start side) (leyyo-site, /tutorial-production/, 2026-11-27)
 - [common-1495][low] Log the steps of a stop at info/debug: consumers leaving, the worker stopping,
   connections closing; today only "shutting down" and "application stopped" (leyyo-site,
   /tutorial-production/, 2026-11-27)
@@ -454,6 +437,11 @@ See `docs/security-review-2026-11.md`.
   the `rebalanceTimeout`. Decide whether `leyyo.broker.kafka.handling-too-long` (`checkHandling`,
   `POLL_INTERVAL_MS`) and the README bullet on `max.poll.interval.ms` should speak of the rebalance
   instead (asked by leyyo-site).
+- [broker-356][low] Test what the docs of the producer relay state from the code (found by
+  leyyo-site, 2026-11-28), in broker, queue, pubsub and mqtt alike: the calls that are not relayed,
+  the order across publishes of one worker, the trace (`traceparent`) reaching the main thread's
+  publish, mqtt `text`/`binary` data crossing as it is; and add a bench for the relay's cost (about
+  25 µs over a direct publish, measured by hand).
 
 ### From the notes (user, 2026-11-17)
 

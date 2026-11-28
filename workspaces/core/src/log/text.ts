@@ -1,4 +1,5 @@
 import type { LogRecord } from './record.ts';
+import type { LoggedError } from './value.ts';
 
 /**
  * A record as one readable line (plus the stack of its error on the following lines):
@@ -44,15 +45,32 @@ export function renderText(record: LogRecord): string {
   const lines = [pieces.join('  ')];
   const error = record.error;
   if (error !== undefined) {
-    const tags = [error.code, error.group].filter((t) => t !== undefined && t !== error.name);
-    const head = `${error.name}${tags.length > 0 ? ` [${tags.join(', ')}]` : ''}: ${error.message}`;
-    lines.push(`  ${escape(head)}`);
+    lines.push(`  ${escape(headOf(error))}`);
     lines.push(...guideLines(error));
+    // The causes with their guide: a developer error wrapped by another (a config that cannot
+    // load inside a lifecycle hook) keeps its fix, with the keys to set, in the text too.
+    for (const cause of error.causes ?? []) {
+      if (cause.alreadyLogged !== true) {
+        lines.push(`  caused by: ${escape(headOf(cause))}`, ...guideLines(cause));
+      }
+    }
     for (const frame of stackFrames(error.stack)) {
       lines.push(`    ${frame}`);
     }
   }
   return lines.join('\n');
+}
+
+/** What the head and the guide of an error or a cause read. */
+type Guided = Pick<
+  LoggedError,
+  'name' | 'message' | 'code' | 'group' | 'params' | 'where' | 'address'
+>;
+
+/** `name [key, group]: message` of an error or a cause. */
+function headOf(error: Guided): string {
+  const tags = [error.code, error.group].filter((t) => t !== undefined && t !== error.name);
+  return `${error.name}${tags.length > 0 ? ` [${tags.join(', ')}]` : ''}: ${error.message}`;
 }
 
 /**
@@ -61,7 +79,7 @@ export function renderText(record: LogRecord): string {
  * (`docs`, common-229). Only developer errors, whose texts the
  * code writes, span lines; every line is escaped on its own.
  */
-function guideLines(error: NonNullable<LogRecord['error']>): string[] {
+function guideLines(error: Guided): string[] {
   if (error.group !== 'developer') {
     return [];
   }

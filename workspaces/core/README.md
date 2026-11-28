@@ -1023,6 +1023,92 @@ options?)`), typed from `T`: the method is one of `T` (`IsolatedMethod<T>`), the
   `IsolatedWorkerError`. An area that runs isolated classes (the scheduler) ends its own calls in
   its drain first, through their signals.
 
+**Publishing from a worker: `isolated.relay`.** A worker opens no connection of its own: a
+broker, a queue or an MQTT connection would cost it a handshake per call and a second set of
+clients next to the main thread's. Work that must go out on the main thread's open connections
+goes there through the relay, a request and answer channel from the worker to the main thread.
+The messaging areas use it for their producers, so a class in a worker publishes as it would on
+the main thread. The classes an area runs in a worker by itself are the scheduler's
+`@Lazy() @Isolated()` jobs; a listener, a queue worker, a subscriber or a controller runs on the
+main thread and calls an isolated class through `isolated.entry`.
+
+```ts
+@Isolated()
+@Fqn(FQN)
+export class MonthlyReport {
+  private readonly _events = inject(ReportProducer); // a @Producer of @leyyo/broker
+
+  async build(period: ReportPeriod): Promise<ReportSummary> {
+    const summary = await this._summarize(period);
+    await this._events.built({ month: period.month }); // published on the main thread's broker
+    return summary;
+  }
+}
+```
+
+- What is relayed: `publish` and `publishMany` of `@leyyo/broker`, `add`, `addMany` and `addFlow`
+  of `@leyyo/queue`, `publish` of `@leyyo/pubsub` and of `@leyyo/mqtt`, and the decorated methods
+  `@Publish`, `@Enqueue`, `@Emit` and `@PublishTopic`. Each goes to the main thread's connection of
+  the same name (`main` when none is named), under the relay names `leyyo.broker.publish`,
+  `leyyo.queue.add`, `leyyo.pubsub.publish` and `leyyo.mqtt.publish`; the host of each area
+  registers its side at bootstrap and removes it at shutdown. The READMEs of the areas say what
+  their producers do in a worker.
+- In a worker the hosts of these areas do nothing: no connection opens, no listener, worker or
+  subscriber is mounted, and an embedded MQTT broker never listens there.
+- The relay runs the work in the context of the worker's call (its kind, correlation id, trace,
+  propagated fields and caller): the headers the main thread writes carry the worker's
+  correlation id, trace and propagated fields. The main thread makes the headers, counts the
+  metrics and checks the topic policies, as for its own publishes.
+- JSON data crosses as the JSON that would be sent, so what the main thread publishes is what the
+  worker would have sent. MQTT data of the `text` or `binary` format crosses as it is.
+- The worker waits for the answer: the job ids of an add, or the error of the main thread,
+  revived as its class with a last frame `at <isolated main thread> (relay <name>)`. A refused
+  header, a topic outside the policy or a connection that is down fails the worker's call as it
+  would fail on the main thread.
+- The calls of a worker start on the main thread in the order the worker made them.
+- An abort of the worker's call (its `signal`, its deadline) rejects the relayed calls still
+  waiting at once, and a worker that ends aborts the main thread's handlers still running for it.
+  A publish the main thread already began is not stopped: it may still go out.
+- Cost: a relayed broker publish takes about 30 µs awaited one by one and about 13 µs each when
+  many go at once, against about 4 µs on the main thread (memory broker, Node 26, Apple silicon).
+
+What is not relayed:
+
+- `brokers.get('events').publish(...)` written by hand (and `queues.get`, `pubsubs.get`,
+  `mqtts.get`) needs the connection attached in the worker too, since the pool of the worker is
+  its own; the publish then still goes to the main thread. The decorated methods need nothing
+  attached in the worker.
+- The calls that are no producer: the broker's `ensureTopics` and `replay`, the queue's
+  `listFailed`, `retryFailed` and `findJob`, the MQTT `clearRetained`. Make them on the main
+  thread.
+- No nested relay: a call goes from a worker to the main thread only.
+
+Other work can use the same channel. The main thread registers a handler by name; a worker calls
+it and gets its answer:
+
+```ts
+// on the main thread, at start
+const remove = isolated.relay.register('velo.shop.audit', async (payload, signal) => {
+  return audit.write(payload as AuditEntry, { signal }); // in the context of the worker's call
+});
+
+// in the worker
+const id = await isolated.relay.call('velo.shop.audit', entry, { signal });
+```
+
+- `isolated.relay.register(name, handler)` answers the function that removes it. The same handler
+  registered again is counted and stays until each removed it; another handler under a taken
+  name is `leyyo.core.isolated.relay.taken`. `isolated.relay.has(name)` says whether a handler is
+  registered on this thread.
+- The handler (`IsolatedRelayHandler`) takes the payload and an `AbortSignal`, aborted with
+  `IsolatedAbortedError` when the worker's call is aborted or the worker ends.
+- `isolated.relay.call(name, payload, { signal })` (`IsolatedRelayCallOptions`) works only in a
+  worker (`leyyo.core.isolated.relay.not-a-worker` on the main thread). The payload and the answer
+  cross as structured clones, a DTO rebuilt as its class; one that cannot cross is
+  `leyyo.core.isolated.relay.not-cloneable`. A name without a handler on the main thread is
+  `leyyo.core.isolated.relay.unknown`. An abort of `signal` or of the worker's `isolated.signal`
+  rejects the call with the signal's leyyo error as its reason, else `IsolatedAbortedError`.
+
 **A lazy class that is isolated.** A class of an area marked `@Lazy() @Isolated()` is run from
 its record: `leyyo gen` writes `url` and `isolated: true` on it ("Lazy classes from records"
 above), the area starts the class from the record at start and runs each use in a worker through
@@ -1047,6 +1133,15 @@ class loads before the start like every lazy class, and its area runs it on the 
 - The stop terminates the workers after the drain hooks, which give the areas the time to end
   their calls through their signals, and before the shutdown hooks, which close the connections
   and the writers those calls would use.
+- A worker publishes through the main thread instead of opening a connection: a connection per
+  call would cost a handshake and the client's start each time, multiply the connections a server
+  sees by the workers alive, and leave the headers, metrics and policies to a second copy of the
+  area. A relayed publish costs microseconds; a worker costs tens of milliseconds anyway.
+- The data crosses as the JSON that would be sent, not as a structured clone: a clone drops the
+  methods of a class, so a `toJSON` would be lost and the main thread would publish other JSON
+  than the worker meant.
+- The relay keeps the order of the calls, so the publishes of one worker leave the main thread in
+  the order the worker made them.
 
 **Options** (`IsolatedRunOptions`):
 
@@ -1123,7 +1218,9 @@ const OPTIONS: IsolatedRunOptions = {
 await report.run('summarize', [period], OPTIONS);
 ```
 
-`testResets.$testRun()` (`isolated.$testReset()`) terminates the workers alive. Tests that call
+`testResets.$testRun()` (`isolated.$testReset()`) terminates the workers alive and removes the
+handlers of `isolated.relay`. A test of a relayed publish starts the area's host on the main
+thread (`new BrokerHost().connect()`), so its side of the relay is registered. Tests that call
 an isolated class directly, on the main thread, set `LEYYO_LAZY=off`, which silences
 `leyyo.core.isolated.loaded.in.main`.
 
@@ -1138,18 +1235,22 @@ an isolated class directly, on the main thread, set `LEYYO_LAZY=off`, which sile
 Each carries `target` (the FQN) and `method` in its params; an error the method throws reaches
 the caller as its own class.
 
-| Key                                    | Kind              | When                                                                                      |
-| -------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------- |
-| `leyyo.core.isolated.not-isolated`     | developer error   | the class is not marked `@Isolated()`; only a class marked so runs in a worker            |
-| `leyyo.core.isolated.unknown-target`   | developer error   | the module of the URL defines no class of the FQN                                         |
-| `leyyo.core.isolated.wrong-module`     | developer error   | the class of the FQN was found, but the module of the URL does not export it              |
-| `leyyo.core.lazy.isolated-without-url` | developer error   | an isolated lazy record (`isolated: true`) has no `url`                                   |
-| `leyyo.core.isolated.unknown-method`   | developer error   | the class has no method of the name                                                       |
-| `leyyo.core.isolated.invalid-url`      | developer error   | the URL of the module is not absolute                                                     |
-| `leyyo.core.isolated.not-a-worker`     | developer error   | the worker script was started outside `isolated.run`                                      |
-| `leyyo.core.config.read-only`          | developer error   | code in a worker changed its config                                                       |
-| `leyyo.core.isolated.loaded.in.main`   | developer warning | a class marked `@Isolated()` is defined on the main thread, so its imports stay in memory |
-| `leyyo.core.isolated.dto.unknown`      | developer warning | a DTO arrived where its class is not loaded; it arrives as plain data                     |
+| Key                                       | Kind              | When                                                                                      |
+| ----------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------- |
+| `leyyo.core.isolated.not-isolated`        | developer error   | the class is not marked `@Isolated()`; only a class marked so runs in a worker            |
+| `leyyo.core.isolated.unknown-target`      | developer error   | the module of the URL defines no class of the FQN                                         |
+| `leyyo.core.isolated.wrong-module`        | developer error   | the class of the FQN was found, but the module of the URL does not export it              |
+| `leyyo.core.lazy.isolated-without-url`    | developer error   | an isolated lazy record (`isolated: true`) has no `url`                                   |
+| `leyyo.core.isolated.unknown-method`      | developer error   | the class has no method of the name                                                       |
+| `leyyo.core.isolated.invalid-url`         | developer error   | the URL of the module is not absolute                                                     |
+| `leyyo.core.isolated.not-a-worker`        | developer error   | the worker script was started outside `isolated.run`                                      |
+| `leyyo.core.config.read-only`             | developer error   | code in a worker changed its config                                                       |
+| `leyyo.core.isolated.relay.taken`         | developer error   | another handler of the relay name is registered on the main thread                        |
+| `leyyo.core.isolated.relay.unknown`       | developer error   | a worker called a relay name the main thread has no handler of                            |
+| `leyyo.core.isolated.relay.not-a-worker`  | developer error   | `isolated.relay.call` on the main thread                                                  |
+| `leyyo.core.isolated.relay.not-cloneable` | developer error   | the payload or the answer of a relayed call cannot cross as a structured clone            |
+| `leyyo.core.isolated.loaded.in.main`      | developer warning | a class marked `@Isolated()` is defined on the main thread, so its imports stay in memory |
+| `leyyo.core.isolated.dto.unknown`         | developer warning | a DTO arrived where its class is not loaded; it arrives as plain data                     |
 
 The developer errors thrown in the worker reach the caller as `DeveloperError`s with their key.
 `leyyo.core.isolated.loaded.in.main` is not logged while `LEYYO_LAZY` is `off`; the fix is to

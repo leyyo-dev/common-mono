@@ -15,31 +15,36 @@ afterEach(() => {
   config.$testReset();
 });
 
-/** The fastest of three runs of `work` in milliseconds: the run least disturbed by other load. */
-function bestMs(work: () => void): number {
-  let best = Number.POSITIVE_INFINITY;
-  for (let run = 0; run < 3; run++) {
-    const startedAt = performance.now();
-    work();
-    best = Math.min(best, performance.now() - startedAt);
-  }
-  return best;
+/** The CPU time of this thread spent in `work`, in milliseconds. */
+function cpuMs(work: () => void): number {
+  const startedAt = process.threadCpuUsage();
+  work();
+  const spent = process.threadCpuUsage(startedAt);
+  return (spent.user + spent.system) / 1000;
 }
 
 /**
  * Asserts that work over an input 10 times as large costs about 10 times as much, not the 100
- * times of quadratic work. Compared with each other on the same machine, the two runs keep the
- * proof under load, where a fixed time limit fails; the bound (30 times, plus 50 ms of noise) is
- * generous for linear work and far below quadratic. `small` runs four times, `large` three.
+ * times of quadratic work. It measures the CPU time of this thread, not the wall time: other
+ * processes and threads of a loaded machine (parallel test files, a build) take turns on the CPU
+ * but add no CPU time to this thread, so the ratio stays the ratio of the work done. The two sizes
+ * run in turns, three times each, and the fastest run of each is compared: a run slowed down by a
+ * garbage collection or a cold cache is left out, and the two best runs come from the same window
+ * of time. The bound (30 times, plus 50 ms of noise) is generous for linear work and far below
+ * quadratic. `small` runs four times, `large` three.
  */
 function assertLinear(small: () => void, large: () => void): void {
   // Warms the code up, so the first measured run is not the one that compiles it.
   small();
-  const smallMs = bestMs(small);
-  const largeMs = bestMs(large);
+  let smallMs = Number.POSITIVE_INFINITY;
+  let largeMs = Number.POSITIVE_INFINITY;
+  for (let run = 0; run < 3; run++) {
+    smallMs = Math.min(smallMs, cpuMs(small));
+    largeMs = Math.min(largeMs, cpuMs(large));
+  }
   assert.ok(
     largeMs < smallMs * 30 + 50,
-    `10 times the input took ${largeMs.toFixed(1)} ms against ${smallMs.toFixed(1)} ms`,
+    `10 times the input took ${largeMs.toFixed(1)} ms of CPU against ${smallMs.toFixed(1)} ms`,
   );
 }
 

@@ -159,7 +159,11 @@ export interface Hub {
   whenSynced(): Promise<void>;
   /** The domain topics subscribed now, sorted. */
   readonly topics: readonly string[];
-  /** Starts the areas; the lifecycle calls it after the ready hooks. */
+  /**
+   * Starts the areas; the lifecycle calls it after the ready hooks.
+   * @throws {DeveloperError} `leyyo.core.hub.signature.required` in production when an area
+   * would take downstream messages without a signature; a key that is too short or not Ed25519.
+   */
   start(): Promise<void>;
   /** Stops listening; the lifecycle calls it before the drain hooks. */
   stop(): Promise<void>;
@@ -688,8 +692,11 @@ class HubImpl implements Hub {
   }
 
   /**
-   * Checks the keys at start (a short one or a PEM that is not an Ed25519 key stops it) and warns
-   * once, outside local runs, when the downstream messages are taken without a signature.
+   * Checks the keys at start (a short one or a PEM that is not an Ed25519 key stops it). Downstream
+   * messages taken without a signature stop the start in production
+   * (`leyyo.core.hub.signature.required`) and are warned about once in the other environments,
+   * outside local runs.
+   * @throws {DeveloperError} `leyyo.core.hub.signature.required` in production without a key.
    */
   private async _checkSigning(): Promise<void> {
     let isUnsigned = false;
@@ -713,8 +720,20 @@ class HubImpl implements Hub {
         isShared = true;
       }
     }
-    const isLocal = config.isLoaded && config.get(CommonConfig).isLocal;
-    if (isUnsigned && config.isLoaded && !isLocal) {
+    const common = config.isLoaded ? config.get(CommonConfig) : undefined;
+    const isLocal = common?.isLocal === true;
+    if (isUnsigned && !isLocal && common?.deployEnv === 'production') {
+      // Production never takes unsigned commands: anyone on the transport could send them.
+      throw new DeveloperError(
+        'leyyo.core.hub.signature.required',
+        'the hub would take downstream messages without a signature in production',
+        {
+          hint: 'Anyone who can publish to the hub transport could change levels, watched errors or config values; in production the hub starts only with a key to check them.',
+          fix: 'Set HUB_VERIFY_KEY to the public Ed25519 key of the central application, which signs with its private key (HUB_SIGNING_KEY).',
+        },
+      );
+    }
+    if (isUnsigned && common !== undefined && !isLocal) {
       developerWarnings.warn(
         'leyyo.core.hub.signature.none',
         'the hub takes downstream messages without a signature',
@@ -724,7 +743,7 @@ class HubImpl implements Hub {
         },
       );
     }
-    if (isShared && config.isLoaded && !isLocal) {
+    if (isShared && common !== undefined && !isLocal) {
       developerWarnings.warn(
         'leyyo.core.hub.signature.shared',
         'the hub checks downstream messages with a shared key',

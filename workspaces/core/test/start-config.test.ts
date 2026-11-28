@@ -12,6 +12,7 @@ import {
   OnBootstrap,
   processHost,
   sourceSettings,
+  tasks,
   type ProcessFatalKind,
   type ProcessHost,
 } from '@leyyo/core';
@@ -77,6 +78,7 @@ afterEach(() => {
   connections.$testReset();
   logger.$testReset();
   processHost.$testReset();
+  tasks.$testReset();
 });
 
 describe('the config of a start', () => {
@@ -232,5 +234,33 @@ describe('the config of a start', () => {
       message: 'application start failed',
       error: { name: 'leyyo.core.ConfigLoadError', group: 'developer' },
     });
+  });
+  test('[common-t1536] a config failing inside a hook of a task names its keys in the text line, under the wrapping error', async () => {
+    processHost.use(fakeHost().host);
+    const written: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((text: unknown) => {
+      written.push(String(text));
+    });
+    @Injectable()
+    class Fleet {
+      @OnBootstrap() open(): void {
+        // A section read in a hook, not demanded before the start: its error is wrapped.
+        config.get(PostgresConfig);
+      }
+    }
+    tasks.define({ name: 'start-test.fleet', description: 'Fleet', run: () => Promise.resolve() });
+    tasks.$testRequest('start-test.fleet', [], true);
+    config.useSources(testTool.source({ SC_APP_REGION: 'eu', LOG_FORMAT: 'text' }, 'env'));
+    await testTool.rejectionOf(testTool.lifecycle([Fleet]).start());
+    const block = written.find((w) => w.includes('task failed')) ?? '';
+    assert.match(
+      block,
+      /\n {2}leyyo\.core\.LifecycleHookError: bootstrap hook Fleet\.open failed\n/,
+    );
+    assert.match(
+      block,
+      /\n {2}caused by: leyyo\.core\.ConfigLoadError \[developer\]: Config could not be loaded\n {4}why: /,
+    );
+    assert.match(block, /\n {11}SC_POSTGRES_HOST: /);
   });
 });

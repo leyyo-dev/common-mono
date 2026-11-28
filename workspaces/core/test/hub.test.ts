@@ -709,6 +709,33 @@ describe('signed messages', () => {
     assert.equal(lines.filter((l) => l.error?.code === 'leyyo.core.hub.signature.none').length, 1);
   });
 
+  test('[common-t1537] without a key the start stops in production; staging and a local run only warn', async () => {
+    config.load({ sources: [testTool.source({ DEPLOY_ENV: 'production' }, 'env')] });
+    areaOf('sig-p');
+    const error = await testTool.rejectionOf(hub.start());
+    assert.ok(error instanceof DeveloperError);
+    assert.equal(error.code, 'leyyo.core.hub.signature.required');
+    await hub.stop();
+    // A key to check them lets production start.
+    config.$testReset();
+    config.load({
+      sources: [testTool.source({ DEPLOY_ENV: 'production', HUB_SIGNING_KEY: KEY }, 'env')],
+    });
+    await hub.start();
+    await hub.stop();
+    const lines = logger.$testCapture();
+    for (const values of [
+      { DEPLOY_ENV: 'staging' },
+      { DEPLOY_ENV: 'production', IS_LOCAL: 'true' },
+    ]) {
+      config.$testReset();
+      config.load({ sources: [testTool.source(values, 'env')] });
+      await hub.start();
+      await hub.stop();
+    }
+    assert.equal(lines.filter((l) => l.error?.code === 'leyyo.core.hub.signature.none').length, 1);
+  });
+
   test('[common-t732] the answer of a resync is checked too', async () => {
     config.load({ sources: [testTool.source({ HUB_SIGNING_KEY: KEY, IS_LOCAL: 'true' }, 'env')] });
     const answers: unknown[] = [];

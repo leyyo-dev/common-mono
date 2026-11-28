@@ -846,7 +846,12 @@ defaultName)` turns what `.configure(...)` takes into `SourceSettings` (the opti
   `isolated` (`IsolatedRunner`: `entry<T>(fqn, url)` gives an `IsolatedEntry<T>` typed with
   `IsolatedMethod`, `IsolatedArgs`, `IsolatedResult`; `run(target, method, args, options?)` with
   `IsolatedTarget` and `IsolatedRunOptions` with `onNotice`; `isWorker`, `signal`, `running`,
-  `notify(value)`, `terminateAll()`, which `lifecycle.stop()` calls after the drain hooks);
+  `notify(value)`, `relay`, `terminateAll()`, which `lifecycle.stop()` calls after the drain
+  hooks); `IsolatedRelay` (`register(name, handler)`, `has(name)`, `call(name, payload, options?)`
+  with `IsolatedRelayHandler` and `IsolatedRelayCallOptions`, 2026-11-28), through which the
+  producers of leyyo/broker-mono, leyyo/queue-mono, leyyo/pubsub-mono and leyyo/mqtt-mono publish
+  from a worker on the main thread's connections, with the developer errors
+  `leyyo.core.isolated.relay.taken`, `unknown`, `not-a-worker`, `not-cloneable`;
   `IsolatedAbortedError`, `IsolatedTimeoutError`, `IsolatedWorkerError`. The call's context,
   config (read-only in the worker, `leyyo.core.config.read-only`, changes forwarded), log lines,
   metrics and notices cross between the threads; a lazy record carries `url` and `isolated`
@@ -854,7 +859,8 @@ defaultName)` turns what `.configure(...)` takes into `SourceSettings` (the opti
   in a worker per run; the developer errors `leyyo.core.isolated.not-isolated`,
   `unknown-target`, `wrong-module`, `unknown-method`, `invalid-url`, `not-a-worker` and the warnings
   `leyyo.core.isolated.loaded.in.main`, `leyyo.core.isolated.dto.unknown`. `MetricFactoryLeyyo`
-  (`metricFactory.$leyyo.obtain`) and `IsolatedRunnerLeyyo` are the `$leyyo` views it uses.
+  (`metricFactory.$leyyo.obtain`), `IsolatedRunnerLeyyo` and `IsolatedRelayLeyyo` are the
+  `$leyyo` views it uses.
 
 ## Build-time checks (for `@leyyo/build`)
 
