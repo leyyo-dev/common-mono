@@ -975,24 +975,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11-26). It builds on `@leyyo/server` (the routes) and `@leyyo/bucket` (where a file ends), and holds the upload rules and the probe too: `@leyyo/bucket-upload` and `@leyyo/bucket-probe` moved here as `@leyyo/file-upload` and `@leyyo/file-probe` (the user, 2026-11-26). bucket-mono keeps the storages only.
 
-- [file-1][mid] Finish the native parts of `@leyyo/file-chunked` (2026-11-28: the upload events
-  (option B, local `created` / `completed` / `expired`, one `expired` per sweep, counters in
-  metrics), `@leyyo/file-chunked-document` and the multipart API of `@leyyo/bucket` (S3 and its
-  vendors, Azure blocks, file system and SFTP emulated, memory) are built; TiDB's chunk limit
-  passed on ly-tidb). Left:
-  - The `ChunkStore` change once `@leyyo/bucket` with `startMultipart` / `putPart` /
-    `completeMultipart` / `abortMultipart` is published: for `as: 'bucket'` on a target with
-    `hasMultipart`, the creation starts the multipart upload (its `key` and `uploadId` kept with
-    the record), chunks gather in the store until a part of `partLimits.minPartBytes` (one fixed
-    size, which R2 needs) is full and go to `putPart` (the part kept, its chunks dropped), the
-    completion writes the rest as the last part and calls `completeMultipart`, and removal and the
-    sweep call `abortMultipart`. Needs new store calls (a part kept, chunks dropped up to an
-    offset, the parts listed) in the memory, SQL and document stores, a new column and table in
-    `@leyyo/file-chunked-sql` (added like `answer`), and the probe's head kept from the first part.
-  - GCS multipart in `@leyyo/bucket-gcs` (`hasMultipart` is `false` today): resumable sessions take
-    parts only in order and in multiples of 256 KiB, so they break the "any order" contract;
-    composing part objects (`compose`, 32 at a time) keeps it. The user picks one.
-  - MariaDB's own chunk limit (16 MiB − 64 KiB): the leyyo catalog has no MariaDB container.
+- [file-1][mid] Run the chunk limit of MariaDB (16 MiB − 64 KiB, `max_allowed_packet`) for
+  `@leyyo/file-chunked-sql` once a MariaDB container is at hand; the leyyo catalog has none.
 - [file-2][low] Move the temp-folder storage of uploads (server-375) to share its code with file-1 if both need it, one copy.
 
 ## flow
