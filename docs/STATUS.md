@@ -845,11 +845,14 @@ defaultName)` turns what `.configure(...)` takes into `SourceSettings` (the opti
   whose methods run in a `worker_threads` worker of their own, terminated after the call;
   `isolated` (`IsolatedRunner`: `entry<T>(fqn, url)` gives an `IsolatedEntry<T>` typed with
   `IsolatedMethod`, `IsolatedArgs`, `IsolatedResult`; `run(target, method, args, options?)` with
-  `IsolatedTarget` and `IsolatedRunOptions`; `isWorker`, `signal`, `running`, `terminateAll()`);
+  `IsolatedTarget` and `IsolatedRunOptions` with `onNotice`; `isWorker`, `signal`, `running`,
+  `notify(value)`, `terminateAll()`, which `lifecycle.stop()` calls after the drain hooks);
   `IsolatedAbortedError`, `IsolatedTimeoutError`, `IsolatedWorkerError`. The call's context,
-  config (read-only in the worker, `leyyo.core.config.read-only`, changes forwarded), log lines and
-  metrics cross between the threads; the developer errors `leyyo.core.isolated.not-isolated`,
-  `unknown-target`, `unknown-method`, `invalid-url`, `not-a-worker` and the warnings
+  config (read-only in the worker, `leyyo.core.config.read-only`, changes forwarded), log lines,
+  metrics and notices cross between the threads; a lazy record carries `url` and `isolated`
+  (`leyyo.core.lazy.isolated-without-url`), and the scheduler runs a job of `@Lazy() @Isolated()`
+  in a worker per run; the developer errors `leyyo.core.isolated.not-isolated`,
+  `unknown-target`, `wrong-module`, `unknown-method`, `invalid-url`, `not-a-worker` and the warnings
   `leyyo.core.isolated.loaded.in.main`, `leyyo.core.isolated.dto.unknown`. `MetricFactoryLeyyo`
   (`metricFactory.$leyyo.obtain`) and `IsolatedRunnerLeyyo` are the `$leyyo` views it uses.
 

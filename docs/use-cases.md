@@ -1243,6 +1243,61 @@ const summary = await monthlyReport.run('build', [period], { timeoutMs: 60_000 }
 
 **common-u1522** common-t1515, common-t1516, common-t1517, common-t1518, common-t1519
 
+## A lazy class that runs in a worker, started from its record
+
+**Situation.** A nightly job imports a large spreadsheet library. Marked `@Lazy()`, it is not
+imported at start, but the pod that runs it keeps the library in memory until the process ends.
+Run in a worker, the library would be freed after each run; yet the area has only the record of
+the class, and the function that imports its file (`load`) cannot cross into a worker.
+
+**In NestJS.** Nothing to compare: a provider is loaded at bootstrap, and a worker is started by
+hand with the path of a compiled file, which differs between the sources and the build.
+
+**What Leyyo offers.** `@Lazy() @Isolated()` on the class. `leyyo gen` writes beside `load` the
+absolute URL of the same file (`new URL('./jobs/report.scheduler.ts', import.meta.url).href`) and
+`isolated: true`; the area runs each use through `isolated.entry(record.fqn, record.url)`, and the
+main thread never imports the class. A build reads the `.js` beside the missing `.ts`. An isolated
+record without its URL fails the start (`leyyo.core.lazy.isolated-without-url`); a module that
+does not export the class of the FQN fails the call (`leyyo.core.isolated.wrong-module`), so a
+stale record never runs the wrong class.
+
+**What it brings.**
+
+- A rare, heavy class is declared like any lazy class; its imports are freed after every use.
+- One generated line serves the sources, the tests and the build.
+- A record that cannot run in a worker is named at start, not at the first run a month later.
+
+**common-u1534** common-t1527, common-t1528
+
+## A long call in a worker reports its progress and ends with the application
+
+**Situation.** An export in a worker takes minutes; the caller wants to show how far it is. When
+the pod is stopped in the middle, the worker must not outlive the shutdown hooks that close the
+database and the log writer it uses.
+
+**In NestJS.** With a hand-made `worker_threads` worker the team defines its own progress
+messages on the port and terminates its workers in `onApplicationShutdown` by hand, in an order
+it has to get right.
+
+**What Leyyo offers.** `isolated.notify(value)` in the worker reaches the caller's `onNotice`
+while the call runs, in order, a DTO as its class; notices after the call settled are dropped, and
+a failing `onNotice` is logged, never failing the call. `lifecycle.stop()` terminates the workers
+still alive after the drain hooks and before the shutdown hooks; their callers reject with
+`IsolatedWorkerError`.
+
+```ts
+await exporter.run('export', [query], {
+  onNotice: (value) => progress.set(value),
+});
+```
+
+**What it brings.**
+
+- Progress without a protocol of one's own on the worker's port.
+- A stop never leaves a worker running against closed connections.
+
+**common-u1535** common-t1528
+
 ## One middleware model on every transport
 
 **Situation.** The same authentication, tenant check and timing must run on HTTP routes, on each

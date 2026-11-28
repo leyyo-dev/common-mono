@@ -14,6 +14,7 @@ import { IsolatedAbortedError } from './isolated-aborted.error.ts';
 import { IsolatedTimeoutError } from './isolated-timeout.error.ts';
 import { isIsolatedClass, isolated } from './isolated.ts';
 import type { IsolatedCall, ToWorkerMessage } from './messages.ts';
+import { isolatedRelay } from './relay.ts';
 import { isolatedWorkerBridge } from './worker-bridge.ts';
 import { isolatedWorkerMode, type IsolatedWorkerData } from './worker-mode.ts';
 
@@ -45,6 +46,14 @@ class IsolatedWorkerMain {
     const call = this._data.call as IsolatedCall;
     const where = { target: this._data.target.fqn, method: call.method };
     const { deadline } = call.context;
+    // Relayed calls go to the main thread unguarded: a payload that cannot be cloned must throw.
+    isolatedRelay.$leyyo.useWorker(
+      (message) => {
+        this._port.postMessage(message);
+      },
+      this._controller.signal,
+      deadline,
+    );
     if (deadline !== undefined) {
       setTimeout(
         () => {
@@ -95,11 +104,15 @@ class IsolatedWorkerMain {
     }
   }
 
-  /** Takes a message of the main thread: an abort, a change of the config. */
+  /** Takes a message of the main thread: an abort, a change of the config, a relayed answer. */
   private _receive(
     message: ToWorkerMessage,
     where: { readonly target: string; readonly method: string },
   ): void {
+    if (message.type === 'relay-result' || message.type === 'relay-failure') {
+      isolatedRelay.$leyyo.answer(message);
+      return;
+    }
     if (message.type === 'abort') {
       this._controller.abort(
         message.reason === 'timeout'

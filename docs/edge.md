@@ -126,3 +126,24 @@ README), so the site and `leyyo doctor` can tell.
 Cloudflare Workers (with `nodejs_compat`), Deno and Bun (the user, 2026-11-22): they share most of
 `node:*`, `AsyncLocalStorage` among them. Vercel Edge comes last, as it has neither `Buffer` nor
 `node:crypto`; it needs the crypto port and every `Buffer` use replaced (common-217).
+
+### Built on 2026-11-28: E7 (bucket part), E8 (websocket part), E12
+
+- **E7, the bucket part** (bucket-21, leyyo/bucket-mono a9a4c5b): `BucketObject.body` is a web
+  `ReadableStream<Uint8Array>` with `nodeStream()` for Node.js; `put` takes a string, bytes, a web
+  stream, an async iterable or a Node.js `Readable`; drivers read and write web streams
+  (`BucketRead`, `BucketWrite`, `idleRead`, `idleWrite`). The idle guards are pull-based
+  `ReadableStream`s, not a `TransformStream`, which cannot tell a waiting reader from a waiting
+  storage. Left of E7: `pipeStream` / `guardStall(Writable)` of leyyo/server-mono to a Node.js
+  sub-export.
+
+- **E8, the websocket part** (websocket-30, leyyo/websocket-mono 59d2671): `WsProvider.start`
+  takes a `WsUpgradeSource` (`addUpgrade`; `HttpServerProvider` fits it as it is), and
+  `handshakeOf` a neutral `WsUpgradeRequest` (`url`, `headers`, `remoteAddress?`; a Node.js
+  request or a fetch `Request`); the base no longer imports `node:http`. Left of E8: the
+  `NodeHttpServerProvider` mid-class of leyyo/server-mono and graphql-ws's `extra.request`.
+- **E12** (migrate-3, leyyo/migrate-mono 4ba1545): steps are read through a `StepSource`
+  (`list`, `read`); the default `assetStepSource` reads core's asset source, so the disk on
+  Node.js and a `BundledAssetSource` on the edge (keys `app/migrations/...`, `app/seeds/...`);
+  no own manifest format. The lease owner is `<instance>:<uuid>`. Left: the timers' `.unref()` in
+  `lease.ts` (E3) and `node:crypto` for checksums on Vercel Edge.

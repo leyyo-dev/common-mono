@@ -89,8 +89,11 @@ export interface IsolatedCodec {
   decodeValue(carried: CarriedValue): unknown;
   /** An error as it crosses. */
   encodeError(error: unknown): CarriedError;
-  /** The error revived as its class, with the worker's stack. */
-  decodeError(carried: CarriedError, where: string): BaseError;
+  /**
+   * The error revived as its class, with the stack of the other side; `side` names it in the last
+   * frame (`isolated worker` by default).
+   */
+  decodeError(carried: CarriedError, where: string, side?: string): BaseError;
 }
 
 class IsolatedCodecImpl implements IsolatedCodec {
@@ -181,7 +184,7 @@ class IsolatedCodecImpl implements IsolatedCodec {
     return { name, message, params: {}, code: undefined, status: undefined, stack };
   }
 
-  decodeError(carried: CarriedError, where: string): BaseError {
+  decodeError(carried: CarriedError, where: string, side = 'isolated worker'): BaseError {
     const params: ErrorParams = { ...carried.params };
     if (carried.code !== undefined) {
       params['$code'] = carried.code;
@@ -196,8 +199,8 @@ class IsolatedCodecImpl implements IsolatedCodec {
       carried.status,
     );
     if (carried.stack !== undefined) {
-      // The frames of the worker, where the error was thrown; the revive's own say nothing.
-      defineHidden(error, 'stack', `${carried.stack}\n    at <isolated worker> (${where})`);
+      // The frames of the other side, where the error was thrown; the revive's own say nothing.
+      defineHidden(error, 'stack', `${carried.stack}\n    at <${side}> (${where})`);
     }
     return error;
   }

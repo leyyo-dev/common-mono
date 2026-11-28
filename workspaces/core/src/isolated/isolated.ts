@@ -16,6 +16,7 @@ import { IsolatedAbortedError } from './isolated-aborted.error.ts';
 import { IsolatedTimeoutError } from './isolated-timeout.error.ts';
 import { IsolatedWorkerError } from './isolated-worker.error.ts';
 import type { FromWorkerMessage, IsolatedCall, ToWorkerMessage } from './messages.ts';
+import { isolatedRelay, type IsolatedRelay } from './relay.ts';
 import {
   ISOLATED_MARKER,
   isolatedWorkerMode,
@@ -24,6 +25,12 @@ import {
 } from './worker-mode.ts';
 
 export type { IsolatedTarget } from './worker-mode.ts';
+export type {
+  IsolatedRelay,
+  IsolatedRelayCallOptions,
+  IsolatedRelayHandler,
+  IsolatedRelayLeyyo,
+} from './relay.ts';
 
 /** The definition of `@Isolated`. */
 const isolatedDef = builtin('leyyo.core.Isolated', () =>
@@ -176,6 +183,14 @@ export interface IsolatedRunner {
    * a structured clone, a DTO rebuilt as its class. On the main thread it does nothing.
    */
   notify(value: unknown): void;
+  /**
+   * The channel from a worker to the main thread for work that stays on the main thread's open
+   * connections: the main thread registers a handler by name (`relay.register`), a worker calls it
+   * (`relay.call`) and gets its answer or its error, in the call's context. The messaging areas
+   * relay their producers through it (a broker's publish, a queue's add), so a worker opens no
+   * connection of its own.
+   */
+  readonly relay: IsolatedRelay;
   /** The workers alive now. */
   readonly running: number;
   /**
@@ -258,6 +273,10 @@ class IsolatedRunnerImpl implements IsolatedRunner {
 
   get signal(): AbortSignal | undefined {
     return this._signal;
+  }
+
+  get relay(): IsolatedRelay {
+    return isolatedRelay;
   }
 
   get running(): number {
@@ -395,6 +414,17 @@ class IsolatedRunnerImpl implements IsolatedRunner {
           case 'done':
             void worker.terminate();
             break;
+          case 'relay':
+          case 'relay-abort':
+            // Also after the call settled: a stop hook of the worker may still publish.
+            isolatedRelay.$leyyo.accept(
+              message,
+              (answer) => {
+                worker.postMessage(answer);
+              },
+              worker,
+            );
+            break;
         }
       });
       worker.on('error', (e: unknown) => {
@@ -404,6 +434,7 @@ class IsolatedRunnerImpl implements IsolatedRunner {
       });
       worker.on('exit', (exitCode) => {
         this._running.delete(running);
+        isolatedRelay.$leyyo.release(worker);
         settle(() => {
           reject(new IsolatedWorkerError({ ...params, exitCode }));
         });
@@ -420,6 +451,7 @@ class IsolatedRunnerImpl implements IsolatedRunner {
     await this.terminateAll();
     this._signal = undefined;
     this._notifier = undefined;
+    isolatedRelay.$testReset();
   }
 
   /** Measures a metric of a worker in the metrics of this process. */

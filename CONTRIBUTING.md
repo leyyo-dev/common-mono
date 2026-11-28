@@ -124,3 +124,12 @@ at its version in `HEAD` or moves the version of a package that did not change.
   about 70 ms (worker start about 8 ms, importing the core about 55 ms, the worker's lifecycle start
   and stop the rest); a call whose module imports `typescript` about 180 ms. With `tsx` (tests) a
   call takes about 200 ms.
+- `isolated.relay` (`relay.ts`, common-1463, 2026-11-28) is the request and answer channel from a
+  worker to the main thread: the main thread registers a handler by name (the messaging areas'
+  hosts do it at bootstrap: `leyyo.broker.publish`, `leyyo.queue.add`, `leyyo.pubsub.publish`,
+  `leyyo.mqtt.publish`), a worker calls it and gets the answer or the error, revived by FQN.
+  Handlers start in the order of the calls, in the call's context (`isolatedCodec.runInContext`);
+  an abort of the call (its signal or the worker's) aborts the handler's signal; a worker that ends
+  aborts its handlers still running. An unknown name is `leyyo.core.isolated.relay.unknown`, a call
+  on the main thread `leyyo.core.isolated.relay.not-a-worker`. A relayed broker publish costs about
+  25 µs over a direct one (measured 2026-11-28, memory broker, worker under `tsx`).

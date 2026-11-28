@@ -57,7 +57,7 @@ is in `docs/STATUS.md`.
 
 #### cli
 
-- Left (2026-11-27): the core foundation is built (`@Isolated()`, `isolated.entry(fqn, url).run(...)`, context, abort, logs, metrics, errors, DTOs and config handed over; about 70 ms a call). Next: a resolvable `url` and an `isolated` flag in the lazy records (`leyyo gen`), then the scheduler, listeners and controllers running an isolated record. Open: settings and hub log-level changes are not forwarded to workers; no child-process variant; app-infra or app-config imported in a worker start their extensions (worker mode or skip their bootstrap); the main stop does not call `isolated.terminateAll()`; whether `@Isolated` implies `@Injectable`; metrics sent one message per measurement. Decided (the user, 2026-11-28, "sen devam et" to the proposal): inside a worker the messaging producers (broker `publish`, queue `add`, pubsub and mqtt `publish`) do not open connections of their own; a relay sends them to the main thread as messages, which publishes on its open connection and answers the result or the error (as logs and metrics go); HTTP remote clients stay the worker's own (`HttpClient` in the worker, context carried, keep-alive lost). Planned stereotypes: scheduler jobs, then listeners, workers, subscribers and controllers (the handler in the worker, the input and result DTOs crossing; no streams, uploads or SSE); never websocket gateways, lifecycle hooks, providers, middleware or guards.
+- Left (2026-11-27): the core foundation is built (`@Isolated()`, `isolated.entry(fqn, url).run(...)`, context, abort, logs, metrics, errors, DTOs and config handed over; about 70 ms a call). Next: a resolvable `url` and an `isolated` flag in the lazy records (`leyyo gen`), then the scheduler, listeners and controllers running an isolated record. Open: settings and hub log-level changes are not forwarded to workers; no child-process variant; app-infra or app-config imported in a worker start their extensions (worker mode or skip their bootstrap); the main stop does not call `isolated.terminateAll()`; whether `@Isolated` implies `@Injectable`; metrics sent one message per measurement. Decided (the user, 2026-11-28, "sen devam et" to the proposal): inside a worker the messaging producers (broker `publish`, queue `add`, pubsub and mqtt `publish`) do not open connections of their own; a relay sends them to the main thread as messages, which publishes on its open connection and answers the result or the error (as logs and metrics go); HTTP remote clients stay the worker's own (`HttpClient` in the worker, context carried, keep-alive lost). Planned stereotypes: scheduler jobs, then listeners, workers, subscribers and controllers (the handler in the worker, the input and result DTOs crossing; no streams, uploads or SSE); never websocket gateways, lifecycle hooks, providers, middleware or guards. The relay is built (2026-11-28: `isolated.relay`, the producers of broker, queue, pubsub and mqtt; about 25 µs per publish). Left of it: `brokers.get('x').publish(...)` in a worker still needs the broker attached (the pool could return a relaying stub); a relayed publish already running on the main thread is not stopped by an abort; `ensureTopics`, `replay`, queue `listFailed` / `retryFailed` / `findJob`, mqtt `clearRetained` are not relayed; a nested `isolated.run` has no relay handlers; whether doctor/build repeat gen's `@Isolated` check.
 - [cli-468][low] Bring the template of `leyyo new <name> --mono` up to the rules (found with leyyo/delayed-mono, 2026-11-25): without `--scope` the packages are named `delayed`, not `@leyyo/delayed`; `leyyo g fqn` writes `defineNamespace('delayed')` instead of `leyyo.delayed`; the ESLint config still asks for `[1.4.2]` test titles instead of `[{{project}}-t12]` (`tst.2`), and has no `expect-expect` and `consistent-test-it` of flow-mono; `knip.json` lacks `ignoreDependencies: ["vitest"]` for a base package with `/testing`; the package test uses `it` and `expect`.
 - [cli-459][low] See `BucketSftpConfig` (leyyo/bucket-mono `workspaces/sftp/src/config/sftp.config.ts:37`,
   `forkConfig`) as a fork in the manifest's class chain, like the 16 other `forkConfig` sections;
@@ -429,7 +429,6 @@ See `docs/security-review-2026-11.md`.
 ### Edge readiness (user, 2026-11-22)
 
 - [app-36][low] Add `@leyyo/app-otel-edge`: tracing with a fetch exporter, for runtimes without the `--import` loader of app-otel (`docs/edge.md`, "After 1.0").
-- [app-152][mid] Add `@leyyo/app-web` (app-mono `docs/design.md` section 3, the user, 2026-11-25): `/favicon.ico`, `/robots.txt` (`Disallow: /` by default), `/llms.txt` (and `/llms-full.txt`) made from the service and its API documents, `/.well-known/security.txt` when a contact is configured, `/.well-known/api-catalog` (RFC 9727); the application's own files in `src/assets/web/` win; no authentication, cached; `leyyo new` adds it.
 
 ## broker
 
@@ -521,7 +520,6 @@ See `docs/security-review-2026-11.md`.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [bucket-21][mid] Use web streams in the public types (`docs/edge.md` E7): `BucketBody` takes `ReadableStream<Uint8Array>` and `AsyncIterable<Uint8Array>` (Node.js keeps `Readable` as an input), `BucketObject.body` is a `ReadableStream` with `nodeStream()` for Node.js, the driver helpers (`base.ts` near 985, 1008) take web streams, and the idle guard is a `TransformStream`.
 - [bucket-23][low] Add a driver over the native R2 binding of Cloudflare Workers (`docs/edge.md`, "After 1.0").
 
 ## cache
@@ -587,6 +585,8 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [cli-2][nth] Port what is left of the legacy `@leyyo/leyyo-cli`: the package.json rule engine
   (`apply`; the rules and their sessions do it now), `init`, `assets` (`copy-assets.cjs`), `minify`
   (terser, javascript-obfuscator) and the changelog writer.
+- [cli-529][low] Add `WebHost` of `@leyyo/app-web` to the application `leyyo new` makes (app-152
+  asks for it, 2026-11-28).
 
 ### `leyyo convert nest` (user, 2026-11-08; named `convert` on 2026-11-20)
 
@@ -807,12 +807,14 @@ application attaches, tied to records; see its `docs/design.md`. Nothing is open
 
 ## doc
 
-- [doc-137][mid] Write a field's state machine into the OpenAPI document and the JSON Schema (the user through leyyo-site, 2026-11-27; doc-openapi and flow-entity): a field bound to a machine (flow-entity) keeps its `enum` of states and carries only the machine's FQN, `x-leyyo-state-machine: 'velo.fleet.BikeState'` (the user: "sadece fqn yetmez mi"); the machine is written once, keyed by FQN, under `components` as `x-leyyo-state-machines: { '<fqn>': { initial, states, transitions } }` (from `machine.toJSON()`, guards and actions by name only), like `components/schemas` with `$ref`, so ten fields on one machine carry no ten copies; a plain JSON Schema puts the same block at its root. Information, not validation (a schema checks one document, not a move; guards decide at run time, so it shows the possible moves, not the ones allowed now); unknown keywords are annotations in JSON Schema 2020-12 and `x-` extensions are allowed in OpenAPI 3.1. Uses: "where can this go next" buttons, the field's state diagram in API docs, moves for code generators and AI agents. Tell leyyo-site at release (StateDiagram next to the field).
 - [doc-132][low] Show the key rules of a DTO or an interface (`RequiresAny`, `BanKeysEvery`, ...) in OpenAPI, as field rules are (`x-leyyo-rules`); and give `EntityApi`'s create body as a `$ref` to its derived component (`velo.orders.OrderCreate`) instead of inline, unless inline is meant (found by leyyo-site, 2026-11-26).
 - [doc-146][low] Include lazy classes in the AsyncAPI document and the hub's API-doc declaration:
   lazy listeners, workers, subscribers and socket gateways are missing (`registry.classesBy`),
   unlike the served OpenAPI document, which loads lazy controllers first (`httpServer.loadLazy`,
   2026-11-28); needs a `loadLazy()` per area or a shared one in core.
+- [doc-150][low] Give `@leyyo/app-web` the path of the human API page (Swagger UI) for the API
+  catalog's `service-doc` and `llms.txt`: put the page path on the served document, or register
+  doc-mono's links with app-web when it is present (found with app-152, 2026-11-28).
 
 ### Later
 
@@ -997,10 +999,14 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11-26). It builds on `@leyyo/server` (the routes) and `@leyyo/bucket` (where a file ends), and holds the upload rules and the probe too: `@leyyo/bucket-upload` and `@leyyo/bucket-probe` moved here as `@leyyo/file-upload` and `@leyyo/file-probe` (the user, 2026-11-26). bucket-mono keeps the storages only.
 
-- [file-1][mid] Finish the chunked uploads of `@leyyo/file-chunked` (leyyo/file-mono, built 2026-11-26 with the SQL store on PostgreSQL and SQLite):
-  - a store on `@leyyo/document` (`@leyyo/file-chunked-document`; chunks as documents, MongoDB's 16 MB limit and Couchbase's 20 MB bound `maxChunkBytes`), and the SQL dialects of MySQL/TiDB (`LONGBLOB` within `max_allowed_packet`), SQL Server and Oracle;
-  - the storage's native parts kept across requests behind `ChunkStore` (S3 `UploadPart`, GCS resumable sessions, Azure blocks), so a chunk goes to the bucket once instead of through the database;
-  - hooks of an upload's life (created, completed, expired; `prd.2.1`).
+- [file-1][mid] Finish the chunked uploads of `@leyyo/file-chunked` (2026-11-28: the SQL dialects
+  MySQL/MariaDB, TiDB, SQL Server and Oracle are built; MariaDB and TiDB's own chunk limit not run
+  yet). Left: the hooks of an upload's life (created, completed, expired) — the user decides whether
+  they are core hooks over the hook transports (`docs/hooks.md` allows only metadata, never traffic
+  that grows with the work) or local callbacks/events in the process, and whether expired uploads
+  are reported one by one or per sweep; native parts (S3 `UploadPart`, GCS resumable sessions, Azure
+  blocks), which need a multipart API in `@leyyo/bucket` and a `ChunkStore` change first;
+  `@leyyo/file-chunked-document` on `@leyyo/document`.
 - [file-2][low] Move the temp-folder storage of uploads (server-375) to share its code with file-1 if both need it, one copy.
 
 ## flow
@@ -1084,8 +1090,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   `isShown` 5xx in the answer (they are dropped today) (found by the site session, 2026-11-22).
 
 ## grpc
-
-- [grpc-147][mid] Let a client-streaming or bidi `@Rpc` take an interface request without `@Input`: `rpcsOf` reads the recorded signature since 2026-11-27 and takes the item `T` of a recorded `AsyncIterable<T>`, but `leyyo gen` (leyyo/cli-mono `manifest/src/gen.ts`, `handlersOf`) records the first parameter as it is, not its item, and `compileHandler` with `streamInput` checks each request against the whole recorded input; unwrap the stream there (the cli and core sides), then test it in `connect/test/interface.test.ts`. Found 2026-11-27: `leyyo gen` records a stream handler's input as written (`AsyncIterable<X>`), and core's `compileHandler` with `streamInput` checks each item against that record, so the call fails with `leyyo.core.type.unknown: Unknown type "AsyncIterable"`; grpc-mono's `.proto` side already unwraps it (`itemOf`). Fix in leyyo/cli-mono `handlersOf` (record the item type of an `AsyncIterable`/iterator/generator input, as it does for outputs), and in core unwrap a recorded stream type when `streamInput` is on (its JSDoc already says the record is one item); then the grpc tests (client-stream, bidi, a bad item → `ValidationError`), README and use cases.
 
 ### Later
 
@@ -1253,8 +1257,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [migrate-3][mid] Read the steps through a `StepSource` (Node.js: the files of today, `workspaces/base/src/files.ts`; edge: a manifest generated at build time), and build the lease owner without `process.pid` (`lease.ts` near 53) (`docs/edge.md` E12).
-
 ## mqtt
 
 - [mqtt-1][acc] **AWS IoT against an account**: `@leyyo/mqtt-aws` runs the shared suite against
@@ -1277,7 +1279,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## newsql
 
-- [newsql-107][mid] Find why `NewsqlSpanner.create('accounts').configure({...})` without `.attach()`, in an application with no SqlHost, fails the start with Google's "Could not load the default credentials" while the same line with `.attach()` passes (found by leyyo-site, 2026-11-27): a setup attached at start seems to build the Spanner client eagerly; fix it so both forms behave alike (`dsr.4.5`), and check the sibling drivers' setups attached at start.
 - [newsql-106][low] After `@leyyo/sql` with `SqlDuplicateError.fields` is published (sql-282): set `fields: 'reported'` (CockroachDB, YugabyteDB) or `'declared'` (TiDB, Spanner) in each `sqlSuite` dialect and pass `uniques` to `.uniques(...)`, so sql-t283 runs instead of being skipped; optionally read the table of a Spanner clash ("in table X").
 
 - [newsql-1][nth] **More drivers**: OceanBase (MySQL protocol, like TiDB), SingleStore (MySQL protocol),
@@ -1371,7 +1372,6 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 ### `@leyyo/orm-mikroorm`
 
-- [orm-198][mid] Let the adapter's host wait for `SearchHost` at start, so the pairs/search example needs no search engine opened by hand before the start (found by leyyo-site, 2026-11-27).
 - [orm-1][low] **SQL Server metrics** (its pool is MikroORM's own) and **Oracle** (MikroORM's Oracle
   connection sets the session schema itself).
 
@@ -1699,6 +1699,11 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 Postponed on 2026-11-06 while designing (see `design.md`).
 
+- [scheduler-272][low] Cover the isolated job paths without a test (found by leyyo-site,
+  2026-11-28): a dry run, a cancel aborting the worker, the termination after one heartbeat,
+  `LEYYO_LAZY=off` running an isolated job on the main thread, and
+  `leyyo.scheduler.isolated-error-lost`.
+
 ### Later
 
 - [scheduler-10][low] **Hooks: `request` of a transport** (2026-11-08, `design.md` sections 7 and 8): the
@@ -2009,6 +2014,10 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
 
 - [sql-3][np] **Parameter rewriting**: one placeholder style for every database, if it is ever needed;
   today every database keeps its own (`design.md` section 7).
+- [sql-315][low] Build a setup left without `.attach()` in an app without `SqlHost` (found with
+  newsql-107, 2026-11-28): only `SqlHost`'s `sqls.$leyyo.verify()` attaches leftovers, so
+  `sqls.list()` is empty there while the `.attach()` form lists the connection; check the other
+  data-source areas for the same.
 
 ### From the notes (user, 2026-11-17)
 
@@ -2089,8 +2098,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   (`template-cli.ts`, y:env.1.2).
 
 ### Edge readiness (user, 2026-11-22)
-
-- [template-12][mid] Read the templates through `AssetSource` of common-210 instead of `fs.existsSync`/`readFileSync` (`workspaces/base/src/provider.ts` near 235) (`docs/edge.md` E1).
 
 ## test
 
@@ -2233,7 +2240,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [websocket-30][mid] Let `WsProvider.start` take an upgrade source instead of `HttpServerProvider`, and `handshakeOf` a neutral input instead of `IncomingMessage` (`workspaces/base/src/ws/provider.ts` near 174, 304) (`docs/edge.md` E8).
 - [websocket-31][low] Add a WebSocket host on Durable Objects (serializable sessions, alarms instead of timers, `WsRelay` as forwarding between objects), shared with graphql-ws (`docs/edge.md`, "After 1.0").
 
 ## widecolumn
