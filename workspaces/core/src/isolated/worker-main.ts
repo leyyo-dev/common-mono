@@ -35,6 +35,12 @@ class IsolatedWorkerMain {
   async run(): Promise<void> {
     isolatedWorkerBridge.attach(this._port);
     isolated.$leyyo.useSignal(this._controller.signal);
+    isolated.$leyyo.useNotifier((value) => {
+      isolatedWorkerBridge.send(this._port, {
+        type: 'notice',
+        value: isolatedCodec.encodeValue(value),
+      });
+    });
     // The call is the main thread's own encoding of `IsolatedCall`.
     const call = this._data.call as IsolatedCall;
     const where = { target: this._data.target.fqn, method: call.method };
@@ -109,11 +115,13 @@ class IsolatedWorkerMain {
 
   /**
    * Imports the module of the class and finds it.
-   * @throws {DeveloperError} `leyyo.core.isolated.unknown-target`, `leyyo.core.isolated.not-isolated`.
+   * @throws {DeveloperError} `leyyo.core.isolated.unknown-target`,
+   * `leyyo.core.isolated.wrong-module` (the module does not export the class),
+   * `leyyo.core.isolated.not-isolated`.
    */
   private async _load(): Promise<AnyClass> {
     const { fqn, url } = this._data.target;
-    await import(url);
+    const exported = (await import(url)) as Record<string, unknown>;
     const target = findByFqn(fqn);
     if (typeof target !== 'function') {
       throw new DeveloperError(
@@ -128,6 +136,20 @@ class IsolatedWorkerMain {
       );
     }
     const cls = target as AnyClass;
+    if (!Object.values(exported).includes(cls)) {
+      // A record that names a file the class moved out of, or a URL of a module that only imports
+      // it: the worker would run what the caller did not name.
+      throw new DeveloperError(
+        'leyyo.core.isolated.wrong-module',
+        `The module ${url} does not export ${fqn}`,
+        {
+          fqn,
+          url,
+          hint: 'An isolated class is imported by the URL of its own module, which exports it; the class of the FQN was found, yet another module defines or exports it (the class moved, or the record of leyyo gen is stale).',
+          fix: `Point the URL at the file that exports ${fqn}, or run leyyo gen again so its record names the file of the class.`,
+        },
+      );
+    }
     if (!isIsolatedClass(cls)) {
       throw new DeveloperError('leyyo.core.isolated.not-isolated', `${fqn} is not @Isolated`, {
         fqn,

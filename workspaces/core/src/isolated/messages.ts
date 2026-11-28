@@ -23,8 +23,8 @@ export type ToWorkerMessage =
   | { readonly type: 'config'; readonly layers: ConfigHandover['layers'] };
 
 /**
- * What an isolated worker sends the main thread: its log lines and measurements, the answer of
- * its call, and that it stopped.
+ * What an isolated worker sends the main thread: its log lines and measurements, the notices of
+ * its call (`isolated.notify`), the answer of its call, and that it stopped.
  * @internal
  */
 export type FromWorkerMessage =
@@ -37,6 +37,7 @@ export type FromWorkerMessage =
       readonly labels: MetricLabels;
       readonly value: number | undefined;
     }
+  | { readonly type: 'notice'; readonly value: CarriedValue }
   | { readonly type: 'result'; readonly value: CarriedValue }
   | { readonly type: 'failure'; readonly error: CarriedError }
   | { readonly type: 'done' };

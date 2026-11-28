@@ -52,7 +52,8 @@ export interface LazyRecords {
    * The same record registered again (a module loaded twice) gives the entry again.
    * @returns The typed handle on the class (`lazyEntry`).
    * @throws {DeveloperError} `leyyo.core.fqn.invalid` for an FQN that is no dotted name;
-   * `leyyo.core.lazy.duplicate-record` when another record has the FQN.
+   * `leyyo.core.lazy.duplicate-record` when another record has the FQN;
+   * `leyyo.core.lazy.isolated-without-url` for an isolated record without its URL.
    */
   register<T>(record: LazyRecord): LazyEntry<T>;
   /** The records of an area (`scheduler`, ...), in the order they were registered. */
@@ -116,6 +117,18 @@ class LazyRecordsImpl implements LazyRecords {
           file: record.file,
           hint: 'A lazy class is known at start by its FQN, the entry of the unit that imports its file.',
           fix: 'Give the class its FQN (@Fqn(FQN)) and run leyyo gen again; never edit src/leyyo.lazy.gen.ts by hand.',
+        },
+      );
+    }
+    if (record.isolated === true && record.url === undefined) {
+      throw new DeveloperError(
+        'leyyo.core.lazy.isolated-without-url',
+        `The record of the isolated class ${record.fqn} has no URL`,
+        {
+          fqn: record.fqn,
+          file: record.file,
+          hint: 'An isolated class (@Isolated) runs in a worker, which imports its file by the URL of the record; the load thunk cannot cross into a worker.',
+          fix: 'Run leyyo gen again: it writes url beside load; never edit src/leyyo.lazy.gen.ts by hand.',
         },
       );
     }

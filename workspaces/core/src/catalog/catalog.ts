@@ -7,6 +7,7 @@ import { peekFqn } from '../registry/fqn.ts';
 import { registry, type AnyClass } from '../registry/registry.ts';
 import { lazyDef, lazyMode, type LazyRecord } from './lazy.ts';
 import type { Unit, UnitLoadOptions } from './unit.ts';
+import { isolatedWorkerMode } from '../isolated/worker-mode.ts';
 
 const log = logger.named('leyyo.core.Catalog');
 
@@ -241,6 +242,10 @@ export class Catalog {
    * run); with one only while `LEYYO_LAZY` is on (`off` loads them all on purpose).
    */
   private _checkLazy(): void {
+    if (isolatedWorkerMode.isActive) {
+      // An isolated worker imports the module of its class on purpose, without the records.
+      return;
+    }
     const isOff = lazyMode.isOff;
     for (const cls of registry.classesBy(lazyDef)) {
       const fqn = peekFqn(cls);

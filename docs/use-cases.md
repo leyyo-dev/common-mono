@@ -1135,10 +1135,12 @@ is never scheduled or subscribed.
 
 **What Leyyo offers.** `@Lazy()` on the class, with its declaration where it was
 (`@Scheduler({ pattern })`, `@Listener` and its `@OnEvent` methods, `@Worker` and its `@OnJob`
-methods, `@Subscriber` and `@MqttSubscriber` with their methods). `leyyo gen` writes
+methods, `@Subscriber` and `@MqttSubscriber` with their methods, `@Controller` and its routes).
+`leyyo gen` writes
 `src/leyyo.lazy.gen.ts`: per class a record with its FQN, its area, the literal declaration and its
 hash, registered with `lazyRecords.register`, which makes the unit. `main.ts` imports that module
-first; the area starts the class from the record, and the file loads on the first run or message.
+first; the area starts the class from the record, and the file loads on the first run, message
+or call.
 `LEYYO_LAZY=off` loads every recorded class before the start for tests.
 
 **What it brings.**
@@ -1149,6 +1151,32 @@ first; the area starts the class from the record, and the file loads on the firs
 - Tests run the lazy classes as eager ones with one variable.
 
 **common-u1520** common-t1508, common-t1509, common-t1510
+
+## Checks that also hold for classes loaded after the start (2026-11-28)
+
+**Situation.** The start refuses an application whose classes break a rule: a permission rule
+without authentication, an `@Authorize` on a write. A lazy controller, listener or job loads after
+the start, so the start never saw it; a check that runs only then would let a class with a hole in
+it serve its first call.
+
+**In NestJS.** Checks of this kind run over the providers the application scans at bootstrap
+(`DiscoveryService`); a module loaded later through `LazyModuleLoader` is not scanned again unless
+the code that loads it does so by hand.
+
+**What Leyyo offers.** `catalog.onLoaded(listener)`: a check that ran at start over the registry
+runs again over the classes of every unit loaded after the start, before any of them is created
+or called. A lifecycle extension returns it from `attach`. A listener that throws fails the load
+with its error (logged, a developer error with its key); nothing of the unit is created, and the
+next use loads and checks again. The checks of `@leyyo/security` use it, so a lazy class is held
+to the same rules as an eager one.
+
+**What it brings.**
+
+- Lazy loading never weakens a start check: a class that fails one never serves (fail closed).
+- The check is written once, for the start and for later loads, over a list of classes.
+- A load that failed a check is never half done: the next use checks the classes again.
+
+**common-u1529** common-t1523, common-t1524, security-t214, security-t215, security-t216
 
 ## A stale record is warned about, not run silently
 

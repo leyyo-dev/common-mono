@@ -26,6 +26,18 @@ export interface LazyRecord {
   readonly hash: string;
   /** Imports the file of the class: a literal `() => import('./x.ts')`, so bundlers see it. */
   readonly load: () => Promise<unknown>;
+  /**
+   * The absolute URL of the file of the class, beside `load`:
+   * `new URL('./jobs/x.ts', import.meta.url).href`. A worker imports it by itself (`isolated`),
+   * where the `load` thunk cannot go; in a build, where the `.ts` file is missing, the `.js` beside
+   * it is read. Modules generated before it was written have none.
+   */
+  readonly url?: string;
+  /**
+   * `true` when the class carries `@Isolated()`: its area runs it in a worker of its own
+   * (`isolated.entry(fqn, url)`), and the main thread never imports it.
+   */
+  readonly isolated?: boolean;
 }
 
 /** The modes of `LEYYO_LAZY`. */

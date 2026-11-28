@@ -302,4 +302,21 @@ describe('the records of lazy classes', () => {
       { member: 'send', args: [{ concurrency: 5, queue: 'emails.send-welcome' }] },
     ]);
   });
+
+  test('[common-t1527] a record keeps the URL of its file and whether its class is isolated; an isolated one needs its URL', () => {
+    const plain = recorded();
+    const url = 'file:///app/src/jobs/report.ts';
+    lazyRecords.register({ ...plain.record, url, isolated: true });
+    testMatch.like(lazyRecords.find(plain.fqn), { url, isolated: true });
+    const loose = recorded();
+    assert.throws(
+      () => lazyRecords.register({ ...loose.record, isolated: true }),
+      (e: unknown) =>
+        e instanceof DeveloperError && e.code === 'leyyo.core.lazy.isolated-without-url',
+    );
+    assert.equal(lazyRecords.find(loose.fqn), undefined);
+    // A record of a module generated before the URL was written still registers.
+    lazyRecords.register(loose.record);
+    assert.equal(lazyRecords.find(loose.fqn)?.url, undefined);
+  });
 });

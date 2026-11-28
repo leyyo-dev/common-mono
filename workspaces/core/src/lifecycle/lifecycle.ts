@@ -1,3 +1,4 @@
+import { isolated } from '../isolated/isolated.ts';
 import { isolatedWorkerMode } from '../isolated/worker-mode.ts';
 import { stereotypes } from '../registry/stereotype.ts';
 import type { BaseError } from '../errors/base.error.ts';
@@ -515,8 +516,9 @@ export class Lifecycle {
   }
 
   /**
-   * Shuts the application down: runs the drain hooks, then the shutdown hooks, both in reverse
-   * dependency order, within `stopTimeoutMs` in total. Calling it again returns the same result.
+   * Shuts the application down: runs the drain hooks, terminates the isolated workers still
+   * alive (`isolated.terminateAll`), then runs the shutdown hooks, both in reverse dependency
+   * order, within `stopTimeoutMs` in total. Calling it again returns the same result.
    * @returns The reports of this shutdown.
    * @throws {DeveloperError} `leyyo.core.lifecycle.invalid-transition` before `running`.
    */
@@ -620,6 +622,13 @@ export class Lifecycle {
     );
     const targets = this._targets(STOP_STAGES).filter((cls) => this._container.isResolved(cls));
     await this._runStage('drain', targets, true, deadline);
+    // The isolated workers still alive (a call the drain did not wait for) end with the drain:
+    // the shutdown hooks close what their calls would use.
+    await this._within(
+      isolated.terminateAll(),
+      Math.min(this._hookTimeoutMs, Math.max(0, deadline - performance.now())),
+      'isolated workers not terminated',
+    );
     this._detachListeners();
     // The shutdown hooks see their own stage, as the bootstrap and ready hooks see theirs.
     this._moveTo('shutdown');

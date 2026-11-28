@@ -105,6 +105,13 @@ export interface IsolatedRunOptions {
   readonly execArgv?: readonly string[];
   /** The memory limits of the worker's isolate (`maxOldGenerationSizeMb`, ...). */
   readonly resourceLimits?: ResourceLimits;
+  /**
+   * Takes what the worker sends with `isolated.notify` while the call runs (progress, items done),
+   * on the main thread, in the order sent; a DTO arrives as its class. Notices after the call
+   * settled (its answer, an abort, the deadline) are dropped. A throw is logged, never fails the
+   * call.
+   */
+  readonly onNotice?: (value: unknown) => void;
 }
 
 /** A typed handle on an isolated class: names it once, then runs its methods in workers. */
@@ -141,6 +148,7 @@ export interface IsolatedRunner {
    * when the worker ended without an answer; `DeveloperError`
    * `leyyo.core.isolated.not-isolated` (the class is not `@Isolated`),
    * `leyyo.core.isolated.unknown-target` (no class of the FQN in the module),
+   * `leyyo.core.isolated.wrong-module` (the module does not export the class of the FQN),
    * `leyyo.core.isolated.unknown-method`.
    */
   run(
@@ -163,9 +171,17 @@ export interface IsolatedRunner {
    * passes. `undefined` on the main thread.
    */
   readonly signal: AbortSignal | undefined;
+  /**
+   * Sends `value` to the caller's `onNotice` while the call of this worker runs, e.g. its progress;
+   * a structured clone, a DTO rebuilt as its class. On the main thread it does nothing.
+   */
+  notify(value: unknown): void;
   /** The workers alive now. */
   readonly running: number;
-  /** Terminates every worker alive, e.g. when the application stops. */
+  /**
+   * Terminates every worker alive; the lifecycle's stop calls it after the drain hooks, so a call
+   * still going when the application stops never outlives it.
+   */
   terminateAll(): Promise<void>;
   /**
    * Members only leyyo packages use.
@@ -183,7 +199,11 @@ export interface IsolatedRunner {
 export interface IsolatedRunnerLeyyo {
   /** Sets the signal of the call of this worker; the worker's start does it. */
   useSignal(signal: AbortSignal): void;
+  /** Sets what sends the notices of this worker to the main thread; the worker's start does it. */
+  useNotifier(send: (value: unknown) => void): void;
 }
+
+const log = logger.named('leyyo.core.IsolatedRunner');
 
 /** The default time a worker has to end after an abort. */
 const ABORT_GRACE_MS = 1_000;
@@ -223,6 +243,7 @@ class IsolatedEntryImpl<T> implements IsolatedEntry<T> {
 class IsolatedRunnerImpl implements IsolatedRunner {
   private readonly _running = new Set<Running>();
   private _signal: AbortSignal | undefined;
+  private _notifier: ((value: unknown) => void) | undefined;
 
   constructor() {
     // A change of the config on the main thread reaches the workers alive.
@@ -247,7 +268,14 @@ class IsolatedRunnerImpl implements IsolatedRunner {
     useSignal: (signal) => {
       this._signal = signal;
     },
+    useNotifier: (send) => {
+      this._notifier = send;
+    },
   };
+
+  notify(value: unknown): void {
+    this._notifier?.(value);
+  }
 
   entry<T>(fqn: string, url: string | URL): IsolatedEntry<T> {
     return new IsolatedEntryImpl<T>(fqn, this._resolve(url), this);
@@ -335,6 +363,15 @@ class IsolatedRunnerImpl implements IsolatedRunner {
           case 'metric':
             this._measure(message);
             break;
+          case 'notice':
+            if (!isSettled && options.onNotice !== undefined) {
+              try {
+                options.onNotice(isolatedCodec.decodeValue(message.value));
+              } catch (e) {
+                log.error('a notice of an isolated call failed', e, params);
+              }
+            }
+            break;
           case 'result':
             if (isLate()) {
               onTimeout();
@@ -382,6 +419,7 @@ class IsolatedRunnerImpl implements IsolatedRunner {
   async $testReset(): Promise<void> {
     await this.terminateAll();
     this._signal = undefined;
+    this._notifier = undefined;
   }
 
   /** Measures a metric of a worker in the metrics of this process. */

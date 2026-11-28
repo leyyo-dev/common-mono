@@ -3,14 +3,18 @@ import { strict as assert } from 'node:assert';
 import {
   asl,
   config,
+  Container,
   DeveloperError,
   isolated,
   IsolatedAbortedError,
   IsolatedTimeoutError,
+  IsolatedWorkerError,
+  Lifecycle,
   logger,
   metricFactory,
   NotFoundError,
   PERMISSIONS,
+  Registry,
   testResets,
   type IsolatedRunOptions,
   type MetricBackend,
@@ -163,5 +167,47 @@ describe('isolated workers', { timeout: 30_000 }, () => {
       () => isolated.entry('isolated-test.Report', './report.ts'),
       (e: unknown) => e instanceof DeveloperError && e.code === 'leyyo.core.isolated.invalid-url',
     );
+  });
+
+  test('[common-t1528] notices reach the caller, a module that does not export the class is refused, and the stop of the application terminates the workers', async () => {
+    loadConfig();
+    const notices: unknown[] = [];
+    const steps = await report.run('count', [3], {
+      ...OPTIONS,
+      onNotice: (value) => {
+        notices.push(value);
+      },
+    });
+    assert.equal(steps, 3);
+    testMatch.same(notices, [
+      { current: 1, total: 3 },
+      { current: 2, total: 3 },
+      { current: 3, total: 3 },
+    ]);
+    // Outside a worker a notice goes nowhere.
+    isolated.notify({ current: 1 });
+
+    // The importer loads the class of the FQN without exporting it: a stale record, a moved class.
+    const importer = new URL('./fixtures/isolated/importer.ts', import.meta.url);
+    const wrong = await isolated
+      .entry<Report>('isolated-test.Report', importer)
+      .run('count', [1], OPTIONS)
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    assert.ok(wrong instanceof DeveloperError);
+    assert.equal(wrong.code, 'leyyo.core.isolated.wrong-module');
+
+    const lifecycle = new Lifecycle({ container: new Container(), registry: new Registry() });
+    await lifecycle.start();
+    const hanging = report.run('hang', [], OPTIONS).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    await testTool.until(() => isolated.running === 1);
+    await lifecycle.stop();
+    assert.equal(isolated.running, 0);
+    assert.ok((await hanging) instanceof IsolatedWorkerError);
   });
 });

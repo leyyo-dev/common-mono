@@ -67,6 +67,14 @@ export class Report {
     });
   }
 
+  /** Notifies the caller of each step, then answers how many it sent. */
+  count(steps: number): number {
+    for (let step = 1; step <= steps; step++) {
+      isolated.notify({ current: step, total: steps });
+    }
+    return steps;
+  }
+
   /** Waits until the title of the config is `expected`, as a change on the main thread sets it. */
   async waitForTitle(expected: string): Promise<{ title: string; heard: string | undefined }> {
     log.info('waiting for the title');
