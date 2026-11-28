@@ -291,7 +291,7 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-222][mid] Mark every package stable or experimental (`docs/release.md`): stable are every package that is not a driver and the six main drivers, experimental every other driver; a keyword and a line in its README, shown on the site and by `leyyo doctor`.
   - The site's `/package-status/` (built 2026-11-25) reads the keyword from each package.json for its column.
 - [common-223][mid] Write the release documents (`docs/release.md`, weeks 9–10): `SECURITY.md` (how to report, which versions get fixes), a changelog per package, the versioning and deprecation policy, and the Node.js requirement written out.
-- [common-224][mid] Run a first-hour test after cli-413: a developer who knows NestJS and not Leyyo writes a small service from the docs alone, without help, the screen recorded; every place they get stuck becomes a docs or default item.
+- [common-224][mid] Phase 2 (the user, 2026-11-28): run a first-hour test after cli-413: a developer who knows NestJS and not Leyyo writes a small service from the docs alone, without help, the screen recorded; every place they get stuck becomes a docs or default item.
 - [common-225][low] Let the contract of `@HttpApi` catch a controller that narrows its input: TypeScript checks method parameters bivariantly, so a controller may take a narrower DTO than the API without a compile error (nestia generates from the real signatures); a startup check or a lint rule.
 - [common-226][low] Allow plain per-call services: the call scope takes only classes that implement `CallScoped` (`di/call-instances.ts` near 61), so a service that only holds per-request state needs the full contract.
 - [common-227][low] Run independent lifecycle hooks in parallel: today they run one after another in dependency order (`lifecycle/lifecycle.ts`), so the start takes the sum of the hooks that need not wait for each other.
@@ -321,11 +321,6 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-1289][low] Refuse a route path with a partial param (`:name.ext`, `:a-:b`) when
   `@leyyo/common-http`'s `routesOf` reads it (today it reads `name.ext` as a param name);
   server-mono already closes such routes at start (2026-11-22).
-- [common-1291][mid] Switch the area repos to core's literal config keys
-  `leyyo.core.config.no-config` / `wrong-config` (core 2026-11-28, the user's option A): the tests
-  of sql, cache, pubsub, queue, timeseries, llm, sms, email, vector, mqtt, broker and scanner assert
-  the old `leyyo.<area>.*-config` keys; the JSDoc `@throws` of every data-source base and setup, and
-  the docs (email README, sql/llm design, mqtt decisions) name them.
 - [common-1292][low] Write text log lines instead of JSON on a developer machine (the app of `leyyo
 new` under `npm run dev`), and keep the ".env not found. Continuing without it." line of
   `--env-file-if-exists` out of a newcomer's first run (leyyo-site, getting-started, 2026-11-22).
@@ -1910,6 +1905,22 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 - [site-38][low] Draw the flows of the planned impala servers (config, i18n, error, log and IAM) once those are built (the user approved in the leyyo-site session, 2026-11-27).
 - [site-39][low] Update the site outputs and texts that wait on releases: grpc `messageType`; WebSocket `@WsApi` (websocket-9); the file-chunked repeat answering the handler's answer again (file-119) (the user approved in the leyyo-site session, 2026-11-27).
+- [site-40][low] Show the `eager-request` and `request-inbound` refusals with run examples on the
+  site once a driver that supports `connectionScope: 'request'` ships (e.g. an HTTP-based SQL or
+  Redis driver for edge runtimes): `eager-request` on the sql page, `request-inbound` and an
+  accepted push reader on the brokers page; the other connection-scope pages link them. Until then
+  the site shows only `unsupported-scope` in examples and the two refusals in text. Phase 2 (the
+  user, 2026-11-28).
+- [site-41][mid] Before the launch of 2027-01-01, check that Leyyo runs on serverless functions (the
+  HTTP server's fetch provider and the edge items it depends on). The home page foreword says so
+  ("run it all the same way in Kubernetes pods, serverless functions, scheduled jobs and isolated
+  workers"). If it does not run by then, remove "serverless functions" from the foreword (the user,
+  2026-11-28).
+  - The providers exist: `@leyyo/server-aws` (Lambda: API Gateway REST and HTTP APIs, function
+    URLs, ALB), `@leyyo/server-azure`, `@leyyo/server-gcp`; their tests run on events built in the tests.
+    What is left is a run on a real function, or locally in the AWS Lambda image
+    (`public.ecr.aws/lambda/nodejs:24` with its runtime interface emulator, added to the leyyo
+    catalog first).
 - [site-1][low] Finish the corporate website of Leyyo in leyyo/site (Astro and Starlight, static, on
   Cloudflare Workers, live since 2026-11-19); every topic page and card of `docs/site-home.md` is
   built (2026-11-25, site 0.1.69) but card 10 (off on purpose) and card 25 (waits for the text
@@ -2093,7 +2104,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
     `request` is refused while an inbound user (consumer, worker, subscriber) is mounted on the
     connection.
   - Decided (the user, 2026-11-28, the proposal): which drivers take `request` (sql, document, cache, entity adapters) is settled when the edge provider (common-218) is built, not before; until then every driver stays `process` only.
-  - Built 2026-11-28: `eager` with `request` is refused in every base with `connectionScope` (`leyyo.<area>.eager-request`), and a pulling reader on a request connection in broker, queue, pubsub, mqtt (`request-inbound`); a request connection never opens at start. Left: bucket's `shouldCreate: true` still opens a request connection at start (refuse it too, or let it pass).
+  - Built 2026-11-28: `eager` with `request` is refused in every base with `connectionScope` (`leyyo.<area>.eager-request`), and a pulling reader on a request connection in broker, queue, pubsub, mqtt (`request-inbound`); a request connection never opens at start. Decided (the user, 2026-11-28, the proposal): bucket's `shouldCreate: true` with `request` is refused too (a developer error), and `BUCKET_EAGER=true` with `request` is refused before the `shouldCreate` path; in broker, queue, pubsub, mqtt a driver's default eagerness is ignored under `request`, as in the data sources; pubsub's direct `subscribe(...)` / `iterate` on a request connection are refused (`request-inbound`) like the subscriber pool.
 - [sql-23][low] Connect on the first call instead of at `@OnBootstrap` where the scope is a request; `connect()` is already idempotent (`base.ts` near 293) (`docs/edge.md`, "After 1.0").
 - [sql-24][low] Add edge drivers: Neon serverless (an optional client factory for `pg.Pool` in `postgres.ts` near 24), PlanetScale, D1, libsql/Turso, TiDB serverless (`docs/edge.md`, "After 1.0").
 - [sql-313][low] Find why knex `[sql-t123]` (knex on the pool of Oracle) times out on one of its

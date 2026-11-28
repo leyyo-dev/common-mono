@@ -12,7 +12,7 @@ file holds the decisions and the order.
 | Stable, 1.0               | Every package that is not a driver: leyyo/core, the contracts, the `base` package of every monorepo, rule, security, caller, app, log, test, cli, and the rest of the platform                                       |
 | Stable drivers, 1.0       | The main path a first user takes: `@leyyo/server-node`, `@leyyo/server-express`, `@leyyo/server-fastify`, `@leyyo/sql-postgres`, `@leyyo/broker-kafka`, `@leyyo/cache-redis`; the list grows only by the user's word |
 | Experimental drivers, 0.x | Every other driver (a package that binds one technology): published with the release, marked experimental in its README and on the site, no stability promise until it moves to 1.0                                  |
-| Runtime                   | Node.js 26 and later, ESM only; edge runtimes are not a 1.0 target, but nothing in the public API may block them later (see "Edge readiness")                                                                        |
+| Runtime                   | Node.js 24 and later (the floor since 2026-11-25; development runs on 26, `.nvmrc`), ESM only; edge runtimes are not a 1.0 target, but nothing in the public API may block them later (see "Edge readiness")         |
 
 Versions follow the packages' own versioning: a stable package goes to `1.0.0`, an experimental one
 stays at `0.x`. Only minor and major versions go to npm (`npm.1.4`).
@@ -64,3 +64,12 @@ code does today, so an edge implementation can be added later without a breaking
 without cutting a feature. What cannot run on an edge runtime by its nature (a pooled TCP driver,
 a long-lived consumer, FTP or SSH) is marked as Node.js-only, not removed. The design is `docs/edge.md`;
 the items are in `docs/todo.md`.
+
+## Release documents and supply chain (the user, 2026-11-28)
+
+| Topic             | Decision                                                                                                                                                                                                          |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Security reports  | `security@leyyo.dev` (and GitHub's private vulnerability reporting); the reply within 3 working days                                                                                                              |
+| Fixes per version | A stable package: every fix in the newest minor of the newest major; security fixes also for the previous major, 12 months after the next major comes out. An experimental (0.x) package: only its newest version |
+| Changelog         | One `CHANGELOG.md` per package, written by the tools from the commit messages at each version raise; a person may edit it, and the tools only add a section for the new version, never rewrite the old ones       |
+| Supply chain      | npm provenance (publishing to npm from GitHub Actions), an SBOM per package (CycloneDX), 2FA on the npm account (the user), an OpenSSF Scorecard of the public repositories                                       |
