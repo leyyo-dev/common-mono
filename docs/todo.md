@@ -743,17 +743,6 @@ manifest`).
 
 ### Test containers (2026-11-28)
 
-- [cli-546][low] Let `leyyo dev` start its servers through a compose file instead of `docker run`: its
-  catalog equals the `ly-*` services of leyyo/docker-compose's `test-containers/compose.yaml`
-  since 2026-11-28 (names, `ly-*` host ports, `leyyo` / `Foobar123!!`, named volumes, the network
-  `ly`), but a container it creates with `docker run` carries no compose labels, so a later
-  `docker compose --profile <name> up -d` stops at the taken name, and a network `ly` it created
-  may be refused by compose for its missing label. A published CLI cannot read leyyo's compose
-  file from a developer's machine, so: ship a compose file as an asset of `@leyyo/cli` (or render
-  one from `catalog.json`), run
-  `docker compose -p leyyo-resources -f <file> --profile <server> up -d`, keep the overrides of `~/.leyyo/dev.json` and `leyyo.dev` (a generated override file),
-  and decide whether a developer may point `leyyo dev` at another compose file (leyyo's own).
-
 ## cloud
 
 ### Accounts (2026-11-22)
@@ -832,11 +821,8 @@ application attaches, tied to records; see its `docs/design.md`. Nothing is open
 - [doc-150][low] Give `@leyyo/app-web` the path of the human API page (Swagger UI) for the API
   catalog's `service-doc` and `llms.txt`: put the page path on the served document, or register
   doc-mono's links with app-web when it is present (found with app-152, 2026-11-28).
-- [doc-152][low] Retire `@leyyo/doc`'s own `@Deprecated(reason?)` (`leyyo.doc.Deprecated`) in favour
-  of core's `@Deprecated` (2026-11-28): both mark the OpenAPI operation now and an app importing
-  both gets a name clash; mark doc's with core's `@Deprecated` first. Also decide what a merged
-  versioned operation (`mergeVersions`) shows when only one version is deprecated (today it keeps
-  the headers of whichever version described the response).
+- [doc-152][low] Remove `@leyyo/doc`'s own `Deprecated(reason?)` in 3.0 (deprecated since 2.0.17
+  with core's `@Deprecated`, 2026-11-28; it warns `leyyo.core.deprecated.used` on first use).
 
 ### Later
 
@@ -1243,6 +1229,9 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 
 - [llm-9][nth] **More drivers**: DeepSeek, Groq, xAI and Together run through `@leyyo/llm-openai` with
   a `baseUrl` today; own packages if their differences grow. Cohere, Vertex AI's Anthropic models.
+- [llm-287][low] Make `[llm-t225]` (mistral, a server that stalls after its headers times out)
+  stable: it failed once in `leyyo publish` with someOf and passed on retry (found by leyyo-site,
+  2026-11-28).
 
 ### From the notes (user, 2026-11-17)
 
@@ -2104,6 +2093,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
     `request` is refused while an inbound user (consumer, worker, subscriber) is mounted on the
     connection.
   - Decided (the user, 2026-11-28, the proposal): which drivers take `request` (sql, document, cache, entity adapters) is settled when the edge provider (common-218) is built, not before; until then every driver stays `process` only.
+  - Built 2026-11-28: `eager` with `request` is refused in every base with `connectionScope` (`leyyo.<area>.eager-request`), and a pulling reader on a request connection in broker, queue, pubsub, mqtt (`request-inbound`); a request connection never opens at start. Left: bucket's `shouldCreate: true` still opens a request connection at start (refuse it too, or let it pass).
 - [sql-23][low] Connect on the first call instead of at `@OnBootstrap` where the scope is a request; `connect()` is already idempotent (`base.ts` near 293) (`docs/edge.md`, "After 1.0").
 - [sql-24][low] Add edge drivers: Neon serverless (an optional client factory for `pg.Pool` in `postgres.ts` near 24), PlanetScale, D1, libsql/Turso, TiDB serverless (`docs/edge.md`, "After 1.0").
 - [sql-313][low] Find why knex `[sql-t123]` (knex on the pool of Oracle) times out on one of its

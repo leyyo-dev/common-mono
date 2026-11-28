@@ -735,6 +735,14 @@ built yet, again in one pass.
 `config.load()` alone never builds an on-demand section: a driver that is imported but never
 configured makes no key required, and its section is built on its first read.
 
+A config reference that a driver cannot read is a developer error of the core, with the same key in
+every area (`sourceSettings` of `.configure(...)` in the data source setups):
+`leyyo.core.config.no-config` when the setup is built and the driver has no config (it takes options
+only) or, for a name other than the default, its config is not a `@Config` class;
+`leyyo.core.config.wrong-config` when the options are read and the reference names another section
+than the driver's own config. Both carry `area` (`sql`, `cache`, ...) and `name` (the instance) in
+their params; `wrong-config` adds `expected` and `actual`, the two config classes.
+
 ```ts
 // main.ts
 await lifecycle.start();

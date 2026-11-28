@@ -793,7 +793,7 @@ defaultName)` turns what `.configure(...)` takes into `SourceSettings` (the opti
   reference to the driver's config, read under the instance's name: the own section for the
   default name, a fork made once with the name in its prefix and FQN for another);
   `sourceSettings.read(settings, owner)` gives the options or the section's values after the load
-  (`leyyo.<area>.no-config`, `leyyo.<area>.wrong-config`).
+  (`leyyo.core.config.no-config`, `leyyo.core.config.wrong-config`, the area in their params).
 - **Traces** (`workspaces/core/src/asl/tracing.ts`, 2026-11-09): `tracing` plugs in one tracer
   (`CallTracer`); `compileHandler` starts a span after the transport's `prepare` and ends it with
   the outcome, the GraphQL engine one per operation. Its attributes are the call fields whose rule
