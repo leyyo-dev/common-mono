@@ -671,9 +671,56 @@ The type expression is recursive, so nested forms keep their rules at every leve
 | supported               | `Uppercase`, `Lowercase`, `Capitalize`, `Uncapitalize`                                                                                                                     | over a literal, the changed list; over `string`, `IsUppercase` / `IsLowercase` |
 | supported               | simple template literals (`` `order-${string}` ``, `` `${number}px` ``)                                                                                                    | a `Matches` pattern                                                            |
 | resolved by the checker | `ReturnType`, `Parameters`, `InstanceType`, `ConstructorParameters`, a conditional or mapped type of a filled generic                                                      | the concrete type is written                                                   |
+| supported (cli-421)     | a mapped type alias over `keyof T`: `{ [K in keyof T]: T[K] }`, `{ [K in keyof T]: T[K] extends From ? To : T[K] }`, with `?` / `-?`                                       | `T`, `ReplaceFields<T, From, To>`, wrapped in `Partial` / `Required`           |
 | left out (not data)     | fields of a function type, `ThisParameterType`, `OmitThisParameter`, symbol keys, `unique symbol`, `never`                                                                 | with a warning; a format type's symbol is read only to know the format         |
 | unresolved              | `any`, `unknown`, `object`, `{}`, conditional or mapped types over a type parameter never filled, `infer`, template literals no pattern can say                            | a warning; a type by hand is asked for                                         |
 | built-in objects        | `Date`, `bigint`, `Uint8Array`, `Buffer`, `URL`, `RegExp`, `Map`, `Set`                                                                                                    | built-ins of the expression (below); others unresolved                         |
+
+## Mapped types: `ReplaceFields` (cli-421, 2026-11-29)
+
+The form is the smallest one that says the mapped types data uses: one more utility type of the
+expression, `ReplaceFields<T, From, To>`, beside `Partial` and `Required`. It is no generic record
+and no conditional in the expression: `leyyo gen` writes each use of a mapped type alias out, so
+the alias (`StoredValue<T>`) gets no record and the core needs neither type parameters of aliases
+nor an `extends` relation of types.
+
+- `{ [K in keyof T]: T[K] }` is `T`; `{ [K in keyof T]: T[K] extends From ? To : T[K] }` is
+  `ReplaceFields<T, From, To>`; `?` wraps either in `Partial`, `-?` in `Required`; `readonly` changes
+  nothing. `StoredValue<JobPause>` of leyyo/scheduler-mono is
+  `ReplaceFields<leyyo.scheduler.JobPause, date | undefined, string>`.
+- `T extends From` is read as "every member of the field's union is a member of `From`", the
+  `undefined` of an optional field included: `date | undefined` lies inside `date | undefined`, not
+  inside `date`; `string | date` lies inside neither. It is TypeScript's answer for the unions of
+  names and literals data has, without a type relation in the core.
+- The core makes a mapped DTO of `T` (`ReplaceFieldsType` of `pipeline/mapped.ts`, sub-kind
+  `replace`): a replaced field has the type `To` (with `undefined` when it was optional) and none of
+  the validators and pipes of its old type; the others are `T`'s. Its contract name is
+  `{scope}.ReplaceFields{Name}`.
+- Any other mapped type (an `as` clause, a value other than `T[K]` or that conditional, keys of
+  something else, `From` or `To` naming a type parameter) is a problem of `leyyo gen`: the type is
+  written by hand.
+
+## Records of a framework's shapes (cli-421, 2026-11-29)
+
+A library whose exported interfaces are mostly options, providers and hosts records only the shapes
+that are data: `"leyyo": { "gen": { "shapes": [...] } }` in its package.json lists them, and
+`leyyo gen` keeps them, its `@Infer` classes and handler signatures, and what they reach.
+`@leyyo/core` records `PublicError` and `ErrorResponse` this way (with `ErrorItem` and
+`ErrorParams`, `Record<string, unknown>`: a `PropertyKey` key is a text), so a type of another
+package can name `leyyo.core.PublicError` (`IsolatedRunNotice.error` of leyyo/scheduler-mono);
+`@leyyo/http` records `HookPollResponse` and `HookAckRequest`. Typing every interface of the core
+would record about 430 types and leave about 100 problems (callbacks, classes, tokens) for nothing
+a caller sends.
+
+- `PageQuery` of `@leyyo/common-http` is a DTO with an FQN (`leyyo.http.PageQuery`) and `@Field`s:
+  it needs no record. `JobDeclaration` and `JobControl` are shapes of `@leyyo/scheduler`, recorded
+  with the rest of its types.
+- `HttpRequest` of `@leyyo/server` gets no record on purpose: it is the raw request, which a handler
+  takes with `@RawInput()` (never recorded, cli-t453). A record would let a handler without
+  `@RawInput()` be typed with the request as its input, parsed from the sources as if it were one.
+- `@leyyo/server`, `@leyyo/common-http` and `@leyyo/http` share the FQN prefix `leyyo.http`; the
+  `packages` map of a `types.json` keeps one package per prefix. All three register with
+  `packageGuard`, so their records are read anyway; only a types-only package relies on the map.
 
 ## Wrappers and built-in types (user, 2026-11-15)
 
@@ -945,6 +992,11 @@ passengers: Bus, capacity: Truck })`. Each entry is a rule of its member, not of
   members alike. `leyyo gen` reports it at build time and the core at the start, so it never breaks
   silently. A field on the wire (`variants.define('kind', ...)`) does not have this risk; it stays
   an option, with no note pressing for it.
+
+A boolean literal names a member like a string or a number (cli-421, 2026-11-29): `{ ok: true;
+body: T } | { ok: false }` is told apart by `ok`, where the keys alone cannot (the second member has
+no field of its own). `VariantValue` is `string | number | boolean`; the input matches the value as
+it is, so a text `'true'` names no member.
 
 ### Built (2026-11-17 and 2026-11-18, todo [121])
 

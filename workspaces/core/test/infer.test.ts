@@ -300,6 +300,83 @@ describe('utility types in the type expression', () => {
   });
 });
 
+describe('ReplaceFields, the form of a mapped type alias', () => {
+  @Fqn('velo.ops.Pause')
+  class Pause {
+    @Field('string') reason!: string;
+    @Field('date') at!: Date;
+    @Field('date | undefined') until?: Date;
+    @Field('string | date') note!: string | Date;
+  }
+
+  test('[common-t1573] a field inside From gets To and keeps being optional; the others stay', () => {
+    assert.equal(fieldsOf(Pause).length, 4);
+    class Stored {
+      @Field('ReplaceFields<velo.ops.Pause, date | undefined, string>')
+      pause!: { reason: string; at: string; until?: string; note: string | Date };
+    }
+    const pause = parseInput<Stored>(
+      { pause: { reason: 'r', at: '2026-11-29T10:00:00Z', note: 'n' } },
+      Stored,
+    ).pause;
+    // Texts stay texts: `at` is no longer a date.
+    testMatch.same([pause.reason, pause.at, pause.until], ['r', '2026-11-29T10:00:00Z', undefined]);
+    const paths = pathsOf(() =>
+      parseInput({ pause: { reason: 'r', at: { a: 1 }, until: { b: 2 }, note: 'n' } }, Stored),
+    );
+    testMatch.same(paths, ['$.pause.at', '$.pause.until']);
+  });
+
+  test('[common-t1574] a field partly outside From keeps its type, as T[K] extends From does', () => {
+    class Stored {
+      @Field('ReplaceFields<velo.ops.Pause, date, string>')
+      pause!: { reason: string; at: string; until?: Date; note: string | Date };
+    }
+    // `until` is `date | undefined`, not inside `date`; `note` is `string | date`.
+    const pause = parseInput<Stored>(
+      { pause: { reason: 'r', at: 'x', until: '2026-11-29T10:00:00Z', note: '2026-11-29' } },
+      Stored,
+    ).pause;
+    assert.equal(pause.at, 'x');
+    assert.ok(pause.until instanceof Date);
+  });
+
+  test('[common-t1575] it nests in the other utility types and needs a DTO', () => {
+    class Patch {
+      @Field('Partial<ReplaceFields<velo.ops.Pause, date | undefined, string>>')
+      pause!: Partial<{ reason: string; at: string }>;
+    }
+    testMatch.same(parseInput<Patch>({ pause: { at: 'later' } }, Patch).pause.at, 'later');
+    class Wrong {
+      @Field('ReplaceFields<string, date, string>') x!: string;
+    }
+    assert.equal(
+      testTool.codeOf(() => parseInput({ x: 'a' }, Wrong)),
+      'leyyo.core.type.not-dto',
+    );
+  });
+});
+
+describe('the records of the core', () => {
+  test('[common-t1576] PublicError has a record, so a field of it is checked as one', () => {
+    // The core's own folder, as its guard registers it (afterEach forgets every package).
+    packageAssets.add('@leyyo/core', new URL('../src/guard.ts', import.meta.url).href);
+    typeRecords.$testReset();
+    class Notice {
+      @Field('leyyo.core.PublicError') error!: { name: string };
+    }
+    const notice = parseInput<Notice>(
+      { error: { name: 'x.Failed', message: 'm', params: { a: 1 }, items: [] } },
+      Notice,
+    );
+    assert.equal(notice.error.name, 'x.Failed');
+    testMatch.same(
+      pathsOf(() => parseInput({ error: { name: 'x', message: 'm', params: 3 } }, Notice)),
+      ['$.error.params'],
+    );
+  });
+});
+
 describe('rules of a record', () => {
   test('[common-t754] the rules of a record run in their order, with their options', () => {
     useRecords({

@@ -110,15 +110,16 @@ function isOptional(spec: FieldSpec): boolean {
   );
 }
 
-/** The literal values a field holds (`'car'`, `'sedan' | 'cabriolet'`), or `undefined`. */
+/**
+ * The literal values a field holds (`'car'`, `'sedan' | 'cabriolet'`, `true`), or `undefined`.
+ * A boolean literal names a member too: `{ ok: true; body: T } | { ok: false }` is told apart by
+ * `ok` alone.
+ */
 function literalsOf(spec: FieldSpec): readonly VariantValue[] | undefined {
   const items = spec.node.kind === 'union' ? spec.node.items : [spec.node];
   const values: VariantValue[] = [];
   for (const item of items) {
-    if (
-      item.kind !== 'literal' ||
-      (typeof item.value !== 'string' && typeof item.value !== 'number')
-    ) {
+    if (item.kind !== 'literal' || item.value === null) {
       return undefined;
     }
     values.push(item.value);
@@ -408,7 +409,7 @@ class VariantsImpl implements Variants {
     if (resolution.by === 'field') {
       const given = record[resolution.field];
       const member =
-        typeof given === 'string' || typeof given === 'number'
+        typeof given === 'string' || typeof given === 'number' || typeof given === 'boolean'
           ? resolution.members.get(given)
           : undefined;
       if (member !== undefined) {

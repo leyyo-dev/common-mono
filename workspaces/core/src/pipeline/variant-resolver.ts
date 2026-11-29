@@ -7,8 +7,8 @@ import { classNode } from '../types/type-registry.ts';
 /** A member of a union in a declaration: its class, or its FQN (an interface, a shape). */
 export type VariantMember = AnyClass | string;
 
-/** The value of a field that names a member (`'car'`). */
-export type VariantValue = string | number;
+/** The value of a field that names a member (`'car'`, `2`, `true` of `{ ok: true; body }`). */
+export type VariantValue = string | number | boolean;
 
 /** How a union of object types picks its member, for documents and samples. */
 export type VariantDiscriminator =
@@ -44,7 +44,9 @@ export function nameOf(member: VariantMember): string {
 export interface VariantField {
   /** Whether it may be missing (`T | undefined`). */
   readonly isOptional: boolean;
-  /** Its literal values (`'car'`, `'sedan' | 'cabriolet'`), `undefined` for any other type. */
+  /**
+   * Its literal values (`'car'`, `'sedan' | 'cabriolet'`, `true`), `undefined` for any other type.
+   */
   readonly literals: readonly VariantValue[] | undefined;
 }
 

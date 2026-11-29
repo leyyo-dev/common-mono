@@ -2017,6 +2017,8 @@ variants.defineKeys({ passengers: Bus, capacity: Van });     // by a key only th
 @Field('velo.Car | velo.Truck') @Discriminator('type', { cr: Car, tr: Truck }) vehicle!: Car | Truck;
 ```
 
+- A boolean literal names a member like a string or a number: `{ ok: true; body: T } | { ok: false }`
+  is told apart by `ok` alone; a text `'true'` is no match.
 - Without a common field, each member's required field no other member has tells it.
 - Declarations that differ are a developer error at the start; a value that fits no member or more
   than one is a validation error at its path.
@@ -2028,6 +2030,30 @@ variants.defineKeys({ passengers: Bus, capacity: Van });     // by a key only th
   takes the first.
 
 The design is in `docs/type-reflection.md` of leyyo/common-mono, "Unions".
+
+## Mapped types: `ReplaceFields`
+
+A TypeScript mapped type alias has no class and no record of its own; `leyyo gen` writes each use
+of it as its form in the type expression, over the DTO or shape it maps:
+
+| TypeScript alias                                         | Written as                       |
+| -------------------------------------------------------- | -------------------------------- |
+| `{ [K in keyof T]: T[K] }`                               | `T`                              |
+| `{ [K in keyof T]: T[K] extends From ? To : T[K] }`      | `ReplaceFields<T, From, To>`     |
+| `{ [K in keyof T]?: ... }` / `{ [K in keyof T]-?: ... }` | `Partial<...>` / `Required<...>` |
+
+```ts
+// A value as JSON gives it back: its times are ISO strings.
+export type StoredValue<T> = { readonly [K in keyof T]: T[K] extends Date | undefined ? string : T[K] };
+pause?: StoredValue<JobPause>; // ReplaceFields<leyyo.scheduler.JobPause, date | undefined, string> | undefined
+```
+
+`ReplaceFields<T, From, To>` gives every field of `T` whose type lies inside `From` (each member of
+its union, the `undefined` of an optional field included, is a member of `From`) the type `To`; an
+optional field stays optional, a field partly outside `From` keeps its type, as `T[K] extends From`
+does. A replaced field drops the validators and pipes of its old type; no field initializer is a
+default. Any other mapped type (an `as` clause, a value that is not `T[K]`, `From` or `To` naming a
+type parameter) has no type expression: write the type by hand.
 
 ## Formats and their wire form
 

@@ -681,14 +681,6 @@ manifest`).
 
 ### Moved from the common section (2026-11-22)
 
-- [cli-421][mid] Close the last gaps of `leyyo gen` found while typing scheduler-mono (2026-11-28:
-  inline object types get records named by their path, union members by their discriminating
-  literal; scheduler's base is down to 4 problems). Left: mapped types (`StoredValue<T>`) need a
-  form in core's type expressions; core's `PublicError` needs an FQN (scheduler's
-  `IsolatedRunNotice.error` is left out until then); FQNs and records for `PageQuery`,
-  `HttpRequest`, `HookPollResponse`, `JobDeclaration`, `JobControl` in common-http, server, http and
-  scheduler; core's union check cannot tell `{ ok: true; body }` from `{ ok: false }` apart by the
-  boolean literal alone.
 - [cli-435][low] Let the namespace quick fix of `@leyyo/cli-ts` offer `defineNamespace()` without an
   argument (derived from the package, common-220) besides an explicit prefix (2026-11-22).
 
@@ -1863,6 +1855,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### Moved from common (2026-11-22)
 
+- [site-42][mid] Show doc-137 on the site once it is released (the user, 2026-11-29: mid): the field carries `x-leyyo-state-machine: '<fqn>'` beside its `enum` and the machine is written once under `components` as `x-leyyo-state-machines`; show it in the OpenAPI box of the fsm/state-machine examples and on the doc page.
 - [site-38][low] Draw the flows of the planned impala servers (config, i18n, error, log and IAM) once those are built (the user approved in the leyyo-site session, 2026-11-27).
 - [site-39][low] Update the site outputs and texts that wait on releases: grpc `messageType`; WebSocket `@WsApi` (websocket-9); the file-chunked repeat answering the handler's answer again (file-119) (the user approved in the leyyo-site session, 2026-11-27).
 - [site-40][low] Show the `eager-request` and `request-inbound` refusals with run examples on the

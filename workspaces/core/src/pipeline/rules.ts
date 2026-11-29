@@ -757,8 +757,11 @@ function mappedAncestorOf(
   return undefined;
 }
 
-/** The mapped types: `PartialType`, `RequiredType`, `PickType`, `OmitType`, `IntersectionType`. */
-export type MappedKind = 'partial' | 'required' | 'pick' | 'omit' | 'intersection';
+/**
+ * The mapped types: `PartialType`, `RequiredType`, `PickType`, `OmitType`, `IntersectionType`, and
+ * `ReplaceFields<T, From, To>` of a type expression.
+ */
+export type MappedKind = 'partial' | 'required' | 'pick' | 'omit' | 'intersection' | 'replace';
 
 /**
  * Notes the classes a mapped type was made from; it takes their type parameters, their mode of

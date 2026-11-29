@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "package": {
+    "name": "@leyyo/core"
+  },
+  "packages": {},
+  "versions": {},
+  "types": {
+    "leyyo.core.ErrorItem": {
+      "fields": {
+        "name": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "params": {
+          "type": "leyyo.core.ErrorParams"
+        }
+      }
+    },
+    "leyyo.core.ErrorParams": {
+      "alias": "Record<string, unknown>"
+    },
+    "leyyo.core.ErrorResponse": {
+      "extends": [
+        "leyyo.core.PublicError"
+      ],
+      "fields": {
+        "status": {
+          "type": "number | undefined"
+        },
+        "time": {
+          "type": "number"
+        },
+        "correlation": {
+          "type": "string | undefined"
+        },
+        "services": {
+          "type": "string[] | undefined"
+        }
+      }
+    },
+    "leyyo.core.PublicError": {
+      "extends": [
+        "leyyo.core.ErrorItem"
+      ],
+      "fields": {
+        "items": {
+          "type": "leyyo.core.ErrorItem[] | undefined"
+        }
+      }
+    }
+  },
+  "handlers": {}
+}

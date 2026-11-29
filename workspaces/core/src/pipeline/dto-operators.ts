@@ -13,6 +13,7 @@ import {
   OmitType,
   PartialType,
   PickType,
+  ReplaceFieldsType,
   RequiredType,
   withoutNothing,
   type DtoClass,
@@ -21,8 +22,10 @@ import { isDto } from './rules.ts';
 
 // TypeScript's utility types in a type expression, over DTOs given by their FQN:
 // `Partial<velo.OrderDto>`, `Pick<velo.OrderDto, 'id' | 'total'>`,
-// `velo.OrderDto & velo.Audited`. Each makes the mapped DTO of `mapped.ts` once and walks
-// the value as that class, so nested forms and their paths behave as with any DTO.
+// `velo.OrderDto & velo.Audited`, and Leyyo's `ReplaceFields<velo.JobPause, date | undefined,
+// string>`, the form of a mapped type alias (`{ [K in keyof T]: T[K] extends From ? To : T[K] }`).
+// Each makes the mapped DTO of `mapped.ts` once and walks the value as that class, so nested forms
+// and their paths behave as with any DTO.
 
 /** The mapped classes made from type expressions, by the expression. */
 const made = new Map<string, DtoClass>();
@@ -33,7 +36,12 @@ const MAKERS: Readonly<Record<string, (args: readonly TypeNode[]) => DtoClass>> 
   Required: (args) => RequiredType(dtoOf(first(args), 'Required')),
   Pick: (args) => PickType(dtoOf(first(args), 'Pick'), keysOf(second(args), 'Pick') as never[]),
   Omit: (args) => OmitType(dtoOf(first(args), 'Omit'), keysOf(second(args), 'Omit') as never[]),
+  ReplaceFields: (args) =>
+    ReplaceFieldsType(dtoOf(first(args), 'ReplaceFields'), second(args), third(args)),
 };
+
+/** The number of type arguments of each utility type. */
+const PARAMS: Readonly<Record<string, number>> = { Pick: 2, Omit: 2, ReplaceFields: 3 };
 
 function first(args: readonly TypeNode[]): TypeNode {
   return args[0] ?? refType('unknown');
@@ -41,6 +49,10 @@ function first(args: readonly TypeNode[]): TypeNode {
 
 function second(args: readonly TypeNode[]): TypeNode {
   return args[1] ?? refType('unknown');
+}
+
+function third(args: readonly TypeNode[]): TypeNode {
+  return args[2] ?? refType('unknown');
 }
 
 /**
@@ -123,7 +135,7 @@ function remember(key: string, make: () => DtoClass): DtoClass {
 for (const [name, make] of Object.entries(MAKERS)) {
   defineBuiltinType({
     name,
-    params: name === 'Pick' || name === 'Omit' ? 2 : 1,
+    params: PARAMS[name] ?? 1,
     apply: (value, args, ctx) => {
       const node = refType(name, ...args);
       const cls = made.get(keyOf(node)) ?? remember(keyOf(node), () => make(args));

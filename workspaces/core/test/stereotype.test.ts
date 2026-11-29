@@ -177,6 +177,7 @@ describe('the stereotype registry', () => {
       'pick',
       'omit',
       'intersection',
+      'replace',
       'shape',
     ]);
     assert.equal(own.subsOf('provider'), undefined);

@@ -379,6 +379,61 @@ describe('the resolver alone', () => {
   });
 });
 
+describe('boolean literals', () => {
+  test('[common-t1571] the resolver tells { ok: true; body } from { ok: false } by ok alone', () => {
+    const member = (name: string, fields: Record<string, VariantField>) => ({
+      node: refType(name),
+      fields: new Map(Object.entries(fields)),
+    });
+    const found = variantResolver.resolve(
+      parseType('x.Done | x.Failed'),
+      [
+        member('x.Done', {
+          ok: { isOptional: false, literals: [true] },
+          body: { isOptional: false, literals: undefined },
+        }),
+        // No field of its own: the keys alone could not pick it.
+        member('x.Failed', { ok: { isOptional: false, literals: [false] } }),
+      ],
+      { values: new Map(), keys: new Map() },
+    );
+    assert.ok(found.by === 'field');
+    assert.equal(found.field, 'ok');
+    testMatch.same(
+      [...found.members].map(([value, node]) => [value, node.kind === 'ref' ? node.name : '']),
+      [
+        [true, 'x.Done'],
+        [false, 'x.Failed'],
+      ],
+    );
+  });
+
+  test('[common-t1572] the input picks the member by a boolean field; a text "true" is no match', () => {
+    @Fqn('velo.var.Done')
+    class Done {
+      @Field('true') ok = true as const;
+      @Field('number') body!: number;
+    }
+    @Fqn('velo.var.Failed')
+    class Failed {
+      @Field('false') ok = false as const;
+    }
+    class Answer {
+      @Field('velo.var.Done | velo.var.Failed') answer!: Done | Failed;
+    }
+    assert.ok(parseInput<Answer>({ answer: { ok: true, body: 2 } }, Answer).answer instanceof Done);
+    assert.ok(parseInput<Answer>({ answer: { ok: false } }, Answer).answer instanceof Failed);
+    testMatch.same(
+      pathsOf(() => parseInput({ answer: { ok: true } }, Answer)),
+      ['$.answer.body'],
+    );
+    testMatch.same(
+      pathsOf(() => parseInput({ answer: { ok: 'true' } }, Answer)),
+      ['$.answer.ok'],
+    );
+  });
+});
+
 describe('type aliases', () => {
   test('[common-t1147] a record of type X = Discriminated<...> picks by its map', () => {
     const dir = mkdtempSync(join(tmpdir(), 'leyyo-variants-'));

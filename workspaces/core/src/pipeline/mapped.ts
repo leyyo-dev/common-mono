@@ -1,8 +1,14 @@
 import { stereotypes } from '../registry/stereotype.ts';
 import { DeveloperError } from '../errors/base.error.ts';
-import { refType, unionType, type TypeNode } from '../types/node.ts';
+import { formatType, refType, unionType, type TypeNode } from '../types/node.ts';
 import { derivedNames, type DerivationContext, type DerivedName } from '../types/derived-name.ts';
-import { fieldsOf, setMappedBases, setMappedFields, type FieldSpec } from './rules.ts';
+import {
+  fieldsOf,
+  setMappedBases,
+  setMappedFields,
+  type FieldSpec,
+  type MappedKind,
+} from './rules.ts';
 
 /** A DTO class: created by cast without arguments. */
 export type DtoClass<T = unknown> = new () => T;
@@ -43,7 +49,7 @@ function mapped<T>(
   fields: () => readonly FieldSpec[],
   bases: readonly DtoClass[],
   hasDefaults: boolean,
-  sub: 'partial' | 'required' | 'pick' | 'omit' | 'intersection',
+  sub: MappedKind,
   derived: DerivedName,
 ): DtoClass<T> {
   let resolved: readonly FieldSpec[] | undefined;
@@ -258,6 +264,50 @@ export function IntersectionType<A, B>(first: DtoClass<A>, second: DtoClass<B>):
       },
       key: (ctx) => `intersection(${ctx.keyOf(first)}, ${ctx.keyOf(second)})`,
       origin: (ctx) => `IntersectionType(${ctx.nameOf(first)}, ${ctx.nameOf(second)})`,
+    },
+  );
+}
+
+/** The members of a union, or the node itself, as printed type expressions. */
+function membersOf(node: TypeNode): readonly string[] {
+  return (node.kind === 'union' ? node.items : [node]).map((i) => formatType(i));
+}
+
+/**
+ * A DTO with the fields of `base`, where each field whose type lies inside `from` (every member
+ * of its union, `undefined` of an optional field included, is a member of `from`) has the type
+ * `to`; an optional field stays optional. It is the type expression of a TypeScript mapped type
+ * `{ [K in keyof T]: T[K] extends From ? To : T[K] }` (`ReplaceFields<velo.JobPause,
+ * date | undefined, string>`: the fields of a value as JSON gives it back, its times as texts),
+ * which `leyyo gen` writes for each use of such a type alias. A field it replaces takes none of
+ * the validators and pipes of the old type (they were written for it); the others keep theirs.
+ * Field initializers are not used as defaults.
+ */
+export function ReplaceFieldsType<T>(base: DtoClass<T>, from: TypeNode, to: TypeNode): DtoClass {
+  const inside = new Set(membersOf(from));
+  const replaced = (node: TypeNode): boolean => membersOf(node).every((m) => inside.has(m));
+  const fromText = formatType(from);
+  const toText = formatType(to);
+  return mapped(
+    `ReplaceFields${base.name}`,
+    () =>
+      fieldsOf(base).map((f) =>
+        replaced(f.node)
+          ? {
+              ...f,
+              node: isOptional(f.node) ? unionType(to, refType('undefined')) : to,
+              validators: [],
+              pipes: new Map(),
+            }
+          : f,
+      ),
+    [base],
+    false,
+    'replace',
+    {
+      name: (ctx) => prefixed(ctx, base, 'ReplaceFields'),
+      key: (ctx) => `replace(${ctx.keyOf(base)}, ${fromText}, ${toText})`,
+      origin: (ctx) => `ReplaceFields<${ctx.nameOf(base)}, ${fromText}, ${toText}>`,
     },
   );
 }
