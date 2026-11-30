@@ -348,6 +348,7 @@ export {
   resolveType,
   type EnumOptions,
 } from './types/type-registry.ts';
+export { valueDisplays, type ValueDisplay, type ValueDisplays } from './types/value-displays.ts';
 export {
   BUILTIN_TYPES,
   FALSE_WORDS,

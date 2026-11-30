@@ -4,6 +4,7 @@ import { deprecationCheck } from '../registry/deprecation-check.ts';
 import { deprecationMarks, type DeprecatedOptions } from '../registry/deprecation-marks.ts';
 import { findByFqn, isValidFqn, peekFqn, setFqn } from '../registry/fqn.ts';
 import { refType, type IntersectionNode, type RefNode, type TypeNode } from './node.ts';
+import { valueDisplays, type ValueDisplay } from './value-displays.ts';
 import type { TypeDef, WalkContext } from './walk.ts';
 
 /** Options of `defineEnum` and `defineLiteral`. */
@@ -18,6 +19,14 @@ export interface EnumOptions<V extends string | number = string | number> {
    * `deprecations.list()` names it `<FQN>#<value>`. Keep the value in the list until `removeIn`.
    */
   readonly deprecated?: Readonly<Partial<Record<`${V}`, DeprecatedOptions>>>;
+  /**
+   * What a menu, a combo or a badge shows next to the text of a value, by value (its text for a
+   * number): `{ TR: { icon: 'flag-tr', color: '#d32f2f' } }` (leyyo `nam.6.5`). A literal or an
+   * enum that gives one is shown with a `DisplayLookup`, one that does not (or gives `{}`) with a
+   * `BaseLookup`. Read with `valueDisplays.of(fqn)`. Write it in place in the call, so `leyyo gen`
+   * sees it and types `{Model}Lookup` as `DisplayLookup<{Model}>`.
+   */
+  readonly display?: Readonly<Partial<Record<`${V}`, ValueDisplay>>>;
 }
 
 const builtins = new Map<string, TypeDef>();
@@ -301,7 +310,8 @@ function choiceType<V extends string | number>(
  * FQN. Cast accepts its values, its keys and `alt` spellings, all case-insensitive; `deprecated`
  * names values that are going away (see `EnumOptions.deprecated`).
  * @throws {DeveloperError} `leyyo.core.deprecated.unknown-value` for a deprecated value that is
- * not a value of the enum, and the errors of `@Deprecated`'s checks (`leyyo.core.deprecated.*`).
+ * not a value of the enum, and the errors of `@Deprecated`'s checks (`leyyo.core.deprecated.*`);
+ * `leyyo.core.display.unknown-value`, `unknown-field` and `invalid-field` for a wrong `display`.
  */
 export function defineEnum<V extends string | number>(
   target: Readonly<Record<string, V>>,
@@ -310,9 +320,11 @@ export function defineEnum<V extends string | number>(
 ): void {
   const entries = enumValues(target) as Map<string, V>;
   const deprecated = deprecatedOf(fqn, [...entries.values()], options);
+  const displays = valueDisplays.check(fqn, [...entries.values()], options.display);
   setFqn(target, fqn);
   addType(choiceType(fqn, entries, options.alt ?? {}, target, deprecated));
   deprecationMarks.markValues(target, deprecated);
+  valueDisplays.mark(target, displays);
   stereotypes.$leyyo.mark(target, 'enum');
 }
 
@@ -322,7 +334,8 @@ export function defineEnum<V extends string | number>(
  * `defineLiteral(OrderStatusItems, FQN.of('OrderStatus'), { deprecated: { 'legacy-hold': { since:
  * '2.4', removeIn: '3.0', use: 'on-hold' } } })` (see `EnumOptions.deprecated`).
  * @throws {DeveloperError} `leyyo.core.deprecated.unknown-value` for a deprecated value that is
- * not in the list, and the errors of `@Deprecated`'s checks (`leyyo.core.deprecated.*`).
+ * not in the list, and the errors of `@Deprecated`'s checks (`leyyo.core.deprecated.*`);
+ * `leyyo.core.display.unknown-value`, `unknown-field` and `invalid-field` for a wrong `display`.
  */
 export function defineLiteral<V extends string | number>(
   values: readonly V[],
@@ -330,6 +343,7 @@ export function defineLiteral<V extends string | number>(
   options: EnumOptions<V> = {},
 ): void {
   const deprecated = deprecatedOf(fqn, values, options);
+  const displays = valueDisplays.check(fqn, values, options.display);
   setFqn(values, fqn);
   addType(
     choiceType(
@@ -341,6 +355,7 @@ export function defineLiteral<V extends string | number>(
     ),
   );
   deprecationMarks.markValues(values, deprecated);
+  valueDisplays.mark(values, displays);
   stereotypes.$leyyo.mark(values, 'literal');
 }
 

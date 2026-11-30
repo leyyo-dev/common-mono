@@ -2000,6 +2000,35 @@ class StockService {
 - The method is wrapped where the decorator is written: a subclass that overrides it writes the
   decorators again.
 
+## Display fields of literal and enum values
+
+`defineLiteral` and `defineEnum` take `display`: what a menu, a combo or a badge shows next to the
+text of a value, by value (its text for a number). The fields are those of a `DisplayLookup` of
+leyyo/entity-mono: `icon`, `color`, `bgColor` and `url`, each optional.
+
+```ts
+defineLiteral(CountryItems, FQN.of('Country'), {
+  display: { TR: { icon: 'flag-tr', bgColor: '#e30a17' }, DE: { icon: 'flag-de' } },
+});
+defineEnum(Priority, FQN.of('Priority'), { display: { 2: { color: '#d32f2f' } } });
+
+valueDisplays.of(CountryItems); // Map { 'TR' => {...}, 'DE' => {...} }, also by the FQN
+valueDisplays.find('com.acme.Country', 'TR'); // { icon: 'flag-tr', bgColor: '#e30a17' }
+```
+
+- A literal or an enum that gives display fields is shown with a `DisplayLookup` (its views fill
+  an enum field with them, `leyyo gen` writes `type CountryLookup = DisplayLookup<Country>`); one
+  without them, or with `display: {}`, with a `BaseLookup`. Write `display` in place in the call:
+  `leyyo gen` reads it from the source and cannot see an object built elsewhere.
+- Values without an entry have no display fields; `valueDisplays.of` is `undefined` for a
+  definition that gives none.
+- The definition is checked before anything is registered: `leyyo.core.display.unknown-value` for
+  a key that is not a value, `leyyo.core.display.unknown-field` for a field other than the four,
+  `leyyo.core.display.invalid-field` for an entry that is not an object or a field that is not a
+  non-empty text.
+- The fields change nothing of the type: cast, the schema and the texts of the values stay as
+  they are.
+
 ## Unions
 
 A union of object types picks its member by a field or by a key, never by trying each member, and

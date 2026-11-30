@@ -2666,6 +2666,32 @@ there), and `leyyo doctor` marks a `-testing` package `stable`, like a `-types` 
 
 **common-u1570** cache-t46, sql-t25, cli-t433, cli-t554
 
+## Icons and colors of enum values, in their definition (2026-11-30)
+
+**Situation.** A country is shown with its flag, an order status as a colored badge. The values
+are a literal or an enum, not records, so there is no table to keep an icon or a color in; each
+front end hard-codes its own map from value to icon, and the maps drift apart.
+
+**What Leyyo offers.** The definition gives its values display fields, the same keys a record's
+`DisplayLookup` has:
+
+```ts
+defineLiteral(CountryItems, FQN.of('Country'), {
+  display: { TR: { icon: 'flag-tr', bgColor: '#e30a17' }, DE: { icon: 'flag-de' } },
+});
+```
+
+`valueDisplays.of(list)` reads them; the views of leyyo/entity-mono fill an enum field with them
+next to its text, the GraphQL lookup type of the list implements `DisplayLookup`, and `leyyo gen`
+writes `type CountryLookup = DisplayLookup<Country>`.
+
+**Why this shape.** Whether a list is on `DisplayLookup` follows from the definition, as an
+entity's lookup follows from its sources: an extra flag could only repeat it or disagree with it.
+The fields are checked when the list is defined (a key that is not a value, an unknown field), so
+a typo fails at start, not as a missing icon on a screen.
+
+**common-u1588** common-t1584, common-t1585, common-t1586, common-t1587, entity-t655, entity-t656
+
 ## At parity with NestJS
 
 Some features of these packages work about as well in Nest, natively or with a well-known package,
