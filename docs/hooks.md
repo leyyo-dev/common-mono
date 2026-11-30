@@ -48,7 +48,7 @@ application: one of the two of Leyyo (HTTP, broker) or its own.
   | Direction    | Carries                                       | Examples                                                                      |
   | ------------ | --------------------------------------------- | ----------------------------------------------------------------------------- |
   | `upstream`   | events: what happened                         | `opened`, `closed`, the runs of a scheduler, the search documents of entities |
-  | `downstream` | commands and changes: what to do or to update | the commands of a scheduler; the changes of texts and pairs (to come)         |
+  | `downstream` | commands and changes: what to do or to update | the commands of a scheduler; the changes of texts and lookups (to come)       |
 
   A service sends upstream with `emit` and `deliver` of a hook set; the central application sends
   downstream with `dispatch`. One hub per application is planned for the downstream side: the
@@ -383,7 +383,7 @@ it comes down.
 | config (OTA) | the schemas of the project (often ~20) | the values of a schema changed               |
 | logger       | the named loggers                      | the level of named loggers                   |
 | i18n         | the catalogs and bundles it reads      | texts changed (`nam.3.6` of the leyyo rules) |
-| entity       | the pair sources it holds              | a pair changed (`{entity}.pair-changed`)     |
+| entity       | the lookup sources it holds            | a lookup changed (`{entity}.lookup-changed`) |
 
 - An area writes its declaration once; the hub sends it at start and again from time to time, so
   a central application that lost it gets it back (a full list, the newest version wins).
@@ -411,7 +411,7 @@ component only declares what it needs and listens inside the process (`localEven
 ### 6.3 Inside the process
 
 The hub hands what comes down to the process as local events (`localEvents` of `@leyyo/app-events`, leyyo/app-mono): an
-in-memory bus, the counterpart of NestJS's event emitter. The listeners of an area (the pair cache,
+in-memory bus, the counterpart of NestJS's event emitter. The listeners of an area (the lookup cache,
 the text client, the config, the loggers) clear or apply what changed; they know no transport.
 Local events live only in memory: what must not be lost stays on the broker.
 
@@ -475,7 +475,7 @@ one empty function (the leyyo rule `log.9.3`), so changing levels this way costs
 ### 6.6 Domain topics (2026-11-10)
 
 Some changes do not come from a central application: a service publishes them for the others
-(`{entity}.pair-changed`, `nam.3.1` of the leyyo rules) or the text server publishes them on topics
+(`{entity}.lookup-changed`, `nam.3.1` of the leyyo rules) or the text server publishes them on topics
 of the models (`{catalog}.i18n-catalog-changed`, `nam.3.6`). They keep their names (no `leyyo.`)
 and come through a second side of the hub:
 
@@ -486,7 +486,7 @@ and come through a second side of the hub:
   after the needs change, never from inside a listener;
 - a need has a mode: `broadcast` (the default) every pod hears it (clearing a cache; a listener
   that fails is logged and the others go on), `shared` one pod of the service hears it (work on
-  stored records, such as following a portion; a failure fails the message, so the broker tries it
+  stored records, such as following a ref; a failure fails the message, so the broker tries it
   again and moves it to its dead letters at last): `hub.need(area, topic, listener, { mode })`;
   each mode is a consumer of its own (`<service>.hub-topics.<pod>`, `<service>.hub-topics`);
 - a subscribe or a stop that fails is logged for its source and mode, the others go on, and the
@@ -556,9 +556,9 @@ key prefix of a cache: the wrong value always belongs to a record.
   the FQN; `isolation` the values by name (all of them with `ids`); without `ids` every record of
   the entity, of the isolation when given.
 - One topic, heard twice (leyyo/entity-mono, `entityCacheClearer`): one pod of the service
-  (`shared`) clears the shared cache of the records (`repo.clearCache`) and of their pairs; every
-  pod (`broadcast`) its local pair cache. A service without the entity's repository clears only
-  its pairs of it.
+  (`shared`) clears the shared cache of the records (`repo.clearCache`) and of their lookups; every
+  pod (`broadcast`) its local lookup cache. A service without the entity's repository clears only
+  its lookups of it.
 - A clear without `ids` goes over the keys with `SCAN` (`deleteByPrefix` of `@leyyo/cache`);
   behind Twemproxy and on Memcached it is logged and the records leave with their TTL.
 - Off by default, like the reader commands (7.4):
@@ -678,7 +678,7 @@ change itself swallowed because it was written after the change, or `errors.watc
   `HOOK_OPERATOR_API_KEYS`; the panel) passes the routes that queue a command; the services' own
   `HOOK_TOKENS` / `HOOK_API_KEYS` get 401 there. With `HUB_SIGNING_KEY` set it signs every command
   it writes and every object it answers a request with.
-- **Domain topics** (`{entity}.pair-changed`, the i18n topics) that services publish to each other
+- **Domain topics** (`{entity}.lookup-changed`, the i18n topics) that services publish to each other
   are not signed: every consumer would hold the key it checks with and could sign with it too, so
   a signature would add work to every event and protect against nobody inside. The broker's ACLs
   are their protection: only the publishing service may write a topic, every service may read
@@ -688,7 +688,7 @@ change itself swallowed because it was written after the change, or `errors.watc
 
 The messaging areas (broker, queue, pubsub, mqtt) tell the central application more than their
 connections: who reads and who writes what, how, and how it goes. One shape for all four, like
-the pairs and portions of entities:
+the lookups and refs of entities:
 
 | Area   | `reader`          | `writer`  | `target`         |
 | ------ | ----------------- | --------- | ---------------- |

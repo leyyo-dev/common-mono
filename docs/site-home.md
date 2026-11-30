@@ -1583,9 +1583,9 @@ the leyyo repository gained `@Injectable()`.
 
 Card 44 (`relations`) already shows `views`, one read per target and all targets at the same
 time, against a stronger NestJS side (a join with `select` and a batched call) than this card's
-request-scoped DataLoader. What 29 added, the joined reads of one tick and the pair caches, is now
-a sentence of card 44. Its claims held, with one correction: `{entity}.pair-changed` clears both
-the local and the shared pair cache.
+request-scoped DataLoader. What 29 added, the joined reads of one tick and the lookup caches, is now
+a sentence of card 44. Its claims held, with one correction: `{entity}.lookup-changed` clears both
+the local and the shared lookup cache.
 
 ### 30. Row rules inside the query
 
@@ -2147,7 +2147,7 @@ the landing page). Nest has no relation layer of its own; a Nest project uses th
 database, and its own calls across services (`@nestjs/axios` or a `ClientProxy` of
 `@nestjs/microservices`); DataLoader batches per request, mostly with GraphQL. The NestJS side
 below is the best form: the join with `select` (only `id` and `name` of the branch), one batched
-call for the models, a `Map`. The title names the pain; "pair" and "portion" appear only inside
+call for the models, a `Map`. The title names the pain; "lookup" and "ref" appear only inside
 the card.
 
 A list of 100 order lines of Velo (`@leyyo/test-velo`, `docs/velo.md` of leyyo/test-mono), each
@@ -2162,14 +2162,14 @@ const lines = await this.lines.find({
 });
 const ids = [...new Set(lines.map((l) => l.modelId))];
 const { data } = await firstValueFrom(
-  this.http.post<ModelPairDto[]>(`${CATALOG_URL}/models/pairs`, { ids }),
+  this.http.post<ModelLookupDto[]>(`${CATALOG_URL}/models/lookups`, { ids }),
 );
 const byId = new Map(data.map((m) => [m.id, m]));
 return lines.map(({ modelId, ...l }) => ({ ...l, model: byId.get(modelId) }));
 
-// the catalog service: models.controller.ts, its IdsDto and ModelPairDto by hand
-@Post('pairs')
-pairs(@Body() { ids }: IdsDto): Promise<ModelPairDto[]> {
+// the catalog service: models.controller.ts, its IdsDto and ModelLookupDto by hand
+@Post('lookups')
+lookups(@Body() { ids }: IdsDto): Promise<ModelLookupDto[]> {
   return this.models.find({ where: { id: In(ids) }, select: { id: true, name: true } });
 }
 ```
@@ -2184,7 +2184,7 @@ class OrderLine {
 }
 
 // main.ts, once
-pairSources.remote(BikeModel, inject(BikeModelRemote));
+lookupSources.remote(BikeModel, inject(BikeModelRemote));
 
 // order-line.service.ts
 const views = await lines.views(docs);
@@ -2193,26 +2193,26 @@ const views = await lines.views(docs);
 // a model that is gone: { id: 'corvelli-gheppio', name: '?corvelli-gheppio' }
 ```
 
-The record stores a portion: only ids (`model: { id }`, nested ids such as `brand.country.id` for
-filters and groups), no join. Going out, the portions become pairs (`{ id, name }`): each target
+The record stores a ref: only ids (`model: { id }`, nested ids such as `brand.country.id` for
+filters and groups), no join. Going out, the refs become lookups (`{ id, name }`): each target
 is read once for the whole list, all targets at the same time, so 100 lines cost two reads, one
 per target (entity-mono `docs/design.md` 4.5). Reads by id within one tick are joined into one read,
-so code that calls `find` in a loop gets DataLoader's batching without writing one. Pairs are kept
+so code that calls `find` in a loop gets DataLoader's batching without writing one. Lookups are kept
 in a local cache of the process (5 min) and, opt-in, in a shared one
-(`RelationSettings.sharedPairCache`); with `pairEvents` on, `{entity}.pair-changed` clears both on
+(`RelationSettings.sharedLookupCache`); with `lookupEvents` on, `{entity}.lookup-changed` clears both on
 every pod of every service holding them. Names are never stale, since they are not stored;
 a source that is missing, deleted or can't be read is `?{id}` instead of a failed answer, the same
 in every case (whether it was deleted is not told outside; `views` of entity-mono's `repo.ts`).
 Going in, only the first level's `id` is read; a name sent by the client is dropped and the
-portion is built from the target's record (4.4). The pair routes (`GET .../pairs` for a page with
-a query, `POST .../pairs` for ids) are made from the entity, not written by hand (section 15).
+ref is built from the target's record (4.4). The lookup routes (`GET .../lookups` for a page with
+a query, `POST .../lookups` for ids) are made from the entity, not written by hand (section 15).
 
 Fair note: the idea has relatives (DDD's reference by identity, DataLoader, JSON:API
 relationships, the lookups of ERPs); what is new is that it is a primitive of the framework, with
-one shape, made routes and batching. A stored portion keeps the state of its day on purpose (a
+one shape, made routes and batching. A stored ref keeps the state of its day on purpose (a
 sale keeps its brand's country). No "most developers get this wrong" line: the example shows it.
 
-Corrected in the check (2026-11-19): the leyyo side had `@Infer()` with typed portion fields; no
+Corrected in the check (2026-11-19): the leyyo side had `@Infer()` with typed ref fields; no
 entity is written with `@Infer` yet and an entity served over HTTP needs `@Field('object')` on its
 relations (`leyyo.entity.http.missing-field-type`), so the card uses `@Field`. A missing source
 had `isDeleted: true`; `views` answers only `?{id}`. The NestJS side gained `select` and a `Map`
@@ -2401,7 +2401,7 @@ and the cache hold only the payload.
 
 Fair note: `prisma-field-encryption` rotates by a list of keys set by hand, with no tenant binding;
 a TypeORM transformer sees only the value, not the row. An `@Encrypted` field cannot be filterable,
-unique, searched or in a portion (`leyyo.entity.encrypted-field`); without `@leyyo/protect` set up
+unique, searched or in a ref (`leyyo.entity.encrypted-field`); without `@leyyo/protect` set up
 the start fails with `leyyo.entity.encrypted-without-protection`. Records in memory, views and
 hooks hold the clear value.
 

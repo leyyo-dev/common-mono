@@ -709,7 +709,7 @@ gives is covered by `overrides` above.
   limits (HTTP, GraphQL, WebSocket, gRPC), as middleware. Nest 12.1 has cookies and CSRF of its
   own now (section 18); sessions, rate limits (`@nestjs/throttler`, a package of its own), the
   caller's IP, country and app version are still outside its core.
-- **Entities** (leyyo/entity-mono): one definition drives the view, pair and portion shapes,
+- **Entities** (leyyo/entity-mono): one definition drives the view, lookup and ref shapes,
   cache-aside, isolation, soft delete, system fields and schema versions over SQL and document
   stores, with HTTP and GraphQL.
 - **Jobs** (leyyo/scheduler-mono): one run per scheduled time across pods with a store, a shared
@@ -717,7 +717,7 @@ gives is covered by `overrides` above.
 - **Bulk requests, local events, CQRS:** `@leyyo/app-bulk` runs several routes in one call,
   `@leyyo/app-events` in-process events, leyyo/cqrs-mono commands and queries over a queue or HTTP.
 - **Entities, further:** standard HTTP endpoints (`@leyyo/entity-http`: lists, filters, views,
-  pairs) and GraphQL fields with batched relations (`@leyyo/entity-graphql`); record rules of the
+  lookups) and GraphQL fields with batched relations (`@leyyo/entity-graphql`); record rules of the
   security applied as query conditions (`@leyyo/security-entity`); a ClickHouse replica fed from
   the outbox.
 - **Caches:** every write with a TTL and keys starting with the service name; revision-guarded
@@ -762,7 +762,7 @@ application's own work.
 ## 23. Types shared with front ends and small tools
 
 - Packages of types that run in the browser too: `@leyyo/app-types` (the bulk request),
-  `@leyyo/entity-types` (portions, pairs, lists), `@leyyo/util-types` (utility types); a service's
+  `@leyyo/entity-types` (refs, lookups, lists), `@leyyo/util-types` (utility types); a service's
   own `{name}-types` package holds its DTOs and literals for its Angular front end.
 - Small tools with the same errors and conventions: masked ids (`@leyyo/util-cloak`), `Either`,
   error envelopes, retries with `Retry-After`, a fluent builder, UUID v7, dates in UTC, text cases

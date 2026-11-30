@@ -12,6 +12,11 @@ worked on, so it is tested and committed once per cycle.
 The work of leyyo/common-mono and what belongs to no single repository, by phase. What is done
 is in `docs/STATUS.md`.
 
+- [common-1577][mid] Take the lookup and ref names (the user, 2026-11-30: "pair" became "lookup", "portion" became "ref", no deprecated aliases; leyyo rules `nam.6`, `pag.5`) into the repositories that still use the old ones. entity-mono and common-mono did it on 2026-11-30 (see entity-mono `docs/design.md`, "Lookups and refs (2026-11-30)"): `Pair` became `BaseLookup` / `DisplayLookup`, `Portion` `BaseRef`, `RecordPortion` `RecordRef` (the old identity `RecordRef` became `RecordIdentity`, `repo.ref(doc)` `repo.identity(doc)`), `PairWrap` `LookupWrap` (field `lookup`), `PairKey` `LookupKey`, `PortionMode` / `PortionShape` / `PortionNode` `RefMode` / `RefShape` / `RefNode`, `InvalidPortionError` `InvalidRefError`, `DatePortion` `DateParts`, `ExchangePortion` `MultiCurrencyAmount`, `pairSources` `lookupSources`, `@InPair` `@InLookup`, `inPortion` `inRef`, the `lookup` option of `@Entity`, `RelationSettings.lookupEvents` / `lookupCacheTtlMs` / `sharedLookupCache`, the routes `/lookups` and `/refs` (`lookupsOf`, `refsOf`, `refsByCode`), the events `{entity}.lookup-changed` and `{entity}.ref-changed`, `LookupDto` / `DisplayLookupDto` and the GraphQL `interface Lookup` / `interface DisplayLookup`. Rename types, files, routes, methods, error keys, config and env keys (`*_PAIR_*` to `*_LOOKUP_*`), text keys, FQNs, GraphQL types, events, cache key segments and docs; "pair" stays only where it means something else (crypto key pairs, key/value pairs, `WebSocketPair`). Publish order: entity-mono first (it no longer needs a core change), then file-mono together with entity-mono's `EntityFileHook.pairs` (and the `pairs` op of its tests, the suite's file hook), which waits for the file hook's `lookups`.
+  - file-mono: `FilePair` / `FilePortion` / `FilePortionWrap` to `FileLookup` / `FileRef` / `FileRefWrap`, the file hook's `pairs` / `pair` to `lookups` / `lookup`; then entity-mono's `EntityFileHook` follows.
+  - orm-mono (`@InPair`, its lookups and search), cli-mono (incl. `leyyo gen` writing the alias types `{Model}Lookup` / `{Model}Ref` of entities, enums and literals per `nam.6.3`: `BaseLookup` or `DisplayLookup` by the entity's display keys, the same rule as `entityMeta.of(cls).lookup.isDisplay`), payment-mono, grpc-mono, webhook-mono, timeseries-mono, sms-mono, rule-mono, caller-mono (`ExchangePortion<ExchangeCurrency>`), bucket-mono, util-mono, server-mono, search-mono, graphql-mono, doc-mono, cache-mono, app-mono.
+  - Found besides (2026-11-30): flow-mono (`repo.ref(doc)` is now `repo.identity(doc)`, its docs), delayed-mono (`pairSources`, portions in its docs and README), broker-mono (the `velo.brand.pair-changed` topic of its hub test).
+  - samples-mono, playbook-mono, nest-vs-leyyo-mono; the site through leyyo-site (docs only).
 - [common-1460][mid] Bring `docs/nestjs-comparison.md` up to date (the user, 2026-11-27: mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`): the measured results of leyyo-dev/nest-vs-leyyo-mono (26 scenarios) with the claims Nest disproved (A7, A9, A26, A28) and weakened (A1, A11, A24); section 26 "Defects against defects", whose leyyo items are fixed or moved; federation exists (no router of its own); Node `>=24`; the trade-offs and the pros-and-cons pages of the site.
 
 - [common-1429][low] Field-path errors for async checks on routes without an entity (the user, 2026-11-26, from the NestJS comparison): entity-610 covers CRUD through the repository hooks; a custom route has only an input-stage `defineCheck`, one error, not a field-path 422 joined with the others.
@@ -875,7 +880,7 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 - [entity-628][low] Say a required field is required in the 422 of an insert: a missing required `Integer` field is reported as "Expected leyyo.core.Integer | undefined at $.bikes" (the insert input is checked as a partial type), and the `| undefined` misleads; report the field's own type, or a missing-field error (found by leyyo-site, 2026-11-27).
 
-- [entity-604][low] Read pairs with only the pair fields: `Repo.pairs` (`workspaces/base/src/repo.ts` near 2606) reads them through `_getMany`, so the SQL store selects the whole `d."value"` although `pairSelect()` (near 1165) exists and the store can cut records in SQL (found by leyyo-site, 2026-11-26).
+- [entity-604][low] Read lookups with only the lookup fields: `Repo.lookups` (`workspaces/base/src/repo.ts` near 2606) reads them through `_getMany`, so the SQL store selects the whole `d."value"` although `lookupSelect()` (near 1165) exists and the store can cut records in SQL (found by leyyo-site, 2026-11-26).
 - [entity-605][low] Fix the JSDoc of `select` (`workspaces/base/src/repo.ts` near 199): it says views need whole records, but views on picked records work (the site's portions-pairs-fields example) (found by leyyo-site, 2026-11-26).
 - [entity-648][low] Decide the edge side of entity-mono's loops and stores (2026-11-28:
   `connectionScope` and `EntityLoop.tick` on `scheduledRounds` are built): under
@@ -917,7 +922,7 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 ### From the notes (user, 2026-11-17)
 
-- [entity-26][low] Cache "not found" in the **pair cache** (`base/src/relations.ts` near 204 and 295;
+- [entity-26][low] Cache "not found" in the **lookup cache** (`base/src/relations.ts` near 204 and 295;
   g:cas.1.1, the user, 2026-11-17); it skips it on purpose today.
 
 ### Docs out of date (user, 2026-11-17)
@@ -957,7 +962,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### From impala IAM (user, 2026-11-25)
 
 - [entity-551][low] Publish an entity store on SQLite (`@leyyo/entity-sqlite`) for tutorials and small services; the rentals tutorial of the site uses plain `@leyyo/sql-sqlite` with migrations for lack of it.
-- [entity-633][low] Plan an index for a nested portion path that is `@Filterable`
+- [entity-633][low] Plan an index for a nested ref path that is `@Filterable`
   (`brand.country.id`), as `entity.schema` does for a relation (`brand.id`) (leyyo-site,
   /tutorial-entities/, 2026-11-27)
 - [entity-634][low] Create the PostgreSQL schema named in `.schema('velo_fleet')` in `entity.schema`
@@ -1855,7 +1860,6 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### Moved from common (2026-11-22)
 
-- [site-42][mid] Show doc-137 on the site once it is released (the user, 2026-11-29: mid): the field carries `x-leyyo-state-machine: '<fqn>'` beside its `enum` and the machine is written once under `components` as `x-leyyo-state-machines`; show it in the OpenAPI box of the fsm/state-machine examples and on the doc page.
 - [site-38][low] Draw the flows of the planned impala servers (config, i18n, error, log and IAM) once those are built (the user approved in the leyyo-site session, 2026-11-27).
 - [site-39][low] Update the site outputs and texts that wait on releases: grpc `messageType`; WebSocket `@WsApi` (websocket-9); the file-chunked repeat answering the handler's answer again (file-119) (the user approved in the leyyo-site session, 2026-11-27).
 - [site-40][low] Show the `eager-request` and `request-inbound` refusals with run examples on the
@@ -1864,16 +1868,18 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
   accepted push reader on the brokers page; the other connection-scope pages link them. Until then
   the site shows only `unsupported-scope` in examples and the two refusals in text. Phase 2 (the
   user, 2026-11-28).
-- [site-41][mid] Before the launch of 2027-01-01, check that Leyyo runs on serverless functions (the
-  HTTP server's fetch provider and the edge items it depends on). The home page foreword says so
-  ("run it all the same way in Kubernetes pods, serverless functions, scheduled jobs and isolated
-  workers"). If it does not run by then, remove "serverless functions" from the foreword (the user,
-  2026-11-28).
-  - The providers exist: `@leyyo/server-aws` (Lambda: API Gateway REST and HTTP APIs, function
-    URLs, ALB), `@leyyo/server-azure`, `@leyyo/server-gcp`; their tests run on events built in the tests.
-    What is left is a run on a real function, or locally in the AWS Lambda image
-    (`public.ecr.aws/lambda/nodejs:24` with its runtime interface emulator, added to the leyyo
+- [site-41][mid] Before the launch of 2027-01-01, close what is left of running on serverless
+  functions (the user, 2026-11-28): the home page foreword says Leyyo runs "in Kubernetes pods,
+  serverless functions, scheduled jobs and isolated workers". It holds for HTTP on Node.js function
+  platforms: `@leyyo/server-aws`, `-azure` and `-gcp` pass their 229 tests, and the site has
+  `/serverless-functions/` (2026-11-30). Left:
+  - Run on a real Lambda, function app and Cloud Run function (or locally in the AWS Lambda image,
+    `public.ecr.aws/lambda/nodejs:24` with its runtime interface emulator, added to the leyyo
     catalog first).
+  - A fetch provider for Workers (server-35, server-73).
+  - The providers pass no `waitUntil`, so work of `asl.defer` is not kept alive after the answer on
+    a function.
+  - Handlers for triggers that are not HTTP (SQS, EventBridge, Service Bus, Pub/Sub).
 - [site-1][low] Finish the corporate website of Leyyo in leyyo/site (Astro and Starlight, static, on
   Cloudflare Workers, live since 2026-11-19); every topic page and card of `docs/site-home.md` is
   built (2026-11-25, site 0.1.69) but card 10 (off on purpose) and card 25 (waits for the text

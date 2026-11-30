@@ -70,7 +70,7 @@ export type HubTopicListener = (data: unknown, key: string | undefined) => Promi
 /**
  * Who hears a domain topic: `broadcast` (the default) every pod of the service (clearing a cache;
  * a listener that fails is logged), `shared` one pod of the service (work on stored records, such
- * as following a portion; a listener that fails fails the message, so the broker tries it again
+ * as following a ref; a listener that fails fails the message, so the broker tries it again
  * and moves it to its dead letters at last).
  */
 export type HubTopicMode = NonNullable<HookConsumeOptions['mode']>;
@@ -82,7 +82,7 @@ export interface HubNeedOptions {
 
 /**
  * Where the hub hears domain topics (the topics of the leyyo rules `nam.3.1` and `nam.3.6`:
- * `{entity}.pair-changed`, `{catalog}.i18n-catalog-changed`, ...), which services publish to
+ * `{entity}.lookup-changed`, `{catalog}.i18n-catalog-changed`, ...), which services publish to
  * each other, not through a central application: `brokerHubTopics(broker)` of `@leyyo/broker`.
  */
 export interface HubTopics {

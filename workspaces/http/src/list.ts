@@ -53,7 +53,7 @@ export class HttpList<T> {
   @Field(HttpPagination) pagination: HttpPagination = new HttpPagination();
 
   /**
-   * A list answer: `return HttpList.of(orders, { limit, offset, total })`, or `HttpList.of(pairs)`
+   * A list answer: `return HttpList.of(orders, { limit, offset, total })`, or `HttpList.of(lookups)`
    * for a list that is not paged. The route declares `@Output(HttpList.type(OrderDto))`; the
    * server sends `{ items, pagination }` as the body, never paging headers.
    */

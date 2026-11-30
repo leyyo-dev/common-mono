@@ -165,7 +165,7 @@ katmanına dokunmadan Leyyo'ya geçer. Veritabanı değiştirmek isteyen entity-
 Kabul edildi (2026-11-08).
 
 - **entity-mono'nun decorator'ları kullanılmaz.** Anlamları farklı: entity-mono'da `@Relation`
-  hedefin bir parçasını (portion) kayda gömer, join yoktur; TypeORM'da ilişki bir foreign key ve
+  hedefin bir parçasını (ref) kayda gömer, join yoktur; TypeORM'da ilişki bir foreign key ve
   join'dir. `@Entity` de FQN, isolation ve soft delete getirir; adaptör bunları sağlamaz. Ayrıca
   sql-mono ve document-mono entity-mono'nun altında; ona bağımlı olamazlar.
 - **`@Field` ve validator'lardan okunanlar:** tip, isteğe bağlılık (`| undefined`, `| null`),
@@ -289,8 +289,8 @@ Kaynaklar: [Mongoose `setClient`](https://mongoosejs.com/docs/api/connection.htm
   hâli (`@leyyo/orm-sequelize`, `define()`; `sequelize-typescript` yok) orm-mono'ya; Kysely
   sql-mono'ya, `@leyyo/sql-knex`'in yanına (`dsr.8` sanal katmanı gibi). Objection.js, Typegoose
   ve Ottoman yok.
-- **Pair ve search (2026-11-08):** adaptörler pair ve search'ü destekler (search, search-mono'nun
-  bir motoruna yazma kancalarıyla); portion yok, portion isteyen entity-mono'ya geçer.
+- **Lookup ve search (2026-11-08):** adaptörler lookup ve search'ü destekler (search, search-mono'nun
+  bir motoruna yazma kancalarıyla); ref yok, ref isteyen entity-mono'ya geçer.
 - **Zamanlama (2026-11-08):** orm-mono core refactor'undan önce yapılır.
 - **Ev: `leyyo/orm-mono` (2026-11-08):** dört adaptör tek repoda: `@leyyo/orm` (ortak `@Field`
   okuyucu ve testler), `@leyyo/orm-prisma`, `@leyyo/orm-mongoose`, `@leyyo/orm-typeorm`,
@@ -316,7 +316,7 @@ Yok (2026-11-08).
     `loadClass`, `.schema(...)` kancası; `@leyyo/document-mongodb`'nin client'ını paylaşır.
   - `@leyyo/orm-typeorm`: `EntitySchema` `@Field`'dan; `@TypeormEntity`, `@PrimaryKey`, `@Index`,
     ilişki decorator'ları, `@Column`; ayarlar `@leyyo/sql-postgres`'ten, havuz kendisinin.
-  - 0.1.5: pair ve search (`@InPair`, `@Search`, `@SearchIndex`, `OrmListing`) Mongoose ve
+  - 0.1.5: lookup ve search (`@InLookup`, `@Search`, `@SearchIndex`, `OrmListing`) Mongoose ve
     TypeORM'da; Prisma'da setup seçenekleriyle gelecek.
   - Testler `ly-postgres` ve `ly-mongo`'ya karşı geçiyor. Kalanlar `docs/todo.md`'nin `orm-*` maddelerinde
     (Mongoose ve TypeORM metrikleri, diğer veritabanları, MikroORM).

@@ -268,7 +268,7 @@ describe('failures', () => {
     hub.useTopics({
       subscribe: () => Promise.resolve(() => new Promise<void>(() => undefined)),
     });
-    hub.need('test-lifecycle', 'velo.brand.pair-changed', () => undefined);
+    hub.need('test-lifecycle', 'velo.brand.lookup-changed', () => undefined);
     const flush = vi.spyOn(logger, 'flush').mockReturnValue(new Promise<void>(() => undefined));
     const lifecycle = new Lifecycle({
       container: new Container({ classes: [] }),
@@ -304,7 +304,7 @@ describe('failures', () => {
 
   test('[common-t820] a hub that never starts cannot hold the start: it is logged and goes on in the background', async () => {
     hub.useTopics({ subscribe: () => new Promise<never>(() => undefined) });
-    hub.need('test-lifecycle', 'velo.brand.pair-changed', () => undefined);
+    hub.need('test-lifecycle', 'velo.brand.lookup-changed', () => undefined);
     const records = logger.$testCapture();
     const { lifecycle } = setup([], 50);
     const started = performance.now();
