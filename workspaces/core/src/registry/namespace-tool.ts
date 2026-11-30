@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, sep } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DeveloperError } from '../errors/base.error.ts';
 import { DeveloperWarning } from '../errors/developer-warning.ts';
@@ -62,10 +62,18 @@ export interface NamespaceTool {
   };
 }
 
-/** The folder of this module, so its own frames (and the core's) are skipped. */
-const OWN_DIR = (() => {
-  const here = dirname(fileURLToPath(import.meta.url));
-  return dirname(here) + sep;
+/**
+ * The folders of the core's own code, so its frames are skipped: `src/` and `dist/` of its package
+ * (the bundle puts this module in `dist/`, the sources in `src/registry/`; a frame mapped by a
+ * source map names `src/` while the code runs from `dist/`).
+ */
+const OWN_DIRS = (() => {
+  let dir = dirname(fileURLToPath(import.meta.url));
+  while (!['src', 'dist'].includes(basename(dir)) && dirname(dir) !== dir) {
+    dir = dirname(dir);
+  }
+  const root = dirname(dir);
+  return [join(root, 'src') + sep, join(root, 'dist') + sep];
 })();
 
 class NamespaceToolImpl implements NamespaceTool {
@@ -159,7 +167,7 @@ class NamespaceToolImpl implements NamespaceTool {
   } {
     const caller = fileFramesOf(stack).find((f) => {
       const path = f.file.startsWith('file:') ? fileURLToPath(f.file) : f.file;
-      return !path.startsWith(OWN_DIR);
+      return !OWN_DIRS.some((dir) => path.startsWith(dir));
     });
     const pkg = caller === undefined ? undefined : this.packageOf(caller.file);
     if (pkg === undefined) {

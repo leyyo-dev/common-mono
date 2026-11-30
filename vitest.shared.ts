@@ -58,6 +58,9 @@ export function defineLeyyoConfig(files: LeyyoTestFiles): ReturnType<typeof defi
         setupFiles: [fileURLToPath(new URL('vitest.setup.ts', import.meta.url))],
         reporters: ['tree'],
         environment: 'node',
+        // What the tests run against, for the few that start a process or a worker of their own
+        // (it loads the sources only with the condition) or read a module the build does not export.
+        env: { LEYYO_TEST_MODE: mode === 'dist' ? 'dist' : 'source' },
         globals: false,
         restoreMocks: true,
         coverage: {

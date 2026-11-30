@@ -780,22 +780,26 @@ describe('dynamic options', () => {
     assert.equal(reads, 3);
   });
 
-  test('[common-t914] options that refer to themselves end the walk instead of overflowing the stack', () => {
-    const plain: Record<string, unknown> = { min: 1 };
-    plain['self'] = plain;
-    const list: unknown[] = [1];
-    list.push(list);
-    assert.equal(dynamicOptions.has(plain), false);
-    assert.equal(dynamicOptions.has(list), false);
-    assert.equal(dynamicOptions.read(plain, undefined), plain);
+  // An internal module of the sources; the bundled dist/ (`npm run test:dist`) does not export it.
+  test.skipIf(process.env['LEYYO_TEST_MODE'] === 'dist')(
+    '[common-t914] options that refer to themselves end the walk instead of overflowing the stack',
+    () => {
+      const plain: Record<string, unknown> = { min: 1 };
+      plain['self'] = plain;
+      const list: unknown[] = [1];
+      list.push(list);
+      assert.equal(dynamicOptions.has(plain), false);
+      assert.equal(dynamicOptions.has(list), false);
+      assert.equal(dynamicOptions.read(plain, undefined), plain);
 
-    const withDynamic: Record<string, unknown> = { max: dynamic(() => 7) };
-    withDynamic['self'] = withDynamic;
-    assert.equal(dynamicOptions.has(withDynamic), true);
-    const resolved = dynamicOptions.read<Record<string, unknown>>(withDynamic, undefined);
-    assert.equal(resolved['max'], 7);
-    assert.equal(resolved['self'], withDynamic);
-  });
+      const withDynamic: Record<string, unknown> = { max: dynamic(() => 7) };
+      withDynamic['self'] = withDynamic;
+      assert.equal(dynamicOptions.has(withDynamic), true);
+      const resolved = dynamicOptions.read<Record<string, unknown>>(withDynamic, undefined);
+      assert.equal(resolved['max'], 7);
+      assert.equal(resolved['self'], withDynamic);
+    },
+  );
 });
 
 describe('rules outside a DTO and the root path', () => {

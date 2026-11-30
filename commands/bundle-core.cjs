@@ -1,0 +1,77 @@
+'use strict';
+
+/**
+ * Bundles `@leyyo/core` into ES modules (the leyyo `tol.2.3` rule): its cold start is the number of
+ * files it loads, and one bundle halves its import time. Run in `workspaces/core` after tsc wrote
+ * the declarations (`npm run x:build`).
+ *
+ *   node ../../commands/bundle-core.cjs                  writes dist/
+ *   node ../../commands/bundle-core.cjs --outdir <dir>   writes <dir> (the test of the bundle)
+ *
+ * Every `exports` entry and the isolated worker are bundled together (`splitting`), so the modules
+ * they share are one copy: `dist/index.js`, `dist/testing/index.js`, `dist/editor/index.js`,
+ * `dist/worker-main.js` and the shared `dist/chunk-*.js`. The chunks and the worker sit at the root
+ * of `dist`, beside each other: the guard's `import.meta.url` is `dist/`, so `dist/assets` is found
+ * as before, and the isolated runner finds `./worker-main.js` beside it. Every dependency stays
+ * external; `keepNames` keeps class and function names (FQNs and error messages rely on them).
+ * Source maps carry the sources (`sourcesContent`), so `src` is not shipped. Two things make the
+ * order of the chunks safe (esbuild runs shared chunks before the code of an entry): the polyfill
+ * and the core's copy check are injected into every module, so they run first wherever the bundle
+ * starts.
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+const esbuild = require('esbuild');
+
+const CORE = process.cwd();
+const OUT_AT = process.argv.indexOf('--outdir');
+const OUTDIR = OUT_AT === -1 ? 'dist' : path.resolve(process.argv[OUT_AT + 1] ?? 'dist');
+const PKG = JSON.parse(fs.readFileSync(path.join(CORE, 'package.json'), 'utf8'));
+
+if (PKG.name !== '@leyyo/core') {
+  console.error(`bundle-core: run in workspaces/core, not in ${PKG.name ?? CORE}`);
+  process.exit(1);
+}
+
+/** The out name (without `.js`) of each entry: the `exports` entries and the isolated worker. */
+const ENTRIES = { 'worker-main': 'src/isolated/worker-main.ts' };
+for (const [key, target] of Object.entries(PKG.exports)) {
+  const source = target['@leyyo/source'];
+  const built = target.default;
+  if (typeof source !== 'string' || typeof built !== 'string') {
+    console.error(`bundle-core: exports["${key}"] needs "@leyyo/source" and "default"`);
+    process.exit(1);
+  }
+  ENTRIES[built.replace(/^\.\/dist\//, '').replace(/\.js$/, '')] = source;
+}
+
+esbuild
+  .build({
+    absWorkingDir: CORE,
+    entryPoints: ENTRIES,
+    outdir: OUTDIR,
+    bundle: true,
+    splitting: true,
+    format: 'esm',
+    platform: 'node',
+    target: 'es2025',
+    packages: 'external',
+    keepNames: true,
+    sourcemap: 'linked',
+    sourcesContent: true,
+    chunkNames: 'chunk-[hash]',
+    tsconfig: 'tsconfig.build.json',
+    // Run first in every chunk: the polyfill, and the check that fails a second copy of the core.
+    inject: ['src/polyfill.ts', 'src/registry/copy-check.ts'],
+    logLevel: 'warning',
+    metafile: true,
+  })
+  .then((result) => {
+    const outputs = Object.keys(result.metafile.outputs).filter((f) => f.endsWith('.js'));
+    const chunks = outputs.filter((f) => path.basename(f).startsWith('chunk-'));
+    console.log(
+      `bundle-core: ${outputs.length - chunks.length} entries, ${chunks.length} chunks in ${OUTDIR}`,
+    );
+  })
+  .catch(() => process.exit(1));

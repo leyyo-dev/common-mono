@@ -18,9 +18,15 @@ afterEach(async () => {
   await testResets.$testRun();
 });
 
-/** Workers of the tests load the TypeScript sources, as the test process does. */
+/**
+ * Workers of the tests load the core the test process does: its TypeScript sources, or its bundled
+ * dist/ (`npm run test:dist`); the fixtures are TypeScript either way (tsx).
+ */
 const OPTIONS: IsolatedRunOptions = {
-  execArgv: ['--conditions=@leyyo/source', '--import', 'tsx'],
+  execArgv:
+    process.env['LEYYO_TEST_MODE'] === 'dist'
+      ? ['--import', 'tsx']
+      : ['--conditions=@leyyo/source', '--import', 'tsx'],
 };
 const user = isolated.entry<RelayUser>(
   'isolated-test.RelayUser',

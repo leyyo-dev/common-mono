@@ -1,5 +1,4 @@
 import { asl } from '../asl/asl.ts';
-import { catalog } from '../catalog/catalog.ts';
 import { fieldGuard, permissionCheck, securityNeeds } from '../auth/auth.ts';
 import { correlation } from '../asl/correlation.ts';
 import { callLanguage, errorTexts } from '../asl/language.ts';
@@ -9,7 +8,6 @@ import { config } from '../config/engine.ts';
 import { settings } from '../config/settings.ts';
 import { runtimeInfo } from '../config/system.ts';
 import { container } from '../di/container.ts';
-import { sourceHooks } from '../hook/source-hook.ts';
 import { pipeline } from '../handler/pipeline.ts';
 import { lifecycle } from '../lifecycle/lifecycle.ts';
 import { $testResetSetup } from '../lifecycle/setup.ts';
@@ -34,10 +32,10 @@ import { testResets } from './test-resets.ts';
 // The resets of the singletons of @leyyo/core. They run in the reverse order: the lifecycle first,
 // "setup done" last. The registry of decorators is only unlocked and the package guard is not
 // reset: they hold what the modules defined when they loaded, which a test cannot load again.
+// Only the states every start needs are here; a group an application may not use (the catalog,
+// the source hooks, the hub, isolated workers) registers its reset itself when its module loads,
+// so this list never holds such a group in the start's module graph.
 testResets.register('leyyo.core.setup', $testResetSetup);
-testResets.register('leyyo.core.catalog', () => {
-  catalog.$testReset();
-});
 testResets.register('leyyo.core.type-records', () => {
   typeRecords.$testReset();
 });
@@ -61,9 +59,6 @@ testResets.register('leyyo.core.error-texts', () => {
 });
 testResets.register('leyyo.core.known-pii', () => {
   knownPii.$testReset();
-});
-testResets.register('leyyo.core.source-hooks', () => {
-  sourceHooks.$testReset();
 });
 testResets.register('leyyo.core.provider', () => {
   provider.$testReset();

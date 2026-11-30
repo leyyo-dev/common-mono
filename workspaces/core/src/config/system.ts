@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { basename, dirname, join, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import corePackage from '../../package.json' with { type: 'json' };
 
 /**
  * Values the system sets by itself: the application's package, the runtime and the process.
@@ -132,15 +132,12 @@ export function readProject(dir: string): string | undefined {
  */
 const loadedAt = Date.now();
 
-/** The version of `@leyyo/core`: its package.json, two folders above this file (`src/config`, `dist/config`). */
+/**
+ * The version of `@leyyo/core`, from its package.json: read by the import in the sources, written
+ * into the bundle by the build (nothing reads a path relative to a bundled module).
+ */
 function readCoreVersion(): string | undefined {
-  try {
-    const file = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json');
-    const pkg = JSON.parse(readFileSync(file, 'utf8')) as { name?: string; version?: string };
-    return pkg.name === '@leyyo/core' ? pkg.version : undefined;
-  } catch {
-    return undefined;
-  }
+  return corePackage.version;
 }
 
 /** The host name, or `undefined` where the runtime has none (or `node:os` throws). */

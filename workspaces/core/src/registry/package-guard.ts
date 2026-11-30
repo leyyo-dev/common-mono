@@ -22,6 +22,9 @@ export interface PackageRegisterOptions {
   readonly buildsOn?: readonly string[];
 }
 
+/** Where the first copy of the core keeps how to build the error of a second copy. */
+const DUPLICATE_KEY = Symbol.for('leyyo.core.package-duplicate');
+
 /** The global key of a registered package. */
 function keyOf(packageName: string): symbol {
   return Symbol.for(`${packageName}/registry`);
@@ -55,15 +58,7 @@ export class PackageGuard {
     const global = globalThis as Record<symbol, unknown>;
     const key = keyOf(packageName);
     if (global[key] !== undefined) {
-      throw new DeveloperError(
-        'leyyo.core.package.duplicate',
-        `A second copy of ${packageName} was loaded; force one version with overrides`,
-        {
-          packageName,
-          hint: 'Two copies of a package have their own classes and state, so instanceof checks would fail silently across them.',
-          fix: `Find the copies with npm ls ${packageName} and force one version with overrides in package.json:\n"overrides": { "${packageName}": "<version>" }`,
-        },
-      );
+      throw this.duplicateOf(packageName);
     }
     global[key] = true;
     if (options.buildsOn !== undefined && options.buildsOn.length > 0) {
@@ -83,6 +78,22 @@ export class PackageGuard {
         dir.endsWith(built) ? [dir, `${dir.slice(0, -built.length)}${sep}src${sep}`] : [dir],
       );
     }
+  }
+
+  /**
+   * The error of a second copy of `packageName`.
+   * @internal
+   */
+  duplicateOf(packageName: string): DeveloperError {
+    return new DeveloperError(
+      'leyyo.core.package.duplicate',
+      `A second copy of ${packageName} was loaded; force one version with overrides`,
+      {
+        packageName,
+        hint: 'Two copies of a package have their own classes and state, so instanceof checks would fail silently across them.',
+        fix: `Find the copies with npm ls ${packageName} and force one version with overrides in package.json:\n"overrides": { "${packageName}": "<version>" }`,
+      },
+    );
   }
 
   /** Whether `packageName` is registered. */
@@ -157,6 +168,12 @@ export class PackageGuard {
 
 /** The package guard of the process. */
 export const packageGuard: PackageGuard = new PackageGuard();
+
+// The error of a second copy, for `copy-check.ts` of a second copy of the core: it throws it before
+// that copy defines anything (also from its bundle, which may run the copy's guard late). The first
+// copy sets it.
+(globalThis as Record<symbol, unknown>)[DUPLICATE_KEY] ??= (packageName: string): DeveloperError =>
+  packageGuard.duplicateOf(packageName);
 
 // Developer errors point at the application's code: the frames of these packages are skipped.
 developerWhere.usePackages((file) => packageGuard.packageOf(file));

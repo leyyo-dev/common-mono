@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/core",
-  "version": "2.0.134",
+  "version": "2.0.135",
   "description": "Leyyo core for Node.js: decorator registry, type system, DI, lifecycle, handler pipeline, async local storage, config, logging",
   "keywords": [
     "leyyo",
@@ -56,7 +56,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "rimraf dist && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.existsSync('src/assets')&&fs.cpSync('src/assets','dist/assets',{recursive:true})\" && leyyo-build manifest",
+    "build": "rimraf dist && npm run x:build && node -e \"const fs=require('node:fs');fs.existsSync('src/assets')&&fs.cpSync('src/assets','dist/assets',{recursive:true})\" && leyyo-build manifest",
     "test": "vitest run",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -69,7 +69,8 @@
     "fix": "npm run format:fix && npm run lint:fix",
     "clean": "rimraf dist",
     "clean:all": "rimraf dist",
-    "x:type": "tsc --noEmit"
+    "x:type": "tsc --noEmit",
+    "x:build": "tsc -p tsconfig.build.json && node ../../commands/bundle-core.cjs"
   },
   "leyyo": {
     "editor": {

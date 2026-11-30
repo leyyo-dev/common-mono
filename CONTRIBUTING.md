@@ -44,6 +44,34 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
 - Work that is not part of an answer goes through `backgroundWork` of `@leyyo/core` (edge readiness E3): a loop is `backgroundWork.every(name, ms, run)`, a planned try `backgroundWork.retryLater(name, ms, run)`, work left behind (a lazily loaded warning, an audit write) `backgroundWork.defer(promise)` / `asl.defer(promise)`; never a bare `setInterval`, an unref'd `setTimeout` of its own or a `void promise.catch(() => undefined)`. A deadline raced against a promise stays a plain timer, and so does a lease heartbeat or renew that lives inside one call (a scheduler run, a delayed job, a migration, a message): it must keep beating inside an edge invocation, where a loop of `every` runs only at the next tick. Work a stop must finish (a round, a sweep, a write) is deferred; a wait that is idle or about to be closed (a poll, a retry to reconnect) is not.
 - Packages import each other by package name (`@leyyo/core`). In development they resolve to source through the `@leyyo/source` condition, in builds to `dist/`.
 
+## Build of the core
+
+- `@leyyo/core` ships as bundled ES modules (the leyyo `tol.2.3` rule, 2026-11-30): its cold start
+  was the number of files it loaded (about 200 modules at start). `npm run build` in
+  `workspaces/core` runs `x:build`: tsc writes only the declarations (`tsconfig.build.json`,
+  `emitDeclarationOnly`), then `commands/bundle-core.cjs` bundles with esbuild every `exports` entry
+  and the isolated worker together (`splitting`, `format: esm`, `platform: node`, `keepNames`,
+  every dependency external). `dist/` holds `index.js`, `testing/index.js`, `editor/index.js`,
+  `worker-main.js`, the shared `chunk-*.js` and the `.d.ts` files beside the sources' layout;
+  linked source maps carry the sources (`sourcesContent`), so `src` is not shipped. The other
+  packages keep tsc's output.
+- The chunks and the worker sit at the root of `dist/`: the guard's `import.meta.url` is `dist/`
+  (so `dist/assets` is found as before) and the isolated runner starts `./worker-main.js` beside
+  its chunk. Nothing else reads a path beside a module: the core's version comes from the import of
+  its package.json, which the bundle inlines; `defineNamespace` skips frames under `src/` and
+  `dist/` of the core. `test/bundle.test.ts` bundles into a folder of its own and checks the layout,
+  the FQNs and names against the sources, and the second-copy error.
+- esbuild runs the shared chunks before the code of an entry, so the order of the sources is not
+  the bundle's: the polyfill and `registry/copy-check.ts` (a second copy of the core fails before
+  it defines anything) are injected into every module and run first wherever the bundle starts.
+  Every entry imports `polyfill.ts` and `guard.ts` first (the worker through `index.ts`); the editor
+  entry runs inside tsserver and loads none of the runtime.
+- Measured 2026-11-30 (Node 26, Apple silicon, 20 fresh processes, median): `import('@leyyo/core')`
+  63 ms with tsc's output, 25 ms bundled; a fresh `leyyo new` application answers its first request
+  after 184 ms, 145 ms bundled. Loading the optional groups (hub runtime, isolated workers, catalog,
+  variants, deprecation, messaging hooks) on use would save at most about 2.7 ms more on the bundle
+  (all of them stubbed out), see todo [common-1583].
+
 ## Assets
 
 - Files shipped as they are live in `src/assets/` of a package; the build copies them to
@@ -72,7 +100,7 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
   as decorators run once, when a class is defined (like Nest's `Reflect` metadata; the resets
   work like Angular's TestBed).
 - Vitest transforms `.ts` files with esbuild (`vitest.config.ts`); Vite's default transformer does not handle TC39 decorators.
-- `npm run test:dist` tests the built `dist/` output (after `npm run build`).
+- `npm run test:dist` tests the built `dist/` output (after `npm run build`); `LEYYO_TEST_MODE` is `dist` then (`source` otherwise), for the few tests that start a worker or read a module the build does not export.
 - Test runs are quiet: console output, where log lines go without a writer, shows only for failing tests. A test of a writer gives it a target of its own.
 
 ## Before committing
@@ -117,10 +145,11 @@ at its version in `HEAD` or moves the version of a package that did not change.
 ## Notes on isolated workers (2026-11-27)
 
 - `isolated.run` (`workspaces/core/src/isolated/`) starts a `worker_threads` Worker from
-  `worker-main.ts` (listed as a knip entry: it is loaded by URL, never imported). A worker does not
-  go through Vitest's transform: tests give it the options
-  `['--conditions=@leyyo/source', '--import', 'tsx']` (`execArgv`), so it loads the TypeScript
-  sources (see `test/isolated.test.ts`).
+  `worker-main.ts` (listed as a knip entry: it is loaded by URL, never imported; in the bundle it is
+  `dist/worker-main.js`). A worker does not go through Vitest's transform: tests give it the
+  options `['--conditions=@leyyo/source', '--import', 'tsx']` (`execArgv`), so it loads the
+  TypeScript sources, and `['--import', 'tsx']` under `npm run test:dist`, so it loads the bundle
+  the test process does (`LEYYO_TEST_MODE` of `vitest.shared.ts`; see `test/isolated.test.ts`).
 - Measured 2026-11-27 on the built core (Node 26, Apple silicon): a trivial isolated call takes
   about 70 ms (worker start about 8 ms, importing the core about 55 ms, the worker's lifecycle start
   and stop the rest); a call whose module imports `typescript` about 180 ms. With `tsx` (tests) a

@@ -5,6 +5,7 @@ import { systemInfo } from '../config/system.ts';
 import type { SourceSettings } from '../config/source-settings.ts';
 import { fieldsOf } from '../pipeline/rules.ts';
 import { findByFqn, getFqn } from '../registry/fqn.ts';
+import { testResets } from '../registry/test-resets.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import { HookSet, type HookEmitScope } from './hook-set.ts';
 import type { DigestKey, HookAddOptions, HookTransport } from './hook-transport.ts';
@@ -157,6 +158,10 @@ class SourceHooksImpl implements SourceHooks {
 
 /** The hooks of every data source of the process (`docs/hooks.md`, section 1.1). */
 export const sourceHooks: SourceHooks = new SourceHooksImpl();
+
+testResets.register('leyyo.core.source-hooks', () => {
+  sourceHooks.$testReset();
+});
 
 /** Builds and sends the events of the data-source hooks; the bases call it. */
 export interface SourceHookTool {

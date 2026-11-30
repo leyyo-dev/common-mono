@@ -5,6 +5,7 @@ import { developerWarnings } from '../log/developer-warnings.ts';
 import { logger } from '../log/logger.ts';
 import { peekFqn } from '../registry/fqn.ts';
 import { registry, type AnyClass } from '../registry/registry.ts';
+import { testResets } from '../registry/test-resets.ts';
 import { lazyDef, lazyMode, type LazyRecord } from './lazy.ts';
 import type { Unit, UnitLoadOptions } from './unit.ts';
 import { isolatedWorkerMode } from '../isolated/worker-mode.ts';
@@ -314,3 +315,7 @@ const CATALOG_KEY = Symbol.for('leyyo.core.catalog');
 export const catalog: Catalog = ((globalThis as Record<symbol, Catalog | undefined>)[
   CATALOG_KEY
 ] ??= new Catalog());
+
+testResets.register('leyyo.core.catalog', () => {
+  catalog.$testReset();
+});
