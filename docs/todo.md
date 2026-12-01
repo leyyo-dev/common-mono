@@ -879,6 +879,8 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 Postponed on 2026-11-01 while designing (see `design.md`).
 
+- [entity-657][mid] Derive a relation's kind from its options and write it out (the user, 2026-12-01: mid): `@Relation` alone is many-to-one, with `@Unique` one-to-one, `isMany: true` many-to-many; never a stored `kind` option (two sources could disagree). Write the derived kind into the manifest and the JSON Schema (`relation.kind`). Add an optional `@Inverse(() => Order, 'company')` for the one-to-many side, which is not stored (the many side holds the ref), so documents, diagrams and computed fields know it; the start check refuses an inverse whose target field is no relation back to this entity.
+- [entity-658][mid] Add a relation's role, `role: 'parent' | 'peer'` on `@Relation`, seen from the child (the user, 2026-12-01: mid; default `peer`): not derivable today (`onDelete: 'cascade'` is close but a peer may choose it too). A `parent` relation defaults `onDelete` to `cascade` and the ref mode to `current`; documents draw ownership apart from association; a `parent` relation to the same entity describes a tree more plainly than `cycleDepth`. Write it into the manifest and the JSON Schema next to the kind.
 - [entity-654][low] Fill `UnitDimension` (`@leyyo/entity-types`, a placeholder since 2026-11-30, the user): a decorator like `@Exchange` that stores a quantity in every unit of its kind (`{ unit, quantity, values }`, no day of rates: units convert at fixed factors), with the unit lists and their factors (weight, length, volume, ...).
 - [entity-628][low] Say a required field is required in the 422 of an insert: a missing required `Integer` field is reported as "Expected leyyo.core.Integer | undefined at $.bikes" (the insert input is checked as a partial type), and the `| undefined` misleads; report the field's own type, or a missing-field error (found by leyyo-site, 2026-11-27).
 
@@ -2049,23 +2051,16 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [sql-22][mid] Give the other data source bases the `connectionScope` option that `@leyyo/sql` has
-  since 2026-11-27 (`SqlConnectionScope`, `connectionScopes` of the driver,
-  `leyyo.sql.unsupported-scope`; sql-mono `docs/design.md` section 5) (`docs/edge.md` E9). Done
-  2026-11-28: document and cache (every driver `process` only). Left: broker, queue, pubsub, mqtt,
-  search, vector, bucket, graphdb, widecolumn, columnar, timeseries, llm, email, sms, payment (the
-  brief: a literal `{Area}ConnectionScope`, `connectionScope?` on the options, `connectionScopes` of
-  the driver, `_checkScope` at attach and at config read, `leyyo.{area}.unsupported-scope`, two
-  tests). Decisions for the user: which drivers get `request` (HTTP ones such as DynamoDB and Cosmos
-  DB; it waits on core's per-request open of common-212); whether `eager: true` with `request` is
-  refused in every area (sql allows it); whether `request` is refused when an inbound user
-  (consumer, subscriber) is mounted. Also: `shareOf` compares a root's options with `connectionScope`, so an explicit `'process'` on one side and none on the other stops two connections sharing (normalize it).
-  - Decided (the user, 2026-11-28, the proposal): no driver gets `request` until the edge provider
-    (common-218); now, in every base: `eager: true` with `request` is a developer error, and
+- [sql-22][mid] Decide whether leyyo/legacy-mono and leyyo/scanner-mono get the `connectionScope` option
+  that every other data source and messaging base has since 2026-12-01 (`{Area}ConnectionScope`,
+  `connectionScopes` of the driver, `leyyo.<area>.unsupported-scope`, `leyyo.<area>.eager-request`;
+  sql-mono `docs/design.md` section 5, `docs/edge.md` E9). Both open every connection at bootstrap
+  and have no `eager` and no open on the first call, so `request` (never open at start) needs that
+  lazy open first.
+  - Decided (the user, 2026-11-28): no driver gets `request` until the edge provider (common-218),
+    which settles which drivers take it; `eager: true` with `request` is a developer error, and
     `request` is refused while an inbound user (consumer, worker, subscriber) is mounted on the
     connection.
-  - Decided (the user, 2026-11-28, the proposal): which drivers take `request` (sql, document, cache, entity adapters) is settled when the edge provider (common-218) is built, not before; until then every driver stays `process` only.
-  - Built 2026-11-28: `eager` with `request` is refused in every base with `connectionScope` (`leyyo.<area>.eager-request`), and a pulling reader on a request connection in broker, queue, pubsub, mqtt (`request-inbound`); a request connection never opens at start. Decided (the user, 2026-11-28, the proposal): bucket's `shouldCreate: true` with `request` is refused too (a developer error), and `BUCKET_EAGER=true` with `request` is refused before the `shouldCreate` path; in broker, queue, pubsub, mqtt a driver's default eagerness is ignored under `request`, as in the data sources; pubsub's direct `subscribe(...)` / `iterate` on a request connection are refused (`request-inbound`) like the subscriber pool.
 - [sql-23][low] Connect on the first call instead of at `@OnBootstrap` where the scope is a request; `connect()` is already idempotent (`base.ts` near 293) (`docs/edge.md`, "After 1.0").
 - [sql-24][low] Add edge drivers: Neon serverless (an optional client factory for `pg.Pool` in `postgres.ts` near 24), PlanetScale, D1, libsql/Turso, TiDB serverless (`docs/edge.md`, "After 1.0").
 - [sql-313][low] Find why knex `[sql-t123]` (knex on the pool of Oracle) times out on one of its
