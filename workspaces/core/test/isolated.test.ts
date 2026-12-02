@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import {
   asl,
+  AUTH_CLAIMS,
+  AUTH_SCHEME,
+  AUTH_TOKEN,
   config,
   Container,
   DeveloperError,
@@ -313,6 +316,42 @@ describe('isolated workers', { timeout: 30_000 }, () => {
         ['s-3', '2026-12-02'],
       ],
     );
+  });
+
+  test('[common-t1688] the caller crosses into the worker without its credential, with the context fields that are not propagated', async () => {
+    loadConfig();
+    const seen = await asl.run('http', async () => {
+      asl.set(AUTH_SCHEME, 'jwt');
+      asl.set(AUTH_CLAIMS, { sub: 'u-1' });
+      asl.set(AUTH_TOKEN, 'eyJ.secret.token');
+      isolatedCtx.set('userId', 'u-1');
+      return report.run('caller', [], OPTIONS);
+    });
+    testMatch.same(seen, {
+      scheme: 'jwt',
+      claims: { sub: 'u-1' },
+      hasToken: false,
+      userId: 'u-1',
+      handover: undefined,
+    });
+  });
+
+  test('[common-t1689] a handover of an area reaches the worker, one of another function under the name is refused', async () => {
+    loadConfig();
+    const make = (): unknown => ({ answers: ['hasPermission'] });
+    isolated.$leyyo.defineHandover('isolated-test.area', make);
+    // The same function again is the module loaded twice.
+    isolated.$leyyo.defineHandover('isolated-test.area', make);
+    assert.throws(
+      () => {
+        isolated.$leyyo.defineHandover('isolated-test.area', () => ({}));
+      },
+      testMatch.error({ code: 'leyyo.core.isolated.handover-taken' }),
+    );
+    const seen = await report.run('caller', [], OPTIONS);
+    testMatch.like(seen, { handover: { answers: ['hasPermission'] } });
+    // The main thread was handed nothing.
+    assert.equal(isolated.$leyyo.handoverOf('isolated-test.area'), undefined);
   });
 });
 

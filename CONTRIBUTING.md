@@ -170,6 +170,13 @@ at its version in `HEAD` or moves the version of a package that did not change.
   nested worker's relayed calls pass through its parent as they came; a worker's measurements go
   to the main thread batched per turn of its event loop. Area tests give workers their loaders with
   `isolated.$testUseExecArgv`, since a worker never sees a change of `process.execArgv`.
+- What crosses into a worker (common-1683, 2026-12-02): the codec carries the caller without
+  `AUTH_TOKEN` and the context fields that are not propagated (by token FQN; a field whose rule set
+  the worker never loads is left out). Data an area's worker side needs that is no config goes as a
+  handover (`isolated.$leyyo.defineHandover`, read with `handoverOf`), made at each start; the
+  security area hands which answers its provider gives itself. Log levels and settings changed
+  while running are not forwarded (a worker takes those of its start), and an abort never stops a
+  relayed publish already running on the main thread: both decided by the user.
 
 ## Notes on the transport policy (2026-12-02)
 

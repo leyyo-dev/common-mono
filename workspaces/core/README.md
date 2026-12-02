@@ -1660,9 +1660,10 @@ clients next to the main thread's. Work that must go out on the main thread's op
 goes there through the relay, a request and answer channel from the worker to the main thread.
 The messaging areas use it for their producers, so a class in a worker publishes as it would on
 the main thread. The classes an area runs in a worker by itself are the `@Lazy() @Isolated()`
-jobs of the scheduler, queue workers (each job) and controllers (each call); a listener or a
-subscriber runs on the main thread and calls an isolated class through its handle
-(`leyyo gen` writes one per plain `@Isolated()` class in `src/leyyo.isolated.gen.ts`).
+jobs of the scheduler, queue workers (each job), controllers (each call), broker listeners,
+pub/sub subscribers and MQTT subscribers (each message, common-1682); any other class calls an
+isolated class through its handle (`leyyo gen` writes one per plain `@Isolated()` class in
+`src/leyyo.isolated.gen.ts`).
 
 ```ts
 @Isolated()
@@ -1678,13 +1679,22 @@ export class MonthlyReport {
 }
 ```
 
-- What is relayed: `publish` and `publishMany` of `@leyyo/broker`, `add`, `addMany` and `addFlow`
-  of `@leyyo/queue`, `publish` of `@leyyo/pubsub` and of `@leyyo/mqtt`, and the decorated methods
+- What is relayed (common-1683 closed the gaps): `publish`, `publishMany`, `ensureTopics` and
+  `replay` of `@leyyo/broker`; `add`, `addMany`, `addFlow`, `listFailed`, `retryFailed`,
+  `removeFailed`, `findJob` and `cancel` of `@leyyo/queue`; `publish` and `ping` of
+  `@leyyo/pubsub`; `publish` and `clearRetained` of `@leyyo/mqtt`; and the decorated methods
   `@Publish`, `@Enqueue`, `@Emit` and `@PublishTopic`. Each goes to the main thread's connection of
-  the same name (`main` when none is named), under the relay names `leyyo.broker.publish`,
-  `leyyo.queue.add`, `leyyo.pubsub.publish` and `leyyo.mqtt.publish`; the host of each area
-  registers its side at bootstrap and removes it at shutdown. The READMEs of the areas say what
-  their producers do in a worker.
+  the same name (`main` when none is named), under relay names of the area (`leyyo.broker.publish`,
+  `leyyo.broker.ensure-topics`, `leyyo.broker.replay`, `leyyo.queue.add`,
+  `leyyo.queue.list-failed`, `leyyo.queue.retry-failed`, `leyyo.queue.remove-failed`,
+  `leyyo.queue.find-job`, `leyyo.queue.cancel`, `leyyo.pubsub.publish`, `leyyo.pubsub.ping`,
+  `leyyo.mqtt.publish`, `leyyo.mqtt.clear-retained`); the host of each area registers its side at
+  bootstrap and removes it at shutdown. The READMEs of the areas say what their producers do in a
+  worker.
+- `brokers.get('events')`, `queues.get`, `pubsubs.get` and `mqtts.get` in a worker answer a
+  relaying stand-in for a name the worker did not attach: its calls above go to the main thread's
+  connection of the name, nothing opens in the worker, and what cannot be relayed (a subscription,
+  `native`, a driver's own method) is a developer error of the area.
 - In a worker the hosts of these areas do nothing: no connection opens, no listener, worker or
   subscriber is mounted, and an embedded MQTT broker never listens there.
 - The relay runs the work in the context of the worker's call (its kind, correlation id, trace,
@@ -1700,19 +1710,19 @@ export class MonthlyReport {
 - The calls of a worker start on the main thread in the order the worker made them.
 - An abort of the worker's call (its `signal`, its deadline) rejects the relayed calls still
   waiting at once, and a worker that ends aborts the main thread's handlers still running for it.
-  A publish the main thread already began is not stopped: it may still go out.
+  **An abort never stops a relayed publish the main thread already began** (decided by the user,
+  2026-12-02): the messaging areas never hand the handler's signal to the publish, so it goes out
+  and the worker's call still rejects with its abort (broker-t377). A message half sent cannot be
+  taken back, and a publish stopped at an arbitrary point would leave it unknown whether it left;
+  a publish that must not go out after an abort is made after the work that can be aborted.
 - Cost: a relayed broker publish takes about 30 µs awaited one by one and about 13 µs each when
   many go at once, against about 4 µs on the main thread (memory broker, Node 26, Apple silicon).
 
 What is not relayed:
 
-- `brokers.get('events').publish(...)` written by hand (and `queues.get`, `pubsubs.get`,
-  `mqtts.get`) needs the connection attached in the worker too, since the pool of the worker is
-  its own; the publish then still goes to the main thread. The decorated methods need nothing
-  attached in the worker.
-- The calls that are no producer: the broker's `ensureTopics` and `replay`, the queue's
-  `listFailed`, `retryFailed` and `findJob`, the MQTT `clearRetained`. Make them on the main
-  thread.
+- Subscriptions and handlers: a worker answers one call and ends, so it subscribes to nothing
+  (a listener, a worker or a subscriber marked `@Lazy() @Isolated()` runs in a worker per
+  message instead, see below).
 - A worker that starts a worker of its own (a nested `isolated.run`) passes the relayed calls of
   that worker on to the main thread as they came, unless it registered a handler of the name
   itself: a DTO the middle worker does not know keeps its class both ways.
@@ -1748,8 +1758,10 @@ const id = await isolated.relay.call('velo.shop.audit', entry, { signal });
 its record: `leyyo gen` writes `url` and `isolated: true` on it ("Lazy classes from records"
 above), the area starts the class from the record at start and runs each use in a worker through
 `isolated.entry(record.fqn, record.url)`, so the main thread never imports it. The scheduler does
-so for its jobs (the README of `@leyyo/scheduler`, "An isolated job"), the queue for its workers
-and the server for its controllers (their READMEs, common-1463).
+so for its jobs (the README of `@leyyo/scheduler`, "An isolated job"), the queue for its workers,
+the server for its controllers (their READMEs, common-1463), the broker for its listeners and
+pub/sub and MQTT for their subscribers (each message, opt-in per class: a message costs 80–170 ms
+in a worker, so it is for the rare heavy message; common-1682).
 
 - An area whose handlers are not methods of a base class of its own (a route, a job of a queue
   worker) runs them through an invoker: `isolated.run(target, key, args, { invoker })` names it
@@ -1789,6 +1801,13 @@ and the server for its controllers (their READMEs, common-1463).
   call would cost a handshake and the client's start each time, multiply the connections a server
   sees by the workers alive, and leave the headers, metrics and policies to a second copy of the
   area. A relayed publish costs microseconds; a worker costs tens of milliseconds anyway.
+- **Log levels and settings stay as they were at the start of the worker** (decided by the user,
+  2026-12-02): a change of the hub's log levels or of the settings changed while running
+  (`settingsChanges` of `@leyyo/app-config`, its layers) is not forwarded to the workers alive; a
+  worker takes those of its start. A worker lives one call (tens of milliseconds to minutes), so
+  the next call takes the change, and forwarding would cost a message to every worker alive for a
+  call that ends anyway. The config is different: it is forwarded (see "Config in workers"), since
+  a call reads it all the time.
 - The data crosses as the JSON that would be sent, not as a structured clone: a clone drops the
   methods of a class, so a `toJSON` would be lost and the main thread would publish other JSON
   than the worker meant.
@@ -1831,8 +1850,21 @@ call takes about 200 ms. Every call pays it: there is no pool, each call has a w
 
 - The context of the call: its kind (`cron`, `http`, ...; `app` outside a call) and correlation
   id; the context fields marked `propagate` (the language, the tenant, ...) and the trace context,
-  through the codecs of an outgoing call (`baggage`, `traceparent`); the caller (its scheme, claims, token, permissions, roles and
-  groups), since the worker is the same service; and the deadline, as an absolute time.
+  through the codecs of an outgoing call (`baggage`, `traceparent`); the caller (its scheme, claims, permissions, roles and
+  groups) and the context fields that are not propagated (the caller's ids of `@leyyo/caller`:
+  `userId`, `clientId`, ...), as their values, since the worker is the same service; and the
+  deadline, as an absolute time. A field whose rule set the worker never loads is left out there.
+- **The caller's credential never crosses** (common-1683): `AUTH_TOKEN` stays on the main
+  thread, and no key or token goes into a worker. The main thread verifies the caller and the
+  worker gets what it proved (common-t1688). An isolated route is authenticated on the main
+  thread before its worker starts, and its own rules (permissions, roles, record rules) read the
+  carried caller in the worker (the READMEs of `@leyyo/server` and `@leyyo/security`). A call
+  that needs the token itself in the worker (a token exchange) makes it on the main thread.
+- What an area hands its side in the worker beside the call (`isolated.$leyyo.defineHandover(name,
+make)`, read there with `handoverOf(name)`): plain data made at each start, for what the worker
+  cannot know by itself and that is no config (common-t1689); the security area hands which
+  answers the main thread's provider gives itself, so the worker refuses those instead of giving
+  the default answers.
 - An abort is a message to the worker; it never shares memory with the main thread.
 - Arguments and results cross as structured clones. An argument or a result that is a DTO
   crosses as its FQN and its fields and is rebuilt as its class on the other side (`cast`, which
@@ -1907,6 +1939,7 @@ the caller as its own class.
 | `leyyo.core.isolated.not-a-worker`        | developer error   | the worker script was started outside `isolated.run`                                      |
 | `leyyo.core.config.read-only`             | developer error   | code in a worker changed its config                                                       |
 | `leyyo.core.isolated.relay.taken`         | developer error   | another handler of the relay name is registered on the main thread                        |
+| `leyyo.core.isolated.handover-taken`      | developer error   | another function of the handover name is defined (`isolated.$leyyo.defineHandover`)       |
 | `leyyo.core.isolated.relay.unknown`       | developer error   | a worker called a relay name the main thread has no handler of                            |
 | `leyyo.core.isolated.relay.not-a-worker`  | developer error   | `isolated.relay.call` on the main thread                                                  |
 | `leyyo.core.isolated.relay.not-cloneable` | developer error   | the payload or the answer of a relayed call cannot cross as a structured clone            |

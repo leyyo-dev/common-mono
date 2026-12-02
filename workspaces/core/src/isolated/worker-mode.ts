@@ -22,6 +22,11 @@ export interface IsolatedWorkerData {
   readonly target: IsolatedTarget;
   /** The call, encoded by `isolatedCodec`. */
   readonly call: unknown;
+  /**
+   * What the areas of the main thread hand their side in the worker, by name
+   * (`isolated.$leyyo.defineHandover`); plain data.
+   */
+  readonly handovers?: Readonly<Record<string, unknown>>;
 }
 
 /**

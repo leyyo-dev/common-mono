@@ -110,52 +110,52 @@ start off loopback unless the connection has `insecure: { reason }`.
   — — show a custom CA.
 - mysql — **known**, done in phase 1 (2026-12-02), R V: README shows `ssl: { rejectUnauthorized: false }` — `mysql/README.md:48` — —
   show a custom CA.
-- mysql — T: TLS off unless `ssl` is set — `mysql/src/mysql.ts:466` — none — verified by default.
-- mssql — R V: README shows `trustServerCertificate: true` — `mssql/README.md:48` — — show a CA.
-- mssql — T V: `encrypt` only when `ssl` is set (else the library's default), `trustServerCertificate`
+- mysql — done in phase 2 (2026-12-02), T: TLS off unless `ssl` is set — `mysql/src/mysql.ts:466` — none — verified by default.
+- mssql — done in phase 2 (2026-12-02), R V: README shows `trustServerCertificate: true` — `mssql/README.md:48` — — show a CA.
+- mssql — done in phase 2 (2026-12-02), T V: `encrypt` only when `ssl` is set (else the library's default), `trustServerCertificate`
   through `.native` — `mssql/src/mssql.ts:512` — the mssql library's (not checked) — set
   `encrypt: true`; report `unverified` for `trustServerCertificate`.
-- oracle — T: `tcps://` only with `ssl: true` — `oracle/src/oracle.ts:561` — none — verified by default.
-- base — R V: design doc shows `rejectUnauthorized: false` — `docs/design.md:78` (sql-mono) — —
+- oracle — done in phase 2 (2026-12-02), T: `tcps://` only with `ssl: true` — `oracle/src/oracle.ts:561` — none — verified by default.
+- base — done in phase 2 (2026-12-02), R V: design doc shows `rejectUnauthorized: false` — `docs/design.md:78` (sql-mono) — —
   rewrite with a CA.
 - knex, kysely, migrate, sqlite — inherit the drivers above; sqlite is a file.
 
 ## orm-mono
 
-- prisma, sequelize, typeorm (SQL Server) — T V: `encrypt: o.ssl ?? false` and
+- prisma, sequelize, typeorm (SQL Server) — done in phase 2 (2026-12-02), T V: `encrypt: o.ssl ?? false` and
   `trustServerCertificate: o.ssl !== true`: plaintext by default, and an unverified certificate
   whenever `ssl` is not `true` — `prisma/src/prisma.ts:182`, `sequelize/src/sequelize.ts:232`,
   `typeorm/src/typeorm.ts:203` — none, unverified — `encrypt: true`, trust only with `insecure`.
-- prisma, sequelize, typeorm (PostgreSQL, MySQL) — T: `ssl` only when set — `prisma/src/prisma.ts:156`,
+- prisma, sequelize, typeorm (PostgreSQL, MySQL) — done in phase 2 (2026-12-02), T: `ssl` only when set — `prisma/src/prisma.ts:156`,
   `sequelize/src/sequelize.ts:169`, `typeorm/src/typeorm.ts:149` — none — verified by default.
 - drizzle, mikroorm, mongoose — inherit the connection they are given; not checked.
 
 ## newsql-mono
 
-- cockroachdb, yugabytedb, tidb — T: build on sql-postgres / sql-mysql; `ssl` off unless set —
+- cockroachdb, yugabytedb, tidb — done in phase 2 (2026-12-02), T: build on sql-postgres / sql-mysql; `ssl` off unless set —
   `base/src/config/server-config.dto.ts:35` — none — inherit the SQL decision.
-- spanner — E P: `SPANNER_EMULATOR_HOST` switches to the emulator (plaintext, no credentials) —
+- spanner — done in phase 2 (2026-12-02), E P: `SPANNER_EMULATOR_HOST` switches to the emulator (plaintext, no credentials) —
   `spanner/src/spanner.ts:182` — https — allow only on loopback or with `insecure`.
 
 ## document-mono
 
-- mongodb — P T V: `mongodb://` without `tls=true` is plaintext; `tlsAllowInvalidCertificates` in
+- mongodb — done in phase 2 (2026-12-02), P T V: `mongodb://` without `tls=true` is plaintext; `tlsAllowInvalidCertificates` in
   the URL passes — `mongodb/src/config/mongodb.config.ts:65` — the URL's — parse the URL; report.
-- couchbase — P T: `couchbase://` is plaintext (SASL mechanism of the SDK not checked) —
+- couchbase — done in phase 2 (2026-12-02), P T: `couchbase://` is plaintext (SASL mechanism of the SDK not checked) —
   `couchbase/src/config/couchbase.config.ts:55` — the URL's — require `couchbases://`.
-- cosmos — P: `endpoint` takes `http://` (emulator); the key signs — `cosmos/src/config/cosmos.config.ts:56`
+- cosmos — done in phase 2 (2026-12-02), P: `endpoint` takes `http://` (emulator); the key signs — `cosmos/src/config/cosmos.config.ts:56`
   — the endpoint's — refuse off loopback.
-- firestore — E P: `FIRESTORE_EMULATOR_HOST` sets `ssl: false` — `firestore/src/firestore.ts:290` —
+- firestore — done in phase 2 (2026-12-02), E P: `FIRESTORE_EMULATOR_HOST` sets `ssl: false` — `firestore/src/firestore.ts:290` —
   TLS — loopback only.
-- dynamodb — `endpoint` via the AWS SDK; not checked.
+- dynamodb — done in phase 2 (2026-12-02), `endpoint` via the AWS SDK; not checked.
 
 ## cache-mono
 
-- redis — P C: `redis://user:password@host` sends AUTH in plaintext — `redis/src/config/redis.config.ts:21`
+- redis — done in phase 2 (2026-12-02), P C: `redis://user:password@host` sends AUTH in plaintext — `redis/src/config/redis.config.ts:21`
   — the URL's — require `rediss://` off loopback.
-- ioredis — P C: same; `tls: {}` only for `rediss:` — `ioredis/src/ioredis.ts:454`,
+- ioredis — done in phase 2 (2026-12-02), P C: same; `tls: {}` only for `rediss:` — `ioredis/src/ioredis.ts:454`,
   `ioredis/src/config/ioredis.config.ts:21` — the URL's — same.
-- memcached — P T: no SASL; TLS only through `.native` — `memcached/src/memcached.ts:68`,
+- memcached — done in phase 2 (2026-12-02), P T: no SASL; TLS only through `.native` — `memcached/src/memcached.ts:68`,
   `memcached/src/config/memcached.config.ts:21` — none — report `none`; refuse.
 - aside — no connection of its own. lock-mono (cache), timeseries/vector/pubsub redis — inherit
   cache-redis (`pubsub-mono redis/src/redis.ts:131`).
@@ -179,7 +179,7 @@ start off loopback unless the connection has `insecure: { reason }`.
 
 - pubsub nats — P C: as broker nats — `nats/src/config/nats.config.ts:30`, `nats/src/nats.ts:153` —
   none — same.
-- pubsub postgres, queue pgboss — T: `ssl: o.ssl`, off unless set — `postgres/src/postgres.ts:303`
+- pubsub postgres, queue pgboss — (phase 2, 2026-12-02: read only; neither passes `insecure` to `SqlPostgres`, and pubsub postgres allows sql-postgres `^2.0.16`, before the policy) T: `ssl: o.ssl`, off unless set — `postgres/src/postgres.ts:303`
   (pubsub), `pgboss/src/pgboss.ts:939` (queue) — none — verified by default.
 - queue qstash — P: `baseUrl` via `HttpClient`; `deliveryUrl` (where Upstash calls back) has no
   scheme check — `qstash/src/qstash.ts:139`, `:219` — https / any — refuse `http://` delivery off loopback.
@@ -196,70 +196,70 @@ start off loopback unless the connection has `insecure: { reason }`.
 
 ## search-mono
 
-- elastic, open, typesense, meili, manticore, solr — P C: node URLs take `http://` with
+- elastic, open, typesense, meili, manticore, solr — done in phase 2 (2026-12-02), P C: node URLs take `http://` with
   `username`/`password`/`apiKey`/`token` — `elastic/src/config/elastic.config.ts:30`,
   `open/src/config/open.config.ts:28`, `typesense/src/config/typesense.config.ts:26`,
   `meili/src/config/meili.config.ts:26`, `manticore/src/config/manticore.config.ts:30`,
   `solr/src/config/solr.config.ts:30` — the URL's — refuse `http://` off loopback.
-- azure — P: `endpoint` takes `http://` (`allowInsecureConnection` only in tests) —
+- azure — done in phase 2 (2026-12-02), P: `endpoint` takes `http://` (`allowInsecureConnection` only in tests) —
   `azure/src/config/azure.config.ts:47` — https — refuse.
-- postgres — T: `ssl: o.ssl` — `postgres/src/postgres.ts:834` — none — inherit SQL.
+- postgres — done in phase 2 (2026-12-02), T: `ssl: o.ssl` — `postgres/src/postgres.ts:834` — none — inherit SQL.
 - algolia — SDK, https; not checked. couchbase, mongo, redis — inherit document/cache.
   flex, fuse, minisearch, orama — in-process, no connection.
 
 ## vector-mono
 
-- qdrant — P C: `url` `http://` with `apiKey` — `qdrant/src/config/qdrant.config.ts:26` — the URL's — refuse.
-- chroma, milvus — T C: `ssl` off unless set, with `apiKey`/`token`/`password` —
+- qdrant — done in phase 2 (2026-12-02), P C: `url` `http://` with `apiKey` — `qdrant/src/config/qdrant.config.ts:26` — the URL's — refuse.
+- chroma, milvus — done in phase 2 (2026-12-02), T C: `ssl` off unless set, with `apiKey`/`token`/`password` —
   `chroma/src/config/chroma.config.ts:38`, `milvus/src/config/milvus.config.ts:44` — none — TLS by default.
-- weaviate — T C: `httpSecure ?? false`, `grpcSecure` follows it — `weaviate/src/weaviate.ts:153` —
+- weaviate — done in phase 2 (2026-12-02), T C: `httpSecure ?? false`, `grpcSecure` follows it — `weaviate/src/weaviate.ts:153` —
   none — secure by default.
-- lance — P: `uri` with `apiKey`, scheme unchecked — `lance/src/config/lance.config.ts:29` — the
+- lance — done in phase 2 (2026-12-02), P: `uri` with `apiKey`, scheme unchecked — `lance/src/config/lance.config.ts:29` — the
   URI's — not checked further.
-- postgres — T: `ssl: o.ssl` — `postgres/src/postgres.ts:569` — none — inherit SQL.
+- postgres — done in phase 2 (2026-12-02), T: `ssl: o.ssl` — `postgres/src/postgres.ts:569` — none — inherit SQL.
 - pinecone, aws — SDK https; not checked. mongo, redis, couchbase — inherit. faiss, sqlite — local.
 
 ## graphdb-mono
 
 - gremlin — **known**, done in phase 1 (2026-12-02), P C: `ws://` with a plain-text SASL authenticator — `gremlin/src/gremlin.ts:523`
   — the URL's — require `wss://` with credentials.
-- gremlin — V: `rejectUnauthorized` is a documented option — `gremlin/src/gremlin.ts:37` — true — report `unverified`.
-- dgraph — T C V: `sslmode` defaults to `disable` (dgraph-js `createInsecure`); `require` skips the
+- gremlin — done in phase 2 (2026-12-02), V: `rejectUnauthorized` is a documented option — `gremlin/src/gremlin.ts:37` — true — report `unverified`.
+- dgraph — done in phase 2 (2026-12-02), T C V: `sslmode` defaults to `disable` (dgraph-js `createInsecure`); `require` skips the
   server identity check; `apiKey`/`bearerToken`/`password` go with it — `dgraph/src/dgraph.ts:274`,
   `dgraph/src/dgraph-ssl-mode.ts:2` — disable — `verify-ca` by default; `require` is `unverified`.
-- neo4j, memgraph — P V: `neo4j://`/`bolt://` plaintext; `+ssc` schemes and `trust` in `.native`
+- neo4j, memgraph — done in phase 2 (2026-12-02), P V: `neo4j://`/`bolt://` plaintext; `+ssc` schemes and `trust` in `.native`
   pass (not checked) — `base/src/config/server-config.dto.ts:19`, `neo4j/src/neo4j.ts:25` — the
   URL's — require `+s`; report `+ssc` as `unverified`.
-- arango, arcade — P C: `http://` with basic auth — `arango/src/arango.ts:284`,
+- arango, arcade — done in phase 2 (2026-12-02), P C: `http://` with basic auth — `arango/src/arango.ts:284`,
   `arcade/src/config/arcade.config.ts:28` — the URL's — refuse.
-- neptune — P: `url` scheme unchecked (IAM signs) — `neptune/src/config/neptune.config.ts:47` — the
+- neptune — done in phase 2 (2026-12-02), P: `url` scheme unchecked (IAM signs) — `neptune/src/config/neptune.config.ts:47` — the
   URL's — require https/wss.
 
 ## widecolumn-mono
 
-- cassandra — T C: TLS only through `.native({ sslOptions })`; `user`/`password` otherwise plain —
+- cassandra — done in phase 2 (2026-12-02), T C: TLS only through `.native({ sslOptions })`; `user`/`password` otherwise plain —
   `cassandra/src/config/cassandra.config.ts:44`, `:46`; README `:65` shows `rejectUnauthorized: true`
   (good) — none — TLS by default.
-- hbase — P C: `http://` REST with `user`/`password` — `hbase/src/config/hbase.config.ts:45` — the URL's — refuse.
-- azure — R P: README tells to pass `allowInsecureConnection: true` for Azurite —
+- hbase — done in phase 2 (2026-12-02), P C: `http://` REST with `user`/`password` — `hbase/src/config/hbase.config.ts:45` — the URL's — refuse.
+- azure — done in phase 2 (2026-12-02), R P: README tells to pass `allowInsecureConnection: true` for Azurite —
   `azure/README.md:73`, `azure/src/config/azure.config.ts:57` — https — keep only with a loopback note.
-- bigtable — E P: `BIGTABLE_EMULATOR_HOST` switches to the emulator — `bigtable/src/bigtable.ts:131` — TLS — loopback only.
+- bigtable — done in phase 2 (2026-12-02), E P: `BIGTABLE_EMULATOR_HOST` switches to the emulator — `bigtable/src/bigtable.ts:131` — TLS — loopback only.
 
 ## timeseries-mono
 
-- influx, victoria — P C: `http://` with `token`/`user`/`password` — `influx/src/config/influx.config.ts:28`,
+- influx, victoria — done in phase 2 (2026-12-02), P C: `http://` with `token`/`user`/`password` — `influx/src/config/influx.config.ts:28`,
   `victoria/src/config/victoria.config.ts:46` — the URL's — refuse.
-- quest — T C: `ssl` off unless set, for pg and the ILP sender (`http::`) — `quest/src/quest.ts:153`,
+- quest — done in phase 2 (2026-12-02), T C: `ssl` off unless set, for pg and the ILP sender (`http::`) — `quest/src/quest.ts:153`,
   `:470` — none — TLS by default.
-- postgres — T: `ssl: o.ssl` — `postgres/src/postgres.ts:483` — none — inherit SQL.
+- postgres — done in phase 2 (2026-12-02), T: `ssl: o.ssl` — `postgres/src/postgres.ts:483` — none — inherit SQL.
 - mongo, redis — inherit.
 
 ## columnar-mono
 
-- clickhouse, druid, pinot — P C: `http://` with `user`/`password` — `clickhouse/src/config/clickhouse.config.ts:34`,
+- clickhouse, druid, pinot — done in phase 2 (2026-12-02), P C: `http://` with `user`/`password` — `clickhouse/src/config/clickhouse.config.ts:34`,
   `druid/src/config/druid.config.ts:54`, `pinot/src/config/pinot.config.ts:54` — the URL's — refuse.
-- redshift — T: `ssl` undefined leaves pg's default (none) — `redshift/src/redshift.ts:872` — none — verified.
-- bigquery — E P: `apiEndpoint` takes the emulator's `http://` — `bigquery/src/config/bigquery.config.ts:46` — https — loopback only.
+- redshift — done in phase 2 (2026-12-02), T: `ssl` undefined leaves pg's default (none) — `redshift/src/redshift.ts:872` — none — verified.
+- bigquery — done in phase 2 (2026-12-02), E P: `apiEndpoint` takes the emulator's `http://` — `bigquery/src/config/bigquery.config.ts:46` — https — loopback only.
 - databricks, snowflake — SDK https; not checked. duckdb — local.
 
 ## bucket-mono

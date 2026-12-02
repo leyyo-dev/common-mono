@@ -87,3 +87,15 @@ the items are in `docs/todo.md`.
 | Changelog         | One `CHANGELOG.md` per package, written by the tools from the commit messages at each version raise; a person may edit it, and the tools only add a section for the new version, never rewrite the old ones                                                                                                                                                                                                                                                                                                                                                                      |
 | Removed objects   | Decided (the user, 2026-11-28, common-230), option A: a committed ledger per package, `leyyo.removed.json` at its root, that `leyyo-build manifest` fills from the build before: `deprecated` holds the deprecations of the last build; one that is no longer defined at all moves to `removed` with the package's version as `removedIn` (one only un-deprecated drops out); the tools never delete a `removed` entry; copied to `dist/leyyo.removed.json` so it ships; removing an object before its `removeIn` warns (the build passes). The site's ledger reads it (site-28) |
 | Supply chain      | npm provenance (publishing to npm from GitHub Actions), an SBOM per package (CycloneDX), 2FA on the npm account (the user), an OpenSSF Scorecard of the public repositories                                                                                                                                                                                                                                                                                                                                                                                                      |
+
+## Versions and deprecation (the user, 2026-12-02)
+
+- **What a step means for a user.** A build-number step carries fixes and additions that stay
+  compatible; a minor step marks a notable set of features and is the step that goes to npm; a
+  major step is a breaking change. A stable package (1.x and later) breaks only with a new major.
+  The commit tool raises the build number on every change; the developer chooses a minor or a
+  major.
+- **How long a deprecation lasts.** In a stable package, a deprecated API is removed only in a
+  later major and at least 6 months after it was deprecated; the `Sunset` header and the
+  manifest's deprecation mark say the date. An experimental package may remove it in its next
+  release, after a deprecation note.

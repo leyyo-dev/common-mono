@@ -90,6 +90,14 @@ export function $leyyoAslFieldsWhere(flag: 'pii' | 'propagate' | 'render'): read
   return ruleSets.flatMap((set) => set.fields.filter((f) => f.rule[flag] === true));
 }
 
+/**
+ * Every field of every rule set, e.g. for the context an isolated worker takes.
+ * @internal
+ */
+export function $leyyoAslFields(): readonly AslField[] {
+  return ruleSets.flatMap((set) => set.fields);
+}
+
 /** A field marked `propagate` and how a value suggested by the caller is stored. */
 export interface AslPropagatedField {
   readonly field: AslField;

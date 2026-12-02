@@ -13,8 +13,6 @@ The work of leyyo/common-mono and what belongs to no single repository, by phase
 is in `docs/STATUS.md`.
 
 - [common-1583][low] Load the optional groups of `@leyyo/core` on use, without an API change, if the last 2.7 ms of its bundled import are worth it (measured 2026-11-30 with all of them stubbed out: 30.5 to 27.8 ms; the bundle itself took the import from 63 to 25 ms): the hub runtime (keep a light area registry, packages call `hub.area` at import; load the runtime on `use` / `useTopics` / signing), isolated workers (the stop hook registered on the first `entry`), the catalog and lazy units (on the first `defineUnit` / `@Lazy`), the variants (on the first `@Discriminator`). Each sits behind a synchronous API (decorators, `hub.use`, the input pipeline's variant resolution), so on-use loading needs an `import()` started on the first use and awaited by `lifecycle.start`, and a use after the start would have to fail or wait; decide that before building it. Their `$testReset`s are already registered by their own modules (catalog, source hooks, hub, isolated), so `registry/core-resets.ts` holds none of them in the start.
-- [common-1460][mid] Bring `docs/nestjs-comparison.md` up to date (the user, 2026-11-27: mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`): the measured results of leyyo-dev/nest-vs-leyyo-mono (26 scenarios) with the claims Nest disproved (A7, A9, A26, A28) and weakened (A1, A11, A24); section 26 "Defects against defects", whose leyyo items are fixed or moved; federation exists (no router of its own); Node `>=24`; the trade-offs and the pros-and-cons pages of the site.
-
 - [common-1429][low] Field-path errors for async checks on routes without an entity (the user, 2026-11-26, from the NestJS comparison): entity-610 covers CRUD through the repository hooks; a custom route has only an input-stage `defineCheck`, one error, not a field-path 422 joined with the others.
   - A `stage` option on enrichers: `request` (the default, before the input pipeline: the fetch depends on context values such as the caller or the tenant) and `input` (after the DTO is checked: the fetch depends on the input, ids or a coupon code).
   - A check or rule reports field-path errors into the same 422, in the body shape of the input pipeline and entity-610.
@@ -62,6 +60,7 @@ is in `docs/STATUS.md`.
 
 ### Review 2 (2026-12-01), after the six criticals
 
+- [common-1687][low] Give every connection its `ConnectionDirection` (left from broker-308, 2026-12-02): the ORM drivers of orm-mono share no base class and need their own `static direction` (mixed or outbound per driver); the entity stores of entity-mono and `ConfigServer` of app-mono call `connections.open` without a direction, so they show `mixed`.
 - [common-1660][mid] Build one transport policy for every connection that leaves the machine (the user, 2026-12-02, on Claude's proposal), from five P2 findings of a review. Phase 1 done 2026-12-02: `transportPolicy` in leyyo/core (2.0.144), `HttpClient` of leyyo/http-mono, and the five findings (JWKS `https://` only, SMTP `requireTLS`, Gremlin `wss://`, PostgreSQL TLS verified by default off loopback, the PostgreSQL and MySQL READMEs with a custom CA), and the trusted network of the deployment (`TRANSPORT_TRUSTED_HOSTS` with `TRANSPORT_TRUSTED_REASON`, the user 2026-12-02, instead of an `insecure` per internal client); the 97 other findings of the inventory are phase 2.
   - Secure by default, whatever the environment: TLS on and the certificate verified in every driver; JWKS `https://` only; SMTP requires STARTTLS and fails when it cannot upgrade; Gremlin needs `wss://` with credentials; the README examples verify, with a custom CA shown instead of `rejectUnauthorized: false`.
   - Loopback is exempt by itself (`127.0.0.1`, `::1`, `localhost`): a connection that never leaves the machine needs no TLS, so a developer machine and the `ly-*` and `my-*` containers need no setting.
@@ -69,7 +68,8 @@ is in `docs/STATUS.md`.
   - The decision lives in core (`transportPolicy`): each driver reports its connection (kind, address, TLS `none` / `opportunistic` / `verified` / `unverified`, whether it carries credentials) and core decides; no driver writes its own environment check. Then go over every other driver of the monos (brokers, caches, search, document, graph, wide-column, email, SMS, payment, legacy) the same way.
   - Config: no per-environment default values; if a field must be set outside development (a CA certificate), one option on `@Field`, `requiredOutside: ['development', 'test']`.
   - Inventory (2026-12-02): every package of every mono, in [transport-inventory.md](transport-inventory.md) (102 finding lines: 46 plaintext allowed, 26 TLS off or optional by default, 15 certificate checks can be turned off, 28 credentials over plaintext, 6 README or doc loosening, 8 loosened by the environment, 8 already enforced, 15 not checked).
-  - Phase 2, by group of the inventory: report each driver's connection to `transportPolicy` (kind, address, TLS, credentials) and give it `insecure` (`TransportInsecureConfig` reads `<PREFIX>_INSECURE_REASON`), as `@leyyo/sql-postgres`, `@leyyo/email-smtp` and `@leyyo/graphdb-gremlin` do; read the TLS options of `.native(...)` (`rejectUnauthorized: false` is `unverified`), also of the agents of the `http-*` providers; move the checks of their own (`acs`, the OIDC client credentials, webhook-mono `allowHttp`, ssh/sftp `isHostKeyUnchecked`) onto the policy, off `isLocal`.
+  - Phase 2, data store group done 2026-12-02 (not released): sql-mono (mysql, mssql, oracle), orm-mono (prisma, sequelize, typeorm), newsql-mono (`NEWSQL_*_INSECURE_REASON`, spanner emulator), graphdb-mono (dgraph, neo4j, memgraph, arango, arcade, neptune), document-mono, cache-mono, search-mono, vector-mono, columnar-mono, timeseries-mono, widecolumn-mono; the lines are marked in the inventory. Left of it: pubsub-mono postgres and queue-mono pgboss pass no `insecure` to `SqlPostgres` and allow a sql-postgres without the policy (`^2.0.16`); the Redis consumers (lock-mono, pubsub, timeseries, vector, search) get the check with cache-redis 2.0.18; core's README list of the drivers that report.
+  - Phase 2, the rest, by group of the inventory (messaging, email/sms/payment/llm, legacy, grpc, otel, cloud): report each driver's connection to `transportPolicy` (kind, address, TLS, credentials) and give it `insecure` (`TransportInsecureConfig` reads `<PREFIX>_INSECURE_REASON`), as `@leyyo/sql-postgres`, `@leyyo/email-smtp` and `@leyyo/graphdb-gremlin` do; read the TLS options of `.native(...)` (`rejectUnauthorized: false` is `unverified`), also of the agents of the `http-*` providers; move the checks of their own (`acs`, the OIDC client credentials, webhook-mono `allowHttp`, ssh/sftp `isHostKeyUnchecked`) onto the policy, off `isLocal`.
   - Phase 2: list the exceptions in `leyyo doctor` (phase 1 lists them in `transportPolicy.exceptions()` and the health check `transport-exceptions` only), and `@Field`'s `requiredOutside` if a driver needs it.
   - Phase 2, before the release of `@leyyo/http` 2.0.46: its `HttpClient` refuses an `http://` `baseUrl` off loopback, so the tests of the monos that ride it with such addresses (`http://gw`, `http://vendor`, ... in about 30 monos; columnar, search, widecolumn, vector, bucket, legacy and llm the most) move to `https://` or loopback when they take it; `@Remote` services inside a cluster on `http://` need `https://` or the trusted network.
 - [common-1597][acc] Run the two sandbox checks of review 2 (2026-12-01, `~/Downloads/Leyyo-Inceleme-Raporu-2*.pdf`; the fixes are in, 2026-12-02, tested against recorded answers): PayTR (16a-20), `curl -i -X POST` with a test store's keys to `odeme/api/get-token`, `odeme/durum-sorgu` and `odeme/iade`, for a success and an error, to read the real `Content-Type`; Mollie (16b-20), a test-mode payment of 10.00 EUR, `GET /v2/payments/{id}` read for `amount`, `amountRemaining` and `amountRefunded`, then a full refund through the driver (leyyo/payment-mono, the "Tests" sections of the paytr and mollie READMEs).
@@ -83,9 +83,6 @@ is in `docs/STATUS.md`.
 - Found by leyyo-site (2026-11-28): the order cannot work with the publish tools as they are: `npm run build` starts with `rimraf dist` and every publish path builds again (`x:prepublish`, `mono-publish.cjs`, `leyyo publish`), so a `dist/leyyo.coverage.json` written before is deleted. Let the publish tools run `leyyo-build coverage` after their build (or `build` run it, skipping without a summary).
 - [cli-652][low] Apply a base class's `@ClearProto` rules when `leyyo gen` reads the inherited `@On...` methods of a lazy class (common-1475's leftover, 2026-12-02): the registry drops the entries they clear, the generated records keep them.
 - [common-1665][low] Add `@Lazy()` to websocket gateways (the same `lazyHost` shape as controllers), then gRPC and GraphQL handlers, whose schema is built at start from the classes (common-1475's leftover, 2026-12-02).
-- [common-1682][low] Run `@Isolated()` broker listeners and pubsub or mqtt subscribers from their lazy records, for the rare heavy message (split from common-1463, 2026-12-02): 80–170 ms a message is rarely right for a listener, so it is opt-in per class.
-- [common-1683][mid] Close the open points of isolated workers (split from common-1463, 2026-12-02; invokers, batched metrics, nested relays and the worker mode of app-config and app-infra built the same day): forward the hub's log-level changes and the settings changed while running (`settingsChanges` of `@leyyo/app-config`, its layers) to running workers; let an isolated route run the security of the application (a security provider attached at start is not in the worker, so a route that is not `@Public()` fails closed today: relay the authentication to the main thread, or a setup module the worker imports first); relay what is left: `brokers.get('x').publish(...)` in a worker (a relaying stub from the pool), `ensureTopics`, `replay`, queue `listFailed` / `retryFailed` / `findJob`, mqtt `clearRetained`; decide whether an abort stops a relayed publish already running on the main thread (today it may still go out); decide whether doctor/build repeat gen's `@Isolated` check.
-  - Decided (the user, 2026-12-02, on Claude's proposals): authentication of an isolated route runs on the main thread and only the verified caller crosses to the worker (no keys or tokens in the worker); log-level and settings changes are not forwarded to running workers, a worker takes those of its start (documented); every relay gap is closed (`brokers.get('x')`, `ensureTopics`, `replay`, the queue's `listFailed` / `retryFailed` / `findJob`, mqtt's `clearRetained`) and `leyyo doctor` repeats gen's `@Isolated` check; an abort never stops a relayed publish already running on the main thread (documented).
 
 #### cli
 
@@ -222,13 +219,14 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
 - [common-83][low] Decide what happens to the staged entries of the root `~/projects/leyyo` repo (old
   component links).
 - [common-84][low] Phase 2 (the user, 2026-11-28): rewrite a repo's git history to drop the old local test password `Fener77!!`
-  right before that repo goes public, one repo at a time (the user, 2026-11-28): a backup first,
-  then `git filter-repo --replace-text`, a force push (allowed for this by the user), and the other
-  sessions told to fetch again. 20 repos hold it in their history (broker, cache, cli, columnar,
-  common, docker-compose, document, email, history, legacy, mqtt, newsql, playbook, pubsub, queue,
-  samples, scanner, search, site, sql). nest-vs-leyyo-mono was rewritten and force-pushed on
-  2026-12-02 (`filter-branch --tree-filter`, as git-filter-repo is not installed; its mirror backup
-  is its `_backup/history-2026-12-02.git`). No working tree holds it since 2026-11-28 (leyyo dck.2.5).
+  - Learned 2026-12-02 on nest-vs-leyyo-mono: a rewrite plus a force push is not enough on GitHub, which keeps the old commits reachable by their SHA (`repos/<org>/<repo>/commits/<sha>` answered for 480adcd, 45cdc51 and f1352c1 after the push). Before a rewritten repo goes public it is either deleted and recreated from the clean history, or GitHub Support purges its unreachable objects ("remove cached views and dereferenced commits"); then verify with requests for the old SHAs, never with a clone. nest-vs-leyyo-mono is done: recreated from a fresh single-branch clone of the clean history (`main` at `7cd4e5a`), the old repo deleted, the old SHAs 404 anonymously, public again on 2026-12-02. The method for the other 20 repos: rewrite locally, create a NEW repo from a fresh single-branch clone of the clean history, delete the old one, check the old SHAs anonymously (web 404, API 422), then make it public.
+    right before that repo goes public, one repo at a time (the user, 2026-11-28): a backup first,
+    then `git filter-repo --replace-text`, a force push (allowed for this by the user), and the other
+    sessions told to fetch again. 20 repos hold it in their history (broker, cache, cli, columnar,
+    common, docker-compose, document, email, history, legacy, mqtt, newsql, playbook, pubsub, queue,
+    samples, scanner, search, site, sql). nest-vs-leyyo-mono was rewritten and force-pushed on
+    2026-12-02 (`filter-branch --tree-filter`, as git-filter-repo is not installed; its mirror backup
+    is its `_backup/history-2026-12-02.git`). No working tree holds it since 2026-11-28 (leyyo dck.2.5).
 - [common-86][low] Decide the `@leyyo` proxy of Verdaccio to npmjs while the npm scope `@leyyo` is not
   the org's; with it, whether `create-leyyo` goes to npmjs and what happens to the 32 old
   `@leyyo/*` packages there (deprecate or leave).
@@ -288,12 +286,14 @@ the settings, what changes while running, and its page on the site (site-1).
 
 - [common-217][low] Add the small portable helpers to leyyo/core and use them in every repository (`docs/edge.md`, "After 1.0"): a `timerTool` whose `unref` does nothing where timers are numbers, `ReturnType<typeof setTimeout>` instead of `NodeJS.Timeout`, `TextEncoder`/`Uint8Array` helpers instead of `Buffer` inside, a crypto port (WebCrypto on edge), a pure `isIP`, `queueMicrotask` instead of `process.nextTick`, the global `performance`, an own table instead of `STATUS_CODES` of `node:http`, and `exports` conditions that keep the `node:*` imports of core out of edge bundles.
 - [common-218][low] Add cron and alarm hosts for edge that call the public rounds: `OutboxRelay.runOnce()`, `EntityWorker.purgeTrash()`, `sagas.recover()`, the scheduler's `runDue` (`docs/edge.md`, "After 1.0").
+  - leyyo/legacy-mono and leyyo/scanner-mono open on the first use since 2026-12-02 (`eager`,
+    `LEGACY_EAGER`, `SCANNER_EAGER`) but have no `connectionScope`; decide with the edge provider
+    whether their drivers take `request` (the user, 2026-11-28: none before it).
 - [common-219][low] Mark every Node.js-only package (a keyword and a line in its README) so the site and `leyyo doctor` can tell (`docs/edge.md`, "Node.js only by nature").
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
-- [common-223][mid] Finish the release documents (`docs/release.md`, weeks 9–10): `SECURITY.md` is in every repo and `leyyo commit` writes `CHANGELOG.md` (2026-11-28); left: the versioning and deprecation policy and the Node.js requirement written out on the site (leyyo-site), and the org's `SECURITY.md` moved from `docs/SECURITY.org.md` to a `leyyo-dev/.github` repository once the user creates it.
-- [common-224][mid] Phase 2 (the user, 2026-11-28): run a first-hour test after cli-413: a developer who knows NestJS and not Leyyo writes a small service from the docs alone, without help, the screen recorded; every place they get stuck becomes a docs or default item.
+- [common-224][acc] Phase 2 (the user, 2026-11-28): run a first-hour test after cli-413: a developer who knows NestJS and not Leyyo writes a small service from the docs alone, without help, the screen recorded; every place they get stuck becomes a docs or default item. (the user, 2026-12-02: phase 2, done at the same time as the acc items)
 - [common-225][low] Let the contract of `@HttpApi` catch a controller that narrows its input: TypeScript checks method parameters bivariantly, so a controller may take a narrower DTO than the API without a compile error (nestia generates from the real signatures); a startup check or a lint rule.
 - [common-226][low] Allow plain per-call services: the call scope takes only classes that implement `CallScoped` (`di/call-instances.ts` near 61), so a service that only holds per-request state needs the full contract.
 - [common-227][low] Run independent lifecycle hooks in parallel: today they run one after another in dependency order (`lifecycle/lifecycle.ts`), so the start takes the sum of the hooks that need not wait for each other.
@@ -419,7 +419,6 @@ See `docs/security-review-2026-11.md`.
 
 ## broker
 
-- [broker-308][mid] Show the direction of each connection (`ConnectionDirection`: `inbound`, `outbound`, `mixed`) in the manifest (the rest of broker-308 is built: lazy open of every outbound and mixed driver with `eager` and the `*_EAGER` keys, held-back listeners with the `*_LISTENERS` keys, `dsr.3.8`, the first-use log lines of `connections`, 2026-12-02). The manifest of leyyo/cli-mono (`workspaces/manifest`) reads only the source and lists no data sources today, so decide where the direction comes from (the driver's `static direction`, read statically, or a runtime report such as `/infra/ready`) before adding it.
 - [broker-305][low] Fix the hint of `leyyo.broker.invalid-data-version` (`workspaces/base/src/base.ts` near 1675): consumers drop only an invalid version, not every other one (README near 119) (found by leyyo-site, 2026-11-26).
 
 - [broker-298][low] Read the lag of the consumers at the health check on the other drivers, each in one cheap call (`WireConsumer.lag`; Kafka and memory have it since 2026-11-26): RabbitMQ the `messageCount` of a passive declare of the group's queue, NATS the `num_pending` of the consumer info, SQS `ApproximateNumberOfMessages`, Service Bus the `activeMessageCount` of the subscription; Pub/Sub has none without Cloud Monitoring. The same in leyyo/queue-mono (`WireProcessor.waiting`; BullMQ and memory have it): pg-boss the queue size, SQS its approximate count. Decide whether pubsub-mono and mqtt-mono check their readers too (the shared messaging rules).
@@ -707,6 +706,7 @@ manifest`).
 ### From impala IAM (user, 2026-11-25)
 
 - [cli-470][low] Add `leyyo generate` kinds for a security provider (a subclass of a provider of `@leyyo/security-*`, with `@Fqn(FQN)`) and a policy (leyyo-site `/tutorial-security/`, 2026-11-25).
+- [cli-671][low] Record a parent with type arguments in `leyyo gen` (`cli-mono/workspaces/manifest/src/gen.ts` near 863 says "a parent with type arguments is not recorded yet", while common-mono `docs/type-reflection.md` near 222 describes it as working; found by the vs-nestjs session, 2026-12-02); fix the code, or the doc until it is built.
 
 ### Test containers (2026-11-28)
 
@@ -829,7 +829,6 @@ application attaches, tied to records; see its `docs/design.md`.
 - [document-203][low] Drop `DNS_ONLY_CODES` of `workspaces/mongodb/src/mongodb.ts` once
   `@leyyo/core` with `ETIMEOUT` and `ESERVFAIL` in its network codes (common-t1300) is published
   (2026-11-24).
-- [document-220][mid] Let leyyo/entity-mono take the linear subset from `@leyyo/document` (exported since 2026-12-02: `linearPattern`, `src/linear-pattern.ts`, with `pcreOf`) once a release of it is out, and delete its own copy `workspaces/base/src/store/linear-pattern.ts`: `filterCheck._pattern` and `storeCheck.test` import it, `@leyyo/document` already a dependency there. One reason reads differently (a backslash before another letter no longer echoes it); entity's tests do not compare reasons. (Was entity-718.)
 
 ## email
 
@@ -896,7 +895,7 @@ Postponed on 2026-11-01 while designing (see `design.md`).
   `connectionScope` and `EntityLoop.tick` on `scheduledRounds` are built): under
   `isolateBackgroundWorkHost`, should started loops (outbox relay, trash purge) still run their own
   loop (waits due at `runDue`) or only through `tick`; should `tick` be required on `EntityLoop`;
-  which entity adapters run `request` (with sql-22) and whether `EntityStoreHost` opens a
+  which entity adapters run `request` (with common-218) and whether `EntityStoreHost` opens a
   request-scoped store per request (with sql-23).
 
 ### Later
@@ -983,7 +982,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted field to its record id found there is protect-5.
 
 - [entity-715][low] Finish the purposes of protected values built from parts (the record side is done, 2026-12-02: `entity` > `record` > FQN > field in `workspaces/base/src/encrypted-fields.ts`, old payloads read through a fallback): (1) the history value still has the one text `entity.history.<FQN>.<field>`, which the readers of the events build themselves (documented in the README of `@leyyo/entity` and on the site, used in history-mono's `workspaces/service/test/app.test.ts`); change it to a chain (`entity` > `history` > FQN > field) together with them, with a versioned read; (2) take the fallback read of `entity.<FQN>.<field>` out of `open` once no record holds such a payload: it needs a job that writes every record with `@Encrypted` fields again (any write seals with the chain), and until then the payload of the record of an entity `history.X` and the history value of `X` can still be swapped by someone who may write the store; (3) a reader of history values builds `<name>#sha256=<hex>` for an isolation value whose `<name>=<value>` passes 256 characters, as the writer does since entity-716.
-- [entity-730][low] Answer a store's own limit on a regular expression as a client error: an expression of the linear subset (entity-718) against a very long text ends in MongoDB with `match limit exceeded` (`DocumentStoreError`) and in MySQL with `Timeout exceeded in regular expression match` (`SqlDatabaseError`), a 500 (seen 2026-12-02 with `/^a*a?a?a?a?b$/` against 200 000 characters); map both to `InvalidFilterError` in `list` and `report`. MSSQL, Oracle, Cosmos DB and Couchbase not run with it.
+- [entity-730][low] Answer MySQL's limit on a regular expression as a client error: an expression of the linear subset (entity-718) against a very long text ends with `Timeout exceeded in regular expression match` (`SqlDatabaseError`), a 500 (seen 2026-12-02 with `/^a*a?a?a?a?b$/` against 200 000 characters); map it to `StoreRegexLimitError` in the SQL adapter, which `list` and `report` already answer as `InvalidFilterError` (MongoDB's `DocumentRegexLimitError` is mapped since 2026-12-02, entity-t747, entity-t748). MSSQL, Oracle, Cosmos DB and Couchbase not run with it.
 - [entity-731][low] Search of a caller with hidden fields (entity-719, `EntityIdSearch.hidden`): (1) `searchIndexHook` searches the fields one by one (`{index}_fields`), so a text whose words stand in two visible fields finds nothing; an engine that can limit a query to fields would keep them together; (2) a hook of the application or a server behind a transport that ignores `hidden` still answers by hidden texts, and the repository cannot see it: let an answerer say that it narrows (a flag on the hook, a field of the answer) and refuse the `query` otherwise; (3) the texts by field are written only while a security package is installed, so installing one later needs `repo.reindex()` per entity: say so at start (a developer warning) or write them always.
 - [entity-745][low] Judge the outbox relay's claims by the store's clock: `OutboxRelay._claim` uses `Date.now()` of the pod, so pods with skewed clocks disagree on when a claim ended, unlike the records stores that take `now()` of the store (found with lock-2, 2026-12-02).
 
@@ -1237,9 +1236,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ## lock
 
 A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for every repo that holds a claim (review 2 finding family 5.1).
-
-- [lock-2][mid] Finish moving the hand-written leases onto `@leyyo/lock` (judged 2026-12-02; the claims inside a record stay: webhook-mono's sender (its design 13), entity-mono's outbox relay (its design 4.3.5), delayed-mono, flow-mono, file-mono, scheduler-mono's run, takeover and change claims; provider-native leases and a store's own atomic write were never candidates):
-  - scheduler: the overlap lock `running:<job>` of a job that cannot overlap goes onto `@leyyo/lock` (`scheduler:running:<job>`, its design 6.1.5, "Locks"), and the records store drops it; after entity-711, which changes the records store now.
 
 ## log
 
@@ -1855,7 +1851,7 @@ at startup, also written to `.TODO.md` on a developer machine.
   settings, every platform name in `keywords`; it replaces server-4, server-12-server-14. At start a platform seen
   by its own variable (`FLY_APP_NAME`) without its preset gives a developer warning; `leyyo doctor`
   checks the same and `leyyo new --platform fly` writes the preset (leyyo/cli-mono).
-- [server-35][low] Add `@leyyo/server-fetch`: a provider from a standard `Request` to a Leyyo call and its
+- [server-35][mid] Add `@leyyo/server-fetch`: a provider from a standard `Request` to a Leyyo call and its (the user, 2026-12-02: mid, before the launch of 2027-01-01, from site-41)
   answer to a `Response`, passing `serverSuite`; server-2, server-3 and server-7-server-9 become thin wrappers over it.
 - [server-36][low] Add a **CloudEvents binding**: `ce-*` headers and the JSON envelope mapped to Leyyo's
   messages (`id` and the correlation id, `dataschema` and the data version, `source` and `type` and
@@ -1873,7 +1869,7 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [server-73][low] Add `@leyyo/server-fetch` (`fetch(Request, env, ctx) → Response`) with what it needs inside the base (`docs/edge.md`, "After 1.0"): a `MultipartParser` (busboy on Node.js, `Request.formData()` on edge), a `ReplyCompressor` (zlib, or `CompressionStream` with gzip and deflate) and the ETag hash, a `StaticSource`, and `shouldBufferStreams` on the function provider.
+- [server-73][mid] Add `@leyyo/server-fetch` (`fetch(Request, env, ctx) → Response`) with what it needs inside the base (`docs/edge.md`, "After 1.0"): a `MultipartParser` (busboy on Node.js, `Request.formData()` on edge), a `ReplyCompressor` (zlib, or `CompressionStream` with gzip and deflate) and the ETag hash, a `StaticSource`, and `shouldBufferStreams` on the function provider. (the user, 2026-12-02: mid, before the launch of 2027-01-01, from site-41)
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
@@ -1902,6 +1898,9 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
   accepted push reader on the brokers page; the other connection-scope pages link them. Until then
   the site shows only `unsupported-scope` in examples and the two refusals in text. Phase 2 (the
   user, 2026-11-28).
+- [server-462][mid] Prove `@leyyo/server-aws` on a real function runtime without an account: add the AWS Lambda image `public.ecr.aws/lambda/nodejs:24` with its runtime interface emulator to leyyo/docker-compose test-containers as `ly-lambda`, and a real-run test in server-mono that builds a small function, invokes it through the emulator's HTTP endpoint and checks a 200 and an error answer; record the run for the site's package status (site-33, `docs/real-runs.json`) (the user, 2026-12-02: mid, before the launch, from site-41).
+- [server-463][mid] Finish deferred work on function platforms: the providers pass no `waitUntil`, so `asl.defer` work may never finish on Lambda; await the deferred work before the handler returns on function providers, or use the platform's own hook where one exists (the user, 2026-12-02: mid, before the launch, from site-41).
+- [server-464][mid] Handle triggers that are not HTTP on function platforms: SQS, EventBridge, Service Bus and Pub/Sub events into the messaging areas (the user, 2026-12-02: mid, before the launch, from site-41).
 - [site-41][mid] Before the launch of 2027-01-01, close what is left of running on serverless
   functions (the user, 2026-11-28): the home page foreword says Leyyo runs "in Kubernetes pods,
   serverless functions, scheduled jobs and isolated workers". It holds for HTTP on Node.js function
@@ -1944,6 +1943,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
   - A helper in `@leyyo/test` (or the shared suites) appends a line when a suite that needs a real server ran, only when its env keys were set, so a skipped suite writes nothing.
   - Then the runs known already: Couchbase on `ly-couchbase` (container), the emulator runs of Bigtable, Azurite and the Pub/Sub emulator.
 - [site-12][acc] Let people try Leyyo in the browser (StackBlitz, WebContainers), after checking that they run Node.js 24 (the floor since 2026-11-25). It also needs leyyo 2.x on the public npm registry (registry.npmjs.org has `@leyyo/core` 1.1.3); publishing there is the user's decision. (the user, 2026-12-02: acc, later)
+- [site-43][mid] Show the manifest's `direction` (inbound, outbound, mixed) in the area catalog, and add a drivers catalog page from the manifest's new `driver` entries, once broker-308 is released (the user, 2026-12-02, through leyyo-site; level to be set).
 
 ## sms
 
@@ -2080,16 +2080,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [sql-22][mid] Decide whether leyyo/legacy-mono and leyyo/scanner-mono get the `connectionScope` option
-  that every other data source and messaging base has since 2026-12-01 (`{Area}ConnectionScope`,
-  `connectionScopes` of the driver, `leyyo.<area>.unsupported-scope`, `leyyo.<area>.eager-request`;
-  sql-mono `docs/design.md` section 5, `docs/edge.md` E9). Both open every connection at bootstrap
-  and have no `eager` and no open on the first call, so `request` (never open at start) needs that
-  lazy open first.
-  - Decided (the user, 2026-11-28): no driver gets `request` until the edge provider (common-218),
-    which settles which drivers take it; `eager: true` with `request` is a developer error, and
-    `request` is refused while an inbound user (consumer, worker, subscriber) is mounted on the
-    connection.
 - [sql-23][low] Connect on the first call instead of at `@OnBootstrap` where the scope is a request; `connect()` is already idempotent (`base.ts` near 293) (`docs/edge.md`, "After 1.0").
 - [sql-24][low] Add edge drivers: Neon serverless (an optional client factory for `pg.Pool` in `postgres.ts` near 24), PlanetScale, D1, libsql/Turso, TiDB serverless (`docs/edge.md`, "After 1.0").
 - [sql-313][low] Find why knex `[sql-t123]` (knex on the pool of Oracle) times out on one of its

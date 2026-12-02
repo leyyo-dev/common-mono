@@ -10,9 +10,14 @@ import {
 } from '@leyyo/core';
 
 /** A propagated field of the tests, carried into a worker like the tenant of a service. */
-export const isolatedCtx = defineAslRules<{ tenantId: string }>('isolated-test.Ctx', {
-  tenantId: { type: 'leyyo.core.PlainText', propagate: true },
-});
+export const isolatedCtx = defineAslRules<{ tenantId: string; userId: string }>(
+  'isolated-test.Ctx',
+  {
+    tenantId: { type: 'leyyo.core.PlainText', propagate: true },
+    // Not propagated, like the caller's ids of @leyyo/caller: it crosses as its value.
+    userId: { type: 'leyyo.core.PlainText', pii: true },
+  },
+);
 
 /** The config of the report, read in the worker from what the main thread hands over. */
 @Config('isolated-test.ReportConfig', { prefix: 'IW_REPORT', path: 'isolated.report' })

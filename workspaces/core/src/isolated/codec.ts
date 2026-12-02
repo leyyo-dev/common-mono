@@ -1,7 +1,8 @@
 import { asl } from '../asl/asl.ts';
 import { propagation } from '../asl/propagation.ts';
-import { AUTH_CLAIMS, AUTH_SCHEME, AUTH_TOKEN, GROUPS, PERMISSIONS, ROLES } from '../auth/auth.ts';
-import type { Token } from '../di/token.ts';
+import { $leyyoAslFields } from '../asl/rules.ts';
+import { AUTH_CLAIMS, AUTH_SCHEME, GROUPS, PERMISSIONS, ROLES } from '../auth/auth.ts';
+import { Token } from '../di/token.ts';
 import { defineHidden, DeveloperError, type BaseError } from '../errors/base.error.ts';
 import { reviveError } from '../errors/error-def.ts';
 import { kindTool } from '../errors/kind.ts';
@@ -16,8 +17,10 @@ import { cast } from '../types/cast.ts';
  * The context of a call as it crosses into an isolated worker: plain data, rebuilt there with the
  * codecs of outgoing calls. The fields marked `propagate` (the language, the tenant, ...) and the
  * trace context travel as the `baggage` and `traceparent` headers of an outgoing call do; the
- * caller (its scheme, claims, token, permissions, roles and groups) travels as its values, as the
- * worker belongs to the same service.
+ * caller (its scheme, claims, permissions, roles and groups) and the context fields that are not
+ * propagated (the caller's ids of `@leyyo/caller`, ...) travel as their values, as the worker
+ * belongs to the same service. The caller's credential (`AUTH_TOKEN`) never crosses: the main
+ * thread verified it, the worker gets only what it proved (common-1683).
  * @internal
  */
 export interface CarriedContext {
@@ -28,6 +31,11 @@ export interface CarriedContext {
   readonly headers: Readonly<Record<string, string>>;
   /** The caller's values, by the FQN of their token. */
   readonly caller: readonly (readonly [string, unknown])[];
+  /**
+   * The values of the context fields (`defineAslRules`) that are not propagated, by the FQN of
+   * their token; the worker sets those whose rule set it loaded.
+   */
+  readonly fields: readonly (readonly [string, unknown])[];
   /** When the call must end, UTC epoch milliseconds; `undefined` without a deadline. */
   readonly deadline: number | undefined;
 }
@@ -57,11 +65,13 @@ export interface CarriedError extends PublicError {
   readonly stack: string | undefined;
 }
 
-/** The tokens of the caller a worker takes: what `@Authenticate` and IAM wrote into the call. */
+/**
+ * The tokens of the caller a worker takes: what `@Authenticate` and IAM wrote into the call, but
+ * the credential itself (`AUTH_TOKEN`), which stays on the main thread.
+ */
 const CALLER_TOKENS: readonly Token<unknown>[] = [
   AUTH_SCHEME,
   AUTH_CLAIMS,
-  AUTH_TOKEN,
   PERMISSIONS,
   ROLES,
   GROUPS,
@@ -100,6 +110,7 @@ class IsolatedCodecImpl implements IsolatedCodec {
   captureContext(deadline: number | undefined): CarriedContext {
     const headers: Record<string, string> = {};
     const caller: (readonly [string, unknown])[] = [];
+    const fields: (readonly [string, unknown])[] = [];
     if (asl.isActive) {
       propagation.toHeaders(headers);
       for (const token of CALLER_TOKENS) {
@@ -108,12 +119,23 @@ class IsolatedCodecImpl implements IsolatedCodec {
           caller.push([token.fqn, value]);
         }
       }
+      for (const { token, rule } of $leyyoAslFields()) {
+        // The propagated ones cross in `baggage`, with the checks of an incoming call.
+        if (rule.propagate === true || token.snapshot !== 'show' || !asl.has(token)) {
+          continue;
+        }
+        const value = asl.find(token);
+        if (value !== undefined && this._isCloneable(value)) {
+          fields.push([token.fqn, value]);
+        }
+      }
     }
     return {
       kind: asl.kind ?? 'app',
       correlationId: asl.isActive ? asl.correlationId : undefined,
       headers,
       caller,
+      fields,
       deadline,
     };
   }
@@ -124,6 +146,13 @@ class IsolatedCodecImpl implements IsolatedCodec {
       const token = byFqn.get(fqn);
       return token === undefined ? [] : [[token, value] as const];
     });
+    // A field whose rule set this side never loaded has no reader here; it is left out.
+    for (const [fqn, value] of carried.fields) {
+      const token = findByFqn(fqn);
+      if (token instanceof Token) {
+        values.push([token, value] as const);
+      }
+    }
     return asl.run(
       carried.kind,
       () => {
@@ -204,6 +233,16 @@ class IsolatedCodecImpl implements IsolatedCodec {
       defineHidden(error, 'stack', `${carried.stack}\n    at <${side}> (${where})`);
     }
     return error;
+  }
+
+  /** Whether a value crosses into a worker as a structured clone. */
+  private _isCloneable(value: unknown): boolean {
+    try {
+      structuredClone(value);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** The DTO class of a value; `undefined` for a value that is no instance of a DTO. */

@@ -256,6 +256,21 @@ export interface IsolatedRunnerLeyyo {
   defineInvoker(name: string, invoker: IsolatedInvoker): void;
   /** The invoker of the name; `undefined` when no module of this thread defined it. */
   invokerOf(name: string): IsolatedInvoker | undefined;
+  /**
+   * Defines what an area of the main thread hands its side in every worker it starts, by name:
+   * `make` runs at each start and its answer (plain data, a structured clone) is read in the
+   * worker with `handoverOf`. For what the worker cannot know by itself and that is no config,
+   * e.g. which answers the security provider of the main thread gives itself. An answer that
+   * cannot be cloned is left out with an error line. A worker that starts a worker hands on what
+   * it was handed, unless it defined the name itself. The same function may be defined again.
+   * @throws {DeveloperError} `leyyo.core.isolated.handover-taken` for another function of the name.
+   */
+  defineHandover(name: string, make: () => unknown): void;
+  /**
+   * What the main thread handed this worker under `name`; `undefined` on the main thread or when
+   * the main thread defined no handover of the name.
+   */
+  handoverOf(name: string): unknown;
 }
 
 const log = logger.named('leyyo.core.IsolatedRunner');
@@ -301,6 +316,8 @@ class IsolatedRunnerImpl implements IsolatedRunner {
   private _notifier: ((value: unknown) => void) | undefined;
   /** The invokers of the areas, by name; kept by a test reset, as the modules that defined them. */
   private readonly _invokers = new Map<string, IsolatedInvoker>();
+  /** The handovers of the areas, by name; kept by a test reset, as the modules that defined them. */
+  private readonly _handovers = new Map<string, () => unknown>();
   /** The options of the workers of calls that give none, set by a test. */
   private _testExecArgv: readonly string[] | undefined;
 
@@ -350,10 +367,41 @@ class IsolatedRunnerImpl implements IsolatedRunner {
       this._invokers.set(name, invoker);
     },
     invokerOf: (name) => this._invokers.get(name),
+    defineHandover: (name, make) => {
+      const given = this._handovers.get(name);
+      if (given !== undefined && given !== make) {
+        throw new DeveloperError(
+          'leyyo.core.isolated.handover-taken',
+          `Another handover of isolated workers is defined as ${name}`,
+          {
+            name,
+            hint: 'An area hands its side in a worker one value of its name; two of one name would overwrite each other.',
+            fix: 'Give the handover the name of its own area (leyyo.security), defined once by the module of the area.',
+          },
+        );
+      }
+      this._handovers.set(name, make);
+    },
+    handoverOf: (name) => isolatedWorkerMode.data?.handovers?.[name],
   };
 
   notify(value: unknown): void {
     this._notifier?.(value);
+  }
+
+  /** What the areas hand a worker: those this worker was handed, then the defined ones, made now. */
+  private _handoversOf(): Readonly<Record<string, unknown>> {
+    const handovers = new Map(Object.entries(isolatedWorkerMode.data?.handovers ?? {}));
+    for (const [name, make] of this._handovers) {
+      try {
+        handovers.set(name, structuredClone(make()));
+      } catch (e) {
+        // The worker reads no handover of the name; its area fails closed there.
+        handovers.delete(name);
+        log.error('a handover of an isolated worker was left out', e, { name });
+      }
+    }
+    return Object.fromEntries(handovers);
   }
 
   entry<T>(fqn: string, url: string | URL): IsolatedEntry<T> {
@@ -384,6 +432,7 @@ class IsolatedRunnerImpl implements IsolatedRunner {
       config: { values: handover.values, layers: handover.layers, hidden: [] },
       target: { fqn: target.fqn, url: this._resolve(target.url) },
       call,
+      handovers: this._handoversOf(),
     };
     const execArgv = options.execArgv ?? this._testExecArgv;
     const worker = new Worker(WORKER_URL, {

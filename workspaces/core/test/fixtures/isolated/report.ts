@@ -1,5 +1,8 @@
 import {
   asl,
+  AUTH_CLAIMS,
+  AUTH_SCHEME,
+  AUTH_TOKEN,
   config,
   DeveloperError,
   Fqn,
@@ -45,6 +48,23 @@ export class Report {
       hasSecret: report.apiKey === 'k-1',
       isSecretInEnv: process.env['IW_REPORT_API_KEY'] !== undefined,
     });
+  }
+
+  /** What the worker sees of the caller and what the main thread handed it. */
+  caller(): {
+    scheme: string | undefined;
+    claims: unknown;
+    hasToken: boolean;
+    userId: string | undefined;
+    handover: unknown;
+  } {
+    return {
+      scheme: asl.find(AUTH_SCHEME),
+      claims: asl.find(AUTH_CLAIMS),
+      hasToken: asl.find(AUTH_TOKEN) !== undefined,
+      userId: isolatedCtx.userId,
+      handover: isolated.$leyyo.handoverOf('isolated-test.area'),
+    };
   }
 
   /** The stamp back, with a note of the server-set fields the worker received. */
