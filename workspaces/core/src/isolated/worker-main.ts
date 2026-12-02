@@ -12,7 +12,7 @@ import type { AnyClass } from '../registry/registry.ts';
 import { isolatedCodec } from './codec.ts';
 import { IsolatedAbortedError } from './isolated-aborted.error.ts';
 import { IsolatedTimeoutError } from './isolated-timeout.error.ts';
-import { isIsolatedClass, isolated } from './isolated.ts';
+import { isIsolatedClass, isolated, type IsolatedInvoker } from './isolated.ts';
 import type { IsolatedCall, ToWorkerMessage } from './messages.ts';
 import { isolatedRelay } from './relay.ts';
 import { isolatedWorkerBridge } from './worker-bridge.ts';
@@ -72,6 +72,18 @@ class IsolatedWorkerMain {
         container.provide(cls, { useClass: cls as ConcreteType });
       }
       await lifecycle.start();
+      const args = call.args.map((a) => isolatedCodec.decodeValue(a));
+      if (call.invoker !== undefined) {
+        const invoker = this._invokerOf(call.invoker);
+        const answer: unknown = await isolatedCodec.runInContext(call.context, (): unknown =>
+          invoker(cls, call.method, args),
+        );
+        isolatedWorkerBridge.send(this._port, {
+          type: 'result',
+          value: isolatedCodec.encodeValue(answer),
+        });
+        return;
+      }
       const instance = container.get(cls) as Record<string, unknown>;
       const method = instance[call.method];
       if (typeof method !== 'function') {
@@ -85,7 +97,6 @@ class IsolatedWorkerMain {
           },
         );
       }
-      const args = call.args.map((a) => isolatedCodec.decodeValue(a));
       const result: unknown = await isolatedCodec.runInContext(call.context, (): unknown =>
         Reflect.apply(method, instance, args),
       );
@@ -102,6 +113,27 @@ class IsolatedWorkerMain {
     } finally {
       await this._stop();
     }
+  }
+
+  /**
+   * The invoker of an area the call names, which a module the class imports defined.
+   * @throws {DeveloperError} `leyyo.core.isolated.unknown-invoker`.
+   */
+  private _invokerOf(name: string): IsolatedInvoker {
+    const invoker = isolated.$leyyo.invokerOf(name);
+    if (invoker === undefined) {
+      throw new DeveloperError(
+        'leyyo.core.isolated.unknown-invoker',
+        `No module of the isolated worker of ${this._data.target.fqn} defines the invoker ${name}`,
+        {
+          fqn: this._data.target.fqn,
+          invoker: name,
+          hint: 'An area runs its isolated calls through an invoker its package defines when it is imported; the worker imports only the module of the class, which did not import that package (or one too old to define it).',
+          fix: `Import the decorators of the area from its package in the module of ${this._data.target.fqn}, and update the package.`,
+        },
+      );
+    }
+    return invoker;
   }
 
   /** Takes a message of the main thread: an abort, a change of the config, a relayed answer. */

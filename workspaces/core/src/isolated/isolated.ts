@@ -15,7 +15,12 @@ import { isolatedCodec } from './codec.ts';
 import { IsolatedAbortedError } from './isolated-aborted.error.ts';
 import { IsolatedTimeoutError } from './isolated-timeout.error.ts';
 import { IsolatedWorkerError } from './isolated-worker.error.ts';
-import type { FromWorkerMessage, IsolatedCall, ToWorkerMessage } from './messages.ts';
+import type {
+  FromWorkerMessage,
+  IsolatedCall,
+  IsolatedMeasurement,
+  ToWorkerMessage,
+} from './messages.ts';
 import { isolatedRelay, type IsolatedRelay } from './relay.ts';
 import {
   ISOLATED_MARKER,
@@ -122,7 +127,23 @@ export interface IsolatedRunOptions {
    * call.
    */
   readonly onNotice?: (value: unknown) => void;
+  /**
+   * The name of the invoker the worker runs the call through, instead of calling `method` on an
+   * instance of the class: an area that runs its own handlers in workers (a route of a controller,
+   * a job of a queue worker) defines it in the worker, where the module of the class imports the
+   * area's package (`isolated.$leyyo.defineInvoker`). The invoker gets the class, `method` and the
+   * arguments, and its result is the answer. A name no module of the worker defined fails the call
+   * (`leyyo.core.isolated.unknown-invoker`).
+   */
+  readonly invoker?: string;
 }
+
+/**
+ * Runs a call in an isolated worker for an area: gets the class the worker loaded, the method the
+ * caller named (for an area, any name it agrees on with its caller, e.g. the key of a route) and
+ * the arguments, in the context of the call, after the worker's lifecycle started.
+ */
+export type IsolatedInvoker = (cls: AnyClass, method: string, args: readonly unknown[]) => unknown;
 
 /** A typed handle on an isolated class: names it once, then runs its methods in workers. */
 export interface IsolatedEntry<T> {
@@ -206,8 +227,15 @@ export interface IsolatedRunner {
    * @internal
    */
   readonly $leyyo: IsolatedRunnerLeyyo;
-  /** Only for tests: terminates the workers. */
+  /** Only for tests: terminates the workers and forgets the options of `$testUseExecArgv`. */
   $testReset(): Promise<void>;
+  /**
+   * Only for tests: the Node.js options of the workers of calls that give none (`execArgv`), e.g.
+   * `['--import', 'tsx']` for a test of an area whose calls the area makes. A worker inherits the
+   * options the process started with, never a change of `process.execArgv`, and the test process
+   * of Vitest has no loader of TypeScript.
+   */
+  $testUseExecArgv(execArgv: readonly string[] | undefined): void;
 }
 
 /**
@@ -219,6 +247,15 @@ export interface IsolatedRunnerLeyyo {
   useSignal(signal: AbortSignal): void;
   /** Sets what sends the notices of this worker to the main thread; the worker's start does it. */
   useNotifier(send: (value: unknown) => void): void;
+  /**
+   * Defines an invoker by name (`IsolatedRunOptions.invoker`): the package of an area calls it at
+   * its import, so it exists in every worker whose class imports that package. The same function
+   * may be defined again (a module loaded twice).
+   * @throws {DeveloperError} `leyyo.core.isolated.invoker-taken` for another function of the name.
+   */
+  defineInvoker(name: string, invoker: IsolatedInvoker): void;
+  /** The invoker of the name; `undefined` when no module of this thread defined it. */
+  invokerOf(name: string): IsolatedInvoker | undefined;
 }
 
 const log = logger.named('leyyo.core.IsolatedRunner');
@@ -262,6 +299,10 @@ class IsolatedRunnerImpl implements IsolatedRunner {
   private readonly _running = new Set<Running>();
   private _signal: AbortSignal | undefined;
   private _notifier: ((value: unknown) => void) | undefined;
+  /** The invokers of the areas, by name; kept by a test reset, as the modules that defined them. */
+  private readonly _invokers = new Map<string, IsolatedInvoker>();
+  /** The options of the workers of calls that give none, set by a test. */
+  private _testExecArgv: readonly string[] | undefined;
 
   constructor() {
     // A change of the config on the main thread reaches the workers alive.
@@ -293,6 +334,22 @@ class IsolatedRunnerImpl implements IsolatedRunner {
     useNotifier: (send) => {
       this._notifier = send;
     },
+    defineInvoker: (name, invoker) => {
+      const given = this._invokers.get(name);
+      if (given !== undefined && given !== invoker) {
+        throw new DeveloperError(
+          'leyyo.core.isolated.invoker-taken',
+          `Another invoker of isolated calls is defined as ${name}`,
+          {
+            name,
+            hint: 'An area runs its calls in workers through the one invoker of its name; two of one name would run the calls of two areas alike.',
+            fix: `Give the invoker a name of its own area (leyyo.http.route, leyyo.queue.job), defined once by the module of the area.`,
+          },
+        );
+      }
+      this._invokers.set(name, invoker);
+    },
+    invokerOf: (name) => this._invokers.get(name),
   };
 
   notify(value: unknown): void {
@@ -318,6 +375,7 @@ class IsolatedRunnerImpl implements IsolatedRunner {
       (options.timeoutMs === undefined ? undefined : Date.now() + options.timeoutMs);
     const handover = config.$leyyo.handover();
     const call: IsolatedCall = {
+      ...(options.invoker === undefined ? {} : { invoker: options.invoker }),
       method,
       args: args.map((a) => isolatedCodec.encodeValue(a)),
       context: isolatedCodec.captureContext(deadline),
@@ -327,12 +385,13 @@ class IsolatedRunnerImpl implements IsolatedRunner {
       target: { fqn: target.fqn, url: this._resolve(target.url) },
       call,
     };
+    const execArgv = options.execArgv ?? this._testExecArgv;
     const worker = new Worker(WORKER_URL, {
       workerData: { [ISOLATED_MARKER]: data },
       env: this._envOf(handover.hidden),
       // Only when the caller sets it: Node refuses process-wide options (`--expose-gc`) given to a
       // worker explicitly, while a worker without the option inherits them all, loaders included.
-      ...(options.execArgv === undefined ? {} : { execArgv: [...options.execArgv] }),
+      ...(execArgv === undefined ? {} : { execArgv: [...execArgv] }),
       ...(options.resourceLimits === undefined ? {} : { resourceLimits: options.resourceLimits }),
     });
     const running: Running = { worker, layers: JSON.stringify(handover.layers) };
@@ -384,8 +443,10 @@ class IsolatedRunnerImpl implements IsolatedRunner {
           case 'log':
             logger.$leyyo.accept(message.record);
             break;
-          case 'metric':
-            this._measure(message);
+          case 'metrics':
+            for (const item of message.items) {
+              this._measure(item);
+            }
             break;
           case 'notice':
             if (!isSettled && options.onNotice !== undefined) {
@@ -456,11 +517,16 @@ class IsolatedRunnerImpl implements IsolatedRunner {
     await this.terminateAll();
     this._signal = undefined;
     this._notifier = undefined;
+    this._testExecArgv = undefined;
     isolatedRelay.$testReset();
   }
 
+  $testUseExecArgv(execArgv: readonly string[] | undefined): void {
+    this._testExecArgv = execArgv;
+  }
+
   /** Measures a metric of a worker in the metrics of this process. */
-  private _measure(message: Extract<FromWorkerMessage, { type: 'metric' }>): void {
+  private _measure(message: IsolatedMeasurement): void {
     const metric = metricFactory.$leyyo.obtain(message.kind, message.spec);
     if (message.op === 'observe') {
       metric.observe(message.labels, message.value ?? 0);

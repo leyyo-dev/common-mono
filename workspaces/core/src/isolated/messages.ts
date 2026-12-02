@@ -8,6 +8,8 @@ import type { CarriedContext, CarriedError, CarriedValue } from './codec.ts';
  * @internal
  */
 export interface IsolatedCall {
+  /** The invoker of an area that runs the call (`IsolatedRunOptions.invoker`). */
+  readonly invoker?: string;
   readonly method: string;
   readonly args: readonly CarriedValue[];
   readonly context: CarriedContext;
@@ -46,21 +48,27 @@ export type RelayCallMessage =
   | { readonly type: 'relay-abort'; readonly id: number };
 
 /**
- * What an isolated worker sends the main thread: its log lines and measurements, the notices of
+ * One measurement of a metric in an isolated worker; the worker sends those of a turn of its event
+ * loop in one message.
+ * @internal
+ */
+export interface IsolatedMeasurement {
+  readonly kind: 'counter' | 'histogram' | 'gauge';
+  readonly spec: MetricSpec;
+  readonly op: 'inc' | 'dec' | 'observe';
+  readonly labels: MetricLabels;
+  readonly value: number | undefined;
+}
+
+/**
+ * What an isolated worker sends the main thread: its log lines and measurements (those of a turn of its event loop in one message), the notices of
  * its call (`isolated.notify`), the answer of its call, that it stopped, and its relayed calls
  * (`isolated.relay`).
  * @internal
  */
 export type FromWorkerMessage =
   | { readonly type: 'log'; readonly record: LogRecord }
-  | {
-      readonly type: 'metric';
-      readonly kind: 'counter' | 'histogram' | 'gauge';
-      readonly spec: MetricSpec;
-      readonly op: 'inc' | 'dec' | 'observe';
-      readonly labels: MetricLabels;
-      readonly value: number | undefined;
-    }
+  | { readonly type: 'metrics'; readonly items: readonly IsolatedMeasurement[] }
   | { readonly type: 'notice'; readonly value: CarriedValue }
   | { readonly type: 'result'; readonly value: CarriedValue }
   | { readonly type: 'failure'; readonly error: CarriedError }

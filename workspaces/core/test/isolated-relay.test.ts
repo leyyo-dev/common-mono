@@ -11,6 +11,7 @@ import {
   type IsolatedRunOptions,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
+import type { Nester } from './fixtures/isolated/nested.ts';
 import type { RelayUser } from './fixtures/isolated/relay-user.ts';
 import { isolatedCtx, Period } from './fixtures/isolated/shared.ts';
 
@@ -130,5 +131,25 @@ describe('isolated relay', { timeout: 30_000 }, () => {
     await assert.rejects(running, IsolatedAbortedError);
     await testTool.until(() => reasons.length === 2, { timeoutMs: 10_000 });
     assert.equal(reasons[1], 'IsolatedAbortedError');
+  });
+
+  test('[common-t1686] the relayed calls of a nested worker reach the main thread through its parent', async () => {
+    loadConfig();
+    const seen: unknown[] = [];
+    isolated.relay.register('isolated-test.echo', (payload) => {
+      seen.push(payload);
+      return payload;
+    });
+    const nester = isolated.entry<Nester>(
+      'isolated-test.Nester',
+      new URL('./fixtures/isolated/nested.ts', import.meta.url),
+    );
+    const answers = await nester.run('sendAll', [2], OPTIONS);
+    assert.equal(seen.length, 2);
+    // The middle worker passes the call on as it came: the DTO reaches the main thread as its class,
+    // though the middle worker does not know the class.
+    assert.ok(seen[0] instanceof Period);
+    testMatch.like(answers.answers[0], { month: '2026-11' });
+    testMatch.same(answers.answers[1], { n: 1 });
   });
 });

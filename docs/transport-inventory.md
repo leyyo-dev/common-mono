@@ -17,13 +17,13 @@ start off loopback unless the connection has `insecure: { reason }`.
 
 ## security-mono
 
-- jwt — **known** P: the JWKS URL is only checked to be absolute, `http://` passes —
+- jwt — **known**, done in phase 1 (2026-12-02), P: the JWKS URL is only checked to be absolute, `http://` passes —
   `jwt/src/jwt-security-provider.ts:389`, `jwt/src/remote-key-set.ts:72` — any scheme — `https://`
   only; refuse `http://` off loopback.
 
 ## http-mono
 
-- base (`HttpClient`) — P C: `baseUrl` takes `http://` for every client, tokens and API keys of
+- base (`HttpClient`) — done in phase 1 (2026-12-02), P C: `baseUrl` takes `http://` for every client, tokens and API keys of
   callers included — `base/src/client.ts:63`, `:424` — any `http(s)` — report the scheme; refuse
   `http://` off loopback for clients that carry credentials (the cluster-internal case needs
   `insecure`).
@@ -67,7 +67,7 @@ start off loopback unless the connection has `insecure: { reason }`.
 
 ## email-mono
 
-- smtp — **known** T C: `secure` defaults to `false`; STARTTLS only "when the server offers it"
+- smtp — **known**, done in phase 1 (2026-12-02), T C: `secure` defaults to `false`; STARTTLS only "when the server offers it"
   (opportunistic), AUTH may go plain — `smtp/src/smtp.ts:201`, `smtp/README.md:61` — opportunistic —
   `requireTLS` unless `secure`; report `opportunistic`; refuse it.
 - smtp — V: TLS objects (`rejectUnauthorized`) go to `.native(...)` — `smtp/src/config/smtp.config.ts:8`
@@ -104,11 +104,11 @@ start off loopback unless the connection has `insecure: { reason }`.
 
 ## sql-mono
 
-- postgres — **known** T: TLS off unless `ssl` is set — `postgres/src/config/postgres.config.ts:41`,
+- postgres — **known**, done in phase 1 (2026-12-02), T: TLS off unless `ssl` is set — `postgres/src/config/postgres.config.ts:41`,
   `postgres/src/postgres.ts:378` — none — verified TLS by default.
-- postgres — **known** R V: README shows `ssl: { rejectUnauthorized: false }` — `postgres/README.md:59`
+- postgres — **known**, done in phase 1 (2026-12-02), R V: README shows `ssl: { rejectUnauthorized: false }` — `postgres/README.md:59`
   — — show a custom CA.
-- mysql — **known** R V: README shows `ssl: { rejectUnauthorized: false }` — `mysql/README.md:48` — —
+- mysql — **known**, done in phase 1 (2026-12-02), R V: README shows `ssl: { rejectUnauthorized: false }` — `mysql/README.md:48` — —
   show a custom CA.
 - mysql — T: TLS off unless `ssl` is set — `mysql/src/mysql.ts:466` — none — verified by default.
 - mssql — R V: README shows `trustServerCertificate: true` — `mssql/README.md:48` — — show a CA.
@@ -221,7 +221,7 @@ start off loopback unless the connection has `insecure: { reason }`.
 
 ## graphdb-mono
 
-- gremlin — **known** P C: `ws://` with a plain-text SASL authenticator — `gremlin/src/gremlin.ts:523`
+- gremlin — **known**, done in phase 1 (2026-12-02), P C: `ws://` with a plain-text SASL authenticator — `gremlin/src/gremlin.ts:523`
   — the URL's — require `wss://` with credentials.
 - gremlin — V: `rejectUnauthorized` is a documented option — `gremlin/src/gremlin.ts:37` — true — report `unverified`.
 - dgraph — T C V: `sslmode` defaults to `disable` (dgraph-js `createInsecure`); `require` skips the

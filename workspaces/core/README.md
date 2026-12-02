@@ -1659,9 +1659,10 @@ broker, a queue or an MQTT connection would cost it a handshake per call and a s
 clients next to the main thread's. Work that must go out on the main thread's open connections
 goes there through the relay, a request and answer channel from the worker to the main thread.
 The messaging areas use it for their producers, so a class in a worker publishes as it would on
-the main thread. The classes an area runs in a worker by itself are the scheduler's
-`@Lazy() @Isolated()` jobs; a listener, a queue worker, a subscriber or a controller runs on the
-main thread and calls an isolated class through `isolated.entry`.
+the main thread. The classes an area runs in a worker by itself are the `@Lazy() @Isolated()`
+jobs of the scheduler, queue workers (each job) and controllers (each call); a listener or a
+subscriber runs on the main thread and calls an isolated class through its handle
+(`leyyo gen` writes one per plain `@Isolated()` class in `src/leyyo.isolated.gen.ts`).
 
 ```ts
 @Isolated()
@@ -1712,7 +1713,9 @@ What is not relayed:
 - The calls that are no producer: the broker's `ensureTopics` and `replay`, the queue's
   `listFailed`, `retryFailed` and `findJob`, the MQTT `clearRetained`. Make them on the main
   thread.
-- No nested relay: a call goes from a worker to the main thread only.
+- A worker that starts a worker of its own (a nested `isolated.run`) passes the relayed calls of
+  that worker on to the main thread as they came, unless it registered a handler of the name
+  itself: a DTO the middle worker does not know keeps its class both ways.
 
 Other work can use the same channel. The main thread registers a handler by name; a worker calls
 it and gets its answer:
@@ -1745,9 +1748,26 @@ const id = await isolated.relay.call('velo.shop.audit', entry, { signal });
 its record: `leyyo gen` writes `url` and `isolated: true` on it ("Lazy classes from records"
 above), the area starts the class from the record at start and runs each use in a worker through
 `isolated.entry(record.fqn, record.url)`, so the main thread never imports it. The scheduler does
-so for its jobs (the README of `@leyyo/scheduler`, "An isolated job"). The worker imports the class
-on purpose, so its start gives no `leyyo.core.lazy.loaded.at.start`. Under `LEYYO_LAZY=off` the
-class loads before the start like every lazy class, and its area runs it on the main thread.
+so for its jobs (the README of `@leyyo/scheduler`, "An isolated job"), the queue for its workers
+and the server for its controllers (their READMEs, common-1463).
+
+- An area whose handlers are not methods of a base class of its own (a route, a job of a queue
+  worker) runs them through an invoker: `isolated.run(target, key, args, { invoker })` names it
+  (`IsolatedRunOptions.invoker`), and the package of the area defines it when it is imported
+  (`isolated.$leyyo.defineInvoker(name, (cls, key, args) => ...)`), so it exists in every worker
+  whose class imports that package. The worker loads and checks the class as for any call, starts
+  its lifecycle and calls the invoker in the context of the call. A name no module of the worker
+  defined is `leyyo.core.isolated.unknown-invoker`; another function under a defined name is
+  `leyyo.core.isolated.invoker-taken`.
+- The hosts of these areas do nothing in a worker (no port, no consumer, no signals): the worker
+  answers one call of the main thread.
+- The measurements of a worker's metrics go to the main thread in one message per turn of its
+  event loop, sent before its answer and before it ends.
+- Tests of an area run its workers with the loaders of the test process through
+  `isolated.$testUseExecArgv(['--import', 'tsx'])`: a worker inherits the options the process
+  started with, never a change of `process.execArgv`, and the area gives its runs none. The worker imports the class
+  on purpose, so its start gives no `leyyo.core.lazy.loaded.at.start`. Under `LEYYO_LAZY=off` the
+  class loads before the start like every lazy class, and its area runs it on the main thread.
 
 **Why it is built so.**
 
@@ -2011,6 +2031,77 @@ const serving = await healthChecks.isReady(); // UP or DEGRADED; true without a 
   nothing.
 - Tests plug in a recording fake, `testTool.infra()` of `@leyyo/core/testing`, and reset the core
   after each test (`testResets.$testRun()`, or `$testReset()` of the three).
+
+## Transport policy: connections that leave the machine
+
+Every connection a driver opens goes through one decision of the core, `transportPolicy`
+(todo common-1660): secure by default, whatever the environment. A driver reports what it is about
+to open (its kind, its address, how it is protected, whether it carries credentials) and the core
+decides; no driver reads the environment itself.
+
+| The connection                                                  | Decision                                                                                  |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| TLS with the certificate verified (`verified`)                  | goes anywhere                                                                             |
+| to loopback: `127.0.0.0/8`, `::1`, `localhost`, a Unix socket   | goes as it is: a developer machine and its containers need no setting                     |
+| anything else (`none`, `opportunistic`, `unverified`)           | refused, `leyyo.core.transport.refused`, unless the connection has an exception           |
+| with an exception, `insecure: { reason }`, `development`/`test` | accepted; a blank reason too                                                              |
+| with an exception, `staging`/`production`                       | accepted with a reason; a blank one is refused at start, `leyyo.core.transport.no-reason` |
+
+The environment is `deployment.environment`: `DEPLOY_ENV`, else `NODE_ENV`, and `production` while
+neither is stated. Every exception accepted is warned about once
+(`leyyo.core.transport.exception`, in every environment), kept in `transportPolicy.exceptions()`
+and listed in the health output: the non-critical check `transport-exceptions` answers `UP` with
+the list in its details (kind, name, host and port, protection, credentials, reason, environment).
+Errors and the listing never show a user, a password, a path or a query of an address.
+
+```ts
+import { transportPolicy } from '@leyyo/core';
+
+// In a driver, before it opens the connection, after its defaults and `.native(...)`:
+transportPolicy.check({
+  kind: 'postgres',
+  name: this.name,
+  address: options.host,
+  tls: 'verified', // 'none' | 'opportunistic' | 'verified' | 'unverified'
+  hasCredentials: options.password !== undefined,
+  insecure: options.insecure, // { reason } from the options or <PREFIX>_INSECURE_REASON
+  setting: 'SQL_POSTGRES_* or .configure({ ... })',
+});
+```
+
+- The exception is per connection and says why: `insecure: { reason: 'mTLS by the Istio sidecar' }`
+  in code, or `<PREFIX>_INSECURE_REASON` through the config class `TransportInsecureConfig`
+  (`@Field(TransportInsecureConfig) insecure!: TransportInsecureConfig` in a driver's config). An
+  unset reason is no exception.
+- A whole network can be trusted once for the deployment instead of an exception per client:
+  `TRANSPORT_TRUSTED_HOSTS` (hosts and `*.domains`, separated by `;`) with
+  `TRANSPORT_TRUSTED_REASON` (`TransportConfig`). A connection whose host matches counts as an
+  exception with that reason: listed in `exceptions()` (with `trustedHost`, the pattern) and the
+  health output like any other, warned about once per pattern
+  (`leyyo.core.transport.trusted`). The reason follows the same rules: a blank one passes in
+  `development` and `test`, and is refused in `staging` and `production`
+  (`leyyo.core.transport.no-reason`, at the check of the first matching connection). A pattern
+  is an exact host or a leading `*.` matched on whole labels: `*.svc` matches `orders.prod.svc`,
+  never `evilsvc.com` or `svc`; no other wildcard, no regular expression, no IP range (a pattern
+  of another form refuses the `TRANSPORT` section at the load). The connection's own `insecure`
+  wins over it. Empty by default, so nothing is trusted unless the deployment says so. In
+  Kubernetes behind a service mesh doing mTLS:
+
+  ```yaml
+  env:
+    - name: TRANSPORT_TRUSTED_HOSTS
+      value: '*.svc.cluster.local;*.svc'
+    - name: TRANSPORT_TRUSTED_REASON
+      value: 'service mesh mTLS (Istio)'
+  ```
+
+- There are no per-environment defaults: a driver's default is the secure one in every environment
+  (verified TLS off loopback); only the exception loosens it.
+- `transportPolicy.isLoopback(address)` and `hostOf(address)` read URLs, `host[:port]`,
+  `[v6]:port` and socket paths the same way `check` does.
+- Drivers that report so far (phase 1): `HttpClient` of `@leyyo/http` (every client that rides it),
+  the JWKS of `@leyyo/security-jwt`, `@leyyo/email-smtp`, `@leyyo/graphdb-gremlin`,
+  `@leyyo/sql-postgres`. The others follow (phase 2, [transport-inventory.md](../../docs/transport-inventory.md)).
 
 ## Network error codes
 

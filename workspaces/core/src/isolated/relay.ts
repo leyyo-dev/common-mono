@@ -1,6 +1,6 @@
 import { DeveloperError, type BaseError } from '../errors/base.error.ts';
 import { kindTool } from '../errors/kind.ts';
-import { isolatedCodec } from './codec.ts';
+import { isolatedCodec, type CarriedContext, type CarriedValue } from './codec.ts';
 import { IsolatedAbortedError } from './isolated-aborted.error.ts';
 import type { FromWorkerMessage, RelayAnswerMessage, RelayCallMessage } from './messages.ts';
 
@@ -76,7 +76,8 @@ export interface IsolatedRelayLeyyo {
   answer(message: RelayAnswerMessage): void;
   /**
    * Takes a relayed call, or the abort of one, of the worker `owner` on the main thread; `reply`
-   * posts the answer to that worker (it throws for a value that cannot be cloned).
+   * posts the answer to that worker (it throws for a value that cannot be cloned). In a worker it
+   * takes those of a worker it started (a nested run) and relays them on to the main thread.
    */
   accept(
     message: RelayCallMessage,
@@ -96,6 +97,8 @@ interface Registered {
 /** A call of the worker waiting for its answer. */
 interface Waiting {
   readonly name: string;
+  /** Answered with the message as it came (a call passed on for a nested worker). */
+  readonly isCarried: boolean;
   readonly resolve: (value: unknown) => void;
   readonly reject: (error: unknown) => void;
   readonly cleanup: () => void;
@@ -183,7 +186,40 @@ class IsolatedRelayImpl implements IsolatedRelay {
         ),
       );
     }
-    const signals = [options.signal, this._signal].filter((s) => s !== undefined);
+    return this._post(
+      send,
+      name,
+      isolatedCodec.encodeValue(payload),
+      isolatedCodec.captureContext(this._deadline),
+      [options.signal],
+      false,
+    );
+  }
+
+  $testReset(): void {
+    this._handlers.clear();
+    for (const waiting of this._waiting.values()) {
+      waiting.cleanup();
+    }
+    this._waiting.clear();
+    for (const owner of [...this._running.keys()]) {
+      this._release(owner);
+    }
+  }
+
+  /**
+   * Posts a relayed call to the main thread and waits for its answer: decoded, or the answer
+   * message as it came when `isCarried` (a call passed on for a nested worker).
+   */
+  private _post(
+    send: (message: FromWorkerMessage) => void,
+    name: string,
+    payload: CarriedValue,
+    context: CarriedContext,
+    given: readonly (AbortSignal | undefined)[],
+    isCarried: boolean,
+  ): Promise<unknown> {
+    const signals = [...given, this._signal].filter((s) => s !== undefined);
     const aborted = signals.find((s) => s.aborted);
     if (aborted !== undefined) {
       return Promise.reject(this._abortReason(aborted, name));
@@ -212,14 +248,14 @@ class IsolatedRelayImpl implements IsolatedRelay {
       signals.forEach((s) => {
         s.addEventListener('abort', onAbort, { once: true });
       });
-      this._waiting.set(id, { name, resolve, reject, cleanup });
+      this._waiting.set(id, { name, isCarried, resolve, reject, cleanup });
       try {
         send({
           type: 'relay',
           id,
           name,
-          payload: isolatedCodec.encodeValue(payload),
-          context: isolatedCodec.captureContext(this._deadline),
+          payload,
+          context,
         });
       } catch (e) {
         this._waiting.delete(id);
@@ -240,17 +276,6 @@ class IsolatedRelayImpl implements IsolatedRelay {
     });
   }
 
-  $testReset(): void {
-    this._handlers.clear();
-    for (const waiting of this._waiting.values()) {
-      waiting.cleanup();
-    }
-    this._waiting.clear();
-    for (const owner of [...this._running.keys()]) {
-      this._release(owner);
-    }
-  }
-
   /** Settles the waiting call of an answer; an answer of a call aborted meanwhile is dropped. */
   private _answer(message: RelayAnswerMessage): void {
     const waiting = this._waiting.get(message.id);
@@ -259,6 +284,10 @@ class IsolatedRelayImpl implements IsolatedRelay {
     }
     this._waiting.delete(message.id);
     waiting.cleanup();
+    if (waiting.isCarried) {
+      waiting.resolve(message);
+      return;
+    }
     if (message.type === 'relay-result') {
       waiting.resolve(isolatedCodec.decodeValue(message.value));
       return;
@@ -287,8 +316,11 @@ class IsolatedRelayImpl implements IsolatedRelay {
       return;
     }
     const { id, name } = message;
-    const registered = this._handlers.get(name);
-    if (registered === undefined) {
+    // In a worker, the call of a worker it started (a nested `isolated.run`) goes on to the main
+    // thread, unless this worker handles the name itself.
+    const handler = this._handlers.get(name)?.handler;
+    const send = this._send;
+    if (handler === undefined && send === undefined) {
       this._reply(reply, id, {
         error: new DeveloperError(
           'leyyo.core.isolated.relay.unknown',
@@ -308,7 +340,9 @@ class IsolatedRelayImpl implements IsolatedRelay {
       this._running.set(owner, calls);
     }
     calls.set(id, { name, controller });
-    const done = (answer: { value: unknown } | { error: unknown }): void => {
+    const done = (
+      answer: { value: unknown } | { error: unknown } | { carried: RelayAnswerMessage },
+    ): void => {
       const running = this._running.get(owner);
       running?.delete(id);
       if (running?.size === 0) {
@@ -319,11 +353,26 @@ class IsolatedRelayImpl implements IsolatedRelay {
         this._reply(reply, id, answer);
       }
     };
+    if (handler === undefined) {
+      // Passed on as it came, so a DTO this worker does not know keeps its class both ways (`send`
+      // is set: without a handler and outside a worker the call was refused above).
+      if (send !== undefined) {
+        this._post(send, name, message.payload, message.context, [controller.signal], true).then(
+          (answer) => {
+            done({ carried: answer as RelayAnswerMessage });
+          },
+          (e: unknown) => {
+            done({ error: e });
+          },
+        );
+      }
+      return;
+    }
     let result: unknown;
     try {
       const payload = isolatedCodec.decodeValue(message.payload);
       result = isolatedCodec.runInContext(message.context, () =>
-        registered.handler(payload, controller.signal),
+        handler(payload, controller.signal),
       );
     } catch (e) {
       done({ error: e });
@@ -343,8 +392,16 @@ class IsolatedRelayImpl implements IsolatedRelay {
   private _reply(
     reply: (message: RelayAnswerMessage) => void,
     id: number,
-    answer: { value: unknown } | { error: unknown },
+    answer: { value: unknown } | { error: unknown } | { carried: RelayAnswerMessage },
   ): void {
+    if ('carried' in answer) {
+      try {
+        reply({ ...answer.carried, id });
+      } catch {
+        // The worker has ended; nothing is left to tell.
+      }
+      return;
+    }
     try {
       reply(
         'value' in answer

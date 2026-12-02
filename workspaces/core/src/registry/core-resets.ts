@@ -22,6 +22,7 @@ import { developerWarnings } from '../log/developer-warnings.ts';
 import { logger } from '../log/logger.ts';
 import { drainNeeds } from '../infra/drain-needs.ts';
 import { healthChecks } from '../infra/health-checks.ts';
+import { transportPolicy } from '../infra/transport-policy.ts';
 import { metricFactory } from '../infra/metric-factory.ts';
 import { knownPii } from '../pipeline/known-pii.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
@@ -75,6 +76,9 @@ testResets.register('leyyo.core.connections', () => {
 });
 testResets.register('leyyo.core.health-checks', () => {
   healthChecks.$testReset();
+});
+testResets.register('leyyo.core.transport-policy', () => {
+  transportPolicy.$testReset();
 });
 testResets.register('leyyo.core.metric-factory', () => {
   metricFactory.$testReset();

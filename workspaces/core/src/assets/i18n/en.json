@@ -287,6 +287,12 @@
     "outbound": "Outbound",
     "mixed": "Mixed"
   },
+  "leyyo.core.TransportTls": {
+    "none": "None",
+    "opportunistic": "Opportunistic",
+    "verified": "Verified",
+    "unverified": "Unverified"
+  },
   "leyyo.core.DeprecationKind": {
     "class": "Class",
     "method": "Method",

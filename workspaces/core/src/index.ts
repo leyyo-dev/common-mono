@@ -55,6 +55,17 @@ export {
   type MetricSpec,
 } from './infra/metric-factory.ts';
 export { drainNeeds, type DrainBackend, type DrainNeeds } from './infra/drain-needs.ts';
+export {
+  transportPolicy,
+  type TransportConnection,
+  type TransportException,
+  type TransportInsecure,
+  type TransportPolicy,
+  type TransportVerdict,
+} from './infra/transport-policy.ts';
+export { TransportInsecureConfig } from './infra/transport-insecure.config.ts';
+export { TransportConfig } from './config/transport.config.ts';
+export { TransportTlsItems, type TransportTls } from './infra/transport-tls.ts';
 export { developerWarnings, type DeveloperWarnings } from './log/developer-warnings.ts';
 export { WarningSettings } from './log/warning.settings.ts';
 export {
@@ -413,6 +424,7 @@ export {
   isolated,
   type IsolatedArgs,
   type IsolatedEntry,
+  type IsolatedInvoker,
   type IsolatedMethod,
   type IsolatedRelay,
   type IsolatedRelayCallOptions,

@@ -23,6 +23,7 @@ import {
   type MetricBackend,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
+import type { Invocation, Invoked } from './fixtures/isolated/invoked.ts';
 import type { Plain, Report } from './fixtures/isolated/report.ts';
 import { isolatedCtx, Ledger, Period, Stamp, Summary } from './fixtures/isolated/shared.ts';
 
@@ -218,6 +219,67 @@ describe('isolated workers', { timeout: 30_000 }, () => {
     await lifecycle.stop();
     assert.equal(isolated.running, 0);
     assert.ok((await hanging) instanceof IsolatedWorkerError);
+  });
+
+  test('[common-t1684] runs a call through the invoker of an area, its measurements batched to the main thread', async () => {
+    let counted = 0;
+    metricFactory.use({
+      createCounter: () => ({
+        inc: () => {
+          counted++;
+        },
+      }),
+      createHistogram: () => ({ observe: () => undefined }),
+      createGauge: () => ({ inc: () => undefined, dec: () => undefined }),
+    });
+    loadConfig();
+    const invoked = isolated.entry<Invoked>(
+      'isolated-test.Invoked',
+      new URL('./fixtures/isolated/invoked.ts', import.meta.url),
+    );
+    const { answer, correlationId } = await asl.run('cron', async () => ({
+      answer: (await isolated.run({ fqn: invoked.fqn, url: invoked.url }, 'route-key', [21], {
+        ...OPTIONS,
+        invoker: 'isolated-test.invoke',
+      })) as Invocation,
+      correlationId: asl.correlationId,
+    }));
+    testMatch.same(answer, {
+      cls: 'Invoked',
+      method: 'route-key',
+      args: [21],
+      isWorker: true,
+      correlationId,
+      result: 42,
+    });
+    // The 50 measurements of the call arrived before its answer.
+    assert.equal(counted, 50);
+  });
+
+  test('[common-t1685] refuses an invoker no module of the worker defines', async () => {
+    loadConfig();
+    const thrown = await isolated
+      .run({ fqn: report.fqn, url: report.url }, 'summarize', [], {
+        ...OPTIONS,
+        invoker: 'isolated-test.none',
+      })
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    assert.ok(thrown instanceof DeveloperError);
+    assert.equal(thrown.code, 'leyyo.core.isolated.unknown-invoker');
+    // The main thread defines invokers too; another function of a name is refused.
+    const invoker = (): undefined => undefined;
+    isolated.$leyyo.defineInvoker('isolated-test.main', invoker);
+    isolated.$leyyo.defineInvoker('isolated-test.main', invoker);
+    assert.equal(isolated.$leyyo.invokerOf('isolated-test.main'), invoker);
+    assert.throws(
+      () => {
+        isolated.$leyyo.defineInvoker('isolated-test.main', () => undefined);
+      },
+      testMatch.error({ code: 'leyyo.core.isolated.invoker-taken' }),
+    );
   });
 
   test('[common-t1649] a DTO keeps its server-set fields into the worker and back', async () => {

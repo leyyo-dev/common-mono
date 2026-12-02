@@ -12,6 +12,7 @@ import { LogLevelItems } from './log/log-level.ts';
 import { defineLiteral } from './types/type-registry.ts';
 import { ExtraModeItems } from './pipeline/extra-mode.ts';
 import { ConnectionDirectionItems } from './provider/connection-direction.ts';
+import { TransportTlsItems } from './infra/transport-tls.ts';
 import { DeprecationKindItems } from './registry/deprecation-kind.ts';
 
 defineLiteral(LanguageCodeItems, 'leyyo.core.LanguageCode');
@@ -25,4 +26,5 @@ defineLiteral(MessagingRoleItems, 'leyyo.core.MessagingRole');
 defineLiteral(LogFormatItems, 'leyyo.core.LogFormat');
 defineLiteral(LogLevelItems, 'leyyo.core.LogLevel');
 defineLiteral(ConnectionDirectionItems, 'leyyo.core.ConnectionDirection');
+defineLiteral(TransportTlsItems, 'leyyo.core.TransportTls');
 defineLiteral(DeprecationKindItems, 'leyyo.core.DeprecationKind');

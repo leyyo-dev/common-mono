@@ -163,3 +163,41 @@ at its version in `HEAD` or moves the version of a package that did not change.
   aborts its handlers still running. An unknown name is `leyyo.core.isolated.relay.unknown`, a call
   on the main thread `leyyo.core.isolated.relay.not-a-worker`. A relayed broker publish costs about
   25 µs over a direct one (measured 2026-11-28, memory broker, worker under `tsx`).
+- Areas without a base class of their own run their handlers in workers through invokers
+  (common-1463, 2026-12-02): `IsolatedRunOptions.invoker` names one, and the area's package defines
+  it at import (`isolated.$leyyo.defineInvoker`), so it is in every worker whose class imports the
+  package (`leyyo.http.route` of leyyo/server-mono, `leyyo.queue.job` of leyyo/queue-mono). A
+  nested worker's relayed calls pass through its parent as they came; a worker's measurements go
+  to the main thread batched per turn of its event loop. Area tests give workers their loaders with
+  `isolated.$testUseExecArgv`, since a worker never sees a change of `process.execArgv`.
+
+## Notes on the transport policy (2026-12-02)
+
+- `transportPolicy` (`workspaces/core/src/infra/transport-policy.ts`, todo common-1660) is the one
+  decision about connections that leave the machine; the design was decided by the user on
+  2026-12-02. Drivers report, the core decides: a driver never reads `deployment.environment`,
+  `isLocal` or `NODE_ENV` for TLS, and never has a default that differs per environment.
+- Only `verified` leaves the machine without an exception. `opportunistic` counts as plain text:
+  an upgrade the server only offers is stripped by anyone on the way (RFC 3207), so SMTP requires
+  STARTTLS off loopback. `unverified` counts as plain text too: TLS that takes any certificate
+  takes an impostor's.
+- Loopback is exempt by itself (`127.0.0.0/8`, `::1` and its IPv4-mapped form, `localhost`, a Unix
+  socket path); `localhost.example` and `127.0.0.1.nip.io` are not loopback. Containers reached
+  through a published port are on loopback, so a developer machine needs no setting.
+- The exception is `insecure: { reason }` per connection (`TransportInsecureConfig` reads
+  `<PREFIX>_INSECURE_REASON`). An unset reason is no exception; a blank one passes in `development`
+  and `test` only. Accepted exceptions are warned about once in every environment, not only in
+  `development` and `test`: a connection without verified TLS in production is worth a line in its
+  logs too. They are listed by `transportPolicy.exceptions()` and the non-critical health check
+  `transport-exceptions`.
+- A driver checks when its options are known: options given in code at attach, a config section
+  when it is resolved (at start, where the start reads `eager`). The report is made after the
+  driver's defaults and `.native(...)`, so a `rejectUnauthorized: false` there reads `unverified`.
+- The JWKS of `@leyyo/security-jwt` takes no exception: a key set fetched in plain text lets
+  anyone on the way sign tokens.
+- The trusted network (`TransportConfig`, `TRANSPORT_TRUSTED_HOSTS` and `TRANSPORT_TRUSTED_REASON`,
+  decided by the user on 2026-12-02) replaces an `insecure` per internal client behind a service
+  mesh: one deploy-level decision, listed per connection, warned once per pattern. Patterns are
+  exact hosts or a leading `*.` on whole labels; no regular expressions or IP ranges, so a pattern
+  can never match more than its domain. The reason is checked when a matching connection is
+  checked (at its attach or start), not at the load: the load does not know the environment yet.
