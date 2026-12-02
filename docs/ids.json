@@ -36,7 +36,7 @@
   "protect": 58,
   "pubsub": 195,
   "queue": 257,
-  "rule": 219,
+  "rule": 220,
   "saga": 59,
   "samples": 21,
   "scanner": 106,
