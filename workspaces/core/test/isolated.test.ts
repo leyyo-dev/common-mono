@@ -1,5 +1,8 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import {
   asl,
   config,
@@ -248,5 +251,36 @@ describe('isolated workers', { timeout: 30_000 }, () => {
         ['s-3', '2026-12-02'],
       ],
     );
+  });
+});
+
+const OPTIONS_CALL = fileURLToPath(new URL('./fixtures/isolated/options-call.ts', import.meta.url));
+
+/**
+ * What `Report.options` answers in a worker of a process of its own, started with `flags`, whose
+ * call gives no `execArgv` option.
+ */
+async function optionsOf(
+  flags: readonly string[],
+): Promise<{ execArgv: string[]; hasGc: boolean }> {
+  const { stdout } = await promisify(execFile)(process.execPath, [...flags, OPTIONS_CALL], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    env: { ...process.env, IW_REPORT_API_KEY: 'k-1' },
+    encoding: 'utf8',
+  });
+  return JSON.parse(stdout) as { execArgv: string[]; hasGc: boolean };
+}
+
+describe('isolated workers without execArgv', { timeout: 30_000 }, () => {
+  const loaders = OPTIONS.execArgv ?? [];
+
+  test('[common-t1666] a worker inherits the loaders of its process (tsx, --conditions)', async () => {
+    const answer = await optionsOf(loaders);
+    assert.deepEqual(answer, { execArgv: [...loaders], hasGc: false });
+  });
+
+  test('[common-t1667] a call in a process started with --expose-gc succeeds and its worker has gc', async () => {
+    const answer = await optionsOf(['--expose-gc', ...loaders]);
+    assert.deepEqual(answer, { execArgv: ['--expose-gc', ...loaders], hasGc: true });
   });
 });

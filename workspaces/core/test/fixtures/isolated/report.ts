@@ -82,6 +82,11 @@ export class Report {
     });
   }
 
+  /** The Node.js options of the worker and whether `--expose-gc` reached it. */
+  options(): { execArgv: string[]; hasGc: boolean } {
+    return { execArgv: [...process.execArgv], hasGc: typeof globalThis.gc === 'function' };
+  }
+
   /** Notifies the caller of each step, then answers how many it sent. */
   count(steps: number): number {
     for (let step = 1; step <= steps; step++) {

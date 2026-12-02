@@ -106,8 +106,11 @@ export interface IsolatedRunOptions {
    */
   readonly stopTimeoutMs?: number;
   /**
-   * Node.js options of the worker; those of this process by default, so a worker of `tsx` or
-   * `--conditions` loads its modules as the process does.
+   * Node.js options of the worker. Without it the worker inherits those of this process (Node's
+   * default), so a worker of `tsx` or `--conditions` loads its modules as the process does, and
+   * process-wide options such as `--expose-gc` are accepted. Given, it replaces them and must hold
+   * only options Node allows in a worker; a process-wide one fails the call
+   * (`ERR_WORKER_INVALID_EXEC_ARGV`).
    */
   readonly execArgv?: readonly string[];
   /** The memory limits of the worker's isolate (`maxOldGenerationSizeMb`, ...). */
@@ -327,7 +330,9 @@ class IsolatedRunnerImpl implements IsolatedRunner {
     const worker = new Worker(WORKER_URL, {
       workerData: { [ISOLATED_MARKER]: data },
       env: this._envOf(handover.hidden),
-      execArgv: [...(options.execArgv ?? process.execArgv)],
+      // Only when the caller sets it: Node refuses process-wide options (`--expose-gc`) given to a
+      // worker explicitly, while a worker without the option inherits them all, loaders included.
+      ...(options.execArgv === undefined ? {} : { execArgv: [...options.execArgv] }),
       ...(options.resourceLimits === undefined ? {} : { resourceLimits: options.resourceLimits }),
     });
     const running: Running = { worker, layers: JSON.stringify(handover.layers) };
