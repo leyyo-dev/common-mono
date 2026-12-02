@@ -130,8 +130,10 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
       const deferred: { readonly name: string; readonly work: DeferredField }[] = [];
       for (const field of fields) {
         // A field the server sets takes nothing from a client's input; a value of this service
-        // itself (`trusted`: a DTO crossing an isolated worker) keeps it.
-        const isServerSet = field.serverSet && ctx.mode === 'cast' && !ctx.trusted;
+        // itself keeps it: a handler's answer (`side: 'output'`) or a DTO crossing an isolated
+        // worker (`trusted`).
+        const isServerSet =
+          field.serverSet && ctx.mode === 'cast' && ctx.side === 'input' && !ctx.trusted;
         const given =
           Object.hasOwn(input, field.name) && !isServerSet ? input[field.name] : undefined;
         const raw = given === undefined && ctx.mode === 'cast' ? output[field.name] : given;

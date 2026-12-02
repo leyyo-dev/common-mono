@@ -32,10 +32,12 @@ import {
   defineHost,
   defineValidator,
   Field,
+  generic,
   HandlerContext,
   Input,
   Output,
   NoInput,
+  ServerSet,
   RawInput,
   RawOutput,
   TYPED_BY_SCHEMA_TAG,
@@ -273,6 +275,39 @@ describe('compiled handlers', () => {
       failed?.error?.message,
       'ReceiptController.wrong returned a value that does not match its @Output',
     );
+  });
+
+  test('[common-t1655] an answer keeps the server-set fields, also nested in a list; an input drops them', async () => {
+    class TicketDto {
+      @Field('leyyo.core.PlainText | undefined') @ServerSet() id: string | undefined;
+      @Field('leyyo.core.PlainText') title!: string;
+    }
+    class BoardDto {
+      @Field('leyyo.core.PlainText | undefined') @ServerSet() id: string | undefined;
+      @Field(generic('List', TicketDto)) tickets!: TicketDto[];
+    }
+    let received: unknown;
+    @Controller()
+    class BoardController {
+      @Post('/boards')
+      @Input(BoardDto)
+      @Output(BoardDto)
+      create(board: BoardDto): unknown {
+        received = board;
+        return { id: 'b-1', tickets: [{ id: 't-1', title: board.tickets[0]?.title }] };
+      }
+    }
+    const result = await plan('create', BoardController).invoke({
+      id: 'forged',
+      tickets: [{ id: 'forged', title: 'first' }],
+    });
+    testMatch.like(result, {
+      ok: true,
+      body: { id: 'b-1', tickets: [{ id: 't-1', title: 'first' }] },
+    });
+    // The caller's ids never reach the handler.
+    assert.equal((received as BoardDto).id, undefined);
+    assert.equal((received as BoardDto).tickets[0]?.id, undefined);
   });
 });
 

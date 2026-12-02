@@ -147,6 +147,10 @@ type is its `@Output`, else its recorded return type. At startup `compileHandler
   `leyyo.core.handler.untyped-output` (nothing would whitelist the result, a `passwordHash`
   would be sent).
 
+The fields the server sets (`@ServerSet`, `ServerSet<T>`: an id, a `createdAt`) take nothing from
+the input, also in the DTOs inside it; the answer is the server's own value, so it keeps them
+(the output is cast with `side: 'output'`; common-t1655).
+
 A recorded `void` or `undefined` input (`(_input: undefined, ctx)` after `leyyo gen`) is no input:
 the handler is not refused and gets `undefined`. The type is erased at run time, so without
 types.json such a parameter is still one of unknown type: a handler that takes no input (a probe,

@@ -163,8 +163,9 @@ export interface WalkOptions {
   readonly extra?: 'strip' | 'allow' | 'reject';
   /**
    * Which side of a handler the walked value is: `input` (what a caller sent, the default) or
-   * `output` (what a handler answers). It only changes the words of the warning about dropped
-   * fields.
+   * `output` (what a handler answers). An output is this service's own value, so it keeps the
+   * fields the server sets (`@ServerSet`, `ServerSet<T>`) like `trusted`; it also changes the
+   * words of the warning about dropped fields.
    */
   readonly side?: 'input' | 'output';
   /** Called for every matched value, in the order they are left. */
