@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/common-http",
-  "version": "2.0.60",
+  "version": "2.0.61",
   "description": "The HTTP contract of the Leyyo platform for Node.js: routes, field sources, statuses, errors and lists, shared by the server (leyyo/server-mono) and the remote client (leyyo/http-mono)",
   "keywords": [
     "leyyo",
@@ -56,7 +56,7 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.0"
+    "@leyyo/core": "^2.0.140"
   },
   "devDependencies": {
     "@leyyo/core": "*"
