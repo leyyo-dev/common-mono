@@ -42,6 +42,7 @@ import {
   RawOutput,
   TYPED_BY_SCHEMA_TAG,
   ANSWERS_RESULT_TAG,
+  ANSWERS_STEPS_TAG,
   serialize,
   token,
   type AnyClass,
@@ -939,6 +940,58 @@ describe('bytes in the output', () => {
         items.push(item);
       }
     });
+  });
+});
+
+describe('steps a middleware answers', () => {
+  test('[common-t1657] an undefined result of a middleware that answers steps is not shaped; a value still is', async () => {
+    // A protocol (tus) answers its steps with headers and a status; only the last one has a body.
+    const stepsDef = defineInterceptor<{ readonly isStep: boolean }>({
+      fqn: 'handler-test.Steps',
+      contexts: ['http'],
+      tags: [ANSWERS_STEPS_TAG],
+    });
+    const Steps = stepsDef.factory((isStep: boolean) => stepsDef.decorate({ isStep }));
+    stepsDef.setCallback((_ctx, options, call) =>
+      options.isStep ? Promise.resolve(undefined) : call(),
+    );
+    @Controller()
+    class StepController {
+      @Post('/step')
+      @Steps(true)
+      @Output(CreateOrderDto)
+      step(): CreateOrderDto {
+        return { code: 'A', quantity: 1 };
+      }
+
+      @Post('/last')
+      @Steps(false)
+      @Output(CreateOrderDto)
+      last(): unknown {
+        return { code: 'A', quantity: 1, extra: 'dropped' };
+      }
+
+      @Post('/wrong')
+      @Steps(false)
+      @Output(CreateOrderDto)
+      wrong(): unknown {
+        return { code: 'A', quantity: 'many' };
+      }
+
+      @Post('/plain')
+      @Output(CreateOrderDto)
+      plain(): undefined {
+        return undefined;
+      }
+    }
+    const step = await plan('step', StepController).invoke(undefined);
+    assert.ok(step.ok);
+    assert.equal(step.body, undefined);
+    const last = await plan('last', StepController).invoke(undefined);
+    testMatch.same(last.ok ? last.body : undefined, { code: 'A', quantity: 1 });
+    assert.equal((await plan('wrong', StepController).invoke(undefined)).ok, false);
+    // Without the tag an undefined result is checked like any other: it is no CreateOrderDto.
+    assert.equal((await plan('plain', StepController).invoke(undefined)).ok, false);
   });
 });
 

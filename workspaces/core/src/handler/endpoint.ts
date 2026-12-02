@@ -62,6 +62,16 @@ export const TYPED_BY_SCHEMA_TAG = 'typed-by-schema';
 export const ANSWERS_RESULT_TAG = 'answers-result';
 
 /**
+ * The tag of a middleware decorator that answers some calls of its handler itself, with headers
+ * and a status but no body, and returns `undefined` for them (the steps of a protocol: the
+ * `HEAD`, the chunks and the creation of a tus upload of `@ChunkedUpload`). An `undefined` result
+ * of a handler with it is not checked against the output type; a value still is, so
+ * `@Output(PhotoDto)` types the answer that has one. Unlike `ANSWERS_RESULT_TAG` it opens nothing:
+ * a handler without a known output is refused as usual.
+ */
+export const ANSWERS_STEPS_TAG = 'answers-steps';
+
+/**
  * Defines a host decorator: a class that holds endpoints of one context. Host classes are
  * injectable without `@Injectable`.
  */

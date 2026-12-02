@@ -17,6 +17,7 @@ import { HandlerContext } from './context.ts';
 import { Duration, durationLimits, type DurationKind, type DurationLimits } from './duration.ts';
 import {
   ANSWERS_RESULT_TAG,
+  ANSWERS_STEPS_TAG,
   contextOf,
   endpointOf,
   TYPED_BY_SCHEMA_TAG,
@@ -201,6 +202,8 @@ export function compileHandler(
   }
   // A middleware makes the answer from the result itself (`@Download` writes it as a file).
   const isResultAnswered = middleware.some((m) => m.def.tags.includes(ANSWERS_RESULT_TAG));
+  // A middleware answers the steps of a protocol itself, without a body (`@ChunkedUpload`).
+  const isStepAnswered = middleware.some((m) => m.def.tags.includes(ANSWERS_STEPS_TAG));
   const io = checkIo({
     where,
     // A handler marked @NoInput takes none, whatever its parameters say.
@@ -307,6 +310,10 @@ export function compileHandler(
     const result = await chain(callInterceptors, ctx, checked)();
     if (!io.isOutputOpen && result !== undefined) {
       throw unexpectedOutput(where);
+    }
+    if (result === undefined && isStepAnswered) {
+      // A step the middleware answered (headers and a status): no body, nothing to shape.
+      return { ok: true, body: undefined };
     }
     const view = ctx.find(VIEW) ?? output?.view;
     if (view !== undefined) {

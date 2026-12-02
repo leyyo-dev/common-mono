@@ -221,6 +221,12 @@ A middleware that makes the answer from the result itself (a file download: `@Do
 `defineInterceptor`): a handler with it counts as having a known output and may return a value
 without `@Output` or `@RawOutput()`. A middleware that only sometimes answers (a redirect whose
 address may be `undefined`) is not tagged, since the result then goes out as usual.
+A middleware that answers the steps of a protocol itself, with headers and a status but no body
+(the creation, `HEAD` and chunks of a tus upload: `@ChunkedUpload` of `@leyyo/file-chunked`),
+carries `ANSWERS_STEPS_TAG` (`answers-steps`) and returns `undefined` for them: such an
+`undefined` result is not checked against the output type, while a value still is, so
+`@Output(PhotoDto)` types the step that has an answer. It opens nothing: a handler with it and no
+known output is refused as usual.
 
 ## Stopping a call
 
