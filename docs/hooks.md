@@ -152,7 +152,9 @@ sqls.hook(transport, { digestKey }); // any area takes a transport as it takes a
 ```
 
 - **HTTP** (`@leyyo/http`): `httpHookTransport(client, { path, pollMs, group, instance })` over an `HttpClient` of
-  `@leyyo/http`. `path` is `/leyyo/hooks` unless the application says otherwise. `send` is
+  `@leyyo/http`. A central application of the same system takes a client with `audience: 'internal'` (or a
+  `service` / `tokenProvider`): an `external` client sends none of the context and revives none of the
+  central application's errors (http-t294, http-t296). `path` is `/leyyo/hooks` unless the application says otherwise. `send` is
   `POST /leyyo/hooks/{channel}`, `request` is `POST /leyyo/hooks/{channel}/request` with the answer
   as its body, `consume` polls `GET /leyyo/hooks/{channel}?mode=&group=&instance=[&after=<cursor>]`
   every `pollMs` (5000 by default; HTTP cannot push; see the consume modes below; a `shared` poll
@@ -169,8 +171,9 @@ sqls.hook(transport, { digestKey }); // any area takes a transport as it takes a
 
   The first `broadcast` poll has no `after`; a `shared` poll never has one. The handler is called per item, in order; a failed poll or
   handler is logged and polling goes on, and the function `consume` returns stops it. The client
-  is the application's and sends nothing of the context: it is given
-  `shouldSendCorrelationId: false` (`shouldPropagate` follows), as for any third party. It
+  is the application's: for a central application of the same system it is `internal` (a
+  `tokenProvider`, or `audience: 'internal'`) and carries the context and revives its errors; for
+  a third party it is `external` and sends nothing of the context (http-t294, http-t295). It
   authenticates as every `HttpClient` does: a bearer token (`tokenProvider`), optionally made by
   the OIDC client-credentials provider of the package, or an `Api-Key` header (`nam.8.2`),
   `headers: { 'Api-Key': key }`:

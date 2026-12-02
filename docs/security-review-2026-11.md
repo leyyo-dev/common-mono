@@ -108,10 +108,65 @@ security-mono are hashed on both sides before `timingSafeEqual`. caller-mono mak
 (geo data is local); the only outbound call is the JWKS fetch, from configuration, never from a request
 (see security-201 for plain HTTP).
 
+## Part 2, 2026-12-02
+
+The areas the first part left out, and a check of the fixes of its `hot` and `mid` items.
+
+### Reviewed
+
+| Area                 | Code                                                                | Threats                                                                                                                                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The remote client    | leyyo/http-mono: `base`, every provider, `signers`                  | SSRF (paths, base URL, redirects, the address guard), header injection, propagation to third parties, signing, response size and decompression, TLS, retries and the circuit                                                                               |
+| Entities             | leyyo/entity-mono: `base`, `security`, the SQL and document drivers | `@Encrypted` (purposes, decrypt failures, copies in caches, events, history, search, mirrors), the user filter (names, operators, values, regular expressions, `LIKE` escaping, limits), record rules on every route, mass assignment, prototype pollution |
+| Language negotiation | leyyo/core `asl/language-tags.ts`, `language-policy.ts`             | ReDoS, cost per header                                                                                                                                                                                                                                     |
+
+### Findings
+
+| Level | Items                                                                                                                                                                                                                                                                    |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| hot   | http-285 (a bad header value of the caller opens the client's circuit for every user), http-286 (`../` in a raw path reaches another service behind the gateway with the service token), entity-718 (the ReDoS check of `matches` misses `?` and repeats outside groups) |
+| mid   | entity-719 (the search text is matched against `@Search` fields the caller may not see)                                                                                                                                                                                  |
+| low   | http-287, http-288, entity-714, entity-715, entity-716, entity-717, server-452, and what the fixes left: common-1658, common-1659, caller-301, protect-58, security-220                                                                                                  |
+
+### The fixes of part 1
+
+All eleven `hot` and `mid` items of part 1 were checked against their commits (common-mono 15eb0ba and
+1cbacad, caller-mono a8cc68c and 7500634, server-mono cf8acdd, security-mono b663242, protect-mono
+cf7002f and d33ae89): each is fixed for the case found, with no regression, and the targeted suites
+pass. Every provider of leyyo/server-mono now sets `peer` from the socket or a platform source
+(API Gateway `sourceIp`, the right-most `X-Forwarded-For` entry where the platform appends it).
+Gaps left became the low items above: the bigint cast has no length cap (common-1450), the response
+copy has no depth cap (common-1454), `load()` publishes an unsaved session id (caller-212), a stale
+master list in a rotation still forks the ring (protect-49), an explicitly given caller sees the
+active call's claims (security-198).
+
+### Passed
+
+**Remote client.** No provider follows a redirect, and the library options that would turn it on are
+stripped; `baseUrl` refuses credentials, a query and other schemes; absolute and `//` paths are refused,
+and the host cannot be changed through the path; `@Remote` encodes path values and refuses `.` and `..`.
+The address guard covers the RFC 6890 ranges, checks every DNS answer and pins the socket to it (no
+rebinding), with no environment proxy. A token of the incoming call is never forwarded. Signers only
+sign, sign inside each try and log no secret. Bodies are capped at 10 MiB after decompression (a 300 MB
+gzip bomb is refused), a timeout is required, URLs in errors lose their query, bodies go to
+`$sensitive`. Nothing turns TLS verification off. Only idempotent methods are retried by default, with
+capped, jittered backoff.
+
+**Entities.** A decrypt failure always throws; encrypted fields cannot be filtered, sorted, searched,
+unique or looked up; the cache, events, history, trash, the ClickHouse mirror and search documents hold
+only sealed values or none. The filter contract is checked before any driver: operators from the
+literal, arity, scalar values only (no MongoDB operator injection), value types, limits, names without
+`__proto__`; SQL drivers take values as parameters, quote checked identifiers and escape `LIKE`
+wildcards. Isolation and record rules are separate `AND` items a caller cannot widen, applied on reads,
+counts, reports, lookups and every write. Bodies cannot set ids, system fields, isolation fields or
+markers; core strips unknown keys.
+
+**Language negotiation.** The `qvalue` pattern is linear and the header is split, not matched; 8,000
+invalid ranges cost 16 ms, within the server's header limit.
+
 ## Not covered
 
-- How `@Encrypted` of leyyo/entity-mono uses the protector, and the remote client of leyyo/http-mono
-  (it sends to configured addresses only, which was not traced further).
-- `Accept-Language` negotiation of `languagePolicy` in leyyo/core.
-- An end-to-end run of caller-210 on a deployed function (proved with `proxy-addr` and the framework's
-  source only).
+- MySQL's and MSSQL's regular-expression engines, and how leyyo/document-mono translates filters for
+  Couchbase, Cosmos DB, DynamoDB and Firestore (only MongoDB's regular expressions were checked).
+- Whether the output pipeline applies field read rules to the `View` outputs of entities.
+- caller-210 and server-452 on a deployed function (proved from the platform docs and sources only).
