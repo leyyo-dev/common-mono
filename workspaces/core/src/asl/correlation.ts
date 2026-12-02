@@ -6,6 +6,7 @@ import {
 import { config } from '../config/engine.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { asl } from './asl.ts';
+import { headerAliases } from './header-aliases.ts';
 
 /** What a correlation id read from outside may hold; anything else gets a new id. */
 const CORRELATION_ID = /^[\w.:-]{1,128}$/;
@@ -37,7 +38,11 @@ export interface Correlation {
    * @throws {DeveloperError} `leyyo.core.correlation.invalid-header` for a name that is not a header name.
    */
   configure(options: CorrelationOptions): void;
-  /** The id in incoming headers (any case), when the header is on and the value is well-formed. */
+  /**
+   * The id in incoming headers (any case, or an alias of the header: `X-Correlation-Id`, a
+   * `headerAliases.rename`), when the header is on and the value is well-formed.
+   * @see RFC 6648 3
+   */
   fromHeaders(headers: HeaderBag): string | undefined;
   /** Writes the id of the active context into outgoing headers, when the header is on. */
   toHeaders(headers: Record<string, string>): void;
@@ -85,8 +90,12 @@ class CorrelationImpl implements Correlation {
   }
 
   fromHeaders(headers: HeaderBag): string | undefined {
-    const name = this.header?.toLowerCase();
-    return name === undefined ? undefined : this._read(headers, name);
+    const name = this.header;
+    if (name === undefined) {
+      return undefined;
+    }
+    const value = headerAliases.find(headers, name);
+    return value !== undefined && CORRELATION_ID.test(value) ? value : undefined;
   }
 
   toHeaders(headers: Record<string, string>): void {

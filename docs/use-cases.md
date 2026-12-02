@@ -1927,7 +1927,8 @@ the application attaches it. Commands coming down are signed (Ed25519 or HMAC, `
 the areas that change behavior are opt-in. A hook that never settles holds nothing: it fails after
 `HUB_CALL_TIMEOUT_MS` as a `HubTimeoutError`; the weekly refresh of the endpoints goes out a hundred
 a second; a replay check too full to keep the signatures still valid says so in the log
-(2026-11-21).
+(2026-11-21), and a message is known by what its signature covers, so a signature written another
+way is still a replay (common-t1635, 2026-12-02).
 
 ```ts
 hub.use(transport); // in the application, once
@@ -2769,6 +2770,41 @@ wherever the bundle starts; and a stack trace names the source files with
   compares them.
 
 **common-u1589** common-t1579, common-t1580, common-t1581, common-t1582
+
+## Two editors, one record: `If-Match` and `ETag` from the revision (2026-12-02)
+
+**Situation.** Two support agents open the same order in the admin screen. The first saves a new
+address; the second, still looking at the old one, saves a note a minute later and sends the whole
+form back with `PUT`. The address of the first is gone, and nobody noticed. A mobile client also
+reads the same product every few seconds and downloads it again each time.
+
+**In NestJS.** Nothing in the framework: the `ETag` of Express is a weak hash of the body, which
+`If-Match` never matches (it compares strongly), and a write with `If-Match` is not checked at all.
+Each service writes its own version column, its own header parsing and its own 412, and the read
+and the write are two steps unless it writes the conditional update by hand.
+
+**What Leyyo offers.** Every single record an entity route answers (`GET /:id`, create, `PUT`,
+`PATCH`, clone) carries a strong `ETag` of the record's revision, `"rev-3"`. `GET /:id` with an
+`If-None-Match` that names it is 304 without a body. `PUT`, `PATCH` and `DELETE` with `If-Match`
+write only while the record is at a revision it names, else 412 (`RevisionPreconditionError`); a
+missing record is 412 too, as RFC 9110 says. Without the header a write behaves as before
+(`?revision` stays, a stale one is 409).
+
+**Why it is shaped this way.** The repository already counts a revision on every write and checks
+it in the write's own transaction, for updates and now for the trash and the delete too, so the
+header only names that revision: the check and the write stay one step, on every store. The tag
+is the revision, not a hash of the body: a client sends back what it read, and the server reads
+the revision out of it without reading the record first; a hash could not be turned back into
+one.
+
+**What it brings.**
+
+- A lost update becomes a 412 the client can act on: read again, merge, send again.
+- A client polling a record pays a 304 instead of the record while nothing changed.
+- The same contract is typed on the remote (`ifMatch`, `ifNoneMatch` on the inputs), so a service
+  calling another one writes conditionally too.
+
+**common-u1638** entity-t682, entity-t683, entity-t684, entity-t685, entity-t686, entity-t687
 
 ## At parity with NestJS
 

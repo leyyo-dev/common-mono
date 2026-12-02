@@ -113,7 +113,8 @@ const deprecatedDef = builtin('leyyo.core.Deprecated', () =>
  * `major.minor[.patch]`, `leyyo.core.deprecated.removal-not-after` for a `removeIn` not after
  * `since`, `leyyo.core.deprecated.invalid-date` for a `deprecatedAt` or `sunset` that is not a day
  * `YYYY-MM-DD`, `leyyo.core.deprecated.sunset-not-after` for a `sunset` not after `deprecatedAt`,
- * `leyyo.core.deprecated.empty-use` for an empty `use`,
+ * `leyyo.core.deprecated.empty-use` for an empty `use`, `leyyo.core.deprecated.invalid-details`
+ * for a `details` that is neither an `https:` address nor a path,
  * `leyyo.core.deprecated.private-member` on a private member; when the class is defined.
  */
 export const Deprecated = deprecatedDef.factory((options: DeprecatedOptions) =>
@@ -141,12 +142,16 @@ export interface Deprecations {
    * - `Sunset: <IMF-fixdate>` of `sunset` at 00:00 UTC (RFC 8594), e.g.
    *   `Tue, 01 Jun 2027 00:00:00 GMT`;
    * - `Link: </v2/orders>; rel="successor-version"` when `use` is a path (it starts with `/`); a
-   *   class or member name is no address and sends no `Link`.
+   *   class or member name is no address and sends no `Link`;
+   * - `Link: <details>; rel="deprecation"; type="text/html"` when `details` is given, joined to the
+   *   successor's `Link` with `, `.
    *
    * An HTTP server merges `Link` with a `Link` header of its own (a comma-separated list) rather
    * than replacing it.
    * @see RFC 9745 2
+   * @see RFC 9745 3
    * @see RFC 8594 3
+   * @see RFC 8288 3
    * @see RFC 9110 5.6.7
    */
   toHeaders(options: DeprecatedOptions): Readonly<Record<string, string>>;
@@ -166,6 +171,7 @@ class DeprecationsImpl implements Deprecations {
           ...(options.use === undefined ? {} : { use: options.use }),
           ...(options.deprecatedAt === undefined ? {} : { deprecatedAt: options.deprecatedAt }),
           ...(options.sunset === undefined ? {} : { sunset: options.sunset }),
+          ...(options.details === undefined ? {} : { details: options.details }),
         };
       });
     });
@@ -202,8 +208,15 @@ class DeprecationsImpl implements Deprecations {
       // `toUTCString` writes the IMF-fixdate: `Tue, 01 Jun 2027 00:00:00 GMT`.
       headers['Sunset'] = new Date(sunset).toUTCString();
     }
+    const links: string[] = [];
     if (options.use !== undefined && SUCCESSOR_PATH.test(options.use)) {
-      headers['Link'] = `<${options.use}>; rel="successor-version"`;
+      links.push(`<${options.use}>; rel="successor-version"`);
+    }
+    if (options.details !== undefined) {
+      links.push(`<${options.details}>; rel="deprecation"; type="text/html"`);
+    }
+    if (links.length > 0) {
+      headers['Link'] = links.join(', ');
     }
     return headers;
   }

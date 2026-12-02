@@ -4,6 +4,9 @@ import type { DeprecatedOptions } from './deprecation-marks.ts';
 /** A version as a deprecation takes it: `major.minor` or `major.minor.patch`. */
 const VERSION = /^\d+\.\d+(\.\d+)?$/;
 
+/** The address of `details`: an `https:` URL or a path, with nothing a `Link` header breaks on. */
+const DETAILS = /^(https:\/\/|\/)[^\s<>"]*$/;
+
 /** A date as a deprecation takes it: `YYYY-MM-DD`. */
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -20,7 +23,8 @@ export interface DeprecationCheck {
    * 'legacy-hold' in leyyo.sales.OrderStatus`.
    * @throws {DeveloperError} `leyyo.core.deprecated.invalid-version`,
    * `leyyo.core.deprecated.removal-not-after`, `leyyo.core.deprecated.invalid-date`,
-   * `leyyo.core.deprecated.sunset-not-after`, `leyyo.core.deprecated.empty-use`.
+   * `leyyo.core.deprecated.sunset-not-after`, `leyyo.core.deprecated.empty-use`,
+   * `leyyo.core.deprecated.invalid-details`.
    */
   validate(options: DeprecatedOptions, of: string): void;
   /** The epoch milliseconds of a `YYYY-MM-DD` day at 00:00 UTC; `undefined` for no real day. */
@@ -105,6 +109,23 @@ class DeprecationCheckImpl implements DeprecationCheck {
         },
       );
     }
+    this._checkDetails(options.details, of);
+  }
+
+  /** @throws {DeveloperError} `leyyo.core.deprecated.invalid-details` for a bad address. */
+  private _checkDetails(details: string | undefined, of: string): void {
+    if (details === undefined || DETAILS.test(details)) {
+      return;
+    }
+    throw new DeveloperError(
+      'leyyo.core.deprecated.invalid-details',
+      `${of} takes details as an https: address or a path: ${details}`,
+      {
+        details,
+        hint: 'details is sent as the target of a Link header with rel="deprecation" (RFC 9745); only an https: address or a path of the service, without spaces, < > or ", can be.',
+        fix: "Give the address of the migration guide: { details: 'https://example.com/docs/orders-v1' } or { details: '/docs/orders-v1' }.",
+      },
+    );
   }
 
   dayOf(date: string): number | undefined {

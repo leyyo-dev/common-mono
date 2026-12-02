@@ -854,7 +854,8 @@ export class Lifecycle {
   /**
    * A pod states its environment: in Kubernetes (`KUBERNETES_SERVICE_HOST`) without `DEPLOY_ENV`
    * and `NODE_ENV` the start fails, since the default `development` is meant for a developer's
-   * machine (it makes the entity schema at start and turns on development checks).
+   * machine: its labels (logs, metrics, traces) would read `development`. Decisions do not depend on
+   * it: they read `deployment.environment`, which counts an unstated environment as production.
    * @throws {DeveloperError} `leyyo.core.environment.unset`.
    */
   private _checkEnvironment(): void {

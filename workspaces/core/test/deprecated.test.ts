@@ -230,6 +230,45 @@ describe('@Deprecated', () => {
     );
   });
 
+  test('[common-t1645] details is sent as a Link with rel="deprecation", next to the successor', () => {
+    testMatch.same(
+      deprecations.toHeaders({
+        since: '2.4',
+        removeIn: '3.0',
+        use: '/v2/orders',
+        deprecatedAt: '2026-12-01',
+        details: 'https://example.com/docs/orders-v1',
+      }),
+      {
+        Deprecation: `@${String(Date.UTC(2026, 11, 1) / 1000)}`,
+        Link: '</v2/orders>; rel="successor-version", <https://example.com/docs/orders-v1>; rel="deprecation"; type="text/html"',
+      },
+    );
+    testMatch.same(
+      deprecations.toHeaders({
+        since: '2.4',
+        removeIn: '3.0',
+        sunset: '2027-06-01',
+        details: '/docs/orders-v1',
+      }),
+      {
+        Sunset: 'Tue, 01 Jun 2027 00:00:00 GMT',
+        Link: '</docs/orders-v1>; rel="deprecation"; type="text/html"',
+      },
+    );
+    for (const details of ['http://example.com/x', 'docs/x', '/a b', '/a>']) {
+      assert.equal(
+        testTool.codeOf(() => {
+          @Deprecated({ since: '2.0', removeIn: '3.0', details })
+          class A {}
+          return A;
+        }),
+        'leyyo.core.deprecated.invalid-details',
+        details,
+      );
+    }
+  });
+
   test('[common-t1552] refuses a day that is not YYYY-MM-DD or not on the calendar, and a sunset not after deprecatedAt', () => {
     const codeOfClass = (define: () => unknown): string | undefined => testTool.codeOf(define);
     for (const day of ['2026-1-01', '01.12.2026', '2026-02-30', '2026-13-01']) {

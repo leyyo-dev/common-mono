@@ -24,6 +24,14 @@ export interface DeprecatedOptions {
    * @see RFC 8594
    */
   readonly sunset?: string;
+  /**
+   * Where a reader learns more about the deprecation (a migration guide): an `https:` address or a
+   * path of the service (`/docs/orders-v1`). A route sends it as
+   * `Link: <...>; rel="deprecation"; type="text/html"` next to `Deprecation` and `Sunset`
+   * (`deprecations.toHeaders`).
+   * @see RFC 9745 3
+   */
+  readonly details?: string;
 }
 
 /** A deprecated object, as `deprecations.list()` names it. */

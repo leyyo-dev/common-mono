@@ -1,6 +1,7 @@
 import { asl } from '../asl/asl.ts';
 import { fieldGuard, permissionCheck, securityNeeds } from '../auth/auth.ts';
 import { correlation } from '../asl/correlation.ts';
+import { headerAliases } from '../asl/header-aliases.ts';
 import { callLanguage, errorTexts } from '../asl/language.ts';
 import { languagePolicy } from '../asl/language-policy.ts';
 import { tracing } from '../asl/tracing.ts';
@@ -44,6 +45,9 @@ testResets.register('leyyo.core.asl', () => {
 });
 testResets.register('leyyo.core.correlation', () => {
   correlation.$testReset();
+});
+testResets.register('leyyo.core.header-aliases', () => {
+  headerAliases.$testReset();
 });
 testResets.register('leyyo.core.tracing', () => {
   tracing.$testReset();

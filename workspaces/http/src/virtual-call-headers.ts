@@ -1,3 +1,5 @@
+import { headerAliases } from '@leyyo/core';
+
 /** The settings `virtualCallHeaders.check` checks a virtual call's own headers against. */
 export interface VirtualCallLimits {
   /** The headers a call may set itself, any case; another one is refused. */
@@ -44,8 +46,9 @@ export type VirtualCallRefusal =
 export interface VirtualCallHeaders {
   /**
    * The headers no call may ever set, in lower case: the caller's credentials, cookies and proof
-   * of possession, the host and the forwarding headers, the gateway's `caller`, the trace,
-   * baggage and correlation, and the headers of the body or the connection.
+   * of possession, the host and the forwarding headers (`Via` too), the gateway's `caller`, the
+   * trace, baggage, correlation and deadline (`Request-Timeout`), and the headers of the body or
+   * the connection. An alias of one of them (`headerAliases`) is refused as it is.
    */
   readonly neverSet: ReadonlySet<string>;
   /** The prefixes of headers no call may ever set: those a proxy writes about the call. */
@@ -104,6 +107,8 @@ const NEVER_SET: ReadonlySet<string> = new Set([
   'tracestate',
   'baggage',
   'correlation-id',
+  'via',
+  'request-timeout',
   'content-length',
   'content-type',
   'content-encoding',
@@ -146,9 +151,16 @@ class VirtualCallHeadersImpl implements VirtualCallHeaders {
   }
 
   isNeverSet(name: string, denied: ReadonlySet<string> = NO_DENIED): boolean {
-    return (
-      NEVER_SET.has(name) || denied.has(name) || NEVER_SET_PREFIXES.some((p) => name.startsWith(p))
-    );
+    if (
+      NEVER_SET.has(name) ||
+      denied.has(name) ||
+      NEVER_SET_PREFIXES.some((p) => name.startsWith(p))
+    ) {
+      return true;
+    }
+    // The alias of such a header (`x-correlation-id`) is read as it, so it is refused too.
+    const plain = headerAliases.nameOf(name);
+    return plain !== undefined && plain !== name && this.isNeverSet(plain, denied);
   }
 
   refused(allowed: readonly string[], denied: readonly string[]): string[] {

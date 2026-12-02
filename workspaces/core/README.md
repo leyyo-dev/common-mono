@@ -44,7 +44,8 @@ Import `@leyyo/core` before any code that uses decorators: it loads the `Symbol.
 A library marks what an application may write again with `@Overridable()`: methods, getters and
 setters, and `accessor` fields for values (on the class, every public member). The application
 writes a subclass with `@Overrider`; the container, `inject` and the registry then use it wherever
-the library class is asked for.
+the library class is asked for, and a host (a scheduler, a listener, the stop) sees the two as one
+class (common-t1608, common-t1609).
 
 ```ts
 @Injectable()
@@ -358,6 +359,30 @@ Transports carry two things of a context to the next service; services never wri
 - The trace context, when a tracer is plugged in (below): `propagation.toHeaders` writes the W3C
   `traceparent` of the active span, `propagation.fromHeaders` keeps the caller's as the parent of
   the call's span.
+- The deadline of a call (`callDeadline`, 2026-12-02): `Request-Timeout`, the time the caller
+  still waits, in seconds with up to three decimals (`2.5`). The header name is the one of
+  draft-thomson-hybi-http-timeout, the only HTTP draft for it (an expired one; gRPC's
+  `grpc-timeout` is the model, Envoy and Linkerd use names of their own); the decimals give
+  `grpc-timeout`'s millisecond precision. `callDeadline.fromInbound(headers)` sets the deadline of
+  the call (an earlier one stays: a deadline only gets shorter), `remainingMs` is the time left,
+  `signal` aborts with `CallDeadlineError` (504) when it passes (its timer is made on the first
+  read), and `toHeaders(headers, limitMs)` writes the smaller of the time left, the sender's own
+  timeout and a value already there. The HTTP server of leyyo/server-mono reads it into the call
+  and its `ctx.signal`, the client of leyyo/http-mono sends it; the gRPC, WebSocket and broker
+  transports do not carry it yet.
+
+### Header aliases
+
+Leyyo's own request headers carry no `X-` (RFC 6648): `Correlation-Id`, `Idempotency-Key`,
+`Api-Key`, `Csrf-Token`, `App-Expected-Version`, `Request-Timeout`. `headerAliases` reads their
+`X-` forms too (`X-Correlation-Id`), and a provider in front of the service renames a header with
+`headerAliases.rename('X-Acme-Tenant-Id', 'Tenant-Id')`; a package adds its own names with
+`headerAliases.own('Tenant-Id')`. `correlation.fromHeaders` reads the correlation id through it
+before any middleware runs; the HTTP server renames the headers of a request once, when it comes
+in (`headerAliases.normalize`), so middleware and handlers see only the plain names (the plain name
+wins when both came). Answers and outgoing calls write the plain names only. `Caller` has no alias:
+only the gateway writes it, and a gateway that strips a client's `Caller` would let an `X-Caller`
+through.
 
 ## The project group
 
@@ -640,6 +665,8 @@ class OrdersV1 {
 - `deprecatedAt` and `sunset` are days, `YYYY-MM-DD` in UTC, that a route sends as headers (below);
   `sunset` comes after `deprecatedAt`. Both are optional: an object deprecated by versions only
   still warns and is still marked in the API document, it sends no header.
+- `details` is where a reader learns more (a migration guide): an `https:` address or a path. A
+  route with days sends it as `Link: <details>; rel="deprecation"; type="text/html"` (RFC 9745 3).
 
 The checks run when the class is defined, as developer errors:
 
@@ -650,6 +677,7 @@ The checks run when the class is defined, as developer errors:
 | `leyyo.core.deprecated.invalid-date`      | `deprecatedAt` or `sunset` is not a day `YYYY-MM-DD`, or not on the calendar (`2026-02-30`) |
 | `leyyo.core.deprecated.sunset-not-after`  | `sunset` is not after `deprecatedAt`                                                        |
 | `leyyo.core.deprecated.empty-use`         | `use` is empty or blank                                                                     |
+| `leyyo.core.deprecated.invalid-details`   | `details` is neither an `https:` address nor a path, or holds a space, `<`, `>` or `"`      |
 | `leyyo.core.deprecated.private-member`    | the decorator is on a private member, which is removed without a notice                     |
 
 ### The warning of a use
@@ -758,6 +786,7 @@ deprecations.toHeaders(options!);
 | `Deprecation` | `deprecatedAt`, at 00:00 UTC                    | `@<epoch seconds>`, a Structured Fields date: `Deprecation: @1796083200` for `2026-12-01` | RFC 9745 |
 | `Sunset`      | `sunset`, at 00:00 UTC                          | an HTTP date (IMF-fixdate, RFC 9110 5.6.7): `Sunset: Tue, 01 Jun 2027 00:00:00 GMT`       | RFC 8594 |
 | `Link`        | `use`, only when it is a path (starts with `/`) | `Link: </v2/orders>; rel="successor-version"`                                             | RFC 5829 |
+| `Link`        | `details`                                       | `Link: <https://example.com/docs/orders-v1>; rel="deprecation"; type="text/html"`         | RFC 9745 |
 
 - Only the days given become headers: a `sunset` alone sends `Sunset` alone.
 - A `use` that names a class or member is no address and sends no `Link`; neither does a path with
@@ -774,8 +803,8 @@ deprecations.toHeaders(options!);
 else `NODE_ENV`. Outside Kubernetes a process that sets neither runs as `development`, so a
 developer's machine needs nothing. In a pod (Kubernetes sets `KUBERNETES_SERVICE_HOST` in every
 one) neither is a developer error at start, `leyyo.core.environment.unset`: a pod states its
-environment, since running as `development` would make the entity schema at start and turn on
-development checks. Set `DEPLOY_ENV` in every deployment (env or ConfigMap). With `production`
+environment, since the labels of logs, metrics and traces would otherwise read `development` (every
+decision already counts an unstated environment as production, below). Set `DEPLOY_ENV` in every deployment (env or ConfigMap). With `production`
 a listening hub needs a key to check its commands (`leyyo.core.hub.signature.required`, see
 "Developer warnings").
 
@@ -1589,7 +1618,8 @@ options?)`), typed from `T`: the method is one of `T` (`IsolatedMethod<T>`), the
   alive, and `isolated.terminateAll()` terminates them.
 - `isolated.notify(value)` in the worker sends `value` to the caller's `onNotice` while the call
   runs, e.g. its progress or the items done; on the main thread it does nothing. The value crosses
-  as a structured clone, a DTO rebuilt as its class (as arguments and results do). Notices arrive
+  as a structured clone, a DTO rebuilt as its class, without its server-set fields (as arguments
+  and results do, see below). Notices arrive
   in the order sent, before the answer of the call; those sent after the call settled (its
   answer, an abort, the deadline) are dropped. An `onNotice` that throws is logged
   (`a notice of an isolated call failed`) and never fails the call.
@@ -1695,7 +1725,8 @@ const id = await isolated.relay.call('velo.shop.audit', entry, { signal });
   `IsolatedAbortedError` when the worker's call is aborted or the worker ends.
 - `isolated.relay.call(name, payload, { signal })` (`IsolatedRelayCallOptions`) works only in a
   worker (`leyyo.core.isolated.relay.not-a-worker` on the main thread). The payload and the answer
-  cross as structured clones, a DTO rebuilt as its class; one that cannot cross is
+  cross as structured clones, a DTO rebuilt as its class without its server-set fields (see
+  "What crosses into the worker and back"); one that cannot cross is
   `leyyo.core.isolated.relay.not-cloneable`. A name without a handler on the main thread is
   `leyyo.core.isolated.relay.unknown`. An abort of `signal` or of the worker's `isolated.signal`
   rejects the call with the signal's leyyo error as its reason, else `IsolatedAbortedError`.
@@ -1770,7 +1801,10 @@ call takes about 200 ms. Every call pays it: there is no pool, each call has a w
 - An abort is a message to the worker; it never shares memory with the main thread.
 - Arguments and results cross as structured clones. An argument or a result that is a DTO
   crosses as its FQN and its fields and is rebuilt as its class on the other side (`cast`, which
-  builds its DTO fields too); DTOs inside an array or a plain object arrive as plain data. Where
+  builds its DTO fields too); DTOs inside an array or a plain object arrive as plain data. The
+  rebuild reads the fields as input, so a field the server sets (`@ServerSet`, `ServerSet<T>`: an
+  id, a `createdAt`) is dropped on the way, also in the DTOs inside it: pass a record that carries
+  such fields as plain data, or read them again on the other side (todo [common-1637]). Where
   the class of a DTO is not loaded it arrives as plain data, with the developer warning `leyyo.core.isolated.dto.unknown` (import the DTO's
   module there, or pass plain data). An instance of a class that is no DTO arrives as a plain
   object, and a value that cannot be cloned (a function) fails the call.

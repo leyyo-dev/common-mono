@@ -3,6 +3,7 @@
     "BadGatewayError": "Bad Gateway",
     "BadRequestError": "Bad Request",
     "BaseError": "An error occurred",
+    "CallDeadlineError": "The deadline of the call passed {{timeoutMs}} ms after it was set",
     "ChoiceMismatchError": "Expected one of {{allowed}} at {{path}} ({{expected}})",
     "ConfigLoadError": "Config could not be loaded",
     "ConfigValueError": "{{key}}: {{problem}}",

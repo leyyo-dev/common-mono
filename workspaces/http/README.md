@@ -80,6 +80,8 @@ export class OrderApi {
 | `routesOf(cls)`, `sourcesOf(route, cls)`                         | the routes of a class, the source of every field                                 |
 | `mediaVersion`                                                   | reads and writes the version of a media type, picks the version of a request     |
 | `virtualCallHeaders`                                             | the header rules of a call run inside another request or connection              |
+| `viaHeader`                                                      | the `Via` hops of a call, kept by the server and sent on by the client           |
+| `HTTP_RESPONSE`, `HttpResponseControl`, `CookieOptions`          | the status, headers and cookies of the running call's answer                     |
 
 A route without `@Input` / `@Output` takes its types from the handler's signature that `leyyo gen`
 recorded in `types.json`, read at the first access of its `input` or `output`.
@@ -113,6 +115,31 @@ feed(input: OrderFeedQuery): AsyncIterable<OrderChanged> {
 }
 ```
 
+## The answer of a call: `HTTP_RESPONSE`
+
+The HTTP server of leyyo/server-mono puts an `HttpResponseControl` into the handler context of
+every call under `HTTP_RESPONSE` (`setStatus`, `setHeader`, `setContentType`, `setCookie`). The
+token lives in this contract (since 2026-12-02; `@leyyo/server` re-exports it), so a package that
+only sets a header of the answer (`ETag` of leyyo/entity-mono's `@leyyo/entity-http`) depends on
+the contract, not on the server:
+
+```ts
+import { HTTP_RESPONSE } from '@leyyo/common-http';
+
+ctx?.find(HTTP_RESPONSE)?.setHeader('ETag', '"rev-7"');
+```
+
+## `Via`
+
+`viaHeader` reads and writes the `Via` header of RFC 9110 (7.6.3): the hops a request went
+through. The server keeps the hops of a call (`viaHeader.fromInbound(headers)`, the last 32);
+an outgoing call of the client of leyyo/http-mono made inside it sends them on with this service
+as the last hop (`1.0 fred, 1.1 gateway, 1.1 orders-service`: `1.1` and the service name as its
+pseudonym), so the next service sees the whole way and a loop shows in its logs. A `Via` the
+request already has gets the hop added. An answer writes no `Via`: only a proxy or a gateway that
+forwards a message adds one. `parse` and `format` turn a value into hops (`protocol`, `by`,
+`comment`) and back.
+
 ## Headers of virtual calls
 
 A virtual call is an HTTP call that runs through the routes of the server inside another request
@@ -139,17 +166,17 @@ const refusal = virtualCallHeaders.check(call.headers, {
 const headers = virtualCallHeaders.ofResult(replyHeaders(reply));
 ```
 
-| Member                      | What it does                                                                                                                                                                                                                                         |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `neverSet`                  | headers no call may set, whatever its settings: `authorization`, `proxy-authorization`, `cookie`, `dpop`, `host`, `:authority`, `forwarded`, `x-real-ip`, `caller`, the trace, baggage and correlation headers, those of the body and the connection |
-| `neverSetPrefixes`          | `x-forwarded-`, `proxy-`: the headers a proxy writes about the call                                                                                                                                                                                  |
-| `isNeverSet(name, denied?)` | whether a header (lower case) is one of them, or of the caller's own `denied` set                                                                                                                                                                    |
-| `names(list)`               | the names of a settings list, trimmed and in lower case                                                                                                                                                                                              |
-| `refused(allowed, denied)`  | the allowed headers of the settings that no call may set; a caller stops its start for them                                                                                                                                                          |
-| `check(headers, limits)`    | why a call's own headers are refused: too many or too large first (a 431 for the caller), then the first one not allowed (a 400)                                                                                                                     |
-| `cookies(header, names)`    | the cookies a call gets from what carries it: all (`undefined`), the named ones, or none (`[]`)                                                                                                                                                      |
-| `resultHeaders`             | the headers an answer keeps: `cache-control`, `correlation-id`, `content-language`, `content-location`, `deprecation`, `etag`, `expires`, `last-modified`, `link`, `location`, `retry-after`, `sunset`, `vary`                                       |
-| `ofResult(headers)`         | the headers of an answer that `resultHeaders` lists; a `Set-Cookie` never reaches the JSON body, where its `HttpOnly` cookie would be readable                                                                                                       |
+| Member                      | What it does                                                                                                                                                                                                                                                                   |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `neverSet`                  | headers no call may set, whatever its settings: `authorization`, `proxy-authorization`, `cookie`, `dpop`, `host`, `:authority`, `forwarded`, `x-real-ip`, `caller`, `via`, `request-timeout`, the trace, baggage and correlation headers, those of the body and the connection |
+| `neverSetPrefixes`          | `x-forwarded-`, `proxy-`: the headers a proxy writes about the call                                                                                                                                                                                                            |
+| `isNeverSet(name, denied?)` | whether a header (lower case) is one of them, or of the caller's own `denied` set; an alias of one (`x-correlation-id`, `headerAliases` of `@leyyo/core`) is too                                                                                                               |
+| `names(list)`               | the names of a settings list, trimmed and in lower case                                                                                                                                                                                                                        |
+| `refused(allowed, denied)`  | the allowed headers of the settings that no call may set; a caller stops its start for them                                                                                                                                                                                    |
+| `check(headers, limits)`    | why a call's own headers are refused: too many or too large first (a 431 for the caller), then the first one not allowed (a 400)                                                                                                                                               |
+| `cookies(header, names)`    | the cookies a call gets from what carries it: all (`undefined`), the named ones, or none (`[]`)                                                                                                                                                                                |
+| `resultHeaders`             | the headers an answer keeps: `cache-control`, `correlation-id`, `content-language`, `content-location`, `deprecation`, `etag`, `expires`, `last-modified`, `link`, `location`, `retry-after`, `sunset`, `vary`                                                                 |
+| `ofResult(headers)`         | the headers of an answer that `resultHeaders` lists; a `Set-Cookie` never reaches the JSON body, where its `HttpOnly` cookie would be readable                                                                                                                                 |
 
 ## Errors in the manifest
 
