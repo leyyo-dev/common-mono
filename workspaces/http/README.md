@@ -82,6 +82,7 @@ export class OrderApi {
 | `virtualCallHeaders`                                             | the header rules of a call run inside another request or connection              |
 | `viaHeader`                                                      | the `Via` hops of a call, kept by the server and sent on by the client           |
 | `HTTP_RESPONSE`, `HttpResponseControl`, `CookieOptions`          | the status, headers and cookies of the running call's answer                     |
+| `HTTP_REQUEST`, `HttpRequest`, `FaasRequest`                     | the request of the running call, as the server sees it                           |
 
 A route without `@Input` / `@Output` takes its types from the handler's signature that `leyyo gen`
 recorded in `types.json`, read at the first access of its `input` or `output`.
@@ -127,6 +128,24 @@ the contract, not on the server:
 import { HTTP_RESPONSE } from '@leyyo/common-http';
 
 ctx?.find(HTTP_RESPONSE)?.setHeader('ETag', '"rev-7"');
+```
+
+## The request of a call: `HTTP_REQUEST`
+
+The same server puts the request of every call, as `HttpRequest` (method, path, route
+parameters, query, headers in lower case, parsed body, files, the raw bytes of the body, the
+addresses, the abort signal), into the handler context under `HTTP_REQUEST`. It lives in this
+contract too (since 2026-12-02; `@leyyo/server` re-exports it), so a middleware that only reads
+the request (the body and the route parameters that `@leyyo/caller-idempotency` of
+leyyo/caller-mono fingerprints) depends on the contract, not on the server. Both tokens are one
+object each, whichever package a reader imports them from: a second token of the same name is
+refused (`leyyo.core.fqn.duplicated`), so the server never makes a copy of its own.
+
+```ts
+import { HTTP_REQUEST } from '@leyyo/common-http';
+
+const request = ctx.find(HTTP_REQUEST); // undefined outside an HTTP call
+const orderId = request?.params['orderId'];
 ```
 
 ## `Via`

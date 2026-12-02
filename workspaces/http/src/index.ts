@@ -62,3 +62,4 @@ export {
 } from './source.ts';
 export { viaHeader, type ViaHeader, type ViaHop } from './via-header.ts';
 export { HTTP_RESPONSE, type CookieOptions, type HttpResponseControl } from './response-control.ts';
+export { HTTP_REQUEST, type FaasRequest, type HttpRequest } from './request.ts';
