@@ -92,9 +92,7 @@ is in `docs/STATUS.md`.
 #### cli
 
 - Left (2026-11-27): the core foundation is built (`@Isolated()`, `isolated.entry(fqn, url).run(...)`, context, abort, logs, metrics, errors, DTOs and config handed over; about 70 ms a call). Next: a resolvable `url` and an `isolated` flag in the lazy records (`leyyo gen`), then the scheduler, listeners and controllers running an isolated record. Open: settings and hub log-level changes are not forwarded to workers; no child-process variant; app-infra or app-config imported in a worker start their extensions (worker mode or skip their bootstrap); the main stop does not call `isolated.terminateAll()`; whether `@Isolated` implies `@Injectable`; metrics sent one message per measurement. Decided (the user, 2026-11-28, "sen devam et" to the proposal): inside a worker the messaging producers (broker `publish`, queue `add`, pubsub and mqtt `publish`) do not open connections of their own; a relay sends them to the main thread as messages, which publishes on its open connection and answers the result or the error (as logs and metrics go); HTTP remote clients stay the worker's own (`HttpClient` in the worker, context carried, keep-alive lost). Planned stereotypes: scheduler jobs, then listeners, workers, subscribers and controllers (the handler in the worker, the input and result DTOs crossing; no streams, uploads or SSE); never websocket gateways, lifecycle hooks, providers, middleware or guards. The relay is built (2026-11-28: `isolated.relay`, the producers of broker, queue, pubsub and mqtt; about 25 µs per publish). Left of it: `brokers.get('x').publish(...)` in a worker still needs the broker attached (the pool could return a relaying stub); a relayed publish already running on the main thread is not stopped by an abort; `ensureTopics`, `replay`, queue `listFailed` / `retryFailed` / `findJob`, mqtt `clearRetained` are not relayed; a nested `isolated.run` has no relay handlers; whether doctor/build repeat gen's `@Isolated` check.
-- [cli-627][] Name the GraphQL consequence in `leyyo gen`'s warning for a plain enum array without an FQN (found by leyyo-site while writing the "live screen" tutorial, 2026-12-02; verify first; level to be set): `EntityResolver` refuses it (`leyyo.entity.graphql.unnamed-enum`) while `leyyo gen` only warns.
-- [cli-626][mid] Bring the template of `leyyo new <name> --mono` up to today's monorepos (found while making leyyo/lock-mono, 2026-12-02): its ESLint test-title rule still asks for hierarchical ids (`[1.4.2]`) instead of `[<project>-tN]`; `vitest.shared.ts` lacks the `module` condition filter; it writes a placeholder `docs/todo.md`, which `tdo.1.1` forbids; its CONTRIBUTING says the packages share one version (they version on their own).
-- [cli-468][low] Bring the template of `leyyo new <name> --mono` up to the rules (found with leyyo/delayed-mono, 2026-11-25): without `--scope` the packages are named `delayed`, not `@leyyo/delayed`; `leyyo g fqn` writes `defineNamespace('delayed')` instead of `leyyo.delayed`; the ESLint config still asks for `[1.4.2]` test titles instead of `[{{project}}-t12]` (`tst.2`), and has no `expect-expect` and `consistent-test-it` of flow-mono; `knip.json` lacks `ignoreDependencies: ["vitest"]` for a base package with `/testing`; the package test uses `it` and `expect`.
+- [cli-468][low] Bring the template of `leyyo new <name> --mono` up to the rules (found with leyyo/delayed-mono, 2026-11-25): without `--scope` the packages are named `delayed`, not `@leyyo/delayed`; `leyyo g fqn` writes `defineNamespace('delayed')` instead of `leyyo.delayed`; `knip.json` lacks `ignoreDependencies: ["vitest"]` for a base package with `/testing`.
 - [cli-459][low] See `BucketSftpConfig` (leyyo/bucket-mono `workspaces/sftp/src/config/sftp.config.ts:37`,
   `forkConfig`) as a fork in the manifest's class chain, like the 16 other `forkConfig` sections;
   its base is probably not exported, so the site can't link the forked keys.
@@ -516,8 +514,6 @@ See `docs/security-review-2026-11.md`.
 - [bucket-23][low] Add a driver over the native R2 binding of Cloudflare Workers (`docs/edge.md`, "After 1.0").
 
 ## cache
-
-- [cache-165][mid] Keep a read of the cache server that a `forget` overtook out of the local layer, as a load already is: `read` calls `_keepLocal` after `await this._get(...)` without checking that no `forget` came in between, so the old value is answered for up to `ttlSeconds` (review 2, 09c-01, `~/Downloads/Leyyo-Inceleme-Raporu-2*.pdf`; `workspaces/aside/src/cache-aside.ts`; written in `workspaces/aside/limits.md`, 2026-12-02).
 
 - [cache-153][low] Write leyyo/cache-mono's `docs/design.md`: why cache-aside with negative entries and one read per key (the `cas` rule), the tiers, what `@CacheEvict` reaches across pods, what is out of scope; today its "why" is only in leyyo/entity-mono's design, section 16 (found by leyyo-site, 2026-11-26).
 
@@ -1122,8 +1118,6 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 
 ## http
 
-- [http-281][mid] Give guarded requests of the axios and got providers a socket pool of their own (an `http.Agent` / `https.Agent` per client with `addressGuard`), so a kept-alive socket opened by an unguarded request is never reused without the address check (review 2, 12c-20, `~/Downloads/Leyyo-Inceleme-Raporu-2*.pdf`; written in `workspaces/axios/limits.md` and `workspaces/got/limits.md`, 2026-12-02).
-
 ### Later
 
 - [http-8][low] Bring the hooks of the old `@leyyo/client` (`@OnHttpRequest`, `@OnHttpSuccess`,
@@ -1391,8 +1385,6 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 ## payment
 
-- [payment-325][mid] Check `PAYMENT_BRAINTREE_CURRENCY` against the merchant account when the connection opens (or against the `currencyCode` of the first answer) and refuse a mismatch, so a wrong setting never charges the same digits in the account's real currency (review 2, 16b-31, `~/Downloads/Leyyo-Inceleme-Raporu-2*.pdf`; written in `workspaces/braintree/limits.md`, 2026-12-02).
-
 ### Future providers (2026-11-21)
 
 - [payment-2][np] Add the Turkish banks' virtual POS (Garanti BBVA Sanal POS, İş Bankası Sanal POS, Yapı
@@ -1589,8 +1581,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
   (g:err.1.2).
 
 ## rule
-
-- [rule-218][mid] Make `ToIsoDate` read a date-time without an offset as UTC (or refuse it) instead of in the server's time zone, the same choice as common-1457 for the core's date cast (review 2, 11c-02, `~/Downloads/Leyyo-Inceleme-Raporu-2*.pdf`; `workspaces/validator/src/canonical.ts`; written in `workspaces/validator/limits.md`, 2026-12-02).
 
 ### Named properties and scopes
 
@@ -1860,9 +1850,8 @@ at startup, also written to `.TODO.md` on a developer machine.
 ### From the NestJS comparison (user, 2026-11-22)
 
 - [server-40][hot] Finish `@leyyo/caller-idempotency` (built 2026-12-02 in caller-mono with `@leyyo/caller-testing`: `@Idempotent({ ttlMs, required })`, the design the user decided that day, a memory store and its shared suite; uncommitted). Left: the records store on `@leyyo/entity-records` in caller-mono (collection `idempotency`, namespace `caller`, written `leyyo_caller_idempotency`) and the shared suite on SQLite, PostgreSQL, Mongo and Couchbase; queue and broker consumers with the key from message metadata; the `leyyo.IdempotencyKey` type mark; drop the `@leyyo/server` peer once `HTTP_RESPONSE` moves to `@leyyo/common-http`. Maybe: metrics, uploaded files in the fingerprint, an anonymous caller's scope by session.
-- [server-434][low] Read `Prefer` (RFC 7240) into the call in caller-mono instead of the server (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): caller-mono. server-mono reads it (`httpPrefer.fromInbound`), applies `return=minimal`/`return=representation` and answers `Preference-Applied` since 2026-12-02; a handler applies `respond-async` with `httpPrefer.apply`. Not moved (caller-mono agent, 2026-12-02): the server applies `return=minimal` itself, so it must read `Prefer` on every call whether or not an application puts a caller middleware on it (caller middleware are opt-in enrichers), and `Prefer` is HTTP's only; reading it twice would split one state. Moving it means dropping the read in server-mono and making `@leyyo/server` depend on a caller package; decide whether to keep it in the server (and delete this item).
 - [server-436][low] Write `Cache-Status` (RFC 9211) where a cached answer is served (the idempotency store, cache-aside answers) (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): caller-idempotency for its replays, cache-mono for cache-aside answers.
-- [server-441][low] Read the call deadline (`Request-Timeout`, `callDeadline.fromInbound` of leyyo/core) in caller-mono instead of the server, and carry it on the other transports (gRPC, WebSocket, brokers) (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): caller-mono. Since 2026-12-02 leyyo/core's call scope carries the deadline and its `AbortSignal`, server-mono reads the header into the call and the http-mono client sends the time left. Reading stays in leyyo/core and the transports (caller-mono agent, 2026-12-02): the deadline must hold from the first middleware on and on every call, also without a caller middleware (they are opt-in enrichers, and a too-late call is refused before any work); caller-mono covers only calls with a caller's request (HTTP, GraphQL, WebSocket, gRPC), never brokers. Each transport calls `callDeadline.fromInbound` where it opens the call, as server-mono does; what is left is that call in the gRPC, WebSocket and broker transports.
+- [server-441][low] Read the call deadline (`Request-Timeout`, core's `callDeadline.fromInbound`, 2026-12-02) in the gRPC, WebSocket and broker transports as server-mono does for HTTP, so a deadline holds on every call; decided 2026-12-02 that reading stays in core and the transports, not in caller-mono (caller middleware are opt-in and never see broker calls).
 - [server-41][low] Close the smaller HTTP gaps against Nest: wildcard and regex path parameters, URI and
   header versioning next to the media type (`media-version.ts`), and a check of an upload's type by its first bytes, not the client's
   MIME type (`server.ts` near 935).
