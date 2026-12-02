@@ -107,4 +107,35 @@ describe('method interceptors', () => {
     );
     assert.equal(registry.find('com.test.mi.Handmade'), undefined);
   });
+
+  test('[common-t1607] a method interceptor on a static method is refused as the class is defined', () => {
+    // The abuse: a static @Retry(3) or @Transactional() would run unwrapped, silently.
+    assert.equal(
+      testTool.codeOf(() => {
+        class Batch {
+          size = 10;
+
+          @Retry(3) static async load(): Promise<string> {
+            await Promise.resolve();
+            return 'x';
+          }
+        }
+        return Batch;
+      }),
+      'leyyo.core.method-interceptor.static',
+    );
+    assert.equal(
+      testTool.codeOf(() => {
+        class Tools {
+          scale = 1;
+
+          @Outer('s') @Double() static add(x: number): number {
+            return x;
+          }
+        }
+        return Tools;
+      }),
+      'leyyo.core.method-interceptor.static',
+    );
+  });
 });

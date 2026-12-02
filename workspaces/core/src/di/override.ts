@@ -56,10 +56,12 @@ const overrides: OverrideInfo[] = [];
 export const Overrider = overriderDef.factory(
   (target: AnyClass): UniversalDecorator =>
     (value, context) => {
-      overriderDef.decorate(target)(value, context);
+      // Installed before the registry links the class: the link checks what its members require
+      // (`@OnShutdown` needs `@Injectable`), and the overrider gets `@Injectable` here.
       context.addInitializer(function (this: unknown) {
         install(target, this as AnyClass);
       });
+      overriderDef.decorate(target)(value, context);
     },
 );
 

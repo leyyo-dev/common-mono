@@ -54,12 +54,14 @@ const plans = new WeakMap<AnyClass, Map<string, readonly Planned[]>>();
  * the way `defineInterceptor` wraps handlers: `@Retryable`, `@CircuitBreaker`, `@Transactional`,
  * `@Cacheable` are built on it. The interceptors of one method run in their written order, the
  * first outermost, changed only by `after`; the chain is planned once per class and method, at its
- * first call.
+ * first call. Only instance methods are wrapped: on a static method the decorator is refused.
  * @example
  * const Timed = defineMethodInterceptor<undefined>({
  *   fqn: 'velo.Timed',
  *   around: async (call, next) => { const t = Date.now(); try { return await next(); } finally { log(call.member, Date.now() - t); } },
  * }).factory(() => ...);
+ * @throws {DeveloperError} `leyyo.core.method-interceptor.static`, as the class is defined, when the
+ * decorator it defines is put on a static method.
  */
 export function defineMethodInterceptor<O = undefined>(
   spec: MethodInterceptorSpec<O>,
@@ -76,6 +78,21 @@ export function defineMethodInterceptor<O = undefined>(
       replace(_options, value, context) {
         if (typeof value !== 'function' || context.kind !== 'method') {
           return undefined;
+        }
+        if (context.static) {
+          // The chain is planned for the class of the instance a call is made on; a static
+          // method is called on the class itself, so it would run with no interceptor at all: a
+          // @Transactional without a transaction, a @Retryable that never retries (01a-02).
+          throw new DeveloperError(
+            'leyyo.core.method-interceptor.static',
+            `@${spec.fqn} must be on an instance method, not on the static ${String(context.name)}`,
+            {
+              decorator: spec.fqn,
+              member: String(context.name),
+              hint: 'A method interceptor wraps the calls made on the instances of the class; a static method has no instance, so it would run unwrapped and silently.',
+              fix: `Move ${String(context.name)} into an @Injectable service as an instance method and call it on the instance (inject the service), or drop @${spec.fqn} from it.`,
+            },
+          );
         }
         // One dispatcher per method, whatever the number of interceptors on it.
         if ((value as { [DISPATCH]?: true })[DISPATCH] === true) {

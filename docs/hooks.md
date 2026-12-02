@@ -344,11 +344,15 @@ interface SchedulerCommands {
   consumes the channel runs them. The broker plug and `runCommand` follow the same rule; the HTTP
   routes take no target, they are the service itself.
 - Every command that comes over a transport goes through one router of leyyo/scheduler-mono
-  (`SchedulerCommands`, `commands.ts`), which opens it with `hubSigning.open(channel, data,
+  (`SchedulerCommands`, `commands.ts`), which opens it with `hubSigning.openCommand(channel, data,
 hubSigning.keysOf())`, the hub's own keys (`HUB_VERIFY_KEY` or `HUB_SIGNING_KEY`, section 6.12),
   before anything else: with a key set, an unsigned or badly signed command is dropped and warned
   about at most once a minute per channel and reason; without a key every command is taken, its
-  signature removed. `stop-all`, `start-all` and `trigger-job`, which could reach every service,
+  signature removed, except in production (`hubSigning.isKeyRequired`: `deployment.environment`,
+  production until the environment is stated, outside `IS_LOCAL`), where every command is refused
+  as `unsigned` and the scheduler says why once at start, with an error line, when it takes
+  commands (a transport of `scheduler.hook`, an extension with `takesCommands`, such as the broker
+  plug) (review 2, 01c-03 and 11a-04, 2026-12-02). `stop-all`, `start-all` and `trigger-job`, which could reach every service,
   are dropped with a warning when they name no `service` (`SCHEDULER_TARGETED_CHANNELS`); before
   2026-11-15 any holder of a `HOOK_TOKENS` token could send `scheduler.stop-all {}` to every
   service (audit 3, 5.1).
@@ -456,8 +460,8 @@ the application (2026-11-15).
 A channel that cannot be consumed at start is tried again in the background (1 s, doubling up to
 30 s, each wait with equal jitter between half of the step and the step (2026-11-16), planned with
 `backgroundWork.retryLater`, which never keeps the process alive) until it is consumed; `hub.stop()` ends the tries (2026-11-15). The
-lifecycle gives `hub.stop()` at most a hook's time (10 s by default) inside the stop deadline,
-and logs `hub stop timed out` when it takes longer.
+lifecycle gives `hub.stop()` its share of the stop: at most a hook's time (10 s by default) and half
+of what is left of the stop's time, and logs `hub stop timed out` when it takes longer.
 
 The first area is the logger's, in `@leyyo/core` itself:
 
@@ -599,7 +603,7 @@ change itself swallowed because it was written after the change, or `errors.watc
   way. With `HUB_SIGNING_KEY` set (`HubConfig` of `@leyyo/core`, `@Secret`, at least 32 bytes, a
   `DeveloperError` `leyyo.core.hub.signing-key-short` at start otherwise), the hub opens every
   message of an area's downstream channels and every answer of its resync before the area sees it
-  (`hubSigning.open`); a message without a valid signature is dropped and warned about at most once
+  (`hubSigning.openCommand`); a message without a valid signature is dropped and warned about at most once
   a minute per channel and reason (`unsigned`, `malformed`, `unknown-key`, `expired`,
   `bad-signature`, `replayed`), with the count dropped since. The publisher (the central
   application) signs with `hubSigning.sign(channel, data)`, which adds `$signature`:
@@ -615,9 +619,13 @@ change itself swallowed because it was written after the change, or `errors.watc
   The MAC is HMAC-SHA256 over `["leyyo.hub.v1", channel, version, at, keyId, payload]`, the payload
   being the data without `$signature` as canonical JSON (the keys of every object sorted). So a
   message can neither be changed, nor replayed on another channel, nor replayed later: `at` must be
-  within `HUB_SIGNATURE_MAX_AGE_MS` (5 minutes by default) of the pod's clock either way, a MAC seen
-  within that window is refused again (at most 10,000 kept), and the areas still skip a version
-  they applied already. MACs are compared in constant time (`timingSafeEqual`).
+  within `HUB_SIGNATURE_MAX_AGE_MS` (5 minutes by default) of the pod's clock either way, a message
+  seen within that window is refused again (at most 100,000 kept), and the areas still skip a
+  version they applied already. A message is seen by the SHA-256 of what its signature covers, the
+  text above, never by the spelling of the signature: the base64url decoder skips padding and
+  characters outside its alphabet and takes `+/` for `-_`, so `sig + '='` checked as the same
+  signature under a new key and ran again within the window (review 2, 01c-01, 2026-12-02; the same
+  rule as the webhooks of leyyo/webhook-mono, `docs/design.md` section 9). MACs are compared in constant time (`timingSafeEqual`).
 
 - **Ed25519 for the commands (decided 2026-11-15).** An HMAC key is shared: every service that
   checks the commands with it could sign them too, so one leaked pod could silence the logs or
@@ -647,9 +655,12 @@ change itself swallowed because it was written after the change, or `errors.watc
   application they add keys to manage and nothing else, so one key is the default.
 - **Without a key** the downstream messages are taken unsigned; the hub logs one warning at start
   outside local runs (`IS_LOCAL`), naming the risk (`leyyo.core.hub.signature.none`). In
-  production (`DEPLOY_ENV`, else `NODE_ENV`, is `production`, and `IS_LOCAL` is not `true`) a hub
-  area that listens without a key stops the start instead: `hub.start()` throws the
-  `DeveloperError` `leyyo.core.hub.signature.required` (decided 2026-11-28, common-1493). A warning
+  production (`deployment.environment` is `production`, which it is until `DEPLOY_ENV` or
+  `NODE_ENV` states the environment, and `IS_LOCAL` is not `true`: `hubSigning.isKeyRequired`) a
+  hub area that listens without a key stops the start instead: `hub.start()` throws the
+  `DeveloperError` `leyyo.core.hub.signature.required` (decided 2026-11-28, common-1493; read from
+  `deployment.environment` since 2026-12-02, review 2, 01c-02: `CommonConfig.deployEnv` is
+  `development` when nothing is stated, so a forgotten key opened the gate). A warning
   is read after the fact, while an unsigned command channel is open from the first second; staging
   and development keep the warning, as a team trying the hub there may have no signer yet.
 - **Audit before apply.** A change of the logger levels or of the watched errors writes its audit

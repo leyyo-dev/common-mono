@@ -571,7 +571,9 @@ describe('hooks that run out of time (common-146)', () => {
     @Injectable()
     class Slow {
       @Inject(Late) accessor late!: Late;
-      @OnDrain() drain(): Promise<void> {
+      // Its own time holds within the stop's: it takes all of it (common-1592 shares only the
+      // time of steps without their own).
+      @OnDrain({ timeoutMs: 1000 }) drain(): Promise<void> {
         return new Promise<void>((resolve) => setTimeout(resolve, 80).unref());
       }
     }
@@ -582,6 +584,75 @@ describe('hooks that run out of time (common-146)', () => {
     const skipped = lifecycle.reports.find((r) => r.target === 'Late');
     assert.ok(skipped?.error instanceof LifecycleTimeoutError);
     assert.equal(skipped.error.params['isSkipped'], true);
+  });
+});
+
+describe('the time of a stop shared by its steps (common-1592)', () => {
+  test('[common-t1610] one hung hook ends with its share; the hooks after it still run', async () => {
+    config.load({ sources: [testTool.source({ LIFECYCLE_STOP_TIMEOUT_MS: '400' }, 'env')] });
+    onTestFinished(() => {
+      config.$testReset();
+    });
+    const calls: string[] = [];
+    @Injectable()
+    class Store {
+      @OnShutdown() close(): void {
+        calls.push('store closed');
+      }
+    }
+    @Injectable()
+    class Cache {
+      @OnShutdown() close(): void {
+        calls.push('cache closed');
+      }
+    }
+    @Injectable()
+    class Consumer {
+      @Inject(Store) accessor store!: Store;
+      @Inject(Cache) accessor cache!: Cache;
+      // The abuse: a drain that never ends (a slow request it waits for, a lost broker).
+      @OnDrain() drain(): Promise<void> {
+        return new Promise<void>(() => undefined);
+      }
+    }
+    const { lifecycle } = setup([Consumer, Store, Cache]);
+    await lifecycle.start();
+    const started = performance.now();
+    await lifecycle.stop();
+    testMatch.same([...calls].sort(), ['cache closed', 'store closed']);
+    const hung = lifecycle.reports.find((r) => r.target === 'Consumer');
+    assert.ok(hung?.error instanceof LifecycleTimeoutError);
+    // At most half of the stop's time while other steps follow.
+    assert.ok((hung.error.params['timeoutMs'] as number) <= 200);
+    assert.ok(performance.now() - started < 1000);
+  });
+
+  test('[common-t1611] the deadline of the caller bounds the stop, and a wrong one is refused', async () => {
+    const calls: string[] = [];
+    @Injectable()
+    class Late {
+      @OnShutdown() close(): void {
+        calls.push('late closed');
+      }
+    }
+    @Injectable()
+    class Hung {
+      @Inject(Late) accessor late!: Late;
+      @OnDrain() drain(): Promise<void> {
+        return new Promise<void>(() => undefined);
+      }
+    }
+    const { lifecycle } = setup([Hung, Late]);
+    await lifecycle.start();
+    assert.equal(
+      await testTool.rejectionCodeOf(() => lifecycle.stop({ deadlineMs: Number.NaN })),
+      'leyyo.core.lifecycle.invalid-timeout',
+    );
+    const started = performance.now();
+    // app-infra's force exit, less a margin: well under LIFECYCLE_STOP_TIMEOUT_MS (30 s).
+    await lifecycle.stop({ deadlineMs: 300 });
+    assert.ok(performance.now() - started < 1000);
+    testMatch.same(calls, ['late closed']);
   });
 });
 

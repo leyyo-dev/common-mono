@@ -618,6 +618,22 @@ describe('signed messages', () => {
     return { applied, transport };
   };
 
+  /** Leaves the process without DEPLOY_ENV and NODE_ENV for one test; Vitest sets NODE_ENV=test. */
+  const unstate = (): void => {
+    const saved = { DEPLOY_ENV: process.env['DEPLOY_ENV'], NODE_ENV: process.env['NODE_ENV'] };
+    onTestFinished(() => {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) {
+          Reflect.deleteProperty(process.env, key);
+        } else {
+          process.env[key] = value;
+        }
+      }
+    });
+    Reflect.deleteProperty(process.env, 'DEPLOY_ENV');
+    Reflect.deleteProperty(process.env, 'NODE_ENV');
+  };
+
   test('[common-t727] with HUB_SIGNING_KEY an unsigned message is dropped, a signed one applied without its signature', async () => {
     config.load({ sources: [testTool.source({ HUB_SIGNING_KEY: KEY, IS_LOCAL: 'true' }, 'env')] });
     const lines = logger.$testCapture();
@@ -881,5 +897,97 @@ describe('signed messages', () => {
     };
     assert.equal(await warningsOf({ HUB_SIGNING_KEY: KEY }), 1);
     assert.equal(await warningsOf({ HUB_SIGNING_KEY: KEY, HUB_VERIFY_KEY: publicPem }), 0);
+  });
+
+  test('[common-t1632] an unstated environment is production: without a key the hub does not start', async () => {
+    unstate();
+    config.load({ sources: [testTool.source({}, 'env')] });
+    assert.equal(hubSigning.isKeyRequired, true);
+    areaOf('sig-u');
+    await assert.rejects(
+      hub.start(),
+      testMatch.error({ code: 'leyyo.core.hub.signature.required' }),
+    );
+    await hub.stop();
+    // A local run, or a stated development, takes them with the warning.
+    for (const values of [{ IS_LOCAL: 'true' }, { DEPLOY_ENV: 'development' }]) {
+      config.$testReset();
+      config.load({ sources: [testTool.source(values, 'env')] });
+      assert.equal(hubSigning.isKeyRequired, false);
+    }
+    await hub.start();
+  });
+
+  test('[common-t1634] in production a command without a key is refused; a report and a relay still open it', async () => {
+    config.load({ sources: [testTool.source({ DEPLOY_ENV: 'production' }, 'env')] });
+    testMatch.like(await hubSigning.openCommand('sig-v.changed', { version: 1 }, {}), {
+      ok: false,
+      reason: 'unsigned',
+    });
+    // `open` stays as it was: what services send up, and a relay that takes unsigned messages on
+    // purpose, decide for themselves.
+    testMatch.like(await hubSigning.open('sig-v.changed', { version: 1 }, {}), {
+      ok: true,
+      isSigned: false,
+    });
+    // With a key the command is checked as before.
+    testMatch.like(
+      await hubSigning.openCommand(
+        'sig-v.changed',
+        await hubSigning.sign('sig-v.changed', { version: 2 }, { current: KEY }),
+        { current: KEY },
+      ),
+      { ok: true, isSigned: true },
+    );
+    for (const values of [
+      { DEPLOY_ENV: 'staging' },
+      { DEPLOY_ENV: 'production', IS_LOCAL: 'true' },
+    ]) {
+      config.$testReset();
+      config.load({ sources: [testTool.source(values, 'env')] });
+      testMatch.like(await hubSigning.openCommand('sig-v.changed', { version: 3 }, {}), {
+        ok: true,
+        isSigned: false,
+      });
+    }
+  });
+
+  test('[common-t1635] a signature written another way is still a replay', async () => {
+    const pair = generateKeyPairSync('ed25519');
+    const privatePem = pair.privateKey.export({ type: 'pkcs8', format: 'pem' });
+    const publicPem = pair.publicKey.export({ type: 'spki', format: 'pem' });
+    const signed = await hubSigning.sign(
+      'sig-w.changed',
+      { version: 1, on: ['a'] },
+      { current: privatePem },
+    );
+    const sig = (signed.$signature as { sig: string }).sig;
+    const keys = { current: publicPem };
+    testMatch.like(await hubSigning.open('sig-w.changed', signed, keys), { ok: true });
+    for (const rewritten of [
+      `${sig}=`,
+      `${sig}.`,
+      ` ${sig}`,
+      sig.replaceAll('-', '+').replaceAll('_', '/'),
+    ]) {
+      testMatch.like(
+        await hubSigning.open(
+          'sig-w.changed',
+          {
+            ...signed,
+            $signature: { ...signed.$signature, sig: rewritten },
+          },
+          keys,
+        ),
+        { ok: false, reason: 'replayed' },
+      );
+    }
+    // A shared key: the same message again is a replay, a changed MAC never passes.
+    const mac = await hubSigning.sign('sig-w.changed', { version: 2 }, { current: KEY });
+    testMatch.like(await hubSigning.open('sig-w.changed', mac, { current: KEY }), { ok: true });
+    testMatch.like(await hubSigning.open('sig-w.changed', mac, { current: KEY }), {
+      ok: false,
+      reason: 'replayed',
+    });
   });
 });

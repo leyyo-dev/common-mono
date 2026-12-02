@@ -541,3 +541,223 @@ describe('connections opened on first use', () => {
     assert.equal(state.opens, 2);
   });
 });
+
+describe('restore of what waited for a connection', () => {
+  /** An optional connection that is down; its restore fails with `state.restoreError` while set. */
+  async function downWithRestore(state: {
+    isDown: boolean;
+    opens: number;
+    restores: number;
+    restoreError?: Error | undefined;
+  }) {
+    connections.markOptional('test-area', 'cache');
+    return connections.open({
+      ...spec('cache', state),
+      restore: () => {
+        state.restores += 1;
+        return state.restoreError === undefined
+          ? Promise.resolve()
+          : Promise.reject(state.restoreError);
+      },
+    });
+  }
+
+  test('[common-t1622] runs once the connection is back, by a probe or by an operation', async () => {
+    vi.useFakeTimers();
+    logger.$testCapture();
+    const state = { isDown: true, opens: 0, restores: 0 };
+    const connection = await downWithRestore(state);
+    assert.equal(state.restores, 0);
+    state.isDown = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(connection.isUp, true);
+    assert.equal(state.restores, 1);
+    assert.equal(connection.isRestoring, false);
+    // Down after an operation, back after another: the restore runs again, no probe needed.
+    connection.report(new TestUnavailableError());
+    connection.report();
+    await vi.advanceTimersByTimeAsync(0);
+    assert.equal(state.restores, 2);
+    // An operation that succeeds while it is up restores nothing.
+    connection.report();
+    await vi.advanceTimersByTimeAsync(0);
+    assert.equal(state.restores, 2);
+  });
+
+  test('[common-t1623] a restore that fails with any error is run again with backoff, logged once, and the check is DOWN meanwhile', async () => {
+    vi.useFakeTimers();
+    const lines = logger.$testCapture();
+    const infra = testTool.infra();
+    const state = {
+      isDown: true,
+      opens: 0,
+      restores: 0,
+      restoreError: new Error('subscribe refused') as Error | undefined,
+    };
+    const connection = await downWithRestore(state);
+    healthChecks.register({
+      name: 'test-cache',
+      critical: false,
+      connection,
+      check: () => Promise.resolve({ status: 'UP', details: { waiting: ['OrderListener'] } }),
+    });
+    const check = infra.checks.get('test-cache');
+    assert.ok(check !== undefined);
+    state.isDown = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(connection.isUp, true);
+    assert.equal(connection.isRestoring, true);
+    testMatch.same(await check.check(new AbortController().signal), {
+      status: 'DOWN',
+      details: { waiting: ['OrderListener'], connection: 'restoring' },
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(2000);
+    assert.equal(state.restores, 3);
+    state.restoreError = undefined;
+    await vi.advanceTimersByTimeAsync(4000);
+    assert.equal(state.restores, 4);
+    assert.equal(connection.isRestoring, false);
+    testMatch.same(await check.check(new AbortController().signal), {
+      status: 'UP',
+      details: { waiting: ['OrderListener'] },
+    });
+    testMatch.same(
+      lines.map((l) => l.message),
+      ['connection down', 'connection back', 'connection restore failed', 'connection restored'],
+    );
+  });
+
+  test('[common-t1624] an unavailable error of the restore marks the connection down; its return runs it again', async () => {
+    vi.useFakeTimers();
+    logger.$testCapture();
+    const state = {
+      isDown: true,
+      opens: 0,
+      restores: 0,
+      restoreError: new TestUnavailableError() as Error | undefined,
+    };
+    const connection = await downWithRestore(state);
+    state.isDown = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(state.restores, 1);
+    assert.equal(connection.isUp, false);
+    assert.equal(connection.isRestoring, true);
+    state.restoreError = undefined;
+    await vi.advanceTimersByTimeAsync(2000);
+    assert.equal(connection.isUp, true);
+    assert.equal(state.restores, 2);
+    assert.equal(connection.isRestoring, false);
+  });
+
+  test('[common-t1625] stopping the area stops the runs of a failed restore', async () => {
+    vi.useFakeTimers();
+    logger.$testCapture();
+    const state = {
+      isDown: true,
+      opens: 0,
+      restores: 0,
+      restoreError: new Error('subscribe refused') as Error | undefined,
+    };
+    await downWithRestore(state);
+    state.isDown = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(state.restores, 1);
+    connections.stop('test-area');
+    await vi.advanceTimersByTimeAsync(60_000);
+    assert.equal(state.restores, 1);
+  });
+
+  test('[common-t1629] listeners of the return run beside the restore, each retried on its own; isRestoring waits for all', async () => {
+    vi.useFakeTimers();
+    logger.$testCapture();
+    const state = { isDown: true, opens: 0, restores: 0 };
+    const connection = await downWithRestore(state);
+    const runs = { first: 0, second: 0 };
+    let secondError: Error | undefined = new Error('index refused');
+    connection.onRestore(() => {
+      runs.first += 1;
+      return Promise.resolve();
+    });
+    connection.onRestore(() => {
+      runs.second += 1;
+      return secondError === undefined ? Promise.resolve() : Promise.reject(secondError);
+    });
+    state.isDown = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    testMatch.same([state.restores, runs.first, runs.second], [1, 1, 1]);
+    // The second failed: the connection still restores, only the second runs again.
+    assert.equal(connection.isRestoring, true);
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(2000);
+    testMatch.same([state.restores, runs.first, runs.second], [1, 1, 3]);
+    secondError = undefined;
+    await vi.advanceTimersByTimeAsync(4000);
+    testMatch.same([state.restores, runs.first, runs.second], [1, 1, 4]);
+    assert.equal(connection.isRestoring, false);
+    // Back again after it went down: every listener runs again.
+    connection.report(new TestUnavailableError());
+    connection.report();
+    await vi.advanceTimersByTimeAsync(0);
+    testMatch.same([state.restores, runs.first, runs.second], [2, 2, 5]);
+  });
+
+  test('[common-t1630] a listener runs only on a return; its unsubscribe removes it, an unavailable error marks the connection down', async () => {
+    vi.useFakeTimers();
+    logger.$testCapture();
+    const state = { isDown: false, opens: 0 };
+    connections.markOptional('test-area', 'cache');
+    const connection = await connections.open(spec('cache', state));
+    let runs = 0;
+    let error: Error | undefined = new TestUnavailableError();
+    const off = connection.onRestore(() => {
+      runs += 1;
+      return error === undefined ? Promise.resolve() : Promise.reject(error);
+    });
+    // Added while it is up: nothing to put back.
+    await vi.advanceTimersByTimeAsync(0);
+    assert.equal(runs, 0);
+    connection.report(new TestUnavailableError());
+    connection.report();
+    await vi.advanceTimersByTimeAsync(0);
+    assert.equal(runs, 1);
+    assert.equal(connection.isUp, false);
+    error = undefined;
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(connection.isUp, true);
+    assert.equal(runs, 2);
+    off();
+    off();
+    connection.report(new TestUnavailableError());
+    connection.report();
+    await vi.advanceTimersByTimeAsync(0);
+    assert.equal(runs, 2);
+    assert.equal(connection.isRestoring, false);
+  });
+
+  test('[common-t1631] stopping the area removes the listeners and stops their runs', async () => {
+    vi.useFakeTimers();
+    logger.$testCapture();
+    const state = { isDown: true, opens: 0 };
+    connections.markOptional('test-area', 'cache');
+    const connection = await connections.open(spec('cache', state));
+    let runs = 0;
+    connection.onRestore(() => {
+      runs += 1;
+      return Promise.reject(new Error('index refused'));
+    });
+    state.isDown = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(runs, 1);
+    connections.stop('test-area');
+    await vi.advanceTimersByTimeAsync(60_000);
+    assert.equal(runs, 1);
+    // Opened again: the listener is gone, a return runs nothing.
+    const again = await connections.open(spec('cache', state));
+    again.report(new TestUnavailableError());
+    again.report();
+    await vi.advanceTimersByTimeAsync(0);
+    assert.equal(runs, 1);
+    assert.equal(again.isRestoring, false);
+  });
+});

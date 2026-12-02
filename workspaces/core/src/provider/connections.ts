@@ -34,6 +34,17 @@ export interface ConnectionSpec {
    * `false` by default. Only `connections.start` reads it.
    */
   readonly isEager?: boolean;
+  /**
+   * Puts back what was mounted on it while it was down or could not take it (the waiting
+   * listeners, workers, subscribers of its host). Run in the background each time the connection
+   * comes back up after it was down (a probe, an operation or a late probe that succeeded), after
+   * it is marked up. A failure is logged once and run again with backoff until it succeeds, the
+   * area stops, or the connection goes down again: an unavailable error
+   * (`ServiceUnavailableError`) marks it down, and its next return runs it again. Meanwhile
+   * `Connection.isRestoring` is `true` and its health check is `DOWN`. Its host resolves only when
+   * everything waiting is mounted, and throws otherwise, keeping what failed for the next run.
+   */
+  readonly restore?: () => Promise<void>;
 }
 
 /** How something uses a connection: takes calls or messages through it, or makes calls. */
@@ -69,6 +80,25 @@ export interface Connection {
    * healthy (idle, not connected yet).
    */
   readonly isIdle: boolean;
+  /**
+   * Whether its `restore` (`ConnectionSpec.restore`) or a listener of its return (`onRestore`) has
+   * not succeeded since it came back: it runs or failed and waits for its next run. Its health
+   * check is `DOWN` meanwhile.
+   */
+  readonly isRestoring: boolean;
+  /**
+   * Adds a listener of its return, beside its host's `restore` (`ConnectionSpec.restore`), for a
+   * layer built on the connection (a SQL layer, an ORM search index, the migrations of an engine)
+   * that could not do its work while it was down. Each listener is run like `restore`: in the
+   * background each time the connection comes back up after it was down, once at a time; a failure
+   * is logged once and run again with backoff until it succeeds, an unavailable error
+   * (`ServiceUnavailableError`) marks the connection down, and `isRestoring` stays `true` meanwhile.
+   * It does not run for a connection that is up when it is added: a listener added after a failed
+   * open reads `isUp` and does its work at once when the connection came back meanwhile. Stopping
+   * the area (`connections.stop`) removes every listener; a layer started again adds its own again.
+   * @returns A function that removes the listener and stops its runs; calling it again does nothing.
+   */
+  onRestore(listener: () => Promise<void>): () => void;
   /**
    * Fails at once with the area's unavailable error while an optional connection is known to be
    * down, without waiting for a network timeout. Does nothing for a required one.
@@ -195,6 +225,10 @@ class ConnectionImpl implements Connection {
    * timeout of its own would make a second client and leak one.
    */
   private _givenUp: { readonly probe: Promise<'up' | 'down'>; readonly at: number } | undefined;
+  /** The run of its spec's `restore`, made when the connection first comes back. */
+  private _restore: RestoreRun | undefined;
+  /** The listeners of its return (`onRestore`), in the order they were added. */
+  private readonly _listeners = new Set<RestoreRun>();
 
   constructor(spec: ConnectionSpec, isRequired: boolean) {
     this.area = spec.area;
@@ -229,6 +263,32 @@ class ConnectionImpl implements Connection {
 
   get isIdle(): boolean {
     return !this._isBegun;
+  }
+
+  get isRestoring(): boolean {
+    if (this._restore?.isPending === true) {
+      return true;
+    }
+    for (const listener of this._listeners) {
+      if (listener.isPending) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Whether its area was stopped (`connections.stop`): nothing runs for it until it is opened again. */
+  get isHalted(): boolean {
+    return this._isStopped;
+  }
+
+  onRestore(listener: () => Promise<void>): () => void {
+    const run = new RestoreRun(this, listener);
+    this._listeners.add(run);
+    return () => {
+      run.cancel();
+      this._listeners.delete(run);
+    };
   }
 
   /** Takes the spec of its host again (a host started again gives new callbacks). */
@@ -359,13 +419,19 @@ class ConnectionImpl implements Connection {
     this._isOpened = false;
     this._isBegun = false;
     this._isUp = true;
+    this._restore?.reset();
   }
 
-  /** Stops its tries. */
+  /** Stops its tries and the runs of its `restore`, and removes the listeners of its return. */
   halt(): void {
     this._isStopped = true;
     this._cancelTry?.();
     this._cancelTry = undefined;
+    this._restore?.cancel();
+    for (const listener of this._listeners) {
+      listener.cancel();
+    }
+    this._listeners.clear();
   }
 
   private _markUp(): void {
@@ -379,6 +445,17 @@ class ConnectionImpl implements Connection {
     this._cancelTry?.();
     this._cancelTry = undefined;
     log.info('connection back', { area: this.area, connection: this.name });
+    if (this._spec.restore !== undefined) {
+      // Called on the spec, so a spec object whose methods use `this` keeps it; the spec of a host
+      // started again is the one read when it runs.
+      this._restore ??= new RestoreRun(this, () =>
+        this._spec.restore === undefined ? Promise.resolve() : this._spec.restore(),
+      );
+      this._restore.begin();
+    }
+    for (const listener of this._listeners) {
+      listener.begin();
+    }
   }
 
   private _schedule(): void {
@@ -461,6 +538,128 @@ class ConnectionImpl implements Connection {
     if (!this._isUp) {
       this._schedule();
     }
+  }
+}
+
+/**
+ * One restore of a connection, its spec's `restore` or a listener of its return (`onRestore`): run
+ * in the background once at a time, a return meanwhile runs it again after it; a failure is logged
+ * once and run again with backoff while the connection is up; an unavailable error marks it down
+ * instead, and its next return runs it again.
+ */
+class RestoreRun {
+  /** Whether it has to run (or run again): set when the connection comes back, cleared by a success. */
+  isPending = false;
+  private readonly _connection: ConnectionImpl;
+  private readonly _work: () => Promise<void>;
+  /** Whether a run is under way; a return meanwhile runs it again after it. */
+  private _isRunning = false;
+  /** Whether the connection came back again while it ran: it runs once more. */
+  private _isAgain = false;
+  /** The planned next run after a failure. */
+  private _cancel: StopWork | undefined;
+  /** The jittered waits between the runs after a failure. */
+  private readonly _backoff = new RetryBackoff();
+  /** Whether its failure was logged; logged once until it succeeds. */
+  private _isLogged = false;
+  /** Whether it was removed (`onRestore`'s unsubscribe) or its area stopped. */
+  private _isCancelled = false;
+
+  constructor(connection: ConnectionImpl, work: () => Promise<void>) {
+    this._connection = connection;
+    this._work = work;
+  }
+
+  /** Runs it in the background, the connection being back. */
+  begin(): void {
+    this._isCancelled = false;
+    this.isPending = true;
+    this._backoff.reset();
+    this._cancel?.();
+    this._cancel = undefined;
+    // Also when an operation's report brought it back (kept by the call's `waitUntil` on an edge
+    // runtime).
+    backgroundWork.defer(this._run());
+  }
+
+  /** Stops its planned run; a run under way ends without planning another. */
+  cancel(): void {
+    this._isCancelled = true;
+    this._cancel?.();
+    this._cancel = undefined;
+  }
+
+  /** Forgets its state, for a connection opened again. */
+  reset(): void {
+    this.isPending = false;
+    this._isAgain = false;
+    this._isLogged = false;
+    this._backoff.reset();
+  }
+
+  /** Runs the work once at a time. Never rejects. */
+  private async _run(): Promise<void> {
+    if (this._isRunning) {
+      this._isAgain = true;
+      return;
+    }
+    const connection = this._connection;
+    if (this._isCancelled || connection.isHalted || !connection.isUp || !this.isPending) {
+      return;
+    }
+    this._isRunning = true;
+    let failure: { readonly error: unknown } | undefined;
+    try {
+      await this._work();
+    } catch (e) {
+      failure = { error: e };
+    } finally {
+      this._isRunning = false;
+    }
+    await this._settle(failure);
+  }
+
+  /** Ends a run: done, run again, marked down, or planned again with backoff. */
+  private async _settle(failure: { readonly error: unknown } | undefined): Promise<void> {
+    const connection = this._connection;
+    if (this._isCancelled || connection.isHalted) {
+      return;
+    }
+    if (failure === undefined) {
+      if (this._isAgain) {
+        this._isAgain = false;
+        await this._run();
+        return;
+      }
+      this.isPending = false;
+      this._backoff.reset();
+      if (this._isLogged) {
+        this._isLogged = false;
+        log.info('connection restored', { area: connection.area, connection: connection.name });
+      }
+      return;
+    }
+    this._isAgain = false;
+    if (failure.error instanceof ServiceUnavailableError) {
+      // Down again: its next return runs it again.
+      connection.markDown(failure.error);
+      return;
+    }
+    if (!this._isLogged) {
+      this._isLogged = true;
+      log.warn('connection restore failed', failure.error, {
+        area: connection.area,
+        connection: connection.name,
+      });
+    }
+    this._cancel = backgroundWork.retryLater(
+      'leyyo.core.Connections.restore',
+      this._backoff.next(),
+      () => {
+        this._cancel = undefined;
+        return this._run();
+      },
+    );
   }
 }
 

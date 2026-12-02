@@ -12,6 +12,12 @@ export interface CallRunOptions<R> {
    * one, the instances get `fail` with it instead of `complete`, and the result is still returned.
    */
   readonly failureOf?: (result: R) => BaseError | undefined;
+  /**
+   * Runs `fn` in a fork of the active context instead of a new one: the caller's values (the
+   * identity, the roles, the tenant) stay, and the call-scoped instances are its own. For work of
+   * a call that goes on after it, one part at a time (an event of a GraphQL subscription).
+   */
+  readonly isForked?: boolean;
 }
 
 /**
@@ -29,7 +35,12 @@ export interface CallRunner {
 
 class CallRunnerImpl implements CallRunner {
   run<R>(kind: string, fn: () => R | Promise<R>, options: CallRunOptions<R> = {}): Promise<R> {
-    return runInScope(kind, async () => {
+    const outer = callScope();
+    const enter = <T>(work: () => T): T =>
+      options.isForked === true && outer?.isActive === true && outer.fork !== undefined
+        ? outer.fork(kind, work)
+        : runInScope(kind, work);
+    return enter(async () => {
       const calls = new CallInstances();
       const scope = callScope();
       if (scope?.isActive === true) {

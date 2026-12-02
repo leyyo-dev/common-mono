@@ -561,18 +561,25 @@ function logSettings(): LogConfig | undefined {
 }
 
 /**
- * `LOG_PII_KEYS` of the process, a comma separated list, for the lines built before the config
- * loads: a start-up line is masked with the keys the application asked for, not only the built-in
- * ones.
+ * `LOG_PII_KEYS` of the process, for the lines built before the config loads: a start-up line is
+ * masked with the keys the application asked for, not only the built-in ones. Split as
+ * `piiKeysOf` splits the loaded list, so every key takes effect before and after the config loads.
  */
 function envPiiKeys(): string[] {
   const given = process.env['LOG_PII_KEYS'];
-  return given === undefined
-    ? []
-    : given
-        .split(',')
-        .map((k) => k.trim())
-        .filter((k) => k !== '');
+  return given === undefined ? [] : piiKeysOf([given]);
+}
+
+/**
+ * The keys of `LOG_PII_KEYS`. The config reads a list with `;` between its items
+ * (`iban;taxNo`); a `,` separates keys too (`iban,taxNo`, `iban, taxNo`), so a list written either
+ * way never becomes one key that matches nothing. A key never holds either character.
+ */
+function piiKeysOf(items: readonly string[]): string[] {
+  return items
+    .flatMap((item) => item.split(/[;,]/))
+    .map((k) => k.trim())
+    .filter((k) => k !== '');
 }
 
 function isLocal(): boolean {
@@ -663,7 +670,7 @@ function valueSetup(state: LogState): ValueSetup {
     [
       ...BUILTIN_PII_KEYS,
       // Before the config loads (the lines held for the start), the process's own variable.
-      ...(settings?.piiKeys ?? envPiiKeys()),
+      ...(settings === undefined ? envPiiKeys() : piiKeysOf(settings.piiKeys)),
       ...state.codePiiKeys,
       ...(state.rules?.piiKeys() ?? []),
     ].map((key) => key.toLowerCase()),
@@ -967,7 +974,8 @@ export class RootLogger extends Logger {
       }
     };
     add(BUILTIN_PII_KEYS, 'builtin');
-    add(logSettings()?.piiKeys ?? [], 'env');
+    const settings = logSettings();
+    add(settings === undefined ? envPiiKeys() : piiKeysOf(settings.piiKeys), 'env');
     add(state.codePiiKeys, 'code');
     add(state.rules?.piiKeys() ?? [], 'rules');
     return [...out].map(([key, source]) => ({ key, source }));

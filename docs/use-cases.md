@@ -433,6 +433,15 @@ defineShape<CreateOrderDto>('velo.orders.CreateOrderDto', {
 - Utility types (`Partial`, `Pick`, `Omit`, `Required`, `NonNullable`, `A & B`) work over DTOs by
   FQN, and unions are read by their discriminant.
 - Records are data keyed by FQN: no import cycles and nothing read at startup.
+- A condition (`ValidateIf`) reads the object as the handler gets it, cast and piped, typed as
+  `T`: a caller cannot send `' company '` or `"true"` to skip a check, and undeclared or
+  server-set input never steers it (2026-12-02).
+- A partial type (`Partial<...>`, `PartialType`) fills no missing field, neither from a field
+  initializer nor from a default pipe (the `default` of a format), so a PATCH never writes a
+  default over a stored value (2026-12-02).
+- An answer is cast to its type, not reshaped or checked by the formats in it: a stored row that
+  breaks a rule of today does not turn the whole list into a 500, and a cast that breaks a format
+  lists the rule with its path (2026-12-02).
 
 **Why it is shaped this way.** The records are read lazily, once per package, so a large type tree
 costs nothing until a handler uses it. An application merges only the records it reaches into one
@@ -447,6 +456,10 @@ version at runtime is a warning.
 **common-u168** common-t653, common-t737, common-t747, common-t748, common-t756, common-t757, common-t1169
 
 **common-e1213** common-t741, common-t743, common-t778
+
+**common-e1621** common-t1599, common-t1600, common-t1601, common-t1602, common-t1603
+
+**common-e1620** common-t1604, common-t1605, common-t1606
 
 **common-d1214** common-t753, common-t758, common-t779
 
@@ -941,7 +954,10 @@ export class UnitOfWork implements CallScoped {
   GraphQL, not hand-built per transport.
 - Singletons stay singletons; the cost is one lookup per read.
 - A call-scoped instance read after its call ended is a developer error, not a leak;
-  `callRunner.run` gives work outside the handler pipeline a call of its own.
+  `callRunner.run` gives work outside the handler pipeline a call of its own. With `isForked` the
+  work runs in a fork of the active context (the caller's identity, roles and tenant stay) with
+  instances of its own: one part of a call that goes on later, such as an event of a GraphQL
+  subscription (2026-12-02, review 13b-19; common-t1636).
 
 **common-u181** common-t278, common-t279, common-t285, common-t289, graphql-t64, test-t44
 
@@ -980,8 +996,12 @@ export const ReportsDb = fork(SqlClient, 'velo.ReportsDb');
   (`leyyo.core.override.not-overridable`).
 - It is a subclass, so `this`, `super` and the library's own calls between methods keep working.
 - `overridesOf()` lists the replacements, and the start logs them once.
+- A host sees an overridden class once and under the target's FQN, so a job or a listener of a
+  library runs once per trigger, and its stored runs keep their name (2026-12-02).
 
 **common-u182** common-t450, common-t870, common-t871, common-t875
+
+**common-e1618** common-t1608, common-t1609
 
 **common-e1238** common-t873
 
@@ -1018,11 +1038,16 @@ class OutboxWorker {
 
 - `draining` is what a rolling deploy needs: no new work, running work finishes.
 - A stuck hook is named in the report instead of hanging the pod.
+- The steps of the stop share its time: a hook without its own `timeoutMs` takes at most half of
+  what is left while others follow, so one hung hook never cuts the rest; the owner of the
+  process's time passes it, `lifecycle.stop({ deadlineMs })` (2026-12-02).
 - A start that fails at any step shuts down what was created and ends in `failed`.
 
 **common-u183** common-t807, common-t808, common-t812, common-t813, common-t815
 
 **common-e1240** common-t821, common-t826, common-t827
+
+**common-e1617** common-t1610, common-t1611
 
 **common-d1241** common-t824, common-t825
 
@@ -1936,11 +1961,16 @@ deployment. Anyone who can publish to the broker could now send `logger.levels-c
 broker decides by itself whether and how they are signed, and nothing stops an unsigned setup from
 going to production.
 
-**What Leyyo offers.** In production (`DEPLOY_ENV`, else `NODE_ENV`, is `production`, and
-`IS_LOCAL` is not `true`) a hub area that listens with no key to check its messages stops the
-start: `hub.start()` throws `leyyo.core.hub.signature.required`, with the fix to set
-`HUB_VERIFY_KEY` (or `HUB_SIGNING_KEY`). In staging, test and development it stays the warning
-`leyyo.core.hub.signature.none`; a local run is quiet.
+**What Leyyo offers.** In production (`deployment.environment` is `production`, which it is
+until `DEPLOY_ENV` or `NODE_ENV` states the environment, and `IS_LOCAL` is not `true`) a hub area
+that listens with no key to check its messages stops the start: `hub.start()` throws
+`leyyo.core.hub.signature.required`, with the fix to set `HUB_VERIFY_KEY` (or `HUB_SIGNING_KEY`).
+In staging, test and development it stays the warning `leyyo.core.hub.signature.none`; a local
+run is quiet. A deployment that forgot `DEPLOY_ENV` too counts as production (2026-12-02). The
+scheduler of leyyo/scheduler-mono refuses its commands the same way (`hubSigning.openCommand`)
+and says so once at start, while its jobs keep running. A captured command sent again within the
+signature's five minutes is refused also when its signature is written another way (padding, the
+other base64 alphabet), since a message is remembered by what its signature covers.
 
 ```bash
 DEPLOY_ENV=production HUB_VERIFY_KEY="$(cat hub.pub.pem)" node dist/main.js
@@ -1957,7 +1987,7 @@ is open from the first second. Only production is strict, because only there doe
 expose real services; a shared HMAC key still passes, with its own warning, since it signs and
 checks alike.
 
-**common-u1548** common-t1537
+**common-u1548** common-t1537, common-t1632, common-t1634, common-t1635
 
 ## One HTTP contract for the server and the client
 
@@ -2195,10 +2225,14 @@ again (a retry).
 - The interceptors of one method run in their written order, the first outermost; `after: [Other]`
   puts one inside another whatever the order.
 - The chain is planned once per class and method, not on every call.
+- Never silently off: on a static method, which has no instance to plan for, the decorator fails
+  as the class is defined (`leyyo.core.method-interceptor.static`).
 - The one base `@Retryable`, `@CircuitBreaker`, `@Transactional` and `@Cacheable`
   share, so they agree on order and context.
 
 **common-u203** common-t863, common-t864, common-t865
+
+**common-e1619** common-t1607
 
 ## Retries, breakers, transactions and caching on methods
 
@@ -2494,7 +2528,7 @@ and `retryLater` run on `nodeBackgroundWorkHost` (unref'd timers) or on
 `isolateBackgroundWorkHost`, where they wait for `backgroundWork.runDue()` at the next call or a
 platform cron. Failures are logged with the work's name, never unhandled; a loop still running
 skips its turn. `backgroundWork.pending` and the gauge `background_work_pending` count the
-deferred work, and `lifecycle.stop()` waits for it before the shutdown hooks, within a hook's time,
+deferred work, and `lifecycle.stop()` waits for it before the shutdown hooks, within its share of the stop,
 then logs what is left.
 
 ```ts
@@ -2691,6 +2725,50 @@ The fields are checked when the list is defined (a key that is not a value, an u
 a typo fails at start, not as a missing icon on a screen.
 
 **common-u1588** common-t1584, common-t1585, common-t1586, common-t1587, entity-t655, entity-t656
+
+## A core that loads as a few files (2026-11-30)
+
+**Situation.** A service scales out under load, a function platform starts a process per burst, a
+developer restarts the server after every change. Each of those starts pays for loading the
+framework before the first line of the application runs, and for a framework of many small modules
+that cost is mostly the number of files Node.js has to find, read and link, not the code in them.
+
+**In NestJS.** The packages ship as tsc writes them, a file per source file; an application that
+wants fewer files bundles itself (webpack, `nest build --webpack`) and keeps that build working.
+
+**What Leyyo offers.** `@leyyo/core` ships as bundled ES modules: one file per entry of its
+`exports` (`.`, `./testing`, `./editor`), the isolated worker and the chunks they share, with the
+declarations beside them and linked source maps that carry the sources. Nothing changes for the
+application: it imports `@leyyo/core` as before and builds with `tsc`.
+
+```ts
+import { lifecycle } from '@leyyo/core'; // 25 ms instead of 63 ms
+
+await lifecycle.start();
+```
+
+Measured on 2026-11-30 (Node.js 26, Apple silicon, 20 fresh processes, median): the import of the
+core went from 63 ms to 25 ms, and a fresh `leyyo new` application answers its first request after
+145 ms instead of 184 ms. The tarball holds 260 files instead of 679.
+
+**Why this shape.** The cold start was the number of files, about 200 modules at the start, so
+the fix is fewer files, in the package that every application loads; the other packages keep
+tsc's output. Loading the optional groups of the core on their first use was measured too, with
+all of them stubbed out: at most 2.7 ms more, for an API that would have to wait or fail after the
+start, so it was not done. Three things follow from the bundle and are checked: the files under
+`dist/` are chunks now, so only the `exports` reach the code (they were the API before too); a
+second copy of the core fails with `leyyo.core.package.duplicate` before it defines anything,
+wherever the bundle starts; and a stack trace names the source files with
+`node --enable-source-maps`.
+
+**What it brings.**
+
+- A new pod, a function or a restarted dev server answers sooner, with no build step of the
+  application's own.
+- The FQNs, the class names and the assets are those of the sources: a test bundles the core and
+  compares them.
+
+**common-u1589** common-t1579, common-t1580, common-t1581, common-t1582
 
 ## At parity with NestJS
 

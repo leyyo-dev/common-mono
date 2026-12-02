@@ -288,6 +288,7 @@ export {
   type HookReport,
   type LifecycleOptions,
   type LifecycleState,
+  type StopOptions,
 } from './lifecycle/lifecycle.ts';
 export { LifecycleHookError } from './lifecycle/lifecycle-hook.error.ts';
 export { LifecycleTimeoutError } from './lifecycle/lifecycle-timeout.error.ts';

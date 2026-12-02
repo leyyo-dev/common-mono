@@ -70,6 +70,13 @@ class MyPriceService extends PriceService {
 - The overrider cannot reach the library's JavaScript private members (`#cache`); a library keeps
   what overriders need in `_` members.
 - Plain fields cannot be marked (use `accessor`); static members are not covered.
+- A host (a scheduler, a listener) that lists the classes carrying its decorator
+  (`container.classesBy(def)`) sees an overridden class once: as the overrider, when it inherits
+  the decorator, so a job is mounted and run once, not once per class. The overrider answers the
+  FQN of its target (`getFqn`, `nameOf`), so what is stored under the name (a job's runs, pauses
+  and triggers) is still found.
+- The library class may have lifecycle hooks (`@OnShutdown`): the overrider runs them once, as
+  the instance the container builds for the target.
 
 ## Stereotypes
 
@@ -510,11 +517,16 @@ who can publish to the transport: they change log levels, watched errors and con
 production the start stops instead, with the `DeveloperError` `leyyo.core.hub.signature.required`
 from `hub.start()`; elsewhere it stays the warning `leyyo.core.hub.signature.none`.
 
-- Production is `CommonConfig.deployEnv === 'production'`: `DEPLOY_ENV`, else `NODE_ENV`, of the
-  loaded config. A process that states neither is `development` there, so it only warns.
+- Production is `deployment.environment === 'production'` (`hubSigning.isKeyRequired`):
+  `DEPLOY_ENV`, else `NODE_ENV`, of the loaded config or of the process, and `production` while
+  neither states it, so a process that forgot the key stops too (review 2, 01c-02, 2026-12-02).
 - A local run is `IS_LOCAL=true` (`CommonConfig.isLocal`): it neither stops nor warns, also with
   `DEPLOY_ENV=production`.
-- Without a loaded config the hub neither stops nor warns.
+- Without a loaded config the hub stops by the process's environment and does not warn.
+- A command that still reaches a process without a key in production is refused as `unsigned`
+  (`hubSigning.openCommand`, which the hub and the scheduler of leyyo/scheduler-mono use for their
+  commands); `hubSigning.open` stays as it was for what services send up and for a relay that takes
+  unsigned messages on purpose.
 - `staging`, `test` and `development` outside a local run warn once.
 - A shared (HMAC) key passes in production too, with the warning
   `leyyo.core.hub.signature.shared`; the central application should sign with an Ed25519 private
@@ -767,8 +779,11 @@ development checks. Set `DEPLOY_ENV` in every deployment (env or ConfigMap). Wit
 a listening hub needs a key to check its commands (`leyyo.core.hub.signature.required`, see
 "Developer warnings").
 
-The security checks read `deployment.environment` instead: the stated environment, and
-`production` while neither key is set. A process that forgot the key outside Kubernetes keeps the
+`CommonConfig.deployEnv` is for labels (logs, metrics, traces) and the file of the environment
+only. Every decision reads `deployment.environment` instead: the stated environment, and
+`production` while neither key is set. That covers the security checks, the hub's key gate and
+its commands, the schema at start (`schemaSteps.isOnStart`), the seeds of leyyo/migrate-mono and
+the host-key check of leyyo/legacy-mono's SSH (review 2, 02a-02, 2026-12-02). A process that forgot the key outside Kubernetes keeps the
 developer conveniences of `development` but not its openings: routes without security stay closed,
 and the metrics, the API document and GraphQL introspection need their tokens. Its start logs a
 warning; `npm run dev` of `leyyo new` states `DEPLOY_ENV=development` when the shell and `.env`
@@ -866,7 +881,16 @@ commit its offset or leave its group and a running job would be cut. The core an
 itself (`shutdownSignals`, through `processHost`) while the application runs and nothing else
 listens to `SIGTERM` or `SIGINT`: the first signal stops every running lifecycle (its drain and shutdown hooks, within
 `LIFECYCLE_STOP_TIMEOUT_MS`) and exits with `0`, or `1` when a hook failed; a second signal starts
-nothing new. `@leyyo/app-infra` takes the signals with its own drain delay and force exit, and so
+nothing new.
+
+The steps of a stop share its time: the hub's stop, each drain hook, the isolated workers, the
+pending deferred work, each shutdown hook and the last log flush. A step without a time of its
+own (a hook without `timeoutMs`) takes at most a hook's time (`hookTimeoutMs`, 10 s) and half of
+what is left while other steps follow, so one hung hook ends with its share
+(`LifecycleTimeoutError`) and the hooks after it still run. A hook's own `timeoutMs` holds within
+what is left (a scheduler waiting for its runs). Whoever owns the process's time gives it:
+`lifecycle.stop({ deadlineMs })`, e.g. `@leyyo/app-infra` its force exit less a margin; the shorter
+of it and `LIFECYCLE_STOP_TIMEOUT_MS` holds. `@leyyo/app-infra` takes the signals with its own drain delay and force exit, and so
 does a handler of the application registered before the start; the core then stays out. A run of
 `leyyo run` takes no signal.
 
@@ -1057,8 +1081,9 @@ is pending, also the work deferred while it waits; at once when none is, and it 
 shutdown hooks that close its connection. The stop runs the drain hooks, ends the isolated
 workers, then waits for the pending work before the shutdown hooks:
 
-- It waits only while some work is pending, at most a hook's time (`hookTimeoutMs`, 10 s by
-  default) and never past what is left of the stop's deadline (`LIFECYCLE_STOP_TIMEOUT_MS`).
+- It waits only while some work is pending, at most its share of the stop: a hook's time
+  (`hookTimeoutMs`, 10 s by default) and half of what is left of the stop's time
+  (`LIFECYCLE_STOP_TIMEOUT_MS`, or `deadlineMs` of `stop`), see "Shutdown signals".
 - What is still pending then is logged in one line and the stop goes on:
 
   ```text
@@ -1221,7 +1246,8 @@ A package that keeps data (collections, tables, indexes) adds its step to `schem
 `leyyo run core.schema` (`--dry-run` prints the plans, `--step <name>` limits it), as a Job or an
 init container in staging and production, where the application's database user does not change
 the schema. `SCHEMA_ON_START` runs them at start instead, on by default in `development` and `test`
-only; each package runs its own step from its host once its store is open
+only (`deployment.environment`: a process that states no environment counts as production and
+makes no schema at start); each package runs its own step from its host once its store is open
 (`schemaSteps.isOnStart(own)`, where a setting of the package such as `ENTITY_SCHEMA_ON_START`
 wins).
 
@@ -1825,7 +1851,7 @@ take the class only with `import type` where it is called and run it with `isola
 
 Every connection of a data source (a database, a cache, a broker) is required, caches too; its
 setup says `.optional()` on purpose. The hosts of the packages hand the core a spec,
-`{ area, name, open, unavailable, direction, isEager }`, through `connections.open(spec)`,
+`{ area, name, open, probe, restore, unavailable, direction, isEager }`, through `connections.open(spec)`,
 `connections.start(spec)` or `connections.register(spec)`:
 
 - A required connection whose open fails at start stops the start; one opened on its first use
@@ -1837,6 +1863,34 @@ setup says `.optional()` on purpose. The hosts of the packages hand the core a s
   once with the area's unavailable error (`assertUp()`), without waiting for a network timeout.
 - An operation reports its result (`report(error?)`): an unavailable error marks the connection
   down, a success marks it up; only the changes are logged.
+- `restore` puts back what was mounted on the connection while it was down (the waiting listeners,
+  workers and subscribers of its host). The core runs it in the background each time the
+  connection comes back (a background try, or an operation that reported a success), after it is
+  marked up. A failure of any kind is logged once (`connection restore failed`) and run again with
+  the same backoff until it succeeds (`connection restored`), the area stops, or the connection
+  goes down again: an unavailable error from it marks the connection down, and the next return
+  runs it again. Meanwhile `isRestoring` is `true` and the connection's health check answers `DOWN`
+  with `{ connection: 'restoring' }` added to its details, so a pod whose listeners are not back
+  never looks healthy. A host's restore resolves only when everything waiting is mounted and keeps
+  what failed for the next run; a developer error (a mistake of the setup) is dropped and logged
+  instead of tried again.
+- `onRestore(listener)` adds a listener of the return beside the host's `restore`, for a layer
+  built on the connection that could not do its work while it was down: the item of a SQL layer
+  (`@leyyo/sql-knex`, `@leyyo/sql-kysely`), the search index of an ORM model, the migrations of a
+  search engine. A connection has any number of them; each runs like `restore` (in the
+  background on every return, once at a time, a failure logged once and retried on its own
+  backoff, an unavailable error marks the connection down), and `isRestoring` stays `true` until
+  `restore` and every listener succeeded. A listener added while the connection is up does not
+  run until its next return, so a layer whose open just failed reads `isUp` after adding it and
+  does its work at once when the connection is back already. It returns the function that removes
+  the listener; `connections.stop(area)` removes every listener of the area, and a layer started
+  again adds its own again.
+
+  ```ts
+  const connection = connections.find('search', engine.name);
+  const off = connection?.onRestore(() => migrateEngine(engine));
+  ```
+
 - The packages that take a connection from the pool tell who uses it (`use('OrderRepo')`);
   the full report of `/infra/ready` of `@leyyo/app-infra` (for the holder of the metrics
   credentials) shows `required` and `usedBy` for each connection.
@@ -1999,6 +2053,10 @@ class StockService {
   the order can be read from the code and one new constraint does not reshuffle the rest.
 - The method is wrapped where the decorator is written: a subclass that overrides it writes the
   decorators again.
+- Only instance methods: the chain is planned for the class of the instance a call is made on, so
+  on a static method it would never run (a `@Transactional` without a transaction). An interceptor
+  on a static method fails as the class is defined, `leyyo.core.method-interceptor.static`; move
+  the method into an `@Injectable` service.
 
 ## Display fields of literal and enum values
 
@@ -2159,6 +2217,12 @@ is not checked`); a union's trial of a member stops at its first problem. `cast`
   `parseInput` take `maxIssues` per call too.
 - A `MultipleError` joins the stacks of its first five items into its own as "Suppressed"
   sections and ends with `... N more suppressed`; the stacks of the others are never built.
+  In a log line those sections are masked like the items themselves: a message filled from a
+  `@Pii` or `@Secret` param is written with the masked param. An error placed in a field of a line
+  (`log.warn('retrying', { last: error })`) is written with its masked message too.
+- `LOG_PII_KEYS` takes its keys separated by `;`, the separator of every config list
+  (`iban;taxNo`), or by `,` (`iban, taxNo`); before the config loads the process's own variable is
+  split the same way, so every key masks from the first line on.
 - A `string` or `PlainText` field takes an entity reference `{ id }` as its id only when `id` is a
   string, a number or a bigint, one level deep: `{ "id": 5 }` is `"5"`, `{ "id": { "id": 5 } }`
   is a validation error.

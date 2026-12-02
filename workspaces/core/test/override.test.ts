@@ -3,6 +3,10 @@ import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
 import {
   Container,
+  Fqn,
+  getFqn,
+  nameOf,
+  OnShutdown,
   Inject,
   inject,
   Injectable,
@@ -242,5 +246,65 @@ describe('overriding a library class', () => {
       overridesOf().find((o) => o.target === PriceService),
       { overrider: MyPriceService, members: ['calculate'] },
     );
+  });
+
+  test('[common-t1608] a host sees an overridden class once, under the FQN of its target', () => {
+    const jobDef = registry.define({
+      fqn: 'override-test.Job',
+      targets: ['class'],
+      inherit: 'inherit',
+      category: 'host',
+    });
+    const Job = jobDef.factory(() => jobDef.decorate());
+    @Fqn('override-test.Cleanup')
+    @Job()
+    @Overridable()
+    @Injectable()
+    class Cleanup {
+      run(): string {
+        return 'library';
+      }
+    }
+    @Overrider(Cleanup)
+    class MyCleanup extends Cleanup {
+      override run(): string {
+        return 'mine';
+      }
+    }
+    const container = new Container({ classes: [Cleanup] });
+    // The abuse: both classes listed would mount the job twice and run it twice per trigger.
+    const jobs = container.classesBy(jobDef);
+    testMatch.same(jobs, [MyCleanup]);
+    // Runs, pauses and triggers stay stored under the target's FQN.
+    assert.equal(getFqn(MyCleanup), 'override-test.Cleanup');
+    assert.equal(nameOf(MyCleanup), 'override-test.Cleanup');
+    assert.equal(container.get(Cleanup).run(), 'mine');
+  });
+
+  test('[common-t1609] the shutdown hook of an overridden class runs once', async () => {
+    const calls: string[] = [];
+    @Overridable()
+    @Injectable()
+    class Pool {
+      @OnShutdown() close(): void {
+        calls.push(this.label());
+      }
+
+      label(): string {
+        return 'library';
+      }
+    }
+    @Overrider(Pool)
+    class MyPool extends Pool {
+      override label(): string {
+        return 'mine';
+      }
+    }
+    const container = new Container({ classes: [Pool] });
+    const lifecycle = new Lifecycle({ container, registry: new Registry() });
+    await lifecycle.start();
+    assert.ok(container.get(Pool) instanceof MyPool);
+    await lifecycle.stop();
+    testMatch.same(calls, ['mine']);
   });
 });

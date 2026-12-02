@@ -6,9 +6,10 @@ import type { LogLevel } from '../log/log-level.ts';
 /**
  * Log settings from the environment: `LOG_LEVEL` for every logger (levels per logger name come
  * from a log package, `logger.useRules`), `LOG_FORMAT` (`json` or `text`; `text` on a developer
- * machine by default), `LOG_PII_KEYS` (more keys masked everywhere) and the size limits
- * (`LOG_MAX_STRING`, `LOG_MAX_ITEMS`, `LOG_MAX_KEYS`, `LOG_MAX_DEPTH`, `LOG_MAX_LINE`). Stack
- * shortening comes from a log package (`logger.useStackShaper`). Code wins over them.
+ * machine by default), `LOG_PII_KEYS` (more keys masked everywhere, separated by `;` or `,`) and
+ * the size limits (`LOG_MAX_STRING`, `LOG_MAX_ITEMS`, `LOG_MAX_KEYS`, `LOG_MAX_DEPTH`,
+ * `LOG_MAX_LINE`). Stack shortening comes from a log package (`logger.useStackShaper`). Code wins
+ * over them.
  */
 @Config('leyyo.core.LogConfig', { prefix: 'LOG' })
 export class LogConfig {

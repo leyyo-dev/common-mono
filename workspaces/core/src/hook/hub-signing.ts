@@ -1,3 +1,5 @@
+import { CommonConfig } from '../config/common.config.ts';
+import { deployment } from '../config/deployment.ts';
 import { config } from '../config/engine.ts';
 import { HubConfig, DEFAULT_SIGNATURE_MAX_AGE_MS } from '../config/hub.config.ts';
 import { DeveloperError } from '../errors/base.error.ts';
@@ -108,9 +110,31 @@ export interface HubSigning {
   /**
    * Checks a message of `channel`: without a key every message is taken (its signature, if any,
    * removed); with one only a message signed with the current or the previous key, within the age,
-   * and not seen before. Never rejects for the message's sake: a refusal names its reason.
+   * and not seen before. A message is seen by what its signature covers (the channel, the version,
+   * the time, the key id and the payload), never by the spelling of the signature, so a signature
+   * written another way (padding, the base64 alphabet, characters outside it) is still a replay.
+   * Never rejects for the message's sake: a refusal names its reason.
    */
   open(channel: string, data: unknown, keys: HubSigningKeys, now?: number): Promise<HubOpened>;
+  /**
+   * Whether a command needs a key: in production (`deployment.environment`, which is `production`
+   * until `DEPLOY_ENV` or `NODE_ENV` states the environment) outside local runs (`IS_LOCAL`).
+   * There a service without a key refuses every command (`openCommand`) instead of trusting
+   * whoever can publish on the transport.
+   */
+  readonly isKeyRequired: boolean;
+  /**
+   * Checks a command of `channel` (a downstream message of the hub, a scheduler command): as
+   * `open`, but without a key a command is refused as `unsigned` where a key is required
+   * (`isKeyRequired`). What services send up (`openReport`) and a relay that takes unsigned
+   * messages on purpose use `open`.
+   */
+  openCommand(
+    channel: string,
+    data: unknown,
+    keys: HubSigningKeys,
+    now?: number,
+  ): Promise<HubOpened>;
   /**
    * The keys of what services send up: `HUB_REPORT_KEY` and `HUB_PREVIOUS_REPORT_KEY`; none while
    * the config is not loaded.
@@ -195,7 +219,10 @@ const HMAC_SHA256 = { name: 'HMAC', hash: 'SHA-256' } as const;
 const encoder = new TextEncoder();
 
 class HubSigningImpl implements HubSigning {
-  /** The MACs seen, with when they may be forgotten (their signature expired then). */
+  /**
+   * The messages seen, by the SHA-256 of what their signature covers, with when they may be
+   * forgotten (their signature expired then).
+   */
   private readonly _seen = new Map<string, number>();
   private _seenDropLoggedAt: number | undefined;
   private readonly _keys = new Map<string, Promise<HubKey>>();
@@ -239,7 +266,7 @@ class HubSigningImpl implements HubSigning {
       const $signature: HubSignature = {
         keyId: key.id,
         at,
-        mac: await this._mac(key.key, channel, payload, at, key.id),
+        mac: await this._mac(key.key, this._textOf('leyyo.hub.v1', channel, payload, at, key.id)),
       };
       return { ...data, $signature };
     }
@@ -305,16 +332,24 @@ class HubSigningImpl implements HubSigning {
     if (typeof given !== 'string') {
       return { ok: false, reason: 'malformed' };
     }
+    let text: string;
     let isValid: boolean;
     try {
+      text = this._textOf(
+        key.kind === 'hmac' ? 'leyyo.hub.v1' : 'leyyo.hub.ed25519.v1',
+        channel,
+        payload,
+        at,
+        keyId,
+      );
       isValid =
         key.kind === 'hmac'
-          ? this._isSameText(given, await this._mac(key.key, channel, payload, at, keyId))
+          ? this._isSameText(given, await this._mac(key.key, text))
           : await crypto.subtle.verify(
               ED25519,
               key.verifier,
               this._fromBase64Url(given),
-              encoder.encode(this._textOf('leyyo.hub.ed25519.v1', channel, payload, at, keyId)),
+              encoder.encode(text),
             );
     } catch {
       // A payload too deep for the canonical form.
@@ -323,10 +358,30 @@ class HubSigningImpl implements HubSigning {
     if (!isValid) {
       return { ok: false, reason: 'bad-signature' };
     }
-    if (!this._remember(`${channel}\u0000${given}`, at + maxAgeMs, now)) {
+    // Keyed by what the signature fixes, not by its text: the decoder skips characters outside
+    // the alphabet and padding, so `sig + '='` or `sig + '.'` checks as the same signature, and a
+    // runtime's Ed25519 check may take another encoding of it (review 01c-01).
+    if (!this._remember(await this._digestOf(text), at + maxAgeMs, now)) {
       return { ok: false, reason: 'replayed' };
     }
     return { ok: true, data: payload, isSigned: true };
+  }
+
+  get isKeyRequired(): boolean {
+    const isLocal = config.isLoaded && config.get(CommonConfig).isLocal;
+    return !isLocal && deployment.environment === 'production';
+  }
+
+  async openCommand(
+    channel: string,
+    data: unknown,
+    keys: HubSigningKeys,
+    now: number = Date.now(),
+  ): Promise<HubOpened> {
+    if (keys.current === undefined && this.isKeyRequired) {
+      return { ok: false, reason: 'unsigned' };
+    }
+    return this.open(channel, data, keys, now);
   }
 
   reportKeysOf(): HubSigningKeys {
@@ -528,7 +583,7 @@ class HubSigningImpl implements HubSigning {
     return bytes;
   }
 
-  /** Whether a signature is new; it is kept until it expires (at most `MAX_SEEN` of them). */
+  /** Whether a message is new; it is kept until it expires (at most `MAX_SEEN` of them). */
   private _remember(key: string, expiresAt: number, now: number): boolean {
     const expires = this._seen.get(key);
     if (expires !== undefined && expires >= now) {
@@ -570,18 +625,16 @@ class HubSigningImpl implements HubSigning {
   }
 
   /**
-   * The HMAC over everything a message must not change.
+   * The HMAC of the text a signature covers (`_textOf` with `leyyo.hub.v1`).
    * @see RFC 2104
    */
-  private async _mac(
-    key: CryptoKey,
-    channel: string,
-    payload: unknown,
-    at: number,
-    keyId: string,
-  ): Promise<string> {
-    const text = this._textOf('leyyo.hub.v1', channel, payload, at, keyId);
+  private async _mac(key: CryptoKey, text: string): Promise<string> {
     return this._toBase64Url(await crypto.subtle.sign(HMAC_SHA256, key, encoder.encode(text)));
+  }
+
+  /** The SHA-256 of what a signature covers, base64url: the key of the replay check. */
+  private async _digestOf(text: string): Promise<string> {
+    return this._toBase64Url(await crypto.subtle.digest('SHA-256', encoder.encode(text)));
   }
 
   /** The text a signature covers; `scheme` keeps the two kinds of signature apart. */

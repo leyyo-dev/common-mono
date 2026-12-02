@@ -97,8 +97,10 @@ export interface LifecycleOptions {
   readonly hookTimeoutMs?: number;
   /**
    * Time limit of the whole shutdown (the hub's stop, the drain and shutdown hooks); without it
-   * `LIFECYCLE_STOP_TIMEOUT_MS` of the loaded config, 30 seconds by default. The hub's stop has at most a hook's time; the last log flush gets what is left, at
-   * least a second (or this limit, when it is shorter).
+   * `LIFECYCLE_STOP_TIMEOUT_MS` of the loaded config, 30 seconds by default. Its steps share it
+   * (`stop`): one without a time of its own takes at most a hook's time and half of what is left
+   * while other steps follow; the last log flush gets what is left, at least a second (or this
+   * limit, when it is shorter).
    */
   readonly stopTimeoutMs?: number;
   /**
@@ -118,6 +120,51 @@ const ALL_STAGES: readonly HookStage[] = ['bootstrap', 'ready', 'verify', 'drain
 const STOP_STAGES: readonly HookStage[] = ['drain', 'shutdown'];
 /** The least time the last log flush of a stop gets, even after slow hooks. */
 const FLUSH_MIN_MS = 1000;
+
+/** Options of `Lifecycle.stop`. */
+export interface StopOptions {
+  /**
+   * The time the whole shutdown may take, given by the one that owns it: `@leyyo/app-infra` gives
+   * its force exit (`INFRA_FORCE_EXIT_AFTER_MS`) less a margin, so the steps share the time the
+   * process really has. The shorter of it and `stopTimeoutMs` holds.
+   */
+  readonly deadlineMs?: number;
+}
+
+/**
+ * The time of one stop, shared by its steps: the hub's stop, each drain hook, the isolated
+ * workers, the deferred work, each shutdown hook and the last log flush. A step without a time of
+ * its own (a hook without `timeoutMs`) takes at most a hook's time and half of what is left while
+ * other steps follow, so one hung step never takes the time of all the rest (01c-11). A hook's own
+ * `timeoutMs` holds, within what is left.
+ */
+class StopBudget {
+  readonly deadline: number;
+  private _stepsLeft: number;
+  private readonly _stepMs: number;
+
+  constructor(totalMs: number, steps: number, stepMs: number) {
+    this.deadline = performance.now() + totalMs;
+    this._stepsLeft = steps;
+    this._stepMs = stepMs;
+  }
+
+  /** What is left of the stop's time. */
+  get remainingMs(): number {
+    return Math.max(0, this.deadline - performance.now());
+  }
+
+  /** The time of the next step: its own `ownMs` within what is left, else its share. */
+  next(ownMs?: number): number {
+    const remaining = this.remainingMs;
+    const isLast = this._stepsLeft <= 1;
+    this._stepsLeft = Math.max(0, this._stepsLeft - 1);
+    if (ownMs !== undefined) {
+      return Math.min(ownMs, remaining);
+    }
+    return Math.min(this._stepMs, isLast ? remaining : remaining / 2);
+  }
+}
 /** The default of `maxUnitReports`. */
 const DEFAULT_MAX_UNIT_REPORTS = 200;
 /** How often dropped unit reports are logged at most. */
@@ -526,11 +573,33 @@ export class Lifecycle {
    * alive (`isolated.terminateAll`), waits for the deferred work still pending
    * (`backgroundWork.pending`, within a hook's time; what is left is logged), then runs the
    * shutdown hooks, both in reverse dependency
-   * order, within `stopTimeoutMs` in total. Calling it again returns the same result.
+   * order, within `stopTimeoutMs` in total (or the shorter `deadlineMs` of the caller). A step
+   * without a time of its own takes at most a hook's time and half of what is left while other
+   * steps follow, so a hung hook ends with its share and the rest still run. Calling it again
+   * returns the same result.
    * @returns The reports of this shutdown.
-   * @throws {DeveloperError} `leyyo.core.lifecycle.invalid-transition` before `running`.
+   * @throws {DeveloperError} `leyyo.core.lifecycle.invalid-transition` before `running`,
+   * `leyyo.core.lifecycle.invalid-timeout` for a `deadlineMs` that is not a positive number up to
+   * the longest timer of Node.
    */
-  stop(): Promise<readonly HookReport[]> {
+  stop(options: StopOptions = {}): Promise<readonly HookReport[]> {
+    const { deadlineMs } = options;
+    if (
+      deadlineMs !== undefined &&
+      (!Number.isFinite(deadlineMs) || deadlineMs <= 0 || deadlineMs > MAX_TIMER_MS)
+    ) {
+      return Promise.reject(
+        new DeveloperError(
+          'leyyo.core.lifecycle.invalid-timeout',
+          `deadlineMs of stop must be a positive number up to ${String(MAX_TIMER_MS)}`,
+          {
+            timeoutMs: deadlineMs,
+            hint: 'The stop shares this time among its steps, so only a positive finite time can be met.',
+            fix: 'Give the time the process has left in milliseconds: lifecycle.stop({ deadlineMs: forceExitAfterMs - 500 }), or leave it out for LIFECYCLE_STOP_TIMEOUT_MS.',
+          },
+        ),
+      );
+    }
     if (this._stopping === undefined) {
       if (!NEXT[this._state].includes('draining')) {
         return Promise.reject(
@@ -546,7 +615,8 @@ export class Lifecycle {
           ),
         );
       }
-      this._stopping = runInScope('app', () => this._stop());
+      const totalMs = Math.min(deadlineMs ?? Number.POSITIVE_INFINITY, this._stopTimeoutMs);
+      this._stopping = runInScope('app', () => this._stop(totalMs));
     }
     return this._stopping;
   }
@@ -601,7 +671,7 @@ export class Lifecycle {
       'shutdown',
       targets,
       true,
-      performance.now() + this._stopTimeoutMs,
+      this._budget(this._stopTimeoutMs, this._hookCount(targets, ['shutdown'])),
       true,
     ).catch(() => undefined);
   }
@@ -617,32 +687,25 @@ export class Lifecycle {
     this._stopping = undefined;
   }
 
-  private async _stop(): Promise<readonly HookReport[]> {
+  private async _stop(totalMs: number): Promise<readonly HookReport[]> {
     // Unit reports dropped meanwhile would shift an index: the stop's reports are the new ones.
     const before = new Set(this._reports);
     shutdownSignals.release(this);
     this._moveTo('draining');
-    // The deadline covers the hub too: a channel or consumer that never stops cannot hold it.
-    const deadline = performance.now() + this._stopTimeoutMs;
-    await this._within(
-      hub.stop(),
-      Math.min(this._hookTimeoutMs, this._stopTimeoutMs),
-      'hub stop timed out',
-    );
     const targets = this._targets(STOP_STAGES).filter((cls) => this._container.isResolved(cls));
-    await this._runStage('drain', targets, true, deadline);
+    // The time covers the hub too: a channel or consumer that never stops cannot hold it. The
+    // steps: the hub, the hooks, the isolated workers, the deferred work and the log flush.
+    const budget = this._budget(totalMs, 4 + this._hookCount(targets, STOP_STAGES));
+    await this._within(hub.stop(), budget.next(), 'hub stop timed out');
+    await this._runStage('drain', targets, true, budget);
     // The isolated workers still alive (a call the drain did not wait for) end with the drain:
     // the shutdown hooks close what their calls would use.
-    await this._within(
-      isolated.terminateAll(),
-      Math.min(this._hookTimeoutMs, Math.max(0, deadline - performance.now())),
-      'isolated workers not terminated',
-    );
-    await this._settleBackgroundWork(deadline);
+    await this._within(isolated.terminateAll(), budget.next(), 'isolated workers not terminated');
+    await this._settleBackgroundWork(budget.next());
     this._detachListeners();
     // The shutdown hooks see their own stage, as the bootstrap and ready hooks see theirs.
     this._moveTo('shutdown');
-    await this._runStage('shutdown', targets, true, deadline);
+    await this._runStage('shutdown', targets, true, budget);
     const reports = this._reports.filter((r) => !before.has(r));
     const stopped = {
       hooks: reports.length,
@@ -658,7 +721,7 @@ export class Lifecycle {
     // last lines get a chance even after slow hooks.
     await this._within(
       logger.flush(),
-      Math.max(deadline - performance.now(), Math.min(FLUSH_MIN_MS, this._stopTimeoutMs)),
+      Math.max(budget.next(), Math.min(FLUSH_MIN_MS, totalMs)),
       'log flush timed out',
     );
     return reports;
@@ -666,15 +729,14 @@ export class Lifecycle {
 
   /**
    * Waits for the deferred work still pending (`backgroundWork.pending`: audit writes, warnings
-   * loaded lazily) before the shutdown hooks close what it uses, within a hook's time and what is
-   * left of the stop's deadline; what is still pending then is logged in one line and the stop goes
-   * on. Nothing waits when no work is pending.
+   * loaded lazily) before the shutdown hooks close what it uses, within `timeoutMs` (its share of
+   * the stop); what is still pending then is logged in one line and the stop goes on. Nothing waits
+   * when no work is pending.
    */
-  private async _settleBackgroundWork(deadline: number): Promise<void> {
+  private async _settleBackgroundWork(timeoutMs: number): Promise<void> {
     if (backgroundWork.pending === 0) {
       return;
     }
-    const timeoutMs = Math.min(this._hookTimeoutMs, Math.max(0, deadline - performance.now()));
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, timeoutMs);
@@ -809,7 +871,7 @@ export class Lifecycle {
         return;
       }
       log.warn('DEPLOY_ENV is not set: the security checks act as in production', {
-        hint: 'Routes without security stay closed and the metrics, the API document and GraphQL introspection need their tokens until the environment is stated (deployment.environment).',
+        hint: 'Until the environment is stated (deployment.environment) it is production for every decision: routes without security stay closed, the metrics, the API document and GraphQL introspection need their tokens, the hub and the scheduler need a key for their commands, no schema is made at start and the seeds are those of production.',
         fix: 'Set DEPLOY_ENV=development on a developer machine (npm run dev of leyyo new sets it), or the environment of the deployment.',
       });
       return;
@@ -864,19 +926,15 @@ export class Lifecycle {
   /** After a failed start: shuts down the instances created so far, never throws. */
   private async _shutdownCreated(): Promise<void> {
     this._detachListeners();
-    const deadline = performance.now() + this._stopTimeoutMs;
-    await this._within(
-      hub.stop(),
-      Math.min(this._hookTimeoutMs, this._stopTimeoutMs),
-      'hub stop timed out',
-    );
     // A class whose bootstrap hooks never started opened nothing: it is not closed.
     const targets = this._targets(STOP_STAGES).filter(
       (cls) =>
         this._container.isResolved(cls) &&
         (hooksOf(cls, 'bootstrap').length === 0 || this._bootstrapped.has(cls)),
     );
-    await this._runStage('shutdown', targets, true, deadline).catch(() => undefined);
+    const budget = this._budget(this._stopTimeoutMs, 1 + this._hookCount(targets, ['shutdown']));
+    await this._within(hub.stop(), budget.next(), 'hub stop timed out');
+    await this._runStage('shutdown', targets, true, budget).catch(() => undefined);
   }
 
   private _moveTo(next: LifecycleState): void {
@@ -911,11 +969,24 @@ export class Lifecycle {
     return this._container.order([...classes]);
   }
 
+  /** The time of a stop of `totalMs` shared by `steps` steps; see `StopBudget`. */
+  private _budget(totalMs: number, steps: number): StopBudget {
+    return new StopBudget(totalMs, steps, this._hookTimeoutMs);
+  }
+
+  /** How many hooks of the stages the classes have. */
+  private _hookCount(classes: readonly AnyClass[], stages: readonly HookStage[]): number {
+    return classes.reduce(
+      (sum, cls) => sum + stages.reduce((n, stage) => n + hooksOf(cls, stage).length, 0),
+      0,
+    );
+  }
+
   private async _runStage(
     stage: HookStage,
     ordered: readonly AnyClass[],
     isStopping: boolean,
-    deadline: number,
+    deadline: number | StopBudget,
     isUnit = false,
   ): Promise<void> {
     const withHooks = ordered.filter((cls) => hooksOf(cls, stage).length > 0);
@@ -935,11 +1006,16 @@ export class Lifecycle {
         this._bootstrapped.add(cls);
       }
       for (const hook of hooksOf(cls, stage)) {
-        const remaining = deadline - performance.now();
-        const timeoutMs = Math.max(
-          0,
-          Math.min(hook.options.timeoutMs ?? this._hookTimeoutMs, remaining),
-        );
+        const timeoutMs =
+          deadline instanceof StopBudget
+            ? deadline.next(hook.options.timeoutMs)
+            : Math.max(
+                0,
+                Math.min(
+                  hook.options.timeoutMs ?? this._hookTimeoutMs,
+                  deadline - performance.now(),
+                ),
+              );
         const report = await this._invoke(stage, cls, hook.member, timeoutMs);
         this._addReport(report, isUnit);
         if (report.error !== undefined) {

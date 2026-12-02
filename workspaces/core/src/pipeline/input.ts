@@ -112,16 +112,9 @@ export interface ParseOptions extends CastOptions {
   readonly groups?: readonly string[];
 }
 
-/** Whether the field's validators run: its groups and its `@ValidateIf`. */
-function shouldValidate(
-  spec: FieldSpec,
-  field: FieldInfo,
-  groups: readonly string[] | undefined,
-): boolean {
-  if (spec.groups !== undefined && !spec.groups.keys.some((k) => groups?.includes(k) === true)) {
-    return false;
-  }
-  return spec.validateIf === undefined || spec.validateIf(field.parent ?? {});
+/** Whether the field's validators run by its groups; `@ValidateIf` is decided on the cast object. */
+function isInGroups(spec: FieldSpec, groups: readonly string[] | undefined): boolean {
+  return spec.groups === undefined || spec.groups.keys.some((k) => groups?.includes(k) === true);
 }
 
 /** The pipeline around one field: pipes, cast, pipes, validators, pipes. Cast mode only. */
@@ -150,8 +143,37 @@ function runField(
     return FAILED;
   }
   const value = runPipes(cast, spec.pipes.get('beforeValidate'), 'beforeValidate', field);
+  const { validateIf } = spec;
+  const inGroups = isInGroups(spec, groups);
+  if (validateIf === undefined || !inGroups) {
+    return finishField(value, spec, field, ctx, inGroups);
+  }
+  // The condition reads the cast object, never the raw input: a value the caller shaped to fail
+  // the condition (`' company '`, `"true"`, an undeclared or server-set key) is not what the
+  // handler gets, so it must not decide whether the field is checked (01b-01).
+  const { defer, output } = field;
+  if (defer === undefined || output === undefined) {
+    return finishField(value, spec, field, ctx, validateIf(output ?? {}));
+  }
+  defer({
+    decide: () => validateIf(output),
+    finish: (shouldValidate) => finishField(value, spec, field, ctx, shouldValidate),
+  });
+  // The value until the condition is decided: the other conditions see it as cast.
+  return value;
+}
+
+/** The validators of a field (when `shouldValidate`), then its `afterValidate` pipes. */
+function finishField(
+  value: unknown,
+  spec: FieldSpec,
+  field: FieldInfo,
+  ctx: WalkContext,
+  shouldValidate: boolean,
+): Visited {
+  const { name } = field;
   const violationsBefore = ctx.violations.length;
-  const validatorsToRun = shouldValidate(spec, field, groups) ? spec.validators : [];
+  const validatorsToRun = shouldValidate ? spec.validators : [];
   ctx.at(name, () => {
     for (const validator of validatorsToRun) {
       const check = (part: unknown): void => {

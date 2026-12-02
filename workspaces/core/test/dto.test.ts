@@ -10,6 +10,7 @@ import {
   defineEndpoint,
   defineGroup,
   defineHost,
+  definePipe,
   defineValidator,
   defineView,
   DeveloperError,
@@ -29,6 +30,7 @@ import {
   RequiredType,
   Pii,
   Secret,
+  ServerSet,
   redact,
   ruleSets,
   transform,
@@ -231,6 +233,83 @@ describe('groups and conditions', () => {
     assert.doesNotThrow(() => parseInput({ kind: 'company', title: 'Acme' }, CompanyDto));
   });
 
+  const Trim = definePipe({
+    fqn: 'dto.test.Trim',
+    mode: 'beforeCast',
+    transform: (value) => (typeof value === 'string' ? value.trim() : value),
+  });
+  const pathsOf = (fn: () => unknown): unknown =>
+    (testTool.errorOf(fn) as ValidationError | undefined)?.items.map((i) => i.params['path']);
+
+  test('[common-t1599] a condition reads the cast value, so a raw shape cannot skip the check', () => {
+    class AccountDto {
+      @Field('leyyo.core.PlainText') @Trim() kind!: string;
+      @Field('boolean') isCompany = false;
+      @Field('leyyo.core.PlainText | undefined')
+      @ValidateIf((input) => input['kind'] === 'company' || input['isCompany'] === true)
+      @Required()
+      title: string | undefined;
+    }
+    // The abuse: ' company ' and "true" fail the condition on the raw input, while the handler
+    // gets 'company' and true.
+    testMatch.same(
+      pathsOf(() => parseInput({ kind: ' company ' }, AccountDto)),
+      ['$.title'],
+    );
+    testMatch.same(
+      pathsOf(() => parseInput({ kind: 'person', isCompany: 'true' }, AccountDto)),
+      ['$.title'],
+    );
+    assert.equal(parseInput<AccountDto>({ kind: ' person ' }, AccountDto).kind, 'person');
+  });
+
+  test('[common-t1600] undeclared and server-set input never steer a condition', () => {
+    class RefundDto {
+      @Field('leyyo.core.PlainText') @ServerSet() role = 'user';
+      @Field('leyyo.core.PlainText | undefined')
+      @ValidateIf((input) => input['role'] !== 'admin' && input['trusted'] !== true)
+      @Required()
+      reason: string | undefined;
+    }
+    // The abuse: a caller claims the role the server sets, or adds a key the DTO drops.
+    testMatch.same(
+      pathsOf(() => parseInput({ role: 'admin' }, RefundDto)),
+      ['$.reason'],
+    );
+    testMatch.same(
+      pathsOf(() => parseInput({ trusted: true }, RefundDto)),
+      ['$.reason'],
+    );
+    assert.equal(parseInput<RefundDto>({ reason: 'late' }, RefundDto).reason, 'late');
+  });
+
+  test('[common-t1601] a condition sees later fields, and is not asked when a field failed', () => {
+    let asked = 0;
+    class OrderDto {
+      @Field('leyyo.core.PlainText | undefined')
+      @ValidateIf((input) => {
+        asked += 1;
+        return (input['count'] as number) > 1;
+      })
+      @Required()
+      note: string | undefined;
+      @Field('leyyo.core.Integer') count = 1;
+    }
+    testMatch.same(
+      pathsOf(() => parseInput({ count: '3' }, OrderDto)),
+      ['$.note'],
+    );
+    assert.equal(asked, 1);
+    assert.doesNotThrow(() => parseInput({}, OrderDto));
+    assert.equal(asked, 2);
+    // A wrong count leaves the object incomplete: only the count is reported.
+    testMatch.same(
+      pathsOf(() => parseInput({ count: 'many' }, OrderDto)),
+      ['$.count'],
+    );
+    assert.equal(asked, 2);
+  });
+
   test('[common-t468] @Input checks its groups against the set', () => {
     const hostDef = defineHost({ fqn: 'dto.test.GroupApi', context: 'http' });
     const Api = hostDef.factory(() => hostDef.decorate());
@@ -294,6 +373,33 @@ describe('mapped types', () => {
     }
   });
 
+  test('[common-t1606] the class rules check what a caller sends, never an answer', () => {
+    const StartBeforeEnd = defineValidator({
+      fqn: 'dto.test.StartBeforeEnd',
+      message: 'Start before end',
+      targets: ['class'],
+      check: (value) => {
+        const input = value as { start: number; end: number };
+        return input.start <= input.end ? undefined : {};
+      },
+    });
+    @StartBeforeEnd()
+    class RangeDto {
+      @Field('leyyo.core.Integer') start = 0;
+      @Field('leyyo.core.Integer') end = 0;
+    }
+    // A stored range that breaks the rule now is still answered as it is.
+    testMatch.like(cast({ start: 5, end: 1 }, RangeDto, { side: 'output' }), { start: 5, end: 1 });
+    // A caller's broken range fails with the rule and its path, through cast and parseInput.
+    const error = testTool.errorOf(() => cast({ start: 5, end: 1 }, RangeDto));
+    assert.ok(error instanceof TypeCheckError);
+    testMatch.same(
+      error.items.map((i) => [i.params['rule'], i.params['path']]),
+      [['dto.test.StartBeforeEnd', '$']],
+    );
+    assert.throws(() => parseInput({ start: 5, end: 1 }, RangeDto), ValidationError);
+  });
+
   test('[common-t470] PickType and OmitType keep rules and defaults of the chosen fields', () => {
     class NameDto extends PickType(CreateUserDto, ['name', 'age']) {}
     class PublicDto extends OmitType(CreateUserDto, ['email']) {}
@@ -318,6 +424,28 @@ describe('mapped types', () => {
       testTool.codeOf(() => IntersectionType(CreateUserDto, CreateUserDto)),
       'leyyo.core.dto.field-conflict',
     );
+  });
+
+  test('[common-t1603] PartialType drops the pipes marked isDefault and keeps the others', () => {
+    const Fallback = definePipe<string>({
+      fqn: 'dto.test.Fallback',
+      mode: 'beforeCast',
+      isDefault: true,
+      transform: (value, fallback) => value ?? fallback,
+    });
+    const Lower = definePipe({
+      fqn: 'dto.test.Lower',
+      mode: 'beforeCast',
+      transform: (value) => (typeof value === 'string' ? value.toLowerCase() : value),
+    });
+    class SettingsDto {
+      @Field('leyyo.core.PlainText') @Fallback('light') @Lower() theme!: string;
+    }
+    class PatchSettingsDto extends PartialType(SettingsDto) {}
+    assert.equal(parseInput<SettingsDto>({}, SettingsDto).theme, 'light');
+    // The abuse: a PATCH that leaves theme out would reset it to the default.
+    assert.equal(Object.hasOwn(parseInput<object>({}, PatchSettingsDto), 'theme'), false);
+    assert.equal(parseInput<SettingsDto>({ theme: 'DARK' }, PatchSettingsDto).theme, 'dark');
   });
 
   test('[common-t1332] RequiredType keeps the defaults of its base, none from a PartialType', () => {

@@ -1,4 +1,4 @@
-import { afterEach, describe, test, vi } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { config, DeveloperError, schemaSteps, tasks } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -51,6 +51,25 @@ describe('schemaSteps', () => {
     // A run of `leyyo run` never makes the schema at start; the task does.
     tasks.$testRequest('core.schema');
     assert.equal(schemaSteps.isOnStart(), false);
+  });
+
+  test('[common-t1633] a process that states no environment counts as production: no schema at start', () => {
+    const saved = { DEPLOY_ENV: process.env['DEPLOY_ENV'], NODE_ENV: process.env['NODE_ENV'] };
+    onTestFinished(() => {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) {
+          Reflect.deleteProperty(process.env, key);
+        } else {
+          process.env[key] = value;
+        }
+      }
+    });
+    // Vitest sets NODE_ENV=test: the process states an environment too.
+    Reflect.deleteProperty(process.env, 'DEPLOY_ENV');
+    Reflect.deleteProperty(process.env, 'NODE_ENV');
+    config.load({ sources: [testTool.source({}, 'env')] });
+    assert.equal(schemaSteps.isOnStart(), false);
+    assert.equal(schemaSteps.isOnStart(true), true);
   });
 
   test('[common-t1349] the task runs every step or those named, and --dry-run prints the plans only', async () => {

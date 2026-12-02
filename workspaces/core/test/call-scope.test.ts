@@ -15,6 +15,7 @@ import {
   Injectable,
   type CallScoped,
   RawOutput,
+  token,
 } from '@leyyo/core';
 
 const hostDef = defineHost({ fqn: 'call-scope-test.Host', context: 'http' });
@@ -332,6 +333,36 @@ describe('callRunner', () => {
       testMatch.text(/^fail \d+ job broke$/),
       testMatch.text(/^release \d+$/),
     ]);
+  });
+});
+
+describe('a forked call', () => {
+  test('[common-t1636] isForked keeps the values of the active context and owns its instances', async () => {
+    const container = scope();
+    const tenant = token<string>('call-scope-test.Tenant');
+    const parts = await callRunner.run('graphql', async () => {
+      asl.set(tenant, 'acme');
+      const part = (): Promise<[string | undefined, number]> =>
+        callRunner.run(
+          'graphql',
+          () => [asl.find(tenant), container.get(OrderService).work.use()],
+          {
+            isForked: true,
+          },
+        );
+      const first = await part();
+      const second = await part();
+      // Each part ended on its own, before the outer call.
+      assert.equal(events.filter((e) => e.startsWith('release')).length, 2);
+      // Without a fork the work starts a context of its own, without the caller's values.
+      assert.equal(await callRunner.run('graphql', () => asl.find(tenant)), undefined);
+      return [first, second];
+    });
+    testMatch.same(
+      parts.map(([value]) => value),
+      ['acme', 'acme'],
+    );
+    assert.notEqual(parts[0]?.[1], parts[1]?.[1]);
   });
 });
 

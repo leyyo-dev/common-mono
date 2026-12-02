@@ -1,6 +1,7 @@
 import { DeveloperError } from '../errors/base.error.ts';
 import { namespaceTool } from './namespace-tool.ts';
 import { backgroundWork } from '../lifecycle/background-work.ts';
+import { resolveOriginal } from './forward.ts';
 
 /** Java-style fully qualified name: dot-separated segments, e.g. `leyyo.core.Component`. */
 const FQN_PATTERN = /^[A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$-]*)*$/;
@@ -98,16 +99,19 @@ export function setFqn(target: Target, fqn: string): void {
 }
 
 /**
- * Returns the FQN assigned to the target, if any. A target read without an FQN cannot get one
- * later (`setFqn` throws `leyyo.core.fqn.read-before-set`), so a name read here never goes stale.
- * Do not cache the result; read it again where it is needed.
+ * Returns the FQN assigned to the target, if any. A replacement without an FQN of its own (an
+ * `@Overrider`) has the FQN of the class it replaces, so what is stored under the name (a job's
+ * runs, pauses and triggers) stays found when an application overrides the class. A target read
+ * without an FQN cannot get one later (`setFqn` throws `leyyo.core.fqn.read-before-set`), so a
+ * name read here never goes stale. Do not cache the result; read it again where it is needed.
  */
 export function getFqn(target: Target): string | undefined {
-  const fqn = fqnOf.get(target);
-  if (fqn === undefined) {
+  const own = fqnOf.get(target);
+  if (own === undefined) {
+    // Also when the replaced class's FQN is answered: an own FQN given later would make it stale.
     readBeforeSet.add(target);
   }
-  return fqn;
+  return own ?? fqnOf.get(resolveOriginal(target));
 }
 
 /**
@@ -116,7 +120,7 @@ export function getFqn(target: Target): string | undefined {
  * @internal
  */
 export function peekFqn(target: Target): string | undefined {
-  return fqnOf.get(target);
+  return fqnOf.get(target) ?? fqnOf.get(resolveOriginal(target));
 }
 
 /**

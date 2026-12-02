@@ -2,11 +2,14 @@ import { describe, expectTypeOf, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
 import {
+  arrayType,
+  cast,
   DeveloperError,
   Dto,
   Email,
   Field,
   ToEmail,
+  TypeCheckError,
   ValidationError,
   defineFormat,
   defineValidator,
@@ -15,6 +18,7 @@ import {
   listFormats,
   parseInput,
   resolveType,
+  toNode,
   ruleOf,
   type ValidatorSpec,
 } from '@leyyo/core';
@@ -206,5 +210,35 @@ describe('format types outside a DTO field', () => {
     testMatch.like(parseInput({ email: ' X@Y.CO', copies: [] }, ContactInput), {
       email: 'X@y.co',
     });
+  });
+
+  test('[common-t1604] an answer is not reshaped or failed by the formats in it', () => {
+    // A stored row that breaks the format now (an address saved before the rule) must not turn
+    // the whole list into a 500, and no answer is rewritten by the canonical pipe.
+    const rows = [
+      { email: 'X@Y.CO', copies: ['old address', ' A@B.CO'] },
+      { email: 'ok@b.co', copies: [] },
+    ];
+    testMatch.same(cast(rows, arrayType(toNode(ContactInput)), { side: 'output' }), rows);
+    testMatch.same(cast(['not an address'], 'leyyo.core.Email[]', { side: 'output' }), [
+      'not an address',
+    ]);
+    // The input side still checks and reshapes them.
+    assert.throws(() => parseInput(rows, arrayType(toNode(ContactInput))), ValidationError);
+  });
+
+  test('[common-t1605] a cast that breaks a format lists the broken rule with its path', () => {
+    let error: unknown;
+    try {
+      cast(['a@b.co', 'bad'], 'leyyo.core.Email[]');
+    } catch (e) {
+      error = e;
+    }
+    // The abuse: a broken rule must never become an error without items (a bare 500).
+    assert.ok(error instanceof TypeCheckError);
+    testMatch.same(
+      error.items.map((i) => [i.params['rule'], i.params['path']]),
+      [['leyyo.core.Email', '$[1]']],
+    );
   });
 });

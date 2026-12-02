@@ -22,7 +22,10 @@ export interface HealthCheckSpec {
   readonly idleDetails?: () => Readonly<Record<string, unknown>> | undefined;
   /**
    * Resolves for `UP` (with anything, or with `{ status, details }`), throws for `DOWN`. It does
-   * not run while its `connection` is idle (see `idleDetails`). The signal
+   * not run while its `connection` is idle (see `idleDetails`). While its `connection` is back but
+   * its restore has not succeeded (`Connection.isRestoring`: a listener, worker or subscriber
+   * still waits for it), a check that passed answers `DOWN` with `{ connection: 'restoring' }`
+   * added to its details. The signal
    * is aborted when the check runs out of time; `healthChecks.register` makes every check give up
    * then with the signal's reason, so a check need not watch it (it may, to cancel its work). A
    * check never logs; the report holds the result.
@@ -162,11 +165,31 @@ class HealthChecksImpl implements HealthChecks {
       signal.throwIfAborted();
     });
     try {
-      return await Promise.race([Promise.resolve().then(() => spec.check(signal)), aborted]);
+      const result = await Promise.race([
+        Promise.resolve().then(() => spec.check(signal)),
+        aborted,
+      ]);
+      // Back, but what waited for it is not mounted again yet: nothing takes its messages.
+      return spec.connection?.isRestoring === true ? this._restoring(result) : result;
     } finally {
       settled.abort();
       aborted.catch(() => undefined);
     }
+  }
+
+  /** The result of a check whose connection still restores: `DOWN`, with its details kept. */
+  private _restoring(result: unknown): { status: 'DOWN'; details: Record<string, unknown> } {
+    const details =
+      typeof result === 'object' && result !== null && 'details' in result
+        ? (result as { details?: unknown }).details
+        : undefined;
+    return {
+      status: 'DOWN',
+      details: {
+        ...(typeof details === 'object' && details !== null ? details : {}),
+        connection: 'restoring',
+      },
+    };
   }
 
   $testReset(): void {

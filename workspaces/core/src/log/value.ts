@@ -1,4 +1,5 @@
 import { BaseError, DeveloperError, publicMessageOf, templateOf } from '../errors/base.error.ts';
+import { MAX_SUPPRESSED } from '../errors/constants.ts';
 import { DeveloperWarning } from '../errors/developer-warning.ts';
 import { kindTool } from '../errors/kind.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
@@ -579,9 +580,11 @@ function toPlain(
     return Number.isNaN(value.getTime()) ? null : value.toISOString();
   }
   if (value instanceof Error) {
+    // The message as the log writes it everywhere: a template filled with the masked params, never
+    // the raw message, which holds a `@Pii` or `@Secret` param in clear text.
     return {
       name: kindTool.getPublicName(value),
-      message: cut(maskText(value.message), options, track),
+      message: cut(maskText(messageOf(value)), options, track),
     };
   }
   if (ancestors.includes(value)) {
@@ -637,8 +640,8 @@ function messageOf(error: Error): string {
 }
 
 /**
- * The stack with the messages of the error and of its causes, which head its sections ("Caused by"),
- * written as the log writes the messages themselves.
+ * The stack with the messages of the error, of its causes and of its members, which head its
+ * sections ("Caused by", "Suppressed"), written as the log writes the messages themselves.
  */
 function maskMessages(stack: string, error: Error, seen = new Set<Error>()): string {
   if (seen.has(error)) {
@@ -646,12 +649,17 @@ function maskMessages(stack: string, error: Error, seen = new Set<Error>()): str
   }
   seen.add(error);
   let masked = stack;
-  if (error instanceof BaseError && templateOf(error) !== undefined) {
+  if (error instanceof BaseError && templateOf(error) !== undefined && error.message !== '') {
     masked = masked.split(error.message).join(publicMessageOf(error));
   }
   const causes = [
     ...(error.cause instanceof Error ? [error.cause] : []),
     ...(error instanceof BaseError ? error.$causes.filter((c) => c instanceof Error) : []),
+    // The items of a MultipleError and the errors of an AggregateError head the "Suppressed"
+    // sections of the stack; the stack holds the first few only.
+    ...(membersOf(error) ?? [])
+      .slice(0, MAX_SUPPRESSED)
+      .filter((m): m is Error => m instanceof Error),
   ];
   for (const cause of causes) {
     masked = maskMessages(masked, cause, seen);

@@ -44,7 +44,9 @@ export class CommonConfig {
    * `DEPLOY_ENV`; when it is not set, `NODE_ENV`; `development` when neither is. In a Kubernetes
    * pod neither is a developer error at start, `leyyo.core.environment.unset`: a pod states its
    * environment, since `development` there would make the entity schema at start and loosen
-   * checks.
+   * checks. Only for labels (logs, metrics, traces) and the file of the environment: a decision
+   * (a check that loosens, a gate, the seeds or the schema to apply) reads
+   * `deployment.environment`, which is `production` until the environment is stated.
    */
   @Field('leyyo.core.Environment') @Alias('NODE_ENV') deployEnv: Environment = 'development';
   @Field('leyyo.core.PlainText | undefined') region: string | undefined;

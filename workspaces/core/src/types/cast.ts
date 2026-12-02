@@ -55,10 +55,14 @@ function walk(
 ): CastResult<unknown> {
   const ctx = new WalkContext(mode, resolveType, options);
   const result = ctx.visit(value, node);
-  if (result === FAILED || ctx.issues.length > 0) {
+  // A format inside the type (`Email[]`, a list item) reports a broken rule as a violation: it
+  // fails the cast as a mismatch does, and is listed with its path and rule, never dropped (01b-02).
+  if (result === FAILED || ctx.issues.length > 0 || ctx.violations.length > 0) {
     return {
       ok: false,
-      error: TypeCheckError.of(ctx.issues, { type: contractNames.textOf(node) }),
+      error: TypeCheckError.of([...ctx.issues, ...ctx.violations], {
+        type: contractNames.textOf(node),
+      }),
     };
   }
   return { ok: true, value: result };

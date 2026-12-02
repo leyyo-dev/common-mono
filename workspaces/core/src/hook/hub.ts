@@ -692,8 +692,9 @@ class HubImpl implements Hub {
 
   /**
    * Checks the keys at start (a short one or a PEM that is not an Ed25519 key stops it). Downstream
-   * messages taken without a signature stop the start in production
-   * (`leyyo.core.hub.signature.required`) and are warned about once in the other environments,
+   * messages taken without a signature stop the start in production (`hubSigning.isKeyRequired`:
+   * `deployment.environment`, production until it is stated, outside local runs;
+   * `leyyo.core.hub.signature.required`) and are warned about once in the other environments,
    * outside local runs.
    * @throws {DeveloperError} `leyyo.core.hub.signature.required` in production without a key.
    */
@@ -721,14 +722,15 @@ class HubImpl implements Hub {
     }
     const common = config.isLoaded ? config.get(CommonConfig) : undefined;
     const isLocal = common?.isLocal === true;
-    if (isUnsigned && !isLocal && common?.deployEnv === 'production') {
-      // Production never takes unsigned commands: anyone on the transport could send them.
+    if (isUnsigned && hubSigning.isKeyRequired) {
+      // Production never takes unsigned commands: anyone on the transport could send them. The
+      // environment is `deployment.environment`, production until it is stated.
       throw new DeveloperError(
         'leyyo.core.hub.signature.required',
         'the hub would take downstream messages without a signature in production',
         {
-          hint: 'Anyone who can publish to the hub transport could change levels, watched errors or config values; in production the hub starts only with a key to check them.',
-          fix: 'Set HUB_VERIFY_KEY to the public Ed25519 key of the central application, which signs with its private key (HUB_SIGNING_KEY).',
+          hint: 'Anyone who can publish to the hub transport could change levels, watched errors or config values; in production (also while neither DEPLOY_ENV nor NODE_ENV states the environment) the hub starts only with a key to check them.',
+          fix: 'Set HUB_VERIFY_KEY to the public Ed25519 key of the central application, which signs with its private key (HUB_SIGNING_KEY); on a developer machine set DEPLOY_ENV=development or IS_LOCAL=true.',
         },
       );
     }
@@ -756,14 +758,19 @@ class HubImpl implements Hub {
 
   /**
    * The data of a downstream message without its signature, when its signature holds (or no key
-   * is set); a refused message is warned about, at most once a minute per channel and reason.
+   * is set outside production: `hubSigning.openCommand`); a refused message is warned about, at
+   * most once a minute per channel and reason.
    */
   private async _open(
     area: HubArea,
     channel: string,
     data: unknown,
   ): Promise<{ ok: true; data: unknown } | { ok: false }> {
-    const opened = await hubSigning.open(channel, data, hubSigning.keysOf(area.signingKeys?.()));
+    const opened = await hubSigning.openCommand(
+      channel,
+      data,
+      hubSigning.keysOf(area.signingKeys?.()),
+    );
     if (opened.ok) {
       return opened;
     }

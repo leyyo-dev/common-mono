@@ -96,8 +96,33 @@ export interface FieldInfo {
   readonly owner: abstract new (...args: never[]) => unknown;
   readonly name: string;
   readonly node: TypeNode;
-  /** The input object the field is read from. */
+  /**
+   * The input object the field is read from, as the caller sent it: no pipe, cast or default has
+   * touched it. Never decide on it what the caller must not choose (`@ValidateIf` reads `output`).
+   */
   readonly parent?: Readonly<Record<string, unknown>>;
+  /**
+   * Cast mode: the object the fields are cast into. It is complete (every field cast, its
+   * defaults and pipes applied, undeclared and server-set input left out) when the work given to
+   * `defer` runs.
+   */
+  readonly output?: Readonly<Record<string, unknown>>;
+  /**
+   * Cast mode: runs work of the field after every field of its object is cast, e.g. the
+   * validators of a field with `@ValidateIf`, whose condition reads the whole cast object.
+   */
+  readonly defer?: (work: DeferredField) => void;
+}
+
+/**
+ * The rest of a field's pipeline, run once every field of its object is cast. Every `decide` of
+ * an object runs before any `finish`, so all conditions read the same object.
+ */
+export interface DeferredField {
+  /** Whether the field's validators run, decided on the complete cast object. */
+  readonly decide: () => boolean;
+  /** Runs the rest of the field (its validators when `shouldValidate`); its value or `FAILED`. */
+  readonly finish: (shouldValidate: boolean) => Visited;
 }
 
 /**
@@ -480,6 +505,9 @@ export class WalkContext {
       ...(this._fieldRunner === undefined ? {} : { fieldRunner: this._fieldRunner }),
     });
     other._path.push(...this._path);
+    // The field's own value stays its own in the other mode: a format member of its union is
+    // checked by the field's rules there too, not by the format alone without its options.
+    other._fieldDepth = this._fieldDepth;
     other._issueLimit = this._issueLimit;
     const result = fn(other);
     this._issues.push(...other._issues);

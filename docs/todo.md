@@ -13,11 +13,6 @@ The work of leyyo/common-mono and what belongs to no single repository, by phase
 is in `docs/STATUS.md`.
 
 - [common-1583][low] Load the optional groups of `@leyyo/core` on use, without an API change, if the last 2.7 ms of its bundled import are worth it (measured 2026-11-30 with all of them stubbed out: 30.5 to 27.8 ms; the bundle itself took the import from 63 to 25 ms): the hub runtime (keep a light area registry, packages call `hub.area` at import; load the runtime on `use` / `useTopics` / signing), isolated workers (the stop hook registered on the first `entry`), the catalog and lazy units (on the first `defineUnit` / `@Lazy`), the variants (on the first `@Discriminator`). Each sits behind a synchronous API (decorators, `hub.use`, the input pipeline's variant resolution), so on-use loading needs an `import()` started on the first use and awaited by `lifecycle.start`, and a use after the start would have to fail or wait; decide that before building it. Their `$testReset`s are already registered by their own modules (catalog, source hooks, hub, isolated), so `registry/core-resets.ts` holds none of them in the start.
-- [common-1577][mid] Take the lookup and ref names (the user, 2026-11-30: "pair" became "lookup", "portion" became "ref", no deprecated aliases; leyyo rules `nam.6`, `pag.5`) into the repositories that still use the old ones. entity-mono and common-mono did it on 2026-11-30 (see entity-mono `docs/design.md`, "Lookups and refs (2026-11-30)"): `Pair` became `BaseLookup` / `DisplayLookup`, `Portion` `BaseRef`, `RecordPortion` `RecordRef` (the old identity `RecordRef` became `RecordIdentity`, `repo.ref(doc)` `repo.identity(doc)`), `PairWrap` `LookupWrap` (field `lookup`), `PairKey` `LookupKey`, `PortionMode` / `PortionShape` / `PortionNode` `RefMode` / `RefShape` / `RefNode`, `InvalidPortionError` `InvalidRefError`, `DatePortion` `DateParts`, `ExchangePortion` `MoneyDimension`, `pairSources` `lookupSources`, `@InPair` `@InLookup`, `inPortion` `inRef`, the `lookup` option of `@Entity`, `RelationSettings.lookupEvents` / `lookupCacheTtlMs` / `sharedLookupCache`, the routes `/lookups` and `/refs` (`lookupsOf`, `refsOf`, `refsByCode`), the events `{entity}.lookup-changed` and `{entity}.ref-changed`, `LookupDto` / `DisplayLookupDto` and the GraphQL `interface Lookup` / `interface DisplayLookup`. Rename types, files, routes, methods, error keys, config and env keys (`*_PAIR_*` to `*_LOOKUP_*`), text keys, FQNs, GraphQL types, events, cache key segments and docs; "pair" stays only where it means something else (crypto key pairs, key/value pairs, `WebSocketPair`). Publish order: entity-mono first (it no longer needs a core change), then file-mono together with entity-mono's `EntityFileHook.pairs` (and the `pairs` op of its tests, the suite's file hook), which waits for the file hook's `lookups`.
-  - file-mono: `FilePair` / `FilePortion` / `FilePortionWrap` to `FileLookup` / `FileRef` / `FileRefWrap`, the file hook's `pairs` / `pair` to `lookups` / `lookup`; then entity-mono's `EntityFileHook` follows.
-  - orm-mono (`@InPair`, its lookups and search), payment-mono, grpc-mono, webhook-mono, timeseries-mono, sms-mono, rule-mono, caller-mono (`ExchangePortion<ExchangeCurrency>`), bucket-mono, util-mono, server-mono, search-mono, graphql-mono, doc-mono, cache-mono, app-mono.
-  - Found besides (2026-11-30): flow-mono (`repo.ref(doc)` is now `repo.identity(doc)`, its docs), delayed-mono (`pairSources`, portions in its docs and README), broker-mono (the `velo.brand.pair-changed` topic of its hub test).
-  - samples-mono, playbook-mono, nest-vs-leyyo-mono; the site through leyyo-site (docs only).
 - [common-1460][mid] Bring `docs/nestjs-comparison.md` up to date (the user, 2026-11-27: mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`): the measured results of leyyo-dev/nest-vs-leyyo-mono (26 scenarios) with the claims Nest disproved (A7, A9, A26, A28) and weakened (A1, A11, A24); section 26 "Defects against defects", whose leyyo items are fixed or moved; federation exists (no router of its own); Node `>=24`; the trade-offs and the pros-and-cons pages of the site.
 
 - [common-1429][low] Field-path errors for async checks on routes without an entity (the user, 2026-11-26, from the NestJS comparison): entity-610 covers CRUD through the repository hooks; a custom route has only an input-stage `defineCheck`, one error, not a field-path 422 joined with the others.
@@ -64,6 +59,19 @@ is in `docs/STATUS.md`.
   at the root, then the command per published workspace before `mono-publish.cjs`); doc-mono's
   viewers list their files in `leyyo.bundleFiles` (`swagger-ui-dist`, `@asyncapi/react-component`)
   and the fix of `leyyo.doc.viewer.not-installed` names it.
+
+### Review 2 (2026-12-01), after the six criticals
+
+- [common-1594][hot] Finish what is left of the ACLs and the tenant in durable work (review 2, 2026-12-01, `~/Downloads/Leyyo-Inceleme-Raporu-2*.pdf`; hot, the user 2026-12-02; 05c-19, 05a-02, 05c-31, 12b-37, the rejected-auth half of 12b-38, the run and task half of 11b-41 and the tenant half of 11b-50 done 2026-12-02).
+  - 13b-19 (graphql-mono): bind each event of a subscription to the operation's context, a fork per event with call-scoped instances of its own: `asl.bind(() => callRunner.run(CONTEXT, () => iterator.next(), { isForked: true }))` in `stoppable`/`run` of `graphql-engine.ts`; `isForked` of `callRunner` comes with the next core version (common-t1636, not published yet), so raise the peer floor of `@leyyo/graphql` on `@leyyo/core` with it. Test the abuse case: a nested resolver of an event refuses an `@DenyView` field and sees the caller's tenant. With it 13b-20: the subscription body's own call-scoped instances live until the stream ends (`complete`/`release` awaited in `return()` and the last `next()`).
+  - 11b-41 rest: the run, blueprint and table records of `@leyyo/flow-entity` are not isolated; `flowEngine.find(runId)` answers a run of any tenant (scans stay `across()`, reads by id take the run's isolation).
+  - 11b-50 rest: a 401/403 of a command in a saga run that goes on outside its call (take-over, wake) is not a refusal of the work; stop the run and log it instead of compensating, or run it as a defined system actor.
+  - 12b-38 rest (security-mono): a renewed token keeps the `sid`/`act`/`groups` of the old one (`jwt-security-provider.ts` writes only the claims it has); replace them.
+  - Peer floors at the commit: `@leyyo/flow-entity` on `@leyyo/flow-engine` (`FlowIsolation`, `FlowEngineParts.isolation`) and `@leyyo/flow-saga` stays on `@leyyo/entity` `^2.0.8` (uses only `runIn`, `isolation`, `repositories.list`).
+  - Delayed jobs (`@leyyo/delayed`) carry no call context: a package that schedules tenant work puts the isolation in the job's data and runs in it (flow-entity machines, delayed-entity ties and the engine's and saga's wakes do, through the run); decide whether `delayedJobs.schedule` keeps the propagated fields itself.
+  - Docs to leyyo-site: `p-security-entity.md` (a `recordAcls.set` keeps what it leaves out; `null`, `[]`, `{}` remove), the history route's `isolation`, the websocket close on a refused `auth` and on the expiry of claims verified on connect, `FlowIsolation` / `entityRunIsolation`, the saga run's `isolation`.
+- [common-1597][acc] Run the two sandbox checks of review 2 (2026-12-01, `~/Downloads/Leyyo-Inceleme-Raporu-2*.pdf`; the fixes are in, 2026-12-02, tested against recorded answers): PayTR (16a-20), `curl -i -X POST` with a test store's keys to `odeme/api/get-token`, `odeme/durum-sorgu` and `odeme/iade`, for a success and an error, to read the real `Content-Type`; Mollie (16b-20), a test-mode payment of 10.00 EUR, `GET /v2/payments/{id}` read for `amount`, `amountRemaining` and `amountRefunded`, then a full refund through the driver (leyyo/payment-mono, the "Tests" sections of the paytr and mollie READMEs).
+- [common-1598][hot] Docs that promise what a defect breaks: 20 sentences of the packages' docs state a guarantee a verified defect breaks; write `limits.md` per package (the generator exists), link "never/always/once" sentences to a test id, put the generator version in `llms.md`'s header and regenerate the ≈ 25 repos locked to an old generator (review 2, 2026-12-01, `~/Downloads/Leyyo-Inceleme-Raporu-2*.pdf`; hot, the user 2026-12-02).
 
 ### Phase 2
 
@@ -299,14 +307,6 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-1292][low] Write text log lines instead of JSON on a developer machine (the app of `leyyo
 new` under `npm run dev`), and keep the ".env not found. Continuing without it." line of
   `--env-file-if-exists` out of a newcomer's first run (leyyo-site, getting-started, 2026-11-22).
-- [common-1293][mid] Switch leyyo/site from the old hidden 5xx name `InternalError` to
-  `leyyo.core.InternalError` (`HIDDEN_ERROR_NAME` of `@leyyo/core` 2.0.105; every repo is switched):
-  `src/data/*.curated.ts` (errors, devErrors, handlers, graphql, remote, http-api, from-nestjs,
-  email, ...), `error-catalog.astro`, `graphql.astro`, then regenerate the `*.generated.json` and
-  `public/p-*.md`.
-
-### From an outside review of the site (user, 2026-11-24)
-
 - [common-1296][low] Record `since` on every object when it is first defined (the user, 2026-11-24): like the deprecation (common-230), per FQN: error classes, services, DTOs and their fields, literals and their values, config, settings and environment keys, events, routes. The manifest records it, `llms.md` of cli-416 prints it, the catalogs show it (site-28); what exists today is `since 2.0.0` (below).
   - Decided (the user, 2026-11-24): the build fills `since` itself, as the `major.minor` of the version being built, comparing the FQNs with the manifest of the package's last published version (a new FQN takes the version being built), instead of a hand-written JSDoc `@since` that can be forgotten or mistyped; a hand-written one stays only for an object that moved between packages.
   - Decided (the user, 2026-11-24): every object of today is `since 2.0.0`, in every package (also the 62 below 2.x), not taken from the git history (it starts with the move into the monorepos, 2026-10-25, with no tags). Objects added later take the `major.minor` of the version that brings them, the versions that reach npm (npm.1.4), never a build number that stays on Verdaccio.
@@ -879,8 +879,6 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 Postponed on 2026-11-01 while designing (see `design.md`).
 
-- [entity-657][mid] Derive a relation's kind from its options and write it out (the user, 2026-12-01: mid): `@Relation` alone is many-to-one, with `@Unique` one-to-one, `isMany: true` many-to-many; never a stored `kind` option (two sources could disagree). Write the derived kind into the manifest and the JSON Schema (`relation.kind`). Add an optional `@Inverse(() => Order, 'company')` for the one-to-many side, which is not stored (the many side holds the ref), so documents, diagrams and computed fields know it; the start check refuses an inverse whose target field is no relation back to this entity.
-- [entity-658][mid] Add a relation's role, `role: 'parent' | 'peer'` on `@Relation`, seen from the child (the user, 2026-12-01: mid; default `peer`): not derivable today (`onDelete: 'cascade'` is close but a peer may choose it too). A `parent` relation defaults `onDelete` to `cascade` and the ref mode to `current`; documents draw ownership apart from association; a `parent` relation to the same entity describes a tree more plainly than `cycleDepth`. Write it into the manifest and the JSON Schema next to the kind.
 - [entity-654][low] Fill `UnitDimension` (`@leyyo/entity-types`, a placeholder since 2026-11-30, the user): a decorator like `@Exchange` that stores a quantity in every unit of its kind (`{ unit, quantity, values }`, no day of rates: units convert at fixed factors), with the unit lists and their factors (weight, length, volume, ...).
 - [entity-628][low] Say a required field is required in the 422 of an insert: a missing required `Integer` field is reported as "Expected leyyo.core.Integer | undefined at $.bikes" (the insert input is checked as a partial type), and the `| undefined` misleads; report the field's own type, or a missing-field error (found by leyyo-site, 2026-11-27).
 
@@ -1216,6 +1214,13 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [llm-17][low] Speak the **Agent2Agent (A2A)** protocol after the MCP server of llm-16: an agent card
   from the service's handlers, tasks on the same pipeline and security, and a client to call
   other agents.
+
+## lock
+
+A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for every repo that holds a claim (review 2 finding family 5.1).
+
+- [lock-1][hot] Build leyyo/lock-mono (the user, 2026-12-02, on Claude's proposal): `@leyyo/lock` (`acquire(key, { leaseMs })` gives a fence token; `renew`, `release`; a renewal loop; durations by the store's clock), `@leyyo/lock-sql` (a conditional insert/update, the database's clock), `@leyyo/lock-document` (CAS), `@leyyo/lock-cache` (Redis `SET NX PX`, release and renew by token; a lock is short-lived, so losing it on a Redis restart is safe with the fence, unlike data, `cas.1.3`), `@leyyo/lock-testing` (a memory store, the shared suite, a fake clock). First user: caller-idempotency (server-40).
+- [lock-2][mid] Move the hand-written leases onto `@leyyo/lock` once it ships: delayed-mono (claims, fixed 19-01), webhook-mono (sender), flow-mono (run leases, flow-228), scheduler-mono (runs), migrate-mono (its own `lease.ts`), entity-mono (the outbox relay's claim: `claimedBy`, `claimedUntil`, `leaseMs`) and file-mono (a chunked upload's completion claim, `claimed_until_ms`); one fence and one clock rule instead of seven copies. Not candidates: provider-native leases (SQS visibility in broker-mono aws) and a store's own atomic write (`SET NX` in the Redis drivers of search, vector and timeseries).
 
 ## log
 
@@ -1837,9 +1842,26 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [server-40][low] Support the `Idempotency-Key` header (IETF draft): a route option that stores the first
+- [server-40][hot] Support the `Idempotency-Key` header (IETF draft) in leyyo/caller-mono as `@leyyo/caller-idempotency` with its store drivers, on `@leyyo/lock` (lock-1) (the user, 2026-12-02: caller-mono, the durable store SQL or document, never Redis): a route option that stores the first
   answer per key and caller for a time, answers a repeat with it, and refuses a repeat with another
-  body (422) or one still running (409).
+  body (422) or one still running (409). The user, 2026-12-02: hot; discuss the design with the user
+  while developing, ask before deciding. Points from the user's notes to weigh: a composite key
+  (tenant or user, transport/route, key), read from the header on HTTP and from event metadata or a
+  payload field elsewhere (a type marker such as `leyyo.IdempotencyKey`); a SHA-256 fingerprint of
+  the normalized body; three states (in progress, completed, failed: a 5xx frees the key, a 4xx is
+  kept); a lease (`lockedUntil`) so a crashed pod's record is taken over; `@Idempotent({ ttl,
+required })` with 400 without a key when required; SQL and memory stores beside the webhook ones;
+  `Idempotent-Replayed: true` and `Retry-After` on a 409; `@Pii` fields masked or encrypted in the
+  stored answer; review 2's finding that Leyyo's own HTTP client already relies on this (5.2).
+- [server-434][low] Support `Prefer` and `Preference-Applied` (RFC 7240): `return=minimal`, `respond-async`, and say which preference was applied (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): read `Prefer` in caller-mono, apply it and answer `Preference-Applied` in server-mono.
+- [server-435][low] Answer the standard rate limit headers `RateLimit` and `RateLimit-Policy` (IETF draft) from caller-limit, next to `Retry-After` (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): caller-mono `caller-limit`.
+- [server-436][low] Write `Cache-Status` (RFC 9211) where a cached answer is served (the idempotency store, cache-aside answers) (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): caller-idempotency for its replays, cache-mono for cache-aside answers.
+- [server-437][low] Support `If-Match` with `412 Precondition Failed` on updates (RFC 9110) through the entity revision, and `ETag` on single-record answers (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): entity-mono `entity-http` (the record revision).
+- [server-438][low] Read and write `Via` (RFC 9110) through gateways and the outgoing HTTP client (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): Fetch Metadata in caller-mono `caller-csrf`, Client Hints in `caller-agent`.
+- [server-439][low] Use Fetch Metadata (`Sec-Fetch-Site`, `Sec-Fetch-Mode`, W3C) as a CSRF guard without tokens, and read User-Agent Client Hints (`Sec-CH-UA`, `Sec-CH-UA-Platform`) into the caller (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): server-mono and the http-mono client.
+- [server-440][low] Accept the `X-` aliases of Leyyo's own headers on input (`X-Correlation-Id`, `X-Idempotency-Key`, ...; RFC 6648 says no `X-` for new names), answer only the plain names, and let a provider rename them (`X-Acme-Tenant-Id`) (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): core (it reads the correlation id before any middleware).
+- [server-441][low] Propagate a call deadline across services: a request header for the time left (as gRPC's `grpc-timeout`), read into the call's deadline and its `AbortSignal`, sent on outgoing calls (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): read the header in caller-mono, carry it in core's call scope, send it in the http-mono client.
+- [server-442][low] Write `Link` (RFC 8288) on answers: `rel="next"`/`prev` for lists, `rel="deprecation"` with `Deprecation`/`Sunset`, `rel="service-desc"` to the OpenAPI document; and read a `Timezone` request header (IANA name) into the call (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): `Link` in server-mono (lists) and doc-mono (`service-desc`, deprecation); `Timezone` in caller-mono `caller-language`.
 - [server-41][low] Close the smaller HTTP gaps against Nest: wildcard and regex path parameters, URI and
   header versioning next to the media type (`media-version.ts`), and a check of an upload's type by its first bytes, not the client's
   MIME type (`server.ts` near 935).
@@ -1865,7 +1887,6 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 ### Moved from common (2026-11-22)
 
 - [site-38][low] Draw the flows of the planned impala servers (config, i18n, error, log and IAM) once those are built (the user approved in the leyyo-site session, 2026-11-27).
-- [site-39][low] Update the site outputs and texts that wait on releases: grpc `messageType`; WebSocket `@WsApi` (websocket-9); the file-chunked repeat answering the handler's answer again (file-119) (the user approved in the leyyo-site session, 2026-11-27).
 - [site-40][low] Show the `eager-request` and `request-inbound` refusals with run examples on the
   site once a driver that supports `connectionScope: 'request'` ships (e.g. an HTTP-based SQL or
   Redis driver for edge runtimes): `eager-request` on the sql page, `request-inbound` and an

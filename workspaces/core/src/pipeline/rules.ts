@@ -225,6 +225,12 @@ export interface PipeSpec<O> {
   readonly transform: (value: unknown, options: O, ctx: RuleContext) => unknown;
   /** Checks the options when the decorator factory is called, like `ValidatorSpec.validate`. */
   readonly validate?: (options: O) => void;
+  /**
+   * The pipe fills a missing value with a default (`Integer<{ default: 10 }>`, a `@Default(10)`).
+   * `PartialType` drops it, like the field initializers: a partial update (a PATCH) leaves a
+   * field it was not sent out, never writes the default over the stored value.
+   */
+  readonly isDefault?: boolean;
   /** The scopes it may be used in, like `ValidatorSpec.scopes`. */
   readonly scopes?: readonly RuleScope[];
   /**
@@ -273,7 +279,13 @@ export interface FieldKeys {
   readonly keys: readonly string[];
 }
 
-/** Decides from the whole input object whether a field's validators run. */
+/**
+ * Decides from the whole object whether a field's validators run. It gets the object as cast
+ * (types converted, defaults and pipes applied, undeclared and server-set input left out), never
+ * the raw input, so a caller cannot shape a value to skip a check: `' company '` is `'company'`
+ * here as in the handler, a date is a `Date`. It is asked only when every field cast; an object
+ * with a wrong field reports that field and skips the conditional ones.
+ */
 export type ValidateIfFn = (input: Readonly<Record<string, unknown>>) => boolean;
 
 /** Everything known about one field of a DTO class. */
@@ -509,7 +521,7 @@ export const Exclude = excludeDef.factory(() => excludeDef.decorate());
  */
 export const Groups = groupsDef.factory(keysDecorator(groupsDef));
 
-/** Runs the field's validators only when `fn` returns true for the whole input object. */
+/** Runs the field's validators only when `fn` returns true for the whole cast object (see `ValidateIfFn`). */
 export const ValidateIf = validateIfDef.factory((fn: ValidateIfFn) => validateIfDef.decorate(fn));
 
 interface ScopedSpec<S> {
@@ -1309,6 +1321,7 @@ function addFormatDefault(options: unknown, fieldPipes: Map<PipeMode, FieldPipe[
   const spec: PipeSpec<unknown> = {
     fqn: 'leyyo.core.FormatDefault',
     mode: 'beforeCast',
+    isDefault: true,
     transform: (given) => (given === undefined ? value : given),
   };
   fieldPipes.set('beforeCast', [
@@ -1618,7 +1631,10 @@ class FormatTypeDef implements TypeDef {
   }
 
   apply(value: unknown, _args: readonly TypeNode[], ctx: WalkContext): Visited {
-    if (ctx.isFieldSelf) {
+    // On output only the primitive is cast, as for a DTO's fields (`dto.ts`): what a handler
+    // answers is not reshaped by the canonical pipe, and a stored value that breaks the rule now
+    // (one row of a list) does not fail the whole answer (01b-02).
+    if (ctx.isFieldSelf || ctx.side === 'output') {
       return this._primitive.apply(value, [], ctx);
     }
     const spec = this._spec;

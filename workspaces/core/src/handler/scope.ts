@@ -23,6 +23,11 @@ export interface CallScope {
   isPii?(key: Token<unknown>): boolean;
   /** Runs `fn` in a new context of the kind (`http`, `event`, `app`...). */
   run<R>(kind: string, fn: () => R): R;
+  /**
+   * Runs `fn` in a context of the kind that starts with a copy of the active one's values; values
+   * set inside never reach it. Outside any context it is like `run`.
+   */
+  fork?<R>(kind: string, fn: () => R): R;
   /** Stores a value in the active context. */
   set<T>(key: Token<T>, value: T): void;
   /** The value of the active context, or `undefined`. */

@@ -11,6 +11,7 @@ import { stableTopologicalSort, type OrderConstraint } from '../registry/order.t
 import { registry, type AnyClass, type DecoratorEntry } from '../registry/registry.ts';
 import { cast, toNode } from '../types/cast.ts';
 import { TypeCheckError } from '../types/type-check.error.ts';
+import { RuleViolationError } from '../pipeline/rule-violation.error.ts';
 import type { TypeNode } from '../types/node.ts';
 import { HandlerContext } from './context.ts';
 import { Duration, durationLimits, type DurationKind, type DurationLimits } from './duration.ts';
@@ -839,9 +840,10 @@ function shapeOutput(
     // Paths and type names only; the values stay in the wrapped error's `sensitive`.
     const mismatches =
       e instanceof TypeCheckError
-        ? e.items.map(
-            (i) =>
-              `${i.path}: expected ${String(i.params['expected'])}, got ${String(i.params['actual'])}`,
+        ? e.items.map((i) =>
+            i instanceof RuleViolationError
+              ? `${i.path}: breaks ${String(i.params['rule'])}`
+              : `${i.path}: expected ${String(i.params['expected'])}, got ${String(i.params['actual'])}`,
           )
         : [];
     const words = OUTPUT_SOURCES[source];

@@ -1,5 +1,5 @@
-import { CommonConfig } from '../config/common.config.ts';
 import { Config } from '../config/decorators.ts';
+import { deployment } from '../config/deployment.ts';
 import { config } from '../config/engine.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { Field } from '../pipeline/rules.ts';
@@ -45,7 +45,8 @@ export interface SchemaSteps {
   list(): readonly SchemaStep[];
   /**
    * Whether a step runs at start: its own setting when it has one (`ENTITY_SCHEMA_ON_START`), else
-   * `SCHEMA_ON_START`, else on in `development` and `test` only; never in a run of `leyyo run`.
+   * `SCHEMA_ON_START`, else on in `development` and `test` only (`deployment.environment`, so a
+   * process that states no environment counts as production); never in a run of `leyyo run`.
    */
   isOnStart(own?: boolean): boolean;
   /**
@@ -103,7 +104,8 @@ class SchemaStepsImpl implements SchemaSteps {
       return false;
     }
     const given = own ?? config.get(SchemaConfig).onStart;
-    const environment = config.get(CommonConfig).deployEnv;
+    // Production until the environment is stated: a forgotten DEPLOY_ENV never changes a schema.
+    const environment = deployment.environment;
     return given ?? (environment === 'development' || environment === 'test');
   }
 

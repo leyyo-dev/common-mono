@@ -4,7 +4,7 @@ import type { AnyClass } from '../registry/registry.ts';
 import { setClassTypeProvider } from '../types/type-registry.ts';
 import { contractNames } from '../types/contract-names.ts';
 import { substituteType, type TypeNode } from '../types/node.ts';
-import { FAILED, type TypeDef } from '../types/walk.ts';
+import { FAILED, type DeferredField, type TypeDef } from '../types/walk.ts';
 import { RuleViolationError } from './rule-violation.error.ts';
 import { logger } from '../log/logger.ts';
 import { classRulesOf, extraModeOf, fieldsOf, genericsOf, isDto, isShape } from './rules.ts';
@@ -126,6 +126,8 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
       const output = ctx.mode === 'check' ? input : create();
       const fields = fieldsOf(cls);
       let hasFailed = false;
+      // Fields whose validators wait for the whole cast object (`@ValidateIf`).
+      const deferred: { readonly name: string; readonly work: DeferredField }[] = [];
       for (const field of fields) {
         // A field the server sets takes nothing from the input.
         const given =
@@ -144,6 +146,14 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
           name: field.name,
           node: fieldNode(field.node, args),
           parent: input,
+          ...(ctx.mode === 'cast'
+            ? {
+                output,
+                defer: (work: DeferredField) => {
+                  deferred.push({ name: field.name, work });
+                },
+              }
+            : {}),
         });
         if (result === FAILED) {
           hasFailed = true;
@@ -158,6 +168,19 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
         ) {
           output[field.name] = result;
         }
+      }
+      if (deferred.length > 0 && !hasFailed) {
+        // Every condition reads the same complete object before any of them runs its field; an
+        // object with a failed field is incomplete, so its conditions are not asked.
+        const decisions = deferred.map((d) => d.work.decide());
+        deferred.forEach((d, index) => {
+          const result = d.work.finish(decisions[index] === true);
+          if (result === FAILED) {
+            hasFailed = true;
+          } else if (result !== undefined || Object.hasOwn(output, d.name)) {
+            output[d.name] = result;
+          }
+        });
       }
       if (ctx.mode === 'cast') {
         const known = new Set(fields.map((f) => f.name));
@@ -180,8 +203,9 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
           logDropped(cls, name, extra, ctx.side);
         }
       }
-      // The rules of the class check the whole object once its fields are right.
-      if (!hasFailed && ctx.mode === 'cast') {
+      // The rules of the class check the whole object once its fields are right; only what a
+      // caller sends: on output they are loose, as undeclared fields and formats are (01b-02).
+      if (!hasFailed && ctx.mode === 'cast' && ctx.side === 'input') {
         for (const rule of classRulesOf(cls)) {
           const params = rule.spec.check(output, rule.options, ctx);
           if (params !== undefined) {

@@ -95,7 +95,9 @@ params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
   (+ `failed`), invalid transitions throw. `@OnBootstrap/@OnReady/@OnVerify/@OnDrain/@OnShutdown` (only in
   `@Injectable` classes, public instance methods; their classes are eager), dependency order at
   start, reverse at stop, `after` and `before` override it, per-hook timeout and a total stop limit
-  (the stop deadline also covers `hub.stop()`, at most a hook's time, and the last `logger.flush()`;
+  (the stop deadline also covers `hub.stop()` and the last `logger.flush()`; its steps share it, one
+  without its own `timeoutMs` takes at most a hook's time and half of what is left while others
+  follow, and `stop({ deadlineMs })` takes the owner's budget, common-1592;
   each async singleton factory of `container.init` has the hook time and fails the start with a
   `ProviderTimeoutError` naming it, 2026-11-15). Start stops
   at the first failure, shuts down what was created and ends in `failed`; stop never throws and
@@ -224,11 +226,13 @@ container })` checks everything once (method, endpoint decorator, host, matching
   reference is a set, its FQN, `true` for the default or `false` for unchecked keys, listed in
   `ruleSets.unboundUses`). `@Expose(ref, ...keys)` (sent only in those views), `@Exclude()`
   (never sent, also not in logs), `@Groups(ref, ...keys)` (validators run only in those groups;
-  without groups they do not run), `@ValidateIf(fn)` (sees the whole input object).
+  without groups they do not run), `@ValidateIf(fn)` (sees the whole object as cast, never the raw input: asked once every field is
+  cast, before the conditional fields' validators; common-1592).
   `parseInput(value, type, { groups })`; `@Input(type, { groups, groupSet })` and
   `@Output(type, { view, viewSet })` are checked at `compileHandler`; a middleware can pick the
   view with `ctx.set(VIEW, ...)`. Mapped types: `PartialType` (every field `T | undefined`,
-  `runOnEmpty` validators dropped, no defaults), `PickType`, `OmitType`, `IntersectionType`
+  `runOnEmpty` validators dropped, no defaults: neither field initializers nor default pipes,
+  `PipeSpec.isDefault`, the `default` of a format; common-1592), `PickType`, `OmitType`, `IntersectionType`
   (shared names refused); rules, pipes, `@Pii`, views and groups come along; classes made by
   them carry no decorators, `fieldsOf` / `isDto` see their fields.
 
@@ -676,7 +680,9 @@ AwsLambdaProvider.handler()`; the Lambda request id is the correlation id of a r
   the class is defined: `leyyo.core.override.not-extending`, `.not-overridable` (a member that is
   not `@Overridable`), `.twice` (one overrider per class). An `@Injectable` target makes the
   overrider injectable with its scope and eagerness; the overrider gets no FQN of its own (names
-  lead to the target, which leads to it). `overridesOf()` lists them; the start logs them once
+  lead to the target, which leads to it; `getFqn` of the overrider answers the target's), and
+  `container.classesBy(def)` lists an overridden class once, so a host mounts a job or a listener
+  once (common-1592). `overridesOf()` lists them; the start logs them once
   and warns for an overrider that writes no member (`leyyo.core.override.empty`, silenced by
   `@Suppress` on the overrider). Plain fields cannot be overridden (no
   instance exists when the class is checked; use `accessor`); static members are out of scope; a

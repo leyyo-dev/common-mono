@@ -562,11 +562,21 @@ export class Container {
     }
   }
 
-  /** `@Injectable` classes this container sees that carry `def` (e.g. a lifecycle hook). */
+  /**
+   * `@Injectable` classes this container sees that carry `def` (e.g. a lifecycle hook), each once:
+   * a class replaced by an `@Overrider` that carries `def` too (by inheritance) is left out, so a
+   * host mounts it once, as the overrider the container builds for it (01a-13). The overrider
+   * keeps the FQN of its target (`getFqn`).
+   */
   classesBy(def: Parameters<typeof registry.classesBy>[0]): AnyClass[] {
-    return registry
+    const found = registry
       .classesBy(def)
       .filter((cls) => this._sees(cls) && injectableOptions(cls) !== undefined);
+    const present = new Set(found);
+    return found.filter((cls) => {
+      const latest = resolveForward(cls);
+      return latest === cls || !present.has(latest);
+    });
   }
 
   /**

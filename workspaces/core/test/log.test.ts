@@ -16,6 +16,7 @@ import {
   Injectable,
   Lifecycle,
   logger,
+  MultipleError,
   OnShutdown,
   Pii,
   Registry,
@@ -187,6 +188,43 @@ describe('logger', () => {
     assert.equal(
       error.toPublicJSON().message,
       `User ${String(error.toPublicJSON().params['email'])} not found`,
+    );
+  });
+
+  test('[common-t1627] the "Suppressed" parts of a MultipleError are masked like its items', () => {
+    const lines = logger.$testCapture();
+    const customer = Object.assign(new Customer(), {
+      name: 'Ada',
+      email: 'ada.corvelli@mail.example',
+      pin: '48213-secret',
+    }) as unknown as Record<string, unknown>;
+    const item = new BaseError('Customer {{email}} sent pin {{pin}}', customer);
+    assert.ok(item.message.includes('48213-secret'));
+    const error = MultipleError.of([item, new BaseError('Second item')]);
+    assert.ok(error.stack?.includes('Suppressed: ') === true);
+    logger.error('batch failed', error);
+    const written = JSON.stringify(lines[0]);
+    assert.ok(written.includes('Suppressed: '), written);
+    assert.ok(!written.includes('ada.corvelli@mail.example'), written);
+    assert.ok(!written.includes('48213-secret'), written);
+  });
+
+  test('[common-t1628] an error placed in a field of a line is written with its masked message', () => {
+    const lines = logger.$testCapture();
+    const customer = Object.assign(new Customer(), {
+      name: 'Ada',
+      email: 'ada.corvelli@mail.example',
+      pin: '48213-secret',
+    }) as unknown as Record<string, unknown>;
+    const error = new BaseError('Customer {{email}} sent pin {{pin}}', customer);
+    logger.warn('retrying', { last: error, attempts: [error] });
+    const written = JSON.stringify(lines[0]);
+    testMatch.like(lines[0]?.fields, { last: { name: 'leyyo.core.BaseError' } });
+    assert.ok(!written.includes('ada.corvelli@mail.example'), written);
+    assert.ok(!written.includes('48213-secret'), written);
+    assert.equal(
+      (lines[0]?.fields?.['last'] as { message: string }).message,
+      error.toPublicJSON().message,
     );
   });
 
@@ -435,6 +473,41 @@ describe('logger', () => {
     assert.notEqual(fields['iban'], 'TR00');
     assert.notEqual(fields['taxNo'], '123');
     assert.equal(fields['city'], 'Izmir');
+  });
+
+  test('[common-t1626] LOG_PII_KEYS takes keys separated by ; or , before and after the config loads', () => {
+    const lines = logger.$testCapture();
+    const saved = process.env['LOG_PII_KEYS'];
+    onTestFinished(() => {
+      if (saved === undefined) {
+        Reflect.deleteProperty(process.env, 'LOG_PII_KEYS');
+      } else {
+        process.env['LOG_PII_KEYS'] = saved;
+      }
+    });
+    const values = { iban: 'TR00', taxNo: '123', vatId: 'V9', city: 'Izmir' };
+    process.env['LOG_PII_KEYS'] = 'iban; taxNo, vatId';
+    config.$testReset();
+    logger.info('early', values);
+    for (const list of ['iban;taxNo;vatId', 'iban,taxNo,vatId', 'iban, taxNo; vatId']) {
+      config.$testReset();
+      config.load({ sources: [testTool.source({ LOG_PII_KEYS: list }, 'env')] });
+      logger.info(list, values);
+      const keys = logger
+        .piiKeys()
+        .filter((k) => k.source === 'env')
+        .map((k) => k.key);
+      testMatch.same(keys, ['iban', 'taxno', 'vatid']);
+    }
+    assert.equal(lines.length, 4);
+    for (const line of lines) {
+      testMatch.same(line.fields, {
+        iban: '[Redacted]',
+        taxNo: '[Redacted]',
+        vatId: '[Redacted]',
+        city: 'Izmir',
+      });
+    }
   });
 
   test('[common-t847] PII keys: built in, env, code and the rules of a log package', () => {

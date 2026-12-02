@@ -6,32 +6,53 @@ import {
   fieldsOf,
   setMappedBases,
   setMappedFields,
+  type FieldPipe,
   type FieldSpec,
   type MappedKind,
+  type PipeMode,
 } from './rules.ts';
 
 /** A DTO class: created by cast without arguments. */
 export type DtoClass<T = unknown> = new () => T;
 
-/** A field with another type and validators, the rest kept (lazy type included). */
+/** A field with another type and validators (and pipes), the rest kept (lazy type included). */
 function withType(
   field: FieldSpec,
   node: () => TypeNode,
   validators: FieldSpec['validators'],
+  pipes: () => FieldSpec['pipes'] = () => field.pipes,
 ): FieldSpec {
+  let ownPipes: FieldSpec['pipes'] | undefined;
   return {
     name: field.name,
     get node(): TypeNode {
       return node();
     },
     validators,
-    pipes: field.pipes,
+    get pipes(): FieldSpec['pipes'] {
+      return (ownPipes ??= pipes());
+    },
     expose: field.expose,
     exclude: field.exclude,
     groups: field.groups,
     validateIf: field.validateIf,
     serverSet: field.serverSet,
   };
+}
+
+/**
+ * The pipes without the ones that fill a missing value (`PipeSpec.isDefault`): a partial update
+ * leaves a field it was not sent out (01b-04).
+ */
+function withoutDefaults(pipes: FieldSpec['pipes']): FieldSpec['pipes'] {
+  const kept = new Map<PipeMode, readonly FieldPipe[]>();
+  for (const [mode, list] of pipes) {
+    kept.set(
+      mode,
+      list.filter((p) => p.spec.isDefault !== true),
+    );
+  }
+  return kept;
 }
 
 function isOptional(node: TypeNode): boolean {
@@ -129,8 +150,9 @@ function checkNames(base: DtoClass, keys: readonly string[], helper: string): vo
 /**
  * A DTO with every field of `base` optional (`T | undefined`), e.g. for updates: rules, pipes
  * and `@Pii` come along; validators that also check empty values (`runOnEmpty`, such as a
- * required rule) are dropped. Field initializers are not used as defaults, so a missing field
- * stays missing.
+ * required rule) are dropped. Neither field initializers nor default pipes (`PipeSpec.isDefault`:
+ * the `default` of a format, `Integer<{ default: 10 }>`) fill a missing field, so it stays
+ * missing.
  */
 export function PartialType<T>(base: DtoClass<T>): DtoClass<Partial<T>> {
   return mapped(
@@ -141,6 +163,7 @@ export function PartialType<T>(base: DtoClass<T>): DtoClass<Partial<T>> {
           f,
           () => (isOptional(f.node) ? f.node : unionType(f.node, refType('undefined'))),
           f.validators.filter((v) => v.spec.runOnEmpty !== true),
+          () => withoutDefaults(f.pipes),
         ),
       ),
     // The base gives its type parameters; its defaults are not used.

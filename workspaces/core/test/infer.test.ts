@@ -33,6 +33,8 @@ import {
   genericsOf,
   packageAssets,
   parseInput,
+  PartialType,
+  RequiredType,
   typeRecords,
   developerWarnings,
   type TypeRecord,
@@ -788,6 +790,35 @@ describe('undeclared fields, limits and marks', () => {
         ?.pipes.get('log')
         ?.map((p) => p.spec.fqn),
       ['leyyo.core.Secret'],
+    );
+  });
+
+  test('[common-t1602] a partial type never fills a missing field with a format default', () => {
+    useRecords({
+      'velo.patch.Page': {
+        fields: {
+          limit: { type: 'leyyo.core.Integer', options: { min: 1, default: 10 } },
+          name: { type: 'string' },
+        },
+      },
+    });
+    const shape = shapeClassOf('velo.patch.Page');
+    assert.ok(shape !== undefined);
+    // The abuse: a PATCH that leaves limit out must not write 10 over the stored value.
+    const patch = parseInput<Record<string, unknown>>({ name: 'x' }, PartialType(shape as never));
+    assert.equal(Object.hasOwn(patch, 'limit'), false);
+    const viaExpression = parseInput<Record<string, unknown>>({}, 'Partial<velo.patch.Page>');
+    assert.equal(Object.hasOwn(viaExpression, 'limit'), false);
+    // A sent value still goes through the format's rules, and the base keeps its default.
+    testMatch.same(
+      [...pathsOf(() => parseInput({ limit: 0 }, PartialType(shape as never)))],
+      ['$.limit'],
+    );
+    testMatch.same(parseInput<{ limit: number }>({ name: 'x' }, shape).limit, 10);
+    // Required again, the field must be sent: the default is not brought back.
+    assert.throws(
+      () => parseInput({ name: 'x' }, RequiredType(PartialType(shape as never))),
+      ValidationError,
     );
   });
 
