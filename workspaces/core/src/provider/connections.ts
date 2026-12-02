@@ -170,7 +170,9 @@ export interface Connections {
   register(spec: ConnectionSpec): Connection;
   /**
    * Opens a connection at start when it should (`Connection.shouldOpenAtStart`: eager, inbound,
-   * or with an inbound user told before); otherwise leaves it idle for its first use. Its host
+   * or with an inbound user told before); otherwise leaves it idle for its first use, logged once
+   * at `info` (`connection left for its first use`), and its first open is logged at `info` too
+   * (`connection opened on its first use`). Its host
    * tells the inbound users first (`register`, then `use(user, 'inbound')`).
    * @throws {Error} what `open` throws when it opens.
    */
@@ -225,6 +227,8 @@ class ConnectionImpl implements Connection {
    * timeout of its own would make a second client and leak one.
    */
   private _givenUp: { readonly probe: Promise<'up' | 'down'>; readonly at: number } | undefined;
+  /** Whether its start left it for its first use; its first open is logged then. */
+  private _isLeftForUse = false;
   /** The run of its spec's `restore`, made when the connection first comes back. */
   private _restore: RestoreRun | undefined;
   /** The listeners of its return (`onRestore`), in the order they were added. */
@@ -289,6 +293,20 @@ class ConnectionImpl implements Connection {
       run.cancel();
       this._listeners.delete(run);
     };
+  }
+
+  /**
+   * Leaves it for its first use at start, logged once at `info`: with no open at start, this line
+   * and the open logged on its first use are what tell an operator when it connects.
+   */
+  leaveForUse(): void {
+    this._isLeftForUse = true;
+    log.info('connection left for its first use', {
+      area: this.area,
+      connection: this.name,
+      direction: this.direction,
+      required: this.isRequired,
+    });
   }
 
   /** Takes the spec of its host again (a host started again gives new callbacks). */
@@ -418,6 +436,7 @@ class ConnectionImpl implements Connection {
     this._backoff.reset();
     this._isOpened = false;
     this._isBegun = false;
+    this._isLeftForUse = false;
     this._isUp = true;
     this._restore?.reset();
   }
@@ -436,6 +455,9 @@ class ConnectionImpl implements Connection {
 
   private _markUp(): void {
     this._isBegun = true;
+    if (!this._isOpened && this._isLeftForUse) {
+      log.info('connection opened on its first use', { area: this.area, connection: this.name });
+    }
     this._isOpened = true;
     if (this._isUp) {
       return;
@@ -687,6 +709,8 @@ class ConnectionsImpl implements Connections {
     const connection = this._entry(spec);
     if (connection.shouldOpenAtStart) {
       await connection.openNow();
+    } else if (connection.isIdle) {
+      connection.leaveForUse();
     }
     return connection;
   }

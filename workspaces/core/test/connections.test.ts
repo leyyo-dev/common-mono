@@ -540,6 +540,29 @@ describe('connections opened on first use', () => {
     await optional.ensureOpen();
     assert.equal(state.opens, 2);
   });
+
+  test('[common-t1668] a connection left for its first use is logged at start, and its first open once', async () => {
+    const lines = logger.$testCapture();
+    const state = { isDown: true, opens: 0 };
+    const connection = await connections.start(lazySpec('mail', state, { direction: 'outbound' }));
+    await connections.start(lazySpec('eager', { isDown: false, opens: 0 }, { isEager: true }));
+    const left = lines.filter((l) => l.message === 'connection left for its first use');
+    assert.equal(left.length, 1);
+    testMatch.like(left[0]?.fields, {
+      area: 'test-area',
+      connection: 'mail',
+      direction: 'outbound',
+      required: true,
+    });
+    assert.equal(left[0]?.level, 'info');
+    await assert.rejects(connection.ensureOpen(), TestUnavailableError);
+    state.isDown = false;
+    await Promise.all([connection.ensureOpen(), connection.ensureOpen()]);
+    await connection.ensureOpen();
+    const opened = lines.filter((l) => l.message === 'connection opened on its first use');
+    assert.equal(opened.length, 1);
+    testMatch.like(opened[0]?.fields, { area: 'test-area', connection: 'mail' });
+  });
 });
 
 describe('restore of what waited for a connection', () => {

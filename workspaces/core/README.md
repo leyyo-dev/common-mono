@@ -1967,6 +1967,13 @@ without one is `mixed`.
   without making the connection open at start, for a listener held back until it is started.
 - Readiness counts an idle connection healthy: a health check whose `connection` is idle does not
   run and answers `UP` with `{ connection: 'idle' }`, plus what its `idleDetails()` gives.
+- A connection left idle at start is logged once at `info`, `connection left for its first use`
+  (with `area`, `connection`, `direction`, `required`), and its first open on use once at `info`,
+  `connection opened on its first use`. **A behaviour change** (broker-308): a server that is down
+  or a wrong secret no longer stops the start of a connection left for its first use; the first
+  call fails instead. These two lines, the failed call, `connection down` (an optional
+  connection) and the area's health check after the first use are what tell it now; `eager: true`
+  brings back the failed start.
 
 ## Health checks, metrics and drain needs
 
