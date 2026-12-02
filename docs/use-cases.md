@@ -294,7 +294,8 @@ typia checks such types as well, compiled ahead of time.
 built-ins, DTOs and enums by FQN) and walks in one pass: cast, check and validators, each problem
 reported with its path. Cast is lenient by default (numeric texts, boolean words) and exact with
 `strict`; a boolean is read only from fixed word lists (`TRUE_WORDS`, `FALSE_WORDS`), never guessed.
-An expression that does not parse (`'leyyo.core.Integer<{ min: 18 }>'`) is a developer error as
+An expression that does not parse (`'List<leyyo.core.Integer<{ min: 18 }>>'`, whose format options
+stand inside another type instead of on the whole one) is a developer error as
 the class is defined, never a `400` that every caller gets; its names are resolved at the first
 use, so a type defined later still works.
 

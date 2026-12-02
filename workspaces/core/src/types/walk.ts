@@ -176,6 +176,13 @@ export interface WalkOptions {
    * every issue and violation is reported below it (`$.order.lines[0].qty`). `$` by default.
    */
   readonly path?: string;
+  /**
+   * Cast only: the value comes from this service itself, not from a client (a DTO that crossed
+   * into an isolated worker or back), so the fields the server sets (`@ServerSet`,
+   * `ServerSet<T>`) are read from it like any other field, also in nested DTOs. `false` by
+   * default: a client's value never sets them.
+   */
+  readonly trusted?: boolean;
 }
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
@@ -258,6 +265,8 @@ export class WalkContext {
   readonly extra: 'strip' | 'allow' | 'reject';
   /** Which side of a handler the walked value is; see `WalkOptions.side`. */
   readonly side: 'input' | 'output';
+  /** The value comes from this service: server-set fields are read; see `WalkOptions.trusted`. */
+  readonly trusted: boolean;
   private readonly _resolve: TypeResolver;
   private readonly _visitors: readonly TypeVisitor[];
   private readonly _fieldRunner: FieldRunner | undefined;
@@ -281,6 +290,7 @@ export class WalkContext {
     this._issueLimit = this._maxIssues;
     this.extra = options.extra ?? 'strip';
     this.side = options.side ?? 'input';
+    this.trusted = options.trusted === true;
     this._resolve = resolve;
     this._visitors = options.visitors ?? [];
     this._fieldRunner = options.fieldRunner;

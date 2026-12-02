@@ -83,8 +83,8 @@ export interface IsolatedCodec {
   /** A value as it crosses. */
   encodeValue(value: unknown): CarriedValue;
   /**
-   * The value rebuilt: a DTO as its class when this side knows the FQN; as plain data with the
-   * developer warning `leyyo.core.isolated.dto.unknown` when it does not.
+   * The value rebuilt: a DTO as its class when this side knows the FQN, with its server-set
+   * fields (`@ServerSet`), also in nested DTOs; as plain data with the developer warning `leyyo.core.isolated.dto.unknown` when it does not.
    */
   decodeValue(carried: CarriedValue): unknown;
   /** An error as it crosses. */
@@ -161,7 +161,8 @@ class IsolatedCodecImpl implements IsolatedCodec {
       );
       return carried.value;
     }
-    return cast(carried.value, target as AnyClass);
+    // The other side is this service, not a client: the fields its server set cross too.
+    return cast(carried.value, target as AnyClass, { trusted: true });
   }
 
   encodeError(error: unknown): CarriedError {

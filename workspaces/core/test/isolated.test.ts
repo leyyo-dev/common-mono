@@ -21,7 +21,7 @@ import {
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import type { Plain, Report } from './fixtures/isolated/report.ts';
-import { isolatedCtx, Period, Summary } from './fixtures/isolated/shared.ts';
+import { isolatedCtx, Ledger, Period, Stamp, Summary } from './fixtures/isolated/shared.ts';
 
 afterEach(async () => {
   await testResets.$testRun();
@@ -215,5 +215,38 @@ describe('isolated workers', { timeout: 30_000 }, () => {
     await lifecycle.stop();
     assert.equal(isolated.running, 0);
     assert.ok((await hanging) instanceof IsolatedWorkerError);
+  });
+
+  test('[common-t1649] a DTO keeps its server-set fields into the worker and back', async () => {
+    loadConfig();
+    const stamp = Object.assign(new Stamp(), { id: 's-1', createdAt: '2026-12-02', note: '' });
+    const back = await report.run('stamp', [stamp], OPTIONS);
+    assert.ok(back instanceof Stamp);
+    testMatch.same(back, { id: 's-1', createdAt: '2026-12-02', note: 'true:s-1:2026-12-02' });
+  });
+
+  test('[common-t1650] the DTOs inside a DTO keep their server-set fields into the worker and back', async () => {
+    loadConfig();
+    const stampOf = (id: string): Stamp =>
+      Object.assign(new Stamp(), { id, createdAt: '2026-12-02', note: id });
+    const ledger = Object.assign(new Ledger(), {
+      id: 'l-1',
+      head: stampOf('s-1'),
+      stamps: [stampOf('s-2'), stampOf('s-3')],
+    });
+    const back = await report.run('ledger', [ledger], OPTIONS);
+    assert.ok(back instanceof Ledger);
+    assert.ok(back.head instanceof Stamp);
+    assert.ok(back.stamps[1] instanceof Stamp);
+    assert.equal(back.id, 'l-1');
+    // What the worker received, nested too.
+    assert.equal(back.head.note, 'l-1,s-1,s-2,s-3');
+    testMatch.same(
+      back.stamps.map((s) => [s.id, s.createdAt]),
+      [
+        ['s-2', '2026-12-02'],
+        ['s-3', '2026-12-02'],
+      ],
+    );
   });
 });

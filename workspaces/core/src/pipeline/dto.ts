@@ -129,13 +129,13 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
       // Fields whose validators wait for the whole cast object (`@ValidateIf`).
       const deferred: { readonly name: string; readonly work: DeferredField }[] = [];
       for (const field of fields) {
-        // A field the server sets takes nothing from the input.
+        // A field the server sets takes nothing from a client's input; a value of this service
+        // itself (`trusted`: a DTO crossing an isolated worker) keeps it.
+        const isServerSet = field.serverSet && ctx.mode === 'cast' && !ctx.trusted;
         const given =
-          Object.hasOwn(input, field.name) && !(field.serverSet && ctx.mode === 'cast')
-            ? input[field.name]
-            : undefined;
+          Object.hasOwn(input, field.name) && !isServerSet ? input[field.name] : undefined;
         const raw = given === undefined && ctx.mode === 'cast' ? output[field.name] : given;
-        if (field.serverSet && ctx.mode === 'cast' && raw === undefined) {
+        if (isServerSet && raw === undefined) {
           // Nothing to check yet: the server sets it after the input is read, and its own value
           // is checked then; a required type (`PlainText`, not `| undefined`) must not refuse
           // every input meanwhile.

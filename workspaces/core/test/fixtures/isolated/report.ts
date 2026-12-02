@@ -12,7 +12,7 @@ import {
   OnConfigChange,
   PERMISSIONS,
 } from '@leyyo/core';
-import { isolatedCtx, Period, ReportConfig, Summary } from './shared.ts';
+import { isolatedCtx, Ledger, Period, ReportConfig, Stamp, Summary } from './shared.ts';
 
 const log = logger.named('isolated-test.Report');
 const runs = metricFactory.createCounter({
@@ -44,6 +44,21 @@ export class Report {
       title: report.title,
       hasSecret: report.apiKey === 'k-1',
       isSecretInEnv: process.env['IW_REPORT_API_KEY'] !== undefined,
+    });
+  }
+
+  /** The stamp back, with a note of the server-set fields the worker received. */
+  stamp(stamp: Stamp): Stamp {
+    return Object.assign(new Stamp(), stamp, {
+      note: `${String(stamp instanceof Stamp)}:${stamp.id}:${stamp.createdAt}`,
+    });
+  }
+
+  /** The ledger back, with a note of the server-set fields the worker received, nested too. */
+  ledger(ledger: Ledger): Ledger {
+    const ids = [ledger.id, ledger.head.id, ...ledger.stamps.map((s) => s.id)].join(',');
+    return Object.assign(new Ledger(), ledger, {
+      head: Object.assign(new Stamp(), ledger.head, { note: ids }),
     });
   }
 

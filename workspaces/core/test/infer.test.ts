@@ -20,6 +20,7 @@ import {
   Field,
   Fqn,
   Infer,
+  TypeSyntaxError,
   classRulesOf,
   defineShape,
   defineValidator,
@@ -953,6 +954,119 @@ describe('PlainText and Integer', () => {
     testMatch.same(
       [...pathsOf(() => parseInput({ person: { name: 'Adam', age: 10 } }, Holder))].sort(),
       ['$.person.age', '$.person.name'],
+    );
+  });
+});
+
+describe('the options of a format in a @Field', () => {
+  /** What a field is made of: its type, its rules with their options and its pipes. */
+  const recordOf = (cls: abstract new () => unknown): unknown =>
+    fieldsOf(cls).map((f) => ({
+      name: f.name,
+      type: formatType(f.node),
+      validators: f.validators.map((v) => [v.spec.fqn, v.scope, v.options]),
+      pipes: [...f.pipes].map(([mode, list]) => [mode, list.map((p) => p.spec.fqn)]),
+    }));
+
+  test('[common-t1652] an object argument gives the same field as the interface form', () => {
+    useRecords({
+      'velo.opts.Page': {
+        fields: {
+          limit: { type: 'leyyo.core.Integer', options: { min: 1, max: 100, default: 2 } },
+          name: { type: 'leyyo.core.PlainText', options: { max: 3, singleLine: true } },
+        },
+      },
+    });
+    @Infer()
+    @Fqn('velo.opts.Page')
+    class Recorded {}
+    class Written {
+      @Field('leyyo.core.Integer<{ min: 1, max: 100, default: 2 }>') limit!: number;
+      @Field("leyyo.core.PlainText<{ 'max': 3, singleLine: true, }>") name!: string;
+    }
+    testMatch.same(recordOf(Written), recordOf(Recorded));
+    testMatch.same(
+      [
+        parseInput<Written>({ name: 'Ada' }, Written).limit,
+        parseInput<Written>({ name: 'Ada' }, Recorded).limit,
+      ],
+      [2, 2],
+    );
+    for (const cls of [Written, Recorded]) {
+      testMatch.same([...pathsOf(() => parseInput({ name: 'Adam', limit: 0 }, cls))].sort(), [
+        '$.limit',
+        '$.name',
+      ]);
+    }
+  });
+
+  test('[common-t1653] the options take numbers, strings, booleans, null, nested objects and arrays', () => {
+    defineValidator<unknown>({
+      fqn: 'velo.opts.Shape',
+      message: 'Wrong shape',
+      primitive: 'string',
+      check: () => undefined,
+    });
+    class Holder {
+      @Field(
+        "velo.opts.Shape<{ n: -2.5, i: 10, s: 'a \\'b\\'', d: \"c\", t: true, f: false, z: null, o: { deep: [1, 'two', { k: [] }, [false]] }, e: {} }>",
+      )
+      value!: string;
+    }
+    const [field] = fieldsOf(Holder);
+    assert.equal(formatType(field?.node ?? refType('none')), 'velo.opts.Shape');
+    testMatch.same(field?.validators.find((v) => v.spec.fqn === 'velo.opts.Shape')?.options, {
+      n: -2.5,
+      i: 10,
+      s: "a 'b'",
+      d: 'c',
+      t: true,
+      f: false,
+      z: null,
+      o: { deep: [1, 'two', { k: [] }, [false]] },
+      e: {},
+    });
+  });
+
+  test('[common-t1654] an object argument anywhere but the whole type, or a bad value, is a developer error', () => {
+    const reasonOf = (type: string): unknown => {
+      const error = testTool.errorOf(
+        () =>
+          class Holder {
+            @Field(type) value!: unknown;
+          },
+      );
+      assert.ok(error instanceof DeveloperError);
+      assert.equal(error.code, 'leyyo.core.dto.invalid-type');
+      return [error.params['column'], error.params['reason']];
+    };
+    const misplaced =
+      'an object argument is taken only as the options of the whole type, as in leyyo.core.Integer<{ default: 2 }>';
+    testMatch.same(reasonOf('List<leyyo.core.Integer<{ min: 1 }>>'), [25, misplaced]);
+    testMatch.same(reasonOf('leyyo.core.Integer<{ min: 1 }> | undefined'), [20, misplaced]);
+    testMatch.same(reasonOf('leyyo.core.Integer<{ min: 1 }, string>'), [
+      30,
+      'the options of a format are its only argument',
+    ]);
+    testMatch.same(reasonOf('leyyo.core.Integer<{ min: one }>'), [
+      27,
+      'an option value is a string, a number, true, false, null, an object or an array, not "one"',
+    ]);
+    testMatch.same(reasonOf('leyyo.core.Integer<{ min: 1, min: 2 }>'), [
+      30,
+      'the option "min" is written twice',
+    ]);
+    testMatch.same(reasonOf('leyyo.core.Integer<{ min: 1 >'), [29, 'expected "}" but found ">"']);
+    testMatch.same(reasonOf('leyyo.core.Integer<{ 1: 2 }>'), [
+      22,
+      'expected an option name but found "1"',
+    ]);
+    // A type given to cast or a check takes no options: they belong to a field.
+    const error = testTool.errorOf(() => cast(5, 'leyyo.core.Integer<{ min: 1 }>'));
+    assert.ok(error instanceof TypeSyntaxError);
+    assert.equal(
+      error.params['reason'],
+      'an object argument is the options of a format; only @Field and the type records take it',
     );
   });
 });

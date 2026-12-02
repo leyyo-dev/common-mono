@@ -1618,7 +1618,7 @@ options?)`), typed from `T`: the method is one of `T` (`IsolatedMethod<T>`), the
   alive, and `isolated.terminateAll()` terminates them.
 - `isolated.notify(value)` in the worker sends `value` to the caller's `onNotice` while the call
   runs, e.g. its progress or the items done; on the main thread it does nothing. The value crosses
-  as a structured clone, a DTO rebuilt as its class, without its server-set fields (as arguments
+  as a structured clone, a DTO rebuilt as its class with its server-set fields (as arguments
   and results do, see below). Notices arrive
   in the order sent, before the answer of the call; those sent after the call settled (its
   answer, an abort, the deadline) are dropped. An `onNotice` that throws is logged
@@ -1725,7 +1725,7 @@ const id = await isolated.relay.call('velo.shop.audit', entry, { signal });
   `IsolatedAbortedError` when the worker's call is aborted or the worker ends.
 - `isolated.relay.call(name, payload, { signal })` (`IsolatedRelayCallOptions`) works only in a
   worker (`leyyo.core.isolated.relay.not-a-worker` on the main thread). The payload and the answer
-  cross as structured clones, a DTO rebuilt as its class without its server-set fields (see
+  cross as structured clones, a DTO rebuilt as its class with its server-set fields (see
   "What crosses into the worker and back"); one that cannot cross is
   `leyyo.core.isolated.relay.not-cloneable`. A name without a handler on the main thread is
   `leyyo.core.isolated.relay.unknown`. An abort of `signal` or of the worker's `isolated.signal`
@@ -1802,9 +1802,10 @@ call takes about 200 ms. Every call pays it: there is no pool, each call has a w
 - Arguments and results cross as structured clones. An argument or a result that is a DTO
   crosses as its FQN and its fields and is rebuilt as its class on the other side (`cast`, which
   builds its DTO fields too); DTOs inside an array or a plain object arrive as plain data. The
-  rebuild reads the fields as input, so a field the server sets (`@ServerSet`, `ServerSet<T>`: an
-  id, a `createdAt`) is dropped on the way, also in the DTOs inside it: pass a record that carries
-  such fields as plain data, or read them again on the other side (todo [common-1637]). Where
+  other side is the same service, not a client, so the rebuild keeps the fields the server sets
+  (`@ServerSet`, `ServerSet<T>`: an id, a `createdAt`), also in the DTOs inside it (`cast` with
+  `trusted: true`; common-t1649, common-t1650); a client's input never sets them
+  (common-t1651). Where
   the class of a DTO is not loaded it arrives as plain data, with the developer warning `leyyo.core.isolated.dto.unknown` (import the DTO's
   module there, or pass plain data). An instance of a class that is no DTO arrives as a plain
   object, and a value that cannot be cloned (a function) fails the call.
@@ -2201,6 +2202,17 @@ class RentalReturnDto {
   `scalar: { name: 'Email', specifiedBy: 'https://www.rfc-editor.org/rfc/rfc5321#section-4.1.2' }`
   on `leyyo.core.Email`.
 - `formatOf(fqn)` gives a format's FQN, primitive and scalar; `listFormats()` every format.
+- The options of a format are an object argument of the field's whole type, as in an interface:
+  `@Field('leyyo.core.Integer<{ min: 1, max: 100, default: 2 }>')` gives the field the type
+  `leyyo.core.Integer` and the options `{ min: 1, max: 100, default: 2 }`, the same as the record
+  `leyyo gen` writes for `limit: Integer<{ min: 1, max: 100, default: 2 }>` (common-t1652). The
+  values are JSON's: numbers, strings in `'` or `"`, `true`, `false`, `null`, objects and arrays,
+  nested; a key is a name or a string, written once (common-t1653). An object argument anywhere
+  else (`List<leyyo.core.Integer<{ min: 1 }>>`, `leyyo.core.Integer<{ min: 1 }> | undefined`), a
+  second argument beside it or a value that is no JSON value is `leyyo.core.dto.invalid-type` as
+  the class is defined, with the column and the reason; `cast`, `isType` and `parseType` take no
+  options (a `TypeSyntaxError`). Options inside another type go into the rule's decorator:
+  `@Integer({ min: 1 })`, `@Integer.items({ min: 1 })` (common-t1654).
 
 The rule and its readers are in `docs/type-reflection.md` of leyyo/common-mono, "The primitive and
 the wire form".

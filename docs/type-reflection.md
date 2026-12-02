@@ -135,7 +135,13 @@ class OrderDto {
     }
   }
   ```
-  The `type` is the same type expression `@Field` takes, so the core parses both alike.
+  The `type` is the same type expression `@Field` takes, so the core parses both alike. The
+  options of a format stand beside it (`"options": { "min": 18 }`); `@Field` writes them as an
+  object argument of the whole type, `@Field('leyyo.core.Integer<{ min: 18 }>')`, which the core
+  splits into the same type and options (JSON values: numbers, strings, `true`, `false`, `null`,
+  objects and arrays). An object argument anywhere else in the expression is a developer error
+  (`leyyo.core.dto.invalid-type`), as `leyyo gen` reads the options of a format only on the whole
+  type of a field (common-1648, 2026-12-02).
 - Keyed by FQN and referring by FQN, never by a class: no import, no import cycle, no load order;
   an interface with no class (a nested `Address`) is a shape under its own FQN.
 - Kept fresh: `npm run check` runs `leyyo gen --check`, which fails on an out-of-date file (the

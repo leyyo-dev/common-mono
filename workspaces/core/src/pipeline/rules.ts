@@ -13,7 +13,7 @@ import {
   type UniversalDecorator,
 } from '../registry/registry.ts';
 import { toNode, type TypeInput } from '../types/cast.ts';
-import { parseType } from '../types/parser.ts';
+import { parseFieldType, parseType } from '../types/parser.ts';
 import { TypeSyntaxError } from '../types/type-syntax.error.ts';
 import { BUILTIN_TYPES } from '../types/builtins.ts';
 import {
@@ -316,7 +316,7 @@ const fieldDef = builtin('leyyo.core.Field', () =>
         // class is defined, never as a 400 to every caller (todo [133]). Only the syntax is
         // checked here; the names may be defined later and are resolved at the first use.
         try {
-          parseType(options.type);
+          parseFieldType(options.type);
         } catch (e) {
           if (!(e instanceof TypeSyntaxError)) {
             throw e;
@@ -330,8 +330,8 @@ const fieldDef = builtin('leyyo.core.Field', () =>
               column: e.params['column'],
               reason: e.params['reason'],
               cause: e,
-              hint: 'A type expression is written like a TypeScript type: names, generics, unions, arrays, literals. Options of a rule are not part of it.',
-              fix: `Correct the type of ${String(context.name)}; options such as a minimum go into the rule's decorator: @Field('leyyo.core.Integer') @Integer({ min: 18 }).`,
+              hint: 'A type expression is written like a TypeScript type: names, generics, unions, arrays, literals. The options of a format are an object argument of the whole type only, written as JSON values: leyyo.core.Integer<{ min: 18, default: 20 }>.',
+              fix: `Correct the type of ${String(context.name)}; options of a format inside a union or another type go into the rule's decorator: @Field('leyyo.core.Integer | undefined') @Integer({ min: 18 }), @Field('List<leyyo.core.Integer>') @Integer.items({ min: 18 }).`,
             },
           );
         }
@@ -1140,7 +1140,7 @@ export function fieldsOf(cls: AnyClass): readonly FieldSpec[] {
     const entries = registry.decoratorsOf(cls);
     const explicit = entries.flatMap((e) =>
       e.def.isA(fieldDef) && e.member !== undefined
-        ? [buildField(cls, e.member, (e.options as FieldOptions).type, entries)]
+        ? [buildExplicitField(cls, e.member, (e.options as FieldOptions).type, entries)]
         : [],
     );
     const record = inferredRecordOf(cls);
@@ -1221,6 +1221,27 @@ function withOptions<S extends RuleSpecBase<unknown>>(
   }) as ScopedSpec<S> & {
     readonly options: unknown;
   };
+}
+
+/**
+ * A field of `@Field`: a type expression with the options of its format
+ * (`leyyo.core.Integer<{ default: 2 }>`) is built as the type record of the interface form is,
+ * the type without them and the options as the record's `options`.
+ */
+function buildExplicitField(
+  cls: AnyClass,
+  name: string,
+  type: FieldType,
+  entries: readonly DecoratorEntry[],
+): FieldSpec {
+  if (typeof type !== 'string') {
+    return buildField(cls, name, type, entries);
+  }
+  // `@Field` checked the syntax as the class was defined.
+  const { node, options } = parseFieldType(type);
+  return options === undefined
+    ? buildField(cls, name, type, entries)
+    : buildField(cls, name, node, entries, options);
 }
 
 function buildField(

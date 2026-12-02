@@ -328,6 +328,35 @@ describe('groups and conditions', () => {
   });
 });
 
+describe('server-set fields', () => {
+  test('[common-t1651] a client never sets them, also in nested DTOs; a trusted cast keeps them', () => {
+    class StampDto {
+      @Field('leyyo.core.PlainText | undefined') @ServerSet() id: string | undefined;
+      @Field('leyyo.core.PlainText') note!: string;
+    }
+    class LedgerDto {
+      @Field('leyyo.core.PlainText | undefined') @ServerSet() id: string | undefined;
+      @Field(StampDto) head!: StampDto;
+      @Field(generic('List', StampDto)) stamps!: StampDto[];
+    }
+    const input = {
+      id: 'l-1',
+      head: { id: 's-1', note: 'a' },
+      stamps: [{ id: 's-2', note: 'b' }],
+    };
+    const parsed = parseInput<LedgerDto>(input, LedgerDto);
+    assert.equal(parsed.id, undefined);
+    assert.equal(parsed.head.id, undefined);
+    assert.equal(parsed.stamps[0]?.id, undefined);
+    assert.equal(parsed.head.note, 'a');
+    assert.equal(cast<LedgerDto>(input, LedgerDto).head.id, undefined);
+    const trusted = cast<LedgerDto>(input, LedgerDto, { trusted: true });
+    assert.equal(trusted.id, 'l-1');
+    assert.equal(trusted.head.id, 's-1');
+    assert.equal(trusted.stamps[0]?.id, 's-2');
+  });
+});
+
 describe('mapped types', () => {
   class CreateUserDto {
     @Field('leyyo.core.PlainText') @Required() @MinLength(3) name!: string;
@@ -548,7 +577,7 @@ describe('fields without a type', () => {
   test('[common-t478] a type expression that does not parse fails as the class is defined', () => {
     const define = (): unknown =>
       class RiderDto {
-        @Field('leyyo.core.Integer<{ min: 18 }>') riderAge!: number;
+        @Field('Map<leyyo.core.Integer, >') riderAge!: number;
       };
     assert.throws(define, (e: unknown) => {
       assert.ok(e instanceof DeveloperError);
@@ -556,7 +585,7 @@ describe('fields without a type', () => {
         testTool.codeOf(() => define()),
         'leyyo.core.dto.invalid-type',
       );
-      testMatch.like(e.params, { member: 'riderAge', column: 20 });
+      testMatch.like(e.params, { member: 'riderAge', column: 25 });
       assert.ok(e.params['cause'] instanceof TypeSyntaxError);
       return true;
     });

@@ -1,4 +1,13 @@
-import { Config, ConfigKey, defineAslRules, Field, Fqn, Secret } from '@leyyo/core';
+import {
+  Config,
+  ConfigKey,
+  defineAslRules,
+  Field,
+  Fqn,
+  generic,
+  Secret,
+  ServerSet,
+} from '@leyyo/core';
 
 /** A propagated field of the tests, carried into a worker like the tenant of a service. */
 export const isolatedCtx = defineAslRules<{ tenantId: string }>('isolated-test.Ctx', {
@@ -31,4 +40,20 @@ export class Summary {
   @Field('string') title!: string;
   @Field('boolean') hasSecret!: boolean;
   @Field('boolean') isSecretInEnv!: boolean;
+}
+
+/** A DTO with fields the server sets, as a stored record has them. */
+@Fqn('isolated-test.Stamp')
+export class Stamp {
+  @Field('string') @ServerSet() id!: string;
+  @Field('string') @ServerSet() createdAt!: string;
+  @Field('string') note!: string;
+}
+
+/** A DTO with server-set fields of its own and in the DTOs inside it. */
+@Fqn('isolated-test.Ledger')
+export class Ledger {
+  @Field('string') @ServerSet() id!: string;
+  @Field(Stamp) head!: Stamp;
+  @Field(generic('List', Stamp)) stamps!: Stamp[];
 }
