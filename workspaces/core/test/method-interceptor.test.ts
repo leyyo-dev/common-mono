@@ -1,4 +1,4 @@
-import { describe, test } from 'vitest';
+import { describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { defineMethodInterceptor, Injectable, Container, registry } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -70,6 +70,33 @@ describe('method interceptors', () => {
     log.length = 0;
     assert.equal(new Svc().run(), 'ok');
     testMatch.same(log, ['outer b run', 'inner', 'run']);
+  });
+
+  test('[common-t1703] the chain is planned once per class and method, not on every call', () => {
+    class Counter {
+      @Outer('c') count(): number {
+        return 1;
+      }
+      @Outer('d') other(): number {
+        return 2;
+      }
+    }
+    const spy = vi.spyOn(registry, 'decoratorsOf');
+    onTestFinished(() => {
+      spy.mockRestore();
+    });
+    const plans = (): number =>
+      spy.mock.calls.filter(
+        ([cls, query]) => cls === Counter && query?.category === 'method-interceptor',
+      ).length;
+    const first = new Counter();
+    first.count();
+    first.count();
+    new Counter().count();
+    assert.equal(plans(), 1);
+    first.other();
+    first.other();
+    assert.equal(plans(), 2);
   });
 
   test('[common-t865] an interceptor may call next again; this is the instance, also through the container', async () => {

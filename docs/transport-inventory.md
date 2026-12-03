@@ -162,34 +162,34 @@ start off loopback unless the connection has `insecure: { reason }`.
 
 ## broker-mono
 
-- kafka — T C: `ssl` undefined is plaintext; SASL (through `.native`) then plain — `kafka/src/config/kafka.config.ts:41`,
+- kafka, done in phase 2 (2026-12-03) — T C: `ssl` undefined is plaintext; SASL (through `.native`) then plain — `kafka/src/config/kafka.config.ts:41`,
   `kafka/src/kafka.ts:170` — none — verified TLS by default.
-- nats — P C: `user`/`password`/`token` without TLS (TLS only in `.native`) —
+- nats, done in phase 2 (2026-12-03) — P C: `user`/`password`/`token` without TLS (TLS only in `.native`) —
   `nats/src/config/nats.config.ts:56`, `nats/src/nats.ts:205` — none — require TLS off loopback.
-- rabbitmq — P C: `amqp://user:pass@` passes — `rabbitmq/src/config/rabbitmq.config.ts:32` — the
+- rabbitmq, done in phase 2 (2026-12-03) — P C: `amqp://user:pass@` passes — `rabbitmq/src/config/rabbitmq.config.ts:32` — the
   URL's — require `amqps://`.
-- aws — P: `endpoint` takes `http://` (LocalStack) — `aws/src/config/aws.config.ts:60` — AWS https —
+- aws, done in phase 2 (2026-12-03) — P: `endpoint` takes `http://` (LocalStack) — `aws/src/config/aws.config.ts:60` — AWS https —
   refuse off loopback.
-- azure — P: the connection string decides (`Endpoint=sb://`); not checked —
+- azure, done in phase 2 (2026-12-03) — P: the connection string decides (`Endpoint=sb://`); not checked —
   `azure/src/config/azure.config.ts:56` — the string's — report.
-- gcp — E P: `PUBSUB_EMULATOR_HOST` sets `emulatorMode` (plaintext) — `gcp/src/gcp.ts:167` — TLS —
+- gcp, done in phase 2 (2026-12-03) — E P: `PUBSUB_EMULATOR_HOST` sets `emulatorMode` (plaintext) — `gcp/src/gcp.ts:167` — TLS —
   loopback only.
 
 ## pubsub-mono, queue-mono
 
-- pubsub nats — P C: as broker nats — `nats/src/config/nats.config.ts:30`, `nats/src/nats.ts:153` —
+- pubsub nats, done in phase 2 (2026-12-03) — P C: as broker nats — `nats/src/config/nats.config.ts:30`, `nats/src/nats.ts:153` —
   none — same.
-- pubsub postgres, queue pgboss — (phase 2, 2026-12-02: read only; neither passes `insecure` to `SqlPostgres`, and pubsub postgres allows sql-postgres `^2.0.16`, before the policy) T: `ssl: o.ssl`, off unless set — `postgres/src/postgres.ts:303`
+- pubsub postgres, queue pgboss, done in phase 2 (2026-12-03) — (phase 2, 2026-12-02: read only; neither passes `insecure` to `SqlPostgres`, and pubsub postgres allows sql-postgres `^2.0.16`, before the policy) T: `ssl: o.ssl`, off unless set — `postgres/src/postgres.ts:303`
   (pubsub), `pgboss/src/pgboss.ts:939` (queue) — none — verified by default.
-- queue qstash — P: `baseUrl` via `HttpClient`; `deliveryUrl` (where Upstash calls back) has no
+- queue qstash, done in phase 2 (2026-12-03) — P: `baseUrl` via `HttpClient`; `deliveryUrl` (where Upstash calls back) has no
   scheme check — `qstash/src/qstash.ts:139`, `:219` — https / any — refuse `http://` delivery off loopback.
 - queue aws, bullmq — inherit the AWS SDK / redis URL; not checked beyond that.
 
 ## mqtt-mono
 
-- js — P C: `mqtt://` and `ws://` pass with `username`/`password`; TLS in `.native` —
+- js, done in phase 2 (2026-12-03) — P C: `mqtt://` and `ws://` pass with `username`/`password`; TLS in `.native` —
   `js/src/config/js.config.ts:60` — the URL's — require `mqtts://`/`wss://` off loopback.
-- aws — P C: auth `none` uses port 1883 with `username`/`password`, no TLS — `aws/src/aws.ts:404` —
+- aws, done in phase 2 (2026-12-03) — P C: auth `none` uses port 1883 with `username`/`password`, no TLS — `aws/src/aws.ts:404` —
   sigv4/x509 TLS otherwise — refuse `none` off loopback.
 - aedes (broker) — ok: anonymous clients only on loopback or `isAnonymousAllowed` —
   `base/src/broker.ts:142` — inbound — keep.
@@ -275,25 +275,25 @@ start off loopback unless the connection has `insecure: { reason }`.
 
 ## legacy-mono
 
-- ftp — T C: `security` defaults to `none`: plain FTP with the password — `ftp/src/ftp.ts:457`,
+- ftp, done in phase 2 (2026-12-03) — T C: `security` defaults to `none`: plain FTP with the password — `ftp/src/ftp.ts:457`,
   `ftp/src/config/ftp.config.ts:52` — none — `explicit` by default.
-- ftp — V: `secureOptions` (`rejectUnauthorized`) in `.native` — `ftp/src/ftp.ts:36` — verified — report.
-- ldap — T C: `ldap://` binds in plaintext unless `startTls` — `ldap/src/config/ldap.config.ts:43`,
+- ftp, done in phase 2 (2026-12-03) — V: `secureOptions` (`rejectUnauthorized`) in `.native` — `ftp/src/ftp.ts:36` — verified — report.
+- ldap, done in phase 2 (2026-12-03) — T C: `ldap://` binds in plaintext unless `startTls` — `ldap/src/config/ldap.config.ts:43`,
   `ldap/src/ldap.ts:400` — none — StartTLS or `ldaps://` required.
-- ldap — V: `tlsOptions.rejectUnauthorized` in `.native` — `ldap/src/ldap.ts:41` — verified — report.
-- imap — ok V: `secure ?? true`, STARTTLS required when not secure; `tls.rejectUnauthorized` and
+- ldap, done in phase 2 (2026-12-03) — V: `tlsOptions.rejectUnauthorized` in `.native` — `ldap/src/ldap.ts:41` — verified — report.
+- imap, done in phase 2 (2026-12-03) — ok V: `secure ?? true`, STARTTLS required when not secure; `tls.rejectUnauthorized` and
   `doSTARTTLS: false` in `.native` pass — `imap/src/imap.ts:628`, `:632`, `:36` — verified — report.
-- soap — P C: an `http://` WSDL with `security: 'basic'` sends the password plain (an `https`
+- soap, done in phase 2 (2026-12-03) — P C: an `http://` WSDL with `security: 'basic'` sends the password plain (an `https`
   WSDL refuses an `http` port) — `soap/src/soap.ts:288`, `soap/src/soap-transport.ts:150` — the URL's — refuse.
-- ssh, sftp — ok E: `hostFingerprint` required; `isHostKeyUnchecked` allowed with `IS_LOCAL` or
+- ssh, sftp, done in phase 2 (2026-12-03) — ok E: `hostFingerprint` required; `isHostKeyUnchecked` allowed with `IS_LOCAL` or
   `DEPLOY_ENV=development` — `ssh/src/ssh.ts:438` — verified — move to core's `insecure`.
 
 ## scanner-mono
 
-- clamav — P: clamd speaks plain TCP, no TLS; file contents travel plain —
+- clamav, done in phase 2 (2026-12-03) — P: clamd speaks plain TCP, no TLS; file contents travel plain —
   `clamav/src/config/clamav.config.ts:43` — none — loopback or `insecure`.
-- azure — P: `url`/connection string unchecked — `azure/src/config/azure.config.ts:69` — https — report.
-- aws — SDK; not checked.
+- azure, done in phase 2 (2026-12-03) — P: `url`/connection string unchecked — `azure/src/config/azure.config.ts:69` — https — report.
+- aws, done in phase 2 (2026-12-03) — SDK; not checked.
 
 ## cloud-mono
 

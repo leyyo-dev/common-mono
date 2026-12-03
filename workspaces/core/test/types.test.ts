@@ -331,6 +331,23 @@ describe('enums, literals and classes', () => {
     );
   });
 
+  test('[common-t1704] JSON never picks the Set or the Map of a union; values made in code do', () => {
+    const fromJson = JSON.parse('{"tags":["a","b"],"counts":{"x":1}}') as {
+      tags: unknown;
+      counts: unknown;
+    };
+    const tags = cast(fromJson.tags, 'string[] | Set<string>');
+    assert.ok(Array.isArray(tags));
+    testMatch.same(tags, ['a', 'b']);
+    const counts = cast(fromJson.counts, 'Record<string, number> | Map<string, number>');
+    assert.ok(!(counts instanceof Map));
+    testMatch.same(counts, { x: 1 });
+    assert.ok(cast(new Set(['a']), 'string[] | Set<string>') instanceof Set);
+    assert.ok(
+      cast(new Map([['x', 1]]), 'Record<string, number> | Map<string, number>') instanceof Map,
+    );
+  });
+
   test('[common-t1113] classes with an FQN are checked with instanceof', () => {
     @Fqn('com.test.types.Point')
     class Point {

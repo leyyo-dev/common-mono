@@ -133,6 +133,46 @@ describe('@Deprecated', () => {
     assert.equal(deprecations.of(NewLockedError), undefined);
   });
 
+  test('[common-t1694] the warning of a use is written as deferred work; the use returns before it', async () => {
+    @Fqn('deprecated.test.LazyWarned')
+    class LazyWarned {
+      @Deprecated({ since: '2.4', removeIn: '3.0' })
+      run(): number {
+        return 1;
+      }
+    }
+    const lines = logger.$testCapture();
+    assert.equal(new LazyWarned().run(), 1);
+    assert.equal(lines.filter((l) => l.error?.params?.['since'] !== undefined).length, 0);
+    const warnings = await warningsOf(lines, 1);
+    testMatch.like(warnings[0]?.error, { params: { name: 'deprecated.test.LazyWarned.run' } });
+  });
+
+  test('[common-t1693] @Deprecated goes on a target once; a second one on the same target is refused', () => {
+    assert.equal(
+      testTool.codeOf(() => {
+        @Deprecated({ since: '2.0', removeIn: '3.0' })
+        @Deprecated({ since: '2.1', removeIn: '3.0' })
+        class Twice {}
+        return Twice;
+      }),
+      'leyyo.core.decorator.repeated',
+    );
+    assert.equal(
+      testTool.codeOf(() => {
+        class Member {
+          @Deprecated({ since: '2.0', removeIn: '3.0' })
+          @Deprecated({ since: '2.1', removeIn: '3.0' })
+          run(): number {
+            return 1;
+          }
+        }
+        return Member;
+      }),
+      'leyyo.core.decorator.repeated',
+    );
+  });
+
   test('[common-t1547] refuses a version that is not major.minor[.patch], a removal not after the deprecation, an empty use and a private member', () => {
     const codeOfClass = (define: () => unknown): string | undefined => testTool.codeOf(define);
     assert.equal(

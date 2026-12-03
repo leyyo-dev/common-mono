@@ -85,6 +85,23 @@ describe('developer errors that guide', () => {
     testMatch.like(lines[0]?.error?.params, { hint: 'The rule in one sentence.' });
   });
 
+  test('[common-t1692] a line break in a message, a hint or a fix never forges a line, also in a cause', () => {
+    const lines = logger.$testCapture();
+    const cause = new DeveloperError('guide-test.inner', 'Inner\nFAKE head', {
+      hint: 'Why\r\nFAKE why',
+      fix: 'Step one\nStep two\rFAKE fix',
+    });
+    logger.named('guide-test').error('setup failed', new Error('Outer\nFAKE outer', { cause }));
+    const text = renderText(lines[0] ?? { level: 'info', time: new Date(), message: '' });
+    for (const line of text.split('\n')) {
+      assert.ok(!line.startsWith('FAKE'), line);
+    }
+    assert.ok(text.includes('caused by: '));
+    assert.ok(text.includes('Inner\\nFAKE head'));
+    assert.ok(text.includes('    why:   Why\\r\\nFAKE why\n'));
+    assert.ok(text.includes('           Step two\\rFAKE fix'));
+  });
+
   test('[common-t390] a wrong @Output names the fields and their types, never the values', async () => {
     const plan = compileHandler(OrderController, 'get', {
       container: new Container({ classes: [OrderController] }),

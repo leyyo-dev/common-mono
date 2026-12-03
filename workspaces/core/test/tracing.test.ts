@@ -192,6 +192,15 @@ describe('tracing', () => {
     );
   });
 
+  test('[common-t1691] fromInbound reads the trace context of an untrusted caller too', async () => {
+    const tracer = new FakeTracer();
+    tracing.use(tracer);
+    await plan('ok').invoke({}, () => {
+      propagation.fromInbound({ traceparent: 'from-caller' }, { trusted: false });
+    });
+    assert.equal(tracer.spans[0]?.parent, 'remote:from-caller');
+  });
+
   test('[common-t1357] a tracer that throws on a traceparent or on writing one never fails the call', async () => {
     const tracer = new FakeTracer();
     tracer.extract = () => {

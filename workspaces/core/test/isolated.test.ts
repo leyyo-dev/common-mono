@@ -1,4 +1,4 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,9 @@ import {
   AUTH_TOKEN,
   config,
   Container,
+  defineAslRules,
   DeveloperError,
+  findByFqn,
   isolated,
   IsolatedAbortedError,
   IsolatedTimeoutError,
@@ -46,6 +48,11 @@ const OPTIONS: IsolatedRunOptions = {
 };
 const REPORT_URL = new URL('./fixtures/isolated/report.ts', import.meta.url);
 const report = isolated.entry<Report>('isolated-test.Report', REPORT_URL);
+
+/** A rule set of the test file only: no module of the worker defines it. */
+const mainOnlyCtx = defineAslRules<{ note: string }>('isolated-test.MainOnly', {
+  note: 'leyyo.core.PlainText',
+});
 
 const loadConfig = (): void => {
   config.load({
@@ -159,6 +166,16 @@ describe('isolated workers', { timeout: 30_000 }, () => {
     assert.equal(await report.run('useSources', [], OPTIONS), 'leyyo.core.config.read-only');
   });
 
+  test('[common-t1697] the main thread never imports the module of an isolated class it runs', async () => {
+    loadConfig();
+    const period = Object.assign(new Period(), { month: '2026-12' });
+    const summary = await asl.run('cron', () => report.run('summarize', [period], OPTIONS));
+    assert.equal(summary.isWorker, true);
+    // The shared module is imported here, so its classes are known; the isolated class is not.
+    assert.equal(findByFqn('isolated-test.Summary'), Summary);
+    assert.equal(findByFqn('isolated-test.Report'), undefined);
+  });
+
   test('[common-t1519] refuses a class that is not @Isolated, a missing class and a relative URL', async () => {
     loadConfig();
     const plain = isolated.entry<Plain>('isolated-test.Plain', REPORT_URL);
@@ -222,6 +239,43 @@ describe('isolated workers', { timeout: 30_000 }, () => {
     await lifecycle.stop();
     assert.equal(isolated.running, 0);
     assert.ok((await hanging) instanceof IsolatedWorkerError);
+  });
+
+  test('[common-t1698] an onNotice that throws is logged and never fails the call', async () => {
+    loadConfig();
+    const records = logger.$testCapture();
+    const steps = await report.run('count', [2], {
+      ...OPTIONS,
+      onNotice: () => {
+        throw new Error('progress bar broke');
+      },
+    });
+    assert.equal(steps, 2);
+    const failed = records.filter((r) => r.message === 'a notice of an isolated call failed');
+    assert.equal(failed.length, 2);
+    testMatch.like(failed[0], { level: 'error', error: { message: 'progress bar broke' } });
+  });
+
+  test('[common-t1699] a notice sent after the call settled is dropped; the caller never sees it', async () => {
+    const records = logger.$testCapture();
+    loadConfig();
+    const notices: unknown[] = [];
+    const controller = new AbortController();
+    const hanging = report.run('hang', [], {
+      ...OPTIONS,
+      signal: controller.signal,
+      onNotice: (value) => {
+        notices.push(value);
+      },
+    });
+    await testTool.until(() => isolated.running === 1);
+    controller.abort();
+    await assert.rejects(hanging, IsolatedAbortedError);
+    // The worker logs after its notice, so the notice has arrived once the line has.
+    await testTool.until(() => records.find((r) => r.message === 'aborted'), {
+      timeoutMs: 10_000,
+    });
+    testMatch.same(notices, []);
   });
 
   test('[common-t1684] runs a call through the invoker of an area, its measurements batched to the main thread', async () => {
@@ -334,6 +388,51 @@ describe('isolated workers', { timeout: 30_000 }, () => {
       userId: 'u-1',
       handover: undefined,
     });
+  });
+
+  test('[common-t1700] a context field whose rule set the worker never loads is left out there; the call runs', async () => {
+    loadConfig();
+    const seen = await asl.run('http', async () => {
+      mainOnlyCtx.set('note', 'main thread only');
+      isolatedCtx.set('userId', 'u-2');
+      return report.run('caller', [], OPTIONS);
+    });
+    testMatch.like(seen, { userId: 'u-2', hasToken: false });
+  });
+
+  test('[common-t1701] the environment of a worker has no secret and no task request of the main thread', async () => {
+    vi.stubEnv('LEYYO_TASK', 'reports.rebuild');
+    vi.stubEnv('LEYYO_TASK_ARGS', '[]');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    loadConfig();
+    const period = Object.assign(new Period(), { month: '2026-12' });
+    const summary = await asl.run('cron', () => report.run('summarize', [period], OPTIONS));
+    testMatch.like(summary, { hasSecret: true, isSecretInEnv: false });
+    assert.equal(await report.run('hasTaskEnv', [], OPTIONS), false);
+  });
+
+  test('[common-t1702] the worker logs its start and stop at debug and never prints the config again', async () => {
+    config.load({
+      sources: [
+        testTool.source(
+          { IW_REPORT_TITLE: 'Monthly', IW_REPORT_API_KEY: 'k-1', LOG_LEVEL: 'debug' },
+          'env',
+        ),
+      ],
+    });
+    const records = logger.$testCapture();
+    assert.equal(await report.run('count', [1], OPTIONS), 1);
+    await testTool.until(() => records.find((r) => r.message === 'isolated worker stopped'));
+    testMatch.like(
+      records.filter((r) => r.message.startsWith('isolated worker st')),
+      [{ level: 'debug' }, { level: 'debug' }],
+    );
+    assert.equal(
+      records.some((r) => r.message === 'config loaded'),
+      false,
+    );
   });
 
   test('[common-t1689] a handover of an area reaches the worker, one of another function under the name is refused', async () => {

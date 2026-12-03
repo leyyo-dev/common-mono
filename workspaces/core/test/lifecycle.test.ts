@@ -701,6 +701,40 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     );
   });
 
+  test('[common-t1695] stop never waits for a loop or a retry that is not deferred, though its run is still going', async () => {
+    const stops: (() => void)[] = [];
+    onTestFinished(() => {
+      for (const stop of stops) {
+        stop();
+      }
+      backgroundWork.$testReset();
+    });
+    const log: string[] = [];
+    @Injectable()
+    class Poller {
+      @OnShutdown() close(): void {
+        log.push(`close, pending ${String(backgroundWork.pending)}`);
+      }
+    }
+    const app = setup([Poller], 50);
+    await app.lifecycle.start();
+    let runs = 0;
+    const idle = (): Promise<void> => {
+      runs += 1;
+      return new Promise<void>(() => undefined);
+    };
+    stops.push(backgroundWork.every('test.poll', 5, idle));
+    stops.push(backgroundWork.retryLater('test.reconnect', 5, idle));
+    await testTool.until(() => runs >= 2);
+    const records = logger.$testCapture();
+    await app.lifecycle.stop();
+    testMatch.same(log, ['close, pending 0']);
+    assert.equal(
+      records.some((r) => r.message === 'deferred work still pending at stop'),
+      false,
+    );
+  });
+
   test('[common-t1555] verify hooks run after every ready hook and the loads they deferred, before running, in dependency order; a throw stops the start like a ready hook', async () => {
     const log: string[] = [];
     const holder: { lifecycle?: Lifecycle } = {};

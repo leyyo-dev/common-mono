@@ -119,6 +119,26 @@ describe('catalog and loading', () => {
     assert.equal(top.state, 'failed');
   });
 
+  test('[common-t1696] defining a unit calls none of its deps; only its load does', async () => {
+    let calls = 0;
+    const base = defineUnit('unit-test.catalog.QuietBase', { entries: {} });
+    const top = defineUnit('unit-test.catalog.QuietTop', {
+      deps: [
+        () => {
+          calls += 1;
+          return base;
+        },
+      ],
+      entries: {},
+    });
+    assert.equal(calls, 0);
+    assert.equal(base.state, 'defined');
+    const { options } = setup();
+    await top.load(options);
+    assert.equal(calls, 1);
+    assert.equal(base.state, 'ready');
+  });
+
   test('[common-t298] resolve() rejects an FQN that no unit lists', async () => {
     const error = await testTool.rejectionOf(catalog.resolve('unit-test.catalog.Nowhere'));
     assert.equal((error as DeveloperError).code, 'leyyo.core.catalog.unknown-entry');

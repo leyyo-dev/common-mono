@@ -80,7 +80,7 @@ entries, { actor })` changes texts while running.
 ## Editor features (`@leyyo/common-i18n/editor`)
 
 `@leyyo/cli-ts`, the TypeScript plugin of the leyyo CLI, loads `@leyyo/common-i18n/editor` through
-`"leyyo": { "editor" }` of this package.json. It reads the text files, never the runtime texts.
+`"leyyo": { "editor" }` of this package.json. It reads the text files, never the runtime texts (common-t1175, common-t1178).
 
 | What                    | Where                                                                                                                                                                                                                                          |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

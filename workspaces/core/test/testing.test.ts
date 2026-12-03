@@ -10,6 +10,9 @@ import {
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 afterEach(() => {
   config.$testReset();
@@ -485,5 +488,35 @@ describe('waiting for a condition', () => {
       'leyyo.core.testing.until-timed-out',
     );
     testMatch.like(error, { params: { timeoutMs: 20 } });
+  });
+});
+
+describe('the testing entry', () => {
+  test('[common-t1705] imports no test runner and is never imported by the rest of the core', () => {
+    const src = fileURLToPath(new URL('../src', import.meta.url));
+    const testing = path.join(src, 'testing');
+    const files = fs
+      .readdirSync(src, { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.ts'))
+      .map((f) => path.join(src, f));
+    const importsOf = (file: string): string[] =>
+      [...fs.readFileSync(file, 'utf8').matchAll(/from '([^']+)'|import\('([^']+)'\)/g)].map(
+        (m) => m[1] ?? m[2] ?? '',
+      );
+    const runners = /^(vitest|node:test|jest|mocha|@jest\/.*|@vitest\/.*)$/;
+    for (const file of files.filter((f) => f.startsWith(testing + path.sep))) {
+      for (const spec of importsOf(file)) {
+        assert.ok(!runners.test(spec), `${file} imports ${spec}`);
+      }
+    }
+    for (const file of files.filter((f) => !f.startsWith(testing + path.sep))) {
+      for (const spec of importsOf(file)) {
+        const target = spec.startsWith('.') ? path.resolve(path.dirname(file), spec) : spec;
+        assert.ok(
+          !target.startsWith(testing + path.sep) && spec !== '@leyyo/core/testing',
+          `${file} imports ${spec}`,
+        );
+      }
+    }
   });
 });

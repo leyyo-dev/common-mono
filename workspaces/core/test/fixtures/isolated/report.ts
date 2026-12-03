@@ -90,16 +90,23 @@ export class Report {
     throw new NotFoundError({ entity: 'report', id: '7' });
   }
 
-  /** Waits for the abort of its call and logs it. */
+  /** Waits for the abort of its call, sends a notice after it and logs it. */
   async hang(): Promise<void> {
     const signal = isolated.signal;
     await new Promise<void>((resolve) => {
       signal?.addEventListener('abort', () => {
         const reason: unknown = signal.reason;
+        // Too late: the call has settled, so the caller never gets it.
+        isolated.notify({ isAfterAbort: true });
         log.info('aborted', { reason: reason instanceof Error ? reason.name : String(reason) });
         resolve();
       });
     });
+  }
+
+  /** Whether the environment of the worker carries the request of a `leyyo run` task. */
+  hasTaskEnv(): boolean {
+    return process.env['LEYYO_TASK'] !== undefined || process.env['LEYYO_TASK_ARGS'] !== undefined;
   }
 
   /** The Node.js options of the worker and whether `--expose-gc` reached it. */
