@@ -21,13 +21,15 @@ const extraLogged = {
 };
 const EXTRA_LOG_MS = 60_000;
 
-/** The warning about dropped keys, by the side they were dropped from. */
+/** The warning about dropped keys, by the side they were dropped from, with its key. */
 const DROPPED = {
   input: {
+    key: 'leyyo.core.dto.input.dropped',
     message: 'undeclared input fields were dropped',
     fix: 'Declare the fields, or mark the DTO @AllowExtraProperties() or @Strict().',
   },
   output: {
+    key: 'leyyo.core.dto.output.dropped',
     message: 'undeclared output fields were dropped',
     fix: 'Declare the fields in the DTO of the answer, or leave them out of what the handler returns.',
   },
@@ -48,6 +50,8 @@ function logDropped(
   }
   logged.set(cls, now);
   log.warn(DROPPED[side].message, {
+    // A key to find the case by in the logs, as developer warnings have.
+    key: DROPPED[side].key,
     type: contractNames.textOf(name),
     keys,
     fix: DROPPED[side].fix,
@@ -203,6 +207,16 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
           }
         } else if (extra.length > 0) {
           logDropped(cls, name, extra, ctx.side);
+        }
+      }
+      if (ctx.mode === 'cast' && ctx.side === 'input') {
+        // A field the caller left out, or sent as null where the type takes none, stays absent: a
+        // class field declaration (`isElectric?: boolean`) makes an own key of `undefined`, and
+        // `{ ...stored, ...input }` would then wipe the stored value (nvl-t201, nvl-t136).
+        for (const field of fields) {
+          if (Object.hasOwn(output, field.name) && output[field.name] === undefined) {
+            Reflect.deleteProperty(output, field.name);
+          }
         }
       }
       // The rules of the class check the whole object once its fields are right; only what a

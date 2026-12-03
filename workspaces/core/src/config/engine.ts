@@ -1153,7 +1153,7 @@ export class ConfigEngine {
       throw ConfigLoadError.of(problems, {
         count: problems.length,
         hint: 'The config is checked as a whole at start; every key that does not fit is listed, so one run shows them all.',
-        fix: `Correct these keys (environment, .env or the config files), or unset them for their defaults:\n${lines.join('\n')}`,
+        fix: `Correct these keys (environment, .env or the config files); the fix of each says whether it may be left unset:\n${lines.join('\n')}`,
       });
     }
     return built;
@@ -1314,10 +1314,11 @@ export class ConfigEngine {
             problem: item.message,
             section: section.fqn,
             hint: 'Config values are read as text (environment, files) and cast to the type of their field once, at start.',
-            fix:
-              typeof expected === 'string'
-                ? `Set ${key} to a value of ${expected}, or leave it unset for the field's default.`
-                : `Correct ${key}, or leave it unset for the field's default.`,
+            fix: `${typeof expected === 'string' ? `Set ${key} to a value of ${expected}` : `Correct ${key}`}${
+              typeof path === 'string' && this._hasDefault(section, /^\$\.([^.[]+)/.exec(path)?.[1])
+                ? ", or leave it unset for the field's default"
+                : ''
+            }.`,
           }),
         );
       }
@@ -1480,6 +1481,22 @@ export class ConfigEngine {
     return warnings;
   }
 
+  /**
+   * Whether a field of a section has a default (a value its class gives it), so a fix may say
+   * "leave it unset"; `false` when the class cannot be made without arguments.
+   */
+  private _hasDefault(section: Section, field: string | undefined): boolean {
+    if (field === undefined) {
+      return false;
+    }
+    try {
+      const blank = new (section.cls as new () => Record<string, unknown>)();
+      return blank[field] !== undefined;
+    } catch {
+      return false;
+    }
+  }
+
   /** The `validate` of each `@ConfigKey` field, then the section's; a throw is a refusal. */
   private _validate(section: Section, instance: Record<string, unknown>): ConfigValueError[] {
     const problems: ConfigValueError[] = [];
@@ -1492,7 +1509,11 @@ export class ConfigEngine {
             problem: 'refused by the validate of its @ConfigKey',
             section: section.fqn,
             hint: 'The author of the section checks this value with the validate of @ConfigKey, at the load and before a change while running.',
-            fix: `Give ${keyField.pathKey} a value its validate accepts, or leave it unset for the field's default.`,
+            fix: `Give ${keyField.pathKey} a value its validate accepts${
+              this._hasDefault(section, keyField.field)
+                ? ", or leave it unset for the field's default"
+                : ''
+            }.`,
           }),
         );
       }

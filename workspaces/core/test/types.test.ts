@@ -446,6 +446,30 @@ describe('errors and paths', () => {
     );
   });
 
+  test('[common-t1724] the depth limit reaches into unknown values of an input, not of an output', () => {
+    let deep: unknown = 'end';
+    for (let level = 0; level < 10_000; level++) {
+      deep = { next: deep };
+    }
+    testMatch.same(
+      issuesOf(() => cast({ extra: deep }, 'Record<string, unknown>', { maxDepth: 8 })),
+      ['$.extra unknown'],
+    );
+    const shallow = { a: { b: 1 } };
+    assert.equal(
+      cast<{ extra: unknown }>({ extra: shallow }, 'Record<string, unknown>', { maxDepth: 8 })
+        .extra,
+      shallow,
+    );
+    assert.equal(
+      cast<{ extra: unknown }>({ extra: deep }, 'Record<string, unknown>', {
+        maxDepth: 8,
+        side: 'output',
+      }).extra,
+      deep,
+    );
+  });
+
   test('[common-t1119] visitors see every matched value', () => {
     const seen: string[] = [];
     cast({ a: '1' }, 'Record<string, leyyo.core.Integer>', {

@@ -42,19 +42,23 @@ class Patient {
 }
 
 describe('the log copy of hostile input', () => {
-  test('[common-t1464] a body nested thousands of levels in an unknown field keeps its personal data masked', () => {
+  test('[common-t1464] a body nested thousands of levels in an unknown field is refused, and its log copy keeps personal data masked', () => {
     const lines = logger.$testCapture();
     const body = {
       salary: 98_000,
       diagnosis: 'hiv',
       meta: nested(4_000, (inner) => [inner], 'leaf'),
     };
-    const patient = parseInput<Patient>(body, Patient);
+    // A caller's input that deep is refused (INPUT_MAX_DEPTH reaches unknown fields, nvl-t219);
+    // a value this service made itself is not measured, so its log copy still has to hold.
+    assert.throws(() => parseInput<Patient>(body, Patient), ValidationError);
+    const patient = Object.assign(new Patient(), body);
     logger.info('patient read', { patient });
-    const text = JSON.stringify(lines[0]?.fields);
+    const line = lines.find((l) => l.message === 'patient read');
+    const text = JSON.stringify(line?.fields);
     assert.equal(text.includes('98000'), false);
     assert.equal(text.includes('hiv'), false);
-    const fields = lines[0]?.fields as { patient: Record<string, unknown> };
+    const fields = line?.fields as { patient: Record<string, unknown> };
     assert.equal(fields.patient['salary'], fields.patient['diagnosis']);
     assert.notEqual(fields.patient['diagnosis'], 'hiv');
   });

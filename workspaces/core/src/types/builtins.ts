@@ -278,8 +278,8 @@ function keyed(
  * @see ISO 8601
  */
 const BUILTINS: readonly TypeDef[] = [
-  { name: 'unknown', apply: (value) => value },
-  { name: 'any', apply: (value) => value },
+  { name: 'unknown', apply: (value, _args, ctx) => ctx.opaque(value, 'unknown') },
+  { name: 'any', apply: (value, _args, ctx) => ctx.opaque(value, 'any') },
   {
     name: 'undefined',
     apply(value, _args, ctx) {

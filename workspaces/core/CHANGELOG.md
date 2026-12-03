@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.160 (2026-12-03)
+
+core: clearer developer errors and input fixes from the nvl measurements (empty @Field, config fix by default, dropped-field keys, second-copy folders, circular output path, absent optional fields, depth of unknown input, conflicts on plain classes); todo items; nvl docs of vs-nestjs
+
 ## 2.0.159 (2026-12-03)
 
 core: README on services that need each other (lazyRef on both sides, inject() cycles, nvl-36); di.cycle fix names lazyRef; common-1714, common-1715

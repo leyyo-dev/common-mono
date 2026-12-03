@@ -482,9 +482,11 @@ describe('shapes', () => {
     const rental = parseInput<object>({ id: 'r-1' }, 'velo.shape.Rental');
     assert.deepEqual(rental, { id: 'r-1' });
     assert.equal('phone' in rental, false);
+    // A key given as undefined (or as null, which the type takes as undefined) is absent too, so
+    // `{ ...stored, ...input }` never wipes a stored value (nvl-t201).
     assert.equal(
       'phone' in parseInput<object>({ id: 'r-1', phone: undefined }, 'velo.shape.Rental'),
-      true,
+      false,
     );
   });
 

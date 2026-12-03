@@ -58,7 +58,7 @@ export class PackageGuard {
     const global = globalThis as Record<symbol, unknown>;
     const key = keyOf(packageName);
     if (global[key] !== undefined) {
-      throw this.duplicateOf(packageName);
+      throw this.duplicateOf(packageName, moduleUrl);
     }
     global[key] = true;
     if (options.buildsOn !== undefined && options.buildsOn.length > 0) {
@@ -81,15 +81,25 @@ export class PackageGuard {
   }
 
   /**
-   * The error of a second copy of `packageName`.
+   * The error of a second copy of `packageName`, with the folders of both copies when they are
+   * known: the error has no `where` of its own, as no frame of its stack is the application's.
+   * @param packageName - The package that has a second copy.
+   * @param moduleUrl - The `import.meta.url` of the second copy's guard.
    * @internal
    */
-  duplicateOf(packageName: string): DeveloperError {
+  duplicateOf(packageName: string, moduleUrl?: string): DeveloperError {
+    const second =
+      moduleUrl === undefined
+        ? undefined
+        : dirname(moduleUrl.startsWith('file:') ? fileURLToPath(moduleUrl) : moduleUrl) + sep;
+    const first = this._dirs.get(packageName)?.[0];
     return new DeveloperError(
       'leyyo.core.package.duplicate',
-      `A second copy of ${packageName} was loaded; force one version with overrides`,
+      `A second copy of ${packageName} was loaded${second === undefined ? '' : ` from ${second}`}; force one version with overrides`,
       {
         packageName,
+        ...(first === undefined ? {} : { first }),
+        ...(second === undefined ? {} : { second }),
         hint: 'Two copies of a package have their own classes and state, so instanceof checks would fail silently across them.',
         fix: `Find the copies with npm ls ${packageName} and force one version with overrides in package.json:\n"overrides": { "${packageName}": "<version>" }`,
       },
@@ -172,8 +182,10 @@ export const packageGuard: PackageGuard = new PackageGuard();
 // The error of a second copy, for `copy-check.ts` of a second copy of the core: it throws it before
 // that copy defines anything (also from its bundle, which may run the copy's guard late). The first
 // copy sets it.
-(globalThis as Record<symbol, unknown>)[DUPLICATE_KEY] ??= (packageName: string): DeveloperError =>
-  packageGuard.duplicateOf(packageName);
+(globalThis as Record<symbol, unknown>)[DUPLICATE_KEY] ??= (
+  packageName: string,
+  moduleUrl?: string,
+): DeveloperError => packageGuard.duplicateOf(packageName, moduleUrl);
 
 // Developer errors point at the application's code: the frames of these packages are skipped.
 developerWhere.usePackages((file) => packageGuard.packageOf(file));

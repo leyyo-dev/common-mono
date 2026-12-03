@@ -530,6 +530,22 @@ describe('mapped types', () => {
     assert.equal(parseInput<SettingsDto>({ theme: 'DARK' }, PatchSettingsDto).theme, 'dark');
   });
 
+  test('[common-t1722] an optional field left out or sent as null is absent from the input', () => {
+    class BikeDto {
+      @Field('leyyo.core.PlainText')
+      name!: string;
+
+      @Field('boolean | undefined')
+      isElectric?: boolean;
+    }
+    const stored = { name: 'old', isElectric: true };
+    for (const body of [{ name: 'new' }, { name: 'new', isElectric: null }]) {
+      const input = parseInput<BikeDto>(body, BikeDto);
+      assert.equal(Object.hasOwn(input, 'isElectric'), false);
+      testMatch.same(Object.assign({}, stored, input), { name: 'new', isElectric: true });
+    }
+  });
+
   test('[common-t1332] RequiredType keeps the defaults of its base, none from a PartialType', () => {
     class FullDto extends RequiredType(CreateUserDto) {}
     class RequiredAgainDto extends RequiredType(PartialType(CreateUserDto)) {}
@@ -624,11 +640,14 @@ describe('generic DTOs', () => {
 });
 
 describe('fields without a type', () => {
-  test('[common-t477] @Field() fails until leyyo fill writes the type', () => {
-    assert.equal(
-      testTool.codeOf(() => Field()),
-      'leyyo.core.dto.no-type',
-    );
+  test('[common-t477] @Field() fails until leyyo fill writes the type, naming the field', () => {
+    const define = (): unknown =>
+      class RiderDto {
+        @Field()
+        riderAge!: number;
+      };
+    assert.equal(testTool.codeOf(define), 'leyyo.core.dto.no-type');
+    assert.throws(define, /@Field\(\) of riderAge has no type yet/);
   });
 
   test('[common-t478] a type expression that does not parse fails as the class is defined', () => {

@@ -26,10 +26,14 @@ export const HIDDEN_ERROR_NAME = 'leyyo.core.InternalError';
  * bigints strings; bytes (`Uint8Array`, `Buffer`) stay bytes. `undefined` fields are left out. Circular references are refused.
  */
 export function serialize(value: unknown): unknown {
-  return toPlain(value, new Set());
+  return toPlain(value, new Map(), '$');
 }
 
-function toPlain(value: unknown, path: Set<object>): unknown {
+/**
+ * The plain form of `value`, found at `at` (`$.bikes[0].owner`); `path` holds the objects above
+ * it with where each was found, so a back reference names both ends of its circle.
+ */
+function toPlain(value: unknown, path: Map<object, string>, at: string): unknown {
   switch (typeof value) {
     case 'bigint':
       return value.toString();
@@ -54,26 +58,31 @@ function toPlain(value: unknown, path: Set<object>): unknown {
   if (value instanceof Uint8Array) {
     return value;
   }
-  if (path.has(value)) {
+  const above = path.get(value);
+  if (above !== undefined) {
     throw new DeveloperError(
       'leyyo.core.handler.circular-output',
-      'Output has a circular reference',
+      `Output has a circular reference: ${at} is ${above} again`,
       {
+        path: at,
+        target: above,
         hint: 'The output is turned into plain JSON-like data; an object that contains itself never ends.',
         fix: 'Return a tree without back references (e.g. an id instead of the parent object), or declare an @Output DTO that leaves the back reference out.',
       },
     );
   }
-  path.add(value);
+  path.set(value, at);
   try {
     if (Array.isArray(value) || value instanceof List || value instanceof Set) {
-      return [...(value as Iterable<unknown>)].map((item) => toPlain(item, path) ?? null);
+      return [...(value as Iterable<unknown>)].map(
+        (item, index) => toPlain(item, path, `${at}[${String(index)}]`) ?? null,
+      );
     }
     const entries =
       value instanceof Map ? [...(value as Map<unknown, unknown>)] : Object.entries(value);
     const plain: Record<string, unknown> = Object.fromEntries(
       entries.flatMap(([key, item]) => {
-        const converted = toPlain(item, path);
+        const converted = toPlain(item, path, `${at}.${String(key)}`);
         return converted === undefined ? [] : [[String(key), converted]];
       }),
     );

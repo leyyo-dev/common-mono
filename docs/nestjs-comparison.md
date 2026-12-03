@@ -113,17 +113,17 @@ the packages of their decorators.
 
 ## 5. Dependency injection
 
-| Topic                      | NestJS                                               | Leyyo                                                                                                                   |
-| -------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Injection                  | Constructor parameters                               | `@Inject(X) accessor x!: X` or `inject()`                                                                               |
-| Resolution                 | All at construction                                  | On the first read of the accessor (lazy); its key is checked when the container locks, so a missing one fails the start |
-| Cycles                     | `forwardRef(() => X)` on both sides, fragile         | Work through lazy accessors; `lazyRef(() => X)` for an import cycle                                                     |
-| Keys                       | Class, string or symbol; string tokens are common    | Class or typed `token<T>(fqn)`; a string key is a developer error                                                       |
-| Scopes                     | `DEFAULT`, `REQUEST`, `TRANSIENT`                    | `singleton`, `transient`, `call`                                                                                        |
-| Second instance of a class | Another provider with `useClass` / `useFactory`      | `fork(Base, fqn)`: a subclass with its own FQN and instance                                                             |
-| Replacing a library class  | Override the provider in a module, if it is exported | `@Overridable` / `@Overrider`: the library marks members, the app subclasses, the container uses it everywhere          |
-| Async factories            | Resolved one by one                                  | Resolved in parallel after their deps; factory cycles found before any runs                                             |
-| Locking                    | None                                                 | `provide` closes at the `lock` stage; a unit loaded later may add new keys only                                         |
+| Topic                      | NestJS                                                                                                            | Leyyo                                                                                                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Injection                  | Constructor parameters                                                                                            | `@Inject(X) accessor x!: X` or `inject()`                                                                                                          |
+| Resolution                 | All at construction                                                                                               | On the first read of the accessor (lazy); its key is checked when the container locks, so a missing one fails the start                            |
+| Cycles                     | `forwardRef(() => X)` on both sides; on ES modules also `WrapperType<T>`, or the import stops (measured, nvl-t90) | Lazy accessors resolve on first use; two files that import each other need `lazyRef(() => X)`, on both sides to hold in any import order (nvl-t91) |
+| Keys                       | Class, string or symbol; string tokens are common                                                                 | Class or typed `token<T>(fqn)`; a string key is a developer error                                                                                  |
+| Scopes                     | `DEFAULT`, `REQUEST`, `TRANSIENT`                                                                                 | `singleton`, `transient`, `call`                                                                                                                   |
+| Second instance of a class | Another provider with `useClass` / `useFactory`                                                                   | `fork(Base, fqn)`: a subclass with its own FQN and instance                                                                                        |
+| Replacing a library class  | Override the provider in a module, if it is exported                                                              | `@Overridable` / `@Overrider`: the library marks members, the app subclasses, the container uses it everywhere                                     |
+| Async factories            | Resolved one by one                                                                                               | Resolved in parallel after their deps; factory cycles found before any runs                                                                        |
+| Locking                    | None                                                                                                              | `provide` closes at the `lock` stage; a unit loaded later may add new keys only                                                                    |
 
 **Request scope is the largest difference.** In Nest a `REQUEST`-scoped provider makes everything
 that depends on it request-scoped too (scope bubbling): the chain up to the controller is rebuilt
@@ -1001,7 +1001,7 @@ lists are not paired item by item.
   (run on 12.5.1: an invalid body answered 201).
 - "Nest can't resolve dependencies of X (?)": a dependency imported with `import type` or typed as
   an interface.
-- `forwardRef(() => X)` on both sides of a cycle, sensitive to the order of imports.
+- `forwardRef(() => X)` on both sides of a cycle; on ES modules the import still stops until `WrapperType<T>` is added (nvl-t90). Measured, the same cycle stops Leyyo at the import too, and one `lazyRef` is the order-sensitive fix (nvl-t89, nvl-t91).
 - Output leaks without `ClassSerializerInterceptor` and `@Exclude` (a `password` field), or with
   an ArkType schema in `@SerializeOptions` (it keeps undeclared keys by default).
 - `REQUEST` scope bubbles up and rebuilds the chain on every request.

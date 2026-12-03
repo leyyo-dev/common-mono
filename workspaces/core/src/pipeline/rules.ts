@@ -382,10 +382,16 @@ const dtoDef = builtin('leyyo.core.Dto', () =>
  */
 export const Field = fieldDef.factory((type?: FieldType) => {
   if (type === undefined) {
-    throw new DeveloperError('leyyo.core.dto.no-type', '@Field() has no type yet', {
-      hint: 'Standard decorators carry no runtime type information; @Field() is a placeholder that leyyo fill replaces with the TypeScript type of the field.',
-      fix: "Run leyyo fill in the project, or write the type yourself: @Field('Record<string, number>').",
-    });
+    // Thrown when the decorator is applied, so the message names the field.
+    const empty = (_value: unknown, context: { readonly name: string | symbol }): never => {
+      const field = String(context.name);
+      throw new DeveloperError('leyyo.core.dto.no-type', `@Field() of ${field} has no type yet`, {
+        field,
+        hint: 'Standard decorators carry no runtime type information; @Field() is a placeholder that leyyo fill replaces with the TypeScript type of the field.',
+        fix: `Run leyyo fill in the project, or write the type of ${field} yourself: @Field('Record<string, number>').`,
+      });
+    };
+    return empty as unknown as ReturnType<typeof fieldDef.decorate>;
   }
   return fieldDef.decorate({ type });
 });

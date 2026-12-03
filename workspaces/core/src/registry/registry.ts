@@ -929,6 +929,7 @@ export class Registry {
     }
     const own = md[ENTRIES] as DecoratorEntry[];
     this._checkRepeat(own, entry as DecoratorEntry, where);
+    this._checkOwnConflict(own, entry as DecoratorEntry, where);
     own.push(entry as DecoratorEntry);
     def.$leyyo.runOnDecorate(options, context);
 
@@ -1168,6 +1169,49 @@ export class Registry {
           fix: `Keep one @${entry.def.fqn} (or one of its aliases) on ${where} and merge the options into it.`,
         },
       );
+    }
+  }
+
+  /**
+   * A conflict on one target of one class, found when the second decorator is applied: a class
+   * with only member decorators is never linked, so the check of its class would never run
+   * (nvl-t174). Inherited conflicts are left to `check`.
+   */
+  private _checkOwnConflict(
+    existing: readonly DecoratorEntry[],
+    entry: DecoratorEntry,
+    where: string,
+  ): void {
+    for (const [a, b] of this._conflicts) {
+      const other = typeof b === 'string' ? this._definitions.get(b) : b;
+      if (other === undefined) {
+        continue;
+      }
+      const partner = entry.def.isA(a) ? other : entry.def.isA(other) ? a : undefined;
+      const second =
+        partner === undefined
+          ? undefined
+          : existing.find(
+              (e) =>
+                e.def.isA(partner) &&
+                e.member === entry.member &&
+                e.isStatic === entry.isStatic &&
+                e.kind === entry.kind,
+            );
+      if (second !== undefined) {
+        // In the order of the pair, as the check of a class names them.
+        const [x, y] = entry.def.isA(a) ? [entry.def, second.def] : [second.def, entry.def];
+        throw setupError(
+          'leyyo.core.decorator.conflict',
+          `@${x.fqn} and @${y.fqn} cannot be used together: ${where}`,
+          {
+            decorators: [x.fqn, y.fqn],
+            target: where,
+            hint: 'The two decorators are declared as conflicting (def.conflicts), on the same target or inherited from a parent.',
+            fix: `Remove @${x.fqn} or @${y.fqn} from ${where}.`,
+          },
+        );
+      }
     }
   }
 

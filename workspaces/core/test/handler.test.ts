@@ -9,6 +9,7 @@ import {
   timeLimits,
   asl,
   BaseError,
+  DeveloperError,
   config,
   logger,
   StreamStoppedError,
@@ -276,8 +277,8 @@ describe('compiled handlers', () => {
     });
     const dropped = records.filter((r) => r.message.startsWith('undeclared '));
     testMatch.same(
-      dropped.map((r) => [r.message, r.fields?.['keys']]),
-      [['undeclared output fields were dropped', ['secret']]],
+      dropped.map((r) => [r.message, r.fields?.['keys'], r.fields?.['key']]),
+      [['undeclared output fields were dropped', ['secret'], 'leyyo.core.dto.output.dropped']],
     );
     testMatch.like(await plan('wrong', ReceiptController).invoke(undefined), {
       ok: false,
@@ -357,6 +358,16 @@ describe('context and serialization', () => {
     const loop: Record<string, unknown> = {};
     loop['self'] = loop;
     assert.throws(() => serialize(loop), { message: /Output has a circular reference/ });
+    // The error names both ends of the circle.
+    const shop: Record<string, unknown> = { bikes: [] };
+    (shop['bikes'] as unknown[]).push({ name: 'gravel', shop });
+    assert.throws(
+      () => serialize({ shop }),
+      (e: unknown) =>
+        e instanceof DeveloperError &&
+        e.params['path'] === '$.shop.bikes[0].shop' &&
+        e.params['target'] === '$.shop',
+    );
   });
 });
 

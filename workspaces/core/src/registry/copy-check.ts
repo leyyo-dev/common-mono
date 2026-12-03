@@ -9,9 +9,10 @@ import type { DeveloperError } from '../errors/base.error.ts';
 
 const global = globalThis as Record<symbol, unknown>;
 const duplicateOf = global[Symbol.for('leyyo.core.package-duplicate')] as
-  ((packageName: string) => DeveloperError) | undefined;
+  ((packageName: string, moduleUrl?: string) => DeveloperError) | undefined;
 if (global[Symbol.for('@leyyo/core/registry')] !== undefined && duplicateOf !== undefined) {
-  throw duplicateOf('@leyyo/core');
+  // The second copy's own address; a runtime without module URLs has none.
+  throw duplicateOf('@leyyo/core', (import.meta as { readonly url?: string }).url);
 }
 
 export {};

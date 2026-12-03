@@ -1,9 +1,9 @@
 import { describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // The build bundles @leyyo/core with esbuild (commands/bundle-core.cjs, the leyyo tol.2.3 rule).
@@ -120,7 +120,8 @@ describe('bundle of the core', () => {
     );
     assert.deepEqual(JSON.parse(out), {
       name: 'DeveloperError',
-      message: 'A second copy of @leyyo/core was loaded; force one version with overrides',
+      // Node resolves the module's real path (macOS's /var is /private/var).
+      message: `A second copy of @leyyo/core was loaded from ${realpathSync(second)}${sep}; force one version with overrides`,
     });
   });
 });

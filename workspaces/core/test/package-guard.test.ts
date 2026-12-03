@@ -30,13 +30,28 @@ describe('package guard', () => {
     assert.equal((error as DeveloperError).name, 'DeveloperError');
     assert.equal((error as DeveloperError).code, 'leyyo.core.package.duplicate');
     assert.equal((error as DeveloperError).params['packageName'], '@leyyo/core');
+    // No frame is the application's, so the params name the second copy's folder.
+    assert.equal(typeof (error as DeveloperError).params['second'], 'string');
   });
 
-  test('[common-t878] a package registers once; $testReset lets it register again', () => {
+  test('[common-t878] a package registers once, a second copy names both folders; $testReset lets it register again', () => {
     packageGuard.register('@leyyo/test-guard');
     assert.throws(() => {
       packageGuard.register('@leyyo/test-guard');
     }, DeveloperError);
+    packageGuard.$testReset('@leyyo/test-guard');
+    // With the guards' addresses, both copies are named.
+    packageGuard.register('@leyyo/test-guard', 'file:///app/node_modules/a/dist/guard.js');
+    assert.throws(
+      () => {
+        packageGuard.register('@leyyo/test-guard', 'file:///app/node_modules/b/dist/guard.js');
+      },
+      (e: unknown) =>
+        e instanceof DeveloperError &&
+        e.params['first'] === '/app/node_modules/a/dist/' &&
+        e.params['second'] === '/app/node_modules/b/dist/' &&
+        e.message.includes('from /app/node_modules/b/dist/;'),
+    );
     packageGuard.$testReset('@leyyo/test-guard');
     assert.equal(packageGuard.has('@leyyo/test-guard'), false);
     packageGuard.register('@leyyo/test-guard');

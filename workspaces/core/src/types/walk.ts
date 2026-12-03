@@ -413,6 +413,37 @@ export class WalkContext {
     return FAILED;
   }
 
+  /**
+   * `value` as it came, for a type that keeps it without a walk (`unknown`, `any`), once its depth
+   * is inside the walk's `maxDepth`: the limit of a caller's input reaches into a
+   * `Record<string, unknown>` field too (nvl-t219). A value of this service (output, `trusted`) is
+   * not measured.
+   */
+  opaque(value: unknown, node: string | TypeNode): Visited {
+    if (this.side !== 'input' || this.trusted || typeof value !== 'object' || value === null) {
+      return value;
+    }
+    const left = this._maxDepth - this._path.length;
+    const stack: [object, number][] = [[value, 1]];
+    const seen = new Set<object>();
+    for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
+      const [current, depth] = item;
+      if (depth > left) {
+        return this.fail(node, value, `deeper than ${String(this._maxDepth)} levels`);
+      }
+      if (seen.has(current)) {
+        continue;
+      }
+      seen.add(current);
+      for (const child of Array.isArray(current) ? current : Object.values(current)) {
+        if (typeof child === 'object' && child !== null) {
+          stack.push([child as object, depth + 1]);
+        }
+      }
+    }
+    return value;
+  }
+
   /** Visits `value` against `node`, below `segment` when given. */
   visit(value: unknown, node: TypeNode, segment?: PathSegment): Visited {
     if (segment !== undefined) {

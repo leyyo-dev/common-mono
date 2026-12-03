@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 describe('decorator conflicts', () => {
-  test('[common-t1017] two conflicting decorators cannot share a member; on different members they can', () => {
+  test('[common-t1017] two conflicting decorators cannot share a member, also on a plain class; on different members they can', () => {
     const { reg, a, A, B, Host } = decorators();
     a.conflicts(B);
     class Apart {
@@ -44,18 +44,19 @@ describe('decorator conflicts', () => {
       y?: string;
     }
     assert.equal(reg.decoratorsOf(Apart).length, 2);
-    class Together {
-      @A()
-      @B()
-      x?: string;
-    }
-    const error = testTool.errorOf(() => reg.decoratorsOf(Together)) as DeveloperError;
+    // Found when the second one is applied: the class has no class decorator, so nothing else
+    // would ever check it (nvl-t174).
+    const error = testTool.errorOf(() => {
+      class Together {
+        @A()
+        @B()
+        x?: string;
+      }
+      return Together;
+    }) as DeveloperError;
     assert.equal(error.code, 'leyyo.core.decorator.conflict');
-    testMatch.like(error.params, {
-      decorators: ['setup-test.A', 'setup-test.B'],
-      target: 'Together.x',
-    });
-    // With a class decorator, the check runs while the class is defined.
+    testMatch.like(error.params, { decorators: ['setup-test.A', 'setup-test.B'], target: 'x' });
+    // With a class decorator too.
     const define = () => {
       @Host()
       class Defined {
@@ -78,15 +79,15 @@ describe('decorator conflicts', () => {
     const Alias = alias.factory(() => alias.decorate());
     testMatch.same(reg.unresolvedConflicts(), []);
     testMatch.same(reg.conflictsOf(alias), ['setup-test.A']);
-    class Both {
-      @A()
-      @Alias()
-      x?: string;
-    }
-    assert.equal(
-      testTool.codeOf(() => reg.decoratorsOf(Both)),
-      'leyyo.core.decorator.conflict',
-    );
+    const define = () => {
+      class Both {
+        @A()
+        @Alias()
+        x?: string;
+      }
+      return reg.decoratorsOf(Both);
+    };
+    assert.equal(testTool.codeOf(define), 'leyyo.core.decorator.conflict');
   });
 
   test('[common-t1019] a new conflict is checked at once on the classes known so far, assigned ones too', () => {
@@ -141,12 +142,15 @@ describe('the end of the setup', () => {
     assert.equal(after.code, 'setup-test.broken');
     const { reg, a, A, B } = decorators();
     a.conflicts(B);
-    class Late {
-      @A()
-      @B()
-      x?: string;
-    }
-    assert.ok(testTool.errorOf(() => reg.decoratorsOf(Late)) instanceof LateSetupError);
+    const define = () => {
+      class Late {
+        @A()
+        @B()
+        x?: string;
+      }
+      return reg.decoratorsOf(Late);
+    };
+    assert.ok(testTool.errorOf(define) instanceof LateSetupError);
   });
 
   test('[common-t1022] the start waits for deferred loads and fails with their error', async () => {
