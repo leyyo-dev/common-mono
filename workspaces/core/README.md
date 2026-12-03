@@ -2000,10 +2000,13 @@ setup says `.optional()` on purpose. The hosts of the packages hand the core a s
 
 ### When a connection opens
 
-`direction` is a `ConnectionDirection` (`ConnectionDirectionItems`): `inbound` for a driver that
-takes calls or messages (an HTTP server, a scheduler), `outbound` for one that only makes calls
-(an HTTP remote, a cache, a mail client), `mixed` for both (a broker, a queue, a database); a spec
-without one is `mixed`.
+`direction` is a `ConnectionDirection` (`ConnectionDirectionItems`), the `static direction` of a
+driver's base: `inbound` for a server the service runs for others to connect to (the MQTT broker
+of `@leyyo/mqtt-aedes`), `outbound` for one that only makes calls (an HTTP remote, a cache, a mail
+client, a document, search or vector store), `mixed` for one that something may also listen on (a
+broker, MQTT, a pubsub, a queue, SQL with PostgreSQL's `LISTEN`); a spec without one is `mixed`.
+An HTTP server or a scheduler is no connection: it starts with the lifecycle, not through
+`connections`.
 
 - `connections.open(spec)` opens the connection now.
 - `connections.start(spec)` opens it at start only when it should (`shouldOpenAtStart`): it is
