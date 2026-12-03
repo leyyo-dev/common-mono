@@ -702,7 +702,6 @@ manifest`).
 
 ### Test containers (2026-11-28)
 
-- [cli-697][mid] Let `npm create @leyyo` make the project in the current folder (`npm create @leyyo .`, or a flag), keeping files already there (`docs/`, `.npmrc`): all four agents of the AI first hour (2026-12-03, `docs/ai-first-hour/2026-12-03.md`) scaffolded into a subfolder and moved the files up.
 - [cli-698][mid] Make `leyyo gen` follow a sub-namespace (`const BILLING = FQN.sub('billing')`, imported from `namespace.ts` or defined in the file): it reports "has handlers but no FQN" because its static reader knows only the `FQN` identifier (AI first hour, 2026-12-03, task remote).
 
 ## cloud
@@ -1937,6 +1936,11 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
   - A helper in `@leyyo/test` (or the shared suites) appends a line when a suite that needs a real server ran, only when its env keys were set, so a skipped suite writes nothing.
   - Then the runs known already: Couchbase on `ly-couchbase` (container), the emulator runs of Bigtable, Azurite and the Pub/Sub emulator.
 - [site-12][acc] Let people try Leyyo in the browser (StackBlitz, WebContainers), after checking that they run Node.js 24 (the floor since 2026-11-25). It also needs leyyo 2.x on the public npm registry (registry.npmjs.org has `@leyyo/core` 1.1.3); publishing there is the user's decision. (the user, 2026-12-02: acc, later)
+- [site-44][low] Write a "422 or 400" recipe on /http-server/ or the validation page: an `@ErrorFilter` that maps `ValidationError` to 400, with a run example (AI first hour, 2026-12-03, task crud).
+- [site-45][low] Add a method table of `Repo` to /entities/: `insert`, `get`, `find`, `update`, `remove`, `trash`, `list`, and which throw `RecordNotFoundError` (AI first hour, 2026-12-03, task crud).
+- [site-46][low] Say which in-memory store to use for records: `MemoryEntityStore` of `@leyyo/entity/testing` with `.attach().connect()`, against the `Map` of the first tutorial (AI first hour, 2026-12-03, tasks crud and job).
+- [site-47][low] Show the constructor on the object pages of error classes (`new ConflictError({ entity, id })`) (AI first hour, 2026-12-03, task event).
+- [site-48][low] Write the status a route answers by default (200, a `POST` 201, nothing returned 204, `@Status` otherwise; server-t150 in `@leyyo/server`'s README) and that a broker listener needs no security decorator (the closed-route check is HTTP only; `@Authenticate` on a listener verifies a token the publisher sent) (AI first hour, 2026-12-03, tasks crud and event).
 
 ## sms
 
