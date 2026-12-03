@@ -290,4 +290,27 @@ describe('pending deferred work', () => {
     assert.equal(await backgroundWork.settleWithin(1000), true);
     assert.equal(backgroundWork.pending, 0);
   });
+  test('[common-t1713] a context opened inside another keeps its waitUntil, unless it gives its own', async () => {
+    const outer: Promise<unknown>[] = [];
+    const own: Promise<unknown>[] = [];
+    asl.run(
+      'http',
+      () => {
+        asl.run('http', () => {
+          asl.defer(Promise.resolve('inner'));
+        });
+        asl.run(
+          'http',
+          () => {
+            asl.defer(Promise.resolve('own'));
+          },
+          { waitUntil: (work) => own.push(work) },
+        );
+      },
+      { waitUntil: (work) => outer.push(work) },
+    );
+    assert.equal(outer.length, 1);
+    assert.equal(own.length, 1);
+    await backgroundWork.settle();
+  });
 });

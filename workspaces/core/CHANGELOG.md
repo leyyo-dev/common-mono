@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.157 (2026-12-03)
+
+core: a nested context keeps the waitUntil of the one it opened in
+
 ## 2.0.156 (2026-12-03)
 
 core README: backgroundWork.settleWithin

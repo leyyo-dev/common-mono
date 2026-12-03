@@ -46,7 +46,9 @@ export interface RunOptions {
   /**
    * The platform's `waitUntil` of the call (an edge runtime: `ctx.waitUntil.bind(ctx)`): the work
    * the call defers (`asl.defer`, `backgroundWork.defer`) is handed to it, so it outlives the
-   * answer. Left out on Node.js, where the event loop runs it.
+   * answer. Left out on Node.js, where the event loop runs it. When left out, a context opened
+   * inside another keeps that one's: the handler of a call opens its own context inside the one
+   * the platform's entry opened, and still belongs to the same invocation.
    */
   readonly waitUntil?: (work: Promise<unknown>) => void;
 }
@@ -201,7 +203,7 @@ export class Asl implements CallScope {
       memo: new Map(),
       frozen: new Set(),
       pii: { values: undefined },
-      waitUntil: options.waitUntil,
+      waitUntil: options.waitUntil ?? this._storage.getStore()?.waitUntil,
     };
     return this._storage.run(frame, () => {
       // Learned inside the new context, so its personal data values belong to it.
