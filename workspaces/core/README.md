@@ -276,6 +276,13 @@ ctx.signal })`, a query, a loop that checks `ctx.signal.aborted`); its `reason` 
 `release` only once the handler has ended (at most a second later, then a `warn`), so a handler
 that goes on never uses a released transaction (common-t670).
 
+When the call was aborted with a client error (the caller went away, a 4xx reason) and the handler
+then fails with a 5xx (an outgoing call it canceled through the signal), the call is recorded as
+that leaving: its outcome and its trace span carry the 4xx of the reason, so metrics never count
+a client that left as a fault of the service; its log line (at debug) keeps the failure itself
+(which outgoing call was canceled) with that status and `recordedAs`, the name of the reason. The answer is not
+changed, as nobody reads it; a timeout (504) is still an error (common-t1745).
+
 A lifecycle hook is called with a `HookCall` (`stage`, `signal`, `timeoutMs`); its signal aborts
 when the hook runs past its limit. A hook reached after the deadline of its stage is not called
 at all: its report carries a `LifecycleTimeoutError` with `isSkipped`.
@@ -534,6 +541,10 @@ it:
 
 - A cause that is not a developer error gets its head line only; one an earlier line already
   wrote (`alreadyLogged`) is left out.
+- An error that an earlier line wrote in full is written again short: its name and message, with
+  `alreadyLogged: { logger, count }` instead of the stack and the causes. `logger` is the one that
+  wrote it first, `count` the times it has been written so far, this line included (2 on the
+  first repeat). Look for the first line of that logger for the stack.
 - At most 10 causes are written; the rest are counted on one line, `caused by: …: [+3 more]`.
 - The JSON log carries the same causes in the `causes` field of the error.
 - Every line is escaped on its own, so a message or a fix never forges a line (common-t1692).

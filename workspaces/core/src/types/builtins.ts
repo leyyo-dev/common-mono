@@ -98,6 +98,9 @@ const JSON_SCALARS: ReadonlySet<string> = new Set([
   'boolean',
 ]);
 
+/** The JSON scalars carried as a JSON string: a string value is normalized into them. */
+const JSON_TEXTS: ReadonlySet<string> = new Set(['string', 'leyyo.core.PlainText']);
+
 function scalar(
   name: string,
   is: (value: unknown) => boolean,
@@ -105,13 +108,17 @@ function scalar(
   reason?: (value: unknown) => string | undefined,
 ): TypeDef {
   const isJsonScalar = JSON_SCALARS.has(name);
+  const isJsonText = JSON_TEXTS.has(name);
   return {
     name,
     apply(value, _args, ctx) {
       if (is(value)) {
         return value;
       }
-      if (ctx.isLenient && !(isJsonScalar && ctx.isJson)) {
+      // A JSON value of another type is never converted (`"22"` is no integer there), but a JSON
+      // string is still normalized into a text format: `PlainText` trims it (nvl-t197).
+      const isSameJsonType = isJsonText && typeof value === 'string';
+      if (ctx.isLenient && (!(isJsonScalar && ctx.isJson) || isSameJsonType)) {
         const converted = convert(unwrapSingle(value, ctx));
         if (converted !== undefined && is(converted)) {
           return converted;

@@ -582,6 +582,24 @@ describe('mapped types', () => {
     assert.equal(loose.riders, 22);
   });
 
+  test('[common-t1762] a JSON string is still trimmed into PlainText; a number is no text there', () => {
+    class ListingDto {
+      @Field('leyyo.core.PlainText')
+      name!: string;
+    }
+    const json = { json: { except: new Set<string>() } };
+    assert.equal(
+      parseInput<ListingDto>({ name: '  Old Rondine ' }, ListingDto, json).name,
+      'Old Rondine',
+    );
+    // Blank is still refused, and a JSON number is not taken as a text.
+    for (const name of ['   ', 22]) {
+      assert.ok(
+        testTool.errorOf(() => parseInput({ name }, ListingDto, json)) instanceof ValidationError,
+      );
+    }
+  });
+
   test('[common-t1332] RequiredType keeps the defaults of its base, none from a PartialType', () => {
     class FullDto extends RequiredType(CreateUserDto) {}
     class RequiredAgainDto extends RequiredType(PartialType(CreateUserDto)) {}

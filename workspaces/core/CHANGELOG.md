@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.164 (2026-12-04)
+
+A JSON string is trimmed into PlainText again; the line of a caller that left keeps the failure; todos
+
 ## 2.0.163 (2026-12-03)
 
 Retry a required connection that never opened; record a failure after the caller left as its leaving; nvl batch 6 todos

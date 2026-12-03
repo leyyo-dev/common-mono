@@ -507,6 +507,13 @@ export function compileHandler(
             const fields = { context, target: where, status: ended.status };
             if (ended.status >= 500 && !isStopped && !isCallerGone(ctx.signal)) {
               log.error('handler failed', ended.error, fields);
+            } else if (ended !== result && !result.ok) {
+              // After the caller left: the line keeps the failure itself (which outgoing call was
+              // canceled, its cause and stack) and names the leaving it is recorded as (nvl-t549).
+              log.debug('handler refused the call', result.error, {
+                ...fields,
+                recordedAs: ended.error.name,
+              });
             } else {
               log.debug('handler refused the call', ended.error, fields);
             }

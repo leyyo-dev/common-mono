@@ -494,6 +494,8 @@ See `docs/security-review-2026-11.md`.
 - [common-1757][mid] Try an eager connection again at start before the start fails (nvl-t690): `SqlHost.connect` fails the start on the first `ECONNREFUSED` (exit code 1), while a database that comes up seconds later (a pod beside it) is common; a few tries with the backoff of `@leyyo/util-retry`, each logged, then the failure.
 - [common-1758][mid] Fail the start when an `@Output` or `@Input` names a type no loaded module defines (migration finding 6): with the DTO module imported only as a type the application starts, and the first request is a 500 `leyyo.core.type.unknown`, `Unknown type "velo.shop.Bike"`; the start check of the handlers can resolve every named type once.
 - [common-1759][mid] Open the HTTP port after the start checks (nvl-t574): the server listens in its `@OnReady` hook, so the `@OnVerify` hooks (the store check of `@leyyo/caller-idempotency`, the relation checks) and the registry checks run after `http server listening`, and a start that fails has opened its port for a moment. Listen once the start checks pass, before the state is `running`.
+- [common-1760][low] Tell a queue job apart from a broker event in the call kind (nvl-t726): a queue worker's call kind is `event`, like Kafka's, so `PROPAGATION_TRUSTED_KINDS` cannot trust one and not the other.
+- [common-1761][low] Do not warn about a key of an area the application does not use (nvl, context finding): `CACHE_REDIS_URL` in the environment raises the warning `leyyo.core.config.unmatched` in an application without a cache; a shared environment (a Kubernetes namespace, a `.env` of several services) holds such keys.
 
 ## app
 
@@ -560,6 +562,10 @@ See `docs/security-review-2026-11.md`.
 ### Edge readiness (user, 2026-11-22)
 
 - [app-36][low] Add `@leyyo/app-otel-edge`: tracing with a fetch exporter, for runtimes without the `--import` loader of app-otel (`docs/edge.md`, "After 1.0").
+
+### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [app-188][mid] Move `@leyyo/app-infra` from `prom-client` to `@prometheus-io/client` (nvl metrics topic, 2026-12-04): npm marks `prom-client` deprecated ("prom-client has been replaced by @prometheus-io/client"); its successor is 0.16.1 (Node `^22 || ^24 || >=26`, the same project, github.com/prometheus/client_js). Check that its API is the one `metrics` of app-infra uses, then switch the dependency and its README.
 
 ## broker
 
@@ -1541,6 +1547,12 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 - [log-6][low] Add a `ConsoleWriter` provider for runtimes without `process.stdout` (`docs/edge.md`, "After 1.0").
 
+### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [log-66][low] Decide what the request lines say (nvl-t788, nvl-t791): the access line (`SERVER_SHOULD_LOG_ACCESS`, off by default) has the status, the handler's own line has none, and a 422 is logged only at debug (`handler refused the call`); a status on the handler's line, or the access line on by default with `log-ecs`.
+- [log-67][mid] Keep a user id mapped into ECS readable (nvl-t793): `user.id` mapped from `caller.tokens.userId` arrives as `[Redacted]`, so it cannot be filtered; the tokens are masked as a whole before the mapping reads them.
+- [log-68][low] Complete `ecs.buildTemplate()` (nvl-t799): it lacks `messaging.destination.partition.id` and `messaging.kafka.offset`, and returns no template name or index pattern.
+
 ## migrate
 
 - [migrate-1][low] Register `$testReset` of `createStepBooks` with `testResets` of `@leyyo/core`, as
@@ -2006,6 +2018,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [scheduler-315][mid] Warn when a scheduler runs on the memory store outside `development` and `test` (nvl-t585): `CronerProvider.create().attach()` without `.scheduler({ store })` runs the night on every pod, and the only trace is the info line `scheduler opened` with `"store":"memory"`; the same as the memory store warning of `@leyyo/caller-idempotency` (caller-t359).
 - [scheduler-316][mid] Close the run of a pod that died (nvl-t587, nvl-t596): with the default delivery its record stays `running`, also after the next run ended `success`, and no surviving pod logs it; a run whose lease ran out is marked `abandoned` by the next pod that reads it, with a warning.
+- [scheduler-317][low] Carry the caller, the language and the correlation id of a call into a run it triggers (nvl-t736, nvl-t752, nvl-t754): `scheduler.trigger(Job)`, the default form, drops the correlation id (documented), and no scheduled run has the caller or the language.
 
 ## search
 
@@ -2164,6 +2177,12 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 ### Security review (common-221, part 2, 2026-12-02)
 
 - [server-452][acc] Prove the peer of the GCP provider once on a deployed function: `_peerOf` takes the right-most `X-Forwarded-For` entry (`workspaces/gcp/src/functions.ts` near 136), which Google's front end appends and a client cannot forge (from Google's docs, not checked live; send a forged header and compare). Write in `gcp/README.md` that the Functions Framework run outside Google (a local run, GKE, a VM) has a fully client-chosen `X-Forwarded-For` and no setting to read the socket, so `peer` is forgeable there; add such a setting, or refuse to start outside Cloud Functions and Cloud Run without one. (the user, 2026-12-02: acc, needs a GCP account)
+
+### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [server-489][mid] Close the connection of a refused body past the drain limit (nvl-t805): the README says the socket is destroyed past `BODY_DRAIN_LIMIT_BYTES` (8 MiB), but `drain` destroys the `Readable.from` wrapper of `body.ts`, not the request; the 413 goes out with `Connection: keep-alive`, the socket stays open and unread, and a client that keeps writing waits until its own timeout. Destroy the request's socket and answer `Connection: close`.
+- [server-490][mid] Give the form reader the upload fields of the route (nvl-t806, nvl-t808): `@Upload({ maxSizeBytes })` is checked only after the whole file was received (up to `uploadLimitBytes`, in memory on the default storage), and a file in a field the route does not declare is written to storage and dropped silently (201, no log line). With the fields known at the read, a field past its limit stops the read at once and an undeclared file field is refused (or at least not stored) with a log line; also a count limit of files below the 1000 parts.
+- [server-491][low] Check the content of an upload against `types` (nvl-t807): the declared media type is trusted, so text sent as `image/png` is kept; an opt-in check of the first bytes (magic numbers) for the common types, as NestJS's `FileTypeValidator` does on memory storage.
 
 ## site
 
