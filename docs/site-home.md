@@ -2200,7 +2200,9 @@ lookups(@Body() { ids }: IdsDto): Promise<ModelLookupDto[]> {
 // leyyo: order-line.ts
 @Entity('velo.orders.OrderLine')
 class OrderLine {
-  @Field('object') @Relation(() => BikeModel) model!: { id: string }; // of the catalog service
+  @Field('object')
+  @Relation(() => BikeModel)
+  model!: { id: string }; // of the catalog service
   @Field('object')
   @Relation(() => Branch)
   branch!: { id: string };
@@ -2601,7 +2603,8 @@ export class TenantConnection implements CallScoped {
 // order.repository.ts: a singleton
 @Injectable()
 export class OrderRepository {
-  @Inject(TenantConnection) accessor db!: TenantConnection; // the instance of the current call
+  @Inject(TenantConnection)
+  accessor db!: TenantConnection; // the instance of the current call
 }
 ```
 

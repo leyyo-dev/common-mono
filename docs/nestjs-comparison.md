@@ -444,7 +444,10 @@ this on its own: its route decorators are server metadata that no client reads.
 ```ts
 @HttpApi('/orders')
 export class OrderApi {
-  @Get('/:orderId') @Input(OrderIdDto) @Output(OrderDto) @Throws(NotFoundError)
+  @Get('/:orderId')
+  @Input(OrderIdDto)
+  @Output(OrderDto)
+  @Throws(NotFoundError)
   one(input: OrderIdDto): Promise<OrderDto> {
     return contract(input);
   }

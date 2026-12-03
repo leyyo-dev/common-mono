@@ -497,7 +497,8 @@ trying each member, then walks the value as that member (its fields, validators 
 variants.define('kind', VehicleKind, { bus: Bus, van: Van }); // by a field, also one on the wire only
 variants.defineKeys({ passengers: Bus, capacity: Van });     // by a key only the type has
 
-@Field('velo.Car | velo.Truck') @Discriminator('type', { cr: Car, tr: Truck })
+@Field('velo.Car | velo.Truck')
+@Discriminator('type', { cr: Car, tr: Truck })
 vehicle!: Car | Truck;
 ```
 
@@ -904,7 +905,8 @@ const DB_URL = token<string>('velo.sales.DbUrl');
 
 @Injectable()
 class OrderService {
-  @Inject(PaymentService) accessor payments!: PaymentService; // may inject OrderService back
+  @Inject(PaymentService)
+  accessor payments!: PaymentService; // may inject OrderService back
   @Inject(DB_URL)
   accessor dbUrl!: string;
 }
@@ -1582,9 +1584,12 @@ came from.
 ```ts
 @Config('velo.orders.OrdersConfig', { prefix: 'ORDERS' })
 export class OrdersConfig {
-  @Field('leyyo.core.Integer') pageSize = 20; // ORDERS_PAGE_SIZE
-  @Field('string[]') currencies: string[] = ['TRY']; // ORDERS_CURRENCIES=TRY;EUR
-  @Field('Record<string, number>') limits: Record<string, number> = {}; // ORDERS_LIMITS=a=1;b=2
+  @Field('leyyo.core.Integer')
+  pageSize = 20; // ORDERS_PAGE_SIZE
+  @Field('string[]')
+  currencies: string[] = ['TRY']; // ORDERS_CURRENCIES=TRY;EUR
+  @Field('Record<string, number>')
+  limits: Record<string, number> = {}; // ORDERS_LIMITS=a=1;b=2
 }
 
 config.get(OrdersConfig).pageSize;
@@ -1619,7 +1624,9 @@ only by a rotation. A secret has no aliases and no alias names its key.
 ```ts
 @Config('velo.orders.PaymentConfig', { prefix: 'PAYMENT' })
 export class PaymentConfig {
-  @Field('leyyo.core.PlainText') @Secret() apiKey!: string; // PAYMENT_API_KEY
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  apiKey!: string; // PAYMENT_API_KEY
 }
 ```
 
