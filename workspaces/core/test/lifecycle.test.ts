@@ -146,6 +146,40 @@ describe('start and stop', () => {
     assert.equal(lifecycle.state, 'define');
   });
 
+  test('[common-t1710] startOnce starts once for concurrent and later calls', async () => {
+    let count = 0;
+    @Injectable()
+    class Counter {
+      @OnBootstrap()
+      boot(): void {
+        count += 1;
+      }
+    }
+    const { lifecycle } = setup([Counter]);
+    await Promise.all([lifecycle.startOnce(), lifecycle.startOnce(), lifecycle.startOnce()]);
+    await lifecycle.startOnce();
+    assert.equal(count, 1);
+    assert.equal(lifecycle.state, 'running');
+    await lifecycle.stop();
+    const stopped = await testTool.rejectionOf(lifecycle.startOnce());
+    assert.equal((stopped as DeveloperError).code, 'leyyo.core.lifecycle.invalid-transition');
+  });
+
+  test('[common-t1711] startOnce answers a failed start with its own error', async () => {
+    @Injectable()
+    class Broken {
+      @OnBootstrap()
+      boot(): void {
+        throw new TypeError('boot failed');
+      }
+    }
+    const { lifecycle } = setup([Broken]);
+    const first = await testTool.rejectionOf(lifecycle.startOnce());
+    const second = await testTool.rejectionOf(lifecycle.startOnce());
+    assert.equal(second, first);
+    assert.equal(lifecycle.state, 'failed');
+  });
+
   test('[common-t811] `before` puts a hook ahead of another class, which need not know it', async () => {
     const log: string[] = [];
     @Injectable()

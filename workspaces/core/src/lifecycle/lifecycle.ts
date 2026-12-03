@@ -232,6 +232,8 @@ export class Lifecycle {
   private _droppedReports = 0;
   private _dropLoggedAt: number | undefined;
   private _state: LifecycleState = 'define';
+  /** The first start, shared by `startOnce`. */
+  private _starting: Promise<void> | undefined;
   private _stopping: Promise<readonly HookReport[]> | undefined;
   /** Loads started before `running`; the start waits for them. */
   private _pending: Promise<unknown>[] = [];
@@ -306,7 +308,24 @@ export class Lifecycle {
    */
   start(): Promise<void> {
     // With a call scope, the start and its hooks run in an `app` context.
-    return runInScope('app', () => this._start());
+    const starting = runInScope('app', () => this._start());
+    this._starting ??= starting;
+    return starting;
+  }
+
+  /**
+   * Starts the application unless it started or is starting: the entry of a function platform
+   * calls it on every invocation (its first one is the cold start), and every caller waits for the
+   * one start. A failed start answers its error to every later call; the platform starts a new
+   * environment for it.
+   * @throws {DeveloperError} `leyyo.core.lifecycle.invalid-transition` once the application stops.
+   */
+  startOnce(): Promise<void> {
+    if (this._state === 'running') {
+      return Promise.resolve();
+    }
+    const isStopping = this._state === 'draining' || this._state === 'shutdown';
+    return this._starting !== undefined && !isStopping ? this._starting : this.start();
   }
 
   private async _start(): Promise<void> {
@@ -685,6 +704,7 @@ export class Lifecycle {
     this._droppedReports = 0;
     this._dropLoggedAt = undefined;
     this._stopping = undefined;
+    this._starting = undefined;
   }
 
   private async _stop(totalMs: number): Promise<readonly HookReport[]> {

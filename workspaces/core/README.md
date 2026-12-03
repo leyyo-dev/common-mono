@@ -984,13 +984,17 @@ core always did, so a Node.js application changes nothing (common-t1431, common-
     async fetch(request: Request, env: Record<string, string>): Promise<Response> {
       if (!config.isLoaded) {
         config.load({ env });
-        await lifecycle.start();
       }
+      // Every call waits for the one start, also a call that comes while it runs.
+      await lifecycle.startOnce();
       return handle(request);
     },
   };
   ```
 
+- **One start**: `lifecycle.startOnce()` starts the application unless it started or is starting,
+  so every invocation calls it and the ones that come during the cold start wait for the same
+  start; a failed start answers its error to every later call (common-t1710, common-t1711).
 - **Work after the answer and timers**: `backgroundWork.use(isolateBackgroundWorkHost)` before the
   start, and every call opened with the platform's `waitUntil`
   (`asl.run(kind, fn, { waitUntil })`), so deferred work outlives the answer and the loops and
@@ -1227,8 +1231,8 @@ export default {
   ): Promise<void> {
     if (!config.isLoaded) {
       config.load({ env });
-      await lifecycle.start();
     }
+    await lifecycle.startOnce();
     await scheduledRounds.run({
       at: new Date(controller.scheduledTime),
       cron: controller.cron,
