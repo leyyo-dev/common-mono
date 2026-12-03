@@ -1844,8 +1844,6 @@ at startup, also written to `.TODO.md` on a developer machine.
   settings, every platform name in `keywords`; it replaces server-4, server-12-server-14. At start a platform seen
   by its own variable (`FLY_APP_NAME`) without its preset gives a developer warning; `leyyo doctor`
   checks the same and `leyyo new --platform fly` writes the preset (leyyo/cli-mono).
-- [server-35][mid] Add `@leyyo/server-fetch`: a provider from a standard `Request` to a Leyyo call and its (the user, 2026-12-02: mid, before the launch of 2027-01-01, from site-41)
-  answer to a `Response`, passing `serverSuite`; server-2, server-3 and server-7-server-9 become thin wrappers over it.
 - [server-36][low] Add a **CloudEvents binding**: `ce-*` headers and the JSON envelope mapped to Leyyo's
   messages (`id` and the correlation id, `dataschema` and the data version, `source` and `type` and
   the topic), so event triggers (Eventarc, Event Grid, Knative, and AWS EventBridge, which has no Leyyo driver; left from server-464) run through the handler pipeline of
@@ -1862,7 +1860,7 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [server-73][mid] Add `@leyyo/server-fetch` (`fetch(Request, env, ctx) → Response`) with what it needs inside the base (`docs/edge.md`, "After 1.0"): a `MultipartParser` (busboy on Node.js, `Request.formData()` on edge), a `ReplyCompressor` (zlib, or `CompressionStream` with gzip and deflate) and the ETag hash, a `StaticSource`, and `shouldBufferStreams` on the function provider. (the user, 2026-12-02: mid, before the launch of 2027-01-01, from site-41)
+- [server-73][mid] Make `@leyyo/server-fetch` (0.1.0, server-35 done 2026-12-03 on Node.js) run without `node:` modules, with what it needs inside the base (`docs/edge.md`, "After 1.0"): a `MultipartParser` (busboy on Node.js, `Request.formData()` on edge), a `ReplyCompressor` (zlib, or `CompressionStream` with gzip and deflate) and the ETag hash, a `StaticSource`, and `shouldBufferStreams` on the function provider, so event streams go out as they come; then run its suite on Bun and Deno (neither was on the machine, 2026-12-03). server-2, server-3 and server-7-server-9 become thin wrappers over it. (the user, 2026-12-02: mid, before the launch of 2027-01-01, from site-41)
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
