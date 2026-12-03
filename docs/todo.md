@@ -232,17 +232,17 @@ Products built in impala-rd that a leyyo service hooks into. Each is first a to-
 (written there); once it is built, the leyyo side below starts: the client, the hook channels,
 the settings, what changes while running, and its page on the site (site-1).
 
-- [common-137][low] Once impala-rd's i18n-mono is built, connect leyyo to it: the texts of every service
+- [common-137][imp] Once impala-rd's i18n-mono is built, connect leyyo to it: the texts of every service
   are managed there (leyyo/i18n-mono is its client); write its site page.
-- [common-138][low] Once impala-rd's config-mono is built, connect leyyo to it: config and secret values,
+- [common-138][imp] Once impala-rd's config-mono is built, connect leyyo to it: config and secret values,
   bundles read at start (`@leyyo/app-config-client`, app-4); write its site page.
-- [common-139][low] Once impala-rd's oidc-mono is built, connect leyyo to it: the OpenID Connect provider
+- [common-139][imp] Once impala-rd's oidc-mono is built, connect leyyo to it: the OpenID Connect provider
   whose tokens the security middlewares check; write its site page.
-- [common-140][low] Once impala-rd's iam-mono is built, connect leyyo to it: roles, permissions and
+- [common-140][imp] Once impala-rd's iam-mono is built, connect leyyo to it: roles, permissions and
   scopes per app (the user's own IAM design, `~/.claude/notes/leyyo-iam.md`); write its site page.
-- [common-141][low] Once impala-rd's registry-mono is built, connect leyyo to it: the identity card of
+- [common-141][imp] Once impala-rd's registry-mono is built, connect leyyo to it: the identity card of
   every project (its manifest, stereotypes, FQNs); write its site page.
-- [common-142][low] Once impala-rd's resource-mono (new) is built, connect leyyo to it: the data sources
+- [common-142][imp] Once impala-rd's resource-mono (new) is built, connect leyyo to it: the data sources
   of the services managed in one place (SQL, NewSQL, document, search, cache, object storage,
   brokers and the other areas of leyyo); write its site page.
 - [common-143][low] Confirm with the user which other impala products get such an item: gateway,
@@ -427,7 +427,7 @@ See `docs/security-review-2026-11.md`.
 
 ### Config
 
-- [app-4][low] Build the config server in impala-rd, with how a service and the server prove who they
+- [app-4][imp] Build the config server in impala-rd, with how a service and the server prove who they
   are (postponed by the user on 2026-11-13 to the end, with the other impala-rd work). The leyyo
   side is built: `@leyyo/app-config-client`, the contract of `@leyyo/app-types`, the hub channels
   (`docs/design.md`, section 1).
@@ -1951,7 +1951,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### Moved from common (2026-11-22)
 
-- [site-38][low] Draw the flows of the planned impala servers (config, i18n, error, log and IAM) once those are built (the user approved in the leyyo-site session, 2026-11-27).
+- [site-38][imp] Draw the flows of the planned impala servers (config, i18n, error, log and IAM) once those are built (the user approved in the leyyo-site session, 2026-11-27).
 - [site-40][low] Show the `eager-request` and `request-inbound` refusals with run examples on the
   site once a driver that supports `connectionScope: 'request'` ships (e.g. an HTTP-based SQL or
   Redis driver for edge runtimes): `eager-request` on the sql page, `request-inbound` and an
