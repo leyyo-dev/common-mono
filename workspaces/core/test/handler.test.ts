@@ -1614,8 +1614,9 @@ describe('stopping a call (common-146)', () => {
     // keeps the failure itself, the canceled outgoing call.
     const line = JSON.stringify(ends[0]);
     assert.ok(line.includes('"status":409'));
-    assert.ok(line.includes('ConflictError'));
     assert.ok(line.includes('the outgoing call was canceled'));
+    // Named as error.type names it: the full name, never the bare class name.
+    assert.ok(line.includes('"recordedAs":"leyyo.core.ConflictError"'), line);
   });
 
   test('[common-t670] after a timeout the call-scoped instances are released only once the handler ended', async () => {

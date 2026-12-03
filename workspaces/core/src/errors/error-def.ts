@@ -35,7 +35,7 @@ export interface ErrorDefOptions {
   /** Group of the class (see `BaseError.defGroup`); subclasses inherit it unless they set their own. */
   readonly group?: string;
   /**
-   * A 5xx of the class is answered as it is, never hidden behind `leyyo.core.InternalError` (see
+   * A 5xx of the class is answered as it is, never hidden (`HIDDEN_ERROR_NAMES`, see
    * `BaseError.isShown`): only for errors whose message and params are meant for the caller.
    */
   readonly isShown?: boolean;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.165 (2026-12-04)
+
+Name a hidden 503 and 504, list services only inside the platform, name recordedAs in full
+
 ## 2.0.164 (2026-12-04)
 
 A JSON string is trimmed into PlainText again; the line of a caller that left keeps the failure; todos

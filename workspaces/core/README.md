@@ -397,6 +397,15 @@ Transports carry two things of a context to the next service; services never wri
   one, else whether the call's kind is in `PROPAGATION_TRUSTED_KINDS` (`PropagationConfig`,
   `;`-separated: `event;grpc`), else not. Nothing is trusted by default; `fromHeaders` stays the
   read of a source already known to be trusted.
+- The same answer decides what an error answer shows (`propagation.isFromPlatform`): only a caller
+  inside the platform gets `services`, the services the error went through (`ERRORS_SERVICES_MAX`
+  of them); an outside caller has the correlation id and finds the chain in the logs with it
+  (nvl-t483). Since nothing is trusted by default, a hop between services over HTTP loses `services`
+  too, like its baggage, until the platform marks its hops (`SERVER_IS_BAGGAGE_TRUSTED` on the
+  services behind the gateway, or `PROPAGATION_TRUSTED_KINDS`).
+- A hidden 5xx answers `leyyo.core.InternalError`, a hidden 503 `leyyo.core.ServiceUnavailableError`
+  and a hidden 504 `leyyo.core.GatewayTimeoutError`, each without params (`HIDDEN_ERROR_NAMES`), so
+  a caller can tell "try again" from "broken" by name alone (nvl-t492).
 - Values read from the baggage are suggestions, kept in an inbound layer of the context: a field
   reads the local value when the service set one, else the inbound one, else its default, and
   `toHeaders` carries an inbound value on to the next hop until a local one replaces it. An

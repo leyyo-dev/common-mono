@@ -5,11 +5,14 @@ import type { HeaderBag } from './correlation.ts';
 import { aslPropagatedFields } from './rules.ts';
 import { tracing } from './tracing.ts';
 import { noContextError } from './no-context.ts';
+import { token } from '../di/token.ts';
 
 /** The W3C Baggage header; OpenTelemetry carries its own entries in it too. */
 const HEADER = 'baggage';
 /** The W3C limit of a baggage header. */
 const MAX_BYTES = 8192;
+/** Whether the inbound transport took the call's context fields (`fromInbound`); forks share it. */
+const FROM_PLATFORM = token<boolean>('leyyo.core.PropagationFromPlatform', { snapshot: 'omit' });
 
 /** How an inbound transport reads the headers of a call (`propagation.fromInbound`). */
 export interface InboundPropagationOptions {
@@ -60,6 +63,12 @@ export interface Propagation {
    * @throws {DeveloperError} `leyyo.core.asl.no-context` outside a context.
    */
   fromInbound(headers: HeaderBag, options?: InboundPropagationOptions): void;
+  /**
+   * Whether the active call comes from inside the platform: the answer `fromInbound` gave it
+   * (`isTrusted`), else `isTrusted()` by its kind; `true` outside a call, where no outside caller
+   * waits. An error answer lists the services it went through only then.
+   */
+  readonly isFromPlatform: boolean;
 }
 
 class PropagationImpl implements Propagation {
@@ -116,12 +125,21 @@ class PropagationImpl implements Propagation {
         "Start the call's context first, then read the headers in it: asl.run(kind, () => { propagation.fromInbound(headers); ... }).",
       );
     }
-    if (this.isTrusted(options.trusted)) {
+    const isTrusted = this.isTrusted(options.trusted);
+    asl.set(FROM_PLATFORM, isTrusted);
+    if (isTrusted) {
       this.fromHeaders(headers);
     } else {
       // The caller's trace context is read either way; its claims about the context are not.
       tracing.extract(headers);
     }
+  }
+
+  get isFromPlatform(): boolean {
+    if (!asl.isActive) {
+      return true;
+    }
+    return asl.find(FROM_PLATFORM) ?? this.isTrusted();
   }
 
   fromHeaders(headers: HeaderBag): void {

@@ -9,8 +9,9 @@ export const DEFAULT_SERVICES_MAX = 20;
 export class ErrorsConfig {
   /**
    * `ERRORS_SERVICES_MAX`: how many services an error answer lists in `services`, the last ones
-   * (this service is the last). `1` shows only this service, `0` leaves the list out: an open API
-   * does not show what is behind it.
+   * (this service is the last). `1` shows only this service, `0` leaves the list out. Only a
+   * caller inside the platform gets it (`propagation.isFromPlatform`); an outside caller never
+   * does, whatever the number.
    */
   @Field('leyyo.core.Integer')
   servicesMax = DEFAULT_SERVICES_MAX;

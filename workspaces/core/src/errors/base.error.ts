@@ -142,8 +142,9 @@ export class BaseError extends Error {
 
   /**
    * Whether a 5xx of the class is answered as it is (its name, message and params) instead of the
-   * hidden `leyyo.core.InternalError`: a maintenance with its reason and end. Set with `@ErrorDef({ isShown:
-   * true })`; inherited, a subclass overrides it.
+   * hidden answer (`HIDDEN_ERROR_NAMES`: `leyyo.core.InternalError`, or the bare name of a 503 or
+   * 504): a maintenance with its reason and end. Set with `@ErrorDef({ isShown: true })`;
+   * inherited, a subclass overrides it.
    */
   static readonly isShown?: boolean;
 

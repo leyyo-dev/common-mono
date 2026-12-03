@@ -2,7 +2,11 @@ import { afterEach, describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   HIDDEN_ERROR_NAME,
+  HIDDEN_ERROR_NAMES,
+  asl,
   checkRevivable,
+  GatewayTimeoutError,
+  propagation,
   config,
   defineErrorGroup,
   errorServices,
@@ -414,6 +418,39 @@ describe('error answers', () => {
     testMatch.same(bodyOf(InvalidValueError.from(revived)).services, [own]);
   });
 
+  test('[common-t1764] an outside caller gets no services; the correlation id finds them in the logs', () => {
+    const revived = reviveError({
+      name: 'test.ConflictError',
+      message: 'conflict',
+      params: {},
+      services: ['stock-service'],
+    });
+    const body = asl.run('http', () => {
+      propagation.fromInbound({}, { trusted: false });
+      return bodyOf(revived, 'corr-9');
+    });
+    assert.ok(!('services' in body));
+    assert.equal(body.correlation, 'corr-9');
+    // Without a word of the transport, the call's kind decides: http is not trusted by default.
+    assert.ok(!('services' in asl.run('http', () => bodyOf(revived))));
+  });
+
+  test('[common-t1765] a caller inside the platform gets the services, as a trusted transport or kind says', () => {
+    const revived = reviveError({
+      name: 'test.ConflictError',
+      message: 'conflict',
+      params: {},
+      services: ['stock-service'],
+    });
+    const byTransport = asl.run('http', () => {
+      propagation.fromInbound({}, { trusted: true });
+      return bodyOf(revived);
+    });
+    testMatch.same(byTransport.services, ['stock-service', own]);
+    config.load({ sources: [testTool.source({ PROPAGATION_TRUSTED_KINDS: 'grpc' }, 'env')] });
+    testMatch.same(asl.run('grpc', () => bodyOf(revived)).services, ['stock-service', own]);
+  });
+
   test('[common-t514] ERRORS_SERVICES_MAX keeps the last services, 0 leaves the list out', () => {
     const revived = reviveError({
       name: 'test.ConflictError',
@@ -471,8 +508,34 @@ describe('error answers', () => {
     });
     assert.equal(bodyOf(new OffError({ until: 'noon' })).params['$status'], undefined);
     assert.equal(bodyOf(new LongOffError({ until: 'noon' })).message, 'Off until noon');
-    assert.equal(bodyOf(new HiddenOffError()).name, HIDDEN_ERROR_NAME);
-    assert.equal(bodyOf(new ServiceUnavailableError()).name, HIDDEN_ERROR_NAME);
+    assert.equal(bodyOf(new HiddenOffError()).name, 'leyyo.core.ServiceUnavailableError');
+    assert.equal(bodyOf(new ServiceUnavailableError()).name, 'leyyo.core.ServiceUnavailableError');
+  });
+
+  test('[common-t1763] a hidden 503 and 504 keep a general name of their own; other 5xx answer InternalError', () => {
+    @ErrorDef({ fqn: 'test.errors.PoolDrainedError', message: 'pool {{pool}} drained' })
+    class PoolDrainedError extends ServiceUnavailableError {}
+    testMatch.like(bodyOf(new PoolDrainedError({ pool: 'orders-db' })), {
+      name: 'leyyo.core.ServiceUnavailableError',
+      message: 'Service unavailable',
+      params: {},
+    });
+    testMatch.like(bodyOf(new GatewayTimeoutError({ host: 'stock.internal' })), {
+      name: 'leyyo.core.GatewayTimeoutError',
+      message: 'Gateway timeout',
+      params: {},
+    });
+    assert.deepEqual(bodyOf(new PoolDrainedError({ pool: 'orders-db' })).params, {});
+    assert.deepEqual(bodyOf(new GatewayTimeoutError({ host: 'stock.internal' })).params, {});
+    assert.equal(bodyOf(new BaseError({ $status: 502 })).name, HIDDEN_ERROR_NAME);
+    assert.equal(bodyOf(new BaseError('boom')).name, HIDDEN_ERROR_NAME);
+    for (const name of [
+      HIDDEN_ERROR_NAME,
+      'leyyo.core.ServiceUnavailableError',
+      'leyyo.core.GatewayTimeoutError',
+    ]) {
+      assert.ok(HIDDEN_ERROR_NAMES.has(name));
+    }
   });
 
   test("[common-t519] a text source that throws answers with the error's own message", () => {

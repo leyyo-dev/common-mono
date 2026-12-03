@@ -543,6 +543,7 @@ export {
 } from './handler/endpoint.ts';
 export {
   HIDDEN_ERROR_NAME,
+  HIDDEN_ERROR_NAMES,
   serialize,
   toErrorResult,
   type HandlerResult,

@@ -512,7 +512,7 @@ export function compileHandler(
               // canceled, its cause and stack) and names the leaving it is recorded as (nvl-t549).
               log.debug('handler refused the call', result.error, {
                 ...fields,
-                recordedAs: ended.error.name,
+                recordedAs: kindTool.getPublicName(ended.error),
               });
             } else {
               log.debug('handler refused the call', ended.error, fields);

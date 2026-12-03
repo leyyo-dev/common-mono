@@ -5,6 +5,7 @@ import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { errorServices } from '../errors/error-services.ts';
 import { DEFAULT_SERVICES_MAX, ErrorsConfig } from '../config/errors.config.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
+import { propagation } from '../asl/propagation.ts';
 import type { ErrorResponse, PublicError } from '../errors/types.ts';
 import { List } from '../types/list.ts';
 import { logger } from '../log/logger.ts';
@@ -19,6 +20,29 @@ const log = logger.named('leyyo.core.ErrorTexts');
  * the text, to tell a hidden error from a public one (common-1293).
  */
 export const HIDDEN_ERROR_NAME = 'leyyo.core.InternalError';
+
+/**
+ * The name and message of a hidden error's answer by its status: a hidden 503 and 504 keep a
+ * general name of their own (the public `ServiceUnavailableError` and `GatewayTimeoutError`, with
+ * no params), so a client that tells errors apart by name can decide to retry; the status already
+ * says as much, so the name tells nothing more (nvl-t492). Every other hidden status answers
+ * `HIDDEN_ERROR_NAME`.
+ */
+const HIDDEN_BY_STATUS: ReadonlyMap<number, { readonly name: string; readonly message: string }> =
+  new Map([
+    [503, { name: 'leyyo.core.ServiceUnavailableError', message: 'Service unavailable' }],
+    [504, { name: 'leyyo.core.GatewayTimeoutError', message: 'Gateway timeout' }],
+  ]);
+
+/**
+ * Every name a hidden error's answer may carry: `HIDDEN_ERROR_NAME` and the names of a hidden 503
+ * and 504. A body with one of them has the fixed English message of the core, never a text of
+ * the call's language; transports check it with `HIDDEN_ERROR_NAMES.has(name)`.
+ */
+export const HIDDEN_ERROR_NAMES: ReadonlySet<string> = new Set([
+  HIDDEN_ERROR_NAME,
+  ...[...HIDDEN_BY_STATUS.values()].map((i) => i.name),
+]);
 
 /**
  * Turns a handler's output into plain JSON-ready data: DTO instances and other objects become
@@ -129,9 +153,12 @@ export type HandlerResult =
  * Maps any thrown value to the result a transport sends: the body of an error answer with the
  * error's public JSON (no stack, no sensitive values), its message and its items' in the language
  * of the running call (`errorTexts.localize`), the time, the correlation id and the services it
- * went through. Errors without a status, and 5xx ones, are hidden behind a generic message and the
- * name `HIDDEN_ERROR_NAME` (`leyyo.core.InternalError`), so internal details never leave the process, unless their class is shown (`@ErrorDef({ isShown:
- * true })`). Call it in the call's context.
+ * went through (only to a caller inside the platform, see `servicesOf`). Errors without a status,
+ * and 5xx ones, are hidden behind a generic message and the name `HIDDEN_ERROR_NAME`
+ * (`leyyo.core.InternalError`), a 503 behind `leyyo.core.ServiceUnavailableError` and a 504 behind
+ * `leyyo.core.GatewayTimeoutError` (`HIDDEN_ERROR_NAMES`), so internal details never leave the
+ * process, unless their class is shown (`@ErrorDef({ isShown: true })`). Call it in the call's
+ * context.
  */
 export function toErrorResult(thrown: unknown, correlationId?: string): HandlerResult {
   const error = BaseError.cast(thrown);
@@ -149,12 +176,11 @@ export function toErrorResult(thrown: unknown, correlationId?: string): HandlerR
     ...servicesOf(error),
   };
   if (status >= 500 && (error.constructor as typeof BaseError).isShown !== true) {
-    return {
-      ok: false,
-      status,
-      body: { name: HIDDEN_ERROR_NAME, message: 'Internal error', params: {}, ...around },
-      error,
+    const { name, message } = HIDDEN_BY_STATUS.get(status) ?? {
+      name: HIDDEN_ERROR_NAME,
+      message: 'Internal error',
     };
+    return { ok: false, status, body: { name, message, params: {}, ...around }, error };
   }
   return { ok: false, status, body: { ...localized(error), ...around }, error };
 }
@@ -191,12 +217,15 @@ function messageOf(error: BaseError): string {
 
 /**
  * The services of the answer: those the error went through when it came from another service
- * as it is, then this one; the last `ERRORS_SERVICES_MAX` of them, none when it is `0`.
+ * as it is, then this one; the last `ERRORS_SERVICES_MAX` of them, none when it is `0`. Only a
+ * caller inside the platform gets them (`propagation.isFromPlatform`, the trust of its context
+ * fields): an outside caller has the correlation id, and the chain of services is found in the
+ * logs with it (nvl-t483).
  */
 function servicesOf(error: BaseError): Pick<ErrorResponse, 'services'> {
   // An error before the config is loaded (at start) lists the default number.
   const max = config.isLoaded ? config.get(ErrorsConfig).servicesMax : DEFAULT_SERVICES_MAX;
-  if (max <= 0) {
+  if (max <= 0 || !propagation.isFromPlatform) {
     return {};
   }
   const services = [...(errorServices.find(error) ?? []), systemInfo.serviceName ?? 'unknown'];
