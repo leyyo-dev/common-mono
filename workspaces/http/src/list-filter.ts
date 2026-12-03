@@ -53,6 +53,7 @@ export type HttpFilterFieldType = 'text' | 'number' | 'boolean';
 /** A field a list may be filtered and sorted by: its type and how to read it from a record. */
 export interface HttpFilterField<T> {
   readonly type: HttpFilterFieldType;
+  /** Reads the field's value from a record, for filtering and sorting it. */
   readonly of: (record: T) => unknown;
 }
 

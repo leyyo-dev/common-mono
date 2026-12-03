@@ -587,6 +587,23 @@ section 7.
 missing when it only builds it. Nothing goes up without a document. A document is built once, at
 start; a large one needs a transport that takes its size (a Kafka message is 1 MB by default).
 
+### 6.13 Entity views (2026-12-03)
+
+The views of an entity's list (`@EntityView` of leyyo/entity-mono, `Prefer: view=<name>`,
+entity-765) are managed centrally too: a product shows the views a service declares and overrides
+or adds them per entity, the later layer winning (the class, the settings, the hub).
+
+- `entity.declared` up, with `views`: `{ [entity FQN]: { [name]: { fields, orderBy? } } }`, the
+  views of `@EntityView` as written.
+- `entity.views` at start: the request `{ service }`, the answer `{ views: { [entity]: { [name]:
+spec } } }`, the whole state of the hub's views (it replaces them).
+- `entity.views-changed` down (`broadcast`, every pod): `{ entity, views: { [name]: spec | null }
+}`, `null` dropping the hub's own view of that name.
+- A view with a field the entity cannot list (or sort by) is skipped with a warning and the last
+  good one of its name stays, so a wrong change never breaks a list. A view of an entity without a
+  repository in the service is kept as it came.
+- Off by default, like 6.10: `{ "leyyo.entity.EntityViewSettings": { "canChangeFromHub": true } }`.
+
 ### 6.12 Signed hub messages (decided 2026-11-15)
 
 Until 2026-11-15 the downstream channels had no authentication: whoever could publish to the
