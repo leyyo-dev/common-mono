@@ -287,7 +287,7 @@ the settings, what changes while running, and its page on the site (site-1).
 
 ### AI-assisted development (user, 2026-11-22)
 
-- [common-228][mid] Add an "AI first hour" test next to common-224: fixed tasks (a CRUD service, an event, a scheduled job, a remote call) given to coding agents with only the Leyyo docs; measured: does it build, do NestJS patterns leak in, do the tests pass. Run it again for every release as a regression check.
+- [common-228][mid] Run the AI first hour test for the first time (`node commands/ai-first-hour.cjs`, built 2026-12-03, see `docs/release.md`; it spends the agent's tokens) and turn what the agent got stuck on into docs or default items; then run it for every release as a regression check.
 
 ### Release, more proposals (user, 2026-11-22)
 

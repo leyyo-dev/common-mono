@@ -88,6 +88,19 @@ the items are in `docs/todo.md`.
 | Removed objects   | Decided (the user, 2026-11-28, common-230), option A: a committed ledger per package, `leyyo.removed.json` at its root, that `leyyo-build manifest` fills from the build before: `deprecated` holds the deprecations of the last build; one that is no longer defined at all moves to `removed` with the package's version as `removedIn` (one only un-deprecated drops out); the tools never delete a `removed` entry; copied to `dist/leyyo.removed.json` so it ships; removing an object before its `removeIn` warns (the build passes). The site's ledger reads it (site-28) |
 | Supply chain      | npm provenance (publishing to npm from GitHub Actions), an SBOM per package (CycloneDX), 2FA on the npm account (the user), an OpenSSF Scorecard of the public repositories                                                                                                                                                                                                                                                                                                                                                                                                      |
 
+## AI first hour (common-228)
+
+Before a release, `node commands/ai-first-hour.cjs` gives four fixed tasks (a CRUD service, an
+event, a scheduled job, a typed remote call) to a coding agent that knows Leyyo only from the
+site's Markdown pages. Each task runs in an empty folder holding those pages and an `.npmrc` for
+the local registry; the agent runs without the developer's settings, rules, memory or MCP servers
+(`claude --bare`) and without the web. Measured per task: does it type-check, do its tests pass, do
+NestJS patterns leak in (`@nestjs/*`, `@Module`, `@Injectable`, class-validator, constructor
+injection), and did it read outside its folder. The agent writes `NOTES.md` on where it got stuck;
+the results go to `docs/ai-first-hour/<date>.md`, and every place it got stuck becomes a docs or
+default item. `--dry-run` prepares the folders and prints the commands; `--check <folder>` only
+measures. Another agent is one more entry in `AGENTS`.
+
 ## Versions and deprecation (the user, 2026-12-02)
 
 - **What a step means for a user.** A build-number step carries fixes and additions that stay
