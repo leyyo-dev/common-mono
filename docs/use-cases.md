@@ -107,7 +107,8 @@ compiler's metadata.
 ```ts
 @Injectable()
 export class OrderService {
-  @Inject(OrderRepo) accessor repo!: OrderRepo;
+  @Inject(OrderRepo)
+  accessor repo!: OrderRepo;
 }
 ```
 
@@ -189,7 +190,8 @@ before it; `Preset` is several decorators as one.
 ```ts
 export const Crud = defineRule('velo.Crud', (o: CrudOptions, Base) => {
   class CrudApi extends Base {
-    @Get() list(): Promise<OrderDto[]> { ... }
+    @Get()
+    list(): Promise<OrderDto[]> { ... }
   }
   return CrudApi;
 });
@@ -301,7 +303,8 @@ use, so a type defined later still works.
 
 ```ts
 class ContactsDto {
-  @Field('Record<velo.Language, Array<leyyo.core.Email>>') emails!: Record<string, string[]>;
+  @Field('Record<velo.Language, Array<leyyo.core.Email>>')
+  emails!: Record<string, string[]>;
 }
 
 cast('false', 'boolean'); // false
@@ -335,8 +338,10 @@ its arguments; cast, validation, `@Output`, OpenAPI and the remote client read t
 ```ts
 @Dto({ params: ['T'] })
 export class Page<T> {
-  @Field('T[]') items: T[] = [];
-  @Field('leyyo.core.Integer') total = 0;
+  @Field('T[]')
+  items: T[] = [];
+  @Field('leyyo.core.Integer')
+  total = 0;
 }
 
 @Output(generic(Page, OrderDto)) // or the expression 'velo.Page<velo.OrderDto>'
@@ -374,7 +379,8 @@ export const OrderStatusItems: readonly [OrderStatus, ...OrderStatus[]] = ITEMS;
 defineLiteral(OrderStatusItems, 'velo.orders.OrderStatus');
 
 class OrderDto {
-  @Field('velo.orders.OrderStatus') status!: OrderStatus;
+  @Field('velo.orders.OrderStatus')
+  status!: OrderStatus;
 }
 ```
 
@@ -899,7 +905,8 @@ const DB_URL = token<string>('velo.sales.DbUrl');
 @Injectable()
 class OrderService {
   @Inject(PaymentService) accessor payments!: PaymentService; // may inject OrderService back
-  @Inject(DB_URL) accessor dbUrl!: string;
+  @Inject(DB_URL)
+  accessor dbUrl!: string;
 }
 ```
 
@@ -1029,9 +1036,12 @@ would fire after 1 ms) is a developer error (2026-11-21).
 ```ts
 @Injectable()
 class OutboxWorker {
-  @OnReady() start(): void { ... }
-  @OnDrain({ timeoutMs: 20_000 }) async finish(): Promise<void> { ... }
-  @OnShutdown() close(): void { ... }
+  @OnReady()
+  start(): void { ... }
+  @OnDrain({ timeoutMs: 20_000 })
+  async finish(): Promise<void> { ... }
+  @OnShutdown()
+  close(): void { ... }
 }
 ```
 
@@ -1073,7 +1083,8 @@ created is shut down. A unit loaded while running runs its verify hooks after it
 ```ts
 @Injectable()
 class RelationCheck {
-  @OnVerify() check(): void {
+  @OnVerify()
+  check(): void {
     // every source of every relation is registered by now
   }
 }
@@ -1643,8 +1654,12 @@ with every other section once the application gives the driver its config with
 ```ts
 @Config('leyyo.sql.postgres.SqlPostgresConfig', { prefix: 'SQL_POSTGRES', onDemand: true })
 export class SqlPostgresConfig {
-  @Alias('PGHOST') @Field('leyyo.core.PlainText') host = 'localhost';
-  @Alias('PGPORT') @Field('leyyo.core.Integer') port = 5432;
+  @Alias('PGHOST')
+  @Field('leyyo.core.PlainText')
+  host = 'localhost';
+  @Alias('PGPORT')
+  @Field('leyyo.core.Integer')
+  port = 5432;
 }
 ```
 
@@ -1728,12 +1743,14 @@ rolled back when a listener fails.
 ```ts
 @Settings('velo.orders.WorkerSettings')
 export class WorkerSettings {
-  @Field('leyyo.core.Integer') batchSize = 500;
+  @Field('leyyo.core.Integer')
+  batchSize = 500;
 }
 
 @Injectable()
 class OrderWorker {
-  @OnConfigChange(OrdersConfig, 'pageSize') onPageSize(): void { ... }
+  @OnConfigChange(OrdersConfig, 'pageSize')
+  onPageSize(): void { ... }
 }
 ```
 
@@ -1769,8 +1786,12 @@ of the process. Lines have size limits, an error is written in full only once, a
 
 ```ts
 class UserDto {
-  @Field('leyyo.core.Email') @Pii() email!: string;
-  @Field('leyyo.core.PlainText') @Pii({ mask: 'partial' }) phone!: string;
+  @Field('leyyo.core.Email')
+  @Pii()
+  email!: string;
+  @Field('leyyo.core.PlainText')
+  @Pii({ mask: 'partial' })
+  phone!: string;
 }
 
 const log = logger.named('velo.orders.OrderService'); // made once: a module constant, named after the class
@@ -2044,8 +2065,12 @@ one is a path parameter when the path names it, else query for `GET` and `DELETE
 
 ```ts
 class CreateInvoiceInput {
-  @Path() @Field('leyyo.core.Integer') orderId!: number;
-  @Header('Idempotency-Key') @Field('leyyo.core.PlainText') idempotencyKey!: string;
+  @Path()
+  @Field('leyyo.core.Integer')
+  orderId!: number;
+  @Header('Idempotency-Key')
+  @Field('leyyo.core.PlainText')
+  idempotencyKey!: string;
   @Upload({ maxSizeBytes: 5_000_000, types: ['application/pdf'] })
   @Field('leyyo.http.HttpFile')
   attachment!: HttpFile;

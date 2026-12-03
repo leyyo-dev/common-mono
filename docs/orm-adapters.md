@@ -110,9 +110,14 @@ yazılmış bir sınıftan `EntitySchema` otomatik üretilebilir:
 ```ts
 @Table('users')
 class User {
-  @PrimaryKey() @Field('leyyo.core.Integer') id!: number;
-  @Field('leyyo.core.PlainText') @MaxLength(100) name!: string;
-  @Field('leyyo.core.PlainText | undefined') email?: string;
+  @PrimaryKey()
+  @Field('leyyo.core.Integer')
+  id!: number;
+  @Field('leyyo.core.PlainText')
+  @MaxLength(100)
+  name!: string;
+  @Field('leyyo.core.PlainText | undefined')
+  email?: string;
 }
 
 // The adapter builds the EntitySchema from these decorators.

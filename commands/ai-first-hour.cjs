@@ -10,8 +10,12 @@
 //   node commands/ai-first-hour.cjs --dry-run         prepares the folders and prints the commands
 //   node commands/ai-first-hour.cjs --check <folder>  only measures a folder an agent left
 //
-// The agent runs without the developer's settings, rules, memory or MCP servers (`--bare`), and
-// without the web: what it knows of Leyyo comes from `docs/`.
+// The agent runs without the developer's settings and MCP servers (`--setting-sources ''`,
+// `--strict-mcp-config`), without the web, and without the CLAUDE_* / ANTHROPIC_* variables of a
+// host it was started from (an app's terminal), so it signs in as the developer's own `claude`
+// does. `--bare` would cut off CLAUDE.md and memory too, but it takes only an API key; instead a
+// probe asks the agent first whether it sees any rules, and the run stops when it does. An agent
+// that fails (sign-in, API) stops the run; no results file is written for it.
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -42,7 +46,6 @@ const AGENTS = {
       'claude',
       [
         '-p', prompt,
-        '--bare',
         '--setting-sources', '',
         '--strict-mcp-config',
         '--permission-mode', 'acceptEdits',
@@ -51,8 +54,31 @@ const AGENTS = {
         '--output-format', 'stream-json', '--verbose',
       ],
     ],
+    /** Whether a stream-json log ended in an error, and its text. */
+    failure: (log) => {
+      const last = log.trim().split('\n').reverse().find((l) => l.includes('"terminal_reason"') || l.includes('"type":"result"'));
+      if (!last) return 'no result in the log';
+      const r = JSON.parse(last);
+      if (r.is_error || (r.terminal_reason && r.terminal_reason !== 'completed')) {
+        const said = log.match(/"text":"([^"]{0,300})"/g);
+        return `${r.terminal_reason || 'error'}: ${said ? said[said.length - 1] : ''}`;
+      }
+      return undefined;
+    },
   },
 };
+
+/** The probe: an agent that sees rules, memory or a CLAUDE.md is not a fresh developer. */
+const PROBE = 'Do you have any CLAUDE.md, memory, user rules or project instructions in your context? Answer with one word, none, or else list them in one line.';
+
+/** The environment of the agent: the developer's, without what a host app set for its own child processes. */
+function agentEnv() {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (!/^(CLAUDE|ANTHROPIC)/.test(k)) env[k] = v;
+  }
+  return env;
+}
 
 /** What betrays NestJS in a Leyyo project. */
 const NEST_PATTERNS = [
@@ -206,6 +232,24 @@ function main() {
   }
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'leyyo-ai-first-hour-'));
   const results = {};
+  if (!o.isDry) {
+    const probeDir = path.join(base, 'probe');
+    fs.mkdirSync(probeDir);
+    const [probeProgram, probeList] = agent.command(PROBE);
+    const p = spawnSync(probeProgram, probeList, { cwd: probeDir, encoding: 'utf8', env: agentEnv(), maxBuffer: 1 << 30 });
+    const probeLog = `${p.stdout || ''}${p.stderr || ''}`;
+    const failed = agent.failure(probeLog);
+    if (failed) {
+      console.error(`the agent failed before the tasks (${failed}); check \`claude auth status\` in this terminal`);
+      process.exit(1);
+    }
+    const answer = (probeLog.match(/"result":"([^"]*)"/) || [])[1] || '';
+    if (!/^\s*none\W*$/i.test(answer)) {
+      console.error(`the agent sees instructions of its own, so it is no fresh developer: ${answer}`);
+      process.exit(1);
+    }
+    console.log('probe: the agent sees no rules, memory or CLAUDE.md');
+  }
   for (const task of o.tasks) {
     if (!TASKS[task]) {
       console.error(`unknown task ${task}`);
@@ -219,8 +263,13 @@ function main() {
       continue;
     }
     console.log(`${task}: ${o.agent} in ${dir}`);
-    const r = spawnSync(program, list, { cwd: dir, encoding: 'utf8', timeout: AGENT_TIMEOUT_MS, maxBuffer: 1 << 30 });
+    const r = spawnSync(program, list, { cwd: dir, encoding: 'utf8', env: agentEnv(), timeout: AGENT_TIMEOUT_MS, maxBuffer: 1 << 30 });
     fs.writeFileSync(log, `${r.stdout || ''}${r.stderr || ''}`);
+    const failed = agent.failure(fs.readFileSync(log, 'utf8'));
+    if (failed) {
+      console.error(`${task}: the agent failed (${failed}); no results written. Log: ${log}`);
+      process.exit(1);
+    }
     results[task] = measure(dir, log);
   }
   if (o.isDry) return;

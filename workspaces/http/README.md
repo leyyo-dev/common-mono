@@ -106,7 +106,9 @@ A client that connects again sends the last id in `Last-Event-ID`; the input rea
 
 ```ts
 class OrderFeedQuery {
-  @Header('Last-Event-ID') @Field('leyyo.core.PlainText | undefined') lastEventId?: string;
+  @Header('Last-Event-ID')
+  @Field('leyyo.core.PlainText | undefined')
+  lastEventId?: string;
 }
 
 @Get('/feed')

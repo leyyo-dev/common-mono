@@ -50,8 +50,10 @@ class (common-t1608, common-t1609).
 ```ts
 @Injectable()
 export class PriceService {
-  @Overridable() calculate(order: Order): number { ... }
-  @Overridable() accessor currency = 'EUR';
+  @Overridable()
+  calculate(order: Order): number { ... }
+  @Overridable()
+  accessor currency = 'EUR';
 }
 
 @Overrider(PriceService)
@@ -887,10 +889,13 @@ the hook's `HookCall.stage` is `verify`.
 ```ts
 @Injectable()
 class RelationCheck {
-  @Inject(RelationSources) accessor sources!: RelationSources;
-  @Inject(Relations) accessor relations!: Relations;
+  @Inject(RelationSources)
+  accessor sources!: RelationSources;
+  @Inject(Relations)
+  accessor relations!: Relations;
 
-  @OnVerify() check(): void {
+  @OnVerify()
+  check(): void {
     for (const relation of this.relations.list()) {
       if (!this.sources.has(relation.source)) {
         throw new DeveloperError('com.acme.relation.unknown-source', `${relation.name} names no source`, { ... });
@@ -2242,7 +2247,8 @@ export const Retry = retryDef.factory((times: number) => retryDef.decorate(times
 
 @Injectable()
 class StockService {
-  @Retry(3) async reserve(sku: string): Promise<void> { ... }
+  @Retry(3)
+  async reserve(sku: string): Promise<void> { ... }
 }
 ```
 
@@ -2304,7 +2310,9 @@ variants.define('kind', VehicleKind, { bus: Bus, van: Van }); // by a field (als
 variants.defineKeys({ passengers: Bus, capacity: Van });     // by a key only the type has
 
 // at one field
-@Field('velo.Car | velo.Truck') @Discriminator('type', { cr: Car, tr: Truck }) vehicle!: Car | Truck;
+@Field('velo.Car | velo.Truck')
+@Discriminator('type', { cr: Car, tr: Truck })
+vehicle!: Car | Truck;
 ```
 
 - A boolean literal names a member like a string or a number: `{ ok: true; body: T } | { ok: false }`

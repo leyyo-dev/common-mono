@@ -682,8 +682,10 @@ container.provide(S3Client, { useValue: new S3Client({ region: 'eu-central-1' })
 
 @Injectable()
 class KnexPool {
-  @Inject(KNEX) accessor db!: Knex;
-  @OnShutdown() close() {
+  @Inject(KNEX)
+  accessor db!: Knex;
+  @OnShutdown()
+  close() {
     return this.db.destroy();
   }
 }
@@ -691,8 +693,10 @@ class KnexPool {
 // order.repo.ts
 @Injectable()
 export class OrderRepo {
-  @Inject(KNEX) accessor db!: Knex;
-  @Inject(S3Client) accessor s3!: S3Client;
+  @Inject(KNEX)
+  accessor db!: Knex;
+  @Inject(S3Client)
+  accessor s3!: S3Client;
 }
 // The token is typed and named by its FQN: @Inject(KNEX) accessor db!: Redis does not compile,
 // and a string key is refused. No module, no exports, no imports to keep in sync.
@@ -745,13 +749,15 @@ export class OrderService {
 // leyyo: order.service.ts
 @Injectable()
 export class OrderService {
-  @Inject(PaymentService) accessor payments!: PaymentService;
+  @Inject(PaymentService)
+  accessor payments!: PaymentService;
 }
 
 // payment.service.ts
 @Injectable()
 export class PaymentService {
-  @Inject(lazyRef(() => OrderService)) accessor orders!: OrderService;
+  @Inject(lazyRef(() => OrderService))
+  accessor orders!: OrderService;
 }
 // Every @Injectable is reachable. Accessors resolve on first read, so the cycle works; one
 // lazyRef on one side, because the two files import each other.
@@ -882,8 +888,10 @@ For more common dependency resolution issues, see: https://docs.nestjs.com/faq/c
 // leyyo: order.service.ts; StockService is not @Injectable
 @Injectable()
 export class OrderService {
-  @Inject(PaymentService) accessor payments!: PaymentService;
-  @Inject(StockService) accessor stock!: StockService;
+  @Inject(PaymentService)
+  accessor payments!: PaymentService;
+  @Inject(StockService)
+  accessor stock!: StockService;
 }
 ```
 
@@ -1461,14 +1469,20 @@ changes$: {"path":"DB_HOST","oldValue":"db.local","newValue":"evil.local"}
 // leyyo: db.config.ts
 @Config('velo.orders.Db', { prefix: 'DB', path: 'orders.db' })
 class DbConfig {
-  @Field('leyyo.core.PlainText') @ConfigKey() @Sealed() host = 'db.local';
-  @Field('leyyo.core.Integer') @ConfigKey({ validate: (v) => Number(v) <= 100 }) poolSize = 10;
+  @Field('leyyo.core.PlainText')
+  @ConfigKey()
+  @Sealed()
+  host = 'db.local';
+  @Field('leyyo.core.Integer')
+  @ConfigKey({ validate: (v) => Number(v) <= 100 })
+  poolSize = 10;
 }
 
 // pool.ts
 @Injectable()
 class Pool {
-  @OnConfigChange(DbConfig, 'poolSize') resize(next: number, previous: number): void { ... }
+  @OnConfigChange(DbConfig, 'poolSize')
+  resize(next: number, previous: number): void { ... }
 }
 
 // an admin route, a settings file, or the hub's config area
@@ -1614,7 +1628,9 @@ can('read', RepairTicket, { branchId: { $in: user.branchIds } });
 // leyyo: repair-ticket.ts
 @Entity('velo.workshop.RepairTicket')
 class RepairTicket {
-  @Field('leyyo.core.PlainText') @Boundary('branch') branchId!: string;
+  @Field('leyyo.core.PlainText')
+  @Boundary('branch')
+  branchId!: string;
 }
 
 // main.ts, once: the caller's branches from your IAM (no IAM client ships yet)
@@ -1996,14 +2012,19 @@ class OrderDto extends Timestamped(Identified('ord_')) { ... }
 // leyyo: identified.ts
 export const Identified = defineRule('velo.Identified', (o: { prefix: string }, Base) => {
   class IdentifiedDto extends Base {
-    @Field('leyyo.core.PlainText | undefined') @ServerSet() @StartsWith(o.prefix) id?: string;
+    @Field('leyyo.core.PlainText | undefined')
+    @ServerSet()
+    @StartsWith(o.prefix)
+    id?: string;
   }
   return IdentifiedDto;
 });
 
 export const Timestamped = defineRule('velo.Timestamped', (_o, Base) => {
   class TimestampedDto extends Base {
-    @Field('date | undefined') @ServerSet() createdAt?: Date;
+    @Field('date | undefined')
+    @ServerSet()
+    createdAt?: Date;
   }
   return TimestampedDto;
 });
@@ -2102,7 +2123,8 @@ export class AppModule {}
 // leyyo: the package
 @Injectable()
 export class PriceService {
-  @Overridable() calculate(order: Order) { ... }
+  @Overridable()
+  calculate(order: Order) { ... }
   round(value: number) { ... }
 }
 
@@ -2179,8 +2201,11 @@ lookups(@Body() { ids }: IdsDto): Promise<ModelLookupDto[]> {
 @Entity('velo.orders.OrderLine')
 class OrderLine {
   @Field('object') @Relation(() => BikeModel) model!: { id: string }; // of the catalog service
-  @Field('object') @Relation(() => Branch) branch!: { id: string };
-  @Field('leyyo.core.Integer') quantity!: number;
+  @Field('object')
+  @Relation(() => Branch)
+  branch!: { id: string };
+  @Field('leyyo.core.Integer')
+  quantity!: number;
 }
 
 // main.ts, once
@@ -2369,9 +2394,12 @@ export const encrypted: ValueTransformer = {
 // supplier.entity.ts
 @Entity()
 export class Supplier {
-  @PrimaryColumn() id: string;
-  @Column() tenantId: string;
-  @Column({ type: 'text', transformer: encrypted }) iban: string;
+  @PrimaryColumn()
+  id: string;
+  @Column()
+  tenantId: string;
+  @Column({ type: 'text', transformer: encrypted })
+  iban: string;
 }
 
 // supplier.service.ts
@@ -2385,8 +2413,11 @@ await this.cache.set(`supplier:${id}`, supplier);
 // leyyo: supplier.ts
 @Entity('velo.purchasing.Supplier', { isolation: ['tenant'] })
 export class Supplier {
-  @Field('leyyo.core.PlainText') name!: string;
-  @Field('leyyo.core.PlainText') @Encrypted() iban!: string;
+  @Field('leyyo.core.PlainText')
+  name!: string;
+  @Field('leyyo.core.PlainText')
+  @Encrypted()
+  iban!: string;
 }
 
 // main.ts, once; PROTECT_MASTER_KEYS comes from the secrets
@@ -2426,11 +2457,15 @@ the schema's, and this pitfall does not exist.
 ```ts
 // NestJS + class-validator: create-order.dto.ts
 export class OrderLineDto {
-  @IsString() modelId: string;
-  @IsInt() @Min(1) quantity: number;
+  @IsString()
+  modelId: string;
+  @IsInt()
+  @Min(1)
+  quantity: number;
 }
 export class CreateOrderDto {
-  @IsString() branchId: string;
+  @IsString()
+  branchId: string;
   @IsArray() lines: OrderLineDto[]; // @ValidateNested({ each: true }) @Type(() => OrderLineDto) forgotten
   @ValidateNested() address: AddressDto; // @Type(() => AddressDto) forgotten
 }
@@ -2443,14 +2478,20 @@ export class CreateOrderDto {
 // leyyo: create-order.ts
 @Fqn('velo.orders.OrderLine')
 export class OrderLineDto {
-  @Field('leyyo.core.PlainText') modelId!: string;
-  @Field('leyyo.core.Integer') @Min(1) quantity!: number;
+  @Field('leyyo.core.PlainText')
+  modelId!: string;
+  @Field('leyyo.core.Integer')
+  @Min(1)
+  quantity!: number;
 }
 @Fqn('velo.orders.NewOrder')
 export class CreateOrderDto {
-  @Field('leyyo.core.PlainText') branchId!: string;
-  @Field('velo.orders.OrderLine[]') lines!: OrderLineDto[];
-  @Field('velo.orders.Address') address!: AddressDto;
+  @Field('leyyo.core.PlainText')
+  branchId!: string;
+  @Field('velo.orders.OrderLine[]')
+  lines!: OrderLineDto[];
+  @Field('velo.orders.Address')
+  address!: AddressDto;
 }
 // ValidationError: $.lines[0].quantity  leyyo.rule.Min  "Must be at least 1"
 // admin: dropped, with a warning (undeclared input fields were dropped)
@@ -2705,8 +2746,13 @@ create(@Body({ schema: RentalSchema }) rental: z.infer<typeof RentalSchema>) {
 ```ts
 // leyyo: rental.dto.ts
 export class RentalDto {
-  @Body() @Field('leyyo.core.PlainText') modelId!: string;
-  @Body() @Field('number') @Integer({ min: 18 }) riderAge!: number;
+  @Body()
+  @Field('leyyo.core.PlainText')
+  modelId!: string;
+  @Body()
+  @Field('number')
+  @Integer({ min: 18 })
+  riderAge!: number;
 }
 
 // rental.controller.ts
