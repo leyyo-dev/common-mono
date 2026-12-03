@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.159 (2026-12-03)
+
+core: README on services that need each other (lazyRef on both sides, inject() cycles, nvl-36); di.cycle fix names lazyRef; common-1714, common-1715
+
 ## 2.0.158 (2026-12-03)
 
 core: start on runtimes without module URLs (Cloudflare Workers): no import.meta.url read at load

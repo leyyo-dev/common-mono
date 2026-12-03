@@ -269,6 +269,21 @@ the settings, what changes while running, and its page on the site (site-1).
   follows them or drop the row; the RFC 9110 row names a package `openapi` that does not exist
   (likely `doc-openapi`).
 
+- [common-1714][mid] Refuse a cycle of `inject()` at construction at the start, not at the first
+  call (nvl-36, nvl-t100, through the vs-nestjs session 2026-12-03): today the application logs
+  `application started` and every call that needs the services is a 500 `leyyo.core.InternalError`
+  (the log has `leyyo.core.di.cycle` with the right chain); `@Injectable({ eager: true })` fails the
+  start (nvl-t101), and NestJS fails it too. Find the cycle without making every service at the
+  start: the `inject()` calls of the constructors and field initializers read by `leyyo generate`
+  into the records, checked at `verify`, or a dry resolution of the graph there.
+- [common-1715][low] Name `lazyRef` when two files with `@Inject` import each other (nvl-36,
+  nvl-t89, nvl-t93, nvl-t95): Node stops the import with its own `ReferenceError` ("Cannot access
+  'X' before initialization") in the decorator's argument, which `@Inject` cannot catch. A
+  `leyyo doctor` / lint check for an `@Inject(X)` whose file imports the file of X, or the start
+  wrapper turning that `ReferenceError` into a developer error with the fix
+  (`@Inject(lazyRef(() => X))` on both sides, nvl-t91). The core README's "Services that need each
+  other" says it today.
+
 ### Edge readiness (user, 2026-11-22)
 
 - [common-217][low] Add the small portable helpers to leyyo/core and use them in every repository (`docs/edge.md`, "After 1.0"): a `timerTool` whose `unref` does nothing where timers are numbers, `ReturnType<typeof setTimeout>` instead of `NodeJS.Timeout`, `TextEncoder`/`Uint8Array` helpers instead of `Buffer` inside, a crypto port (WebCrypto on edge), a pure `isIP`, `queueMicrotask` instead of `process.nextTick`, the global `performance`, an own table instead of `STATUS_CODES` of `node:http`, and `exports` conditions that keep the `node:*` imports of core out of edge bundles.

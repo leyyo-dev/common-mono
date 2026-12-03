@@ -1212,7 +1212,7 @@ function cycleError(
       {
         chain,
         hint: 'Each class needs the other to be created first, so neither can be; a lazy accessor reads its dependency on first use, after both exist.',
-        fix: `In one of the classes (${owner}), take the other as a lazy accessor instead of a constructor-time value:\n@Inject(${other}) accessor other!: ${other};\nor move what both use into a third class.`,
+        fix: `In one of the classes (${owner}), take the other as a lazy accessor instead of a constructor-time value:\n@Inject(${other}) accessor other!: ${other};\n(@Inject(lazyRef(() => ${other})) on both sides when their files import each other), or move what both use into a third class.`,
       },
     );
   }

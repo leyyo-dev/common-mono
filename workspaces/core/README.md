@@ -125,6 +125,41 @@ const repositoryDef = registry.define({ fqn, targets: ['class'], stereotype: 're
 - Only what has been imported is known; a lazy unit's classes come in when it loads. A subclass of
   a marked class has no role until it gets its own.
 
+## Services that need each other
+
+Two services that use each other take each other as `@Inject` accessors: an accessor is read on
+first use, after both exist. Measured on built ESM processes (nest-vs-leyyo-mono, nvl-36):
+
+- **In two files that import each other**, `@Inject(OrdersService)` reads the class when the
+  decorator runs, while that file is still loading. Node then stops the import with its own
+  `ReferenceError: Cannot access 'OrdersService' before initialization`, with no `leyyo.core` key
+  (nvl-t89, a ring of three nvl-t93, an import cycle alone nvl-t95). Write the reference lazily,
+  **on both sides**: one `lazyRef` fixes one import order only, and an entry that imports the
+  other file first fails the same way (nvl-t91).
+
+  ```ts
+  // orders.service.ts
+  @Injectable()
+  export class OrdersService {
+    @Inject(lazyRef(() => PaymentsService)) accessor payments!: PaymentsService;
+  }
+
+  // payments.service.ts
+  @Injectable()
+  export class PaymentsService {
+    @Inject(lazyRef(() => OrdersService)) accessor orders!: OrdersService;
+  }
+  ```
+
+- **`inject()` at construction** (a field initializer or the constructor) needs the other
+  instance before its own exists. A cycle of them is `leyyo.core.di.cycle`, with the chain
+  (`OrdersService → PaymentsService → OrdersService`) and the fix; it comes at the first
+  resolution, which for a service made on first use is the first call that needs it, answered as
+  an internal error (nvl-t100). `@Injectable({ eager: true })` makes it at the start, so the start
+  fails instead (nvl-t101). Use accessors there.
+- A cycle is often a third class waiting to be written: move what both use into it, and both
+  depend on it instead of on each other.
+
 ## The namespace of a package
 
 `defineNamespace('acme.sales')` in `src/namespace.ts` gives a package its FQN prefix; a given
@@ -992,6 +1027,9 @@ core always did, so a Node.js application changes nothing (common-t1431, common-
   };
   ```
 
+- **No module URLs**: a bundle on a runtime that gives `import.meta.url` no value (Cloudflare
+  Workers) still loads: the core reads it only when it needs a file beside a module (an isolated
+  worker's script), never at load (server-t478 of leyyo/server-mono runs it on workerd).
 - **One start**: `lifecycle.startOnce()` starts the application unless it started or is starting,
   so every invocation calls it and the ones that come during the cold start wait for the same
   start; a failed start answers its error to every later call (common-t1710, common-t1711).
