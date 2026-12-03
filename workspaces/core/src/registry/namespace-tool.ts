@@ -65,10 +65,16 @@ export interface NamespaceTool {
 /**
  * The folders of the core's own code, so its frames are skipped: `src/` and `dist/` of its package
  * (the bundle puts this module in `dist/`, the sources in `src/registry/`; a frame mapped by a
- * source map names `src/` while the code runs from `dist/`).
+ * source map names `src/` while the code runs from `dist/`); none where modules have no URL.
  */
-const OWN_DIRS = (() => {
-  let dir = dirname(fileURLToPath(import.meta.url));
+const OWN_DIRS = ((): readonly string[] => {
+  // A bundle run by a runtime without module URLs (Cloudflare Workers) has none: no frame is
+  // skipped then, as the whole application is one file anyway.
+  const url = (import.meta as { readonly url?: string }).url;
+  if (url === undefined) {
+    return [];
+  }
+  let dir = dirname(fileURLToPath(url));
   while (!['src', 'dist'].includes(basename(dir)) && dirname(dir) !== dir) {
     dir = dirname(dir);
   }

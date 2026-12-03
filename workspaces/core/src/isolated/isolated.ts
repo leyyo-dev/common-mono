@@ -435,7 +435,7 @@ class IsolatedRunnerImpl implements IsolatedRunner {
       handovers: this._handoversOf(),
     };
     const execArgv = options.execArgv ?? this._testExecArgv;
-    const worker = new Worker(WORKER_URL, {
+    const worker = new Worker(this._workerUrl(), {
       workerData: { [ISOLATED_MARKER]: data },
       env: this._envOf(handover.hidden),
       // Only when the caller sets it: Node refuses process-wide options (`--expose-gc`) given to a
@@ -654,13 +654,17 @@ class IsolatedRunnerImpl implements IsolatedRunner {
     }
     return parsed.href;
   }
-}
 
-/** The script every isolated worker starts with, beside this module (sources or build). */
-const WORKER_URL = new URL(
-  import.meta.url.endsWith('.ts') ? './worker-main.ts' : './worker-main.js',
-  import.meta.url,
-);
+  /**
+   * The script every isolated worker starts with, beside this module (sources or build). Read at
+   * the start of a worker, never at load: a bundle on a runtime without module URLs (Cloudflare
+   * Workers) has no `import.meta.url` and starts no worker.
+   */
+  private _workerUrl(): URL {
+    const url = import.meta.url;
+    return new URL(url.endsWith('.ts') ? './worker-main.ts' : './worker-main.js', url);
+  }
+}
 
 /**
  * Whether a class is marked `@Isolated`.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.158 (2026-12-03)
+
+core: start on runtimes without module URLs (Cloudflare Workers): no import.meta.url read at load
+
 ## 2.0.157 (2026-12-03)
 
 core: a nested context keeps the waitUntil of the one it opened in
