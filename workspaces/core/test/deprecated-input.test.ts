@@ -39,13 +39,16 @@ defineEnum(Channel, 'deprecated.input.Channel', {
 
 @Dto()
 class HoldInput {
-  @Field('deprecated.input.HoldStatus') status!: HoldStatus;
-  @Field('deprecated.input.Channel | undefined') channel: Channel | undefined;
+  @Field('deprecated.input.HoldStatus')
+  status!: HoldStatus;
+  @Field('deprecated.input.Channel | undefined')
+  channel: Channel | undefined;
 }
 
 @Config('deprecated.input.MailConfig', { prefix: 'DI_MAIL' })
 class MailConfig {
-  @Field('leyyo.core.PlainText | undefined') host: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  host: string | undefined;
 
   @Deprecated({ since: '2.4', removeIn: '3.0', use: 'host' })
   @Field('leyyo.core.PlainText | undefined')
@@ -55,7 +58,8 @@ class MailConfig {
   @Alias('DI_MAIL_TIMEOUT', { deprecated: { since: '2.5', removeIn: '3.0' } })
   timeoutMs = 1000;
 
-  @Field('deprecated.input.HoldStatus') status: HoldStatus = 'active';
+  @Field('deprecated.input.HoldStatus')
+  status: HoldStatus = 'active';
 }
 
 afterEach(async () => {

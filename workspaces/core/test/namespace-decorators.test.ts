@@ -21,12 +21,14 @@ describe('decorators that take the namespace', () => {
 
     @Config(FQN, { prefix: 'STOCK' })
     class StockConfig {
-      @Field('leyyo.core.PlainText | undefined') host?: string;
+      @Field('leyyo.core.PlainText | undefined')
+      host?: string;
     }
 
     @Settings(FQN)
     class StockSettings {
-      @Field('leyyo.core.Integer') batchSize = 10;
+      @Field('leyyo.core.Integer')
+      batchSize = 10;
     }
 
     assert.equal(getFqn(OutOfStockError), 'velo.stock.OutOfStockError');

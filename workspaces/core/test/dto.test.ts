@@ -62,11 +62,20 @@ const MinLength = defineValidator<number>({
 });
 
 class UserDto {
-  @Field('leyyo.core.PlainText') name!: string;
-  @Field('leyyo.core.PlainText') @Expose(UserView, 'admin', 'self') phone!: string;
-  @Field('leyyo.core.PlainText') @Expose(true, 'admin') note!: string;
-  @Field('leyyo.core.PlainText') @Expose('dto.test.ReportView', 'full') stats!: string;
-  @Field('leyyo.core.PlainText') @Exclude() passwordHash!: string;
+  @Field('leyyo.core.PlainText')
+  name!: string;
+  @Field('leyyo.core.PlainText')
+  @Expose(UserView, 'admin', 'self')
+  phone!: string;
+  @Field('leyyo.core.PlainText')
+  @Expose(true, 'admin')
+  note!: string;
+  @Field('leyyo.core.PlainText')
+  @Expose('dto.test.ReportView', 'full')
+  stats!: string;
+  @Field('leyyo.core.PlainText')
+  @Exclude()
+  passwordHash!: string;
 }
 
 const user = cast<UserDto>(
@@ -137,14 +146,18 @@ describe('views', () => {
 
   test('[common-t463] rejects keys outside their set and notes unchecked ones', () => {
     class BadView {
-      @Field('leyyo.core.PlainText') @Expose(UserView, 'root' as 'admin') secret!: string;
+      @Field('leyyo.core.PlainText')
+      @Expose(UserView, 'root' as 'admin')
+      secret!: string;
     }
     assert.equal(
       testTool.codeOf(() => cast({ secret: 'x' }, BadView)),
       'leyyo.core.rule-set.unknown-key',
     );
     class Unbound {
-      @Field('leyyo.core.PlainText') @Expose(false, 'beta') flag!: string;
+      @Field('leyyo.core.PlainText')
+      @Expose(false, 'beta')
+      flag!: string;
     }
     testMatch.same(
       Object.keys(transform(cast({ flag: 'x' }, Unbound), 'response', { view: 'beta' }) as object),
@@ -160,10 +173,14 @@ describe('views', () => {
     const Get = getDef.factory(() => getDef.decorate());
     @Api()
     class UserApi {
-      @Get() @Output(UserDto, { view: 'public' }) read(): UserDto {
+      @Get()
+      @Output(UserDto, { view: 'public' })
+      read(): UserDto {
         return user;
       }
-      @Get() @Output(UserDto, { view: 'publik' }) typo(): UserDto {
+      @Get()
+      @Output(UserDto, { view: 'publik' })
+      typo(): UserDto {
         return user;
       }
     }
@@ -186,8 +203,11 @@ describe('views', () => {
 
   test('[common-t465] reads @Secret fields from input and never sends them', () => {
     class AccountDto {
-      @Field('leyyo.core.PlainText') name!: string;
-      @Field('leyyo.core.PlainText') @Secret() apiKey!: string;
+      @Field('leyyo.core.PlainText')
+      name!: string;
+      @Field('leyyo.core.PlainText')
+      @Secret()
+      apiKey!: string;
     }
     const account = parseInput<AccountDto>({ name: 'Kestrel', apiKey: 'kp_test_1' }, AccountDto);
     assert.equal(account.apiKey, 'kp_test_1');
@@ -201,9 +221,12 @@ describe('views', () => {
 
 describe('groups and conditions', () => {
   class CompanyDto {
-    @Field('leyyo.core.PlainText') kind!: string;
-    @Field('leyyo.core.PlainText | undefined') @Groups(Step, 'create') @Required() taxNo:
-      string | undefined;
+    @Field('leyyo.core.PlainText')
+    kind!: string;
+    @Field('leyyo.core.PlainText | undefined')
+    @Groups(Step, 'create')
+    @Required()
+    taxNo: string | undefined;
     @Field('leyyo.core.PlainText | undefined')
     @ValidateIf((input) => input['kind'] === 'company')
     @Required()
@@ -243,8 +266,11 @@ describe('groups and conditions', () => {
 
   test('[common-t1599] a condition reads the cast value, so a raw shape cannot skip the check', () => {
     class AccountDto {
-      @Field('leyyo.core.PlainText') @Trim() kind!: string;
-      @Field('boolean') isCompany = false;
+      @Field('leyyo.core.PlainText')
+      @Trim()
+      kind!: string;
+      @Field('boolean')
+      isCompany = false;
       @Field('leyyo.core.PlainText | undefined')
       @ValidateIf((input) => input['kind'] === 'company' || input['isCompany'] === true)
       @Required()
@@ -265,7 +291,9 @@ describe('groups and conditions', () => {
 
   test('[common-t1600] undeclared and server-set input never steer a condition', () => {
     class RefundDto {
-      @Field('leyyo.core.PlainText') @ServerSet() role = 'user';
+      @Field('leyyo.core.PlainText')
+      @ServerSet()
+      role = 'user';
       @Field('leyyo.core.PlainText | undefined')
       @ValidateIf((input) => input['role'] !== 'admin' && input['trusted'] !== true)
       @Required()
@@ -293,7 +321,8 @@ describe('groups and conditions', () => {
       })
       @Required()
       note: string | undefined;
-      @Field('leyyo.core.Integer') count = 1;
+      @Field('leyyo.core.Integer')
+      count = 1;
     }
     testMatch.same(
       pathsOf(() => parseInput({ count: '3' }, OrderDto)),
@@ -317,7 +346,9 @@ describe('groups and conditions', () => {
     const Post = postDef.factory(() => postDef.decorate());
     @Api()
     class CompanyApi {
-      @Post() @Input(CompanyDto, { groups: ['craete'] }) create(): void {
+      @Post()
+      @Input(CompanyDto, { groups: ['craete'] })
+      create(): void {
         // never called
       }
     }
@@ -331,13 +362,20 @@ describe('groups and conditions', () => {
 describe('server-set fields', () => {
   test('[common-t1651] a client never sets them, also in nested DTOs; a trusted cast keeps them', () => {
     class StampDto {
-      @Field('leyyo.core.PlainText | undefined') @ServerSet() id: string | undefined;
-      @Field('leyyo.core.PlainText') note!: string;
+      @Field('leyyo.core.PlainText | undefined')
+      @ServerSet()
+      id: string | undefined;
+      @Field('leyyo.core.PlainText')
+      note!: string;
     }
     class LedgerDto {
-      @Field('leyyo.core.PlainText | undefined') @ServerSet() id: string | undefined;
-      @Field(StampDto) head!: StampDto;
-      @Field(generic('List', StampDto)) stamps!: StampDto[];
+      @Field('leyyo.core.PlainText | undefined')
+      @ServerSet()
+      id: string | undefined;
+      @Field(StampDto)
+      head!: StampDto;
+      @Field(generic('List', StampDto))
+      stamps!: StampDto[];
     }
     const input = {
       id: 'l-1',
@@ -359,14 +397,21 @@ describe('server-set fields', () => {
 
 describe('mapped types', () => {
   class CreateUserDto {
-    @Field('leyyo.core.PlainText') @Required() @MinLength(3) name!: string;
-    @Field('leyyo.core.PlainText') @Pii() email!: string;
-    @Field('leyyo.core.Integer') age = 18;
+    @Field('leyyo.core.PlainText')
+    @Required()
+    @MinLength(3)
+    name!: string;
+    @Field('leyyo.core.PlainText')
+    @Pii()
+    email!: string;
+    @Field('leyyo.core.Integer')
+    age = 18;
   }
 
   test('[common-t469] PartialType makes every field optional and keeps the other rules', () => {
     class UpdateUserDto extends PartialType(CreateUserDto) {
-      @Field('boolean | undefined') isActive: boolean | undefined;
+      @Field('boolean | undefined')
+      isActive: boolean | undefined;
     }
     assert.equal(isDto(UpdateUserDto), true);
     const update = parseInput<UpdateUserDto>({ email: 'a@b.c' }, UpdateUserDto);
@@ -390,8 +435,10 @@ describe('mapped types', () => {
     @Strict()
     @NameOrEmail()
     class ContactDto {
-      @Field('leyyo.core.PlainText | undefined') name: string | undefined;
-      @Field('leyyo.core.PlainText | undefined') email: string | undefined;
+      @Field('leyyo.core.PlainText | undefined')
+      name: string | undefined;
+      @Field('leyyo.core.PlainText | undefined')
+      email: string | undefined;
     }
     class UpdateContactDto extends PartialType(ContactDto) {}
     const NameOnly = PickType(ContactDto, ['name']);
@@ -414,8 +461,10 @@ describe('mapped types', () => {
     });
     @StartBeforeEnd()
     class RangeDto {
-      @Field('leyyo.core.Integer') start = 0;
-      @Field('leyyo.core.Integer') end = 0;
+      @Field('leyyo.core.Integer')
+      start = 0;
+      @Field('leyyo.core.Integer')
+      end = 0;
     }
     // A stored range that breaks the rule now is still answered as it is.
     testMatch.like(cast({ start: 5, end: 1 }, RangeDto, { side: 'output' }), { start: 5, end: 1 });
@@ -443,7 +492,8 @@ describe('mapped types', () => {
 
   test('[common-t471] IntersectionType joins two DTOs and refuses shared fields', () => {
     class AddressDto {
-      @Field('leyyo.core.PlainText') city!: string;
+      @Field('leyyo.core.PlainText')
+      city!: string;
     }
     class SignupDto extends IntersectionType(CreateUserDto, AddressDto) {}
     const signup = cast<SignupDto>({ name: 'Ann', email: 'a@b.c', city: 'Rome' }, SignupDto);
@@ -468,7 +518,10 @@ describe('mapped types', () => {
       transform: (value) => (typeof value === 'string' ? value.toLowerCase() : value),
     });
     class SettingsDto {
-      @Field('leyyo.core.PlainText') @Fallback('light') @Lower() theme!: string;
+      @Field('leyyo.core.PlainText')
+      @Fallback('light')
+      @Lower()
+      theme!: string;
     }
     class PatchSettingsDto extends PartialType(SettingsDto) {}
     assert.equal(parseInput<SettingsDto>({}, SettingsDto).theme, 'light');
@@ -491,13 +544,17 @@ describe('mapped types', () => {
 });
 
 class ItemDto {
-  @Field('leyyo.core.PlainText') @MinLength(2) name!: string;
+  @Field('leyyo.core.PlainText')
+  @MinLength(2)
+  name!: string;
 }
 
 @Dto({ params: ['T'] })
 class PageDto<T> {
-  @Field('T[]') items!: T[];
-  @Field('leyyo.core.Integer') total = 0;
+  @Field('T[]')
+  items!: T[];
+  @Field('leyyo.core.Integer')
+  total = 0;
 }
 
 describe('generic DTOs', () => {
@@ -577,7 +634,8 @@ describe('fields without a type', () => {
   test('[common-t478] a type expression that does not parse fails as the class is defined', () => {
     const define = (): unknown =>
       class RiderDto {
-        @Field('Map<leyyo.core.Integer, >') riderAge!: number;
+        @Field('Map<leyyo.core.Integer, >')
+        riderAge!: number;
       };
     assert.throws(define, (e: unknown) => {
       assert.ok(e instanceof DeveloperError);
@@ -591,7 +649,8 @@ describe('fields without a type', () => {
     });
     // Names are resolved at the first use, so a type defined later still works.
     class LaterDto {
-      @Field('velo.rides.NotYetDefined') ride!: unknown;
+      @Field('velo.rides.NotYetDefined')
+      ride!: unknown;
     }
     assert.ok(LaterDto);
   });

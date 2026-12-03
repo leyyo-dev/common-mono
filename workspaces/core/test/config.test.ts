@@ -27,26 +27,43 @@ import {
 import { testMatch, testTool } from '@leyyo/core/testing';
 
 class PoolConfig {
-  @Field('leyyo.core.Integer') max = 10;
-  @Field('leyyo.core.Integer') idleMs = 30_000;
+  @Field('leyyo.core.Integer')
+  max = 10;
+  @Field('leyyo.core.Integer')
+  idleMs = 30_000;
 }
 
 @Config('config.test.Db', { prefix: 'DBT', path: 'config.test.db' })
 class DbConfig {
-  @Field('leyyo.core.PlainText') @Host() host!: string;
-  @Field('leyyo.core.Integer') @Port() port = 5432;
-  @Field('leyyo.core.PlainText') @Secret() @ConfigKey() password!: string;
-  @Field('leyyo.core.Integer') @ConfigKey() poolSize = 10;
-  @Field(PoolConfig) pool!: PoolConfig;
-  @Field('List<leyyo.core.PlainText>') replicas: string[] = [];
-  @Field('Record<leyyo.core.PlainText, leyyo.core.Integer>') limits: Record<string, number> = {};
-  @Field('leyyo.core.PlainText | undefined') @ClearEnv((v) => String(v).startsWith('tmp-')) token:
-    string | undefined;
+  @Field('leyyo.core.PlainText')
+  @Host()
+  host!: string;
+  @Field('leyyo.core.Integer')
+  @Port()
+  port = 5432;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  @ConfigKey()
+  password!: string;
+  @Field('leyyo.core.Integer')
+  @ConfigKey()
+  poolSize = 10;
+  @Field(PoolConfig)
+  pool!: PoolConfig;
+  @Field('List<leyyo.core.PlainText>')
+  replicas: string[] = [];
+  @Field('Record<leyyo.core.PlainText, leyyo.core.Integer>')
+  limits: Record<string, number> = {};
+  @Field('leyyo.core.PlainText | undefined')
+  @ClearEnv((v) => String(v).startsWith('tmp-'))
+  token: string | undefined;
 }
 
 @Config('config.test.Cache', { prefix: 'CACHET', switchable: true })
 class CacheConfig {
-  @Field('leyyo.core.PlainText') @Url({ protocols: ['redis'] }) url = 'redis://localhost';
+  @Field('leyyo.core.PlainText')
+  @Url({ protocols: ['redis'] })
+  url = 'redis://localhost';
 }
 
 @Config('config.test.Guarded', {
@@ -55,9 +72,18 @@ class CacheConfig {
   validate: (v) => Number(v['size']) % 2 === 0,
 })
 class GuardedConfig {
-  @Field('leyyo.core.Integer') @ConfigKey({ validate: (v) => Number(v) <= 100 }) size = 10;
-  @Field('leyyo.core.PlainText') @ConfigKey() @Sealed() url = 'redis://localhost';
-  @Field('leyyo.core.PlainText') @ConfigKey() @Sealed() @Secret() key = 'k';
+  @Field('leyyo.core.Integer')
+  @ConfigKey({ validate: (v) => Number(v) <= 100 })
+  size = 10;
+  @Field('leyyo.core.PlainText')
+  @ConfigKey()
+  @Sealed()
+  url = 'redis://localhost';
+  @Field('leyyo.core.PlainText')
+  @ConfigKey()
+  @Sealed()
+  @Secret()
+  key = 'k';
 }
 
 const ReplicaDb = forkConfig(DbConfig, 'config.test.ReplicaDb', {
@@ -194,7 +220,8 @@ describe('loading', () => {
       () => {
         @Config('config.test.Bad', { prefix: 'npm' })
         class Bad {
-          @Field('leyyo.core.PlainText') x = 'y';
+          @Field('leyyo.core.PlainText')
+          x = 'y';
         }
         return Bad;
       },
@@ -254,7 +281,8 @@ describe('listeners and changes', () => {
   test('[common-t350] @InjectConfig always reads the current values', () => {
     load();
     class Uses {
-      @InjectConfig(DbConfig) accessor db!: DbConfig;
+      @InjectConfig(DbConfig)
+      accessor db!: DbConfig;
     }
     const uses = new Uses();
     assert.equal(uses.db.poolSize, 10);
@@ -304,7 +332,8 @@ describe('listeners and changes', () => {
     );
     @Injectable()
     class Watcher {
-      @OnConfigChange(GuardedConfig, 'key') rotate(): void {
+      @OnConfigChange(GuardedConfig, 'key')
+      rotate(): void {
         // never called
       }
     }
@@ -344,7 +373,8 @@ describe('listeners and changes', () => {
     const seen: string[] = [];
     @Injectable()
     class Pool {
-      @OnConfigChange(DbConfig) resize(c: Record<string, { next: unknown }>): void {
+      @OnConfigChange(DbConfig)
+      resize(c: Record<string, { next: unknown }>): void {
         seen.push(`hook ${Object.keys(c).join(',')}`);
       }
     }
@@ -388,7 +418,9 @@ describe('listeners and changes', () => {
     load();
     @Config('config.test.Late', { prefix: 'LATET', path: 'config.test.late' })
     class LateConfig {
-      @Field('leyyo.core.Integer') @ConfigKey() size = 5;
+      @Field('leyyo.core.Integer')
+      @ConfigKey()
+      size = 5;
     }
     const stage = changes().stage('change', { 'config.test.late': { size: 8 } });
     testMatch.same(
@@ -464,10 +496,18 @@ describe('remote sources and common values', () => {
 
 describe('built-in validators', () => {
   class Target {
-    @Field('leyyo.core.Integer') @Port() port = 1;
-    @Field('leyyo.core.PlainText') @Url({ protocols: ['https'] }) url = 'https://x.io';
-    @Field('leyyo.core.PlainText') @Email() email = 'a@b.co';
-    @Field('leyyo.core.PlainText') @Host() host = 'api.example.com';
+    @Field('leyyo.core.Integer')
+    @Port()
+    port = 1;
+    @Field('leyyo.core.PlainText')
+    @Url({ protocols: ['https'] })
+    url = 'https://x.io';
+    @Field('leyyo.core.PlainText')
+    @Email()
+    email = 'a@b.co';
+    @Field('leyyo.core.PlainText')
+    @Host()
+    host = 'api.example.com';
   }
   const fails = (values: Record<string, unknown>): string[] => {
     try {
@@ -491,10 +531,15 @@ describe('built-in validators', () => {
 
   test('[common-t360] give their JSON Schema; protocols of a URL become a pattern', () => {
     class Schemas {
-      @Field('leyyo.core.PlainText') @Url() any = 'x://y';
-      @Field('leyyo.core.PlainText') @Url({ protocols: ['https', 'http', 'git+ssh'] }) web =
-        'https://x.io';
-      @Field('leyyo.core.PlainText') @Host() host = 'api.example.com';
+      @Field('leyyo.core.PlainText')
+      @Url()
+      any = 'x://y';
+      @Field('leyyo.core.PlainText')
+      @Url({ protocols: ['https', 'http', 'git+ssh'] })
+      web = 'https://x.io';
+      @Field('leyyo.core.PlainText')
+      @Host()
+      host = 'api.example.com';
     }
     const schemaOf = (name: string): unknown => {
       const rule = fieldsOf(Schemas).find((f) => f.name === name)?.validators[0];

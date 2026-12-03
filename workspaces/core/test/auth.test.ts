@@ -14,8 +14,10 @@ import {
 } from '@leyyo/core';
 
 class Payslip {
-  @Field('string') name!: string;
-  @Field('number') salary!: number;
+  @Field('string')
+  name!: string;
+  @Field('number')
+  salary!: number;
 }
 
 afterEach(() => {

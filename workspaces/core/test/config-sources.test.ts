@@ -22,11 +22,21 @@ const dir = join(import.meta.dirname, 'fixtures', 'config');
 
 @Config('node.test.Service', { prefix: 'NODE_TEST', path: 'node.test.service' })
 class ServiceConfig {
-  @Field('leyyo.core.PlainText') @ConfigKey() host!: string;
-  @Field('leyyo.core.Integer') @ConfigKey() port = 80;
-  @Field('List<leyyo.core.PlainText>') @ConfigKey() tags: string[] = [];
-  @Field('leyyo.core.PlainText | undefined') @ConfigKey() url: string | undefined;
-  @Field('leyyo.core.PlainText | undefined') @Secret() apiKey: string | undefined;
+  @Field('leyyo.core.PlainText')
+  @ConfigKey()
+  host!: string;
+  @Field('leyyo.core.Integer')
+  @ConfigKey()
+  port = 80;
+  @Field('List<leyyo.core.PlainText>')
+  @ConfigKey()
+  tags: string[] = [];
+  @Field('leyyo.core.PlainText | undefined')
+  @ConfigKey()
+  url: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Secret()
+  apiKey: string | undefined;
 }
 
 afterEach(() => {

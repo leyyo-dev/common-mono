@@ -410,7 +410,9 @@ describe('inheritance', () => {
     const Audited = auditedDef.factory(() => auditedDef.decorate());
     @Audited()
     class OrderDto {
-      @Field('leyyo.core.PlainText') @Email() email!: string;
+      @Field('leyyo.core.PlainText')
+      @Email()
+      email!: string;
     }
     @Audited()
     @Injectable()
@@ -439,7 +441,9 @@ describe('inheritance', () => {
 
   test('[common-t964] the validators are dropped as a group by their tag; the type check stays', () => {
     class RiderDto {
-      @Field('leyyo.core.PlainText') @Email() email!: string;
+      @Field('leyyo.core.PlainText')
+      @Email()
+      email!: string;
     }
     @ClearProto({ tags: ['validator'] })
     class ImportedRiderDto extends RiderDto {}

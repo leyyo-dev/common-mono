@@ -59,7 +59,8 @@ describe('lifecycle extensions', () => {
     const steps: string[] = [];
     @Injectable()
     class Store {
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         steps.push('shutdown');
       }
     }

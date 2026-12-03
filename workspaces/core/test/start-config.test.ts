@@ -20,17 +20,20 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 
 @Config('start.test.KafkaConfig', { prefix: 'SC_KAFKA', onDemand: true })
 class KafkaConfig {
-  @Field('leyyo.core.PlainText') brokers!: string;
+  @Field('leyyo.core.PlainText')
+  brokers!: string;
 }
 
 @Config('start.test.PostgresConfig', { prefix: 'SC_POSTGRES', onDemand: true })
 class PostgresConfig {
-  @Field('leyyo.core.PlainText') host!: string;
+  @Field('leyyo.core.PlainText')
+  host!: string;
 }
 
 @Config('start.test.AppConfig', { prefix: 'SC_APP' })
 class AppConfig {
-  @Field('leyyo.core.PlainText') region!: string;
+  @Field('leyyo.core.PlainText')
+  region!: string;
 }
 
 /** The keys a `ConfigLoadError` names, sorted. */
@@ -88,7 +91,8 @@ describe('the config of a start', () => {
     const postgres = configure(PostgresConfig, 'sql', 'fleet');
     @Injectable()
     class Drivers {
-      @OnBootstrap() open(): void {
+      @OnBootstrap()
+      open(): void {
         sourceSettings.read(kafka, { area: 'broker', name: 'main' });
         opened.push('broker');
         sourceSettings.read(postgres, { area: 'sql', name: 'fleet' });
@@ -112,7 +116,8 @@ describe('the config of a start', () => {
     const reads: string[] = [];
     @Injectable()
     class Drivers {
-      @OnBootstrap() open(): void {
+      @OnBootstrap()
+      open(): void {
         // An outbound connection left for its first use: its config is still read at start.
         connections.register({
           area: 'broker',
@@ -243,7 +248,8 @@ describe('the config of a start', () => {
     });
     @Injectable()
     class Fleet {
-      @OnBootstrap() open(): void {
+      @OnBootstrap()
+      open(): void {
         // A section read in a hook, not demanded before the start: its error is wrapped.
         config.get(PostgresConfig);
       }

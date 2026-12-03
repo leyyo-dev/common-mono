@@ -97,7 +97,8 @@ describe('@Infer', () => {
     @Infer()
     @Fqn('velo.infer.Wins')
     class Wins {
-      @Field('number') size!: number;
+      @Field('number')
+      size!: number;
       rest!: boolean;
     }
     testMatch.same(
@@ -125,7 +126,8 @@ describe('@Infer', () => {
     @Infer()
     @Fqn('velo.infer.Site')
     class Site {
-      @Url({ protocols: ['https'] }) url!: string;
+      @Url({ protocols: ['https'] })
+      url!: string;
     }
     assert.throws(() => parseInput({ url: 'http://a.b' }, Site), ValidationError);
     testMatch.same(parseInput<Site>({ url: 'https://a.b' }, Site).url, 'https://a.b');
@@ -203,7 +205,8 @@ describe('@Infer', () => {
 describe('format types', () => {
   test('[common-t746] a validator FQN in @Field casts to its primitive and checks the value', () => {
     class Server {
-      @Field('leyyo.core.Port') port!: number;
+      @Field('leyyo.core.Port')
+      port!: number;
     }
     testMatch.same(parseInput<Server>({ port: '8080' }, Server).port, 8080);
     assert.throws(() => parseInput({ port: 70000 }, Server), ValidationError);
@@ -219,26 +222,33 @@ function pathsOf(run: () => unknown): readonly string[] {
 
 @Fqn('velo.ops.Line')
 class Line {
-  @Field('string') sku!: string;
-  @Field('number') quantity!: number;
+  @Field('string')
+  sku!: string;
+  @Field('number')
+  quantity!: number;
 }
 
 @Fqn('velo.ops.Order')
 class Order {
-  @Field('string') id!: string;
-  @Field('number | undefined') total?: number;
-  @Field('velo.ops.Line[]') lines!: Line[];
+  @Field('string')
+  id!: string;
+  @Field('number | undefined')
+  total?: number;
+  @Field('velo.ops.Line[]')
+  lines!: Line[];
 }
 
 @Fqn('velo.ops.Audited')
 class Audited {
-  @Field('string') by!: string;
+  @Field('string')
+  by!: string;
 }
 
 describe('utility types in the type expression', () => {
   test('[common-t747] Partial makes every field of a DTO optional', () => {
     class Patch {
-      @Field('Partial<velo.ops.Order>') patch!: Partial<Order>;
+      @Field('Partial<velo.ops.Order>')
+      patch!: Partial<Order>;
     }
     const patch = parseInput<Patch>({ patch: { total: 3 } }, Patch).patch;
     testMatch.same([patch.id, patch.total, patch.lines], [undefined, 3, undefined]);
@@ -246,8 +256,10 @@ describe('utility types in the type expression', () => {
 
   test('[common-t748] Pick and Omit keep or drop the named fields', () => {
     class Views {
-      @Field("Pick<velo.ops.Order, 'id' | 'total'>") pick!: Pick<Order, 'id' | 'total'>;
-      @Field("Omit<velo.ops.Order, 'lines'>") omit!: Omit<Order, 'lines'>;
+      @Field("Pick<velo.ops.Order, 'id' | 'total'>")
+      pick!: Pick<Order, 'id' | 'total'>;
+      @Field("Omit<velo.ops.Order, 'lines'>")
+      omit!: Omit<Order, 'lines'>;
     }
     const views = parseInput<Views>(
       { pick: { id: 'a', total: 1, lines: [] }, omit: { id: 'b', lines: [] } },
@@ -259,14 +271,16 @@ describe('utility types in the type expression', () => {
 
   test('[common-t749] Required takes undefined out of the optional fields', () => {
     class Full {
-      @Field("Required<Pick<velo.ops.Order, 'id' | 'total'>>") full!: Required<Order>;
+      @Field("Required<Pick<velo.ops.Order, 'id' | 'total'>>")
+      full!: Required<Order>;
     }
     assert.ok(pathsOf(() => parseInput({ full: { id: 'a' } }, Full)).includes('$.full.total'));
   });
 
   test('[common-t750] NonNullable takes undefined and null out of a type', () => {
     class Strict {
-      @Field('NonNullable<string | undefined | null>') name!: string;
+      @Field('NonNullable<string | undefined | null>')
+      name!: string;
     }
     testMatch.same(
       pathsOf(() => parseInput({ name: null }, Strict)),
@@ -276,7 +290,8 @@ describe('utility types in the type expression', () => {
 
   test('[common-t751] an intersection of DTOs keeps the fields of both', () => {
     class Both {
-      @Field('velo.ops.Audited & Pick<velo.ops.Order, "id">') both!: Audited & Pick<Order, 'id'>;
+      @Field('velo.ops.Audited & Pick<velo.ops.Order, "id">')
+      both!: Audited & Pick<Order, 'id'>;
     }
     const both = parseInput<Both>({ both: { by: 'u', id: 'x', other: 1 } }, Both).both;
     testMatch.same(Object.keys(both).sort(), ['by', 'id']);
@@ -284,7 +299,8 @@ describe('utility types in the type expression', () => {
 
   test('[common-t752] nested forms report their problems at their path', () => {
     class Patch {
-      @Field('Partial<velo.ops.Order>') patch!: Partial<Order>;
+      @Field('Partial<velo.ops.Order>')
+      patch!: Partial<Order>;
     }
     testMatch.same(
       pathsOf(() => parseInput({ patch: { lines: [{ sku: 'a', quantity: 'many' }] } }, Patch)),
@@ -294,7 +310,8 @@ describe('utility types in the type expression', () => {
 
   test('[common-t753] a utility type over something that is no DTO is a developer error', () => {
     class Wrong {
-      @Field('Partial<string>') x!: string;
+      @Field('Partial<string>')
+      x!: string;
     }
     assert.equal(
       testTool.codeOf(() => parseInput({ x: 'a' }, Wrong)),
@@ -306,10 +323,14 @@ describe('utility types in the type expression', () => {
 describe('ReplaceFields, the form of a mapped type alias', () => {
   @Fqn('velo.ops.Pause')
   class Pause {
-    @Field('string') reason!: string;
-    @Field('date') at!: Date;
-    @Field('date | undefined') until?: Date;
-    @Field('string | date') note!: string | Date;
+    @Field('string')
+    reason!: string;
+    @Field('date')
+    at!: Date;
+    @Field('date | undefined')
+    until?: Date;
+    @Field('string | date')
+    note!: string | Date;
   }
 
   test('[common-t1573] a field inside From gets To and keeps being optional; the others stay', () => {
@@ -351,7 +372,8 @@ describe('ReplaceFields, the form of a mapped type alias', () => {
     }
     testMatch.same(parseInput<Patch>({ pause: { at: 'later' } }, Patch).pause.at, 'later');
     class Wrong {
-      @Field('ReplaceFields<string, date, string>') x!: string;
+      @Field('ReplaceFields<string, date, string>')
+      x!: string;
     }
     assert.equal(
       testTool.codeOf(() => parseInput({ x: 'a' }, Wrong)),
@@ -366,7 +388,8 @@ describe('the records of the core', () => {
     packageAssets.add('@leyyo/core', new URL('../src/guard.ts', import.meta.url).href);
     typeRecords.$testReset();
     class Notice {
-      @Field('leyyo.core.PublicError') error!: { name: string };
+      @Field('leyyo.core.PublicError')
+      error!: { name: string };
     }
     const notice = parseInput<Notice>(
       { error: { name: 'x.Failed', message: 'm', params: { a: 1 }, items: [] } },
@@ -438,7 +461,8 @@ describe('shapes', () => {
       },
     });
     class Request {
-      @Field('velo.shape.CreateOrder') body!: { id: string; total: number };
+      @Field('velo.shape.CreateOrder')
+      body!: { id: string; total: number };
     }
     const body = parseInput<Request>({ body: { id: 'a', total: 2, extra: true } }, Request).body;
     assert.equal(Object.getPrototypeOf(body), Object.prototype);
@@ -537,8 +561,10 @@ describe('class-level rules', () => {
   test('[common-t760] a validator with the class target checks the whole input of the DTO', () => {
     @HasAny(['email', 'phone'])
     class Contact {
-      @Field('string | undefined') email?: string;
-      @Field('string | undefined') phone?: string;
+      @Field('string | undefined')
+      email?: string;
+      @Field('string | undefined')
+      phone?: string;
     }
     testMatch.same(parseInput<Contact>({ phone: '1' }, Contact).phone, '1');
     testMatch.same(
@@ -564,7 +590,8 @@ describe('class-level rules', () => {
     });
     @MinWidth(640)
     class Image {
-      @Field('number') width!: number;
+      @Field('number')
+      width!: number;
     }
     const error = testTool.errorOf(() => parseInput({ width: 64 }, Image)) as ValidationError;
     assert.ok(error instanceof ValidationError);
@@ -580,7 +607,8 @@ describe('class-level rules', () => {
       },
     });
     class Request {
-      @Field('velo.shape.Reach') reach!: object;
+      @Field('velo.shape.Reach')
+      reach!: object;
     }
     testMatch.same(
       pathsOf(() => parseInput({ reach: {} }, Request)),
@@ -627,7 +655,8 @@ describe('class-level rules', () => {
     });
     defineShape<{ note?: string }>('velo.shape.Invoice', {}, [NoNote()]);
     class Request {
-      @Field('velo.shape.Invoice') invoice!: object;
+      @Field('velo.shape.Invoice')
+      invoice!: object;
     }
     const good = { net: { cur: 'TRY' }, vat: { cur: 'TRY' }, rate: 20 };
     testMatch.same(parseInput<Request>({ invoice: good }, Request).invoice, good);
@@ -674,7 +703,8 @@ describe('undeclared fields, limits and marks', () => {
   test('[common-t763] by default undeclared fields are dropped and logged by key, once a minute', () => {
     const lines = logger.$testCapture();
     class Plain {
-      @Field('string') name!: string;
+      @Field('string')
+      name!: string;
     }
     const value = parseInput<Plain>({ name: 'a', role: 'admin' }, Plain);
     assert.ok(!('role' in value));
@@ -690,15 +720,18 @@ describe('undeclared fields, limits and marks', () => {
   test('[common-t764] @AllowExtraProperties keeps them, @Strict and extra reject refuse them', () => {
     @AllowExtraProperties()
     class Open {
-      @Field('string') name!: string;
+      @Field('string')
+      name!: string;
     }
     @Strict()
     class Closed {
-      @Field('string') name!: string;
+      @Field('string')
+      name!: string;
     }
     @Dto({ extra: 'reject' })
     class Rejecting {
-      @Field('string') name!: string;
+      @Field('string')
+      name!: string;
     }
     testMatch.same(
       (parseInput<Open>({ name: 'a', meta: { x: 1 } }, Open) as Open & { meta: unknown }).meta,
@@ -719,14 +752,16 @@ describe('undeclared fields, limits and marks', () => {
       'velo.limits.Loose': { extra: 'allow', fields: { a: { type: 'string' } } },
     });
     class Plain {
-      @Field('string') name!: string;
+      @Field('string')
+      name!: string;
     }
     testMatch.same(
       pathsOf(() => parseInput({ name: 'a', x: 1 }, Plain, { extra: 'reject' })),
       ['$.x'],
     );
     class Holder {
-      @Field('velo.limits.Loose') loose!: Record<string, unknown>;
+      @Field('velo.limits.Loose')
+      loose!: Record<string, unknown>;
     }
     testMatch.same(parseInput<Holder>({ loose: { a: 'b', c: 1 } }, Holder).loose, {
       a: 'b',
@@ -736,8 +771,10 @@ describe('undeclared fields, limits and marks', () => {
 
   test('[common-t766] too many items or keys are reported, never walked', () => {
     class Bulk {
-      @Field('number[]') items!: number[];
-      @Field('Record<string, number>') map!: Record<string, number>;
+      @Field('number[]')
+      items!: number[];
+      @Field('Record<string, number>')
+      map!: Record<string, number>;
     }
     testMatch.same(
       pathsOf(() => parseInput({ items: [1, 2, 3], map: {} }, Bulk, { maxItems: 2 })),
@@ -751,8 +788,11 @@ describe('undeclared fields, limits and marks', () => {
 
   test('[common-t767] a server-set field ignores its input value', () => {
     class Item {
-      @ServerSet() @Field('string | undefined') id?: string;
-      @Field('string') name!: string;
+      @ServerSet()
+      @Field('string | undefined')
+      id?: string;
+      @Field('string')
+      name!: string;
     }
     const item = parseInput<Item>({ id: 'forged', name: 'a' }, Item);
     testMatch.same([item.id, item.name], [undefined, 'a']);
@@ -762,7 +802,8 @@ describe('undeclared fields, limits and marks', () => {
       },
     });
     class Holder {
-      @Field('velo.limits.Row') row!: { id?: string; name: string };
+      @Field('velo.limits.Row')
+      row!: { id?: string; name: string };
     }
     testMatch.same(parseInput<Holder>({ row: { id: 'x', name: 'n' } }, Holder).row, {
       id: undefined,
@@ -780,7 +821,8 @@ describe('undeclared fields, limits and marks', () => {
       },
     });
     class Holder {
-      @Field('velo.limits.Page') page!: { limit: number; token?: string };
+      @Field('velo.limits.Page')
+      page!: { limit: number; token?: string };
     }
     testMatch.same(parseInput<Holder>({ page: {} }, Holder).page.limit, 10);
     const shape = shapeClassOf('velo.limits.Page');
@@ -826,7 +868,8 @@ describe('undeclared fields, limits and marks', () => {
   test('[common-t769] a cast of an answer logs its dropped fields as output, apart from the input', () => {
     const lines = logger.$testCapture();
     class Shared {
-      @Field('string') name!: string;
+      @Field('string')
+      name!: string;
     }
     parseInput({ name: 'a', role: 'admin' }, Shared);
     const answer = cast<Shared>({ name: 'b', secret: 'x' }, Shared, { side: 'output' });
@@ -844,9 +887,14 @@ describe('undeclared fields, limits and marks', () => {
   test('[common-t770] a server-set field of a required type takes no input and is not checked before the server sets it', () => {
     // A Velo order: the server gives the id and the total; the caller sends the bike only.
     class Order {
-      @Field('leyyo.core.PlainText') @ServerSet() id!: string;
-      @Field('leyyo.core.Integer') @ServerSet() total!: number;
-      @Field('leyyo.core.PlainText') bikeId!: string;
+      @Field('leyyo.core.PlainText')
+      @ServerSet()
+      id!: string;
+      @Field('leyyo.core.Integer')
+      @ServerSet()
+      total!: number;
+      @Field('leyyo.core.PlainText')
+      bikeId!: string;
     }
     const order = parseInput<Order>({ id: 'forged', total: 1, bikeId: 'velo-urban-3' }, Order);
     testMatch.same([order.id, order.total, order.bikeId], [undefined, undefined, 'velo-urban-3']);
@@ -859,8 +907,10 @@ describe('undeclared fields, limits and marks', () => {
     // A Velo bike as the API answers it; the row of the store has a column the API does not show.
     @Strict()
     class BikeView {
-      @Field('leyyo.core.PlainText') id!: string;
-      @Field('leyyo.core.PlainText') model!: string;
+      @Field('leyyo.core.PlainText')
+      id!: string;
+      @Field('leyyo.core.PlainText')
+      model!: string;
     }
     assert.ok(
       pathsOf(() => parseInput({ id: 'b-1', model: 'Urban 3', cost: 410 }, BikeView)).length > 0,
@@ -894,7 +944,8 @@ describe('union aliases', () => {
       },
     });
     class Checkout {
-      @Field('velo.pay.Payment') payment!: Record<string, unknown>;
+      @Field('velo.pay.Payment')
+      payment!: Record<string, unknown>;
     }
     testMatch.same(
       parseInput<Checkout>({ payment: { kind: 'transfer', iban: 'TR1', number: 'x' } }, Checkout)
@@ -918,7 +969,8 @@ describe('union aliases', () => {
       'velo.pay.AorB': { alias: 'velo.pay.A | velo.pay.B' },
     });
     class Holder {
-      @Field('velo.pay.AorB') value!: Record<string, unknown>;
+      @Field('velo.pay.AorB')
+      value!: Record<string, unknown>;
     }
     testMatch.same(parseInput<Holder>({ value: { b: 2 } }, Holder).value, { b: 2 });
   });
@@ -927,8 +979,10 @@ describe('union aliases', () => {
 describe('PlainText and Integer', () => {
   test('[common-t774] they cast as text and integer do', () => {
     class Form {
-      @Field('leyyo.core.PlainText') name!: string;
-      @Field('leyyo.core.Integer') age!: number;
+      @Field('leyyo.core.PlainText')
+      name!: string;
+      @Field('leyyo.core.Integer')
+      age!: number;
     }
     const form = parseInput<Form>({ name: '  Ada ', age: '36' }, Form);
     testMatch.same([form.name, form.age], ['Ada', 36]);
@@ -948,7 +1002,8 @@ describe('PlainText and Integer', () => {
       },
     });
     class Holder {
-      @Field('velo.fmt.Person') person!: { name: string; age: number };
+      @Field('velo.fmt.Person')
+      person!: { name: string; age: number };
     }
     testMatch.same(parseInput<Holder>({ person: { name: 'Ada' } }, Holder).person.age, 20);
     testMatch.same(
@@ -981,8 +1036,10 @@ describe('the options of a format in a @Field', () => {
     @Fqn('velo.opts.Page')
     class Recorded {}
     class Written {
-      @Field('leyyo.core.Integer<{ min: 1, max: 100, default: 2 }>') limit!: number;
-      @Field("leyyo.core.PlainText<{ 'max': 3, singleLine: true, }>") name!: string;
+      @Field('leyyo.core.Integer<{ min: 1, max: 100, default: 2 }>')
+      limit!: number;
+      @Field("leyyo.core.PlainText<{ 'max': 3, singleLine: true, }>")
+      name!: string;
     }
     testMatch.same(recordOf(Written), recordOf(Recorded));
     testMatch.same(
@@ -1033,7 +1090,8 @@ describe('the options of a format in a @Field', () => {
       const error = testTool.errorOf(
         () =>
           class Holder {
-            @Field(type) value!: unknown;
+            @Field(type)
+            value!: unknown;
           },
       );
       assert.ok(error instanceof DeveloperError);

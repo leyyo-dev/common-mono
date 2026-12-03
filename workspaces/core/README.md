@@ -1009,7 +1009,8 @@ Inside a call, `asl.defer(promise)` keeps work going after the answer:
 ```ts
 @Injectable()
 class OrderService {
-  @Inject(AuditLog) accessor audit!: AuditLog;
+  @Inject(AuditLog)
+  accessor audit!: AuditLog;
 
   async place(input: OrderInput): Promise<Order> {
     const order = await this.store.insert(input);
@@ -2361,7 +2362,8 @@ export const IsReturnTime = defineValidator({
 });
 
 class RentalReturnDto {
-  @Field('velo.rental.IsReturnTime') returnedAt!: Date;
+  @Field('velo.rental.IsReturnTime')
+  returnedAt!: Date;
 }
 ```
 

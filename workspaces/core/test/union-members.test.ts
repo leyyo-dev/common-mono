@@ -19,10 +19,12 @@ function codeOf(cls: abstract new (...args: never[]) => unknown): string | undef
 describe('members that hold each other', () => {
   test('[common-t1125] a format with its own primitive is a developer error', () => {
     class Contact {
-      @Field('string | leyyo.core.Email') to!: string;
+      @Field('string | leyyo.core.Email')
+      to!: string;
     }
     class Count {
-      @Field('number | leyyo.core.Integer | undefined') n?: number;
+      @Field('number | leyyo.core.Integer | undefined')
+      n?: number;
     }
     assert.equal(codeOf(Contact), 'leyyo.core.type.held-member');
     assert.equal(codeOf(Count), 'leyyo.core.type.held-member');
@@ -33,14 +35,16 @@ describe('members that hold each other', () => {
 
   test('[common-t1126] two spellings of one type are a developer error, also inside a list', () => {
     class Tags {
-      @Field('Map<string, List<string> | string[]>') tags!: Map<string, string[]>;
+      @Field('Map<string, List<string> | string[]>')
+      tags!: Map<string, string[]>;
     }
     assert.equal(codeOf(Tags), 'leyyo.core.type.held-member');
   });
 
   test('[common-t1127] different formats and different runtime types stay', () => {
     class Fine {
-      @Field('leyyo.core.Email | leyyo.core.Url | string[] | Set<string>') value!: unknown;
+      @Field('leyyo.core.Email | leyyo.core.Url | string[] | Set<string>')
+      value!: unknown;
     }
     assert.equal(codeOf(Fine), undefined);
   });

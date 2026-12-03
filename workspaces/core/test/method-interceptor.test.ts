@@ -50,7 +50,9 @@ const AlwaysInner = innerDef.factory(() => innerDef.decorate());
 describe('method interceptors', () => {
   test('[common-t863] wrap a method in their written order, the first outermost; next passes arguments', () => {
     class Calc {
-      @Outer('a') @Double() add(x: number, y: number): number {
+      @Outer('a')
+      @Double()
+      add(x: number, y: number): number {
         log.push('add');
         return x + y;
       }
@@ -62,7 +64,9 @@ describe('method interceptors', () => {
 
   test('[common-t864] after puts an interceptor inside another whatever the written order', () => {
     class Svc {
-      @AlwaysInner() @Outer('b') run(): string {
+      @AlwaysInner()
+      @Outer('b')
+      run(): string {
         log.push('run');
         return 'ok';
       }
@@ -74,10 +78,12 @@ describe('method interceptors', () => {
 
   test('[common-t1703] the chain is planned once per class and method, not on every call', () => {
     class Counter {
-      @Outer('c') count(): number {
+      @Outer('c')
+      count(): number {
         return 1;
       }
-      @Outer('d') other(): number {
+      @Outer('d')
+      other(): number {
         return 2;
       }
     }
@@ -103,7 +109,8 @@ describe('method interceptors', () => {
     @Injectable()
     class Flaky {
       failures = 2;
-      @Retry(3) async load(): Promise<string> {
+      @Retry(3)
+      async load(): Promise<string> {
         await Promise.resolve();
         if (this.failures-- > 0) {
           throw new Error('down');
@@ -142,7 +149,8 @@ describe('method interceptors', () => {
         class Batch {
           size = 10;
 
-          @Retry(3) static async load(): Promise<string> {
+          @Retry(3)
+          static async load(): Promise<string> {
             await Promise.resolve();
             return 'x';
           }
@@ -156,7 +164,9 @@ describe('method interceptors', () => {
         class Tools {
           scale = 1;
 
-          @Outer('s') @Double() static add(x: number): number {
+          @Outer('s')
+          @Double()
+          static add(x: number): number {
             return x;
           }
         }

@@ -20,7 +20,8 @@ export class Pool {
 @Fqn('unit-test.broken.Broken')
 @Injectable()
 export class Broken {
-  @Inject(Pool) accessor pool!: Pool;
+  @Inject(Pool)
+  accessor pool!: Pool;
 
   /** Fails while the switch is on. */
   @OnBootstrap()

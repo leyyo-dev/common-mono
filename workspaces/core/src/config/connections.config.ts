@@ -12,5 +12,6 @@ export class ConnectionsConfig {
    * (its `probe`, else its `open`) may take. One that takes longer is logged, given up and tried
    * again later, so a driver without a timeout of its own never stops the tries.
    */
-  @Field('leyyo.core.Integer') probeTimeoutMs = DEFAULT_PROBE_TIMEOUT_MS;
+  @Field('leyyo.core.Integer')
+  probeTimeoutMs = DEFAULT_PROBE_TIMEOUT_MS;
 }

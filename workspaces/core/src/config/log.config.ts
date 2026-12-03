@@ -13,12 +13,20 @@ import type { LogLevel } from '../log/log-level.ts';
  */
 @Config('leyyo.core.LogConfig', { prefix: 'LOG' })
 export class LogConfig {
-  @Field('leyyo.core.LogLevel') level: LogLevel = 'info';
-  @Field('leyyo.core.LogFormat | undefined') format: LogFormat | undefined;
-  @Field('List<leyyo.core.PlainText>') piiKeys: string[] = [];
-  @Field('leyyo.core.Integer | undefined') maxString: number | undefined;
-  @Field('leyyo.core.Integer | undefined') maxItems: number | undefined;
-  @Field('leyyo.core.Integer | undefined') maxKeys: number | undefined;
-  @Field('leyyo.core.Integer | undefined') maxDepth: number | undefined;
-  @Field('leyyo.core.Integer | undefined') maxLine: number | undefined;
+  @Field('leyyo.core.LogLevel')
+  level: LogLevel = 'info';
+  @Field('leyyo.core.LogFormat | undefined')
+  format: LogFormat | undefined;
+  @Field('List<leyyo.core.PlainText>')
+  piiKeys: string[] = [];
+  @Field('leyyo.core.Integer | undefined')
+  maxString: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  maxItems: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  maxKeys: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  maxDepth: number | undefined;
+  @Field('leyyo.core.Integer | undefined')
+  maxLine: number | undefined;
 }

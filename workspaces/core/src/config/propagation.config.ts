@@ -11,5 +11,6 @@ import { Config } from './decorators.ts';
  */
 @Config('leyyo.core.PropagationConfig', { prefix: 'PROPAGATION' })
 export class PropagationConfig {
-  @Field('List<leyyo.core.PlainText>') trustedKinds: string[] = [];
+  @Field('List<leyyo.core.PlainText>')
+  trustedKinds: string[] = [];
 }

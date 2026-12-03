@@ -55,13 +55,16 @@ describe('tasks', () => {
     const steps: string[] = [];
     @Injectable()
     class Store {
-      @OnBootstrap() open(): void {
+      @OnBootstrap()
+      open(): void {
         steps.push('bootstrap');
       }
-      @OnReady() serve(): void {
+      @OnReady()
+      serve(): void {
         steps.push('ready');
       }
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         steps.push('shutdown');
       }
     }
@@ -101,10 +104,12 @@ describe('tasks', () => {
     const steps: string[] = [];
     @Injectable()
     class Store {
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         steps.push('shutdown');
       }
-      @OnBootstrap() open(): void {
+      @OnBootstrap()
+      open(): void {
         steps.push('bootstrap');
       }
     }

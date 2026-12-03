@@ -6,20 +6,25 @@ import { Body } from './source.ts';
 @Fqn('leyyo.http.HttpFilterCondition')
 export class HttpFilterCondition {
   /** A field of the record, dotted for a nested one. */
-  @Field('leyyo.core.PlainText') name!: string;
+  @Field('leyyo.core.PlainText')
+  name!: string;
   /** `eq`, `in`, `starts`, `true`, ...: which ones depends on the field's type. */
-  @Field('leyyo.core.PlainText') op!: string;
+  @Field('leyyo.core.PlainText')
+  op!: string;
   /** None, one, two (a range) or any number, as the operator takes. */
-  @Field('unknown[] | undefined') values?: unknown[];
+  @Field('unknown[] | undefined')
+  values?: unknown[];
 }
 
 /** One field a list is sorted by. */
 @Fqn('leyyo.http.HttpFilterOrder')
 export class HttpFilterOrder {
   /** A field of the record, dotted for a nested one. */
-  @Field('leyyo.core.PlainText') name!: string;
+  @Field('leyyo.core.PlainText')
+  name!: string;
   /** `asc` or `desc`. */
-  @Field('leyyo.core.PlainText') direction!: string;
+  @Field('leyyo.core.PlainText')
+  direction!: string;
 }
 
 /**
@@ -29,11 +34,17 @@ export class HttpFilterOrder {
 @Fqn('leyyo.http.HttpFilterRequest')
 export class HttpFilterRequest extends PageQuery {
   /** Free text, looked for in every text field of the record (case-insensitive). */
-  @Body() @Field('leyyo.core.PlainText | undefined') query?: string;
+  @Body()
+  @Field('leyyo.core.PlainText | undefined')
+  query?: string;
   /** The conditions, joined with AND. */
-  @Body() @Field('leyyo.http.HttpFilterCondition[] | undefined') where?: HttpFilterCondition[];
+  @Body()
+  @Field('leyyo.http.HttpFilterCondition[] | undefined')
+  where?: HttpFilterCondition[];
   /** The sort, its first field first. */
-  @Body() @Field('leyyo.http.HttpFilterOrder[] | undefined') orderBy?: HttpFilterOrder[];
+  @Body()
+  @Field('leyyo.http.HttpFilterOrder[] | undefined')
+  orderBy?: HttpFilterOrder[];
 }
 
 /** The type of a field a list may be filtered and sorted by. */

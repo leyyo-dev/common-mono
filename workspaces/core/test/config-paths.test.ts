@@ -17,15 +17,25 @@ class WorkOrdersConfig {
   @Field('leyyo.core.Integer')
   @ConfigKey({ validate: (next) => Number(next) <= 120 })
   timeout = 30;
-  @Field('leyyo.core.Integer') @ConfigKey() maxBatch = 100;
-  @Field('leyyo.core.PlainText') @ConfigKey('db_host') @Sealed() dbHost = 'localhost';
-  @Field('List<leyyo.core.PlainText>') @ConfigKey() lines: string[] = [];
-  @Field('leyyo.core.PlainText') region = 'eu';
+  @Field('leyyo.core.Integer')
+  @ConfigKey()
+  maxBatch = 100;
+  @Field('leyyo.core.PlainText')
+  @ConfigKey('db_host')
+  @Sealed()
+  dbHost = 'localhost';
+  @Field('List<leyyo.core.PlainText>')
+  @ConfigKey()
+  lines: string[] = [];
+  @Field('leyyo.core.PlainText')
+  region = 'eu';
 }
 
 @Config('paths.test.Plain', { prefix: 'PT_PLAIN', path: 'mrp.plain' })
 class PlainConfig {
-  @Field('leyyo.core.Integer') @ConfigKey() retryCount = 3;
+  @Field('leyyo.core.Integer')
+  @ConfigKey()
+  retryCount = 3;
 }
 
 afterEach(() => {
@@ -106,7 +116,9 @@ describe('setup mistakes (last: they stay registered)', () => {
   test('[common-t328] a @ConfigKey needs a section path; two sections cannot share one', () => {
     @Config('paths.test.NoPath', { prefix: 'PT_NO_PATH' })
     class NoPathConfig {
-      @Field('leyyo.core.Integer') @ConfigKey() size = 1;
+      @Field('leyyo.core.Integer')
+      @ConfigKey()
+      size = 1;
     }
     assert.equal(
       testTool.codeOf(() => config.load({ sources: [] })),

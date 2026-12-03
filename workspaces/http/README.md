@@ -44,7 +44,9 @@ import { Field, Input, Output } from '@leyyo/core';
 import { contract, Get, HttpApi, HttpList, PageQuery, Path, Throws } from '@leyyo/common-http';
 
 class OrderIdDto {
-  @Path() @Field('leyyo.core.Integer') orderId!: number;
+  @Path()
+  @Field('leyyo.core.Integer')
+  orderId!: number;
 }
 
 @HttpApi('/orders')

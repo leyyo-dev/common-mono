@@ -12,5 +12,6 @@ export class ErrorsConfig {
    * (this service is the last). `1` shows only this service, `0` leaves the list out: an open API
    * does not show what is behind it.
    */
-  @Field('leyyo.core.Integer') servicesMax = DEFAULT_SERVICES_MAX;
+  @Field('leyyo.core.Integer')
+  servicesMax = DEFAULT_SERVICES_MAX;
 }

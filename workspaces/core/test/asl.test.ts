@@ -330,11 +330,15 @@ describe('with handlers and the lifecycle', () => {
 
   @Api()
   class TenantApi {
-    @Post() @RawInput() @RawOutput() read(_input: unknown, handler: HandlerContext): unknown {
+    @Post()
+    @RawInput()
+    @RawOutput()
+    read(_input: unknown, handler: HandlerContext): unknown {
       handler.set(TENANT, 'from-handler');
       return { tenant: new TenantService().current(), kind: asl.kind };
     }
-    @Post() fail(): never {
+    @Post()
+    fail(): never {
       throw new BaseError('Locked', { $status: 409 });
     }
   }
@@ -365,7 +369,8 @@ describe('with handlers and the lifecycle', () => {
     const seen: (string | undefined)[] = [];
     @Injectable()
     class Warmup {
-      @OnBootstrap() start(): void {
+      @OnBootstrap()
+      start(): void {
         seen.push(asl.kind);
       }
     }
@@ -464,7 +469,9 @@ describe('call fields', () => {
     const postDef = defineEndpoint({ fqn: 'node-test.NamePost', context: 'http' });
     @hostDef.decorate()
     class NameApi {
-      @postDef.decorate() @RawOutput() read(): unknown {
+      @postDef.decorate()
+      @RawOutput()
+      read(): unknown {
         return { name: callHandler.name };
       }
     }
@@ -476,7 +483,8 @@ describe('call fields', () => {
     const stages: (string | undefined)[] = [];
     @Injectable()
     class Watcher {
-      @OnBootstrap() start(): void {
+      @OnBootstrap()
+      start(): void {
         stages.push(appCall.stage, callHandler.source);
       }
     }
@@ -524,10 +532,10 @@ describe('call fields', () => {
     const postDef = defineEndpoint({ fqn: 'node-test.LocalPost', context: 'http' });
     @hostDef.decorate()
     class LocalApi {
-      @postDef.decorate() @RawInput() @RawOutput() read(
-        _input: unknown,
-        handler: HandlerContext,
-      ): unknown {
+      @postDef.decorate()
+      @RawInput()
+      @RawOutput()
+      read(_input: unknown, handler: HandlerContext): unknown {
         return { path: handler.get(REQUEST).path, inScope: asl.find(REQUEST) };
       }
     }
@@ -549,10 +557,13 @@ describe('call outcome', () => {
     const postDef = defineEndpoint({ fqn: 'node-test.OutcomePost', context: 'http' });
     @hostDef.decorate()
     class OutcomeApi {
-      @postDef.decorate() @RawOutput() good(): unknown {
+      @postDef.decorate()
+      @RawOutput()
+      good(): unknown {
         return {};
       }
-      @postDef.decorate() bad(): never {
+      @postDef.decorate()
+      bad(): never {
         throw new BaseError('Locked', { $status: 409 });
       }
     }

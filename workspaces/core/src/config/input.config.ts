@@ -11,9 +11,14 @@ import type { ExtraMode } from '../pipeline/extra-mode.ts';
  */
 @Config('leyyo.core.InputConfig', { prefix: 'INPUT' })
 export class InputConfig {
-  @Field('leyyo.core.ExtraMode') extra: ExtraMode = 'strip';
-  @Field('leyyo.core.Integer') maxItems = 10_000;
-  @Field('leyyo.core.Integer') maxKeys = 1_000;
-  @Field('leyyo.core.Integer') maxDepth = 64;
-  @Field('leyyo.core.Integer') maxIssues = 100;
+  @Field('leyyo.core.ExtraMode')
+  extra: ExtraMode = 'strip';
+  @Field('leyyo.core.Integer')
+  maxItems = 10_000;
+  @Field('leyyo.core.Integer')
+  maxKeys = 1_000;
+  @Field('leyyo.core.Integer')
+  maxDepth = 64;
+  @Field('leyyo.core.Integer')
+  maxIssues = 100;
 }

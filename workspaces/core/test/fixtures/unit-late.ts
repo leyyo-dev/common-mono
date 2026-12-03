@@ -10,7 +10,8 @@ export const LATE_VALUE = token<string>('unit-test.late.Value');
 @Fqn('unit-test.late.LateGreeter')
 @Injectable()
 export class LateGreeter {
-  @Inject(LATE_VALUE) accessor value!: string;
+  @Inject(LATE_VALUE)
+  accessor value!: string;
 
   /** Records the bootstrap. */
   @OnBootstrap()

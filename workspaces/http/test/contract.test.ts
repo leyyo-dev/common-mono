@@ -56,26 +56,38 @@ import en from '../src/assets/i18n/en.json' with { type: 'json' };
 class OrderLockedError extends ConflictError {}
 
 class OrderDto {
-  @Field('leyyo.core.Integer') id!: number;
-  @Field('leyyo.core.PlainText') title!: string;
+  @Field('leyyo.core.Integer')
+  id!: number;
+  @Field('leyyo.core.PlainText')
+  title!: string;
 }
 
 class OrderIdDto {
-  @Path() @Field('leyyo.core.Integer') orderId!: number;
+  @Path()
+  @Field('leyyo.core.Integer')
+  orderId!: number;
 }
 
 class NewOrderDto {
-  @Field('leyyo.core.PlainText') title!: string;
-  @Header('Accept-Language') @Field('leyyo.core.PlainText | undefined') language?: string;
+  @Field('leyyo.core.PlainText')
+  title!: string;
+  @Header('Accept-Language')
+  @Field('leyyo.core.PlainText | undefined')
+  language?: string;
 }
 
 class OrderQuery extends PageQuery {
-  @Field('leyyo.core.PlainText | undefined') title?: string;
+  @Field('leyyo.core.PlainText | undefined')
+  title?: string;
 }
 
 class AvatarDto {
-  @Path() @Field('leyyo.core.Integer') orderId!: number;
-  @Body() @Field('leyyo.core.PlainText') caption!: string;
+  @Path()
+  @Field('leyyo.core.Integer')
+  orderId!: number;
+  @Body()
+  @Field('leyyo.core.PlainText')
+  caption!: string;
   @Upload({ maxSizeBytes: 10, types: ['image/png'] })
   @Field('leyyo.http.HttpFile')
   image!: HttpFile;
@@ -143,7 +155,10 @@ describe('contract', () => {
   test('[common-t1149] a field has one source, paths are checked, a contract method never runs', () => {
     const twoSources = () => {
       class Both {
-        @Query() @Body() @Field('leyyo.core.PlainText') x!: string;
+        @Query()
+        @Body()
+        @Field('leyyo.core.PlainText')
+        x!: string;
       }
       return routesOf(Both);
     };
@@ -245,7 +260,9 @@ describe('sources', () => {
 
   test('[common-t1155] a @Path field the path lacks is a developer error', () => {
     class Lost {
-      @Path() @Field('leyyo.core.Integer') lineId!: number;
+      @Path()
+      @Field('leyyo.core.Integer')
+      lineId!: number;
     }
     @HttpApi('/lines')
     class LineApi {
@@ -289,8 +306,12 @@ describe('files and paging', () => {
 describe('cookies', () => {
   test('[common-t1159] a cookie field keeps its name as given, the field name by default', () => {
     class SessionDto {
-      @Cookie('SessionId') @Field('leyyo.core.PlainText') session!: string;
-      @Cookie() @Field('leyyo.core.PlainText | undefined') theme?: string;
+      @Cookie('SessionId')
+      @Field('leyyo.core.PlainText')
+      session!: string;
+      @Cookie()
+      @Field('leyyo.core.PlainText | undefined')
+      theme?: string;
     }
     const sources = declaredSourcesOf(SessionDto);
     testMatch.like(sources.get('session'), { source: 'cookie', key: 'SessionId' });
@@ -309,7 +330,10 @@ describe('cookies', () => {
     assert.equal(
       testTool.codeOf(() => {
         class Both {
-          @Cookie() @Query() @Field('leyyo.core.PlainText') token!: string;
+          @Cookie()
+          @Query()
+          @Field('leyyo.core.PlainText')
+          token!: string;
         }
         return declaredSourcesOf(Both);
       }),
@@ -456,8 +480,11 @@ describe('versions', () => {
 describe('signatures from types.json', () => {
   @Fqn('contracttest.LineDto')
   class LineDto {
-    @Path() @Field('leyyo.core.Integer') orderId!: number;
-    @Field('leyyo.core.Integer') quantity!: number;
+    @Path()
+    @Field('leyyo.core.Integer')
+    orderId!: number;
+    @Field('leyyo.core.Integer')
+    quantity!: number;
   }
 
   /** What a remote answers with: an interface, known only by its record. */
@@ -540,9 +567,14 @@ describe('input shapes', () => {
   }
 
   class NoteDto {
-    @Path() @Field('leyyo.core.Integer') orderId!: number;
-    @Header('Accept-Language') @Field('leyyo.core.PlainText') language!: string;
-    @Field('leyyo.core.PlainText') text!: string;
+    @Path()
+    @Field('leyyo.core.Integer')
+    orderId!: number;
+    @Header('Accept-Language')
+    @Field('leyyo.core.PlainText')
+    language!: string;
+    @Field('leyyo.core.PlainText')
+    text!: string;
   }
 
   @HttpApi('/orders')

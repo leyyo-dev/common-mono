@@ -57,12 +57,14 @@ class UnitOfWork implements CallScoped {
 @Injectable()
 class OrderService {
   // A singleton: every read answers the instance of the current call.
-  @Inject(UnitOfWork) accessor work!: UnitOfWork;
+  @Inject(UnitOfWork)
+  accessor work!: UnitOfWork;
 }
 
 @Host()
 class OrderHost {
-  @Inject(OrderService) accessor service!: OrderService;
+  @Inject(OrderService)
+  accessor service!: OrderService;
 
   @Run('/twice')
   @RawOutput()
@@ -236,13 +238,16 @@ describe('the call scope', () => {
     }
     // leyyo-sample-end
 
-    @Injectable() // a singleton
+    @Injectable()
+    // a singleton
     class OrderRepository {
-      @Inject(TenantConnection) accessor db!: TenantConnection;
+      @Inject(TenantConnection)
+      accessor db!: TenantConnection;
     }
     @Host()
     class TenantHost {
-      @Inject(OrderRepository) accessor orders!: OrderRepository;
+      @Inject(OrderRepository)
+      accessor orders!: OrderRepository;
 
       @Run('/save')
       @RawOutput()
@@ -284,7 +289,8 @@ describe('misuse', () => {
     }
     @Host()
     class KeeperHost {
-      @Inject(Keeper) accessor keeper!: Keeper;
+      @Inject(Keeper)
+      accessor keeper!: Keeper;
 
       @Run('/keep')
       @RawOutput()

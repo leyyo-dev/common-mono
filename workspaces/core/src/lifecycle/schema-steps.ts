@@ -15,7 +15,8 @@ export class SchemaConfig {
    * init container running `leyyo run core.schema`), since pods would race to build it, a large
    * index would hold the start, and the application's database user should not change the schema.
    */
-  @Field('boolean | undefined') onStart?: boolean;
+  @Field('boolean | undefined')
+  onStart?: boolean;
 }
 
 /** What a package makes in its database: collections, tables, indexes. */

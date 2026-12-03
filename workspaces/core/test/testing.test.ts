@@ -62,7 +62,8 @@ describe('config sources', () => {
   test('[common-t1055] a source reads its values live and clears them from the given values', () => {
     @Config('testing.test.Db', { prefix: 'TT_DB' })
     class DbConfig {
-      @Field('leyyo.core.Integer') port = 1;
+      @Field('leyyo.core.Integer')
+      port = 1;
     }
     const values: Record<string, unknown> = { TT_DB_PORT: '7000', OTHER: 'x' };
     const source = testTool.source(values, 'env');
@@ -194,7 +195,8 @@ describe('a lifecycle of its own', () => {
     const log: string[] = [];
     @Injectable()
     class Db {
-      @OnBootstrap() open(): void {
+      @OnBootstrap()
+      open(): void {
         log.push('open');
       }
     }

@@ -80,15 +80,24 @@ const Masked = definePipe({
 });
 
 class CreateOrderDto {
-  @Field('leyyo.core.PlainText') @Upper() @NotEmpty() code!: string;
-  @Field('leyyo.core.Integer') quantity!: number;
+  @Field('leyyo.core.PlainText')
+  @Upper()
+  @NotEmpty()
+  code!: string;
+  @Field('leyyo.core.Integer')
+  quantity!: number;
 }
 
 class OrderDto {
-  @Field('leyyo.core.PlainText') code!: string;
-  @Field('date') createdAt!: Date;
-  @Field('List<leyyo.core.PlainText>') tags!: List<string>;
-  @Field('leyyo.core.PlainText') @Masked() note!: string;
+  @Field('leyyo.core.PlainText')
+  code!: string;
+  @Field('date')
+  createdAt!: Date;
+  @Field('List<leyyo.core.PlainText>')
+  tags!: List<string>;
+  @Field('leyyo.core.PlainText')
+  @Masked()
+  note!: string;
 }
 
 const TRACE = token<string>('handler-test.Trace');
@@ -212,12 +221,14 @@ describe('compiled handlers', () => {
   test('[common-t630] refuses what is not an endpoint of a matching host', () => {
     @Listener()
     class Mixed {
-      @Post('/x') run(): void {
+      @Post('/x')
+      run(): void {
         // never called
       }
     }
     class NoHost {
-      @Post('/y') run(): void {
+      @Post('/y')
+      run(): void {
         // never called
       }
     }
@@ -242,7 +253,8 @@ describe('compiled handlers', () => {
   test('[common-t631] a dropped answer field is logged as output, a wrong answer names its @Output', async () => {
     const records = logger.$testCapture();
     class ReceiptDto {
-      @Field('leyyo.core.Integer') total!: number;
+      @Field('leyyo.core.Integer')
+      total!: number;
     }
     @Controller()
     class ReceiptController {
@@ -280,12 +292,18 @@ describe('compiled handlers', () => {
 
   test('[common-t1655] an answer keeps the server-set fields, also nested in a list; an input drops them', async () => {
     class TicketDto {
-      @Field('leyyo.core.PlainText | undefined') @ServerSet() id: string | undefined;
-      @Field('leyyo.core.PlainText') title!: string;
+      @Field('leyyo.core.PlainText | undefined')
+      @ServerSet()
+      id: string | undefined;
+      @Field('leyyo.core.PlainText')
+      title!: string;
     }
     class BoardDto {
-      @Field('leyyo.core.PlainText | undefined') @ServerSet() id: string | undefined;
-      @Field(generic('List', TicketDto)) tickets!: TicketDto[];
+      @Field('leyyo.core.PlainText | undefined')
+      @ServerSet()
+      id: string | undefined;
+      @Field(generic('List', TicketDto))
+      tickets!: TicketDto[];
     }
     let received: unknown;
     @Controller()
@@ -534,10 +552,14 @@ describe('middleware', () => {
     const CronOnly = cronOnlyDef.factory(() => cronOnlyDef.decorate());
     @Controller()
     class Broken {
-      @Post('/a') @NoCallback() a(): void {
+      @Post('/a')
+      @NoCallback()
+      a(): void {
         // never called
       }
-      @Post('/b') @CronOnly() b(): void {
+      @Post('/b')
+      @CronOnly()
+      b(): void {
         // never called
       }
     }
@@ -610,7 +632,8 @@ describe('middleware', () => {
   test('[common-t643] @Timeout refuses a time Node cannot wait (above 2^31-1 ms)', () => {
     const decorate = (ms: number) => () => {
       class Slow {
-        @Timeout(ms) run(): void {
+        @Timeout(ms)
+        run(): void {
           // never called
         }
       }
@@ -661,8 +684,11 @@ describe('streams', () => {
   const LINE = token<string>('handler-test.StreamLine');
 
   class LineDto {
-    @Field('leyyo.core.PlainText') @Masked() secret!: string;
-    @Field('leyyo.core.Integer') n!: number;
+    @Field('leyyo.core.PlainText')
+    @Masked()
+    secret!: string;
+    @Field('leyyo.core.Integer')
+    n!: number;
   }
 
   @Controller()
@@ -1150,7 +1176,8 @@ describe('time limits of the messaging areas', () => {
 
 describe('handlers that would fail open (common-145)', () => {
   class UserDto {
-    @Field('leyyo.core.PlainText') name!: string;
+    @Field('leyyo.core.PlainText')
+    name!: string;
   }
 
   test('[common-t658] refuses at startup a handler whose input has no type', () => {
@@ -1427,7 +1454,8 @@ describe('@NoInput (common-145)', () => {
 
   test('[common-t668] @NoInput with @Input or @RawInput is refused at startup', () => {
     class NoteDto {
-      @Field('leyyo.core.PlainText') text!: string;
+      @Field('leyyo.core.PlainText')
+      text!: string;
     }
     // Don't do it: a handler that says it takes no input and gives its input a type.
     @Controller()
@@ -1545,7 +1573,8 @@ describe('stopping a call (common-146)', () => {
     }
     @Controller()
     class SaveController {
-      @Inject(Transaction) accessor tx!: Transaction;
+      @Inject(Transaction)
+      accessor tx!: Transaction;
 
       @Post('/save')
       @Timeout(20)
@@ -1592,7 +1621,8 @@ describe('stopping a call (common-146)', () => {
 
 describe('errors mapped per class and interceptors around the whole call (common-149)', () => {
   class LineDto {
-    @Field('leyyo.core.Integer') quantity!: number;
+    @Field('leyyo.core.Integer')
+    quantity!: number;
   }
   /** Stands in for the error of a driver: no status, a field the answer may name. */
   class UniqueViolation extends BaseError {

@@ -46,11 +46,14 @@ interface CrudOptions {
 
 const Crud = defineRule('rule-test.Crud', (o: CrudOptions, Base) => {
   class CrudApi extends Base {
-    @Route$(o.path) list(): string[] {
+    @Route$(o.path)
+    list(): string[] {
       return ['a'];
     }
 
-    @Route$(`${o.path}/:id`) @Tag$('read') get(): string {
+    @Route$(`${o.path}/:id`)
+    @Tag$('read')
+    get(): string {
       return 'one';
     }
   }
@@ -59,7 +62,8 @@ const Crud = defineRule('rule-test.Crud', (o: CrudOptions, Base) => {
 
 const Audit = defineRule('rule-test.Audit', (_o: undefined, Base) => {
   class AuditApi extends Base {
-    @Tag$('audit') history(): string {
+    @Tag$('audit')
+    history(): string {
       return 'h';
     }
   }
@@ -129,7 +133,8 @@ describe('class rules', () => {
     }
     const Timed = defineRule('rule-test.Timed', (_o: undefined, Base) => {
       class TimedBase extends Base {
-        @Inject(Clock) accessor clock!: Clock;
+        @Inject(Clock)
+        accessor clock!: Clock;
         readonly early = inject(Clock);
       }
       return TimedBase;
@@ -151,7 +156,9 @@ describe('class rules', () => {
     });
     const Timestamped = defineRule('velo.Timestamped', (_o: undefined, Base) => {
       class TimestampedDto extends Base {
-        @Field('leyyo.core.PlainText | undefined') @ServerSet() createdAt?: string;
+        @Field('leyyo.core.PlainText | undefined')
+        @ServerSet()
+        createdAt?: string;
       }
       return TimestampedDto;
     });
@@ -159,13 +166,17 @@ describe('class rules', () => {
     // leyyo-sample-start: common#6
     const Identified = defineRule('velo.Identified', (o: { prefix: string }, Base) => {
       class IdentifiedDto extends Base {
-        @Field('leyyo.core.PlainText | undefined') @ServerSet() @StartsWith(o.prefix) id?: string;
+        @Field('leyyo.core.PlainText | undefined')
+        @ServerSet()
+        @StartsWith(o.prefix)
+        id?: string;
       }
       return IdentifiedDto;
     });
 
     class OrderDto extends rules(Identified({ prefix: 'ord_' }), Timestamped()) {
-      @Field('leyyo.core.Integer') total!: number;
+      @Field('leyyo.core.Integer')
+      total!: number;
     }
 
     rulesOf(OrderDto);
@@ -191,8 +202,10 @@ describe('presets', () => {
     const Title = Preset(Field('leyyo.core.PlainText'), MaxLen(3));
     const Name = (max: number) => Preset(Field('leyyo.core.PlainText'), MaxLen(max));
     class Dto {
-      @Title title!: string;
-      @Name(5) owner!: string;
+      @Title
+      title!: string;
+      @Name(5)
+      owner!: string;
     }
     const [title, owner] = fieldsOf(Dto);
     testMatch.same(
@@ -221,15 +234,19 @@ describe('presets', () => {
       init: (v) => v * 2,
     });
     class Target {
-      @Preset(wrap('a'), wrap('b')) run(): string {
+      @Preset(wrap('a'), wrap('b'))
+      run(): string {
         return 'ran';
       }
 
-      @Preset(plus(1), plus(10)) count = 1;
+      @Preset(plus(1), plus(10))
+      count = 1;
 
-      @Preset(double, plus(0)) accessor size = 3;
+      @Preset(double, plus(0))
+      accessor size = 3;
 
-      @Preset() plain = 'p';
+      @Preset()
+      plain = 'p';
     }
     const target = new Target();
     assert.equal(target.run(), 'ran');
@@ -243,18 +260,21 @@ describe('presets', () => {
 describe('IgnoreRules', () => {
   test('[common-t1005] drops the given inherited decorators of one member, or all of them', () => {
     class Reader extends Crud({ path: '/r' }) {
-      @IgnoreRules(Route$) override list(): string[] {
+      @IgnoreRules(Route$)
+      override list(): string[] {
         return super.list();
       }
 
-      @IgnoreRules() override get(): string {
+      @IgnoreRules()
+      override get(): string {
         return super.get();
       }
     }
     testMatch.same(routesOf(Reader), []);
     testMatch.same(registry.decoratorsOf(Reader, { def: Tag }), []);
     class Half extends Crud({ path: '/h' }) {
-      @IgnoreRules(Tag) override get(): string {
+      @IgnoreRules(Tag)
+      override get(): string {
         return super.get();
       }
     }
@@ -264,7 +284,9 @@ describe('IgnoreRules', () => {
 
   test('[common-t1006] other members and own decorators stay; ClearProto still works', () => {
     class Own extends Crud({ path: '/o' }) {
-      @IgnoreRules() @Route$('/own') override list(): string[] {
+      @IgnoreRules()
+      @Route$('/own')
+      override list(): string[] {
         return [];
       }
     }

@@ -49,7 +49,8 @@ class QuieterService extends QuietService {}
 @Config('warning.test.Db', { prefix: 'WTDB' })
 @Suppress('leyyo.core.config.unmatched', 'the deployment sets WTDB_LEGACY for an old release')
 class QuietDbConfig {
-  @Field('leyyo.core.PlainText') host = 'localhost';
+  @Field('leyyo.core.PlainText')
+  host = 'localhost';
 }
 
 const hostDef = defineHost({ fqn: 'warning.test.Host', context: 'http' });
@@ -67,11 +68,14 @@ const Open = openDef.factory(() => openDef.decorate());
 
 @Host()
 class OrderHost {
-  @Call() list(): string {
+  @Call()
+  list(): string {
     return 'orders';
   }
 
-  @Call() @Open() ping(): string {
+  @Call()
+  @Open()
+  ping(): string {
     return 'pong';
   }
 }
@@ -79,7 +83,8 @@ class OrderHost {
 @Host()
 @Open()
 class StatusHost {
-  @Call() status(): string {
+  @Call()
+  status(): string {
     return 'up';
   }
 }
@@ -290,13 +295,15 @@ describe('warnings of the core', () => {
     @Config(FQN.of('DbConfig'), { prefix: 'DB' })
     @Suppress('leyyo.core.config.unmatched', 'DB_LEGACY_URL is still set for the old release')
     class DbConfig {
-      @Field('leyyo.core.PlainText') url = 'postgres://db.local/orders';
+      @Field('leyyo.core.PlainText')
+      url = 'postgres://db.local/orders';
     }
     // leyyo-sample-end
 
     @Config(FQN.of('CacheConfig'), { prefix: 'CACHE' })
     class CacheConfig {
-      @Field('leyyo.core.PlainText') host = 'cache.local';
+      @Field('leyyo.core.PlainText')
+      host = 'cache.local';
     }
     const lines = logger.$testCapture();
     config.useSources(
@@ -332,7 +339,9 @@ describe('warnings of the core', () => {
   test('[common-t1556] at start, a differing alias is logged under the key its maker wrote, with its hint and fix', async () => {
     @Config('warning.test.Alias', { prefix: 'WTAL' })
     class AliasConfig {
-      @Field('leyyo.core.Integer') @Alias('WTAL_OLD_PORT') port = 1;
+      @Field('leyyo.core.Integer')
+      @Alias('WTAL_OLD_PORT')
+      port = 1;
     }
     const lines = logger.$testCapture();
     config.useSources(testTool.source({ WTAL_PORT: '2', WTAL_OLD_PORT: '3' }, 'env'));

@@ -11,7 +11,9 @@ describe('secrets', () => {
   test('[common-t1007] settings hold no secrets; they belong to @Config', () => {
     @Settings('test.settings.WithSecret')
     class WithSecret {
-      @Field('leyyo.core.PlainText') @Secret() token = 'x';
+      @Field('leyyo.core.PlainText')
+      @Secret()
+      token = 'x';
     }
     assert.throws(
       () => settings.get(WithSecret),

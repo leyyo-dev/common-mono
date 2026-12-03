@@ -23,9 +23,12 @@ class Output {
 /** Speaks the greeting; joins the lifecycle to show the hook order. */
 @Injectable()
 class Speaker {
-  @Inject(GREETING) accessor greeting!: string;
-  @Inject(VOLUME) accessor volume!: number;
-  @Inject(Output) accessor output!: Output;
+  @Inject(GREETING)
+  accessor greeting!: string;
+  @Inject(VOLUME)
+  accessor volume!: number;
+  @Inject(Output)
+  accessor output!: Output;
 
   /** Runs at bootstrap. */
   @OnBootstrap()

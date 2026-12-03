@@ -38,12 +38,16 @@ describe('decorator conflicts', () => {
     const { reg, a, A, B, Host } = decorators();
     a.conflicts(B);
     class Apart {
-      @A() x?: string;
-      @B() y?: string;
+      @A()
+      x?: string;
+      @B()
+      y?: string;
     }
     assert.equal(reg.decoratorsOf(Apart).length, 2);
     class Together {
-      @A() @B() x?: string;
+      @A()
+      @B()
+      x?: string;
     }
     const error = testTool.errorOf(() => reg.decoratorsOf(Together)) as DeveloperError;
     assert.equal(error.code, 'leyyo.core.decorator.conflict');
@@ -55,7 +59,9 @@ describe('decorator conflicts', () => {
     const define = () => {
       @Host()
       class Defined {
-        @B() @A() x?: string;
+        @B()
+        @A()
+        x?: string;
       }
       return Defined;
     };
@@ -73,7 +79,9 @@ describe('decorator conflicts', () => {
     testMatch.same(reg.unresolvedConflicts(), []);
     testMatch.same(reg.conflictsOf(alias), ['setup-test.A']);
     class Both {
-      @A() @Alias() x?: string;
+      @A()
+      @Alias()
+      x?: string;
     }
     assert.equal(
       testTool.codeOf(() => reg.decoratorsOf(Both)),
@@ -84,7 +92,9 @@ describe('decorator conflicts', () => {
   test('[common-t1019] a new conflict is checked at once on the classes known so far, assigned ones too', () => {
     const { reg, a, b, A, B } = decorators();
     class Known {
-      @A() @B() x?: string;
+      @A()
+      @B()
+      x?: string;
     }
     reg.decoratorsOf(Known);
     assert.equal(
@@ -132,7 +142,9 @@ describe('the end of the setup', () => {
     const { reg, a, A, B } = decorators();
     a.conflicts(B);
     class Late {
-      @A() @B() x?: string;
+      @A()
+      @B()
+      x?: string;
     }
     assert.ok(testTool.errorOf(() => reg.decoratorsOf(Late)) instanceof LateSetupError);
   });
@@ -141,7 +153,8 @@ describe('the end of the setup', () => {
     const order: string[] = [];
     @Injectable()
     class Reports {
-      @OnReady() ready(): void {
+      @OnReady()
+      ready(): void {
         // Not awaited by the hook: the start still waits for it.
         void lifecycle.defer(async () => {
           await new Promise((resolve) => setTimeout(resolve, 5));
@@ -156,7 +169,8 @@ describe('the end of the setup', () => {
     $testResetSetup();
     @Injectable()
     class Broken {
-      @OnReady() ready(): void {
+      @OnReady()
+      ready(): void {
         void failing.defer(() =>
           Promise.reject(new DeveloperError('setup-test.bad-module', 'bad module')),
         );

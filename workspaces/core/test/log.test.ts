@@ -115,9 +115,14 @@ afterEach(() => {
 });
 
 class Customer {
-  @Field('leyyo.core.PlainText') name!: string;
-  @Field('leyyo.core.PlainText') @Pii({ mask: 'full' }) email!: string;
-  @Field('leyyo.core.PlainText') @Secret() pin!: string;
+  @Field('leyyo.core.PlainText')
+  name!: string;
+  @Field('leyyo.core.PlainText')
+  @Pii({ mask: 'full' })
+  email!: string;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  pin!: string;
 }
 
 describe('logger', () => {
@@ -451,7 +456,8 @@ describe('logger', () => {
   test('[common-t846] @InjectLogger names the logger after the class', () => {
     @Fqn('test.log.Injected')
     class Injected {
-      @InjectLogger() accessor log!: Logger;
+      @InjectLogger()
+      accessor log!: Logger;
     }
     assert.equal(new Injected().log.name, 'test.log.Injected');
   });
@@ -551,8 +557,12 @@ describe('logger', () => {
     const lines = logger.$testCapture();
     knownPii.$testReset();
     class Signup {
-      @Field('leyyo.core.PlainText') @Pii() email!: string;
-      @Field('leyyo.core.PlainText') @Pii() pin!: string;
+      @Field('leyyo.core.PlainText')
+      @Pii()
+      email!: string;
+      @Field('leyyo.core.PlainText')
+      @Pii()
+      pin!: string;
     }
     parseInput({ email: 'ada@example.com', pin: '48213' }, Signup);
     logger.info('bare', { contact: 'ada@example.com', code: '48213', other: 'Corvelli Strada' });
@@ -566,7 +576,9 @@ describe('logger', () => {
   test('[common-t1298] personal data seen in a call masks the logs of that call only', () => {
     const lines = logger.$testCapture();
     class Signup {
-      @Field('leyyo.core.PlainText') @Pii() name!: string;
+      @Field('leyyo.core.PlainText')
+      @Pii()
+      name!: string;
     }
     asl.run('http', () => {
       parseInput({ name: 'Ada Corvelli' }, Signup);
@@ -589,7 +601,9 @@ describe('logger', () => {
   test('[common-t1299] personal data seen outside a call or at the startup masks every call', () => {
     const lines = logger.$testCapture();
     class Settings {
-      @Field('leyyo.core.PlainText') @Secret() apiKey!: string;
+      @Field('leyyo.core.PlainText')
+      @Secret()
+      apiKey!: string;
     }
     parseInput({ apiKey: 'sk-outside-1' }, Settings);
     asl.run('app', () => {
@@ -855,15 +869,18 @@ const Get = getDef.factory((path: string) => getDef.decorate(path));
 
 @Host()
 class LogController {
-  @Get('/crash') crash(): never {
+  @Get('/crash')
+  crash(): never {
     throw new DeveloperError('test.log.crash', 'crashed');
   }
 
-  @Get('/refuse') refuse(): never {
+  @Get('/refuse')
+  refuse(): never {
     throw new BaseError('Not here', { $status: 404 });
   }
 
-  @Get('/ok') ok(): string {
+  @Get('/ok')
+  ok(): string {
     return 'fine';
   }
 }
@@ -897,7 +914,8 @@ describe('what the core logs', () => {
     const lines = logger.$testCapture();
     @Injectable()
     class Closer {
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         throw new BaseError('close failed');
       }
     }
@@ -930,7 +948,8 @@ describe('what the core logs', () => {
     const written: string[] = [];
     @Injectable()
     class Starter {
-      @OnBootstrap() boot(): void {
+      @OnBootstrap()
+      boot(): void {
         logger.info('booting');
       }
     }
@@ -966,9 +985,13 @@ defineType({
  * typed `any` (parsed JSON, plain JavaScript) reaches the logger.
  */
 class Bike {
-  @Field('leyyo.core.PlainText') model!: string;
-  @Field('test.log.Frame') frame!: string;
-  @Field('string[]') @Pii.items({ mask: 'partial' }) spares!: string[];
+  @Field('leyyo.core.PlainText')
+  model!: string;
+  @Field('test.log.Frame')
+  frame!: string;
+  @Field('string[]')
+  @Pii.items({ mask: 'partial' })
+  spares!: string[];
 }
 
 const BIKE_MASKED = { model: 'Fixie', frame: 'WTU***', spares: ['******0001'] };

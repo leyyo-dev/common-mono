@@ -8,5 +8,6 @@ import type { TransportInsecure } from './transport-policy.ts';
  */
 export class TransportInsecureConfig implements TransportInsecure {
   /** `<PREFIX>_INSECURE_REASON`: why the connection needs no verified TLS. */
-  @Field('leyyo.core.PlainText | undefined') reason: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  reason: string | undefined;
 }

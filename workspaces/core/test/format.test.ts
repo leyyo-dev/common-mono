@@ -95,8 +95,10 @@ defineValidator({
 
 @Dto()
 class RentalReturnDto {
-  @Field('velo.rental.IsReturnTime') returnedAt!: Date;
-  @Field('velo.branches.IsLedgerNumber') ledger!: bigint;
+  @Field('velo.rental.IsReturnTime')
+  returnedAt!: Date;
+  @Field('velo.branches.IsLedgerNumber')
+  ledger!: bigint;
 }
 
 describe('the primitive of a format', () => {
@@ -175,8 +177,10 @@ describe('the primitive of a format', () => {
 
 @Dto()
 class ContactInput {
-  @Field('leyyo.core.Email') email!: string;
-  @Field('leyyo.core.Email[]') copies: string[] = [];
+  @Field('leyyo.core.Email')
+  email!: string;
+  @Field('leyyo.core.Email[]')
+  copies: string[] = [];
 }
 
 describe('format types outside a DTO field', () => {

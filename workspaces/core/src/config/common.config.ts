@@ -39,7 +39,9 @@ export class CommonConfig {
    * `NODE_ENV`; when it is not set, `DEPLOY_ENV`; `development` when neither is, which only a
    * process outside Kubernetes may leave so (`kubernetesServiceHost`).
    */
-  @Field('leyyo.core.Environment') @Alias('DEPLOY_ENV') nodeEnv: Environment = 'development';
+  @Field('leyyo.core.Environment')
+  @Alias('DEPLOY_ENV')
+  nodeEnv: Environment = 'development';
   /**
    * `DEPLOY_ENV`; when it is not set, `NODE_ENV`; `development` when neither is. In a Kubernetes
    * pod neither is a developer error at start, `leyyo.core.environment.unset`: a pod states its
@@ -48,30 +50,44 @@ export class CommonConfig {
    * (a check that loosens, a gate, the seeds or the schema to apply) reads
    * `deployment.environment`, which is `production` until the environment is stated.
    */
-  @Field('leyyo.core.Environment') @Alias('NODE_ENV') deployEnv: Environment = 'development';
-  @Field('leyyo.core.PlainText | undefined') region: string | undefined;
-  @Field('leyyo.core.PlainText') @TimeZone() tz = 'UTC';
-  @Field('boolean') isLocal = false;
-  @Field('leyyo.core.PlainText | undefined') @GitCommit() gitCommit: string | undefined;
+  @Field('leyyo.core.Environment')
+  @Alias('NODE_ENV')
+  deployEnv: Environment = 'development';
+  @Field('leyyo.core.PlainText | undefined')
+  region: string | undefined;
+  @Field('leyyo.core.PlainText')
+  @TimeZone()
+  tz = 'UTC';
+  @Field('boolean')
+  isLocal = false;
+  @Field('leyyo.core.PlainText | undefined')
+  @GitCommit()
+  gitCommit: string | undefined;
   /**
    * ISO 8601 with a time zone.
    * @see ISO 8601
    */
-  @Field('date | undefined') buildTime: Date | undefined;
+  @Field('date | undefined')
+  buildTime: Date | undefined;
   /**
    * The readable name of the application (`Foobar service`): the description of its API document
    * and what a panel shows; the package.json `description` stands in when it is not set.
    */
-  @Field('leyyo.core.PlainText | undefined') title: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  title: string | undefined;
   /** The Kubernetes node of the pod (`spec.nodeName` through the Downward API). */
-  @Field('leyyo.core.PlainText | undefined') nodeName: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  nodeName: string | undefined;
   /** The namespace of the pod (`metadata.namespace` through the Downward API). */
-  @Field('leyyo.core.PlainText | undefined') podNamespace: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  podNamespace: string | undefined;
   /** The address of the pod (`status.podIP` through the Downward API). */
-  @Field('leyyo.core.PlainText | undefined') podIp: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  podIp: string | undefined;
   /**
    * `KUBERNETES_SERVICE_HOST`, which Kubernetes sets in every pod: whether the process runs in a
    * pod, where `DEPLOY_ENV` (or `NODE_ENV`) must be set (`leyyo.core.environment.unset`).
    */
-  @Field('leyyo.core.PlainText | undefined') kubernetesServiceHost: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  kubernetesServiceHost: string | undefined;
 }

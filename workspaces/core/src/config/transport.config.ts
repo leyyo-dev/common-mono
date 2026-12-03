@@ -26,10 +26,12 @@ export class TransportConfig {
    * (`*.svc.cluster.local`, which matches `orders.prod.svc.cluster.local` and never
    * `evilsvc.cluster.local`). Empty by default.
    */
-  @Field('List<leyyo.core.PlainText>') trustedHosts: string[] = [];
+  @Field('List<leyyo.core.PlainText>')
+  trustedHosts: string[] = [];
   /**
    * `TRANSPORT_TRUSTED_REASON`: why the trusted hosts need no verified TLS (`service mesh mTLS
    * (Istio)`); required in `staging` and `production`.
    */
-  @Field('leyyo.core.PlainText | undefined') trustedReason: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  trustedReason: string | undefined;
 }

@@ -31,9 +31,14 @@ function nested(levels: number, wrap: (inner: unknown) => unknown, leaf: unknown
 }
 
 class Patient {
-  @Field('number') @Pii({ mask: 'full' }) salary!: number;
-  @Field('leyyo.core.PlainText') @Pii({ mask: 'full' }) diagnosis!: string;
-  @Field('unknown') meta: unknown;
+  @Field('number')
+  @Pii({ mask: 'full' })
+  salary!: number;
+  @Field('leyyo.core.PlainText')
+  @Pii({ mask: 'full' })
+  diagnosis!: string;
+  @Field('unknown')
+  meta: unknown;
 }
 
 describe('the log copy of hostile input', () => {
@@ -68,8 +73,12 @@ describe('the log copy of hostile input', () => {
       },
     });
     class Card {
-      @Field('leyyo.core.PlainText') @Pii({ mask: 'full' }) holder!: string;
-      @Field('leyyo.core.PlainText') @Explode() note!: string;
+      @Field('leyyo.core.PlainText')
+      @Pii({ mask: 'full' })
+      holder!: string;
+      @Field('leyyo.core.PlainText')
+      @Explode()
+      note!: string;
     }
     const card = parseInput<Card>({ holder: 'Ada Corvelli', note: 'n' }, Card);
     isBroken = true;
@@ -82,7 +91,8 @@ describe('the log copy of hostile input', () => {
 
 describe('entity references in the string cast', () => {
   class Named {
-    @Field('leyyo.core.PlainText') name!: string;
+    @Field('leyyo.core.PlainText')
+    name!: string;
   }
 
   test('[common-t1466] a reference nested thousands of levels is a 422, not a stack overflow', () => {
@@ -110,7 +120,8 @@ describe('entity references in the string cast', () => {
 describe('the problems of one input', () => {
   test('[common-t1468] a body with hundreds of thousands of wrong values stops at maxIssues', () => {
     class Grid {
-      @Field('Array<Array<number>>') rows!: number[][];
+      @Field('Array<Array<number>>')
+      rows!: number[][];
     }
     const rows = Array.from({ length: 25 }, () => Array.from({ length: 10_000 }, () => 'x'));
     const started = performance.now();
@@ -129,7 +140,8 @@ describe('the problems of one input', () => {
 
   test('[common-t1469] maxIssues counts type problems and broken rules together, also per call', () => {
     class Tags {
-      @Field('string[]') tags!: string[];
+      @Field('string[]')
+      tags!: string[];
     }
     const error = testTool.errorOf(() =>
       parseInput({ tags: [1, 2, 3, 4, 5] }, Tags, { strict: true, maxIssues: 3 }),
@@ -148,7 +160,8 @@ describe('the problems of one input', () => {
 
   test('[common-t1470] a union still finds its member after a member with many problems', () => {
     class Either {
-      @Field('number[] | string[]') values!: number[] | string[];
+      @Field('number[] | string[]')
+      values!: number[] | string[];
     }
     const values = Array.from({ length: 500 }, (_, index) => `v${String(index)}`);
     const read = parseInput<Either>({ values }, Either, { maxIssues: 3 });

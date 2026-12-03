@@ -5,6 +5,7 @@ import { PaymentService } from './payment.service.ts';
 // leyyo-sample-start: common#2
 @Injectable()
 export class OrderService {
-  @Inject(PaymentService) accessor payments!: PaymentService;
+  @Inject(PaymentService)
+  accessor payments!: PaymentService;
 }
 // leyyo-sample-end

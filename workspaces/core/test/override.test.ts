@@ -30,11 +30,13 @@ describe('overriding a library class', () => {
   test('[common-t870] the container creates the overrider wherever the target is asked for', () => {
     @Injectable()
     class PriceService {
-      @Overridable() calculate(amount: number): number {
+      @Overridable()
+      calculate(amount: number): number {
         return this.round(amount);
       }
 
-      @Overridable() accessor currency = 'EUR';
+      @Overridable()
+      accessor currency = 'EUR';
 
       round(value: number): number {
         return Math.round(value);
@@ -54,7 +56,8 @@ describe('overriding a library class', () => {
     }
     @Injectable()
     class Checkout {
-      @Inject(PriceService) accessor prices!: PriceService;
+      @Inject(PriceService)
+      accessor prices!: PriceService;
       readonly early = inject(PriceService);
     }
     const container = new Container({ classes: [PriceService, Checkout] });
@@ -82,7 +85,8 @@ describe('overriding a library class', () => {
     @Overridable()
     @Injectable()
     class Mailer {
-      @Mark() send(): string {
+      @Mark()
+      send(): string {
         return 'mail';
       }
     }
@@ -101,7 +105,8 @@ describe('overriding a library class', () => {
 
   test('[common-t872] members that are not overridable, a class that does not extend, a second overrider', () => {
     class Locked {
-      @Overridable() open(): number {
+      @Overridable()
+      open(): number {
         return 1;
       }
 
@@ -143,7 +148,8 @@ describe('overriding a library class', () => {
   test('[common-t873] the start logs the overrides and warns for an overrider that writes nothing', async () => {
     @Injectable()
     class Quiet {
-      @Overridable() run(): number {
+      @Overridable()
+      run(): number {
         return 1;
       }
     }
@@ -182,7 +188,8 @@ describe('overriding a library class', () => {
 
   test('[common-t874] @Suppress on the overrider silences the empty-overrider warning', async () => {
     class Kept {
-      @Overridable() run(): number {
+      @Overridable()
+      run(): number {
         return 1;
       }
     }
@@ -213,7 +220,8 @@ describe('overriding a library class', () => {
     /** The class of the pricing package. */
     @Injectable()
     class PriceService {
-      @Overridable() calculate(order: Order): number {
+      @Overridable()
+      calculate(order: Order): number {
         return this.round(order.total);
       }
 
@@ -224,7 +232,8 @@ describe('overriding a library class', () => {
     /** A class of the same package that takes it. */
     @Injectable()
     class Invoice {
-      @Inject(PriceService) accessor prices!: PriceService;
+      @Inject(PriceService)
+      accessor prices!: PriceService;
     }
 
     // leyyo-sample-start: common#7
@@ -286,7 +295,8 @@ describe('overriding a library class', () => {
     @Overridable()
     @Injectable()
     class Pool {
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         calls.push(this.label());
       }
 

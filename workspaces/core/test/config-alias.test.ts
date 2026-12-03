@@ -16,10 +16,19 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 /** A driver's config: required keys, asked for only when the driver reads it. */
 @Config('alias.test.SqlPg', { prefix: 'AT_SQL_PG', onDemand: true })
 class SqlPgConfig {
-  @Field('leyyo.core.PlainText') @Host() @Alias('AT_PGHOST') host!: string;
-  @Field('leyyo.core.Integer') @Alias('AT_PGPORT', 'AT_DB_PORT') port = 5432;
-  @Field('leyyo.core.PlainText') @Secret() password!: string;
-  @Field('leyyo.core.Integer') @Alias('AT_DB_TIMEOUT_MS') timeoutMs = 1000;
+  @Field('leyyo.core.PlainText')
+  @Host()
+  @Alias('AT_PGHOST')
+  host!: string;
+  @Field('leyyo.core.Integer')
+  @Alias('AT_PGPORT', 'AT_DB_PORT')
+  port = 5432;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  password!: string;
+  @Field('leyyo.core.Integer')
+  @Alias('AT_DB_TIMEOUT_MS')
+  timeoutMs = 1000;
 }
 
 /** A driver built on it: the fork keeps `onDemand` and the aliases. */
@@ -34,13 +43,22 @@ const SearchPgConfig = forkConfig(SqlPgConfig, 'alias.test.SearchPg', {
 /** Falls back to the other driver's own keys, and shares an alias with it. */
 @Config('alias.test.Search', { prefix: 'AT_SEARCH' })
 class SearchConfig {
-  @Field('leyyo.core.PlainText | undefined') @Alias('AT_SQL_PG_HOST') host: string | undefined;
-  @Field('leyyo.core.Integer') @Alias('AT_DB_TIMEOUT_MS') timeoutMs = 2000;
-  @Field('leyyo.core.PlainText | undefined') @Alias('AT_SEARCH_OLD_MIRROR') mirror:
-    string | undefined;
-  @Field('leyyo.core.PlainText | undefined') @ClearEnv() @Alias('AT_TEMP_TOKEN') token:
-    string | undefined;
-  @Field('leyyo.core.PlainText | undefined') @Alias('AT_TEMP_TOKEN') tokenCopy: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Alias('AT_SQL_PG_HOST')
+  host: string | undefined;
+  @Field('leyyo.core.Integer')
+  @Alias('AT_DB_TIMEOUT_MS')
+  timeoutMs = 2000;
+  @Field('leyyo.core.PlainText | undefined')
+  @Alias('AT_SEARCH_OLD_MIRROR')
+  mirror: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @ClearEnv()
+  @Alias('AT_TEMP_TOKEN')
+  token: string | undefined;
+  @Field('leyyo.core.PlainText | undefined')
+  @Alias('AT_TEMP_TOKEN')
+  tokenCopy: string | undefined;
 }
 
 beforeEach(() => {
@@ -267,7 +285,8 @@ describe('aliases', () => {
       testTool.codeOf(() => {
         @Config('alias.test.SelfFallback', { prefix: 'AT_SELF', fallback: 'AT_SELF' })
         class SelfFallback {
-          @Field('leyyo.core.PlainText') x = 'y';
+          @Field('leyyo.core.PlainText')
+          x = 'y';
         }
         return SelfFallback;
       }),
@@ -280,8 +299,9 @@ describe('setup mistakes (last: they stay registered)', () => {
   test('[common-t319] no alias names the key of a secret', () => {
     @Config('alias.test.Leak', { prefix: 'AT_LEAK' })
     class LeakConfig {
-      @Field('leyyo.core.PlainText | undefined') @Alias('AT_SQL_PG_PASSWORD') copy:
-        string | undefined;
+      @Field('leyyo.core.PlainText | undefined')
+      @Alias('AT_SQL_PG_PASSWORD')
+      copy: string | undefined;
     }
     assert.equal(
       testTool.codeOf(() => config.load({ sources: [] })),
@@ -293,7 +313,10 @@ describe('setup mistakes (last: they stay registered)', () => {
   test('[common-t320] a secret has no aliases', () => {
     @Config('alias.test.SecretAlias', { prefix: 'AT_SECRET_ALIAS' })
     class SecretAliasConfig {
-      @Field('leyyo.core.PlainText') @Secret() @Alias('AT_PGPASSWORD') password!: string;
+      @Field('leyyo.core.PlainText')
+      @Secret()
+      @Alias('AT_PGPASSWORD')
+      password!: string;
     }
     assert.equal(
       testTool.codeOf(() => config.load({ sources: [] })),

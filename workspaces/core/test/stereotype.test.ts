@@ -243,7 +243,8 @@ describe('roles given by the decorators', () => {
     class OtherOrderService extends OrderService {}
     @Config('com.test.stereo.ShopConfig', { prefix: 'STEREO_SHOP' })
     class ShopConfig {
-      @Field('leyyo.core.PlainText') host!: string;
+      @Field('leyyo.core.PlainText')
+      host!: string;
     }
     assert.equal(stereotypes.of(OrderService)?.kind, 'service');
     assert.equal(stereotypes.of(OtherOrderService)?.kind, 'overrider');
@@ -256,7 +257,8 @@ describe('roles given by the decorators', () => {
     @Dto()
     class OrderDto {}
     class LineDto {
-      @Field('leyyo.core.Integer') count!: number;
+      @Field('leyyo.core.Integer')
+      count!: number;
     }
     assert.equal(stereotypes.of(OrderDto)?.kind, 'dto');
     assert.equal(stereotypes.of(LineDto), undefined);
@@ -343,7 +345,8 @@ describe('roles given by the decorators', () => {
   test('[common-t1036] @Settings makes settings, also once its fields are read', () => {
     @Settings('com.test.stereo.WorkerSettings')
     class WorkerSettings {
-      @Field('leyyo.core.Integer') batchSize = 10;
+      @Field('leyyo.core.Integer')
+      batchSize = 10;
     }
     fieldsOf(WorkerSettings);
     assert.equal(stereotypes.of(WorkerSettings)?.kind, 'settings');
@@ -445,11 +448,14 @@ describe('roles given by the definers', () => {
 
   test('[common-t1042] mapped types are DTOs with their helper as the sub-kind', () => {
     class OrderDto {
-      @Field('leyyo.core.PlainText') name!: string;
-      @Field('leyyo.core.Integer') count!: number;
+      @Field('leyyo.core.PlainText')
+      name!: string;
+      @Field('leyyo.core.Integer')
+      count!: number;
     }
     class NoteDto {
-      @Field('leyyo.core.PlainText') note!: string;
+      @Field('leyyo.core.PlainText')
+      note!: string;
     }
     testMatch.like(stereotypes.of(PartialType(OrderDto)), { kind: 'dto', sub: 'partial' });
     assert.equal(stereotypes.of(PickType(OrderDto, ['name']))?.sub, 'pick');
@@ -459,7 +465,8 @@ describe('roles given by the definers', () => {
 
   test('[common-t1043] a DTO with inherited fields only is a DTO, with the sub-kind of its mapped base', () => {
     class OrderDto {
-      @Field('leyyo.core.PlainText') name!: string;
+      @Field('leyyo.core.PlainText')
+      name!: string;
     }
     class PatchOrderDto extends PartialType(OrderDto) {}
     class LegacyOrderDto extends OrderDto {}

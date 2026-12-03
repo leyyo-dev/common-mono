@@ -16,12 +16,14 @@ interface DriverOptions {
 
 @Config('source.test.DriverConfig', { prefix: 'ST_DRIVER', onDemand: true })
 class DriverConfig implements DriverOptions {
-  @Field('leyyo.core.PlainText') host!: string;
+  @Field('leyyo.core.PlainText')
+  host!: string;
 }
 
 @Config('source.test.OtherConfig', { prefix: 'ST_OTHER', onDemand: true })
 class OtherConfig implements DriverOptions {
-  @Field('leyyo.core.PlainText') host!: string;
+  @Field('leyyo.core.PlainText')
+  host!: string;
 }
 
 const owner = (name: string) => ({ area: 'test', name });

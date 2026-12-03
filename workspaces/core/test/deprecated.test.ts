@@ -50,7 +50,8 @@ class LockedError extends BaseError {}
 @Fqn('deprecated.test.OrderInput')
 @Dto()
 class OrderInput {
-  @Field('leyyo.core.PlainText') name!: string;
+  @Field('leyyo.core.PlainText')
+  name!: string;
 
   @Deprecated({ since: '2.4', removeIn: '3.0', use: 'name' })
   @Field('leyyo.core.PlainText | undefined')

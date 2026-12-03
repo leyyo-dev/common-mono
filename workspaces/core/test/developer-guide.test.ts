@@ -32,8 +32,10 @@ const routeDef = defineEndpoint<string>({ fqn: 'guide-test.Route', context: 'htt
 const Route = routeDef.factory((path: string) => routeDef.decorate(path));
 
 class OrderDto {
-  @Field('number') total!: number;
-  @Field('leyyo.core.PlainText') code!: string;
+  @Field('number')
+  total!: number;
+  @Field('leyyo.core.PlainText')
+  code!: string;
 }
 
 @Controller()
@@ -57,7 +59,8 @@ class Right {
 
 @Config('guide-test.ShopConfig', { prefix: 'SHOP' })
 class ShopConfig {
-  @Field('leyyo.core.Integer') limit = 10;
+  @Field('leyyo.core.Integer')
+  limit = 10;
 }
 
 describe('developer errors that guide', () => {

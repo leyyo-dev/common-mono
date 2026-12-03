@@ -4,5 +4,6 @@ import { OrderService } from './order.service.ts';
 
 @Injectable()
 export class PaymentService {
-  @Inject(lazyRef(() => OrderService)) accessor orders!: OrderService;
+  @Inject(lazyRef(() => OrderService))
+  accessor orders!: OrderService;
 }

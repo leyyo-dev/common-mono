@@ -716,8 +716,11 @@ describe('watcher', () => {
 describe('personal data leaving with an error', () => {
   test('[common-t603] the public params are masked as a log line masks them; $ params never leave', () => {
     class ApplicantDto {
-      @Field('leyyo.core.Email') @Pii() email!: string;
-      @Field('leyyo.core.PlainText') city!: string;
+      @Field('leyyo.core.Email')
+      @Pii()
+      email!: string;
+      @Field('leyyo.core.PlainText')
+      city!: string;
     }
     class SignUpRefusedError extends BaseError {}
     const applicant = parseInput<ApplicantDto>(
@@ -741,8 +744,10 @@ describe('personal data leaving with an error', () => {
 
   test('[common-t1408] no $ param leaves with a refused input, neither the error nor its items', () => {
     class OrderDto {
-      @Field('leyyo.core.PlainText') code!: string;
-      @Field('leyyo.core.Integer') quantity!: number;
+      @Field('leyyo.core.PlainText')
+      code!: string;
+      @Field('leyyo.core.Integer')
+      quantity!: number;
     }
     let thrown: unknown;
     try {

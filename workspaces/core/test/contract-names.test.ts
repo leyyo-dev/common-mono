@@ -42,7 +42,8 @@ const refOf = (cls: abstract new (...args: never[]) => unknown): RefNode => clas
 describe('names of classes in contracts', () => {
   test('[common-t1393] a class with an FQN is named by it, without a warning', () => {
     class OrderDto {
-      @Field('string') id!: string;
+      @Field('string')
+      id!: string;
     }
     setFqn(OrderDto, 'velo.orders.OrderDto');
     const warnings = missingWarnings(() => {
@@ -54,7 +55,8 @@ describe('names of classes in contracts', () => {
 
   test('[common-t1394] a class without an FQN is named by its class name, never a counter, and warned about once', () => {
     class LineDto {
-      @Field('string') sku!: string;
+      @Field('string')
+      sku!: string;
     }
     const warnings = missingWarnings(() => {
       assert.equal(contractNames.nameOf(LineDto), 'LineDto');
@@ -71,7 +73,8 @@ describe('names of classes in contracts', () => {
 
   test('[common-t1395] a class named without an FQN cannot get one later (read-before-set)', () => {
     class LateDto {
-      @Field('string') id!: string;
+      @Field('string')
+      id!: string;
     }
     contractNames.nameOf(LateDto);
     assert.equal(
@@ -84,8 +87,10 @@ describe('names of classes in contracts', () => {
 
   test('[common-t1396] a mapped type is named in the namespace of its base, the same for every call', () => {
     class OrderDto {
-      @Field('string') id!: string;
-      @Field('string') note!: string;
+      @Field('string')
+      id!: string;
+      @Field('string')
+      note!: string;
     }
     setFqn(OrderDto, 'velo.t1396.OrderDto');
     const first = PartialType(OrderDto);
@@ -105,11 +110,13 @@ describe('names of classes in contracts', () => {
 
   test('[common-t1397] an intersection takes the namespace of its first class and both names', () => {
     class OrderDto {
-      @Field('string') id!: string;
+      @Field('string')
+      id!: string;
     }
     setFqn(OrderDto, 'velo.t1397.OrderDto');
     class AuditDto {
-      @Field('string') by!: string;
+      @Field('string')
+      by!: string;
     }
     setFqn(AuditDto, 'velo.audit.AuditDto');
     const both = IntersectionType(OrderDto, AuditDto);
@@ -122,7 +129,8 @@ describe('names of classes in contracts', () => {
 
   test('[common-t1398] a mapped type of a class without an FQN warns about that class', () => {
     class DraftDto {
-      @Field('string') id!: string;
+      @Field('string')
+      id!: string;
     }
     const warnings = missingWarnings(() => {
       assert.equal(contractNames.nameOf(PartialType(DraftDto)), 'PartialDraftDto');
@@ -132,11 +140,13 @@ describe('names of classes in contracts', () => {
 
   test('[common-t1399] a derived name is read at every naming; an FQN of the class wins', () => {
     class Order {
-      @Field('string') id!: string;
+      @Field('string')
+      id!: string;
     }
     setFqn(Order, 'velo.orders.Order');
     class View {
-      @Field('string') id!: string;
+      @Field('string')
+      id!: string;
     }
     contractNames.derive(View, {
       name: (c) => `${c.nameOf(Order)}View`,
@@ -151,7 +161,8 @@ describe('names of classes in contracts', () => {
       'velo.orders.OrderView (the view of velo.orders.Order)',
     );
     class Named {
-      @Field('string') id!: string;
+      @Field('string')
+      id!: string;
     }
     setFqn(Named, 'velo.orders.Named');
     contractNames.derive(Named, { name: () => 'velo.orders.Other', origin: () => 'a test' });
@@ -162,7 +173,8 @@ describe('names of classes in contracts', () => {
 describe('one name, one type per contract', () => {
   test('[common-t1400] the same type seen twice keeps its name', () => {
     class ItemDto {
-      @Field('string') id!: string;
+      @Field('string')
+      id!: string;
     }
     setFqn(ItemDto, 'velo.orders.ItemDto');
     const scope = contractNames.scope('OpenAPI');
@@ -176,13 +188,15 @@ describe('one name, one type per contract', () => {
   test('[common-t1401] two classes of one name from two packages are a developer error naming both', () => {
     const fromSales = (() => {
       class CustomerDto {
-        @Field('string') id!: string;
+        @Field('string')
+        id!: string;
       }
       return CustomerDto;
     })();
     const fromBilling = (() => {
       class CustomerDto {
-        @Field('string') id!: string;
+        @Field('string')
+        id!: string;
       }
       return CustomerDto;
     })();
@@ -211,15 +225,18 @@ describe('one name, one type per contract', () => {
 
   test('[common-t1402] generic instances differ by their arguments; one of a class without an FQN is named by it', () => {
     class PageDto {
-      @Field('string') id!: string;
+      @Field('string')
+      id!: string;
     }
     setFqn(PageDto, 'velo.common.PageDto');
     class OrderDto {
-      @Field('string') id!: string;
+      @Field('string')
+      id!: string;
     }
     setFqn(OrderDto, 'velo.t1402.OrderDto');
     class LineDto {
-      @Field('string') id!: string;
+      @Field('string')
+      id!: string;
     }
     const orders = generic(PageDto, OrderDto);
     const lines = generic(PageDto, LineDto);
@@ -274,7 +291,8 @@ describe('names of types in messages', () => {
 
   test('[common-t1425] a DTO without an FQN refused at $ is named by its class name, never a counter', () => {
     class CustomerPatchDto {
-      @Field('string') name!: string;
+      @Field('string')
+      name!: string;
     }
     const warnings = missingWarnings(() => {
       const error = refusal(() => parseInput(null, CustomerPatchDto));
@@ -293,10 +311,12 @@ describe('names of types in messages', () => {
 
   test('[common-t1426] a DTO without an FQN refused at a field is named by its class name', () => {
     class AddressDto {
-      @Field('string') city!: string;
+      @Field('string')
+      city!: string;
     }
     class CustomerDto {
-      @Field(AddressDto) address!: AddressDto;
+      @Field(AddressDto)
+      address!: AddressDto;
     }
     const error = refusal(() => parseInput({ address: 'Istanbul' }, CustomerDto));
     assert.equal(error.params['type'], 'CustomerDto');
@@ -308,7 +328,8 @@ describe('names of types in messages', () => {
 
   test('[common-t1427] a DTO with an FQN is named by its FQN', () => {
     class InvoicePatchDto {
-      @Field('string') number!: string;
+      @Field('string')
+      number!: string;
     }
     setFqn(InvoicePatchDto, 'velo.billing.InvoicePatchDto');
     const error = refusal(() => parseInput(null, InvoicePatchDto));
@@ -320,7 +341,8 @@ describe('names of types in messages', () => {
 
   test('[common-t1428] a developer error names a class without an FQN without a counter', () => {
     class NoteDto {
-      @Field('string') text!: string;
+      @Field('string')
+      text!: string;
     }
     let thrown: unknown;
     try {

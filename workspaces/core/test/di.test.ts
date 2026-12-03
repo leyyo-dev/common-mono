@@ -144,7 +144,8 @@ describe('providers', () => {
     }
     @Config('velo.orders.Db', { prefix: 'VELO_ORDERS_DB' })
     class DbConfig {
-      @Field('leyyo.core.PlainText') url = 'postgres://localhost/orders';
+      @Field('leyyo.core.PlainText')
+      url = 'postgres://localhost/orders';
     }
     config.load({
       sources: [testTool.source({ VELO_ORDERS_DB_URL: 'postgres://db.local/orders' }, 'env')],
@@ -165,8 +166,10 @@ describe('providers', () => {
 
     @Injectable()
     class KnexPool {
-      @Inject(KNEX) accessor db!: Knex;
-      @OnShutdown() close() {
+      @Inject(KNEX)
+      accessor db!: Knex;
+      @OnShutdown()
+      close() {
         return this.db.destroy();
       }
     }
@@ -174,8 +177,10 @@ describe('providers', () => {
 
     @Injectable()
     class OrderRepo {
-      @Inject(KNEX) accessor db!: Knex;
-      @Inject(S3Client) accessor s3!: S3Client;
+      @Inject(KNEX)
+      accessor db!: Knex;
+      @Inject(S3Client)
+      accessor s3!: S3Client;
     }
     const lifecycle = new Lifecycle({ container, registry: new Registry() });
     await lifecycle.start();
@@ -210,7 +215,8 @@ describe('@Injectable and injection', () => {
     }
     @Injectable()
     class Service {
-      @Inject(Repo) accessor repo!: Repo;
+      @Inject(Repo)
+      accessor repo!: Repo;
     }
     const c = new Container({ classes: [Repo, Service] });
     const service = c.get(Service);
@@ -222,11 +228,13 @@ describe('@Injectable and injection', () => {
   test('[common-t427] allows cycles through lazy accessors', () => {
     @Injectable()
     class Left {
-      @Inject(lazyRef(() => Right)) accessor right!: Right;
+      @Inject(lazyRef(() => Right))
+      accessor right!: Right;
     }
     @Injectable()
     class Right {
-      @Inject(Left) accessor left!: Left;
+      @Inject(Left)
+      accessor left!: Left;
     }
     const c = new Container({ classes: [Left, Right] });
     assert.equal(c.get(Left).right.left, c.get(Left));
@@ -305,7 +313,8 @@ describe('@Injectable and injection', () => {
     class Dep {}
     @Injectable()
     class User {
-      @Inject(Dep) accessor dep!: Dep;
+      @Inject(Dep)
+      accessor dep!: Dep;
     }
     const c = new Container({ classes: [Dep, User] });
     const user = c.get(User);
@@ -325,7 +334,8 @@ describe('@Injectable and injection', () => {
     const LABEL = token<string>('di-test.injection.Label');
     @Injectable()
     class Labeled {
-      @Inject(LABEL) accessor label!: string;
+      @Inject(LABEL)
+      accessor label!: string;
     }
     globalContainer.$testOverride(LABEL, { useValue: 'global' });
     assert.equal(new Labeled().label, 'global');
@@ -598,7 +608,8 @@ describe('async providers and bootstrap', () => {
   test('[common-t445] an instance a factory made reads its @Inject accessors from that container', () => {
     const NAME = token<string>('di-test.async.Name');
     class Greeter {
-      @Inject(NAME) accessor name!: string;
+      @Inject(NAME)
+      accessor name!: string;
     }
     const GREETER = token<Greeter>('di-test.async.Greeter');
     const c = new Container();
@@ -658,16 +669,19 @@ describe('async providers and bootstrap', () => {
     const ARCHIVE = token<string>('di-test.lock.Archive');
     @Injectable()
     class Templates {
-      @Inject(MAILER) accessor mailer!: string;
+      @Inject(MAILER)
+      accessor mailer!: string;
     }
     @Injectable({ eager: true })
     class Notifier {
-      @Inject(Templates) accessor templates!: Templates;
+      @Inject(Templates)
+      accessor templates!: Templates;
     }
     // Nothing created reaches it, so its key is not asked for: a later unit may bring it.
     @Injectable()
     class Archiver {
-      @Inject(ARCHIVE) accessor archive!: string;
+      @Inject(ARCHIVE)
+      accessor archive!: string;
     }
     const lifecycle = testTool.lifecycle([Notifier, Templates, Archiver]);
     const error = await testTool.rejectionOf(lifecycle.start());
@@ -696,11 +710,13 @@ describe('async providers and bootstrap', () => {
     const Host = hostDef.factory(() => hostDef.decorate());
     @Injectable()
     class OrderService {
-      @Inject(AUDIT) accessor audit!: string;
+      @Inject(AUDIT)
+      accessor audit!: string;
     }
     @Host()
     class OrderController {
-      @Inject(OrderService) accessor orders!: OrderService;
+      @Inject(OrderService)
+      accessor orders!: OrderService;
     }
     const error = await testTool.rejectionOf(
       testTool.lifecycle([OrderController, OrderService]).start(),
@@ -731,11 +747,13 @@ describe('fork, order and test helpers', () => {
     class Db {}
     @Injectable()
     class Repo {
-      @Inject(Db) accessor db!: Db;
+      @Inject(Db)
+      accessor db!: Db;
     }
     @Injectable()
     class Api {
-      @Inject(Repo) accessor repo!: Repo;
+      @Inject(Repo)
+      accessor repo!: Repo;
     }
     const c = new Container({ classes: [Db, Repo, Api] });
     testMatch.same(c.order([Api, Db]), [Db, Api]);

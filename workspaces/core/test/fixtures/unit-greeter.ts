@@ -10,7 +10,8 @@ export const GREETING = token<string>('unit-test.greeter.Greeting');
 @Fqn('unit-test.greeter.Greeter')
 @Injectable()
 export class Greeter {
-  @Inject(GREETING) accessor greeting!: string;
+  @Inject(GREETING)
+  accessor greeting!: string;
 
   /** Records the bootstrap. */
   @OnBootstrap()

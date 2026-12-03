@@ -22,7 +22,10 @@ describe('the warning about a missing security layer', () => {
     const Run = runDef.factory(() => runDef.decorate());
     @Jobs()
     class ReceiptJob {
-      @Run() @RawInput() @RawOutput() run(): string {
+      @Run()
+      @RawInput()
+      @RawOutput()
+      run(): string {
         return 'sent';
       }
     }
@@ -57,7 +60,11 @@ describe('the warning about a missing security layer', () => {
     const Verify = verifyDef.factory(() => verifyDef.decorate());
     @Hooks()
     class PaymentHooks {
-      @Receive() @Verify() @RawInput() @RawOutput() paid(): string {
+      @Receive()
+      @Verify()
+      @RawInput()
+      @RawOutput()
+      paid(): string {
         return 'ok';
       }
     }
@@ -75,7 +82,11 @@ describe('the warning about a missing security layer', () => {
     const Auth = authDef.factory(() => authDef.decorate());
     @Hooks()
     class OrderHooks {
-      @Receive() @Auth() @RawInput() @RawOutput() list(): string {
+      @Receive()
+      @Auth()
+      @RawInput()
+      @RawOutput()
+      list(): string {
         return 'ok';
       }
     }

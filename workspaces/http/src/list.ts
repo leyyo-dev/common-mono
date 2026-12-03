@@ -27,13 +27,20 @@ const COUNT_RANGE = { min: 0, max: INT32_MAX };
 @Dto()
 export class HttpPagination {
   /** The limit the call used. */
-  @Field('leyyo.core.Integer | undefined') @Integer(COUNT_RANGE) limit?: number;
+  @Field('leyyo.core.Integer | undefined')
+  @Integer(COUNT_RANGE)
+  limit?: number;
   /** The offset the call really used (it may correct the asked one); `0` without an `offset`. */
-  @Field('leyyo.core.Integer | undefined') @Integer(COUNT_RANGE) offset?: number;
+  @Field('leyyo.core.Integer | undefined')
+  @Integer(COUNT_RANGE)
+  offset?: number;
   /** All records that match the search and the filters. */
-  @Field('leyyo.core.Integer | undefined') @Integer(COUNT_RANGE) total?: number;
+  @Field('leyyo.core.Integer | undefined')
+  @Integer(COUNT_RANGE)
+  total?: number;
   /** Whether more records follow, for lists that don't count their records. */
-  @Field('boolean | undefined') more?: boolean;
+  @Field('boolean | undefined')
+  more?: boolean;
 }
 
 /** The paging of a list answer, as given to `HttpList.of`. */
@@ -48,9 +55,11 @@ export interface HttpPaging {
 @Fqn('leyyo.http.HttpList')
 @Dto({ params: ['T'] })
 export class HttpList<T> {
-  @Field('T[]') items: T[] = [];
+  @Field('T[]')
+  items: T[] = [];
   /** How the list was cut; always there, `{}` for a list that is not paged. */
-  @Field(HttpPagination) pagination: HttpPagination = new HttpPagination();
+  @Field(HttpPagination)
+  pagination: HttpPagination = new HttpPagination();
 
   /**
    * A list answer: `return HttpList.of(orders, { limit, offset, total })`, or `HttpList.of(lookups)`
@@ -115,5 +124,9 @@ export class PageQuery {
   @Integer(LIMIT_RANGE)
   limit: number = PAGE_LIMITS.default;
 
-  @Query() @Field('leyyo.core.Integer') @OffsetRange() @Integer(OFFSET_RANGE) offset = 0;
+  @Query()
+  @Field('leyyo.core.Integer')
+  @OffsetRange()
+  @Integer(OFFSET_RANGE)
+  offset = 0;
 }

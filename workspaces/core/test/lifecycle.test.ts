@@ -53,26 +53,33 @@ describe('start and stop', () => {
     const log: string[] = [];
     @Injectable()
     class Db {
-      @OnBootstrap() open(): void {
+      @OnBootstrap()
+      open(): void {
         log.push('bootstrap db');
       }
-      @OnReady() ready(): void {
+      @OnReady()
+      ready(): void {
         log.push('ready db');
       }
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         log.push('shutdown db');
       }
     }
     @Injectable()
     class Api {
-      @Inject(Db) accessor db!: Db;
-      @OnBootstrap() open(): void {
+      @Inject(Db)
+      accessor db!: Db;
+      @OnBootstrap()
+      open(): void {
         log.push('bootstrap api');
       }
-      @OnDrain() drain(): void {
+      @OnDrain()
+      drain(): void {
         log.push('drain api');
       }
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         log.push('shutdown api');
       }
     }
@@ -103,13 +110,15 @@ describe('start and stop', () => {
     const log: string[] = [];
     @Injectable()
     class First {
-      @OnBootstrap({ after: [lazyRef(() => Second)] }) start(): void {
+      @OnBootstrap({ after: [lazyRef(() => Second)] })
+      start(): void {
         log.push('first');
       }
     }
     @Injectable()
     class Second {
-      @OnBootstrap() start(): void {
+      @OnBootstrap()
+      start(): void {
         log.push('second');
       }
     }
@@ -141,13 +150,15 @@ describe('start and stop', () => {
     const log: string[] = [];
     @Injectable()
     class Server {
-      @OnReady() listen(): void {
+      @OnReady()
+      listen(): void {
         log.push('listen');
       }
     }
     @Injectable()
     class Routes {
-      @OnReady({ before: [Server] }) add(): void {
+      @OnReady({ before: [Server] })
+      add(): void {
         log.push('routes');
       }
     }
@@ -155,7 +166,8 @@ describe('start and stop', () => {
     class Missing {}
     @Injectable()
     class Lonely {
-      @OnReady({ before: [Missing] }) run(): void {
+      @OnReady({ before: [Missing] })
+      run(): void {
         log.push('lonely');
       }
     }
@@ -168,10 +180,12 @@ describe('start and stop', () => {
     const seen: string[] = [];
     @Injectable()
     class Shop {
-      @OnDrain() finish(): void {
+      @OnDrain()
+      finish(): void {
         seen.push(`drain ${lifecycle.state}`);
       }
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         seen.push(`shutdown ${lifecycle.state}`);
       }
     }
@@ -188,14 +202,17 @@ describe('failures', () => {
     const log: string[] = [];
     @Injectable()
     class Pool {
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         log.push('pool closed');
       }
     }
     @Injectable()
     class Broken {
-      @Inject(Pool) accessor pool!: Pool;
-      @OnBootstrap() open(): void {
+      @Inject(Pool)
+      accessor pool!: Pool;
+      @OnBootstrap()
+      open(): void {
         throw new Error('cannot open');
       }
     }
@@ -210,7 +227,8 @@ describe('failures', () => {
   test('[common-t814] a hook that runs out of time fails with a timeout error', async () => {
     @Injectable()
     class Slow {
-      @OnBootstrap({ timeoutMs: 20 }) wait(): Promise<void> {
+      @OnBootstrap({ timeoutMs: 20 })
+      wait(): Promise<void> {
         return new Promise((resolve) => setTimeout(resolve, 1000).unref());
       }
     }
@@ -224,14 +242,17 @@ describe('failures', () => {
     const log: string[] = [];
     @Injectable()
     class Store {
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         log.push('store closed');
       }
     }
     @Injectable()
     class Worker {
-      @Inject(Store) accessor store!: Store;
-      @OnShutdown() close(): void {
+      @Inject(Store)
+      accessor store!: Store;
+      @OnShutdown()
+      close(): void {
         throw new Error('stuck');
       }
     }
@@ -406,7 +427,8 @@ describe('failures', () => {
     });
     @Injectable()
     class SlowDrain {
-      @OnDrain({ timeoutMs: 600_000 }) drain(): Promise<void> {
+      @OnDrain({ timeoutMs: 600_000 })
+      drain(): Promise<void> {
         return new Promise<void>(() => undefined);
       }
     }
@@ -422,23 +444,28 @@ describe('failures', () => {
     const log: string[] = [];
     @Injectable()
     class Broken {
-      @OnBootstrap() open(): void {
+      @OnBootstrap()
+      open(): void {
         throw new Error('cannot open');
       }
     }
     @Injectable()
     class Cache {
-      @Inject(Broken) accessor broken!: Broken;
-      @OnBootstrap() open(): void {
+      @Inject(Broken)
+      accessor broken!: Broken;
+      @OnBootstrap()
+      open(): void {
         log.push('cache opened');
       }
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         log.push('cache closed');
       }
     }
     @Injectable()
     class Pool {
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         log.push('pool closed');
       }
     }
@@ -452,7 +479,8 @@ describe('failures', () => {
 describe('hook definitions', () => {
   test('[common-t823] hooks are only allowed in @Injectable classes', () => {
     class Plain {
-      @OnBootstrap() start(): void {
+      @OnBootstrap()
+      start(): void {
         // never called
       }
     }
@@ -470,7 +498,8 @@ describe('hook definitions', () => {
       () => {
         @Injectable()
         class Statics {
-          @OnShutdown() static close(): void {
+          @OnShutdown()
+          static close(): void {
             // never called
           }
         }
@@ -494,7 +523,8 @@ describe('limits of the start', () => {
     assert.equal(
       testTool.codeOf(() => {
         class Rides {
-          @OnReady({ timeoutMs: 3e9 }) warm(): void {
+          @OnReady({ timeoutMs: 3e9 })
+          warm(): void {
             // never reached
           }
         }
@@ -523,7 +553,8 @@ describe('limits of the start', () => {
     const holder: { lifecycle?: Lifecycle } = {};
     @Injectable()
     class Reports {
-      @OnBootstrap() load(): void {
+      @OnBootstrap()
+      load(): void {
         void holder.lifecycle?.defer(() => new Promise(() => undefined));
       }
     }
@@ -540,7 +571,8 @@ describe('hooks that run out of time (common-146)', () => {
     let seen: AbortSignal | undefined;
     @Injectable()
     class Warmup {
-      @OnBootstrap({ timeoutMs: 20 }) warm(call: HookCall): Promise<void> {
+      @OnBootstrap({ timeoutMs: 20 })
+      warm(call: HookCall): Promise<void> {
         seen = call.signal;
         return new Promise((resolve) => {
           call.signal.addEventListener('abort', () => {
@@ -564,16 +596,19 @@ describe('hooks that run out of time (common-146)', () => {
     const calls: string[] = [];
     @Injectable()
     class Late {
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         calls.push('late closed');
       }
     }
     @Injectable()
     class Slow {
-      @Inject(Late) accessor late!: Late;
+      @Inject(Late)
+      accessor late!: Late;
       // Its own time holds within the stop's: it takes all of it (common-1592 shares only the
       // time of steps without their own).
-      @OnDrain({ timeoutMs: 1000 }) drain(): Promise<void> {
+      @OnDrain({ timeoutMs: 1000 })
+      drain(): Promise<void> {
         return new Promise<void>((resolve) => setTimeout(resolve, 80).unref());
       }
     }
@@ -596,22 +631,27 @@ describe('the time of a stop shared by its steps (common-1592)', () => {
     const calls: string[] = [];
     @Injectable()
     class Store {
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         calls.push('store closed');
       }
     }
     @Injectable()
     class Cache {
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         calls.push('cache closed');
       }
     }
     @Injectable()
     class Consumer {
-      @Inject(Store) accessor store!: Store;
-      @Inject(Cache) accessor cache!: Cache;
+      @Inject(Store)
+      accessor store!: Store;
+      @Inject(Cache)
+      accessor cache!: Cache;
       // The abuse: a drain that never ends (a slow request it waits for, a lost broker).
-      @OnDrain() drain(): Promise<void> {
+      @OnDrain()
+      drain(): Promise<void> {
         return new Promise<void>(() => undefined);
       }
     }
@@ -631,14 +671,17 @@ describe('the time of a stop shared by its steps (common-1592)', () => {
     const calls: string[] = [];
     @Injectable()
     class Late {
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         calls.push('late closed');
       }
     }
     @Injectable()
     class Hung {
-      @Inject(Late) accessor late!: Late;
-      @OnDrain() drain(): Promise<void> {
+      @Inject(Late)
+      accessor late!: Late;
+      @OnDrain()
+      drain(): Promise<void> {
         return new Promise<void>(() => undefined);
       }
     }
@@ -664,7 +707,8 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     const log: string[] = [];
     @Injectable()
     class Store {
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         log.push(`close, pending ${String(backgroundWork.pending)}`);
       }
     }
@@ -712,7 +756,8 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     const log: string[] = [];
     @Injectable()
     class Poller {
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         log.push(`close, pending ${String(backgroundWork.pending)}`);
       }
     }
@@ -741,14 +786,17 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     @Injectable()
     class Sources {
       readonly names: string[] = [];
-      @OnVerify() check(call: HookCall): void {
+      @OnVerify()
+      check(call: HookCall): void {
         log.push(`verify sources ${call.stage} ${String(this.names.length)}`);
       }
     }
     @Injectable()
     class Orders {
-      @Inject(Sources) accessor sources!: Sources;
-      @OnReady() ready(): void {
+      @Inject(Sources)
+      accessor sources!: Sources;
+      @OnReady()
+      ready(): void {
         log.push('ready orders');
         void holder.lifecycle?.defer(async () => {
           await testTool.settle(20);
@@ -756,14 +804,17 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
           log.push('deferred load');
         });
       }
-      @OnVerify() check(): void {
+      @OnVerify()
+      check(): void {
         log.push(`verify orders ${String(this.sources.names.length)}`);
       }
     }
     @Injectable()
     class Customers {
-      @Inject(Orders) accessor orders!: Orders;
-      @OnReady() ready(): void {
+      @Inject(Orders)
+      accessor orders!: Orders;
+      @OnReady()
+      ready(): void {
         log.push('ready customers');
       }
     }
@@ -783,13 +834,16 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     const closed: string[] = [];
     @Injectable()
     class Relations {
-      @OnReady() ready(): void {
+      @OnReady()
+      ready(): void {
         closed.push('ready');
       }
-      @OnVerify() check(): void {
+      @OnVerify()
+      check(): void {
         throw new Error('relation source missing');
       }
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         closed.push('closed');
       }
     }

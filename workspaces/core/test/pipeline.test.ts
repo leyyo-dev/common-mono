@@ -88,16 +88,27 @@ const Hide = definePipe({
 });
 
 class AddressDto {
-  @Field('leyyo.core.PlainText') @MinLength(2) city!: string;
+  @Field('leyyo.core.PlainText')
+  @MinLength(2)
+  city!: string;
 }
 
 @Fqn('pipeline-test.UserDto')
 class UserDto {
-  @Field('leyyo.core.PlainText') @Trim() @MinLength(3) @Upper() name!: string;
-  @Field('leyyo.core.Integer') age = 18;
-  @Field(AddressDto) address!: AddressDto;
-  @Field('List<leyyo.core.PlainText>') tags!: List<string>;
-  @Field('leyyo.core.PlainText | undefined') @Required() nickname: string | undefined;
+  @Field('leyyo.core.PlainText')
+  @Trim()
+  @MinLength(3)
+  @Upper()
+  name!: string;
+  @Field('leyyo.core.Integer')
+  age = 18;
+  @Field(AddressDto)
+  address!: AddressDto;
+  @Field('List<leyyo.core.PlainText>')
+  tags!: List<string>;
+  @Field('leyyo.core.PlainText | undefined')
+  @Required()
+  nickname: string | undefined;
 }
 
 describe('DTO cast', () => {
@@ -130,11 +141,13 @@ describe('DTO cast', () => {
 
   test('[common-t885] strips unknown fields, or rejects them with @Dto({ extra: "reject" })', () => {
     class Loose {
-      @Field('leyyo.core.Integer') id!: number;
+      @Field('leyyo.core.Integer')
+      id!: number;
     }
     @Dto({ extra: 'reject' })
     class Strict {
-      @Field('leyyo.core.Integer') id!: number;
+      @Field('leyyo.core.Integer')
+      id!: number;
     }
     testMatch.same(cast({ id: 1, extra: 2 }, Loose), Object.assign(new Loose(), { id: 1 }));
     const error = testTool.errorOf(() => cast({ id: 1, extra: 2 }, Strict)) as TypeCheckError;
@@ -143,13 +156,16 @@ describe('DTO cast', () => {
 
   test('[common-t886] subclasses inherit fields; lazy references resolve later', () => {
     class Base {
-      @Field('leyyo.core.Integer') id!: number;
+      @Field('leyyo.core.Integer')
+      id!: number;
     }
     class Child extends Base {
-      @Field(lazyRef(() => Leaf)) leaf!: Leaf;
+      @Field(lazyRef(() => Leaf))
+      leaf!: Leaf;
     }
     class Leaf {
-      @Field('boolean') isOn!: boolean;
+      @Field('boolean')
+      isOn!: boolean;
     }
     const child = cast<Child>({ id: '1', leaf: { isOn: 'yes' } }, Child);
     assert.equal(child.id, 1);
@@ -161,7 +177,8 @@ describe('DTO cast', () => {
 
   test('[common-t887] rejects a DTO whose constructor takes parameters, and a private field', () => {
     class WithArgs {
-      @Field('leyyo.core.Integer') id!: number;
+      @Field('leyyo.core.Integer')
+      id!: number;
       constructor(readonly seed: number) {}
     }
     assert.equal(
@@ -171,7 +188,8 @@ describe('DTO cast', () => {
     assert.throws(
       () => {
         class Hidden {
-          @Field('leyyo.core.Integer') #id = 0;
+          @Field('leyyo.core.Integer')
+          #id = 0;
           get id(): number {
             return this.#id;
           }
@@ -185,7 +203,8 @@ describe('DTO cast', () => {
   test('[common-t888] an undeclared __proto__ of @Dto({ extra: "allow" }) is an own field, never the prototype', () => {
     @Dto({ extra: 'allow' })
     class Open {
-      @Field('leyyo.core.Integer') id!: number;
+      @Field('leyyo.core.Integer')
+      id!: number;
     }
     const input = JSON.parse('{ "id": 1, "__proto__": { "isAdmin": true } }') as object;
     const out = cast(input, Open);
@@ -262,7 +281,9 @@ describe('input pipeline', () => {
       },
     });
     class Target {
-      @Field('leyyo.core.PlainText') @Broken() value!: string;
+      @Field('leyyo.core.PlainText')
+      @Broken()
+      value!: string;
     }
     const error = testTool.errorOf(() => parseInput({ value: 'x' }, Target)) as DeveloperError;
     assert.ok(error instanceof DeveloperError);
@@ -271,13 +292,26 @@ describe('input pipeline', () => {
 });
 
 class ContactDto {
-  @Field('pipelinetest.Email') @Pii() email!: string;
-  @Field('List<pipelinetest.Email>') @Pii() others!: List<string>;
-  @Field('leyyo.core.PlainText') @Pii({ mask: 'partial' }) phone!: string;
-  @Field('leyyo.core.PlainText') @Pii() secret!: string;
-  @Field('leyyo.core.PlainText') @Pii({ mask: 'remove' }) token!: string;
-  @Field('pipelinetest.Email') plain!: string;
-  @Field('leyyo.core.PlainText') @Hide() note!: string;
+  @Field('pipelinetest.Email')
+  @Pii()
+  email!: string;
+  @Field('List<pipelinetest.Email>')
+  @Pii()
+  others!: List<string>;
+  @Field('leyyo.core.PlainText')
+  @Pii({ mask: 'partial' })
+  phone!: string;
+  @Field('leyyo.core.PlainText')
+  @Pii()
+  secret!: string;
+  @Field('leyyo.core.PlainText')
+  @Pii({ mask: 'remove' })
+  token!: string;
+  @Field('pipelinetest.Email')
+  plain!: string;
+  @Field('leyyo.core.PlainText')
+  @Hide()
+  note!: string;
 }
 
 describe('PII and output modes', () => {
@@ -327,11 +361,22 @@ describe('PII and output modes', () => {
 
   test('[common-t895] masks by the mask of a validator: its format type or the decorator', () => {
     class PersonDto {
-      @Field('leyyo.core.Email') @Pii() email!: string;
-      @Field('leyyo.core.PlainText') @Email() @Pii() backupEmail!: string;
-      @Field('leyyo.core.PlainText[]') @Email.items() @Pii() others!: string[];
-      @Field('leyyo.core.Email') @Pii({ mask: 'full' }) hidden!: string;
-      @Field('leyyo.core.Email') shown!: string;
+      @Field('leyyo.core.Email')
+      @Pii()
+      email!: string;
+      @Field('leyyo.core.PlainText')
+      @Email()
+      @Pii()
+      backupEmail!: string;
+      @Field('leyyo.core.PlainText[]')
+      @Email.items()
+      @Pii()
+      others!: string[];
+      @Field('leyyo.core.Email')
+      @Pii({ mask: 'full' })
+      hidden!: string;
+      @Field('leyyo.core.Email')
+      shown!: string;
     }
     const person = cast<PersonDto>(
       {
@@ -367,9 +412,14 @@ describe('PII and output modes', () => {
 
   test('[common-t897] masks a field of personal data without @Pii; none keeps it, plain text stays', () => {
     class OrderDto {
-      @Field('leyyo.core.PlainText') @Email() contact!: string;
-      @Field('leyyo.core.Email') @Pii({ mask: 'none' }) supportDesk!: string;
-      @Field('leyyo.core.PlainText') note!: string;
+      @Field('leyyo.core.PlainText')
+      @Email()
+      contact!: string;
+      @Field('leyyo.core.Email')
+      @Pii({ mask: 'none' })
+      supportDesk!: string;
+      @Field('leyyo.core.PlainText')
+      note!: string;
     }
     const order = cast<OrderDto>(
       { contact: 'emma@mail.example', supportDesk: 'help@velo.example', note: 'ring twice' },
@@ -388,17 +438,24 @@ describe('PII and output modes', () => {
 describe('masks of collections, unions and records', () => {
   test('[common-t898] masks items of collections and records by the item type', () => {
     class Book {
-      @Field('pipelinetest.Email | undefined') @Pii() owner: string | undefined;
-      @Field('pipelinetest.Email[]') @Pii() readers!: string[];
-      @Field('Record<leyyo.core.PlainText, pipelinetest.Email>') @Pii() byRole!: Record<
-        string,
-        string
-      >;
-      @Field('Set<leyyo.core.PlainText>') @Pii() codes!: Set<string>;
+      @Field('pipelinetest.Email | undefined')
+      @Pii()
+      owner: string | undefined;
+      @Field('pipelinetest.Email[]')
+      @Pii()
+      readers!: string[];
+      @Field('Record<leyyo.core.PlainText, pipelinetest.Email>')
+      @Pii()
+      byRole!: Record<string, string>;
+      @Field('Set<leyyo.core.PlainText>')
+      @Pii()
+      codes!: Set<string>;
       @Field('Map<leyyo.core.PlainText, leyyo.core.PlainText>')
       @Pii({ mask: 'partial' })
       pins!: Map<string, string>;
-      @Field('leyyo.core.PlainText') @Pii({ mask: 'partial' }) short!: string;
+      @Field('leyyo.core.PlainText')
+      @Pii({ mask: 'partial' })
+      short!: string;
     }
     const book = cast<Book>(
       {
@@ -472,7 +529,10 @@ describe('rule definitions', () => {
       'pipeline-test.pad.invalid',
     );
     class Target {
-      @Field('leyyo.core.PlainText') @MaxLength(5) @Pad(3) name!: string;
+      @Field('leyyo.core.PlainText')
+      @MaxLength(5)
+      @Pad(3)
+      name!: string;
     }
     assert.equal(parseInput<Target>({ name: 'a' }, Target).name, 'a..');
   });
@@ -486,8 +546,12 @@ describe('rule definitions', () => {
 describe('rule scopes', () => {
   test('[common-t902] a validator checks every item, key or value, with its path', () => {
     class Target {
-      @Field('leyyo.core.PlainText[]') @MinLength.items(2) tags!: string[];
-      @Field('Set<leyyo.core.PlainText>') @MinLength.items(2) codes!: Set<string>;
+      @Field('leyyo.core.PlainText[]')
+      @MinLength.items(2)
+      tags!: string[];
+      @Field('Set<leyyo.core.PlainText>')
+      @MinLength.items(2)
+      codes!: Set<string>;
       @Field('Map<leyyo.core.PlainText, leyyo.core.PlainText>')
       @MinLength.keys(2)
       @MinLength.values(3)
@@ -525,7 +589,10 @@ describe('rule scopes', () => {
 
   test('[common-t903] a scope and the value itself are separate rules on one field', () => {
     class Target {
-      @Field('leyyo.core.PlainText[]') @MinLength(2) @MinLength.items(3) tags!: string[];
+      @Field('leyyo.core.PlainText[]')
+      @MinLength(2)
+      @MinLength.items(3)
+      tags!: string[];
     }
     testMatch.same(parseInput<Target>({ tags: ['abc', 'def'] }, Target).tags, ['abc', 'def']);
     const error = testTool.errorOf(() =>
@@ -547,8 +614,13 @@ describe('rule scopes', () => {
 
   test('[common-t904] a pipe changes every item and keeps the kind of the collection', () => {
     class Target {
-      @Field('List<leyyo.core.PlainText>') @Trim.items() @Upper.items() tags!: List<string>;
-      @Field('Set<leyyo.core.PlainText> | undefined') @Upper.items() codes: Set<string> | undefined;
+      @Field('List<leyyo.core.PlainText>')
+      @Trim.items()
+      @Upper.items()
+      tags!: List<string>;
+      @Field('Set<leyyo.core.PlainText> | undefined')
+      @Upper.items()
+      codes: Set<string> | undefined;
       @Field('Record<leyyo.core.PlainText, leyyo.core.PlainText>')
       @Upper.keys()
       @Hide.values()
@@ -573,8 +645,12 @@ describe('rule scopes', () => {
       transform: (value) => (value === '' ? REMOVE : value),
     });
     class Target {
-      @Field('string[]') @DropEmpty.items() tags!: string[];
-      @Field('string[]') @Pii.items({ mask: 'partial' }) phones!: string[];
+      @Field('string[]')
+      @DropEmpty.items()
+      tags!: string[];
+      @Field('string[]')
+      @Pii.items({ mask: 'partial' })
+      phones!: string[];
     }
     const value = parseInput<Target>({ tags: ['a', '', 'b'], phones: ['5551234567'] }, Target);
     testMatch.like(transform(value, 'response'), { tags: ['a', 'b'] });
@@ -583,13 +659,17 @@ describe('rule scopes', () => {
 
   test('[common-t906] a scope the field has not, or the rule does not allow, fails as the class is defined', () => {
     class Target {
-      @Field('leyyo.core.PlainText') @MinLength.items(2) name!: string;
+      @Field('leyyo.core.PlainText')
+      @MinLength.items(2)
+      name!: string;
     }
     const mismatch = testTool.errorOf(() => fieldsOf(Target)) as DeveloperError;
     assert.equal(mismatch.code, 'leyyo.core.rule.scope-mismatch');
     testMatch.like(mismatch.params, { scope: 'items', type: 'leyyo.core.PlainText' });
     class Keyed {
-      @Field('leyyo.core.PlainText[]') @MinLength.keys(2) tags!: string[];
+      @Field('leyyo.core.PlainText[]')
+      @MinLength.keys(2)
+      tags!: string[];
     }
     assert.equal(
       (testTool.errorOf(() => fieldsOf(Keyed)) as DeveloperError).code,
@@ -652,9 +732,18 @@ describe('named properties', () => {
       },
     });
     class Target {
-      @Field('leyyo.core.Integer') @Port() port!: number;
-      @Field('leyyo.core.PlainText[]') @MaxItems(2) @MaxItems.items(5) @Url.items() urls!: string[];
-      @Field('leyyo.core.PlainText') @Email() @Secret() email!: string;
+      @Field('leyyo.core.Integer')
+      @Port()
+      port!: number;
+      @Field('leyyo.core.PlainText[]')
+      @MaxItems(2)
+      @MaxItems.items(5)
+      @Url.items()
+      urls!: string[];
+      @Field('leyyo.core.PlainText')
+      @Email()
+      @Secret()
+      email!: string;
     }
     const propertiesOf = (name: string): unknown[] => {
       const field = fieldsOf(Target).find((f) => f.name === name);
@@ -711,7 +800,9 @@ describe('dynamic options', () => {
   test('[common-t910] a dynamic option is read when the rule runs, not when the class is defined', () => {
     let max = 3;
     class Title {
-      @Field('leyyo.core.PlainText') @MaxLen(dynamic(() => max)) title!: string;
+      @Field('leyyo.core.PlainText')
+      @MaxLen(dynamic(() => max))
+      title!: string;
     }
     assert.equal(parseInput<Title>({ title: 'abc' }, Title).title, 'abc');
     max = 2;
@@ -728,8 +819,12 @@ describe('dynamic options', () => {
     let max = 10;
     let cut = 2;
     class Range {
-      @Field('leyyo.core.Integer') @Between({ min: 1, max: dynamic(() => max) }) count!: number;
-      @Field('leyyo.core.PlainText[]') @Cut.items(dynamic(() => cut)) codes!: string[];
+      @Field('leyyo.core.Integer')
+      @Between({ min: 1, max: dynamic(() => max) })
+      count!: number;
+      @Field('leyyo.core.PlainText[]')
+      @Cut.items(dynamic(() => cut))
+      codes!: string[];
     }
     testMatch.same(parseInput({ count: 7, codes: ['abc', 'de'] }, Range), {
       count: 7,
@@ -746,7 +841,9 @@ describe('dynamic options', () => {
   test('[common-t912] the options are checked with the value read; a fixed wrong value fails at once', () => {
     let max = -1;
     class Late {
-      @Field('leyyo.core.PlainText') @MaxLen(dynamic(() => max)) title!: string;
+      @Field('leyyo.core.PlainText')
+      @MaxLen(dynamic(() => max))
+      title!: string;
     }
     testMatch.like(
       testTool.errorOf(() => parseInput({ title: 'a' }, Late)),
@@ -847,10 +944,13 @@ describe('rules outside a DTO and the root path', () => {
   test('[common-t917] a root path puts every issue and violation below it', () => {
     @Fqn('pipelinetest.outside.LineDto')
     class LineDto {
-      @Field('leyyo.core.Integer') @Min1() qty!: number;
+      @Field('leyyo.core.Integer')
+      @Min1()
+      qty!: number;
     }
     class OrderDto {
-      @Field('pipelinetest.outside.LineDto[]') lines!: LineDto[];
+      @Field('pipelinetest.outside.LineDto[]')
+      lines!: LineDto[];
     }
     const error = testTool.errorOf(() =>
       parseInput({ lines: [{ qty: 0 }, { qty: 'x' }] }, OrderDto, { path: '$.order' }),
@@ -874,10 +974,18 @@ const Min1 = defineValidator({
 describe('ranges open on one side', () => {
   test('[common-t918] Integer and PlainText say "at least" or "at most" when only one end is set', () => {
     class RiderDto {
-      @Field('number') @Integer({ min: 18 }) age!: number;
-      @Field('number') @Integer({ max: 9 }) gears!: number;
-      @Field('number') @Integer({ min: 1, max: 9 }) bags!: number;
-      @Field('string') @PlainText({ min: 3 }) nickname!: string;
+      @Field('number')
+      @Integer({ min: 18 })
+      age!: number;
+      @Field('number')
+      @Integer({ max: 9 })
+      gears!: number;
+      @Field('number')
+      @Integer({ min: 1, max: 9 })
+      bags!: number;
+      @Field('string')
+      @PlainText({ min: 3 })
+      nickname!: string;
     }
     const error = testTool.errorOf(() =>
       parseInput({ age: 12, gears: 11, bags: 10, nickname: 'ab' }, RiderDto),
