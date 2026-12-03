@@ -9,8 +9,8 @@ The two y of **leyyo** are two slashes, and the icon is those two slashes: `//`.
 the sign (a comment, a path separator, `https://`), and it carries the motto: two thin lines, a
 thin core with edges that grow.
 
-Motto: **"Thin core, growing edges… until your perfect fit."** On two lines the ellipsis starts the
-second line: "Thin core, growing edges" / "… until your perfect fit."
+Motto: **"Thin core, growing edges"**, one line (shortened by the user on 2026-12-03: "… until your
+perfect fit." is gone).
 
 ## Files
 
@@ -18,7 +18,7 @@ second line: "Thin core, growing edges" / "… until your perfect fit."
 | -------------------------------------------------------------------- | ------------------------------------------------------------- |
 | `leyyo-logo-{light,dark}.svg`                                        | the main logo: icon and wordmark                              |
 | `leyyo-logo-{blue,teal}.svg`                                         | the main logo on a blue or turquoise ground (ground included) |
-| `leyyo-logo-motto-{theme}.svg`                                       | the main logo with the motto on two lines, the same 4 themes  |
+| `leyyo-logo-motto-{theme}.svg`                                       | the main logo with the motto below it, the same 4 themes      |
 | `leyyo-logo-stacked-{light,dark}.svg`                                | icon on top, wordmark, motto on one line, centered            |
 | `leyyo-wordmark-{light,dark}.svg`                                    | the wordmark only                                             |
 | `leyyo-mark-{light,dark}.svg`                                        | the bare `//`, without the box                                |

@@ -53,8 +53,8 @@ const WORD_TRACK = -0.025; // tracking of the wordmark, in em
 const GAP = 0.28 * S; // icon to wordmark
 const MOTTO_SIZE = 0.17 * S;
 const MOTTO_TOP = 1.16 * S; // cap top of the first motto line
-const MOTTO = ['Thin core, growing edges', '… until your perfect fit.'];
-const MOTTO_ONE = 'Thin core, growing edges… until your perfect fit.';
+const MOTTO = ['Thin core, growing edges'];
+const MOTTO_ONE = 'Thin core, growing edges';
 
 const THEMES = {
   light: { box: '#4F46E5', s1: '#FFFFFF', s2: '#5EEAD4', text: '#0F172A', y1: '#4F46E5', y2: '#14B8A6', motto: '#64748B', mark1: '#4F46E5', mark2: '#14B8A6' },
@@ -169,17 +169,17 @@ for (const [name, t] of Object.entries(THEMES)) {
   const pad = t.bg ? 0.5 * S : 0;
   const motto = mottoLines(MOTTO, MOTTO_SIZE);
   const mottoW = Math.max(...motto.widths);
-  const mottoH = MOTTO_TOP + motto.cap + motto.lh + MOTTO_SIZE * 0.3;
+  const mottoH = MOTTO_TOP + motto.cap + (MOTTO.length - 1) * motto.lh + MOTTO_SIZE * 0.3;
 
   // Lockup: icon and wordmark.
   files[`leyyo-logo-${name}.svg`] = svg(lockW + 2 * pad, S + 2 * pad,
     iconPaths(t, pad, pad) + wordPaths(t, pad + S + GAP, pad + wordTop), 'leyyo', t.bg);
 
-  // Lockup with the motto on two lines.
+  // Lockup with the motto below the wordmark.
   const mw = Math.max(lockW, S + GAP + mottoW);
   files[`leyyo-logo-motto-${name}.svg`] = svg(mw + 2 * pad, mottoH + 2 * pad,
     iconPaths(t, pad, pad) + wordPaths(t, pad + S + GAP, pad + wordTop)
-    + mottoPaths(t, motto, pad + S + GAP, pad + MOTTO_TOP), 'leyyo: Thin core, growing edges… until your perfect fit.', t.bg);
+    + mottoPaths(t, motto, pad + S + GAP, pad + MOTTO_TOP), 'leyyo: Thin core, growing edges', t.bg);
 
   if (t.bg) continue;
 
@@ -190,7 +190,7 @@ for (const [name, t] of Object.entries(THEMES)) {
   const my = wy + inkH + 0.24 * S;
   files[`leyyo-logo-stacked-${name}.svg`] = svg(sw, my + one.cap + MOTTO_SIZE * 0.3,
     iconPaths(t, (sw - S) / 2, 0) + wordPaths(t, (sw - wordW) / 2, wy)
-    + mottoPaths(t, one, 0, my, 'center', sw), 'leyyo: Thin core, growing edges… until your perfect fit.');
+    + mottoPaths(t, one, 0, my, 'center', sw), 'leyyo: Thin core, growing edges');
 
   files[`leyyo-wordmark-${name}.svg`] = svg(wordW, inkH, wordPaths(t, 0, 0), 'leyyo');
   files[`leyyo-mark-${name}.svg`] = svg(sb.x2 - sb.x1, inkH, markPaths(t, 0, 0), 'leyyo');
