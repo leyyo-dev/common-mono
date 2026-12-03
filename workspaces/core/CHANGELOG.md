@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.162 (2026-12-03)
+
+Log a failure after the caller left at debug; Prefer in the common-http README; nvl triage todos
+
 ## 2.0.161 (2026-12-03)
 
 Read a JSON body strictly and check the write rules of a handler input (common-1725, common-1726); impala product items

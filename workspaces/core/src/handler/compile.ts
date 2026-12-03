@@ -498,7 +498,7 @@ export function compileHandler(
             // Logged once, here where the call ends; client errors (4xx) and a reader that went
             // away (no fault of the service) only at debug.
             const fields = { context, target: where, status: ended.status };
-            if (ended.status >= 500 && !isStopped) {
+            if (ended.status >= 500 && !isStopped && !isCallerGone(ctx.signal)) {
               log.error('handler failed', ended.error, fields);
             } else {
               log.debug('handler refused the call', ended.error, fields);
@@ -1027,4 +1027,17 @@ function followStream(
       };
     },
   };
+}
+
+/**
+ * Whether the call's signal was aborted by a client-side cause (a reader that went away: a 4xx
+ * reason) before the handler ended. A failure that follows, such as an outgoing call canceled
+ * through `ctx.signal`, is then no fault of the service and is logged at debug (nvl-t549).
+ */
+function isCallerGone(signal: AbortSignal): boolean {
+  if (!signal.aborted || !(signal.reason instanceof BaseError)) {
+    return false;
+  }
+  const status = signal.reason.params['$status'];
+  return typeof status === 'number' && status >= 400 && status < 500;
 }

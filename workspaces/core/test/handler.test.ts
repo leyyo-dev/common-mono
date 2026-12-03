@@ -1567,6 +1567,51 @@ describe('stopping a call (common-146)', () => {
     assert.ok(seen.reason instanceof HandlerTimeoutError);
   });
 
+  test('[common-t1745] a failure after the caller went away (a 4xx abort) is logged at debug, a timeout still at error', async () => {
+    const records = logger.$testCapture();
+    config.load({
+      sources: [
+        {
+          name: 'env',
+          keys: () => ['LOG_LEVEL'],
+          get: (key) => (key === 'LOG_LEVEL' ? 'debug' : undefined),
+        },
+      ],
+    });
+    @Controller()
+    class QuotesController {
+      @Post('/quotes')
+      @Timeout(20)
+      @RawInput()
+      @Output('undefined')
+      quotes(_input: undefined, ctx: HandlerContext): Promise<void> {
+        // An outgoing call canceled through ctx.signal rejects with an error without a status.
+        return new Promise((_resolve, reject) => {
+          ctx.signal.addEventListener('abort', () => {
+            reject(new BaseError('the outgoing call was canceled'));
+          });
+        });
+      }
+    }
+    const handler = plan('quotes', QuotesController);
+    const gone = await handler.invoke(undefined, (ctx) => {
+      // The transport aborts the call when the reader went away (ClientGoneError, a 400).
+      setTimeout(() => {
+        ctx.$leyyo.abort(new ConflictError('reader gone'));
+      }, 1);
+    });
+    testMatch.like(gone, { ok: false, status: 500 });
+    const timedOut = await handler.invoke(undefined);
+    testMatch.like(timedOut, { ok: false, status: 504 });
+    const ends = records.filter(
+      (r) => r.message === 'handler failed' || r.message === 'handler refused the call',
+    );
+    testMatch.same(
+      ends.map((r) => `${r.level} ${r.message}`),
+      ['debug handler refused the call', 'error handler failed'],
+    );
+  });
+
   test('[common-t670] after a timeout the call-scoped instances are released only once the handler ended', async () => {
     const events: string[] = [];
     @Injectable({ scope: 'call' })

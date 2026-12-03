@@ -460,6 +460,29 @@ See `docs/security-review-2026-11.md`.
 - [common-1730][low] Say what a remote's answer broke in the `causes` of the 502 (nvl-t153): a renamed
   answer field gives the caller a bare 502 whose JSON `causes` entry says "Input is not valid" with
   no items; an answer is not an input, and the items name the field.
+- [common-1746][mid] Resolve every type of a handler's input and output at the start (nvl-t531,
+  nvl-t535): a stale FQN in `@Field('velo.shop.Extra[]')` after a rename, or a type whose module is
+  only `import type`d, passes `tsc`, the manifest and the start, and fails the first request with
+  `leyyo.core.type.unknown` (500); the OpenAPI document is served with `"items": {}` and no log
+  line. Fail the start with the class, the field and the FQN (and the fix: the import of the
+  module), and never serve an empty schema silently.
+- [common-1747][mid] Keep the own fields and the frames of a wrapped error that is not a Leyyo error
+  (nvl-t485): the `causes` entry of a `node:net` error is only `{ name, message }`; its `code`,
+  `errno`, `syscall`, `address`, `port` and its stack frames are lost from the log line (`BaseError.from`
+  says they move to `sensitive`; the README does not say a `code` leaves the log).
+- [common-1748][low] Name the class in `leyyo.core.decorator.conflict` and in "@Field() of x has no
+  type yet" (nvl-t108, nvl-t172, nvl-t111): the conflict names only the member, and `where` points at
+  the `__esDecorate` helper; the no-type fix suggests `@Field('Record<string, number>')` for a string
+  field instead of an example of the field's own type.
+- [common-1749][low] Give the 422 of the depth limit the path where the limit was passed (nvl-t219):
+  it says `$.options.a`, the first level of the free object, and the depth only in `params.reason`.
+- [common-1750][low] Say when an incoming `Correlation-Id` is replaced (nvl-t501): one that is not
+  well-formed (2,000 characters, `<b>`) gets a new UUID with no log line, so the caller's id is in
+  no line and no answer; log it at debug (cut and escaped) and write what "well-formed" means in the
+  README of `@leyyo/core`.
+- [common-1751][low] Fix the docs of the dropped-field warning (nvl-t350, nvl-t354): it is logged once a
+  minute per DTO class and side (`EXTRA_LOG_MS`), not at each request; and decide whether a `null`
+  for an optional boolean that is dropped (nvl-t201: 201 with the handler's default) is logged.
 
 ## app
 
@@ -690,6 +713,12 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [caller-218][low] Add an allow-list mode to the origin check (`allowOnly: 'known'`) and make a WebSocket upgrade require a known or local `Origin`: `CallerOriginCheck` refuses only `forbidden` hosts, and an upgrade is a GET (a safe method), so cross-site WebSocket hijacking is not covered.
 - [caller-356][low] Refuse `Set-Cookie` (and `Authorization`) in `CALLER_IDEMPOTENCY_KEPT_HEADERS` of `@leyyo/caller-idempotency` at start: a replayed answer would hand one caller's cookie to another (found by common-1598, 2026-12-03; today in its `limits.md`, `answer-codec.ts:97`, and the JSDoc at `idempotency.config.ts:70` claims it is never kept).
 
+### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [caller-360][low] Decide whether `@Idempotent` may keep a 5xx (nvl-t566): a 500 after the side effect
+  frees the key, so the retry charges again; the README now names the way around it (an outbox, or
+  work that is idempotent itself); NestJS's chapter has `storeIf`.
+
 ## cli
 
 - [cli-1][low] Generate the hand-written units (`defineUnit`) of `@leyyo/build` from the manifest too
@@ -838,6 +867,17 @@ manifest`).
 - [cli-671][low] Record a parent with type arguments in `leyyo gen` (`cli-mono/workspaces/manifest/src/gen.ts` near 863 says "a parent with type arguments is not recorded yet", while common-mono `docs/type-reflection.md` near 222 describes it as working; found by the vs-nestjs session, 2026-12-02); fix the code, or the doc until it is built.
 
 ### Test containers (2026-11-28)
+
+### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [cli-709][low] Let `leyyo doctor` find controllers that no module imports (nvl-t509): `leyyo g
+controller` / `resource` import the controller in `src/main.ts` since 2026-12-03, but one written
+  by hand or moved is still served nowhere while `npm run check` passes and the doctor says healthy.
+- [cli-710][low] Complete and underline the type names of `@Field('…')` in the editor (nvl-t537,
+  nvl-t538, nvl-t539) through `@leyyo/cli-ts`: a misspelled `'leyyo.core.Intger'` or
+  `'velo.shop.Extras[]'` is neither completed nor marked, and a decorator on a wrong target
+  (`@Post()` on a field) is not underlined; `token<PriceList>(FQN.of(''))` offers the constant's
+  name, not the type's.
 
 ## cloud
 
@@ -1354,6 +1394,14 @@ See `common-mono/docs/security-review-2026-11.md`.
   `durationKind` to the caller when a handler passes them on (nvl-t151): a revived error keeps
   them in `$` params, but a status error of an unknown body is built with them as
   plain params.
+
+### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [http-324][mid] Pass the call's `ctx.signal` to an outgoing call by default (nvl-t547, nvl-t543): the
+  client reads the call's deadline (`Request-Timeout`) from the context but not its signal, so a
+  `@Timeout` or a client that left does not cancel a call that got no `signal`; the docs say "a
+  handler that waits on something long passes it on". A canceled call after the caller went away
+  is logged at debug since core 2.0.162 (nvl-t549).
 
 ## i18n
 

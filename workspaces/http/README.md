@@ -152,6 +152,29 @@ const request = ctx.find(HTTP_REQUEST); // undefined outside an HTTP call
 const orderId = request?.params['orderId'];
 ```
 
+## `Prefer`
+
+`httpPrefer` reads the client's `Prefer` header of RFC 7240 and writes `Preference-Applied`. The
+server reads the header of every call (`fromInbound`, at most 16 preferences, the first of a name
+wins, parameters after `;` dropped). A package then asks for its own preference and says when it
+applied one. It lives in this contract (moved from `@leyyo/server` on 2026-12-03, which re-exports
+it), so a package that gives a preference its meaning depends on the contract, not on the server.
+A preference is a hint: a call that does not know it, or cannot apply it, ignores it and answers
+as usual. Only the preferences a call applied go into `Preference-Applied`. A package whose answer
+depends on a preference also sets `Vary: Prefer`, so a cache keeps the answers apart.
+
+The first preference with a meaning is `view` of `@leyyo/entity-http` (`Prefer: view=card` on the
+list and filter routes of an entity).
+
+```ts
+import { httpPrefer } from '@leyyo/common-http';
+
+const view = httpPrefer.valueOf('view'); // 'card' for `Prefer: view=card`, undefined without it
+if (view !== undefined && isKnown(view)) {
+  httpPrefer.apply('view'); // the answer carries `Preference-Applied: view=card`
+}
+```
+
 ## `Via`
 
 `viaHeader` reads and writes the `Via` header of RFC 9110 (7.6.3): the hops a request went
