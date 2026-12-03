@@ -1094,8 +1094,8 @@ export default {
   ): Promise<Response> {
     if (!config.isLoaded) {
       config.load({ env });
-      await lifecycle.start();
     }
+    await lifecycle.startOnce();
     ctx.waitUntil(backgroundWork.runDue());
     return asl.run('http', () => handle(request), { waitUntil: ctx.waitUntil.bind(ctx) });
   },

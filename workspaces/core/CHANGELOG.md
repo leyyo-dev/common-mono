@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.154 (2026-12-03)
+
+core README: the fetch entry starts with lifecycle.startOnce
+
 ## 2.0.153 (2026-12-03)
 
 core: lifecycle.startOnce for the entries of function platforms
