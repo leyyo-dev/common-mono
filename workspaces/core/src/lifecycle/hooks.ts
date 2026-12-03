@@ -10,10 +10,11 @@ import { injectableDef, type KeyRef } from '../di/container.ts';
 import { MAX_TIMER_MS } from '../constants.ts';
 
 /**
- * Stages whose hooks injectable classes can join. `verify` is no state of the lifecycle: its hooks
- * run in `ready`, after every ready hook (`@OnVerify`).
+ * Stages whose hooks injectable classes can join. `verify` and `serve` are no states of the
+ * lifecycle: their hooks run in `ready`, `verify` after every ready hook (`@OnVerify`), `serve`
+ * after every check of the start (`@OnServe`).
  */
-export type HookStage = 'bootstrap' | 'ready' | 'verify' | 'drain' | 'shutdown';
+export type HookStage = 'bootstrap' | 'ready' | 'verify' | 'serve' | 'drain' | 'shutdown';
 
 /** Options of a lifecycle hook decorator. */
 export interface HookOptions {
@@ -54,6 +55,7 @@ const NAMES: Readonly<Record<HookStage, string>> = {
   bootstrap: 'OnBootstrap',
   ready: 'OnReady',
   verify: 'OnVerify',
+  serve: 'OnServe',
   drain: 'OnDrain',
   shutdown: 'OnShutdown',
 };
@@ -125,6 +127,14 @@ const onVerifyDef = builtin('leyyo.core.OnVerify', () =>
     ...hookRules('verify'),
   }),
 );
+const onServeDef = builtin('leyyo.core.OnServe', () =>
+  registry.define<HookOptions | undefined>({
+    fqn: 'leyyo.core.OnServe',
+    targets: ['method'],
+    requiresClass: [injectableDef],
+    ...hookRules('serve'),
+  }),
+);
 const onDrainDef = builtin('leyyo.core.OnDrain', () =>
   registry.define<HookOptions | undefined>({
     fqn: 'leyyo.core.OnDrain',
@@ -146,6 +156,7 @@ const HOOK_DEFS: Readonly<Record<HookStage, DecoratorDef<HookOptions | undefined
   bootstrap: onBootstrapDef,
   ready: onReadyDef,
   verify: onVerifyDef,
+  serve: onServeDef,
   drain: onDrainDef,
   shutdown: onShutdownDef,
 };
@@ -175,6 +186,16 @@ export const OnReady = onReadyDef.factory((options?: HookOptions) => onReadyDef.
 export const OnVerify = onVerifyDef.factory((options?: HookOptions) =>
   onVerifyDef.decorate(options),
 );
+
+/**
+ * Runs the method once every check of the start passed, right before the application counts as
+ * running: after the `@OnVerify` hooks, the hub's start and the registry checks. A server opens
+ * its port here (it mounts its routes in `@OnReady`), so a start that fails never opens a port,
+ * not even for a moment (common-1759). A throw or a timeout stops the start like a failing ready
+ * hook: the instances created so far are shut down and the state becomes `failed`. A unit loaded
+ * while the application runs runs its serve hooks after its verify hooks.
+ */
+export const OnServe = onServeDef.factory((options?: HookOptions) => onServeDef.decorate(options));
 
 /** Runs the method when shutdown starts: stop taking new work and let running work finish. */
 export const OnDrain = onDrainDef.factory((options?: HookOptions) => onDrainDef.decorate(options));

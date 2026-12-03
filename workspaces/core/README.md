@@ -280,7 +280,8 @@ When the call was aborted with a client error (the caller went away, a 4xx reaso
 then fails with a 5xx (an outgoing call it canceled through the signal), the call is recorded as
 that leaving: its outcome and its trace span carry the 4xx of the reason, so metrics never count
 a client that left as a fault of the service; its log line (at debug) keeps the failure itself
-(which outgoing call was canceled) with that status and `recordedAs`, the name of the reason. The answer is not
+(which outgoing call was canceled) with that status and `recordedAs`, the full name (the FQN, as `error.type` names it) of the
+reason: `leyyo.http.ClientGoneError`. The answer is not
 changed, as nobody reads it; a timeout (504) is still an error (common-t1745).
 
 A lifecycle hook is called with a `HookCall` (`stage`, `signal`, `timeoutMs`); its signal aborts
@@ -976,6 +977,32 @@ the order of the classes.
 - A unit loaded while the application runs runs its verify hooks right after its own ready hooks.
 - A run of `leyyo run <task>` stops after the bootstrap stage, so it runs neither ready nor verify
   hooks.
+
+## Opening ports last: `@OnServe`
+
+`@OnServe()` marks a method that starts serving: a server opens its port there. It runs once
+every check of the start passed (the `@OnVerify` hooks, the hub's start, the checks of the
+registry, the unions of DTOs and the type records), right before the application counts as
+`running`, so a start that fails never opens a port, not even for a moment (common-1759). The
+servers of Leyyo mount their routes in `@OnReady` (the checks see them) and listen in `@OnServe`.
+
+- The serve hooks run among themselves in dependency order; `after` and `before` order them only
+  against other serve hooks; `HookCall.stage` is `serve`.
+- A throw or a timeout stops the start like a failing ready hook (`LifecycleHookError` with
+  `stage: 'serve'`): the instances created so far are shut down, a port opened by a serve hook
+  before it is closed by its `@OnDrain` / `@OnShutdown`, and the state is `failed`.
+- A unit loaded while the application runs runs its serve hooks right after its verify hooks.
+
+## One report for the mistakes of a start
+
+A start whose config fails (`ConfigLoadError`) also runs the checks of the classes that need no
+config: the catalog's entries, the constraints of the decorators (`requiresClass`, conflicts),
+the unions of DTOs and the rules of the type records. When they find problems too, the start
+fails once with a `StartCheckError` ("The start found 3 problems") whose items are the
+`ConfigLoadError` and each problem, so one run names them all (common-1721); when they find none
+the `ConfigLoadError` is thrown as before. The checks that need instances (a missing provider of
+an `@Inject` accessor, the routes of a server) run after the bootstrap, so they show once the
+config is fixed.
 
 ## Shutdown signals
 

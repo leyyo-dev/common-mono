@@ -60,6 +60,7 @@
     "RequestTimeoutError": "Request Timeout",
     "RuleViolationError": "Rule violation",
     "ServiceUnavailableError": "Service Unavailable",
+    "StartCheckError": "The start found {{count}} problems",
     "StreamStoppedError": "The reader stopped the stream before its end",
     "TooEarlyError": "Too Early",
     "TooManyIssuesError": "More than {{limit}} problems below {{path}}; the rest is not checked",

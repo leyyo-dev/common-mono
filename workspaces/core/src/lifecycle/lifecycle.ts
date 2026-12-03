@@ -2,6 +2,8 @@ import { isolated } from '../isolated/isolated.ts';
 import { isolatedWorkerMode } from '../isolated/worker-mode.ts';
 import { stereotypes } from '../registry/stereotype.ts';
 import type { BaseError } from '../errors/base.error.ts';
+import { ConfigLoadError } from '../config/config-load.error.ts';
+import { StartCheckError } from './start-check.error.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import {
   container as globalContainer,
@@ -36,6 +38,7 @@ import { LifecycleHookError } from './lifecycle-hook.error.ts';
 import { LifecycleTimeoutError } from './lifecycle-timeout.error.ts';
 import { DEFAULT_STOP_TIMEOUT_MS, LifecycleConfig } from '../config/lifecycle.config.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
+import { findByFqn } from '../registry/fqn.ts';
 import { checkRecordRules } from '../pipeline/rules.ts';
 import { variants } from '../pipeline/variants.ts';
 import { metadataKey } from '../registry/metadata-key.ts';
@@ -116,7 +119,14 @@ export interface LifecycleOptions {
   readonly settings?: SettingsEngine;
 }
 
-const ALL_STAGES: readonly HookStage[] = ['bootstrap', 'ready', 'verify', 'drain', 'shutdown'];
+const ALL_STAGES: readonly HookStage[] = [
+  'bootstrap',
+  'ready',
+  'verify',
+  'serve',
+  'drain',
+  'shutdown',
+];
 const STOP_STAGES: readonly HookStage[] = ['drain', 'shutdown'];
 /** The least time the last log flush of a stop gets, even after slow hooks. */
 const FLUSH_MIN_MS = 1000;
@@ -297,13 +307,16 @@ export class Lifecycle {
   /**
    * Starts the application: resolves the providers, creates the instances that have hooks, runs
    * the bootstrap hooks, locks the registry and the container, runs the ready hooks, waits for the
-   * loads they deferred, then runs the verify hooks (`@OnVerify`). The config is
+   * loads they deferred, runs the verify hooks (`@OnVerify`) and the checks of the start, then the
+   * serve hooks (`@OnServe`, where servers open their ports). The config is
    * checked first as a whole, the sections of the drivers given a config reference included, so a
    * start that fails on config names every missing key at once. A failed start is logged
    * (`application start failed`) and rethrown; when nothing catches the rejection (an entry point
    * that only awaits it), the process ends with exit code 1 instead of an uncaught trace.
    * @throws {DeveloperError} `leyyo.core.lifecycle.invalid-transition` unless the state is `define`.
    * @throws {ConfigLoadError} with every problem of the config, of every section.
+   * @throws {StartCheckError} with the `ConfigLoadError` and the problems the checks of the
+   * classes found in the same start, when they found any (common-1721).
    * @throws {BaseError} The first error of the start (a `MultipleError` of providers, a hook error...).
    */
   start(): Promise<void> {
@@ -343,7 +356,12 @@ export class Lifecycle {
       const isConfigLoaded = this._config.isLoaded;
       // Every section, the drivers' demanded ones too (`.configure(X_CONFIG)`), in one pass before
       // the first driver opens: one start reports every missing key in one `ConfigLoadError`.
-      this._config.$leyyo.loadForStart();
+      try {
+        this._config.$leyyo.loadForStart();
+      } catch (e) {
+        // The checks of the classes need no config: one start names their problems too.
+        throw e instanceof ConfigLoadError ? this._withClassChecks(e) : e;
+      }
       // The developer's to-dos hold the problems of this run only.
       // An isolated worker never clears the file the main thread writes (`isolated`).
       if (developerTodos.isOn && !isolatedWorkerMode.isActive) {
@@ -399,6 +417,15 @@ export class Lifecycle {
           );
         }
       }
+      // A cycle of inject() reads fails the start, not the first call that creates its classes,
+      // also for lazy classes nothing creates now (common-1714); found from the records of
+      // `leyyo gen`, without creating anything.
+      this._container.$leyyo.checkCycles((cls) =>
+        typeRecords.injectsOf(cls).flatMap((fqn) => {
+          const target = findByFqn(fqn);
+          return typeof target === 'function' ? [target as AnyClass] : [];
+        }),
+      );
       // An async provider that never settles cannot hold the start: it has the time of a hook.
       await this._container.init(undefined, { factoryTimeoutMs: this._hookTimeoutMs });
       // Every class with a hook is eager: a lazy one would miss its hooks.
@@ -440,6 +467,8 @@ export class Lifecycle {
       // a warm-up, the signatures of the mounted handlers).
       checkRecordRules();
       finishSetup();
+      // Servers open their ports once every check passed: a failed start never opened one.
+      await this._runStage('serve', targets, false, Number.POSITIVE_INFINITY);
       this._moveTo('running');
       if (isolatedWorkerMode.isActive) {
         // An isolated worker runs one call for the main thread: no signals (the main thread ends
@@ -663,8 +692,48 @@ export class Lifecycle {
   }
 
   /**
+   * The error of a start whose config failed, with the problems the checks of the classes find
+   * in the same start (common-1721): the config alone when they find none, else a
+   * `StartCheckError` of both. Only checks that read the classes, never the config or an
+   * instance, run here; each still runs at its own place of a start that gets there.
+   * @internal
+   */
+  private _withClassChecks(configError: ConfigLoadError): BaseError {
+    const checks: readonly (() => void)[] = [
+      () => {
+        catalog.$leyyo.check();
+      },
+      () => {
+        this._registry.check();
+      },
+      () => {
+        metadataKey.check();
+      },
+      () => {
+        variants.check(this._registry);
+      },
+      () => {
+        checkRecordRules();
+      },
+    ];
+    const found = checks.flatMap((check) => {
+      try {
+        check();
+        return [];
+      } catch (e) {
+        return [e];
+      }
+    });
+    if (found.length === 0) {
+      return configError;
+    }
+    const items = [configError, ...found];
+    return StartCheckError.of(items, { count: items.length });
+  }
+
+  /**
    * Brings the classes of a unit loaded while the application runs into the lifecycle: creates
-   * those with hooks and runs their bootstrap, ready and verify hooks, in dependency order.
+   * those with hooks and runs their bootstrap, ready, verify and serve hooks, in dependency order.
    * @throws {BaseError} The first hook error.
    * @internal
    */
@@ -676,6 +745,7 @@ export class Lifecycle {
     await this._runStage('bootstrap', targets, false, Number.POSITIVE_INFINITY, true);
     await this._runStage('ready', targets, false, Number.POSITIVE_INFINITY, true);
     await this._runStage('verify', targets, false, Number.POSITIVE_INFINITY, true);
+    await this._runStage('serve', targets, false, Number.POSITIVE_INFINITY, true);
   }
 
   /**

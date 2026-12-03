@@ -286,6 +286,7 @@ export {
   OnBootstrap,
   OnDrain,
   OnReady,
+  OnServe,
   OnVerify,
   OnShutdown,
   type HookEntry,
@@ -789,6 +790,7 @@ export {
   type ConfigSource,
 } from './config/engine.ts';
 export { ConfigLoadError } from './config/config-load.error.ts';
+export { StartCheckError } from './lifecycle/start-check.error.ts';
 export { ConfigValueError } from './config/config-value.error.ts';
 export type {
   ChangeAccess,

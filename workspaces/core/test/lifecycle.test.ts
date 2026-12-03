@@ -17,8 +17,11 @@ import {
   lazyRef,
   logger,
   OnBootstrap,
+  Fqn,
+  typeRecords,
   OnDrain,
   OnReady,
+  OnServe,
   OnShutdown,
   OnVerify,
   ProviderTimeoutError,
@@ -887,5 +890,88 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     testMatch.like(error, { params: { stage: 'verify', member: 'check' } });
     assert.equal(failing.lifecycle.state, 'failed');
     testMatch.same(closed, ['ready', 'closed']);
+  });
+
+  test('[common-t1768] a cycle of inject() reads recorded by leyyo gen fails the start before anything is created, also of lazy classes', async () => {
+    const created: string[] = [];
+    @Fqn('test.cycle.Orders')
+    @Injectable()
+    class Orders {
+      constructor() {
+        created.push('orders');
+      }
+    }
+    @Fqn('test.cycle.Stock')
+    @Injectable()
+    class Stock {
+      constructor() {
+        created.push('stock');
+      }
+    }
+    @Injectable()
+    class Db {
+      @OnBootstrap()
+      open(): void {
+        created.push('db opened');
+      }
+    }
+    // As types.json of leyyo gen records `readonly stock = inject(Stock)` and the other way round.
+    const injects: Record<string, string[]> = {
+      'test.cycle.Orders': ['test.cycle.Stock'],
+      'test.cycle.Stock': ['test.cycle.Orders'],
+    };
+    vi.spyOn(typeRecords, 'injectsOf').mockImplementation((cls) => {
+      const fqn =
+        (cls as { name?: string }).name === 'Orders' ? 'test.cycle.Orders' : 'test.cycle.Stock';
+      return cls === Orders || cls === Stock ? (injects[fqn] ?? []) : [];
+    });
+    const { lifecycle } = setup([Orders, Stock, Db]);
+    const error = await testTool.rejectionOf(lifecycle.start());
+    testMatch.like(error, { code: 'leyyo.core.di.cycle' });
+    assert.ok((error as DeveloperError).message.includes('Orders'));
+    testMatch.same(created, []);
+    assert.equal(lifecycle.state, 'failed');
+  });
+
+  test('[common-t1766] serve hooks run after every verify hook and the checks of the start; a failing check never reaches them', async () => {
+    const log: string[] = [];
+    @Injectable()
+    class Server {
+      @OnReady()
+      mount(): void {
+        log.push('mount');
+      }
+      @OnVerify()
+      check(): void {
+        log.push('verify');
+      }
+      @OnServe()
+      listen(call: HookCall): void {
+        log.push(`listen ${call.stage}`);
+      }
+    }
+    const { lifecycle } = setup([Server]);
+    await lifecycle.start();
+    testMatch.same(log, ['mount', 'verify', 'listen serve']);
+    assert.equal(lifecycle.state, 'running');
+    await lifecycle.stop();
+
+    const opened: string[] = [];
+    @Injectable()
+    class Refused {
+      @OnVerify()
+      check(): void {
+        throw new Error('a relation names a missing source');
+      }
+      @OnServe()
+      listen(): void {
+        opened.push('port');
+      }
+    }
+    const failing = setup([Refused]);
+    assert.ok(
+      (await testTool.rejectionOf(failing.lifecycle.start())) instanceof LifecycleHookError,
+    );
+    testMatch.same(opened, []);
   });
 });

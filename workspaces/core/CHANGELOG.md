@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.166 (2026-12-04)
+
+core: refuse inject() cycles at the start, report start mistakes at once, open ports in @OnServe
+
 ## 2.0.165 (2026-12-04)
 
 Name a hidden 503 and 504, list services only inside the platform, name recordedAs in full

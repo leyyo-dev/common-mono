@@ -252,6 +252,15 @@ export interface ContainerLeyyo {
   forget(keys: readonly KeyRef[]): void;
   /** Whether `key` has the call scope, so an `@Inject` accessor never keeps its instance. */
   isCallScoped(key: KeyRef): boolean;
+  /**
+   * Finds a cycle of what the keys need while they are created, without creating any (common-1714):
+   * the deps of the factories and, for each class, the keys `injectsOf` gives (its `inject()`
+   * reads, as `leyyo gen` recorded them). Every `@Injectable` class this container sees counts,
+   * also a lazy one nothing created yet. `@Inject` accessors are read on first use and form no
+   * such cycle.
+   * @throws {DeveloperError} `leyyo.core.di.cycle` with the chain of the first cycle.
+   */
+  checkCycles(injectsOf: (cls: AnyClass) => readonly KeyRef[]): void;
 }
 
 /**
@@ -309,6 +318,9 @@ export class Container {
       },
       // Through aliases: `@Injectable({ provide, scope: 'call' })` is reached by its abstract key.
       isCallScoped: (key) => this._scopeOf(this._target(key)) === 'call',
+      checkCycles: (injectsOf) => {
+        this._checkCycles(injectsOf);
+      },
     };
     return this._view;
   }
@@ -761,6 +773,36 @@ export class Container {
         }
       }
       queue.push(...this._dependencies(key));
+    }
+  }
+
+  /** See `ContainerLeyyo.checkCycles`. */
+  private _checkCycles(injectsOf: (cls: AnyClass) => readonly KeyRef[]): void {
+    const keys = new Set<InjectionKey>(this._allEntries().keys());
+    for (const cls of registry.classesBy(injectableDef)) {
+      if (this._sees(cls)) {
+        keys.add(this._target(cls));
+      }
+    }
+    const edgesOf = (key: InjectionKey): InjectionKey[] => {
+      const entry = this._entryOf(key);
+      switch (entry?.kind) {
+        case 'factory':
+          return entry.deps.map((d) => this._target(d));
+        case 'alias':
+          return [entry.target];
+        case 'class':
+          return injectsOf(entry.cls()).map((d) => this._target(d));
+        case 'value':
+        case undefined:
+          return [];
+      }
+    };
+    for (const component of stronglyConnected([...keys], edgesOf)) {
+      const cycle = cycleIn(component, edgesOf);
+      if (cycle !== undefined) {
+        throw cycleError(cycle, this._kindOf);
+      }
     }
   }
 

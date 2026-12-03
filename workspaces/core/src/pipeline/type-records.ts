@@ -73,6 +73,12 @@ export interface TypeRecords {
    * contract finds the signature of the contract's method. A class without an FQN is skipped.
    */
   signatureOf(cls: object, member: string): HandlerSignature | undefined;
+  /**
+   * The FQNs of the classes `cls` reads with `inject()` while it is constructed (its field
+   * initializers and its constructor), as `leyyo gen` read them (common-1714); empty for a class
+   * without an FQN or without such reads. The start finds a cycle of them without constructing.
+   */
+  injectsOf(cls: object): readonly string[];
   /** Reads the files now instead of at the first lookup. */
   warmUp(): void;
   /**
@@ -116,11 +122,14 @@ interface TypesFile {
   readonly merged?: unknown;
   readonly types?: Readonly<Record<string, TypeRecord>>;
   readonly handlers?: Readonly<Record<string, HandlerSignature>>;
+  /** The classes each class reads with `inject()` while constructed, by class FQN. */
+  readonly injects?: Readonly<Record<string, readonly string[]>>;
 }
 
 class TypeRecordsImpl implements TypeRecords {
   private _records: Map<string, TypeRecord> | undefined;
   private _handlers = new Map<string, HandlerSignature>();
+  private _injects = new Map<string, readonly string[]>();
   /** The FQNs whose missing record was reported in this run. */
   private _missing = new Set<string>();
   private _onMissing: ((error: DeveloperError) => void) | undefined;
@@ -162,6 +171,15 @@ class TypeRecordsImpl implements TypeRecords {
     return undefined;
   }
 
+  injectsOf(cls: object): readonly string[] {
+    const fqn = peekFqn(cls);
+    if (fqn === undefined) {
+      return [];
+    }
+    this._load();
+    return this._injects.get(fqn) ?? [];
+  }
+
   find(fqn: string): TypeRecord | undefined {
     return this._load().get(fqn);
   }
@@ -201,6 +219,7 @@ class TypeRecordsImpl implements TypeRecords {
   $testReset(): void {
     this._records = undefined;
     this._handlers = new Map();
+    this._injects = new Map();
     this._missing = new Set();
     this._pendingWarnings = [];
   }
@@ -264,6 +283,14 @@ class TypeRecordsImpl implements TypeRecords {
         for (const [key, signature] of Object.entries(content.handlers ?? {})) {
           if (!isReferred || !this._handlers.has(key)) {
             this._handlers.set(key, signature);
+          }
+        }
+        for (const [key, deps] of Object.entries(content.injects ?? {})) {
+          if (Array.isArray(deps) && (!isReferred || !this._injects.has(key))) {
+            this._injects.set(
+              key,
+              deps.filter((d): d is string => typeof d === 'string'),
+            );
           }
         }
       }

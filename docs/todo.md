@@ -327,14 +327,18 @@ the settings, what changes while running, and its page on the site (site-1).
   the list is in `~/.claude/orgs/leyyo/notes/site-pipes-2026-11-20.md`): add the tag where the code
   follows them or drop the row; the RFC 9110 row names a package `openapi` that does not exist
   (likely `doc-openapi`).
+- [common-1774][low] Open the other doors to outside work in `@OnServe` (after common-1759,
+  2026-12-04): the HTTP server and the gRPC server listen there and the health of `@leyyo/app-infra`
+  reports started there, but the triggers of leyyo/flow-mono and the consumers of the messaging
+  areas still start taking work in `@OnReady`, before the verify hooks and the start checks.
+- [common-1775][low] Take the remaining start checks into the one report of `StartCheckError`
+  (after common-1721, 2026-12-04): with a config error the class checks run too (catalog, registry,
+  metadata keys, variants, record rules), but a missing provider and the route checks need the
+  bootstrap hooks and still fail the start on their own.
+- [common-1776][low] Find a cycle through a token in `inject()` at the start (after common-1714,
+  2026-12-04): `leyyo gen` records only `inject(Class)` and `inject(lazyRef(() => Class))` in
+  `injects` of types.json; `inject(TOKEN)` of a token a factory provides is not followed.
 
-- [common-1714][mid] Refuse a cycle of `inject()` at construction at the start, not at the first
-  call (nvl-36, nvl-t100, through the vs-nestjs session 2026-12-03): today the application logs
-  `application started` and every call that needs the services is a 500 `leyyo.core.InternalError`
-  (the log has `leyyo.core.di.cycle` with the right chain); `@Injectable({ eager: true })` fails the
-  start (nvl-t101), and NestJS fails it too. Find the cycle without making every service at the
-  start: the `inject()` calls of the constructors and field initializers read by `leyyo generate`
-  into the records, checked at `verify`, or a dry resolution of the graph there.
 - [common-1715][low] Name `lazyRef` when two files with `@Inject` import each other (nvl-36,
   nvl-t89, nvl-t93, nvl-t95): Node stops the import with its own `ReferenceError` ("Cannot access
   'X' before initialization") in the decorator's argument, which `@Inject` cannot catch. A
@@ -360,11 +364,6 @@ the settings, what changes while running, and its page on the site (site-1).
   Record it on a developer machine only (the first frame outside core when `@Injectable` or
   `@Inject` decorates, as `namespaceTool.fromCaller` reads it) and add a `file` param; never on a
   server, where the stack costs at every decoration.
-- [common-1721][mid] Report every mistake of a start at once (nvl-25, through the vs-nestjs session
-  2026-12-03): the config errors already come together in one `ConfigLoadError`, but the start
-  stops there, so the missing providers, the route checks and the DTO checks of the same start show
-  only after the config is fixed. Collect the developer errors of the start's checks into one
-  report (each with its key, `hint` and `fix`) and fail once.
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -393,9 +392,6 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-1292][low] Write text log lines instead of JSON on a developer machine (the app of `leyyo
 new` under `npm run dev`), and keep the ".env not found. Continuing without it." line of
   `--env-file-if-exists` out of a newcomer's first run (leyyo-site, getting-started, 2026-11-22).
-- [common-1296][low] Record `since` on every object when it is first defined (the user, 2026-11-24): like the deprecation (common-230), per FQN: error classes, services, DTOs and their fields, literals and their values, config, settings and environment keys, events, routes. The manifest records it, `llms.md` of cli-416 prints it, the catalogs show it (site-28); what exists today is `since 2.0.0` (below).
-  - Decided (the user, 2026-11-24): the build fills `since` itself, as the `major.minor` of the version being built, comparing the FQNs with the manifest of the package's last published version (a new FQN takes the version being built), instead of a hand-written JSDoc `@since` that can be forgotten or mistyped; a hand-written one stays only for an object that moved between packages.
-  - Decided (the user, 2026-11-24): every object of today is `since 2.0.0`, in every package (also the 62 below 2.x), not taken from the git history (it starts with the move into the monorepos, 2026-10-25, with no tags). Objects added later take the `major.minor` of the version that brings them, the versions that reach npm (npm.1.4), never a build number that stays on Verdaccio.
 - [common-1294][low] Name the hint of a developer error and warning the same in its params and in the text log: the params say `hint`, the block of the text log prints it as `why:`; one word for both (or a note where the formatter renames it), so code that reads `error.params` finds what a developer saw.
 - [common-1304][nth] Let a `@Config` or `@Settings` field say what its value varies by, so devops
   can lay out the Secrets, ConfigMaps and Helm values from the manifest (`@VariesBy(...)`, a literal
@@ -493,7 +489,6 @@ See `docs/security-review-2026-11.md`.
 - [common-1756][mid] Let readiness try a required connection that never opened instead of reporting it `UP` while idle (nvl-t687, nvl-t689): before the first statement a database that is down reads `UP` (200), critical or not; only the full report says `"connection":"idle"`.
 - [common-1757][mid] Try an eager connection again at start before the start fails (nvl-t690): `SqlHost.connect` fails the start on the first `ECONNREFUSED` (exit code 1), while a database that comes up seconds later (a pod beside it) is common; a few tries with the backoff of `@leyyo/util-retry`, each logged, then the failure.
 - [common-1758][mid] Fail the start when an `@Output` or `@Input` names a type no loaded module defines (migration finding 6): with the DTO module imported only as a type the application starts, and the first request is a 500 `leyyo.core.type.unknown`, `Unknown type "velo.shop.Bike"`; the start check of the handlers can resolve every named type once.
-- [common-1759][mid] Open the HTTP port after the start checks (nvl-t574): the server listens in its `@OnReady` hook, so the `@OnVerify` hooks (the store check of `@leyyo/caller-idempotency`, the relation checks) and the registry checks run after `http server listening`, and a start that fails has opened its port for a moment. Listen once the start checks pass, before the state is `running`.
 - [common-1760][low] Tell a queue job apart from a broker event in the call kind (nvl-t726): a queue worker's call kind is `event`, like Kafka's, so `PROPAGATION_TRUSTED_KINDS` cannot trust one and not the other.
 - [common-1761][low] Do not warn about a key of an area the application does not use (nvl, context finding): `CACHE_REDIS_URL` in the environment raises the warning `leyyo.core.config.unmatched` in an application without a cache; a shared environment (a Kubernetes namespace, a `.env` of several services) holds such keys.
 
@@ -564,8 +559,6 @@ See `docs/security-review-2026-11.md`.
 - [app-36][low] Add `@leyyo/app-otel-edge`: tracing with a fetch exporter, for runtimes without the `--import` loader of app-otel (`docs/edge.md`, "After 1.0").
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
-
-- [app-188][mid] Move `@leyyo/app-infra` from `prom-client` to `@prometheus-io/client` (nvl metrics topic, 2026-12-04): npm marks `prom-client` deprecated ("prom-client has been replaced by @prometheus-io/client"); its successor is 0.16.1 (Node `^22 || ^24 || >=26`, the same project, github.com/prometheus/client_js). Check that its API is the one `metrics` of app-infra uses, then switch the dependency and its README.
 
 ## broker
 
@@ -1226,12 +1219,17 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [entity-774][mid] List the trash of an entity (nvl-t632): `Repo` has `trash`, `recover`, `findTrashId` and `purgeTrash`, `@leyyo/entity-http` has `recover`, but nothing lists what is in the trash, with who deleted it and when; filtering by `_trashId` is a 422 `leyyo.entity.FilterFieldError`.
 - [entity-775][low] Compare a `_revision` in the body of a `PUT` instead of dropping it (nvl-t706): a body with `_revision: 1` replaces a record at revision 3 (200), with only the warning of the dropped field.
 - [entity-776][low] Name the current revision in a 409 and a 412 and answer an `ETag` (nvl-t707): the params are `{ entity, id }`, so a client must read the record again to know what it lost to.
-- [entity-777][mid] Try an unconditional write again on a revision conflict (nvl-t716, nvl-t719): of 20 `PATCH`es at once without `If-Match` or `?revision`, 19 answer 409; a write the caller did not condition reads again and retries a few times. Also a setting that makes the revision required on an entity or its routes.
 - [entity-778][low] Write several records in one transaction, and change many records in one write (nvl-t647, nvl-t649): after a failed second write the first stays with its history entry; a discount is a loop of `update`.
 - [entity-779][low] Decide what the history keeps of a changed field without `@InHistory` (nvl-t645): it is named in `fields` with no values, and the created entry leaves it out.
+- [entity-791][low] Index the trash list (after entity-774, 2026-12-04): `repo.listTrash` filters
+  on the isolation and `_trashId` and sorts by `updatedAt`, but `entitySchema` indexes only
+  `_trashId`, so a large trash is sorted without an index.
+- [entity-792][low] Retry `trash` and `remove` without a revision on a store's transaction
+  conflict (a Mongo write conflict), like `update` and `replace` since entity-777 (2026-12-04).
+- [entity-793][low] Fix entity-t416 and entity-t419 on `ly-postgres` and `ly-mongo`, and
+  entity-t635 on `ly-postgres` (found 2026-12-04; they fail without the changes of that day too).
 - [entity-780][mid] Make the tables of `@leyyo/protect` in `LEYYO_TASK=entity.schema` before its bootstrap hook reads them (nvl-t657): on an empty schema `ProtectionHost.load` fails with `relation "protection_keys" does not exist`, so the deploy step cannot make the table it needs.
 - [entity-781][mid] Plan the tables of every entity in `entity.schema`, also of a repository nothing constructed yet (history finding 3): only `outbox` and `protection_keys` were made, and the first write failed until `BikeRepo` was `@Injectable({ eager: true })`.
 - [entity-782][low] Show in the README how `main.ts` hands an injectable handler to `new OutboxRelay({ handlers })` (history finding 8): `inject()` throws there and `registry.get(HistoryKeeper)` does not type-check; `container.get(HistoryKeeper)` works.
@@ -1860,8 +1858,11 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 - [queue-276][mid] Let an error end the retries of a job (nvl-t610): only a `ValidationError` is final today, so `leyyo.email.EmailRejectedError` (`550 5.1.1 No such user here`) is tried four times; a final mark on error classes (a static of the class, or the client errors other than 408 and 429) or a `job.giveUp(error)`, named in the README.
 - [queue-277][low] Shorten how long the job of a killed pg-boss worker waits on the defaults (nvl-t612): it waits for `QUEUE_PGBOSS_JOB_TIMEOUT_MS` (15 minutes); the test passes only with `QUEUE_PGBOSS_HEARTBEAT_SECONDS=10`. Turn the heartbeat on by default, or name it in the README.
-- [queue-278][mid] Add a job in the transaction of the record that asks for it (nvl-t617): with the queue's database down the customer is saved and the mail is lost (503); an outbox for `queue.add` like the entity's, and the unavailable error names the queue's connection, not `SQL database main`.
 - [queue-279][low] Show the caller of a dispatcher in the README (signup-email finding 10): an object literal as the job's data fails `@typescript-eslint/no-unsafe-class-instance-assignment`, so the sample builds the input instance.
+- [queue-289][low] Run the outbox of `.outbox({ sql })` on SQL Server, Oracle and Spanner (after
+  queue-278, 2026-12-04): only PostgreSQL, MySQL and SQLite have its statements and DDL.
+- [queue-290][low] Let the outbox relay run in edge ticks (`scheduledRounds`), as `EntityLoopHost`
+  does (after queue-278, 2026-12-04): today `QueueHost` starts it as a loop at bootstrap.
 
 ## rule
 
@@ -2017,8 +2018,10 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [scheduler-315][mid] Warn when a scheduler runs on the memory store outside `development` and `test` (nvl-t585): `CronerProvider.create().attach()` without `.scheduler({ store })` runs the night on every pod, and the only trace is the info line `scheduler opened` with `"store":"memory"`; the same as the memory store warning of `@leyyo/caller-idempotency` (caller-t359).
-- [scheduler-316][mid] Close the run of a pod that died (nvl-t587, nvl-t596): with the default delivery its record stays `running`, also after the next run ended `success`, and no surviving pod logs it; a run whose lease ran out is marked `abandoned` by the next pod that reads it, with a warning.
 - [scheduler-317][low] Carry the caller, the language and the correlation id of a call into a run it triggers (nvl-t736, nvl-t752, nvl-t754): `scheduler.trigger(Job)`, the default form, drops the correlation id (documented), and no scheduled run has the caller or the language.
+- [scheduler-326][low] Let `clear(runId)` close a run through the store's `abandon` (after
+  scheduler-316, 2026-12-04): it still reads and `update`s, so a heartbeat that lands between the
+  read and the write is overwritten.
 
 ## search
 
@@ -2181,8 +2184,10 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [server-489][mid] Close the connection of a refused body past the drain limit (nvl-t805): the README says the socket is destroyed past `BODY_DRAIN_LIMIT_BYTES` (8 MiB), but `drain` destroys the `Readable.from` wrapper of `body.ts`, not the request; the 413 goes out with `Connection: keep-alive`, the socket stays open and unread, and a client that keeps writing waits until its own timeout. Destroy the request's socket and answer `Connection: close`.
-- [server-490][mid] Give the form reader the upload fields of the route (nvl-t806, nvl-t808): `@Upload({ maxSizeBytes })` is checked only after the whole file was received (up to `uploadLimitBytes`, in memory on the default storage), and a file in a field the route does not declare is written to storage and dropped silently (201, no log line). With the fields known at the read, a field past its limit stops the read at once and an undeclared file field is refused (or at least not stored) with a log line; also a count limit of files below the 1000 parts.
 - [server-491][low] Check the content of an upload against `types` (nvl-t807): the declared media type is trusted, so text sent as `image/png` is kept; an opt-in check of the first bytes (magic numbers) for the common types, as NestJS's `FileTypeValidator` does on memory storage.
+- [server-500][low] Give `@Upload` a count per field, like Multer's `fields()` `maxCount` (after
+  server-490, 2026-12-04): today only the field, its size and the form's 100 files are checked;
+  it needs `UploadOptions` in `@leyyo/common-http`.
 
 ## site
 
@@ -2221,9 +2226,10 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### From an outside review of the site (user, 2026-11-24)
 
-- [site-28][low] Show a "since 2.1" mark on every object of the site, from the manifest (waits for common-1296); the deprecated marks, the `/deprecations/` page and the removed objects from `dist/leyyo.removed.json` are built (site 0.1.210, 2026-12-03). The package docs at `/p-<name>.md` show the latest version only, and version folders wait for the first major after 1.0 (the user, 2026-11-24). Removed and moved objects, env keys and developer error keys keep their pages (done 2026-11-25, ledger `src/data/removed.json` of the site).
+- [site-28][low] Show a "since 2.1" mark on every object of the site, from `since` of the manifest (common-1296 built in @leyyo/build 2026-12-04: `leyyo.since.json` per package, `major.minor.0` by FQN); the deprecated marks, the `/deprecations/` page and the removed objects from `dist/leyyo.removed.json` are built (site 0.1.210, 2026-12-03). The package docs at `/p-<name>.md` show the latest version only, and version folders wait for the first major after 1.0 (the user, 2026-11-24). Removed and moved objects, env keys and developer error keys keep their pages (done 2026-11-25, ledger `src/data/removed.json` of the site).
+  - The mark shows only on an object whose `since` is not the baseline 2.0.0 ("since 2.1"), as llms.md does; the baseline is never printed (the user, 2026-12-04).
   - Whoever removes or renames an FQN, an env key or a developer error key publishes the package with its version raised before the site regenerates: the ledger records the local version as "removed in".
-- [site-30][low] Add a version selector at the top right (the user, 2026-11-24), once a second line exists: the lines of the platform (`current`, `/v2/...`), Starlight's header overridden with a component of its own (the pages are `.astro` pages, so the `starlight-versions` plugin, which versions `src/content/docs`, does not cover them); on an `o-`, `n-` or `e-` page it leads to the same address in the other line, or says "removed in" / "added in" from `removed.json` and `since` (site-28); older lines point their canonical to the current page. Older lines keep only the `.md` twins of the reference pages (`e-`, `o-`, `n-`, `c-`; the user, 2026-11-25): one line of them is about 9000 files, and Cloudflare serves at most 20000 per version.
+- [site-30][low] Add a version selector at the top right (the user, 2026-11-24), once a second line exists: the lines of the platform (`current`, `/v2/...`), Starlight's header overridden with a component of its own (the pages are `.astro` pages, so the `starlight-versions` plugin, which versions `src/content/docs`, does not cover them); on an `o-`, `n-` or `e-` page it leads to the same address in the other line, or says "removed in" / "added in" from `removed.json` and `since` (site-28); older lines point their canonical to the current page. One line per major only (the user, 2026-12-04): a minor or a patch release never opens a line, it overwrites the pages of its major's line, so "a second line" means the next major, and the `since` marks of site-28 tell a minor apart on a page. Older lines keep only the `.md` twins of the reference pages (`e-`, `o-`, `n-`, `c-`; the user, 2026-11-25): one line of them is about 9000 files, and Cloudflare serves at most 20000 per version.
 
 ### AI-assisted development (user, 2026-11-22)
 

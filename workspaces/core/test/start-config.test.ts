@@ -6,6 +6,9 @@ import {
   config,
   ConfigLoadError,
   connections,
+  DeveloperError,
+  StartCheckError,
+  variants,
   Field,
   Injectable,
   logger,
@@ -108,6 +111,27 @@ describe('the config of a start', () => {
     // `config.load()` alone never makes a driver's keys required.
     config.load({ sources: [testTool.source({ SC_APP_REGION: 'eu' }, 'env')] });
     assert.equal(config.get(AppConfig).region, 'eu');
+  });
+
+  test('[common-t1767] a start whose config fails names the problems of the class checks too, in one StartCheckError', async () => {
+    config.useSources(testTool.source({ DEPLOY_ENV: 'production' }, 'env'));
+    vi.spyOn(variants, 'check').mockImplementation(() => {
+      throw new DeveloperError('test.start.union', 'a union of DTOs cannot be told apart');
+    });
+    const lifecycle = testTool.lifecycle([]);
+    const error = await testTool.rejectionOf(lifecycle.start());
+    assert.ok(error instanceof StartCheckError);
+    assert.equal(error.items.length, 2);
+    testMatch.same(keysOf(error.items[0]), ['SC_APP_REGION']);
+    assert.equal((error.items[1] as DeveloperError).code, 'test.start.union');
+    assert.equal(error.message, 'The start found 2 problems');
+    assert.equal(lifecycle.state, 'failed');
+    // Without a problem of the classes the config's own error stays as it was.
+    vi.restoreAllMocks();
+    config.$testReset();
+    config.useSources(testTool.source({ DEPLOY_ENV: 'production' }, 'env'));
+    const alone = await testTool.rejectionOf(testTool.lifecycle([]).start());
+    assert.ok(alone instanceof ConfigLoadError);
   });
 
   test('[common-t1498] a lazy connection joins the pass, also when the config was loaded before the start', async () => {
