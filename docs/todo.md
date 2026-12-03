@@ -698,11 +698,8 @@ manifest`).
 
 - [cli-470][low] Add `leyyo generate` kinds for a security provider (a subclass of a provider of `@leyyo/security-*`, with `@Fqn(FQN)`) and a policy (leyyo-site `/tutorial-security/`, 2026-11-25).
 - [cli-671][low] Record a parent with type arguments in `leyyo gen` (`cli-mono/workspaces/manifest/src/gen.ts` near 863 says "a parent with type arguments is not recorded yet", while common-mono `docs/type-reflection.md` near 222 describes it as working; found by the vs-nestjs session, 2026-12-02); fix the code, or the doc until it is built.
-- [cli-678][mid] Sharpen the promise check of `leyyo doctor` (`readme-guarantees.ts`) for the two kinds of no-promise sentence it still flags (the rest done 2026-12-03, cli-t679): "never" as an adjective ("a store never opened"), and sentences about Node.js or a third-party library.
 
 ### Test containers (2026-11-28)
-
-- [cli-698][mid] Make `leyyo gen` follow a sub-namespace (`const BILLING = FQN.sub('billing')`, imported from `namespace.ts` or defined in the file): it reports "has handlers but no FQN" because its static reader knows only the `FQN` identifier (AI first hour, 2026-12-03, task remote).
 
 ## cloud
 
@@ -993,8 +990,8 @@ The flows of leyyo/flow-mono (2026-11-25): `@leyyo/flow-fsm`, `@leyyo/flow-saga`
 leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `docs/design.md`.
 
 - [flow-216][low] Let `move()` of the entity machines (`workspaces/entity/src/entity-machines.ts` near 80) return `Stored<D>` like the repository methods (entity 2.0.44), so callers need no cast (found by leyyo-site, 2026-11-26).
-
-Nothing is open (2026-11-26).
+- [flow-263][nth] Wait for the same event several times in one wait (the user, 2026-12-03): a `count` on `SagaWait` (`waitFor: { event, key, count, timeoutMs }`, `workspaces/saga/src/saga.ts`) and on the `Wait` node of the engine (`workspaces/engine/src/logic-nodes.ts`, `_runWait`); the step's result or the node's output is then the list of the data of the signals, in the order they came, and the timeout says how many came. Today it takes a `Foreach` or `While` around a `Wait` in the engine, and one waiting step per event in a saga. Decide first whether two signals with the same data count twice (a sender that retries) or need an id of their own.
+- [flow-264][nth] Match a waiting run by a condition on the signal's data beside its key (the user, 2026-12-03): a `where` on `SagaWait` and on the `Wait` node, in the filter operators of `pag` (data, never a function: the run is kept in a store and another pod may take the signal), checked after the runs are found by the key (`saga-waits.ts` `signal`, `flow-engine.ts` `signal`); a signal that does not match leaves the run waiting. Today the sender checks before it signals, or an `If` node after the `Wait` does, which cannot go back to waiting without a loop.
 
 ## graphdb
 
@@ -1718,7 +1715,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [scheduler-17][low] Pass a fencing token (the lease's revision) to the job, so a job that writes elsewhere
   can refuse a stale run: the lease is a time lease (`updated_at < now - staleMs`,
   `workspaces/sql/src/sql-store.ts` near 304), and a long pause can still let two runs overlap.
-- [scheduler-311][mid] Warn when a test application lists its classes but not `SchedulerHost`, so the job runs from the global container on other instances than the test's and reports success (AI first hour, 2026-12-03, task job: nothing was deleted and nothing hinted why).
 - [scheduler-312][low] Let a job's result type be an interface: `SchedulerResult` is `Record<string, unknown>`, so an interface without an index signature fails with TS2344 (AI first hour, 2026-12-03, task job).
 
 ## search
