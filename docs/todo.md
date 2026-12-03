@@ -1945,7 +1945,6 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
   - A helper in `@leyyo/test` (or the shared suites) appends a line when a suite that needs a real server ran, only when its env keys were set, so a skipped suite writes nothing.
   - Then the runs known already: Couchbase on `ly-couchbase` (container), the emulator runs of Bigtable, Azurite and the Pub/Sub emulator.
 - [site-12][acc] Let people try Leyyo in the browser (StackBlitz, WebContainers), after checking that they run Node.js 24 (the floor since 2026-11-25). It also needs leyyo 2.x on the public npm registry (registry.npmjs.org has `@leyyo/core` 1.1.3); publishing there is the user's decision. (the user, 2026-12-02: acc, later)
-- [site-43][mid] Show the manifest's `direction` (inbound, outbound, mixed) in the area catalog, and add a drivers catalog page from the manifest's new `driver` entries, once broker-308 is released (the user, 2026-12-02, through leyyo-site; level to be set).
 
 ## sms
 
