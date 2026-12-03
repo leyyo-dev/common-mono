@@ -483,6 +483,13 @@ See `docs/security-review-2026-11.md`.
 - [common-1751][low] Fix the docs of the dropped-field warning (nvl-t350, nvl-t354): it is logged once a
   minute per DTO class and side (`EXTRA_LOG_MS`), not at each request; and decide whether a `null`
   for an optional boolean that is dropped (nvl-t201: 201 with the handler's default) is logged.
+- [common-1752][mid] Let a middleware say that the nearest scope wins (user, 2026-12-03): app middleware
+  (`pipeline.use`), class and method ones are added up today, so `@Timeout` on the app and on a
+  method are two timeouts; a definition option (`scope: 'nearest'`) makes the method's replace the
+  class's and the app's, as `@Public` already drops the security of its ancestors. Then check at
+  the start which middleware may be used app-wide at all (authentication, language, rate limits,
+  timeouts) and refuse the route-only ones there. No app-wide `@Public` (decided 2026-12-03): the
+  usual default is security for the whole app with `@Public()` on the open routes.
 
 ## app
 
