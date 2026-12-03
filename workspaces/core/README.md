@@ -2130,11 +2130,22 @@ transportPolicy.check({
 
 - There are no per-environment defaults: a driver's default is the secure one in every environment
   (verified TLS off loopback); only the exception loosens it.
+- There is no global switch that lets every connection go in plain text, not even for local runs
+  (decided 2026-12-03): an exception names its connection or its network and says why, so it stays
+  visible in the health output and never leaks from a local setup into production.
 - `transportPolicy.isLoopback(address)` and `hostOf(address)` read URLs, `host[:port]`,
   `[v6]:port` and socket paths the same way `check` does.
-- Drivers that report so far (phase 1): `HttpClient` of `@leyyo/http` (every client that rides it),
-  the JWKS of `@leyyo/security-jwt`, `@leyyo/email-smtp`, `@leyyo/graphdb-gremlin`,
-  `@leyyo/sql-postgres`. The others follow (phase 2, [transport-inventory.md](../../docs/transport-inventory.md)).
+- Drivers that report (phase 2, [transport-inventory.md](../../docs/transport-inventory.md)):
+  `HttpClient` of `@leyyo/http` (and every client that rides it: the email, SMS, payment, LLM and
+  bucket providers over HTTP), the JWKS of `@leyyo/security-jwt` (no exception: `https://` off
+  loopback, always), gRPC, the OpenTelemetry exporter of `@leyyo/app-otel`, the cloud credentials
+  of `@leyyo/cloud-azure` and `@leyyo/cloud-gcp`, the caches (Redis, ioredis, Memcached), the SQL
+  drivers (PostgreSQL, MySQL, SQL Server, Oracle), the document stores (MongoDB, Couchbase, Cosmos
+  DB, DynamoDB, Firestore), the columnar stores (BigQuery, ClickHouse, Redshift), the graph
+  databases, the search engines, the vector stores, the time series and wide column stores,
+  Spanner and `@leyyo/email-smtp`. A queue or a pubsub on PostgreSQL or Redis reports through the
+  driver it rides. The brokers, MQTT, the native drivers of queue and pubsub, the legacy protocols
+  and the scanners follow.
 
 ## Network error codes
 

@@ -48,7 +48,7 @@ start off loopback unless the connection has `insecure: { reason }`.
 
 ## app-mono
 
-- otel — P C T: the OTLP endpoint defaults to `http://localhost:4318`; a remote `http://` endpoint
+- otel, done in phase 2 (2026-12-02) (`OTEL_INSECURE_REASON`), P C T: the OTLP endpoint defaults to `http://localhost:4318`; a remote `http://` endpoint
   gets the `OTEL_EXPORTER_OTLP_HEADERS` (vendor API keys) in plaintext — `otel/src/config/otel.config.ts:18`,
   `:25` — http, loopback — loopback exempt; refuse a remote `http://` endpoint.
 
@@ -59,7 +59,7 @@ start off loopback unless the connection has `insecure: { reason }`.
 
 ## grpc-mono
 
-- base, grpcjs, connect (clients) — P T: plaintext without `tls` — `base/src/client/client.ts:98`,
+- base, grpcjs, connect (clients), done in phase 2 (2026-12-02) (`GrpcClient` reports `grpc`, `insecure` in code), P T: plaintext without `tls` — `base/src/client/client.ts:98`,
   `grpcjs/src/grpc-js-client.ts:187` (`createInsecure`), `connect/src/connect-client.ts:287` — none —
   report `none`; refuse off loopback.
 - grpcjs, connect (servers) — P: plaintext listen without `tls` — `grpcjs/src/grpc-js-server.ts:153` —
@@ -70,37 +70,37 @@ start off loopback unless the connection has `insecure: { reason }`.
 - smtp — **known**, done in phase 1 (2026-12-02), T C: `secure` defaults to `false`; STARTTLS only "when the server offers it"
   (opportunistic), AUTH may go plain — `smtp/src/smtp.ts:201`, `smtp/README.md:61` — opportunistic —
   `requireTLS` unless `secure`; report `opportunistic`; refuse it.
-- smtp — V: TLS objects (`rejectUnauthorized`) go to `.native(...)` — `smtp/src/config/smtp.config.ts:8`
+- smtp — done in phase 1 (2026-12-02), V: TLS objects (`rejectUnauthorized`) go to `.native(...)` — `smtp/src/config/smtp.config.ts:8`
   — verified — read `tls.rejectUnauthorized`; report `unverified`.
-- acs — ok: refuses `http:` off loopback — `acs/src/acs.ts:377` — https — move to core.
+- acs, done in phase 2 (2026-12-02) (own check moved to the policy), ok: refuses `http:` off loopback — `acs/src/acs.ts:377` — https — move to core.
 - alibaba, azure, brevo, cloudflare, gmail, mailgun, mailjet, mailtrap, oracle, postmark, resend,
-  scaleway, sendgrid, sparkpost, tencent, yandex, ses — P C: `baseUrl` / `endpoint` / `graphUrl` /
+  scaleway, sendgrid, sparkpost, tencent, yandex, ses, done in phase 2 (2026-12-02) (`transportOf` of `EmailBase`, `EMAIL_<DRIVER>_INSECURE_REASON`; ses, oracle, yandex too), P C: `baseUrl` / `endpoint` / `graphUrl` /
   `apiUrl` override takes `http://`; the API key follows — e.g. `sendgrid/src/sendgrid.ts:86`,
   `ses/src/config/ses.config.ts:31` — https constant — inherit `HttpClient`; the SDK ones (ses,
   oracle, tencent, yandex) not checked.
 
 ## sms-mono
 
-- acs — ok: refuses `http:` off loopback — `acs/src/acs.ts:387` — https — move to core.
+- acs, done in phase 2 (2026-12-02) (own check moved to the policy), ok: refuses `http:` off loopback — `acs/src/acs.ts:387` — https — move to core.
 - alibaba, aws, clicksend, huawei, iletimerkezi, infobip, mobildev, mutlucell, netgsm, plivo, sinch,
-  telnyx, tencent, twilio, verimor, vonage — P C: `baseUrl` / `endpoint` / `tokenUrl` takes
+  telnyx, tencent, twilio, verimor, vonage, done in phase 2 (2026-12-02) (`transportOf` of `SmsBase`, `SMS_<DRIVER>_INSECURE_REASON`; aws too), P C: `baseUrl` / `endpoint` / `tokenUrl` takes
   `http://` with the credentials — e.g. `twilio/src/twilio.ts:158`, `infobip/src/config/infobip.config.ts:38`
   (required, no default) — https constant (infobip, huawei: none) — inherit `HttpClient`.
 
 ## payment-mono
 
 - adyen, amazonpay, braintree, checkoutcom, craftgate, iyzico, mercadopago, mollie, paddle, paypal,
-  paytr, razorpay, square, stripe, wechatpay — P C: `baseUrl` override takes `http://` with the secret
+  paytr, razorpay, square, stripe, wechatpay, done in phase 2 (2026-12-02) (`transportOf` of `PaymentBase`, `PAYMENT_<DRIVER>_INSECURE_REASON`), P C: `baseUrl` override takes `http://` with the secret
   key — e.g. `stripe/src/stripe.ts:230` — https constant — inherit `HttpClient`.
 - base — ok: return and notify URLs must be `https` or local `http` — `base/src/wire-builder.ts:339` — keep.
 
 ## llm-mono
 
-- anthropic, azure-openai, google, mistral, openai, qwen — P C: `baseUrl` / `endpoint` goes to the
+- anthropic, azure-openai, google, mistral, openai, qwen, done in phase 2 (2026-12-02) (`transportOf` of `LlmBase`, also the address of `.native(...)`, `LLM_<DRIVER>_INSECURE_REASON`), P C: `baseUrl` / `endpoint` goes to the
   SDK unchecked — e.g. `openai/src/openai.ts:257` — the SDK's https — check the scheme in Leyyo.
-- ollama — P: `http://127.0.0.1:11434` by default — `ollama/src/ollama.ts:105` — loopback — exempt;
+- ollama, done in phase 2 (2026-12-02) (a remote `http://` refused with or without `apiKey`), P: `http://127.0.0.1:11434` by default — `ollama/src/ollama.ts:105` — loopback — exempt;
   a remote `http://` with `apiKey` refused.
-- ai-sdk, bedrock, langchain — not checked (SDK clients given by the caller).
+- bedrock, done in phase 2 (2026-12-02): `endpoint` (or that of `.native(...)`) reported. ai-sdk, langchain — not checked (SDK clients given by the caller).
 
 ## sql-mono
 
@@ -264,12 +264,12 @@ start off loopback unless the connection has `insecure: { reason }`.
 
 ## bucket-mono
 
-- s3 (and minio, ceph, garage, seaweedfs, r2, spaces, wasabi, b2 on it) — P: `endpoint` takes
+- s3 (and minio, ceph, garage, seaweedfs, r2, spaces, wasabi, b2 on it), done in phase 2 (2026-12-02) (`transportOf` of `BucketBase`, `BUCKET_<DRIVER>_INSECURE_REASON`), P: `endpoint` takes
   `http://`; docs show `http://minio:9000` etc. — `s3/src/config/s3.config.ts:37`,
   `minio/src/config/minio.config.ts:9` — AWS https — refuse off loopback (SigV4 keeps the secret, the data is plain).
-- gcs — E P: a scheme-less endpoint (`STORAGE_EMULATOR_HOST`) becomes `http://` — `gcs/src/gcs.ts:617` — https — loopback only.
-- azure — P: `url`/connection string unchecked — `azure/src/config/azure.config.ts:59` — https — report.
-- sftp — R: README says the host key is "not verified" without `hostFingerprint`, but legacy-ssh
+- gcs, done in phase 2 (2026-12-02), E P: a scheme-less endpoint (`STORAGE_EMULATOR_HOST`) becomes `http://` — `gcs/src/gcs.ts:617` — https — loopback only.
+- azure, done in phase 2 (2026-12-02) (the blob endpoint of `url` or the connection string), P: `url`/connection string unchecked — `azure/src/config/azure.config.ts:59` — https — report.
+- sftp, done in phase 2 (2026-12-02), R: README says the host key is "not verified" without `hostFingerprint`, but legacy-ssh
   refuses then — `sftp/README.md:75` — refused — fix the README.
 - fs, gridfs — local / inherit mongodb.
 
@@ -297,7 +297,7 @@ start off loopback unless the connection has `insecure: { reason }`.
 
 ## cloud-mono
 
-- aws, azure, gcp — credentials only; endpoints are the SDKs' (https); not checked.
+- aws, azure, gcp, done in phase 2 (2026-12-02): azure's `authorityHost` and gcp's token addresses of a credentials JSON (`token_uri`, `token_url`, `token_info_url`, `service_account_impersonation_url`) are reported, without an `insecure` of their own (the trusted network only); aws has no endpoint option. Otherwise the SDKs' endpoints (https).
 
 ## Not in scope
 
