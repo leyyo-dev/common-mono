@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.156 (2026-12-03)
+
+core README: backgroundWork.settleWithin
+
 ## 2.0.155 (2026-12-03)
 
 core: backgroundWork.settleWithin for function entries

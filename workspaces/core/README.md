@@ -1042,14 +1042,14 @@ for and fails with.
 
 ### `backgroundWork`
 
-| Method                           | What it does                                                                                                       |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `defer(promise)`                 | keeps `promise` going after the answer: the call's `waitUntil`, else the host                                      |
-| `every(name, intervalMs, run)`   | runs `run` every `intervalMs` until the returned `StopWork` is called                                              |
-| `retryLater(name, delayMs, run)` | runs `run` once after `delayMs` (the next try of what failed), unless the returned `StopWork` is called before     |
-| `runDue(at?)`                    | runs the loops and retries due at `at` (now by default) and resolves when they ended; only an isolate host has any |
-| `use(host)` / `host`             | the host in use, `nodeBackgroundWorkHost` by default                                                               |
-| `pending` / `settle()`           | the deferred work not yet settled, and a promise of none left (below)                                              |
+| Method                                      | What it does                                                                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `defer(promise)`                            | keeps `promise` going after the answer: the call's `waitUntil`, else the host                                      |
+| `every(name, intervalMs, run)`              | runs `run` every `intervalMs` until the returned `StopWork` is called                                              |
+| `retryLater(name, delayMs, run)`            | runs `run` once after `delayMs` (the next try of what failed), unless the returned `StopWork` is called before     |
+| `runDue(at?)`                               | runs the loops and retries due at `at` (now by default) and resolves when they ended; only an isolate host has any |
+| `use(host)` / `host`                        | the host in use, `nodeBackgroundWorkHost` by default                                                               |
+| `pending` / `settle()` / `settleWithin(ms)` | the deferred work not yet settled, a promise of none left, and the same within a limit (below)                     |
 
 ```ts
 const stop = backgroundWork.every('com.acme.rates.refresh', 60_000, () => rates.refresh());
@@ -1129,6 +1129,10 @@ yet, wherever they run: on the host or in a call's `waitUntil`. The loops and re
 and `retryLater` are not counted. The gauge `background_work_pending` follows it (through
 `metricFactory`, once a metrics package is plugged in). `backgroundWork.settle()` resolves once none
 is pending, also the work deferred while it waits; at once when none is, and it never rejects (common-t1553).
+`backgroundWork.settleWithin(limitMs)` is the same within a limit: it answers whether no work is
+pending by then (`true` at once when none is, `false` for a limit of `0` or less with work
+pending), and the work left keeps running. The entry of a platform that freezes the process after
+its answer (AWS Lambda, Azure Functions) waits so for the work its call deferred (common-t1712).
 
 `lifecycle.stop()` waits for it, so an audit write deferred by the last call is not cut by the
 shutdown hooks that close its connection. The stop runs the drain hooks, ends the isolated
