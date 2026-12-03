@@ -62,8 +62,6 @@ is in `docs/STATUS.md`.
 
 - [common-1687][low] Give every connection its `ConnectionDirection` (left from broker-308, 2026-12-02): the ORM drivers of orm-mono share no base class and need their own `static direction` (mixed or outbound per driver); the entity stores of entity-mono and `ConfigServer` of app-mono call `connections.open` without a direction, so they show `mixed`.
 - [common-1597][acc] Run the two sandbox checks of review 2 (2026-12-01, `~/Downloads/Leyyo-Inceleme-Raporu-2*.pdf`; the fixes are in, 2026-12-02, tested against recorded answers): PayTR (16a-20), `curl -i -X POST` with a test store's keys to `odeme/api/get-token`, `odeme/durum-sorgu` and `odeme/iade`, for a success and an error, to read the real `Content-Type`; Mollie (16b-20), a test-mode payment of 10.00 EUR, `GET /v2/payments/{id}` read for `amount`, `amountRemaining` and `amountRefunded`, then a full refund through the driver (leyyo/payment-mono, the "Tests" sections of the paytr and mollie READMEs).
-- [common-1598][hot] Finish the docs that promise what a defect breaks (review 2, 2026-12-01, `~/Downloads/Leyyo-Inceleme-Raporu-2*.pdf`; hot, the user 2026-12-02; the 20 sentences, the first `limits.md`, the generator version in the header and the promise check of `leyyo doctor` done 2026-12-02; every repo rebuilt on `@leyyo/build` 2.0.51 or 2.0.52, 2026-12-02):
-  - Link the other promise sentences to their tests as their packages are worked on: 1388 sentences in 437 READMEs carry no test id (`leyyo doctor`, 2026-12-02); a promise a known defect breaks goes to the package's `limits.md`.
 
 ### Phase 2
 
@@ -339,6 +337,11 @@ See `docs/security-review-2026-11.md`.
   with `connect()` directly (the search/vector/pubsub/timeseries forks over cache-redis or
   sql-postgres): the root stays idle in `connections`, so its health check skips the ping until
   something calls `ensureOpen` (broker-308, 2026-11-27).
+- [common-1706][low] Make the `prefix` of the shared test suites unique per call: broker, queue,
+  mqtt, pubsub and cache build it from the process id and `Date.now()` only, so two suites set up
+  in one process in the same millisecond share their topics, channels or keys. Add a counter of the
+  process and update each testing README, which now describes `t<pid>x<ms>` (common-1598,
+  2026-12-03).
 
 ## app
 
@@ -1582,6 +1585,13 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
   (g:err.1.2).
 
 ## rule
+
+- [rule-223][mid] Decide whether `@SanitizeHtml` refuses a `script` or `style` tag and `on*` attributes
+  in its options (a `DeveloperError` when the decorator is made) or keeps passing them to
+  `sanitize-html` as they are: `allowedTags: ['script']` keeps `<script>` and
+  `allowedAttributes: { b: ['onclick'] }` keeps `onclick` (`workspaces/sanitize/src/sanitize-html.ts`).
+  The README said "scripts and event handlers always" go and now says what the code does
+  (rule-t120; common-1598, 2026-12-03).
 
 ### Named properties and scopes
 

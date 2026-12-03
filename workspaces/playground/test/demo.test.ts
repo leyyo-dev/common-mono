@@ -1,5 +1,6 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { config, ConfigLoadError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { runDemo } from '../src/demo.ts';
@@ -27,5 +28,11 @@ describe('playground', () => {
     assert.throws(() => {
       config.load({ sources: [testTool.source({ PLAYGROUND_VOLUME: '99' }, 'env')] });
     }, ConfigLoadError);
+  });
+  test('[common-t1708] is a private package, so npm and the publish of the monorepo never publish it', () => {
+    const manifest = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+    ) as { private?: unknown };
+    assert.equal(manifest.private, true);
   });
 });

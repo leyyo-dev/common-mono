@@ -24,4 +24,4 @@
 
 # @leyyo/playground
 
-A private demo application of the Leyyo platform; never published. `npm run dev` runs it from source, `npm start` from its build.
+A private demo application of the Leyyo platform; never published (common-t1708). `npm run dev` runs it from source, `npm start` from its build.
