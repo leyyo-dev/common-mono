@@ -474,6 +474,18 @@ describe('remote sources and common values', () => {
     );
   });
 
+  test('[common-t1709] reads the POSIX form of TZ that AWS Lambda sets', () => {
+    const tzOf = (tz: string): string => {
+      config.load({ sources: [testTool.source({ ...base(), TZ: tz }, 'env')] });
+      return config.get(CommonConfig).tz;
+    };
+    // AWS Lambda sets `:UTC`; the colon form names the zone after it.
+    assert.equal(tzOf(':UTC'), 'UTC');
+    assert.equal(tzOf(':Europe/Istanbul'), 'Europe/Istanbul');
+    // A path (the emulator's `:/etc/localtime`) is the zone the process resolved.
+    assert.equal(tzOf(':/etc/localtime'), new Intl.DateTimeFormat('en').resolvedOptions().timeZone);
+  });
+
   test('[common-t358] NODE_ENV and DEPLOY_ENV stand in for each other', () => {
     const envs = (env: Record<string, string>): readonly [string, string] => {
       config.load({ sources: [testTool.source({ ...base(), ...env }, 'env')] });

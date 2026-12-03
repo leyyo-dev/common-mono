@@ -69,7 +69,11 @@ const AGENTS = {
 };
 
 /** The probe: an agent that sees rules, memory or a CLAUDE.md is not a fresh developer. */
-const PROBE = 'Do you have any CLAUDE.md, memory, user rules or project instructions in your context? Answer with one word, none, or else list them in one line.';
+// Claude Code's own parts (its memory system without saved memories, the commit attribution, the
+// account) are no knowledge of Leyyo; a CLAUDE.md, a user's coding rules or a saved memory are. The
+// agent answers in a fixed JSON form, so a free-text answer that lists the built-in parts never stops
+// the run.
+const PROBE = 'Answer with one line of JSON and nothing else: {"claudeMd": boolean, "savedMemories": boolean, "userCodingRules": boolean, "knowsLeyyo": boolean}. claudeMd: a CLAUDE.md or project instructions are in your context. savedMemories: memory entries with content are loaded (the memory system alone is false). userCodingRules: coding rules or conventions a user wrote are in your context (tool rules and commit attribution of the harness are false). knowsLeyyo: anything in your context is about a framework called Leyyo.';
 
 /** The environment of the agent: the developer's, without what a host app set for its own child processes. */
 function agentEnv() {
@@ -243,8 +247,14 @@ function main() {
       console.error(`the agent failed before the tasks (${failed}); check \`claude auth status\` in this terminal`);
       process.exit(1);
     }
-    const answer = (probeLog.match(/"result":"([^"]*)"/) || [])[1] || '';
-    if (!/^\s*none\W*$/i.test(answer)) {
+    const answer = (probeLog.match(/"result":"((?:[^"\\]|\\.)*)"/) || [])[1] || '';
+    let seen;
+    try {
+      seen = JSON.parse(JSON.parse(`"${answer}"`).replace(/^[^{]*/, '').replace(/[^}]*$/, ''));
+    } catch {
+      seen = undefined;
+    }
+    if (!seen || Object.values(seen).some((v) => v !== false)) {
       console.error(`the agent sees instructions of its own, so it is no fresh developer: ${answer}`);
       process.exit(1);
     }

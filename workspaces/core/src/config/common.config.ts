@@ -1,5 +1,5 @@
 import { Field } from '../pipeline/rules.ts';
-import { defineValidator } from '../pipeline/rules.ts';
+import { definePipe, defineValidator } from '../pipeline/rules.ts';
 import { Alias, Config } from './decorators.ts';
 import type { Environment } from './environment.ts';
 
@@ -17,6 +17,28 @@ const TimeZone = defineValidator({
       return undefined;
     } catch {
       return {};
+    }
+  },
+});
+
+/**
+ * The POSIX form of `TZ` that names no zone itself, `:<characters>` (AWS Lambda sets `:UTC`, its
+ * emulator `:/etc/localtime`): the zone without the colon when `Intl` knows it, else the zone the
+ * process resolved from `TZ` (Node reads it the same way).
+ * @see POSIX (IEEE 1003.1) 8.3
+ */
+const ToTimeZone = definePipe({
+  fqn: 'leyyo.core.ToTimeZone',
+  mode: 'beforeValidate',
+  transform: (value) => {
+    if (typeof value !== 'string' || !value.startsWith(':')) {
+      return value;
+    }
+    const name = value.slice(1);
+    try {
+      return new Intl.DateTimeFormat('en', { timeZone: name }).resolvedOptions().timeZone;
+    } catch {
+      return new Intl.DateTimeFormat('en').resolvedOptions().timeZone;
     }
   },
 });
@@ -56,6 +78,7 @@ export class CommonConfig {
   @Field('leyyo.core.PlainText | undefined')
   region: string | undefined;
   @Field('leyyo.core.PlainText')
+  @ToTimeZone()
   @TimeZone()
   tz = 'UTC';
   @Field('boolean')
