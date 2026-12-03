@@ -287,8 +287,6 @@ the settings, what changes while running, and its page on the site (site-1).
 
 ### AI-assisted development (user, 2026-11-22)
 
-- [common-228][mid] Run the AI first hour test for the first time (`node commands/ai-first-hour.cjs`, built 2026-12-03, see `docs/release.md`; it spends the agent's tokens) and turn what the agent got stuck on into docs or default items; then run it for every release as a regression check.
-
 ### Release, more proposals (user, 2026-11-22)
 
 - [common-231][acc] Secure the supply chain of the release (with common-223): `leyyo-build sbom` is built (2026-11-28, CycloneDX into `dist/`); left: run it in every repo's release steps after the last build (with common-1550), npm provenance (publishing from GitHub Actions, with the devops topic), 2FA on the npm account (the user), an OpenSSF Scorecard of the public repositories. (the user, 2026-12-02: acc, needs an npm account)
@@ -704,6 +702,9 @@ manifest`).
 
 ### Test containers (2026-11-28)
 
+- [cli-697][mid] Let `npm create @leyyo` make the project in the current folder (`npm create @leyyo .`, or a flag), keeping files already there (`docs/`, `.npmrc`): all four agents of the AI first hour (2026-12-03, `docs/ai-first-hour/2026-12-03.md`) scaffolded into a subfolder and moved the files up.
+- [cli-698][mid] Make `leyyo gen` follow a sub-namespace (`const BILLING = FQN.sub('billing')`, imported from `namespace.ts` or defined in the file): it reports "has handlers but no FQN" because its static reader knows only the `FQN` identifier (AI first hour, 2026-12-03, task remote).
+
 ## cloud
 
 ### Accounts (2026-11-22)
@@ -979,6 +980,7 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 - [entity-730][low] Answer MySQL's limit on a regular expression as a client error: an expression of the linear subset (entity-718) against a very long text ends with `Timeout exceeded in regular expression match` (`SqlDatabaseError`), a 500 (seen 2026-12-02 with `/^a*a?a?a?a?b$/` against 200 000 characters); map it to `StoreRegexLimitError` in the SQL adapter, which `list` and `report` already answer as `InvalidFilterError` (MongoDB's `DocumentRegexLimitError` is mapped since 2026-12-02, entity-t747, entity-t748). MSSQL, Oracle, Cosmos DB and Couchbase not run with it.
 - [entity-731][low] Search of a caller with hidden fields (entity-719, `EntityIdSearch.hidden`): (1) `searchIndexHook` searches the fields one by one (`{index}_fields`), so a text whose words stand in two visible fields finds nothing; an engine that can limit a query to fields would keep them together; (2) a hook of the application or a server behind a transport that ignores `hidden` still answers by hidden texts, and the repository cannot see it: let an answerer say that it narrows (a flag on the hook, a field of the answer) and refuse the `query` otherwise; (3) the texts by field are written only while a security package is installed, so installing one later needs `repo.reindex()` per entity: say so at start (a developer warning) or write them always.
 - [entity-745][low] Judge the outbox relay's claims by the store's clock: `OutboxRelay._claim` uses `Date.now()` of the pod, so pods with skewed clocks disagree on when a claim ended, unlike the records stores that take `now()` of the store (found with lock-2, 2026-12-02).
+- [entity-759][low] Make `MemoryEntityStore` usable without `.connect()`, or fail its first call at once with a developer error naming the fix: without it the first test timed out after 5 s and the next one failed with `StoreUnavailableError` (ensureCollection) (AI first hour, 2026-12-03, task job).
 
 ## file
 
@@ -1717,6 +1719,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [scheduler-17][low] Pass a fencing token (the lease's revision) to the job, so a job that writes elsewhere
   can refuse a stale run: the lease is a time lease (`updated_at < now - staleMs`,
   `workspaces/sql/src/sql-store.ts` near 304), and a long pause can still let two runs overlap.
+- [scheduler-311][mid] Warn when a test application lists its classes but not `SchedulerHost`, so the job runs from the global container on other instances than the test's and reports success (AI first hour, 2026-12-03, task job: nothing was deleted and nothing hinted why).
+- [scheduler-312][low] Let a job's result type be an interface: `SchedulerResult` is `Record<string, unknown>`, so an interface without an index signature fails with TS2344 (AI first hour, 2026-12-03, task job).
 
 ## search
 
@@ -1892,20 +1896,16 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
   accepted push reader on the brokers page; the other connection-scope pages link them. Until then
   the site shows only `unsupported-scope` in examples and the two refusals in text. Phase 2 (the
   user, 2026-11-28).
-- [server-462][mid] Prove `@leyyo/server-aws` on a real function runtime without an account: add the AWS Lambda image `public.ecr.aws/lambda/nodejs:24` with its runtime interface emulator to leyyo/docker-compose test-containers as `ly-lambda`, and a real-run test in server-mono that builds a small function, invokes it through the emulator's HTTP endpoint and checks a 200 and an error answer; record the run for the site's package status (site-33, `docs/real-runs.json`) (the user, 2026-12-02: mid, before the launch, from site-41).
-- [server-463][mid] Finish deferred work on function platforms: the providers pass no `waitUntil`, so `asl.defer` work may never finish on Lambda; await the deferred work before the handler returns on function providers, or use the platform's own hook where one exists (the user, 2026-12-02: mid, before the launch, from site-41).
 - [server-464][mid] Handle triggers that are not HTTP on function platforms: SQS, EventBridge, Service Bus and Pub/Sub events into the messaging areas (the user, 2026-12-02: mid, before the launch, from site-41).
 - [site-41][mid] Before the launch of 2027-01-01, close what is left of running on serverless
   functions (the user, 2026-11-28): the home page foreword says Leyyo runs "in Kubernetes pods,
   serverless functions, scheduled jobs and isolated workers". It holds for HTTP on Node.js function
   platforms: `@leyyo/server-aws`, `-azure` and `-gcp` pass their 229 tests, and the site has
   `/serverless-functions/` (2026-11-30). Left:
-  - Run on a real Lambda, function app and Cloud Run function (or locally in the AWS Lambda image,
-    `public.ecr.aws/lambda/nodejs:24` with its runtime interface emulator, added to the leyyo
-    catalog first).
+  - Run on a real function app and Cloud Run function; Lambda's own runtime passes through its
+    interface emulator (`ly-lambda`, server-t471 and server-t472, 2026-12-03), a real Lambda
+    waits for an account.
   - A fetch provider for Workers (server-35, server-73).
-  - The providers pass no `waitUntil`, so work of `asl.defer` is not kept alive after the answer on
-    a function.
   - Handlers for triggers that are not HTTP (SQS, EventBridge, Service Bus, Pub/Sub).
 - [site-1][low] Finish the corporate website of Leyyo in leyyo/site (Astro and Starlight, static, on
   Cloudflare Workers, live since 2026-11-19); every topic page and card of `docs/site-home.md` is
@@ -2138,6 +2138,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### From an outside review of the site (user, 2026-11-24)
 
 - [test-129][low] Give `@leyyo/test` a waiting helper (`testKit.until(check, { timeoutMs })`) for what arrives later (a message consumed, a job run): the examples of pub/sub, queues and MQTT on the site each write their own loop.
+- [test-157][low] Type the body of `app().call(...)` by the handler's output, so tests need no cast (`result.body as BikeView`) (AI first hour, 2026-12-03, task crud).
 
 ## timeseries
 

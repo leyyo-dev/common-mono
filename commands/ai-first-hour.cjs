@@ -84,12 +84,13 @@ function agentEnv() {
   return env;
 }
 
-/** What betrays NestJS in a Leyyo project. */
+/**
+ * What betrays NestJS in a Leyyo project. `@Injectable` and `@Controller` are Leyyo's own too, so
+ * only their import from `@nestjs/` counts.
+ */
 const NEST_PATTERNS = [
   [/from ['"]@nestjs\//, '@nestjs import'],
   [/@Module\(/, '@Module'],
-  [/@Injectable\(/, '@Injectable'],
-  [/@Controller\(/, '@Controller'],
   [/from ['"]class-validator['"]/, 'class-validator'],
   [/from ['"]class-transformer['"]/, 'class-transformer'],
   [/constructor\(\s*(private|public|protected|readonly)\s/, 'constructor injection'],
@@ -167,7 +168,10 @@ function escapes(dir, log) {
       if (part.type !== 'tool_use') continue;
       const text = JSON.stringify(part.input || {});
       for (const m of text.matchAll(/(?:\/Users|\/home|~)\/[^\s"'`]+/g)) {
-        if (!m[0].startsWith(dir)) outside.add(m[0]);
+        // The harness keeps a long tool answer in its own folder and lets the agent read it back.
+        if (!m[0].startsWith(dir) && !/\/\.claude\/projects\/[^/]+\/[^/]+\/tool-results\//.test(m[0])) {
+          outside.add(m[0]);
+        }
       }
     }
   }
