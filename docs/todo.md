@@ -1891,7 +1891,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
   accepted push reader on the brokers page; the other connection-scope pages link them. Until then
   the site shows only `unsupported-scope` in examples and the two refusals in text. Phase 2 (the
   user, 2026-11-28).
-- [server-464][mid] Handle triggers that are not HTTP on function platforms: SQS, EventBridge, Service Bus and Pub/Sub events into the messaging areas (the user, 2026-12-02: mid, before the launch, from site-41).
+- [server-464][mid] Handle triggers that are not HTTP on function platforms, in the driver packages (the user, 2026-12-03; AWS SQS done: `lambdaSqs` of `@leyyo/broker-aws` 2.0.40 and `AwsLambdaProvider.handler({ triggers })` of `@leyyo/server-aws` 2.0.28): the Service Bus trigger of Azure Functions in `@leyyo/broker-azure` (with `triggers` on `AzureFunctionsProvider`) and Pub/Sub push (a CloudEvent `google.cloud.pubsub.topic.v1.messagePublished`) in `@leyyo/broker-gcp` (with `triggers` on the GCP provider). EventBridge has no Leyyo driver; it goes with the CloudEvents binding (server-36). (the user, 2026-12-02: mid, before the launch, from site-41)
 - [site-41][mid] Before the launch of 2027-01-01, close what is left of running on serverless
   functions (the user, 2026-11-28): the home page foreword says Leyyo runs "in Kubernetes pods,
   serverless functions, scheduled jobs and isolated workers". It holds for HTTP on Node.js function
@@ -1937,6 +1937,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 - [site-46][low] Say which in-memory store to use for records: `MemoryEntityStore` of `@leyyo/entity/testing` with `.attach().connect()`, against the `Map` of the first tutorial (AI first hour, 2026-12-03, tasks crud and job).
 - [site-47][low] Show the constructor on the object pages of error classes (`new ConflictError({ entity, id })`) (AI first hour, 2026-12-03, task event).
 - [site-48][low] Write the status a route answers by default (200, a `POST` 201, nothing returned 204, `@Status` otherwise; server-t150 in `@leyyo/server`'s README) and that a broker listener needs no security decorator (the closed-route check is HTTP only; `@Authenticate` on a listener verifies a token the publisher sent) (AI first hour, 2026-12-03, tasks crud and event).
+- [site-49][low] Put the hero's title before the agents card in the page source of the home page: Starlight's Hero writes the `hero.image.html` column first, so screen readers and text readers (an AI review read it so) meet "Built for AI agents first" before the h1. Override Starlight's `Hero` component with an own one (`components.Hero` in astro.config.mjs); the look stays as it is (the card is already second by `order: 2` in brand.css) (the user, 2026-12-03).
 
 ## sms
 
