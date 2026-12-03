@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.155 (2026-12-03)
+
+core: backgroundWork.settleWithin for function entries
+
 ## 2.0.154 (2026-12-03)
 
 core README: the fetch entry starts with lifecycle.startOnce

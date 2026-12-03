@@ -275,4 +275,19 @@ describe('pending deferred work', () => {
       ['inc 1', 'inc 1', 'dec 1', 'inc 1', 'dec 1', 'dec 1'],
     );
   });
+  test('[common-t1712] settleWithin waits for the deferred work at most its limit and says whether it settled', async () => {
+    assert.equal(await backgroundWork.settleWithin(0), true);
+    let finish!: () => void;
+    backgroundWork.defer(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    assert.equal(await backgroundWork.settleWithin(0), false);
+    assert.equal(await backgroundWork.settleWithin(20), false);
+    assert.equal(backgroundWork.pending, 1);
+    setTimeout(finish, 10);
+    assert.equal(await backgroundWork.settleWithin(1000), true);
+    assert.equal(backgroundWork.pending, 0);
+  });
 });

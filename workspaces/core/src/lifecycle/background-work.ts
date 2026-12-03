@@ -180,6 +180,13 @@ export interface BackgroundWork {
    */
   settle(): Promise<void>;
   /**
+   * `settle()` within `limitMs`: whether no deferred work is pending by then (at once `true` when
+   * none is, `false` for a limit of `0` or less with work pending). The work left keeps running.
+   * The entry of a platform that freezes the process after its answer (AWS Lambda, Azure
+   * Functions) waits so for the work its call deferred.
+   */
+  settleWithin(limitMs: number): Promise<boolean>;
+  /**
    * Runs `run` every `intervalMs` until the returned function is called; a failure is logged with
    * `name`, and a run that has not ended when the next is due makes that one skip.
    * @param name What the loop does, for the log: `leyyo.core.EndpointMemory.refresh`.
@@ -259,6 +266,26 @@ class BackgroundWorkImpl implements BackgroundWork {
       this._idle = { promise, resolve };
     }
     return this._idle.promise;
+  }
+
+  async settleWithin(limitMs: number): Promise<boolean> {
+    if (this._pending.size === 0) {
+      return true;
+    }
+    if (limitMs <= 0) {
+      return false;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const isSettled = await Promise.race([
+      this.settle().then(() => true),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => {
+          resolve(false);
+        }, limitMs);
+      }),
+    ]);
+    clearTimeout(timer);
+    return isSettled;
   }
 
   every(name: string, intervalMs: number, run: () => unknown): StopWork {
