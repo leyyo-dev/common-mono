@@ -1195,13 +1195,13 @@ NestJS, which has nothing of its own for it, a hand-written `worker_threads` wor
 
 Counted without blank lines and comments.
 
-| What                                   | Leyyo                                  | NestJS                                                               |
-| -------------------------------------- | -------------------------------------- | -------------------------------------------------------------------- |
-| Five eager controllers                 | 90 lines                               | 60 lines                                                             |
-| The same, lazy                         | 95 lines: one `@Lazy()` per controller | 85 lines: a module per area, two `import()` and a `load` per handler |
-| A weekly job, lazy                     | 12 lines                               | 14 lines                                                             |
-| The same in a worker                   | 13 lines: `@Lazy() @Isolated()`        | 35 lines by hand (a runner of 21 shared), 19 with Piscina            |
-| A GraphQL field over 50 parents, 1 + 1 | a batch field, about 4 lines           | the DataLoader recipe, about 20 lines in two files                   |
+| What                                   | Leyyo                                                      | NestJS                                                                 |
+| -------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Five eager controllers                 | 90 lines                                                   | 60 lines                                                               |
+| The same, lazy                         | 95 lines: one `@Lazy()` per controller                     | 85 lines: a module per area, two `import()` and a `load` per handler   |
+| A weekly job, lazy                     | 12 lines                                                   | 14 lines                                                               |
+| The same in a worker                   | 13 lines: `@Lazy() @Isolated()`                            | 35 lines by hand (a runner of 21 shared), 19 with Piscina              |
+| A GraphQL field over 50 parents, 1 + 1 | a batch field: one method of 9 lines, 4 of them decorators | the DataLoader recipe: about 20 lines, a loader and its context wiring |
 
 Leyyo's controllers are longer (more decorators per class: `@Fqn`, `@Public`, `@NoInput`,
 `@Output`), so NestJS is shorter where nothing but the controller is counted; what is added for

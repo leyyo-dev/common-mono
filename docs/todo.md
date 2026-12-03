@@ -700,7 +700,6 @@ manifest`).
 
 - [cli-470][low] Add `leyyo generate` kinds for a security provider (a subclass of a provider of `@leyyo/security-*`, with `@Fqn(FQN)`) and a policy (leyyo-site `/tutorial-security/`, 2026-11-25).
 - [cli-671][low] Record a parent with type arguments in `leyyo gen` (`cli-mono/workspaces/manifest/src/gen.ts` near 863 says "a parent with type arguments is not recorded yet", while common-mono `docs/type-reflection.md` near 222 describes it as working; found by the vs-nestjs session, 2026-12-02); fix the code, or the doc until it is built.
-- [cli-672][mid] Put every decorator on its own line above its member, also a single one (the user, 2026-12-03, as on the site): the templates and generators of `leyyo new`, `leyyo generate` and `leyyo convert nest`, and the code examples in every README of the monos; an ESLint rule of `@leyyo/cli-eslint` (or the org's config) that reports a decorator on the same line as its member, with a fix.
 - [cli-678][mid] Sharpen the promise check of `leyyo doctor` (`readme-guarantees.ts`) for the two kinds of no-promise sentence it still flags (the rest done 2026-12-03, cli-t679): "never" as an adjective ("a store never opened"), and sentences about Node.js or a third-party library.
 
 ### Test containers (2026-11-28)
