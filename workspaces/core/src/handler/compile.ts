@@ -477,9 +477,16 @@ export function compileHandler(
         const deferred = options.deferRelease === true ? { release } : {};
         /** Writes the outcome, logs a failure once and reports the duration. */
         const finish = (
-          ended: HandlerResult,
+          result: HandlerResult,
           isStopped = false,
         ): { durationMs: number; durationKind: DurationKind } => {
+          // A failure that follows a caller who went away (an outgoing call canceled with it) is
+          // recorded as that leaving, a 4xx, so metrics and traces never count it as a fault of
+          // the service (nvl-t549). The answer is not changed; nobody reads it.
+          const ended =
+            !result.ok && result.status >= 500 && isCallerGone(ctx.signal)
+              ? toErrorResult(ctx.signal.reason)
+              : result;
           if (callScope()?.isActive === true) {
             callHandler.setAll(
               ended.ok

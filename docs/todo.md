@@ -490,6 +490,10 @@ See `docs/security-review-2026-11.md`.
   the start which middleware may be used app-wide at all (authentication, language, rate limits,
   timeouts) and refuse the route-only ones there. No app-wide `@Public` (decided 2026-12-03): the
   usual default is security for the whole app with `@Public()` on the open routes.
+- [common-1756][mid] Let readiness try a required connection that never opened instead of reporting it `UP` while idle (nvl-t687, nvl-t689): before the first statement a database that is down reads `UP` (200), critical or not; only the full report says `"connection":"idle"`.
+- [common-1757][mid] Try an eager connection again at start before the start fails (nvl-t690): `SqlHost.connect` fails the start on the first `ECONNREFUSED` (exit code 1), while a database that comes up seconds later (a pod beside it) is common; a few tries with the backoff of `@leyyo/util-retry`, each logged, then the failure.
+- [common-1758][mid] Fail the start when an `@Output` or `@Input` names a type no loaded module defines (migration finding 6): with the DTO module imported only as a type the application starts, and the first request is a 500 `leyyo.core.type.unknown`, `Unknown type "velo.shop.Bike"`; the start check of the handlers can resolve every named type once.
+- [common-1759][mid] Open the HTTP port after the start checks (nvl-t574): the server listens in its `@OnReady` hook, so the `@OnVerify` hooks (the store check of `@leyyo/caller-idempotency`, the relation checks) and the registry checks run after `http server listening`, and a start that fails has opened its port for a moment. Listen once the start checks pass, before the state is `running`.
 
 ## app
 
@@ -885,6 +889,7 @@ controller` / `resource` import the controller in `src/main.ts` since 2026-12-03
   `'velo.shop.Extras[]'` is neither completed nor marked, and a decorator on a wrong target
   (`@Post()` on a field) is not underlined; `token<PriceList>(FQN.of(''))` offers the constant's
   name, not the type's.
+- [cli-712][low] Name the full package in the fix of `leyyo.cli.start.which-app` when short names clash (nvl-t679): in nest-vs-leyyo-mono the fix reads `leyyo run -w leyyo`, a short name many workspaces share; `-w @leyyo/nest-vs-leyyo-migration-leyyo` works.
 
 ## cloud
 
@@ -1085,6 +1090,10 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 - [email-23][low] Put a `MimeWriter` behind gmail and oracle (nodemailer's `MailComposer` on Node.js, `gmail.ts` near 27, `oracle.ts` near 19) (`docs/edge.md`, "After 1.0").
 
+### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [email-289][low] Keep one `Message-ID` over the retries of a mail (nvl-t613): every try makes a new one, so a receiver that took an earlier try gets the mail twice; derive it from the job's id (or a key the caller gives) and name it in the README.
+
 ## entity
 
 Postponed on 2026-11-01 while designing (see `design.md`).
@@ -1208,6 +1217,18 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
   can only read `record-trashed` / `record-removed` from the lifecycle topics; ask the user where
   the leyyo/impala split lies when impala's side exists. Write its site page. (the user, 2026-12-03,
   through leyyo-site)
+
+### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [entity-774][mid] List the trash of an entity (nvl-t632): `Repo` has `trash`, `recover`, `findTrashId` and `purgeTrash`, `@leyyo/entity-http` has `recover`, but nothing lists what is in the trash, with who deleted it and when; filtering by `_trashId` is a 422 `leyyo.entity.FilterFieldError`.
+- [entity-775][low] Compare a `_revision` in the body of a `PUT` instead of dropping it (nvl-t706): a body with `_revision: 1` replaces a record at revision 3 (200), with only the warning of the dropped field.
+- [entity-776][low] Name the current revision in a 409 and a 412 and answer an `ETag` (nvl-t707): the params are `{ entity, id }`, so a client must read the record again to know what it lost to.
+- [entity-777][mid] Try an unconditional write again on a revision conflict (nvl-t716, nvl-t719): of 20 `PATCH`es at once without `If-Match` or `?revision`, 19 answer 409; a write the caller did not condition reads again and retries a few times. Also a setting that makes the revision required on an entity or its routes.
+- [entity-778][low] Write several records in one transaction, and change many records in one write (nvl-t647, nvl-t649): after a failed second write the first stays with its history entry; a discount is a loop of `update`.
+- [entity-779][low] Decide what the history keeps of a changed field without `@InHistory` (nvl-t645): it is named in `fields` with no values, and the created entry leaves it out.
+- [entity-780][mid] Make the tables of `@leyyo/protect` in `LEYYO_TASK=entity.schema` before its bootstrap hook reads them (nvl-t657): on an empty schema `ProtectionHost.load` fails with `relation "protection_keys" does not exist`, so the deploy step cannot make the table it needs.
+- [entity-781][mid] Plan the tables of every entity in `entity.schema`, also of a repository nothing constructed yet (history finding 3): only `outbox` and `protection_keys` were made, and the first write failed until `BikeRepo` was `@Injectable({ eager: true })`.
+- [entity-782][low] Show in the README how `main.ts` hands an injectable handler to `new OutboxRelay({ handlers })` (history finding 8): `inject()` throws there and `registry.get(HistoryKeeper)` does not type-check; `container.get(HistoryKeeper)` works.
 
 ## file
 
@@ -1365,6 +1386,10 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 - [history-4][low] Take **the entities from the hub** instead of `HISTORY_ENTITIES`, subscribing to the
   topics of an entity when it appears.
 
+### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [history-44][low] Offer the history store and reader as packages (history finding 1): only `@leyyo/history-contracts` and `-types` are on the registry, `@leyyo/history-service` is a private application that needs a broker; on PostgreSQL alone the handler, the table and the route are written by hand.
+
 ## http
 
 ### Later
@@ -1423,6 +1448,10 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 - [i18n-3][low] `void listening.then((l) => l?.stop())` in `client/src/text-hub.ts` near 303 has no
   `.catch` (audit 3, 1.10).
+
+### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [i18n-140][mid] Decide what `callLanguage.set` does with a language the service does not accept, in a worker (nvl-t616): it throws `leyyo.core.language.invalid` and the job is tried four times without a mail; either negotiate it (`languagePolicy.negotiate`, the nearest accepted language) or keep the throw and say in the READMEs of the queue and the template that a worker negotiates first.
 
 ## legacy
 
@@ -1519,6 +1548,11 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
   same version (`leyyo.migrate.duplicate-version` today) (found by the site session).
 
 ### Edge readiness (user, 2026-11-22)
+
+### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [migrate-27][low] Add what a team coming from TypeORM looks for (nvl-t666, nvl-t671): a `leyyo generate` kind for a migration, a list of pending steps and a dry run; a `down` only if the forward-only design is reopened.
+- [migrate-29][low] Warn in every process when the history has steps the code does not (nvl-t675): `An applied step no longer exists` shows only where the migrations run, so a pod of an older image says nothing about a schema ahead of it.
 
 ## mqtt
 
@@ -1814,6 +1848,13 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 - [queue-8][low] bullmq throws a bare `BaseError` (`bullmq/src/bullmq.ts` near 406); give it a class
   (g:err.1.2).
 
+### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [queue-276][mid] Let an error end the retries of a job (nvl-t610): only a `ValidationError` is final today, so `leyyo.email.EmailRejectedError` (`550 5.1.1 No such user here`) is tried four times; a final mark on error classes (a static of the class, or the client errors other than 408 and 429) or a `job.giveUp(error)`, named in the README.
+- [queue-277][low] Shorten how long the job of a killed pg-boss worker waits on the defaults (nvl-t612): it waits for `QUEUE_PGBOSS_JOB_TIMEOUT_MS` (15 minutes); the test passes only with `QUEUE_PGBOSS_HEARTBEAT_SECONDS=10`. Turn the heartbeat on by default, or name it in the README.
+- [queue-278][mid] Add a job in the transaction of the record that asks for it (nvl-t617): with the queue's database down the customer is saved and the mail is lost (503); an outbox for `queue.add` like the entity's, and the unavailable error names the queue's connection, not `SQL database main`.
+- [queue-279][low] Show the caller of a dispatcher in the README (signup-email finding 10): an object literal as the job's data fails `@typescript-eslint/no-unsafe-class-instance-assignment`, so the sample builds the input instance.
+
 ## rule
 
 ### Impala products (user, 2026-12-03)
@@ -1964,6 +2005,11 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   can refuse a stale run: the lease is a time lease (`updated_at < now - staleMs`,
   `workspaces/sql/src/sql-store.ts` near 304), and a long pause can still let two runs overlap.
 - [scheduler-312][low] Let a job's result type be an interface: `SchedulerResult` is `Record<string, unknown>`, so an interface without an index signature fails with TS2344 (AI first hour, 2026-12-03, task job).
+
+### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [scheduler-315][mid] Warn when a scheduler runs on the memory store outside `development` and `test` (nvl-t585): `CronerProvider.create().attach()` without `.scheduler({ store })` runs the night on every pod, and the only trace is the info line `scheduler opened` with `"store":"memory"`; the same as the memory store warning of `@leyyo/caller-idempotency` (caller-t359).
+- [scheduler-316][mid] Close the run of a pod that died (nvl-t587, nvl-t596): with the default delivery its record stays `running`, also after the next run ended `success`, and no surviving pod logs it; a run whose lease ran out is marked `abandoned` by the next pod that reads it, with a warning.
 
 ## search
 
@@ -2359,6 +2405,11 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   (`template-cli.ts`, y:env.1.2).
 
 ### Edge readiness (user, 2026-11-22)
+
+### From the nvl measurements (vs-nestjs session, 2026-12-03)
+
+- [template-82][mid] Log a text key a template could not translate (nvl-t605, nvl-t606): a missing Turkish or German text is mailed as its key (`<p>footer</p>`), and with `@leyyo/i18n-locale` as the English text, with no log line either way; one warning per key and language, as `@leyyo/common-i18n` does for a missing text elsewhere.
+- [template-83][low] Show a render outside a call in the README (signup-email finding 9): a worker that renders a mail needs `TemplateMustache.create().attach()` and the language of the job, which only a source comment shows.
 
 ## test
 

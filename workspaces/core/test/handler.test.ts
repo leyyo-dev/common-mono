@@ -1610,6 +1610,9 @@ describe('stopping a call (common-146)', () => {
       ends.map((r) => `${r.level} ${r.message}`),
       ['debug handler refused the call', 'error handler failed'],
     );
+    // The failure is recorded as the caller's leaving, its 4xx, not as a 500 (nvl-t549).
+    assert.ok(JSON.stringify(ends[0]).includes('"status":409'));
+    assert.ok(JSON.stringify(ends[0]).includes('ConflictError'));
   });
 
   test('[common-t670] after a timeout the call-scoped instances are released only once the handler ended', async () => {

@@ -2075,6 +2075,9 @@ An HTTP server or a scheduler is no connection: it starts with the lifecycle, no
 - `connection.ensureOpen()` is that first use: it does nothing once the connection opened, and
   concurrent first uses wait on one open. An optional connection known to be down fails at once;
   one whose open fails is marked down, tried again in the background, and the error comes out. A
+  required one rethrows the error of its open; once it is marked down (its health check fails)
+  while it never opened, it is tried again in the background too, so a readiness that keeps the
+  pod out of the Service recovers without a call (nvl-t688). A
   connection whose area was stopped (`connections.stop(area)`, at shutdown) never opens again and
   fails with its unavailable error (common-t1482).
 - `use(user, 'inbound')` on an `outbound` connection is `leyyo.core.connections.inbound-on-outbound`:

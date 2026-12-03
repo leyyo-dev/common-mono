@@ -405,13 +405,16 @@ class ConnectionImpl implements Connection {
 
   /**
    * Marks it down after a failed open or operation: logged once, then tried again. A required
-   * one is only logged; its operations keep reaching the library.
+   * one that opened is only logged; its operations keep reaching the library, which reconnects.
+   * A required one that never opened has no client to reconnect, so it is tried again too
+   * (nvl-t688): otherwise a readiness that it fails keeps the pod out of the Service, and no call
+   * ever reaches it to open it.
    */
   markDown(error: unknown): void {
     this._isBegun = true;
     if (!this._isUp) {
       // Already down and logged; a connection opened again after `halt` is tried again.
-      if (!this.isRequired) {
+      if (this._isTriedAgain) {
         this._schedule();
       }
       return;
@@ -422,9 +425,14 @@ class ConnectionImpl implements Connection {
       connection: this.name,
       required: this.isRequired,
     });
-    if (!this.isRequired) {
+    if (this._isTriedAgain) {
       this._schedule();
     }
+  }
+
+  /** Whether a down connection is tried again in the background: an optional one, or one never opened. */
+  private get _isTriedAgain(): boolean {
+    return !this.isRequired || !this._isOpened;
   }
 
   /**
@@ -519,7 +527,12 @@ class ConnectionImpl implements Connection {
     const probe = Promise.resolve()
       // Called on the spec, so a spec object whose methods use `this` keeps it (`open` at the
       // start is called the same way).
-      .then(() => (this._spec.probe === undefined ? this._spec.open() : this._spec.probe()))
+      // A required one that never opened has no client to probe: its open is the try.
+      .then(() =>
+        this._spec.probe === undefined || (this.isRequired && !this._isOpened)
+          ? this._spec.open()
+          : this._spec.probe(),
+      )
       .then(
         () => 'up' as const,
         () => 'down' as const,

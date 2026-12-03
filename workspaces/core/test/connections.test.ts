@@ -479,6 +479,24 @@ describe('connections opened on first use', () => {
     assert.equal(late.opens, 0);
   });
 
+  test('[common-t1755] a required one that never opened is tried again in the background once it is down', async () => {
+    vi.useFakeTimers();
+    const state = { isDown: true, opens: 0 };
+    const connection = await connections.start(lazySpec('main', state));
+    await assert.rejects(connection.ensureOpen(), TestUnavailableError);
+    // Its health check fails (the database is down): marked down, and tried again (nvl-t688).
+    connection.report(new TestUnavailableError());
+    assert.equal(connection.isUp, false);
+    state.isDown = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    assert.equal(connection.isUp, true);
+    assert.equal(state.opens, 2);
+    // Opened now: down again, it is left to the library as before.
+    connection.report(new TestUnavailableError());
+    await vi.advanceTimersByTimeAsync(60_000);
+    assert.equal(state.opens, 2);
+  });
+
   test('[common-t1483] readiness counts an idle connection healthy without asking its server', async () => {
     const infra = testTool.infra();
     const connection = await connections.start(lazySpec('main', { isDown: false, opens: 0 }));
