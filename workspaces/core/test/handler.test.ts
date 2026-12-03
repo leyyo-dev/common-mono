@@ -54,6 +54,8 @@ import {
   Inject,
   Injectable,
   type CallScoped,
+  fieldGuard,
+  inputWriteMarks,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
@@ -1883,5 +1885,76 @@ describe('streamed inputs', () => {
     assert.equal(result.ok, false);
     assert.equal(result.status, 500);
     assert.ok(records.some((r) => r.error?.code === 'leyyo.core.handler.not-a-stream'));
+  });
+});
+
+class RoleDto {
+  @Field('string')
+  name!: string;
+  @Field('string | null | undefined')
+  role?: string | null;
+}
+
+@Controller()
+class AccountController {
+  @Post('/accounts')
+  @Input(RoleDto)
+  @Output('unknown')
+  save(input: RoleDto): unknown {
+    return { name: input.name, role: input.role };
+  }
+}
+
+describe('the write rules of a handler input', () => {
+  const asked: string[] = [];
+  const plan = () =>
+    compileHandler(AccountController, 'save', {
+      container: new Container({ classes: [AccountController] }),
+      pipeline: new PipelineSettings(),
+    });
+
+  afterEach(() => {
+    asked.length = 0;
+    fieldGuard.$testReset();
+  });
+
+  test('[common-t1741] a marked input is checked before the handler, by the write its transport names', async () => {
+    fieldGuard.use({
+      viewerOf: () => () => true,
+      mayHide: () => false,
+      authorizeInput: (cls, input, write) => {
+        asked.push(`${cls.name} ${write} ${JSON.stringify(input)}`);
+        if (write === 'change' && (input as RoleDto).role === 'admin') {
+          throw new ForbiddenError();
+        }
+      },
+    });
+    const created = { name: 'Ada', role: 'admin' };
+    inputWriteMarks.mark(created, 'create');
+    testMatch.like(await asl.run('http', () => plan().invoke(created)), { ok: true });
+    const changed = { name: 'Ada', role: 'admin' };
+    inputWriteMarks.mark(changed, 'change');
+    testMatch.like(await asl.run('http', () => plan().invoke(changed)), {
+      ok: false,
+      status: 403,
+    });
+    testMatch.same(asked, [
+      'RoleDto create {"name":"Ada","role":"admin"}',
+      'RoleDto change {"name":"Ada","role":"admin"}',
+    ]);
+  });
+
+  test('[common-t1742] an input not marked is not checked there', async () => {
+    fieldGuard.use({
+      viewerOf: () => () => true,
+      mayHide: () => false,
+      authorizeInput: () => {
+        asked.push('asked');
+      },
+    });
+    testMatch.like(await asl.run('http', () => plan().invoke({ name: 'Ada', role: 'admin' })), {
+      ok: true,
+    });
+    testMatch.same(asked, []);
   });
 });

@@ -147,20 +147,22 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
           // every input meanwhile.
           continue;
         }
-        const result = ctx.visitField(raw, {
-          owner: cls,
-          name: field.name,
-          node: fieldNode(field.node, args),
-          parent: input,
-          ...(ctx.mode === 'cast'
-            ? {
-                output,
-                defer: (work: DeferredField) => {
-                  deferred.push({ name: field.name, work });
-                },
-              }
-            : {}),
-        });
+        const result = ctx.fieldOfInput(field.name, () =>
+          ctx.visitField(raw, {
+            owner: cls,
+            name: field.name,
+            node: fieldNode(field.node, args),
+            parent: input,
+            ...(ctx.mode === 'cast'
+              ? {
+                  output,
+                  defer: (work: DeferredField) => {
+                    deferred.push({ name: field.name, work });
+                  },
+                }
+              : {}),
+          }),
+        );
         if (result === FAILED) {
           hasFailed = true;
         } else if (

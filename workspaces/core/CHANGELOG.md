@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.161 (2026-12-03)
+
+Read a JSON body strictly and check the write rules of a handler input (common-1725, common-1726); impala product items
+
 ## 2.0.160 (2026-12-03)
 
 core: clearer developer errors and input fixes from the nvl measurements (empty @Field, config fix by default, dropped-field keys, second-copy folders, circular output path, absent optional fields, depth of unknown input, conflicts on plain classes); todo items; nvl docs of vs-nestjs

@@ -332,5 +332,9 @@
     "strip": "Strip",
     "allow": "Allow",
     "reject": "Reject"
+  },
+  "leyyo.core.InputWrite": {
+    "create": "Create",
+    "change": "Change"
   }
 }

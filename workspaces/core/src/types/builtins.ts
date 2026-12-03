@@ -83,25 +83,35 @@ const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 
 /** In lenient mode a one-item array stands for its item (`?id=1` parsed as `['1']`). */
 function unwrapSingle(value: unknown, ctx: WalkContext): unknown {
-  return ctx.isLenient && Array.isArray(value) && value.length === 1
+  return ctx.isLenient && !ctx.isJson && Array.isArray(value) && value.length === 1
     ? (value[0] as unknown)
     : value;
 }
 
 /** A scalar type: `is` for exact values, `convert` for lenient ones (returns `undefined` if not possible). */
+/** Scalars JSON carries itself: a JSON value of another type is never converted into them. */
+const JSON_SCALARS: ReadonlySet<string> = new Set([
+  'string',
+  'leyyo.core.PlainText',
+  'number',
+  'leyyo.core.Integer',
+  'boolean',
+]);
+
 function scalar(
   name: string,
   is: (value: unknown) => boolean,
   convert: (value: unknown) => unknown,
   reason?: (value: unknown) => string | undefined,
 ): TypeDef {
+  const isJsonScalar = JSON_SCALARS.has(name);
   return {
     name,
     apply(value, _args, ctx) {
       if (is(value)) {
         return value;
       }
-      if (ctx.isLenient) {
+      if (ctx.isLenient && !(isJsonScalar && ctx.isJson)) {
         const converted = convert(unwrapSingle(value, ctx));
         if (converted !== undefined && is(converted)) {
           return converted;
@@ -155,6 +165,10 @@ function itemsOf(
   }
   if (Array.isArray(value) || value instanceof Set) {
     return [...(value as Iterable<unknown>)];
+  }
+  if (ctx.isJson) {
+    // JSON has arrays: a single value stands for a list only in a text source.
+    return undefined;
   }
   // A single value stands for a one-item collection (`?tag=a` instead of `?tag=a&tag=b`).
   return value === undefined || value === null || typeof value === 'function' ? undefined : [value];

@@ -4,7 +4,8 @@ import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { kindTool } from '../errors/kind.ts';
 import { CALL_INSTANCES, CallInstances } from '../di/call-instances.ts';
 import { container as globalContainer, keyLabel, type Container } from '../di/container.ts';
-import { parseInput } from '../pipeline/input.ts';
+import { inputWriteMarks, jsonInput, parseInput } from '../pipeline/input.ts';
+import { isDto } from '../pipeline/rules.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
 import { transform } from '../pipeline/output.ts';
 import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
@@ -30,7 +31,7 @@ import { pipeline as globalPipeline, type PipelineSettings } from './pipeline.ts
 import { serialize, toErrorResult, type HandlerResult } from './result.ts';
 import { callScope, runInScope } from './scope.ts';
 import { logger, type Logger } from '../log/logger.ts';
-import { GROUPS, PERMISSIONS, ROLES, securityNeeds } from '../auth/auth.ts';
+import { fieldGuard, GROUPS, PERMISSIONS, ROLES, securityNeeds } from '../auth/auth.ts';
 import { StreamStoppedError } from './stream-stopped.error.ts';
 
 /**
@@ -258,9 +259,24 @@ export function compileHandler(
   /** The input pipeline over one value: the whole input, or an item of a streamed one. */
   const parseValue = (value: unknown): unknown => {
     const inputNode = inputNodeOf();
-    return inputNode === undefined
-      ? value
-      : parseInput(value, inputNode, groups === undefined ? {} : { groups });
+    if (inputNode === undefined) {
+      return value;
+    }
+    const json = jsonInput.of(value);
+    const input = parseInput(value, inputNode, {
+      ...(groups === undefined ? {} : { groups }),
+      ...(json === undefined ? {} : { json }),
+    });
+    // The write rules of the input's fields, before a hand-written handler can write them
+    // (common-1726); the store that writes the record checks the precise change again.
+    const write = inputWriteMarks.of(value);
+    if (write !== undefined && typeof input === 'object' && input !== null) {
+      const cls = input.constructor as AnyClass;
+      if (isDto(cls)) {
+        fieldGuard.authorizeInput(cls, input, write);
+      }
+    }
+    return input;
   };
   // A streamed input: each item goes through the input pipeline when the handler reads it.
   const parseStream = (raw: unknown): unknown => {

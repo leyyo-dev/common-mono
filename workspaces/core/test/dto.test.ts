@@ -546,6 +546,42 @@ describe('mapped types', () => {
     }
   });
 
+  test('[common-t1733] a JSON input takes the types JSON has only as they are; text fields stay lenient', () => {
+    class RideDto {
+      @Field('boolean')
+      isElectric!: boolean;
+
+      @Field('leyyo.core.Integer')
+      riders!: number;
+
+      @Field('date')
+      at!: Date;
+
+      @Field('leyyo.core.Integer')
+      page!: number;
+    }
+    const body = { isElectric: 'yes', riders: '22', at: '2026-12-03', page: '2' };
+    // A JSON body: "yes" and "22" are refused, the date still reads, the query field stays lenient.
+    const error = testTool.errorOf(() =>
+      parseInput(body, RideDto, { json: { except: new Set(['page']) } }),
+    ) as ValidationError;
+    testMatch.same(
+      error.items.map((i) => i.params['path']),
+      ['$.isElectric', '$.riders'],
+    );
+    const ok = parseInput<RideDto>(
+      { isElectric: true, riders: 22, at: '2026-12-03', page: '2' },
+      RideDto,
+      { json: { except: new Set(['page']) } },
+    );
+    assert.equal(ok.page, 2);
+    assert.ok(ok.at instanceof Date);
+    // Without the mark (a query, a form), every value is read leniently, as before.
+    const loose = parseInput<RideDto>(body, RideDto);
+    assert.equal(loose.isElectric, true);
+    assert.equal(loose.riders, 22);
+  });
+
   test('[common-t1332] RequiredType keeps the defaults of its base, none from a PartialType', () => {
     class FullDto extends RequiredType(CreateUserDto) {}
     class RequiredAgainDto extends RequiredType(PartialType(CreateUserDto)) {}

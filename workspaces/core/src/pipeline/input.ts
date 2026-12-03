@@ -28,6 +28,7 @@ import {
 import { eachScope, mapScope, scopeNodeOf } from './scope.ts';
 import { RuleViolationError } from './rule-violation.error.ts';
 import { ValidationError } from './validation.error.ts';
+import type { InputWrite } from '../auth/input-write.ts';
 
 /**
  * Runs pipes of one mode on a value; a pipe that throws is a mistake in its code. A pipe of the
@@ -102,6 +103,39 @@ function inputDefaults(): Pick<
     maxIssues: input.maxIssues,
   };
 }
+
+/**
+ * Which raw inputs of handlers came as JSON: a transport marks the object it built from a JSON
+ * body, with the top-level fields it took from a text source instead (the path, the query, a
+ * header), and the handler's input pipeline reads that object as JSON (`WalkOptions.json`): no
+ * `"yes"` for a boolean, no `"22"` for a number (common-1725). An input not marked is read
+ * leniently, as a text source needs.
+ */
+export interface JsonInput {
+  /**
+   * Marks `raw` as a JSON body.
+   * @param raw The object built from the body.
+   * @param except Its top-level fields that came from a text source.
+   */
+  mark(raw: object, except?: Iterable<string>): void;
+  /** The mark of `raw`, when it has one. */
+  of(raw: unknown): { readonly except: ReadonlySet<string> } | undefined;
+}
+
+class JsonInputImpl implements JsonInput {
+  private readonly _marks = new WeakMap<object, { readonly except: ReadonlySet<string> }>();
+
+  mark(raw: object, except: Iterable<string> = []): void {
+    this._marks.set(raw, { except: new Set(except) });
+  }
+
+  of(raw: unknown): { readonly except: ReadonlySet<string> } | undefined {
+    return typeof raw === 'object' && raw !== null ? this._marks.get(raw) : undefined;
+  }
+}
+
+/** The JSON marks of the raw inputs of handlers. */
+export const jsonInput: JsonInput = new JsonInputImpl();
 
 /** Options of `parseInput`. */
 export interface ParseOptions extends CastOptions {
@@ -305,3 +339,31 @@ export function parseInput<T = unknown>(
   }
   return result as T;
 }
+
+/**
+ * What the raw inputs of handlers write, as their transport says (common-1726): `@leyyo/server`
+ * marks the input of a `POST` as `create` and of a `PUT` or `PATCH` as `change`, and the handler's
+ * input pipeline checks the fields of its DTO against their write rules (`fieldGuard.authorizeInput`)
+ * before the handler runs. An input not marked is not checked there.
+ */
+export interface InputWriteMarks {
+  /** Marks `raw` as an input that writes. */
+  mark(raw: object, write: InputWrite): void;
+  /** The mark of `raw`, when it has one. */
+  of(raw: unknown): InputWrite | undefined;
+}
+
+class InputWriteMarksImpl implements InputWriteMarks {
+  private readonly _marks = new WeakMap<object, InputWrite>();
+
+  mark(raw: object, write: InputWrite): void {
+    this._marks.set(raw, write);
+  }
+
+  of(raw: unknown): InputWrite | undefined {
+    return typeof raw === 'object' && raw !== null ? this._marks.get(raw) : undefined;
+  }
+}
+
+/** The write marks of handler inputs. */
+export const inputWriteMarks: InputWriteMarks = new InputWriteMarksImpl();

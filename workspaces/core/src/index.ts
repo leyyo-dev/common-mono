@@ -503,8 +503,12 @@ export {
 } from './pipeline/mapped.ts';
 export {
   checkRule,
+  inputWriteMarks,
+  jsonInput,
   parseInput,
   type CheckRuleOptions,
+  type InputWriteMarks,
+  type JsonInput,
   type ParseOptions,
 } from './pipeline/input.ts';
 export { RuleViolationError } from './pipeline/rule-violation.error.ts';
@@ -599,6 +603,7 @@ export {
   type PermissionHook,
   type PermissionQuery,
 } from './auth/auth.ts';
+export { InputWriteItems, type InputWrite } from './auth/input-write.ts';
 export { CALL_REQUEST, type CallRequest } from './handler/call-request.ts';
 export { Key } from './pipeline/key.ts';
 export { callScope, runInScope, setCallScope, type CallScope } from './handler/scope.ts';

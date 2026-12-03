@@ -2440,6 +2440,17 @@ class RentalReturnDto {
 The rule and its readers are in `docs/type-reflection.md` of leyyo/common-mono, "The primitive and
 the wire form".
 
+### Text sources and JSON bodies
+
+An input from a text source (the path, the query, a header, the environment) is read leniently: a
+boolean takes `"yes"`, `"true"` or `"1"`, a number `"22"`, a list a single value, as a text source
+can carry nothing else. A JSON body has types of its own, so it is read strictly: `"yes"` for a
+boolean or `"22"` for a number fails with a `ValidationError` (422), as class-validator and typia
+answer (common-t1733). A transport marks the object it built from a JSON body with
+`jsonInput.mark(raw, except)`, `except` naming the top-level fields it took from a text source;
+`@leyyo/server` does it for a body whose `Content-Type` names JSON. Dates and the other formats
+read from their wire form in both. An input not marked is read leniently.
+
 ## Rules said twice
 
 `leyyo gen` and `leyyo fill` warn on what a field says twice: a validator its format implies, a
@@ -2496,8 +2507,9 @@ is not checked`); a union's trial of a member stops at its first problem. `cast`
   string, a number or a bigint, one level deep: `{ "id": 5 }` is `"5"`, `{ "id": { "id": 5 } }`
   is a validation error.
 - The log copy (`redact`, every value a logger writes) goes 64 levels into objects and writes
-  deeper ones as `[Deep]`: `unknown` fields and `allow` extras are kept as they came, out of reach
-  of `INPUT_MAX_DEPTH`. A copy that throws (a pipe, a getter, a Proxy) writes `[Unreadable]` for the
+  deeper ones as `[Deep]`. An `unknown` or `any` value of an input counts against
+  `INPUT_MAX_DEPTH` (common-t1724); one of an output, and the extras an `allow` DTO keeps, are kept
+  as they came, out of its reach. A copy that throws (a pipe, a getter, a Proxy) writes `[Unreadable]` for the
   field, never the value (common-t1465). The `response` copy has no such limit.
 
 ## Editor features (`@leyyo/core/editor`)

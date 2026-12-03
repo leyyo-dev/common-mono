@@ -10,6 +10,7 @@ import { DeveloperError } from '../errors/base.error.ts';
 import { token } from '../di/token.ts';
 import { callScope } from '../handler/scope.ts';
 import type { AnyClass } from '../registry/registry.ts';
+import type { InputWrite } from './input-write.ts';
 
 /** The authentication scheme the caller used (`jwt`, `api-key`...), written by the security package. */
 export const AUTH_SCHEME = token<string>('leyyo.core.AuthScheme');
@@ -144,6 +145,13 @@ export interface FieldGuardHook {
     input: object,
     caller: AccessCaller,
   ): void;
+  /**
+   * Throws when the caller may not write the fields of a handler's input, judged by `write`
+   * alone, without the record: on `create` every field given a value is set; on `change` a field
+   * given a value is updated and one given `null` is cleared. A store that writes the record
+   * later checks the precise change again with `authorize`.
+   */
+  authorizeInput?(cls: AnyClass, input: object, write: InputWrite, caller: AccessCaller): void;
 }
 
 /**
@@ -183,6 +191,15 @@ export interface FieldGuard {
    */
   authorizeWrite(cls: AnyClass, previous: object | undefined, input: object): void;
   /**
+   * Checks the input of a handler against the field rules of its class, for the caller of the
+   * active call, by what the transport says the input writes (`inputWrite`): a hand-written
+   * handler cannot let a caller set a field its rules protect. The same calls are checked as by
+   * `authorizeWrite`; a field without a rule stays open.
+   * @throws {BaseError} The hook's error (`FieldAccessDeniedError` of `@leyyo/security`, 403) when a
+   * field may not be written.
+   */
+  authorizeInput(cls: AnyClass, input: object, write: InputWrite): void;
+  /**
    * Sets the hook, once at startup.
    * @throws {DeveloperError} `leyyo.core.field-guard.hook-set` when a package already set one.
    */
@@ -209,15 +226,25 @@ class FieldGuardImpl implements FieldGuard {
 
   authorizeWrite(cls: AnyClass, previous: object | undefined, input: object): void {
     const hook = this._hook;
-    const scope = callScope();
-    if (hook?.authorize === undefined || scope?.isActive !== true) {
-      return;
-    }
-    const isCaller =
-      CALLER_KINDS.includes(scope.kind ?? '') || scope.find(AUTH_SCHEME) !== undefined;
-    if (isCaller) {
+    if (hook?.authorize !== undefined && this._isCallerCall()) {
       hook.authorize(cls, previous, input, callerOfScope());
     }
+  }
+
+  authorizeInput(cls: AnyClass, input: object, write: InputWrite): void {
+    const hook = this._hook;
+    if (hook?.authorizeInput !== undefined && this._isCallerCall()) {
+      hook.authorizeInput(cls, input, write, callerOfScope());
+    }
+  }
+
+  /** Whether the active call is a caller's: from outside the service, or authenticated. */
+  private _isCallerCall(): boolean {
+    const scope = callScope();
+    return (
+      scope?.isActive === true &&
+      (CALLER_KINDS.includes(scope.kind ?? '') || scope.find(AUTH_SCHEME) !== undefined)
+    );
   }
 
   use(hook: FieldGuardHook): void {

@@ -233,9 +233,11 @@ Products built in impala-rd that a leyyo service hooks into. Each is first a to-
 the settings, what changes while running, and its page on the site (site-1).
 
 - [common-137][imp] Once impala-rd's i18n-mono is built, connect leyyo to it: the texts of every service
-  are managed there (leyyo/i18n-mono is its client); write its site page.
+  are managed there (leyyo/i18n-mono is its client), fetched at the first start and over the air
+  (hub changes) where the server sends them; write its site page.
 - [common-138][imp] Once impala-rd's config-mono is built, connect leyyo to it: config and secret values,
-  bundles read at start (`@leyyo/app-config-client`, app-4); write its site page.
+  bundles fetched at the first start and over the air where the server supports it
+  (`@leyyo/app-config-client`, app-4); write its site page.
 - [common-139][imp] Once impala-rd's oidc-mono is built, connect leyyo to it: the OpenID Connect provider
   whose tokens the security middlewares check; write its site page.
 - [common-140][imp] Once impala-rd's iam-mono is built, connect leyyo to it: roles, permissions and
@@ -245,11 +247,68 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-142][imp] Once impala-rd's resource-mono (new) is built, connect leyyo to it: the data sources
   of the services managed in one place (SQL, NewSQL, document, search, cache, object storage,
   brokers and the other areas of leyyo); write its site page.
-- [common-143][low] Confirm with the user which other impala products get such an item: gateway,
-  scheduler, history, trash, search (id search), messages (SMS and email), notifications
-  (WebSocket, inbox), file storage, schema catalog (its PII labels, linked from
-  `/personal-data/`), launchpad, users, devices; later, once they hold code: ingest, data lake,
-  AI (LLM, MCP), business rules, push, export.
+- [common-1731][imp] Once impala-rd's log server is built, connect leyyo to it: log levels changed
+  remotely (`logger.levels-changed` downstream, every pod; `logger.levels` answered at start;
+  `logger.declared` upstream, `docs/hooks.md` 6.5); the leyyo side is built. Write its site page.
+  (the user, 2026-12-03, through leyyo-site)
+- [common-1732][imp] Once impala-rd's error server is built, connect leyyo to it: errors watched
+  remotely (`errors.watch-changed` downstream, `errors.watched` answered at start) and the raised
+  ones sent up (`errors.raised`, the `onRaised` hook, `docs/hooks.md` 6.8); the leyyo side is
+  built. Write its site page. (the user, 2026-12-03, through leyyo-site)
+- [common-1734][imp] Once impala-rd's schema catalog is built, connect leyyo to it: the PII labels
+  of the fields (`@Pii` and the masker of the core) and the records of `leyyo gen`, linked from
+  `/personal-data/`; no hook sends them today (registry-mono of common-141 holds the manifest), so
+  ask the user where the leyyo/impala split lies when impala's side exists. Write its site page.
+  (the user, 2026-12-03, through leyyo-site)
+- [common-1735][imp] Once impala-rd's launchpad is built, connect leyyo to it: leyyo has no code for
+  it, so the work is expected in impala; ask the user where the leyyo/impala split lies when
+  impala's side exists. (the user, 2026-12-03, through leyyo-site)
+- [common-1736][imp] Once impala-rd's users product is built, connect leyyo to it: leyyo has no code
+  for it beyond the caller (leyyo/caller-mono) and the security middlewares, so the work is expected
+  in impala; ask the user where the leyyo/impala split lies when impala's side exists. (the user,
+  2026-12-03, through leyyo-site)
+- [common-1737][imp] Once impala-rd's devices product is built, connect leyyo to it: leyyo has no
+  code for it (leyyo/mqtt-mono carries messages, not a device registry), so the work is expected in
+  impala; ask the user where the leyyo/impala split lies when impala's side exists. (the user,
+  2026-12-03, through leyyo-site)
+- [common-1738][imp] Once impala-rd's ingest product holds code, connect leyyo to it: leyyo has no
+  code for it, so the work is expected in impala; ask the user where the leyyo/impala split lies
+  when impala's side exists. (the user, 2026-12-03, through leyyo-site)
+- [common-1739][imp] Once impala-rd's data lake holds code, connect leyyo to it: leyyo has no code
+  for it, so the work is expected in impala; ask the user where the leyyo/impala split lies when
+  impala's side exists. (the user, 2026-12-03, through leyyo-site)
+- [common-1740][imp] Once impala-rd's push product holds code, connect leyyo to it: leyyo has no
+  code for push notifications, so the work is expected in impala; ask the user where the
+  leyyo/impala split lies when impala's side exists. (the user, 2026-12-03, through leyyo-site)
+- [common-1743][imp] Flag what in leyyo defines its own tables or collections: it may move to
+  impala, most likely done through impala's SDKs; ask the user where the split lies when its time
+  comes (the user, 2026-12-03, through leyyo-site). Most go through `RecordCollection.define` of
+  `@leyyo/entity-records` (tables `leyyo_{namespace}_{name}`, entity-mono
+  `workspaces/records/src/record-collection.ts`). The list, 2026-12-03:
+  - entity-mono: the outbox `outbox` and the trash `trashes` (`workspaces/base/src/repo.ts`, indexes
+    in `entity-schema.ts`), the search indexes `entity_search`, `_suggest`, `_tombstone`, `_fields`
+    (`search-index-hook.ts`), `leyyo_clock` of the Firestore store.
+  - caller-mono: `leyyo_caller_idempotency` (`idempotency-records`), `leyyo_caller_sessions`
+    (`session-records`); the rate-limit keys `caller-limit:*` in the cache (`limit`).
+  - lock-mono: `leyyo_lock_leases` (`records`); the keys `lock:{key}` and `lock:{key}:fence`
+    (`cache`).
+  - delayed-mono: `leyyo_delayed_jobs`, `leyyo_delayed_job_refs` (`records`).
+  - scheduler-mono: `leyyo_scheduler_runs`, `leyyo_scheduler_controls` (`records`).
+  - webhook-mono: `leyyo_webhook_endpoints`, `_messages`, `_deliveries`, `_attempts` (`records`).
+  - file-mono: `leyyo_file_uploads`, `_upload_chunks`, `_upload_parts` (`chunked-records`).
+  - flow-mono: `leyyo_flow_runs`, `leyyo_flow_run_signals` (`records`); the entities
+    `flow_blueprints`, `flow_tasks`, `flow_tables` (`entity`); `saga_runs`, `saga_runs_replies`
+    (`saga`).
+  - protect-mono: the entity `protection_keys` (`entity`).
+  - server-mono: `signed_link_uses` and its index (`link-sql`, `link-document`).
+  - history-mono: the table `histories` and its migrations V001 to V006
+    (`service/src/assets/migrations`).
+  - The migration history `leyyo_migrations` (or the record `leyyo-migrate:history`) of the
+    `migrate` workspace of sql-, document-, vector-, search-, widecolumn-, columnar-, graphdb- and
+    timeseries-mono.
+  - The record stores of the drivers: `leyyo_columnar_records`, `leyyo_graphdb_records` (and
+    `LeyyoRecord` nodes), `leyyo_search_records`, `leyyo_timeseries_records`, `leyyo_vector_markers`
+    and `leyyo_vector_collections`.
 
 ### From the SDK list (user, 2026-11-18)
 
@@ -381,21 +440,14 @@ See `docs/security-review-2026-11.md`.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [common-1725][mid] Refuse a loose boolean or number in a JSON body (nvl-t200): `"yes"`, `"true"`
-  and `1` become `true` and `"22"` becomes `22` without a word, as `TRUE_WORDS` of
-  `types/builtins.ts` reads them; class-validator and typia answer 400. Keep the loose reading for
-  sources that are text by nature (query, path, headers, environment) and read a JSON body strictly,
-  or say in the core README that it is loose and why.
-- [common-1726][mid] Make a field rule protect a hand-written handler (nvl-t209, nvl-t210, nvl-t214):
-  `@CanUpdate({ role: ['admin'] })` alone lets a customer make themselves admin (200, no log); only
-  `fieldGuard.authorizeWrite` refuses. Apply the write rules of the input DTO in the input pipeline
-  of every handler whose input carries them, and decide whether a field without a rule is open (as
-  today) or closed (as CASL).
 - [common-1727][mid] Stop a body of many keys early (nvl-t221): 100,000 keys (852 KB, inside the
   1 MiB default) are refused with 422 after about 67 ms with the event loop blocked about 66 ms,
-  JSON.parse is about 18 ms of it; NestJS's 100 KB default stops it in 2 ms. Count the keys of an
-  object before its fields are walked (`maxKeys` fails first, not after the walk) and look at a
-  smaller default body limit.
+  JSON.parse is about 18 ms of it; NestJS's 100 KB default stops it in 2 ms. Measured 2026-12-03
+  (Node 26): `maxKeys` already fails first, at `$`, but listing the keys of an object of 100,000
+  keys costs about 8.5 ms whichever way (`Object.keys` or a `for...in` that stops at the limit), so
+  the refusal costs 8.7 ms in `parseInput`; the other ~40 ms are in the server's path (find which
+  passes list the body's keys again: log copy, PII learning, extras) and in the body limit. Cut
+  those passes for a refused input, and look at a smaller default body limit.
 - [common-1728][low] Find the classes whose only decorators are on members (nvl-t169, nvl-t175):
   `registry.classesBy(def)` misses them and `leyyo.core.decorator.repeated` names the method without
   its class, as a member decorator never sees its class. Link the class without an initializer per
@@ -534,6 +586,13 @@ See `docs/security-review-2026-11.md`.
 
 ## bucket
 
+### Impala products (user, 2026-12-03)
+
+- [bucket-316][imp] Once impala-rd's file storage server is built, connect leyyo to it:
+  leyyo/bucket-mono and leyyo/file-mono have the drivers, uploads and downloads, but no hook for a
+  managing server (quotas, a catalog of the files), so ask the user where the leyyo/impala split
+  lies when impala's side exists. Write its site page. (the user, 2026-12-03, through leyyo-site)
+
 ### Later
 
 - [bucket-278][low] Make the gaps of the shared `bucketSuite` apply again: it reads the gap key with `^\[\d+\.([\d.]+)\]`, which never matches titles like `[bucket-t47]`, and SeaweedFS still declares its gap as `'1.3'`; so bucket-t47 fails on ly-seaweedfs although a gap is declared (found 2026-11-27). Key gaps by test id and check the sibling suites (`serverSuite`, the other `*Suite`s) for the same pattern.
@@ -596,6 +655,13 @@ See `docs/security-review-2026-11.md`.
 - [cache-19][low] Add edge drivers: Upstash Redis REST (`EVAL` keeps `writeIfNewer` atomic), Cloudflare KV and Deno KV (eventual) (`docs/edge.md`, "After 1.0").
 
 ## caller
+
+### Impala products (user, 2026-12-03)
+
+- [caller-357][imp] Once impala-rd's gateway is built, let it fill the caller: the gateway writes
+  the `Caller` header with `@leyyo/caller-gateway` and the services read it (`CallerFromGateway`);
+  the leyyo side is built. Write the gateway side of `/behind-a-gateway/` (site-1). (the user,
+  2026-12-03, through leyyo-site)
 
 ### From the notes (user, 2026-11-17)
 
@@ -838,6 +904,13 @@ not a DuckDBDateValue`), which ClickHouse takes (found by the site session).
 
 ## delayed
 
+### Impala products (user, 2026-12-03)
+
+- [delayed-103][imp] Once impala-rd's delayed-queue server is built, connect leyyo to it: the leyyo
+  side has `DelayedJobHook` (`finished` only); what else a managing server needs (the jobs waiting,
+  cancel, retry) has no hook today, so ask the user where the leyyo/impala split lies when impala's
+  side exists. Write its site page. (the user, 2026-12-03, through leyyo-site)
+
 The delayed jobs of leyyo/delayed-mono (2026-11-25): one-off jobs at a time, in a store the
 application attaches, tied to records; see its `docs/design.md`.
 
@@ -908,6 +981,14 @@ application attaches, tied to records; see its `docs/design.md`.
   (2026-11-24).
 
 ## email
+
+### Impala products (user, 2026-12-03)
+
+- [email-288][imp] Once impala-rd's messages server is built, connect the mails to it:
+  leyyo/email-mono sends through its drivers and has no hook for a managing server (templates, a log
+  of what was sent, the provider chosen centrally), so ask the user where the leyyo/impala split
+  lies when impala's side exists; the SMS side is sms-326. Write its site page. (the user,
+  2026-12-03, through leyyo-site)
 
 ### Mail (user, 2026-11-15)
 
@@ -1064,13 +1145,50 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 - [entity-745][low] Judge the outbox relay's claims by the store's clock: `OutboxRelay._claim` uses `Date.now()` of the pod, so pods with skewed clocks disagree on when a claim ended, unlike the records stores that take `now()` of the store (found with lock-2, 2026-12-02).
 - [entity-759][low] Make `MemoryEntityStore` usable without `.connect()`, or fail its first call at once with a developer error naming the fix: without it the first test timed out after 5 s and the next one failed with `StoreUnavailableError` (ensureCollection) (AI first hour, 2026-12-03, task job).
 
+### Impala products (user, 2026-12-03)
+
+- [entity-760][imp] Once impala-rd's search product is built, connect the entities to it: the
+  search documents sent after every write (`documentUpserted`, `documentDeleted` of `EntityHook`,
+  over a transport on `entity.{event}`) and the id search answered there (`entity.search-ids`); the
+  leyyo side is built. Write its site page. (the user, 2026-12-03, through leyyo-site)
+- [entity-761][imp] Once impala-rd's history product is built, connect the updates to it: there is
+  no hook set for it; the attach point is the lifecycle events every write puts in the outbox
+  (`record-updated` and the rest, with the `@InHistory` fields), which leyyo/history-mono reads
+  today from their topics; decide then whether history-mono stays as the reference service. Write its site page. (the user, 2026-12-03,
+  through leyyo-site)
+- [entity-764][imp] Once impala-rd's trash server is built, connect leyyo to it: leyyo has no hook
+  for it today; leyyo's own trash component is planned (entity-24, not built), and an outside server
+  can only read `record-trashed` / `record-removed` from the lifecycle topics; ask the user where
+  the leyyo/impala split lies when impala's side exists. Write its site page. (the user, 2026-12-03,
+  through leyyo-site)
+
 ## file
+
+### Impala products (user, 2026-12-03)
+
+- [file-173][imp] Once impala-rd's export product holds code, connect leyyo to it: leyyo/file-mono
+  writes downloads (`xlsx`, chunked) inside a service and has no hook for an export run elsewhere,
+  so ask the user where the leyyo/impala split lies when impala's side exists. Write its site page.
+  (the user, 2026-12-03, through leyyo-site)
 
 The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11-26). It builds on `@leyyo/server` (the routes) and `@leyyo/bucket` (where a file ends), and holds the upload rules and the probe too: `@leyyo/bucket-upload` and `@leyyo/bucket-probe` moved here as `@leyyo/file-upload` and `@leyyo/file-probe` (the user, 2026-11-26). bucket-mono keeps the storages only.
 
 - [file-2][low] Move the temp-folder storage of uploads (server-375) to share its code with file-1 if both need it, one copy.
 
 ## flow
+
+### Impala products (user, 2026-12-03)
+
+- [flow-265][imp] Once impala-rd's flow engine server is built, connect leyyo to it: leyyo/flow-mono
+  runs flows and sagas inside a service (`engine`, `saga`, `saga-temporal`) and has no hook for a
+  managing server (the flows running, their history, a restart), so ask the user where the
+  leyyo/impala split lies when impala's side exists. Write its site page. (the user, 2026-12-03,
+  through leyyo-site)
+- [flow-266][imp] Once impala-rd's state machine server is built, connect leyyo to it:
+  `workspaces/fsm` of leyyo/flow-mono defines machines and their docs (`machine-json`,
+  `machine-docs`) and has no hook for a managing server, so ask the user where the leyyo/impala
+  split lies when impala's side exists. Write its site page. (the user, 2026-12-03, through
+  leyyo-site)
 
 The flows of leyyo/flow-mono (2026-11-25): `@leyyo/flow-fsm`, `@leyyo/flow-saga` (moved from
 leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `docs/design.md`.
@@ -1279,6 +1397,13 @@ See `common-mono/docs/security-review-2026-11.md`.
   `keepaliveIntervalMs: 100` race with `dead.freeze()`. Find what it rejects with instead.
 
 ## llm
+
+### Impala products (user, 2026-12-03)
+
+- [llm-310][imp] Once impala-rd's AI product (LLM, MCP) holds code, connect leyyo to it:
+  leyyo/llm-mono calls the models inside a service and has no hook for a managing server (keys,
+  budgets, prompts kept centrally), so ask the user where the leyyo/impala split lies when impala's
+  side exists. Write its site page. (the user, 2026-12-03, through leyyo-site)
 
 - [llm-1][acc] **Suites against the real providers**: not run yet for OpenAI, Qwen, Anthropic, Google,
   Mistral and Bedrock, nor for the new Azure OpenAI driver (no keys on the developer machine). Run
@@ -1655,6 +1780,13 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ## rule
 
+### Impala products (user, 2026-12-03)
+
+- [rule-225][imp] Once impala-rd's business rules product holds code, connect leyyo to it:
+  leyyo/rule-mono checks and converts values inside a service and has no hook for rules managed
+  elsewhere, so ask the user where the leyyo/impala split lies when impala's side exists. Write its
+  site page. (the user, 2026-12-03, through leyyo-site)
+
 ### Named properties and scopes
 
 - [rule-1][low] Add, once leyyo/core has them: a pipe's mode chosen at use, as `dir` was
@@ -1760,6 +1892,14 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
   `SCANNER_AZURE_*`, `dsr.7.1`).
 
 ## scheduler
+
+### Impala products (user, 2026-12-03)
+
+- [scheduler-314][imp] Once impala-rd's scheduler server is built, connect leyyo to it: the server
+  keeps the registry of jobs and their runs and sends the commands; the leyyo side is built
+  (`SchedulerHook`: `announced`, `started`, `progressed`, `finished`, `beat`, `controlChanged`,
+  attached with `schedulers.hook(h)`, the broker and HTTP plugs; `docs/hooks.md` 5). Write its site
+  page. (the user, 2026-12-03, through leyyo-site)
 
 Postponed on 2026-11-06 while designing (see `design.md`).
 
@@ -1958,7 +2098,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
   accepted push reader on the brokers page; the other connection-scope pages link them. Until then
   the site shows only `unsupported-scope` in examples and the two refusals in text. Phase 2 (the
   user, 2026-11-28).
-- [site-41][mid] Before the launch of 2027-01-01, close what is left of running on serverless
+- [site-41][acc] Before the launch of 2027-01-01, close what is left of running on serverless
   functions (the user, 2026-11-28): the home page foreword says Leyyo runs "in Kubernetes pods,
   serverless functions, scheduled jobs and isolated workers". It holds for HTTP on Node.js function
   platforms: `@leyyo/server-aws`, `-azure` and `-gcp` pass their 229 tests, and the site has
@@ -1966,8 +2106,9 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
   - Run on a real function app and Cloud Run function; Lambda's own runtime passes through its
     interface emulator (`ly-lambda`, server-t471 and server-t472, 2026-12-03), a real Lambda
     waits for an account.
-  - A handler for EventBridge events (server-36).
-- [site-1][low] Finish the corporate website of Leyyo in leyyo/site (Astro and Starlight, static, on
+  - A handler for EventBridge events is server-36 (the CloudEvents binding), which needs no
+    account (moved out on 2026-12-03, when this item became `acc`).
+- [site-1][imp] Finish the corporate website of Leyyo in leyyo/site (Astro and Starlight, static, on
   Cloudflare Workers, live since 2026-11-19); every topic page and card of `docs/site-home.md` is
   built (2026-11-25, site 0.1.69) but card 10 (off on purpose) and card 25 (waits for the text
   server). What is left waits for something else:
@@ -1983,7 +2124,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### From an outside review of the site (user, 2026-11-24)
 
-- [site-28][low] Show the rest of the versions per API on the site, from the manifest: a "since 2.1" mark on every object (waits for common-1296), and a deprecated mark on every object of the catalogs (error, literal, environment key, ...) with a page of every deprecated object, its replacement and removal version, and the removed ones from `dist/leyyo.removed.json` of each published package (built 2026-11-28, common-230); the package docs at `/p-<name>.md` show the latest version only, and version folders wait for the first major after 1.0 (the user, 2026-11-24). Removed and moved objects, env keys and developer error keys keep their pages (done 2026-11-25, ledger `src/data/removed.json` of the site).
+- [site-28][low] Show a "since 2.1" mark on every object of the site, from the manifest (waits for common-1296); the deprecated marks, the `/deprecations/` page and the removed objects from `dist/leyyo.removed.json` are built (site 0.1.210, 2026-12-03). The package docs at `/p-<name>.md` show the latest version only, and version folders wait for the first major after 1.0 (the user, 2026-11-24). Removed and moved objects, env keys and developer error keys keep their pages (done 2026-11-25, ledger `src/data/removed.json` of the site).
   - Whoever removes or renames an FQN, an env key or a developer error key publishes the package with its version raised before the site regenerates: the ledger records the local version as "removed in".
 - [site-30][low] Add a version selector at the top right (the user, 2026-11-24), once a second line exists: the lines of the platform (`current`, `/v2/...`), Starlight's header overridden with a component of its own (the pages are `.astro` pages, so the `starlight-versions` plugin, which versions `src/content/docs`, does not cover them); on an `o-`, `n-` or `e-` page it leads to the same address in the other line, or says "removed in" / "added in" from `removed.json` and `since` (site-28); older lines point their canonical to the current page. Older lines keep only the `.md` twins of the reference pages (`e-`, `o-`, `n-`, `c-`; the user, 2026-11-25): one line of them is about 9000 files, and Cloudflare serves at most 20000 per version.
 
@@ -1999,6 +2140,13 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 - [site-12][acc] Let people try Leyyo in the browser (StackBlitz, WebContainers), after checking that they run Node.js 24 (the floor since 2026-11-25). It also needs leyyo 2.x on the public npm registry (registry.npmjs.org has `@leyyo/core` 1.1.3); publishing there is the user's decision. (the user, 2026-12-02: acc, later)
 
 ## sms
+
+### Impala products (user, 2026-12-03)
+
+- [sms-326][imp] Once impala-rd's messages server is built, connect the SMS to it: leyyo/sms-mono
+  sends through its drivers and has no hook for a managing server, so ask the user where the
+  leyyo/impala split lies when impala's side exists; the mail side is email-288. Write its site
+  page. (the user, 2026-12-03, through leyyo-site)
 
 ### Future providers (2026-11-21)
 
@@ -2272,6 +2420,13 @@ Webhooks of leyyo/webhook-mono (2026-11-26): sending to URLs that users register
 check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ## websocket
+
+### Impala products (user, 2026-12-03)
+
+- [websocket-189][imp] Once impala-rd's notifications server is built (WebSocket, inbox), connect
+  leyyo to it: leyyo/websocket-mono has the sockets, the live events and the pub/sub relay, but no
+  inbox and no hook for a managing server, so ask the user where the leyyo/impala split lies when
+  impala's side exists. Write its site page. (the user, 2026-12-03, through leyyo-site)
 
 - [websocket-167][low] Refuse an unauthenticated WebSocket upgrade with 401 when the credentials come with the upgrade request (a header or a cookie), instead of accepting it and closing with 1008 (`ws/server.ts` near 1150) (the user, 2026-11-26, from the NestJS comparison).
   - Keep the 1008 path for authentication by the first message (`@OnAuthenticate`) and its timeout: a browser cannot set headers and cannot read an upgrade's status, so it learns of a refusal only by a close.

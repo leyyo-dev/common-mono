@@ -138,6 +138,14 @@ export type TypeResolver = (name: string) => TypeDef;
 export interface WalkOptions {
   /** Cast only: exact types only, no lenient conversions (`"12"` stays a string). */
   readonly strict?: boolean;
+  /**
+   * Cast only: the value is a JSON body, except the top-level fields named here (they came from a
+   * text source: the path, the query, a header). Where JSON has the type itself (a string, a
+   * number, a boolean, an array) its value is taken only as it is: `"yes"` is no boolean and
+   * `"22"` no number there (common-1725). Types JSON cannot carry (a date, a bigint, a set) still
+   * convert. Without it every value is read leniently, as text sources need.
+   */
+  readonly json?: { readonly except: ReadonlySet<string> };
   /** Maximum nesting depth; deeper values are reported. Defaults to 64. */
   readonly maxDepth?: number;
   /**
@@ -262,6 +270,9 @@ export class WalkContext {
   private _issueLimit: number;
   /** Set once `_maxIssues` problems were found: every further visit fails at once. */
   private _isStopped = false;
+  private readonly _json: { readonly except: ReadonlySet<string> } | undefined;
+  /** Whether the current top-level field came as JSON; the whole value until a field is entered. */
+  private _jsonField = true;
   /** What a DTO does with undeclared input fields, unless it says so itself. */
   readonly extra: 'strip' | 'allow' | 'reject';
   /** Which side of a handler the walked value is; see `WalkOptions.side`. */
@@ -284,6 +295,7 @@ export class WalkContext {
   constructor(mode: WalkMode, resolve: TypeResolver, options: WalkOptions = {}) {
     this.mode = mode;
     this.strict = options.strict === true;
+    this._json = options.json;
     this._maxDepth = options.maxDepth ?? 64;
     this.maxItems = options.maxItems ?? Number.POSITIVE_INFINITY;
     this.maxKeys = options.maxKeys ?? Number.POSITIVE_INFINITY;
@@ -298,6 +310,32 @@ export class WalkContext {
     this._path = [];
     this._root = rootOf(options.path);
     this._seen = new WeakMap();
+  }
+
+  /**
+   * Whether the value being walked came as JSON (`WalkOptions.json`): lenient conversions into a
+   * type JSON has itself are off then.
+   */
+  get isJson(): boolean {
+    return this._json !== undefined && this._jsonField;
+  }
+
+  /**
+   * Runs the visit of a top-level field of the input, as JSON unless the field is one of
+   * `WalkOptions.json.except`; deeper fields keep what their top-level field is.
+   * @internal
+   */
+  fieldOfInput<T>(field: string, run: () => T): T {
+    if (this._json === undefined || this._path.length > 0) {
+      return run();
+    }
+    const before = this._jsonField;
+    this._jsonField = !this._json.except.has(field);
+    try {
+      return run();
+    } finally {
+      this._jsonField = before;
+    }
   }
 
   /** Lenient conversions are allowed: cast mode and not strict. */
@@ -639,7 +677,7 @@ export class WalkContext {
     if (Object.is(value, expected)) {
       return value;
     }
-    if (this.isLenient) {
+    if (this.isLenient && !this.isJson) {
       const raw = Array.isArray(value) && value.length === 1 ? (value[0] as unknown) : value;
       if (Object.is(raw, expected)) {
         return expected;
