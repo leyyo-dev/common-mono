@@ -1860,10 +1860,7 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [server-73][mid] Make `@leyyo/server-fetch` (0.1.0, server-35 done 2026-12-03 on Node.js) run without `node:` modules, with what it needs inside the base (`docs/edge.md`, "After 1.0"): a `MultipartParser` (busboy on Node.js, `Request.formData()` on edge), a `ReplyCompressor` (zlib, or `CompressionStream` with gzip and deflate) and the ETag hash, a `StaticSource`, and `shouldBufferStreams` on the function provider, so event streams go out as they come; then run its suite on Bun and Deno (neither was on the machine, 2026-12-03). server-2, server-3 and server-7-server-9 become thin wrappers over it. (the user, 2026-12-02: mid, before the launch of 2027-01-01, from site-41)
-
-### From the NestJS comparison, part 2 (user, 2026-11-22)
-
+- [server-479][low] Run `@leyyo/server-fetch` on a runtime without `node:` modules (Vercel's edge runtime): it runs on workerd with `nodejs_compat`, Bun 1.4 and Deno 2.9 (server-73, server-t478, 2026-12-03), all through their `node:` modules. Needs web versions behind the base's ports (`docs/edge.md`, "After 1.0"): multipart through `Request.formData()`, compression through `CompressionStream`, the ETag hash through `crypto.subtle`, and the `node:` imports of `@leyyo/core` (`async_hooks`, `fs`, `worker_threads`, ...). Static files on Workers come from the platform's assets, not `httpStatic`.
 - [server-330][low] Read headers and cookies into an interface input too: a tag type that `leyyo
 gen` records marks a field as a header or a cookie (interface inputs take path, query and body
   since server-314, 2026-11-22).
@@ -1897,8 +1894,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
   - Run on a real function app and Cloud Run function; Lambda's own runtime passes through its
     interface emulator (`ly-lambda`, server-t471 and server-t472, 2026-12-03), a real Lambda
     waits for an account.
-  - A fetch provider for Workers (server-35, server-73).
-  - Handlers for triggers that are not HTTP (SQS, EventBridge, Service Bus, Pub/Sub).
+  - A handler for EventBridge events (server-36).
 - [site-1][low] Finish the corporate website of Leyyo in leyyo/site (Astro and Starlight, static, on
   Cloudflare Workers, live since 2026-11-19); every topic page and card of `docs/site-home.md` is
   built (2026-11-25, site 0.1.69) but card 10 (off on purpose) and card 25 (waits for the text

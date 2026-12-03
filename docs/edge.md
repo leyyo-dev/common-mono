@@ -81,10 +81,13 @@ Each of these changes a public type or contract; made after 1.0, it would break 
 
 ## After 1.0: no API change
 
-- HTTP: a `MultipartParser` (busboy on Node.js, `Request.formData()` on edge), a
-  `ReplyCompressor` (zlib on Node.js, `CompressionStream` with gzip and deflate on edge) and the
-  ETag hash, a `StaticSource`, `shouldBufferStreams` on the function provider, then
-  `@leyyo/server-fetch`; `nodeBodyOf` of the HTTP client moved out of its base.
+- HTTP: `@leyyo/server-fetch` and `shouldBufferStreams` of the function provider are built
+  (server-35, server-73, 2026-12-03) and run on workerd with `nodejs_compat`, Bun and Deno through
+  their `node:` modules; the only change core needed was to read no `import.meta.url` at load.
+  For a runtime without `node:` modules (Vercel Edge, server-479): a `MultipartParser` (busboy on
+  Node.js, `Request.formData()` on edge), a `ReplyCompressor` (zlib on Node.js,
+  `CompressionStream` with gzip and deflate on edge) and the ETag hash, a `StaticSource`;
+  `nodeBodyOf` of the HTTP client moved out of its base.
 - caller-mono: a `RateLimitStore` (Durable Object or REST Redis on edge), a `GeoLookup`
   (`request.cf.country` on edge).
 - core and every repository: a `timerTool` whose `unref` does nothing where timers are numbers
