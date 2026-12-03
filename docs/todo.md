@@ -1848,7 +1848,7 @@ at startup, also written to `.TODO.md` on a developer machine.
   answer to a `Response`, passing `serverSuite`; server-2, server-3 and server-7-server-9 become thin wrappers over it.
 - [server-36][low] Add a **CloudEvents binding**: `ce-*` headers and the JSON envelope mapped to Leyyo's
   messages (`id` and the correlation id, `dataschema` and the data version, `source` and `type` and
-  the topic), so event triggers (Eventarc, Event Grid, Knative) run through the handler pipeline of
+  the topic), so event triggers (Eventarc, Event Grid, Knative, and AWS EventBridge, which has no Leyyo driver; left from server-464) run through the handler pipeline of
   a broker message.
 
 ### From the NestJS comparison (user, 2026-11-22)
@@ -1891,7 +1891,6 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
   accepted push reader on the brokers page; the other connection-scope pages link them. Until then
   the site shows only `unsupported-scope` in examples and the two refusals in text. Phase 2 (the
   user, 2026-11-28).
-- [server-464][mid] Handle triggers that are not HTTP on function platforms, in the driver packages (the user, 2026-12-03; AWS SQS done: `lambdaSqs` of `@leyyo/broker-aws` 2.0.40 and `AwsLambdaProvider.handler({ triggers })` of `@leyyo/server-aws` 2.0.28): the Service Bus trigger of Azure Functions in `@leyyo/broker-azure` (with `triggers` on `AzureFunctionsProvider`) and Pub/Sub push (a CloudEvent `google.cloud.pubsub.topic.v1.messagePublished`) in `@leyyo/broker-gcp` (with `triggers` on the GCP provider). EventBridge has no Leyyo driver; it goes with the CloudEvents binding (server-36). (the user, 2026-12-02: mid, before the launch, from site-41)
 - [site-41][mid] Before the launch of 2027-01-01, close what is left of running on serverless
   functions (the user, 2026-11-28): the home page foreword says Leyyo runs "in Kubernetes pods,
   serverless functions, scheduled jobs and isolated workers". It holds for HTTP on Node.js function
