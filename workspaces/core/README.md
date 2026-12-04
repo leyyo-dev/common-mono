@@ -153,10 +153,14 @@ first use, after both exist. Measured on built ESM processes (nest-vs-leyyo-mono
 
 - **`inject()` at construction** (a field initializer or the constructor) needs the other
   instance before its own exists. A cycle of them is `leyyo.core.di.cycle`, with the chain
-  (`OrdersService → PaymentsService → OrdersService`) and the fix; it comes at the first
-  resolution, which for a service made on first use is the first call that needs it, answered as
-  an internal error (nvl-t100). `@Injectable({ eager: true })` makes it at the start, so the start
-  fails instead (nvl-t101). Use accessors there.
+  (`OrdersService → PaymentsService → OrdersService`) and the fix, and it fails the start before
+  anything is made, also for services made on first use (common-1714): `leyyo gen` records the
+  classes each class takes with `inject(Class)` or `inject(lazyRef(() => Class))` in a field
+  initializer or its constructor (`injects` of `types.json`; an application's file merges those of
+  its packages), and the container checks them with the factories and aliases it knows before the
+  bootstrap hooks. A call inside a method is not read, and neither is `inject(TOKEN)` (common-1776);
+  those still come at the first resolution, answered as an internal error (nvl-t100). Use
+  accessors there.
 - A cycle is often a third class waiting to be written: move what both use into it, and both
   depend on it instead of on each other.
 

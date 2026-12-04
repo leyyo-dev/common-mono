@@ -2839,6 +2839,64 @@ one.
 
 **common-u1638** entity-t682, entity-t683, entity-t684, entity-t685, entity-t686, entity-t687
 
+## One list, the fields each screen needs: `Prefer: view=` (2026-12-03)
+
+**Situation.** The mobile app shows orders as cards (number, status, total); the desktop admin
+shows a wide table of the same orders. Both call `GET /orders`. Either every screen downloads every
+field, or the service grows a route per screen, or every client repeats a long `fields=` list that
+breaks when a field is renamed.
+
+**In NestJS.** Nothing in the framework: a query parameter or a header is read by hand in each
+controller, mapped to a select, and the list of fields lives in the client.
+
+**What Leyyo offers.** An entity names its views in code, `@EntityView('card', { fields, orderBy })`,
+checked when the class is defined. A client asks for one with the standard header `Prefer:
+view=card` (RFC 7240) on the list and filter routes; the answer reads only the view's fields (and
+the id), takes the view's order when the call gives none, and says `Preference-Applied:
+view=card`. An unknown view is ignored, as a preference may be. Settings and the hub may override
+a view or add one at run time (class < settings < hub), a wrong one skipped with a warning.
+
+**Why it is shaped this way.** The view belongs to the entity, so it is checked against the
+entity's fields once, at the start, not at every call. A preference, not a parameter: a server that
+does not know the view still answers the plain list, and caches keep the answers apart
+(`Vary: Prefer`). The header is read once, by `httpPrefer` of `@leyyo/common-http`, so any package
+can give a preference its meaning without depending on the server.
+
+**What it brings.**
+
+- One route serves every screen, each with the fields it shows.
+- A renamed field fails the start, not a client in production.
+- A managing server can change what a view reads without a deploy (`canChangeFromHub`).
+
+**common-u1753** entity-t766, entity-t767, entity-t768, entity-t769, entity-t770, entity-t771, common-t1744
+
+## The whole app closed once, the open routes named (2026-12-03)
+
+**Situation.** A service has forty routes; three are public (a price list, the stations, a health
+page). A developer adds a forty-first and forgets to say who may call it.
+
+**In NestJS.** A global guard (`APP_GUARD`) closes everything and `@Public()` with a custom
+decorator opens routes one by one; without the global guard a forgotten route is open.
+
+**What Leyyo offers.** The same default, built in: security is put on the app once
+(`pipeline.use(registry.get(Authenticate))`), controllers and routes inherit it, and only the open
+routes take `@Public()`, on the class or the method. A route with no security at any level is
+closed in production and staging and warned about at the start (`leyyo.server.route.unsecured`).
+`leyyo g controller --public` writes `@Public()`; without it the generator says the routes are
+closed until something says who may call them.
+
+**Why it is shaped this way.** There is no app-wide `@Public` (decided 2026-12-03): opening every
+route by default would make a forgotten one public with no warning, the costliest mistake to find
+late. Closing by default turns it into a 500 on the first call and a warning at the start.
+
+**What it brings.**
+
+- A forgotten route stays closed instead of open.
+- The open routes are visible in the code, one decorator each.
+- The start lists every route that says nothing, before a user finds it.
+
+**common-u1754** cli-t711, server-t261
+
 ## At parity with NestJS
 
 Some features of these packages work about as well in Nest, natively or with a well-known package,

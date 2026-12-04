@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.167 (2026-12-04)
+
+docs: todo after the 2026-12-04 release, Node 24, inject() cycles in the core README
+
 ## 2.0.166 (2026-12-04)
 
 core: refuse inject() cycles at the start, report start mistakes at once, open ports in @OnServe

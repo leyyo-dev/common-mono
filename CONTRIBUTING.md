@@ -11,7 +11,7 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
 
 ## Environment
 
-- Node: `.nvmrc` (26). Pure ESM (`"type": "module"`), npm as the package manager (the lock file is committed).
+- Node: `.nvmrc` (24). Pure ESM (`"type": "module"`), npm as the package manager (the lock file is committed).
 - TypeScript 6.0 (typescript-eslint does not support TS 7 yet). `target: ES2025`.
 
 ## Decorators

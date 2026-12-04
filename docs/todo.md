@@ -338,6 +338,12 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-1776][low] Find a cycle through a token in `inject()` at the start (after common-1714,
   2026-12-04): `leyyo gen` records only `inject(Class)` and `inject(lazyRef(() => Class))` in
   `injects` of types.json; `inject(TOKEN)` of a token a factory provides is not followed.
+- [common-1777][mid] Trust the baggage of a service, not of every HTTP caller (nvl-t151, nvl-t366,
+  vs-nestjs 2026-12-04): `SERVER_IS_BAGGAGE_TRUSTED=true` or `PROPAGATION_TRUSTED_KINDS=http` on a
+  service trusts every caller of its server, so an outside caller of an inner service gets
+  `services` again. Decided (the user, 2026-12-04): the baggage is trusted when the call carries
+  a service token (the machine token of `@RequireM2m`); a call with a user token or none is
+  outside, whatever the network; trusting the network stays as an explicit option of its own.
 
 - [common-1715][low] Name `lazyRef` when two files with `@Inject` import each other (nvl-36,
   nvl-t89, nvl-t93, nvl-t95): Node stops the import with its own `ReferenceError` ("Cannot access
@@ -971,6 +977,9 @@ application attaches, tied to records; see its `docs/design.md`.
   it has `"routes": []` for them, and the start shows only a count.
 - [cli-707][low] Record only the interfaces a DTO needs in `leyyo gen` (nvl types): every exported
   interface is recorded today, also those that are no DTO.
+- [cli-720][low] Remove or flag the TODO line `leyyo g controller` writes above the class once a
+  route has `@Public()` or another access decorator (nvl-t513, vs-nestjs 2026-12-04): it stays
+  and nothing says it is out of date.
 
 ## doc
 
