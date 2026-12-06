@@ -344,6 +344,17 @@ the settings, what changes while running, and its page on the site (site-1).
   `services` again. Decided (the user, 2026-12-04): the baggage is trusted when the call carries
   a service token (the machine token of `@RequireM2m`); a call with a user token or none is
   outside, whatever the network; trusting the network stays as an explicit option of its own.
+- [common-1778][mid] Make the inject() cycle check work as first written (nvl-t100, nvl-t101,
+  vs-nestjs 2026-12-04): it fires only with `@Fqn` on both classes (`leyyo g service` and the core
+  README write `@Injectable()` alone) and the namespace in `src/namespace.ts` (in a subfolder `leyyo gen`
+  exits 1 and writes no `injects`, and the app starts with nothing saying the records are missing);
+  the fix line names FQNs (`@Inject(velo.shop.OrdersService)`, does not compile) instead of class
+  names, names the other class than the first-request error, and has no `where`.
+- [common-1779][low] Close the gaps of the start report (nvl-t446, vs-nestjs 2026-12-04):
+  `leyyo.core.decorator.requires-class` still comes alone at the next start though the core README
+  lists it among the gathered checks; `StartCheckError` has no hint or fix of its own; an
+  `@OnBootstrap()` on a class with no class decorator that nothing injects never runs, silently; a
+  misspelled format in `@Field('leyyo.core.PlainTxt')` on an `@Output` DTO starts fine.
 
 - [common-1715][low] Name `lazyRef` when two files with `@Inject` import each other (nvl-36,
   nvl-t89, nvl-t93, nvl-t95): Node stops the import with its own `ReferenceError` ("Cannot access
@@ -1239,6 +1250,15 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
   conflict (a Mongo write conflict), like `update` and `replace` since entity-777 (2026-12-04).
 - [entity-793][low] Fix entity-t416 and entity-t419 on `ly-postgres` and `ly-mongo`, and
   entity-t635 on `ly-postgres` (found 2026-12-04; they fail without the changes of that day too).
+- [entity-794][mid] Stop the retry of entity-777 from hiding a lost update (nvl-t716, vs-nestjs
+  2026-12-04): a handler that reads, computes `stock - 1` and calls `repo.update(id, { stock })`
+  without a revision now gets 20 x 201 for 20 sales at once and stock 99 (19 lost, no error);
+  entity 2.0.72 answered most with 409. `requireRevision` covers only the HTTP and GraphQL routes.
+  Needs the user's decision: keep last-write-wins and say it loudly, let `requireRevision` cover
+  the repository, or retry only a conflict of the repository's own read (not a caller's stale value).
+- [entity-795][low] Say in the README that the retry of an unconditional write is bounded (nvl-t719):
+  50 writers at once give 1-2 x 409, 100 give 12-16 x 409 `RevisionConflictError` though no
+  revision was sent; nothing is lost.
 - [entity-780][mid] Make the tables of `@leyyo/protect` in `LEYYO_TASK=entity.schema` before its bootstrap hook reads them (nvl-t657): on an empty schema `ProtectionHost.load` fails with `relation "protection_keys" does not exist`, so the deploy step cannot make the table it needs.
 - [entity-781][mid] Plan the tables of every entity in `entity.schema`, also of a repository nothing constructed yet (history finding 3): only `outbox` and `protection_keys` were made, and the first write failed until `BikeRepo` was `@Injectable({ eager: true })`.
 - [entity-782][low] Show in the README how `main.ts` hands an injectable handler to `new OutboxRelay({ handlers })` (history finding 8): `inject()` throws there and `registry.get(HistoryKeeper)` does not type-check; `container.get(HistoryKeeper)` works.
@@ -1872,6 +1892,11 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
   queue-278, 2026-12-04): only PostgreSQL, MySQL and SQLite have its statements and DDL.
 - [queue-290][low] Let the outbox relay run in edge ticks (`scheduledRounds`), as `EntityLoopHost`
   does (after queue-278, 2026-12-04): today `QueueHost` starts it as a loop at bootstrap.
+- [queue-291][mid] Create the outbox table at the start, not with the first job (nvl, vs-nestjs
+  2026-12-04): on a database without `leyyo_queue_outbox` the first sign-up races the relay's
+  `CREATE TABLE` (12 of 16 fresh starts failed: 409 `SqlDuplicateError` on `pg_class` / `pg_type`, 500
+  "already exists"), the record not saved. Also give the table a schema step and an env key, so two
+  applications in one database with the connection `main` never relay each other's jobs.
 
 ## rule
 
@@ -2031,6 +2056,10 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [scheduler-326][low] Let `clear(runId)` close a run through the store's `abandon` (after
   scheduler-316, 2026-12-04): it still reads and `update`s, so a heartbeat that lands between the
   read and the write is overwritten.
+- [scheduler-327][mid] Free the run lock before the entity store closes at a stop (vs-nestjs
+  2026-12-04): a SIGTERM in the milliseconds a run ends closes the store first ("the lock of a run
+  could not be freed", `StoreUnavailableError`), so `scheduler:running:<job>` stays 30 s and the
+  next times and the misfire make-up are skipped; 3 of 14 stops.
 
 ## search
 
