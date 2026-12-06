@@ -5,7 +5,7 @@ import type {
   EditorEntry,
   EditorFix,
   EditorSpan,
-} from '@leyyo/cli-ts';
+} from './protocol.ts';
 import { aslEditor } from './asl-editor.ts';
 import { envEditor } from './env-editor.ts';
 
@@ -43,3 +43,17 @@ export { editorDefinitions, type Definitions, type EditorDefinitions } from './d
 export { editorFiles, type EditorFiles } from './files.ts';
 export { editorManifests, type EditorManifests, type ManifestEntry } from './manifests.ts';
 export { editorSyntax, type EditorSyntax } from './syntax.ts';
+
+export type {
+  EditorCompletion,
+  EditorContext,
+  EditorDiagnostic,
+  EditorEdit,
+  EditorEntry,
+  EditorFileChange,
+  EditorFix,
+  EditorPackage,
+  EditorSeverity,
+  EditorSpan,
+  TypeScript,
+} from './protocol.ts';

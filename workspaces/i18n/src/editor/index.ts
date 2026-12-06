@@ -1,18 +1,19 @@
 import path from 'node:path';
 import type ts from 'typescript';
-import type {
-  EditorCompletion,
-  EditorContext,
-  EditorDiagnostic,
-  EditorEdit,
-  EditorEntry,
-  EditorFileChange,
-  EditorFix,
-  EditorPackage,
-  EditorSpan,
-  TypeScript,
-} from '@leyyo/cli-ts';
-import { editorFiles, editorSyntax } from '@leyyo/core/editor';
+import {
+  editorFiles,
+  editorSyntax,
+  type EditorCompletion,
+  type EditorContext,
+  type EditorDiagnostic,
+  type EditorEdit,
+  type EditorEntry,
+  type EditorFileChange,
+  type EditorFix,
+  type EditorPackage,
+  type EditorSpan,
+  type TypeScript,
+} from '@leyyo/core/editor';
 
 // The editor entry of @leyyo/common-i18n, loaded by @leyyo/cli-ts inside tsserver through
 // "leyyo": { "editor" } of the package.json. It loads neither this package nor @leyyo/core (only

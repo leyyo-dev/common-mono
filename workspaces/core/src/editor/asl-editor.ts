@@ -5,7 +5,7 @@ import type {
   EditorDiagnostic,
   EditorEntry,
   TypeScript,
-} from '@leyyo/cli-ts';
+} from './protocol.ts';
 import { editorDefinitions } from './definitions.ts';
 import { editorManifests } from './manifests.ts';
 import { editorSyntax } from './syntax.ts';

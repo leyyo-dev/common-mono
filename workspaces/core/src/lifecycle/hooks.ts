@@ -43,6 +43,10 @@ export interface HookCall {
   readonly signal: AbortSignal;
   /** Milliseconds the hook has, its own limit or what is left of the stage's. */
   readonly timeoutMs: number;
+  /** Reads whether this application's full startup succeeded. Synthetic hook calls may omit it. */
+  readonly isStartupComplete?: () => boolean;
+  /** Serve outcome for the current application or lazy unit. Register work without awaiting it in the hook. */
+  readonly activationOutcome?: Promise<boolean>;
 }
 
 /** A hook of a class: the method to call and its options. */

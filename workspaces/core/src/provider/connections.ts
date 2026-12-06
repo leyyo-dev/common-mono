@@ -3,7 +3,12 @@ import { DeveloperError } from '../errors/base.error.ts';
 import { ServiceUnavailableError } from '../errors/http.errors.ts';
 import { logger } from '../log/logger.ts';
 import { backgroundWork, type StopWork } from '../lifecycle/background-work.ts';
-import { ConnectionsConfig, DEFAULT_PROBE_TIMEOUT_MS } from '../config/connections.config.ts';
+import {
+  ConnectionsConfig,
+  DEFAULT_OPEN_TIMEOUT_MS,
+  DEFAULT_PROBE_TIMEOUT_MS,
+} from '../config/connections.config.ts';
+import { closing } from './closing.ts';
 import { RetryBackoff } from './retry-backoff.ts';
 import { MAX_TIMER_MS } from '../constants.ts';
 import type { ConnectionDirection } from './connection-direction.ts';
@@ -18,8 +23,10 @@ export interface ConnectionSpec {
   readonly area: string;
   /** The name of the connection in its pool: `main`, `orders`. */
   readonly name: string;
-  /** Opens it; throws when it cannot. */
-  readonly open: () => Promise<void>;
+  /** Opens it; the signal is aborted on the caller deadline or when its area stops. */
+  readonly open: (signal?: AbortSignal) => Promise<void>;
+  /** Releases a client that finished opening after its area stopped, if its host has not done so. */
+  readonly closeLate?: () => Promise<void>;
   /** Tells whether a connection known to be down is back; `open` by default. */
   readonly probe?: () => Promise<void>;
   /** The error its operations fail with at once while it is known to be down. */
@@ -214,6 +221,9 @@ class ConnectionImpl implements Connection {
   private _isOpened = false;
   /** The open under way, shared by the callers meanwhile. */
   private _opening: Promise<void> | undefined;
+  private _openAbort: AbortController | undefined;
+  /** Distinguishes work started before a stop from work of a restarted host. */
+  private _generation = 0;
   private _isUp = true;
   private _cancelTry: StopWork | undefined;
   /** The jittered waits between its tries. */
@@ -321,6 +331,9 @@ class ConnectionImpl implements Connection {
   }
 
   report(error?: unknown): void {
+    if (this._isStopped) {
+      return;
+    }
     if (error === undefined) {
       this._markUp();
     } else if (error instanceof ServiceUnavailableError) {
@@ -355,11 +368,11 @@ class ConnectionImpl implements Connection {
   }
 
   async ensureOpen(): Promise<void> {
-    if (this._isOpened) {
-      return;
-    }
     if (this._isStopped) {
       throw this._spec.unavailable();
+    }
+    if (this._isOpened) {
+      return;
     }
     this.assertUp();
     try {
@@ -388,19 +401,71 @@ class ConnectionImpl implements Connection {
     }
   }
 
-  /** Runs the open of its spec once at a time, and marks it up when it opened. */
+  /** Bounds the shared wait while keeping ownership of the underlying open until it settles. */
   private _begin(): Promise<void> {
+    if (this._isStopped) {
+      return Promise.reject(this._spec.unavailable());
+    }
+    if (this._opening !== undefined) {
+      return this._opening;
+    }
     this._isBegun = true;
-    // Called on the spec, so a spec object whose methods use `this` keeps it.
-    this._opening ??= Promise.resolve()
-      .then(() => this._spec.open())
+    const spec = this._spec;
+    const generation = this._generation;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timeoutMs = openTimeoutMs();
+    const about = { area: this.area, connection: this.name, timeoutMs };
+    this._openAbort = controller;
+
+    // The shared wait of this open; a late settle clears only its own, never a newer one.
+    const own: { shared?: Promise<void> } = {};
+    const isCurrent = (): boolean => own.shared !== undefined && this._opening === own.shared;
+    const abandoned = new Promise<never>((_resolve, reject) => {
+      signal.addEventListener(
+        'abort',
+        () => {
+          const reason: unknown = signal.reason;
+          reject(reason instanceof Error ? reason : spec.unavailable());
+        },
+        { once: true },
+      );
+    });
+    const timer = setTimeout(() => {
+      const error = new ServiceUnavailableError({ ...about, op: 'open-timeout' });
+      this.markDown(error);
+      controller.abort(error);
+    }, timeoutMs);
+
+    // Keep using the captured spec and its receiver if a new host registers in the meantime.
+    const opening = Promise.resolve()
       .then(() => {
-        this.report();
+        signal.throwIfAborted();
+        return spec.open(signal);
+      })
+      .then(async () => {
+        if (generation === this._generation) {
+          this.report();
+        } else if (spec.closeLate !== undefined) {
+          await closing.quietly(() => spec.closeLate?.(), about);
+        }
       })
       .finally(() => {
+        if (!isCurrent()) {
+          return;
+        }
         this._opening = undefined;
+        this._openAbort = undefined;
+        if (!this._isUp && this._isTriedAgain) {
+          this._schedule();
+        }
       });
-    return this._opening;
+    const shared = Promise.race([opening, abandoned]).finally(() => {
+      clearTimeout(timer);
+    });
+    own.shared = shared;
+    this._opening = shared;
+    return shared;
   }
 
   /**
@@ -411,6 +476,9 @@ class ConnectionImpl implements Connection {
    * ever reaches it to open it.
    */
   markDown(error: unknown): void {
+    if (this._isStopped) {
+      return;
+    }
     this._isBegun = true;
     if (!this._isUp) {
       // Already down and logged; a connection opened again after `halt` is tried again.
@@ -440,6 +508,10 @@ class ConnectionImpl implements Connection {
    * idle: its client was closed with the host, so its first use opens it again.
    */
   resume(): void {
+    // An open of the host before `halt` that never settled is stale (`halt` raised the
+    // generation): it is not waited for, and its client is closed if it opens late (`closeLate`).
+    this._opening = undefined;
+    this._openAbort = undefined;
     this._isStopped = false;
     this._backoff.reset();
     this._isOpened = false;
@@ -452,6 +524,11 @@ class ConnectionImpl implements Connection {
   /** Stops its tries and the runs of its `restore`, and removes the listeners of its return. */
   halt(): void {
     this._isStopped = true;
+    this._isUp = false;
+    this._generation++;
+    this._openAbort?.abort(this._spec.unavailable());
+    this._givenUp = undefined;
+    this._isTrying = false;
     this._cancelTry?.();
     this._cancelTry = undefined;
     this._restore?.cancel();
@@ -489,7 +566,12 @@ class ConnectionImpl implements Connection {
   }
 
   private _schedule(): void {
-    if (this._isStopped || this._isTrying || this._cancelTry !== undefined) {
+    if (
+      this._isStopped ||
+      this._opening !== undefined ||
+      this._isTrying ||
+      this._cancelTry !== undefined
+    ) {
       return;
     }
     // A try never keeps the process alive (`backgroundWork`).
@@ -510,6 +592,10 @@ class ConnectionImpl implements Connection {
    * opens the connection after all, the connection is up.
    */
   private async _try(): Promise<void> {
+    if (this._isStopped || this._opening !== undefined) {
+      return;
+    }
+    const generation = this._generation;
     const timeoutMs = probeTimeoutMs();
     if (this._givenUp !== undefined) {
       if (Date.now() - this._givenUp.at < GIVEN_UP_WAITS * timeoutMs) {
@@ -546,6 +632,9 @@ class ConnectionImpl implements Connection {
     });
     const result = await Promise.race([probe, deadline]);
     clearTimeout(timer);
+    if (generation !== this._generation) {
+      return;
+    }
     this._isTrying = false;
     if (result === 'up') {
       this._markUp();
@@ -564,7 +653,7 @@ class ConnectionImpl implements Connection {
           this._givenUp = undefined;
         }
         // It opened the connection after all.
-        if (late === 'up' && !this._isStopped) {
+        if (late === 'up' && generation === this._generation) {
           this._markUp();
         }
       });
@@ -784,6 +873,14 @@ class ConnectionsImpl implements Connections {
  * whose open never settles would otherwise keep the connection down for good).
  */
 const GIVEN_UP_WAITS = 5;
+
+/** The caller deadline for a shared open, with the default before config loads. */
+function openTimeoutMs(): number {
+  const ms = config.isLoaded
+    ? config.get(ConnectionsConfig).openTimeoutMs
+    : DEFAULT_OPEN_TIMEOUT_MS;
+  return Math.min(Math.max(ms, 1), MAX_TIMER_MS);
+}
 
 /** The deadline of a background try: `CONNECTIONS_PROBE_TIMEOUT_MS`, the default before the load. */
 function probeTimeoutMs(): number {

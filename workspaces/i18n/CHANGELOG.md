@@ -1,0 +1,10 @@
+# Changelog
+
+## 2.0.56 (2026-12-07)
+
+Bound first connection opens, gate serve-stage activation, editor protocol types in core
+
+- connections: CONNECTIONS_OPEN_TIMEOUT_MS bounds a shared first open (abort signal, closeLate for a late client); a host started again no longer waits for an open of the old host
+- lifecycle: HookCall.isStartupComplete and activationOutcome, so readers take work only after the whole start succeeded
+- editor: the protocol types live in @leyyo/core/editor; common-i18n takes them from there
+- todo: platform catalog rows (server-505 to server-522)

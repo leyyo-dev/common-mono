@@ -1,5 +1,5 @@
 import type ts from 'typescript';
-import type { EditorSpan, TypeScript } from '@leyyo/cli-ts';
+import type { EditorSpan, TypeScript } from './protocol.ts';
 
 /**
  * Small readers of the language service's AST shared by the editor entries of `@leyyo/core` and

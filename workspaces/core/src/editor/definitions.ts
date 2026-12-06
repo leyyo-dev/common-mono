@@ -1,5 +1,5 @@
 import type ts from 'typescript';
-import type { EditorContext, TypeScript } from '@leyyo/cli-ts';
+import type { EditorContext, TypeScript } from './protocol.ts';
 import { editorSyntax } from './syntax.ts';
 
 /** What the files of a package define, as far as the editor entries of `@leyyo/core` need it. */

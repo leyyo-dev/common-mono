@@ -479,6 +479,111 @@ describe('connections opened on first use', () => {
     assert.equal(late.opens, 0);
   });
 
+  test('[common-t1780] a shared first open times out without starting another driver open', async () => {
+    vi.useFakeTimers();
+    config.load({ sources: [testTool.source({ CONNECTIONS_OPEN_TIMEOUT_MS: '50' }, 'env')] });
+    const result = Promise.withResolvers<undefined>();
+    const open = vi.fn<(signal?: AbortSignal) => Promise<undefined>>(() => result.promise);
+    const connection = await connections.start({
+      area: 'test-area',
+      name: 'hung',
+      direction: 'outbound',
+      open,
+      unavailable: () => new TestUnavailableError(),
+    });
+
+    try {
+      const first = assert.rejects(connection.ensureOpen(), ServiceUnavailableError);
+      const second = assert.rejects(connection.ensureOpen(), ServiceUnavailableError);
+      await vi.advanceTimersByTimeAsync(50);
+      await Promise.all([first, second]);
+      assert.equal(connection.isUp, false);
+      assert.equal(open.mock.calls[0]?.[0]?.aborted, true);
+      await assert.rejects(connection.ensureOpen(), ServiceUnavailableError);
+      await vi.advanceTimersByTimeAsync(5000);
+      assert.equal(open.mock.calls.length, 1);
+
+      result.resolve(undefined);
+      await vi.advanceTimersByTimeAsync(0);
+      assert.equal(connection.isUp, true);
+      await connection.ensureOpen();
+      assert.equal(open.mock.calls.length, 1);
+    } finally {
+      result.resolve(undefined);
+    }
+  });
+
+  test('[common-t1781] stopping rejects opening callers and disposes a client that opens late', async () => {
+    vi.useFakeTimers();
+    const result = Promise.withResolvers<undefined>();
+    const open = vi.fn<(signal?: AbortSignal) => Promise<undefined>>(() => result.promise);
+    const closeLate = vi.fn(() => Promise.resolve());
+    const connection = await connections.start({
+      area: 'test-area',
+      name: 'late',
+      direction: 'outbound',
+      open,
+      closeLate,
+      unavailable: () => new TestUnavailableError(),
+    });
+
+    try {
+      const failed = assert.rejects(connection.ensureOpen(), TestUnavailableError);
+      await vi.advanceTimersByTimeAsync(0);
+      assert.equal(open.mock.calls.length, 1);
+      connections.stop('test-area');
+      await failed;
+      assert.equal(open.mock.calls[0]?.[0]?.aborted, true);
+      await assert.rejects(connection.ensureOpen(), TestUnavailableError);
+
+      result.resolve(undefined);
+      await vi.advanceTimersByTimeAsync(0);
+      assert.equal(closeLate.mock.calls.length, 1);
+      assert.equal(connection.isUp, false);
+      await assert.rejects(connection.ensureOpen(), TestUnavailableError);
+    } finally {
+      result.resolve(undefined);
+    }
+  });
+
+  test('[common-t1783] a host started again after a stop does not wait for an open of the old host that never settled', async () => {
+    vi.useFakeTimers();
+    const stale = Promise.withResolvers<undefined>();
+    const opens: number[] = [];
+    const closeLate = vi.fn(() => Promise.resolve());
+    const spec = {
+      area: 'test-area',
+      name: 'restarted',
+      direction: 'outbound' as const,
+      open: (): Promise<undefined> => {
+        opens.push(opens.length);
+        return opens.length === 1 ? stale.promise : Promise.resolve(undefined);
+      },
+      closeLate,
+      unavailable: () => new TestUnavailableError(),
+    };
+    const connection = await connections.start(spec);
+
+    try {
+      const failed = assert.rejects(connection.ensureOpen(), TestUnavailableError);
+      await vi.advanceTimersByTimeAsync(0);
+      connections.stop('test-area');
+      await failed;
+
+      const again = await connections.start(spec);
+      await again.ensureOpen();
+      assert.equal(opens.length, 2);
+      assert.equal(again.isUp, true);
+
+      stale.resolve(undefined);
+      await vi.advanceTimersByTimeAsync(0);
+      assert.equal(closeLate.mock.calls.length, 1);
+      assert.equal(again.isUp, true);
+    } finally {
+      stale.resolve(undefined);
+    }
+  });
+
   test('[common-t1755] a required one that never opened is tried again in the background once it is down', async () => {
     vi.useFakeTimers();
     const state = { isDown: true, opens: 0 };

@@ -292,6 +292,21 @@ A lifecycle hook is called with a `HookCall` (`stage`, `signal`, `timeoutMs`); i
 when the hook runs past its limit. A hook reached after the deadline of its stage is not called
 at all: its report carries a `LifecycleTimeoutError` with `isSkipped`.
 
+- `isStartupComplete()` tells whether the whole start of this application succeeded (reset at each
+  start); a shutdown hook reads it to tell a normal stop from the rollback of a failed start, which
+  runs only the `shutdown` stage, never `drain`.
+- `activationOutcome` (serve hooks of the application and of a lazy unit) settles `true` once every
+  serve hook finished, `false` when the start failed. A serve hook that opens a reader registers it
+  and lets it take work only after `true`, so a start that fails later never handled a message.
+  Never await it inside the hook: the stage waits for that hook, so it would never settle.
+
+A connection opened on first use (`connections.start`) gives its open `CONNECTIONS_OPEN_TIMEOUT_MS`
+(30000 by default): past it the callers waiting get a `ServiceUnavailableError` (`open-timeout`),
+the driver's open gets an aborted signal, and the connection is marked down. No second open starts
+while the first has not settled, so a server that hangs is never opened again and again; when it
+opens after all, the connection is up. A client that opens after its host stopped is closed
+(`closeLate`), and a host started again opens anew instead of waiting for it.
+
 ## Streams
 
 A handler that returns an async iterable answers with a stream: a gRPC server stream, a GraphQL

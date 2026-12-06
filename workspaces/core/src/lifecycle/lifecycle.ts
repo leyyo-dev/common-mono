@@ -242,6 +242,7 @@ export class Lifecycle {
   private _droppedReports = 0;
   private _dropLoggedAt: number | undefined;
   private _state: LifecycleState = 'define';
+  private _didStart = false;
   /** The first start, shared by `startOnce`. */
   private _starting: Promise<void> | undefined;
   private _stopping: Promise<readonly HookReport[]> | undefined;
@@ -343,6 +344,9 @@ export class Lifecycle {
 
   private async _start(): Promise<void> {
     const started = performance.now();
+    // A start again after a stop is not complete until its own serve stage finishes.
+    this._didStart = false;
+    const activation = Promise.withResolvers<boolean>();
     if (this._state === 'define') {
       // `LEYYO_LAZY=off` (tests): the lazy classes load now, as if the entry imported them, while
       // units still join the start; otherwise nothing.
@@ -467,8 +471,15 @@ export class Lifecycle {
       // a warm-up, the signatures of the mounted handlers).
       checkRecordRules();
       finishSetup();
-      // Servers open their ports once every check passed: a failed start never opened one.
-      await this._runStage('serve', targets, false, Number.POSITIVE_INFINITY);
+      // Servers open after the checks. Startup succeeds only after every serve hook finishes.
+      await this._runStage(
+        'serve',
+        targets,
+        false,
+        Number.POSITIVE_INFINITY,
+        false,
+        activation.promise,
+      );
       this._moveTo('running');
       if (isolatedWorkerMode.isActive) {
         // An isolated worker runs one call for the main thread: no signals (the main thread ends
@@ -476,6 +487,8 @@ export class Lifecycle {
         log.debug('isolated worker started', {
           durationMs: Math.round(performance.now() - started),
         });
+        this._didStart = true;
+        activation.resolve(true);
         return;
       }
       // Without app-infra (or a handler of the application) Node.js would end at SIGTERM at once.
@@ -503,7 +516,10 @@ export class Lifecycle {
       printOverrides();
       log.debug('stereotypes', { counts: stereotypes.report() });
       log.info('application started', { durationMs: Math.round(performance.now() - started) });
+      this._didStart = true;
+      activation.resolve(true);
     } catch (e) {
+      activation.resolve(false);
       logger.$leyyo.release();
       await this._shutdownCreated();
       this._state = 'failed';
@@ -745,7 +761,21 @@ export class Lifecycle {
     await this._runStage('bootstrap', targets, false, Number.POSITIVE_INFINITY, true);
     await this._runStage('ready', targets, false, Number.POSITIVE_INFINITY, true);
     await this._runStage('verify', targets, false, Number.POSITIVE_INFINITY, true);
-    await this._runStage('serve', targets, false, Number.POSITIVE_INFINITY, true);
+    const activation = Promise.withResolvers<boolean>();
+    try {
+      await this._runStage(
+        'serve',
+        targets,
+        false,
+        Number.POSITIVE_INFINITY,
+        true,
+        activation.promise,
+      );
+      activation.resolve(true);
+    } catch (error) {
+      activation.resolve(false);
+      throw error;
+    }
   }
 
   /**
@@ -769,6 +799,7 @@ export class Lifecycle {
   $testReset(): void {
     shutdownSignals.release(this);
     this._state = 'define';
+    this._didStart = false;
     this._reports.length = 0;
     this._unitReportCount = 0;
     this._droppedReports = 0;
@@ -1079,6 +1110,7 @@ export class Lifecycle {
     isStopping: boolean,
     deadline: number | StopBudget,
     isUnit = false,
+    activationOutcome?: Promise<boolean>,
   ): Promise<void> {
     const withHooks = ordered.filter((cls) => hooksOf(cls, stage).length > 0);
     const base = isStopping ? [...withHooks].reverse() : withHooks;
@@ -1107,7 +1139,7 @@ export class Lifecycle {
                   deadline - performance.now(),
                 ),
               );
-        const report = await this._invoke(stage, cls, hook.member, timeoutMs);
+        const report = await this._invoke(stage, cls, hook.member, timeoutMs, activationOutcome);
         this._addReport(report, isUnit);
         if (report.error !== undefined) {
           if (!isStopping) {
@@ -1158,6 +1190,7 @@ export class Lifecycle {
     cls: AnyClass,
     member: string,
     timeoutMs: number,
+    activationOutcome?: Promise<boolean>,
   ): Promise<HookReport> {
     const target = keyLabel(cls);
     const started = performance.now();
@@ -1193,7 +1226,13 @@ export class Lifecycle {
         // Node keeps the process alive for a pending timer; browsers have no unref.
         (timer as { unref?: () => void } | undefined)?.unref?.();
       });
-      const call: HookCall = { stage, signal: controller.signal, timeoutMs };
+      const call: HookCall = {
+        stage,
+        signal: controller.signal,
+        timeoutMs,
+        isStartupComplete: () => this._didStart,
+        ...(activationOutcome === undefined ? {} : { activationOutcome }),
+      };
       await Promise.race([
         Promise.resolve().then(() => method.call(instance, call) as unknown),
         timeout,

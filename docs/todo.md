@@ -2159,6 +2159,64 @@ at startup, also written to `.TODO.md` on a developer machine.
   settings, every platform name in `keywords`; it replaces server-4, server-12-server-14. At start a platform seen
   by its own variable (`FLY_APP_NAME`) without its preset gives a developer warning; `leyyo doctor`
   checks the same and `leyyo new --platform fly` writes the preset (leyyo/cli-mono).
+- [server-505][nth] Add **UpCloud** to the platform catalog (server-34; the user, 2026-12-07): no
+  serverless product (no functions, no serverless containers, per a 2026-10 review; upcloud.com
+  refused the check), so `@leyyo/server-node` in a container on Cloud Servers or Managed Kubernetes;
+  its object storage is S3-compatible (the S3 driver of leyyo/bucket-mono, not tried).
+- [server-506][nth] Add **OVHcloud** to the platform catalog (server-34; the user, 2026-12-07):
+  "Serverless - Functions and Containers" announced for 2026-12 on labs.ovhcloud.com; once it is out,
+  check whether it needs a provider of its own or runs `@leyyo/server-node` / `@leyyo/server-fetch`.
+- [server-508][nth] Add **Heroku** to the platform catalog (server-34; the user, 2026-12-07): no
+  functions (Heroku Functions was retired), apps run in dynos that listen on `PORT`, so
+  `@leyyo/server-node` as it is; the preset trusts the router's `X-Forwarded-For` and
+  `X-Forwarded-Proto`, and `DYNO` shows the platform. Scale to zero only on Eco (dyno sleeping).
+- [server-509][nth] Add **Fly.io** to the platform catalog (server-34; the user, 2026-12-07): machines
+  that listen on `internal_port` and may stop when idle, so `@leyyo/server-node`; the preset trusts
+  `Fly-Client-IP` (and `X-Forwarded-For` from Fly's proxy), `FLY_APP_NAME` shows the platform.
+- [server-510][nth] Add **Railway** to the platform catalog (server-34; the user, 2026-12-07): a
+  container on `PORT` that may sleep when idle, so `@leyyo/server-node`; the preset trusts the
+  edge's `X-Forwarded-For`, `RAILWAY_ENVIRONMENT` shows the platform.
+- [server-511][nth] Add **Render** to the platform catalog (server-34; the user, 2026-12-07): a web
+  service on `PORT` (the free plan spins down when idle), so `@leyyo/server-node`; the preset trusts
+  the proxy's `X-Forwarded-For`, `RENDER` shows the platform.
+- [server-512][nth] Add **Akamai Cloud (Linode)** to the platform catalog (server-34; the user,
+  2026-12-07): plain servers and Linode Kubernetes Engine, so `@leyyo/server-node` in a container,
+  like DigitalOcean.
+- [server-513][np] Add **Fastly Compute** to the platform catalog as unsupported (server-34; the
+  user, 2026-12-07): JavaScript runs inside WebAssembly (StarlingMonkey), not Node.js; only WASI
+  modules, no `node:` modules and no file system, so neither `@leyyo/core` nor
+  `@leyyo/server-fetch` runs there. Look again if server-479 removes the core's `node:` imports.
+- [server-514][np] Add **Akamai EdgeWorkers** and **Akamai Functions** to the platform catalog as
+  unsupported (server-34; the user, 2026-12-07): EdgeWorkers runs ES modules on Akamai's own engine
+  without Node.js (a dependency tree of height 5 at most, only Akamaized hosts and EdgeKV);
+  Akamai Functions runs WebAssembly through Spin. Neither has `node:` modules.
+- [server-515][nth] Add `@leyyo/server-naver`: **Naver Cloud** Cloud Functions (Korea; the user,
+  2026-12-07): Node.js, Python and Java runtimes, deployable with the Serverless Framework
+  (`serverless-navercloud`); check its Node.js version (leyyo needs 24) and its HTTP trigger's
+  event shape before writing the provider. Needs an account to test on.
+- [server-516][nth] Add `@leyyo/server-nhn`: **NHN Cloud** Cloud Functions (Korea; the user,
+  2026-12-07): Node.js 20.16 and 22.5 in its docs, a zip of at most 100 MiB; waits for a Node.js 24
+  runtime. Needs an account to test on.
+- [server-517][nth] Add `@leyyo/server-stackit`: **STACKIT Functions** (Germany, the Schwarz group;
+  the user, 2026-12-07): functions run only in German and Austrian data centers; check its runtimes
+  and trigger shape first. Needs an account to test on.
+- [server-518][nth] Check **KT Cloud** (Korea; the user, 2026-12-07): "Serverless Code·App Run" was
+  launched in 2022; find out whether it still exists and whether it runs functions or containers,
+  then add it to the platform catalog (server-34) or as a provider.
+- [server-519][nth] Add **Magalu Cloud** to the platform catalog (server-34; Brazil; the user,
+  2026-12-07): Kubernetes and a container registry since 2026-01, so `@leyyo/server-node` in a
+  container; no functions yet (it bought Movestax in 2025-12 for serverless): look again once one
+  is out, as for OVHcloud (server-506).
+- [server-520][nth] Add **IONOS Cloud** to the platform catalog (server-34; Germany; the user,
+  2026-12-07): servers and Managed Kubernetes, no functions found (only the AI Model Hub), so
+  `@leyyo/server-node` in a container.
+- [server-521][nth] Add **Hetzner** to the platform catalog (server-34; Germany; the user,
+  2026-12-07): servers only, no serverless product (not checked against its site), so
+  `@leyyo/server-node` on a server or in a self-run Kubernetes.
+- [server-522][nth] Add **T Cloud Public** (formerly Open Telekom Cloud) to the platform catalog
+  (server-34; Germany; the user, 2026-12-07): Cloud Container Engine (Kubernetes) runs
+  `@leyyo/server-node`; it is built on Huawei's stack, so check whether it offers FunctionGraph and
+  whether `@leyyo/server-huawei` (server-11) would cover it.
 - [server-36][low] Add a **CloudEvents binding**: `ce-*` headers and the JSON envelope mapped to Leyyo's
   messages (`id` and the correlation id, `dataschema` and the data version, `source` and `type` and
   the topic), so event triggers (Eventarc, Event Grid, Knative, and AWS EventBridge, which has no Leyyo driver; left from server-464) run through the handler pipeline of
@@ -2176,6 +2234,9 @@ at startup, also written to `.TODO.md` on a developer machine.
 ### Edge readiness (user, 2026-11-22)
 
 - [server-479][low] Run `@leyyo/server-fetch` on a runtime without `node:` modules (Vercel's edge runtime): it runs on workerd with `nodejs_compat`, Bun 1.4 and Deno 2.9 (server-73, server-t478, 2026-12-03), all through their `node:` modules. Needs web versions behind the base's ports (`docs/edge.md`, "After 1.0"): multipart through `Request.formData()`, compression through `CompressionStream`, the ETag hash through `crypto.subtle`, and the `node:` imports of `@leyyo/core` (`async_hooks`, `fs`, `worker_threads`, ...). Static files on Workers come from the platform's assets, not `httpStatic`.
+  - The platform catalog (server-34) lists **Bun** and **Deno** (and Deno Deploy) as partly
+    supported until this is done: `@leyyo/server-fetch` runs through their `node:` modules (the
+    user, 2026-12-07).
 - [server-330][low] Read headers and cookies into an interface input too: a tag type that `leyyo
 gen` records marks a field as a header or a cookie (interface inputs take path, query and body
   since server-314, 2026-11-22).

@@ -9,7 +9,7 @@ import type {
   EditorPackage,
   EditorSpan,
   TypeScript,
-} from '@leyyo/cli-ts';
+} from './protocol.ts';
 import { keyOfName } from '../config/key-name.ts';
 import { editorDefinitions } from './definitions.ts';
 import { editorFiles } from './files.ts';

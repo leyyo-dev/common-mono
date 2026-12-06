@@ -933,6 +933,49 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     assert.equal(lifecycle.state, 'failed');
   });
 
+  test('[common-t1782] startup is complete only after every serve hook succeeds', async () => {
+    let outcome: Promise<boolean> | undefined;
+    let isStarted: (() => boolean) | undefined;
+
+    @Injectable()
+    class Reporter {
+      @OnReady()
+      ready(call: HookCall): void {
+        isStarted = call.isStartupComplete;
+        assert.equal(isStarted?.(), false);
+      }
+
+      @OnServe()
+      serve(call: HookCall): void {
+        outcome = call.activationOutcome;
+        assert.equal(call.isStartupComplete?.(), false);
+      }
+    }
+
+    @Injectable()
+    class Refused {
+      @OnServe({ after: [Reporter] })
+      serve(call: HookCall): void {
+        assert.equal(call.isStartupComplete?.(), false);
+        throw new Error('injected serve failure');
+      }
+    }
+
+    const failed = setup([Reporter, Refused]).lifecycle;
+    await assert.rejects(failed.start(), /serve hook Refused\.serve failed/);
+    assert.equal(isStarted?.(), false);
+    assert.equal(await outcome, false);
+
+    const started = setup([Reporter]).lifecycle;
+    await started.start();
+    try {
+      assert.equal(isStarted(), true);
+      assert.equal(await outcome, true);
+    } finally {
+      await started.stop();
+    }
+  });
+
   test('[common-t1766] serve hooks run after every verify hook and the checks of the start; a failing check never reaches them', async () => {
     const log: string[] = [];
     @Injectable()
