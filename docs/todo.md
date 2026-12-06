@@ -509,6 +509,11 @@ See `docs/security-review-2026-11.md`.
 - [common-1760][low] Tell a queue job apart from a broker event in the call kind (nvl-t726): a queue worker's call kind is `event`, like Kafka's, so `PROPAGATION_TRUSTED_KINDS` cannot trust one and not the other.
 - [common-1761][low] Do not warn about a key of an area the application does not use (nvl, context finding): `CACHE_REDIS_URL` in the environment raises the warning `leyyo.core.config.unmatched` in an application without a cache; a shared environment (a Kubernetes namespace, a `.env` of several services) holds such keys.
 
+### From the ChatGPT review (taken over 2026-12-07)
+
+- [common-1784][low] Pass the abort signal of a shared first open (`CONNECTIONS_OPEN_TIMEOUT_MS`) to the drivers of the SQL, document and broker families, as the cache host and the Redis drivers do: today only leyyo/cache-mono takes it, so a timed-out open of another family keeps its socket until the library's own timeout.
+- [common-1785][low] Name the adapter whose close timed out in the data-source hosts (bucket, graphdb, search, timeseries, vector, widecolumn, cache): their shutdown gives up after `callTimeoutMs` with a warning that does not say which connection hung, unlike the messaging hosts.
+
 ## app
 
 - [app-163][low] Let a listener of the local events (`@leyyo/app-events`) take a pattern over dotted event names: `*` one segment, `**` any number (`order.*`, `**`), matched when the listener registers, as `@nestjs/event-emitter` (EventEmitter2) allows; keep the failure isolation of app-t72 (one failing listener is logged, the others still run) (from the NestJS comparison, 2026-11-27).
@@ -633,6 +638,15 @@ See `docs/security-review-2026-11.md`.
   entry or a lazy import (found by the site session, 2026-11-22; entity has the same).
 
 ### Edge readiness (user, 2026-11-22)
+
+### From the ChatGPT review (taken over 2026-12-07)
+
+- [broker-431][low] Say in the README of `@leyyo/broker` what happens before the activation: a pushed delivery answers an unacknowledged unavailable outcome so the platform retries, a pull driver defers its first receive on `activationOutcome`, and Kafka replaces a consumer after a retryable start failure in the same group (`docs/pitfalls.md` of leyyo/common-mono has the text).
+
+### Outbox (the user, 2026-12-07)
+
+- [broker-432][mid] Point the README of `@leyyo/broker` to the outbox for a publish that must
+  follow a database write (outbox-4); leyyo/broker-mono itself never connects to a database.
 
 ## bucket
 
@@ -907,6 +921,10 @@ controller` / `resource` import the controller in `src/main.ts` since 2026-12-03
   name, not the type's.
 - [cli-712][low] Name the full package in the fix of `leyyo.cli.start.which-app` when short names clash (nvl-t679): in nest-vs-leyyo-mono the fix reads `leyyo run -w leyyo`, a short name many workspaces share; `-w @leyyo/nest-vs-leyyo-migration-leyyo` works.
 
+### From the ChatGPT review (taken over 2026-12-07)
+
+- [cli-722][low] Keep `leyyo generate --dir` inside `src`: `folderOf()` joins the value onto `workspace.src(dir)` without checking the result (`workspaces/base/src/generate/kind.ts`, `workspace.ts`), so `--dir ../../x` writes a new file outside the workspace. Resolve it and refuse a path outside `src` (`leyyo.cli.generate.dir-outside`), on the real path, so a symbolic link does not escape either.
+
 ## cloud
 
 ### Accounts (2026-11-22)
@@ -962,6 +980,10 @@ not a DuckDBDateValue`), which ClickHouse takes (found by the site session).
 ### Edge readiness (user, 2026-11-22)
 
 - [columnar-24][low] Add `@clickhouse/client-web` and Snowflake SQL REST drivers for edge (`docs/edge.md`, "After 1.0").
+
+### From the ChatGPT review (taken over 2026-12-07)
+
+- [columnar-252][low] Read the `sslmode` of a `connectionString` given in `.native(...)` for the transport report of the cluster mode of `@leyyo/columnar-redshift`, as sql-353 does for postgres: the string wins over `ssl` in pg, so `sslmode=disable` is reported as verified TLS.
 
 ## cqrs
 
@@ -1263,6 +1285,16 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 - [entity-781][mid] Plan the tables of every entity in `entity.schema`, also of a repository nothing constructed yet (history finding 3): only `outbox` and `protection_keys` were made, and the first write failed until `BikeRepo` was `@Injectable({ eager: true })`.
 - [entity-782][low] Show in the README how `main.ts` hands an injectable handler to `new OutboxRelay({ handlers })` (history finding 8): `inject()` throws there and `registry.get(HistoryKeeper)` does not type-check; `container.get(HistoryKeeper)` works.
 
+### From the ChatGPT review (taken over 2026-12-07)
+
+- [entity-799][low] Stop logging the raw ids and the isolation of `repo.across()` at `info` (`workspaces/base/src/repo.ts`): with `ids: 'given'` an id can be personal data (an email, a phone number) and the log masks only the fields it knows. Log the entity, the count, the caller and the isolation scope's names; put the ids at `debug`, or as a keyed digest when a correlation is needed.
+
+### Outbox (the user, 2026-12-07)
+
+- [entity-800][mid] Move the outbox relay of `@leyyo/entity` onto the engine of `@leyyo/outbox`
+  through an `OutboxStore` of its store (outbox-6), keeping its event shape and the order by record
+  revision; the last step of the outbox work.
+
 ## file
 
 ### Impala products (user, 2026-12-03)
@@ -1275,6 +1307,11 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11-26). It builds on `@leyyo/server` (the routes) and `@leyyo/bucket` (where a file ends), and holds the upload rules and the probe too: `@leyyo/bucket-upload` and `@leyyo/bucket-probe` moved here as `@leyyo/file-upload` and `@leyyo/file-probe` (the user, 2026-11-26). bucket-mono keeps the storages only.
 
 - [file-2][low] Move the temp-folder storage of uploads (server-375) to share its code with file-1 if both need it, one copy.
+
+### From the ChatGPT review (taken over 2026-12-07)
+
+- [file-174][mid] Refuse unsafe entry names in `zipWriter` of `@leyyo/file-download`: today only empty, too long and repeated names are refused (`workspaces/download/src/zip/zip-writer.ts`), so `../x`, `/etc/x`, `C:x` and `a\\b` reach the archive and a client that unpacks it writes outside its folder (zip slip). Allow relative POSIX paths only: no `.`/`..` segments, no leading `/`, no drive prefix, no backslash; a name made from user input goes through `fileNames` first.
+- [file-175][low] Make the per-caller limit of `@leyyo/file-chunked` atomic: `countActive` and then `create` (`workspaces/chunked/src/upload-flow.ts`, `store.ts`) let concurrent posts of one caller all see a count under the limit (10 by default) and all open an upload. Reserve the slot in the store (a conditional insert or a transaction) and give it back when the multipart start fails.
 
 ## flow
 
@@ -1297,6 +1334,10 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 - [flow-216][low] Let `move()` of the entity machines (`workspaces/entity/src/entity-machines.ts` near 80) return `Stored<D>` like the repository methods (entity 2.0.44), so callers need no cast (found by leyyo-site, 2026-11-26).
 - [flow-263][nth] Wait for the same event several times in one wait (the user, 2026-12-03): a `count` on `SagaWait` (`waitFor: { event, key, count, timeoutMs }`, `workspaces/saga/src/saga.ts`) and on the `Wait` node of the engine (`workspaces/engine/src/logic-nodes.ts`, `_runWait`); the step's result or the node's output is then the list of the data of the signals, in the order they came, and the timeout says how many came. Today it takes a `Foreach` or `While` around a `Wait` in the engine, and one waiting step per event in a saga. Decide first whether two signals with the same data count twice (a sender that retries) or need an id of their own.
 - [flow-264][nth] Match a waiting run by a condition on the signal's data beside its key (the user, 2026-12-03): a `where` on `SagaWait` and on the `Wait` node, in the filter operators of `pag` (data, never a function: the run is kept in a store and another pod may take the signal), checked after the runs are found by the key (`saga-waits.ts` `signal`, `flow-engine.ts` `signal`); a signal that does not match leaves the run waiting. Today the sender checks before it signals, or an `If` node after the `Wait` does, which cannot go back to waiting without a loop.
+
+### From the ChatGPT review (taken over 2026-12-07)
+
+- [flow-268][low] Give connectors an `AbortSignal` that the step's timeout aborts: a connector keeps running after its step timed out and only the retry knows (`workspaces/engine/src/step-runner.ts`), so a remote call has no way to stop. Pass the signal in the connector's call and document the step's key as the remote side's idempotency key (`docs/pitfalls.md` of leyyo/common-mono).
 
 ## graphdb
 
@@ -1685,6 +1726,33 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 - [orm-15][low] Support the edge adapters of Drizzle (neon-http, d1, libsql) and Prisma's driver adapters (`docs/edge.md`, "After 1.0").
 
+## outbox
+
+Decided by the user, 2026-12-07: an outbox area of its own in leyyo/outbox-mono (not in leyyo/core),
+attached like a data source, several by name; queue and entity move onto it, entity last.
+
+- [outbox-1][mid] Create leyyo/outbox-mono with `@leyyo/outbox` and `@leyyo/outbox-testing`: the
+  area `outboxes` (a pool by name, `main` by default, `outboxes.hook(...)`), `OutboxBase` and its
+  setup (`.configure(...)`, `.attach()`), the host in the lifecycle, one relay engine (claims with a
+  lease, order by `orderKey` + `seq`, waits from `retryTool`, parking after `maxAttempts`, never a
+  stop check between a send and its delete, the `event-id` header, the database's clock), metrics,
+  the health check (backlog and parked counts) and the data source contract suite.
+- [outbox-2][mid] Give `@leyyo/outbox` a memory store: without a store of its own an outbox keeps
+  its messages in memory and sends them after the commit (the transaction's `onCommit`, at once
+  outside one), with the developer warning `leyyo.outbox.memory` in development and test; in
+  production it refuses to start unless `memory: { reason }` is given (`OUTBOX_MEMORY_REASON`),
+  as `insecure` of `transportPolicy` (the user, 2026-12-07).
+- [outbox-3][mid] Write `@leyyo/outbox-sql` on a connection of leyyo/sql-mono (shared with
+  `shareOf` / `markShared`): a message is written in the business transaction
+  (`outboxes.get(name).in(tx).publish(...)`), relays claim with `FOR UPDATE SKIP LOCKED`, the
+  table is created on demand; config `OUTBOX_SQL_*`.
+- [outbox-4][mid] Add the targets of a message: the broker (`publish`) and the queue (`add`) first,
+  webhook and HTTP later; pub/sub and MQTT get none (at-most-once signals, the user 2026-12-07).
+- [outbox-5][mid] Write `@leyyo/outbox-document` on a connection of leyyo/document-mono, in the
+  write's transaction; a driver without transactions is refused at attach.
+- [outbox-6][mid] Define the `OutboxStore` contract that a store outside outbox-mono implements, so
+  leyyo/entity-mono keeps its rows in its own store on its 12 databases (entity-800).
+
 ## payment
 
 ### Future providers (2026-11-21)
@@ -1876,6 +1944,10 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
   path (the core probe) while the loop waits, the loop sees `isConnected` and exits without
   subscribing the listeners again (deep audit).
 
+### From the ChatGPT review (taken over 2026-12-07)
+
+- [pubsub-220][low] Say in the README of `@leyyo/pubsub` that the start is an at-most-once gap: a subscriber may be registered before the activation but drops what its callback receives until the start succeeds, and a pushed delivery is counted `dropped` then; a subscriber that must replay uses a durable transport (`docs/pitfalls.md` of leyyo/common-mono).
+
 ## queue
 
 ### From the notes (user, 2026-11-17)
@@ -1897,6 +1969,16 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
   `CREATE TABLE` (12 of 16 fresh starts failed: 409 `SqlDuplicateError` on `pg_class` / `pg_type`, 500
   "already exists"), the record not saved. Also give the table a schema step and an env key, so two
   applications in one database with the connection `main` never relay each other's jobs.
+
+### From the ChatGPT review (taken over 2026-12-07)
+
+- [queue-295][low] Let `queues.start()` after a `stop()` that timed out start again: it does nothing today, so a host restarted in the same process keeps its workers stopped. Clear the stop's state when its wait gave up, as `connections.resume()` of leyyo/core does since common-t1783.
+
+### Outbox (the user, 2026-12-07)
+
+- [queue-296][mid] Move `.outbox({ sql })` of `@leyyo/queue` onto `@leyyo/outbox` (outbox-3,
+  outbox-4): the queue becomes a target of the outbox; the old setup delegates to it for one
+  release, then goes.
 
 ## rule
 
@@ -1998,6 +2080,10 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
   of input and output), the outward side of rule-14: form libraries and typed clients that take a
   Standard Schema then run the same rules as the server, with the issues' paths and texts of the
   one `ValidationError`.
+
+### From the ChatGPT review (taken over 2026-12-07)
+
+- [rule-226][low] Bound the patterns of `Matches` / `NotMatch` (`workspaces/validator/src/string.ts`; `options.ts` of the base only checks that a pattern compiles): a developer's pattern with nested quantifiers runs on the caller's text in the backtracking engine and can block the event loop on a short input. Refuse patterns that are not linear-time at definition (a safe subset or a check such as `safe-regex2`), or run them on RE2 where it is installed; say in the README that a `MaxLength` before the pattern helps but is not enough.
 
 ## scanner
 
@@ -2492,6 +2578,10 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   bootstrap and re-export `knex` / `kysely` from their main entries, because `kx.native` is
   synchronous (broker-308, 2026-11-27).
 
+### From the ChatGPT review (taken over 2026-12-07)
+
+- [sql-353][low] Read the `sslmode` of a `connectionString` given in `.native(...)` for the transport report of `@leyyo/sql-postgres`: pg's parse of the string wins over `ssl` (`sslmode=disable` turns TLS off, `no-verify` takes any certificate), while `_sslOf` reports what the options say (`workspaces/postgres/src/postgres.ts`), so the policy reads `verified` for a plain connection. Report the string's mode, or refuse a string with `sslmode` next to `ssl`. The same in `@leyyo/columnar-redshift` (columnar-252).
+
 ## template
 
 - [template-1][low] Write the other engines of the `template` area as providers (moved from
@@ -2625,6 +2715,10 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 Webhooks of leyyo/webhook-mono (2026-11-26): sending to URLs that users register, and the signature
 check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
+
+### From the ChatGPT review (taken over 2026-12-07)
+
+- [webhook-163][low] Warn when `@VerifyWebhook` runs on its default in-memory id store in a deployment with more than one replica: a signed delivery that reaches two pods runs its handler twice (GitHub and Shopify sign the body without a timestamp). Point to a shared store with an atomic claim (`workspaces/receiver/src/verify-webhook.ts`, `webhook-id-store.ts`; the README says it already, nothing tells the developer at run time).
 
 ## websocket
 
