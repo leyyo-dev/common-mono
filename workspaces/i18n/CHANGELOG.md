@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.57 (2026-12-07)
+
+Raise the core floor of common-i18n to the editor protocol types
+
 ## 2.0.56 (2026-12-07)
 
 Bound first connection opens, gate serve-stage activation, editor protocol types in core
