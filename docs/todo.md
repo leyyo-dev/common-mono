@@ -1306,11 +1306,9 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 
 - [entity-803][hot] Move the record stores to leyyo/record-mono (`docs/stores.md`, section 3.4)
   and grow `RecordCollection` into the one persistence contract of leyyo's own stores. record-mono
-  is published (`@leyyo/record@0.1.1`, 2026-12-07) and leyyo/entity-mono runs on it
-  (`EntityRepoHost` before `RecordStoreHost`); left:
+  is published (`@leyyo/record@0.1.2`, 2026-12-07); leyyo/entity-mono and the samples of
+  leyyo/nest-vs-leyyo-mono run on it (`EntityRepoHost` before `RecordStoreHost`); left:
   - the Postgres runs of entity base fail entity-t590, t416, t419, t635 (also before the move).
-  - move the site, nest-vs-leyyo-mono and the health example of `docs/site-home.md`
-    (`entity-store-main`) to the record names; every leyyo package moved on 2026-12-07.
   - the contract: `durable` or `ephemeral` per backend (a Redis backend as `ephemeral`), batch
     inserts; a way for an entity repository to share its transaction with an area
     (`docs/stores.md` 3.5). `upsert`, `modify` and the transaction view `join(tx)` are built
