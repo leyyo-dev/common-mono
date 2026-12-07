@@ -1304,12 +1304,17 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 
 ### Records contract (the user, 2026-12-07)
 
-- [entity-803][hot] Grow `RecordCollection` of `@leyyo/entity-records` into the one persistence
-  contract of leyyo's own stores (`docs/stores.md`, section 3), so each backend implements it once
-  and no area writes a store per backend: a view of a collection inside a transaction of its store,
-  `durable` or `ephemeral` per backend (a Redis backend as `ephemeral`), batch inserts, and the
-  decision of section 3.4 (a package of its own without `@leyyo/entity`). `upsert` and `modify`
-  are built (entity-t801, entity-t802).
+- [entity-803][hot] Move the record stores to leyyo/record-mono (`docs/stores.md`, section 3.4)
+  and grow `RecordCollection` into the one persistence contract of leyyo's own stores. record-mono
+  is published (`@leyyo/record@0.1.1`, 2026-12-07) and leyyo/entity-mono runs on it
+  (`EntityRepoHost` before `RecordStoreHost`); left:
+  - the Postgres runs of entity base fail entity-t590, t416, t419, t635 (also before the move).
+  - move every user of `entityStores`, `MemoryEntityStore`, the `@leyyo/entity-*` drivers and
+    `@leyyo/entity-records` to the record names (lock, delayed, scheduler, webhook, caller, file,
+    flow, protect, server, outbox, cli templates, samples, playbook).
+  - the contract: a view of a collection inside a transaction of its store, `durable` or
+    `ephemeral` per backend (a Redis backend as `ephemeral`), batch inserts. `upsert` and `modify`
+    are built (entity-t801, entity-t802).
 
 ### Outbox (the user, 2026-12-07)
 

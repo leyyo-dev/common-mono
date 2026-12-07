@@ -132,10 +132,24 @@ ClickHouse, memory), with the shared suite `recordStoreSuite`.
 - **Names.** `RecordCollection` (the repository) and the entity store as its source; no
   `Leyyo`/`Common` prefix (`nam`).
 
-### 3.4 Open
+### 3.4 Where it lives (the user, 2026-12-07)
 
-- Whether the contract leaves `@leyyo/entity-records` for a package of its own (`@leyyo/records`)
-  that does not depend on `@leyyo/entity`, with the entity stores as one of its backends; the
-  areas depend on `@leyyo/entity` only through it today.
+- **leyyo/record-mono.** The record stores and the record collections leave leyyo/entity-mono for a
+  monorepo of their own: `@leyyo/record` (the store contract, `recordStores`, `RecordCollection`,
+  the memory store in `/testing`), `@leyyo/record-testing` (the shared suites), the shared adapters
+  `@leyyo/record-sql` and `@leyyo/record-document`, and one driver per database
+  (`@leyyo/record-postgres`, `-mysql`, `-mssql`, `-oracle`, `-mongodb`, `-couchbase`, `-cosmos`,
+  `-dynamodb`, `-firestore`).
+- **The direction.** `@leyyo/entity` builds on `@leyyo/record`; nothing in record-mono depends on
+  entity. A feature's store depends on `@leyyo/record` only, so it no longer pulls `@leyyo/entity`.
+- **Names.** `EntityStore` is `RecordStore`, `entityStores` is `recordStores`, the codes
+  `leyyo.entity.store.*` and `leyyo.entity.records.*` are `leyyo.record.store.*` and
+  `leyyo.record.*`; no deprecation, the old names go in the same change (`docs/release.md`).
+- **What stays in entity.** The ClickHouse replica (`@leyyo/entity-clickhouse`, fed from the
+  outbox), the host that checks the repositories at the start (`EntityStoreHost`) and the
+  repository parts of the shared suite.
+
+### 3.5 Open
+
 - How the transaction of an area joins the caller's: the outbox joins an `@leyyo/sql`
-  transaction, the records a transaction of the entity store; one view for both, or one per kind.
+  transaction, the records a transaction of the record store; one view for both, or one per kind.
