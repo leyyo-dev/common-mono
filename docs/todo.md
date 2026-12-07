@@ -1309,10 +1309,8 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
   is published (`@leyyo/record@0.1.1`, 2026-12-07) and leyyo/entity-mono runs on it
   (`EntityRepoHost` before `RecordStoreHost`); left:
   - the Postgres runs of entity base fail entity-t590, t416, t419, t635 (also before the move).
-  - move file-mono and flow-mono to the record names (`entityStores`, `MemoryEntityStore`, the
-    `@leyyo/entity-*` drivers, `@leyyo/entity-records`); they had other uncommitted work on
-    2026-12-07, when lock, delayed, scheduler, webhook, caller and protect moved. The site,
-    nest-vs-leyyo-mono and the health example of `docs/site-home.md` (`entity-store-main`) follow.
+  - move the site, nest-vs-leyyo-mono and the health example of `docs/site-home.md`
+    (`entity-store-main`) to the record names; every leyyo package moved on 2026-12-07.
   - the contract: a view of a collection inside a transaction of its store, `durable` or
     `ephemeral` per backend (a Redis backend as `ephemeral`), batch inserts. `upsert` and `modify`
     are built (entity-t801, entity-t802).
