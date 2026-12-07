@@ -283,8 +283,8 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-1743][imp] Flag what in leyyo defines its own tables or collections: it may move to
   impala, most likely done through impala's SDKs; ask the user where the split lies when its time
   comes (the user, 2026-12-03, through leyyo-site). Most go through `RecordCollection.define` of
-  `@leyyo/entity-records` (tables `leyyo_{namespace}_{name}`, entity-mono
-  `workspaces/records/src/record-collection.ts`). The list, 2026-12-03:
+  `@leyyo/record` (tables `leyyo_{namespace}_{name}`, record-mono
+  `workspaces/base/src/record-collection.ts`). The list, 2026-12-03:
   - entity-mono: the outbox `outbox` and the trash `trashes` (`workspaces/base/src/repo.ts`, indexes
     in `entity-schema.ts`), the search indexes `entity_search`, `_suggest`, `_tombstone`, `_fields`
     (`search-index-hook.ts`), `leyyo_clock` of the Firestore store.
@@ -1152,7 +1152,7 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 Postponed on 2026-11-01 while designing (see `design.md`).
 
-- [entity-746][acc] Run `recordStoreSuite` of `@leyyo/entity-records` and the feature store suites on it (webhook, lock, caller idempotency and sessions, scheduler, delayed, file-chunked, flow) on Cosmos DB, Firestore and DynamoDB once an account is at hand (`DOCUMENT_COSMOS_*`, the Firestore and DynamoDB keys); memory, PostgreSQL, MySQL, SQL Server, Oracle, MongoDB and Couchbase pass (2026-12-02). Then drop their "not yet run" notes in the READMEs of the record stores. (Was entity-712.)
+- [entity-746][acc] Run `recordStoreSuite` of `@leyyo/record-testing` and the feature store suites on it (webhook, lock, caller idempotency and sessions, scheduler, delayed, file-chunked, flow) on Cosmos DB, Firestore and DynamoDB once an account is at hand (`DOCUMENT_COSMOS_*`, the Firestore and DynamoDB keys); memory, PostgreSQL, MySQL, SQL Server, Oracle, MongoDB and Couchbase pass (2026-12-02). Then drop their "not yet run" notes in the READMEs of the record stores. (Was entity-712.)
 - [entity-713][low] Add `entityContext.isolationValues()` to `@leyyo/entity`, the isolation values of the current call (never the identity), and drop the three ~20-line copies of that capture in flow-entity, flow-saga and delayed-entity (`entityJobIsolation`), found 2026-12-02 by common-1594.
 - [entity-654][low] Fill `UnitDimension` (`@leyyo/entity-types`, a placeholder since 2026-11-30, the user): a decorator like `@Exchange` that stores a quantity in every unit of its kind (`{ unit, quantity, values }`, no day of rates: units convert at fixed factors), with the unit lists and their factors (weight, length, volume, ...).
 - [entity-628][low] Say a required field is required in the 422 of an insert: a missing required `Integer` field is reported as "Expected leyyo.core.Integer | undefined at $.bikes" (the insert input is checked as a partial type), and the `| undefined` misleads; report the field's own type, or a missing-field error (found by leyyo-site, 2026-11-27).
@@ -1163,7 +1163,7 @@ Postponed on 2026-11-01 while designing (see `design.md`).
   `connectionScope` and `EntityLoop.tick` on `scheduledRounds` are built): under
   `isolateBackgroundWorkHost`, should started loops (outbox relay, trash purge) still run their own
   loop (waits due at `runDue`) or only through `tick`; should `tick` be required on `EntityLoop`;
-  which entity adapters run `request` (with common-218) and whether `EntityStoreHost` opens a
+  which entity adapters run `request` (with common-218) and whether `RecordStoreHost` opens a
   request-scoped store per request (with sql-23).
 
 ### Later
@@ -1253,7 +1253,7 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 - [entity-730][low] Answer MySQL's limit on a regular expression as a client error: an expression of the linear subset (entity-718) against a very long text ends with `Timeout exceeded in regular expression match` (`SqlDatabaseError`), a 500 (seen 2026-12-02 with `/^a*a?a?a?a?b$/` against 200 000 characters); map it to `StoreRegexLimitError` in the SQL adapter, which `list` and `report` already answer as `InvalidFilterError` (MongoDB's `DocumentRegexLimitError` is mapped since 2026-12-02, entity-t747, entity-t748). MSSQL, Oracle, Cosmos DB and Couchbase not run with it.
 - [entity-731][low] Search of a caller with hidden fields (entity-719, `EntityIdSearch.hidden`): (1) `searchIndexHook` searches the fields one by one (`{index}_fields`), so a text whose words stand in two visible fields finds nothing; an engine that can limit a query to fields would keep them together; (2) a hook of the application or a server behind a transport that ignores `hidden` still answers by hidden texts, and the repository cannot see it: let an answerer say that it narrows (a flag on the hook, a field of the answer) and refuse the `query` otherwise; (3) the texts by field are written only while a security package is installed, so installing one later needs `repo.reindex()` per entity: say so at start (a developer warning) or write them always.
 - [entity-745][low] Judge the outbox relay's claims by the store's clock: `OutboxRelay._claim` uses `Date.now()` of the pod, so pods with skewed clocks disagree on when a claim ended, unlike the records stores that take `now()` of the store (found with lock-2, 2026-12-02).
-- [entity-759][low] Make `MemoryEntityStore` usable without `.connect()`, or fail its first call at once with a developer error naming the fix: without it the first test timed out after 5 s and the next one failed with `StoreUnavailableError` (ensureCollection) (AI first hour, 2026-12-03, task job).
+- [entity-759][low] Make `MemoryRecordStore` (`@leyyo/record/testing`) usable without `.connect()`, or fail its first call at once with a developer error naming the fix: without it the first test timed out after 5 s and the next one failed with `StoreUnavailableError` (ensureCollection) (AI first hour, 2026-12-03, task job).
 
 ### Impala products (user, 2026-12-03)
 
@@ -1309,9 +1309,10 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
   is published (`@leyyo/record@0.1.1`, 2026-12-07) and leyyo/entity-mono runs on it
   (`EntityRepoHost` before `RecordStoreHost`); left:
   - the Postgres runs of entity base fail entity-t590, t416, t419, t635 (also before the move).
-  - move every user of `entityStores`, `MemoryEntityStore`, the `@leyyo/entity-*` drivers and
-    `@leyyo/entity-records` to the record names (lock, delayed, scheduler, webhook, caller, file,
-    flow, protect, server, outbox, cli templates, samples, playbook).
+  - move file-mono and flow-mono to the record names (`entityStores`, `MemoryEntityStore`, the
+    `@leyyo/entity-*` drivers, `@leyyo/entity-records`); they had other uncommitted work on
+    2026-12-07, when lock, delayed, scheduler, webhook, caller and protect moved. The site,
+    nest-vs-leyyo-mono and the health example of `docs/site-home.md` (`entity-store-main`) follow.
   - the contract: a view of a collection inside a transaction of its store, `durable` or
     `ephemeral` per backend (a Redis backend as `ephemeral`), batch inserts. `upsert` and `modify`
     are built (entity-t801, entity-t802).

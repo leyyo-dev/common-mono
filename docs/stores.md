@@ -26,13 +26,13 @@ LockRecords.create('audit').configure({ store: 'audit', collection: 'audit_locks
 - **Names.** Every area keeps its stores by name, `main` by default; code that needs one reads
   `{area}.get(name?)`. An area that uses a single store reads `main` and refuses nothing else.
 - **The backend connection loads late.** The setup names it; the store asks the connection's pool
-  (`sqls.get(sql)`, `entityStores.get(store)`) when it first runs, so the backend package is a
+  (`sqls.get(sql)`, `recordStores.get(store)`) when it first runs, so the backend package is a
   peer that importing the setup does not load.
 - **Memory.** `{area}.attachMemory(name?)` keeps the state in the process. Without an attached
   `main`, an area makes a memory one when it first needs it, as the outbox does (its design,
   section 3): in `development` and `test` with a developer warning, elsewhere refused at the
   start unless a reason is given (`memory: { reason }`, `{AREA}_MEMORY_REASON`).
-- **Backends.** `-records` (on the system records of `@leyyo/entity-records`, so on every entity
+- **Backends.** `-records` (on the system records of `@leyyo/record`, so on every record
   store, SQL or document) is the default backend. A store goes straight onto an area (`-sql` on
   `@leyyo/sql`, `-document` on leyyo/document-mono) only where it must write in the caller's
   transaction (the outbox) or needs a claim the records cannot make atomic.
@@ -98,7 +98,7 @@ backend implements it once instead of every area implementing every backend (tod
 
 ### 3.2 The contract
 
-`RecordCollection` of `@leyyo/entity-records` is the contract today, on every entity store
+`RecordCollection` of `@leyyo/record` is the contract today, on every record store
 (PostgreSQL, MySQL, SQL Server, Oracle, MongoDB, Couchbase, Cosmos DB, DynamoDB, Firestore,
 ClickHouse, memory), with the shared suite `recordStoreSuite`.
 

@@ -157,8 +157,8 @@ document-mono, entity-mono) yarışan ikinci bir ORM katmanına dönüşmemeli.
 
 Mongoose yalnızca MongoDB'de çalışır; bir Mongoose modeli PostgreSQL `jsonb` veya Couchbase
 üzerinde çalışmaz (Couchbase'in Mongoose benzeri ODM'i ayrı bir kütüphane, Ottoman). Veritabanından
-bağımsızlık entity-mono'nun işi: aynı entity tanımı `@leyyo/entity-document` ile Couchbase,
-MongoDB, Firestore, DynamoDB ve Cosmos DB'de, `@leyyo/entity-sql` ile PostgreSQL, MySQL, MSSQL ve
+bağımsızlık entity-mono'nun işi: aynı entity tanımı `@leyyo/record-document` ile Couchbase,
+MongoDB, Firestore, DynamoDB ve Cosmos DB'de, `@leyyo/record-sql` ile PostgreSQL, MySQL, MSSQL ve
 Oracle'da (JSON kolonlarında) çalışıyor.
 
 Bu yüzden `@leyyo/orm-mongoose` bir geçiş aracı: Mongoose kullanan bir NestJS projesi veri
