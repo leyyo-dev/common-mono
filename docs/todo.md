@@ -1292,8 +1292,8 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 ### Outbox (the user, 2026-12-07)
 
 - [entity-800][mid] Move the outbox relay of `@leyyo/entity` onto the engine of `@leyyo/outbox`
-  through an `OutboxStore` of its store (outbox-6), keeping its event shape and the order by record
-  revision; the last step of the outbox work.
+  through an `OutboxStore` of its store (the contract and `outboxStoreSuite` are built), keeping
+  its event shape and the order by record revision; the last step of the outbox work.
 
 ## file
 
@@ -1731,27 +1731,14 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 Decided by the user, 2026-12-07: an outbox area of its own in leyyo/outbox-mono (not in leyyo/core),
 attached like a data source, several by name; queue and entity move onto it, entity last.
 
-- [outbox-1][mid] Create leyyo/outbox-mono with `@leyyo/outbox` and `@leyyo/outbox-testing`: the
-  area `outboxes` (a pool by name, `main` by default, `outboxes.hook(...)`), `OutboxBase` and its
-  setup (`.configure(...)`, `.attach()`), the host in the lifecycle, one relay engine (claims with a
-  lease, order by `orderKey` + `seq`, waits from `retryTool`, parking after `maxAttempts`, never a
-  stop check between a send and its delete, the `event-id` header, the database's clock), metrics,
-  the health check (backlog and parked counts) and the data source contract suite.
-- [outbox-2][mid] Give `@leyyo/outbox` a memory store: without a store of its own an outbox keeps
-  its messages in memory and sends them after the commit (the transaction's `onCommit`, at once
-  outside one), with the developer warning `leyyo.outbox.memory` in development and test; in
-  production it refuses to start unless `memory: { reason }` is given (`OUTBOX_MEMORY_REASON`),
-  as `insecure` of `transportPolicy` (the user, 2026-12-07).
-- [outbox-3][mid] Write `@leyyo/outbox-sql` on a connection of leyyo/sql-mono (shared with
-  `shareOf` / `markShared`): a message is written in the business transaction
-  (`outboxes.get(name).in(tx).publish(...)`), relays claim with `FOR UPDATE SKIP LOCKED`, the
-  table is created on demand; config `OUTBOX_SQL_*`.
-- [outbox-4][mid] Add the targets of a message: the broker (`publish`) and the queue (`add`) first,
-  webhook and HTTP later; pub/sub and MQTT get none (at-most-once signals, the user 2026-12-07).
+- [outbox-1][mid] Add `outboxes.hook(...)` to `@leyyo/outbox` (the hooks of a message before it is
+  written and after it was sent), as the other areas have.
+- [outbox-3][mid] Let `@leyyo/outbox-sql` claim with `FOR UPDATE SKIP LOCKED` on PostgreSQL and
+  MySQL 8 instead of one conditional update per message, when a measurement shows the claims cost.
+- [outbox-4][mid] Add the webhook and HTTP targets of a message (broker and queue are built);
+  pub/sub and MQTT get none (at-most-once signals, the user 2026-12-07).
 - [outbox-5][mid] Write `@leyyo/outbox-document` on a connection of leyyo/document-mono, in the
   write's transaction; a driver without transactions is refused at attach.
-- [outbox-6][mid] Define the `OutboxStore` contract that a store outside outbox-mono implements, so
-  leyyo/entity-mono keeps its rows in its own store on its 12 databases (entity-800).
 
 ## payment
 
@@ -1976,9 +1963,10 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### Outbox (the user, 2026-12-07)
 
-- [queue-296][mid] Move `.outbox({ sql })` of `@leyyo/queue` onto `@leyyo/outbox` (outbox-3,
-  outbox-4): the queue becomes a target of the outbox; the old setup delegates to it for one
-  release, then goes.
+- [queue-300][low] Remove the connection's own outbox table of `@leyyo/queue` (`.outbox({ sql })`,
+  `QueueOutbox`, `QueueOutboxOptions`, `QueueOutboxSettings`, `QUEUE_OUTBOX_TABLE`) in its next
+  major, not before 2027-06-07 (`QUEUE_OUTBOX_SUNSET`): deprecated on 2026-12-07 when `add` with
+  `tx` moved onto `@leyyo/outbox` (the user: keep it 6 months, as a stable package's deprecation).
 
 ## rule
 
