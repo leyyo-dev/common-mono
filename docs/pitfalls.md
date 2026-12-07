@@ -16,7 +16,10 @@ to Leyyo.
   after every serve hook returned; awaiting it inside one blocks the start that would settle it.
   Hand it to the driver instead (the broker's pull drivers defer their first receive on it), and
   read `isStartupComplete()` where a poll is enough. Ready and verify hooks get no outcome, only the
-  predicate.
+  predicate. A hook that awaits it anyway fails the start with `LifecycleTimeoutError`, and then
+  resumes with `false` once the rollback settled the outcome: the code after the `await` runs in a
+  service whose start failed. When nothing else keeps the event loop alive, the process ends before
+  the timeout, since the hook's timer is unref'd (shown by the examples of the site's pitfalls page).
 
 ## Security
 
@@ -69,4 +72,6 @@ to Leyyo.
   the moment the connector times out, and the retry sends it again. Pass the step's stable key to
   the remote side's idempotency where it has one and give the remote call a deadline; the run
   store's revision check protects only Leyyo's run state (leyyo/flow-mono,
-  `engine/src/step-runner.ts`, `docs/design.md`).
+  `engine/src/step-runner.ts`, `docs/design.md`). Measured with a step timeout of 30 ms, two
+  retries and a remote call of 60 ms: 3 writes, and the run still failed; with `ctx.stepKey` as the
+  remote idempotency key, 1 write, and the run completed.
