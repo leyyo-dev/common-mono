@@ -643,11 +643,6 @@ See `docs/security-review-2026-11.md`.
 
 - [broker-431][low] Say in the README of `@leyyo/broker` what happens before the activation: a pushed delivery answers an unacknowledged unavailable outcome so the platform retries, a pull driver defers its first receive on `activationOutcome`, and Kafka replaces a consumer after a retryable start failure in the same group (`docs/pitfalls.md` of leyyo/common-mono has the text).
 
-### Outbox (the user, 2026-12-07)
-
-- [broker-432][mid] Point the README of `@leyyo/broker` to the outbox for a publish that must
-  follow a database write (outbox-4); leyyo/broker-mono itself never connects to a database.
-
 ## bucket
 
 ### Impala products (user, 2026-12-03)
