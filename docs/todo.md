@@ -643,6 +643,12 @@ See `docs/security-review-2026-11.md`.
 
 - [broker-431][low] Say in the README of `@leyyo/broker` what happens before the activation: a pushed delivery answers an unacknowledged unavailable outcome so the platform retries, a pull driver defers its first receive on `activationOutcome`, and Kafka replaces a consumer after a retryable start failure in the same group (`docs/pitfalls.md` of leyyo/common-mono has the text).
 
+### Stores (the user, 2026-12-07)
+
+- [broker-433][low] Decide the inbox of a consumer: drop a second copy of a message by its
+  `event-id` with a store of its own (`BrokerInboxRecords`, `docs/stores.md`) or through
+  `@Idempotent` of `@leyyo/caller-idempotency`, which reads a key from the data today.
+
 ## bucket
 
 ### Impala products (user, 2026-12-03)
@@ -754,6 +760,13 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [caller-360][low] Decide whether `@Idempotent` may keep a 5xx (nvl-t566): a 500 after the side effect
   frees the key, so the retry charges again; the README now names the way around it (an outbox, or
   work that is idempotent itself); NestJS's chapter has `storeIf`.
+
+### Stores (the user, 2026-12-07)
+
+- [caller-361][mid] Attach the idempotency store with `IdempotencyRecords` (`docs/stores.md`)
+  instead of `idempotency.use(...)`.
+- [caller-362][mid] Attach the session store with `SessionRecords` (`docs/stores.md`) instead of
+  `sessions.useStore(recordsSessionStore(...))`.
 
 ## cli
 
@@ -1008,6 +1021,11 @@ application attaches, tied to records; see its `docs/design.md`.
 - [cli-720][low] Remove or flag the TODO line `leyyo g controller` writes above the class once a
   route has `@Public()` or another access decorator (nvl-t513, vs-nestjs 2026-12-04): it stays
   and nothing says it is out of date.
+
+### Stores (the user, 2026-12-07)
+
+- [delayed-107][mid] Attach the delayed store with `DelayedRecords` (`docs/stores.md`) instead of
+  `delayedJobs.use(recordsDelayedStore(...))`.
 
 ## doc
 
@@ -1284,6 +1302,15 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 
 - [entity-799][low] Stop logging the raw ids and the isolation of `repo.across()` at `info` (`workspaces/base/src/repo.ts`): with `ids: 'given'` an id can be personal data (an email, a phone number) and the log masks only the fields it knows. Log the entity, the count, the caller and the isolation scope's names; put the ids at `debug`, or as a keyed digest when a correlation is needed.
 
+### Records contract (the user, 2026-12-07)
+
+- [entity-803][hot] Grow `RecordCollection` of `@leyyo/entity-records` into the one persistence
+  contract of leyyo's own stores (`docs/stores.md`, section 3), so each backend implements it once
+  and no area writes a store per backend: a view of a collection inside a transaction of its store,
+  `durable` or `ephemeral` per backend (a Redis backend as `ephemeral`), batch inserts, and the
+  decision of section 3.4 (a package of its own without `@leyyo/entity`). `upsert` and `modify`
+  are built (entity-t801, entity-t802).
+
 ### Outbox (the user, 2026-12-07)
 
 - [entity-800][mid] Move the outbox relay of `@leyyo/entity` onto the engine of `@leyyo/outbox`
@@ -1307,6 +1334,11 @@ The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11
 
 - [file-174][mid] Refuse unsafe entry names in `zipWriter` of `@leyyo/file-download`: today only empty, too long and repeated names are refused (`workspaces/download/src/zip/zip-writer.ts`), so `../x`, `/etc/x`, `C:x` and `a\\b` reach the archive and a client that unpacks it writes outside its folder (zip slip). Allow relative POSIX paths only: no `.`/`..` segments, no leading `/`, no drive prefix, no backslash; a name made from user input goes through `fileNames` first.
 - [file-175][low] Make the per-caller limit of `@leyyo/file-chunked` atomic: `countActive` and then `create` (`workspaces/chunked/src/upload-flow.ts`, `store.ts`) let concurrent posts of one caller all see a count under the limit (10 by default) and all open an upload. Reserve the slot in the store (a conditional insert or a transaction) and give it back when the multipart start fails.
+
+### Stores (the user, 2026-12-07)
+
+- [file-181][mid] Attach the chunk store with `ChunkedRecords` (`docs/stores.md`) and let
+  `ChunkedUploader` name it instead of taking the store in `.store(...)`.
 
 ## flow
 
@@ -1333,6 +1365,14 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 ### From the ChatGPT review (taken over 2026-12-07)
 
 - [flow-268][low] Give connectors an `AbortSignal` that the step's timeout aborts: a connector keeps running after its step timed out and only the retry knows (`workspaces/engine/src/step-runner.ts`), so a remote call has no way to stop. Pass the signal in the connector's call and document the step's key as the remote side's idempotency key (`docs/pitfalls.md` of leyyo/common-mono).
+
+### Stores (the user, 2026-12-07)
+
+- [flow-269][mid] Attach the stores of the flow engine with setups (`docs/stores.md`): runs,
+  blueprints, tasks and tables (`FlowRecords`, the stores of `@leyyo/flow-entity`) instead of
+  `flowEngine.use({ ... })` and `flowTasks.use(...)`.
+- [flow-270][mid] Give the saga's `RunStore` a records backend and a setup (`docs/stores.md`):
+  today it is kept in memory only (`sagas.use({ ... })`).
 
 ## graphdb
 
@@ -1603,6 +1643,12 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ## lock
 
 A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for every repo that holds a claim (review 2 finding family 5.1).
+
+### Stores (the user, 2026-12-07)
+
+- [lock-47][mid] Attach the lock stores with setups (`docs/stores.md`): `LockRecords` and
+  `LockCache` (`.create(name?).configure({ store | cache }).attach()`), `locks.attach(name, store)`
+  and `locks.attachMemory`; drop `locks.use(...)`, `recordsLockStore` and `cacheLockStore`.
 
 ## log
 
@@ -1909,6 +1955,11 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 - [protect-52][low] Refuse texts with lone surrogates (`!text.isWellFormed()`) in `checkPurpose`, `sign` and `verify` (`protector.ts` near 94, 149, 166, `crypto.ts` near 291): `Buffer.from(x, 'utf8')` turns `"\uD800"`, `"\uDFFF"` and `"�"` into the same bytes, so a signature of one verifies for the others and two purposes that differ only there share keys.
 - [protect-58][low] Refuse to start, or at least create no key, when the newest active key does not unwrap while older ones do: the check of protect-49 is only "no key unwraps" (`workspaces/base/src/key-ring.ts` near 313–331), so with a stale master list in a rotation `_need` answers `'now'` and `refresh` makes a new key (near 156–175 and 407–416), and the payloads of the skipped key fail as unknown (checked 2026-12-02).
 
+### Stores (the user, 2026-12-07)
+
+- [protect-60][mid] Attach the key store with `ProtectEntity` (`docs/stores.md`) instead of
+  `dataProtection.configure({ store: new EntityKeyStore() })`.
+
 ## pubsub
 
 - [pubsub-186][low] Add push delivery to pubsub-mono as broker-mono has it since 2026-11-28
@@ -2118,6 +2169,11 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   2026-12-04): a SIGTERM in the milliseconds a run ends closes the store first ("the lock of a run
   could not be freed", `StoreUnavailableError`), so `scheduler:running:<job>` stays 30 s and the
   next times and the misfire make-up are skipped; 3 of 14 stops.
+
+### Stores (the user, 2026-12-07)
+
+- [scheduler-331][mid] Attach the scheduler store with `SchedulerRecords` (`docs/stores.md`)
+  instead of `.scheduler({ store })` of the timing providers; `schedulers.attachMemory` for tests.
 
 ## search
 
@@ -2345,6 +2401,11 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 - [server-500][low] Give `@Upload` a count per field, like Multer's `fields()` `maxCount` (after
   server-490, 2026-12-04): today only the field, its size and the form's 100 files are checked;
   it needs `UploadOptions` in `@leyyo/common-http`.
+
+### Stores (the user, 2026-12-07)
+
+- [server-523][mid] Attach the signed link stores with `SignedLinkSql` and `SignedLinkDocument`
+  (`docs/stores.md`) instead of `signedLinks.use(sqlSignedLinkStore('main'))`.
 
 ## site
 
@@ -2691,6 +2752,14 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 ### From the ChatGPT review (taken over 2026-12-07)
 
 - [webhook-163][low] Warn when `@VerifyWebhook` runs on its default in-memory id store in a deployment with more than one replica: a signed delivery that reaches two pods runs its handler twice (GitHub and Shopify sign the body without a timestamp). Point to a shared store with an atomic claim (`workspaces/receiver/src/verify-webhook.ts`, `webhook-id-store.ts`; the README says it already, nothing tells the developer at run time).
+
+### Stores (the user, 2026-12-07)
+
+- [webhook-164][mid] Attach the webhook store with `WebhookRecords` (`docs/stores.md`) instead of
+  `webhooks.use(recordsWebhookStore(...))`.
+- [webhook-165][mid] Give the receiver a durable `WebhookIdStore` on the records
+  (`WebhookReceiverRecords`, `docs/stores.md`): today only the memory store exists, which serves
+  one pod, and the README leaves Redis or a table to the application.
 
 ## websocket
 
