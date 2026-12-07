@@ -1730,8 +1730,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
   written and after it was sent), as the other areas have.
 - [outbox-3][mid] Let `@leyyo/outbox-sql` claim with `FOR UPDATE SKIP LOCKED` on PostgreSQL and
   MySQL 8 instead of one conditional update per message, when a measurement shows the claims cost.
-- [outbox-4][mid] Add the webhook and HTTP targets of a message (broker and queue are built);
-  pub/sub and MQTT get none (at-most-once signals, the user 2026-12-07).
 - [outbox-5][mid] Write `@leyyo/outbox-document` on a connection of leyyo/document-mono, in the
   write's transaction; a driver without transactions is refused at attach.
 
@@ -1955,13 +1953,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 ### From the ChatGPT review (taken over 2026-12-07)
 
 - [queue-295][low] Let `queues.start()` after a `stop()` that timed out start again: it does nothing today, so a host restarted in the same process keeps its workers stopped. Clear the stop's state when its wait gave up, as `connections.resume()` of leyyo/core does since common-t1783.
-
-### Outbox (the user, 2026-12-07)
-
-- [queue-300][low] Remove the connection's own outbox table of `@leyyo/queue` (`.outbox({ sql })`,
-  `QueueOutbox`, `QueueOutboxOptions`, `QueueOutboxSettings`, `QUEUE_OUTBOX_TABLE`) in its next
-  major, not before 2027-06-07 (`QUEUE_OUTBOX_SUNSET`): deprecated on 2026-12-07 when `add` with
-  `tx` moved onto `@leyyo/outbox` (the user: keep it 6 months, as a stable package's deprecation).
 
 ## rule
 

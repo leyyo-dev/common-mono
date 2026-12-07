@@ -112,3 +112,7 @@ measures. Another agent is one more entry in `AGENTS`.
   later major and at least 6 months after it was deprecated; the `Sunset` header and the
   manifest's deprecation mark say the date. An experimental package may remove it in its next
   release, after a deprecation note.
+- **Before the first release on npm** (the user, 2026-12-07): nobody uses the packages yet, so
+  nothing is deprecated: an API that changes is changed or removed at once, with no deprecation,
+  sunset date or migration notes. The rule above applies from the first version published on
+  npm.
