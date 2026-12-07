@@ -1726,8 +1726,6 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 Decided by the user, 2026-12-07: an outbox area of its own in leyyo/outbox-mono (not in leyyo/core),
 attached like a data source, several by name; queue and entity move onto it, entity last.
 
-- [outbox-1][mid] Add `outboxes.hook(...)` to `@leyyo/outbox` (the hooks of a message before it is
-  written and after it was sent), as the other areas have.
 - [outbox-3][mid] Let `@leyyo/outbox-sql` claim with `FOR UPDATE SKIP LOCKED` on PostgreSQL and
   MySQL 8 instead of one conditional update per message, when a measurement shows the claims cost.
 - [outbox-5][mid] Write `@leyyo/outbox-document` on a connection of leyyo/document-mono, in the
