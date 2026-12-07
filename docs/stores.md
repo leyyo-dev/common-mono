@@ -102,19 +102,19 @@ backend implements it once instead of every area implementing every backend (tod
 (PostgreSQL, MySQL, SQL Server, Oracle, MongoDB, Couchbase, Cosmos DB, DynamoDB, Firestore,
 ClickHouse, memory), with the shared suite `recordStoreSuite`.
 
-| Part              | Calls                                                                                                    | State                    |
-| ----------------- | -------------------------------------------------------------------------------------------------------- | ------------------------ |
-| a source          | the backend's connection, opened late; `now()` (the store's clock); `ensure()` and `plan()` (the schema) | built (the entity store) |
-| keys              | `get`, `insertIfAbsent` (a taken key comes back), unique and partial indexes                             | built                    |
-| writes            | `update` and `remove` by revision (compare-and-set), races of the database written again                 | built                    |
-| read-change-write | `upsert`, `modify(key, change)` (counters, sets; again on a lost race)                                   | built 2026-12-07         |
-| queries           | `find({ where, orderBy, limit, offset, select })` and `count`, on indexed fields only                    | built                    |
-| work              | `claimDue({ limit, leaseMs, token })`: native (`SKIP LOCKED`, `READPAST`) or a CAS loop                  | built                    |
-| expiry            | a TTL field that reads as missing at once; `expire()` by a TTL index or a sweep                          | built                    |
-| capabilities      | `claimDue`, `expire`, `clock`: `native`, `fallback` or `none`                                            | built                    |
-| transactions      | a view of the collection inside a transaction of its store, for areas that write with the caller's work  | open (entity-803)        |
-| durability        | `durable` or `ephemeral` per backend; an area that needs `durable` refuses an `ephemeral` one            | open (entity-803)        |
-| batch writes      | several inserts in one call (the outbox, file chunks)                                                    | open (entity-803)        |
+| Part              | Calls                                                                                                     | State                    |
+| ----------------- | --------------------------------------------------------------------------------------------------------- | ------------------------ |
+| a source          | the backend's connection, opened late; `now()` (the store's clock); `ensure()` and `plan()` (the schema)  | built (the entity store) |
+| keys              | `get`, `insertIfAbsent` (a taken key comes back), unique and partial indexes                              | built                    |
+| writes            | `update` and `remove` by revision (compare-and-set), races of the database written again                  | built                    |
+| read-change-write | `upsert`, `modify(key, change)` (counters, sets; again on a lost race)                                    | built 2026-12-07         |
+| queries           | `find({ where, orderBy, limit, offset, select })` and `count`, on indexed fields only                     | built                    |
+| work              | `claimDue({ limit, leaseMs, token })`: native (`SKIP LOCKED`, `READPAST`) or a CAS loop                   | built                    |
+| expiry            | a TTL field that reads as missing at once; `expire()` by a TTL index or a sweep                           | built                    |
+| capabilities      | `claimDue`, `expire`, `clock`: `native`, `fallback` or `none`                                             | built                    |
+| transactions      | `join(tx)`: the collection inside a transaction of its store, for areas that write with the caller's work | built 2026-12-07         |
+| durability        | `durable` or `ephemeral` per backend; an area that needs `durable` refuses an `ephemeral` one             | open (entity-803)        |
+| batch writes      | several inserts in one call (the outbox, file chunks)                                                     | open (entity-803)        |
 
 ### 3.3 Decisions
 
@@ -151,5 +151,8 @@ ClickHouse, memory), with the shared suite `recordStoreSuite`.
 
 ### 3.5 Open
 
-- How the transaction of an area joins the caller's: the outbox joins an `@leyyo/sql`
-  transaction, the records a transaction of the record store; one view for both, or one per kind.
+- How an entity repository hands its transaction to an area, so a feature writes its records
+  with the repository's own write (a delayed job with the record it is tied to): the records have
+  the view (`join(tx)`, 2026-12-07), the repository has no way yet to share its transaction.
+  The outbox keeps the `@leyyo/sql` transaction of its kind: one view per kind of transaction,
+  since a record store transaction and an `@leyyo/sql` one are not the same work.

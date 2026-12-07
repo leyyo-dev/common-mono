@@ -2897,6 +2897,38 @@ late. Closing by default turns it into a 500 on the first call and a warning at 
 
 **common-u1754** cli-t711, server-t261
 
+## Records that are no entities, on the same stores (2026-12-07)
+
+**Situation.** A service has features that keep state without being entities: the lease of a lock,
+a job that waits, a webhook delivery, a session, the parts of an upload. Each wants to run on the
+database the service already has. While the record stores lived in leyyo/entity-mono, a service
+that only wanted a lock on PostgreSQL installed the entity package and everything it brings.
+
+**In NestJS.** Each library picks its own backend: BullMQ needs Redis, a session store its own
+adapter, a lock library another one. The service runs a second and a third store beside its
+database, or the team writes a table and its statements per feature and per database.
+
+**What Leyyo offers.** The record stores and their drivers are an area of their own,
+leyyo/record-mono: `@leyyo/record` (`RecordStore`, `recordStores`, `RecordStoreHost`) with one
+driver per database, and `RecordCollection`, a typed collection of system records with writes by
+revision, `upsert` and `modify`, queries on indexes, claims, expiry and the store's clock. A
+feature's store (`@leyyo/lock-records`, `@leyyo/delayed-records`, `@leyyo/webhook-records`, ...)
+depends on `@leyyo/record` only. `@leyyo/entity` builds its repositories on the same stores, so a
+service attaches one store by name and both find it.
+
+**Why it is shaped this way.** The records of these features have one shape (a key, a revision, a
+few indexed fields, a JSON body) and their queries are known before they run, so one contract fits
+them all and each database implements it once, instead of every feature implementing every
+database. The direction is one way: entity depends on record, never the other way round.
+
+**What it brings.**
+
+- A lock, a delayed job or a session on the service's own database, without the entity package.
+- One driver per database for every feature and for the entities; a new database is one package.
+- The same health check (`record-store-<name>`), schema step and start check for all of them.
+
+**common-u1786** entity-t385, entity-t700, entity-t801
+
 ## At parity with NestJS
 
 Some features of these packages work about as well in Nest, natively or with a well-known package,

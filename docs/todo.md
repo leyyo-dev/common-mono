@@ -1311,9 +1311,10 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
   - the Postgres runs of entity base fail entity-t590, t416, t419, t635 (also before the move).
   - move the site, nest-vs-leyyo-mono and the health example of `docs/site-home.md`
     (`entity-store-main`) to the record names; every leyyo package moved on 2026-12-07.
-  - the contract: a view of a collection inside a transaction of its store, `durable` or
-    `ephemeral` per backend (a Redis backend as `ephemeral`), batch inserts. `upsert` and `modify`
-    are built (entity-t801, entity-t802).
+  - the contract: `durable` or `ephemeral` per backend (a Redis backend as `ephemeral`), batch
+    inserts; a way for an entity repository to share its transaction with an area
+    (`docs/stores.md` 3.5). `upsert`, `modify` and the transaction view `join(tx)` are built
+    (entity-t801, entity-t802, entity-t805 to entity-t808).
 
 ### Outbox (the user, 2026-12-07)
 

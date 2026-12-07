@@ -1536,7 +1536,7 @@ The repository writes the lifecycle events itself (`record-created`, `-updated`,
 `-recovered`, `-removed`) with the record's id, revision, who and when, in the transaction of the
 write; a caller's own events go in the same transaction through `events`. Relays on every pod
 claim under CAS and keep the order per record; a failing event backs off and is parked after
-`OutboxSettings.maxAttempts` (10). Any entity store with transactions: SQL, Couchbase, MongoDB,
+`OutboxSettings.maxAttempts` (10). Any record store with transactions: SQL, Couchbase, MongoDB,
 Cosmos DB, DynamoDB, Firestore. Fair note: `@nestjs/outbox` has an inbox that drops redelivered
 messages and a dead-letter table with requeue; leyyo parks the event in place.
 
@@ -1645,7 +1645,7 @@ list() {
 }
 ```
 
-The record rule is part of every list of the call, on every entity store (SQL and documents). With
+The record rule is part of every list of the call, on every record store (SQL and documents). With
 `@AuthorizeRecord`, a record out of reach is a 404 like a missing one, and a write that would place
 a record outside the caller's reach is `RecordOutOfReachError` (403). A route with a rule but no
 installed filter, or a security provider that does not answer `recordSubject`, fails at start
@@ -1736,7 +1736,7 @@ ready() {
   "status": "DEGRADED",
   "timestamp": "2026-11-20T09:14:03.512Z",
   "components": {
-    "entity-store-main": {
+    "record-store-main": {
       "status": "UP",
       "critical": false,
       "durationMs": 2.41,
@@ -1897,7 +1897,7 @@ cookieJar.setSigned(ctx, 'sid', sessionId);
 Nest signs with the first secret and verifies with all (rotation); the value stays readable
 (`u-7f3a9c`). Leyyo encrypts with the key ring of `@leyyo/protect` (AES-256-GCM, purpose
 `caller.cookie` plus the cookie's name, so a value cannot be moved to another cookie), kept in the
-entity store and shared by every pod, its keys wrapped by the master keys; a key lives 90 days, the
+record store and shared by every pod, its keys wrapped by the master keys; a key lives 90 days, the
 next is made 2 days before and used 2 days after it is made; old cookies keep reading. Both values
 above were produced by the real code.
 
