@@ -1068,8 +1068,6 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ## doc
 
-- [doc-209][low] Describe the `custom` fields of a file property by a DTO: its FQN on the file property of the UI descriptor, so a client needs no JSON Schema reader for them (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
-  - Required (the user, 2026-12-10): a file property with `custom` fields must name their DTO; one without it is a developer error, so a client never needs a schema reader for them.
 - [doc-132][low] Show the key rules of a DTO or an interface (`RequiresAny`, `BanKeysEvery`, ...) in OpenAPI, as field rules are (`x-leyyo-rules`); and give `EntityApi`'s create body as a `$ref` to its derived component (`velo.orders.OrderCreate`) instead of inline, unless inline is meant (found by leyyo-site, 2026-11-26).
 - [doc-146][low] Include lazy classes in the AsyncAPI document and the hub's API-doc declaration:
   lazy listeners, workers, subscribers and socket gateways are missing (`registry.classesBy`),
@@ -1193,6 +1191,8 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 Postponed on 2026-11-01 while designing (see `design.md`).
 
+- [entity-815][] Let the lookup route load a tree level by level (asked by a UI client, 2026-12-10): a `parentId` query filter on `GET {api}/lookups/...` (absent or empty: the roots) and `parentId` and `hasChildren` on each item, so a remote lookup's tree never loads the whole list.
+- [entity-816][] Tell a list whether the caller may create a record of the entity (asked by a UI client, 2026-12-10): a list-level `actions` next to `pagination` (`['create']`), the way each item's `_actions` says edit and delete; clone follows create.
 - [entity-746][acc] Run `recordStoreSuite` of `@leyyo/record-testing` and the feature store suites on it (webhook, lock, caller idempotency and sessions, scheduler, delayed, file-chunked, flow) on Cosmos DB, Firestore and DynamoDB once an account is at hand (`DOCUMENT_COSMOS_*`, the Firestore and DynamoDB keys); memory, PostgreSQL, MySQL, SQL Server, Oracle, MongoDB and Couchbase pass (2026-12-02). Then drop their "not yet run" notes in the READMEs of the record stores. (Was entity-712.)
 - [entity-713][low] Add `entityContext.isolationValues()` to `@leyyo/entity`, the isolation values of the current call (never the identity), and drop the three ~20-line copies of that capture in flow-entity, flow-saga and delayed-entity (`entityJobIsolation`), found 2026-12-02 by common-1594.
 - [entity-654][low] Fill `UnitDimension` (`@leyyo/entity-types`, a placeholder since 2026-11-30, the user): a decorator like `@Exchange` that stores a quantity in every unit of its kind (`{ unit, quantity, values }`, no day of rates: units convert at fixed factors), with the unit lists and their factors (weight, length, volume, ...).
