@@ -1061,17 +1061,6 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ## doc
 
-- [doc-185][mid] Add the modes, the cards and the rest of the first design to the UI descriptor
-  (`uiOf` and `leyyo ui` of `@leyyo/doc` 2.0.34, `UiDescriptor` of `@leyyo/doc-types`; the
-  user, 2026-12-10):
-  - One descriptor with differences per mode, `modes: { create, edit, view, clone }` (the routes
-    of the CRUD helper), and the `form` context with them (today every field is in the form).
-  - A `card` context (the list on mobile).
-  - `placeholder` keys, and groups inside groups (`parent`, a cycle or an unknown parent a
-    developer error); `@Widget({ form })` gives only top-level sections today.
-  - `@Widget`'s `hint` and `info` are texts in the code, while the descriptor gives only the keys
-    (`property.<field>#hint`); decide whether they become flags with the texts in `en.json`
-    (the leyyo `txt` rule).
 - [doc-186][mid] Let a drag-and-drop designer change the UI descriptor (`uiOf` of `@leyyo/doc`) through an
   overlay, never the base the DTO defines (the user, 2026-12-10):
   - The overlay is a file next to the code (`src/assets/leyyo/ui/<fqn>.json`), committed and
