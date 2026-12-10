@@ -502,6 +502,9 @@ The same names go to every log line: `callAttributes` reads the call fields that
 `kind` and `correlationId`, which the span carries as `ctx.kind` and `ctx.correlationId`. A schema's
 `mapContext` is for the application's own values only: reading a field that names an attribute
 there is refused (`leyyo.core.log.attribute-mapped`, noted on the line).
+Its `read` masks a value the call marks as personal data; `read(key, { isClear: true })` gives it
+clear for that mapping only (an opaque user id kept filterable), and the same value elsewhere on the
+line stays masked (common-t1798).
 
 Log lines written in a span carry its `traceId` and `spanId` in their context. A transport that
 runs a unit of work without `compileHandler` (a GraphQL operation) starts and ends its span with

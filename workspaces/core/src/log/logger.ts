@@ -462,8 +462,11 @@ export class Logger {
     const context = readContext();
     let mapped: Readonly<Record<string, unknown>> | undefined;
     if (context !== undefined) {
-      const result = effectiveSchema(this._state).$leyyo.mapRecord(contextReader(), (value) =>
-        toLogValue(value, options, track),
+      const clearValues = new Set<unknown>();
+      const result = effectiveSchema(this._state).$leyyo.mapRecord(
+        contextReader(clearValues),
+        (value) =>
+          toLogValue(value, clearValues.size === 0 ? options : { ...options, clearValues }, track),
       );
       mapped = result.values;
       if (result.problem !== undefined) {
@@ -526,11 +529,12 @@ function readContext(): LogContext | undefined {
 }
 
 /**
- * Reads context values for `mapContext`; personal data comes back masked. A call field that names
+ * Reads context values for `mapContext`; personal data comes back masked unless read clear, and a
+ * value read clear is kept in `clearValues`, so the copy of the mapping leaves it unmasked. A call field that names
  * an attribute is written by the logger itself under that name, so mapping it again is refused.
  */
-function contextReader(): ContextReader {
-  return (key) => {
+function contextReader(clearValues: Set<unknown>): ContextReader {
+  return (key, readOptions) => {
     const attribute = callAttributes.attributeOf(key);
     if (attribute !== undefined) {
       throw new DeveloperError(
@@ -545,10 +549,14 @@ function contextReader(): ContextReader {
       );
     }
     const scope = callScope();
-    if (scope?.isPii?.(key) === true) {
+    if (scope?.isPii?.(key) === true && readOptions?.isClear !== true) {
       return scope.has(key) ? REDACTED : undefined;
     }
-    return scope?.find(key);
+    const value = scope?.find(key);
+    if (readOptions?.isClear === true && value !== undefined) {
+      clearValues.add(value);
+    }
+    return value;
   };
 }
 

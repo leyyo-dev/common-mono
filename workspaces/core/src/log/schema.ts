@@ -6,9 +6,21 @@ import type { REDACTED } from './value.ts';
 
 /**
  * Reads a context value for `mapContext`; a value the call scope marks as personal data comes
- * back masked.
+ * back masked, unless the mapping asks for it clear: `read(caller.tokens.userId, { isClear: true })`
+ * gives the value, and the line writes it where the mapping puts it, so an id stays filterable
+ * (log-67). Ask for it only for a value fit for every reader of the logs (an opaque id, never an
+ * email or a name); elsewhere on the line the value stays masked.
  */
-export type ContextReader = <T>(key: Token<T>) => T | typeof REDACTED | undefined;
+export type ContextReader = <T>(
+  key: Token<T>,
+  options?: ContextReadOptions,
+) => T | typeof REDACTED | undefined;
+
+/** How `ContextReader` reads a value. */
+export interface ContextReadOptions {
+  /** The value clear, also when the call scope marks it as personal data. */
+  readonly isClear?: boolean;
+}
 
 /**
  * What `mapContext` produced for one line.

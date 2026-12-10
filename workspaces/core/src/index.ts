@@ -880,6 +880,7 @@ export {
   LogSchemaProvider,
   LogSchemaSetup,
   type ContextReader,
+  type ContextReadOptions,
   type LogSchemaOptions,
   type LogSchemaSetupOptions,
 } from './log/schema.ts';

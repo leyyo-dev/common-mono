@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.176 (2026-12-10)
+
+core: a log schema mapping may read personal data clear (log-67)
+
 ## 2.0.175 (2026-12-10)
 
 core: asl.capture takes the active context once for several callbacks (server-560)

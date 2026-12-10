@@ -313,6 +313,40 @@ describe('logger', () => {
     assert.equal(lines[1]?.message, 'broken mapping');
   });
 
+  test('[common-t1798] a mapping that reads personal data clear writes it there only; elsewhere it stays masked', () => {
+    const lines = logger.$testCapture();
+    const userId = token<string>('test.log.userId');
+    const email = token<string>('test.log.clearEmail');
+    const values = new Map<Token<unknown>, unknown>([
+      [userId, 'u-7f3a'],
+      [email, 'a@b.c'],
+    ]);
+    knownPii.add('u-7f3a');
+    setCallScope({
+      isActive: true,
+      correlationId: 'corr-1',
+      kind: 'http',
+      contextId: 4,
+      contextPath: [1, 4],
+      run: (_kind, fn) => fn(),
+      set: () => undefined,
+      find: <T>(key: Token<T>) => values.get(key) as T | undefined,
+      has: (key) => values.has(key),
+      isPii: (key) => key === userId || key === email,
+    });
+    MapSchemaProvider.create()
+      .schema({
+        context: (read, to) => {
+          to.value('user', read(userId, { isClear: true }));
+          to.value('email', read(email));
+        },
+      })
+      .attach();
+    logger.info('in context', { owner: 'u-7f3a' });
+    testMatch.same(lines[0]?.mapped, { user: 'u-7f3a', email: '[Redacted]' });
+    testMatch.same(lines[0]?.fields, { owner: '[Redacted]' });
+  });
+
   test('[common-t841] one writer per process, with its own text line; a failing writer never throws', () => {
     const written: string[] = [];
     logger.setFormat('text');

@@ -191,6 +191,11 @@ export interface LogValueOptions {
   readonly isPiiKey: (key: string) => boolean;
   readonly limits: LogLimits;
   readonly shortenStack: (stack: string) => string;
+  /**
+   * Personal data values a log schema mapping read clear (`read(key, { isClear: true })`): they
+   * are not masked as known personal data in this value (log-67).
+   */
+  readonly clearValues?: ReadonlySet<unknown>;
 }
 
 /**
@@ -556,7 +561,7 @@ function toPlain(
 ): unknown {
   switch (typeof value) {
     case 'string':
-      if (knownPii.has(value)) {
+      if (knownPii.has(value) && options.clearValues?.has(value) !== true) {
         return REDACTED;
       }
       return maskPiiValue(value) ?? cut(maskText(value), options, track);
