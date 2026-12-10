@@ -1325,6 +1325,13 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 
 ## file
 
+- [file-231][mid] Add a chunk store on the file system to leyyo/file-mono (`@leyyo/file-chunked`,
+  like tus's FileStore): the upload records and chunks in a folder, durable across restarts, for a
+  service without a database; `memoryChunkStore()` is refused in production
+  (`leyyo.file.chunked.memory-in-production`), so today such a service has no store for chunked
+  uploads (vs-nestjs large-upload, 2026-12-10; the user set mid). Say in its docs that pods share
+  it only on a shared volume.
+
 ### Impala products (user, 2026-12-03)
 
 - [file-173][imp] Once impala-rd's export product holds code, connect leyyo to it: leyyo/file-mono
