@@ -1068,6 +1068,17 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ## doc
 
+- [doc-199][] Put the default of a field into the UI descriptor (`UiProperty.default`), so a new record starts with it instead of empty (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
+- [doc-200][] Put the front-end rules and pipes of a field into the UI descriptor, typed: rules `[{rule, options?}]`, pipes `[{pipe, mode, options?}]`, only those a browser can run (the backend still checks everything) (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
+- [doc-201][] Put the deprecated values of a field into the UI descriptor: `[{value, since?, removeIn?, use?}]` (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
+- [doc-202][] Put the target (FQN) and the kind of a relation on a ref/refs property of the UI descriptor (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
+- [doc-203][] Put the state machines of a DTO into the UI descriptor (states, transitions, the field they are on) (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
+- [doc-204][] Describe hidden-but-kept fields and conditional fields (shown when another field has a value) in the UI descriptor (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
+- [doc-205][] Put the value type of each property (string, number, boolean, object, array) into the UI descriptor, for editors that check a typed value (a YAML editor) (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
+- [doc-206][] Give each property and each DTO of the UI descriptor a description text key (`UiText`), next to `title`, `hint` and `info` (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
+- [doc-207][] Type the `options` of each widget: the option keys every `WidgetType` accepts, exported from doc-types (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
+- [doc-208][] Export the backend error body `{ name, message, params: { field? } }` as a type from a browser-safe package (doc-types or core's types), so a client reads it without importing Node code (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
+- [doc-209][] Describe the `custom` fields of a file property by a DTO: its FQN on the file property of the UI descriptor, so a client needs no JSON Schema reader for them (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
 - [doc-132][low] Show the key rules of a DTO or an interface (`RequiresAny`, `BanKeysEvery`, ...) in OpenAPI, as field rules are (`x-leyyo-rules`); and give `EntityApi`'s create body as a `$ref` to its derived component (`velo.orders.OrderCreate`) instead of inline, unless inline is meant (found by leyyo-site, 2026-11-26).
 - [doc-146][low] Include lazy classes in the AsyncAPI document and the hub's API-doc declaration:
   lazy listeners, workers, subscribers and socket gateways are missing (`registry.classesBy`),
