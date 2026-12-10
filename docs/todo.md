@@ -2034,7 +2034,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [queue-276][mid] Let an error end the retries of a job (nvl-t610): only a `ValidationError` is final today, so `leyyo.email.EmailRejectedError` (`550 5.1.1 No such user here`) is tried four times; a final mark on error classes (a static of the class, or the client errors other than 408 and 429) or a `job.giveUp(error)`, named in the README.
 - [queue-277][low] Shorten how long the job of a killed pg-boss worker waits on the defaults (nvl-t612): it waits for `QUEUE_PGBOSS_JOB_TIMEOUT_MS` (15 minutes); the test passes only with `QUEUE_PGBOSS_HEARTBEAT_SECONDS=10`. Turn the heartbeat on by default, or name it in the README.
 - [queue-279][low] Show the caller of a dispatcher in the README (signup-email finding 10): an object literal as the job's data fails `@typescript-eslint/no-unsafe-class-instance-assignment`, so the sample builds the input instance.
 - [queue-289][low] Run the outbox of `.outbox({ sql })` on SQL Server, Oracle and Spanner (after
