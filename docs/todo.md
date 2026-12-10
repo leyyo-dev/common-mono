@@ -1068,11 +1068,9 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ## doc
 
-- [doc-200][mid] Put the front-end rules and pipes of a field into the UI descriptor, typed: rules `[{rule, options?}]`, pipes `[{pipe, mode, options?}]`, only those a browser can run (the backend still checks everything) (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
 - [doc-201][low] Put the deprecated values of a field into the UI descriptor: `[{value, since?, removeIn?, use?}]` (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
 - [doc-205][low] Put the value type of each property (string, number, boolean, object, array) into the UI descriptor, for editors that check a typed value (a YAML editor) (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
 - [doc-206][low] Give each property and each DTO of the UI descriptor a description text key (`UiText`), next to `title`, `hint` and `info` (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
-- [doc-207][mid] Type the `options` of each widget: the option keys every `WidgetType` accepts, exported from doc-types (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
 - [doc-209][low] Describe the `custom` fields of a file property by a DTO: its FQN on the file property of the UI descriptor, so a client needs no JSON Schema reader for them (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
   - Required (the user, 2026-12-10): a file property with `custom` fields must name their DTO; one without it is a developer error, so a client never needs a schema reader for them.
 - [doc-132][low] Show the key rules of a DTO or an interface (`RequiresAny`, `BanKeysEvery`, ...) in OpenAPI, as field rules are (`x-leyyo-rules`); and give `EntityApi`'s create body as a `$ref` to its derived component (`velo.orders.OrderCreate`) instead of inline, unless inline is meant (found by leyyo-site, 2026-11-26).
