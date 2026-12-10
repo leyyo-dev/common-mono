@@ -1068,7 +1068,11 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ## doc
 
-- [doc-199][] Put the default of a field into the UI descriptor (`UiProperty.default`), so a new record starts with it instead of empty (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
+- [doc-199][] Put the default of a field into the UI descriptor (`UiProperty.default`), so a new record starts with it instead of empty (asked by a UI client of the descriptor, 2026-12-10; the user: use the existing default pipe, not a second declaration).
+  - Derived, never written by hand: from every pipe with `isDefault: true` on the field in the input direction (`@Default(x)`, `leyyo.rule.Default` of rule-mono; format defaults like `Integer<{ default: 10 }>`), the same value its `json-schema` part already writes as `default`.
+  - Only JSON values go out (as `isJsonValue` there): a Date as an ISO string; a Map or a Set is left out.
+  - Field initializers (`x = 10`) are defaults too: decide whether the descriptor reads them (one `new Dto()` while building) or the docs say only the pipe counts.
+  - A partial (PATCH) DTO has no default, as `PartialType` already drops it; the edit mode never fills it in.
 - [doc-200][] Put the front-end rules and pipes of a field into the UI descriptor, typed: rules `[{rule, options?}]`, pipes `[{pipe, mode, options?}]`, only those a browser can run (the backend still checks everything) (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
 - [doc-201][] Put the deprecated values of a field into the UI descriptor: `[{value, since?, removeIn?, use?}]` (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
 - [doc-202][] Put the target (FQN) and the kind of a relation on a ref/refs property of the UI descriptor (asked by a UI client of the descriptor, 2026-12-10; doc-types 2.0.3 has none of it).
