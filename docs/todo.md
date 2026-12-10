@@ -1607,7 +1607,7 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ## i18n
 
-- [i18n-141][] Take the variations of a read from the call's context fields, the way log-69 takes levels (the user, 2026-12-11): today the application writes a function (`variations: () => ({ tenant: [currentTenant()] })`); instead it names the dimensions by the fields of the `defineAslRules` sets, `variations: { tenant: 'tenant.id', device: 'client.device' }` (a primitive by its value, a DTO by a dotted path), and the client reads them from the call, once per call, kept in its context. The function stays for what no field holds.
+- [i18n-141][mid] Take the variations of a read from the call's context fields, the way log-69 takes levels (the user, 2026-12-11): today the application writes a function (`variations: () => ({ tenant: [currentTenant()] })`); instead it names the dimensions by the fields of the `defineAslRules` sets, `variations: { tenant: 'tenant.id', device: 'client.device' }` (a primitive by its value, a DTO by a dotted path), and the client reads them from the call, once per call, kept in its context. The function stays for what no field holds.
   - A `secret` field can't be a dimension (a developer error at setup): its value would go into the query of the read.
   - A `pii` field is a developer error too, and so is a field whose values are unbounded (`user.id`): every value would be a variation of its own in the client's cache and on the text server.
   - A dimension on a `propagate` field gives the same texts in every service the call passes; on another field only where the call enters, which `leyyo doctor` warns about (with cli-727's flags in the manifest).
