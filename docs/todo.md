@@ -1713,7 +1713,7 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 ## log
 
-- [log-69][] Add levels per call, by the call's context fields (`@leyyo/log-levels`; the user, 2026-12-11): a call whose context matches gets a more verbose level in every logger, with no logger name or FQN in the rule ("debug for the calls of tenant 42", "trace for this user's requests").
+- [log-69][mid] Add levels per call, by the call's context fields (`@leyyo/log-levels`; the user, 2026-12-11): a call whose context matches gets a more verbose level in every logger, with no logger name or FQN in the rule ("debug for the calls of tenant 42", "trace for this user's requests").
   - A list of its own beside the name rules: `logLevels.ota.setCallLevels([{ when: { 'tenant.id': '42' }, level: 'debug', ttlMs }], { actor, reason })`, in code `logLevels.setCallLevels`, in the environment `LOG_LEVELS_CALL=tenant.id:42=debug`. `when` names fields of the `defineAslRules` sets: a primitive by its value, a DTO by a dotted path (`user.id`); all conditions hold (AND), a list of values means one of them.
   - Matched once per call, when its context is made; the result is one level in the call's context, and a line uses the more verbose of its logger's level and the call's. Several matching rules: the most verbose. No call rules: no level in the context and no extra step on a line.
   - Only more verbose, never quieter (a context can't hide a tenant's lines); the audit loggers (`leyyo.audit` and below) are left out, as for OTA.
