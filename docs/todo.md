@@ -173,6 +173,13 @@ chosen yet, written `{domain}` here). The design, their links and the open quest
   same generator as `leyyo new` / `leyyo generate` turns into code, as a zip or with
   `leyyo new --from <blueprint-id>`; community plugins of market in its palette.
   - Outside review (2026-11-24): keep the blueprint in the repository (`leyyo.blueprint.json`), edit the code both ways with ts-morph (studio updates only the decorators and fields it owns, the hand-written code stays), group the palette by intent (data and types, validation and pipes, storage and queries, security and privacy), and open the result in a coding agent.
+- [common-1791][low] Build the UI designer in studio (common-55), when studio comes: drag and drop
+  on the UI descriptor of a DTO (`uiOf` of `@leyyo/doc`), saving only an overlay
+  (`src/assets/leyyo/ui-overlay/<fqn>.json`, `UiOverlay` of `@leyyo/doc-types`): groups and their
+  order, parents and layouts, the order of the fields, a widget among the field's `widgets`, the
+  text keys, the list and card views, narrower modes; never the base the DTO defines, which
+  `uiOf` refuses (`leyyo.doc.ui-overlay`) (the user, 2026-12-10: "sonra todo'ya ekle, studio
+  gelince").
 - [common-56][low] Decide whether to run an own npm registry (`registry.{domain}`): build-number and
   beta versions for early users, a mirror of npmjs, closed distribution of paid packages. If so,
   write it as a Leyyo service (tokens from `id`, tarballs on leyyo/bucket-mono, publish events to
