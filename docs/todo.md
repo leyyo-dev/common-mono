@@ -1711,7 +1711,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [log-66][low] Decide what the request lines say (nvl-t788, nvl-t791): the access line (`SERVER_SHOULD_LOG_ACCESS`, off by default) has the status, the handler's own line has none, and a 422 is logged only at debug (`handler refused the call`); a status on the handler's line, or the access line on by default with `log-ecs`.
-- [log-67][mid] Keep a user id mapped into ECS readable (nvl-t793): `user.id` mapped from `caller.tokens.userId` arrives as `[Redacted]`, so it cannot be filtered; the tokens are masked as a whole before the mapping reads them.
 - [log-68][low] Complete `ecs.buildTemplate()` (nvl-t799): it lacks `messaging.destination.partition.id` and `messaging.kafka.offset`, and returns no template name or index pattern.
 
 ## migrate
