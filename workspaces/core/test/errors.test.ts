@@ -17,6 +17,7 @@ import {
 } from '@leyyo/core';
 import { testMatch } from '@leyyo/core/testing';
 import { MAX_CAUSE_DEPTH } from '../src/errors/constants.ts';
+import { setOwn } from '../src/errors/param-tool.ts';
 
 class UserNotFoundError extends BaseError {
   static override readonly defParams: ErrorParams = { $status: 404, $code: 'USER_NOT_FOUND' };
@@ -663,6 +664,38 @@ describe('untrusted keys', () => {
     assert.equal((err.sensitive as { polluted?: unknown }).polluted, undefined);
     assert.equal(Object.getPrototypeOf(err.sensitive), Object.prototype);
     assert.ok(Object.hasOwn(err.sensitive, '__proto__'));
+  });
+
+  test('[common-t1792] setOwn makes an own field also where a prototype has the key: __proto__, a setter, a frozen value', () => {
+    const plain: Record<string, unknown> = {};
+    setOwn(plain, 'name', 1);
+    setOwn(plain, '__proto__', { polluted: 1 });
+    setOwn(plain, 'toString', 2);
+    assert.equal(Object.getPrototypeOf(plain), Object.prototype);
+    testMatch.same(Object.keys(plain), ['name', '__proto__', 'toString']);
+    let calls = 0;
+    class Guarded {
+      set code(_value: unknown) {
+        calls++;
+      }
+    }
+    Object.defineProperty(Guarded.prototype, 'fixed', { value: 'base', writable: false });
+    const guarded = new Guarded();
+    setOwn(guarded, 'code', 'x');
+    setOwn(guarded, 'fixed', 'y');
+    setOwn(guarded, 'other', 'z');
+    assert.equal(calls, 0);
+    testMatch.same(
+      Object.getOwnPropertyNames(guarded).map((k) => [k, Reflect.get(guarded, k) as unknown]),
+      [
+        ['code', 'x'],
+        ['fixed', 'y'],
+        ['other', 'z'],
+      ],
+    );
+    const bare = Object.create(null) as Record<string, unknown>;
+    setOwn(bare, '__proto__', 1);
+    assert.ok(Object.hasOwn(bare, '__proto__'));
   });
 });
 

@@ -10,6 +10,7 @@ import type { ErrorResponse, PublicError } from '../errors/types.ts';
 import { List } from '../types/list.ts';
 import { logger } from '../log/logger.ts';
 import { variants } from '../pipeline/variants.ts';
+import { setOwn } from '../errors/param-tool.ts';
 import type { AnyClass } from '../registry/registry.ts';
 
 const log = logger.named('leyyo.core.ErrorTexts');
@@ -50,80 +51,144 @@ export const HIDDEN_ERROR_NAMES: ReadonlySet<string> = new Set([
  * bigints strings; bytes (`Uint8Array`, `Buffer`) stay bytes. `undefined` fields are left out. Circular references are refused.
  */
 export function serialize(value: unknown): unknown {
-  return toPlain(value, new Map(), '$');
+  return new PlainWalk().plain(value);
 }
 
 /**
- * The plain form of `value`, found at `at` (`$.bikes[0].owner`); `path` holds the objects above
- * it with where each was found, so a back reference names both ends of its circle.
+ * One walk of `serialize`. The path of a value (`$.bikes[0].owner`) is built only when a circle is
+ * found: the walk keeps the keys above it on a stack and, for each object above, where on the
+ * stack it was, so a large answer pays no string per value (server-532, server-534).
  */
-function toPlain(value: unknown, path: Map<object, string>, at: string): unknown {
-  switch (typeof value) {
-    case 'bigint':
-      return value.toString();
-    case 'function':
-    case 'symbol':
-      return undefined;
-    case 'undefined':
-    case 'string':
-    case 'number':
-    case 'boolean':
+class PlainWalk {
+  /** The keys from the top to the value being walked. */
+  private readonly _keys: (string | number)[] = [];
+  /** The objects above the value, with the length of `_keys` where each was found. */
+  private readonly _above = new Map<object, number>();
+  /** The fields a class adds on the wire (`variants`), read once per class in a walk. */
+  private readonly _wireFields = new Map<unknown, readonly VariantFieldRule[]>();
+
+  plain(value: unknown): unknown {
+    switch (typeof value) {
+      case 'bigint':
+        return value.toString();
+      case 'function':
+      case 'symbol':
+        return undefined;
+      case 'undefined':
+      case 'string':
+      case 'number':
+      case 'boolean':
+        return value;
+      case 'object':
+        break;
+    }
+    if (value === null) {
+      return null;
+    }
+    if (value instanceof Date) {
+      return Number.isNaN(value.getTime()) ? null : value.toISOString();
+    }
+    // Bytes (a file to download) go out as they are; the transport writes them.
+    if (value instanceof Uint8Array) {
       return value;
-    case 'object':
-      break;
+    }
+    const above = this._above.get(value);
+    if (above !== undefined) {
+      this._circle(above);
+    }
+    this._above.set(value, this._keys.length);
+    try {
+      if (Array.isArray(value)) {
+        return this._items(value);
+      }
+      if (value instanceof List || value instanceof Set) {
+        return this._items([...(value as Iterable<unknown>)]);
+      }
+      if (value instanceof Map) {
+        const plain: Record<string, unknown> = {};
+        for (const [key, item] of value as Map<unknown, unknown>) {
+          this._field(plain, String(key), item);
+        }
+        return plain;
+      }
+      const plain: Record<string, unknown> = {};
+      const fields = value as Record<string, unknown>;
+      for (const key of Object.keys(fields)) {
+        this._field(plain, key, fields[key]);
+      }
+      // A field on the wire only (`variants.define('kind', ...)` for a type without `kind`).
+      const cls = (value as { constructor?: unknown }).constructor;
+      if (typeof cls === 'function' && cls !== Object) {
+        for (const rule of this._wireFieldsOf(cls as AnyClass)) {
+          if (!(rule.field in plain)) {
+            plain[rule.field] = rule.value;
+          }
+        }
+      }
+      return plain;
+    } finally {
+      this._above.delete(value);
+    }
   }
-  if (value === null) {
-    return null;
+
+  /** The plain items of a list; an item with no plain form is `null`. */
+  private _items(items: readonly unknown[]): unknown[] {
+    const plain: unknown[] = new Array<unknown>(items.length);
+    for (let index = 0; index < items.length; index++) {
+      this._keys.push(index);
+      plain[index] = this.plain(items[index]) ?? null;
+      this._keys.pop();
+    }
+    return plain;
   }
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? null : value.toISOString();
+
+  /** Sets the plain form of a field; a field with none (`undefined`, a function) is left out. */
+  private _field(plain: Record<string, unknown>, key: string, item: unknown): void {
+    this._keys.push(key);
+    const converted = this.plain(item);
+    this._keys.pop();
+    if (converted !== undefined) {
+      setOwn(plain, key, converted);
+    }
   }
-  // Bytes (a file to download) go out as they are; the transport writes them.
-  if (value instanceof Uint8Array) {
-    return value;
+
+  private _wireFieldsOf(cls: AnyClass): readonly VariantFieldRule[] {
+    let rules = this._wireFields.get(cls);
+    if (rules === undefined) {
+      rules = variants.of(cls).filter((r): r is VariantFieldRule => 'field' in r);
+      this._wireFields.set(cls, rules);
+    }
+    return rules;
   }
-  const above = path.get(value);
-  if (above !== undefined) {
+
+  /** The path of the first `length` keys: `$.bikes[0].owner`. */
+  private _path(length: number): string {
+    let at = '$';
+    for (const key of this._keys.slice(0, length)) {
+      at += typeof key === 'number' ? `[${String(key)}]` : `.${key}`;
+    }
+    return at;
+  }
+
+  /** Refuses the value found again, naming both ends of its circle. */
+  private _circle(above: number): never {
+    const at = this._path(this._keys.length);
+    const target = this._path(above);
     throw new DeveloperError(
       'leyyo.core.handler.circular-output',
-      `Output has a circular reference: ${at} is ${above} again`,
+      `Output has a circular reference: ${at} is ${target} again`,
       {
         path: at,
-        target: above,
+        target,
         hint: 'The output is turned into plain JSON-like data; an object that contains itself never ends.',
         fix: 'Return a tree without back references (e.g. an id instead of the parent object), or declare an @Output DTO that leaves the back reference out.',
       },
     );
   }
-  path.set(value, at);
-  try {
-    if (Array.isArray(value) || value instanceof List || value instanceof Set) {
-      return [...(value as Iterable<unknown>)].map(
-        (item, index) => toPlain(item, path, `${at}[${String(index)}]`) ?? null,
-      );
-    }
-    const entries =
-      value instanceof Map ? [...(value as Map<unknown, unknown>)] : Object.entries(value);
-    const plain: Record<string, unknown> = Object.fromEntries(
-      entries.flatMap(([key, item]) => {
-        const converted = toPlain(item, path, `${at}.${String(key)}`);
-        return converted === undefined ? [] : [[String(key), converted]];
-      }),
-    );
-    // A field on the wire only (`variants.define('kind', ...)` for a type without `kind`).
-    const cls = (value as { constructor?: unknown }).constructor;
-    if (typeof cls === 'function' && cls !== Object && !(value instanceof Map)) {
-      for (const rule of variants.of(cls as AnyClass)) {
-        if ('field' in rule && !(rule.field in plain)) {
-          plain[rule.field] = rule.value;
-        }
-      }
-    }
-    return plain;
-  } finally {
-    path.delete(value);
-  }
 }
+
+/** A field a type adds on the wire (`variants.define`). */
+type VariantFieldRule = Extract<ReturnType<typeof variants.of>[number], { field: string }>;
 
 /** What a handler call ended with, ready for a transport to send. */
 export type HandlerResult =

@@ -123,9 +123,16 @@ function isSent(field: FieldSpec, mode: 'response' | 'log', options: ViewOptions
 /** The FQN of `@Secret`; the pipeline knows it by name, so it doesn't depend on the config module. */
 const SECRET_FQN = 'leyyo.core.Secret';
 
-/** Whether a field carries `@Secret`. */
+/** Whether a field carries `@Secret`, found once per field (server-532). */
+const secrets = new WeakMap<FieldSpec, boolean>();
+
 function isSecret(field: FieldSpec): boolean {
-  return field.pipes.get('log')?.some((pipe) => pipe.spec.fqn === SECRET_FQN) === true;
+  let is = secrets.get(field);
+  if (is === undefined) {
+    is = field.pipes.get('log')?.some((pipe) => pipe.spec.fqn === SECRET_FQN) === true;
+    secrets.set(field, is);
+  }
+  return is;
 }
 
 /** The fields of a DTO by name, made once per class (`fieldsOf` is cached too). */
@@ -204,7 +211,7 @@ function copy(
   const isVisible =
     dto && mode === 'response' ? fieldGuard.viewerOf(cls as AnyClass, options.caller) : undefined;
   for (const key of Object.keys(value)) {
-    const item = copy((value as Record<string, unknown>)[key], mode, seen, options, depth + 1);
+    // A field that does not leave is never copied.
     const field: FieldSpec | undefined = fields?.get(key);
     if (field !== undefined && !isSent(field, mode, options)) {
       continue;
@@ -212,10 +219,12 @@ function copy(
     if (isVisible !== undefined && !isVisible(key)) {
       continue;
     }
+    const item = copy((value as Record<string, unknown>)[key], mode, seen, options, depth + 1);
+    const pipes = field?.pipes.get(mode);
     let result =
-      field === undefined
+      field === undefined || pipes === undefined || pipes.length === 0
         ? item
-        : runPipes(item, field.pipes.get(mode), mode, {
+        : runPipes(item, pipes, mode, {
             owner: cls as AnyClass,
             name: key,
             node: field.node,

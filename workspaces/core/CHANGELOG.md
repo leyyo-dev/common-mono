@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.171 (2026-12-10)
+
+core: cut the output check of a large answer by about half (cast, transform, serialize, setOwn)
+
 ## 2.0.170 (2026-12-10)
 
 core: bytes, blobs and streams are leaves of the depth walk of unknown input

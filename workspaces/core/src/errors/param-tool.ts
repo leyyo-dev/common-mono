@@ -2,12 +2,45 @@ import type { ErrorClass } from './kind.ts';
 import type { ErrorParams } from './types.ts';
 import { isPlainObject } from '../constants.ts';
 
+/** Whether a key may be assigned on objects of a prototype, by prototype and key. */
+const assignable = new WeakMap<object, Map<PropertyKey, boolean>>();
+
+/**
+ * Whether an assignment of `key` on an object of `proto` makes an own field, as `defineProperty`
+ * would: nothing of that name on its prototypes (an accessor of a DTO, a frozen inherited value).
+ * Read once per prototype and key; a prototype changed later is not seen.
+ */
+function isAssignable(proto: object, key: PropertyKey): boolean {
+  let keys = assignable.get(proto);
+  if (keys === undefined) {
+    keys = new Map();
+    assignable.set(proto, keys);
+  }
+  let is = keys.get(key);
+  if (is === undefined) {
+    is = !(key in proto);
+    keys.set(key, is);
+  }
+  return is;
+}
+
 /**
  * Sets an own, enumerable property. Unlike `target[key] = value`, a `__proto__` key (e.g. from
  * parsed JSON) stays a plain field instead of replacing the prototype of `target`.
  * @internal
  */
 export function setOwn(target: object, key: PropertyKey, value: unknown): void {
+  // A plain assignment is many times faster and does the same when no prototype of the target has
+  // the key: `__proto__` (an accessor of Object.prototype), a setter of a class or a frozen
+  // inherited value still go through defineProperty (server-532).
+  const proto = Object.getPrototypeOf(target) as object | null;
+  if (
+    proto === null ||
+    (proto === Object.prototype ? !(key in Object.prototype) : isAssignable(proto, key))
+  ) {
+    (target as Record<PropertyKey, unknown>)[key] = value;
+    return;
+  }
   Object.defineProperty(target, key, {
     value,
     writable: true,

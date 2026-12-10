@@ -7,7 +7,15 @@ import { substituteType, type TypeNode } from '../types/node.ts';
 import { FAILED, type DeferredField, type TypeDef } from '../types/walk.ts';
 import { RuleViolationError } from './rule-violation.error.ts';
 import { logger } from '../log/logger.ts';
-import { classRulesOf, extraModeOf, fieldsOf, genericsOf, isDto, isShape } from './rules.ts';
+import {
+  classRulesOf,
+  extraModeOf,
+  fieldsOf,
+  genericsOf,
+  isDto,
+  isShape,
+  type FieldSpec,
+} from './rules.ts';
 
 const log = logger.named('leyyo.core.Dto');
 
@@ -153,14 +161,7 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
             name: field.name,
             node: fieldNode(field.node, args),
             parent: input,
-            ...(ctx.mode === 'cast'
-              ? {
-                  output,
-                  defer: (work: DeferredField) => {
-                    deferred.push({ name: field.name, work });
-                  },
-                }
-              : {}),
+            ...(ctx.mode === 'cast' ? { output, defer: deferInto(deferred, field.name) } : {}),
           }),
         );
         if (result === FAILED) {
@@ -190,24 +191,25 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
           }
         });
       }
-      if (ctx.mode === 'cast') {
-        const known = new Set(fields.map((f) => f.name));
-        const extra = inputKeys.filter((k) => !known.has(k));
+      const extra = ctx.mode === 'cast' ? extraKeys(inputKeys, fields) : [];
+      if (extra.length > 0) {
+        // Read only when there are extra keys: three registry reads per object of a large
+        // answer otherwise (server-532).
         const mode = extraModeOf(cls) ?? ctx.extra;
         // `reject` is about what a caller sends: on output the undeclared fields are dropped (a
         // new column of a row never breaks an answer; the user, 2026-11-20, todo [128]).
-        if (extra.length > 0 && mode === 'reject' && ctx.side === 'input') {
+        if (mode === 'reject' && ctx.side === 'input') {
           for (const key of extra) {
             ctx.at(key, () => ctx.fail('nothing', input[key], 'unknown field'));
           }
           hasFailed = true;
-        } else if (extra.length > 0 && mode === 'allow') {
+        } else if (mode === 'allow') {
           // An own property even for `__proto__`: a plain assignment would swap the prototype of
           // the instance with what the caller sent.
           for (const key of extra) {
             setOwn(output, key, input[key]);
           }
-        } else if (extra.length > 0) {
+        } else {
           logDropped(cls, name, extra, ctx.side);
         }
       }
@@ -235,6 +237,34 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
       }
       return hasFailed ? FAILED : output;
     },
+  };
+}
+
+/** The names of the fields of a DTO, made once per list of fields (`fieldsOf` keeps it). */
+const fieldNames = new WeakMap<readonly FieldSpec[], ReadonlySet<string>>();
+
+/** The keys of an input that are no field of the DTO. */
+function extraKeys(inputKeys: readonly string[], fields: readonly FieldSpec[]): readonly string[] {
+  let names = fieldNames.get(fields);
+  if (names === undefined) {
+    names = new Set(fields.map((f) => f.name));
+    fieldNames.set(fields, names);
+  }
+  const known = names;
+  return inputKeys.filter((k) => !known.has(k));
+}
+
+/**
+ * The `defer` of a field: puts its work on the list of the object. A function that returns the
+ * callback, not an arrow in the object literal, which the bundle (esbuild `keepNames`) would name
+ * with a `defineProperty` per field of every object cast (server-532).
+ */
+function deferInto(
+  deferred: { readonly name: string; readonly work: DeferredField }[],
+  name: string,
+): (work: DeferredField) => void {
+  return (work) => {
+    deferred.push({ name, work });
   };
 }
 
