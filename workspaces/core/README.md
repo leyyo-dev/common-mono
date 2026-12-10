@@ -2581,6 +2581,14 @@ is not checked`); a union's trial of a member stops at its first problem. `cast`
   as they came, out of its reach. A copy that throws (a pipe, a getter, a Proxy) writes `[Unreadable]` for the
   field, never the value (common-t1465). The `response` copy has no such limit.
 
+## Wire types (`@leyyo/core/wire`)
+
+The shapes core sends, as types only, for a front end or another runtime that must not load core
+(it runs on Node.js): `ErrorResponse` (the body of an error answer: `name`, `message`, `params`,
+`status`, `time`, `correlation`, `services`, and `items` of a `MultipleError`), `PublicError`,
+`ErrorItem`, `ErrorParams`. Import them with `import type { ErrorResponse } from
+'@leyyo/core/wire'`; the module imports nothing of Node.js or of core (doc-208, common-t1794).
+
 ## Editor features (`@leyyo/core/editor`)
 
 `@leyyo/cli-ts`, the TypeScript plugin of the leyyo CLI, loads `@leyyo/core/editor` through

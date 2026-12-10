@@ -18,6 +18,8 @@ import {
 import { testMatch } from '@leyyo/core/testing';
 import { MAX_CAUSE_DEPTH } from '../src/errors/constants.ts';
 import { setOwn } from '../src/errors/param-tool.ts';
+import type { ErrorResponse } from '@leyyo/core/wire';
+import { readFileSync } from 'node:fs';
 
 class UserNotFoundError extends BaseError {
   static override readonly defParams: ErrorParams = { $status: 404, $code: 'USER_NOT_FOUND' };
@@ -914,5 +916,23 @@ describe('the status of a wrapped error', () => {
     } finally {
       logger.$testReset();
     }
+  });
+});
+
+describe('the wire types', () => {
+  test('[common-t1794] @leyyo/core/wire gives the error answer as types only, importing nothing of Node.js or core', () => {
+    const answer: ErrorResponse = {
+      name: 'leyyo.core.ValidationError',
+      message: 'Invalid',
+      params: { field: 'name' },
+      status: 422,
+      time: 0,
+    };
+    assert.equal(answer.params['field'], 'name');
+    const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
+    const imports = (text: string): string[] =>
+      [...text.matchAll(/^(?:import|export)[^;]*? from '([^']+)'/gm)].map((m) => m[1] ?? '');
+    testMatch.same(imports(read('../src/wire.ts')), ['./errors/types.ts']);
+    testMatch.same(imports(read('../src/errors/types.ts')), []);
   });
 });

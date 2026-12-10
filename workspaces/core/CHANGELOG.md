@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.173 (2026-12-10)
+
+core: @leyyo/core/wire, the error answer as types only for a front end (doc-208)
+
 ## 2.0.172 (2026-12-10)
 
 core: share in the response form what nothing changes, one copy less per answer

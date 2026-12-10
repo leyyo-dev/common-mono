@@ -39,6 +39,10 @@ const ENTRIES = { 'worker-main': 'src/isolated/worker-main.ts' };
 for (const [key, target] of Object.entries(PKG.exports)) {
   const source = target['@leyyo/source'];
   const built = target.default;
+  // An entry of types only (`./wire`) has no code to bundle.
+  if (built === undefined && typeof target.types === 'string') {
+    continue;
+  }
   if (typeof source !== 'string' || typeof built !== 'string') {
     console.error(`bundle-core: exports["${key}"] needs "@leyyo/source" and "default"`);
     process.exit(1);

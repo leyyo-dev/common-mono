@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/core",
-  "version": "2.0.172",
+  "version": "2.0.173",
   "description": "Leyyo core for Node.js: decorator registry, type system, DI, lifecycle, handler pipeline, async local storage, config, logging",
   "keywords": [
     "leyyo",
@@ -47,6 +47,10 @@
       "@leyyo/source": "./src/editor/index.ts",
       "types": "./dist/editor/index.d.ts",
       "default": "./dist/editor/index.js"
+    },
+    "./wire": {
+      "@leyyo/source": "./src/wire.ts",
+      "types": "./dist/wire.d.ts"
     }
   },
   "files": [

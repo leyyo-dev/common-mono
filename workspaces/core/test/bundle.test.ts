@@ -72,9 +72,12 @@ describe('bundle of the core', () => {
       'worker-main.js',
     ]);
     const pkg = JSON.parse(readFileSync(join(CORE, 'package.json'), 'utf8')) as {
-      exports: Record<string, { default: string }>;
+      exports: Record<string, { default?: string }>;
     };
-    for (const target of Object.values(pkg.exports)) {
+    // An entry of types only (`./wire`) has no file to bundle.
+    for (const target of Object.values(pkg.exports).flatMap((t) =>
+      t.default === undefined ? [] : [{ default: t.default }],
+    )) {
       assert.ok(entries.includes(target.default.replace(/^\.\/dist\//, '')), target.default);
     }
     assert.ok(scripts.length > entries.length, 'the entries share chunks');
