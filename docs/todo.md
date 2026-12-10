@@ -771,12 +771,21 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ## cli
 
-- [cli-727][mid] Show the flags of the context fields: write `propagate`, `pii`, `render`,
-  `attribute` and `kinds` of every field of a `defineAslRules` set into `leyyo.manifest.json`
-  (today only name, type, optional, secret), and let `leyyo list asl` list the fields with them,
-  so a developer sees which values a service carries in the W3C `baggage` header (with `--deps`,
-  of its dependencies too: `leyyo.core.Call.language`, `.locale`) without reading the sources
-  (the user, 2026-12-10).
+- [cli-727][mid] Show the context fields in `leyyo.manifest.json` and `leyyo list asl` (the user,
+  2026-12-10):
+  - Every field of a `defineAslRules` set gets its flags in the manifest: `propagate`, `pii`,
+    `render`, `attribute`, `kinds` (today only name, type, optional, secret).
+  - A field's type is written as its FQN; the properties of a DTO are never copied (they are in
+    the DTO's own entry, maybe in another package's manifest). Only an unnamed inline type
+    (`{ id: string }`) or a type without a manifest gets its shape inline.
+  - A field marked `propagate` gets how it travels: its `baggage` key (`leyyo.core.Call.locale`),
+    the encoding (percent-encoded JSON) and how an inbound value is taken (trusted or suggested,
+    `PROPAGATION_TRUSTED_KINDS`). No separate propagation list: it is a filter of the fields.
+  - `leyyo list asl` lists the fields with their flags; `--expand` opens a DTO type from the
+    manifests (`--deps` already reads them), `--propagated` shows only what goes into `baggage`.
+  - `leyyo doctor` warns on a field that is both `pii` and `propagate` (personal data in a
+    header to every service, OpenTelemetry advises against it) and on a propagated type whose
+    size has no bound (see the baggage bound item of core).
 
 - [cli-1][low] Generate the hand-written units (`defineUnit`) of `@leyyo/build` from the manifest too
   (user, 2026-11-06); a `@Lazy()` class already gets its unit from `leyyo gen`'s
