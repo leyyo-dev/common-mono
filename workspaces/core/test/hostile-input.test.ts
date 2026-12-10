@@ -63,6 +63,22 @@ describe('the log copy of hostile input', () => {
     assert.notEqual(fields.patient['diagnosis'], 'hiv');
   });
 
+  test('[common-t1789] bytes and streams in an unknown field are leaves: not walked, kept as they are', () => {
+    // 32 MiB: walked as an object it took about 300 ms and 260 MiB (`Object.values`).
+    const bytes = new Uint8Array(32 * 1024 * 1024);
+    const startedAt = performance.now();
+    const read = parseInput<Patient>({ salary: 1, diagnosis: 'x', meta: bytes }, Patient);
+    const tookMs = performance.now() - startedAt;
+    assert.equal(read.meta, bytes);
+    assert.ok(tookMs < 100, String(tookMs));
+    // A stream's own fields are its state, not the caller's data: its depth is not measured.
+    const stream = { pipe: () => undefined, state: nested(4_000, (inner) => [inner], 'leaf') };
+    assert.equal(
+      parseInput<Patient>({ salary: 1, diagnosis: 'x', meta: stream }, Patient).meta,
+      stream,
+    );
+  });
+
   test('[common-t1465] a pipe that throws while the copy is made logs a placeholder, never the value', () => {
     const lines = logger.$testCapture();
     let isBroken = false;

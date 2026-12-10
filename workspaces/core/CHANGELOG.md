@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.170 (2026-12-10)
+
+core: bytes, blobs and streams are leaves of the depth walk of unknown input
+
 ## 2.0.169 (2026-12-10)
 
 core: keep effective decorators until the registry changes; answer a loaded config section at once; todo: slow-client and x-leyyo items

@@ -473,6 +473,11 @@ export class WalkContext {
         continue;
       }
       seen.add(current);
+      // Bytes and streams are leaves: `Object.values` of an 8 MiB chunk made 8 million numbers
+      // (64 ms and 65 MiB per tus chunk, vs-nestjs 2026-12-10).
+      if (isOpaqueLeaf(current)) {
+        continue;
+      }
       for (const child of Array.isArray(current) ? current : Object.values(current)) {
         if (typeof child === 'object' && child !== null) {
           stack.push([child as object, depth + 1]);
@@ -787,4 +792,16 @@ function arrayRef(node: ArrayNode): RefNode {
     arrayRefs.set(node, ref);
   }
   return ref;
+}
+
+/** Values `opaque` never walks into: bytes (typed arrays, `Buffer`, `ArrayBuffer`), blobs, streams. */
+function isOpaqueLeaf(value: object): boolean {
+  return (
+    ArrayBuffer.isView(value) ||
+    value instanceof ArrayBuffer ||
+    (typeof SharedArrayBuffer !== 'undefined' && value instanceof SharedArrayBuffer) ||
+    (typeof Blob !== 'undefined' && value instanceof Blob) ||
+    typeof (value as { pipe?: unknown }).pipe === 'function' ||
+    typeof (value as { getReader?: unknown }).getReader === 'function'
+  );
 }
