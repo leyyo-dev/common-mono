@@ -1,6 +1,7 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  DeveloperError,
   appCall,
   asl,
   AUTH_TOKEN,
@@ -94,6 +95,34 @@ describe('contexts', () => {
     assert.equal(
       asl.run('event', () => asl.correlationId, { correlationId: 'given' }),
       'given',
+    );
+  });
+
+  test('[common-t1796] capture runs work in the context it was taken in, later and elsewhere', async () => {
+    const inCall = asl.run('http', () => {
+      asl.set(TENANT, 'captured');
+      return asl.capture();
+    });
+    assert.equal(
+      inCall(() => asl.find(TENANT)),
+      'captured',
+    );
+    await asl.run('http', async () => {
+      asl.set(TENANT, 'other');
+      await Promise.resolve();
+      assert.equal(
+        inCall(() => asl.find(TENANT)),
+        'captured',
+      );
+      assert.equal(asl.find(TENANT), 'other');
+    });
+    assert.equal(
+      testTool.codeOf(() => {
+        inCall(() => {
+          throw new DeveloperError('test.thrown', 'thrown');
+        });
+      }),
+      'test.thrown',
     );
   });
 

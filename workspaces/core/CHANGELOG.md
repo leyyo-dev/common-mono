@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.175 (2026-12-10)
+
+core: asl.capture takes the active context once for several callbacks (server-560)
+
 ## 2.0.174 (2026-12-10)
 
 core: @Transitions, the states of a field and the moves between them as data (doc-203)
