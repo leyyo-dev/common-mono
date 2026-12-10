@@ -38,7 +38,7 @@
   "pubsub": 230,
   "queue": 313,
   "record": 9,
-  "rule": 226,
+  "rule": 227,
   "saga": 59,
   "samples": 21,
   "scanner": 125,
