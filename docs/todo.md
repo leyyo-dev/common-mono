@@ -1061,12 +1061,6 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ## doc
 
-- [doc-181][mid] Move `FormLayout`, `LEYYO_KEYWORD`, the shapes of `x-leyyo` and the widget names
-  (doc-180) into a browser-safe types package (no Node imports), so front ends import them
-  instead of keeping copies; `@leyyo/doc` re-exports them (asked by a front end, the user approved,
-  2026-12-10). `CurrencyCode`, `CurrencyCodeItems` and `ExchangeCurrency` of `@leyyo/caller-geo`
-  go there too (the currency and multi-money boxes need them in the browser; their names come
-  from `Intl.DisplayNames`, the texts stay in caller-geo).
 
 - [doc-132][low] Show the key rules of a DTO or an interface (`RequiresAny`, `BanKeysEvery`, ...) in OpenAPI, as field rules are (`x-leyyo-rules`); and give `EntityApi`'s create body as a `$ref` to its derived component (`velo.orders.OrderCreate`) instead of inline, unless inline is meant (found by leyyo-site, 2026-11-26).
 - [doc-146][low] Include lazy classes in the AsyncAPI document and the hub's API-doc declaration:
