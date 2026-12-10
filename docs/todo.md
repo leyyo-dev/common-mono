@@ -1061,20 +1061,6 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ## doc
 
-- [doc-186][mid] Let a drag-and-drop designer change the UI descriptor (`uiOf` of `@leyyo/doc`) through an
-  overlay, never the base the DTO defines (the user, 2026-12-10):
-  - The overlay is a file next to the code (`src/assets/leyyo/ui/<fqn>.json`), committed and
-    reviewed; the descriptor is the generated one with the overlay on top, its `hash` covers both.
-  - It changes only the view: groups, order, the group of a field, the text keys, the list and
-    card views, and the widget. Never the fields, their types, rules, `required`, `readOnly`,
-    relations or filter operators; trying is an error at build.
-  - The widget: fixed when the DTO sets `@Widget({ type })`; else one the field's type allows.
-    A type names its widgets when it is defined (a literal, a format, a validator:
-    `leyyo.caller.CurrencyCode` gives `currency`), the first being its default; a map in
-    `@leyyo/doc-types` by base type (text, number, boolean, date, array, object) covers the types
-    that name none.
-  - A field the overlay names that the code no longer has is a warning of `leyyo doctor`.
-  - The designer itself is the studio product (common-52 to common-61).
 - [doc-132][low] Show the key rules of a DTO or an interface (`RequiresAny`, `BanKeysEvery`, ...) in OpenAPI, as field rules are (`x-leyyo-rules`); and give `EntityApi`'s create body as a `$ref` to its derived component (`velo.orders.OrderCreate`) instead of inline, unless inline is meant (found by leyyo-site, 2026-11-26).
 - [doc-146][low] Include lazy classes in the AsyncAPI document and the hub's API-doc declaration:
   lazy listeners, workers, subscribers and socket gateways are missing (`registry.classesBy`),
