@@ -74,6 +74,7 @@ is in `docs/STATUS.md`.
   and the fix of `leyyo.doc.viewer.not-installed` names it.
 
 - [common-1805][] Let a controller or a handler drop middleware of the levels above it, as `@Public` drops security (the user, 2026-12-11): `@Skip(Timeout, RateLimit)` on a handler leaves the app's and the class's uses of them out of its chain (on a class, the app's), when the chain is planned (`planMiddleware`), never while a call runs; a use of its own then sets its value (`@Skip(Timeout) @Timeout(60_000)` for a report). Nothing is dropped without it: the levels still add up. Middleware tagged `security` cannot be skipped (a developer error); only `@Public` opens a route.
+  - The level of a use reaches its callback (the user, 2026-12-11): `{ level: 'app' | 'class' | 'method', target: { cls, member } }` beside `ctx` and the options (`PlannedMiddleware.scope` holds it already), so a counter can be keyed by its controller or handler. The level is only the default of an option that says the behavior (`@RateLimit(100, { per: 'endpoint' })`; without `per`, the level it was put on), so a reader sees what a use does. A use reaches no wider than its level: on a handler only `per: 'endpoint'`, on a class `controller` or `endpoint`, on the app any; a wider one is a developer error when the chain is planned.
 
 ### Review 2 (2026-12-01), after the six criticals
 
