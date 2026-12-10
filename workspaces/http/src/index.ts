@@ -16,6 +16,7 @@ export {
 } from './virtual-call-headers.ts';
 export {
   HttpFilterCondition,
+  HttpFilterGroup,
   HttpFilterOrder,
   HttpFilterRequest,
   httpListFilter,

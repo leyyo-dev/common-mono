@@ -16,6 +16,14 @@ export class HttpFilterCondition {
   values?: unknown[];
 }
 
+/** Conditions of a filter joined with OR: one of them holds; two at least, no group in a group. */
+@Fqn('leyyo.http.HttpFilterGroup')
+export class HttpFilterGroup {
+  /** The conditions, one of which holds. */
+  @Field('leyyo.http.HttpFilterCondition[]')
+  or!: HttpFilterCondition[];
+}
+
 /** One field a list is sorted by. */
 @Fqn('leyyo.http.HttpFilterOrder')
 export class HttpFilterOrder {
@@ -29,7 +37,8 @@ export class HttpFilterOrder {
 
 /**
  * The input of `POST .../filter?limit=&offset=` (`pag.2.2`): the paging in the query, the search,
- * the conditions (joined with AND) and the sort in the body. Every part is optional.
+ * the conditions (joined with AND, a group of them with OR) and the sort in the body. Every part
+ * is optional.
  */
 @Fqn('leyyo.http.HttpFilterRequest')
 export class HttpFilterRequest extends PageQuery {
@@ -37,10 +46,10 @@ export class HttpFilterRequest extends PageQuery {
   @Body()
   @Field('leyyo.core.PlainText | undefined')
   query?: string;
-  /** The conditions, joined with AND. */
+  /** The conditions, joined with AND; a group among them joins its own conditions with OR. */
   @Body()
-  @Field('leyyo.http.HttpFilterCondition[] | undefined')
-  where?: HttpFilterCondition[];
+  @Field('(leyyo.http.HttpFilterCondition | leyyo.http.HttpFilterGroup)[] | undefined')
+  where?: (HttpFilterCondition | HttpFilterGroup)[];
   /** The sort, its first field first. */
   @Body()
   @Field('leyyo.http.HttpFilterOrder[] | undefined')
@@ -143,7 +152,12 @@ class HttpListFilterImpl implements HttpListFilter {
    * @throws {BadRequestError} for a field, an operator, a value or a direction the list does not take.
    */
   apply<T>(records: readonly T[], input: HttpFilterRequest, fields: HttpFilterFields<T>): T[] {
-    const conditions = (input.where ?? []).map((c, index) => this._condition(c, index, fields));
+    // Each part is a list of conditions of which one holds: a group, or one condition alone.
+    const conditions = (input.where ?? []).map((c, index) =>
+      'or' in c
+        ? this._group(c, index, fields)
+        : [this._condition(c, `where.${String(index)}`, fields)],
+    );
     const query = input.query?.trim().toLowerCase() ?? '';
     const texts = Object.values(fields).filter((f) => f.type === 'text');
     const matched = records.filter(
@@ -153,7 +167,7 @@ class HttpListFilterImpl implements HttpListFilter {
             const value = f.of(r);
             return typeof value === 'string' && value.toLowerCase().includes(query);
           })) &&
-        conditions.every((c) => this._matches(c.field.of(r), c.op, c.values)),
+        conditions.every((part) => part.some((c) => this._matches(c.field.of(r), c.op, c.values))),
     );
     const orders = (input.orderBy ?? []).map((o, index) => this._order(o, index, fields));
     if (orders.length === 0) {
@@ -176,21 +190,33 @@ class HttpListFilterImpl implements HttpListFilter {
     return HttpList.of(items, { limit: paging.limit, offset: paging.offset, total: all.length });
   }
 
-  private _condition<T>(
-    c: HttpFilterCondition,
+  private _group<T>(
+    group: HttpFilterGroup,
     index: number,
     fields: HttpFilterFields<T>,
+  ): Condition<T>[] {
+    const at = `where.${String(index)}.or`;
+    if (group.or.length < 2) {
+      throw new BadRequestError({ field: at, count: group.or.length });
+    }
+    return group.or.map((c, inner) => this._condition(c, `${at}.${String(inner)}`, fields));
+  }
+
+  private _condition<T>(
+    c: HttpFilterCondition,
+    at: string,
+    fields: HttpFilterFields<T>,
   ): Condition<T> {
-    const field = this._field(c.name, `where.${String(index)}.name`, fields);
+    const field = this._field(c.name, `${at}.name`, fields);
     if (!OPS_OF[field.type].includes(c.op)) {
-      throw new BadRequestError({ field: `where.${String(index)}.op`, value: c.op });
+      throw new BadRequestError({ field: `${at}.op`, value: c.op });
     }
     const values = c.values ?? [];
     const arity = ARITY[c.op];
     const isCountRight = arity === 'many' ? values.length > 0 : values.length === arity;
     const isTypeRight = values.every((v) => typeof v === JS_TYPE_OF[field.type]);
     if (!isCountRight || !isTypeRight) {
-      throw new BadRequestError({ field: `where.${String(index)}.values`, op: c.op });
+      throw new BadRequestError({ field: `${at}.values`, op: c.op });
     }
     return { field, op: c.op, values };
   }

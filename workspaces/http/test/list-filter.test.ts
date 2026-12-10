@@ -1,8 +1,9 @@
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { BadRequestError } from '@leyyo/core';
+import { BadRequestError, parseInput } from '@leyyo/core';
 import { testMatch } from '@leyyo/core/testing';
 import {
+  HttpFilterGroup,
   HttpFilterRequest,
   httpListFilter,
   PageQuery,
@@ -69,5 +70,35 @@ describe('the list filter of the pag rule', () => {
       items: [{ id: 2 }, { id: 3 }],
       pagination: { limit: 2, offset: 1, total: 3 },
     });
+  });
+});
+
+describe('groups of the list filter', () => {
+  test('[common-t1799] a group joins its conditions with OR; it needs two; a body picks it by its or', () => {
+    const ids = (input: HttpFilterRequest): number[] =>
+      httpListFilter.apply(ORDERS, input, FIELDS).map((o) => o.id);
+    const lamp = { name: 'title', op: 'eq', values: ['Lamp'] };
+    const lampOrDear = {
+      or: [
+        { name: 'title', op: 'eq', values: ['Lamp'] },
+        { name: 'total', op: 'gt', values: [100] },
+      ],
+    };
+    testMatch.same(ids(requestOf({ where: [lampOrDear] })), [1, 2]);
+    testMatch.same(ids(requestOf({ where: [lampOrDear, { name: 'isPaid', op: 'false' }] })), [2]);
+    assert.throws(
+      () => ids(requestOf({ where: [{ or: [{ name: 'title', op: 'eq', values: ['Lamp'] }] }] })),
+      BadRequestError,
+    );
+    assert.throws(
+      () => ids(requestOf({ where: [{ or: [lamp, { name: 'secret', op: 'null' }] }] })),
+      BadRequestError,
+    );
+    const parsed = parseInput<HttpFilterRequest>(
+      { where: [lampOrDear, { name: 'isPaid', op: 'false' }] },
+      HttpFilterRequest,
+    );
+    assert.ok(parsed.where?.[0] instanceof HttpFilterGroup);
+    testMatch.same(ids(parsed), [2]);
   });
 });
