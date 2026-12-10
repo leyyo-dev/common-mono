@@ -2208,7 +2208,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [scheduler-315][mid] Warn when a scheduler runs on the memory store outside `development` and `test` (nvl-t585): `CronerProvider.create().attach()` without `.scheduler({ store })` runs the night on every pod, and the only trace is the info line `scheduler opened` with `"store":"memory"`; the same as the memory store warning of `@leyyo/caller-idempotency` (caller-t359).
 - [scheduler-317][low] Carry the caller, the language and the correlation id of a call into a run it triggers (nvl-t736, nvl-t752, nvl-t754): `scheduler.trigger(Job)`, the default form, drops the correlation id (documented), and no scheduled run has the caller or the language.
 - [scheduler-326][low] Let `clear(runId)` close a run through the store's `abandon` (after
   scheduler-316, 2026-12-04): it still reads and `update`s, so a heartbeat that lands between the
