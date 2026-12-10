@@ -771,6 +771,13 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ## cli
 
+- [cli-727][mid] Show the flags of the context fields: write `propagate`, `pii`, `render`,
+  `attribute` and `kinds` of every field of a `defineAslRules` set into `leyyo.manifest.json`
+  (today only name, type, optional, secret), and let `leyyo list asl` list the fields with them,
+  so a developer sees which values a service carries in the W3C `baggage` header (with `--deps`,
+  of its dependencies too: `leyyo.core.Call.language`, `.locale`) without reading the sources
+  (the user, 2026-12-10).
+
 - [cli-1][low] Generate the hand-written units (`defineUnit`) of `@leyyo/build` from the manifest too
   (user, 2026-11-06); a `@Lazy()` class already gets its unit from `leyyo gen`'s
   `leyyo.lazy.gen.ts` (common-1475, 2026-11-27).
