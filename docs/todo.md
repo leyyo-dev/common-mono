@@ -2716,7 +2716,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [template-82][mid] Log a text key a template could not translate (nvl-t605, nvl-t606): a missing Turkish or German text is mailed as its key (`<p>footer</p>`), and with `@leyyo/i18n-locale` as the English text, with no log line either way; one warning per key and language, as `@leyyo/common-i18n` does for a missing text elsewhere.
 - [template-83][low] Show a render outside a call in the README (signup-email finding 9): a worker that renders a mail needs `TemplateMustache.create().attach()` and the language of the job, which only a source comment shows.
 
 ## test
