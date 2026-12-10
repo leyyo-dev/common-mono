@@ -722,18 +722,6 @@ See `docs/security-review-2026-11.md`.
 
 ## caller
 
-- [caller-363][mid] Add `CurrencyCode`, a literal of every ISO 4217 code in upper case (`'TRY'`,
-  `'USD'`; a standard's own form, y:lit.2.1), in its own file in `@leyyo/caller-geo` next to the
-  `currency-codes` data it uses, registered like `ExchangeCurrency`. `ExchangeCurrency`
-  (`workspaces/geo/src/exchange-currency.ts`) stays the small list every multi-currency amount is
-  stored in (`MoneyDimension`, `@Exchange` of `@leyyo/entity`), typed as a subset of
-  `CurrencyCode` and moved to upper case (`'TRY'`, `'USD'`, `'EUR'`, `'INR'`), so `IsCurrency`
-  (`rules.ts`, `/^[A-Z]{3}$/`) and the literal agree; exchange and other currency fields take
-  their values from `CurrencyCode`. impala ui-ng's currency box reads the literal. (The user,
-  2026-12-10, relayed by impala ui-mono: "bizim bir pakette currency literal tanımı vardı, onu
-  standart code'lar ile genişletilir misin", "exchange vs de geçebilir"; a new literal, upper
-  case and `mid` chosen by the user.)
-
 ### Impala products (user, 2026-12-03)
 
 - [caller-357][imp] Once impala-rd's gateway is built, let it fill the caller: the gateway writes
