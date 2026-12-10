@@ -1061,9 +1061,6 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ## doc
 
-- [doc-180][mid] Give the widget names of `x-leyyo.widget.type` a list (a literal, today any
-  string), with `multi-money` (an amount in several currencies) in it (asked by a front end, the
-  user approved, 2026-12-10).
 - [doc-181][mid] Move `FormLayout`, `LEYYO_KEYWORD`, the shapes of `x-leyyo` and the widget names
   (doc-180) into a browser-safe types package (no Node imports), so front ends import them
   instead of keeping copies; `@leyyo/doc` re-exports them (asked by a front end, the user approved,
