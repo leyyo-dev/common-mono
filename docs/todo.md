@@ -691,6 +691,7 @@ See `docs/security-review-2026-11.md`.
 ### Edge readiness (user, 2026-11-22)
 
 - [bucket-23][low] Add a driver over the native R2 binding of Cloudflare Workers (`docs/edge.md`, "After 1.0").
+- [bucket-319][low] Give `putPart` (and the other writes) of `@leyyo/bucket` an abort signal passed to the driver's SDK call: leyyo/file-mono's chunked completion bounds a hung part write by its stall deadline (2026-12-10) but can only leave the write behind, which may still land late.
 
 ## cache
 
@@ -2415,6 +2416,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 ### Moved from common (2026-11-22)
 
 - [site-38][imp] Draw the flows of the planned impala servers (config, i18n, error, log and IAM) once those are built (the user approved in the leyyo-site session, 2026-11-27).
+  - The impala side is item [8] of `~/projects/impala/docs/todo.md` (the flows of the impala servers on the site; written 2026-12-10).
 - [site-40][low] Show the `eager-request` and `request-inbound` refusals with run examples on the
   site once a driver that supports `connectionScope: 'request'` ships (e.g. an HTTP-based SQL or
   Redis driver for edge runtimes): `eager-request` on the sql page, `request-inbound` and an
@@ -2442,14 +2444,12 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
   - The security rewrite and IAM on the security page, once the user's design is done
     (`~/.claude/notes/leyyo-iam.md`).
   - The gateway's side of `/behind-a-gateway/`, once the gateway of impala-rd exists (common-143).
+  - What it waits for from impala is item [9] of `~/projects/impala/docs/todo.md` (card 25, the security rewrite and IAM, the gateway's side; written 2026-12-10).
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
 ### From an outside review of the site (user, 2026-11-24)
 
-- [site-28][low] Show a "since 2.1" mark on every object of the site, from `since` of the manifest (common-1296 built in @leyyo/build 2026-12-04: `leyyo.since.json` per package, `major.minor.0` by FQN); the deprecated marks, the `/deprecations/` page and the removed objects from `dist/leyyo.removed.json` are built (site 0.1.210, 2026-12-03). The package docs at `/p-<name>.md` show the latest version only, and version folders wait for the first major after 1.0 (the user, 2026-11-24). Removed and moved objects, env keys and developer error keys keep their pages (done 2026-11-25, ledger `src/data/removed.json` of the site).
-  - The mark shows only on an object whose `since` is not the baseline 2.0.0 ("since 2.1"), as llms.md does; the baseline is never printed (the user, 2026-12-04).
-  - Whoever removes or renames an FQN, an env key or a developer error key publishes the package with its version raised before the site regenerates: the ledger records the local version as "removed in".
 - [site-30][low] Add a version selector at the top right (the user, 2026-11-24), once a second line exists: the lines of the platform (`current`, `/v2/...`), Starlight's header overridden with a component of its own (the pages are `.astro` pages, so the `starlight-versions` plugin, which versions `src/content/docs`, does not cover them); on an `o-`, `n-` or `e-` page it leads to the same address in the other line, or says "removed in" / "added in" from `removed.json` and `since` (site-28); older lines point their canonical to the current page. One line per major only (the user, 2026-12-04): a minor or a patch release never opens a line, it overwrites the pages of its major's line, so "a second line" means the next major, and the `since` marks of site-28 tell a minor apart on a page. Older lines keep only the `.md` twins of the reference pages (`e-`, `o-`, `n-`, `c-`; the user, 2026-11-25): one line of them is about 9000 files, and Cloudflare serves at most 20000 per version.
 
 ### AI-assisted development (user, 2026-11-22)
