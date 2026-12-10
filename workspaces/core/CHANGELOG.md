@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.172 (2026-12-10)
+
+core: share in the response form what nothing changes, one copy less per answer
+
 ## 2.0.171 (2026-12-10)
 
 core: cut the output check of a large answer by about half (cast, transform, serialize, setOwn)

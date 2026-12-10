@@ -7,7 +7,7 @@ import { container as globalContainer, keyLabel, type Container } from '../di/co
 import { inputWriteMarks, jsonInput, parseInput } from '../pipeline/input.ts';
 import { isDto } from '../pipeline/rules.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
-import { transform } from '../pipeline/output.ts';
+import { transformShared } from '../pipeline/output.ts';
 import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
 import { registry, type AnyClass, type DecoratorEntry } from '../registry/registry.ts';
 import { cast, toNode } from '../types/cast.ts';
@@ -347,7 +347,8 @@ export function compileHandler(
     const outputNode = outputNodeOf();
     const toBody = (value: unknown): unknown =>
       serialize(
-        transform(
+        // serialize copies again, so what nothing changes is not copied here (server-534).
+        transformShared(
           outputNode === undefined
             ? value
             : shapeOutput(
@@ -356,7 +357,6 @@ export function compileHandler(
                 where,
                 output === undefined ? 'signature' : 'decorator',
               ),
-          'response',
           viewOptions,
         ),
       );

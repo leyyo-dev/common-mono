@@ -93,6 +93,114 @@ export function transform(
   return copy(value, mode, new WeakMap(), options, 0);
 }
 
+/** A value whose response form is being made: met again, the value has a circle. */
+const IN_PROGRESS = Symbol('in-progress');
+
+/** The state of one `transformShared`: the values met, whether one had a circle. */
+interface ShareWalk {
+  readonly seen: Map<object, unknown>;
+  hasCircle: boolean;
+}
+
+/**
+ * The response form of a value as `transform` makes it, sharing every object, array, set and map
+ * in which nothing changes instead of copying it: only for a caller that copies the result again
+ * and never changes it (the handler's `serialize`), so an answer of many DTOs that need no pipe,
+ * view or field rule is not copied twice (server-534). A field with response pipes gets a copy of
+ * its value, so a pipe never sees the caller's object. A value with a circle is copied by
+ * `transform` (the circle is kept, as `transform` keeps it).
+ * @internal
+ */
+export function transformShared(value: unknown, options: ViewOptions = {}): unknown {
+  const walk: ShareWalk = { seen: new Map(), hasCircle: false };
+  const result = share(value, walk, options);
+  return walk.hasCircle ? transform(value, 'response', options) : result;
+}
+
+function share(value: unknown, walk: ShareWalk, options: ViewOptions): unknown {
+  if (typeof value !== 'object' || value === null) {
+    return value;
+  }
+  const known = walk.seen.get(value);
+  if (known === IN_PROGRESS) {
+    // The result is thrown away: transform copies the value again.
+    walk.hasCircle = true;
+    return value;
+  }
+  if (known !== undefined) {
+    return known;
+  }
+  walk.seen.set(value, IN_PROGRESS);
+  const result = shareObject(value, walk, options);
+  walk.seen.set(value, result);
+  return result;
+}
+
+function shareObject(value: object, walk: ShareWalk, options: ViewOptions): unknown {
+  if (Array.isArray(value)) {
+    const items = value as unknown[];
+    let out: unknown[] | undefined;
+    for (let index = 0; index < items.length; index++) {
+      const item = items[index];
+      const shared = share(item, walk, options);
+      if (out === undefined && shared !== item) {
+        out = value instanceof List ? new List() : [];
+        out.push(...items.slice(0, index));
+      }
+      out?.push(shared);
+    }
+    return out ?? value;
+  }
+  if (value instanceof Set || value instanceof Map) {
+    // Rare in answers: copied as transform copies them.
+    return copy(value, 'response', new WeakMap(), options, 0);
+  }
+  const proto = Object.getPrototypeOf(value) as object | null;
+  const cls = (proto as { constructor?: unknown } | null)?.constructor;
+  const isPlain = proto === null || proto === Object.prototype;
+  const dto = !isPlain && typeof cls === 'function' && isDto(cls as AnyClass);
+  if (!isPlain && !dto) {
+    return value;
+  }
+  const fields = dto ? fieldMapOf(cls as AnyClass) : undefined;
+  const isVisible = dto ? fieldGuard.viewerOf(cls as AnyClass, options.caller) : undefined;
+  const keys = Object.keys(value);
+  let out: object | undefined;
+  let index = -1;
+  for (const key of keys) {
+    index++;
+    const item = (value as Record<string, unknown>)[key];
+    const field: FieldSpec | undefined = fields?.get(key);
+    let result: unknown;
+    if (
+      (field !== undefined && !isSent(field, 'response', options)) ||
+      (isVisible !== undefined && !isVisible(key))
+    ) {
+      result = REMOVE;
+    } else {
+      const pipes = field?.pipes.get('response');
+      result =
+        field === undefined || pipes === undefined || pipes.length === 0
+          ? share(item, walk, options)
+          : runPipes(copy(item, 'response', new WeakMap(), options, 0), pipes, 'response', {
+              owner: cls as AnyClass,
+              name: key,
+              node: field.node,
+            });
+    }
+    if (out === undefined && result !== item) {
+      out = Object.create(proto) as object;
+      for (const done of keys.slice(0, index)) {
+        setOwn(out, done, (value as Record<string, unknown>)[done]);
+      }
+    }
+    if (out !== undefined && result !== REMOVE) {
+      setOwn(out, key, result);
+    }
+  }
+  return out ?? value;
+}
+
 /**
  * How many levels of objects the log copy goes into; deeper values are written as `[Deep]`. Input
  * kept as it came (`unknown` fields, `allow` extras) is out of reach of the walk's `maxDepth`, and

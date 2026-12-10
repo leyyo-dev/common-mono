@@ -45,6 +45,7 @@ import {
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { dynamicOptions } from '../src/pipeline/dynamic.ts';
+import { transformShared } from '../src/pipeline/output.ts';
 
 defineType({
   name: 'pipelinetest.Email',
@@ -1010,5 +1011,62 @@ describe('ranges open on one side', () => {
     assert.ok(age !== undefined && bags !== undefined);
     assert.equal(localizeError(age, 'tr', texts), 'En az 18 olmalı');
     assert.equal(localizeError(bags, 'tr', texts), '1 ile 9 arasında olmalı');
+  });
+});
+
+describe('the shared response form', () => {
+  @Fqn('test.shared.Row')
+  @Dto()
+  class SharedRow {
+    @Field('number')
+    id!: number;
+    @Field('string[]')
+    tags!: string[];
+  }
+
+  @Fqn('test.shared.Account')
+  @Dto()
+  class SharedAccount {
+    @Field('string')
+    name!: string;
+    @Secret()
+    @Field('string')
+    password!: string;
+    @Field('test.shared.Row')
+    row!: SharedRow;
+  }
+
+  test('[common-t1793] transformShared shares what nothing changes, copies the rest and falls back to the copy on a circle', () => {
+    const rows = cast<SharedRow[]>(
+      [
+        { id: 1, tags: ['a'] },
+        { id: 2, tags: [] },
+      ],
+      'test.shared.Row[]',
+    );
+    // Nothing to change: the very same list and rows.
+    assert.equal(transformShared(rows), rows);
+    const account = cast<SharedAccount>(
+      { name: 'n', password: 'p', row: { id: 3, tags: ['b'] } },
+      SharedAccount,
+    );
+    const list = [rows[0], account];
+    const out = transformShared(list) as unknown[];
+    // A changed item copies its list and itself, never the input; unchanged parts are shared.
+    assert.notEqual(out, list);
+    assert.equal(out[0], rows[0]);
+    const sent = out[1] as Record<string, unknown>;
+    assert.notEqual(sent, account);
+    assert.ok(sent instanceof SharedAccount);
+    testMatch.same(Object.keys(sent), ['name', 'row']);
+    assert.equal(sent.row, account.row);
+    assert.equal(account.password, 'p');
+    testMatch.same(out, transform(list, 'response'));
+    // A circle: the full copy of transform, which keeps it.
+    const loop: Record<string, unknown> = { id: 1 };
+    loop['self'] = loop;
+    const copied = transformShared(loop) as Record<string, unknown>;
+    assert.notEqual(copied, loop);
+    assert.equal(copied['self'], copied);
   });
 });
