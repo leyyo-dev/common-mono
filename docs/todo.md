@@ -73,6 +73,8 @@ is in `docs/STATUS.md`.
   viewers list their files in `leyyo.bundleFiles` (`swagger-ui-dist`, `@asyncapi/react-component`)
   and the fix of `leyyo.doc.viewer.not-installed` names it.
 
+- [common-1805][] Let a controller or a handler drop middleware of the levels above it, as `@Public` drops security (the user, 2026-12-11): `@Skip(Timeout, RateLimit)` on a handler leaves the app's and the class's uses of them out of its chain (on a class, the app's), when the chain is planned (`planMiddleware`), never while a call runs; a use of its own then sets its value (`@Skip(Timeout) @Timeout(60_000)` for a report). Nothing is dropped without it: the levels still add up. Middleware tagged `security` cannot be skipped (a developer error); only `@Public` opens a route.
+
 ### Review 2 (2026-12-01), after the six criticals
 
 - [common-1687][low] Give every connection its `ConnectionDirection` (left from broker-308, 2026-12-02): the ORM drivers of orm-mono share no base class and need their own `static direction` (mixed or outbound per driver); the entity stores of entity-mono and `ConfigServer` of app-mono call `connections.open` without a direction, so they show `mixed`.
