@@ -2151,7 +2151,7 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 ### From the ChatGPT review (taken over 2026-12-07)
 
 - [rule-226][low] Bound the patterns of `Matches` / `NotMatch` (`workspaces/validator/src/string.ts`; `options.ts` of the base only checks that a pattern compiles): a developer's pattern with nested quantifiers runs on the caller's text in the backtracking engine and can block the event loop on a short input. Refuse patterns that are not linear-time at definition (a safe subset or a check such as `safe-regex2`), or run them on RE2 where it is installed; say in the README that a `MaxLength` before the pattern helps but is not enough.
-- [rule-227] Let the text pipes of `@leyyo/rule-pipe` run on the way out (vs-nestjs, 2026-12-10): `@Lowercase` and the other text pipes are `beforeValidate` only, and only `ToJsonString` is `response`, so lowercasing an answer needs an own `definePipe`. Decide between a mode per use (`@Lowercase({ mode: 'response' })`) and `response` twins; fix the README example that reads as if `@Lowercase` worked on output.
+- [rule-227][low] Let the text pipes of `@leyyo/rule-pipe` run on the way out (vs-nestjs, 2026-12-10): `@Lowercase` and the other text pipes are `beforeValidate` only, and only `ToJsonString` is `response`, so lowercasing an answer needs an own `definePipe`. Decide between a mode per use (`@Lowercase({ mode: 'response' })`) and `response` twins; fix the README example that reads as if `@Lowercase` worked on output.
 
 ## scanner
 
