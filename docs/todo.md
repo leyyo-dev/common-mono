@@ -9,6 +9,9 @@ worked on, so it is tested and committed once per cycle.
 
 ## common
 
+The work of leyyo/common-mono and what belongs to no single repository, by phase. What is done
+is in `docs/STATUS.md`.
+
 - [common-1790][mid] Bound the context fields that go into `baggage` (the user, 2026-12-10):
   - Every field marked `propagate` has a bounded size: a free text its `maxLength`, an array its
     `maxItems`, a map or record its item count and the `maxLength` of its keys, nested DTOs
@@ -24,10 +27,6 @@ worked on, so it is tested and committed once per cycle.
   - At start, an unbounded field or a sum past the budget is a developer error naming each field
     and its bytes; `leyyo doctor` makes the same count from the manifest (cli-727). The guard of
     `toHeaders` that leaves an entry out past 8192 bytes stays, with a warning.
-
-The work of leyyo/common-mono and what belongs to no single repository, by phase. What is done
-is in `docs/STATUS.md`.
-
 - [common-1583][low] Load the optional groups of `@leyyo/core` on use, without an API change, if the last 2.7 ms of its bundled import are worth it (measured 2026-11-30 with all of them stubbed out: 30.5 to 27.8 ms; the bundle itself took the import from 63 to 25 ms): the hub runtime (keep a light area registry, packages call `hub.area` at import; load the runtime on `use` / `useTopics` / signing), isolated workers (the stop hook registered on the first `entry`), the catalog and lazy units (on the first `defineUnit` / `@Lazy`), the variants (on the first `@Discriminator`). Each sits behind a synchronous API (decorators, `hub.use`, the input pipeline's variant resolution), so on-use loading needs an `import()` started on the first use and awaited by `lifecycle.start`, and a use after the start would have to fail or wait; decide that before building it. Their `$testReset`s are already registered by their own modules (catalog, source hooks, hub, isolated), so `registry/core-resets.ts` holds none of them in the start.
 - [common-1429][low] Field-path errors for async checks on routes without an entity (the user, 2026-11-26, from the NestJS comparison): entity-610 covers CRUD through the repository hooks; a custom route has only an input-stage `defineCheck`, one error, not a field-path 422 joined with the others.
   - A `stage` option on enrichers: `request` (the default, before the input pipeline: the fetch depends on context values such as the caller or the tenant) and `input` (after the DTO is checked: the fetch depends on the input, ids or a coupon code).
