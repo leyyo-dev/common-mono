@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.177 (2026-12-10)
+
+core: cheaper output pipeline: fields walked by type alone, defs kept per walk, a class plan per transform (server-534)
+
 ## 2.0.176 (2026-12-10)
 
 core: a log schema mapping may read personal data clear (log-67)

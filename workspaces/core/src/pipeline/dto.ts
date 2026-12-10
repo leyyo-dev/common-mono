@@ -140,6 +140,7 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
       let hasFailed = false;
       // Fields whose validators wait for the whole cast object (`@ValidateIf`).
       const deferred: { readonly name: string; readonly work: DeferredField }[] = [];
+      const isTypeOnly = ctx.isTypeOnly;
       for (const field of fields) {
         // A field the server sets takes nothing from a client's input; a value of this service
         // itself keeps it: a handler's answer (`side: 'output'`) or a DTO crossing an isolated
@@ -155,15 +156,19 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
           // every input meanwhile.
           continue;
         }
-        const result = ctx.fieldOfInput(field.name, () =>
-          ctx.visitField(raw, {
-            owner: cls,
-            name: field.name,
-            node: fieldNode(field.node, args),
-            parent: input,
-            ...(ctx.mode === 'cast' ? { output, defer: deferInto(deferred, field.name) } : {}),
-          }),
-        );
+        // Without a field runner (an output, a plain cast) a field is walked by its type alone:
+        // no closure and no field info per field (server-534: 300 000 of each for 100 000 DTOs).
+        const result = isTypeOnly
+          ? ctx.visit(raw, fieldNode(field.node, args), field.name)
+          : ctx.fieldOfInput(field.name, () =>
+              ctx.visitField(raw, {
+                owner: cls,
+                name: field.name,
+                node: fieldNode(field.node, args),
+                parent: input,
+                ...(ctx.mode === 'cast' ? { output, defer: deferInto(deferred, field.name) } : {}),
+              }),
+            );
         if (result === FAILED) {
           hasFailed = true;
         } else if (

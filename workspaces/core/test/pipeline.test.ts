@@ -1070,6 +1070,26 @@ describe('the shared response form', () => {
     assert.notEqual(copied, loop);
     assert.equal(copied['self'], copied);
   });
+
+  test('[common-t1800] transformShared walks a shared part once and copies a changed one once', () => {
+    // A chain of diamonds: each level holds the next one twice; walked again at each meeting it
+    // would take 2^40 steps.
+    let level: Record<string, unknown> = { id: 0 };
+    for (let index = 1; index <= 40; index++) {
+      level = { left: level, right: level };
+    }
+    const started = performance.now();
+    assert.equal(transformShared(level), level);
+    assert.ok(performance.now() - started < 1000);
+    // A secret row met twice is copied once, so both places hold the same copy.
+    const account = cast<SharedAccount>(
+      { name: 'n', password: 'p', row: { id: 3, tags: [] } },
+      SharedAccount,
+    );
+    const twice = transformShared([account, account]) as unknown[];
+    assert.notEqual(twice[0], account);
+    assert.equal(twice[0], twice[1]);
+  });
 });
 
 describe('transitions', () => {

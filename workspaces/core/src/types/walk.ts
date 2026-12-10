@@ -280,6 +280,7 @@ export class WalkContext {
   /** The value comes from this service: server-set fields are read; see `WalkOptions.trusted`. */
   readonly trusted: boolean;
   private readonly _resolve: TypeResolver;
+  private readonly _defs = new Map<RefNode, TypeDef>();
   private readonly _visitors: readonly TypeVisitor[];
   private readonly _fieldRunner: FieldRunner | undefined;
   private readonly _path: PathSegment[];
@@ -408,6 +409,16 @@ export class WalkContext {
    */
   get isFieldSelf(): boolean {
     return this._path.length === this._fieldDepth;
+  }
+
+  /**
+   * Whether the fields of a DTO walked now are walked by their types alone: no field runner (an
+   * output, a plain cast) and not the top-level fields of a JSON input, whose JSON flag
+   * `fieldOfInput` sets. `visitField` then equals `visit(raw, field.node, field.name)`.
+   * @internal
+   */
+  get isTypeOnly(): boolean {
+    return this._fieldRunner === undefined && (this._json === undefined || this._path.length > 0);
   }
 
   /** Walks a DTO field: through the field runner when there is one, else only its type. */
@@ -653,7 +664,13 @@ export class WalkContext {
   }
 
   private _visitRef(value: unknown, node: RefNode, original: TypeNode = node): Visited {
-    const def = this._resolve(node.name);
+    // The defs of the walk by node: 100 000 DTOs of three fields resolve the same three nodes
+    // 300 000 times (server-534). One walk sees one registry; a later walk resolves again.
+    let def = this._defs.get(node);
+    if (def === undefined) {
+      def = this._resolve(node.name);
+      this._defs.set(node, def);
+    }
     const params = def.params ?? 0;
     if (node.args.length !== params) {
       const type = contractNames.labelOf(refType(node.name));

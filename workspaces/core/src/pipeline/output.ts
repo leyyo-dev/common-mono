@@ -94,12 +94,29 @@ export function transform(
 }
 
 /** A value whose response form is being made: met again, the value has a circle. */
-const IN_PROGRESS = Symbol('in-progress');
 
 /** The state of one `transformShared`: the values met, whether one had a circle. */
 interface ShareWalk {
-  readonly seen: Map<object, unknown>;
+  /** The objects being walked now, from the root down: one met again is a circle. */
+  readonly open: Set<object>;
+  /** The copies made so far, so an object met twice gets the same copy. */
+  readonly copies: Map<object, unknown>;
+  /** What the walk knows of each class of the answer, found once per walk (server-534). */
+  readonly plans: Map<unknown, SharePlan | undefined>;
   hasCircle: boolean;
+  /** Whether the object walked now has an object among its values. */
+  hasObjectChild: boolean;
+}
+
+/** What a DTO class gives in this walk: the fields that never leave, the response pipes. */
+interface SharePlan {
+  readonly fields: ReadonlyMap<string, FieldSpec>;
+  /** Fields excluded, secret, or of other views. */
+  readonly dropped: ReadonlySet<string>;
+  /** Fields with response pipes. */
+  readonly piped: ReadonlyMap<string, FieldSpec>;
+  /** The keys the caller may see, when the class limits them (`fieldGuard`). */
+  readonly isVisible: ((key: string) => boolean) | undefined;
 }
 
 /**
@@ -112,7 +129,13 @@ interface ShareWalk {
  * @internal
  */
 export function transformShared(value: unknown, options: ViewOptions = {}): unknown {
-  const walk: ShareWalk = { seen: new Map(), hasCircle: false };
+  const walk: ShareWalk = {
+    open: new Set(),
+    copies: new Map(),
+    plans: new Map(),
+    hasCircle: false,
+    hasObjectChild: false,
+  };
   const result = share(value, walk, options);
   return walk.hasCircle ? transform(value, 'response', options) : result;
 }
@@ -121,19 +144,59 @@ function share(value: unknown, walk: ShareWalk, options: ViewOptions): unknown {
   if (typeof value !== 'object' || value === null) {
     return value;
   }
-  const known = walk.seen.get(value);
-  if (known === IN_PROGRESS) {
+  if (walk.open.has(value)) {
     // The result is thrown away: transform copies the value again.
     walk.hasCircle = true;
     return value;
   }
+  const known = walk.copies.get(value);
   if (known !== undefined) {
+    walk.hasObjectChild = true;
     return known;
   }
-  walk.seen.set(value, IN_PROGRESS);
+  walk.open.add(value);
+  walk.hasObjectChild = false;
   const result = shareObject(value, walk, options);
-  walk.seen.set(value, result);
+  walk.open.delete(value);
+  // Set by the walk of its values (`shareObject` calls `share`), which the linter cannot see.
+  const hasObjectChild = Reflect.get(walk, 'hasObjectChild');
+  // A copy is kept, and so is an object with objects below it, so a shared part met again is not
+  // walked again (a chain of diamonds would double each level). A leaf shared as it is (a DTO of
+  // texts and numbers) is not kept: met again, it costs only its keys (server-534).
+  if (result !== value || hasObjectChild) {
+    walk.copies.set(value, result);
+  }
+  // Its parent has an object among its values: this one.
+  walk.hasObjectChild = true;
   return result;
+}
+
+/** What `cls` gives in this walk; `undefined` for a class that is no DTO. */
+function planOf(cls: unknown, walk: ShareWalk, options: ViewOptions): SharePlan | undefined {
+  if (walk.plans.has(cls)) {
+    return walk.plans.get(cls);
+  }
+  let plan: SharePlan | undefined;
+  if (typeof cls === 'function' && isDto(cls as AnyClass)) {
+    const fields = fieldMapOf(cls as AnyClass);
+    const dropped = new Set<string>();
+    const piped = new Map<string, FieldSpec>();
+    for (const [name, field] of fields) {
+      if (!isSent(field, 'response', options)) {
+        dropped.add(name);
+      } else if ((field.pipes.get('response')?.length ?? 0) > 0) {
+        piped.set(name, field);
+      }
+    }
+    plan = {
+      fields,
+      dropped,
+      piped,
+      isVisible: fieldGuard.viewerOf(cls as AnyClass, options.caller),
+    };
+  }
+  walk.plans.set(cls, plan);
+  return plan;
 }
 
 function shareObject(value: object, walk: ShareWalk, options: ViewOptions): unknown {
@@ -156,37 +219,40 @@ function shareObject(value: object, walk: ShareWalk, options: ViewOptions): unkn
     return copy(value, 'response', new WeakMap(), options, 0);
   }
   const proto = Object.getPrototypeOf(value) as object | null;
-  const cls = (proto as { constructor?: unknown } | null)?.constructor;
   const isPlain = proto === null || proto === Object.prototype;
-  const dto = !isPlain && typeof cls === 'function' && isDto(cls as AnyClass);
-  if (!isPlain && !dto) {
+  const plan = isPlain
+    ? undefined
+    : planOf((proto as { constructor?: unknown }).constructor, walk, options);
+  if (!isPlain && plan === undefined) {
     return value;
   }
-  const fields = dto ? fieldMapOf(cls as AnyClass) : undefined;
-  const isVisible = dto ? fieldGuard.viewerOf(cls as AnyClass, options.caller) : undefined;
   const keys = Object.keys(value);
   let out: object | undefined;
   let index = -1;
   for (const key of keys) {
     index++;
     const item = (value as Record<string, unknown>)[key];
-    const field: FieldSpec | undefined = fields?.get(key);
     let result: unknown;
     if (
-      (field !== undefined && !isSent(field, 'response', options)) ||
-      (isVisible !== undefined && !isVisible(key))
+      plan !== undefined &&
+      (plan.dropped.has(key) || (plan.isVisible !== undefined && !plan.isVisible(key)))
     ) {
       result = REMOVE;
     } else {
-      const pipes = field?.pipes.get('response');
+      const field = plan?.piped.get(key);
       result =
-        field === undefined || pipes === undefined || pipes.length === 0
+        field === undefined
           ? share(item, walk, options)
-          : runPipes(copy(item, 'response', new WeakMap(), options, 0), pipes, 'response', {
-              owner: cls as AnyClass,
-              name: key,
-              node: field.node,
-            });
+          : runPipes(
+              copy(item, 'response', new WeakMap(), options, 0),
+              field.pipes.get('response') ?? [],
+              'response',
+              {
+                owner: (proto as { constructor: AnyClass }).constructor,
+                name: key,
+                node: field.node,
+              },
+            );
     }
     if (out === undefined && result !== item) {
       out = Object.create(proto) as object;
