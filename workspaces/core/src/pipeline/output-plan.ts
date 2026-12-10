@@ -1,0 +1,281 @@
+import { fieldGuard } from '../auth/auth.ts';
+import type { AnyClass } from '../registry/registry.ts';
+import type { TypeNode } from '../types/node.ts';
+import { resolveType } from '../types/type-registry.ts';
+import { isSentInResponse, type ViewOptions } from './output.ts';
+import { classRulesOf, fieldsOf, isShape, type FieldSpec } from './rules.ts';
+import { variants } from './variants.ts';
+
+/** What a step gives when the plan cannot answer: the generic pipeline answers instead. */
+const BAIL: unique symbol = Symbol('bail');
+
+/** Deeper than this, the generic walk (and its `maxDepth` of 64) decides. */
+const MAX_DEPTH = 60;
+
+/** What one answer's steps share: its view options and what each class allows in it. */
+interface PlanRun {
+  readonly options: ViewOptions;
+  readonly allowed: Map<AnyClass, boolean>;
+}
+
+/** One step: the plain form of `value`, or `BAIL`. */
+type Step = (value: unknown, run: PlanRun, depth: number) => unknown;
+
+/** A DTO class as a list of steps, one per field, in the order its plain form has its keys. */
+interface ClassPlan {
+  /** The fields the plan was made from; another list means the registry changed. */
+  readonly fields: readonly FieldSpec[];
+  readonly steps: readonly { readonly name: string; readonly step: Step }[];
+  /** Fields whose class initializer gives a value: an absent one takes it, so the walk answers. */
+  readonly defaults: ReadonlySet<string>;
+}
+
+/**
+ * The output pipeline of a handler (cast to its `@Output`, `transform`, `serialize`) in one pass,
+ * compiled once per type into a list of steps per DTO class (server-534): each step checks one
+ * field without converting it and writes its plain value. A value the plan cannot answer as the
+ * pipeline would — one that needs a conversion (`'12'` for a number), an extra or a missing field
+ * with a default, a field a view, a pipe or the field guard may change, a variant's wire field, a
+ * type it does not compile, a mismatch — makes it give up, and the generic pipeline runs from the
+ * start: the answer, its key order and every error stay the generic pipeline's.
+ * @internal
+ */
+export interface OutputPlan {
+  /**
+   * The plain body of `value` for `node`, or `NO_PLAN` when the generic pipeline must make it.
+   */
+  body(value: unknown, node: TypeNode, options: ViewOptions): unknown;
+}
+
+/**
+ * `OutputPlan.body` could not make the body.
+ * @internal
+ */
+export const NO_PLAN: unique symbol = Symbol('no-plan');
+
+class OutputPlanImpl implements OutputPlan {
+  /** The step of each type node; `null` for a node the plan does not compile. */
+  private readonly _nodes = new WeakMap<TypeNode, Step | null>();
+  /** The plan of each DTO class; `null` for one it does not compile. */
+  private readonly _classes = new WeakMap<AnyClass, ClassPlan | null>();
+
+  body(value: unknown, node: TypeNode, options: ViewOptions): unknown {
+    const step = this._stepOf(node);
+    if (step === null) {
+      return NO_PLAN;
+    }
+    const result = step(value, { options, allowed: new Map() }, 0);
+    return result === BAIL ? NO_PLAN : result;
+  }
+
+  private _stepOf(node: TypeNode): Step | null {
+    let step = this._nodes.get(node);
+    if (step === undefined) {
+      try {
+        step = this._compile(node);
+      } catch {
+        // An unknown type: the generic walk reports it.
+        step = null;
+      }
+      this._nodes.set(node, step);
+    }
+    return step;
+  }
+
+  private _compile(node: TypeNode): Step | null {
+    switch (node.kind) {
+      case 'ref': {
+        if (node.args.length > 0) {
+          return null;
+        }
+        const def = resolveType(node.name);
+        const isExact = def.isExact;
+        if (isExact !== undefined) {
+          return (value) => (isExact(value) ? value : BAIL);
+        }
+        const cls = def.plainClass;
+        if (cls !== undefined) {
+          return (value, run, depth) => this._object(cls, value, run, depth);
+        }
+        return null;
+      }
+      case 'array': {
+        const item = this._stepOf(node.item);
+        if (item === null) {
+          return null;
+        }
+        return (value, run, depth) => this._items(item, value, run, depth);
+      }
+      case 'union':
+        return this._union(node.items);
+      case 'intersection':
+      case 'literal':
+      case 'tuple':
+        return null;
+    }
+  }
+
+  /** `T | undefined`, `T | null`, `T | null | undefined` of one compiled `T`; other unions not. */
+  private _union(items: readonly TypeNode[]): Step | null {
+    let hasUndefined = false;
+    let hasNull = false;
+    const others: TypeNode[] = [];
+    for (const item of items) {
+      if (item.kind === 'ref' && item.name === 'undefined' && item.args.length === 0) {
+        hasUndefined = true;
+      } else if (item.kind === 'literal' && item.value === null) {
+        hasNull = true;
+      } else {
+        others.push(item);
+      }
+    }
+    const [only] = others;
+    const inner = others.length === 1 && only !== undefined ? this._stepOf(only) : null;
+    if (inner === null) {
+      return null;
+    }
+    return (value, run, depth) => {
+      if (value === undefined) {
+        return hasUndefined ? undefined : BAIL;
+      }
+      if (value === null) {
+        // A lenient `undefined` takes `null` too; which member wins is the walk's business.
+        return hasNull && !hasUndefined ? null : BAIL;
+      }
+      if (hasUndefined && typeof value === 'string' && value.trim() === '') {
+        // The lenient `undefined` takes an empty text too.
+        return BAIL;
+      }
+      return inner(value, run, depth);
+    };
+  }
+
+  private _items(item: Step, value: unknown, run: PlanRun, depth: number): unknown {
+    if (!Array.isArray(value) || depth > MAX_DEPTH) {
+      return BAIL;
+    }
+    const items = value as unknown[];
+    const plain = new Array<unknown>(items.length);
+    for (let index = 0; index < items.length; index++) {
+      const result = item(items[index], run, depth + 1);
+      if (result === BAIL) {
+        return BAIL;
+      }
+      // `serialize` writes an item with no plain form as `null`.
+      plain[index] = result ?? null;
+    }
+    return plain;
+  }
+
+  private _object(cls: AnyClass, value: unknown, run: PlanRun, depth: number): unknown {
+    if (typeof value !== 'object' || value === null || Array.isArray(value) || depth > MAX_DEPTH) {
+      return BAIL;
+    }
+    const plan = this._planOf(cls);
+    if (plan === null || !this._isAllowed(cls, plan, run)) {
+      return BAIL;
+    }
+    const input = value as Record<string, unknown>;
+    const plain: Record<string, unknown> = {};
+    let given = 0;
+    for (const { name, step } of plan.steps) {
+      const isOwn = Object.hasOwn(input, name);
+      const raw = isOwn ? input[name] : undefined;
+      if (isOwn) {
+        given++;
+      }
+      if (raw === undefined && plan.defaults.has(name)) {
+        return BAIL;
+      }
+      const result = step(raw, run, depth + 1);
+      if (result === BAIL) {
+        return BAIL;
+      }
+      if (result !== undefined) {
+        plain[name] = result;
+      }
+    }
+    // A key that is no field is dropped and logged by the walk.
+    return Object.keys(input).length === given ? plain : BAIL;
+  }
+
+  /** The plan of `cls`, made again when its fields changed (a registry change). */
+  private _planOf(cls: AnyClass): ClassPlan | null {
+    const fields = fieldsOf(cls);
+    const known = this._classes.get(cls);
+    if (known !== undefined && (known === null || known.fields === fields)) {
+      return known;
+    }
+    const plan = this._makePlan(cls, fields);
+    this._classes.set(cls, plan);
+    return plan;
+  }
+
+  private _makePlan(cls: AnyClass, fields: readonly FieldSpec[]): ClassPlan | null {
+    // A validator, a pipe or a record rule may refuse or change a value: the pipeline runs them.
+    const hasRules =
+      classRulesOf(cls).length > 0 ||
+      fields.some((f) => f.validators.length > 0 || f.pipes.size > 0 || f.validateIf !== undefined);
+    if (hasRules) {
+      return null;
+    }
+    const isPlainShape = isShape(cls);
+    if (!isPlainShape && cls.length > 0) {
+      return null;
+    }
+    let made: Record<string, unknown>;
+    try {
+      made = isPlainShape ? {} : (new (cls as new () => object)() as Record<string, unknown>);
+    } catch {
+      return null;
+    }
+    const names = new Set(fields.map((f) => f.name));
+    const madeKeys = Object.keys(made);
+    // The cast object is made by the class, so a property it sets that is no field is sent too.
+    if (madeKeys.some((k) => !names.has(k))) {
+      return null;
+    }
+    // The keys in the order the cast object gets them: the initializers first, then the fields.
+    const order = [...madeKeys, ...fields.map((f) => f.name).filter((n) => !madeKeys.includes(n))];
+    const byName = new Map(fields.map((f) => [f.name, f]));
+    const steps: { name: string; step: Step }[] = [];
+    for (const name of order) {
+      const field = byName.get(name);
+      if (field === undefined || name in Object.prototype) {
+        return null;
+      }
+      const step = this._stepOf(field.node);
+      if (step === null) {
+        return null;
+      }
+      steps.push({ name, step });
+    }
+    const defaults = new Set(madeKeys.filter((k) => made[k] !== undefined));
+    return { fields, steps, defaults };
+  }
+
+  /**
+   * Whether every field of `cls` goes out as it is in this answer: none excluded, secret or of
+   * another view, none the field guard may hide, no wire field. Once per
+   * class per answer.
+   */
+  private _isAllowed(cls: AnyClass, plan: ClassPlan, run: PlanRun): boolean {
+    let is = run.allowed.get(cls);
+    if (is === undefined) {
+      is =
+        plan.fields.every(
+          (f) =>
+            isSentInResponse(f, run.options) &&
+            !(fieldGuard.hasHook && fieldGuard.mayHide(cls, f.name)),
+        ) && !variants.of(cls).some((r) => 'field' in r);
+      run.allowed.set(cls, is);
+    }
+    return is;
+  }
+}
+
+/**
+ * The compiled output plans.
+ * @internal
+ */
+export const outputPlan: OutputPlan = new OutputPlanImpl();

@@ -1,4 +1,5 @@
 import { DeveloperError, type BaseError } from '../errors/base.error.ts';
+import type { AnyClass } from '../registry/registry.ts';
 import { ChoiceMismatchError, TypeMismatchError } from './type-mismatch.error.ts';
 import { TooManyIssuesError } from './too-many-issues.error.ts';
 import { refType, type ArrayNode, type LiteralNode, type RefNode, type TypeNode } from './node.ts';
@@ -85,6 +86,18 @@ export interface TypeDef {
    * `resolveType(name).properties`.
    */
   readonly properties?: Readonly<Record<string, TypeProperty>>;
+  /**
+   * Whether `value` already is of the type, so `apply` gives it back as it is: compiled output
+   * plans take such a value without a walk. A type without it is walked.
+   * @internal
+   */
+  readonly isExact?: (value: unknown) => boolean;
+  /**
+   * The DTO class of a class type without type parameters: compiled output plans write it field
+   * by field.
+   * @internal
+   */
+  readonly plainClass?: AnyClass;
 }
 
 /** Called for every value that matched its node; the hook point of validators, pipes and PII. */

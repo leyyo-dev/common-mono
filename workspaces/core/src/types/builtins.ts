@@ -111,6 +111,7 @@ function scalar(
   const isJsonText = JSON_TEXTS.has(name);
   return {
     name,
+    isExact: is,
     apply(value, _args, ctx) {
       if (is(value)) {
         return value;

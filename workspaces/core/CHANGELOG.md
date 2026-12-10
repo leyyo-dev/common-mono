@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.178 (2026-12-10)
+
+core: compiled output plans: a list of field steps per DTO class writes a handler's body in one pass, the pipeline answers the rest (server-534)
+
 ## 2.0.177 (2026-12-10)
 
 core: cheaper output pipeline: fields walked by type alone, defs kept per walk, a class plan per transform (server-534)

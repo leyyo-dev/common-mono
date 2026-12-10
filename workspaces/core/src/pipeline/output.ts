@@ -294,6 +294,14 @@ function isSent(field: FieldSpec, mode: 'response' | 'log', options: ViewOptions
   return options.view !== undefined && isSameSet && expose.keys.includes(options.view);
 }
 
+/**
+ * Whether a field leaves in a response with these view options, as `transform` decides it.
+ * @internal
+ */
+export function isSentInResponse(field: FieldSpec, options: ViewOptions): boolean {
+  return isSent(field, 'response', options);
+}
+
 /** The FQN of `@Secret`; the pipeline knows it by name, so it doesn't depend on the config module. */
 const SECRET_FQN = 'leyyo.core.Secret';
 

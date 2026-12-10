@@ -7,6 +7,7 @@ import { container as globalContainer, keyLabel, type Container } from '../di/co
 import { inputWriteMarks, jsonInput, parseInput } from '../pipeline/input.ts';
 import { isDto } from '../pipeline/rules.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
+import { NO_PLAN, outputPlan } from '../pipeline/output-plan.ts';
 import { transformShared } from '../pipeline/output.ts';
 import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
 import { registry, type AnyClass, type DecoratorEntry } from '../registry/registry.ts';
@@ -345,8 +346,16 @@ export function compileHandler(
       },
     };
     const outputNode = outputNodeOf();
-    const toBody = (value: unknown): unknown =>
-      serialize(
+    const toBody = (value: unknown): unknown => {
+      // The compiled plan answers a value it can write as it is; the pipeline answers the rest
+      // and every mismatch (server-534).
+      if (outputNode !== undefined) {
+        const planned = outputPlan.body(value, outputNode, viewOptions);
+        if (planned !== NO_PLAN) {
+          return planned;
+        }
+      }
+      return serialize(
         // serialize copies again, so what nothing changes is not copied here (server-534).
         transformShared(
           outputNode === undefined
@@ -360,6 +369,7 @@ export function compileHandler(
           viewOptions,
         ),
       );
+    };
     // A stream's items go through the pipeline one by one; `@Output` is the type of an item.
     if (isAsyncIterable(result)) {
       // The bytes of a handler whose middleware answers its result (a file streamed by
