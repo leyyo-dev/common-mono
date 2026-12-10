@@ -113,8 +113,8 @@ ClickHouse, memory), with the shared suite `recordStoreSuite`.
 | expiry            | a TTL field that reads as missing at once; `expire()` by a TTL index or a sweep                           | built                    |
 | capabilities      | `claimDue`, `expire`, `clock`: `native`, `fallback` or `none`                                             | built                    |
 | transactions      | `join(tx)`: the collection inside a transaction of its store, for areas that write with the caller's work | built 2026-12-07         |
-| durability        | `durable` or `ephemeral` per backend; an area that needs `durable` refuses an `ephemeral` one             | open (entity-803)        |
-| batch writes      | several inserts in one call (the outbox, file chunks)                                                     | open (entity-803)        |
+| durability        | `durable` or `ephemeral` per backend; an area that needs `durable` refuses an `ephemeral` one             | built 2026-12-10        |
+| batch writes      | several inserts in one call (the outbox, file chunks)                                                     | built 2026-12-10        |
 
 ### 3.3 Decisions
 
@@ -149,10 +149,16 @@ ClickHouse, memory), with the shared suite `recordStoreSuite`.
   outbox), the host that checks the repositories at the start (`EntityStoreHost`) and the
   repository parts of the shared suite.
 
-### 3.5 Open
+### 3.5 Built 2026-12-10
 
-- How an entity repository hands its transaction to an area, so a feature writes its records
-  with the repository's own write (a delayed job with the record it is tied to): the records have
-  the view (`join(tx)`, 2026-12-07), the repository has no way yet to share its transaction.
-  The outbox keeps the `@leyyo/sql` transaction of its kind: one view per kind of transaction,
-  since a record store transaction and an `@leyyo/sql` one are not the same work.
+- **Durability.** `RecordStore.durability` (`durable` unless the adapter says otherwise) and the
+  collection's `durability` (`durable` by default); a durable collection on an ephemeral store is
+  `leyyo.record.store.ephemeral` at its first use. No ephemeral store exists yet; a Redis record
+  store, and the areas that may live on it (`durability: 'ephemeral'`), come when one is asked for.
+- **Batch writes.** `insertMany(entries)`: one transaction, all or none, where the store has
+  them, else one by one; one statement per record, a native multi-row insert when a measurement
+  asks for it.
+- **A repository's transaction.** `alongside: (tx) => ...` of the write options of an entity
+  repository runs in the write's transaction; the area joins it with `collection.join(tx)`. The
+  outbox keeps the `@leyyo/sql` transaction of its kind: a record store transaction and an
+  `@leyyo/sql` one are not the same work.
