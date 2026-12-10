@@ -1063,14 +1063,20 @@ application attaches, tied to records; see its `docs/design.md`.
 
 - [doc-184][mid] Give front ends a form descriptor of a DTO, generated from its JSON Schema with
   every default resolved, so they never read JSON Schema (the user, 2026-12-10):
-  - `formOf(cls)` in `@leyyo/doc`, its types in `@leyyo/doc-types`, served by the api-doc area
-    as JSON with an ETag; never written by hand.
+  - `formOf(cls)` in `@leyyo/doc`, its types in `@leyyo/doc-types`; never written by hand, and not
+    in the manifest (that is for the tools).
+  - `leyyo gen` writes one file per DTO into the `{name}-types` package that front ends already
+    depend on (`ng.14.1`): `workspaces/types/src/assets/leyyo/forms/<fqn>.json` and
+    `forms/index.json`, exported as a subpath (`@velo/order-types/forms/velo.order.Order.json`),
+    so a front end loads a form per route at build time, with the DTO types of the same version;
+    committed, `leyyo gen --check` fails when one is out of date (like `types.json`). A project
+    that is not a monorepo writes them into its own `src/assets`. No endpoint in the first
+    version; add one if a front end must follow a newer backend at runtime.
   - `{ formatVersion, hash, name, properties, groups, defs }`: `formatVersion` of the shape,
-    `hash` of the content (cache), `name` the FQN.
+    `hash` of the content, `name` the FQN.
   - A property: `widget`, the text keys `title` (default `{fqn}.{field}`), `hint`,
-    `placeholder` (keys only, never a text; the texts in the caller's language on demand,
-    `?texts=true`), `group`, and `required`, `readOnly` and the rules (`min`, `max`, `pattern`,
-    ...) resolved from the schema.
+    `placeholder` (keys only, never a text; the front end has the texts), `group`, and
+    `required`, `readOnly` and the rules (`min`, `max`, `pattern`, ...) resolved from the schema.
   - Contexts as sub-objects, absent where the field is not there (never `false`): `form`,
     `list` (from `@InList`, `@Sortable`), `filter` (`SchemaFilter`); hidden is no widget.
   - `groups`: `type` a `FormLayout`, `parent`, `order`; a cycle or an unknown parent is a
