@@ -2,6 +2,9 @@ import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   cast,
+  definePipe,
+  REMOVE,
+  defineView,
   defineValidator,
   Dto,
   Expose,
@@ -56,6 +59,8 @@ class PlanAccount {
   password!: string;
 }
 
+const PlanView = defineView(true, 'test.plan.PlanView', 'short', 'full');
+
 @Fqn('test.plan.Viewed')
 @Dto()
 class PlanViewed {
@@ -78,6 +83,53 @@ class PlanChecked {
   @Field('string')
   @Short()
   code!: string;
+}
+
+const Upper = definePipe({
+  fqn: 'test.plan.Upper',
+  mode: 'response',
+  transform: (value) => (typeof value === 'string' ? value.toUpperCase() : value),
+});
+
+const Hide = definePipe({
+  fqn: 'test.plan.Hide',
+  mode: 'response',
+  transform: () => REMOVE,
+});
+
+const Boxed = definePipe({
+  fqn: 'test.plan.Boxed',
+  mode: 'response',
+  transform: (value) => ({ value }),
+});
+
+@Fqn('test.plan.Piped')
+@Dto()
+class PlanPiped {
+  @Field('string')
+  @Upper()
+  code!: string;
+  @Field('string | undefined')
+  @Hide()
+  internal?: string;
+  @Field('test.plan.Price | undefined')
+  price?: PlanPrice;
+}
+
+@Fqn('test.plan.Boxing')
+@Dto()
+class PlanBoxing {
+  @Field('string')
+  @Boxed()
+  code!: string;
+}
+
+@Fqn('test.plan.PipedNested')
+@Dto()
+class PlanPipedNested {
+  @Field('test.plan.Price')
+  @Upper()
+  price!: PlanPrice;
 }
 
 /** The body as the generic pipeline makes it. */
@@ -125,12 +177,11 @@ describe('compiled output plans', () => {
       [{ name: 'n' }, 'test.plan.Defaulted', {}],
       // null where undefined is allowed (a lenient undefined takes it), an empty text there.
       [{ sku: 'a', flags: [], weight: null }, 'test.plan.Part', {}],
-      // A secret, a field of a view.
-      [{ name: 'n', password: 'p' }, 'test.plan.Account', {}],
-      [{ name: 'n', detail: 'd' }, 'test.plan.Viewed', { view: 'full', viewSet: true }],
-      [{ name: 'n', detail: 'd' }, 'test.plan.Viewed', {}],
-      // A field with a validator: the pipeline runs it, also on a value that passes.
-      [{ code: 'abc' }, 'test.plan.Checked', {}],
+      // A pipe that answers an object, a pipe on an object field.
+      [{ code: 'a' }, 'test.plan.Boxing', {}],
+      [{ price: { cents: 1, note: null } }, 'test.plan.PipedNested', {}],
+      // A secret or hidden field of a wrong type: the pipeline refuses it before dropping it.
+      [{ name: 'n', password: 5 }, 'test.plan.Account', {}],
       // Not an object, not a list.
       ['a', 'test.plan.Part', {}],
       [{}, 'boolean[]', {}],
@@ -140,8 +191,31 @@ describe('compiled output plans', () => {
     // A type it does not compile.
     assert.equal(planned(new Map([['a', 1]]), 'Map<string, number>'), NO_PLAN);
     assert.equal(
-      PlanDefaulted.name + PlanAccount.name + PlanViewed.name + PlanChecked.name,
-      'PlanDefaultedPlanAccountPlanViewedPlanChecked',
+      PlanDefaulted.name +
+        PlanAccount.name +
+        PlanViewed.name +
+        PlanChecked.name +
+        PlanBoxing.name +
+        PlanPipedNested.name,
+      'PlanDefaultedPlanAccountPlanViewedPlanCheckedPlanBoxingPlanPipedNested',
     );
+  });
+
+  test('[common-t1803] validators, response pipes, secrets, views and removed fields are answered by the plan as by the pipeline', () => {
+    // An answer is cast without validators: a value that breaks one goes out as it is.
+    for (const [value, type, options] of [
+      [{ code: 'abcdef' }, 'test.plan.Checked', {}],
+      [{ code: 'abc', internal: 'x', price: { cents: 2, note: 'n' } }, 'test.plan.Piped', {}],
+      [{ name: 'n', password: 'p' }, 'test.plan.Account', {}],
+      [{ name: 'n', detail: 'd' }, 'test.plan.Viewed', { view: 'full', viewSet: PlanView }],
+      [{ name: 'n', detail: 'd' }, 'test.plan.Viewed', {}],
+    ] as readonly (readonly [unknown, string, ViewOptions])[]) {
+      const plain = planned(value, type, options);
+      assert.notEqual(plain, NO_PLAN, type);
+      assert.equal(JSON.stringify(plain), JSON.stringify(generic(value, type, options)), type);
+    }
+    testMatch.same(planned({ code: 'abc', internal: 'x' }, 'test.plan.Piped'), { code: 'ABC' });
+    testMatch.same(planned({ name: 'n', password: 'p' }, 'test.plan.Account'), { name: 'n' });
+    assert.equal(PlanPiped.name, 'PlanPiped');
   });
 });

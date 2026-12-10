@@ -297,6 +297,8 @@ export function compileHandler(
 
   /** The running handler of each call, so an interceptor that answered early can wait for it. */
   const runs = new WeakMap<HandlerContext, Promise<unknown>>();
+  // Whether the debug line about the output pipeline was written; once per handler.
+  let isPipelineLogged = false;
   const run = async (ctx: HandlerContext): Promise<HandlerResult> => {
     for (const m of enrichers) {
       await m.def.invoke(ctx, m.options);
@@ -353,6 +355,14 @@ export function compileHandler(
         const planned = outputPlan.body(value, outputNode, viewOptions);
         if (planned !== NO_PLAN) {
           return planned;
+        }
+        if (!isPipelineLogged) {
+          // Which way a handler's answers go, for a measurement or a profile: the plan is silent.
+          isPipelineLogged = true;
+          logger.named(cls).debug('handler answer took the output pipeline', {
+            key: 'leyyo.core.handler.output-pipeline',
+            handler: where,
+          });
         }
       }
       return serialize(

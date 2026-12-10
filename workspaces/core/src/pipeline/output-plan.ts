@@ -3,7 +3,8 @@ import type { AnyClass } from '../registry/registry.ts';
 import type { TypeNode } from '../types/node.ts';
 import { resolveType } from '../types/type-registry.ts';
 import { isSentInResponse, type ViewOptions } from './output.ts';
-import { classRulesOf, fieldsOf, isShape, type FieldSpec } from './rules.ts';
+import { runPipes } from './input.ts';
+import { fieldsOf, isShape, REMOVE, type FieldSpec } from './rules.ts';
 import { variants } from './variants.ts';
 
 /** What a step gives when the plan cannot answer: the generic pipeline answers instead. */
@@ -15,7 +16,8 @@ const MAX_DEPTH = 60;
 /** What one answer's steps share: its view options and what each class allows in it. */
 interface PlanRun {
   readonly options: ViewOptions;
-  readonly allowed: Map<AnyClass, boolean>;
+  /** The fields of each class this answer leaves out; `null` for a class the plan gives up. */
+  readonly hidden: Map<AnyClass, ReadonlySet<string> | null>;
 }
 
 /** One step: the plain form of `value`, or `BAIL`. */
@@ -25,7 +27,8 @@ type Step = (value: unknown, run: PlanRun, depth: number) => unknown;
 interface ClassPlan {
   /** The fields the plan was made from; another list means the registry changed. */
   readonly fields: readonly FieldSpec[];
-  readonly steps: readonly { readonly name: string; readonly step: Step }[];
+  /** `step` writes the field; `check` only checks it, for a field this answer leaves out. */
+  readonly steps: readonly { readonly name: string; readonly step: Step; readonly check: Step }[];
   /** Fields whose class initializer gives a value: an absent one takes it, so the walk answers. */
   readonly defaults: ReadonlySet<string>;
 }
@@ -33,11 +36,15 @@ interface ClassPlan {
 /**
  * The output pipeline of a handler (cast to its `@Output`, `transform`, `serialize`) in one pass,
  * compiled once per type into a list of steps per DTO class (server-534): each step checks one
- * field without converting it and writes its plain value. A value the plan cannot answer as the
- * pipeline would — one that needs a conversion (`'12'` for a number), an extra or a missing field
- * with a default, a field a view, a pipe or the field guard may change, a variant's wire field, a
- * type it does not compile, a mismatch — makes it give up, and the generic pipeline runs from the
- * start: the answer, its key order and every error stay the generic pipeline's.
+ * field without converting it and writes its plain value. An answer is cast without validators,
+ * input pipes or record rules, so the plan has none to run; it runs the `response` pipes of scalar
+ * fields and leaves out, per answer, the fields `transform` leaves out (excluded, secret, of
+ * another view, hidden by the field guard). A value it cannot answer as the pipeline would — one
+ * that needs a conversion (`'12'` for a number), an extra or a missing field with a default, a
+ * pipe on an object or one that answers an object, a variant's wire field, a type it does not
+ * compile, a mismatch, an error — makes it give up, and the pipeline runs from the start: the
+ * answer, its key order and every error stay the pipeline's. The handler logs at `debug`, once,
+ * when its answers take the pipeline (`leyyo.core.handler.output-pipeline`).
  * @internal
  */
 export interface OutputPlan {
@@ -64,7 +71,14 @@ class OutputPlanImpl implements OutputPlan {
     if (step === null) {
       return NO_PLAN;
     }
-    const result = step(value, { options, allowed: new Map() }, 0);
+    let result: unknown;
+    try {
+      result = step(value, { options, hidden: new Map() }, 0);
+    } catch {
+      // A developer error of a definition, a pipe that throws: the pipeline throws it again,
+      // with the context it gives its errors.
+      return NO_PLAN;
+    }
     return result === BAIL ? NO_PLAN : result;
   }
 
@@ -172,13 +186,14 @@ class OutputPlanImpl implements OutputPlan {
       return BAIL;
     }
     const plan = this._planOf(cls);
-    if (plan === null || !this._isAllowed(cls, plan, run)) {
+    const hidden = plan === null ? null : this._hiddenOf(cls, plan, run);
+    if (plan === null || hidden === null) {
       return BAIL;
     }
     const input = value as Record<string, unknown>;
     const plain: Record<string, unknown> = {};
     let given = 0;
-    for (const { name, step } of plan.steps) {
+    for (const { name, step, check } of plan.steps) {
       const isOwn = Object.hasOwn(input, name);
       const raw = isOwn ? input[name] : undefined;
       if (isOwn) {
@@ -187,11 +202,13 @@ class OutputPlanImpl implements OutputPlan {
       if (raw === undefined && plan.defaults.has(name)) {
         return BAIL;
       }
-      const result = step(raw, run, depth + 1);
+      // A field left out is still cast (and refused) by the pipeline before `transform` drops it.
+      const isHidden = hidden.has(name);
+      const result = (isHidden ? check : step)(raw, run, depth + 1);
       if (result === BAIL) {
         return BAIL;
       }
-      if (result !== undefined) {
+      if (result !== undefined && !isHidden) {
         plain[name] = result;
       }
     }
@@ -212,11 +229,10 @@ class OutputPlanImpl implements OutputPlan {
   }
 
   private _makePlan(cls: AnyClass, fields: readonly FieldSpec[]): ClassPlan | null {
-    // A validator, a pipe or a record rule may refuse or change a value: the pipeline runs them.
-    const hasRules =
-      classRulesOf(cls).length > 0 ||
-      fields.some((f) => f.validators.length > 0 || f.pipes.size > 0 || f.validateIf !== undefined);
-    if (hasRules) {
+    // A handler's answer is cast without validators, input pipes or record rules (the output is
+    // loose, 01b-02), so only `response` pipes change it: the plan runs those of a scalar field;
+    // a pipe of an object or a list leaves the class to the pipeline.
+    if (fields.some((f) => this._piped(f) && !this._isScalar(f.node))) {
       return null;
     }
     const isPlainShape = isShape(cls);
@@ -238,7 +254,7 @@ class OutputPlanImpl implements OutputPlan {
     // The keys in the order the cast object gets them: the initializers first, then the fields.
     const order = [...madeKeys, ...fields.map((f) => f.name).filter((n) => !madeKeys.includes(n))];
     const byName = new Map(fields.map((f) => [f.name, f]));
-    const steps: { name: string; step: Step }[] = [];
+    const steps: { name: string; step: Step; check: Step }[] = [];
     for (const name of order) {
       const field = byName.get(name);
       if (field === undefined || name in Object.prototype) {
@@ -248,29 +264,97 @@ class OutputPlanImpl implements OutputPlan {
       if (step === null) {
         return null;
       }
-      steps.push({ name, step });
+      steps.push({
+        name,
+        step: this._piped(field) ? this._withPipes(cls, field, step) : step,
+        check: step,
+      });
     }
     const defaults = new Set(madeKeys.filter((k) => made[k] !== undefined));
     return { fields, steps, defaults };
   }
 
-  /**
-   * Whether every field of `cls` goes out as it is in this answer: none excluded, secret or of
-   * another view, none the field guard may hide, no wire field. Once per
-   * class per answer.
-   */
-  private _isAllowed(cls: AnyClass, plan: ClassPlan, run: PlanRun): boolean {
-    let is = run.allowed.get(cls);
-    if (is === undefined) {
-      is =
-        plan.fields.every(
-          (f) =>
-            isSentInResponse(f, run.options) &&
-            !(fieldGuard.hasHook && fieldGuard.mayHide(cls, f.name)),
-        ) && !variants.of(cls).some((r) => 'field' in r);
-      run.allowed.set(cls, is);
+  /** Whether a field has `response` pipes. */
+  private _piped(field: FieldSpec): boolean {
+    return (field.pipes.get('response')?.length ?? 0) > 0;
+  }
+
+  /** Whether a node takes only values given as they are: a scalar, or one with null/undefined. */
+  private _isScalar(node: TypeNode): boolean {
+    switch (node.kind) {
+      case 'ref':
+        try {
+          return node.args.length === 0 && resolveType(node.name).isExact !== undefined;
+        } catch {
+          return false;
+        }
+      case 'union':
+        return node.items.every(
+          (i) =>
+            (i.kind === 'literal' && i.value === null) ||
+            (i.kind === 'ref' && i.name === 'undefined') ||
+            this._isScalar(i),
+        );
+      case 'array':
+      case 'intersection':
+      case 'literal':
+      case 'tuple':
+        return false;
     }
-    return is;
+  }
+
+  /**
+   * The step of a field with `response` pipes: the pipes run on the checked value, as `transform`
+   * runs them on the cast one (a scalar is the same value in both). A pipe that answers anything
+   * but a JSON scalar leaves the body to the pipeline; one that removes the field drops it.
+   */
+  private _withPipes(cls: AnyClass, field: FieldSpec, step: Step): Step {
+    const pipes = field.pipes.get('response') ?? [];
+    const info = { owner: cls, name: field.name, node: field.node };
+    return (value, run, depth) => {
+      const checked = step(value, run, depth);
+      if (checked === BAIL) {
+        return BAIL;
+      }
+      const result = runPipes(checked, pipes, 'response', info);
+      if (result === REMOVE || result === undefined) {
+        return undefined;
+      }
+      const kind = typeof result;
+      return result === null ||
+        kind === 'string' ||
+        kind === 'boolean' ||
+        (kind === 'number' && Number.isFinite(result))
+        ? result
+        : BAIL;
+    };
+  }
+
+  /**
+   * The fields of `cls` this answer leaves out, as `transform` decides them: excluded, secret, of
+   * another view, hidden from the caller by the field guard. `null` when the class has a wire
+   * field (`variants`), which `serialize` adds. Once per class per answer.
+   */
+  private _hiddenOf(cls: AnyClass, plan: ClassPlan, run: PlanRun): ReadonlySet<string> | null {
+    let hidden = run.hidden.get(cls);
+    if (hidden === undefined) {
+      if (variants.of(cls).some((r) => 'field' in r)) {
+        hidden = null;
+      } else {
+        const isVisible = fieldGuard.hasHook
+          ? fieldGuard.viewerOf(cls, run.options.caller)
+          : undefined;
+        const names = new Set<string>();
+        for (const field of plan.fields) {
+          if (!isSentInResponse(field, run.options) || isVisible?.(field.name) === false) {
+            names.add(field.name);
+          }
+        }
+        hidden = names;
+      }
+      run.hidden.set(cls, hidden);
+    }
+    return hidden;
   }
 }
 

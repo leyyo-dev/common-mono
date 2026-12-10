@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.179 (2026-12-10)
+
+core: output plans answer response pipes of scalar fields, secrets, views and guard-hidden fields per call; a debug line when a handler's answer takes the pipeline (server-534)
+
 ## 2.0.178 (2026-12-10)
 
 core: compiled output plans: a list of field steps per DTO class writes a handler's body in one pass, the pipeline answers the rest (server-534)
