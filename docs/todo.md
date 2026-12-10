@@ -1385,7 +1385,6 @@ The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
-- [file-174][mid] Refuse unsafe entry names in `zipWriter` of `@leyyo/file-download`: today only empty, too long and repeated names are refused (`workspaces/download/src/zip/zip-writer.ts`), so `../x`, `/etc/x`, `C:x` and `a\\b` reach the archive and a client that unpacks it writes outside its folder (zip slip). Allow relative POSIX paths only: no `.`/`..` segments, no leading `/`, no drive prefix, no backslash; a name made from user input goes through `fileNames` first.
 - [file-175][low] Make the per-caller limit of `@leyyo/file-chunked` atomic: `countActive` and then `create` (`workspaces/chunked/src/upload-flow.ts`, `store.ts`) let concurrent posts of one caller all see a count under the limit (10 by default) and all open an upload. Reserve the slot in the store (a conditional insert or a transaction) and give it back when the multipart start fails.
 
 ### Stores (the user, 2026-12-07)
