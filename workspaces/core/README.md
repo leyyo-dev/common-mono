@@ -819,7 +819,7 @@ removed in 3.0; use on-hold`. A key or an `alt` spelling that reaches the value 
   an output never warns (common-t1562).
 - The checks of `@Deprecated` run on each value's options, plus
   `leyyo.core.deprecated.unknown-value` for a deprecated value that is not one of the values.
-- The API documents of leyyo/doc-mono list the values in `x-deprecated-values` next to the `enum`.
+- The API documents of leyyo/doc-mono list the values in `x-leyyo.deprecatedValues` next to the `enum`.
 
 ### Config fields and renamed keys
 

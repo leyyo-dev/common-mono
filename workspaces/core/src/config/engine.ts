@@ -634,7 +634,16 @@ export class ConfigEngine {
 
   /** Whether a section is on (not switched off). */
   isEnabled(cls: AnyClass): boolean {
-    const section = this._sectionOf(resolveForward(cls));
+    const target = resolveForward(cls);
+    // Read on every request (the correlation header): a loaded or switched-off section answers
+    // without describing its class again (server-532).
+    if (this._instances.has(target)) {
+      return true;
+    }
+    if (this._off.has(target)) {
+      return false;
+    }
+    const section = this._sectionOf(target);
     if (!this._instances.has(section.cls) && !this._off.has(section.cls)) {
       this._loadLate(section);
     }

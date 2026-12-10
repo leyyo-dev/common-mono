@@ -1026,7 +1026,7 @@ export interface UserDto {
 | A log line, `{ order: { user } }`       | `order.user.email=[REDACTED]`: the path is on the list          | `j***@x.com`, `*********4567`, by the field's type                                 |
 | An error, `EmailTakenError({ email })`  | `ConflictException({ message, email })` logs `email=jane@x.com` | `email=[Redacted]`: error params are logged through the `log` pipes and `knownPii` |
 | A value on its own, `{ lookup: email }` | `lookup=jane@x.com`                                             | `lookup=[Redacted]`: a value once seen in a `Pii` field (`knownPii`)               |
-| The API document                        | `"type": "string"`                                              | `"x-pii": true` (leyyo/doc-mono)                                                   |
+| The API document                        | `"type": "string"`                                              | `"x-leyyo.pii": true` (leyyo/doc-mono)                                             |
 
 Honest limits for the card and the full comparison: pino's `redact` takes wildcards (`*.email`),
 one level per `*`; `knownPii` matches a whole value, not a value inside a sentence; a value of a call

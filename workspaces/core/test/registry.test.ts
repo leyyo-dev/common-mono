@@ -405,6 +405,31 @@ describe('inheritance', () => {
     );
   });
 
+  test('[common-t1788] the effective decorators of a class are kept between reads and follow every later assignment', () => {
+    const taggedDef = registry.define<string>({
+      fqn: 'velo.orders.Tagged',
+      targets: ['class'],
+      repeat: 'multiple',
+      inherit: 'inherit',
+    });
+    class BaseOrder {
+      readonly kind = 'order';
+    }
+    class Order extends BaseOrder {}
+    assert.equal(registry.decoratorsOf(Order, { def: taggedDef }).length, 0);
+    registry.assign(Order, taggedDef, 'own');
+    testMatch.same(
+      registry.decoratorsOf(Order, { def: taggedDef }).map((e) => e.options),
+      ['own'],
+    );
+    // An assignment to the parent after the child was read reaches the child too.
+    registry.assign(BaseOrder, taggedDef, 'parent');
+    testMatch.same(
+      registry.decoratorsOf(Order, { def: taggedDef }).map((e) => e.options),
+      ['parent', 'own'],
+    );
+  });
+
   test('[common-t963] linked classes and typed entries; a subclass drops one decorator (site card reflection)', () => {
     const auditedDef = registry.define({ fqn: 'velo.orders.Audited', targets: ['class'] });
     const Audited = auditedDef.factory(() => auditedDef.decorate());

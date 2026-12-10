@@ -722,6 +722,18 @@ See `docs/security-review-2026-11.md`.
 
 ## caller
 
+- [caller-363][mid] Add `CurrencyCode`, a literal of every ISO 4217 code in upper case (`'TRY'`,
+  `'USD'`; a standard's own form, y:lit.2.1), in its own file in `@leyyo/caller-geo` next to the
+  `currency-codes` data it uses, registered like `ExchangeCurrency`. `ExchangeCurrency`
+  (`workspaces/geo/src/exchange-currency.ts`) stays the small list every multi-currency amount is
+  stored in (`MoneyDimension`, `@Exchange` of `@leyyo/entity`), typed as a subset of
+  `CurrencyCode` and moved to upper case (`'TRY'`, `'USD'`, `'EUR'`, `'INR'`), so `IsCurrency`
+  (`rules.ts`, `/^[A-Z]{3}$/`) and the literal agree; exchange and other currency fields take
+  their values from `CurrencyCode`. impala ui-ng's currency box reads the literal. (The user,
+  2026-12-10, relayed by impala ui-mono: "bizim bir pakette currency literal tanımı vardı, onu
+  standart code'lar ile genişletilir misin", "exchange vs de geçebilir"; a new literal, upper
+  case and `mid` chosen by the user.)
+
 ### Impala products (user, 2026-12-03)
 
 - [caller-357][imp] Once impala-rd's gateway is built, let it fill the caller: the gateway writes
@@ -1304,7 +1316,6 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 - [entity-799][low] Stop logging the raw ids and the isolation of `repo.across()` at `info` (`workspaces/base/src/repo.ts`): with `ids: 'given'` an id can be personal data (an email, a phone number) and the log masks only the fields it knows. Log the entity, the count, the caller and the isolation scope's names; put the ids at `debug`, or as a keyed digest when a correlation is needed.
 
 ### Records contract (the user, 2026-12-07)
-
 
 ### Outbox (the user, 2026-12-07)
 
@@ -2397,6 +2408,13 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 - [server-523][mid] Attach the signed link stores with `SignedLinkSql` and `SignedLinkDocument`
   (`docs/stores.md`) instead of `signedLinks.use(sqlSignedLinkStore('main'))`.
+
+- [server-532][hot] Find and cut the fixed cost per request: p50 of a later request 1.47–1.52 ms against 0.99–1.19 ms (first-minute), `GET /parts/top` 0.37–0.40 against 0.20–0.29 ms (slow-client), +137 µs per list route on the first call against +78/+50 (cold-start); cut so far (2026-12-10): the correlation header read the config section on every request (1.7 µs, now 0.1 µs) and `registry.decoratorsOf` rebuilt the effective decorators on every read (now kept until the registry changes, common-t1788); left: re-measure, then the output check (`shapeOutput`/`cast`, about 9% of the CPU of `GET /parts/top`) and the context set-up (vs-nestjs, nvl measurements of 2026-12-10, core 2.0.168, server 2.0.78, server-node 2.0.23; the user, 2026-12-10: "geri kalanları da hot yap").
+- [server-533][hot] Lower the cost of a route at start: start to first answer grows +654 µs per route as built and +434 µs bundled against +255/+124 µs (Express) and +301/+195 µs (Fastify), so the lead at 50 routes is gone at about 200; cut so far (2026-12-10, a profile of `main-200`): the router sorted every route again on each add (now a binary insert, server-t550) and the effective decorators were rebuilt on every read (`classesBy` at start; now kept, common-t1788); left: re-measure, then the input plans built per route (`compileHandler`, `parseInput`); RSS at first answer at 200 routes 9–11 % above Express (vs-nestjs, nvl measurements of 2026-12-10, core 2.0.168, server 2.0.78, server-node 2.0.23; the user, 2026-12-10: "geri kalanları da hot yap").
+- [server-534][hot] Bring the process size down: 318–363 MB against 227–254 MB (slow-client app) after one whole `GET /parts` (100 000 parts, 11 MB through `@Output`), one `GET /parts/feed` (NDJSON) and 20 `GET /parts/top`, then 1 s (`ps -o rss=`; `workspaces/slow-client/commands/measure.cjs`, `countRun`); the start alone is 124 MB (2026-12-10), so it is what those two answers leave behind; re-measure after server-525's bytes answer, then a heap snapshot after both; RSS grows 22–34 MB over the first minute against 13–21 MB while the heap grows 1.2–1.5 MB (first-minute) (vs-nestjs, nvl measurements of 2026-12-10, core 2.0.168, server 2.0.78, server-node 2.0.23; the user, 2026-12-10: "geri kalanları da hot yap").
+  - The outgoing HTTP client too (vs-nestjs, hung-downstream repeat of 2026-12-10, a warehouse that hangs 30 s, 20 calls/s for 40 s; core 2.0.168, server 2.0.78, util-retry/util-circuit 2.0.13): the first 30 outgoing calls add about 37 MiB (111.6 → 148–150.6 MiB; NestJS stays the same size); peak RSS with a time limit 234.2 against 186.8 MiB (+83.6 against +56.6 under load), with 2 retries 275.4 against 251–253, with the breaker 206.5 against 187.1 while holding 42 requests against 122; find the cause (the connection pool, the per-call context, undici).
+  - Keep the lead there: the breaker refuses from 2.2 s against 11.4 s, 53 requests reach the warehouse against 690, 1010 bytes of log per call against 17716. Still open: every call an open breaker refuses writes 2093 bytes at `error` (opossum writes none), and all 800 breaker calls answer 503, also those that waited a time limit.
+- [server-537][hot] (repeat with `node workspaces/first-minute/commands/measure.cjs --only wake --rows leyyo-lazy,nest-lazy --runs 20` and `--only minute --rows leyyo-eager,nest-eager --builds bundled` in nest-vs-leyyo-mono) Make lazy routes wake as fast when bundled (`@Lazy()` 154 → 201 ms on `/ping`, units 166 → 203 ms) and find what the first call of a loaded route still builds (first billing call 7.1–9.3 ms against 0.8–2.0 ms on the eager row) (vs-nestjs, nvl measurements of 2026-12-10, core 2.0.168, server 2.0.78, server-node 2.0.23; the user, 2026-12-10: "geri kalanları da hot yap").
 
 ## site
 

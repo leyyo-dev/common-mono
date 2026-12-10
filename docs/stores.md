@@ -113,8 +113,8 @@ ClickHouse, memory), with the shared suite `recordStoreSuite`.
 | expiry            | a TTL field that reads as missing at once; `expire()` by a TTL index or a sweep                           | built                    |
 | capabilities      | `claimDue`, `expire`, `clock`: `native`, `fallback` or `none`                                             | built                    |
 | transactions      | `join(tx)`: the collection inside a transaction of its store, for areas that write with the caller's work | built 2026-12-07         |
-| durability        | `durable` or `ephemeral` per backend; an area that needs `durable` refuses an `ephemeral` one             | built 2026-12-10        |
-| batch writes      | several inserts in one call (the outbox, file chunks)                                                     | built 2026-12-10        |
+| durability        | `durable` or `ephemeral` per backend; an area that needs `durable` refuses an `ephemeral` one             | built 2026-12-10         |
+| batch writes      | several inserts in one call (the outbox, file chunks)                                                     | built 2026-12-10         |
 
 ### 3.3 Decisions
 

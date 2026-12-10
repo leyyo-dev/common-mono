@@ -545,6 +545,16 @@ export class Registry {
   private readonly _definitions = new Map<string, DecoratorRef>();
   private readonly _classes = new Set<AnyClass>();
   private readonly _assigned = new Map<AnyClass, DecoratorEntry[]>();
+  /**
+   * The effective entries of a class, read on every request (the output check, the extra mode):
+   * kept until any decorator, assignment or clear rule changes the registry (server-532).
+   */
+  private readonly _effectiveCache = new WeakMap<
+    AnyClass,
+    { readonly version: number; readonly entries: readonly DecoratorEntry[] }
+  >();
+  /** Raised on every change of an entry, an assignment or a clear rule. */
+  private _version = 0;
   private readonly _listeners = new Map<DecoratorRef, Listener[]>();
   private readonly _events: ApplyEvent[] = [];
   private readonly _categories = new Set(BUILTIN_CATEGORIES);
@@ -931,6 +941,7 @@ export class Registry {
     this._checkRepeat(own, entry as DecoratorEntry, where);
     this._checkOwnConflict(own, entry as DecoratorEntry, where);
     own.push(entry as DecoratorEntry);
+    this._version++;
     def.$leyyo.runOnDecorate(options, context);
 
     if (context.kind === 'class') {
@@ -1043,6 +1054,7 @@ export class Registry {
     this._checkRepeat([...this._ownEntries(owner), ...list], entry as DecoratorEntry, where);
     list.push(entry as DecoratorEntry);
     this._assigned.set(owner, list);
+    this._version++;
     this._classes.add(owner);
     if (kind === 'class' && def.stereotype !== undefined) {
       stereotypes.$leyyo.mark(owner, def.stereotype);
@@ -1121,6 +1133,7 @@ export class Registry {
       md[CLEAR] = [];
     }
     (md[CLEAR] as ClearRule[]).push(rule);
+    this._version++;
   }
 
   /**
@@ -1353,7 +1366,17 @@ export class Registry {
     return chain;
   }
 
-  private _effective(cls: AnyClass): DecoratorEntry[] {
+  private _effective(cls: AnyClass): readonly DecoratorEntry[] {
+    const cached = this._effectiveCache.get(cls);
+    if (cached?.version === this._version) {
+      return cached.entries;
+    }
+    const entries = this._effectiveOf(cls);
+    this._effectiveCache.set(cls, { version: this._version, entries });
+    return entries;
+  }
+
+  private _effectiveOf(cls: AnyClass): DecoratorEntry[] {
     const chain = this._chain(cls);
     let effective: DecoratorEntry[] = [];
     chain.forEach((level, index) => {

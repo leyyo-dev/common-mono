@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.169 (2026-12-10)
+
+core: keep effective decorators until the registry changes; answer a loaded config section at once; todo: slow-client and x-leyyo items
+
 ## 2.0.168 (2026-12-07)
 
 Bound first connection opens, gate serve-stage activation, editor protocol types in core
