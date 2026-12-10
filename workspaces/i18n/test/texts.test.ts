@@ -60,6 +60,18 @@ describe('finding', () => {
     assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'de' }), undefined);
   });
 
+  test('[common-t1797] languageOf names the language whose text find gives, through the fallback', () => {
+    assert.equal(texts.languageOf('test.shop.OrderStatus', 'open', { language: 'tr-TR' }), 'tr');
+    assert.equal(
+      texts.languageOf('test.shop.OrderStatus', 'closed', { language: 'tr' }),
+      undefined,
+    );
+    texts.useFallback((language) => [language, 'en']);
+    assert.equal(texts.find('test.shop.OrderStatus', 'closed', { language: 'tr' }), 'Closed');
+    assert.equal(texts.languageOf('test.shop.OrderStatus', 'closed', { language: 'tr' }), 'en');
+    texts.useFallback(undefined);
+  });
+
   test('[common-t1182] a variation is its own key and never falls back to the plain text', () => {
     assert.equal(
       texts.find('test.shop.OrderStatus', 'open#hint', { language: 'en' }),

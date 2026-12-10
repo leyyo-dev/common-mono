@@ -62,6 +62,12 @@ export interface Texts {
    */
   find(root: string, key: string, options?: TextOptions): string | undefined;
   /**
+   * The language of the fallback chain whose text `find` gives for `key` under `root` (`tr`, or
+   * `en` when only the default language has it); `undefined` when none has it. A caller tells a
+   * missing translation from a found one with it (common-i18n's `find` hides the fallback).
+   */
+  languageOf(root: string, key: string, options?: Omit<TextOptions, 'params'>): string | undefined;
+  /**
    * Every text under `root` by key (`property.title`), each from the first language of the
    * fallback chain that has it; unfilled. Empty when there is none.
    */
@@ -161,6 +167,18 @@ class TextsImpl implements Texts {
     return text === undefined || options.params === undefined
       ? text
       : formatErrorText(text, options.params);
+  }
+
+  languageOf(
+    root: string,
+    key: string,
+    options: Omit<TextOptions, 'params'> = {},
+  ): string | undefined {
+    this._ensure();
+    const at = `${root}${SEPARATOR}${key}`;
+    return this._chainOf(options.language ?? callLanguage.locale).find(
+      (lang) => this._merged.get(lang)?.has(at) === true,
+    );
   }
 
   entries(

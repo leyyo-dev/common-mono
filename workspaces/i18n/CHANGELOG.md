@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.58 (2026-12-10)
+
+common-i18n: texts.languageOf names the language a text comes from
+
 ## 2.0.57 (2026-12-07)
 
 Raise the core floor of common-i18n to the editor protocol types

@@ -70,6 +70,8 @@ texts.find('leyyo.entity.error', 'RecordNotFoundError', { params: { entity: 'ord
   `assets/i18n/pt-BR.json`, holding only what differs.
 - Below a root, objects group keys: an entity's `{ "meta": { "title": "Order" } }` is the key
   `meta.title`. `texts.entries(root)` lists every text of a root, each from the best language of the chain.
+  `texts.languageOf(root, key)` names the language of the chain whose text `find` gives (`en` for a
+  Turkish caller when only English has it), so a caller can tell a missing translation (common-t1797).
 - Importing the package makes it the error text source of leyyo/core (`errorTexts`), unless the
   application set another one: an error class `leyyo.entity.RecordNotFoundError` is written with the
   text `RecordNotFoundError` of the root `leyyo.entity.error`.
