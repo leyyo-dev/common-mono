@@ -9,6 +9,22 @@ worked on, so it is tested and committed once per cycle.
 
 ## common
 
+- [common-1790][mid] Bound the context fields that go into `baggage` (the user, 2026-12-10):
+  - Every field marked `propagate` has a bounded size: a free text its `maxLength`, an array its
+    `maxItems`, a map or record its item count and the `maxLength` of its keys, nested DTOs
+    the same; numbers, booleans, dates, literals, enums and fixed-length formats (UUID, country
+    and currency codes) are bounded by their type.
+  - The worst case is counted in bytes of the header, not in characters: JSON first, then
+    percent-encoding, so a UTF-16 unit counts 9 bytes (a control character `\u001f` is 8, a
+    3-byte UTF-8 character 9), plus each entry's key (its FQN), `=` and `,`.
+  - The sum over every propagated field of every rule set of the process (dependencies too) must
+    fit a budget of its own, `PROPAGATION_MAX_BYTES` (4096 by default): the header also carries
+    OpenTelemetry's entries and those of the services before; W3C asks for 8192 bytes and 64
+    members.
+  - At start, an unbounded field or a sum past the budget is a developer error naming each field
+    and its bytes; `leyyo doctor` makes the same count from the manifest (cli-727). The guard of
+    `toHeaders` that leaves an entry out past 8192 bytes stays, with a warning.
+
 The work of leyyo/common-mono and what belongs to no single repository, by phase. What is done
 is in `docs/STATUS.md`.
 
@@ -785,7 +801,7 @@ See `common-mono/docs/security-review-2026-11.md`.
     manifests (`--deps` already reads them), `--propagated` shows only what goes into `baggage`.
   - `leyyo doctor` warns on a field that is both `pii` and `propagate` (personal data in a
     header to every service, OpenTelemetry advises against it) and on a propagated type whose
-    size has no bound (see the baggage bound item of core).
+    size has no bound (common-1790).
 
 - [cli-1][low] Generate the hand-written units (`defineUnit`) of `@leyyo/build` from the manifest too
   (user, 2026-11-06); a `@Lazy()` class already gets its unit from `leyyo gen`'s
