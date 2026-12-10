@@ -1061,12 +1061,6 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ## doc
 
-- [doc-179][mid] Add `x-leyyo.filter` on a field, `{ ops?: FilterOp[]; favorite?: boolean }`, so a
-  front end builds the filter row of a list from the schema: `ops` from `FilterOp` of
-  `@leyyo/entity-types`, `favorite` = shown in the filter row by default, no `filter` = not
-  filterable. Only fields the backend allows to filter (`pag.2.8`) get it, so it comes from the
-  same place that allows them (the entity's filter rules), never written by hand a second time
-  (asked by a front end, the user approved, 2026-12-10).
 - [doc-180][mid] Give the widget names of `x-leyyo.widget.type` a list (a literal, today any
   string), with `multi-money` (an amount in several currencies) in it (asked by a front end, the
   user approved, 2026-12-10).
