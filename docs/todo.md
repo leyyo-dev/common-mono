@@ -1351,6 +1351,8 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 
 ## file
 
+- [file-233][] Keep the bytes of an open chunk on a graceful stop (vs-nestjs, nest-vs-leyyo-mono b4b470f, `@leyyo/file-chunked` 0.2.14 with the sample's file store, 2026-12-10): a SIGTERM while a chunk is arriving waits 9.0 s, exits 0, and after the restart `HEAD` answers the last whole chunk (24 MiB), although a connection cut at the same point keeps those bytes (nvl-t876); end the open chunk as a cut does before the process stops (one run by hand, not in the suite). SIGTERM between chunks exits in about 7 ms with nothing lost (nvl-t983); NestJS was still running 40 s after the signal.
+- [file-234][] Keep the bytes of an open chunk across a kill (vs-nestjs, nest-vs-leyyo-mono b4b470f, `@leyyo/file-chunked` 0.2.14 with the sample's file store, 2026-12-10): SIGKILL 4.8 MiB into the fourth 8 MiB chunk, and after the restart `HEAD` answers 25165824 (the last whole chunk), so the client sends the 4.8 MiB again; tus answers 30198988, the byte the client stood at (nvl-t984 against nvl-t986). No data is lost and the files are equal; the cost is at most one chunk sent again. Needs the store to write an open chunk as it arrives (a file store, file-231).
 - [file-231][mid] Add a chunk store on the file system to leyyo/file-mono (`@leyyo/file-chunked`,
   like tus's FileStore): the upload records and chunks in a folder, durable across restarts, for a
   service without a database; `memoryChunkStore()` is refused in production
