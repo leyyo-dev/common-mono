@@ -1149,7 +1149,8 @@ describe('signatures from types.json', () => {
 
       @Post('/wrong-stock')
       wrong(): { quantity: number } {
-        return { quantity: -2.5 };
+        // A text for a number: an answer takes a number that breaks Integer, never another type.
+        return { quantity: 'many' as unknown as number };
       }
     }
     const records = logger.$testCapture();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.180 (2026-12-10)
+
+core: an answer takes a text or number that breaks PlainText or Integer as it is; config unmatched names shared environments; common-http: OR groups need two conditions (minItems), README of the filter body
+
 ## 2.0.179 (2026-12-10)
 
 core: output plans answer response pipes of scalar fields, secrets, views and guard-hidden fields per call; a debug line when a handler's answer takes the pipeline (server-534)

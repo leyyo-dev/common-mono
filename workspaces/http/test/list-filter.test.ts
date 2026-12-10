@@ -1,6 +1,6 @@
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { BadRequestError, parseInput } from '@leyyo/core';
+import { BadRequestError, parseInput, ValidationError } from '@leyyo/core';
 import { testMatch } from '@leyyo/core/testing';
 import {
   HttpFilterGroup,
@@ -94,6 +94,10 @@ describe('groups of the list filter', () => {
       () => ids(requestOf({ where: [{ or: [lamp, { name: 'secret', op: 'null' }] }] })),
       BadRequestError,
     );
+    // Through the input pipeline a group of one condition, or a group in a group, is a 422.
+    for (const where of [[{ or: [lamp] }], [{ or: [lamp, { or: [lamp, lamp] }] }]]) {
+      assert.throws(() => parseInput({ where }, HttpFilterRequest), ValidationError);
+    }
     const parsed = parseInput<HttpFilterRequest>(
       { where: [lampOrDear, { name: 'isPaid', op: 'false' }] },
       HttpFilterRequest,

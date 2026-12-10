@@ -94,6 +94,31 @@ value outside is corrected into range before it is checked, never refused (`PAGE
 ranges are on the fields, as are those of `HttpPagination` (`limit`, `offset`, `total`: 0 to
 2³¹ − 1), so a schema names them as 32-bit integers (GraphQL `Int`).
 
+`HttpFilterRequest` is the input of `POST .../filter` (`pag.2.2`): the paging in the query, and in
+the body the search (`query`), the conditions (`where`) and the sort (`orderBy`). The conditions
+are joined with AND; an item `{ or: [...] }` is a group whose conditions are joined with OR (two
+at least, `minItems: 2` in the document; no group in a group):
+
+```json
+{
+  "where": [
+    {
+      "or": [
+        { "name": "status", "op": "eq", "values": ["new"] },
+        { "name": "total", "op": "gt", "values": [100] }
+      ]
+    },
+    { "name": "isPaid", "op": "false" }
+  ]
+}
+```
+
+A body of a wrong shape (a group of one condition, a group in a group) is a 422 of the input, as
+any input of a wrong type. `httpListFilter.apply(records, input, fields)` filters and sorts a list
+in memory by the fields it allows; a field, an operator or a value it does not take is a 400
+(`BadRequestError`), and so is a group of one condition given to it in code. `page` cuts the
+result into `{ items, pagination }`.
+
 A field without a source decorator is a path parameter when the path has one of its name,
 otherwise in the query for `GET` and `DELETE` and in the body for the others.
 

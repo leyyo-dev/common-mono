@@ -168,9 +168,8 @@ describe('compiled output plans', () => {
 
   test('[common-t1802] the plan leaves to the pipeline what it does not answer as the pipeline would', () => {
     for (const [value, type, options] of [
-      // A conversion: a numeric text for an integer, an untrimmed text.
+      // A conversion: a numeric text for an integer.
       [{ cents: '5', note: null }, 'test.plan.Price', {}],
-      [{ sku: ' a ', flags: [] }, 'test.plan.Part', {}],
       // A key that is no field, a field missing, a missing field with a default.
       [{ sku: 'a', flags: [], extra: 1 }, 'test.plan.Part', {}],
       [{ flags: [] }, 'test.plan.Part', {}],
@@ -217,5 +216,14 @@ describe('compiled output plans', () => {
     testMatch.same(planned({ code: 'abc', internal: 'x' }, 'test.plan.Piped'), { code: 'ABC' });
     testMatch.same(planned({ name: 'n', password: 'p' }, 'test.plan.Account'), { name: 'n' });
     assert.equal(PlanPiped.name, 'PlanPiped');
+  });
+
+  test('[common-t1804] an answer takes a text or a number that breaks PlainText or Integer, as it is', () => {
+    const value = { sku: ' ', price: { cents: 2.5, note: null }, flags: [] };
+    // The input refuses both; the answer keeps them (01b-02), through the plan and the pipeline.
+    assert.throws(() => cast(value, 'test.plan.Part'));
+    testMatch.same(generic(value, 'test.plan.Part'), value);
+    testMatch.same(planned(value, 'test.plan.Part'), value);
+    testMatch.same(generic({ sku: ' a ', flags: [] }, 'test.plan.Part'), { sku: ' a ', flags: [] });
   });
 });

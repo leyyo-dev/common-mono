@@ -87,8 +87,8 @@ export interface TypeDef {
    */
   readonly properties?: Readonly<Record<string, TypeProperty>>;
   /**
-   * Whether `value` already is of the type, so `apply` gives it back as it is: compiled output
-   * plans take such a value without a walk. A type without it is walked.
+   * Whether `value` is of the type in an answer (`side: 'output'`), so `apply` gives it back as it
+   * is there: compiled output plans take such a value without a walk. A type without it is walked.
    * @internal
    */
   readonly isExact?: (value: unknown) => boolean;

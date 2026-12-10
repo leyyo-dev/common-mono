@@ -1,4 +1,4 @@
-import { BadRequestError, Field, Fqn } from '@leyyo/core';
+import { BadRequestError, defineValidator, Field, Fqn } from '@leyyo/core';
 import { HttpList, PageQuery } from './list.ts';
 import { Body } from './source.ts';
 
@@ -16,11 +16,23 @@ export class HttpFilterCondition {
   values?: unknown[];
 }
 
+/**
+ * A list has at least this many items: a group of one condition is that condition, so its body
+ * is refused as a body of a wrong shape is (422), and the document says `minItems`.
+ */
+const MinItems = defineValidator<number>({
+  fqn: 'leyyo.http.MinItems',
+  message: 'Must have at least {{min}} items',
+  check: (value, min) => (Array.isArray(value) && value.length < min ? { min } : undefined),
+  properties: { 'json-schema': (min) => ({ minItems: min }) },
+});
+
 /** Conditions of a filter joined with OR: one of them holds; two at least, no group in a group. */
 @Fqn('leyyo.http.HttpFilterGroup')
 export class HttpFilterGroup {
   /** The conditions, one of which holds. */
   @Field('leyyo.http.HttpFilterCondition[]')
+  @MinItems(2)
   or!: HttpFilterCondition[];
 }
 

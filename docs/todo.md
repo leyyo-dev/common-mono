@@ -2719,6 +2719,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [template-83][low] Show a render outside a call in the README (signup-email finding 9): a worker that renders a mail needs `TemplateMustache.create().attach()` and the language of the job, which only a source comment shows.
+- [template-85] Decide whether `texts.find` outside a template (the subject of a mail) warns about a missing text as a template does (vs-nestjs, 2026-12-10): today the warning of template-82 comes once per key and language per process from a template only, so a missing subject goes out as its key without a line in the logs.
 
 ## test
 

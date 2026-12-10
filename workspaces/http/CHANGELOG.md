@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.69 (2026-12-10)
+
+core: an answer takes a text or number that breaks PlainText or Integer as it is; config unmatched names shared environments; common-http: OR groups need two conditions (minItems), README of the filter body
+
 ## 2.0.68 (2026-12-10)
 
 common-http: OR groups in the where of a list filter

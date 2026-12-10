@@ -1464,8 +1464,8 @@ export class ConfigEngine {
             key: 'leyyo.core.config.unmatched',
             message: `${key} (${source.name}) matches no config field`,
             params: {
-              hint: 'A key with the prefix of a config section that no field reads is most likely a typo; its value is ignored.',
-              fix: `Correct ${key} to the key of its field, or remove it; on purpose, put @Suppress('leyyo.core.config.unmatched', reason) on the config class.`,
+              hint: 'A key with the prefix of a loaded config section that no field reads is most likely a typo, or a key of a driver or package this service does not load (an environment or ConfigMap shared with another service); its value is ignored.',
+              fix: `Correct ${key} to the key of its field, or remove it from this service's environment; on purpose (a shared environment), put @Suppress('leyyo.core.config.unmatched', reason) on the config class.`,
             },
             ...(cls === undefined ? {} : { cls }),
           });

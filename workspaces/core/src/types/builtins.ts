@@ -106,14 +106,21 @@ function scalar(
   is: (value: unknown) => boolean,
   convert: (value: unknown) => unknown,
   reason?: (value: unknown) => string | undefined,
+  isOutput: (value: unknown) => boolean = is,
 ): TypeDef {
   const isJsonScalar = JSON_SCALARS.has(name);
   const isJsonText = JSON_TEXTS.has(name);
   return {
     name,
-    isExact: is,
+    isExact: isOutput,
     apply(value, _args, ctx) {
       if (is(value)) {
+        return value;
+      }
+      // A format checks what a caller sends; an answer only needs its primitive, as a format of
+      // `defineFormat` does on output: a stored value that breaks the rule now (an empty text, a
+      // fraction) does not fail the whole answer (01b-02).
+      if (ctx.side === 'output' && isOutput(value)) {
         return value;
       }
       // A JSON value of another type is never converted (`"22"` is no integer there), but a JSON
@@ -321,6 +328,7 @@ const BUILTINS: readonly TypeDef[] = [
     isText,
     (value) => toStringValue(value)?.trim(),
     (value) => (typeof value === 'string' && value.trim() === '' ? 'empty' : undefined),
+    (value) => typeof value === 'string',
   ),
   scalar('number', (value) => typeof value === 'number' && Number.isFinite(value), parseNumber),
   scalar(
@@ -328,6 +336,7 @@ const BUILTINS: readonly TypeDef[] = [
     (value) => Number.isSafeInteger(value),
     parseNumber,
     (value) => (typeof value === 'number' && Number.isFinite(value) ? 'not an integer' : undefined),
+    (value) => typeof value === 'number' && Number.isFinite(value),
   ),
   scalar('boolean', (value) => typeof value === 'boolean', parseBoolean),
   scalar(
