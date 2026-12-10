@@ -1331,6 +1331,11 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
   (`leyyo.file.chunked.memory-in-production`), so today such a service has no store for chunked
   uploads (vs-nestjs large-upload, 2026-12-10; the user set mid). Say in its docs that pods share
   it only on a shared volume.
+  - The sample of vs-nestjs had to write its own: 252 lines over the 17 calls of `ChunkStore`, a
+    queue per upload, write-then-rename; it keeps the record and the waiting chunk, and survives
+    SIGTERM and SIGKILL (the upload resumes at its offset). It is
+    `workspaces/large-upload/leyyo/src/videos/file-chunk-store.ts` in nest-vs-leyyo-mono;
+    `@tus/file-store` needs none of it.
 
 ### Impala products (user, 2026-12-03)
 
