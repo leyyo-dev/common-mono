@@ -1061,33 +1061,18 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ## doc
 
-- [doc-184][mid] Give front ends a UI descriptor of a DTO (form, list, filter, card), generated from its JSON Schema with
-  every default resolved, so they never read JSON Schema (the user, 2026-12-10):
-  - `uiOf(cls)` in `@leyyo/doc`, its types in `@leyyo/doc-types`; never written by hand, and not
-    in the manifest (that is for the tools).
-  - `leyyo gen` writes one file per DTO into the `{name}-types` package that front ends already
-    depend on (`ng.14.1`): `workspaces/types/src/assets/leyyo/ui/<fqn>.json` and
-    `ui/index.json`, exported as a subpath (`@velo/order-types/ui/velo.order.Order.json`),
-    so a front end loads a descriptor per route at build time, with the DTO types of the same version;
-    committed, `leyyo gen --check` fails when one is out of date (like `types.json`). A project
-    that is not a monorepo writes them into its own `src/assets`. No endpoint in the first
-    version; add one if a front end must follow a newer backend at runtime.
-  - `{ formatVersion, hash, name, properties, groups, defs }`: `formatVersion` of the shape,
-    `hash` of the content, `name` the FQN.
-  - A property: `widget`, the text keys `title` (default `{fqn}.{field}`), `hint`,
-    `placeholder` (keys only, never a text; the front end has the texts), `group`, and
-    `required`, `readOnly` and the rules (`min`, `max`, `pattern`, ...) resolved from the schema.
-  - Contexts as sub-objects, absent where the field is not there (never `false`): `form`,
-    `list` (from `@InList`, `@Sortable`), `filter` (`SchemaFilter`); hidden is no widget.
-  - `groups`: `type` a `FormLayout`, `parent`, `order`; a cycle or an unknown parent is a
-    developer error.
-  - A union or a discriminated type (`oneOf`) is a developer error in the first version.
-- [doc-185][mid] Add the modes, the cards and the nested lists to the UI descriptor (doc-184):
-  one descriptor with differences per mode, `modes: { create, edit, view, clone }` (the routes of
-  the CRUD helper); a `card` context (the list on mobile); a DTO field as `widget: group` and a
-  list of DTOs as `widget: table`, its item linked by name (`item: 'velo.order.OrderLine'`) and
-  given in `defs` (the user, 2026-12-10).
-- [doc-186][mid] Let a drag-and-drop designer change the UI descriptor (doc-184) through an
+- [doc-185][mid] Add the modes, the cards and the rest of the first design to the UI descriptor
+  (`uiOf` and `leyyo ui` of `@leyyo/doc` 2.0.34, `UiDescriptor` of `@leyyo/doc-types`; the
+  user, 2026-12-10):
+  - One descriptor with differences per mode, `modes: { create, edit, view, clone }` (the routes
+    of the CRUD helper), and the `form` context with them (today every field is in the form).
+  - A `card` context (the list on mobile).
+  - `placeholder` keys, and groups inside groups (`parent`, a cycle or an unknown parent a
+    developer error); `@Widget({ form })` gives only top-level sections today.
+  - `@Widget`'s `hint` and `info` are texts in the code, while the descriptor gives only the keys
+    (`property.<field>#hint`); decide whether they become flags with the texts in `en.json`
+    (the leyyo `txt` rule).
+- [doc-186][mid] Let a drag-and-drop designer change the UI descriptor (`uiOf` of `@leyyo/doc`) through an
   overlay, never the base the DTO defines (the user, 2026-12-10):
   - The overlay is a file next to the code (`src/assets/leyyo/ui/<fqn>.json`), committed and
     reviewed; the descriptor is the generated one with the overlay on top, its `hash` covers both.
