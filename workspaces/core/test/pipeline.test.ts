@@ -23,6 +23,7 @@ import {
   ruleOf,
   scopeNodeOf,
   Secret,
+  Transitions,
   toNode,
   Url,
   defineType,
@@ -1068,5 +1069,33 @@ describe('the shared response form', () => {
     const copied = transformShared(loop) as Record<string, unknown>;
     assert.notEqual(copied, loop);
     assert.equal(copied['self'], copied);
+  });
+});
+
+describe('transitions', () => {
+  test('[common-t1795] @Transitions takes a value among its states and refuses a map with a target that is no state', () => {
+    @Fqn('test.transitions.Order')
+    @Dto()
+    class TransitionOrder {
+      @Transitions({ draft: ['sent'], sent: ['done', 'draft'], done: [] })
+      @Field('string')
+      status!: string;
+    }
+    assert.equal(parseInput<TransitionOrder>({ status: 'sent' }, TransitionOrder).status, 'sent');
+    assert.throws(() => parseInput({ status: 'lost' }, TransitionOrder), ValidationError);
+    const applied = (map: Record<string, string[]>) => (): unknown => {
+      class Bad {
+        @Transitions(map)
+        @Field('string')
+        status!: string;
+      }
+      return fieldsOf(Bad);
+    };
+    assert.throws(applied({ draft: ['gone'] }), (e: unknown) => {
+      assert.ok(e instanceof DeveloperError);
+      assert.match(e.message, /draft -> gone/);
+      return true;
+    });
+    assert.throws(applied({}), DeveloperError);
   });
 });

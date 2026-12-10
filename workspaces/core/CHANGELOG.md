@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.174 (2026-12-10)
+
+core: @Transitions, the states of a field and the moves between them as data (doc-203)
+
 ## 2.0.173 (2026-12-10)
 
 core: @leyyo/core/wire, the error answer as types only for a front end (doc-208)

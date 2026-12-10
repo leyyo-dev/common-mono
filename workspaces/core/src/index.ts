@@ -616,9 +616,11 @@ export {
   PlainText,
   Port,
   ToEmail,
+  Transitions,
   Url,
   type IntegerOptions,
   type PlainTextOptions,
+  type TransitionMap,
   type UrlOptions,
 } from './pipeline/validators.ts';
 export { defineFormat, type FormatSpec, type FormatTool } from './pipeline/format.ts';

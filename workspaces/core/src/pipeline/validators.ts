@@ -1,3 +1,4 @@
+import { DeveloperError } from '../errors/base.error.ts';
 import { piiMasker } from './pii-masker.ts';
 import { definePipe, defineValidator } from './rules.ts';
 
@@ -236,5 +237,63 @@ export const Integer = defineValidator<IntegerOptions | undefined>({
       return { min, $variant: 'at-least' };
     }
     return min === undefined ? { max, $variant: 'at-most' } : { min, max };
+  },
+});
+
+/**
+ * The states of a field and the states each one may move to, as data only (no conditions, no
+ * functions), so a front end builds the same machine from the descriptor: `{ draft: ['submitted'],
+ * submitted: ['approved', 'rejected'], approved: [], rejected: ['draft'] }`. Every state is a key;
+ * a final state has no targets.
+ */
+export type TransitionMap = Readonly<Record<string, readonly string[]>>;
+
+/**
+ * A field that moves only along the given transitions (doc-203). The value must be one of the
+ * states; whoever changes a stored value (leyyo/entity-mono's update) refuses a move the map does
+ * not have, from the stored state to the new one. Written as `x-leyyo.transitions` in the schema,
+ * so the UI descriptor carries it.
+ */
+export const Transitions = defineValidator<TransitionMap>({
+  fqn: 'leyyo.core.Transitions',
+  primitive: 'string',
+  message: 'Must be one of the states {{states}}',
+  validate: (map) => {
+    // A JavaScript caller may pass anything.
+    const given: unknown = map;
+    const states =
+      typeof given === 'object' && given !== null && !Array.isArray(given)
+        ? Object.keys(given)
+        : [];
+    const wrong =
+      states.length === 0
+        ? ['(no states)']
+        : states.flatMap((state) => {
+            const targets: unknown = map[state];
+            if (!Array.isArray(targets)) {
+              return [state];
+            }
+            return (targets as unknown[])
+              .filter((t) => typeof t !== 'string' || !states.includes(t))
+              .map((t) => `${state} -> ${String(t)}`);
+          });
+    if (wrong.length > 0) {
+      throw new DeveloperError(
+        'leyyo.core.transitions.invalid',
+        `The transitions name states that are not keys of the map: ${wrong.join(', ')}`,
+        {
+          wrong,
+          hint: 'Every state is a key of the map, with the list of the states it may move to; a final state has an empty list.',
+          fix: "Write each state as a key: @Transitions({ draft: ['submitted'], submitted: ['approved'], approved: [] }).",
+        },
+      );
+    }
+  },
+  check: (value, map) =>
+    typeof value !== 'string' || Object.hasOwn(map, value)
+      ? undefined
+      : { states: Object.keys(map).join(', ') },
+  properties: {
+    'json-schema': (map) => ({ 'x-leyyo': { transitions: map } }),
   },
 });
