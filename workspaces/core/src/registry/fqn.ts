@@ -145,6 +145,11 @@ export function findByFqn(fqn: string): Target | undefined {
   return targetOf.get(fqn);
 }
 
+/** Every FQN given to a target; the near names of an unknown type are looked up among them. */
+export function knownFqns(): IterableIterator<string> {
+  return targetOf.keys();
+}
+
 let anonymousCounter = 0;
 
 /**

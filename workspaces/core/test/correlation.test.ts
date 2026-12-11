@@ -30,7 +30,7 @@ describe('correlation header', () => {
     assert.equal(correlation.fromHeaders({ 'correlation-id': undefined }), undefined);
   });
 
-  test('[common-t1837] a refused incoming id is said at debug, cut and escaped', async () => {
+  test('[common-t1837] a refused incoming id is said at debug once, cut, its control characters escaped', async () => {
     onTestFinished(() => {
       logger.$testReset();
     });
@@ -38,20 +38,22 @@ describe('correlation header', () => {
     const lines = logger.$testCapture();
     const long = `<b>\n${'x'.repeat(2000)}`;
     assert.equal(correlation.fromHeaders({ 'correlation-id': long }), undefined);
-    assert.equal(correlation.fromEvent({ 'Correlation-Id': 'has space' }), undefined);
+    assert.equal(correlation.fromEvent({ 'Correlation-Id': 'nvl "722" <b>' }), undefined);
     await testTool.until(() => lines.length >= 2);
     const refused = lines.filter((l) => l.logger === 'leyyo.core.Correlation');
     assert.equal(refused.length, 2);
     testMatch.like(refused[0], {
       level: 'debug',
+      message: 'a malformed correlation id was replaced',
       fields: { header: 'Correlation-Id', length: 2004 },
     });
-    const received = refused[0]?.fields?.['received'];
-    assert.equal(typeof received, 'string');
-    assert.ok((received as string).startsWith('<b>\\n'));
-    assert.ok((received as string).endsWith('…'));
-    assert.ok(!(received as string).includes('\n'));
-    testMatch.like(refused[1], { fields: { header: 'correlation-id', received: 'has space' } });
+    const start = refused[0]?.fields?.['start'];
+    assert.equal(typeof start, 'string');
+    assert.ok((start as string).startsWith('<b>\\u000a'));
+    assert.ok((start as string).endsWith('…'));
+    assert.ok(!(start as string).includes('\n'));
+    // Quotes stay as sent: the line escapes them itself, once.
+    testMatch.like(refused[1], { fields: { header: 'correlation-id', start: 'nvl "722" <b>' } });
   });
 
   test('[common-t384] the environment renames it or turns it off', () => {

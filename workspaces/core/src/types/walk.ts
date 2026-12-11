@@ -568,7 +568,10 @@ export class WalkContext {
       if (this._isStopped) {
         return FAILED;
       }
-      if (this._path.length > this._maxDepth) {
+      // Only an object or array past the limit is too deep, as in `opaque`: an absent optional
+      // field or a leaf at the next level adds no level (vs-nestjs, 2026-12-11: a typed field took
+      // one level less than a free object).
+      if (this._path.length > this._maxDepth && typeof value === 'object' && value !== null) {
         return this.fail(node, value, `deeper than ${String(this._maxDepth)} levels`);
       }
       const remembered = this._recall(value, node);

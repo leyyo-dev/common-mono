@@ -121,9 +121,12 @@ in memory by the fields it allows; a field, an operator or a value it does not t
 result into `{ items, pagination }`.
 
 `HttpList` has an optional `actions`: what the caller may do with the list itself, `['create']`
-when it may create a record of the listed entity (clone follows create). A route fills it only
-when the call asks for it (`actions=true`), with the third argument of `HttpList.of(items,
-paging, actions)`; without it the field is left out of the JSON. The actions on each record stay
+when it may create a record of the listed entity (clone follows create). A route fills it with
+the third argument of `HttpList.of(items, paging, actions)`; without it the field is left out of
+the JSON. The routes of `EntityController` fill it when the call asks (`actions=true`); a route
+of its own fills it only if it passes the argument, and documents its own query for it: the
+optional field in the API document of every list says what the answer may hold, not that every
+route sends it. The actions on each record stay
 in the record's own `_actions`.
 
 `@RouteDoc({ summary, description, params, leyyo })` describes a route in an API document for code

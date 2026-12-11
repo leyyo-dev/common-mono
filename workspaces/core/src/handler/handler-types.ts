@@ -298,13 +298,16 @@ class HandlerTypesImpl implements HandlerTypes {
     if (e.code !== 'leyyo.core.type.unknown') {
       return e;
     }
+    const near = e.params['near'];
+    const nearText = Array.isArray(near) ? ` Near names registered now: ${near.join(', ')}.` : '';
     return new DeveloperError(
       'leyyo.core.handler.unknown-type',
       `${site.where} names a type no loaded module defines: "${name}" in ${at}`,
       {
         ...params,
         hint: 'The start resolves every type name of a mounted handler and of the DTO fields inside it, so a stale FQN or a DTO whose module is only imported as a type fails here instead of the first call (a 500 leyyo.core.type.unknown).',
-        fix: `Import the module that defines ${name} as a value (import { X } from '...', not import type) where ${site.where} is defined, or correct the FQN in ${at} to the one the type has now (a renamed class or namespace); when the name comes from types.json, run leyyo gen again.`,
+        fix: `Import the module that defines ${name} as a value (import { X } from '...', not import type) where ${site.where} is defined, or correct the FQN in ${at} to the one the type has now (a renamed class or namespace); when the name comes from types.json, run leyyo gen again.${nearText}`,
+        ...(Array.isArray(near) ? { near } : {}),
       },
     );
   }

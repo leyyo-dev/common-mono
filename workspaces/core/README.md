@@ -415,7 +415,11 @@ waits between the tries (0.5-1 s, 1-2 s, 2-4 s, 4-8 s, 8-16 s: about 15 to 31 s 
 27 s of TypeORM); each failed try is logged. A database that comes
 up seconds after the service does not fail the start. Only an unavailable server
 (`ServiceUnavailableError` and its subclasses) is tried again; any other error (refused
-credentials, a mistake of the setup) fails the start at once. `1` tries once.
+credentials, a mistake of the setup) fails the start at once. `1` tries once. Every wait extends
+the time limit of the hook that starts the connection (`hookTimeoutMs`, 10 s, or the hook's own
+`timeoutMs`) by the wait and one open (`CONNECTIONS_OPEN_TIMEOUT_MS`), so all the tries happen and
+a start that fails names the connection's last error as its cause, not the hook's time
+(common-t1867).
 
 ## Streams
 
@@ -516,8 +520,10 @@ Transports carry two things of a context to the next service; services never wri
   brokers and pub/sub (always `correlation-id`; common-t387). An incoming id is taken only when it
   is well-formed: 1 to 128 characters, each a letter, a digit or one of `_ . : -` (a UUID, a W3C
   trace id, `req-42`). Any other value (2,000 characters, `<b>`, a space) is replaced by a new id,
-  and a debug line of `leyyo.core.Correlation` says so with the header, the length and the first 64
-  characters of the value, escaped, so the caller's id can still be found (common-t1837).
+  and one debug line of `leyyo.core.Correlation`, "a malformed correlation id was replaced", says
+  so for every transport (the HTTP server writes none of its own): `header`, `length`, `start` (the
+  first 64 characters as sent, only control characters escaped, so a search for the caller's id
+  finds it) and `correlationId`, the new id of the call (common-t1837, server-t488).
 - The fields marked `propagate`: `propagation.toHeaders(headers)` writes them into the W3C
   `baggage` header, one entry per field (its FQN, its value as percent-encoded JSON), after the
   entries already there; `propagation.fromHeaders(headers)`, inside the new context, reads the ones

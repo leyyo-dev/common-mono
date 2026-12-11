@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.72 (2026-12-11)
+
+core: a typed field counts levels as a free object; unknown types name near ones; one correlation line, escaped once, with the new id; start tries extend their bootstrap hook's limit. http: HttpList actions documented as the route's choice
+
 ## 2.0.71 (2026-12-11)
 
 core: baggage budget and trust, strict casts, clearer developer errors, secret fields, inject cycles at start

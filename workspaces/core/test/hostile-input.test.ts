@@ -1,12 +1,14 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  type AnyClass,
   cast,
   checkRule,
   config,
   definePipe,
   defineValidator,
   Field,
+  Fqn,
   knownPii,
   localizeError,
   logger,
@@ -318,6 +320,39 @@ describe('casts and 422 messages', () => {
       message,
       'Expected unknown at $.options.a.b[0].b[0].b, got array (deeper than 6 levels)',
     );
+  });
+
+  test('[common-t1866] a typed field takes as many levels as a free object; an absent optional one adds none', () => {
+    @Fqn('test.hostile.Part')
+    class Part {
+      @Field('test.hostile.Part | undefined')
+      part?: Part;
+    }
+    @Fqn('test.hostile.Order')
+    class Order {
+      @Field('test.hostile.Part')
+      part!: Part;
+    }
+    @Fqn('test.hostile.Free')
+    class Free {
+      @Field('Record<string, unknown>')
+      part!: Record<string, unknown>;
+    }
+    const parts = (levels: number): unknown => nested(levels, (inner) => ({ part: inner }), {});
+    /** The messages of the parse, none when it passes. */
+    const problems = (body: unknown, cls: AnyClass): string[] => {
+      const error = testTool.errorOf(() => parseInput(body, cls, { maxDepth: 6 }));
+      return error instanceof ValidationError ? error.items.map((i) => i.message) : [];
+    };
+    // `parts(n)`: n + 1 objects below the body, the innermost at a path of n + 1 segments.
+    for (const levels of [3, 4, 5, 6]) {
+      const typed = problems({ part: parts(levels) }, Order);
+      const free = problems({ part: parts(levels) }, Free);
+      assert.equal(typed.length, free.length, `levels ${String(levels)}`);
+    }
+    // 6 levels pass, the innermost `part` absent below them; a 7th object is too deep.
+    assert.deepEqual(problems({ part: parts(5) }, Order), []);
+    assert.equal(problems({ part: parts(6) }, Order).length, 1);
   });
 
   test('[common-t1863] PlainText says one line only when the rule asks for it', () => {

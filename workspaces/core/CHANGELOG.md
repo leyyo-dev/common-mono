@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.195 (2026-12-11)
+
+core: a typed field counts levels as a free object; unknown types name near ones; one correlation line, escaped once, with the new id; start tries extend their bootstrap hook's limit. http: HttpList actions documented as the route's choice
+
 ## 2.0.194 (2026-12-11)
 
 core: README promises name their tests; duplicate test ids of hostile-input and lifecycle renumbered

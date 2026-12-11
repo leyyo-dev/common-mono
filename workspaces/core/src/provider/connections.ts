@@ -1,3 +1,4 @@
+import { hookTime } from '../lifecycle/hook-time.ts';
 import { config } from '../config/engine.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { ServiceUnavailableError } from '../errors/http.errors.ts';
@@ -426,6 +427,9 @@ class ConnectionImpl implements Connection {
           tries,
           waitMs,
         });
+        // The wait and the next try fit in the hook that starts it, whatever its own limit: the
+        // tries the configuration asks for all happen, and the last failure is the cause.
+        hookTime.extend(waitMs + openTimeoutMs());
         await new Promise<void>((resolve) => {
           setTimeout(resolve, waitMs);
         });

@@ -439,11 +439,13 @@ describe('errors and paths', () => {
     }, TypeCheckError);
   });
 
-  test('[common-t1118] the depth limit stops deep values', () => {
+  test('[common-t1118] the depth limit stops deep values: an object or array past it, not a leaf', () => {
     testMatch.same(
-      issuesOf(() => cast([[['1']]], 'leyyo.core.Integer[][][]', { maxDepth: 2 })),
-      ['$[0][0][0] leyyo.core.Integer'],
+      issuesOf(() => cast([[[['1']]]], 'leyyo.core.Integer[][][][]', { maxDepth: 2 })),
+      ['$[0][0][0] leyyo.core.Integer[]'],
     );
+    // A leaf at the next level adds no level, as in a free object (common-t1724).
+    testMatch.same(cast([[['1']]], 'leyyo.core.Integer[][][]', { maxDepth: 2 }), [[[1]]]);
   });
 
   test('[common-t1724] the depth limit reaches into unknown values of an input, not of an output', () => {

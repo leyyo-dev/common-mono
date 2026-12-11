@@ -2,7 +2,7 @@ import { stereotypes } from '../registry/stereotype.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { deprecationCheck } from '../registry/deprecation-check.ts';
 import { deprecationMarks, type DeprecatedOptions } from '../registry/deprecation-marks.ts';
-import { findByFqn, isValidFqn, peekFqn, setFqn } from '../registry/fqn.ts';
+import { findByFqn, isValidFqn, knownFqns, peekFqn, setFqn } from '../registry/fqn.ts';
 import { refType, type IntersectionNode, type RefNode, type TypeNode } from './node.ts';
 import { valueDisplays, type ValueDisplay } from './value-displays.ts';
 import type { TypeDef, WalkContext } from './walk.ts';
@@ -219,11 +219,68 @@ function unresolvedType(name: string, candidates: readonly TypeDef[]): Developer
       },
     );
   }
+  const near = nearTypeNames(name);
   return new DeveloperError('leyyo.core.type.unknown', `Unknown type "${name}"`, {
     type: name,
+    ...(near.length === 0 ? {} : { near }),
     hint: 'A type expression names built-in types, types made by defineType, enums, literals or classes with an FQN.',
-    fix: `Check the spelling of ${name}; import the module that defines it before it is used, or pass the class itself instead of its name.`,
+    fix: `Check the spelling of ${name}${near.length === 0 ? '' : ` (near: ${near.join(', ')})`}; import the module that defines it before it is used, or pass the class itself instead of its name.`,
   });
+}
+
+/** At most this many near names in the error of an unknown type. */
+const MAX_NEAR = 5;
+
+/**
+ * The registered names near an unknown one, for its error: the same class name in another
+ * namespace (a moved or renamed namespace), a class name with a word added or dropped in the same
+ * namespace (`Extra` -> `ExtraDto`), or a name at most two edits away (a misspelled class). Only computed for the error, so its cost never reaches a call.
+ */
+function nearTypeNames(name: string): string[] {
+  const dot = name.lastIndexOf('.');
+  const space = name.slice(0, dot + 1);
+  const short = name.slice(dot + 1);
+  const near: string[] = [];
+  for (const known of new Set([...byFqn.keys(), ...knownFqns()])) {
+    const knownDot = known.lastIndexOf('.');
+    const knownShort = known.slice(knownDot + 1);
+    // A suffix or a prefix added in the same namespace (`Extra` -> `ExtraDto`).
+    const isGrown =
+      known.slice(0, knownDot + 1) === space &&
+      Math.min(short.length, knownShort.length) >= 3 &&
+      (knownShort.includes(short) || short.includes(knownShort));
+    if (knownShort === short || isGrown || isNear(known, name)) {
+      near.push(known);
+    }
+  }
+  return near.sort().slice(0, MAX_NEAR);
+}
+
+/** Whether `a` and `b` are at most two edits apart (Levenshtein, bounded). */
+function isNear(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 2) {
+    return false;
+  }
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let row = 1; row <= a.length; row++) {
+    const current = [row];
+    let best = row;
+    for (let column = 1; column <= b.length; column++) {
+      const cost = a[row - 1] === b[column - 1] ? 0 : 1;
+      const value = Math.min(
+        (previous[column] ?? 0) + 1,
+        (current[column - 1] ?? 0) + 1,
+        (previous[column - 1] ?? 0) + cost,
+      );
+      current.push(value);
+      best = Math.min(best, value);
+    }
+    if (best > 2) {
+      return false;
+    }
+    previous = current;
+  }
+  return (previous[b.length] ?? 0) <= 2;
 }
 
 /** A class with the FQN `name` (or the synthetic name of a class without one). */

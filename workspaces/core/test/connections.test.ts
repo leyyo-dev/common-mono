@@ -1,8 +1,12 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  BaseError,
   config,
   closing,
+  Injectable,
+  LifecycleTimeoutError,
+  OnBootstrap,
   ConnectionDirectionItems,
   healthChecks,
   setupChecks,
@@ -59,6 +63,48 @@ describe('connections', () => {
     await vi.advanceTimersByTimeAsync(40_000);
     assert.ok((await failing) instanceof TestUnavailableError);
     assert.ok(gone.opens >= 6);
+  });
+
+  test('[common-t1867] the start tries outlast the limit of the bootstrap hook that starts them; the last failure is the cause', async () => {
+    const state = { isDown: true, opens: 0 };
+    @Injectable()
+    class StoreHost {
+      @OnBootstrap()
+      async connect(): Promise<void> {
+        await connections.start({ ...spec('slow', state), isEager: true });
+      }
+    }
+    // Up after 1.2 s, past the hook's 300 ms: the waits of the tries extend it.
+    const run = testTool.lifecycle([StoreHost], { hookTimeoutMs: 300 });
+    const flip = setTimeout(() => {
+      state.isDown = false;
+    }, 1_200);
+    try {
+      await run.start();
+    } finally {
+      clearTimeout(flip);
+    }
+    assert.ok(state.opens >= 2);
+    assert.equal(connections.find('test-area', 'slow')?.isUp, true);
+    await run.stop();
+    await testResets.$testRun();
+    // Never up: the tries end, and the start fails on the connection, not on the hook's time.
+    config.load({ sources: [testTool.source({ CONNECTIONS_START_TRIES: '2' })] });
+    const gone = { isDown: true, opens: 0 };
+    @Injectable()
+    class GoneHost {
+      @OnBootstrap()
+      async connect(): Promise<void> {
+        await connections.start({ ...spec('gone', gone), isEager: true });
+      }
+    }
+    const error = await testTool.rejectionOf(
+      testTool.lifecycle([GoneHost], { hookTimeoutMs: 300 }).start(),
+    );
+    assert.equal(gone.opens, 2);
+    assert.ok(!(error instanceof LifecycleTimeoutError), String(error));
+    assert.ok(error instanceof BaseError);
+    assert.ok(error.$causes[0] instanceof TestUnavailableError, String(error));
   });
 
   test('[common-t366] an optional one is logged down once, tried again in the background and logged back', async () => {

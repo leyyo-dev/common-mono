@@ -62,9 +62,11 @@ export class HttpList<T> {
   pagination: HttpPagination = new HttpPagination();
   /**
    * The actions the caller may take on the list itself, not on one of its records: `['create']`
-   * when it may create a record of the listed entity (clone follows create). Only when the call
-   * asks for it (`actions=true`); left out of the JSON otherwise. The actions on each record stay
-   * in the record's own `_actions` (the leyyo rule `pag.4`).
+   * when it may create a record of the listed entity (clone follows create). Only when the route
+   * gives them (`HttpList.of(items, paging, actions)`), left out of the JSON otherwise: the routes
+   * of `EntityController` do when the call asks (`actions=true`); a route of its own decides
+   * whether, and documents its own query for it. The actions on each record stay in the record's
+   * own `_actions` (the leyyo rule `pag.4`).
    */
   @Field('List<leyyo.core.PlainText> | undefined')
   actions?: string[];

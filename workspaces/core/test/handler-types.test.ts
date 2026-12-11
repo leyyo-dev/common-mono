@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import {
   catalog,
   compileHandler,
+  getFqn,
   Container,
   defineEndpoint,
   defineHost,
@@ -35,6 +36,12 @@ class ItemDto {
 class PageDto<T> {
   @Field('T[]')
   items!: T[];
+}
+
+@Fqn('handlertypestest.ExtraDto')
+class ExtraDto {
+  @Field('string')
+  label!: string;
 }
 
 /** A stale FQN after a rename: `handlertypestest.Extra` is now `handlertypestest.ExtraDto`. */
@@ -100,6 +107,12 @@ describe('the start check of the handlers types', () => {
     assert.equal(error.params['field'], 'BikeDto.extras');
     assert.equal(error.params['type'], 'handlertypestest.Extra');
     assert.match(String(error.params['fix']), /import type/);
+    // The renamed class is named, so the fix needs no search (common-t1815).
+    assert.deepEqual(error.params['near'], [getFqn(ExtraDto)]);
+    assert.match(
+      String(error.params['fix']),
+      /Near names registered now: handlertypestest\.ExtraDto\./,
+    );
 
     // A handler's own type names an unknown FQN: no field.
     const own = setup([StockController, 'check']);

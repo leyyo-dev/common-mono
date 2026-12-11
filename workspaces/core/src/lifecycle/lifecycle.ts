@@ -1,3 +1,4 @@
+import { hookTime } from './hook-time.ts';
 import { isolated } from '../isolated/isolated.ts';
 import { isolatedWorkerMode } from '../isolated/worker-mode.ts';
 import { stereotypes } from '../registry/stereotype.ts';
@@ -1229,15 +1230,33 @@ export class Lifecycle {
         throw new LifecycleTimeoutError({ ...params, timeoutMs: 0, isSkipped: true });
       }
       const controller = new AbortController();
-      const timeout = new Promise<never>((_resolve, reject) => {
+      let deadline = performance.now() + timeoutMs;
+      let fail: (error: LifecycleTimeoutError) => void = () => undefined;
+      const arm = (): void => {
+        clearTimeout(timer);
         timer = setTimeout(() => {
-          const error = new LifecycleTimeoutError({ ...params, timeoutMs: Math.round(timeoutMs) });
+          const limitMs = Math.round(deadline - started);
+          const error = new LifecycleTimeoutError({ ...params, timeoutMs: limitMs });
           controller.abort(error);
-          reject(error);
-        }, timeoutMs);
+          fail(error);
+        }, deadline - performance.now());
         // Node keeps the process alive for a pending timer; browsers have no unref.
         (timer as { unref?: () => void } | undefined)?.unref?.();
+      };
+      const timeout = new Promise<never>((_resolve, reject) => {
+        fail = reject;
+        arm();
       });
+      // Work that waits on purpose inside the hook (the start tries of a connection) extends it.
+      const clock = {
+        extend: (ms: number): void => {
+          const wanted = performance.now() + ms;
+          if (wanted > deadline && !controller.signal.aborted) {
+            deadline = wanted;
+            arm();
+          }
+        },
+      };
       const call: HookCall = {
         stage,
         signal: controller.signal,
@@ -1246,7 +1265,9 @@ export class Lifecycle {
         ...(activationOutcome === undefined ? {} : { activationOutcome }),
       };
       await Promise.race([
-        Promise.resolve().then(() => method.call(instance, call) as unknown),
+        Promise.resolve().then(() =>
+          hookTime.run(clock, () => method.call(instance, call) as unknown),
+        ),
         timeout,
       ]);
     } catch (e) {

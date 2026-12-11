@@ -16,6 +16,9 @@ import { headerAliases } from './header-aliases.ts';
 const CORRELATION_ID = /^[\w.:-]{1,128}$/;
 /** How much of a refused id the debug line keeps. */
 const SHOWN_CHARS = 64;
+/** The control characters of a received id, escaped in its log line. */
+// eslint-disable-next-line no-control-regex -- control characters are what it finds
+const CONTROL = /[\u0000-\u001f\u007f]/g;
 /** The header of events (`ctx.4.2`): fixed, lower case, never renamed or turned off. */
 const EVENT_HEADER = 'correlation-id';
 
@@ -153,15 +156,22 @@ class CorrelationImpl implements Correlation {
     if (value === undefined || CORRELATION_ID.test(value)) {
       return value;
     }
-    const shown = JSON.stringify(value.slice(0, SHOWN_CHARS)).slice(1, -1);
+    // Only control characters are escaped: the log line escapes the rest itself, so a search for
+    // the id as sent finds it (vs-nestjs, 2026-12-11: quotes came out escaped twice).
+    const shown = value
+      .slice(0, SHOWN_CHARS)
+      .replace(CONTROL, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+    // The id of the context checking it: the new one of the call, read before the logger loads.
+    const given = asl.correlationId;
     backgroundWork.defer(
       import('../log/logger.ts').then(({ logger }) => {
         const log = logger.named('leyyo.core.Correlation');
         if (log.isEnabled('debug')) {
-          log.debug('An incoming correlation id is not well-formed; the call gets a new one', {
+          log.debug('a malformed correlation id was replaced', {
             header,
-            received: value.length > SHOWN_CHARS ? `${shown}…` : shown,
             length: value.length,
+            start: value.length > SHOWN_CHARS ? `${shown}…` : shown,
+            ...(given === undefined ? {} : { correlationId: given }),
           });
         }
       }),
