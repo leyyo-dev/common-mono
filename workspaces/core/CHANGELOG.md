@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.187 (2026-12-11)
+
+core: warning keys leyyo.core.di.records.missing and leyyo.core.propagation.header.full in dot case, a test checks every core warning key
+
 ## 2.0.186 (2026-12-11)
 
 core: propagation.onOutbound, a callback before the fields of an outgoing call are written (log-77); docs: stores, todo

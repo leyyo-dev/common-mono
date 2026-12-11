@@ -162,7 +162,7 @@ first use, after both exist. Measured on built ESM processes (nest-vs-leyyo-mono
   and found by it when no other such class has that name; the error names the cycle from the class
   the rest of the application reaches it through, its fix writes the class names the code imports
   and its `where` is the line of the `inject()` (`injectSites`). An application without a
-  `types.json` on a developer machine is the warning `leyyo.core.di.no-records` at the start
+  `types.json` on a developer machine is the warning `leyyo.core.di.records.missing` at the start
   (common-1778). A call inside a method is not read, and neither is `inject(TOKEN)` (common-1776);
   those still come at the first resolution, answered as an internal error (nvl-t100). Use
   accessors there.
@@ -558,7 +558,7 @@ Transports carry two things of a context to the next service; services never wri
   `baggageBudget.sizes()` lists them. The core's own fields take `leyyo.core.Call.language` (8)
   and `locale` (35, the length BCP 47 asks every implementation to take). `toHeaders` still
   leaves out an entry that would take the whole header past 8192 bytes, with the warning
-  `leyyo.core.propagation.header-full`.
+  `leyyo.core.propagation.header.full`.
 - A hidden 5xx answers `leyyo.core.InternalError`, a hidden 503 `leyyo.core.ServiceUnavailableError`
   and a hidden 504 `leyyo.core.GatewayTimeoutError`, each without params (`HIDDEN_ERROR_NAMES`), so
   a caller can tell "try again" from "broken" by name alone (nvl-t492).

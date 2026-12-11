@@ -1,5 +1,5 @@
 import { afterEach, describe, onTestFinished, test } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
@@ -616,5 +616,23 @@ describe('developer warnings of the start and the config', () => {
     assert.equal(warning?.key, 'leyyo.core.config.unmatched');
     assert.match(warning.params.fix, /WTDB_HOTS/);
     assert.match(warning.params.hint, /typo/);
+  });
+});
+
+describe('the warning keys of the core', () => {
+  test('[common-t1854] every key the core warns with passes the check of a warning key', () => {
+    const src = new URL('../src/', import.meta.url);
+    const keys = readdirSync(src, { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.ts'))
+      .flatMap((f) => [
+        ...readFileSync(new URL(f, src), 'utf8').matchAll(/developerWarnings\.warn\(\s*'([^']+)'/g),
+      ])
+      .map((m) => m[1] ?? '');
+    assert.ok(keys.length > 10, String(keys.length));
+    for (const key of keys) {
+      assert.doesNotThrow(() => {
+        DeveloperWarning.check(key);
+      }, key);
+    }
   });
 });

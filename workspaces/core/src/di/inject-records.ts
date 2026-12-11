@@ -28,7 +28,7 @@ interface InjectReads {
 export interface InjectRecords {
   /**
    * The reads as recorded now. On a developer machine an application without a `types.json` is
-   * the developer warning `leyyo.core.di.no-records`: without the records a cycle of `inject()`
+   * the developer warning `leyyo.core.di.records.missing`: without the records a cycle of `inject()`
    * reads is found only by the first call that creates its classes, so the start says it.
    */
   read(): InjectReads;
@@ -39,7 +39,7 @@ class InjectRecordsImpl implements InjectRecords {
     const injectables = registry.classesBy(injectableDef);
     if (injectables.length > 0 && this._isLocal() && !typeRecords.hasAppFile()) {
       developerWarnings.warn(
-        'leyyo.core.di.no-records',
+        'leyyo.core.di.records.missing',
         'The application has no types.json of leyyo gen, so the start cannot find a cycle of inject() reads; the first call that creates its classes fails instead',
         {
           file: 'assets/leyyo/types.json',

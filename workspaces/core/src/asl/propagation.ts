@@ -43,7 +43,7 @@ export interface Propagation {
   /**
    * Writes the propagated fields of the active context into outgoing headers (of a request or an
    * event), after the entries already there; a field that would take the header past 8192 bytes
-   * (the W3C limit) is left out, with the warning `leyyo.core.propagation.header-full`. The start
+   * (the W3C limit) is left out, with the warning `leyyo.core.propagation.header.full`. The start
    * keeps the propagated fields within `PROPAGATION_MAX_BYTES` (`baggageBudget`), so only the
    * entries of others can fill it.
    * @see W3C Baggage
@@ -135,7 +135,7 @@ class PropagationImpl implements Propagation {
       if (next > MAX_BYTES) {
         // Once per field: the entries before it (OpenTelemetry's, other services') filled it.
         developerWarnings.warn(
-          'leyyo.core.propagation.header-full',
+          'leyyo.core.propagation.header.full',
           `${field.token.fqn} was left out of the baggage header: it would take it past ${String(MAX_BYTES)} bytes`,
           {
             key: field.token.fqn,
