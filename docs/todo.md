@@ -73,6 +73,8 @@ is in `docs/STATUS.md`.
   viewers list their files in `leyyo.bundleFiles` (`swagger-ui-dist`, `@asyncapi/react-component`)
   and the fix of `leyyo.doc.viewer.not-installed` names it.
 
+### Review 2 (2026-12-01), after the six criticals
+
 - [common-1687][low] Give every connection its `ConnectionDirection` (left from broker-308, 2026-12-02): the ORM drivers of orm-mono share no base class and need their own `static direction` (mixed or outbound per driver); the entity stores of entity-mono and `ConfigServer` of app-mono call `connections.open` without a direction, so they show `mixed`.
 - [common-1597][acc] Run the two sandbox checks of review 2 (2026-12-01, `~/Downloads/Leyyo-Inceleme-Raporu-2*.pdf`; the fixes are in, 2026-12-02, tested against recorded answers): PayTR (16a-20), `curl -i -X POST` with a test store's keys to `odeme/api/get-token`, `odeme/durum-sorgu` and `odeme/iade`, for a success and an error, to read the real `Content-Type`; Mollie (16b-20), a test-mode payment of 10.00 EUR, `GET /v2/payments/{id}` read for `amount`, `amountRemaining` and `amountRefunded`, then a full refund through the driver (leyyo/payment-mono, the "Tests" sections of the paytr and mollie READMEs).
 
