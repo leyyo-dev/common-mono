@@ -1,3 +1,4 @@
+import { isPlainObject } from '../constants.ts';
 import { config } from '../config/engine.ts';
 import { InputConfig } from '../config/input.config.ts';
 import { DeveloperError } from '../errors/base.error.ts';
@@ -241,31 +242,67 @@ function finishField(
 /**
  * A string that a field's log pipes (`@Pii`, `@Secret`) or its own mask (a validator or type of
  * personal data, `IsCardNumber`) would mask is remembered as personal data the moment it enters,
- * so the log masks it also where it later shows up bare.
+ * so the log masks it also where it later shows up bare. The strings of a list, set, map or record
+ * field are learnt one by one (`@Pii() emails: string[]`, common-1458).
  */
 function learnPii(value: unknown, spec: FieldSpec, field: FieldInfo): void {
-  if (typeof value !== 'string') {
+  if (value === undefined || value === null) {
+    return;
+  }
+  const items = typeof value === 'string' ? undefined : itemsOf(value);
+  if (typeof value !== 'string' && items?.some((item) => typeof item === 'string') !== true) {
     return;
   }
   const logPipes = spec.pipes.get('log') ?? [];
   const masked =
     logPipes.length > 0 ? runPipes(value, logPipes, 'log', field) : fieldMasker.own(value, spec);
-  if (masked !== undefined && masked !== value) {
-    knownPii.add(value);
+  if (masked === undefined || masked === value) {
+    return;
   }
+  if (typeof value === 'string') {
+    knownPii.add(value);
+    return;
+  }
+  // Item by item where the mask kept the shape; all of them where it replaced the whole value.
+  const maskedItems = itemsOf(masked);
+  for (const [index, item] of (items ?? []).entries()) {
+    if (typeof item === 'string' && maskedItems?.[index] !== item) {
+      knownPii.add(item);
+    }
+  }
+}
+
+/**
+ * The items of a list, set or array, the values of a map or a plain record (in their order, as
+ * `fieldMasker.each` keeps it); `undefined` for any other value.
+ */
+function itemsOf(value: unknown): readonly unknown[] | undefined {
+  if (Array.isArray(value) || value instanceof Set) {
+    return [...(value as Iterable<unknown>)];
+  }
+  if (value instanceof Map) {
+    return [...(value as Map<unknown, unknown>).values()];
+  }
+  return isPlainObject(value) ? Object.values(value) : undefined;
 }
 
 /** Options of `checkRule`. */
 export interface CheckRuleOptions {
   /** The path of the checked value in violations, e.g. `$.limit`; `$` by default. */
   readonly path?: string;
+  /**
+   * Most violations collected; the parts after them are not checked, so a list of a million
+   * items cannot make a million errors (each with a stack). The application's `INPUT_MAX_ISSUES`
+   * (100) by default.
+   */
+  readonly maxIssues?: number;
 }
 
 /**
  * Runs the validator a decorator applies on a value outside a DTO, e.g.
  * `checkRule(MinLength(3), name, { path: '$.name' })`, and answers its violations: none when it
- * passes, one per broken item, key or value for a scoped rule (`MinLength.items(3)`). Empty
- * values pass unless the validator runs on them; dynamic options are read now.
+ * passes, one per broken item, key or value for a scoped rule (`MinLength.items(3)`), at most
+ * `maxIssues`. Empty values pass unless the validator runs on them; dynamic options are read now.
  * @throws {DeveloperError} `leyyo.core.rule.not-validator` when the decorator is not a validator's.
  */
 export function checkRule(
@@ -291,7 +328,11 @@ export function checkRule(
     ...(options.path === undefined ? {} : { path: options.path }),
   });
   const violations: RuleViolationError[] = [];
+  const maxIssues = Math.max(1, options.maxIssues ?? inputDefaults().maxIssues ?? 100);
   const check = (part: unknown): void => {
+    if (violations.length >= maxIssues) {
+      return;
+    }
     if ((part === undefined || part === null) && spec.runOnEmpty !== true) {
       return;
     }

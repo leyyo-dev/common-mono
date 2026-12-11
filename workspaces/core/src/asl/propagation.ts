@@ -6,6 +6,7 @@ import { aslPropagatedFields } from './rules.ts';
 import { tracing } from './tracing.ts';
 import { noContextError } from './no-context.ts';
 import { token } from '../di/token.ts';
+import { developerWarnings } from '../log/developer-warnings.ts';
 
 /** The W3C Baggage header; OpenTelemetry carries its own entries in it too. */
 const HEADER = 'baggage';
@@ -13,12 +14,19 @@ const HEADER = 'baggage';
 const MAX_BYTES = 8192;
 /** Whether the inbound transport took the call's context fields (`fromInbound`); forks share it. */
 const FROM_PLATFORM = token<boolean>('leyyo.core.PropagationFromPlatform', { snapshot: 'omit' });
+/**
+ * The `baggage` of a call `fromInbound` did not trust, kept until the call proves to come from a
+ * service (`trustCaller`); forks share it.
+ */
+const HELD_BAGGAGE = token<string>('leyyo.core.PropagationHeldBaggage', { snapshot: 'omit' });
 
 /** How an inbound transport reads the headers of a call (`propagation.fromInbound`). */
 export interface InboundPropagationOptions {
   /**
-   * Whether the source of the call is trusted, as the transport was told (`isBaggageTrusted` of
-   * its setup or its config); `undefined` leaves it to `PROPAGATION_TRUSTED_KINDS`.
+   * Whether the network of the call is trusted, as the transport was told (`isBaggageTrusted` of
+   * its setup or its config): every caller that reaches it is inside the platform. `undefined`
+   * leaves it to `PROPAGATION_TRUSTED_KINDS`. A call it does not trust still has its baggage taken
+   * when it proves to come from a service (`trustCaller`).
    */
   readonly trusted?: boolean | undefined;
 }
@@ -34,7 +42,11 @@ export interface Propagation {
   readonly header: string;
   /**
    * Writes the propagated fields of the active context into outgoing headers (of a request or an
-   * event), after the entries already there; fields that would pass 8192 bytes are left out.
+   * event), after the entries already there; a field that would take the header past 8192 bytes
+   * (the W3C limit) is left out, with the warning `leyyo.core.propagation.header-full`. The start
+   * keeps the propagated fields within `PROPAGATION_MAX_BYTES` (`baggageBudget`), so only the
+   * entries of others can fill it.
+   * @see W3C Baggage
    */
   toHeaders(headers: Record<string, string>): void;
   /**
@@ -51,22 +63,34 @@ export interface Propagation {
    */
   fromHeaders(headers: HeaderBag): void;
   /**
-   * Whether the context fields of the active call's `baggage` are taken: the transport's own
-   * answer when it has one (`override`), else whether the call's kind (`asl.kind`) is in
-   * `PROPAGATION_TRUSTED_KINDS`, else not. The one place every inbound transport asks.
+   * Whether the network of the active call is trusted, so the context fields of its `baggage` are
+   * taken without a token: the transport's own answer when it has one (`override`), else whether
+   * the call's kind (`asl.kind`) is in `PROPAGATION_TRUSTED_KINDS`, else not. The one place every
+   * inbound transport asks.
    */
   isTrusted(override?: boolean): boolean;
   /**
    * Reads the headers of an incoming call: the caller's trace context always, the context fields
-   * of its `baggage` only from a trusted source (`isTrusted`). Every inbound transport (HTTP,
-   * gRPC, GraphQL, WebSocket, brokers, MQTT, ...) calls this instead of deciding itself.
+   * of its `baggage` only from a trusted network (`isTrusted`). Otherwise the baggage is held
+   * until the call proves to come from a service (`trustCaller`), and dropped with the call when
+   * it never does: a user's token or none is outside, whatever the network (common-1777). Every
+   * inbound transport (HTTP, gRPC, GraphQL, WebSocket, brokers, MQTT, ...) calls this instead of
+   * deciding itself.
    * @throws {DeveloperError} `leyyo.core.asl.no-context` outside a context.
    */
   fromInbound(headers: HeaderBag, options?: InboundPropagationOptions): void;
   /**
+   * Marks the active call as one from a service: its caller proved it with a machine token (the
+   * one `@RequireM2m` of `@leyyo/security` accepts; the security area calls this when it verifies
+   * one). The baggage `fromInbound` held is taken now, as a trusted network's is, and the call is
+   * from the platform (`isFromPlatform`). Nothing happens outside a call or for a call whose
+   * baggage was taken already.
+   */
+  trustCaller(): void;
+  /**
    * Whether the active call comes from inside the platform: the answer `fromInbound` gave it
-   * (`isTrusted`), else `isTrusted()` by its kind; `true` outside a call, where no outside caller
-   * waits. An error answer lists the services it went through only then.
+   * (`isTrusted`) or `trustCaller` later, else `isTrusted()` by its kind; `true` outside a call,
+   * where no outside caller waits. An error answer lists the services it went through only then.
    */
   readonly isFromPlatform: boolean;
 }
@@ -93,6 +117,18 @@ class PropagationImpl implements Propagation {
       const entry = `${field.token.fqn}=${encodeURIComponent(JSON.stringify(value))}`;
       const next = bytes + (entries.length === 0 ? 0 : 1) + entry.length;
       if (next > MAX_BYTES) {
+        // Once per field: the entries before it (OpenTelemetry's, other services') filled it.
+        developerWarnings.warn(
+          'leyyo.core.propagation.header-full',
+          `${field.token.fqn} was left out of the baggage header: it would take it past ${String(MAX_BYTES)} bytes`,
+          {
+            key: field.token.fqn,
+            bytes: entry.length,
+            headerBytes: bytes,
+            hint: 'W3C Baggage limits the header to 8192 bytes; the propagated fields fit PROPAGATION_MAX_BYTES, so the entries already in the header took the rest.',
+            fix: 'Lower PROPAGATION_MAX_BYTES and the bounds of the propagated fields, or find which service or library writes the large entries before this one.',
+          },
+        );
         continue;
       }
       entries.push(entry);
@@ -129,9 +165,26 @@ class PropagationImpl implements Propagation {
     asl.set(FROM_PLATFORM, isTrusted);
     if (isTrusted) {
       this.fromHeaders(headers);
-    } else {
-      // The caller's trace context is read either way; its claims about the context are not.
-      tracing.extract(headers);
+      return;
+    }
+    // The caller's trace context is read either way; its claims about the context only when it
+    // proves to be a service (`trustCaller`).
+    tracing.extract(headers);
+    const text = this._baggageOf(headers);
+    if (text !== undefined) {
+      asl.set(HELD_BAGGAGE, text);
+    }
+  }
+
+  trustCaller(): void {
+    if (!asl.isActive || asl.find(FROM_PLATFORM) === true) {
+      return;
+    }
+    asl.set(FROM_PLATFORM, true);
+    const text = asl.find(HELD_BAGGAGE);
+    // Read once: `FROM_PLATFORM` is true from here on.
+    if (text !== undefined) {
+      this._readFields(text);
     }
   }
 
@@ -151,11 +204,21 @@ class PropagationImpl implements Propagation {
     }
     // The caller's trace context, the parent of this call's span.
     tracing.extract(headers);
+    const text = this._baggageOf(headers);
+    if (text !== undefined) {
+      this._readFields(text);
+    }
+  }
+
+  /** The `baggage` of incoming headers as one text; `undefined` when there is none. */
+  private _baggageOf(headers: HeaderBag): string | undefined {
     const raw = Object.entries(headers).find(([k]) => k.toLowerCase() === HEADER)?.[1];
     const text = typeof raw === 'string' ? raw : raw?.join(',');
-    if (text === undefined || text === '') {
-      return;
-    }
+    return text === undefined || text === '' ? undefined : text;
+  }
+
+  /** Suggests the propagated fields of a `baggage` text; an unknown or broken entry is skipped. */
+  private _readFields(text: string): void {
     const known = new Map(aslPropagatedFields().map((p) => [p.field.token.fqn, p]));
     for (const member of text.split(',')) {
       const pair = member.split(';', 1)[0] ?? '';

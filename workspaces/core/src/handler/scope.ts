@@ -21,6 +21,11 @@ export interface CallScope {
    * @see GDPR
    */
   isPii?(key: Token<unknown>): boolean;
+  /**
+   * Whether a key holds a secret: masked wherever context values leave, also where a read asks for
+   * the value clear.
+   */
+  isSecret?(key: Token<unknown>): boolean;
   /** Runs `fn` in a new context of the kind (`http`, `event`, `app`...). */
   run<R>(kind: string, fn: () => R): R;
   /**

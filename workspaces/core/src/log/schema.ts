@@ -18,7 +18,10 @@ export type ContextReader = <T>(
 
 /** How `ContextReader` reads a value. */
 export interface ContextReadOptions {
-  /** The value clear, also when the call scope marks it as personal data. */
+  /**
+   * The value clear, also when the call scope marks it as personal data; a secret (rule `secret`)
+   * stays masked.
+   */
   readonly isClear?: boolean;
 }
 

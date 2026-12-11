@@ -1,5 +1,6 @@
 import { stereotypes } from '../registry/stereotype.ts';
 import { DeveloperError } from '../errors/base.error.ts';
+import { developerWhere } from '../errors/developer-where.ts';
 import type { ErrorParams } from '../errors/types.ts';
 import type { LazyRef } from '../di/token.ts';
 import { isLazyRef } from '../di/token.ts';
@@ -385,10 +386,12 @@ export const Field = fieldDef.factory((type?: FieldType) => {
     // Thrown when the decorator is applied, so the message names the field.
     const empty = (_value: unknown, context: { readonly name: string | symbol }): never => {
       const field = String(context.name);
-      throw new DeveloperError('leyyo.core.dto.no-type', `@Field() of ${field} has no type yet`, {
-        field,
+      // The class is named when the stack names it (common-1748).
+      const place = developerWhere.placeOf(field);
+      throw new DeveloperError('leyyo.core.dto.no-type', `@Field() of ${place} has no type yet`, {
+        field: place,
         hint: 'Standard decorators carry no runtime type information; @Field() is a placeholder that leyyo fill replaces with the TypeScript type of the field.',
-        fix: `Run leyyo fill in the project, or write the type of ${field} yourself: @Field('Record<string, number>').`,
+        fix: `Run leyyo fill in the project, or write the TypeScript type of ${field} as the argument: @Field('string') for a string, @Field('number[]') for a list, @Field(AddressDto) for a DTO.`,
       });
     };
     return empty as unknown as ReturnType<typeof fieldDef.decorate>;

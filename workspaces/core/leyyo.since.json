@@ -327,6 +327,7 @@
   "leyyo.core.PreconditionFailedError": "2.0.0",
   "leyyo.core.PreconditionRequiredError": "2.0.0",
   "leyyo.core.PropagationConfig": "2.0.0",
+  "leyyo.core.PropagationConfig.maxBytes": "2.0.0",
   "leyyo.core.PropagationConfig.trustedKinds": "2.0.0",
   "leyyo.core.ProviderError": "2.0.0",
   "leyyo.core.ProviderTimeoutError": "2.0.0",

@@ -72,6 +72,11 @@ const nextNumber = (): number => {
 export interface AslLeyyo {
   /** Marks a key as personal data; `defineAslRules` does it for fields with the rule `pii`. */
   markPii(key: Token<unknown>): void;
+  /**
+   * Marks a key as a secret, masked also where a log schema reads it clear; `defineAslRules` does
+   * it for fields with the rule `secret` (and marks them `pii` too).
+   */
+  markSecret(key: Token<unknown>): void;
   /** Freezes a key of the active context: later `set`s throw. */
   freeze(key: Token<unknown>): void;
   /** Whether a key of the active context is frozen; `false` outside a context. */
@@ -107,6 +112,9 @@ export class Asl implements CallScope {
       markPii: (key) => {
         this._markPii(key);
       },
+      markSecret: (key) => {
+        this._secretKeys.add(key);
+      },
       freeze: (key) => {
         this._freeze(key);
       },
@@ -125,6 +133,8 @@ export class Asl implements CallScope {
   private _nextCorrelationId: () => string = randomUUID;
   /** Keys whose values are personal data (rule `pii` of `defineAslRules`). */
   private readonly _piiKeys = new Set<Token<unknown>>();
+  /** Keys whose values are secrets (rule `secret`): masked even where a read asks for them clear. */
+  private readonly _secretKeys = new Set<Token<unknown>>();
 
   /** Whether a context is active. */
   get isActive(): boolean {
@@ -294,6 +304,11 @@ export class Asl implements CallScope {
   /** Whether a key holds personal data: its value is masked wherever context values leave (logs). */
   isPii(key: Token<unknown>): boolean {
     return this._piiKeys.has(key);
+  }
+
+  /** Whether a key holds a secret (rule `secret`): masked wherever context values leave, always. */
+  isSecret(key: Token<unknown>): boolean {
+    return this._secretKeys.has(key);
   }
 
   /**

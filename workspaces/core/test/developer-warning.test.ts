@@ -145,7 +145,7 @@ describe('developer warnings', () => {
     assert.ok(text.includes('WARN '));
     assert.ok(text.includes('DeveloperWarning [warning.test.block, developer]: Too wide'));
     assert.match(text, /\n {4}where: (.*[\\/])?test[\\/]developer-warning\.test\.ts:\d+\n/);
-    assert.ok(text.includes('\n    why:   The rule in one sentence.\n'));
+    assert.ok(text.includes('\n    hint:  The rule in one sentence.\n'));
     assert.ok(text.includes('\n    fix:   Do this:\n           foo();'));
   });
 
@@ -273,6 +273,41 @@ describe('warnings of the core', () => {
       },
     ]);
     testMatch.same(config.warnings, ['WTDB_LEGACY (env) matches no config field']);
+  });
+
+  test('[common-t1850] a key of a driver the process does not load is no unmatched key; a typo still is', () => {
+    @Config('warning.test.Queue', { prefix: 'WTQ' })
+    class QueueConfig {
+      @Field('boolean | undefined')
+      eager: boolean | undefined;
+      @Field('leyyo.core.Integer')
+      retryLimit = 3;
+    }
+    @Config('warning.test.QueuePgboss', { prefix: 'WTQ_PGBOSS', onDemand: true })
+    class QueuePgbossConfig {
+      @Field('leyyo.core.PlainText')
+      url = 'postgres://localhost';
+    }
+    const warnings = config.load({
+      sources: [
+        testTool.source(
+          {
+            WTQ_BULLMQ_URL: 'redis://other-service',
+            WTQ_EAGR: 'true',
+            WTQ_RETRY_LIMTI: '5',
+            WTQ_PGBOSS_URLL: 'postgres://typo',
+          },
+          'env',
+        ),
+      ],
+    });
+    testMatch.same([...warnings].sort(), [
+      'WTQ_EAGR (env) matches no config field',
+      'WTQ_PGBOSS_URLL (env) matches no config field',
+      'WTQ_RETRY_LIMTI (env) matches no config field',
+    ]);
+    assert.equal(config.get(QueueConfig).retryLimit, 3);
+    assert.equal(config.get(QueuePgbossConfig).url, 'postgres://localhost');
   });
 
   test('[common-t409] at start, @Suppress on a config class silences its unmatched keys', async () => {

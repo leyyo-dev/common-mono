@@ -1,6 +1,6 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { asl, config, ConfigLoadError, correlation, DeveloperError } from '@leyyo/core';
+import { asl, config, ConfigLoadError, correlation, DeveloperError, logger } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
 afterEach(() => {
@@ -28,6 +28,30 @@ describe('correlation header', () => {
     assert.equal(correlation.fromHeaders({ 'correlation-id': 'has space' }), undefined);
     assert.equal(correlation.fromHeaders({ 'correlation-id': 'a'.repeat(129) }), undefined);
     assert.equal(correlation.fromHeaders({ 'correlation-id': undefined }), undefined);
+  });
+
+  test('[common-t1837] a refused incoming id is said at debug, cut and escaped', async () => {
+    onTestFinished(() => {
+      logger.$testReset();
+    });
+    config.load({ sources: [testTool.source({ LOG_LEVEL: 'debug' }, 'env')] });
+    const lines = logger.$testCapture();
+    const long = `<b>\n${'x'.repeat(2000)}`;
+    assert.equal(correlation.fromHeaders({ 'correlation-id': long }), undefined);
+    assert.equal(correlation.fromEvent({ 'Correlation-Id': 'has space' }), undefined);
+    await testTool.until(() => lines.length >= 2);
+    const refused = lines.filter((l) => l.logger === 'leyyo.core.Correlation');
+    assert.equal(refused.length, 2);
+    testMatch.like(refused[0], {
+      level: 'debug',
+      fields: { header: 'Correlation-Id', length: 2004 },
+    });
+    const received = refused[0]?.fields?.['received'];
+    assert.equal(typeof received, 'string');
+    assert.ok((received as string).startsWith('<b>\\n'));
+    assert.ok((received as string).endsWith('…'));
+    assert.ok(!(received as string).includes('\n'));
+    testMatch.like(refused[1], { fields: { header: 'correlation-id', received: 'has space' } });
   });
 
   test('[common-t384] the environment renames it or turns it off', () => {

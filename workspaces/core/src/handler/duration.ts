@@ -118,7 +118,9 @@ const timeoutDef = builtin('leyyo.core.Timeout', () =>
   defineInterceptor<number>({
     fqn: 'leyyo.core.Timeout',
     contexts: BUILTIN_CONTEXTS,
-    inherit: 'override',
+    // The nearest timeout wins (common-1752): one on the method replaces the class's and the
+    // app's, so a long report is not cut by the app's shorter limit.
+    scope: 'nearest',
     validate: (ms) => {
       // Above 2^31-1 ms Node turns the delay of a timer into 1 ms: every call would fail at once.
       if (!Number.isFinite(ms) || ms <= 0 || ms > MAX_TIMER_MS) {
@@ -160,5 +162,9 @@ const timeoutDef = builtin('leyyo.core.Timeout', () =>
  * passes the signal on. The call-scoped instances of the call get `fail` and `release` only once
  * the handler has ended (at most a second later), so a handler that goes on never uses a released
  * transaction.
+ *
+ * Only the nearest use runs (`scope: 'nearest'`, common-1752): `@Timeout` on a method replaces
+ * the class's and the app's (`pipeline.use(registry.get(Timeout), 5_000)`), one on a class the
+ * app's.
  */
 export const Timeout = timeoutDef.factory((ms: number) => timeoutDef.decorate(ms));

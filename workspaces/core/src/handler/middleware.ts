@@ -46,6 +46,15 @@ export interface MiddlewareUse {
 /** The level a use of a middleware was put on. */
 export type MiddlewareLevel = 'app' | 'class' | 'method';
 
+/**
+ * How the uses of one middleware on the levels of a handler combine (common-1752): `add` (the
+ * default) runs every use, the app's, the class's and the method's; `nearest` runs only the uses
+ * of the nearest level that has one (the method's, else the class's, else the app's), so
+ * `@Timeout(60_000)` on a report replaces the app's `@Timeout(5_000)` instead of adding a second
+ * timer, as `@Public` drops the security of the levels above.
+ */
+export type MiddlewareScope = 'add' | 'nearest';
+
 /** Callback of an enricher: writes into the context; a thrown error ends the call. */
 export type EnrichCallback<O> = (
   ctx: HandlerContext,
@@ -81,6 +90,15 @@ export type MiddlewareCallback<K extends MiddlewareKind, O> = K extends 'enriche
  */
 export type CheckFailure = new (params?: ErrorParams) => BaseError;
 
+/**
+ * The tag of a middleware that only a class or a handler may carry, never the whole application:
+ * `pipeline.use` refuses it (`leyyo.core.middleware.route-only`, common-1752). Its options belong
+ * to one route: a redirect, a download, a signed link, a webhook's connection. A tag rather than an
+ * option, so a package may set it while an older core ignores it. A middleware whose `targets`
+ * leave out `class` is route-only without it.
+ */
+export const ROUTE_ONLY_TAG = 'route-only';
+
 /** Specification shared by every kind of middleware. */
 export interface MiddlewareSpec<O> {
   readonly fqn: string;
@@ -89,8 +107,14 @@ export interface MiddlewareSpec<O> {
   /** Class and method by default. */
   readonly targets?: readonly DecoratorTarget[];
   readonly repeat?: 'once' | 'multiple';
-  /** How it is inherited by subclasses; `inherit` by default, so the scopes add up. */
+  /**
+   * How it is inherited by subclasses; `inherit` by default, so the scopes add up, and `override`
+   * by default with `scope: 'nearest'`, so a subclass's use replaces its parent's.
+   */
   readonly inherit?: 'override' | 'inherit' | 'none';
+  /** How its uses on the app, the class and the method combine; `add` by default. */
+  readonly scope?: MiddlewareScope;
+
   readonly tags?: readonly string[];
   /** Middleware of the same kind it runs after, whatever the scopes say. */
   readonly after?: readonly DecoratorFactory<unknown>[];
@@ -138,6 +162,13 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
   /** Interceptors only: what it wraps; `handler` when it was not given. */
   readonly wraps: InterceptorScope | undefined;
   readonly after: readonly DecoratorFactory<unknown>[];
+  /** How its uses on the app, the class and the method combine (common-1752). */
+  readonly scope: MiddlewareScope;
+  /**
+   * Whether only a class or a handler may carry it, never `pipeline.use` (common-1752): tagged
+   * `ROUTE_ONLY_TAG`, or its `targets` leave out `class`.
+   */
+  readonly isRouteOnly: boolean;
   private readonly _owner: Registry;
   // The definition is frozen; the callback, set later, lives in an object of its own.
   private readonly _binding: {
@@ -158,6 +189,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
       readonly failure?: CheckFailure;
       readonly wraps?: InterceptorScope;
       readonly after?: readonly DecoratorFactory<unknown>[];
+      readonly scope?: MiddlewareScope;
       readonly callback?: MiddlewareCallback<K, O>;
       readonly defaultCallback?: MiddlewareCallback<K, O>;
     },
@@ -169,6 +201,8 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
     this.failure = extra.failure;
     this.wraps = extra.wraps;
     this.after = Object.freeze([...(extra.after ?? [])]);
+    this.scope = extra.scope ?? 'add';
+    this.isRouteOnly = this.tags.includes(ROUTE_ONLY_TAG) || !this.targets.includes('class');
     this._binding = {
       callback: extra.callback ?? extra.defaultCallback,
       isDefault: extra.callback === undefined && extra.defaultCallback !== undefined,
@@ -338,7 +372,7 @@ function define<O, K extends MiddlewareKind>(
       category: 'middleware',
       contexts: spec.contexts,
       repeat: spec.repeat ?? 'once',
-      inherit: spec.inherit ?? 'inherit',
+      inherit: spec.inherit ?? (spec.scope === 'nearest' ? 'override' : 'inherit'),
       tags: [...(spec.tags ?? []), kind],
       ...(spec.validate === undefined ? {} : { validate: spec.validate }),
     },
@@ -346,6 +380,7 @@ function define<O, K extends MiddlewareKind>(
       new MiddlewareDef<O, K>(owner, decoratorSpec, kind, {
         ...extra,
         ...(spec.after === undefined ? {} : { after: spec.after }),
+        ...(spec.scope === undefined ? {} : { scope: spec.scope }),
         ...(spec.callback === undefined
           ? {}
           : { callback: spec.callback as MiddlewareCallback<K, O> }),

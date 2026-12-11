@@ -230,7 +230,7 @@ describe('the config of a start', () => {
       block,
       /\n {2}leyyo\.core\.ConfigLoadError \[developer\]: Config could not be loaded\n/,
     );
-    assert.match(block, /\n {4}why: {3}The config is checked as a whole at start/);
+    assert.match(block, /\n {4}hint: {2}The config is checked as a whole at start/);
     assert.match(block, /\n {11}SC_KAFKA_BROKERS: /);
     assert.equal(block.startsWith('{'), false);
     // Without LOG_FORMAT, a developer machine (IS_LOCAL) gets text as the logger would pick it.
@@ -289,7 +289,7 @@ describe('the config of a start', () => {
     );
     assert.match(
       block,
-      /\n {2}caused by: leyyo\.core\.ConfigLoadError \[developer\]: Config could not be loaded\n {4}why: /,
+      /\n {2}caused by: leyyo\.core\.ConfigLoadError \[developer\]: Config could not be loaded\n {4}hint: /,
     );
     assert.match(block, /\n {11}SC_POSTGRES_HOST: /);
   });

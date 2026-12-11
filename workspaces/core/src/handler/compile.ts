@@ -42,6 +42,7 @@ import { callScope, runInScope } from './scope.ts';
 import { logger, type Logger } from '../log/logger.ts';
 import { fieldGuard, GROUPS, PERMISSIONS, ROLES, securityNeeds } from '../auth/auth.ts';
 import { StreamStoppedError } from './stream-stopped.error.ts';
+import { handlerTypes } from './handler-types.ts';
 
 /**
  * The contexts whose handlers no outside caller reaches: jobs of a queue or of delayed jobs and
@@ -143,7 +144,9 @@ type Handler = (input: unknown, ctx: HandlerContext) => unknown;
  * and its time limits.
  * @throws {DeveloperError} `leyyo.core.handler.not-a-method`, `leyyo.core.handler.no-endpoint`,
  * `leyyo.core.handler.no-host`, `leyyo.core.handler.wrong-host`,
- * `leyyo.core.middleware.wrong-context`, `leyyo.core.middleware.no-callback`.
+ * `leyyo.core.middleware.wrong-context`, `leyyo.core.middleware.no-callback`; once its
+ * container started, `leyyo.core.handler.unknown-type` and `leyyo.core.handler.ambiguous-type` for a
+ * type name of its input or output that does not resolve (before, the start checks it).
  */
 export function compileHandler(
   cls: AnyClass,
@@ -416,6 +419,12 @@ export function compileHandler(
           .some((e) => e.member === undefined || e.member === member),
     );
   }
+  // Every type name of the input and the output (and of the DTO fields inside them) is resolved at
+  // the start of the container, not at the first call (common-1746); names only, no plans.
+  handlerTypes.note(cls, member, where, container, () => [
+    { part: 'input', node: inputNodeOf() },
+    { part: 'output', node: outputNodeOf() },
+  ]);
   // One logger per handler: it reads the class's name when it writes, so it is made once.
   const log = logger.named(cls);
   return {
@@ -655,6 +664,25 @@ function checkPer(m: PlannedMiddleware, where: string): void {
   }
 }
 
+/**
+ * Keeps, of a middleware defined with `scope: 'nearest'`, only the uses of the nearest level that
+ * has one: the method's, else the class's, else the app's (common-1752). Other middleware keep
+ * every use, so their scopes add up.
+ */
+function nearestOnly(planned: readonly PlannedMiddleware[]): PlannedMiddleware[] {
+  const nearest = new Map<unknown, number>();
+  for (const m of planned) {
+    if (m.def.scope === 'nearest') {
+      nearest.set(m.def, Math.min(nearest.get(m.def) ?? LEVEL_WIDTH.app, LEVEL_WIDTH[m.scope]));
+    }
+  }
+  return nearest.size === 0
+    ? [...planned]
+    : planned.filter(
+        (m) => m.def.scope !== 'nearest' || nearest.get(m.def) === LEVEL_WIDTH[m.scope],
+      );
+}
+
 /** Middleware of the handler: app ones of its context, then class and method ones, ordered. */
 function planMiddleware(
   cls: AnyClass,
@@ -723,7 +751,7 @@ function planMiddleware(
     (skipped: Set<unknown>) =>
     (m: PlannedMiddleware): boolean =>
       !skipped.has(m.def);
-  const list: PlannedMiddleware[] = [
+  const planned: PlannedMiddleware[] = [
     ...settings.middleware
       .filter((m) => (m.def.contexts ?? []).includes(context))
       .map((m) => ({ ...m, scope: 'app' as const }))
@@ -739,7 +767,8 @@ function planMiddleware(
       scoped.filter((e) => e.member === member),
       'method',
     ),
-  ].map((m) => {
+  ];
+  const list: PlannedMiddleware[] = nearestOnly(planned).map((m) => {
     checkPer(m, where);
     return { ...m, use: { level: m.scope, target: { cls, member } } };
   });

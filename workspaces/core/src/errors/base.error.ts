@@ -199,7 +199,11 @@ export class BaseError extends Error {
   /**
    * Returns `error` as is when it is already of this class; otherwise wraps it: its own fields
    * move to `sensitive`, its causes to `$causes` and its stack becomes a "Caused by" section.
-   * The params of a wrapped BaseError stay on it (in `$causes`, logged with it): only the plain
+   * A log line still writes the fields of a wrapped error that is not a leyyo error that say what
+   * failed and hold no data (`code`, `errno`, `syscall`, `address`, `port`, `hostname` of a
+   * Node.js system error) in its `causes` entry, and a cause raised inside Node (`node:net`)
+   * keeps its first `node:` frames in the "Caused by" section (common-1747); they never reach
+   * an answer. The params of a wrapped BaseError stay on it (in `$causes`, logged with it): only the plain
    * `BaseError` takes them over. A class of its own has its own status, group and params, so a
    * class without a status answers a hidden 500 whatever it wraps, and the wrapped error's data
    * never reaches an answer; pass what the caller may see explicitly.

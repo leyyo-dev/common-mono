@@ -64,17 +64,25 @@ export function renderText(record: LogRecord): string {
 /** What the head and the guide of an error or a cause read. */
 type Guided = Pick<
   LoggedError,
-  'name' | 'message' | 'code' | 'group' | 'params' | 'where' | 'address'
+  'name' | 'message' | 'code' | 'group' | 'params' | 'where' | 'address' | 'fields'
 >;
 
-/** `name [key, group]: message` of an error or a cause. */
+/**
+ * `name [key, group]: message` of an error or a cause, with the safe own fields of an error that
+ * is not a leyyo error after it: `(code=ECONNREFUSED syscall=connect port=5432)` (common-1747).
+ */
 function headOf(error: Guided): string {
   const tags = [error.code, error.group].filter((t) => t !== undefined && t !== error.name);
-  return `${error.name}${tags.length > 0 ? ` [${tags.join(', ')}]` : ''}: ${error.message}`;
+  const fields = Object.entries(error.fields ?? {}).map(
+    ([key, value]) =>
+      `${key}=${typeof value === 'string' ? value : String(JSON.stringify(value) as string | undefined)}`,
+  );
+  return `${error.name}${tags.length > 0 ? ` [${tags.join(', ')}]` : ''}: ${error.message}${fields.length > 0 ? ` (${fields.join(' ')})` : ''}`;
 }
 
 /**
- * The guide of a developer error under its head: where in the application's code, why (`hint`),
+ * The guide of a developer error under its head: where in the application's code, why (`hint`,
+ * printed under the name of its param, so a reader of `error.params` finds what the log showed),
  * how to fix it (`fix`, a snippet kept on its lines) and the page of its key on the leyyo site
  * (`docs`, common-229). Only developer errors, whose texts the
  * code writes, span lines; every line is escaped on its own.
@@ -89,7 +97,7 @@ function guideLines(error: Guided): string[] {
   }
   const hint = error.params?.['hint'];
   if (typeof hint === 'string' && hint !== '') {
-    lines.push(`    why:   ${escape(hint)}`);
+    lines.push(`    hint:  ${escape(hint)}`);
   }
   const fix = error.params?.['fix'];
   if (typeof fix === 'string' && fix !== '') {

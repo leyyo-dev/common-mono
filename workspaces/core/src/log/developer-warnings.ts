@@ -3,6 +3,7 @@ import { DeveloperWarning } from '../errors/developer-warning.ts';
 import type { ErrorParams } from '../errors/types.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
 import { contractNames } from '../types/contract-names.ts';
+import { developerSink } from './developer-sink.ts';
 import { logger } from './logger.ts';
 import { suppressions, type WarningTarget } from './suppress.ts';
 import { WarningSettings } from './warning.settings.ts';
@@ -13,7 +14,8 @@ const log = logger.named('leyyo.core.DeveloperWarning');
  * Logs developer warnings (`DeveloperWarning`): at `warn`, once per key, place and message, so a
  * check that runs again (at every start of a test, in a loop) never repeats a line. A warning about
  * a class (or a member of it) that carries `@Suppress(key, reason)` is logged at `debug` with the
- * reason instead.
+ * reason instead. A warning logged at `warn` goes to the developer's to-dos (`.TODO.md`) on a
+ * developer machine, also when the level `warn` is off.
  */
 export interface DeveloperWarnings {
   /**
@@ -62,6 +64,9 @@ class DeveloperWarningsImpl implements DeveloperWarnings {
       });
       return false;
     }
+    // To the developer's to-dos also when `warn` is off (common-1719); the line hands it over too,
+    // and the to-dos write a warning once.
+    developerSink.offer(warning);
     log.warn('developer warning', warning, {});
     return true;
   }

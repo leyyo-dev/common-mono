@@ -1,5 +1,6 @@
 import type { DurationLimits, DurationReport } from './duration.ts';
 import { durationLimits } from './duration.ts';
+import { DeveloperError } from '../errors/base.error.ts';
 import type { MiddlewareDef, MiddlewareKind } from './middleware.ts';
 import type { HandlerContext } from './context.ts';
 
@@ -43,11 +44,28 @@ export class PipelineSettings {
   /**
    * Adds a middleware for every handler of the contexts it lists, e.g.
    * `pipeline.use(registry.get(Authenticate))` (`@Authenticate` of `@leyyo/security`). App middleware runs before class and method ones.
+   * Only middleware meant for every call may be added here (authentication, the caller's
+   * language, rate limits, timeouts); one tagged `ROUTE_ONLY_TAG` (a redirect, a download, a
+   * webhook's connection) is refused at once, at startup (common-1752). There is no app-wide
+   * `@Public`: security is for the whole application, `@Public()` opens the routes meant to be open.
+   * @throws {DeveloperError} `leyyo.core.middleware.route-only` for a route-only middleware.
    */
   use<O>(
     def: MiddlewareDef<O, MiddlewareKind>,
     ...args: undefined extends O ? [options?: O] : [options: O]
   ): this {
+    if (def.isRouteOnly) {
+      const name = def.fqn.split('.').pop() ?? def.fqn;
+      throw new DeveloperError(
+        'leyyo.core.middleware.route-only',
+        `@${def.fqn} belongs on a route or a controller, not on the whole application`,
+        {
+          middleware: def.fqn,
+          hint: 'Its definition says it is route-only (the tag route-only, or targets without class): its options belong to one route, so on every handler of the application it would be wrong.',
+          fix: `Remove pipeline.use(...) of @${def.fqn} and put @${name}(...) on the routes or controllers that need it.`,
+        },
+      );
+    }
     this._middleware.push({
       def: def as MiddlewareDef<unknown, MiddlewareKind>,
       options: def.resolveOptions(args[0]),

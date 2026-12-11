@@ -1458,7 +1458,11 @@ export class ConfigEngine {
     const warnings: ConfigWarning[] = [];
     for (const source of this._sources) {
       for (const key of source.keys()) {
-        if (!known.has(key) && prefixes.some((p) => key.startsWith(p))) {
+        if (
+          !known.has(key) &&
+          prefixes.some((p) => key.startsWith(p)) &&
+          !this._isOfOtherDriver(key, sections)
+        ) {
           const cls = sectionOf(key);
           warnings.push({
             key: 'leyyo.core.config.unmatched',
@@ -1488,6 +1492,36 @@ export class ConfigEngine {
       }
     }
     return warnings;
+  }
+
+  /**
+   * Whether a key belongs to a driver of an area that this process does not load: the key is
+   * `{AREA}_{DRIVER}_*` (`QUEUE_BULLMQ_URL`), the area's section has drivers of its own (on-demand
+   * sections one part below, `QUEUE_PGBOSS`), and `{DRIVER}` starts no key of the area's section
+   * nor the prefix of a loaded driver. A shared environment (a namespace, a `.env` of several
+   * services) holds such keys; a typo inside a known key still warns.
+   */
+  private _isOfOtherDriver(key: string, sections: readonly Section[]): boolean {
+    const area = sections
+      .filter((s) => s.prefix !== '' && key.startsWith(`${s.prefix}_`))
+      .sort((left, right) => right.prefix.length - left.prefix.length)[0];
+    if (area === undefined) {
+      return false;
+    }
+    const parts = key.slice(area.prefix.length + 1).split('_');
+    const driver = parts[0] ?? '';
+    if (parts.length < 2 || driver === '') {
+      return false;
+    }
+    const below = `${area.prefix}_`;
+    const hasDrivers = sections.some(
+      (s) =>
+        s.onDemand && s.prefix.startsWith(below) && !s.prefix.slice(below.length).includes('_'),
+    );
+    const isOwn = area.keys
+      .flatMap((k) => [k.key, ...k.aliases])
+      .some((k) => k === `${below}${driver}` || k.startsWith(`${below}${driver}_`));
+    return hasDrivers && !isOwn;
   }
 
   /**

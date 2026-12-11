@@ -6,6 +6,7 @@ import { peekFqn } from '../registry/fqn.ts';
 import { resolveForward } from '../registry/forward.ts';
 import { registry, type AnyClass } from '../registry/registry.ts';
 import { activeCallInstances, type CallInstances, type CallScoped } from './call-instances.ts';
+import { classSources } from './class-sources.ts';
 import { cycleIn, stronglyConnected } from './graph.ts';
 import {
   isLazyRef,
@@ -148,8 +149,15 @@ export interface InjectableFactory {
 }
 
 /** Marks a class as injectable; it is created by the container, lazily unless `eager` is set. */
-export const Injectable: InjectableFactory = injectableDef.factory((options?: InjectableOptions) =>
-  injectableDef.decorate(options),
+export const Injectable: InjectableFactory = injectableDef.factory(
+  (options?: InjectableOptions) => {
+    const decorate = injectableDef.decorate(options);
+    // Not an onDecorate of the definition: that would keep fork() from assigning it.
+    return ((value: Parameters<InjectableDecorator>[0], context: ClassDecoratorContext) => {
+      classSources.record(context.metadata, true);
+      decorate(value, context as Parameters<InjectableDecorator>[1]);
+    }) as InjectableDecorator;
+  },
 );
 
 interface InjectionPoint {
@@ -257,10 +265,17 @@ export interface ContainerLeyyo {
    * the deps of the factories and, for each class, the keys `injectsOf` gives (its `inject()`
    * reads, as `leyyo gen` recorded them). Every `@Injectable` class this container sees counts,
    * also a lazy one nothing created yet. `@Inject` accessors are read on first use and form no
-   * such cycle.
+   * such cycle. The cycle is named from the class the rest of the application reaches it through,
+   * as the first call that creates it would name it (common-1778).
+   * @param injectsOf The keys a class reads with `inject()`.
+   * @param whereOf Where `owner` reads `target` (`src/orders.service.ts:7`), the `where` of the
+   * error; `undefined` when not known.
    * @throws {DeveloperError} `leyyo.core.di.cycle` with the chain of the first cycle.
    */
-  checkCycles(injectsOf: (cls: AnyClass) => readonly KeyRef[]): void;
+  checkCycles(
+    injectsOf: (cls: AnyClass) => readonly KeyRef[],
+    whereOf?: (owner: AnyClass, target: InjectionKey) => string | undefined,
+  ): void;
 }
 
 /**
@@ -318,8 +333,8 @@ export class Container {
       },
       // Through aliases: `@Injectable({ provide, scope: 'call' })` is reached by its abstract key.
       isCallScoped: (key) => this._scopeOf(this._target(key)) === 'call',
-      checkCycles: (injectsOf) => {
-        this._checkCycles(injectsOf);
+      checkCycles: (injectsOf, whereOf) => {
+        this._checkCycles(injectsOf, whereOf);
       },
     };
     return this._view;
@@ -421,14 +436,16 @@ export class Container {
     const entry = this._entryOf(target);
     if (entry === undefined) {
       const requester = this._resolving.at(-1);
+      const file = requester === undefined ? undefined : this._fileOf(requester);
       throw new DeveloperError(
         'leyyo.core.di.no-provider',
         requester === undefined
           ? `No provider for ${keyLabel(target)}`
-          : `No provider for ${keyLabel(target)}, required by ${keyLabel(requester)}`,
+          : `No provider for ${keyLabel(target)}, required by ${keyLabel(requester)}${file === undefined ? '' : ` (${file})`}`,
         {
           key: keyLabel(target),
           ...(requester === undefined ? {} : { requiredBy: keyLabel(requester) }),
+          ...(file === undefined ? {} : { file, where: file }),
           hint: 'The container creates only @Injectable classes it sees and keys given to container.provide.',
           fix: `Mark the class @Injectable(), or provide the key before start:\ncontainer.provide(${keyLabel(target)}, { useValue: ... })  // or useClass / useFactory\nCheck that the file defining it is imported somewhere (or listed in a loaded unit).`,
         },
@@ -759,13 +776,15 @@ export class Container {
         const target = this._target(point.key);
         if (this._entryOf(target) === undefined) {
           const accessor = `${keyLabel(key)}.${point.member}`;
+          const file = this._fileOf(key);
           throw new DeveloperError(
             'leyyo.core.di.no-provider',
-            `No provider for ${keyLabel(target)}, required by the @Inject accessor ${accessor}`,
+            `No provider for ${keyLabel(target)}, required by the @Inject accessor ${accessor}${file === undefined ? '' : ` (${file})`}`,
             {
               key: keyLabel(target),
               requiredBy: keyLabel(key),
               accessor,
+              ...(file === undefined ? {} : { file, where: file }),
               hint: 'An @Inject accessor reads its key on first use; the start checks that every accessor reached from the created instances, the controllers and the policies has a provider, so a missing one fails the start instead of a call.',
               fix: `Mark the class @Injectable(), or provide the key before start:\ncontainer.provide(${keyLabel(target)}, { useValue: ... })  // or useClass / useFactory\nCheck that the file defining it is imported somewhere, or remove the accessor ${point.member} from ${keyLabel(key)}.`,
             },
@@ -776,8 +795,20 @@ export class Container {
     }
   }
 
+  /**
+   * The line where the class of `key` was defined, as `@Injectable` or `@Inject` recorded it on a
+   * developer machine (common-1720); `undefined` for a token, a value or on a server.
+   */
+  private _fileOf(key: InjectionKey): string | undefined {
+    const entry = this._entryOf(key);
+    return entry?.kind === 'class' ? classSources.fileOf(entry.cls()) : undefined;
+  }
+
   /** See `ContainerLeyyo.checkCycles`. */
-  private _checkCycles(injectsOf: (cls: AnyClass) => readonly KeyRef[]): void {
+  private _checkCycles(
+    injectsOf: (cls: AnyClass) => readonly KeyRef[],
+    whereOf?: (owner: AnyClass, target: InjectionKey) => string | undefined,
+  ): void {
     const keys = new Set<InjectionKey>(this._allEntries().keys());
     for (const cls of registry.classesBy(injectableDef)) {
       if (this._sees(cls)) {
@@ -798,12 +829,47 @@ export class Container {
           return [];
       }
     };
-    for (const component of stronglyConnected([...keys], edgesOf)) {
-      const cycle = cycleIn(component, edgesOf);
+    const order = [...keys];
+    for (const component of stronglyConnected(order, edgesOf)) {
+      const entry = this._entryInto(component, order, edgesOf);
+      const start =
+        entry === undefined ? component : [entry, ...component.filter((k) => k !== entry)];
+      const cycle = cycleIn(start, edgesOf);
       if (cycle !== undefined) {
-        throw cycleError(cycle, this._kindOf);
+        const named = entry === undefined ? cycle : rotated(cycle, entry);
+        throw cycleError(named, this._kindOf, (owner, target) => {
+          const found = this._entryOf(owner);
+          return found?.kind === 'class' ? whereOf?.(found.cls(), target) : undefined;
+        });
       }
     }
+  }
+
+  /**
+   * The first member of `component` that a key outside it needs (by `inject()` or an `@Inject`
+   * accessor), in the order of `keys`: the class a call reaches the cycle through, so the start
+   * names the cycle as the first call that creates it would; `undefined` when nothing outside
+   * needs it.
+   */
+  private _entryInto(
+    component: readonly InjectionKey[],
+    keys: readonly InjectionKey[],
+    edgesOf: (key: InjectionKey) => readonly InjectionKey[],
+  ): InjectionKey | undefined {
+    if (component.length < 2) {
+      return undefined;
+    }
+    const members = new Set(component);
+    for (const key of keys) {
+      if (members.has(key)) {
+        continue;
+      }
+      const needed = [...edgesOf(key), ...this._dependencies(key)].find((k) => members.has(k));
+      if (needed !== undefined) {
+        return needed;
+      }
+    }
+    return undefined;
   }
 
   private _addEdge(from: InjectionKey, to: InjectionKey): void {
@@ -1233,26 +1299,48 @@ function isCall(entry: Entry | undefined): boolean {
  * @param cycle The keys of the cycle, the first one again at its end.
  * @param kindOf What each key of the cycle is provided by (`class`, `factory`, ...).
  */
+/** `cycle` (its first key again at its end) started at `start`, when it holds it. */
+function rotated(cycle: readonly InjectionKey[], start: InjectionKey): readonly InjectionKey[] {
+  const ring = cycle.slice(0, -1);
+  const at = ring.indexOf(start);
+  if (at <= 0) {
+    return cycle;
+  }
+  const turned = [...ring.slice(at), ...ring.slice(0, at)];
+  return [...turned, start];
+}
+
+/**
+ * The name the code of a fix writes for a key: the class name, as it is imported where the fix
+ * goes (`OrdersService`, never its FQN, which does not compile there); a token by its label.
+ */
+function codeNameOf(key: InjectionKey): string {
+  return typeof key === 'function' && key.name !== '' ? key.name : keyLabel(key);
+}
+
 function cycleError(
   cycle: readonly InjectionKey[],
   kindOf: (key: InjectionKey) => Entry['kind'] | undefined,
+  whereOf?: (owner: InjectionKey, target: InjectionKey) => string | undefined,
 ): DeveloperError {
   const chain = cycle.map((k) => keyLabel(k));
   // The cycle ends with its first key again; each key needs the one after it.
-  const links = cycle.slice(0, -1).map((key, index) => ({
-    key,
-    owner: chain[index] ?? '',
-    other: chain[index + 1] ?? '',
-  }));
+  const links = cycle.slice(0, -1).map((key, index) => {
+    const next = cycle[index + 1] ?? key;
+    return { key, next, owner: codeNameOf(key), other: codeNameOf(next) };
+  });
   const classLink = links.find((l) => kindOf(l.key) === 'class');
   if (classLink !== undefined || links.every((l) => kindOf(l.key) !== 'factory')) {
-    const owner = classLink?.owner ?? chain.at(-2) ?? chain[0] ?? '';
-    const other = classLink?.other ?? chain.at(-1) ?? '';
+    const last = links.at(-1);
+    const owner = classLink?.owner ?? last?.owner ?? '';
+    const other = classLink?.other ?? last?.other ?? '';
+    const where = classLink === undefined ? undefined : whereOf?.(classLink.key, classLink.next);
     return new DeveloperError(
       'leyyo.core.di.cycle',
       `Dependency cycle: ${chain.join(' → ')}; break it with a lazy @Inject accessor`,
       {
         chain,
+        ...(where === undefined ? {} : { where }),
         hint: 'Each class needs the other to be created first, so neither can be; a lazy accessor reads its dependency on first use, after both exist.',
         fix: `In one of the classes (${owner}), take the other as a lazy accessor instead of a constructor-time value:\n@Inject(${other}) accessor other!: ${other};\n(@Inject(lazyRef(() => ${other})) on both sides when their files import each other), or move what both use into a third class.`,
       },

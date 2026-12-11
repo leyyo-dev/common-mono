@@ -74,11 +74,23 @@ export interface TypeRecords {
    */
   signatureOf(cls: object, member: string): HandlerSignature | undefined;
   /**
-   * The FQNs of the classes `cls` reads with `inject()` while it is constructed (its field
-   * initializers and its constructor), as `leyyo gen` read them (common-1714); empty for a class
-   * without an FQN or without such reads. The start finds a cycle of them without constructing.
+   * The classes `cls` reads with `inject()` while it is constructed (its field initializers and
+   * its constructor), as `leyyo gen` read them (common-1714): FQNs, or `#` and the class name for a
+   * class without an FQN (common-1778). A class without an FQN is looked up by `#` and its name;
+   * empty without such reads. The start finds a cycle of them without constructing.
    */
   injectsOf(cls: object): readonly string[];
+  /**
+   * Where `leyyo gen` found the `inject()` of `target` in the class `owner`
+   * (`src/orders.service.ts:7`, a package's with its name in front), by the ids `injectsOf` gives; `undefined` when not
+   * recorded.
+   */
+  injectSiteOf(owner: object, target: object): string | undefined;
+  /**
+   * Whether a `types.json` of the application was found (in `assets/leyyo` next to its main
+   * script); reads the files when they were not read yet.
+   */
+  hasAppFile(): boolean;
   /** Reads the files now instead of at the first lookup. */
   warmUp(): void;
   /**
@@ -122,14 +134,31 @@ interface TypesFile {
   readonly merged?: unknown;
   readonly types?: Readonly<Record<string, TypeRecord>>;
   readonly handlers?: Readonly<Record<string, HandlerSignature>>;
-  /** The classes each class reads with `inject()` while constructed, by class FQN. */
+  /** The classes each class reads with `inject()` while constructed, by class FQN (`#Name`). */
   readonly injects?: Readonly<Record<string, readonly string[]>>;
+  /** Where each of those reads is, by the owner and the target of `injects`. */
+  readonly injectSites?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+}
+
+/**
+ * The id of a class in `injects` of `types.json`: its FQN, or `#` and its name without one (as
+ * `leyyo gen` writes an `@Injectable()` alone); `undefined` for an anonymous class.
+ */
+export function injectIdOf(cls: object): string | undefined {
+  const fqn = peekFqn(cls);
+  if (fqn !== undefined) {
+    return fqn;
+  }
+  const name = typeof cls === 'function' ? cls.name : '';
+  return name === '' ? undefined : `#${name}`;
 }
 
 class TypeRecordsImpl implements TypeRecords {
   private _records: Map<string, TypeRecord> | undefined;
   private _handlers = new Map<string, HandlerSignature>();
   private _injects = new Map<string, readonly string[]>();
+  private _injectSites = new Map<string, ReadonlyMap<string, string>>();
+  private _hasAppFile = false;
   /** The FQNs whose missing record was reported in this run. */
   private _missing = new Set<string>();
   private _onMissing: ((error: DeveloperError) => void) | undefined;
@@ -172,12 +201,27 @@ class TypeRecordsImpl implements TypeRecords {
   }
 
   injectsOf(cls: object): readonly string[] {
-    const fqn = peekFqn(cls);
-    if (fqn === undefined) {
+    const id = injectIdOf(cls);
+    if (id === undefined) {
       return [];
     }
     this._load();
-    return this._injects.get(fqn) ?? [];
+    return this._injects.get(id) ?? [];
+  }
+
+  injectSiteOf(owner: object, target: object): string | undefined {
+    const ownerId = injectIdOf(owner);
+    const targetId = injectIdOf(target);
+    if (ownerId === undefined || targetId === undefined) {
+      return undefined;
+    }
+    this._load();
+    return this._injectSites.get(ownerId)?.get(targetId);
+  }
+
+  hasAppFile(): boolean {
+    this._load();
+    return this._hasAppFile;
   }
 
   find(fqn: string): TypeRecord | undefined {
@@ -220,6 +264,8 @@ class TypeRecordsImpl implements TypeRecords {
     this._records = undefined;
     this._handlers = new Map();
     this._injects = new Map();
+    this._injectSites = new Map();
+    this._hasAppFile = false;
     this._missing = new Set();
     this._pendingWarnings = [];
   }
@@ -233,6 +279,7 @@ class TypeRecordsImpl implements TypeRecords {
       const merged = files.find(
         (f) => f.origin === 'app' && (f.value as TypesFile).merged === true,
       );
+      this._hasAppFile = files.some((f) => f.origin === 'app');
       const queue = [...(merged === undefined ? files : [merged])];
       const seen = new Set(queue.map((f) => f.origin));
       const referredFiles = new Set<AssetFile>();
@@ -290,6 +337,22 @@ class TypeRecordsImpl implements TypeRecords {
             this._injects.set(
               key,
               deps.filter((d): d is string => typeof d === 'string'),
+            );
+          }
+        }
+        for (const [key, sites] of Object.entries(content.injectSites ?? {})) {
+          if (
+            typeof sites === 'object' &&
+            (sites as unknown) !== null &&
+            (!isReferred || !this._injectSites.has(key))
+          ) {
+            this._injectSites.set(
+              key,
+              new Map(
+                Object.entries(sites).filter(
+                  (e): e is [string, string] => typeof e[1] === 'string',
+                ),
+              ),
             );
           }
         }

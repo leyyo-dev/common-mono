@@ -13,7 +13,7 @@ import {
 export const isolatedCtx = defineAslRules<{ tenantId: string; userId: string }>(
   'isolated-test.Ctx',
   {
-    tenantId: { type: 'leyyo.core.PlainText', propagate: true },
+    tenantId: { type: 'leyyo.core.PlainText', propagate: true, maxLength: 64 },
     // Not propagated, like the caller's ids of @leyyo/caller: it crosses as its value.
     userId: { type: 'leyyo.core.PlainText', pii: true },
   },

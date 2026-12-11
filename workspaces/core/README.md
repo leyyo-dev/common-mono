@@ -158,7 +158,12 @@ first use, after both exist. Measured on built ESM processes (nest-vs-leyyo-mono
   classes each class takes with `inject(Class)` or `inject(lazyRef(() => Class))` in a field
   initializer or its constructor (`injects` of `types.json`; an application's file merges those of
   its packages), and the container checks them with the factories and aliases it knows before the
-  bootstrap hooks. A call inside a method is not read, and neither is `inject(TOKEN)` (common-1776);
+  bootstrap hooks. An `@Injectable()` without `@Fqn` is recorded by its class name (`#OrdersService`)
+  and found by it when no other such class has that name; the error names the cycle from the class
+  the rest of the application reaches it through, its fix writes the class names the code imports
+  and its `where` is the line of the `inject()` (`injectSites`). An application without a
+  `types.json` on a developer machine is the warning `leyyo.core.di.no-records` at the start
+  (common-1778). A call inside a method is not read, and neither is `inject(TOKEN)` (common-1776);
   those still come at the first resolution, answered as an internal error (nvl-t100). Use
   accessors there.
 - A cycle is often a third class waiting to be written: move what both use into it, and both
@@ -175,6 +180,15 @@ lasting ids, so a derived namespace is locked in the manifest of the package
 `fqnPrefix` counts too): when the derivation leaves it (the package was renamed), the start logs
 the developer warning `leyyo.core.namespace.changed`, and the build fails until the new namespace
 is confirmed or the old prefix is written.
+
+### URNs
+
+A record or a type is named across services by a URN: the segments of its FQN joined with `:`, then
+its parts, with no `urn:` in front (decided 2026-12-11): `urnTool.of('velo.shop.Order', 42)` is
+`velo:shop:Order:42`. A colon is always a break between segments, so a part is percent-encoded: a
+`:` inside an id is `%3A` (as are `%`, `?`, `#`, spaces and `/`), a `Date` is its timestamp in
+milliseconds, a boolean `1` or `0`, a `bigint` its digits. `urnTool.partsOf(urn, fqn)` gives the parts of a URN of a known FQN,
+decoded; `urnTool.parse(urn)` finds the FQN itself, the longest prefix that is a registered FQN.
 
 ## Handler types
 
@@ -213,20 +227,38 @@ proxy); a part both raw and typed is `leyyo.core.handler.raw-and-typed`.
 receive(input: unknown): AckDto { ... }
 ```
 
+The start resolves every type name of a mounted handler (common-1746, common-1758): its input and
+output (`@Input`, `@Output` or the recorded signature) and the fields of the DTOs they name, down
+to the last nested DTO. A name no loaded module defines fails the start with
+`leyyo.core.handler.unknown-type` (`handler`, `part`, `field`, `type`), a short name several types
+share with `leyyo.core.handler.ambiguous-type`, instead of the first call failing with a 500
+`leyyo.core.type.unknown`. The usual causes are a stale FQN after a rename
+(`@Field('velo.shop.Extra[]')`) and a DTO whose module is only imported as a type
+(`import type { BikeDto }`: the class never loads, so its FQN is never defined); import it as a
+value or correct the FQN.
+
+- Only names are resolved; the plans of a route are still built at its first call. Each DTO class
+  is walked once per process, and a generic DTO's own parameters (`T` of `@Dto({ params: ['T'] })`)
+  are not names.
+- Only the handlers compiled for the application are checked (their container's start), never
+  every DTO: the types of a lazy unit are defined when it loads. A handler compiled after the start
+  (a lazy controller) is checked at once, and the handlers of a unit loaded after the start are
+  checked by a `catalog.onLoaded` listener before any of its classes serves.
+
 ## Leaving middleware out: `@Skip`
 
 The middleware of a handler adds up: the application's (`pipeline.use`), then its class's, then
-its own, each wrapping what is inside it. `@Skip(Timeout, RateLimit)` leaves the uses of the levels
-above out of one chain, as `@Public` leaves security: on a handler the application's and the
-class's, on a class the application's. A use of its own then sets the value:
+its own, each wrapping what is inside it. `@Skip(RateLimit)` leaves the uses of the levels above
+out of one chain, as `@Public` leaves security: on a handler the application's and the class's, on
+a class the application's. A use of its own then sets the value:
 
 ```ts
 @Controller('/reports')
-@Timeout(5_000)
+@RateLimit({ points: 100 })
 class ReportController {
   @Get('/export')
-  @Skip(Timeout)
-  @Timeout(60_000)
+  @Skip(RateLimit)
+  @RateLimit({ points: 5 })
   export(): Promise<Report> { ... }
 }
 ```
@@ -239,6 +271,47 @@ class ReportController {
   only the default of an option that says the behaviour (`per`), and a use cannot reach wider than
   its level: on a handler `per: 'endpoint'`, on a class `controller` or `endpoint`, on the
   application any (`leyyo.core.middleware.per-too-wide`) (common-1805, common-t1806 to t1808).
+
+## The nearest use wins: `scope: 'nearest'`
+
+A middleware whose definition says `scope: 'nearest'` runs only its uses of the nearest level
+that has one: the handler's, else its class's, else the application's (common-1752). `@Timeout` is
+one: a report's `@Timeout(60_000)` replaces the application's
+`pipeline.use(registry.get(Timeout), 5_000)` instead of adding a second, shorter timer, and needs
+no `@Skip`. The default is `scope: 'add'`, where every level runs.
+
+```ts
+pipeline.use(registry.get(Timeout), 5_000);
+
+@Controller('/reports')
+class ReportController {
+  @Get('/export')
+  @Timeout(60_000) // the only timeout of this route
+  export(): Promise<Report> { ... }
+}
+```
+
+- With `scope: 'nearest'` a subclass's use replaces its parent's (`inherit: 'override'` unless the
+  definition gives another).
+- Security keeps adding up: only `@Public` drops it, and there is no application-wide `@Public`.
+  Security for the whole application with `@Public()` on the open routes is the usual default.
+
+## Middleware for the whole application
+
+`pipeline.use` takes only middleware meant for every call: authentication, the caller's language,
+rate limits, timeouts. A middleware whose options belong to one route (a redirect, a download, a
+signed link, a webhook's connection) is tagged `ROUTE_ONLY_TAG` (`'route-only'`) in its
+definition, and one whose `targets` leave out `class` is route-only too: `pipeline.use` refuses it
+at once, at startup, with `leyyo.core.middleware.route-only` (`def.isRouteOnly`; common-tNEW1 to
+tNEW3).
+
+```ts
+const Redirect = defineInterceptor<RedirectEntry>({
+  fqn: 'leyyo.http.Redirect',
+  contexts: ['http'],
+  tags: [ROUTE_ONLY_TAG],
+});
+```
 
 ## Mapping errors
 
@@ -262,7 +335,10 @@ An error goes by one name everywhere it leaves the code: the FQN of its class wh
 (`kindTool.getPublicName`), in an answer, a hook reply, a log line, `callHandler.errorType` and
 the span. The errors of the type system have theirs, also as the items of a `ValidationError`:
 `leyyo.core.TypeMismatchError`, `leyyo.core.ChoiceMismatchError`, `leyyo.core.TypeCheckError` and
-`leyyo.core.TypeSyntaxError`. A hook reply is made like an HTTP answer: a 4xx or a shown 5xx (`@ErrorDef({ isShown:
+`leyyo.core.TypeSyntaxError`. A `TypeMismatchError` that knows why the value failed says it in its
+sentence, not only in `params.reason`: `Expected leyyo.core.PlainText at $.tags[0], got string
+(empty)`, `Expected Array<…> at $.tags, got array (more than 50 items)`; its text in a language
+file is `TypeMismatchError#reason` (an error's `$variant` picks the text `<name>#<variant>`). A hook reply is made like an HTTP answer: a 4xx or a shown 5xx (`@ErrorDef({ isShown:
 true })`) with its message in the language of the call, anything else as a bare
 `InternalServerError`.
 
@@ -335,8 +411,9 @@ opens after all, the connection is up. A client that opens after its host stoppe
 (`closeLate`), and a host started again opens anew instead of waiting for it.
 
 A required connection that opens at start (eager, or one that takes calls or messages) is tried
-`CONNECTIONS_START_TRIES` times (4 by default) before the start fails, with growing, jittered
-waits between the tries (about 1 s, 2 s, 4 s); each failed try is logged. A database that comes
+`CONNECTIONS_START_TRIES` times (6 by default) before the start fails, with growing, jittered
+waits between the tries (0.5-1 s, 1-2 s, 2-4 s, 4-8 s, 8-16 s: about 15 to 31 s in all, near the
+27 s of TypeORM); each failed try is logged. A database that comes
 up seconds after the service does not fail the start. Only an unavailable server
 (`ServiceUnavailableError` and its subclasses) is tried again; any other error (refused
 credentials, a mistake of the setup) fails the start at once. `1` tries once.
@@ -437,26 +514,49 @@ Transports carry two things of a context to the next service; services never wri
 
 - The correlation id: `correlation.fromHeaders` / `toHeaders` for HTTP (`Correlation-Id`, renamed
   or turned off by `CorrelationConfig`), `correlation.fromEvent` / `toEvent` for the headers of
-  brokers and pub/sub (always `correlation-id`; common-t387).
+  brokers and pub/sub (always `correlation-id`; common-t387). An incoming id is taken only when it
+  is well-formed: 1 to 128 characters, each a letter, a digit or one of `_ . : -` (a UUID, a W3C
+  trace id, `req-42`). Any other value (2,000 characters, `<b>`, a space) is replaced by a new id,
+  and a debug line of `leyyo.core.Correlation` says so with the header, the length and the first 64
+  characters of the value, escaped, so the caller's id can still be found (common-tNEW1).
 - The fields marked `propagate`: `propagation.toHeaders(headers)` writes them into the W3C
   `baggage` header, one entry per field (its FQN, its value as percent-encoded JSON), after the
   entries already there; `propagation.fromHeaders(headers)`, inside the new context, reads the ones
   it knows through the checks of their rules (type, kinds) and skips the rest. The same header
   serves HTTP and events.
-- Whom the baggage is taken from is decided in one place (2026-11-20): an inbound transport calls
-  `propagation.fromInbound(headers, { trusted })`, which reads the caller's trace context always
-  (common-t1691) and the baggage only when `propagation.isTrusted(trusted)` holds (common-t927):
-  the transport's own setting
+- Whom the baggage is taken from is decided in one place (2026-11-20, common-1777): an inbound
+  transport calls `propagation.fromInbound(headers, { trusted })`, which reads the caller's trace
+  context always (common-t1691) and the baggage right away only from a trusted network,
+  `propagation.isTrusted(trusted)` (common-t927): the transport's own setting
   (`isBaggageTrusted` of its setup or its config, e.g. `SERVER_IS_BAGGAGE_TRUSTED`) when it has
   one, else whether the call's kind is in `PROPAGATION_TRUSTED_KINDS` (`PropagationConfig`,
-  `;`-separated: `event;grpc`), else not. Nothing is trusted by default; `fromHeaders` stays the
-  read of a source already known to be trusted.
+  `;`-separated: `event;grpc`), else not. Otherwise the baggage is held until the call proves to
+  come from a service: when `@Authenticate` of `@leyyo/security` verifies a machine token (the one
+  `@RequireM2m` accepts) it calls `propagation.trustCaller()`, which reads the held baggage then.
+  A user's token or none leaves it out, whatever the network, so an outside caller that reaches an
+  inner service sets nothing. Trusting the network is the explicit option, for transports without
+  tokens (events) or a mesh that admits only services; nothing is trusted by default.
+  `fromHeaders` stays the read of a source already known to be trusted.
 - The same answer decides what an error answer shows (`propagation.isFromPlatform`): only a caller
-  inside the platform gets `services`, the services the error went through (`ERRORS_SERVICES_MAX`
-  of them); an outside caller has the correlation id and finds the chain in the logs with it
-  (nvl-t483). Since nothing is trusted by default, a hop between services over HTTP loses `services`
-  too, like its baggage, until the platform marks its hops (`SERVER_IS_BAGGAGE_TRUSTED` on the
-  services behind the gateway, or `PROPAGATION_TRUSTED_KINDS`).
+  inside the platform (a trusted network or a machine token) gets `services`, the services the
+  error went through (`ERRORS_SERVICES_MAX` of them); an outside caller has the correlation id and
+  finds the chain in the logs with it (nvl-t483).
+- Every propagated field is bounded (common-1790): its texts by `maxLength` and its lists and maps
+  by `maxItems` in its rule (`{ type: 'leyyo.core.PlainText', propagate: true, maxLength: 36 }`),
+  a nested DTO by the rules of its fields (`PlainText<{ max: 64 }>`, `@MaxLength`, `@MaxItems`),
+  numbers, flags, dates, enums, literals and fixed formats (UUID) by their type. A value past its
+  rule's limits is refused when set (`leyyo.core.asl.over-limit`) and skipped when the baggage
+  suggests it. The worst case is counted in header bytes, not characters: JSON first, then
+  percent-encoding, so a UTF-16 unit of a text counts 9 bytes, plus the key (the FQN), `=` and
+  `,`. At start (and for every unit loaded later) the sum over every propagated field of every
+  rule set of the process must fit `PROPAGATION_MAX_BYTES` (4096 by default, at most 8192: the
+  header also carries OpenTelemetry's entries and those of the services before);
+  an unbounded field is `leyyo.core.propagation.unbounded`, a sum past the budget
+  `leyyo.core.propagation.over-budget`, each naming every field (and its bytes).
+  `baggageBudget.sizes()` lists them. The core's own fields take `leyyo.core.Call.language` (8)
+  and `locale` (35, the length BCP 47 asks every implementation to take). `toHeaders` still
+  leaves out an entry that would take the whole header past 8192 bytes, with the warning
+  `leyyo.core.propagation.header-full`.
 - A hidden 5xx answers `leyyo.core.InternalError`, a hidden 503 `leyyo.core.ServiceUnavailableError`
   and a hidden 504 `leyyo.core.GatewayTimeoutError`, each without params (`HIDDEN_ERROR_NAMES`), so
   a caller can tell "try again" from "broken" by name alone (nvl-t492).
@@ -474,7 +574,10 @@ Transports carry two things of a context to the next service; services never wri
   `aslInboundFilter(ruleSet.tokens.field, (value) => kept ?? undefined)`, set next to their rule
   set.
 - Personal data never travels this way: `defineAslRules` refuses a field marked both `pii` and
-  `propagate` (`leyyo.core.asl.propagate-pii`; common-t256).
+  `propagate` (`leyyo.core.asl.propagate-pii`; common-t256). A field marked `secret` (a token, a
+  key) is masked like `pii`, also where a log schema reads it clear (`read(key, { isClear: true })`),
+  and is refused with `propagate`, `render` or `attribute` (`leyyo.core.asl.secret-leaves`); the
+  levels per call of `@leyyo/log-levels` refuse it as a condition (log-69).
 - The trace context, when a tracer is plugged in (below): `propagation.toHeaders` writes the W3C
   `traceparent` of the active span, `propagation.fromHeaders` keeps the caller's as the parent of
   the call's span.
@@ -584,18 +687,36 @@ developer machine prints them under the error:
 12:03:41.002 ERROR OrderController  handler failed
   DeveloperError [leyyo.core.handler.invalid-output, developer]: OrderController.get returned a value that does not match its @Output
     where: src/orders/order.controller.ts:42
-    why:   The handler's return value is cast to its @Output type; ...
+    hint:  The handler's return value is cast to its @Output type; ...
     fix:   Fix in what OrderController.get returns, or in its @Output type:
            $.total: expected number, got string
     docs:  https://leyyo.dev/e-leyyo.core.handler.invalid-output/
 ```
+
+The block prints each part under the name of its param (`hint`, `fix`), so code that reads
+`error.params` finds what the developer saw.
+
+`where` of a mistake in a decorator is the line of the class, not of the helpers a compiler
+writes on top of the file to run decorators (tsc's `__esDecorate`, `__runInitializers`,
+`__decorate`; esbuild's `__decorateElement`): their frames are skipped. With source maps on
+(`node --enable-source-maps`) Node maps the frames itself, so `where` is the line of the `.ts`
+file; without them, the line of the compiled file. A member decorator knows only its member, so
+`leyyo.core.decorator.conflict`, `leyyo.core.decorator.repeated` and `leyyo.core.dto.no-type`
+name the class from the stack when it holds it (tsc runs member decorators in a static block of
+the class: `OrderDto.total`); under esbuild they name the member alone (common-tNEW2,
+common-tNEW3).
+
+On a developer machine (`IS_LOCAL`) `@Injectable` and `@Inject` record the line of the class they
+decorate, and `leyyo.core.di.no-provider` names it: the `file` param, `where`, and the message
+(`... required by the @Inject accessor Templates.mailer (src/mail/templates.ts:12)`). A server
+records nothing, as reading the stack at every decoration costs (common-tNEW5).
 
 The JSON log keeps `where`, `hint` and `fix` as fields. They never hold values that may be
 personal data or secrets: keys, field paths and type names only (common-t390, common-t391).
 
 The text log shows the causes of an error too, nearest first, each under the error as
 `caused by: <name> [key, group]: <message>`; a developer error among them keeps its `where`,
-`why`, `fix` and `docs` lines, and the stack of the error follows the causes. So a developer error
+`hint`, `fix` and `docs` lines, and the stack of the error follows the causes. So a developer error
 that another error wraps still tells what to do: a config that cannot load inside a lifecycle hook
 fails the hook with `LifecycleHookError`, and its `ConfigLoadError` names every key to set under
 it:
@@ -604,7 +725,7 @@ it:
 12:03:41.002 ERROR leyyo.core.Lifecycle  application start failed  durationMs=38
   leyyo.core.LifecycleHookError: bootstrap hook Fleet.open failed
   caused by: leyyo.core.ConfigLoadError [developer]: Config could not be loaded
-    why:   The config is checked as a whole at start; every key that does not fit is listed, so one run shows them all.
+    hint:  The config is checked as a whole at start; every key that does not fit is listed, so one run shows them all.
     fix:   Correct these keys (environment, .env or the config files), or unset them for their defaults:
            SC_POSTGRES_HOST: ...
     at Fleet.open (src/fleet.ts:12:12)
@@ -618,6 +739,33 @@ it:
   first repeat). Look for the first line of that logger for the stack.
 - At most 10 causes are written; the rest are counted on one line, `caused by: …: [+3 more]`.
 - The JSON log carries the same causes in the `causes` field of the error.
+
+#### A wrapped error that is not a Leyyo error
+
+`BaseError.from(e)` (and `cast`) of an error of Node.js or of a library moves the own fields of
+that error into `sensitive`: they may hold connection strings, queries, their parameters, headers
+or tokens, and nobody chose them to be logged. A few fields only say what failed and where, and
+hold no data of a call; a line writes those (common-1747):
+
+| Field             | Example         | Logged | Why                                                      |
+| ----------------- | --------------- | ------ | -------------------------------------------------------- |
+| `code`            | `ECONNREFUSED`  | yes    | the kind of failure; a library's own code, never leyyo's |
+| `errno`           | `-61`           | yes    | the number of that code                                  |
+| `syscall`         | `connect`       | yes    | the call of the system that failed                       |
+| `address`, `port` | `10.0.3.7:5432` | yes    | the server it tried to reach                             |
+| `hostname`        | `db.internal`   | yes    | the name a DNS lookup could not find                     |
+| `path`, `dest`    | a file          | no     | a path may name a user or an uploaded file               |
+| anything else     | `query`, ...    | no     | a driver's or a client's data                            |
+
+They are written in the `fields` of the error's `causes` entry (or of the error, when it is logged
+without a wrapper), masked like the fields of a line, so a value seen as personal data is masked
+there too; the text log puts them after the message: `caused by: Error: connect ECONNREFUSED
+10.0.3.7:5432 (code=ECONNREFUSED errno=-61 syscall=connect address=10.0.3.7 port=5432)`. They
+stay in `sensitive` as before, never in `params`, so they never reach an answer, and `code` is not
+the code of the leyyo error (errors are told apart by their class). Only strings and numbers are
+taken. A cause raised inside Node itself (`node:net`) has only `node:` frames, which the stack
+leaves out elsewhere; its "Caused by" section keeps its first three, so the place it failed shows.
+
 - Every line is escaped on its own, so a message or a fix never forges a line (common-t1692).
 
 A key of leyyo (`leyyo.*`) has a page of its own on the site, `https://leyyo.dev/e-<key>/`: what
@@ -626,6 +774,14 @@ and the warning carry it as `address` (`DeveloperError.addressOf(key)` for a key
 log as the `address` field, the text log as the `docs:` line and `.TODO.md` under the heading. It
 is never part of the message or the params, so neither changes; an application's own key has
 none (common-t1314).
+
+On a developer machine (`IS_LOCAL=true`) every developer error that reaches a log line (also as a
+cause of the logged error) and every developer warning goes to `.TODO.md` in the folder the
+application runs from, through one sink (`developerTodos`, common-1719): the key, `where`, the
+hint, the fix, the params with the sensitive values and the stack. One mistake is one entry per run
+(by its key, place and message), so a call that fails each time writes it once; what is found
+before the config is loaded waits for the start, which deletes the file of the last run first. A
+server writes nothing.
 
 Its key (`leyyo.core.handler.invalid-output`) is `error.code`, kept in `$code`; it is the only
 code an error has. Other errors have no `code`: they are told apart by their class, and their
@@ -642,7 +798,7 @@ prints the same block:
 12:03:40.120 WARN  leyyo.core.DeveloperWarning  developer warning
   DeveloperWarning [leyyo.core.override.empty, developer]: PriceOverrider writes no member of PriceService
     where: src/main.ts:12
-    why:   An overrider replaces its target everywhere the container resolves it; ...
+    hint:  An overrider replaces its target everywhere the container resolves it; ...
     fix:   Write again the @Overridable members of PriceService that PriceOverrider should change, ...
     docs:  https://leyyo.dev/e-leyyo.core.override.empty/
 ```
@@ -656,7 +812,7 @@ The core warns, at start unless the row says otherwise, for:
 | Key                                   | When                                                                                                                                                                                                                             |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `leyyo.core.settings.unmatched`       | a settings file names an FQN that no `@Settings` class has                                                                                                                                                                       |
-| `leyyo.core.config.unmatched`         | a key with the prefix of a config section matches no field                                                                                                                                                                       |
+| `leyyo.core.config.unmatched`         | a key with the prefix of a config section matches no field; not a key of a driver the process does not load (`QUEUE_BULLMQ_URL` next to `QUEUE_PGBOSS`)                                                                          |
 | `leyyo.core.config.alias.differs`     | a config key and its alias both have a value, and they differ                                                                                                                                                                    |
 | `leyyo.core.security.none`            | nothing fills `permissionCheck` and `fieldGuard`, and a handler a caller reaches is not `@Public` (jobs, events and cron runs are not counted, nor a handler whose middleware is tagged `secures-itself`, like `@VerifyWebhook`) |
 | `leyyo.core.override.empty`           | an `@Overrider` writes no member of its target                                                                                                                                                                                   |
@@ -821,7 +977,7 @@ object and process, naming the replacement and the line of the use (`where`; com
 12:03:41.002 WARN  leyyo.core.DeveloperWarning  developer warning
   DeveloperWarning [leyyo.core.deprecated.used, developer]: com.acme.orders.OrderService.create is deprecated since 2.4 and removed in 3.0; use OrderService.place
     where: src/checkout/checkout.ts:31
-    why:   com.acme.orders.OrderService.create still works until 3.0, which no longer has it.
+    hint:  com.acme.orders.OrderService.create still works until 3.0, which no longer has it.
     fix:   Use OrderService.place instead of com.acme.orders.OrderService.create before moving to 3.0.
     docs:  https://leyyo.dev/e-leyyo.core.deprecated.used/
 ```
@@ -990,7 +1146,7 @@ failed on config), come in the format the logger picks once it is loaded: `LOG_F
 sources as they are then (`config.$leyyo.peek(...)`, which builds a section without loading it),
 so a key given in the environment or in a file of `config/` counts though the config failed. A
 start that fails on config on a developer machine so writes the text block: the head line, the
-`ConfigLoadError` with its group, its `why` and `fix`, and every missing key; with
+`ConfigLoadError` with its group, its `hint` and `fix`, and every missing key; with
 `LOG_FORMAT=json` it is one JSON line. A format set in code (`setFormat`) wins as always (common-t842). The
 stacks of these lines are shortened only when `@leyyo/log-stack` is installed, as any other
 line's.
@@ -1447,7 +1603,8 @@ for a platform without a long-running process, where only the round runs it.
 
 A package that keeps data (collections, tables, indexes) adds its step to `schemaSteps`
 (`entity` of `@leyyo/entity`, `delayed` of `@leyyo/delayed`). One deploy step makes them all:
-`leyyo run core.schema` (`--dry-run` prints the plans, `--step <name>` limits it), as a Job or an
+`leyyo run core.schema` (`--dry-run` prints the plans and changes nothing: `would run 2 statements`
+and the statements, or `up to date`; `--step <name>` limits it), as a Job or an
 init container in staging and production, where the application's database user does not change
 the schema. `SCHEMA_ON_START` runs them at start instead, on by default in `development` and `test`
 only (`deployment.environment`: a process that states no environment counts as production and
@@ -2191,8 +2348,10 @@ An HTTP server or a scheduler is no connection: it starts with the lifecycle, no
 - `use(user, 'inbound')` on an `outbound` connection is `leyyo.core.connections.inbound-on-outbound`:
   nothing can listen on a driver that only sends. `assertInbound(user)` makes the same check
   without making the connection open at start, for a listener held back until it is started.
-- Readiness counts an idle connection healthy: a health check whose `connection` is idle does not
-  run and answers `UP` with `{ connection: 'idle' }`, plus what its `idleDetails()` gives.
+- Readiness counts an idle optional connection healthy: its health check does not run and answers
+  `UP` with `{ connection: 'idle' }`, plus what its `idleDetails()` gives. An idle required
+  connection is opened by its health check first (`ensureOpen`), so a database that is down reads
+  `DOWN` before the first call; a required lazy connection opens at the first readiness probe.
 - A connection left idle at start is logged once at `info`, `connection left for its first use`
   (with `area`, `connection`, `direction`, `required`), and its first open on use once at `info`,
   `connection opened on its first use`. **A behaviour change** (broker-308): a server that is down
@@ -2562,6 +2721,14 @@ answer (common-t1733). A transport marks the object it built from a JSON body wi
 `@leyyo/server` does it for a body whose `Content-Type` names JSON. Dates and the other formats
 read from their wire form in both. An input not marked is read leniently.
 
+A `date` is read from a number (milliseconds) or an ISO 8601 text, strictly: a day
+(`2026-02-28`) or a date-time with hours and minutes (`2026-02-28T10:00`, seconds and a fraction
+optional, `T` or a space), every part on the calendar and the clock. `2020-02-30` and
+`2021-02-29` fail as `not on the calendar`; they are never rolled over into March. A date-time
+without an offset is read in UTC, like a day alone, never in the server's time zone: times travel
+in UTC between services, and one text gives one instant on every server (`2026-02-28T10:00` is
+`2026-02-28T10:00:00Z`; `+03:00`, `+0300` and `Z` are read as they say).
+
 ## Rules said twice
 
 `leyyo gen` and `leyyo fill` warn on what a field says twice: a validator its format implies, a
@@ -2590,6 +2757,21 @@ ruleRelations.cover('com.other.Code', { rules: ['leyyo.rule.IsUppercase'] });
 The manifest of a package carries them, so the CLI sees the relations of packages it does not
 import.
 
+## Undeclared fields
+
+A key a DTO does not declare is dropped by `cast`, unless the DTO is `@AllowExtraProperties()`
+(kept) or `@Strict()` (an input fails with `unknown field` at its path). A dropped key is said by
+the warning `undeclared input fields were dropped` (`leyyo.core.dto.input.dropped`) or
+`undeclared output fields were dropped` (`leyyo.core.dto.output.dropped`), with the DTO and the
+keys, never their values. It is logged at most once a minute per DTO class and side, not at each
+request: a client that keeps sending an old field fills no log, and a dropped output field never
+hides a dropped input field of the same DTO.
+
+A `null` for an optional declared field is not a dropped key and is not logged: the field stays
+absent, as if the caller left it out, so the handler's default applies (`isElectric?: boolean`
+sent as `null` answers with the default, nvl-t201). Clients send `null` for "not set" all the
+time; a line per request for it would be noise (decided with common-1751).
+
 ## Limits on hostile input
 
 `parseInput` takes the limits of `InputConfig`, so the shape of a small body cannot tie up a
@@ -2601,6 +2783,11 @@ INPUT_MAX_KEYS=1000      # per input object of a DTO
 INPUT_MAX_DEPTH=64       # levels
 INPUT_MAX_ISSUES=100     # problems collected before the walk stops
 ```
+
+- An input object of a DTO with more keys than `INPUT_MAX_KEYS` is refused at `$` before any of
+  its fields is read: no field runs, nothing is learnt for the masks and no extra field is listed.
+  Its keys are listed once, here; a transport hands the object as it came and does not copy it
+  first (`@leyyo/server`, common-1727).
 
 - The walk counts type problems and broken rules together. At `maxIssues` it stops, and the
   `ValidationError` ends with one `TooManyIssuesError` (`More than 100 problems below $; the rest
@@ -2619,9 +2806,21 @@ is not checked`); a union's trial of a member stops at its first problem. `cast`
   is a validation error.
 - The log copy (`redact`, every value a logger writes) goes 64 levels into objects and writes
   deeper ones as `[Deep]`. An `unknown` or `any` value of an input counts against
-  `INPUT_MAX_DEPTH` (common-t1724); one of an output, and the extras an `allow` DTO keeps, are kept
-  as they came, out of its reach. A copy that throws (a pipe, a getter, a Proxy) writes `[Unreadable]` for the
-  field, never the value (common-t1465). The `response` copy has no such limit.
+  `INPUT_MAX_DEPTH` (common-t1724), and its problem names the level where the limit was passed
+  (`Expected unknown at $.options.a.b.….b, got object (deeper than 64 levels)`); one of an output,
+  and the extras an `allow` DTO keeps, are kept as they came, out of its reach. A copy that throws
+  (a pipe, a getter, a Proxy) writes `[Unreadable]` for the field, never the value
+  (common-t1465). The `response` copy goes 256 levels deep and writes deeper ones as `[Deep]`
+  too, so a handler that answers a value deeper than the stack allows answers instead of failing
+  with a `RangeError`; an input inside `INPUT_MAX_DEPTH`, echoed in an answer, keeps all of it.
+- A `bigint` is read from a text of at most 400 characters: `BigInt` of a long text is not linear
+  (a million digits take about 50 ms), so a longer one fails as `longer than 400 characters`
+  before it is read, as a `number` text does.
+- `checkRule` answers at most `maxIssues` violations (`INPUT_MAX_ISSUES`, 100, unless the call
+  gives its own); the parts after them are not checked.
+- The strings of a `@Pii` field that is a list, a set, a map or a record (`@Pii() emails:
+string[]`) are learnt as personal data one by one when the input enters, as a text field's value
+  is, so a later bare copy (a database error that echoes one) is masked in the log too.
 
 ## Wire types (`@leyyo/core/wire`)
 

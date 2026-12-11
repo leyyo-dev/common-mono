@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.71 (2026-12-11)
+
+core: baggage budget and trust, strict casts, clearer developer errors, secret fields, inject cycles at start
+
 ## 2.0.70 (2026-12-11)
 
 http: @EventStream takes source pull or push; only a push source is read ahead (server-572)

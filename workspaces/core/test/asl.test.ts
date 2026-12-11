@@ -237,7 +237,7 @@ const ctx = defineAslRules<SalesCtx>('node-test.Ctx', {
   tenantId: { type: 'leyyo.core.PlainText', setOnce: true },
   userId: { type: 'leyyo.core.PlainText', setOnce: true, pii: true },
   quota: 'leyyo.core.Integer',
-  locale: { type: 'leyyo.core.PlainText', default: 'tr', propagate: true },
+  locale: { type: 'leyyo.core.PlainText', default: 'tr', propagate: true, maxLength: 64 },
   topic: { type: 'leyyo.core.PlainText', kinds: ['event'] },
 });
 
@@ -657,6 +657,34 @@ describe('personal data', () => {
         }),
       ),
       'leyyo.core.asl.attribute-pii',
+    );
+  });
+});
+
+describe('secrets', () => {
+  test('[common-t1851] a secret field is masked like pii and never leaves by propagate, render or attribute', () => {
+    for (const [extra, flags] of [
+      [{ propagate: true, maxLength: 8 }, ['propagate']],
+      [{ render: true }, ['render']],
+      [{ attribute: 'app.key', render: true }, ['render', 'attribute']],
+    ] as const) {
+      const define = (): unknown =>
+        defineAslRules<{ apiKey: string }>(`test.secret.Leaves${String(flags.length)}${flags[0]}`, {
+          apiKey: { type: 'leyyo.core.PlainText', secret: true, ...extra },
+        });
+      assert.equal(testTool.codeOf(define), 'leyyo.core.asl.secret-leaves');
+      const e = testTool.errorOf(define);
+      assert.ok(e instanceof DeveloperError);
+      testMatch.same(e.params['flags'], flags);
+    }
+    const ctx = defineAslRules<{ apiKey: string }>('test.secret.Kept', {
+      apiKey: { type: 'leyyo.core.PlainText', secret: true },
+    });
+    assert.equal(asl.isSecret(ctx.tokens.apiKey), true);
+    assert.equal(asl.isPii(ctx.tokens.apiKey), true);
+    testMatch.same(
+      $leyyoAslFieldsWhere('secret').map((f) => f.token.fqn),
+      ['test.secret.Kept.apiKey'],
     );
   });
 });

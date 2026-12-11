@@ -16,13 +16,15 @@ export interface HealthCheckSpec {
    */
   readonly connection?: Connection;
   /**
-   * More details while its connection is idle (never opened, left for its first use): the check
-   * does not run then and answers `UP` with `{ connection: 'idle' }` and these.
+   * More details while its connection is idle (never opened, left for its first use) and optional:
+   * the check does not run then and answers `UP` with `{ connection: 'idle' }` and these. An idle
+   * required connection is opened by the check instead (common-1756).
    */
   readonly idleDetails?: () => Readonly<Record<string, unknown>> | undefined;
   /**
    * Resolves for `UP` (with anything, or with `{ status, details }`), throws for `DOWN`. It does
-   * not run while its `connection` is idle (see `idleDetails`). While its `connection` is back but
+   * not run while its optional `connection` is idle (see `idleDetails`); a required one that is
+   * idle is opened first (`ensureOpen`), and an open that fails is `DOWN`. While its `connection` is back but
    * its restore has not succeeded (`Connection.isRestoring`: a listener, worker or subscriber
    * still waits for it), a check that passed answers `DOWN` with `{ connection: 'restoring' }`
    * added to its details. The signal
@@ -155,8 +157,12 @@ class HealthChecksImpl implements HealthChecks {
    */
   private async _race(spec: HealthCheckSpec, signal: AbortSignal): Promise<unknown> {
     signal.throwIfAborted();
-    // A connection left for its first use is healthy: there is nothing to ask its server yet.
-    if (spec.connection?.isIdle === true) {
+    const connection = spec.connection;
+    // An optional connection left for its first use is healthy: nothing needs its server yet. A
+    // required one is opened here, so a server that is down reads DOWN before the first call
+    // (common-1756, the leyyo rule dsr.3.8).
+    const idle = connection?.isIdle === true ? connection : undefined;
+    if (idle !== undefined && !idle.isRequired) {
       return { status: 'UP', details: { connection: 'idle', ...spec.idleDetails?.() } };
     }
     // Ends the wait for the abort once the check settled, so no listener stays on the signal.
@@ -166,7 +172,10 @@ class HealthChecksImpl implements HealthChecks {
     });
     try {
       const result = await Promise.race([
-        Promise.resolve().then(() => spec.check(signal)),
+        Promise.resolve().then(async () => {
+          await idle?.ensureOpen();
+          return spec.check(signal);
+        }),
         aborted,
       ]);
       // Back, but what waited for it is not mounted again yet: nothing takes its messages.

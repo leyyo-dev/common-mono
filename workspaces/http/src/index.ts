@@ -38,6 +38,7 @@ export {
   Patch,
   Post,
   Put,
+  RouteDoc,
   routesOf,
   Status,
   Throws,
@@ -46,6 +47,7 @@ export {
   type EventStreamOptions,
   type HttpMethod,
   type HttpRoute,
+  type RouteDocOptions,
   type RouteOptions,
 } from './route.ts';
 export {

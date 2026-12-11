@@ -244,6 +244,80 @@ export const EventStream = eventStreamDef.factory((options: EventStreamOptions =
   eventStreamDef.decorate(options),
 );
 
+/**
+ * What a route says of itself in an API document, for a package that makes routes and must not
+ * depend on the doc package (`@leyyo/entity-http`): the provider of the document reads it, and
+ * the doc decorators of `@leyyo/doc` (`@Summary`, `@Description`) win over it.
+ */
+export interface RouteDocOptions {
+  /** A one-line summary of the operation. */
+  readonly summary?: string;
+  /** A longer text of the operation; Markdown is allowed. */
+  readonly description?: string;
+  /** The description of each parameter, by the name of its field in the input. */
+  readonly params?: Readonly<Record<string, string>>;
+  /**
+   * Properties of the operation's `x-leyyo` object, merged into what the document writes there
+   * itself: camelCase names, JSON values (`{ lookupTree: 'velo.catalog.Category' }`).
+   */
+  readonly leyyo?: Readonly<Record<string, unknown>>;
+}
+
+/** Whether a value is a plain object whose values pass `check`. */
+function isRecordOf(value: unknown, check: (v: unknown) => boolean): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every(check)
+  );
+}
+
+const CAMEL = /^[a-z][A-Za-z0-9]*$/;
+
+const routeDocDef = builtin('leyyo.http.RouteDoc', () =>
+  registry.define<RouteDocOptions>({
+    fqn: 'leyyo.http.RouteDoc',
+    targets: ['method'],
+    contexts: HTTP_CONTEXTS,
+    tags: ['http'],
+    validate: (options) => {
+      const isText = (v: unknown): boolean => typeof v === 'string' && v.trim() !== '';
+      if (
+        typeof options !== 'object' ||
+        (options as unknown) === null ||
+        (options.summary !== undefined && !isText(options.summary)) ||
+        (options.description !== undefined && !isText(options.description)) ||
+        (options.params !== undefined && !isRecordOf(options.params, isText)) ||
+        (options.leyyo !== undefined &&
+          (!isRecordOf(options.leyyo, () => true) ||
+            Object.keys(options.leyyo).some((k) => !CAMEL.test(k))))
+      ) {
+        throw new DeveloperError(
+          'leyyo.http.invalid-route-doc',
+          '@RouteDoc takes texts for the summary, the description and each parameter, and camelCase names for x-leyyo',
+          {
+            hint: 'A route doc only describes the route in an API document; every text is a non-empty string.',
+            fix: "@RouteDoc({ summary: 'One level of the tree', params: { parentId: 'The node whose children are wanted' }, leyyo: { lookupTree: 'velo.catalog.Category' } })",
+          },
+        );
+      }
+    },
+  }),
+);
+
+/**
+ * The doc of a route in an API document, for code that makes routes without the doc package:
+ * `@RouteDoc({ summary, description, params: { kind: '...' }, leyyo: { ... } })`. It describes
+ * only; nothing that runs reads it. In an application, `@Summary` and `@Description` of
+ * `@leyyo/doc` say the same and win over it.
+ * @throws {DeveloperError} `leyyo.http.invalid-route-doc`: an empty text, a parameter text that
+ * is no string, or an `x-leyyo` name that is not camelCase.
+ */
+export const RouteDoc = routeDocDef.factory((options: RouteDocOptions) =>
+  routeDocDef.decorate(options),
+);
+
 /** A class of errors a route can answer with. */
 export type ErrorClass = abstract new (...args: never[]) => BaseError;
 
@@ -311,6 +385,8 @@ export interface HttpRoute {
   readonly throws: readonly ErrorClass[];
   /** `@EventStream`: the route answers server-sent events; `undefined` for one answer. */
   readonly eventStream: EventStreamOptions | undefined;
+  /** `@RouteDoc`: what the route says of itself in an API document; `undefined` without it. */
+  readonly doc: RouteDocOptions | undefined;
 }
 
 /** The class of a type input: the class itself, or the class named by its FQN. */
@@ -396,6 +472,8 @@ export function routesOf(cls: AnyClass, basePath = ''): readonly HttpRoute[] {
           .flatMap((x) => x.options as readonly ErrorClass[]),
         eventStream: entries.find((x) => x.member === member && x.def.isA(eventStreamDef))
           ?.options as EventStreamOptions | undefined,
+        doc: entries.find((x) => x.member === member && x.def.isA(routeDocDef))?.options as
+          RouteDocOptions | undefined,
       };
     });
 }

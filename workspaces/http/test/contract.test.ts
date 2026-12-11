@@ -38,6 +38,7 @@ import {
   Path,
   Post,
   Query,
+  RouteDoc,
   routesOf,
   sourcesOf,
   Status,
@@ -687,5 +688,71 @@ describe('input shapes', () => {
     testMatch.same(inputShapes.of(create), { kind: 'request', sources: [], name: undefined });
     assert.equal(inputShapes.defaultSourceOf('DELETE'), 'query');
     assert.equal(inputShapes.defaultSourceOf('PATCH'), 'body');
+  });
+});
+
+describe('route doc and list actions', () => {
+  test('[common-t1817] @RouteDoc gives a route its summary, description, parameter texts and x-leyyo; wrong texts fail', () => {
+    @HttpApi('/nodes')
+    class NodeApi {
+      @Get('/tree')
+      @RouteDoc({
+        summary: 'One level of the tree',
+        params: { parentId: 'The node whose children are wanted' },
+        leyyo: { lookupTree: 'test.Node' },
+      })
+      @Input(PageQuery)
+      tree(input: PageQuery): Promise<HttpList<string>> {
+        return contract(input);
+      }
+
+      @Get()
+      @Input(PageQuery)
+      list(input: PageQuery): Promise<HttpList<string>> {
+        return contract(input);
+      }
+    }
+    const [tree, list] = routesOf(NodeApi);
+    testMatch.same(tree?.doc, {
+      summary: 'One level of the tree',
+      params: { parentId: 'The node whose children are wanted' },
+      leyyo: { lookupTree: 'test.Node' },
+    });
+    assert.equal(list?.doc, undefined);
+    // A controller extending the contract sees the same doc.
+    class NodeController extends NodeApi {}
+    assert.equal(routesOf(NodeController)[0]?.doc?.summary, 'One level of the tree');
+    assert.equal(
+      testTool.codeOf(() => RouteDoc({ summary: ' ' })),
+      'leyyo.http.invalid-route-doc',
+    );
+    assert.equal(
+      testTool.codeOf(() => RouteDoc({ params: { kind: 3 as unknown as string } })),
+      'leyyo.http.invalid-route-doc',
+    );
+    assert.equal(
+      testTool.codeOf(() => RouteDoc({ leyyo: { 'lookup-tree': 'x' } })),
+      'leyyo.http.invalid-route-doc',
+    );
+  });
+
+  test('[common-t1818] a list carries its own actions only when given; its JSON leaves them out otherwise', () => {
+    const plain = HttpList.of(['a'], { limit: 10, offset: 0, total: 1 });
+    assert.equal(plain.actions, undefined);
+    testMatch.same(JSON.parse(JSON.stringify(plain)), {
+      items: ['a'],
+      pagination: { limit: 10, offset: 0, total: 1 },
+    });
+    const asked = HttpList.of(['a'], { limit: 10, offset: 0, total: 1 }, ['create']);
+    testMatch.same(JSON.parse(JSON.stringify(asked)), {
+      items: ['a'],
+      pagination: { limit: 10, offset: 0, total: 1 },
+      actions: ['create'],
+    });
+    testMatch.same(JSON.parse(JSON.stringify(HttpList.of([], {}, []))), {
+      items: [],
+      pagination: {},
+      actions: [],
+    });
   });
 });

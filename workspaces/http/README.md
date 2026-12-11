@@ -68,23 +68,24 @@ export class OrderApi {
 }
 ```
 
-| Part                                                             | What it is                                                                       |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `@HttpApi(path)`                                                 | the base path of the contract                                                    |
-| `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`                     | a route below it                                                                 |
-| `@Path`, `@Query`, `@Header(name?)`, `@Body`, `@Upload(options)` | where a field of the input is                                                    |
-| `@Status(code)`                                                  | the success status, when not the default                                         |
-| `@Throws(...errors)`                                             | the errors the route can answer with                                             |
-| `@EventStream(options)`                                          | the route answers server-sent events, one per item of `@Output`                  |
-| `@Version(n)`                                                    | the version of the route; 1 without it                                           |
-| `contract(input)`                                                | the body of a contract method; the server overrides it, the client never runs it |
-| `HttpList<T>`, `PageQuery`, `HttpFile`                           | list answers, paging, uploaded files                                             |
-| `routesOf(cls)`, `sourcesOf(route, cls)`                         | the routes of a class, the source of every field                                 |
-| `mediaVersion`                                                   | reads and writes the version of a media type, picks the version of a request     |
-| `virtualCallHeaders`                                             | the header rules of a call run inside another request or connection              |
-| `viaHeader`                                                      | the `Via` hops of a call, kept by the server and sent on by the client           |
-| `HTTP_RESPONSE`, `HttpResponseControl`, `CookieOptions`          | the status, headers and cookies of the running call's answer                     |
-| `HTTP_REQUEST`, `HttpRequest`, `FaasRequest`                     | the request of the running call, as the server sees it                           |
+| Part                                                             | What it is                                                                         |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `@HttpApi(path)`                                                 | the base path of the contract                                                      |
+| `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`                     | a route below it                                                                   |
+| `@Path`, `@Query`, `@Header(name?)`, `@Body`, `@Upload(options)` | where a field of the input is                                                      |
+| `@Status(code)`                                                  | the success status, when not the default                                           |
+| `@Throws(...errors)`                                             | the errors the route can answer with                                               |
+| `@EventStream(options)`                                          | the route answers server-sent events, one per item of `@Output`                    |
+| `@Version(n)`                                                    | the version of the route; 1 without it                                             |
+| `@RouteDoc(options)`                                             | the summary, description, parameter texts and `x-leyyo` of the route in a document |
+| `contract(input)`                                                | the body of a contract method; the server overrides it, the client never runs it   |
+| `HttpList<T>`, `PageQuery`, `HttpFile`                           | list answers, paging, uploaded files                                               |
+| `routesOf(cls)`, `sourcesOf(route, cls)`                         | the routes of a class, the source of every field                                   |
+| `mediaVersion`                                                   | reads and writes the version of a media type, picks the version of a request       |
+| `virtualCallHeaders`                                             | the header rules of a call run inside another request or connection                |
+| `viaHeader`                                                      | the `Via` hops of a call, kept by the server and sent on by the client             |
+| `HTTP_RESPONSE`, `HttpResponseControl`, `CookieOptions`          | the status, headers and cookies of the running call's answer                       |
+| `HTTP_REQUEST`, `HttpRequest`, `FaasRequest`                     | the request of the running call, as the server sees it                             |
 
 A route without `@Input` / `@Output` takes its types from the handler's signature that `leyyo gen`
 recorded in `types.json`, read at the first access of its `input` or `output`.
@@ -118,6 +119,19 @@ any input of a wrong type. `httpListFilter.apply(records, input, fields)` filter
 in memory by the fields it allows; a field, an operator or a value it does not take is a 400
 (`BadRequestError`), and so is a group of one condition given to it in code. `page` cuts the
 result into `{ items, pagination }`.
+
+`HttpList` has an optional `actions`: what the caller may do with the list itself, `['create']`
+when it may create a record of the listed entity (clone follows create). A route fills it only
+when the call asks for it (`actions=true`), with the third argument of `HttpList.of(items,
+paging, actions)`; without it the field is left out of the JSON. The actions on each record stay
+in the record's own `_actions`.
+
+`@RouteDoc({ summary, description, params, leyyo })` describes a route in an API document for code
+that makes routes and must not depend on `@leyyo/doc` (the routes of `@leyyo/entity-http`):
+`params` gives the text of each parameter by the name of its input field, `leyyo` properties of
+the operation's `x-leyyo`. `routesOf` gives it as `route.doc`; `@leyyo/doc-openapi` writes it, and
+`@Summary` / `@Description` of `@leyyo/doc` win over it. It describes only; nothing that runs
+reads it.
 
 A field without a source decorator is a path parameter when the path has one of its name,
 otherwise in the query for `GET` and `DELETE` and in the body for the others.

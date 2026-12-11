@@ -13,12 +13,15 @@ import {
   developerWarnings,
   Field,
   inject,
+  Inject,
   Injectable,
   logger,
   Output,
   renderText,
   testResets,
+  token,
 } from '@leyyo/core';
+import { developerWhere } from '../src/errors/developer-where.ts';
 import { Config } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
@@ -72,7 +75,7 @@ describe('developer errors that guide', () => {
     assert.equal(given.where, 'a.ts:3 -> b.ts:9');
   });
 
-  test('[common-t389] the text log prints where, why and the lines of fix under the error', () => {
+  test('[common-t389] the text log prints where, hint and the lines of fix under the error', () => {
     const lines = logger.$testCapture();
     logger.named('guide-test').error(
       'setup failed',
@@ -83,7 +86,7 @@ describe('developer errors that guide', () => {
     );
     const text = renderText(lines[0] ?? { level: 'info', time: new Date(), message: '' });
     assert.match(text, /\n {4}where: (.*[\\/])?test[\\/]developer-guide\.test\.ts:\d+\n/);
-    assert.ok(text.includes('\n    why:   The rule in one sentence.\n'));
+    assert.ok(text.includes('\n    hint:  The rule in one sentence.\n'));
     assert.ok(text.includes('\n    fix:   Do this:\n           foo();'));
     testMatch.like(lines[0]?.error?.params, { hint: 'The rule in one sentence.' });
   });
@@ -101,7 +104,7 @@ describe('developer errors that guide', () => {
     }
     assert.ok(text.includes('caused by: '));
     assert.ok(text.includes('Inner\\nFAKE head'));
-    assert.ok(text.includes('    why:   Why\\r\\nFAKE why\n'));
+    assert.ok(text.includes('    hint:  Why\\r\\nFAKE why\n'));
     assert.ok(text.includes('           Step two\\rFAKE fix'));
   });
 
@@ -187,5 +190,88 @@ describe('the page of a key on the leyyo site', () => {
       ),
     );
     assert.ok(!renderText(lines[2] ?? empty).includes('docs:'));
+  });
+});
+
+describe('where and the class of a decorator', () => {
+  /** A stack of tsc's output: the decorator runs in __esDecorate, called by a static block. */
+  const tscStack = [
+    'Error: x',
+    '    at __esDecorate (/srv/velo/dist/orders/order.dto.js:19:40)',
+    '    at OrderDto.<static_initializer> (/srv/velo/dist/orders/order.dto.js:52:13)',
+    '    at /srv/velo/dist/orders/order.dto.js:46:5',
+  ].join('\n');
+
+  test('[common-t1838] where skips the decorator helpers a compiler writes into the file, and the class is read from the static block', () => {
+    assert.match(developerWhere.find(tscStack) ?? '', /order\.dto\.js:52$/);
+    assert.equal(developerWhere.classOf(tscStack), 'OrderDto');
+    const esbuild = [
+      'Error: x',
+      '    at __decorateElement (/srv/velo/dist/orders/order.dto.js:36:28)',
+      '    at /srv/velo/dist/orders/order.dto.js:65:1',
+    ].join('\n');
+    assert.match(developerWhere.find(esbuild) ?? '', /order\.dto\.js:65$/);
+    assert.equal(developerWhere.classOf(esbuild), undefined);
+  });
+
+  test('[common-t1839] a member is named with its class when the stack names it', () => {
+    let place = '';
+    class OrderDto {
+      total = 0;
+      static {
+        place = developerWhere.placeOf('total');
+      }
+    }
+    assert.equal(OrderDto.name, 'OrderDto');
+    assert.equal(place, 'OrderDto.total');
+    assert.equal(developerWhere.placeOf('total'), 'total');
+  });
+
+  test('[common-t1840] @Field() without a type suggests a type of the field, not a record', () => {
+    const error = testTool.errorOf(() => {
+      class RiderDto {
+        @Field()
+        name!: string;
+      }
+      return RiderDto;
+    }) as DeveloperError;
+    assert.equal(error.code, 'leyyo.core.dto.no-type');
+    const fix = String(error.params['fix']);
+    assert.ok(fix.includes("@Field('string')"), fix);
+    assert.ok(!fix.includes('Record<'), fix);
+  });
+
+  test('[common-t1841] no-provider names the file of the class that needs the key, on a developer machine only', async () => {
+    const MAILER = token<string>('guide-test.Mailer');
+    config.load({ sources: [testTool.source({ IS_LOCAL: 'true' }, 'env')] });
+    @Injectable({ eager: true })
+    class Templates {
+      @Inject(MAILER)
+      accessor mailer!: string;
+    }
+    const local = new Container({ classes: [Templates] });
+    await local.init();
+    const error = testTool.errorOf(() => {
+      local.lock();
+    }) as DeveloperError;
+    assert.equal(error.code, 'leyyo.core.di.no-provider');
+    assert.match(String(error.params['file']), /test[\\/]developer-guide\.test\.ts:\d+$/);
+    assert.equal(error.where, error.params['file']);
+    assert.match(error.message, /Templates\.mailer \(.*developer-guide\.test\.ts:\d+\)$/);
+
+    config.$testReset();
+    config.load({ sources: [testTool.source({ IS_LOCAL: 'false' }, 'env')] });
+    @Injectable({ eager: true })
+    class Letters {
+      @Inject(MAILER)
+      accessor mailer!: string;
+    }
+    const server = new Container({ classes: [Letters] });
+    await server.init();
+    const quiet = testTool.errorOf(() => {
+      server.lock();
+    }) as DeveloperError;
+    assert.equal(quiet.code, 'leyyo.core.di.no-provider');
+    assert.equal(quiet.params['file'], undefined);
   });
 });

@@ -5,11 +5,17 @@ import {
 } from '../config/correlation.config.ts';
 import { config } from '../config/engine.ts';
 import { DeveloperError } from '../errors/base.error.ts';
+import { backgroundWork } from '../lifecycle/background-work.ts';
 import { asl } from './asl.ts';
 import { headerAliases } from './header-aliases.ts';
 
-/** What a correlation id read from outside may hold; anything else gets a new id. */
+/**
+ * What a correlation id read from outside may hold: 1 to 128 letters, digits and `_ . : -`
+ * (a UUID, a W3C trace id, `req-42`); anything else gets a new id, said at debug (common-1750).
+ */
 const CORRELATION_ID = /^[\w.:-]{1,128}$/;
+/** How much of a refused id the debug line keeps. */
+const SHOWN_CHARS = 64;
 /** The header of events (`ctx.4.2`): fixed, lower case, never renamed or turned off. */
 const EVENT_HEADER = 'correlation-id';
 
@@ -94,8 +100,7 @@ class CorrelationImpl implements Correlation {
     if (name === undefined) {
       return undefined;
     }
-    const value = headerAliases.find(headers, name);
-    return value !== undefined && CORRELATION_ID.test(value) ? value : undefined;
+    return this._checked(headerAliases.find(headers, name), name);
   }
 
   toHeaders(headers: Record<string, string>): void {
@@ -134,9 +139,33 @@ class CorrelationImpl implements Correlation {
       if (key.toLowerCase() !== name) {
         continue;
       }
-      const value = typeof raw === 'string' ? raw : raw?.[0];
-      return value !== undefined && CORRELATION_ID.test(value) ? value : undefined;
+      return this._checked(typeof raw === 'string' ? raw : raw?.[0], name);
     }
+    return undefined;
+  }
+
+  /**
+   * `value` when it is well-formed; a value that is not is replaced by a new id, so the caller's id
+   * would be in no line and no answer: it is logged at debug, cut and escaped (common-1750). The
+   * logger is loaded then, as it imports this module itself.
+   */
+  private _checked(value: string | undefined, header: string): string | undefined {
+    if (value === undefined || CORRELATION_ID.test(value)) {
+      return value;
+    }
+    const shown = JSON.stringify(value.slice(0, SHOWN_CHARS)).slice(1, -1);
+    backgroundWork.defer(
+      import('../log/logger.ts').then(({ logger }) => {
+        const log = logger.named('leyyo.core.Correlation');
+        if (log.isEnabled('debug')) {
+          log.debug('An incoming correlation id is not well-formed; the call gets a new one', {
+            header,
+            received: value.length > SHOWN_CHARS ? `${shown}…` : shown,
+            length: value.length,
+          });
+        }
+      }),
+    );
     return undefined;
   }
 }

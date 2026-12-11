@@ -3,6 +3,9 @@ import { BaseError } from '../errors/base.error.ts';
 import type { ErrorParams } from '../errors/types.ts';
 import { FQN } from '../namespace.ts';
 
+/** The message of a `TypeMismatchError` that knows why the value failed. */
+const REASON_MESSAGE = 'Expected {{expected}} at {{path}}, got {{actual}} ({{reason}})';
+
 /**
  * One value does not match its type. Only type names are kept in params; the value itself goes to
  * `sensitive`, because it may be personal data.
@@ -19,7 +22,8 @@ export class TypeMismatchError extends BaseError {
    * @param expected The expected type, e.g. `leyyo.core.Integer` or `'a' | 'b'`.
    * @param actual Kind of the value found, e.g. `string`, `null`, `Map`.
    * @param value The value found; kept only in `sensitive`.
-   * @param reason Extra detail, e.g. `empty`, `not an integer`.
+   * @param reason Why it failed, e.g. `empty`, `not an integer`, `more than 50 items`; said in the
+   *   message too: `Expected leyyo.core.PlainText at $.tags[0], got string (empty)`.
    * @param extra Further params of a subclass, e.g. the allowed values of `ChoiceMismatchError`.
    */
   constructor(
@@ -30,14 +34,14 @@ export class TypeMismatchError extends BaseError {
     reason?: string,
     extra: ErrorParams = {},
   ) {
-    super({
-      ...extra,
-      path,
-      expected,
-      actual,
-      ...(reason === undefined ? {} : { reason }),
-      $sensitive: { value },
-    });
+    const params = { ...extra, path, expected, actual, $sensitive: { value } };
+    // The reason is in the sentence too (common-1729): `got array` alone hides that the list was
+    // too long, `got string` that the text was empty. Its text is `TypeMismatchError#reason`.
+    if (reason === undefined) {
+      super(params);
+    } else {
+      super(REASON_MESSAGE, { ...params, reason, $variant: 'reason' });
+    }
   }
 
   /** Where the value is, e.g. `$.user.tags[2]`. */

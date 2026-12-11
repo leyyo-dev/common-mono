@@ -173,8 +173,42 @@ export function resolveType(name: string): TypeDef {
   if (candidates.length === 1 && candidates[0] !== undefined) {
     return candidates[0];
   }
+  throw unresolvedType(name, candidates);
+}
+
+/**
+ * Checks that a type name resolves as `resolveType` resolves it, without building the type of a
+ * class (common-1746): the start checks the names of the mounted handlers' types this way.
+ * @returns The class the name stands for (a class with that FQN, the synthetic name of
+ * `classNode`, or the class made for a shape), whose fields a check then walks; `undefined` for
+ * any other type (a built-in, an enum, a literal, a format, a unique short name).
+ * @throws {DeveloperError} `leyyo.core.type.unknown`, `leyyo.core.type.ambiguous`, as
+ * `resolveType`.
+ * @internal
+ */
+export function checkTypeName(name: string): AnyClassOf | undefined {
+  if (builtins.has(name) || byFqn.has(name)) {
+    return undefined;
+  }
+  const target = unnamedClasses.get(name) ?? findByFqn(name);
+  if (typeof target === 'function') {
+    return target as AnyClassOf;
+  }
+  if (formatTypeProvider?.(name) !== undefined) {
+    // A format or a shape; a shape has the class made for it, whose fields are walked.
+    return shapeClassProvider?.(name);
+  }
+  const candidates = byShortName.get(name) ?? [];
+  if (candidates.length === 1) {
+    return undefined;
+  }
+  throw unresolvedType(name, candidates);
+}
+
+/** The error of a name no type has (`candidates` empty) or several have by their short name. */
+function unresolvedType(name: string, candidates: readonly TypeDef[]): DeveloperError {
   if (candidates.length > 1) {
-    throw new DeveloperError(
+    return new DeveloperError(
       'leyyo.core.type.ambiguous',
       `Type "${name}" is ambiguous; use one of: ${candidates.map((c) => c.name).join(', ')}`,
       {
@@ -185,7 +219,7 @@ export function resolveType(name: string): TypeDef {
       },
     );
   }
-  throw new DeveloperError('leyyo.core.type.unknown', `Unknown type "${name}"`, {
+  return new DeveloperError('leyyo.core.type.unknown', `Unknown type "${name}"`, {
     type: name,
     hint: 'A type expression names built-in types, types made by defineType, enums, literals or classes with an FQN.',
     fix: `Check the spelling of ${name}; import the module that defines it before it is used, or pass the class itself instead of its name.`,

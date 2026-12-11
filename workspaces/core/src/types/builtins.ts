@@ -81,6 +81,64 @@ const MAX_NUMBER_TEXT = 400;
 /** Plain decimal notation, matched in linear time: `12`, `-1.5`, `.5`, `1.`, `2e-3`. */
 const DECIMAL_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 
+/** The longest text read as a bigint: 400 digits are about 1,330 bits. */
+const MAX_BIGINT_TEXT = 400;
+
+/**
+ * A day or a date-time of ISO 8601: `2026-02-28`, `2026-02-28T10:00`,
+ * `2026-02-28 10:00:00.5+03:00`. Fixed widths only, so it is matched in linear time.
+ */
+const ISO_DATE =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:?\d{2})?)?$/i;
+
+/** Days of each month of a year that is not a leap year. */
+const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
+
+/**
+ * Reads an ISO 8601 day or date-time strictly (common-1457): every part must be on the calendar and
+ * the clock (`2020-02-30` and `2021-02-29` are refused, never rolled over into March), and a
+ * date-time without an offset is read in UTC, like a day alone, never in the server's time zone:
+ * times travel in UTC between the services of the org, and the same text must give the same
+ * instant on every server. `Date.parse('12')` would happily return a date in 2001, so nothing
+ * else is read.
+ * @see ISO 8601
+ */
+function parseIsoDate(text: string): Date | undefined {
+  const match = ISO_DATE.exec(text);
+  if (match === null) {
+    return undefined;
+  }
+  const [, y, mo, d, h = '0', mi = '0', s = '0', fraction = '', zone = 'Z'] = match;
+  const [year, month, day, hour, minute, second] = [y, mo, d, h, mi, s].map(Number) as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  const isLeap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = month === 2 && isLeap ? 29 : MONTH_DAYS[month - 1];
+  if (days === undefined || day < 1 || day > days || hour > 23 || minute > 59 || second > 59) {
+    return undefined;
+  }
+  let offsetMinutes = 0;
+  if (zone.toUpperCase() !== 'Z') {
+    const digits = zone.slice(1).replace(':', '');
+    const [offsetHours, offsetRest] = [Number(digits.slice(0, 2)), Number(digits.slice(2))];
+    if (offsetHours > 23 || offsetRest > 59) {
+      return undefined;
+    }
+    offsetMinutes = (zone.startsWith('-') ? -1 : 1) * (offsetHours * 60 + offsetRest);
+  }
+  const date = new Date(0);
+  // `setUTCFullYear` keeps the years 0 to 99, which `Date.UTC` would move into the 1900s.
+  date.setUTCFullYear(year, month - 1, day);
+  const ms = Number(fraction.padEnd(3, '0').slice(0, 3));
+  date.setUTCHours(hour, minute - offsetMinutes, second, ms);
+  return date;
+}
+
 /** In lenient mode a one-item array stands for its item (`?id=1` parsed as `['1']`). */
 function unwrapSingle(value: unknown, ctx: WalkContext): unknown {
   return ctx.isLenient && !ctx.isJson && Array.isArray(value) && value.length === 1
@@ -346,10 +404,18 @@ const BUILTINS: readonly TypeDef[] = [
       if (typeof value === 'number' && Number.isSafeInteger(value)) {
         return BigInt(value);
       }
-      return typeof value === 'string' && /^\s*[+-]?\d+\s*$/.test(value)
-        ? BigInt(value.trim())
-        : undefined;
+      if (typeof value !== 'string') {
+        return undefined;
+      }
+      // The pattern is linear, `BigInt` of a long text is not (a million digits take about 50 ms,
+      // common-1658): a text longer than `MAX_BIGINT_TEXT` is refused before either runs.
+      const text = value.trim();
+      return text.length <= MAX_BIGINT_TEXT && /^[+-]?\d+$/.test(text) ? BigInt(text) : undefined;
     },
+    (value) =>
+      typeof value === 'string' && value.trim().length > MAX_BIGINT_TEXT
+        ? `longer than ${String(MAX_BIGINT_TEXT)} characters`
+        : undefined,
   ),
   scalar(
     'date',
@@ -358,12 +424,14 @@ const BUILTINS: readonly TypeDef[] = [
       if (typeof value === 'number' && Number.isFinite(value)) {
         return new Date(value);
       }
-      // ISO 8601 only; `Date.parse('12')` would happily return a date in 2001.
-      return typeof value === 'string' &&
-        /^\d{4}-\d{2}-\d{2}([T ][\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(value.trim())
-        ? new Date(value.trim())
-        : undefined;
+      return typeof value === 'string' ? parseIsoDate(value.trim()) : undefined;
     },
+    (value) =>
+      typeof value === 'string' &&
+      ISO_DATE.test(value.trim()) &&
+      parseIsoDate(value.trim()) === undefined
+        ? 'not on the calendar'
+        : undefined,
   ),
   scalar(
     'symbol',

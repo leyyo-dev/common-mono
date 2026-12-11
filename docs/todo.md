@@ -12,28 +12,11 @@ worked on, so it is tested and committed once per cycle.
 The work of leyyo/common-mono and what belongs to no single repository, by phase. What is done
 is in `docs/STATUS.md`.
 
-- [common-1790][mid] Bound the context fields that go into `baggage` (the user, 2026-12-10):
-  - Every field marked `propagate` has a bounded size: a free text its `maxLength`, an array its
-    `maxItems`, a map or record its item count and the `maxLength` of its keys, nested DTOs
-    the same; numbers, booleans, dates, literals, enums and fixed-length formats (UUID, country
-    and currency codes) are bounded by their type.
-  - The worst case is counted in bytes of the header, not in characters: JSON first, then
-    percent-encoding, so a UTF-16 unit counts 9 bytes (a control character `\u001f` is 8, a
-    3-byte UTF-8 character 9), plus each entry's key (its FQN), `=` and `,`.
-  - The sum over every propagated field of every rule set of the process (dependencies too) must
-    fit a budget of its own, `PROPAGATION_MAX_BYTES` (4096 by default): the header also carries
-    OpenTelemetry's entries and those of the services before; W3C asks for 8192 bytes and 64
-    members.
-  - At start, an unbounded field or a sum past the budget is a developer error naming each field
-    and its bytes; `leyyo doctor` makes the same count from the manifest (cli-727). The guard of
-    `toHeaders` that leaves an entry out past 8192 bytes stays, with a warning.
 - [common-1583][low] Load the optional groups of `@leyyo/core` on use, without an API change, if the last 2.7 ms of its bundled import are worth it (measured 2026-11-30 with all of them stubbed out: 30.5 to 27.8 ms; the bundle itself took the import from 63 to 25 ms): the hub runtime (keep a light area registry, packages call `hub.area` at import; load the runtime on `use` / `useTopics` / signing), isolated workers (the stop hook registered on the first `entry`), the catalog and lazy units (on the first `defineUnit` / `@Lazy`), the variants (on the first `@Discriminator`). Each sits behind a synchronous API (decorators, `hub.use`, the input pipeline's variant resolution), so on-use loading needs an `import()` started on the first use and awaited by `lifecycle.start`, and a use after the start would have to fail or wait; decide that before building it. Their `$testReset`s are already registered by their own modules (catalog, source hooks, hub, isolated), so `registry/core-resets.ts` holds none of them in the start.
 - [common-1429][low] Field-path errors for async checks on routes without an entity (the user, 2026-11-26, from the NestJS comparison): entity-610 covers CRUD through the repository hooks; a custom route has only an input-stage `defineCheck`, one error, not a field-path 422 joined with the others.
   - A `stage` option on enrichers: `request` (the default, before the input pipeline: the fetch depends on context values such as the caller or the tenant) and `input` (after the DTO is checked: the fetch depends on the input, ids or a coupon code).
   - A check or rule reports field-path errors into the same 422, in the body shape of the input pipeline and entity-610.
   - Fetches over arrays (`lines[].productId`) are one fetch, not one per item. Uniqueness stays at the write (common-1391 decision A, sql-282).
-
-- [common-1416][low] Say why an empty text is refused in a `PlainText` list: it fails as "Expected leyyo.core.PlainText at $.extras[0], got string", with no hint that it was empty (found by leyyo-site, 2026-11-26).
 
 - [common-1414][low] Let a test drop one config section (a reset per section), so an `@Infer` config section can be shown beside others in one process (found by leyyo-site, 2026-11-26).
 
@@ -61,11 +44,6 @@ is in `docs/STATUS.md`.
   `pending` (opt-in), so the stop waits for a tick's I/O without the
   `backgroundWork.defer(work.catch(() => undefined))` line that about ten packages repeat since
   common-1549 (2026-11-28); then drop those lines.
-- [common-1568][low] Check flow-mono's `workspaces/engine/src/task-timers.ts` and
-  `workspaces/saga/src/saga-delayer.ts` for plain timers that belong on `backgroundWork` (not in
-  the common-1549 sweep, 2026-11-28).
-- [webhook-135][low] Drop `@leyyo/core` from `webhook-mono/workspaces/types/package.json`: a
-  `-types` package may not depend on core (`one.1.1.3`; found 2026-11-28).
 - [common-1550][low] Add the leyyo-build steps to every repo (2026-11-28, `leyyo-build coverage` and
   `assets --module` are built): `json-summary` in the coverage reporters (`vitest.shared.ts`),
   `leyyo-build coverage` after coverage and the build in prepublish (a monorepo runs coverage once
@@ -360,49 +338,17 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-1776][low] Find a cycle through a token in `inject()` at the start (after common-1714,
   2026-12-04): `leyyo gen` records only `inject(Class)` and `inject(lazyRef(() => Class))` in
   `injects` of types.json; `inject(TOKEN)` of a token a factory provides is not followed.
-- [common-1777][mid] Trust the baggage of a service, not of every HTTP caller (nvl-t151, nvl-t366,
-  vs-nestjs 2026-12-04): `SERVER_IS_BAGGAGE_TRUSTED=true` or `PROPAGATION_TRUSTED_KINDS=http` on a
-  service trusts every caller of its server, so an outside caller of an inner service gets
-  `services` again. Decided (the user, 2026-12-04): the baggage is trusted when the call carries
-  a service token (the machine token of `@RequireM2m`); a call with a user token or none is
-  outside, whatever the network; trusting the network stays as an explicit option of its own.
-- [common-1778][mid] Make the inject() cycle check work as first written (nvl-t100, nvl-t101,
-  vs-nestjs 2026-12-04): it fires only with `@Fqn` on both classes (`leyyo g service` and the core
-  README write `@Injectable()` alone) and the namespace in `src/namespace.ts` (in a subfolder `leyyo gen`
-  exits 1 and writes no `injects`, and the app starts with nothing saying the records are missing);
-  the fix line names FQNs (`@Inject(velo.shop.OrdersService)`, does not compile) instead of class
-  names, names the other class than the first-request error, and has no `where`.
 - [common-1779][low] Close the gaps of the start report (nvl-t446, vs-nestjs 2026-12-04):
   `leyyo.core.decorator.requires-class` still comes alone at the next start though the core README
   lists it among the gathered checks; `StartCheckError` has no hint or fix of its own; an
   `@OnBootstrap()` on a class with no class decorator that nothing injects never runs, silently; a
   misspelled format in `@Field('leyyo.core.PlainTxt')` on an `@Output` DTO starts fine.
 
-- [common-1715][low] Name `lazyRef` when two files with `@Inject` import each other (nvl-36,
-  nvl-t89, nvl-t93, nvl-t95): Node stops the import with its own `ReferenceError` ("Cannot access
-  'X' before initialization") in the decorator's argument, which `@Inject` cannot catch. A
-  `leyyo doctor` / lint check for an `@Inject(X)` whose file imports the file of X, or the start
-  wrapper turning that `ReferenceError` into a developer error with the fix
-  (`@Inject(lazyRef(() => X))` on both sides, nvl-t91). The core README's "Services that need each
-  other" says it today.
 - [common-1717][low] Name the cycle when a typed `@Output` meets a circular output (nvl-37, through
   the vs-nestjs session 2026-12-03): the output DTO walk runs before `serialize`, so the developer
   sees a deep type mismatch instead of the cycle that an untyped output names since core 2.0.160
   (`path` `$.shop.bikes[0].shop`, `target` `$.shop`). Track the objects on the path in the output
   walk too and throw the same developer error.
-- [common-1718][low] Point `where` of a developer error at the source line, not at the helper lines
-  tsc writes into `dist` (`__decorate`, `__esDecorate`, `__runInitializers`) (nvl-37): read the
-  source map of the frame when the process has one (`process.sourceMapsEnabled`,
-  `--enable-source-maps`) and skip the helper frames otherwise.
-- [common-1719][mid] Write every developer error and warning of a developer machine to `.TODO.md`
-  (tdo.1.2, nvl-37, nvl-25): today only some reach it, so a mistake that fails a call (a missing
-  provider, an output that cannot be written) is only in the log. One sink for `DeveloperError`
-  and `developerWarnings` on a developer machine, with the key, the params, the hint and the fix.
-- [common-1720][low] Name the file of the class in `leyyo.core.di.no-provider` (nvl-37): the error
-  names the key, `requiredBy` and the accessor, but no class keeps the file it was defined in.
-  Record it on a developer machine only (the first frame outside core when `@Injectable` or
-  `@Inject` decorates, as `namespaceTool.fromCaller` reads it) and add a `file` param; never on a
-  server, where the stack costs at every decoration.
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -431,7 +377,6 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-1292][low] Write text log lines instead of JSON on a developer machine (the app of `leyyo
 new` under `npm run dev`), and keep the ".env not found. Continuing without it." line of
   `--env-file-if-exists` out of a newcomer's first run (leyyo-site, getting-started, 2026-11-22).
-- [common-1294][low] Name the hint of a developer error and warning the same in its params and in the text log: the params say `hint`, the block of the text log prints it as `why:`; one word for both (or a note where the formatter renames it), so code that reads `error.params` finds what a developer saw.
 - [common-1304][nth] Let a `@Config` or `@Settings` field say what its value varies by, so devops
   can lay out the Secrets, ConfigMaps and Helm values from the manifest (`@VariesBy(...)`, a literal
   list: `platform`, `project`, `environment`, `region`, `cluster`, `namespace`, `tenant` (a tenant
@@ -441,7 +386,6 @@ new` under `npm run dev`), and keep the ".env not found. Continuing without it."
   unmarked. A value that never changes is a constant in code, one changed while running is a
   `@Settings` value; a value of the pod (`HOSTNAME`, a StatefulSet ordinal) comes from Kubernetes,
   not the values. Secret or ConfigMap comes from `@Secret` already (the user, 2026-11-25).
-- [common-1337][low] Reword the message of `leyyo.core.PlainText` with a length rule: "Must be a text of 3 to 20 characters on any lines" reads oddly (`lines: any`).
 - [common-1338][low] Decide how a branded type of a shared interface (`Email`) is passed by a client of the remote: today a plain string needs a cast (`as Email`) (leyyo-site tutorial, 2026-11-25).
 
 ### From impala IAM (user, 2026-11-25)
@@ -450,11 +394,7 @@ new` under `npm run dev`), and keep the ".env not found. Continuing without it."
 
 See `docs/security-review-2026-11.md`.
 
-- [common-1457][low] Make the date cast strict: `"2020-02-30"` becomes 2020-03-01 and `"2021-02-29"` 2021-03-01, and a date-time without an offset (`"2020-01-01T10:00"`) is read in the server's time zone while a date alone is UTC (`workspaces/core/src/types/builtins.ts` near 305–312). Check that the parsed year, month and day equal the text, and read a missing offset as UTC (or require one).
-- [common-1458][low] Let `learnPii` learn the strings inside a `@Pii` list or record too: it returns unless the value is a string (`workspaces/core/src/pipeline/input.ts` near 177–187), so `@Pii() emails: string[]` never reaches `knownPii` and a later bare copy (an echoed database error) is not masked. Walk the items and values with `fieldMasker.each`.
 - [common-1459][low] Bound and document the untyped parts of an input: `unknown`, `any` and `object` fields and `allow` extras keep own `__proto__` and `constructor` keys and have no depth or key limits, so application code that does `Object.assign(target, dto.meta)` or a deep merge sets prototypes, and the comment of server-mono's input suite ("the input pipeline drops the keys a type does not declare") does not hold for them; `cast`/`tryCast` default `maxItems`/`maxKeys` to `Infinity` (`workspaces/core/src/types/walk.ts` near 238–239), only `parseInput` applies the `INPUT_*` limits. Apply `maxDepth`/`maxKeys` to those payloads in the walk, and say it in the docs of `unknown` and `allow`.
-- [common-1658][low] Cap the length of a text before the bigint cast, as the number cast now does (400 characters): `/^\s*[+-]?\d+\s*$/` is linear but `BigInt(value.trim())` is not (`workspaces/core/src/types/builtins.ts` near 318): one million digits take about 50 ms, four million about 280 ms (measured 2026-12-02), so a 1 MiB body spends about 50 ms per such value. (Left from common-1450.)
-- [common-1659][low] Give the response copy the depth limit the log copy got: `transform(dto, 'response')` of a DTO with a 4,000-deep `unknown` field throws `RangeError` (`workspaces/core/src/pipeline/output.ts`, `copy()` near 101–165, `[Deep]` only in log mode), so a handler that echoes such an input answers 500; a crash, not a leak (checked 2026-12-02; left from common-1454). Also cap the violations `checkRule` collects (`pipeline/input.ts` near 259–278) like `maxIssues`.
 - [common-1495][low] Log the steps of a stop at info/debug: consumers leaving, the worker stopping,
   connections closing; today only "shutting down" and "application stopped" (leyyo-site,
   /tutorial-production/, 2026-11-27)
@@ -467,82 +407,21 @@ See `docs/security-review-2026-11.md`.
   with `connect()` directly (the search/vector/pubsub/timeseries forks over cache-redis or
   sql-postgres): the root stays idle in `connections`, so its health check skips the ping until
   something calls `ensureOpen` (broker-308, 2026-11-27).
-- [common-1706][low] Make the `prefix` of the shared test suites unique per call: broker, queue,
-  mqtt, pubsub and cache build it from the process id and `Date.now()` only, so two suites set up
-  in one process in the same millisecond share their topics, channels or keys. Add a counter of the
-  process and update each testing README, which now describes `t<pid>x<ms>` (common-1598,
-  2026-12-03).
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [common-1727][mid] Stop a body of many keys early (nvl-t221): 100,000 keys (852 KB, inside the
-  1 MiB default) are refused with 422 after about 67 ms with the event loop blocked about 66 ms,
-  JSON.parse is about 18 ms of it; NestJS's 100 KB default stops it in 2 ms. Measured 2026-12-03
-  (Node 26): `maxKeys` already fails first, at `$`, but listing the keys of an object of 100,000
-  keys costs about 8.5 ms whichever way (`Object.keys` or a `for...in` that stops at the limit), so
-  the refusal costs 8.7 ms in `parseInput`; the other ~40 ms are in the server's path (find which
-  passes list the body's keys again: log copy, PII learning, extras) and in the body limit. Cut
-  those passes for a refused input, and look at a smaller default body limit.
 - [common-1728][low] Find the classes whose only decorators are on members (nvl-t169, nvl-t175):
   `registry.classesBy(def)` misses them and `leyyo.core.decorator.repeated` names the method without
   its class, as a member decorator never sees its class. Link the class without an initializer per
   instance (a DTO is made per call): `leyyo generate` records, or the metadata object kept by the
   member decorator and matched to its class when one is queried. Conflicts on one member are found
   since core 2.0.160 when the second decorator is applied.
-- [common-1729][low] Say in the top message of a 422 why a value failed (nvl-t218, nvl-t220): "Expected
-  Array<…> at $.tags, got array" hides the reason, which is only in the params (an item, a length, a
-  key).
 - [common-1730][low] Say what a remote's answer broke in the `causes` of the 502 (nvl-t153): a renamed
   answer field gives the caller a bare 502 whose JSON `causes` entry says "Input is not valid" with
   no items; an answer is not an input, and the items name the field.
-- [common-1746][mid] Resolve every type of a handler's input and output at the start (nvl-t531,
-  nvl-t535): a stale FQN in `@Field('velo.shop.Extra[]')` after a rename, or a type whose module is
-  only `import type`d, passes `tsc`, the manifest and the start, and fails the first request with
-  `leyyo.core.type.unknown` (500); the OpenAPI document is served with `"items": {}` and no log
-  line. Fail the start with the class, the field and the FQN (and the fix: the import of the
-  module), and never serve an empty schema silently.
-  - Open (2026-12-11, for the user; common-1758 is the same check): resolving every type at the start walks each mounted route's input and output and their DTO fields, the cost server-533 cuts (a route's plans are built at its first call on purpose). Options: always at the start (memoized per DTO class, names only, no plans); only on a developer machine or with `LifecycleConfig.shouldWarmUpTypes`; or statically in `leyyo gen` / `leyyo doctor` from the records (no start cost, but a stale FQN in a module `gen` did not see passes). Only the mounted routes, never every DTO: a type of a lazy unit is defined later on purpose.
-- [common-1747][mid] Keep the own fields and the frames of a wrapped error that is not a Leyyo error
-  (nvl-t485): the `causes` entry of a `node:net` error is only `{ name, message }`; its `code`,
-  `errno`, `syscall`, `address`, `port` and its stack frames are lost from the log line (`BaseError.from`
-  says they move to `sensitive`; the README does not say a `code` leaves the log).
-- [common-1748][low] Name the class in `leyyo.core.decorator.conflict` and in "@Field() of x has no
-  type yet" (nvl-t108, nvl-t172, nvl-t111): the conflict names only the member, and `where` points at
-  the `__esDecorate` helper; the no-type fix suggests `@Field('Record<string, number>')` for a string
-  field instead of an example of the field's own type.
-- [common-1749][low] Give the 422 of the depth limit the path where the limit was passed (nvl-t219):
-  it says `$.options.a`, the first level of the free object, and the depth only in `params.reason`.
-- [common-1750][low] Say when an incoming `Correlation-Id` is replaced (nvl-t501): one that is not
-  well-formed (2,000 characters, `<b>`) gets a new UUID with no log line, so the caller's id is in
-  no line and no answer; log it at debug (cut and escaped) and write what "well-formed" means in the
-  README of `@leyyo/core`.
-- [common-1751][low] Fix the docs of the dropped-field warning (nvl-t350, nvl-t354): it is logged once a
-  minute per DTO class and side (`EXTRA_LOG_MS`), not at each request; and decide whether a `null`
-  for an optional boolean that is dropped (nvl-t201: 201 with the handler's default) is logged.
-- [common-1752][mid] Let a middleware say that the nearest scope wins (user, 2026-12-03): app middleware
-  (`pipeline.use`), class and method ones are added up today, so `@Timeout` on the app and on a
-  method are two timeouts; a definition option (`scope: 'nearest'`) makes the method's replace the
-  class's and the app's, as `@Public` already drops the security of its ancestors. Then check at
-  the start which middleware may be used app-wide at all (authentication, language, rate limits,
-  timeouts) and refuse the route-only ones there. No app-wide `@Public` (decided 2026-12-03): the
-  usual default is security for the whole app with `@Public()` on the open routes.
-- [common-1756][mid] Let readiness try a required connection that never opened instead of reporting it `UP` while idle (nvl-t687, nvl-t689): before the first statement a database that is down reads `UP` (200), critical or not; only the full report says `"connection":"idle"`.
-  - Open (2026-12-11, for the user): the org rule `dsr` says readiness counts a never-opened connection healthy (`idle`), and the lazy suites (test-t150, search-t369, pubsub) and about twenty READMEs and site pages say so. The change is small in core (`healthChecks` opens an idle required connection with `ensureOpen()` before its check; optional ones stay `idle`), but it needs the rule changed first. Cost: a required lazy connection opens at the first readiness probe instead of the first call.
-- [common-1758][mid] Fail the start when an `@Output` or `@Input` names a type no loaded module defines (migration finding 6): with the DTO module imported only as a type the application starts, and the first request is a 500 `leyyo.core.type.unknown`, `Unknown type "velo.shop.Bike"`; the start check of the handlers can resolve every named type once.
 - [common-1760][low] Tell a queue job apart from a broker event in the call kind (nvl-t726): a queue worker's call kind is `event`, like Kafka's, so `PROPAGATION_TRUSTED_KINDS` cannot trust one and not the other.
-- [common-1761][low] Do not warn about a key of an area the application does not use (nvl, context finding): `CACHE_REDIS_URL` in the environment raises the warning `leyyo.core.config.unmatched` in an application without a cache; a shared environment (a Kubernetes namespace, a `.env` of several services) holds such keys.
-
-### From the ChatGPT review (taken over 2026-12-07)
-
-- [common-1784][low] Pass the abort signal of a shared first open (`CONNECTIONS_OPEN_TIMEOUT_MS`) to the drivers of the SQL, document and broker families, as the cache host and the Redis drivers do: today only leyyo/cache-mono takes it, so a timed-out open of another family keeps its socket until the library's own timeout.
-- [common-1785][low] Name the adapter whose close timed out in the data-source hosts (bucket, graphdb, search, timeseries, vector, widecolumn, cache): their shutdown gives up after `callTimeoutMs` with a warning that does not say which connection hung, unlike the messaging hosts.
 
 ## app
-
-- [app-163][low] Let a listener of the local events (`@leyyo/app-events`) take a pattern over dotted event names: `*` one segment, `**` any number (`order.*`, `**`), matched when the listener registers, as `@nestjs/event-emitter` (EventEmitter2) allows; keep the failure isolation of app-t72 (one failing listener is logged, the others still run) (from the NestJS comparison, 2026-11-27).
-- [app-168][low] Let the parent read from the message's `traceparent` win in `OtelCallTracer.start`
-  when an instrumentation span (around the pg-boss or Kafka loop) is already active, so a job joins
-  its producer's trace (found with broker-329, 2026-11-27).
 
 ### Infra
 
@@ -747,6 +626,7 @@ See `docs/security-review-2026-11.md`.
 
 ### Impala products (user, 2026-12-03)
 
+- [cache-195][low] Add a delete-if-equal to `@leyyo/cache` (a value check and a delete in one step: a Lua script on Redis, `cas` on memcached) and use it for the release of a claim in the broker's event ledger (outbox-65, 2026-12-11): a release is a plain `delete` today, so a delivery that outran its whole claim frees the claim another delivery took meanwhile.
 - [caller-357][imp] Once impala-rd's gateway is built, let it fill the caller: the gateway writes
   the `Caller` header with `@leyyo/caller-gateway` and the services read it (`CallerFromGateway`);
   the leyyo side is built. Write the gateway side of `/behind-a-gateway/` (site-1). (the user,
@@ -787,28 +667,7 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ### Stores (the user, 2026-12-07)
 
-- [caller-361][mid] Attach the idempotency store with `IdempotencyRecords` (`docs/stores.md`)
-  instead of `idempotency.use(...)`.
-- [caller-362][mid] Attach the session store with `SessionRecords` (`docs/stores.md`) instead of
-  `sessions.useStore(recordsSessionStore(...))`.
-
 ## cli
-
-- [cli-727][mid] Show the context fields in `leyyo.manifest.json` and `leyyo list asl` (the user,
-  2026-12-10):
-  - Every field of a `defineAslRules` set gets its flags in the manifest: `propagate`, `pii`,
-    `render`, `attribute`, `kinds` (today only name, type, optional, secret).
-  - A field's type is written as its FQN; the properties of a DTO are never copied (they are in
-    the DTO's own entry, maybe in another package's manifest). Only an unnamed inline type
-    (`{ id: string }`) or a type without a manifest gets its shape inline.
-  - A field marked `propagate` gets how it travels: its `baggage` key (`leyyo.core.Call.locale`),
-    the encoding (percent-encoded JSON) and how an inbound value is taken (trusted or suggested,
-    `PROPAGATION_TRUSTED_KINDS`). No separate propagation list: it is a filter of the fields.
-  - `leyyo list asl` lists the fields with their flags; `--expand` opens a DTO type from the
-    manifests (`--deps` already reads them), `--propagated` shows only what goes into `baggage`.
-  - `leyyo doctor` warns on a field that is both `pii` and `propagate` (personal data in a
-    header to every service, OpenTelemetry advises against it) and on a propagated type whose
-    size has no bound (common-1790).
 
 - [cli-1][low] Generate the hand-written units (`defineUnit`) of `@leyyo/build` from the manifest too
   (user, 2026-11-06); a `@Lazy()` class already gets its unit from `leyyo gen`'s
@@ -1064,9 +923,6 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ### Stores (the user, 2026-12-07)
 
-- [delayed-107][mid] Attach the delayed store with `DelayedRecords` (`docs/stores.md`) instead of
-  `delayedJobs.use(recordsDelayedStore(...))`.
-
 ## doc
 
 - [doc-132][low] Show the key rules of a DTO or an interface (`RequiresAny`, `BanKeysEvery`, ...) in OpenAPI, as field rules are (`x-leyyo-rules`); and give `EntityApi`'s create body as a `$ref` to its derived component (`velo.orders.OrderCreate`) instead of inline, unless inline is meant (found by leyyo-site, 2026-11-26).
@@ -1100,6 +956,10 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
+- [doc-222][low] Fill the `values` of the `-wide` widgets on the backend (`MoneyWide`, `UnitWide`,
+  `DateWide` of `@leyyo/caller-types`, 2026-12-11): a helper that, on save, writes the amount in the
+  `selected` currencies (from a rate source of the service), the units (from the unit lookup) and
+  the time in the IANA zones, and drops values sent by a client; today each service fills them.
 - [doc-173][low] Describe an `@Input` typed by a type expression in the OpenAPI document (nvl-t137,
   nvl-t134, nvl-t191): `@leyyo/doc-openapi` 2.0.30 leaves out `parameters`, `requestBody` and the
   422 for `intersectionType(generic('Partial', Dto), toNode(IdDto))`, which the server validates;
@@ -1192,13 +1052,6 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 Postponed on 2026-11-01 while designing (see `design.md`).
 
-- [entity-815][mid] Mark the lookup tree in the OpenAPI document: `x-leyyo` of `GET {api}/lookup-nodes` says it is the lookup tree of the entity, and the description of each lookup option says that an empty value asks for the records without one, so the `tree` widget of `@leyyo/doc-types` can check the lookup it names (needs a way for `@leyyo/entity-http` to give an operation and a parameter their doc without depending on `@leyyo/doc`). The routes are built (`@leyyo/entity-http` 2.0.52, 2026-12-11): `lookupOptions` and `lookup-nodes` for an entity with a `@Filterable` `parent` relation to itself.
-- [entity-816][mid] Tell a list whether the caller may create a record of the entity (asked by a UI client, 2026-12-10): a list-level `actions` next to `pagination` (`['create']`), the way each item's `_actions` says edit and delete; clone follows create.
-  - Open (2026-12-11, for the user): the leyyo rule `pag.4.2` leaves `create` and `clone` out on purpose ("the front end reads them from the type permissions once"); a list-level `actions` changes that rule and the list envelope of `pag` (`{ items, pagination }`), so the rule is changed first. A place for it: an optional `actions` of `HttpList` in `@leyyo/common-http`, filled only with `actions=true`.
-- [entity-827][mid] Add a polymorphic parent (the user, 2026-12-11): a record that is the child of records of several entities (comments of 20 tables), only by a URN (`urn:velo:order:7`), which names the entity; a type key with an id, or a bare UUID, is not supported (a UUID names no table, so a lookup, a cascade or a ref check would search all of them). Decided 2026-12-11 (the user):
-  - Targets are open by default: every entity the service knows (its repositories and declared remotes) is one, so a new entity of the service is a target without rework; a URN of an entity it does not know is 422. A closed list (`targets: [Order, Product]`) narrows them; writes check the URN against it and the OpenAPI document lists them. Not open to unknown entities: their delete events could not be heard.
-  - The delete of a parent follows the `onDelete` of relations (`keep`, `mark`, `cascade`), `cascade` by default as for a `parent` relation. `keep` leaves it to the developer, who listens to the target's `{entity}.record-trashed` and `.record-removed` events; nothing new for it. For `mark` and `cascade` the worker needs the delete topics of every target, also of entities that units loaded later bring (as it follows new repositories today).
-  - Open (2026-12-11, for the user): leyyo has no URN form yet; `repo.urn(doc)` is `{name}:{isolation}:{id}` and `@Polymorphic` stores `{ entity: FQN, id }`. Which URN maps to which entity (`urn:velo:order:7` from the FQN `velo.orders.Order`, or a name each entity declares), and whether the parent stores the URN as a text or keeps `{ entity, id }` with the URN only on the wire, decide the rest.
 - [entity-830][mid] Count a stored rollup whose counted entity is in another service (`@Rollup(..., { when: 'always' })`, built in entity 2.0.89 and 2.0.90 for a counted entity of the same service, with the fill of older records; the user, 2026-12-11): the owner's service hears the counted events but has no repository to aggregate on; it needs a report of the remote (a route of `@leyyo/entity-http` that `RemoteLookupSource` reaches), or the counted service writes the value through a route of the owner.
 - [entity-746][acc] Run `recordStoreSuite` of `@leyyo/record-testing` and the feature store suites on it (webhook, lock, caller idempotency and sessions, scheduler, delayed, file-chunked, flow) on Cosmos DB, Firestore and DynamoDB once an account is at hand (`DOCUMENT_COSMOS_*`, the Firestore and DynamoDB keys); memory, PostgreSQL, MySQL, SQL Server, Oracle, MongoDB and Couchbase pass (2026-12-02). Then drop their "not yet run" notes in the READMEs of the record stores. (Was entity-712.)
 - [entity-713][low] Add `entityContext.isolationValues()` to `@leyyo/entity`, the isolation values of the current call (never the identity), and drop the three ~20-line copies of that capture in flow-entity, flow-saga and delayed-entity (`entityJobIsolation`), found 2026-12-02 by common-1594.
@@ -1342,8 +1195,6 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 - [entity-795][low] Say in the README that the retry of an unconditional write is bounded (nvl-t719):
   50 writers at once give 1-2 x 409, 100 give 12-16 x 409 `RevisionConflictError` though no
   revision was sent; nothing is lost.
-- [entity-780][mid] Make the tables of `@leyyo/protect` in `LEYYO_TASK=entity.schema` before its bootstrap hook reads them (nvl-t657): on an empty schema `ProtectionHost.load` fails with `relation "protection_keys" does not exist`, so the deploy step cannot make the table it needs.
-- [entity-781][mid] Plan the tables of every entity in `entity.schema`, also of a repository nothing constructed yet (history finding 3): only `outbox` and `protection_keys` were made, and the first write failed until `BikeRepo` was `@Injectable({ eager: true })`.
 - [entity-782][low] Show in the README how `main.ts` hands an injectable handler to `new OutboxRelay({ handlers })` (history finding 8): `inject()` throws there and `registry.get(HistoryKeeper)` does not type-check; `container.get(HistoryKeeper)` works.
 
 ### From the ChatGPT review (taken over 2026-12-07)
@@ -1352,28 +1203,11 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 
 ### Records contract (the user, 2026-12-07)
 
-### Outbox (the user, 2026-12-07)
-
-- [entity-800][mid] Move the outbox relay of `@leyyo/entity` onto the engine of `@leyyo/outbox`
-  through an `OutboxStore` of its store (the contract and `outboxStoreSuite` are built), keeping
-  its event shape and the order by record revision; the last step of the outbox work.
-
 ## file
 
 - [file-236][mid] Lower the CPU of a chunked upload (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono 10021fe, core 2.0.175, server 2.0.86): 2.6 s / 5.4 s against tus 474 / 923 ms, about 81–84 ms of CPU a chunk against 16; a small request while chunking waits 7–8 ms against 2.
-- [file-233][mid] Keep the bytes of an open chunk on a graceful stop (vs-nestjs, nest-vs-leyyo-mono b4b470f, `@leyyo/file-chunked` 0.2.14 with the sample's file store, 2026-12-10): a SIGTERM while a chunk is arriving waits 9.0 s, exits 0, and after the restart `HEAD` answers the last whole chunk (24 MiB), although a connection cut at the same point keeps those bytes (nvl-t876); end the open chunk as a cut does before the process stops (one run by hand, not in the suite). SIGTERM between chunks exits in about 7 ms with nothing lost (nvl-t983); NestJS was still running 40 s after the signal.
-- [file-234][mid] Keep the bytes of an open chunk across a kill (vs-nestjs, nest-vs-leyyo-mono b4b470f, `@leyyo/file-chunked` 0.2.14 with the sample's file store, 2026-12-10): SIGKILL 4.8 MiB into the fourth 8 MiB chunk, and after the restart `HEAD` answers 25165824 (the last whole chunk), so the client sends the 4.8 MiB again; tus answers 30198988, the byte the client stood at (nvl-t984 against nvl-t986). No data is lost and the files are equal; the cost is at most one chunk sent again. Needs the store to write an open chunk as it arrives (a file store, file-231).
-- [file-231][mid] Add a chunk store on the file system to leyyo/file-mono (`@leyyo/file-chunked`,
-  like tus's FileStore): the upload records and chunks in a folder, durable across restarts, for a
-  service without a database; `memoryChunkStore()` is refused in production
-  (`leyyo.file.chunked.memory-in-production`), so today such a service has no store for chunked
-  uploads (vs-nestjs large-upload, 2026-12-10; the user set mid). Say in its docs that pods share
-  it only on a shared volume.
-  - The sample of vs-nestjs had to write its own: 252 lines over the 17 calls of `ChunkStore`, a
-    queue per upload, write-then-rename; it keeps the record and the waiting chunk, and survives
-    SIGTERM and SIGKILL (the upload resumes at its offset). It is
-    `workspaces/large-upload/leyyo/src/videos/file-chunk-store.ts` in nest-vs-leyyo-mono;
-    `@tus/file-store` needs none of it.
+- [file-233][mid] Measure the graceful stop of a chunk being sent by hand (vs-nestjs large-upload, not in the suite): since 2026-12-11 the drain of `ChunkedUploadHost` runs after the HTTP server's and waits for the chunks being written (`uploadFlow.settle`, file-t239); a SIGTERM 4.8 MiB into a chunk should exit after the server's drain time with `HEAD` answering the bytes that arrived, as a cut does (nvl-t876). Needs `@leyyo/server` with server-t553 (a cut tus body kept) in file-mono's lock; 2.0.47 there has none.
+- [file-234][mid] Keep the bytes of an open chunk across a kill (vs-nestjs, nest-vs-leyyo-mono b4b470f, 2026-12-10): SIGKILL 4.8 MiB into the fourth 8 MiB chunk, and after the restart `HEAD` answers 25165824 (the last whole chunk); tus answers 30198988 (nvl-t984 against nvl-t986). The store side is built (2026-12-11): `appendStream` of `@leyyo/file-chunked-files` writes `<start>.open` as the bytes arrive and the next start keeps them (file-t242). Left: `@leyyo/server` hands the body of an `application/offset+octet-stream` route to it as a stream (a server-mono item; today `readBody` reads it whole), then the upload flow calls `appendStream` when the store has it.
 
 ### Impala products (user, 2026-12-03)
 
@@ -1393,9 +1227,6 @@ The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11
 - [file-175][low] Make the per-caller limit of `@leyyo/file-chunked` atomic: `countActive` and then `create` (`workspaces/chunked/src/upload-flow.ts`, `store.ts`) let concurrent posts of one caller all see a count under the limit (10 by default) and all open an upload. Reserve the slot in the store (a conditional insert or a transaction) and give it back when the multipart start fails.
 
 ### Stores (the user, 2026-12-07)
-
-- [file-181][mid] Attach the chunk store with `ChunkedRecords` (`docs/stores.md`) and let
-  `ChunkedUploader` name it instead of taking the store in `.store(...)`.
 
 ## flow
 
@@ -1425,9 +1256,6 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 
 ### Stores (the user, 2026-12-07)
 
-- [flow-269][mid] Attach the stores of the flow engine with setups (`docs/stores.md`): runs,
-  blueprints, tasks and tables (`FlowRecords`, the stores of `@leyyo/flow-entity`) instead of
-  `flowEngine.use({ ... })` and `flowTasks.use(...)`.
 - [flow-270][mid] Give the saga's `RunStore` a records backend and a setup (`docs/stores.md`):
   today it is kept in memory only (`sagas.use({ ... })`).
 
@@ -1702,17 +1530,7 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 ### Stores (the user, 2026-12-07)
 
-- [lock-47][mid] Attach the lock stores with setups (`docs/stores.md`): `LockRecords` and
-  `LockCache` (`.create(name?).configure({ store | cache }).attach()`), `locks.attach(name, store)`
-  and `locks.attachMemory`; drop `locks.use(...)`, `recordsLockStore` and `cacheLockStore`.
-
 ## log
-
-- [log-69][mid] Finish the levels per call (`@leyyo/log-levels` 2.0.14 and core 2.0.182 have the rules in code, `LOG_LEVELS_CALL` and OTA, with ttl, audit, pii hashes and the OTA limit; the user, 2026-12-11). Left:
-  - `sample` (0 to 1): turns a rule on for part of the matching calls, decided where the call enters and carried in `baggage`, so one call has one level in every service.
-  - A `secret` field can't be a condition: asl fields have no `secret` flag yet (only `pii`, whose values are hashed), so it needs the flag first.
-  - A rule on a `propagate` field holds in every service the call passes; on another field only where the call enters, which `leyyo doctor` should warn about (with cli-727's flags in the manifest).
-  - The logger area of `@leyyo/app-hub` carries the call rules like the name rules (`logLevels.ota.setCallLevels`).
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -1720,6 +1538,11 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
+- [log-77][mid] Roll the sample of the call rules where the call enters (log-69 follow-up,
+  2026-12-11): the roll (`leyyo.log.Call.levelRoll`) is made when a sampled rule first matches, so
+  an entry service that logs nothing before its first outgoing call sends no roll and the next
+  services roll on their own: one call may get different levels per service. Roll at the start of
+  the call scope whenever a sampled rule is loaded.
 - [log-66][low] Decide what the request lines say (nvl-t788, nvl-t791): the access line (`SERVER_SHOULD_LOG_ACCESS`, off by default) has the status, the handler's own line has none, and a 422 is logged only at debug (`handler refused the call`); a status on the handler's line, or the access line on by default with `log-ecs`.
 - [log-68][low] Complete `ecs.buildTemplate()` (nvl-t799): it lacks `messaging.destination.partition.id` and `messaging.kafka.offset`, and returns no template name or index pattern.
 
@@ -1828,16 +1651,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 - [outbox-3][mid] Let `@leyyo/outbox-sql` claim with `FOR UPDATE SKIP LOCKED` on PostgreSQL and
   MySQL 8 instead of one conditional update per message, when a measurement shows the claims cost.
-- [outbox-5][mid] Write `@leyyo/outbox-document` on a connection of leyyo/document-mono, in the
-  write's transaction; a driver without transactions is refused at attach.
-- [outbox-63][mid] Make `core.schema --dry-run` show the outbox table (nvl-t620): with the table missing it printed `outbox --dry-run: nothing changed`, so the plan of the step sees no SQL outbox there (`outboxes.planSchema` walks the attached outboxes; check whether `leyyo run` attaches them before the step). The start check is done (`leyyo.outbox.missing-table`, outbox 2.0.5, outbox-sql 0.1.4); the table still has no schema or env key.
-- [outbox-64][mid] Wake the relay when an SQL outbox write commits (nvl-t618: median 630 ms from the answer to the delivery, against 6-32 ms adding the job directly): register `tx.afterCommit(() => relay.wake())` in the SQL store's write, as the memory store wakes it, and `NOTIFY` in the same transaction for the other pods (PostgreSQL delivers it at the commit), with `OutboxSettings.intervalMs` kept as the fallback.
-- [outbox-65][mid] Keep the README's promise for the queue target: a relayed job sent twice (its row's delete failed, another pod sent it again after the lease) runs twice today (nvl-t619), since `enqueue` takes no key from the outbox id while `emit` and `call` do. Give the job the outbox id as its unique id (BullMQ `jobId`, a pg-boss id or a key that holds until finished), or let the worker drop a job whose `event-id` it finished; where pg-boss runs on the record's PostgreSQL, consider inserting the job in the caller's transaction with no relay.
-
-## payment
-
-### Future providers (2026-11-21)
-
 - [payment-2][np] Add the Turkish banks' virtual POS (Garanti BBVA Sanal POS, İş Bankası Sanal POS, Yapı
   Kredi Posnet) only if a model without card data on the server appears: their 3-D Secure models
   post the card number, the expiry and the CVC from the merchant, which decision 4 rules out (PCI
@@ -2014,9 +1827,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### Stores (the user, 2026-12-07)
 
-- [protect-60][mid] Attach the key store with `ProtectEntity` (`docs/stores.md`) instead of
-  `dataProtection.configure({ store: new EntityKeyStore() })`.
-
 ## pubsub
 
 - [pubsub-186][low] Add push delivery to pubsub-mono as broker-mono has it since 2026-11-28
@@ -2049,7 +1859,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
   queue-278, 2026-12-04): only PostgreSQL, MySQL and SQLite have its statements and DDL.
 - [queue-290][low] Let the outbox relay run in edge ticks (`scheduledRounds`), as `EntityLoopHost`
   does (after queue-278, 2026-12-04): today `QueueHost` starts it as a loop at bootstrap.
-- [queue-291][mid] Keep two applications in one database from relaying each other's jobs (nvl, vs-nestjs 2026-12-04): the race of the first job with the relay's `CREATE TABLE` is gone since `@leyyo/queue` 2.0.70 (the queue writes through `@leyyo/outbox`, whose table the schema step makes and whose start fails with `leyyo.outbox.missing-table`), but two services with the outbox `default` on the connection `main` share the rows of `leyyo_outbox`, and the table is set only in code (`OutboxSql` `table`). Give it an env key, or keep the application's name in the row and relay only its own.
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
@@ -2217,15 +2026,8 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [scheduler-326][low] Let `clear(runId)` close a run through the store's `abandon` (after
   scheduler-316, 2026-12-04): it still reads and `update`s, so a heartbeat that lands between the
   read and the write is overwritten.
-- [scheduler-327][mid] Free the run lock before the entity store closes at a stop (vs-nestjs
-  2026-12-04): a SIGTERM in the milliseconds a run ends closes the store first ("the lock of a run
-  could not be freed", `StoreUnavailableError`), so `scheduler:running:<job>` stays 30 s and the
-  next times and the misfire make-up are skipped; 3 of 14 stops.
 
 ### Stores (the user, 2026-12-07)
-
-- [scheduler-331][mid] Attach the scheduler store with `SchedulerRecords` (`docs/stores.md`)
-  instead of `.scheduler({ store })` of the timing providers; `schedulers.attachMemory` for tests.
 
 ## search
 
@@ -2454,9 +2256,6 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
   it needs `UploadOptions` in `@leyyo/common-http`.
 
 ### Stores (the user, 2026-12-07)
-
-- [server-523][mid] Attach the signed link stores with `SignedLinkSql` and `SignedLinkDocument`
-  (`docs/stores.md`) instead of `signedLinks.use(sqlSignedLinkStore('main'))`.
 
 - [server-562][hot] Find what the first minute adds (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono b4b470f, server 2.0.82): p99 at 60 s 4.00 against 2.95 ms (plain eager) and 4.15 against 3.21 (units, bundled); RSS grows 16–33 MB over the minute against 4–22; the first call of billing on the bundled eager row 3.1 ms median against 1.2.
   - Read 2026-12-11: the periodic work in the first minute is small (the loop watch ticks every 100 ms; `endpoint-memory` refresh; retries only on failures); the candidates are work done at the first call of a route (type expressions of types.json, the output plan, metrics children, lazy units) and the JIT. Needs a profile of the first minute (`--cpu-prof` and heap snapshots at 5 s and 60 s), run only when vs-nestjs is not measuring on the machine.
@@ -2829,12 +2628,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 - [webhook-163][low] Warn when `@VerifyWebhook` runs on its default in-memory id store in a deployment with more than one replica: a signed delivery that reaches two pods runs its handler twice (GitHub and Shopify sign the body without a timestamp). Point to a shared store with an atomic claim (`workspaces/receiver/src/verify-webhook.ts`, `webhook-id-store.ts`; the README says it already, nothing tells the developer at run time).
 
 ### Stores (the user, 2026-12-07)
-
-- [webhook-164][mid] Attach the webhook store with `WebhookRecords` (`docs/stores.md`) instead of
-  `webhooks.use(recordsWebhookStore(...))`.
-- [webhook-165][mid] Give the receiver a durable `WebhookIdStore` on the records
-  (`WebhookReceiverRecords`, `docs/stores.md`): today only the memory store exists, which serves
-  one pod, and the README leaves Redis or a table to the application.
 
 ## websocket
 

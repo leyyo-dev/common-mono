@@ -175,8 +175,12 @@ export const PlainText = defineValidator<PlainTextOptions | undefined>({
       singleLine: 'leyyo.rule.SingleLine',
     },
   },
-  message: 'Must be a text of {{min}} to {{max}} characters on {{lines}}',
-  variants: { 'at-least': 'Must be a text of at least {{min}} characters on {{lines}}' },
+  message: 'Must be a text of {{min}} to {{max}} characters',
+  variants: {
+    'at-least': 'Must be a text of at least {{min}} characters',
+    'one-line': 'Must be one line of {{min}} to {{max}} characters',
+    'one-line-at-least': 'Must be one line of at least {{min}} characters',
+  },
   properties: {
     'json-schema': (options) => ({
       ...(options?.min === undefined ? {} : { minLength: options.min }),
@@ -195,11 +199,13 @@ export const PlainText = defineValidator<PlainTextOptions | undefined>({
     if (!isShort && !isLong && !hasBreak) {
       return undefined;
     }
-    const lines = singleLine === true ? 'one line' : 'any lines';
-    // Without a maximum the range reads "at least"; without a minimum it starts at 1.
-    return max === undefined
-      ? { min: min ?? 1, lines, $variant: 'at-least' }
-      : { min: min ?? 1, max, lines };
+    // Without a maximum the range reads "at least"; without a minimum it starts at 1. Only a
+    // single-line text says so; any lines is no rule worth a word (common-1337).
+    const line = singleLine === true ? 'one-line' : undefined;
+    if (max === undefined) {
+      return { min: min ?? 1, $variant: line === undefined ? 'at-least' : `${line}-at-least` };
+    }
+    return { min: min ?? 1, max, ...(line === undefined ? {} : { $variant: line }) };
   },
 });
 

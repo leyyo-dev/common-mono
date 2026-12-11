@@ -8,6 +8,7 @@ import {
   config,
   DeveloperError,
   defineAslRules,
+  baggageBudget,
   propagation,
   token,
 } from '@leyyo/core';
@@ -20,8 +21,8 @@ interface TradeCtx {
 }
 
 const trade = defineAslRules<TradeCtx>('test.propagation.Ctx', {
-  locale: { type: 'leyyo.core.PlainText', propagate: true },
-  tenantId: { type: 'leyyo.core.PlainText', propagate: true, setOnce: true },
+  locale: { type: 'leyyo.core.PlainText', propagate: true, maxLength: 64 },
+  tenantId: { type: 'leyyo.core.PlainText', propagate: true, setOnce: true, maxLength: 64 },
   attempts: { type: 'leyyo.core.Integer', propagate: true },
   secret: 'leyyo.core.PlainText',
 });
@@ -120,7 +121,7 @@ describe('propagation', () => {
 
   test('[common-t924] an inbound filter of a field keeps, changes or drops the values from baggage', () => {
     const shop = defineAslRules<{ region: string }>('test.propagation.Shop', {
-      region: { type: 'leyyo.core.PlainText', propagate: true },
+      region: { type: 'leyyo.core.PlainText', propagate: true, maxLength: 8 },
     });
     aslInboundFilter(shop.tokens.region, (value) =>
       value === 'eu' || value === 'us' ? value.toUpperCase() : undefined,
@@ -145,7 +146,7 @@ describe('propagation', () => {
     asl.$test({}, () => {
       // leyyo-sample-start: common#5
       const caller = defineAslRules<CallerFields>('velo.orders.Caller', {
-        branchId: { type: 'leyyo.core.PlainText', setOnce: true, propagate: true },
+        branchId: { type: 'leyyo.core.PlainText', setOnce: true, propagate: true, maxLength: 36 },
         userName: { type: 'leyyo.core.PlainText', pii: true },
       });
 
@@ -228,7 +229,7 @@ describe('one rule on the field (site card propagate)', () => {
   test('[common-t929] a propagated field reaches the service a call calls; personal data stays', () => {
     // leyyo-sample-start: common#13
     const shop = defineAslRules<{ tenant: string; userId: string }>('velo.shop.Context', {
-      tenant: { type: 'leyyo.core.PlainText', propagate: true },
+      tenant: { type: 'leyyo.core.PlainText', propagate: true, maxLength: 36 },
       userId: { type: 'leyyo.core.PlainText', pii: true },
     });
 
@@ -246,5 +247,128 @@ describe('one rule on the field (site card propagate)', () => {
       return prices();
     });
     assert.equal(answer, 'prices of izmir');
+  });
+});
+
+describe('trust of a service by its token (common-1777)', () => {
+  afterEach(() => {
+    config.$testReset();
+  });
+
+  test('[common-t1829] an untrusted call holds its baggage until trustCaller; then it is from the platform', () => {
+    config.load({ sources: [testTool.source({}, 'env')] });
+    const seen = asl.run('http', () => {
+      propagation.fromInbound({ baggage: 'test.propagation.Ctx.locale=%22tr%22' });
+      const before = [trade.locale, propagation.isFromPlatform] as const;
+      propagation.trustCaller();
+      return [...before, trade.locale, propagation.isFromPlatform];
+    });
+    testMatch.same(seen, [undefined, false, 'tr', true]);
+  });
+
+  test('[common-t1830] a call never trusted drops its baggage; trustCaller reads it once and is a no-op outside a call', () => {
+    config.load({ sources: [testTool.source({}, 'env')] });
+    const outgoing: Record<string, string> = {};
+    const seen = asl.run('http', () => {
+      propagation.fromInbound({ baggage: 'test.propagation.Ctx.locale=%22tr%22' });
+      propagation.toHeaders(outgoing);
+      return trade.locale;
+    });
+    assert.equal(seen, undefined);
+    testMatch.same(outgoing, {});
+    propagation.trustCaller();
+    const twice = asl.run('http', () => {
+      propagation.fromInbound({ baggage: 'test.propagation.Ctx.locale=%22tr%22' });
+      propagation.trustCaller();
+      trade.set('locale', 'de');
+      propagation.trustCaller();
+      return trade.locale;
+    });
+    assert.equal(twice, 'de');
+  });
+});
+
+describe('bounded propagated fields (common-1790)', () => {
+  afterEach(() => {
+    config.$testReset();
+  });
+
+  test('[common-t1831] a value past maxLength or maxItems is refused when set and skipped from baggage', () => {
+    const lab = defineAslRules<{ code: string; tags: string[] }>('test.propagation.Lab', {
+      code: { type: 'leyyo.core.PlainText', propagate: true, maxLength: 4 },
+      tags: { type: 'List<leyyo.core.PlainText>', propagate: true, maxLength: 3, maxItems: 2 },
+    });
+    asl.$test({}, () => {
+      for (const set of [
+        () => {
+          lab.set('code', 'abcde');
+        },
+        () => {
+          lab.set('tags', ['a', 'b', 'c']);
+        },
+        () => {
+          lab.set('tags', ['abcd']);
+        },
+      ]) {
+        assert.equal(testTool.codeOf(set), 'leyyo.core.asl.over-limit');
+      }
+      lab.setAll({ code: 'abcd', tags: ['abc', 'de'] });
+      propagation.fromHeaders({ baggage: 'test.propagation.Lab.code=%22toolong%22' });
+      assert.equal(lab.code, 'abcd');
+    });
+    asl.$test({}, () => {
+      propagation.fromHeaders({ baggage: 'test.propagation.Lab.code=%22toolong%22' });
+      assert.equal(lab.code, undefined);
+    });
+    assert.equal(
+      testTool.codeOf(() =>
+        defineAslRules<{ x: string }>('test.propagation.BadLimit', {
+          x: { type: 'leyyo.core.PlainText', maxLength: -1 },
+        }),
+      ),
+      'leyyo.core.asl.invalid-limit',
+    );
+  });
+
+  test('[common-t1832] the worst case counts JSON, then percent-encoding: 9 bytes a unit, plus key, = and ,', () => {
+    defineAslRules<{ id: string; on: boolean; ids: string[] }>('test.propagation.Sized', {
+      id: { type: 'leyyo.core.PlainText', propagate: true, maxLength: 10 },
+      on: { type: 'boolean', propagate: true },
+      ids: { type: 'leyyo.core.PlainText[]', propagate: true, maxLength: 2, maxItems: 3 },
+    });
+    const sizes = new Map(baggageBudget.sizes().map((s) => [s.key, s.bytes]));
+    const entry = (key: string, value: number): number => key.length + 1 + value + 1;
+    assert.equal(
+      sizes.get('test.propagation.Sized.id'),
+      entry('test.propagation.Sized.id', 6 + 90),
+    );
+    assert.equal(sizes.get('test.propagation.Sized.on'), entry('test.propagation.Sized.on', 5));
+    // [, three texts of 2 units, two commas, ]: 6 + 3 * 24 + 2 * 3.
+    assert.equal(sizes.get('test.propagation.Sized.ids'), entry('test.propagation.Sized.ids', 84));
+    // A real worst case never passes the count: a 3-byte character and a quote.
+    const worst = encodeURIComponent(JSON.stringify('\u2028'.repeat(9) + '"')).length;
+    assert.ok(worst <= 6 + 90);
+  });
+
+  test('[common-t1833] the start refuses an unbounded field and a sum past PROPAGATION_MAX_BYTES, naming each field', () => {
+    const full = testTool.errorOf(() => {
+      baggageBudget.check(10);
+    });
+    assert.ok(full instanceof DeveloperError);
+    assert.equal(full.code, 'leyyo.core.propagation.over-budget');
+    assert.match(String(full.params['fields']), /leyyo\.core\.Call\.locale: \d+/);
+    baggageBudget.check(8192);
+    defineAslRules<{ note: string }>('test.propagation.Loose', {
+      note: { type: 'leyyo.core.PlainText', propagate: true },
+    });
+    const loose = testTool.errorOf(() => {
+      baggageBudget.check();
+    });
+    assert.ok(loose instanceof DeveloperError);
+    assert.equal(loose.code, 'leyyo.core.propagation.unbounded');
+    assert.match(
+      String(loose.params['fields']),
+      /test\.propagation\.Loose\.note at \$: a text without maxLength/,
+    );
   });
 });

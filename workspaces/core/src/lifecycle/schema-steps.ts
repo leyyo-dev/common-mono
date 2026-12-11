@@ -23,7 +23,10 @@ export class SchemaConfig {
 export interface SchemaStep {
   /** Its name, the package's area: `entity`, `delayed`. */
   readonly name: string;
-  /** What it would make, one line per collection or table with its indexes, for `--dry-run`. */
+  /**
+   * What it would make, one line per collection or table with its indexes, for `--dry-run`: only
+   * what is missing where the step can tell; none prints `up to date`.
+   */
   plan(): readonly string[] | Promise<readonly string[]>;
   /** Makes what is missing and leaves what exists; may run again and on several pods. */
   apply(): Promise<void>;
@@ -153,8 +156,11 @@ class SchemaStepsImpl implements SchemaSteps {
     for (const step of steps) {
       if (isDryRun) {
         const lines = await step.plan();
+        // Nothing is changed by a dry run; the header says what the step would do (outbox-63).
         process.stdout.write(
-          `${step.name} --dry-run: nothing changed\n${lines.map((l) => `  ${l}\n`).join('')}`,
+          lines.length === 0
+            ? `${step.name} --dry-run: up to date\n`
+            : `${step.name} --dry-run: would run ${String(lines.length)} statement${lines.length === 1 ? '' : 's'}\n${lines.map((l) => `  ${l}\n`).join('')}`,
         );
       } else {
         await step.apply();

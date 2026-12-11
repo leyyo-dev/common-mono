@@ -9,6 +9,8 @@ import {
   config,
   developerTodos,
   DeveloperError,
+  developerWarnings,
+  logger,
   testResets,
   typeRecords,
 } from '@leyyo/core';
@@ -87,5 +89,61 @@ describe('developer to-dos', () => {
     const [first = '', second = ''] = fs.readFileSync(developerTodos.path, 'utf8').split('\n## ');
     assert.match(first, /\n\nSee https:\/\/leyyo\.dev\/e-leyyo\.core\.asl\.no-context\/\n/);
     assert.ok(!second.includes('See '));
+  });
+
+  test('[common-t1825] a developer error on a log line, also as a cause, is written once with its key, where, hint and fix', () => {
+    local(true);
+    const log = logger.named('test.todos');
+    const make = (): DeveloperError =>
+      new DeveloperError('test.todo.no-provider', 'Orders has no provider', {
+        where: 'src/orders.ts:3',
+        hint: 'nothing provides it',
+        fix: 'container.provide(Orders, { useValue: orders })',
+      });
+    log.error('handler failed', make());
+    // A second call fails the same way: one entry.
+    log.error('handler failed', make());
+    log.error('handler failed', new BaseError('wrapped', { $causes: [make()] }));
+    log.warn('a plain one', new BaseError('not for the developer'));
+    const text = fs.readFileSync(developerTodos.path, 'utf8');
+    assert.equal(text.split('\n## ').length, 1);
+    assert.match(text, /DeveloperError: Orders has no provider/);
+    assert.match(text, /\n- Key: `test\.todo\.no-provider`\n- Where: src\/orders\.ts:3\n/);
+    assert.match(text, /\n- Hint: nothing provides it\n- Fix:\n\n```text\ncontainer\.provide/);
+    assert.ok(!text.includes('not for the developer'));
+  });
+
+  test('[common-t1826] a developer warning is written with its key, hint and fix and no stack; a repeat is not', () => {
+    local(true);
+    for (let index = 0; index < 2; index++) {
+      developerWarnings.warn('test.todo.warned', 'a setting is discouraged', {
+        where: 'src/main.ts:9',
+        hint: 'it works but costs',
+        fix: 'remove it',
+      });
+    }
+    const text = fs.readFileSync(developerTodos.path, 'utf8');
+    assert.equal(text.split('\n## ').length, 1);
+    assert.match(text, /DeveloperWarning: a setting is discouraged/);
+    assert.match(
+      text,
+      /- Key: `test\.todo\.warned`\n- Where: src\/main\.ts:9\n- Hint: it works but costs/,
+    );
+    assert.ok(!text.includes('```text\nDeveloperWarning'));
+  });
+
+  test('[common-t1827] a problem found before the config is loaded waits for the start of a developer machine', () => {
+    developerTodos.write(new DeveloperError('test.todo.early', 'found while importing'));
+    assert.equal(fs.existsSync(developerTodos.path), false);
+    local(true);
+    developerTodos.clear();
+    assert.match(fs.readFileSync(developerTodos.path, 'utf8'), /found while importing/);
+  });
+
+  test('[common-t1828] on a server no developer error of a log line and no warning is written', () => {
+    local(false);
+    logger.named('test.todos').error('failed', new DeveloperError('test.todo.server', 'x'));
+    developerWarnings.warn('test.todo.server', 'y');
+    assert.equal(fs.existsSync(developerTodos.path), false);
   });
 });

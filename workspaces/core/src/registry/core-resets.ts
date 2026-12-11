@@ -18,6 +18,7 @@ import { deprecationMarks } from './deprecation-marks.ts';
 import { scheduledRounds } from '../lifecycle/scheduled-rounds.ts';
 import { shutdownSignals } from '../lifecycle/shutdown-signals.ts';
 import { tasks } from '../lifecycle/tasks.ts';
+import { developerTodos } from '../log/developer-todos.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
 import { logger } from '../log/logger.ts';
 import { drainNeeds } from '../infra/drain-needs.ts';
@@ -88,6 +89,9 @@ testResets.register('leyyo.core.drain-needs', () => {
 });
 testResets.register('leyyo.core.developer-warnings', () => {
   developerWarnings.$testReset();
+});
+testResets.register('leyyo.core.developer-todos', () => {
+  developerTodos.$testReset();
 });
 testResets.register('leyyo.core.logger', () => {
   logger.$testReset();

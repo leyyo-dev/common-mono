@@ -19,6 +19,11 @@ const INDENT = '    ';
 const FIRST_FRAME = /\n\s+at /;
 const NODE_FRAME = /^\s+at (?:.*\()?node:/;
 const OMITTED = /\n {4}\.\.\. (\d+) causes? omitted$/;
+/**
+ * The `node:` frames a cause keeps when it has no other frame (an error of `node:net` raised in
+ * a callback of Node itself): where it failed, instead of a section without frames (common-1747).
+ */
+const MAX_NODE_FRAMES_KEPT = 3;
 /** Builds the lazy stacks of errors, with their "Caused by" and "Suppressed" sections. */
 export interface StackTool {
   /**
@@ -75,7 +80,7 @@ class StackToolImpl implements StackTool {
     seenErrors.add(error);
     // V8 writes "Error" for classes that never set `name`; use the class name like toJSON does.
     const header = this._formatHeader(kindTool.getName(error), error.message);
-    const stack = this._filterNodeFrames(error.stack);
+    const stack = this._causeFrames(error.stack);
     const ownStack =
       stack === undefined ? header : this._renameHeader(stack, error.name, kindTool.getName(error));
     const nextCause = error.cause;
@@ -119,6 +124,27 @@ class StackToolImpl implements StackTool {
       return stack;
     }
     return newName + stack.slice(oldName.length);
+  }
+
+  /**
+   * The stack of a cause without the frames of Node's own modules, unless they are all it has:
+   * then its first `node:` frames stay, so the place it failed shows (common-1747).
+   */
+  private _causeFrames(stack?: string): string | undefined {
+    const filtered = this._filterNodeFrames(stack);
+    if (stack === undefined || filtered === undefined || FIRST_FRAME.test(filtered)) {
+      return filtered;
+    }
+    const lines = stack.split('\n');
+    const firstFrame = lines.findIndex((line) => NODE_FRAME.test(line));
+    if (firstFrame === -1) {
+      return filtered;
+    }
+    const kept = lines
+      .slice(firstFrame)
+      .filter((line) => NODE_FRAME.test(line))
+      .slice(0, MAX_NODE_FRAMES_KEPT);
+    return [...lines.slice(0, firstFrame), ...kept].join('\n');
   }
 
   /** Removes frames coming from Node's own modules (prefixed with `node:`). */

@@ -56,9 +56,9 @@ describe('connections', () => {
     const failing = testTool.rejectionOf(
       connections.start({ ...spec('gone', gone), isEager: true }),
     );
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(40_000);
     assert.ok((await failing) instanceof TestUnavailableError);
-    assert.ok(gone.opens >= 4);
+    assert.ok(gone.opens >= 6);
   });
 
   test('[common-t366] an optional one is logged down once, tried again in the background and logged back', async () => {
@@ -621,8 +621,9 @@ describe('connections opened on first use', () => {
     assert.equal(state.opens, 2);
   });
 
-  test('[common-t1483] readiness counts an idle connection healthy without asking its server', async () => {
+  test('[common-t1483] readiness counts an idle optional connection healthy without asking its server', async () => {
     const infra = testTool.infra();
+    connections.markOptional('test-area', 'main');
     const connection = await connections.start(lazySpec('main', { isDown: false, opens: 0 }));
     let asked = 0;
     healthChecks.register({
@@ -645,6 +646,31 @@ describe('connections opened on first use', () => {
     await connection.ensureOpen();
     await assert.rejects(check.check(new AbortController().signal), TestUnavailableError);
     assert.equal(asked, 1);
+  });
+
+  test('[common-t1819] readiness opens an idle required connection: a server that is down reads DOWN before the first call', async () => {
+    const infra = testTool.infra();
+    const state = { isDown: true, opens: 0 };
+    const connection = await connections.start(lazySpec('main', state));
+    assert.equal(connection.isIdle, true);
+    let asked = 0;
+    healthChecks.register({
+      name: 'test-main',
+      connection,
+      check: () => {
+        asked += 1;
+        return Promise.resolve();
+      },
+    });
+    const check = infra.checks.get('test-main');
+    assert.ok(check !== undefined);
+    await assert.rejects(check.check(new AbortController().signal), TestUnavailableError);
+    assert.equal(state.opens, 1);
+    assert.equal(asked, 0);
+    state.isDown = false;
+    await check.check(new AbortController().signal);
+    assert.equal(asked, 1);
+    assert.equal(connection.isIdle, false);
   });
 
   test('[common-t1484] an inbound user of an outbound connection is a developer error; an optional first use that fails marks it down', async () => {

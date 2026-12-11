@@ -1,19 +1,28 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  cast,
+  checkRule,
   config,
   definePipe,
+  defineValidator,
   Field,
   knownPii,
+  localizeError,
   logger,
+  MapErrorTextSource,
   MultipleError,
   parseInput,
   Pii,
+  PlainText,
   TooManyIssuesError,
+  transform,
+  tryCast,
   TypeMismatchError,
   ValidationError,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
+import { transformShared } from '../src/pipeline/output.ts';
 
 afterEach(() => {
   logger.$testReset();
@@ -195,5 +204,171 @@ describe('the problems of one input', () => {
     assert.equal(stack.match(/Suppressed: /g)?.length, 5);
     assert.ok(stack.includes('    ... 35 more suppressed'));
     assert.equal(stack.includes('item 5'), false);
+  });
+});
+
+describe('casts and 422 messages', () => {
+  /** The messages of the items of the `ValidationError` that `run` throws. */
+  function messagesOf(run: () => unknown): string[] {
+    const error = testTool.errorOf(run);
+    assert.ok(error instanceof ValidationError);
+    return error.items.map((item) => item.message);
+  }
+
+  test('[common-t1837] a date is read strictly: no rollover, and a date-time without an offset is UTC', () => {
+    const offCalendar = [
+      '2020-02-30',
+      '2021-02-29',
+      '2020-13-01',
+      '2020-00-10',
+      '2020-01-01T24:00',
+    ];
+    for (const text of offCalendar) {
+      const result = tryCast(text, 'date');
+      assert.equal(result.ok, false, text);
+      testMatch.like(result.error.items[0]?.params, { reason: 'not on the calendar' });
+    }
+    assert.equal(tryCast('2020-01-01T10:00+24:00', 'date').ok, false);
+    testMatch.same(cast('2020-02-29', 'date'), new Date(Date.UTC(2020, 1, 29)));
+    testMatch.same(cast('2020-01-01T10:00', 'date'), new Date('2020-01-01T10:00:00Z'));
+    testMatch.same(cast('2020-01-01 10:00:30.25', 'date'), new Date('2020-01-01T10:00:30.250Z'));
+    testMatch.same(cast('2020-01-01T10:00:00+0300', 'date'), new Date('2020-01-01T07:00:00Z'));
+    testMatch.same(cast('2020-01-01t10:00:00-01:30', 'date'), new Date('2020-01-01T11:30:00Z'));
+    testMatch.same(cast('2020-01-01t10:00z', 'date'), new Date('2020-01-01T10:00:00Z'));
+    assert.equal(cast<Date>('0050-06-01', 'date').getUTCFullYear(), 50);
+  });
+
+  test('[common-t1838] a bigint text longer than 400 characters is refused before BigInt reads it', () => {
+    assert.equal(cast(`-${'9'.repeat(399)}`, 'bigint'), -(10n ** 399n - 1n));
+    const result = tryCast('9'.repeat(1_000_000), 'bigint');
+    assert.equal(result.ok, false);
+    testMatch.like(result.error.items[0]?.params, { reason: 'longer than 400 characters' });
+  });
+
+  test('[common-t1839] the top message of a type problem says why: an empty text, a list too long', () => {
+    class Extras {
+      @Field('leyyo.core.PlainText[]')
+      extras!: string[];
+    }
+    assert.deepEqual(
+      messagesOf(() => parseInput({ extras: ['a', '  '] }, Extras)),
+      ['Expected leyyo.core.PlainText at $.extras[1], got string (empty)'],
+    );
+    assert.deepEqual(
+      messagesOf(() => parseInput({ extras: ['a', 'b'] }, Extras, { maxItems: 1 })),
+      ['Expected Array<…> at $.extras, got array (more than 1 items)'],
+    );
+    // Without a reason the sentence stays as it was; a translation has a text for each.
+    const error = testTool.errorOf(() => parseInput({ extras: 5 }, Extras, { strict: true }));
+    assert.ok(error instanceof ValidationError);
+    const [item] = error.items;
+    assert.ok(item instanceof TypeMismatchError);
+    assert.equal(item.message, 'Expected Array<…> at $.extras, got number');
+    const texts = new MapErrorTextSource({
+      tr: {
+        'leyyo.core.TypeMismatchError': '{{path}} alanında {{expected}} bekleniyordu',
+        'leyyo.core.TypeMismatchError#reason': '{{path}}: {{reason}}',
+      },
+    });
+    const empty = testTool.errorOf(() => parseInput({ extras: [''] }, Extras));
+    assert.ok(empty instanceof ValidationError);
+    assert.equal(
+      localizeError(empty.items[0] as TypeMismatchError, 'tr', texts),
+      '$.extras[0]: empty',
+    );
+    assert.equal(localizeError(item, 'tr', texts), '$.extras alanında Array<…> bekleniyordu');
+  });
+
+  test('[common-t1840] the depth problem of a free object names the level where the limit was passed', () => {
+    class Options {
+      @Field('Record<string, unknown>')
+      options!: Record<string, unknown>;
+    }
+    const body = { options: { a: nested(20, (inner) => ({ b: [inner] }), 'leaf') } };
+    const [message] = messagesOf(() => parseInput(body, Options, { maxDepth: 6 }));
+    assert.equal(
+      message,
+      'Expected unknown at $.options.a.b[0].b[0].b, got array (deeper than 6 levels)',
+    );
+  });
+
+  test('[common-t1841] PlainText says one line only when the rule asks for it', () => {
+    class Named {
+      @Field('leyyo.core.PlainText<{ min: 3, max: 20 }>')
+      name!: string;
+      @Field('leyyo.core.PlainText<{ min: 3, max: 20, singleLine: true }>')
+      title!: string;
+      @Field('leyyo.core.PlainText<{ min: 3, singleLine: true }>')
+      note!: string;
+    }
+    assert.deepEqual(
+      messagesOf(() => parseInput({ name: 'ab', title: 'a\nb', note: 'x' }, Named)),
+      [
+        'Must be a text of 3 to 20 characters',
+        'Must be one line of 3 to 20 characters',
+        'Must be one line of at least 3 characters',
+      ],
+    );
+    assert.equal(
+      checkRule(PlainText({ min: 3 }), 'ab')[0]?.message,
+      'Must be a text of at least 3 characters',
+    );
+  });
+
+  test('[common-t1842] the strings of a @Pii list or record are learnt as personal data', () => {
+    class Contacts {
+      @Field('leyyo.core.PlainText[]')
+      @Pii()
+      emails!: string[];
+      @Field('Record<string, leyyo.core.PlainText>')
+      @Pii({ mask: 'partial' })
+      phones!: Record<string, string>;
+      @Field('Set<leyyo.core.PlainText>')
+      @Pii({ mask: 'full' })
+      names!: Set<string>;
+    }
+    parseInput(
+      {
+        emails: ['ada@example.org', 'bo@example.org'],
+        phones: { home: 'Home line A-1' },
+        names: ['Ada Corvelli'],
+      },
+      Contacts,
+    );
+    for (const value of ['ada@example.org', 'bo@example.org', 'Home line A-1', 'Ada Corvelli']) {
+      assert.equal(knownPii.has(value), true, value);
+    }
+  });
+
+  test('[common-t1843] the response copy stops at 256 levels instead of overflowing the stack', () => {
+    class Echo {
+      @Field('unknown')
+      meta: unknown;
+    }
+    const echo = Object.assign(new Echo(), { meta: nested(4_000, (inner) => [inner], 'leaf') });
+    for (const copy of [transform(echo, 'response'), transformShared(echo)]) {
+      let level: unknown = (copy as Echo).meta;
+      let depth = 1;
+      while (Array.isArray(level)) {
+        level = (level as unknown[])[0];
+        depth++;
+      }
+      assert.equal(level, '[Deep]');
+      assert.equal(depth, 256);
+    }
+    const shallow = Object.assign(new Echo(), { meta: nested(200, (inner) => [inner], 'leaf') });
+    assert.equal(JSON.stringify(transform(shallow, 'response')).includes('[Deep]'), false);
+  });
+
+  test('[common-t1844] checkRule collects at most maxIssues violations', () => {
+    const Short = defineValidator<number>({
+      fqn: 'hostile-test.Short',
+      message: 'At most {{max}}',
+      check: (value, max) =>
+        typeof value === 'string' && value.length > max ? { max } : undefined,
+    });
+    const items = Array.from({ length: 10_000 }, () => 'too long');
+    assert.equal(checkRule(Short.items(1), items).length, 100);
+    assert.equal(checkRule(Short.items(1), items, { maxIssues: 3 }).length, 3);
   });
 });

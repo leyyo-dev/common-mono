@@ -396,6 +396,31 @@ describe('logger', () => {
     testMatch.same(lines[0]?.fields, { owner: '[Redacted]' });
   });
 
+  test('[common-t1852] a secret stays masked also where a mapping reads it clear', () => {
+    const lines = logger.$testCapture();
+    const apiKey = token<string>('test.log.apiKey');
+    const values = new Map<Token<unknown>, unknown>([[apiKey, 'k-123']]);
+    setCallScope({
+      isActive: true,
+      correlationId: 'corr-1',
+      run: (_kind, fn) => fn(),
+      set: () => undefined,
+      find: <T>(key: Token<T>) => values.get(key) as T | undefined,
+      has: (key) => values.has(key),
+      isPii: (key) => key === apiKey,
+      isSecret: (key) => key === apiKey,
+    });
+    MapSchemaProvider.create()
+      .schema({
+        context: (read, to) => {
+          to.value('key', read(apiKey, { isClear: true }));
+        },
+      })
+      .attach();
+    logger.info('in context');
+    testMatch.same(lines[0]?.mapped, { key: '[Redacted]' });
+  });
+
   test('[common-t841] one writer per process, with its own text line; a failing writer never throws', () => {
     const written: string[] = [];
     logger.setFormat('text');
@@ -740,6 +765,95 @@ describe('logger', () => {
       ['a', 'b'],
     );
     assert.ok(!Object.keys(root).includes(String(ERROR_LOGGED)));
+  });
+
+  test('[common-t1820] a wrapped node:net error keeps its safe fields in the causes entry; the rest stays sensitive', () => {
+    const lines = logger.$testCapture();
+    const net = Object.assign(new Error('connect ECONNREFUSED 10.0.3.7:5432'), {
+      code: 'ECONNREFUSED',
+      errno: -61,
+      syscall: 'connect',
+      address: '10.0.3.7',
+      port: 5432,
+      path: '/home/someone/upload.csv',
+      query: 'SELECT * FROM users WHERE token = $1',
+      info: { detail: 'kept out' },
+    });
+    class DbDownError extends BaseError {}
+    const wrapped = DbDownError.from(net, 'the database cannot be reached');
+    logger.error('save failed', wrapped);
+    testMatch.same(lines[0]?.error?.causes, [
+      {
+        name: 'Error',
+        message: 'connect ECONNREFUSED 10.0.3.7:5432',
+        fields: {
+          code: 'ECONNREFUSED',
+          errno: -61,
+          syscall: 'connect',
+          address: '10.0.3.7',
+          port: 5432,
+        },
+      },
+    ]);
+    // Never in the params, so never in an answer; still in sensitive, as before.
+    assert.equal(lines[0]?.error?.params, undefined);
+    assert.equal(wrapped.toPublicJSON().params['code'], undefined);
+    testMatch.like(wrapped.sensitive, {
+      code: 'ECONNREFUSED',
+      path: '/home/someone/upload.csv',
+      query: 'SELECT * FROM users WHERE token = $1',
+    });
+    const first = lines[0];
+    assert.ok(first !== undefined);
+    const text = renderText(first);
+    assert.ok(
+      text.includes(
+        'caused by: Error: connect ECONNREFUSED 10.0.3.7:5432 (code=ECONNREFUSED errno=-61 syscall=connect address=10.0.3.7 port=5432)',
+      ),
+      text,
+    );
+  });
+
+  test('[common-t1821] a native error logged as it is writes its safe fields; a leyyo error has none', () => {
+    const lines = logger.$testCapture();
+    const dns = Object.assign(new Error('getaddrinfo ENOTFOUND db.internal'), {
+      code: 'ENOTFOUND',
+      syscall: 'getaddrinfo',
+      hostname: 'db.internal',
+      headers: { authorization: 'Bearer abcdefghijklmnopqrstuvwxyz' },
+    });
+    logger.error('lookup failed', dns);
+    logger.error('plain', new BaseError('boom'));
+    testMatch.same(lines[0]?.error?.fields, {
+      code: 'ENOTFOUND',
+      syscall: 'getaddrinfo',
+      hostname: 'db.internal',
+    });
+    assert.equal(lines[1]?.error?.fields, undefined);
+  });
+
+  test('[common-t1822] a cause raised inside Node keeps its first node: frames in the stack', () => {
+    const net = new Error('connect ECONNREFUSED 10.0.3.7:5432');
+    net.stack = [
+      'Error: connect ECONNREFUSED 10.0.3.7:5432',
+      '    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)',
+      '    at TCPConnectWrap.callbackTrampoline (node:internal/async_hooks:130:17)',
+      '    at a (node:internal/a:1:1)',
+      '    at b (node:internal/b:1:1)',
+    ].join('\n');
+    const stack = BaseError.from(net, 'the database cannot be reached').stack ?? '';
+    const section = stack.split('\nCaused by: ')[1] ?? '';
+    assert.ok(section.includes('(node:net:1611:16)'), stack);
+    assert.ok(section.includes('(node:internal/a:1:1)'), stack);
+    assert.ok(!section.includes('(node:internal/b:1:1)'), stack);
+    // A cause with frames of its own still drops the node: ones.
+    const own = new Error('own');
+    own.stack = ['Error: own', '    at f (/srv/app/f.js:1:1)', '    at g (node:net:1:1)'].join(
+      '\n',
+    );
+    const ownSection = (BaseError.from(own).stack ?? '').split('\nCaused by: ')[1] ?? '';
+    assert.ok(ownSection.includes('/srv/app/f.js:1:1'), ownSection);
+    assert.ok(!ownSection.includes('node:net'), ownSection);
   });
 
   test('[common-t851] stacks are written as they are, or shaped by a stack package', () => {

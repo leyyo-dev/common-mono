@@ -76,7 +76,8 @@ function paramText(value: unknown): string {
 /**
  * Returns the message of `error` in `locale`. The template is looked up by the key of a developer
  * error, the validator of a rule violation (`rule`, first with its `$variant`: `Integer#at-least`),
- * the FQN of the error's class, then its name;
+ * the FQN of the error's class, then its name, each first with the error's `$variant`
+ * (`TypeMismatchError#reason`);
  * the error's own message is used when none is found.
  */
 export function localizeError(error: BaseError, locale: string, source: ErrorTextSource): string {
@@ -98,11 +99,16 @@ export function findErrorText(
 ): string | undefined {
   const rule = error.params['rule'];
   const variant = error.params['$variant'];
+  const fqn = peekFqn(error.constructor);
+  const hasVariant = typeof variant === 'string';
   const keys = [
     error instanceof DeveloperError ? error.code : undefined,
-    typeof rule === 'string' && typeof variant === 'string' ? `${rule}#${variant}` : undefined,
+    typeof rule === 'string' && hasVariant ? `${rule}#${variant}` : undefined,
     typeof rule === 'string' ? rule : undefined,
-    peekFqn(error.constructor),
+    // An error of a class with more than one sentence (`TypeMismatchError#reason`).
+    fqn !== undefined && hasVariant ? `${fqn}#${variant}` : undefined,
+    hasVariant ? `${error.name}#${variant}` : undefined,
+    fqn,
     error.name,
   ];
   let template: string | undefined;

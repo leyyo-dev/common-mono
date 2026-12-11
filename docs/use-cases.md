@@ -844,7 +844,7 @@ repository has them (about 830, 2026-11-09).
 DeveloperError [leyyo.core.handler.invalid-output, developer]: OrderController.get returned a value
 that does not match its @Output
   where: src/orders/order.controller.ts:42
-  why:   The handler's return value is cast to its @Output type; ...
+  hint:  The handler's return value is cast to its @Output type; ...
   fix:   Fix in what OrderController.get returns, or in its @Output type:
          $.total: expected number, got string
 ```
@@ -1506,7 +1506,7 @@ interface TenantFields {
 }
 
 export const tenant = defineAslRules<TenantFields>('velo.Tenant', {
-  id: { type: 'leyyo.core.PlainText', setOnce: true, propagate: true },
+  id: { type: 'leyyo.core.PlainText', setOnce: true, propagate: true, maxLength: 36 },
   userName: { type: 'leyyo.core.PlainText', pii: true },
 });
 

@@ -13,6 +13,7 @@
   "leyyo.http.HttpFilterRequest.query": "2.0.0",
   "leyyo.http.HttpFilterRequest.where": "2.0.0",
   "leyyo.http.HttpList": "2.0.0",
+  "leyyo.http.HttpList.actions": "2.0.0",
   "leyyo.http.HttpList.items": "2.0.0",
   "leyyo.http.HttpList.of": "2.0.0",
   "leyyo.http.HttpList.pagination": "2.0.0",

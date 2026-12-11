@@ -52,7 +52,7 @@ LockRecords.create('audit').configure({ store: 'audit', collection: 'audit_locks
 | delayed             | `DelayedStore`                                    | `delayedJobs.use(recordsDelayedStore({ store }))`           | records, memory                          | delayed-107   |
 | webhook (sending)   | `WebhookStore`                                    | `webhooks.use(recordsWebhookStore({ store }))`              | records, memory                          | webhook-164   |
 | webhook (receiving) | `WebhookIdStore`                                  | the receiver's `ids` option                                 | memory only                              | webhook-165   |
-| flow engine         | `RunStore`, `BlueprintStore`, `TaskStore`, tables | `flowEngine.use({ ... })`, `flowTasks.use(...)`             | flow-records (runs), flow-entity, memory | flow-269      |
+| flow engine         | `RunStore`, `BlueprintStore`, `TaskStore`, tables | `FlowRunRecords.create(name).configure({ store }).attach()` | flow-records (runs), flow-entity, memory | —             |
 | flow saga           | `RunStore` of the saga                            | `sagas.use({ ... })`                                        | memory only                              | flow-270      |
 | signed links        | `SignedLinkStore`                                 | `signedLinks.use(sqlSignedLinkStore('main'))`               | link-sql, link-document, memory          | server-523    |
 | idempotency         | `IdempotencyStore`                                | `idempotency.use(...)`                                      | records, memory                          | caller-361    |
@@ -60,7 +60,7 @@ LockRecords.create('audit').configure({ store: 'audit', collection: 'audit_locks
 | chunked uploads     | `ChunkStore`                                      | `ChunkedUploader.create().store(recordsChunkStore(...))`    | records, memory                          | file-181      |
 | data protection     | `ProtectionKeyStore`                              | `dataProtection.configure({ store: new EntityKeyStore() })` | protect-entity, memory                   | protect-60    |
 | broker consumers    | none: no inbox                                    | —                                                           | —                                        | broker-433    |
-| entity              | its own outbox                                    | inside its entity store                                     | moves onto `@leyyo/outbox` (entity-800)  | entity-800    |
+| entity              | `OutboxStore` (`EntityOutboxStore`)               | `EntityOutbox.create().configure({ broker }).attach()`      | records (`@leyyo/entity/outbox`)         | —             |
 
 Not in the convention:
 

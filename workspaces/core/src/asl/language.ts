@@ -6,11 +6,14 @@ import { languageTags } from './language-tags.ts';
 
 /**
  * The context fields of the call's language and locale; their tokens are
- * `leyyo.core.Call.language` and `leyyo.core.Call.locale`.
+ * `leyyo.core.Call.language` and `leyyo.core.Call.locale`. Both are propagated, so both are
+ * bounded: a language subtag has at most 8 letters, and a tag of 35 characters is the length
+ * BCP 47 asks every implementation to take (a longer locale is refused when set).
+ * @see BCP 47 (RFC 5646 2.1, 4.4.1)
  */
 const call = defineAslRules<{ language: string; locale: string | undefined }>('leyyo.core.Call', {
-  language: { type: 'leyyo.core.PlainText', propagate: true },
-  locale: { type: 'leyyo.core.PlainText', propagate: true },
+  language: { type: 'leyyo.core.PlainText', propagate: true, maxLength: 8 },
+  locale: { type: 'leyyo.core.PlainText', propagate: true, maxLength: 35 },
 });
 
 /** The accepted tag of a value from an incoming call; `undefined` drops it, as `set` refuses it. */

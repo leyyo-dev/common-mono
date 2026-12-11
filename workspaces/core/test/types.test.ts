@@ -453,7 +453,7 @@ describe('errors and paths', () => {
     }
     testMatch.same(
       issuesOf(() => cast({ extra: deep }, 'Record<string, unknown>', { maxDepth: 8 })),
-      ['$.extra unknown'],
+      ['$.extra.next.next.next.next.next.next.next.next unknown'],
     );
     const shallow = { a: { b: 1 } };
     assert.equal(

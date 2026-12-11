@@ -38,10 +38,11 @@ import { LifecycleHookError } from './lifecycle-hook.error.ts';
 import { LifecycleTimeoutError } from './lifecycle-timeout.error.ts';
 import { DEFAULT_STOP_TIMEOUT_MS, LifecycleConfig } from '../config/lifecycle.config.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
-import { findByFqn } from '../registry/fqn.ts';
 import { checkRecordRules } from '../pipeline/rules.ts';
+import { handlerTypes } from '../handler/handler-types.ts';
 import { variants } from '../pipeline/variants.ts';
 import { metadataKey } from '../registry/metadata-key.ts';
+import { injectRecords } from '../di/inject-records.ts';
 import { developerTodos } from '../log/developer-todos.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
 import { MAX_TIMER_MS } from '../constants.ts';
@@ -424,11 +425,12 @@ export class Lifecycle {
       // A cycle of inject() reads fails the start, not the first call that creates its classes,
       // also for lazy classes nothing creates now (common-1714); found from the records of
       // `leyyo gen`, without creating anything.
-      this._container.$leyyo.checkCycles((cls) =>
-        typeRecords.injectsOf(cls).flatMap((fqn) => {
-          const target = findByFqn(fqn);
-          return typeof target === 'function' ? [target as AnyClass] : [];
-        }),
+      // A class without an FQN is recorded by its name; a missing records file is said
+      // (common-1778).
+      const reads = injectRecords.read();
+      this._container.$leyyo.checkCycles(
+        (cls) => reads.classesOf(cls),
+        (owner, target) => reads.whereOf(owner, target),
       );
       // An async provider that never settles cannot hold the start: it has the time of a hook.
       await this._container.init(undefined, { factoryTimeoutMs: this._hookTimeoutMs });
@@ -467,8 +469,12 @@ export class Lifecycle {
       metadataKey.check();
       // A union whose members cannot be told apart fails the start, not the first call.
       variants.check(this._registry);
+      // So does a type name of a mounted handler's input or output, or of a DTO field inside them,
+      // that no loaded module defines (common-1746); names only, the plans wait for the first call.
+      // Before the record rules: the records this walk reads are checked with the others.
+      handlerTypes.check(this._container);
       // So does a tag of a type record whose FQN no loaded module defines (records read by now:
-      // a warm-up, the signatures of the mounted handlers).
+      // a warm-up, the signatures and the DTO records of the mounted handlers).
       checkRecordRules();
       finishSetup();
       // Servers open after the checks. Startup succeeds only after every serve hook finishes.
@@ -1026,6 +1032,12 @@ export class Lifecycle {
    * find them attached.
    */
   private _attachListeners(): void {
+    // The handlers of a unit loaded later get the start's check of their types (common-1746).
+    this._listenerStops.push(
+      catalog.onLoaded(({ classes }) => {
+        handlerTypes.checkClasses(classes);
+      }),
+    );
     for (const extension of lifecycleExtensions.list()) {
       this._listenerStops.push(extension.attach(this._container));
     }

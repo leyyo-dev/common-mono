@@ -933,6 +933,61 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     assert.equal(lifecycle.state, 'failed');
   });
 
+  test('[common-t1820] a cycle of @Injectable() classes without an FQN, recorded by their names, fails the start: named from the class a call reaches it through, the fix in class names, where from the records', async () => {
+    @Injectable()
+    class CycleNoFqnPayments {}
+    @Injectable()
+    class CycleNoFqnOrders {}
+    @Injectable()
+    class CycleNoFqnCheckout {
+      @Inject(CycleNoFqnOrders)
+      accessor orders!: CycleNoFqnOrders;
+    }
+    // As types.json of leyyo gen records the two `inject()` reads of classes without an FQN.
+    const injects: Record<string, string[]> = {
+      '#CycleNoFqnOrders': ['#CycleNoFqnPayments'],
+      '#CycleNoFqnPayments': ['#CycleNoFqnOrders'],
+    };
+    vi.spyOn(typeRecords, 'injectsOf').mockImplementation(
+      (cls) => injects[`#${(cls as { name: string }).name}`] ?? [],
+    );
+    vi.spyOn(typeRecords, 'injectSiteOf').mockImplementation((owner) =>
+      owner === CycleNoFqnOrders ? 'src/orders.service.ts:5' : 'src/payments.service.ts:5',
+    );
+    // Payments first: the start still names the cycle from Orders, which Checkout needs.
+    const { lifecycle } = setup([CycleNoFqnPayments, CycleNoFqnOrders, CycleNoFqnCheckout]);
+    const error = (await testTool.rejectionOf(lifecycle.start())) as DeveloperError;
+    testMatch.like(error, {
+      code: 'leyyo.core.di.cycle',
+      where: 'src/orders.service.ts:5',
+      message:
+        'Dependency cycle: CycleNoFqnOrders → CycleNoFqnPayments → CycleNoFqnOrders; break it with a lazy @Inject accessor',
+    });
+    assert.ok(
+      String(error.params['fix']).includes(
+        '(CycleNoFqnOrders), take the other as a lazy accessor instead of a constructor-time value:\n@Inject(CycleNoFqnPayments) accessor other!: CycleNoFqnPayments;',
+      ),
+    );
+  });
+
+  test('[common-t1821] the fix of a cycle of classes with an FQN names the classes as the code imports them, not their FQNs', async () => {
+    @Fqn('test.cyclenames.Orders')
+    @Injectable()
+    class Orders {}
+    @Fqn('test.cyclenames.Stock')
+    @Injectable()
+    class Stock {}
+    vi.spyOn(typeRecords, 'injectsOf').mockImplementation((cls) =>
+      cls === Orders ? ['test.cyclenames.Stock'] : cls === Stock ? ['test.cyclenames.Orders'] : [],
+    );
+    const { lifecycle } = setup([Orders, Stock]);
+    const error = (await testTool.rejectionOf(lifecycle.start())) as DeveloperError;
+    assert.match(error.message, /test\.cyclenames\.Orders → test\.cyclenames\.Stock/);
+    const fix = String(error.params['fix']);
+    assert.ok(fix.includes('@Inject(Stock) accessor other!: Stock;'), fix);
+    assert.ok(!fix.includes('@Inject(test.'), fix);
+  });
+
   test('[common-t1782] startup is complete only after every serve hook succeeds', async () => {
     let outcome: Promise<boolean> | undefined;
     let isStarted: (() => boolean) | undefined;

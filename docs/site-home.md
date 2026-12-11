@@ -834,7 +834,7 @@ The leyyo text, as it is (`leyyo.core.di.cycle` of `workspaces/core/src/di/conta
 ```text
 DeveloperError [leyyo.core.di.cycle, developer]: Dependency cycle: A → B → A; break it with a lazy @Inject accessor
     where: …
-    why:   Each class needs the other to be created first, so neither can be; a lazy accessor reads its dependency on first use, after both exist.
+    hint:  Each class needs the other to be created first, so neither can be; a lazy accessor reads its dependency on first use, after both exist.
     fix:   In one of the classes (B), take the other as a lazy accessor instead of a constructor-time value:
            @Inject(A) accessor other!: A;
            or move what both use into a third class.
@@ -900,7 +900,7 @@ leyyo, npm start (IS_LOCAL=true):
 ERROR  leyyo.core.Lifecycle  application start failed  durationMs=41
   DeveloperError [leyyo.core.di.no-provider, developer]: No provider for StockService, required by the @Inject accessor OrderService.stock
     where: src/main.ts:5
-    why:   An @Inject accessor reads its key on first use; the start checks that every accessor reached from the created instances, the controllers and the policies has a provider, so a missing one fails the start instead of a call.
+    hint:  An @Inject accessor reads its key on first use; the start checks that every accessor reached from the created instances, the controllers and the policies has a provider, so a missing one fails the start instead of a call.
     fix:   Mark the class @Injectable(), or provide the key before start:
            container.provide(StockService, { useValue: ... })  // or useClass / useFactory
            Check that the module defining it is imported, or remove the accessor stock from OrderService.
@@ -1222,7 +1222,7 @@ export interface AppStore extends ClsStore {
 ```ts
 // leyyo: caller.ts
 export const caller = defineAslRules<CallerFields>('velo.orders.Caller', {
-  branchId: { type: 'leyyo.core.PlainText', setOnce: true, propagate: true },
+  branchId: { type: 'leyyo.core.PlainText', setOnce: true, propagate: true, maxLength: 36 },
   userName: { type: 'leyyo.core.PlainText', pii: true },
 });
 
@@ -2769,7 +2769,8 @@ create(rental: RentalDto) {
 The input of a handler is checked by its type, with nothing to register: `riderAge: 17` answers
 422 `leyyo.core.ValidationError` with the item `leyyo.core.RuleViolationError`
 ("Must be an integer from 18 to any", path `$.riderAge`), and an undeclared field is dropped with
-a warning naming it. On the site (`schema-checks-nothing`).
+a warning naming it, logged at most once a minute per DTO class and side, not at each request.
+On the site (`schema-checks-nothing`).
 
 ### 56. Once per call, only when it is used
 

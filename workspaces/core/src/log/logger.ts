@@ -10,6 +10,7 @@ import { provider } from '../provider/pool.ts';
 import { nameOf } from '../registry/fqn.ts';
 import { LogConfig } from '../config/log.config.ts';
 import { DeveloperWarning } from '../errors/developer-warning.ts';
+import { developerSink } from './developer-sink.ts';
 import { setOwn } from '../errors/param-tool.ts';
 import { isLevelOn, type LineLevel } from './level.ts';
 import type { LogFormat } from './log-format.ts';
@@ -504,6 +505,10 @@ export class Logger {
       }
     }
     const attributes = context === undefined ? undefined : callAttributes.read();
+    if (error !== NO_ERROR) {
+      // A developer error or warning on a line goes to the developer's to-dos too (common-1719).
+      developerSink.offer(error);
+    }
     return {
       level,
       time: new Date(),
@@ -579,7 +584,10 @@ function contextReader(clearValues: Set<unknown>): ContextReader {
       );
     }
     const scope = callScope();
-    if (scope?.isPii?.(key) === true && readOptions?.isClear !== true) {
+    if (
+      scope?.isSecret?.(key) === true ||
+      (scope?.isPii?.(key) === true && readOptions?.isClear !== true)
+    ) {
       return scope.has(key) ? REDACTED : undefined;
     }
     const value = scope?.find(key);

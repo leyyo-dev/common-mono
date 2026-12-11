@@ -1,5 +1,6 @@
 import pkg from '../../package.json' with { type: 'json' };
 import { DeveloperError } from '../errors/base.error.ts';
+import { developerWhere } from '../errors/developer-where.ts';
 import { setupError } from '../lifecycle/setup.ts';
 import { isValidFqn, peekFqn } from './fqn.ts';
 import { metadataKey } from './metadata-key.ts';
@@ -1158,8 +1159,9 @@ export class Registry {
   private _checkRepeat(
     existing: readonly DecoratorEntry[],
     entry: DecoratorEntry,
-    where: string,
+    given: string,
   ): void {
+    let where = given;
     if (entry.def.repeat === 'multiple') {
       return;
     }
@@ -1172,6 +1174,7 @@ export class Registry {
         e.kind === entry.kind,
     );
     if (duplicate) {
+      where = where === entry.member ? developerWhere.placeOf(where) : where;
       throw new DeveloperError(
         'leyyo.core.decorator.repeated',
         `@${entry.def.fqn} can be used only once on ${where}`,
@@ -1214,14 +1217,17 @@ export class Registry {
       if (second !== undefined) {
         // In the order of the pair, as the check of a class names them.
         const [x, y] = entry.def.isA(a) ? [entry.def, second.def] : [second.def, entry.def];
+        // A member decorator knows only its member; the class is named when the stack names it
+        // (common-1748).
+        const place = where === entry.member ? developerWhere.placeOf(where) : where;
         throw setupError(
           'leyyo.core.decorator.conflict',
-          `@${x.fqn} and @${y.fqn} cannot be used together: ${where}`,
+          `@${x.fqn} and @${y.fqn} cannot be used together: ${place}`,
           {
             decorators: [x.fqn, y.fqn],
-            target: where,
+            target: place,
             hint: 'The two decorators are declared as conflicting (def.conflicts), on the same target or inherited from a parent.',
-            fix: `Remove @${x.fqn} or @${y.fqn} from ${where}.`,
+            fix: `Remove @${x.fqn} or @${y.fqn} from ${place}.`,
           },
         );
       }

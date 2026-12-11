@@ -142,6 +142,21 @@ function maskContact(value: unknown): string {
 
 /** At most this many causes of an error are written. */
 const MAX_CAUSES = 10;
+/**
+ * The own fields of an error that is not a leyyo error that a line writes (common-1747): those of
+ * a Node.js system error (`node:net`, `node:dns`, `node:fs`), which say what failed and where, and
+ * hold no data of a call. Only strings and numbers are taken. Every other own field (a driver's
+ * query, its parameters, a request's headers, `path` and `dest` of a file, which may name a user)
+ * stays out: nobody chose it to be logged.
+ */
+const SAFE_ERROR_FIELDS: readonly string[] = [
+  'code',
+  'errno',
+  'syscall',
+  'address',
+  'port',
+  'hostname',
+];
 
 /**
  * Marks an error as written to the log, so a second line for the same error stays short: an own,
@@ -217,6 +232,12 @@ export interface LoggedCause {
    * a class of its own does not take them over, so the log is where they show.
    */
   readonly params?: Readonly<Record<string, unknown>>;
+  /**
+   * The own fields of a cause that is not a leyyo error and that are safe to log (`code`, `errno`,
+   * `syscall`, `address`, `port`, `hostname` of a Node.js system error), masked like the fields of
+   * a line; its other own fields stay in `sensitive` of the error that wraps it (common-1747).
+   */
+  readonly fields?: Readonly<Record<string, unknown>>;
   /** The cause was already written by an earlier line. */
   readonly alreadyLogged?: true;
 }
@@ -230,6 +251,11 @@ export interface LoggedError {
   readonly message: string;
   /** Params of a BaseError without the reserved `$` keys, masked like the fields of a line. */
   readonly params?: Readonly<Record<string, unknown>>;
+  /**
+   * The own fields of an error that is not a leyyo error and that are safe to log, as in
+   * `LoggedCause.fields` (common-1747).
+   */
+  readonly fields?: Readonly<Record<string, unknown>>;
   /** The stack, shortened (`~/`, `$/`, scope shortcuts) and without Node's internal frames. */
   readonly stack?: string;
   /** Wrapped errors, nearest first: `$causes` of a BaseError, `cause` of any other error. */
@@ -419,6 +445,7 @@ export function toLoggedError(
   }
   const params =
     base === undefined ? undefined : toLogFields([base.params], options, track, isReservedParam);
+  const fields = base === undefined ? safeFieldsOf(error, options, track) : undefined;
   const stack =
     error.stack === undefined
       ? undefined
@@ -428,6 +455,7 @@ export function toLoggedError(
   return {
     ...head,
     ...(params === undefined ? {} : { params }),
+    ...(fields === undefined ? {} : { fields }),
     ...(stack === undefined ? {} : { stack }),
     ...(causes.length === 0 ? {} : { causes }),
     ...(members === undefined
@@ -471,12 +499,14 @@ function causesOf(error: Error, options: LogValueOptions, track: LogValueTrack):
       cause instanceof BaseError
         ? toLogFields([cause.params], options, track, isReservedParam)
         : undefined;
+    const fields = cause instanceof BaseError ? undefined : safeFieldsOf(cause, options, track);
     return {
       name: kindTool.getPublicName(cause),
       message: cut(maskText(messageOf(cause)), options, track),
       ...(code === undefined ? {} : { code }),
       ...(group === undefined ? {} : { group }),
       ...(params === undefined ? {} : { params }),
+      ...(fields === undefined ? {} : { fields }),
       ...(markOf(cause) === undefined ? {} : { alreadyLogged: true as const }),
     };
   });
@@ -485,6 +515,33 @@ function causesOf(error: Error, options: LogValueOptions, track: LogValueTrack):
     causes.push({ name: '…', message: `[+${String(chain.length - MAX_CAUSES)} more]` });
   }
   return causes;
+}
+
+/**
+ * The own fields of `SAFE_ERROR_FIELDS` that an error that is not a leyyo error has, masked like
+ * the fields of a line; `undefined` when it has none. A getter that throws is left out.
+ */
+function safeFieldsOf(
+  error: Error,
+  options: LogValueOptions,
+  track: LogValueTrack,
+): Readonly<Record<string, unknown>> | undefined {
+  const picked: Record<string, unknown> = {};
+  for (const key of SAFE_ERROR_FIELDS) {
+    if (!Object.hasOwn(error, key)) {
+      continue;
+    }
+    let value: unknown;
+    try {
+      value = (error as unknown as Record<string, unknown>)[key];
+    } catch {
+      continue;
+    }
+    if (typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))) {
+      setOwn(picked, key, value);
+    }
+  }
+  return Object.keys(picked).length === 0 ? undefined : toLogFields([picked], options, track);
 }
 
 /** Whether a param is reserved (`$status`, `$group`, ...): the error's own, never logged as a param. */

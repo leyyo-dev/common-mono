@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.185 (2026-12-11)
+
+core: baggage budget and trust, strict casts, clearer developer errors, secret fields, inject cycles at start
+
 ## 2.0.184 (2026-12-11)
 
 core: callSignal, the handler's signal in the call context

@@ -1,10 +1,11 @@
 import { stereotypes } from '../registry/stereotype.ts';
-import { cast, type TypeInput } from '../types/cast.ts';
+import { cast, toNode, type TypeInput } from '../types/cast.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { isValidFqn, setFqn } from '../registry/fqn.ts';
 import { token, type Token } from '../di/token.ts';
 import { asl, type AslKind } from './asl.ts';
 import { noContextError } from './no-context.ts';
+import { baggageLimitCheck } from './baggage-limits.ts';
 
 /** Rules of one context field. */
 export interface AslFieldRule {
@@ -23,11 +24,33 @@ export interface AslFieldRule {
    */
   readonly pii?: boolean;
   /**
+   * A secret (a token, a key, a password): masked wherever context values leave, as `pii` is, and
+   * also where a log schema asks for it clear (`read(key, { isClear: true })` still masks it).
+   * Never with `propagate`, `render` or `attribute`, and never the condition of a call's log level
+   * (`@leyyo/log-levels` refuses such a rule). On a server nothing is written to `.TODO.md`
+   * (g:tdo.1.4); on a developer machine the sensitive part of a developer error may still hold it.
+   */
+  readonly secret?: boolean;
+  /**
    * Carried to remote calls (clients write it into their requests, in the `baggage` header). A
    * value read from an incoming call is only a suggestion: a local set replaces it, also of a
-   * `setOnce` field. Never with `pii`.
+   * `setOnce` field. Never with `pii` or `secret`. Its worst case in header bytes must be bounded (by
+   * `maxLength`, `maxItems` or its type) and, with the other propagated fields of the process,
+   * fit `PROPAGATION_MAX_BYTES`; the start checks it (`baggageBudget`).
    */
   readonly propagate?: boolean;
+  /**
+   * The most UTF-16 units of every text in the value: the value itself, the items of a list and
+   * the keys and values of a map, at any depth outside a DTO (whose fields bound themselves with
+   * their own rules, `PlainText<{ max: 64 }>`, `@MaxLength`). A longer value is refused when set
+   * (`leyyo.core.asl.over-limit`) and skipped when an incoming call suggests it.
+   */
+  readonly maxLength?: number;
+  /**
+   * The most items of every list, set, map or record in the value, at any depth outside a DTO;
+   * refused and skipped as `maxLength` is.
+   */
+  readonly maxItems?: number;
   /**
    * Readable by templates (the `context` helper of `@leyyo/template`): a value a rendered text may
    * show, such as a tenant's name. Off by default; never with `pii` (the user, 2026-11-10).
@@ -64,7 +87,7 @@ export interface AslRuleSetBase<T> {
   /**
    * Sets a field in the active context: cast to its type, checked against its rules.
    * @throws {DeveloperError} `leyyo.core.asl.no-context`, `leyyo.core.asl.set-once`,
-   * `leyyo.core.asl.wrong-kind`, `leyyo.core.asl.invalid-value`.
+   * `leyyo.core.asl.wrong-kind`, `leyyo.core.asl.invalid-value`, `leyyo.core.asl.over-limit`.
    */
   set<K extends keyof T & string>(name: K, value: T[K]): void;
   /**
@@ -82,11 +105,13 @@ export type AslRuleSet<T> = AslRuleSetBase<T> & { readonly [K in keyof T]: T[K] 
 const ruleSets: AslRuleSetBase<unknown>[] = [];
 
 /**
- * Fields of every rule set marked `pii`, `propagate` or `render`, e.g. for a logger, an HTTP
- * client or a template.
+ * Fields of every rule set marked `pii`, `secret`, `propagate` or `render`, e.g. for a logger, an
+ * HTTP client or a template.
  * @internal
  */
-export function $leyyoAslFieldsWhere(flag: 'pii' | 'propagate' | 'render'): readonly AslField[] {
+export function $leyyoAslFieldsWhere(
+  flag: 'pii' | 'secret' | 'propagate' | 'render',
+): readonly AslField[] {
   return ruleSets.flatMap((set) => set.fields.filter((f) => f.rule[flag] === true));
 }
 
@@ -149,7 +174,7 @@ export function aslAttributeFields(): readonly AslField[] {
  * ```ts
  * export const ctx = defineAslRules<SalesCtx>(FQN.of('Ctx'), {
  *   tenantId: { type: 'leyyo.core.PlainText', setOnce: true },
- *   locale: { type: 'leyyo.core.PlainText', default: 'tr', propagate: true },
+ *   locale: { type: 'leyyo.core.PlainText', default: 'tr', propagate: true, maxLength: 35 },
  *   roles: 'List<leyyo.core.PlainText>',
  * });
  * ctx.set('tenantId', 't1');
@@ -157,7 +182,9 @@ export function aslAttributeFields(): readonly AslField[] {
  * ```
  * @throws {DeveloperError} `leyyo.core.fqn.invalid` for a malformed FQN or field name,
  * `leyyo.core.asl.render-pii`, `leyyo.core.asl.propagate-pii` or `leyyo.core.asl.attribute-pii`
- * for a field marked `pii` and `render`, `propagate` or `attribute`.
+ * for a field marked `pii` and `render`, `propagate` or `attribute`, `leyyo.core.asl.secret-leaves`
+ * for a field marked `secret` and one of them, `leyyo.core.asl.invalid-limit`
+ * for a `maxLength` or `maxItems` that is no count.
  */
 export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet<T> {
   if (!isValidFqn(fqn)) {
@@ -203,6 +230,39 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
             fix: `Remove attribute (or pii) from ${name}.`,
           },
         );
+      }
+      if (rule.secret === true) {
+        const flags = (['propagate', 'render', 'attribute'] as const).filter(
+          (f) => rule[f] !== undefined && rule[f] !== false,
+        );
+        if (flags.length > 0) {
+          throw new DeveloperError(
+            'leyyo.core.asl.secret-leaves',
+            `${fqn}.${name} is a secret and cannot have ${flags.join(', ')}`,
+            {
+              key: `${fqn}.${name}`,
+              flags,
+              hint: 'propagate writes the value into the baggage header of outgoing calls, render lets a rendered text show it, attribute writes it on the span; a secret never leaves the process that way.',
+              fix: `Remove ${flags.join(', ')} (or secret) from ${name} in defineAslRules('${fqn}', { ... }).`,
+            },
+          );
+        }
+      }
+      for (const limit of ['maxLength', 'maxItems'] as const) {
+        const max = rule[limit];
+        if (max !== undefined && !(Number.isSafeInteger(max) && max >= 0)) {
+          throw new DeveloperError(
+            'leyyo.core.asl.invalid-limit',
+            `${fqn}.${name} has ${limit} ${String(max)}, which is no count`,
+            {
+              key: `${fqn}.${name}`,
+              limit,
+              max,
+              hint: `${limit} bounds the value of the field, so it is a whole number of 0 or more.`,
+              fix: `Give ${name} a ${limit} such as 64 in defineAslRules('${fqn}', { ... }).`,
+            },
+          );
+        }
       }
       return { name, token: token<unknown>(`${fqn}.${name}`), rule };
     },
@@ -251,8 +311,9 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
         },
       );
     }
+    let casted: unknown;
     try {
-      return { field, value: value === undefined ? undefined : cast(value, field.rule.type) };
+      casted = value === undefined ? undefined : cast(value, field.rule.type);
     } catch (e) {
       throw DeveloperError.from(e, `${where} got a value that does not fit its type`, {
         $code: 'leyyo.core.asl.invalid-value',
@@ -261,6 +322,27 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
         fix: `Pass a value of the type of ${where} (see its rule in defineAslRules('${fqn}', { ... })), or change the type of ${name} there.`,
       });
     }
+    const { maxLength, maxItems } = field.rule;
+    const breach =
+      casted === undefined || (maxLength === undefined && maxItems === undefined)
+        ? undefined
+        : baggageLimitCheck.breach(casted, toNode(field.rule.type), { maxLength, maxItems });
+    if (breach !== undefined) {
+      throw new DeveloperError(
+        'leyyo.core.asl.over-limit',
+        `${where} got a value past its ${breach.limit} of ${String(breach.max)} at ${breach.path} (${String(breach.size)})`,
+        {
+          key: where,
+          path: breach.path,
+          limit: breach.limit,
+          max: breach.max,
+          size: breach.size,
+          hint: `The rule of the field bounds its value (${breach.limit}), so its worst case in the baggage header of outgoing calls is known at start.`,
+          fix: `Pass a shorter value, or raise ${breach.limit} of ${name} in defineAslRules('${fqn}', { ... }) while the propagated fields still fit PROPAGATION_MAX_BYTES.`,
+        },
+      );
+    }
+    return { field, value: casted };
   };
   const write = (field: AslField, value: unknown): void => {
     asl.set(field.token, value);
@@ -291,8 +373,11 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
   }
   setFqn(set, fqn);
   for (const field of fields) {
-    if (field.rule.pii === true) {
+    if (field.rule.pii === true || field.rule.secret === true) {
       asl.$leyyo.markPii(field.token);
+    }
+    if (field.rule.secret === true) {
+      asl.$leyyo.markSecret(field.token);
     }
   }
   for (const field of fields) {

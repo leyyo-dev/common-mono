@@ -266,6 +266,16 @@ export function kindOf(value: unknown): string {
   return typeof value;
 }
 
+/** An object met by `WalkContext.opaque`, with the way to it from the free value. */
+interface OpaqueStep {
+  readonly value: object;
+  /** 1 for the free value itself. */
+  readonly depth: number;
+  readonly parent: OpaqueStep | undefined;
+  /** Its key or index in `parent`; `undefined` for the free value itself. */
+  readonly segment: PathSegment | undefined;
+}
+
 /** State of one walk: mode, current path, collected problems and already visited objects. */
 export class WalkContext {
   /** Whether values are converted or only verified. */
@@ -485,13 +495,15 @@ export class WalkContext {
     if (this.side !== 'input' || this.trusted || typeof value !== 'object' || value === null) {
       return value;
     }
-    const left = this._maxDepth - this._path.length;
-    const stack: [object, number][] = [[value, 1]];
+    // A value of the free object is at the path's length plus its depth less one; past
+    // `maxDepth` it fails, as `visit` fails a typed value.
+    const left = this._maxDepth - this._path.length + 1;
+    const stack: OpaqueStep[] = [{ value, depth: 1, parent: undefined, segment: undefined }];
     const seen = new Set<object>();
-    for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
-      const [current, depth] = item;
-      if (depth > left) {
-        return this.fail(node, value, `deeper than ${String(this._maxDepth)} levels`);
+    for (let step = stack.pop(); step !== undefined; step = stack.pop()) {
+      const current = step.value;
+      if (step.depth > left) {
+        return this._failBelow(step, node);
       }
       if (seen.has(current)) {
         continue;
@@ -502,13 +514,41 @@ export class WalkContext {
       if (isOpaqueLeaf(current)) {
         continue;
       }
-      for (const child of Array.isArray(current) ? current : Object.values(current)) {
+      const depth = step.depth + 1;
+      if (Array.isArray(current)) {
+        for (const [index, child] of (current as unknown[]).entries()) {
+          if (typeof child === 'object' && child !== null) {
+            stack.push({ value: child, depth, parent: step, segment: index });
+          }
+        }
+        continue;
+      }
+      for (const key of Object.keys(current)) {
+        const child = (current as Record<string, unknown>)[key];
         if (typeof child === 'object' && child !== null) {
-          stack.push([child as object, depth + 1]);
+          stack.push({ value: child, depth, parent: step, segment: key });
         }
       }
     }
     return value;
+  }
+
+  /**
+   * Records the depth problem of `opaque` at the value where the limit was passed, not at the free
+   * value's own path (nvl-t219): `$.options.a.a.….a`, so the caller sees where to cut.
+   */
+  private _failBelow(step: OpaqueStep, node: string | TypeNode): typeof FAILED {
+    const segments: PathSegment[] = [];
+    for (let at: OpaqueStep | undefined = step; at?.segment !== undefined; at = at.parent) {
+      segments.push(at.segment);
+    }
+    segments.reverse();
+    this._path.push(...segments);
+    try {
+      return this.fail(node, step.value, `deeper than ${String(this._maxDepth)} levels`);
+    } finally {
+      this._path.length -= segments.length;
+    }
   }
 
   /** Visits `value` against `node`, below `segment` when given. */

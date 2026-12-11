@@ -999,7 +999,7 @@ describe('ranges open on one side', () => {
         'Must be an integer of at least 18',
         'Must be an integer of at most 9',
         'Must be an integer from 1 to 9',
-        'Must be a text of at least 3 characters on any lines',
+        'Must be a text of at least 3 characters',
       ],
     );
     const texts = new MapErrorTextSource({

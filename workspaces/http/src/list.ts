@@ -60,17 +60,33 @@ export class HttpList<T> {
   /** How the list was cut; always there, `{}` for a list that is not paged. */
   @Field(HttpPagination)
   pagination: HttpPagination = new HttpPagination();
+  /**
+   * The actions the caller may take on the list itself, not on one of its records: `['create']`
+   * when it may create a record of the listed entity (clone follows create). Only when the call
+   * asks for it (`actions=true`); left out of the JSON otherwise. The actions on each record stay
+   * in the record's own `_actions` (the leyyo rule `pag.4`).
+   */
+  @Field('List<leyyo.core.PlainText> | undefined')
+  actions?: string[];
 
   /**
    * A list answer: `return HttpList.of(orders, { limit, offset, total })`, or `HttpList.of(lookups)`
    * for a list that is not paged. The route declares `@Output(HttpList.type(OrderDto))`; the
-   * server sends `{ items, pagination }` as the body, never paging headers.
+   * server sends `{ items, pagination }` as the body, never paging headers. `actions` is the
+   * list-level `actions`, given only when the call asked for them.
    */
-  static of<T>(items: readonly T[], paging: HttpPaging = {}): HttpList<T> {
+  static of<T>(
+    items: readonly T[],
+    paging: HttpPaging = {},
+    actions?: readonly string[],
+  ): HttpList<T> {
     const list = new HttpList<T>();
     list.items = [...items];
     // Fields not given stay undefined and are left out of the JSON: an unpaged list sends `{}`.
     list.pagination = Object.assign(new HttpPagination(), paging);
+    if (actions !== undefined) {
+      list.actions = [...actions];
+    }
     return list;
   }
 

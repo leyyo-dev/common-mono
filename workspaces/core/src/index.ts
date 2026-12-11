@@ -158,6 +158,7 @@ export {
   Namespace,
   setFqn,
 } from './registry/fqn.ts';
+export { urnTool, type ParsedUrn, type UrnPart, type UrnTool } from './registry/urn-tool.ts';
 export {
   namespaceTool,
   type NamespaceLock,
@@ -562,6 +563,7 @@ export {
   defineEnricher,
   defineInterceptor,
   MiddlewareDef,
+  ROUTE_ONLY_TAG,
   Skip,
   type CheckCallback,
   type CheckFailure,
@@ -572,6 +574,7 @@ export {
   type MiddlewareCallback,
   type MiddlewareKind,
   type MiddlewareLevel,
+  type MiddlewareScope,
   type MiddlewareSpec,
   type MiddlewareUse,
   type SkipOptions,
@@ -852,6 +855,8 @@ export {
   type InboundPropagationOptions,
   type Propagation,
 } from './asl/propagation.ts';
+// Its module adds the budget check of the propagated fields to the start.
+export { baggageBudget, type BaggageBudget, type BaggageFieldSize } from './asl/baggage-budget.ts';
 export { headerAliases, type HeaderAliases } from './asl/header-aliases.ts';
 export { callDeadline, type CallDeadline } from './asl/call-deadline.ts';
 export { callSignal, type CallSignal } from './asl/call-signal.ts';

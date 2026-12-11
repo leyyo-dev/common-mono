@@ -9,6 +9,7 @@ import {
   type InjectableOptions,
   type KeyRef,
 } from './container.ts';
+import { classSources } from './class-sources.ts';
 import { isLazyRef, Token, type AbstractType } from './token.ts';
 
 const injectDef = builtin('leyyo.core.Inject', () =>
@@ -32,6 +33,7 @@ const injectDef = builtin('leyyo.core.Inject', () =>
     },
     onDecorate(key, context) {
       recordInjection(context.metadata, { member: String(context.name), key });
+      classSources.record(context.metadata, false);
     },
     replace(key, value) {
       const target = value as ClassAccessorDecoratorTarget<object, unknown>;

@@ -136,13 +136,16 @@ export function transformShared(value: unknown, options: ViewOptions = {}): unkn
     hasCircle: false,
     hasObjectChild: false,
   };
-  const result = share(value, walk, options);
+  const result = share(value, walk, options, 0);
   return walk.hasCircle ? transform(value, 'response', options) : result;
 }
 
-function share(value: unknown, walk: ShareWalk, options: ViewOptions): unknown {
+function share(value: unknown, walk: ShareWalk, options: ViewOptions, depth: number): unknown {
   if (typeof value !== 'object' || value === null) {
     return value;
+  }
+  if (depth >= RESPONSE_COPY_MAX_DEPTH) {
+    return DEEP;
   }
   if (walk.open.has(value)) {
     // The result is thrown away: transform copies the value again.
@@ -156,7 +159,7 @@ function share(value: unknown, walk: ShareWalk, options: ViewOptions): unknown {
   }
   walk.open.add(value);
   walk.hasObjectChild = false;
-  const result = shareObject(value, walk, options);
+  const result = shareObject(value, walk, options, depth);
   walk.open.delete(value);
   // Set by the walk of its values (`shareObject` calls `share`), which the linter cannot see.
   const hasObjectChild = Reflect.get(walk, 'hasObjectChild');
@@ -199,13 +202,13 @@ function planOf(cls: unknown, walk: ShareWalk, options: ViewOptions): SharePlan 
   return plan;
 }
 
-function shareObject(value: object, walk: ShareWalk, options: ViewOptions): unknown {
+function shareObject(value: object, walk: ShareWalk, options: ViewOptions, depth: number): unknown {
   if (Array.isArray(value)) {
     const items = value as unknown[];
     let out: unknown[] | undefined;
     for (let index = 0; index < items.length; index++) {
       const item = items[index];
-      const shared = share(item, walk, options);
+      const shared = share(item, walk, options, depth + 1);
       if (out === undefined && shared !== item) {
         out = value instanceof List ? new List() : [];
         out.push(...items.slice(0, index));
@@ -216,7 +219,7 @@ function shareObject(value: object, walk: ShareWalk, options: ViewOptions): unkn
   }
   if (value instanceof Set || value instanceof Map) {
     // Rare in answers: copied as transform copies them.
-    return copy(value, 'response', new WeakMap(), options, 0);
+    return copy(value, 'response', new WeakMap(), options, depth);
   }
   const proto = Object.getPrototypeOf(value) as object | null;
   const isPlain = proto === null || proto === Object.prototype;
@@ -242,9 +245,9 @@ function shareObject(value: object, walk: ShareWalk, options: ViewOptions): unkn
       const field = plan?.piped.get(key);
       result =
         field === undefined
-          ? share(item, walk, options)
+          ? share(item, walk, options, depth + 1)
           : runPipes(
-              copy(item, 'response', new WeakMap(), options, 0),
+              copy(item, 'response', new WeakMap(), options, depth + 1),
               field.pipes.get('response') ?? [],
               'response',
               {
@@ -273,6 +276,17 @@ function shareObject(value: object, walk: ShareWalk, options: ViewOptions): unkn
  * a copy that ran out of stack would leave nothing masked.
  */
 const LOG_COPY_MAX_DEPTH = 64;
+
+/**
+ * How many levels of objects the response copy goes into; deeper values are written as `[Deep]`,
+ * so a handler that answers a value deeper than the stack allows (an `unknown` field of its own
+ * data) answers instead of failing with a `RangeError` (common-1659). Higher than the log's: an
+ * input inside `INPUT_MAX_DEPTH` (64), echoed inside an answer, keeps all of its levels.
+ */
+const RESPONSE_COPY_MAX_DEPTH = 256;
+
+/** What the copies write for an object below their depth limit. */
+const DEEP = '[Deep]';
 
 /**
  * Whether a field leaves in this mode and view: never when excluded, never a secret in responses
@@ -351,8 +365,8 @@ function copy(
   if (known !== undefined) {
     return known;
   }
-  if (mode === 'log' && depth >= LOG_COPY_MAX_DEPTH) {
-    return '[Deep]';
+  if (depth >= (mode === 'log' ? LOG_COPY_MAX_DEPTH : RESPONSE_COPY_MAX_DEPTH)) {
+    return DEEP;
   }
   if (Array.isArray(value)) {
     const out: unknown[] = value instanceof List ? new List() : [];

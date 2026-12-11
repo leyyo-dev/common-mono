@@ -90,8 +90,14 @@ describe('schemaSteps', () => {
     assert.ok(
       written
         .join('')
-        .includes('entity --dry-run: nothing changed\n  entity_records: ix_entity_records_id\n'),
+        .includes(
+          'entity --dry-run: would run 1 statement\n  entity_records: ix_entity_records_id\n',
+        ),
     );
+    // A step with nothing to do says so (outbox-63).
+    schemaSteps.add({ name: 'outbox', plan: () => [], apply: () => Promise.resolve() });
+    await schemaSteps.run(['--dry-run', '--step', 'outbox']);
+    assert.ok(written.join('').includes('outbox --dry-run: up to date\n'));
     for (const args of [['--step', 'nothing'], ['--force']]) {
       await assert.rejects(schemaSteps.run(args), DeveloperError);
     }
