@@ -33,10 +33,6 @@ is in `docs/STATUS.md`.
   never see them; a registry hook on classes linked after the lock would; also run core's own start
   checks (`variants.check`, `checkRecordRules`, `metadataKey.check`) on late units, and log a
   refused load once (the catalog and the area both log it today).
-- [common-1567][low] Let `backgroundWork.every` and `retryLater` count their running run in
-  `pending` (opt-in), so the stop waits for a tick's I/O without the
-  `backgroundWork.defer(work.catch(() => undefined))` line that about ten packages repeat since
-  common-1549 (2026-11-28); then drop those lines.
 - [common-1550][low] Add the leyyo-build steps to every repo (2026-11-28, `leyyo-build coverage` and
   `assets --module` are built): `json-summary` in the coverage reporters (`vitest.shared.ts`),
   `leyyo-build coverage` after coverage and the build in prepublish (a monorepo runs coverage once
