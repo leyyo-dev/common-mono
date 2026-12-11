@@ -44,23 +44,23 @@ LockRecords.create('audit').configure({ store: 'audit', collection: 'audit_locks
 
 ## 2. Inventory (2026-12-07)
 
-| Area                | Contract                                          | Attached today                                              | Backends                                 | Todo          |
-| ------------------- | ------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------- | ------------- |
-| outbox              | `OutboxStore`                                     | `OutboxSql.create(name).configure({ sql }).attach()`        | sql, memory; document planned (outbox-5) | the model     |
-| lock                | `LockStore`                                       | `locks.use(recordsLockStore({ store }))`                    | records, cache, memory                   | lock-47       |
-| scheduler           | `SchedulerStore`                                  | `.scheduler({ store: recordsSchedulerStore(...) })`         | records, memory                          | scheduler-331 |
-| delayed             | `DelayedStore`                                    | `DelayedRecords.create().configure({ store }).attach()`     | records, memory                          | delayed-107   |
-| webhook (sending)   | `WebhookStore`                                    | `webhooks.use(recordsWebhookStore({ store }))`              | records, memory                          | webhook-164   |
-| webhook (receiving) | `WebhookIdStore`                                  | the receiver's `ids` option                                 | memory only                              | webhook-165   |
-| flow engine         | `RunStore`, `BlueprintStore`, `TaskStore`, tables | `FlowRunRecords.create(name).configure({ store }).attach()` | flow-records (runs), flow-entity, memory | —             |
-| flow saga           | `RunStore` of the saga                            | `sagas.use({ ... })`                                        | memory only                              | flow-270      |
-| signed links        | `SignedLinkStore`                                 | `signedLinks.use(sqlSignedLinkStore('main'))`               | link-sql, link-document, memory          | server-523    |
-| idempotency         | `IdempotencyStore`                                | `idempotency.use(...)`                                      | records, memory                          | caller-361    |
-| sessions            | `SessionStore`                                    | `sessions.useStore(recordsSessionStore({ store }))`         | records, memory                          | caller-362    |
-| chunked uploads     | `ChunkStore`                                      | `ChunkedUploader.create().store(recordsChunkStore(...))`    | records, memory                          | file-181      |
-| data protection     | `ProtectionKeyStore`                              | `dataProtection.configure({ store: new EntityKeyStore() })` | protect-entity, memory                   | protect-60    |
-| broker consumers    | none: no inbox                                    | —                                                           | —                                        | broker-433    |
-| entity              | `OutboxStore` (`EntityOutboxStore`)               | `EntityOutbox.create().configure({ broker }).attach()`      | records (`@leyyo/entity/outbox`)         | —             |
+| Area                | Contract                                          | Attached today                                              | Backends                                    | Todo          |
+| ------------------- | ------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------- | ------------- |
+| outbox              | `OutboxStore`                                     | `OutboxSql.create(name).configure({ sql }).attach()`        | sql, memory; document planned (outbox-5)    | the model     |
+| lock                | `LockStore`                                       | `locks.use(recordsLockStore({ store }))`                    | records, cache, memory                      | lock-47       |
+| scheduler           | `SchedulerStore`                                  | `.scheduler({ store: recordsSchedulerStore(...) })`         | records, memory                             | scheduler-331 |
+| delayed             | `DelayedStore`                                    | `DelayedRecords.create().configure({ store }).attach()`     | records, memory                             | delayed-107   |
+| webhook (sending)   | `WebhookStore`                                    | `webhooks.use(recordsWebhookStore({ store }))`              | records, memory                             | webhook-164   |
+| webhook (receiving) | `WebhookIdStore`                                  | the receiver's `ids` option                                 | memory only                                 | webhook-165   |
+| flow engine         | `RunStore`, `BlueprintStore`, `TaskStore`, tables | `FlowRunRecords.create(name).configure({ store }).attach()` | flow-records (runs), flow-entity, memory    | —             |
+| flow saga           | `RunStore` of the saga                            | `SagaRunEntity.create().configure({ store }).attach()`      | records (`@leyyo/entity`), one store `main` | —             |
+| signed links        | `SignedLinkStore`                                 | `signedLinks.use(sqlSignedLinkStore('main'))`               | link-sql, link-document, memory             | server-523    |
+| idempotency         | `IdempotencyStore`                                | `idempotency.use(...)`                                      | records, memory                             | caller-361    |
+| sessions            | `SessionStore`                                    | `sessions.useStore(recordsSessionStore({ store }))`         | records, memory                             | caller-362    |
+| chunked uploads     | `ChunkStore`                                      | `ChunkedUploader.create().store(recordsChunkStore(...))`    | records, memory                             | file-181      |
+| data protection     | `ProtectionKeyStore`                              | `dataProtection.configure({ store: new EntityKeyStore() })` | protect-entity, memory                      | protect-60    |
+| broker consumers    | none: no inbox                                    | —                                                           | —                                           | broker-433    |
+| entity              | `OutboxStore` (`EntityOutboxStore`)               | `EntityOutbox.create().configure({ broker }).attach()`      | records (`@leyyo/entity/outbox`)            | —             |
 
 Not in the convention:
 

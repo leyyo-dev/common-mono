@@ -420,7 +420,6 @@ See `docs/security-review-2026-11.md`.
   answer field gives the caller a bare 502 whose JSON `causes` entry says "Input is not valid" with
   no items; an answer is not an input, and the items name the field.
 - [common-1760][low] Tell a queue job apart from a broker event in the call kind (nvl-t726): a queue worker's call kind is `event`, like Kafka's, so `PROPAGATION_TRUSTED_KINDS` cannot trust one and not the other.
-- [common-1872][low] Decide whether the scheduler's memory refusal applies only when a job needs a shared store (at-least-once, no overlap without a lock store), as the overlap and at-least-once checks do; the risk is a plain job that runs once per pod unseen (vs-nestjs, 2026-12-11: @nestjs/schedule starts in production without a word).
 
 ## app
 
@@ -832,8 +831,6 @@ controller` / `resource` import the controller in `src/main.ts` since 2026-12-03
 ### From the ChatGPT review (taken over 2026-12-07)
 
 - [cli-722][low] Keep `leyyo generate --dir` inside `src`: `folderOf()` joins the value onto `workspace.src(dir)` without checking the result (`workspaces/base/src/generate/kind.ts`, `workspace.ts`), so `--dir ../../x` writes a new file outside the workspace. Resolve it and refuse a path outside `src` (`leyyo.cli.generate.dir-outside`), on the real path, so a symbolic link does not escape either.
-- [cli-739][low] Let `leyyo gen` run on a package whose entry points each declare the same FQN on purpose (four files declare `velo.shop.Review`, one per entry point): today it stops with `leyyo.cli.gen.open` ("3 types cannot be written"), so the package has no records and every start warns `leyyo.core.di.records.missing` (vs-nestjs, 2026-12-11, workspaces/mistakes).
-  - Needs a decision (2026-12-11): `types.json` keys its records by FQN, so two types of one FQN cannot both be written; turning the problem into a warning would give one entry point the other's types. The way out is a records file per entry point (as the lazy modules are per entry, cli-651), which the runtime then picks by the entry it starts from; or the package declares one FQN once and the entry points share it.
 
 ## cloud
 
@@ -1258,9 +1255,6 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 - [flow-268][low] Give connectors an `AbortSignal` that the step's timeout aborts: a connector keeps running after its step timed out and only the retry knows (`workspaces/engine/src/step-runner.ts`), so a remote call has no way to stop. Pass the signal in the connector's call and document the step's key as the remote side's idempotency key (`docs/pitfalls.md` of leyyo/common-mono).
 
 ### Stores (the user, 2026-12-07)
-
-- [flow-270][mid] Give the saga's `RunStore` a records backend and a setup (`docs/stores.md`):
-  today it is kept in memory only (`sagas.use({ ... })`).
 
 ## graphdb
 
