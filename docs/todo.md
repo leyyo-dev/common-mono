@@ -2457,7 +2457,6 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [server-489][mid] Close the connection of a refused body past the drain limit (nvl-t805): the README says the socket is destroyed past `BODY_DRAIN_LIMIT_BYTES` (8 MiB), but `drain` destroys the `Readable.from` wrapper of `body.ts`, not the request; the 413 goes out with `Connection: keep-alive`, the socket stays open and unread, and a client that keeps writing waits until its own timeout. Destroy the request's socket and answer `Connection: close`.
 - [server-491][low] Check the content of an upload against `types` (nvl-t807): the declared media type is trusted, so text sent as `image/png` is kept; an opt-in check of the first bytes (magic numbers) for the common types, as NestJS's `FileTypeValidator` does on memory storage.
 - [server-500][low] Give `@Upload` a count per field, like Multer's `fields()` `maxCount` (after
   server-490, 2026-12-04): today only the field, its size and the form's 100 files are checked;
