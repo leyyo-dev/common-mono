@@ -358,9 +358,6 @@ the settings, what changes while running, and its page on the site (site-1).
 ### Release, more proposals (user, 2026-11-22)
 
 - [common-231][acc] Secure the supply chain of the release (with common-223): `leyyo-build sbom` is built (2026-11-28, CycloneDX into `dist/`); left: run it in every repo's release steps after the last build (with common-1550), npm provenance (publishing from GitHub Actions, with the devops topic), 2FA on the npm account (the user), an OpenSSF Scorecard of the public repositories. (the user, 2026-12-02: acc, needs an npm account)
-- [common-1292][low] Write text log lines instead of JSON on a developer machine (the app of `leyyo
-new` under `npm run dev`), and keep the ".env not found. Continuing without it." line of
-  `--env-file-if-exists` out of a newcomer's first run (leyyo-site, getting-started, 2026-11-22).
 - [common-1304][nth] Let a `@Config` or `@Settings` field say what its value varies by, so devops
   can lay out the Secrets, ConfigMaps and Helm values from the manifest (`@VariesBy(...)`, a literal
   list: `platform`, `project`, `environment`, `region`, `cluster`, `namespace`, `tenant` (a tenant
@@ -384,10 +381,6 @@ See `docs/security-review-2026-11.md`.
   after it joined, so a level change sent at start is lost (`HUB_LOGGER_SHOULD_FETCH_ON_START` needs
   someone to answer); `/infra/info` `coreVersion` is the resolved version (leyyo-site,
   /tutorial-production/, 2026-11-27)
-- [common-1503][low] Mark a `connections` entry open when a dependent driver opens its shared root
-  with `connect()` directly (the search/vector/pubsub/timeseries forks over cache-redis or
-  sql-postgres): the root stays idle in `connections`, so its health check skips the ping until
-  something calls `ensureOpen` (broker-308, 2026-11-27).
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
