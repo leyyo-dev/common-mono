@@ -420,6 +420,12 @@ See `docs/security-review-2026-11.md`.
   answer field gives the caller a bare 502 whose JSON `causes` entry says "Input is not valid" with
   no items; an answer is not an input, and the items name the field.
 - [common-1760][low] Tell a queue job apart from a broker event in the call kind (nvl-t726): a queue worker's call kind is `event`, like Kafka's, so `PROPAGATION_TRUSTED_KINDS` cannot trust one and not the other.
+- [common-1868][low] Start the chain of `leyyo.core.di.cycle` at the class the application reaches the cycle through (`OrdersController` takes `OrdersService`: `OrdersService → PaymentsService → OrdersService`, "in one of the classes (OrdersService)"), as the README says; today it starts at `PaymentsService`, and its fix line (`@Inject(OrdersService) accessor`) breaks the import there with a `ReferenceError` where only `lazyRef` works (vs-nestjs, 2026-12-11, workspaces/cycles).
+- [common-1869][low] Write a duplicate route to `.TODO.md` once: today both the warning `leyyo.server.route.duplicate` and its error `leyyo.http.duplicate-route` are written (vs-nestjs, 2026-12-11).
+- [common-1870][low] Write a `ConfigLoadError` of the start (a wrong env value) to `.TODO.md` on a developer machine, with a key of its own (vs-nestjs, 2026-12-11).
+- [common-1871][low] Give the `where` of decorator errors as the source line (`src/...ts:12`) through the source map when one is at hand, not the emitted `<static_initializer>` line of `dist` (vs-nestjs, 2026-12-11).
+- [common-1872][low] Decide whether the scheduler's memory refusal applies only when a job needs a shared store (at-least-once, no overlap without a lock store), as the overlap and at-least-once checks do; the risk is a plain job that runs once per pod unseen (vs-nestjs, 2026-12-11: @nestjs/schedule starts in production without a word).
+- [common-1873][low] Say in the outbox-sql changelog (and README) that a table made by 0.1.4 (no `service` column) stops a production start until `leyyo run core.schema` adds it; and that outbox 2.0.7 wakes the writer's own relay at commit (vs-nestjs, 2026-12-11).
 
 ## app
 
@@ -831,6 +837,7 @@ controller` / `resource` import the controller in `src/main.ts` since 2026-12-03
 ### From the ChatGPT review (taken over 2026-12-07)
 
 - [cli-722][low] Keep `leyyo generate --dir` inside `src`: `folderOf()` joins the value onto `workspace.src(dir)` without checking the result (`workspaces/base/src/generate/kind.ts`, `workspace.ts`), so `--dir ../../x` writes a new file outside the workspace. Resolve it and refuse a path outside `src` (`leyyo.cli.generate.dir-outside`), on the real path, so a symbolic link does not escape either.
+- [cli-739][low] Let `leyyo gen` run on a package whose entry points each declare the same FQN on purpose (four files declare `velo.shop.Review`, one per entry point): today it stops with `leyyo.cli.gen.open` ("3 types cannot be written"), so the package has no records and every start warns `leyyo.core.di.records.missing` (vs-nestjs, 2026-12-11, workspaces/mistakes).
 
 ## cloud
 
