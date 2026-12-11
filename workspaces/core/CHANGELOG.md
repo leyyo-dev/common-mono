@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.189 (2026-12-11)
+
+core: setAll builds no field name per value and checks every value before it writes (server-532)
+
 ## 2.0.188 (2026-12-11)
 
 core: an absent value of a union is its member at once, a failed trial records a shared marker (server-532: parseInput 93 → 4.2 µs with five absent optional fields)

@@ -274,17 +274,19 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
     value: unknown,
     isInbound = false,
   ): { field: AslField; value: unknown } => {
-    const where = `${fqn}.${name}`;
     const field = byName.get(name);
     if (field === undefined) {
-      throw new DeveloperError('leyyo.core.asl.unknown-field', `${where} is not defined`, {
-        key: where,
+      const unknown = `${fqn}.${name}`;
+      throw new DeveloperError('leyyo.core.asl.unknown-field', `${unknown} is not defined`, {
+        key: unknown,
         hint: 'A rule set takes only the fields of its schema, each with its type and rules.',
         fix: `Add ${name} to the schema of defineAslRules('${fqn}', { ... }), or check the field name.`,
       });
     }
+    // The field's FQN, made once with its token: a call sets fields on every request.
+    const where = field.token.fqn;
     if (asl.kind === undefined) {
-      throw noContextError(`set ${field.token.fqn}`);
+      throw noContextError(`set ${where}`);
     }
     const kinds = field.rule.kinds;
     if (kinds !== undefined && !kinds.includes(asl.kind)) {
@@ -359,7 +361,11 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
       write(checked.field, checked.value);
     },
     setAll(values) {
-      const checked = Object.entries(values).map(([name, value]) => check(name, value));
+      // Every value is checked before the first is written, so a wrong one writes nothing.
+      const checked: { field: AslField; value: unknown }[] = [];
+      for (const name in values) {
+        checked.push(check(name, (values as Record<string, unknown>)[name]));
+      }
       for (const item of checked) {
         write(item.field, item.value);
       }
