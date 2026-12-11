@@ -1376,6 +1376,10 @@ stop();
 cancel();
 ```
 
+- `{ isPending: true }` as the last argument of `every` or `retryLater` counts a run in
+  `pending` while it runs, so the stop waits for a sweep or a round still writing before the
+  shutdown hooks close its store (common-t1884). Leave it out for a wait that is idle or about to
+  be closed (a poll, a reconnect).
 - `name` says what the work does, for the log: `leyyo.core.EndpointMemory.refresh`,
   `leyyo.core.Connections.try`.
 - A loop whose last run has not ended when the next is due skips that turn; two runs of one loop

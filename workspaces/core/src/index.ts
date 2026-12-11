@@ -980,6 +980,7 @@ export {
   nodeBackgroundWorkHost,
   type BackgroundWork,
   type BackgroundWorkHost,
+  type BackgroundRunOptions,
   type StopWork,
 } from './lifecycle/background-work.ts';
 export {

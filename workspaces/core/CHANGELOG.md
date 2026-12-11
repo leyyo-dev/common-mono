@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.205 (2026-12-11)
+
+core: backgroundWork.every and retryLater take { isPending } so a running run holds the stop (common-1567)
+
 ## 2.0.204 (2026-12-11)
 
 core: a container given its own classes sees the classes a unit brings (common-1526)

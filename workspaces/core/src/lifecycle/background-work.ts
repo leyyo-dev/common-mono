@@ -11,6 +11,16 @@ const PENDING_METRIC: MetricSpec = {
 /** Stops a loop of `every` or cancels a planned `retryLater`; calling it again does nothing. */
 export type StopWork = () => void;
 
+/** Options of a loop or a planned try of `backgroundWork`. */
+export interface BackgroundRunOptions {
+  /**
+   * Whether a run counts in `pending` while it runs, so the stop waits for it (a sweep deleting,
+   * a round writing) before the shutdown hooks close its store; `false` by default, as a wait
+   * that is idle or about to be closed (a poll, a reconnect) must not hold the stop.
+   */
+  readonly isPending?: boolean;
+}
+
 /**
  * Where work that is not part of an answer runs: the loops, the planned retries and the work a
  * call leaves behind. On Node.js (`nodeBackgroundWorkHost`) they are timers that never keep the
@@ -190,14 +200,31 @@ export interface BackgroundWork {
    * Runs `run` every `intervalMs` until the returned function is called; a failure is logged with
    * `name`, and a run that has not ended when the next is due makes that one skip.
    * @param name What the loop does, for the log: `leyyo.core.EndpointMemory.refresh`.
+   * @param intervalMs The time between runs.
+   * @param run The work of one run.
+   * @param options `isPending`: a run that is running counts in `pending`, so the stop
+   * (`settle`) waits for its I/O before the shutdown hooks close what it uses (common-1567).
    */
-  every(name: string, intervalMs: number, run: () => unknown): StopWork;
+  every(
+    name: string,
+    intervalMs: number,
+    run: () => unknown,
+    options?: BackgroundRunOptions,
+  ): StopWork;
   /**
    * Runs `run` once after `delayMs` (the next try of what failed), unless the returned function
    * is called before; a failure is logged with `name`.
    * @param name What the try does, for the log: `leyyo.core.Connections.try`.
+   * @param delayMs The wait before the try.
+   * @param run The work of the try.
+   * @param options `isPending`: the try counts in `pending` while it runs, as for `every`.
    */
-  retryLater(name: string, delayMs: number, run: () => unknown): StopWork;
+  retryLater(
+    name: string,
+    delayMs: number,
+    run: () => unknown,
+    options?: BackgroundRunOptions,
+  ): StopWork;
   /**
    * Runs the loops and retries due at `at` (now by default) and resolves when they ended; only
    * an isolate has any, Node.js runs them on its timers.
@@ -288,8 +315,13 @@ class BackgroundWorkImpl implements BackgroundWork {
     return isSettled;
   }
 
-  every(name: string, intervalMs: number, run: () => unknown): StopWork {
-    const guarded = this._guard(name, 'background loop failed', run);
+  every(
+    name: string,
+    intervalMs: number,
+    run: () => unknown,
+    options: BackgroundRunOptions = {},
+  ): StopWork {
+    const guarded = this._counted(this._guard(name, 'background loop failed', run), options);
     let running: Promise<void> | undefined;
     return this._host.every(intervalMs, () => {
       running ??= guarded().finally(() => {
@@ -299,8 +331,28 @@ class BackgroundWorkImpl implements BackgroundWork {
     });
   }
 
-  retryLater(name: string, delayMs: number, run: () => unknown): StopWork {
-    return this._host.retryLater(delayMs, this._guard(name, 'planned retry failed', run));
+  retryLater(
+    name: string,
+    delayMs: number,
+    run: () => unknown,
+    options: BackgroundRunOptions = {},
+  ): StopWork {
+    return this._host.retryLater(
+      delayMs,
+      this._counted(this._guard(name, 'planned retry failed', run), options),
+    );
+  }
+
+  /** `run` with its running promise deferred, when `isPending` asks for it. */
+  private _counted(run: () => Promise<void>, options: BackgroundRunOptions): () => Promise<void> {
+    if (options.isPending !== true) {
+      return run;
+    }
+    return () => {
+      const running = run();
+      this.defer(running);
+      return running;
+    };
   }
 
   runDue(at: Date = new Date()): Promise<void> {

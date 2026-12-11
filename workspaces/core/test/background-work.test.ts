@@ -19,6 +19,30 @@ afterEach(async () => {
 });
 
 describe('background work', () => {
+  test('[common-t1884] a loop or a try with isPending counts its running run in pending; without it, not', async () => {
+    vi.useFakeTimers();
+    const ends: (() => void)[] = [];
+    const run = (): Promise<void> =>
+      new Promise<void>((resolve) => {
+        ends.push(resolve);
+      });
+    const stopCounted = backgroundWork.every('test.counted', 1000, run, { isPending: true });
+    const stopPlain = backgroundWork.every('test.plain', 1000, run);
+    const cancel = backgroundWork.retryLater('test.try', 1000, run, { isPending: true });
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(ends.length, 3);
+    // The counted loop and the counted try; the plain loop is not.
+    assert.equal(backgroundWork.pending, 2);
+    for (const end of ends) {
+      end();
+    }
+    await backgroundWork.settle();
+    assert.equal(backgroundWork.pending, 0);
+    stopCounted();
+    stopPlain();
+    cancel();
+  });
+
   test('[common-t1542] on Node.js a loop runs on its timer and skips a turn while its last run goes on, a retry can be cancelled, and failures are logged with their name', async () => {
     vi.useFakeTimers();
     const lines = logger.$testCapture();
