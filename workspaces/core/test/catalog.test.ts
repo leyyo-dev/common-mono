@@ -89,6 +89,21 @@ describe('catalog and loading', () => {
     testMatch.same(lateLog, ['bootstrap late', 'shutdown late']);
   });
 
+  test('[common-t1883] a container given its own class list sees the classes a unit brings', async () => {
+    const listedModule = () => import('./fixtures/unit-listed.ts');
+    defineUnit('unit-test.catalog.Listed', {
+      entries: { 'unit-test.listed.ListedShop': listedModule },
+    });
+    // As testTool.lifecycle([...]) or an application's own list: neither class is in it.
+    const container = new Container({ classes: [] });
+    const lifecycle = new Lifecycle({ container, registry: new Registry() });
+    await lifecycle.start();
+    const target = await catalog.resolve('unit-test.listed.ListedShop', { container, lifecycle });
+    const shop = container.get(target as AnyClass) as { prices: { of(): number } };
+    assert.equal(shop.prices.of(), 450);
+    await lifecycle.stop();
+  });
+
   test('[common-t297] loads dependencies first and shares one load between callers', async () => {
     const order: string[] = [];
     const base = defineUnit('unit-test.catalog.Base', {

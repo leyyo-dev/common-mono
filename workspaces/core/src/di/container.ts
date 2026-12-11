@@ -276,6 +276,13 @@ export interface ContainerLeyyo {
     injectsOf: (cls: AnyClass) => readonly KeyRef[],
     whereOf?: (owner: AnyClass, target: InjectionKey) => string | undefined,
   ): void;
+  /**
+   * Lets a container given its own `classes` see the classes a unit brings when it loads into it
+   * (`Unit.load`, after their checks passed): the list names what the application starts with,
+   * and a lazily loaded class or its services would otherwise be `leyyo.core.di.no-provider`
+   * (common-1526).
+   */
+  admit(classes: readonly AnyClass[]): void;
 }
 
 /**
@@ -285,6 +292,8 @@ export interface ContainerLeyyo {
  */
 export class Container {
   private readonly _classes: ((cls: AnyClass) => boolean) | undefined;
+  /** The classes units brought into a container with its own `classes` (`$leyyo.admit`). */
+  private readonly _admitted = new Set<AnyClass>();
   private readonly _providers = new Map<InjectionKey, Entry>();
   private readonly _overrides = new Map<InjectionKey, Entry>();
   private readonly _instances = new Map<InjectionKey, unknown>();
@@ -333,6 +342,11 @@ export class Container {
       },
       // Through aliases: `@Injectable({ provide, scope: 'call' })` is reached by its abstract key.
       isCallScoped: (key) => this._scopeOf(this._target(key)) === 'call',
+      admit: (classes) => {
+        for (const cls of classes) {
+          this._admitted.add(resolveForward(cls));
+        }
+      },
       checkCycles: (injectsOf, whereOf) => {
         this._checkCycles(injectsOf, whereOf);
       },
@@ -663,7 +677,10 @@ export class Container {
 
   private _sees(cls: AnyClass): boolean {
     const target = resolveForward(cls);
-    return !this._hidden.has(target) && (this._classes === undefined || this._classes(target));
+    return (
+      !this._hidden.has(target) &&
+      (this._classes === undefined || this._classes(target) || this._admitted.has(target))
+    );
   }
 
   /** What a key is provided by (`class`, `factory`, ...), for the fix of a cycle. */

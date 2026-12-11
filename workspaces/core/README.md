@@ -1686,6 +1686,10 @@ return (await reports.get()).monthly('2026-11');
   never brings its dependencies' modules into the cold start, and a dep of another package is
   reached through `import()` only then (common-t1696). Two units that list each other fail the load with
   `leyyo.core.unit.cycle`.
+- A container given its own classes (`new Container({ classes })`, `testTool.lifecycle([...])`)
+  sees the classes a unit brings when it loads into it, once their checks passed: the list names
+  what the application starts with, and a lazy controller, listener or job loads with its services
+  (common-t1883).
 
 ### Lazy classes of an area: `lazyHost`
 

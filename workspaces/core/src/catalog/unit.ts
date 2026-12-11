@@ -211,6 +211,8 @@ export class Unit {
           container,
         });
       }
+      // A container given its own classes sees what the unit brings (common-1526).
+      container.$leyyo.admit([...classes, ...this._linked]);
       await this._spec.setup?.({
         provide: (key, provider) => {
           container.$leyyo.provideLate(key, provider);

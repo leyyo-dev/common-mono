@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.204 (2026-12-11)
+
+core: a container given its own classes sees the classes a unit brings (common-1526)
+
 ## 2.0.203 (2026-12-11)
 
 core: a leyyo run task runs in a context of its own, kind task, source its name (common-1512)
