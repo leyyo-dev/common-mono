@@ -1715,14 +1715,11 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 ## log
 
-- [log-69][mid] Add levels per call, by the call's context fields (`@leyyo/log-levels`; the user, 2026-12-11): a call whose context matches gets a more verbose level in every logger, with no logger name or FQN in the rule ("debug for the calls of tenant 42", "trace for this user's requests").
-  - A list of its own beside the name rules: `logLevels.ota.setCallLevels([{ when: { 'tenant.id': '42' }, level: 'debug', ttlMs }], { actor, reason })`, in code `logLevels.setCallLevels`, in the environment `LOG_LEVELS_CALL=tenant.id:42=debug`. `when` names fields of the `defineAslRules` sets: a primitive by its value, a DTO by a dotted path (`user.id`); all conditions hold (AND), a list of values means one of them.
-  - Matched once per call, when its context is made; the result is one level in the call's context, and a line uses the more verbose of its logger's level and the call's. Several matching rules: the most verbose. No call rules: no level in the context and no extra step on a line.
-  - Only more verbose, never quieter (a context can't hide a tenant's lines); the audit loggers (`leyyo.audit` and below) are left out, as for OTA.
-  - `ttlMs` is required, with an upper bound; an optional `sample` (0 to 1) turns it on for part of the matching calls, decided where the call enters and carried in `baggage`, so one call has one level in every service.
-  - A `secret` field can't be a condition (a developer error, a rejected OTA entry); a `pii` field's value is kept as a hash, so the audit line of the change holds no personal data. A change is written through `leyyo.audit.LogLevels` before it applies, and counts in the OTA limit of 1000 rules.
-  - A rule on a `propagate` field holds in every service the call passes; on another field only where the call enters, which `leyyo doctor` warns about (with cli-727's flags in the manifest).
-  - The logger area of `@leyyo/app-hub` carries the call rules like the name rules.
+- [log-69][mid] Finish the levels per call (`@leyyo/log-levels` 2.0.14 and core 2.0.182 have the rules in code, `LOG_LEVELS_CALL` and OTA, with ttl, audit, pii hashes and the OTA limit; the user, 2026-12-11). Left:
+  - `sample` (0 to 1): turns a rule on for part of the matching calls, decided where the call enters and carried in `baggage`, so one call has one level in every service.
+  - A `secret` field can't be a condition: asl fields have no `secret` flag yet (only `pii`, whose values are hashed), so it needs the flag first.
+  - A rule on a `propagate` field holds in every service the call passes; on another field only where the call enters, which `leyyo doctor` should warn about (with cli-727's flags in the manifest).
+  - The logger area of `@leyyo/app-hub` carries the call rules like the name rules (`logLevels.ota.setCallLevels`).
 
 ### Edge readiness (user, 2026-11-22)
 
