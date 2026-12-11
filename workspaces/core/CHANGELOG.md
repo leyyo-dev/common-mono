@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.192 (2026-12-11)
+
+core: a handler call makes no named closure, so the bundle names none per call (server-532)
+
 ## 2.0.191 (2026-12-11)
 
 core: a handler context follows a source without the signal option of addEventListener (server-532)

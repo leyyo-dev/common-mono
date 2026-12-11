@@ -9,7 +9,7 @@ import { inputWriteMarks, jsonInput, parseInput } from '../pipeline/input.ts';
 import { isDto } from '../pipeline/rules.ts';
 import { typeRecords } from '../pipeline/type-records.ts';
 import { NO_PLAN, outputPlan } from '../pipeline/output-plan.ts';
-import { transformShared } from '../pipeline/output.ts';
+import { transformShared, type ViewOptions } from '../pipeline/output.ts';
 import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
 import { registry, type AnyClass, type DecoratorEntry } from '../registry/registry.ts';
 import { cast, toNode } from '../types/cast.ts';
@@ -312,12 +312,48 @@ export function compileHandler(
   const runs = new WeakMap<HandlerContext, Promise<unknown>>();
   // Whether the debug line about the output pipeline was written; once per handler.
   let isPipelineLogged = false;
+  /**
+   * The body of a value the handler answered: made once per handler, not per call, so the bundle
+   * names no new closure on every call (server-532).
+   */
+  const toBody = (
+    value: unknown,
+    outputNode: TypeNode | undefined,
+    viewOptions: ViewOptions,
+  ): unknown => {
+    // The compiled plan answers a value it can write as it is; the pipeline answers the rest
+    // and every mismatch (server-534).
+    if (outputNode !== undefined) {
+      const planned = outputPlan.body(value, outputNode, viewOptions);
+      if (planned !== NO_PLAN) {
+        return planned;
+      }
+      if (!isPipelineLogged) {
+        // Which way a handler's answers go, for a measurement or a profile: the plan is silent.
+        isPipelineLogged = true;
+        logger.named(cls).debug('handler answer took the output pipeline', {
+          key: 'leyyo.core.handler.output-pipeline',
+          handler: where,
+        });
+      }
+    }
+    return serialize(
+      // serialize copies again, so what nothing changes is not copied here (server-534).
+      transformShared(
+        outputNode === undefined
+          ? value
+          : shapeOutput(value, outputNode, where, output === undefined ? 'signature' : 'decorator'),
+        viewOptions,
+      ),
+    );
+  };
   const run = async (ctx: HandlerContext): Promise<HandlerResult> => {
     for (const m of enrichers) {
       await m.def.invoke(ctx, m.options, undefined, m.use);
     }
     // Interceptors that wrap the call see the errors of the checks and of the input pipeline.
-    const checked = async (): Promise<unknown> => {
+    // Passed inline, so the bundle does not name a new closure on every call (server-532).
+    const result = await chain(callInterceptors, ctx, async (): Promise<unknown> => {
       for (const m of requestChecks) {
         await m.def.$leyyo.enforce(ctx, m.options, m.use);
       }
@@ -338,8 +374,7 @@ export function compileHandler(
         runs.set(ctx, running);
         return running;
       })();
-    };
-    const result = await chain(callInterceptors, ctx, checked)();
+    })();
     if (!io.isOutputOpen && result !== undefined) {
       throw unexpectedOutput(where);
     }
@@ -361,49 +396,22 @@ export function compileHandler(
       },
     };
     const outputNode = outputNodeOf();
-    const toBody = (value: unknown): unknown => {
-      // The compiled plan answers a value it can write as it is; the pipeline answers the rest
-      // and every mismatch (server-534).
-      if (outputNode !== undefined) {
-        const planned = outputPlan.body(value, outputNode, viewOptions);
-        if (planned !== NO_PLAN) {
-          return planned;
-        }
-        if (!isPipelineLogged) {
-          // Which way a handler's answers go, for a measurement or a profile: the plan is silent.
-          isPipelineLogged = true;
-          logger.named(cls).debug('handler answer took the output pipeline', {
-            key: 'leyyo.core.handler.output-pipeline',
-            handler: where,
-          });
-        }
-      }
-      return serialize(
-        // serialize copies again, so what nothing changes is not copied here (server-534).
-        transformShared(
-          outputNode === undefined
-            ? value
-            : shapeOutput(
-                value,
-                outputNode,
-                where,
-                output === undefined ? 'signature' : 'decorator',
-              ),
-          viewOptions,
-        ),
-      );
-    };
     // A stream's items go through the pipeline one by one; `@Output` is the type of an item.
     if (isAsyncIterable(result)) {
       // The bytes of a handler whose middleware answers its result (a file streamed by
       // `@Download`) go out as they are: a chunk of a file has no fields to shape, and a large
       // file would pay the pipeline once per chunk. Other items still take the pipeline.
-      const toItem = isResultAnswered
-        ? (item: unknown): unknown => (item instanceof Uint8Array ? item : toBody(item))
-        : toBody;
-      return { ok: true, body: undefined, stream: mapItems(result, toItem) };
+      return {
+        ok: true,
+        body: undefined,
+        stream: mapItems(result, (item: unknown): unknown =>
+          isResultAnswered && item instanceof Uint8Array
+            ? item
+            : toBody(item, outputNode, viewOptions),
+        ),
+      };
     }
-    return { ok: true, body: toBody(result) };
+    return { ok: true, body: toBody(result, outputNode, viewOptions) };
   };
 
   // A handler that neither it nor its class opens (`@Public`) is one a security layer would
@@ -427,6 +435,18 @@ export function compileHandler(
   ]);
   // One logger per handler: it reads the class's name when it writes, so it is made once.
   const log = logger.named(cls);
+  const shared: HandlerShared = {
+    context,
+    cls,
+    member,
+    where,
+    options,
+    settings,
+    limits,
+    log,
+    run,
+    runs,
+  };
   return {
     context,
     host: cls,
@@ -446,175 +466,235 @@ export function compileHandler(
       const scope = callScope();
       const isJoining =
         options.joinScope === true && scope?.isActive === true && scope.kind === context;
-      const inScope = <R>(fn: () => R): R => (isJoining ? fn() : runInScope(context, fn));
-      return inScope(async () => {
-        const ctx = new HandlerContext({ context, host: cls, member, raw });
-        const scope = callScope();
-        // A call owns the call-scoped instances of its context unless the context has them already:
-        // a transport that opened the context itself (a message, an operation) and joins it here
-        // gets them per call; the resolvers of one GraphQL operation share the operation's.
-        const calls =
-          scope?.isActive === true && (!isJoining || scope.find(CALL_INSTANCES) === undefined)
-            ? new CallInstances()
-            : undefined;
-        if (scope?.isActive === true) {
-          callHandler.set('name', where);
-          // An outgoing call given no signal stops with this call (http-324).
-          callSignal.set(ctx.signal);
-          if (calls !== undefined) {
-            scope.set(CALL_INSTANCES, calls);
-          }
-        }
-        /** The answer of a failure, after the error mappers of the pipeline (common-149). */
-        const failWith = (thrown: unknown): HandlerResult =>
-          toErrorResult(
-            settings.mapErrorOf(thrown, ctx, (failure) => {
-              log.error('error mapper failed', BaseError.cast(failure), { target: where });
-            }),
-            callScope()?.correlationId,
-          );
-        let result: HandlerResult;
-        let span: TraceSpan | undefined;
-        try {
-          prepare?.(ctx);
-          // After `prepare`, which reads the caller's trace context from the headers.
-          span = tracing.start(where);
-          result = await (span === undefined ? run(ctx) : span.within(() => run(ctx)));
-        } catch (e) {
-          result = failWith(e);
-        }
-        /** `complete` or `fail` of the call-scoped instances; a failing `complete` fails the call. */
-        const settle = async (ended: HandlerResult): Promise<HandlerResult> => {
-          if (!ended.ok) {
-            ctx.$leyyo.abort(ended.error);
-          }
-          if (calls === undefined || calls.size === 0) {
-            return ended;
-          }
-          if (!ended.ok) {
-            // An interceptor (a @Timeout) answered while the handler still runs: its instances
-            // are failed and released only once it has ended, never under its feet.
-            await stopped(runs.get(ctx), log, where);
-          }
-          if (ended.ok) {
-            try {
-              await calls.complete();
-              return ended;
-            } catch (e) {
-              return failWith(e);
-            }
-          }
-          for (const failure of await calls.fail(ended.error)) {
-            log.error('call-scoped fail failed', BaseError.cast(failure), { target: where });
-          }
-          return ended;
-        };
-        /** `release` of the call-scoped instances, every one; failures are logged. */
-        const release = async (): Promise<void> => {
-          for (const failure of (await calls?.release()) ?? []) {
-            log.error('call-scoped release failed', BaseError.cast(failure), { target: where });
-          }
-        };
-        const deferred = options.deferRelease === true ? { release } : {};
-        /** Writes the outcome, logs a failure once and reports the duration. */
-        const finish = (
-          result: HandlerResult,
-          isStopped = false,
-        ): { durationMs: number; durationKind: DurationKind } => {
-          // A failure that follows a caller who went away (an outgoing call canceled with it) is
-          // recorded as that leaving, a 4xx, so metrics and traces never count it as a fault of
-          // the service (nvl-t549). The answer is not changed; nobody reads it.
-          const ended =
-            !result.ok && result.status >= 500 && isCallerGone(ctx.signal)
-              ? toErrorResult(ctx.signal.reason)
-              : result;
-          if (callScope()?.isActive === true) {
-            callHandler.setAll(
-              ended.ok
-                ? { isOk: true }
-                : {
-                    isOk: false,
-                    errorType: kindTool.getPublicName(ended.error),
-                    errorStatus: ended.status,
-                  },
-            );
-          }
-          tracing.end(span, ended.ok ? undefined : ended.error);
-          const durationMs = ctx.elapsedMs;
-          const durationKind = durationLimits.classify(durationMs, limits);
-          if (!ended.ok) {
-            // Logged once, here where the call ends; client errors (4xx) and a reader that went
-            // away (no fault of the service) only at debug.
-            const fields = { context, target: where, status: ended.status };
-            if (ended.status >= 500 && !isStopped && !isCallerGone(ctx.signal)) {
-              log.error('handler failed', ended.error, fields);
-            } else if (ended !== result && !result.ok) {
-              // After the caller left: the line keeps the failure itself (which outgoing call was
-              // canceled, its cause and stack) and names the leaving it is recorded as (nvl-t549).
-              log.debug('handler refused the call', result.error, {
-                ...fields,
-                recordedAs: kindTool.getPublicName(ended.error),
-              });
-            } else {
-              log.debug('handler refused the call', ended.error, fields);
-            }
-          }
-          const report = { context, target: where, durationMs, kind: durationKind, limits };
-          if (settings.onDuration === undefined) {
-            log.duration('handler finished', durationMs, durationKind, { context, target: where });
-          } else {
-            // A failing report never fails the call nor skips the release.
-            try {
-              settings.onDuration(report);
-            } catch (e) {
-              log.error('onDuration failed', e, { context, target: where });
-            }
-          }
-          return { durationMs, durationKind };
-        };
-        if (result.ok && result.stream !== undefined) {
-          // The call ends with its stream: the outcome, the log and the duration come then, in
-          // the call's context, which the stream keeps while the transport reads it.
-          const bind = <A extends unknown[], R>(fn: (...args: A) => R): ((...args: A) => R) =>
-            scope?.bind?.(fn) ?? fn;
-          const stop = (): void => {
-            ctx.$leyyo.abort(new StreamStoppedError());
-          };
-          const stream = followStream(result.stream, bind, log, stop, async (error, isStopped) => {
-            // A reader that stopped early got part of the stream: the call never completes then.
-            const ended = await settle(
-              isStopped
-                ? toErrorResult(new StreamStoppedError(), callScope()?.correlationId)
-                : error === undefined
-                  ? { ok: true, body: undefined }
-                  : failWith(error),
-            );
-            finish(ended, isStopped);
-            if (options.deferRelease !== true) {
-              await release();
-            }
-            // A failing `complete` ends the stream with its error, as its last item.
-            if (!isStopped && error === undefined && !ended.ok) {
-              throw ended.error;
-            }
-          });
-          return {
-            ...result,
-            stream,
-            durationMs: ctx.elapsedMs,
-            durationKind: 'expected' as DurationKind,
-            ...deferred,
-          };
-        }
-        const ended = await settle(result);
-        const outcome = { ...ended, ...finish(ended) };
-        if (options.deferRelease !== true) {
-          await release();
-        }
-        return { ...outcome, ...deferred };
-      });
+      return isJoining
+        ? invokeCall(shared, raw, prepare, true)
+        : runInScope(context, () => invokeCall(shared, raw, prepare, false));
     },
   };
+}
+
+/**
+ * What a compiled handler gives each of its calls, made once (`compileHandler`): the work of a call
+ * lives in module functions and the methods of `HandlerCall`, not in closures made per call, which
+ * the bundle names one by one (`keepNames`, about 0.15 µs each, server-532).
+ */
+interface HandlerShared {
+  readonly context: string;
+  readonly cls: AnyClass;
+  readonly member: string;
+  readonly where: string;
+  readonly options: CompileOptions;
+  readonly settings: PipelineSettings;
+  readonly limits: DurationLimits;
+  readonly log: Logger;
+  readonly run: (ctx: HandlerContext) => Promise<HandlerResult>;
+  readonly runs: WeakMap<HandlerContext, Promise<unknown>>;
+}
+
+/** One call of a compiled handler, in its context. */
+async function invokeCall(
+  shared: HandlerShared,
+  raw: unknown,
+  prepare: ((ctx: HandlerContext) => void) | undefined,
+  isJoining: boolean,
+): Promise<InvokeResult> {
+  const { context, cls, member, where, options, log } = shared;
+  const ctx = new HandlerContext({ context, host: cls, member, raw });
+  const scope = callScope();
+  // A call owns the call-scoped instances of its context unless the context has them already:
+  // a transport that opened the context itself (a message, an operation) and joins it here
+  // gets them per call; the resolvers of one GraphQL operation share the operation's.
+  const calls =
+    scope?.isActive === true && (!isJoining || scope.find(CALL_INSTANCES) === undefined)
+      ? new CallInstances()
+      : undefined;
+  if (scope?.isActive === true) {
+    callHandler.set('name', where);
+    // An outgoing call given no signal stops with this call (http-324).
+    callSignal.set(ctx.signal);
+    if (calls !== undefined) {
+      scope.set(CALL_INSTANCES, calls);
+    }
+  }
+  const call = new HandlerCall(shared, ctx, calls);
+  let result: HandlerResult;
+  try {
+    prepare?.(ctx);
+    // After `prepare`, which reads the caller's trace context from the headers.
+    call.span = tracing.start(where);
+    result = await (call.span === undefined
+      ? shared.run(ctx)
+      : call.span.within(() => shared.run(ctx)));
+  } catch (e) {
+    result = call.failWith(e);
+  }
+  const deferred = options.deferRelease === true ? { release: call.release.bind(call) } : {};
+  if (result.ok && result.stream !== undefined) {
+    // The call ends with its stream: the outcome, the log and the duration come then, in
+    // the call's context, which the stream keeps while the transport reads it.
+    const stream = followStream(
+      result.stream,
+      (fn) => scope?.bind?.(fn) ?? fn,
+      log,
+      () => {
+        ctx.$leyyo.abort(new StreamStoppedError());
+      },
+      (error, isStopped) => call.endStream(error, isStopped),
+    );
+    return {
+      ...result,
+      stream,
+      durationMs: ctx.elapsedMs,
+      durationKind: 'expected' as DurationKind,
+      ...deferred,
+    };
+  }
+  const ended = await call.settle(result);
+  const outcome = { ...ended, ...call.finish(ended) };
+  if (options.deferRelease !== true) {
+    await call.release();
+  }
+  return { ...outcome, ...deferred };
+}
+
+/** The steps of one call after its handler ran: settle, log, report and release. */
+class HandlerCall {
+  /** The trace span of the call, once started. */
+  span: TraceSpan | undefined;
+
+  constructor(
+    private readonly _shared: HandlerShared,
+    private readonly _ctx: HandlerContext,
+    private readonly _calls: CallInstances | undefined,
+  ) {}
+
+  /** The answer of a failure, after the error mappers of the pipeline (common-149). */
+  failWith(thrown: unknown): HandlerResult {
+    const { settings, log, where } = this._shared;
+    return toErrorResult(
+      settings.mapErrorOf(thrown, this._ctx, (failure) => {
+        log.error('error mapper failed', BaseError.cast(failure), { target: where });
+      }),
+      callScope()?.correlationId,
+    );
+  }
+
+  /** `complete` or `fail` of the call-scoped instances; a failing `complete` fails the call. */
+  async settle(ended: HandlerResult): Promise<HandlerResult> {
+    const calls = this._calls;
+    if (!ended.ok) {
+      this._ctx.$leyyo.abort(ended.error);
+    }
+    if (calls === undefined || calls.size === 0) {
+      return ended;
+    }
+    const { log, where, runs } = this._shared;
+    if (!ended.ok) {
+      // An interceptor (a @Timeout) answered while the handler still runs: its instances
+      // are failed and released only once it has ended, never under its feet.
+      await stopped(runs.get(this._ctx), log, where);
+    }
+    if (ended.ok) {
+      try {
+        await calls.complete();
+        return ended;
+      } catch (e) {
+        return this.failWith(e);
+      }
+    }
+    for (const failure of await calls.fail(ended.error)) {
+      log.error('call-scoped fail failed', BaseError.cast(failure), { target: where });
+    }
+    return ended;
+  }
+
+  /** `release` of the call-scoped instances, every one; failures are logged. */
+  async release(): Promise<void> {
+    const { log, where } = this._shared;
+    for (const failure of (await this._calls?.release()) ?? []) {
+      log.error('call-scoped release failed', BaseError.cast(failure), { target: where });
+    }
+  }
+
+  /** The end of a streamed answer: its outcome, log, duration and release. */
+  async endStream(error: unknown, isStopped: boolean): Promise<void> {
+    // A reader that stopped early got part of the stream: the call never completes then.
+    const ended = await this.settle(
+      isStopped
+        ? toErrorResult(new StreamStoppedError(), callScope()?.correlationId)
+        : error === undefined
+          ? { ok: true, body: undefined }
+          : this.failWith(error),
+    );
+    this.finish(ended, isStopped);
+    if (this._shared.options.deferRelease !== true) {
+      await this.release();
+    }
+    // A failing `complete` ends the stream with its error, as its last item.
+    if (!isStopped && error === undefined && !ended.ok) {
+      throw ended.error;
+    }
+  }
+
+  /** Writes the outcome, logs a failure once and reports the duration. */
+  finish(
+    result: HandlerResult,
+    isStopped = false,
+  ): { durationMs: number; durationKind: DurationKind } {
+    const { context, where, settings, limits, log } = this._shared;
+    const ctx = this._ctx;
+    const span = this.span;
+    // A failure that follows a caller who went away (an outgoing call canceled with it) is
+    // recorded as that leaving, a 4xx, so metrics and traces never count it as a fault of
+    // the service (nvl-t549). The answer is not changed; nobody reads it.
+    const ended =
+      !result.ok && result.status >= 500 && isCallerGone(ctx.signal)
+        ? toErrorResult(ctx.signal.reason)
+        : result;
+    if (callScope()?.isActive === true) {
+      callHandler.setAll(
+        ended.ok
+          ? { isOk: true }
+          : {
+              isOk: false,
+              errorType: kindTool.getPublicName(ended.error),
+              errorStatus: ended.status,
+            },
+      );
+    }
+    tracing.end(span, ended.ok ? undefined : ended.error);
+    const durationMs = ctx.elapsedMs;
+    const durationKind = durationLimits.classify(durationMs, limits);
+    if (!ended.ok) {
+      // Logged once, here where the call ends; client errors (4xx) and a reader that went
+      // away (no fault of the service) only at debug.
+      const fields = { context, target: where, status: ended.status };
+      if (ended.status >= 500 && !isStopped && !isCallerGone(ctx.signal)) {
+        log.error('handler failed', ended.error, fields);
+      } else if (ended !== result && !result.ok) {
+        // After the caller left: the line keeps the failure itself (which outgoing call was
+        // canceled, its cause and stack) and names the leaving it is recorded as (nvl-t549).
+        log.debug('handler refused the call', result.error, {
+          ...fields,
+          recordedAs: kindTool.getPublicName(ended.error),
+        });
+      } else {
+        log.debug('handler refused the call', ended.error, fields);
+      }
+    }
+    const report = { context, target: where, durationMs, kind: durationKind, limits };
+    if (settings.onDuration === undefined) {
+      log.duration('handler finished', durationMs, durationKind, { context, target: where });
+    } else {
+      // A failing report never fails the call nor skips the release.
+      try {
+        settings.onDuration(report);
+      } catch (e) {
+        log.error('onDuration failed', e, { context, target: where });
+      }
+    }
+    return { durationMs, durationKind };
+  }
 }
 
 /** `call` wrapped by the interceptors, the first one outermost. */
