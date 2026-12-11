@@ -386,14 +386,20 @@ export function compileHandler(
     if (view !== undefined) {
       viewSet?.check([view], where);
     }
-    const viewOptions = {
+    const viewOptions: ViewOptions = {
       ...(view === undefined ? {} : { view }),
       ...(viewSet === undefined ? {} : { viewSet }),
-      caller: {
-        permissions: ctx.find(PERMISSIONS),
-        roles: ctx.find(ROLES),
-        groups: ctx.find(GROUPS),
-      },
+      // The caller only matters to a field guard (`fieldGuard.viewerOf`): without one it is not
+      // read, three lookups less per call (server-532).
+      ...(fieldGuard.hasHook
+        ? {
+            caller: {
+              permissions: ctx.find(PERMISSIONS),
+              roles: ctx.find(ROLES),
+              groups: ctx.find(GROUPS),
+            },
+          }
+        : {}),
     };
     const outputNode = outputNodeOf();
     // A stream's items go through the pipeline one by one; `@Output` is the type of an item.
