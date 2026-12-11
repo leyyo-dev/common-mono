@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.184 (2026-12-11)
+
+core: callSignal, the handler's signal in the call context
+
 ## 2.0.183 (2026-12-11)
 
 core: a required connection is tried CONNECTIONS_START_TRIES times at start

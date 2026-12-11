@@ -489,6 +489,11 @@ Transports carry two things of a context to the next service; services never wri
   timeout and a value already there. The HTTP server of leyyo/server-mono reads it into the call
   and its `ctx.signal`, the client of leyyo/http-mono sends it; the gRPC, WebSocket and broker
   transports do not carry it yet.
+- The signal of a call (`callSignal`, http-324): a handler puts its `ctx.signal` (aborted on a
+  `@Timeout` 504 or a caller that went away) into its context, so `callSignal.signal` reads it
+  anywhere the call runs, also in work the handler starts. An outgoing call given no `signal` of
+  its own takes it (the client of leyyo/http-mono), so work for a caller that left is canceled
+  without passing `ctx.signal` on by hand.
 
 ### Header aliases
 

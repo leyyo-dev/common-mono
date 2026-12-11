@@ -1,4 +1,5 @@
 import { callHandler } from '../asl/call.ctx.ts';
+import { callSignal } from '../asl/call-signal.ts';
 import { tracing, type TraceSpan } from '../asl/tracing.ts';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { kindTool } from '../errors/kind.ts';
@@ -449,6 +450,8 @@ export function compileHandler(
             : undefined;
         if (scope?.isActive === true) {
           callHandler.set('name', where);
+          // An outgoing call given no signal stops with this call (http-324).
+          callSignal.set(ctx.signal);
           if (calls !== undefined) {
             scope.set(CALL_INSTANCES, calls);
           }

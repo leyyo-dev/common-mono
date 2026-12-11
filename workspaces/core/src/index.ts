@@ -854,6 +854,7 @@ export {
 } from './asl/propagation.ts';
 export { headerAliases, type HeaderAliases } from './asl/header-aliases.ts';
 export { callDeadline, type CallDeadline } from './asl/call-deadline.ts';
+export { callSignal, type CallSignal } from './asl/call-signal.ts';
 export { CallDeadlineError } from './asl/call-deadline.error.ts';
 export {
   callAttributes,

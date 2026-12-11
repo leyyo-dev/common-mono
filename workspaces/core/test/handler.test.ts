@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
 import type { List } from '@leyyo/core';
 import {
+  callSignal,
   HIDDEN_ERROR_NAME,
   timeLimits,
   asl,
@@ -1566,6 +1567,30 @@ describe('stopping a call (common-146)', () => {
     testMatch.like(result, { ok: false, status: 504 });
     assert.equal(seen?.aborted, true);
     assert.ok(seen.reason instanceof HandlerTimeoutError);
+  });
+
+  test('[common-t1813] the call signal of the context is the handler signal, also in work the handler starts', async () => {
+    let own: AbortSignal | undefined;
+    let forked: AbortSignal | undefined;
+    @Controller()
+    class SlowController {
+      @Post('/slow')
+      @Timeout(20)
+      @RawInput()
+      @Output('undefined')
+      async slow(_input: undefined, ctx: HandlerContext): Promise<void> {
+        own = ctx.signal;
+        forked = await Promise.resolve().then(() => callSignal.signal);
+        await new Promise((resolve) => {
+          ctx.signal.addEventListener('abort', resolve);
+        });
+      }
+    }
+    assert.equal(callSignal.signal, undefined);
+    testMatch.like(await plan('slow', SlowController).invoke(undefined), { status: 504 });
+    assert.ok(own !== undefined);
+    assert.equal(forked, own);
+    assert.equal(forked.aborted, true);
   });
 
   test('[common-t1745] a failure after the caller went away (a 4xx abort) is logged at debug, a timeout still at error', async () => {
