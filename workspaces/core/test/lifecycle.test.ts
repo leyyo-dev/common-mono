@@ -2,6 +2,7 @@ import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
 import {
+  defineHost,
   backgroundWork,
   CommonConfig,
   config,
@@ -969,6 +970,35 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
         '(CycleNoFqnOrders), take the other as a lazy accessor instead of a constructor-time value:\n@Inject(CycleNoFqnPayments) accessor other!: CycleNoFqnPayments;',
       ),
     );
+  });
+
+  test('[common-t1881] a cycle is named from the class a controller takes, also when the controller is no provider', async () => {
+    const shopHost = defineHost({ fqn: 'test.cycle.ShopHost', context: 'http' });
+    const ShopHost = shopHost.factory(() => shopHost.decorate());
+    @Injectable()
+    class CycleHostPayments {}
+    @Injectable()
+    class CycleHostOrders {}
+    @ShopHost()
+    class CycleHostController {
+      @Inject(CycleHostOrders)
+      accessor orders!: CycleHostOrders;
+    }
+    const injects: Record<string, string[]> = {
+      '#CycleHostOrders': ['#CycleHostPayments'],
+      '#CycleHostPayments': ['#CycleHostOrders'],
+    };
+    vi.spyOn(typeRecords, 'injectsOf').mockImplementation(
+      (cls) => injects[`#${(cls as { name: string }).name}`] ?? [],
+    );
+    // Payments first, as when the orders import them: the start still names the orders.
+    const { lifecycle } = setup([CycleHostPayments, CycleHostOrders, CycleHostController]);
+    const error = (await testTool.rejectionOf(lifecycle.start())) as DeveloperError;
+    testMatch.like(error, {
+      code: 'leyyo.core.di.cycle',
+      message:
+        'Dependency cycle: CycleHostOrders → CycleHostPayments → CycleHostOrders; break it with a lazy @Inject accessor',
+    });
   });
 
   test('[common-t1878] on a developer machine the start says which @Injectable classes without an FQN share a name', async () => {

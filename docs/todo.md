@@ -420,7 +420,6 @@ See `docs/security-review-2026-11.md`.
   answer field gives the caller a bare 502 whose JSON `causes` entry says "Input is not valid" with
   no items; an answer is not an input, and the items name the field.
 - [common-1760][low] Tell a queue job apart from a broker event in the call kind (nvl-t726): a queue worker's call kind is `event`, like Kafka's, so `PROPAGATION_TRUSTED_KINDS` cannot trust one and not the other.
-- [common-1868][low] Start the chain of `leyyo.core.di.cycle` at the class the application reaches the cycle through (`OrdersController` takes `OrdersService`: `OrdersService → PaymentsService → OrdersService`, "in one of the classes (OrdersService)"), as the README says; today it starts at `PaymentsService`, and its fix line (`@Inject(OrdersService) accessor`) breaks the import there with a `ReferenceError` where only `lazyRef` works (vs-nestjs, 2026-12-11, workspaces/cycles).
 - [common-1872][low] Decide whether the scheduler's memory refusal applies only when a job needs a shared store (at-least-once, no overlap without a lock store), as the overlap and at-least-once checks do; the risk is a plain job that runs once per pod unseen (vs-nestjs, 2026-12-11: @nestjs/schedule starts in production without a word).
 
 ## app

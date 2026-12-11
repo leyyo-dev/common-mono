@@ -759,13 +759,7 @@ export class Container {
    */
   private _checkAccessors(): void {
     const seen = new Set<InjectionKey>();
-    const entryPoints = registry
-      .definitions()
-      .filter((def) => def.category === 'host' || def.category === 'policy')
-      .flatMap((def) => registry.classesBy(def))
-      .filter((cls) => this._sees(cls) && injectableOptions(cls) !== undefined)
-      .map((cls) => this._target(cls));
-    const queue = [...this._instances.keys(), ...entryPoints];
+    const queue = [...this._instances.keys(), ...this._entryPoints()];
     for (let key = queue.shift(); key !== undefined; key = queue.shift()) {
       if (seen.has(key)) {
         continue;
@@ -793,6 +787,16 @@ export class Container {
       }
       queue.push(...this._dependencies(key));
     }
+  }
+
+  /** The host classes (`@Controller`...) and the policies this container sees: what calls reach. */
+  private _entryPoints(): InjectionKey[] {
+    return registry
+      .definitions()
+      .filter((def) => def.category === 'host' || def.category === 'policy')
+      .flatMap((def) => registry.classesBy(def))
+      .filter((cls) => this._sees(cls) && injectableOptions(cls) !== undefined)
+      .map((cls) => this._target(cls));
   }
 
   /**
@@ -860,11 +864,17 @@ export class Container {
       return undefined;
     }
     const members = new Set(component);
-    for (const key of keys) {
+    // The controllers and policies first: a call reaches the cycle through them, also when they
+    // are no entry of the container yet and take the class with an @Inject accessor (common-1868).
+    for (const key of [...this._entryPoints(), ...keys]) {
       if (members.has(key)) {
         continue;
       }
-      const needed = [...edgesOf(key), ...this._dependencies(key)].find((k) => members.has(k));
+      const accessors =
+        typeof key === 'function' ? injectionsOf(key).map((p) => this._target(p.key)) : [];
+      const needed = [...edgesOf(key), ...this._dependencies(key), ...accessors].find((k) =>
+        members.has(k),
+      );
       if (needed !== undefined) {
         return needed;
       }
