@@ -159,6 +159,25 @@ const JSON_SCALARS: ReadonlySet<string> = new Set([
 /** The JSON scalars carried as a JSON string: a string value is normalized into them. */
 const JSON_TEXTS: ReadonlySet<string> = new Set(['string', 'leyyo.core.PlainText']);
 
+/**
+ * `object`: a plain object kept as it came, inside the limits of the input like `unknown`
+ * (`ctx.opaque`, common-1459).
+ */
+function opaqueObject(): TypeDef {
+  const def = scalar(
+    'object',
+    (value) => typeof value === 'object' && value !== null && !Array.isArray(value),
+    () => undefined,
+  );
+  return {
+    ...def,
+    apply(value, args, ctx) {
+      const result = def.apply(value, args, ctx);
+      return result === value ? ctx.opaque(value, 'object') : result;
+    },
+  };
+}
+
 function scalar(
   name: string,
   is: (value: unknown) => boolean,
@@ -438,11 +457,7 @@ const BUILTINS: readonly TypeDef[] = [
     (value) => typeof value === 'symbol',
     () => undefined,
   ),
-  scalar(
-    'object',
-    (value) => typeof value === 'object' && value !== null && !Array.isArray(value),
-    () => undefined,
-  ),
+  opaqueObject(),
   collection(
     'Array',
     (value) => Array.isArray(value),

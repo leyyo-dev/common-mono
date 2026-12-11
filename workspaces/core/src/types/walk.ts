@@ -494,10 +494,11 @@ export class WalkContext {
   }
 
   /**
-   * `value` as it came, for a type that keeps it without a walk (`unknown`, `any`), once its depth
-   * is inside the walk's `maxDepth`: the limit of a caller's input reaches into a
-   * `Record<string, unknown>` field too (nvl-t219). A value of this service (output, `trusted`) is
-   * not measured.
+   * `value` as it came, for a type that keeps it without a walk (`unknown`, `any`, `object`, the
+   * extras of `allow`), once it is inside the walk's `maxDepth`, `maxKeys` and `maxItems` and has
+   * no key that sets a prototype (`__proto__`, `constructor` with an object; common-1459): the
+   * limits of a caller's input reach into a `Record<string, unknown>` field too (nvl-t219). A
+   * value of this service (output, `trusted`) is not measured.
    */
   opaque(value: unknown, node: string | TypeNode): Visited {
     if (this.side !== 'input' || this.trusted || typeof value !== 'object' || value === null) {
@@ -511,7 +512,7 @@ export class WalkContext {
     for (let step = stack.pop(); step !== undefined; step = stack.pop()) {
       const current = step.value;
       if (step.depth > left) {
-        return this._failBelow(step, node);
+        return this._failBelow(step, node, `deeper than ${String(this._maxDepth)} levels`);
       }
       if (seen.has(current)) {
         continue;
@@ -524,6 +525,9 @@ export class WalkContext {
       }
       const depth = step.depth + 1;
       if (Array.isArray(current)) {
+        if (current.length > this.maxItems) {
+          return this._failBelow(step, node, `more than ${String(this.maxItems)} items`);
+        }
         for (const [index, child] of (current as unknown[]).entries()) {
           if (typeof child === 'object' && child !== null) {
             stack.push({ value: child, depth, parent: step, segment: index });
@@ -531,8 +535,21 @@ export class WalkContext {
         }
         continue;
       }
-      for (const key of Object.keys(current)) {
+      const keys = Object.keys(current);
+      if (keys.length > this.maxKeys) {
+        return this._failBelow(step, node, `more than ${String(this.maxKeys)} keys`);
+      }
+      for (const key of keys) {
         const child = (current as Record<string, unknown>)[key];
+        // `Object.assign` or a deep merge of the application would set a prototype through them
+        // (common-1459): `__proto__` itself, and `constructor` with an object (`.prototype`).
+        if (key === '__proto__' || (key === 'constructor' && typeof child === 'object')) {
+          return this._failBelow(
+            { value: current, depth, parent: step, segment: key },
+            node,
+            'a key that sets a prototype',
+          );
+        }
         if (typeof child === 'object' && child !== null) {
           stack.push({ value: child, depth, parent: step, segment: key });
         }
@@ -542,10 +559,11 @@ export class WalkContext {
   }
 
   /**
-   * Records the depth problem of `opaque` at the value where the limit was passed, not at the free
-   * value's own path (nvl-t219): `$.options.a.a.….a`, so the caller sees where to cut.
+   * Records a problem of `opaque` (too deep, too many keys or items, a prototype key) at the value
+   * where it is, not at the free value's own path (nvl-t219): `$.options.a.a.….a`, so the caller
+   * sees where to cut.
    */
-  private _failBelow(step: OpaqueStep, node: string | TypeNode): typeof FAILED {
+  private _failBelow(step: OpaqueStep, node: string | TypeNode, reason: string): typeof FAILED {
     const segments: PathSegment[] = [];
     for (let at: OpaqueStep | undefined = step; at?.segment !== undefined; at = at.parent) {
       segments.push(at.segment);
@@ -553,7 +571,7 @@ export class WalkContext {
     segments.reverse();
     this._path.push(...segments);
     try {
-      return this.fail(node, step.value, `deeper than ${String(this._maxDepth)} levels`);
+      return this.fail(node, step.value, reason);
     } finally {
       this._path.length -= segments.length;
     }

@@ -2846,10 +2846,14 @@ is not checked`); a union's trial of a member stops at its first problem. `cast`
   string, a number or a bigint, one level deep: `{ "id": 5 }` is `"5"`, `{ "id": { "id": 5 } }`
   is a validation error.
 - The log copy (`redact`, every value a logger writes) goes 64 levels into objects and writes
-  deeper ones as `[Deep]`. An `unknown` or `any` value of an input counts against
-  `INPUT_MAX_DEPTH` (common-t1724), and its problem names the level where the limit was passed
-  (`Expected unknown at $.options.a.b.….b, got object (deeper than 64 levels)`); one of an output,
-  and the extras an `allow` DTO keeps, are kept as they came, out of its reach. A copy that throws
+  deeper ones as `[Deep]`. An `unknown`, `any` or `object` value of an input, and each extra an
+  `allow` DTO keeps, counts against `INPUT_MAX_DEPTH` (common-t1724), `INPUT_MAX_KEYS` and
+  `INPUT_MAX_ITEMS` at every level, and its problem names the level where the limit was passed
+  (`Expected unknown at $.options.a.b.….b, got object (deeper than 64 levels)`). It never holds a
+  key that sets a prototype: `__proto__`, or `constructor` with an object, is refused (`a key that
+sets a prototype`), since `Object.assign(target, dto.meta)` or a deep merge of the application
+  would set the prototype of its target; a `constructor` with a text stays (common-t1889,
+  common-t888). One of an output is kept as it came, out of its reach. A copy that throws
   (a pipe, a getter, a Proxy) writes `[Unreadable]` for the field, never the value
   (common-t1465). The `response` copy goes 256 levels deep and writes deeper ones as `[Deep]`
   too, so a handler that answers a value deeper than the stack allows answers instead of failing

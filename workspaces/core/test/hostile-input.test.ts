@@ -322,6 +322,39 @@ describe('casts and 422 messages', () => {
     );
   });
 
+  test('[common-t1889] a free object keeps the limits of keys and items and refuses a key that sets a prototype', () => {
+    class Payload {
+      @Field('Record<string, unknown>')
+      meta!: Record<string, unknown>;
+      @Field('object | undefined')
+      extra?: object;
+    }
+    const keys = Object.fromEntries(
+      Array.from({ length: 5 }, (_, index) => [`k${String(index)}`, 1]),
+    );
+    testMatch.same(
+      messagesOf(() => parseInput({ meta: { inner: keys } }, Payload, { maxKeys: 4 })),
+      ['Expected unknown at $.meta.inner, got object (more than 4 keys)'],
+    );
+    testMatch.same(
+      messagesOf(() => parseInput({ meta: { list: [1, 2, 3] } }, Payload, { maxItems: 2 })),
+      ['Expected unknown at $.meta.list, got array (more than 2 items)'],
+    );
+    const polluting = JSON.parse(
+      '{ "meta": { "a": { "__proto__": { "isAdmin": true } } }, "extra": { "constructor": { "prototype": {} } } }',
+    ) as object;
+    testMatch.same(
+      messagesOf(() => parseInput(polluting, Payload)),
+      [
+        'Expected unknown at $.meta.a.__proto__, got object (a key that sets a prototype)',
+        'Expected object at $.extra.constructor, got object (a key that sets a prototype)',
+      ],
+    );
+    // A `constructor` that holds a text is plain data (a car's maker).
+    const kept = parseInput<Payload>({ meta: { constructor: 'Ferrari' } }, Payload);
+    assert.equal(kept.meta.constructor, 'Ferrari');
+  });
+
   test('[common-t1866] a typed field takes as many levels as a free object; an absent optional one adds none', () => {
     @Fqn('test.hostile.Part')
     class Part {

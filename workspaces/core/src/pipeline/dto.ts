@@ -213,7 +213,17 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
           // An own property even for `__proto__`: a plain assignment would swap the prototype of
           // the instance with what the caller sent.
           for (const key of extra) {
-            setOwn(output, key, input[key]);
+            // Kept as they came, inside the limits of the input; a key that sets a prototype is
+            // refused on input (common-1459).
+            const kept =
+              ctx.side === 'input' && key === '__proto__'
+                ? ctx.at(key, () => ctx.fail('nothing', input[key], 'a key that sets a prototype'))
+                : ctx.at(key, () => ctx.opaque(input[key], 'unknown'));
+            if (kept === FAILED) {
+              hasFailed = true;
+            } else {
+              setOwn(output, key, kept);
+            }
           }
         } else {
           logDropped(cls, name, extra, ctx.side);

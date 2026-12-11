@@ -202,14 +202,23 @@ describe('DTO cast', () => {
     );
   });
 
-  test('[common-t888] an undeclared __proto__ of @Dto({ extra: "allow" }) is an own field, never the prototype', () => {
+  test('[common-t888] an undeclared __proto__ of @Dto({ extra: "allow" }) is refused on input; on output an own field, never the prototype', () => {
     @Dto({ extra: 'allow' })
     class Open {
       @Field('leyyo.core.Integer')
       id!: number;
     }
     const input = JSON.parse('{ "id": 1, "__proto__": { "isAdmin": true } }') as object;
-    const out = cast(input, Open);
+    // `Object.assign(target, dto)` of the application would set the prototype of its target.
+    assert.throws(
+      () => cast(input, Open),
+      (e: unknown) =>
+        e instanceof TypeCheckError &&
+        e.items.some(
+          (i) => i.path === '$.__proto__' && i.params['reason'] === 'a key that sets a prototype',
+        ),
+    );
+    const out = cast(input, Open, { side: 'output' });
     assert.ok(out instanceof Open);
     assert.equal(Object.getPrototypeOf(out), Open.prototype);
     assert.equal((out as unknown as { isAdmin?: boolean }).isAdmin, undefined);

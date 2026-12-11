@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.209 (2026-12-11)
+
+core: free input objects (unknown, any, object, allow extras) keep the key and item limits and refuse a key that sets a prototype (common-1459)
+
 ## 2.0.208 (2026-12-11)
 
 core: ConnectionSpec.isOpen lets an idle shared connection count as opened (common-1503); todo: decision notes for common-1414 and common-1760
