@@ -159,7 +159,9 @@ first use, after both exist. Measured on built ESM processes (nest-vs-leyyo-mono
   initializer or its constructor (`injects` of `types.json`; an application's file merges those of
   its packages), and the container checks them with the factories and aliases it knows before the
   bootstrap hooks. An `@Injectable()` without `@Fqn` is recorded by its class name (`#OrdersService`)
-  and found by it when no other such class has that name; the error names the cycle from the class
+  and found by it when no other such class has that name; a name two such classes share in a
+  package (`OrdersService` in two folders) is not recorded at all, and `leyyo gen` warns to give
+  each an `@Fqn` (cli-t738), so the start never applies the reads of one to the other; the error names the cycle from the class
   the rest of the application reaches it through, its fix writes the class names the code imports
   and its `where` is the line of the `inject()` (`injectSites`). An application without a
   `types.json` on a developer machine is the warning `leyyo.core.di.records.missing` at the start

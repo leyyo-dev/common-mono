@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.196 (2026-12-11)
+
+core README: a shared class name is not recorded for the cycle check
+
 ## 2.0.195 (2026-12-11)
 
 core: a typed field counts levels as a free object; unknown types name near ones; one correlation line, escaped once, with the new id; start tries extend their bootstrap hook's limit. http: HttpList actions documented as the route's choice
