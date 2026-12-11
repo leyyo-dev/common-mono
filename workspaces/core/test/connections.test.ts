@@ -42,6 +42,25 @@ describe('connections', () => {
     assert.equal(connections.find('test-area', 'main')?.isRequired, true);
   });
 
+  test('[common-t1811] a required connection that opens at start is tried again before the start fails', async () => {
+    vi.useFakeTimers();
+    const late = { isDown: true, opens: 0 };
+    const starting = connections.start({ ...spec('late', late), isEager: true });
+    await vi.advanceTimersByTimeAsync(0);
+    assert.equal(late.opens, 1);
+    late.isDown = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    await starting;
+    assert.equal(connections.find('test-area', 'late')?.isUp, true);
+    const gone = { isDown: true, opens: 0 };
+    const failing = testTool.rejectionOf(
+      connections.start({ ...spec('gone', gone), isEager: true }),
+    );
+    await vi.advanceTimersByTimeAsync(10_000);
+    assert.ok((await failing) instanceof TestUnavailableError);
+    assert.ok(gone.opens >= 4);
+  });
+
   test('[common-t366] an optional one is logged down once, tried again in the background and logged back', async () => {
     vi.useFakeTimers();
     const lines = logger.$testCapture();

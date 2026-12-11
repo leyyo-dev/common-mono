@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.183 (2026-12-11)
+
+core: a required connection is tried CONNECTIONS_START_TRIES times at start
+
 ## 2.0.182 (2026-12-11)
 
 core: log rules may give the running call a more verbose level (hasCallRules, callLevelOf); a line pays for it only when call rules exist (log-69)

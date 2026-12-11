@@ -7,6 +7,7 @@ import {
   ConnectionsConfig,
   DEFAULT_OPEN_TIMEOUT_MS,
   DEFAULT_PROBE_TIMEOUT_MS,
+  DEFAULT_START_TRIES,
 } from '../config/connections.config.ts';
 import { closing } from './closing.ts';
 import { RetryBackoff } from './retry-backoff.ts';
@@ -398,6 +399,41 @@ class ConnectionImpl implements Connection {
         throw e;
       }
       this.markDown(e);
+    }
+  }
+
+  /**
+   * Opens it at start (`connections.start`): a required one is tried up to `tries` times, with the
+   * waits of `RetryBackoff` between them, each failure logged; the last failure comes out. Only an
+   * unavailable server (`ServiceUnavailableError` and its subclasses) is tried again: any other
+   * error (refused credentials, a mistake of the setup) comes out at once.
+   */
+  async openAtStart(tries: number): Promise<void> {
+    const backoff = new RetryBackoff();
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.openNow();
+        return;
+      } catch (e) {
+        if (!(e instanceof ServiceUnavailableError) || attempt >= tries || this._isStopped) {
+          throw e;
+        }
+        const waitMs = backoff.next();
+        log.warn('a required connection did not open at start; it is tried again', e, {
+          area: this.area,
+          connection: this.name,
+          attempt,
+          tries,
+          waitMs,
+        });
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, waitMs);
+        });
+        // A background try may have opened it meanwhile.
+        if (this._isOpened && this._isUp) {
+          return;
+        }
+      }
     }
   }
 
@@ -810,7 +846,7 @@ class ConnectionsImpl implements Connections {
   async start(spec: ConnectionSpec): Promise<Connection> {
     const connection = this._entry(spec);
     if (connection.shouldOpenAtStart) {
-      await connection.openNow();
+      await connection.openAtStart(startTries());
     } else if (connection.isIdle) {
       connection.leaveForUse();
     }
@@ -880,6 +916,12 @@ function openTimeoutMs(): number {
     ? config.get(ConnectionsConfig).openTimeoutMs
     : DEFAULT_OPEN_TIMEOUT_MS;
   return Math.min(Math.max(ms, 1), MAX_TIMER_MS);
+}
+
+/** How often a required connection is tried at start: `CONNECTIONS_START_TRIES`, at least 1. */
+function startTries(): number {
+  const tries = config.isLoaded ? config.get(ConnectionsConfig).startTries : DEFAULT_START_TRIES;
+  return Math.max(Math.trunc(tries), 1);
 }
 
 /** The deadline of a background try: `CONNECTIONS_PROBE_TIMEOUT_MS`, the default before the load. */

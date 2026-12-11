@@ -7,6 +7,9 @@ export const DEFAULT_PROBE_TIMEOUT_MS = 10_000;
 /** The default time callers wait for a connection's first open. */
 export const DEFAULT_OPEN_TIMEOUT_MS = 30_000;
 
+/** How often a required connection is tried at start by default (`CONNECTIONS_START_TRIES`). */
+export const DEFAULT_START_TRIES = 4;
+
 /** The settings of the connections of the data sources, read from `CONNECTIONS_*`. */
 @Config('leyyo.core.ConnectionsConfig', { prefix: 'CONNECTIONS' })
 export class ConnectionsConfig {
@@ -21,4 +24,13 @@ export class ConnectionsConfig {
    */
   @Field('leyyo.core.Integer')
   probeTimeoutMs = DEFAULT_PROBE_TIMEOUT_MS;
+
+  /**
+   * `CONNECTIONS_START_TRIES`: how often a required connection that opens at start is tried
+   * before the start fails (common-1757), with growing, jittered waits (1 s, 2 s, 4 s, ...): a
+   * database that comes up seconds after the service (a pod beside it) does not fail the start.
+   * Each failed try is logged; 1 tries once.
+   */
+  @Field('leyyo.core.Integer')
+  startTries = DEFAULT_START_TRIES;
 }

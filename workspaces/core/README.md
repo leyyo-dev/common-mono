@@ -334,6 +334,13 @@ while the first has not settled, so a server that hangs is never opened again an
 opens after all, the connection is up. A client that opens after its host stopped is closed
 (`closeLate`), and a host started again opens anew instead of waiting for it.
 
+A required connection that opens at start (eager, or one that takes calls or messages) is tried
+`CONNECTIONS_START_TRIES` times (4 by default) before the start fails, with growing, jittered
+waits between the tries (about 1 s, 2 s, 4 s); each failed try is logged. A database that comes
+up seconds after the service does not fail the start. Only an unavailable server
+(`ServiceUnavailableError` and its subclasses) is tried again; any other error (refused
+credentials, a mistake of the setup) fails the start at once. `1` tries once.
+
 ## Streams
 
 A handler that returns an async iterable answers with a stream: a gRPC server stream, a GraphQL
