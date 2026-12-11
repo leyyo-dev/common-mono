@@ -1595,12 +1595,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [http-324][mid] Pass the call's `ctx.signal` to an outgoing call by default (nvl-t547, nvl-t543): the
-  client reads the call's deadline (`Request-Timeout`) from the context but not its signal, so a
-  `@Timeout` or a client that left does not cancel a call that got no `signal`; the docs say "a
-  handler that waits on something long passes it on". A canceled call after the caller went away
-  is logged at debug since core 2.0.162 (nvl-t549).
-
 ## i18n
 
 - [i18n-141][mid] Finish the variations from the call's fields (`@leyyo/i18n-client` 2.0.19 reads `variations: { tenant: 'tenant', device: 'client.device' }` from the call, once per call, and fails `configure` on an unknown or `pii` field; the user, 2026-12-11). Left:
