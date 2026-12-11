@@ -294,6 +294,38 @@ describe('compiled handlers', () => {
     );
   });
 
+  test('[common-t1877] the fix of a wrong answer says why a value failed, not only its kind', async () => {
+    const records = logger.$testCapture();
+    // Lists nested past the depth limit (64): the kind alone ("got array") hides why.
+    const levels = 70;
+    let nested: unknown = 1;
+    for (let level = 0; level < levels; level++) {
+      nested = [nested];
+    }
+    class TallyDto {
+      @Field(`leyyo.core.Integer${'[]'.repeat(levels)}`)
+      total!: unknown;
+    }
+    @Controller()
+    class TallyController {
+      @Post('/tallies')
+      @Output(TallyDto)
+      wrong(): unknown {
+        return { total: nested };
+      }
+    }
+    testMatch.like(await plan('wrong', TallyController).invoke(undefined), {
+      ok: false,
+      status: 500,
+    });
+    const failed = records.find((r) => r.error?.code === 'leyyo.core.handler.invalid-output');
+    const params = failed?.error?.params ?? {};
+    const mismatches = params['mismatches'] as string[] | undefined;
+    assert.equal(mismatches?.length, 1);
+    assert.match(mismatches[0] ?? '', /got array \(deeper than 64 levels\)$/);
+    assert.match(String(params['fix']), /\(deeper than 64 levels\)/);
+  });
+
   test('[common-t1655] an answer keeps the server-set fields, also nested in a list; an input drops them', async () => {
     class TicketDto {
       @Field('leyyo.core.PlainText | undefined')

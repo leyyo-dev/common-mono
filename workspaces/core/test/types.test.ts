@@ -4,6 +4,7 @@ import {
   asType,
   assertType,
   cast,
+  DeveloperError,
   cloneTagged,
   defineEnum,
   defineLiteral,
@@ -390,6 +391,19 @@ describe('enums, literals and classes', () => {
       testTool.codeOf(() => cast([], 'Map<string>')),
       'leyyo.core.type.arity',
     );
+  });
+
+  test('[common-t1876] a misspelled built-in type names the built-in near it', () => {
+    let thrown: unknown;
+    try {
+      cast(1, 'leyyo.core.Intger');
+    } catch (e) {
+      thrown = e;
+    }
+    assert.ok(thrown instanceof DeveloperError);
+    assert.equal(thrown.code, 'leyyo.core.type.unknown');
+    assert.ok((thrown.params['near'] as string[]).includes('leyyo.core.Integer'));
+    assert.match(String(thrown.params['fix']), /near: .*leyyo\.core\.Integer/);
   });
 });
 

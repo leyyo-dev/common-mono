@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.197 (2026-12-11)
+
+core: a cause holding errors is followed by them in the log line; a wrong answer's mismatch says its reason; built-in types are near names
+
 ## 2.0.196 (2026-12-11)
 
 core README: a shared class name is not recorded for the cycle check

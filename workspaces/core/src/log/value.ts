@@ -489,6 +489,15 @@ function causesOf(error: Error, options: LogValueOptions, track: LogValueTrack):
       next = next instanceof Error ? next.cause : undefined;
     }
   }
+  // A cause that holds errors (a MultipleError, an AggregateError) is followed by them, each a
+  // cause of its own with its code and params (hint, fix): a hook that fails on two refusals
+  // shows both ways out, not only "The stores cannot start" (vs-nestjs, 2026-12-11).
+  for (let index = 0; index < chain.length && chain.length <= MAX_CAUSES; index++) {
+    const held = chain[index] instanceof Error ? membersOf(chain[index] as Error) : undefined;
+    if (held !== undefined) {
+      chain.splice(index + 1, 0, ...held.filter((h) => !chain.includes(h)));
+    }
+  }
   const causes = chain.slice(0, MAX_CAUSES).map((cause): LoggedCause => {
     if (!(cause instanceof Error)) {
       return { name: 'unknown', message: cut(maskText(String(cause)), options, track) };

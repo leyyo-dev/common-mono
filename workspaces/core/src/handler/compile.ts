@@ -1096,7 +1096,10 @@ function shapeOutput(
         ? e.items.map((i) =>
             i instanceof RuleViolationError
               ? `${i.path}: breaks ${String(i.params['rule'])}`
-              : `${i.path}: expected ${String(i.params['expected'])}, got ${String(i.params['actual'])}`,
+              : `${i.path}: expected ${String(i.params['expected'])}, got ${String(i.params['actual'])}${
+                  // The reason says why the value failed (`deeper than 64 levels`, `empty`).
+                  typeof i.params['reason'] === 'string' ? ` (${i.params['reason']})` : ''
+                }`,
           )
         : [];
     const words = OUTPUT_SOURCES[source];

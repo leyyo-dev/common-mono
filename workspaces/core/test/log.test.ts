@@ -767,6 +767,34 @@ describe('logger', () => {
     assert.ok(!Object.keys(root).includes(String(ERROR_LOGGED)));
   });
 
+  test('[common-t1875] a cause that holds errors is followed by them, each with its code and params', () => {
+    const lines = logger.$testCapture();
+    const refusals = MultipleError.of(
+      [
+        new DeveloperError('test.log.store-refused', 'the store would be memory', {
+          fix: 'attach a store',
+        }),
+        new DeveloperError('test.log.lock-refused', 'the locks would be memory', {
+          fix: 'attach a lock store',
+        }),
+      ],
+      'The stores cannot start',
+    );
+    class HookFailedError extends BaseError {}
+    logger.error('start failed', HookFailedError.from(refusals, 'verify hook failed'));
+    const causes = lines[0]?.error?.causes ?? [];
+    testMatch.same(
+      causes.map((c) => [c.name, c.code]),
+      [
+        ['leyyo.core.MultipleError', undefined],
+        ['leyyo.core.DeveloperError', 'test.log.store-refused'],
+        ['leyyo.core.DeveloperError', 'test.log.lock-refused'],
+      ],
+    );
+    assert.equal(causes[1]?.params?.['fix'], 'attach a store');
+    assert.equal(causes[2]?.params?.['fix'], 'attach a lock store');
+  });
+
   test('[common-t1820] a wrapped node:net error keeps its safe fields in the causes entry; the rest stays sensitive', () => {
     const lines = logger.$testCapture();
     const net = Object.assign(new Error('connect ECONNREFUSED 10.0.3.7:5432'), {

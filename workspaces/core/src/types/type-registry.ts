@@ -241,7 +241,7 @@ function nearTypeNames(name: string): string[] {
   const space = name.slice(0, dot + 1);
   const short = name.slice(dot + 1);
   const near: string[] = [];
-  for (const known of new Set([...byFqn.keys(), ...knownFqns()])) {
+  for (const known of new Set([...builtins.keys(), ...byFqn.keys(), ...knownFqns()])) {
     const knownDot = known.lastIndexOf('.');
     const knownShort = known.slice(knownDot + 1);
     // A suffix or a prefix added in the same namespace (`Extra` -> `ExtraDto`).
