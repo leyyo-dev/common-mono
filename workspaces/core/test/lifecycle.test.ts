@@ -933,7 +933,7 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     assert.equal(lifecycle.state, 'failed');
   });
 
-  test('[common-t1820] a cycle of @Injectable() classes without an FQN, recorded by their names, fails the start: named from the class a call reaches it through, the fix in class names, where from the records', async () => {
+  test('[common-t1864] a cycle of @Injectable() classes without an FQN, recorded by their names, fails the start: named from the class a call reaches it through, the fix in class names, where from the records', async () => {
     @Injectable()
     class CycleNoFqnPayments {}
     @Injectable()
@@ -970,7 +970,7 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     );
   });
 
-  test('[common-t1821] the fix of a cycle of classes with an FQN names the classes as the code imports them, not their FQNs', async () => {
+  test('[common-t1865] the fix of a cycle of classes with an FQN names the classes as the code imports them, not their FQNs', async () => {
     @Fqn('test.cyclenames.Orders')
     @Injectable()
     class Orders {}

@@ -302,8 +302,7 @@ class ReportController {
 rate limits, timeouts. A middleware whose options belong to one route (a redirect, a download, a
 signed link, a webhook's connection) is tagged `ROUTE_ONLY_TAG` (`'route-only'`) in its
 definition, and one whose `targets` leave out `class` is route-only too: `pipeline.use` refuses it
-at once, at startup, with `leyyo.core.middleware.route-only` (`def.isRouteOnly`; common-tNEW1 to
-tNEW3).
+at once, at startup, with `leyyo.core.middleware.route-only` (`def.isRouteOnly`; common-t1836).
 
 ```ts
 const Redirect = defineInterceptor<RedirectEntry>({
@@ -518,7 +517,7 @@ Transports carry two things of a context to the next service; services never wri
   is well-formed: 1 to 128 characters, each a letter, a digit or one of `_ . : -` (a UUID, a W3C
   trace id, `req-42`). Any other value (2,000 characters, `<b>`, a space) is replaced by a new id,
   and a debug line of `leyyo.core.Correlation` says so with the header, the length and the first 64
-  characters of the value, escaped, so the caller's id can still be found (common-tNEW1).
+  characters of the value, escaped, so the caller's id can still be found (common-t1837).
 - The fields marked `propagate`: `propagation.toHeaders(headers)` writes them into the W3C
   `baggage` header, one entry per field (its FQN, its value as percent-encoded JSON), after the
   entries already there; `propagation.fromHeaders(headers)`, inside the new context, reads the ones
@@ -705,13 +704,13 @@ writes on top of the file to run decorators (tsc's `__esDecorate`, `__runInitial
 file; without them, the line of the compiled file. A member decorator knows only its member, so
 `leyyo.core.decorator.conflict`, `leyyo.core.decorator.repeated` and `leyyo.core.dto.no-type`
 name the class from the stack when it holds it (tsc runs member decorators in a static block of
-the class: `OrderDto.total`); under esbuild they name the member alone (common-tNEW2,
-common-tNEW3).
+the class: `OrderDto.total`); under esbuild they name the member alone (common-t1838,
+common-t1839).
 
 On a developer machine (`IS_LOCAL`) `@Injectable` and `@Inject` record the line of the class they
 decorate, and `leyyo.core.di.no-provider` names it: the `file` param, `where`, and the message
 (`... required by the @Inject accessor Templates.mailer (src/mail/templates.ts:12)`). A server
-records nothing, as reading the stack at every decoration costs (common-tNEW5).
+records nothing, as reading the stack at every decoration costs (common-t1841).
 
 The JSON log keeps `where`, `hint` and `fix` as fields. They never hold values that may be
 personal data or secrets: keys, field paths and type names only (common-t390, common-t391).

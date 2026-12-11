@@ -49,7 +49,7 @@ LockRecords.create('audit').configure({ store: 'audit', collection: 'audit_locks
 | outbox              | `OutboxStore`                                     | `OutboxSql.create(name).configure({ sql }).attach()`        | sql, memory; document planned (outbox-5) | the model     |
 | lock                | `LockStore`                                       | `locks.use(recordsLockStore({ store }))`                    | records, cache, memory                   | lock-47       |
 | scheduler           | `SchedulerStore`                                  | `.scheduler({ store: recordsSchedulerStore(...) })`         | records, memory                          | scheduler-331 |
-| delayed             | `DelayedStore`                                    | `DelayedRecords.create().configure({ store }).attach()`| records, memory                          | delayed-107   |
+| delayed             | `DelayedStore`                                    | `DelayedRecords.create().configure({ store }).attach()`     | records, memory                          | delayed-107   |
 | webhook (sending)   | `WebhookStore`                                    | `webhooks.use(recordsWebhookStore({ store }))`              | records, memory                          | webhook-164   |
 | webhook (receiving) | `WebhookIdStore`                                  | the receiver's `ids` option                                 | memory only                              | webhook-165   |
 | flow engine         | `RunStore`, `BlueprintStore`, `TaskStore`, tables | `FlowRunRecords.create(name).configure({ store }).attach()` | flow-records (runs), flow-entity, memory | —             |

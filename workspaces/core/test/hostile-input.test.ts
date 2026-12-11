@@ -243,7 +243,7 @@ describe('casts and 422 messages', () => {
     return error.items.map((item) => item.message);
   }
 
-  test('[common-t1837] a date is read strictly: no rollover, and a date-time without an offset is UTC', () => {
+  test('[common-t1859] a date is read strictly: no rollover, and a date-time without an offset is UTC', () => {
     const offCalendar = [
       '2020-02-30',
       '2021-02-29',
@@ -266,14 +266,14 @@ describe('casts and 422 messages', () => {
     assert.equal(cast<Date>('0050-06-01', 'date').getUTCFullYear(), 50);
   });
 
-  test('[common-t1838] a bigint text longer than 400 characters is refused before BigInt reads it', () => {
+  test('[common-t1860] a bigint text longer than 400 characters is refused before BigInt reads it', () => {
     assert.equal(cast(`-${'9'.repeat(399)}`, 'bigint'), -(10n ** 399n - 1n));
     const result = tryCast('9'.repeat(1_000_000), 'bigint');
     assert.equal(result.ok, false);
     testMatch.like(result.error.items[0]?.params, { reason: 'longer than 400 characters' });
   });
 
-  test('[common-t1839] the top message of a type problem says why: an empty text, a list too long', () => {
+  test('[common-t1861] the top message of a type problem says why: an empty text, a list too long', () => {
     class Extras {
       @Field('leyyo.core.PlainText[]')
       extras!: string[];
@@ -307,7 +307,7 @@ describe('casts and 422 messages', () => {
     assert.equal(localizeError(item, 'tr', texts), '$.extras alanında Array<…> bekleniyordu');
   });
 
-  test('[common-t1840] the depth problem of a free object names the level where the limit was passed', () => {
+  test('[common-t1862] the depth problem of a free object names the level where the limit was passed', () => {
     class Options {
       @Field('Record<string, unknown>')
       options!: Record<string, unknown>;
@@ -320,7 +320,7 @@ describe('casts and 422 messages', () => {
     );
   });
 
-  test('[common-t1841] PlainText says one line only when the rule asks for it', () => {
+  test('[common-t1863] PlainText says one line only when the rule asks for it', () => {
     class Named {
       @Field('leyyo.core.PlainText<{ min: 3, max: 20 }>')
       name!: string;

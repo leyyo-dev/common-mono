@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.194 (2026-12-11)
+
+core: README promises name their tests; duplicate test ids of hostile-input and lifecycle renumbered
+
 ## 2.0.193 (2026-12-11)
 
 core: the view options read the caller only with a field guard (server-532)
