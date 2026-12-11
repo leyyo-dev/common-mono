@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.206 (2026-12-11)
+
+core: a typed output that meets a circular value names the cycle (common-1717); todo: restore two lost headings
+
 ## 2.0.205 (2026-12-11)
 
 core: backgroundWork.every and retryLater take { isPending } so a running run holds the stop (common-1567)

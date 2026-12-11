@@ -707,6 +707,11 @@ developer machine prints them under the error:
 The block prints each part under the name of its param (`hint`, `fix`), so code that reads
 `error.params` finds what the developer saw.
 
+An answer that contains itself is `leyyo.core.handler.circular-output`, with its `path`
+(`$.bike.shop`) and the `target` it points back to (`$`), also under an `@Output` type: the type
+check would fail it deep down as a mismatch, so a failed check looks for a cycle first; an answer
+that fits pays nothing for it (common-t1885).
+
 `where` of a mistake in a decorator is the line of the class, not of the helpers a compiler
 writes on top of the file to run decorators (tsc's `__esDecorate`, `__runInitializers`,
 `__decorate`; esbuild's `__decorateElement`): their frames are skipped. With source maps on

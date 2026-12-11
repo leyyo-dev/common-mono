@@ -336,12 +336,6 @@ the settings, what changes while running, and its page on the site (site-1).
   `@OnBootstrap()` on a class with no class decorator that nothing injects never runs, silently; a
   misspelled format in `@Field('leyyo.core.PlainTxt')` on an `@Output` DTO starts fine.
 
-- [common-1717][low] Name the cycle when a typed `@Output` meets a circular output (nvl-37, through
-  the vs-nestjs session 2026-12-03): the output DTO walk runs before `serialize`, so the developer
-  sees a deep type mismatch instead of the cycle that an untyped output names since core 2.0.160
-  (`path` `$.shop.bikes[0].shop`, `target` `$.shop`). Track the objects on the path in the output
-  walk too and throw the same developer error.
-
 ### Edge readiness (user, 2026-11-22)
 
 - [common-217][low] Add the small portable helpers to leyyo/core and use them in every repository (`docs/edge.md`, "After 1.0"): a `timerTool` whose `unref` does nothing where timers are numbers, `ReturnType<typeof setTimeout>` instead of `NodeJS.Timeout`, `TextEncoder`/`Uint8Array` helpers instead of `Buffer` inside, a crypto port (WebCrypto on edge), a pure `isIP`, `queueMicrotask` instead of `process.nextTick`, the global `performance`, an own table instead of `STATUS_CODES` of `node:http`, and `exports` conditions that keep the `node:*` imports of core out of edge bundles.
@@ -1636,6 +1630,11 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 - [outbox-3][mid] Let `@leyyo/outbox-sql` claim with `FOR UPDATE SKIP LOCKED` on PostgreSQL and
   MySQL 8 instead of one conditional update per message, when a measurement shows the claims cost.
+
+## payment
+
+### Future providers (2026-11-21)
+
 - [payment-2][np] Add the Turkish banks' virtual POS (Garanti BBVA Sanal POS, İş Bankası Sanal POS, Yapı
   Kredi Posnet) only if a model without card data on the server appears: their 3-D Secure models
   post the card number, the expiry and the CVC from the merchant, which decision 4 rules out (PCI

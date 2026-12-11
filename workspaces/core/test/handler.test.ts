@@ -11,6 +11,7 @@ import {
   asl,
   BaseError,
   DeveloperError,
+  lazyRef,
   config,
   logger,
   StreamStoppedError,
@@ -324,6 +325,35 @@ describe('compiled handlers', () => {
     assert.equal(mismatches?.length, 1);
     assert.match(mismatches[0] ?? '', /got array \(deeper than 64 levels\)$/);
     assert.match(String(params['fix']), /\(deeper than 64 levels\)/);
+  });
+
+  test('[common-t1885] a typed output that meets a circular value names the cycle, not a type mismatch', async () => {
+    class ShopDto {
+      @Field('leyyo.core.PlainText')
+      name!: string;
+      @Field(lazyRef(() => BikeDto))
+      bike!: unknown;
+    }
+    class BikeDto {
+      @Field(lazyRef(() => ShopDto))
+      shop!: unknown;
+    }
+    @Controller()
+    class ShopController {
+      @Post('/shops')
+      @Output(ShopDto)
+      loop(): unknown {
+        const shop: Record<string, unknown> = { name: 'Moda' };
+        shop['bike'] = { shop };
+        return shop;
+      }
+    }
+    const result = await plan('loop', ShopController).invoke(undefined);
+    testMatch.like(result, { ok: false, status: 500 });
+    const error = (result as { error?: unknown }).error;
+    assert.ok(error instanceof DeveloperError);
+    assert.equal(error.code, 'leyyo.core.handler.circular-output');
+    testMatch.like(error.params, { path: '$.bike.shop', target: '$' });
   });
 
   test('[common-t1655] an answer keeps the server-set fields, also nested in a list; an input drops them', async () => {

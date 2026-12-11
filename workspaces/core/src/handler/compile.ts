@@ -1088,6 +1088,18 @@ function shapeOutput(
   try {
     return cast(result, node, { side: 'output' });
   } catch (e) {
+    // A circular output fails the cast deep down; serialize names the cycle instead (common-1717).
+    // Walked only when the cast failed, so an answer that fits pays nothing.
+    try {
+      serialize(result);
+    } catch (circle) {
+      if (
+        circle instanceof DeveloperError &&
+        circle.code === 'leyyo.core.handler.circular-output'
+      ) {
+        throw circle;
+      }
+    }
     // Paths and type names only; the values stay in the wrapped error's `sensitive`.
     const mismatches =
       e instanceof TypeCheckError
