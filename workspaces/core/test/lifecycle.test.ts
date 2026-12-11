@@ -5,6 +5,7 @@ import {
   backgroundWork,
   CommonConfig,
   config,
+  developerWarnings,
   deployment,
   Container,
   hub,
@@ -968,6 +969,34 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
         '(CycleNoFqnOrders), take the other as a lazy accessor instead of a constructor-time value:\n@Inject(CycleNoFqnPayments) accessor other!: CycleNoFqnPayments;',
       ),
     );
+  });
+
+  test('[common-t1878] on a developer machine the start says which @Injectable classes without an FQN share a name', async () => {
+    const make = (): AnyClass => {
+      @Injectable()
+      class SharedNameLedger {}
+      return SharedNameLedger;
+    };
+    const first = make();
+    const second = make();
+    config.load({ sources: [testTool.source({ IS_LOCAL: 'true' }, 'env')] });
+    onTestFinished(() => {
+      config.$testReset();
+    });
+    vi.spyOn(typeRecords, 'hasAppFile').mockReturnValue(true);
+    const warned = vi.spyOn(developerWarnings, 'warn');
+    const { lifecycle } = setup([first, second]);
+    await lifecycle.start();
+    await lifecycle.stop();
+    const shared = warned.mock.calls.filter(
+      (c) => c[0] === 'leyyo.core.di.records.shared' && c[2]?.['name'] === 'SharedNameLedger',
+    );
+    assert.equal(shared.length, 1);
+    assert.match(
+      String(shared[0]?.[1]),
+      /2 @Injectable classes without an FQN are named SharedNameLedger/,
+    );
+    assert.match(String(shared[0]?.[2]?.['fix']), /@Fqn/);
   });
 
   test('[common-t1865] the fix of a cycle of classes with an FQN names the classes as the code imports them, not their FQNs', async () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.198 (2026-12-11)
+
+core: the start warns on a developer machine for @Injectable names several classes without an FQN share (no cycle check for them)
+
 ## 2.0.197 (2026-12-11)
 
 core: a cause holding errors is followed by them in the log line; a wrong answer's mismatch says its reason; built-in types are near names

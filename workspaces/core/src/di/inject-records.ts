@@ -54,6 +54,9 @@ class InjectRecordsImpl implements InjectRecords {
         byName.set(cls.name, [...(byName.get(cls.name) ?? []), cls]);
       }
     }
+    if (this._isLocal() && typeRecords.hasAppFile()) {
+      this._warnShared(byName);
+    }
     const isShared = (cls: AnyClass): boolean =>
       peekFqn(cls) === undefined && (byName.get(cls.name)?.length ?? 0) > 1;
     const classOf = (id: string): AnyClass | undefined => {
@@ -77,6 +80,29 @@ class InjectRecordsImpl implements InjectRecords {
           ? typeRecords.injectSiteOf(owner, target)
           : undefined,
     };
+  }
+
+  /**
+   * Says, on a developer machine, which names several `@Injectable` classes without an FQN share:
+   * their `inject()` reads are not recorded (`leyyo gen` warns too), so the start cannot check them
+   * for a cycle, and a developer who never reads the output of gen would not know (vs-nestjs).
+   */
+  private _warnShared(byName: ReadonlyMap<string, readonly AnyClass[]>): void {
+    for (const [name, classes] of byName) {
+      if (classes.length < 2) {
+        continue;
+      }
+      developerWarnings.warn(
+        'leyyo.core.di.records.shared',
+        `${String(classes.length)} @Injectable classes without an FQN are named ${name}; the start cannot check their inject() reads for a cycle`,
+        {
+          name,
+          count: classes.length,
+          hint: 'leyyo gen records the inject() reads of a class without an FQN by its class name; a name two classes share would apply the reads of one to the other, so none are recorded for it, and a cycle among them is found only by the first call that creates them.',
+          fix: `Give each ${name} an @Fqn (@Fqn(FQN) with defineNamespace of its folder), then run leyyo gen.`,
+        },
+      );
+    }
   }
 
   /** Whether the application runs on a developer machine (`IS_LOCAL`). */
