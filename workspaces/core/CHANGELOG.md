@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.190 (2026-12-11)
+
+core: @leyyo/core/wire gives LanguageCodeItems, bundled on its own for a browser
+
 ## 2.0.189 (2026-12-11)
 
 core: setAll builds no field name per value and checks every value before it writes (server-532)

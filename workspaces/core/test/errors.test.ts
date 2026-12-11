@@ -932,7 +932,22 @@ describe('the wire types', () => {
     const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
     const imports = (text: string): string[] =>
       [...text.matchAll(/^(?:import|export)[^;]*? from '([^']+)'/gm)].map((m) => m[1] ?? '');
-    testMatch.same(imports(read('../src/wire.ts')), ['./errors/types.ts']);
+    testMatch.same(imports(read('../src/wire.ts')), [
+      './errors/types.ts',
+      './asl/language-code.ts',
+    ]);
     testMatch.same(imports(read('../src/errors/types.ts')), []);
+  });
+
+  test('[common-t1857] @leyyo/core/wire gives the language codes as a list a browser can load', async () => {
+    const wire = await import('@leyyo/core/wire');
+    const core = await import('@leyyo/core');
+    testMatch.same([...wire.LanguageCodeItems], [...core.LanguageCodeItems]);
+    assert.ok(wire.LanguageCodeItems.includes('tr'));
+    const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8');
+    assert.equal(
+      /^(?:import|export)[^;]*? from /m.test(read('../src/asl/language-code.ts')),
+      false,
+    );
   });
 });

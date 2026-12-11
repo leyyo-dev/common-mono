@@ -2826,8 +2826,11 @@ string[]`) are learnt as personal data one by one when the input enters, as a te
 
 ## Wire types (`@leyyo/core/wire`)
 
-The shapes core sends, as types only, for a front end or another runtime that must not load core
-(it runs on Node.js): `ErrorResponse` (the body of an error answer: `name`, `message`, `params`,
+The shapes core sends, for a front end or another runtime that must not load core (it runs on
+Node.js). `LanguageCodeItems` and `LanguageCode`, the ISO 639-1 codes (`leyyo.core.LanguageCode`),
+come as a list too: `import { LanguageCodeItems } from '@leyyo/core/wire'` loads in a browser, the
+module bundled on its own without Node.js (common-t1857); its list is a copy of the core's, with the same
+values. As types only: `ErrorResponse` (the body of an error answer: `name`, `message`, `params`,
 `status`, `time`, `correlation`, `services`, and `items` of a `MultipleError`), `PublicError`,
 `ErrorItem`, `ErrorParams`. Import them with `import type { ErrorResponse } from
 '@leyyo/core/wire'`; the module imports nothing of Node.js or of core (doc-208, common-t1794).

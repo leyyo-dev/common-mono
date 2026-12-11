@@ -69,18 +69,20 @@ describe('bundle of the core', () => {
       'editor/index.js',
       'index.js',
       'testing/index.js',
+      'wire.js',
       'worker-main.js',
     ]);
     const pkg = JSON.parse(readFileSync(join(CORE, 'package.json'), 'utf8')) as {
       exports: Record<string, { default?: string }>;
     };
-    // An entry of types only (`./wire`) has no file to bundle.
     for (const target of Object.values(pkg.exports).flatMap((t) =>
       t.default === undefined ? [] : [{ default: t.default }],
     )) {
       assert.ok(entries.includes(target.default.replace(/^\.\/dist\//, '')), target.default);
     }
     assert.ok(scripts.length > entries.length, 'the entries share chunks');
+    // `wire.js` runs in a browser: bundled on its own, it imports nothing (common-t1857).
+    assert.equal(/^import /m.test(readFileSync(join(dir, 'wire.js'), 'utf8')), false);
   });
 
   test('[common-t1580] reads paths beside a module only at the root, where the chunks and the worker are', () => {

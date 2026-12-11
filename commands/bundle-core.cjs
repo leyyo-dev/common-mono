@@ -36,7 +36,12 @@ if (PKG.name !== '@leyyo/core') {
 
 /** The out name (without `.js`) of each entry: the `exports` entries and the isolated worker. */
 const ENTRIES = { 'worker-main': 'src/isolated/worker-main.ts' };
+/** `./wire` runs in a browser too: bundled on its own, without the polyfill and the copy check. */
+const WIRE = PKG.exports['./wire'];
 for (const [key, target] of Object.entries(PKG.exports)) {
+  if (key === './wire') {
+    continue;
+  }
   const source = target['@leyyo/source'];
   const built = target.default;
   // An entry of types only (`./wire`) has no code to bundle.
@@ -50,8 +55,25 @@ for (const [key, target] of Object.entries(PKG.exports)) {
   ENTRIES[built.replace(/^\.\/dist\//, '').replace(/\.js$/, '')] = source;
 }
 
-esbuild
-  .build({
+const wire =
+  WIRE?.default === undefined
+    ? Promise.resolve()
+    : esbuild.build({
+        absWorkingDir: CORE,
+        entryPoints: { wire: WIRE['@leyyo/source'] },
+        outdir: OUTDIR,
+        bundle: true,
+        format: 'esm',
+        platform: 'neutral',
+        target: 'es2022',
+        sourcemap: 'linked',
+        sourcesContent: true,
+        tsconfig: 'tsconfig.build.json',
+        logLevel: 'warning',
+      });
+
+wire
+  .then(() => esbuild.build({
     absWorkingDir: CORE,
     entryPoints: ENTRIES,
     outdir: OUTDIR,
@@ -70,7 +92,7 @@ esbuild
     inject: ['src/polyfill.ts', 'src/registry/copy-check.ts'],
     logLevel: 'warning',
     metafile: true,
-  })
+  }))
   .then((result) => {
     const outputs = Object.keys(result.metafile.outputs).filter((f) => f.endsWith('.js'));
     const chunks = outputs.filter((f) => path.basename(f).startsWith('chunk-'));
