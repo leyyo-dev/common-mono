@@ -1643,7 +1643,9 @@ and indexes, replaying dead letters) is a task: a package defines it with
 [args]` runs it. The CLI starts the application's entry with `LEYYO_TASK` and `LEYYO_TASK_ARGS`
 (a JSON array); `lifecycle.start()` then runs the bootstrap stage only (the connections that open
 at start open, the others on their first use; no server listens), runs the task, shuts down and exits, with 1 when the task failed. Hosts that take
-messages (listeners, workers, subscribers) check `tasks.isTask` and do not mount them.
+messages (listeners, workers, subscribers) check `tasks.isTask` and do not mount them. The task
+runs in a context of its own: `asl.kind` is `task` and `callHandler.source` its name, so the
+writers of `createdBy` and the log lines name it (common-t1882).
 `LEYYO_TASK=list` (`leyyo run` without a task) prints the tasks.
 
 ## Lazy units

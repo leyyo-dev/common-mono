@@ -1,6 +1,8 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  asl,
+  callHandler,
   DeveloperError,
   Injectable,
   OnBootstrap,
@@ -82,6 +84,21 @@ describe('tasks', () => {
     await lifecycle.start();
     testMatch.same(steps, ['bootstrap', 'task --dry-run', 'shutdown']);
     assert.equal(lifecycle.state, 'shutdown');
+  });
+
+  test('[common-t1882] a task runs in a context of its own: kind task, named by the task', async () => {
+    const seen: unknown[] = [];
+    tasks.define({
+      name: 'tasks-test.context',
+      description: 'Context',
+      run: () => {
+        seen.push(asl.kind, callHandler.source);
+        return Promise.resolve();
+      },
+    });
+    tasks.$testRequest('tasks-test.context');
+    await testTool.lifecycle([]).start();
+    testMatch.same(seen, ['task', 'tasks-test.context']);
   });
 
   test('[common-t1046] an unknown task fails the start; list prints the tasks', async () => {

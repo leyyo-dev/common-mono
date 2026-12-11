@@ -27,10 +27,6 @@ is in `docs/STATUS.md`.
   - leyyo/websocket-mono: `@Authenticate` right on an `@OnConnect` handler.
   - leyyo/graphql-mono: a refused operation logs at debug for 4xx and at error for 5xx (`graphql-engine.ts` near 645).
   - leyyo/cli-mono: `leyyo update` and `leyyo doctor` (`base/src/commands.ts` near 750 and 837).
-- [common-1512][low] Run a `leyyo run` task in a context of its own (found with entity-632,
-  2026-11-27): core runs it inside the lifecycle's `app` context at the `lock` stage, so writers see
-  `{ kind: 'app', source: 'lock' }`; give it kind `task` and `callHandler.source` = the task name
-  for every package, then drop entity-mono's own detection in `workspaces/base/src/context.ts`.
 - [common-1525][low] Check classes that arrive after the start without a unit (a plain `import()`
   outside the catalog): `catalog.onLoaded` (2026-11-28) sees only unit loads, so the security checks
   never see them; a registry hook on classes linked after the lock would; also run core's own start

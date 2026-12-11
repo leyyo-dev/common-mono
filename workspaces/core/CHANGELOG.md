@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.203 (2026-12-11)
+
+core: a leyyo run task runs in a context of its own, kind task, source its name (common-1512)
+
 ## 2.0.202 (2026-12-11)
 
 core: a dependency cycle is named from the class a controller or policy takes (common-1868)

@@ -24,6 +24,7 @@ export interface CallHandlerFields {
    * | `event`, `mqtt` | the destination: a topic, a queue, a subscription filter | `orders.order-created`, `meters/+/reading` |
    * | `cron` | the job | `nightly-cleanup` |
    * | `cli` | the command, when the code that opens the context writes it (none does yet) | `db migrate` |
+   * | `task` | the task of `leyyo run` | `fleet.import-bikes` |
    * | `app` | the stage of the lifecycle | `bootstrap` |
    *
    * A CQRS command runs in the context of its caller and keeps the caller's source.

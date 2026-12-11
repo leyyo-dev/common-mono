@@ -584,7 +584,14 @@ export class Lifecycle {
         });
       }
       log.info('task started', { task: task.name, args: request.args });
-      await task.run(request.args);
+      // A context of its own, kind `task`, named by the task: the writers of `createdBy` and the
+      // logs see the task, not the stage `lock` of the start (common-1512).
+      await runInScope('task', async () => {
+        if (callScope()?.kind === 'task') {
+          callHandler.set('source', task.name);
+        }
+        await task.run(request.args);
+      });
       log.info('task finished', {
         task: task.name,
         durationMs: Math.round(performance.now() - started),
