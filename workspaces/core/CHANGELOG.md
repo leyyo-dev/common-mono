@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.188 (2026-12-11)
+
+core: an absent value of a union is its member at once, a failed trial records a shared marker (server-532: parseInput 93 → 4.2 µs with five absent optional fields)
+
 ## 2.0.187 (2026-12-11)
 
 core: warning keys leyyo.core.di.records.missing and leyyo.core.propagation.header.full in dot case, a test checks every core warning key

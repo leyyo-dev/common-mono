@@ -147,6 +147,34 @@ describe('entity references in the string cast', () => {
 });
 
 describe('the problems of one input', () => {
+  test('[common-t1855] an absent value of a union that allows it is that member, the others untried', () => {
+    class Note {
+      @Field('leyyo.core.PlainText | undefined')
+      text?: string;
+      @Field('leyyo.core.Integer | null')
+      count!: number | null;
+      @Field('leyyo.core.Integer | leyyo.core.PlainText')
+      either!: number | string;
+    }
+    const note = parseInput<Note>({ count: null, either: 'twelve' }, Note);
+    assert.equal(note.text, undefined);
+    assert.equal(note.count, null);
+    assert.equal(note.either, 'twelve');
+  });
+
+  test('[common-t1856] a union no member of which fits reports its own path, not a failed trial', () => {
+    class Note {
+      @Field('leyyo.core.Integer | undefined')
+      count?: number;
+    }
+    const error = testTool.errorOf(() => parseInput({ count: { many: true } }, Note));
+    assert.ok(error instanceof ValidationError);
+    assert.equal(error.items.length, 1);
+    const [first] = error.items;
+    assert.ok(first instanceof TypeMismatchError);
+    assert.equal(first.path, '$.count');
+  });
+
   test('[common-t1468] a body with hundreds of thousands of wrong values stops at maxIssues', () => {
     class Grid {
       @Field('Array<Array<number>>')

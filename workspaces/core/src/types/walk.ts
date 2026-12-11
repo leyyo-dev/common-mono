@@ -309,6 +309,8 @@ export class WalkContext {
   private readonly _path: PathSegment[];
   private readonly _root: string;
   private _issues: TypeMismatchError[] = [];
+  /** Inside a `trial`: its problems are dropped, so a failure records one shared marker. */
+  private _isTrial = false;
   private _violations: BaseError[] = [];
   /** Results by source object and node; shared and circular references are walked once. */
   private readonly _seen: WeakMap<object, Map<TypeNode, unknown>>;
@@ -457,6 +459,9 @@ export class WalkContext {
     if (this._isStopped) {
       return FAILED;
     }
+    if (this._isTrial) {
+      return this._failTrial();
+    }
     const expectedText = contractNames.textOf(expected);
     this._issues.push(new TypeMismatchError(this.path, expectedText, kindOf(value), value, reason));
     this._limitIssues();
@@ -471,6 +476,9 @@ export class WalkContext {
   ): typeof FAILED {
     if (this._isStopped) {
       return FAILED;
+    }
+    if (this._isTrial) {
+      return this._failTrial();
     }
     this._issues.push(
       new ChoiceMismatchError(
@@ -613,7 +621,9 @@ export class WalkContext {
     const savedViolations = this._violations;
     const savedMax = this._maxIssues;
     const wasStopped = this._isStopped;
+    const wasTrial = this._isTrial;
     this._issues = [];
+    this._isTrial = true;
     this._violations = [];
     // A trial fails on its first problem; the rest would be dropped anyway.
     this._maxIssues = 1;
@@ -630,7 +640,20 @@ export class WalkContext {
       this._violations = savedViolations;
       this._maxIssues = savedMax;
       this._isStopped = wasStopped;
+      this._isTrial = wasTrial;
     }
+  }
+
+  /**
+   * The failure of a trial: one shared marker instead of an error with its path and stack (about
+   * 6 µs each, for an absent optional field on every call), since a failed trial drops its
+   * problems; the trial stops at its first one.
+   */
+  private _failTrial(): typeof FAILED {
+    trialIssue ??= new TypeMismatchError('$', 'a member of the union', 'unknown', undefined);
+    this._issues.push(trialIssue);
+    this._isStopped = true;
+    return FAILED;
   }
 
   /** Runs `fn` in another mode (e.g. a check inside a cast), sharing path and depth. */
@@ -658,6 +681,7 @@ export class WalkContext {
     // checked by the field's rules there too, not by the format alone without its options.
     other._fieldDepth = this._fieldDepth;
     other._issueLimit = this._issueLimit;
+    other._isTrial = this._isTrial;
     const result = fn(other);
     this._issues.push(...other._issues);
     this._violations.push(...other._violations);
@@ -806,6 +830,18 @@ export class WalkContext {
         !(i.kind === 'ref' && i.name === 'undefined') &&
         !(i.kind === 'literal' && i.value === null),
     );
+    // An absent value of a union that allows it is that member, without trying the others: a
+    // failed trial per absent optional field cost about 12 µs a field on every call (server-532).
+    if (value === undefined || value === null) {
+      const absent = items.find((i) =>
+        value === undefined
+          ? i.kind === 'ref' && i.name === 'undefined'
+          : i.kind === 'literal' && i.value === null,
+      );
+      if (absent !== undefined) {
+        return this.mode === 'check' ? value : this.visit(value, absent);
+      }
+    }
     const [only] = present;
     if (present.length === 1 && only !== undefined && typeof value === 'object' && value !== null) {
       return this.visit(value, only);
@@ -851,6 +887,9 @@ export class WalkContext {
 }
 
 const NOT_SEEN = Symbol('not-seen');
+
+/** The one problem every failed trial records (`_failTrial`); made on first use. */
+let trialIssue: TypeMismatchError | undefined;
 
 /** `T[]` is walked as `Array<T>`; the ref node is cached so it keeps its identity. */
 const arrayRefs = new WeakMap<ArrayNode, RefNode>();
