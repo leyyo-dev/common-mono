@@ -27,7 +27,14 @@ import {
   type IoOptions,
 } from './endpoint.ts';
 import { ruleSets, type RuleSet } from '../pipeline/rule-set.ts';
-import { MiddlewareDef, requireCallback, type MiddlewareKind } from './middleware.ts';
+import {
+  MiddlewareDef,
+  requireCallback,
+  SKIP_DEF,
+  type MiddlewareKind,
+  type MiddlewareUse,
+  type SkipOptions,
+} from './middleware.ts';
 import { pipeline as globalPipeline, type PipelineSettings } from './pipeline.ts';
 import { serialize, toErrorResult, type HandlerResult } from './result.ts';
 import { callScope, runInScope } from './scope.ts';
@@ -89,6 +96,8 @@ export interface PlannedMiddleware {
   readonly def: MiddlewareDef<unknown, MiddlewareKind>;
   readonly options: unknown;
   readonly scope: 'app' | 'class' | 'method';
+  /** What its callback is told of where it was put (common-1805); set by the planner. */
+  readonly use?: MiddlewareUse;
 }
 
 /** The result of a call with its duration. */
@@ -301,12 +310,12 @@ export function compileHandler(
   let isPipelineLogged = false;
   const run = async (ctx: HandlerContext): Promise<HandlerResult> => {
     for (const m of enrichers) {
-      await m.def.invoke(ctx, m.options);
+      await m.def.invoke(ctx, m.options, undefined, m.use);
     }
     // Interceptors that wrap the call see the errors of the checks and of the input pipeline.
     const checked = async (): Promise<unknown> => {
       for (const m of requestChecks) {
-        await m.def.$leyyo.enforce(ctx, m.options);
+        await m.def.$leyyo.enforce(ctx, m.options, m.use);
       }
       ctx.$leyyo.setInput(
         isNoInput
@@ -316,7 +325,7 @@ export function compileHandler(
             : parseValue(ctx.raw),
       );
       for (const m of inputChecks) {
-        await m.def.$leyyo.enforce(ctx, m.options);
+        await m.def.$leyyo.enforce(ctx, m.options, m.use);
       }
       const instance = container.get(cls) as Record<string, unknown>;
       const handler = instance[member] as Handler;
@@ -603,9 +612,44 @@ function chain(
   call: () => Promise<unknown>,
 ): () => Promise<unknown> {
   return interceptors.reduceRight<() => Promise<unknown>>(
-    (next, m) => () => m.def.invoke(ctx, m.options, next),
+    (next, m) => () => m.def.invoke(ctx, m.options, next, m.use),
     call,
   );
+}
+
+/** How wide each `per` reaches, and the widest a use of each level may ask for. */
+const PER_WIDTH: Readonly<Record<string, number>> = { endpoint: 0, controller: 1, app: 2 };
+const LEVEL_WIDTH: Readonly<Record<PlannedMiddleware['scope'], number>> = {
+  method: 0,
+  class: 1,
+  app: 2,
+};
+
+/**
+ * Refuses a use whose `per` option reaches wider than the level it was put on (common-1805): a
+ * handler asks only `per: 'endpoint'`, a class `controller` or `endpoint`, the app any.
+ * @throws {DeveloperError} `leyyo.core.middleware.per-too-wide`.
+ */
+function checkPer(m: PlannedMiddleware, where: string): void {
+  const per =
+    typeof m.options === 'object' && m.options !== null
+      ? (m.options as { readonly per?: unknown }).per
+      : undefined;
+  const width = typeof per === 'string' ? PER_WIDTH[per] : undefined;
+  if (width !== undefined && width > LEVEL_WIDTH[m.scope]) {
+    throw new DeveloperError(
+      'leyyo.core.middleware.per-too-wide',
+      `@${m.def.fqn} put on the ${m.scope} level cannot count per ${String(per)}: ${where}`,
+      {
+        middleware: m.def.fqn,
+        level: m.scope,
+        per,
+        target: where,
+        hint: 'A use reaches no wider than where it was put: on a handler per endpoint, on a class per controller or endpoint, on the application any.',
+        fix: `Put @${m.def.fqn} on the level it counts for (the application with pipeline.use for per: 'app'), or narrow per.`,
+      },
+    );
+  }
 }
 
 /** Middleware of the handler: app ones of its context, then class and method ones, ordered. */
@@ -648,20 +692,54 @@ function planMiddleware(
   const isPublicClass = publicAt.some((e) => e.member === undefined);
   const keep = (shouldDropSecurity: boolean) => (m: PlannedMiddleware) =>
     !shouldDropSecurity || !m.def.tags.includes('security');
+  // `@Skip` drops middleware of the levels above, as `@Public` drops security (common-1805).
+  const skipsAt = (isMethod: boolean): Set<unknown> =>
+    new Set(
+      registry
+        .decoratorsOf(cls, { def: SKIP_DEF })
+        .filter((e) => (isMethod ? e.member === member : e.member === undefined))
+        .flatMap((e) => (e.options as SkipOptions).middleware.map((f) => registry.find(f))),
+    );
+  const skippedByMethod = skipsAt(true);
+  const skippedByClass = skipsAt(false);
+  for (const skipped of [...skippedByMethod, ...skippedByClass]) {
+    if (skipped instanceof MiddlewareDef && skipped.tags.includes('security')) {
+      throw new DeveloperError(
+        'leyyo.core.middleware.skip-security',
+        `@Skip cannot leave out the security middleware @${skipped.fqn}: ${where}`,
+        {
+          middleware: skipped.fqn,
+          target: where,
+          hint: '@Skip leaves middleware of the levels above out of a chain; security is opened only on purpose, by @Public, so a route never loses it by a skip.',
+          fix: `Remove @${skipped.fqn} from the @Skip of ${where}, or mark the route @Public() when it is meant to be open.`,
+        },
+      );
+    }
+  }
+  const notIn =
+    (skipped: Set<unknown>) =>
+    (m: PlannedMiddleware): boolean =>
+      !skipped.has(m.def);
   const list: PlannedMiddleware[] = [
     ...settings.middleware
       .filter((m) => (m.def.contexts ?? []).includes(context))
       .map((m) => ({ ...m, scope: 'app' as const }))
-      .filter(keep(isPublicMethod || isPublicClass)),
+      .filter(keep(isPublicMethod || isPublicClass))
+      .filter(notIn(new Set([...skippedByMethod, ...skippedByClass]))),
     ...fromEntries(
       scoped.filter((e) => e.member === undefined),
       'class',
-    ).filter(keep(isPublicMethod)),
+    )
+      .filter(keep(isPublicMethod))
+      .filter(notIn(skippedByMethod)),
     ...fromEntries(
       scoped.filter((e) => e.member === member),
       'method',
     ),
-  ];
+  ].map((m) => {
+    checkPer(m, where);
+    return { ...m, use: { level: m.scope, target: { cls, member } } };
+  });
   for (const m of list) {
     if (!(m.def instanceof MiddlewareDef)) {
       throw new DeveloperError(

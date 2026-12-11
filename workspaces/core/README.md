@@ -213,6 +213,33 @@ proxy); a part both raw and typed is `leyyo.core.handler.raw-and-typed`.
 receive(input: unknown): AckDto { ... }
 ```
 
+## Leaving middleware out: `@Skip`
+
+The middleware of a handler adds up: the application's (`pipeline.use`), then its class's, then
+its own, each wrapping what is inside it. `@Skip(Timeout, RateLimit)` leaves the uses of the levels
+above out of one chain, as `@Public` leaves security: on a handler the application's and the
+class's, on a class the application's. A use of its own then sets the value:
+
+```ts
+@Controller('/reports')
+@Timeout(5_000)
+class ReportController {
+  @Get('/export')
+  @Skip(Timeout)
+  @Timeout(60_000)
+  export(): Promise<Report> { ... }
+}
+```
+
+- It is decided when the chain is planned, never while a call runs.
+- Middleware tagged `security` cannot be skipped (`leyyo.core.middleware.skip-security`); only
+  `@Public` opens a route.
+- A callback gets where its use was put as its last argument, `{ level, target: { cls, member } }`
+  (`MiddlewareUse`, `level` is `app`, `class` or `method`), so a counter keys by it. The level is
+  only the default of an option that says the behaviour (`per`), and a use cannot reach wider than
+  its level: on a handler `per: 'endpoint'`, on a class `controller` or `endpoint`, on the
+  application any (`leyyo.core.middleware.per-too-wide`) (common-1805, common-t1806 to t1808).
+
 ## Mapping errors
 
 `pipeline.mapError(ErrorClass, (error, ctx) => answer)` turns the errors of a class (and its

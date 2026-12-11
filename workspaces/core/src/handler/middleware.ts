@@ -10,7 +10,9 @@ import {
   type DecoratorSpec,
   type DecoratorTarget,
   type Registry,
+  type AnyClass,
 } from '../registry/registry.ts';
+import { builtin } from '../registry/builtins.ts';
 import type { HandlerContext } from './context.ts';
 
 /**
@@ -30,17 +32,40 @@ export type CheckStage = 'request' | 'input';
  */
 export type InterceptorScope = 'handler' | 'call';
 
+/**
+ * Where a use of a middleware was put: on the application (`pipeline.use`), on a class or on a
+ * handler, with the handler it runs for (common-1805). A counter keys by it (`target.cls`,
+ * `target.member`); `level` is the default of an option that says the behaviour (`per`).
+ */
+export interface MiddlewareUse {
+  readonly level: MiddlewareLevel;
+  /** The handler the chain is for. */
+  readonly target: { readonly cls: AnyClass; readonly member: string };
+}
+
+/** The level a use of a middleware was put on. */
+export type MiddlewareLevel = 'app' | 'class' | 'method';
+
 /** Callback of an enricher: writes into the context; a thrown error ends the call. */
-export type EnrichCallback<O> = (ctx: HandlerContext, options: O) => void | Promise<void>;
+export type EnrichCallback<O> = (
+  ctx: HandlerContext,
+  options: O,
+  use: MiddlewareUse,
+) => void | Promise<void>;
 
 /** Callback of a check: `false` ends the call with the check's error. */
-export type CheckCallback<O> = (ctx: HandlerContext, options: O) => boolean | Promise<boolean>;
+export type CheckCallback<O> = (
+  ctx: HandlerContext,
+  options: O,
+  use: MiddlewareUse,
+) => boolean | Promise<boolean>;
 
 /** Callback of an interceptor: calls `call` (the handler and what is inside it) or not. */
 export type InterceptCallback<O> = (
   ctx: HandlerContext,
   options: O,
   call: () => Promise<unknown>,
+  use: MiddlewareUse,
 ) => Promise<unknown>;
 
 /** The callback type of a middleware kind. */
@@ -85,7 +110,7 @@ export interface MiddlewareSpec<O> {
  */
 export interface MiddlewareDefLeyyo<O> extends DecoratorDefLeyyo<O> {
   /** Runs a check and turns `false` into its error. */
-  enforce(ctx: HandlerContext, options: O): Promise<void>;
+  enforce(ctx: HandlerContext, options: O, use?: MiddlewareUse): Promise<void>;
 }
 
 /**
@@ -150,7 +175,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
     };
     this._middlewareView = {
       ...super.$leyyo,
-      enforce: (ctx, options) => this._enforce(ctx, options),
+      enforce: (ctx, options, use) => this._enforce(ctx, options, use),
     };
     Object.freeze(this);
   }
@@ -201,6 +226,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
     ctx: HandlerContext,
     options: O,
     call?: () => Promise<unknown>,
+    use: MiddlewareUse = DIRECT_USE,
   ): Promise<K extends 'check' ? boolean : unknown> {
     const callback = this._binding.callback;
     if (callback === undefined) {
@@ -208,15 +234,16 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
     }
     switch (this.middlewareKind) {
       case 'enricher':
-        await (callback as EnrichCallback<O>)(ctx, options);
+        await (callback as EnrichCallback<O>)(ctx, options, use);
         return undefined as never;
       case 'check':
-        return (callback as CheckCallback<O>)(ctx, options);
+        return (callback as CheckCallback<O>)(ctx, options, use);
       case 'interceptor':
         return (await (callback as InterceptCallback<O>)(
           ctx,
           options,
           call ?? (() => Promise.resolve(undefined)),
+          use,
         )) as never;
     }
   }
@@ -225,8 +252,8 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
    * Runs a check and turns `false` into its error.
    * @internal
    */
-  private async _enforce(ctx: HandlerContext, options: O): Promise<void> {
-    if (!(await this.invoke(ctx, options))) {
+  private async _enforce(ctx: HandlerContext, options: O, use?: MiddlewareUse): Promise<void> {
+    if (!(await this.invoke(ctx, options, undefined, use))) {
       // Every check has a failure (`defineCheck` requires it); the fallback only satisfies types.
       const Failure = this.failure ?? ForbiddenError;
       throw new Failure({ middleware: this.fqn });
@@ -239,6 +266,39 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
     this._binding.isDefault = false;
   }
 }
+
+/** The options of `@Skip`: the middleware left out. */
+export interface SkipOptions {
+  readonly middleware: readonly DecoratorFactory<unknown>[];
+}
+
+const skipDef = builtin('leyyo.core.Skip', () =>
+  registry.define<SkipOptions>({
+    fqn: 'leyyo.core.Skip',
+    targets: ['class', 'method'],
+    repeat: 'multiple',
+  }),
+);
+
+/**
+ * Leaves middleware of the levels above out of a handler's chain, as `@Public` leaves security
+ * (common-1805): on a handler the app's and the class's uses, on a class the app's. A use of its
+ * own then sets its value: `@Skip(Timeout) @Timeout(60_000)` for a report. Decided when the chain
+ * is planned, never while a call runs. Middleware tagged `security` cannot be skipped
+ * (`leyyo.core.middleware.skip-security`, when the chain is planned); only `@Public` opens a route.
+ */
+export const Skip = skipDef.factory((...middleware: DecoratorFactory<unknown>[]) =>
+  skipDef.decorate({ middleware }),
+);
+
+/**
+ * The `@Skip` definition, for the planner.
+ * @internal
+ */
+export const SKIP_DEF = skipDef;
+
+/** The use of a middleware run directly (`invoke` in an `if`), outside a planned chain. */
+const DIRECT_USE: MiddlewareUse = { level: 'method', target: { cls: Object, member: '' } };
 
 function noCallback(fqn: string): DeveloperError {
   return new DeveloperError(

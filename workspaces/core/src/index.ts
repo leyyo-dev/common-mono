@@ -562,6 +562,7 @@ export {
   defineEnricher,
   defineInterceptor,
   MiddlewareDef,
+  Skip,
   type CheckCallback,
   type CheckFailure,
   type CheckStage,
@@ -570,7 +571,10 @@ export {
   type InterceptorScope,
   type MiddlewareCallback,
   type MiddlewareKind,
+  type MiddlewareLevel,
   type MiddlewareSpec,
+  type MiddlewareUse,
+  type SkipOptions,
 } from './handler/middleware.ts';
 export {
   Duration,
