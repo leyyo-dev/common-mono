@@ -1227,6 +1227,8 @@ The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11
 - [file-175][low] Make the per-caller limit of `@leyyo/file-chunked` atomic: `countActive` and then `create` (`workspaces/chunked/src/upload-flow.ts`, `store.ts`) let concurrent posts of one caller all see a count under the limit (10 by default) and all open an upload. Reserve the slot in the store (a conditional insert or a transaction) and give it back when the multipart start fails.
 
 ### Stores (the user, 2026-12-07)
+- [file-245][low] Test the README promise of `@leyyo/file-chunked` that the drain also waits for a chunk that starts within 100 ms after the last one (`uploadFlow.settle`); file-t239 and file-t240 cover a chunk being written and none (found 2026-12-11).
+- [file-246][low] Test the README promise of `@leyyo/file-chunked-files` that an open chunk of an upload that is not `uploading` at its offset is dropped at the next start; file-t242 and file-t243 cover the kept bytes only (found 2026-12-11).
 
 ## flow
 
