@@ -2395,6 +2395,11 @@ An HTTP server or a scheduler is no connection: it starts with the lifecycle, no
   call fails instead. These two lines, the failed call, `connection down` (an optional
   connection) and the area's health check after the first use are what tell it now; `eager: true`
   brings back the failed start.
+- A connection shared with another driver (a search engine or a vector store over the pool of
+  `@leyyo/sql-postgres` or `@leyyo/cache-redis`) may be opened by that driver's own `connect()`.
+  Its host gives `isOpen` in its spec (whether the client is open), and an idle connection whose
+  client is open counts as opened: its health check pings it and `ensureOpen` opens nothing again
+  (common-t1888).
 
 ## Health checks, metrics and drain needs
 

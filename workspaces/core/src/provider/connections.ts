@@ -31,6 +31,13 @@ export interface ConnectionSpec {
   readonly closeLate?: () => Promise<void>;
   /** Tells whether a connection known to be down is back; `open` by default. */
   readonly probe?: () => Promise<void>;
+  /**
+   * Whether its client is open already: a connection shared with another driver (a search engine
+   * or a vector store over `@leyyo/sql-postgres` or `@leyyo/cache-redis`) may be opened by that
+   * driver's `connect()`, around `ensureOpen`. An idle connection whose client is open counts as
+   * opened, so its health check pings it (common-1503). Read only while it is idle.
+   */
+  readonly isOpen?: () => boolean;
   /** The error its operations fail with at once while it is known to be down. */
   readonly unavailable: () => Error;
   /**
@@ -278,6 +285,7 @@ class ConnectionImpl implements Connection {
   }
 
   get isIdle(): boolean {
+    this._adopt();
     return !this._isBegun;
   }
 
@@ -373,6 +381,7 @@ class ConnectionImpl implements Connection {
     if (this._isStopped) {
       throw this._spec.unavailable();
     }
+    this._adopt();
     if (this._isOpened) {
       return;
     }
@@ -576,6 +585,13 @@ class ConnectionImpl implements Connection {
       listener.cancel();
     }
     this._listeners.clear();
+  }
+
+  /** Counts an idle connection whose client another driver opened as opened (`spec.isOpen`). */
+  private _adopt(): void {
+    if (!this._isBegun && !this._isStopped && this._spec.isOpen?.() === true) {
+      this._markUp();
+    }
   }
 
   private _markUp(): void {

@@ -19,6 +19,7 @@ is in `docs/STATUS.md`.
   - Fetches over arrays (`lines[].productId`) are one fetch, not one per item. Uniqueness stays at the write (common-1391 decision A, sql-282).
 
 - [common-1414][low] Let a test drop one config section (a reset per section), so an `@Infer` config section can be shown beside others in one process (found by leyyo-site, 2026-11-26).
+  - Waits for the user (2026-12-11): does the reset of one section clear only its built instance (the class stays registered, the next read builds it again), or remove the section from the registry too, so it can be defined again (`tst.1.5.4`)?
 
 - [common-1392][low] Prove end to end what only unit tests cover today (NestJS complaint sweep, 2026-11-26; `~/.claude/orgs/leyyo/notes/nestjs-complaints-2026-11-26.md`):
   - leyyo/server-mono: `?active=false` through a route is `false` (only `cast`: common-t1098); a field `T | undefined` against `T | null` with `null` sent (common-t1102); a request in flight finishes during the shutdown drain (server-t124 covers the close only).
@@ -396,10 +397,8 @@ See `docs/security-review-2026-11.md`.
   instance (a DTO is made per call): `leyyo generate` records, or the metadata object kept by the
   member decorator and matched to its class when one is queried. Conflicts on one member are found
   since core 2.0.160 when the second decorator is applied.
-- [common-1730][low] Say what a remote's answer broke in the `causes` of the 502 (nvl-t153): a renamed
-  answer field gives the caller a bare 502 whose JSON `causes` entry says "Input is not valid" with
-  no items; an answer is not an input, and the items name the field.
 - [common-1760][low] Tell a queue job apart from a broker event in the call kind (nvl-t726): a queue worker's call kind is `event`, like Kafka's, so `PROPAGATION_TRUSTED_KINDS` cannot trust one and not the other.
+  - Waits for the user (2026-12-11): the name of the kind. Proposal: `queue` for the jobs of `@leyyo/queue` and `delayed` for those of `@leyyo/delayed`, named by their area like `http`, `grpc`, `cron`, `mqtt`; `event` stays the broker's and pub/sub's. Read by entity-mono's `context.ts` (`asl.is('event')` for the destination) too.
 
 ## app
 

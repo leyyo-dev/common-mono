@@ -485,6 +485,22 @@ describe('connections opened on first use', () => {
     };
   }
 
+  test('[common-t1888] an idle connection whose client another driver opened counts as opened', async () => {
+    const state = { isDown: false, opens: 0 };
+    let isClientOpen = false;
+    const connection = await connections.start({
+      ...lazySpec('shared', state),
+      isOpen: () => isClientOpen,
+    });
+    assert.equal(connection.isIdle, true);
+    // A search engine over the same pool opened the client with its own connect().
+    isClientOpen = true;
+    assert.equal(connection.isIdle, false);
+    await connection.ensureOpen();
+    // Nothing opened it again through the spec.
+    assert.equal(state.opens, 0);
+  });
+
   test('[common-t1481] start opens only an eager or inbound connection, or one with an inbound user', async () => {
     assert.deepEqual([...ConnectionDirectionItems], ['inbound', 'outbound', 'mixed']);
     const mixed = { isDown: false, opens: 0 };

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.208 (2026-12-11)
+
+core: ConnectionSpec.isOpen lets an idle shared connection count as opened (common-1503); todo: decision notes for common-1414 and common-1760
+
 ## 2.0.207 (2026-12-11)
 
 core: each step of a stop is a debug line (common-1495)
