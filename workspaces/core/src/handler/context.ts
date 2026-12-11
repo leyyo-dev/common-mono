@@ -185,12 +185,15 @@ export class HandlerContext implements HandlerCall {
       this._abort(BaseError.cast(source.reason));
       return;
     }
+    // No `signal` option to drop the listener when the call ends first: it costs ~2.4 µs per call,
+    // and the sources (the request's signal, the call's deadline) live no longer than the call;
+    // a late abort finds the signal aborted and does nothing (server-532).
     source.addEventListener(
       'abort',
       () => {
         this._abort(BaseError.cast(source.reason));
       },
-      { once: true, signal: this._controller.signal },
+      { once: true },
     );
   }
 

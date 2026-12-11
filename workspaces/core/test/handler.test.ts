@@ -1708,6 +1708,27 @@ describe('stopping a call (common-146)', () => {
     assert.equal(seen?.aborted, true);
     assert.ok(seen.reason instanceof ForbiddenError);
   });
+
+  test('[common-t1858] a source aborted after a failed call leaves the reason of the call as it was', async () => {
+    const client = new AbortController();
+    let seen: AbortSignal | undefined;
+    @Controller()
+    class LateController {
+      @Post('/late')
+      @RawInput()
+      @Output('undefined')
+      late(_input: undefined, ctx: HandlerContext): Promise<void> {
+        seen = ctx.signal;
+        return Promise.reject(new ForbiddenError());
+      }
+    }
+    await plan('late', LateController).invoke(undefined, (ctx) => {
+      ctx.$leyyo.follow(client.signal);
+    });
+    assert.ok(seen?.reason instanceof ForbiddenError);
+    client.abort(new ConflictError());
+    assert.ok(seen.reason instanceof ForbiddenError);
+  });
 });
 
 describe('errors mapped per class and interceptors around the whole call (common-149)', () => {

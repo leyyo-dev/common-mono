@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.191 (2026-12-11)
+
+core: a handler context follows a source without the signal option of addEventListener (server-532)
+
 ## 2.0.190 (2026-12-11)
 
 core: @leyyo/core/wire gives LanguageCodeItems, bundled on its own for a browser
