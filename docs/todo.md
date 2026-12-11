@@ -18,9 +18,6 @@ is in `docs/STATUS.md`.
   - A check or rule reports field-path errors into the same 422, in the body shape of the input pipeline and entity-610.
   - Fetches over arrays (`lines[].productId`) are one fetch, not one per item. Uniqueness stays at the write (common-1391 decision A, sql-282).
 
-- [common-1414][low] Let a test drop one config section (a reset per section), so an `@Infer` config section can be shown beside others in one process (found by leyyo-site, 2026-11-26).
-  - Waits for the user (2026-12-11): does the reset of one section clear only its built instance (the class stays registered, the next read builds it again), or remove the section from the registry too, so it can be defined again (`tst.1.5.4`)?
-
 - [common-1392][low] Prove end to end what only unit tests cover today (NestJS complaint sweep, 2026-11-26; `~/.claude/orgs/leyyo/notes/nestjs-complaints-2026-11-26.md`):
   - leyyo/server-mono: `?active=false` through a route is `false` (only `cast`: common-t1098); a field `T | undefined` against `T | null` with `null` sent (common-t1102); a request in flight finishes during the shutdown drain (server-t124 covers the close only).
   - leyyo/common-mono: a default interceptor (`wraps: 'handler'`) does not see a 401 of a check, `wraps: 'call'` does (common-t672 to t674 cover the 422).
@@ -386,7 +383,7 @@ See `docs/security-review-2026-11.md`.
   member decorator and matched to its class when one is queried. Conflicts on one member are found
   since core 2.0.160 when the second decorator is applied.
 - [common-1760][low] Tell a queue job apart from a broker event in the call kind (nvl-t726): a queue worker's call kind is `event`, like Kafka's, so `PROPAGATION_TRUSTED_KINDS` cannot trust one and not the other.
-  - Waits for the user (2026-12-11): the name of the kind. Proposal: `queue` for the jobs of `@leyyo/queue` and `delayed` for those of `@leyyo/delayed`, named by their area like `http`, `grpc`, `cron`, `mqtt`; `event` stays the broker's and pub/sub's. Read by entity-mono's `context.ts` (`asl.is('event')` for the destination) too.
+  - Decided by the user (2026-12-11): `queue` for the jobs of `@leyyo/queue` and `delayed` for those of `@leyyo/delayed`, named by their area like `http`, `grpc`, `cron`, `mqtt`; `event` stays the broker's and pub/sub's. A setting that lists `event` no longer trusts queue jobs; it adds `queue`. Read by entity-mono's `context.ts` (`asl.is('event')` for the destination) too.
 
 ## app
 

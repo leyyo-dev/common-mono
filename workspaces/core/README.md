@@ -2581,6 +2581,13 @@ config.preset({ CALLER_GATEWAY_TRUSTED_PROXIES: '10.0.12.0/24' }, { isFixed: tru
   A key no field reads is a warning of the load.
 - Call it while the modules load, before the config is loaded.
 
+In tests, `config.$testStage(DbConfig)` puts a section aside (common-t1890): the load, its prefix,
+key and path checks and every read stop seeing it, and its built values are dropped, so two
+samples of the same prefix can live in one process, one at a time. Reading a staged section is
+the developer error `leyyo.core.config.staged`. `config.$testUnstage(DbConfig)` puts it back; the
+next read builds it again. The class stays registered, and `config.$testReset()` keeps the staged
+sections staged.
+
 ## Wrapping methods
 
 `defineMethodInterceptor` wraps a method of any class, a service of `@Injectable` or any other,

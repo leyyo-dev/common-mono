@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.210 (2026-12-11)
+
+core: config.$testStage / $testUnstage put a section aside in tests (common-1414)
+
 ## 2.0.209 (2026-12-11)
 
 core: free input objects (unknown, any, object, allow extras) keep the key and item limits and refuse a key that sets a prototype (common-1459)

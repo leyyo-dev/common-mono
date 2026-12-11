@@ -392,6 +392,8 @@ export class ConfigEngine {
   private readonly _fixed = new Map<string, unknown>();
   private readonly _instances = new Map<AnyClass, object>();
   private readonly _off = new Set<AnyClass>();
+  /** Sections a test put aside (`$testStage`): out of the load, its checks and every read. */
+  private readonly _staged = new Set<AnyClass>();
   private _report: ConfigKeyReport[] = [];
   private _isLoaded = false;
   private _warnings: readonly ConfigWarning[] = [];
@@ -412,7 +414,7 @@ export class ConfigEngine {
     this._view ??= {
       useChanges: () => ({
         sections: () =>
-          configClasses().flatMap((cls) => {
+          this._classes().flatMap((cls) => {
             const section = this._changeSection(cls);
             return section === undefined ? [] : [section];
           }),
@@ -603,7 +605,7 @@ export class ConfigEngine {
   classOf<T>(ref: ConfigRef<T>): ConfigClass<T> {
     let found: AnyClass | undefined;
     if (typeof ref === 'string') {
-      found = configClasses().find((cls) => peekFqn(cls) === ref);
+      found = this._classes().find((cls) => peekFqn(cls) === ref);
     } else if (configOptionsOf(ref as AnyClass) !== undefined) {
       found = ref as AnyClass;
     } else {
@@ -714,6 +716,24 @@ export class ConfigEngine {
     return this._defaults(env);
   }
 
+  /**
+   * Puts a section aside, only for tests: the load, its prefix, key and path checks and every read
+   * no longer see it, and its built instance is dropped, so another section may take its prefix.
+   * The class stays registered; `$testUnstage` puts it back. `$testReset` keeps staged sections.
+   */
+  $testStage(cls: AnyClass): void {
+    const target = resolveForward(cls);
+    this._staged.add(target);
+    this._instances.delete(target);
+    this._off.delete(target);
+    this._demanded.delete(target);
+  }
+
+  /** Puts back a section `$testStage` put aside, only for tests; the next read builds it again. */
+  $testUnstage(cls: AnyClass): void {
+    this._staged.delete(resolveForward(cls));
+  }
+
   /** Forgets every value, source, layer and listener. Only for tests. */
   $testReset(): void {
     this._sources = [];
@@ -773,7 +793,7 @@ export class ConfigEngine {
       }
     }
     const hidden = new Set<string>(this._captured.keys());
-    for (const cls of configClasses()) {
+    for (const cls of this._classes()) {
       try {
         for (const plan of this._describe(cls).keys) {
           if (plan.isSecret) {
@@ -896,7 +916,7 @@ export class ConfigEngine {
   }
 
   private _sections(): Section[] {
-    const sections = configClasses().map((cls) => this._describe(cls));
+    const sections = this._classes().map((cls) => this._describe(cls));
     const byPrefix = new Map<string, Section>();
     const byKey = new Map<string, Section>();
     const secretKeys = new Map<string, Section>();
@@ -1095,7 +1115,19 @@ export class ConfigEngine {
   }
 
   private _sectionOf(cls: AnyClass): Section {
+    if (this._staged.has(cls)) {
+      throw new DeveloperError('leyyo.core.config.staged', 'A staged config section is read', {
+        section: peekFqn(cls) ?? cls.name,
+        hint: 'A test put the section aside with config.$testStage; it is out of the config until it is put back.',
+        fix: `Call config.$testUnstage(${cls.name}) before reading it.`,
+      });
+    }
     return this._describe(cls);
+  }
+
+  /** The section classes the config sees: every `@Config` class but the staged ones. */
+  private _classes(): readonly AnyClass[] {
+    return configClasses().filter((cls) => !this._staged.has(cls));
   }
 
   /**
