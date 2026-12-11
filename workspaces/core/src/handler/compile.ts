@@ -45,13 +45,15 @@ import { StreamStoppedError } from './stream-stopped.error.ts';
 import { handlerTypes } from './handler-types.ts';
 
 /**
- * The contexts whose handlers no outside caller reaches: jobs of a queue or of delayed jobs and
- * events of the service's own broker (`event`), scheduled runs (`cron`), commands of a terminal
+ * The contexts whose handlers no outside caller reaches: jobs of a queue (`queue`) or of delayed
+ * jobs (`delayed`), events of the service's own broker (`event`), scheduled runs (`cron`), commands of a terminal
  * (`cli`), and the client sides (`http-client`, `event-publisher`). They need no security layer,
  * so `leyyo.core.security.none` does not count them; `mqtt`, a message of a device, does count.
  */
 const CALLERLESS_CONTEXTS: ReadonlySet<string> = new Set([
   'event',
+  'queue',
+  'delayed',
   'cron',
   'cli',
   'http-client',

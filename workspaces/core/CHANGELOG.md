@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.211 (2026-12-11)
+
+core: queue and delayed call kinds, apart from a broker's event (common-1760)
+
 ## 2.0.210 (2026-12-11)
 
 core: config.$testStage / $testUnstage put a section aside in tests (common-1414)

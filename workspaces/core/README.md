@@ -474,18 +474,18 @@ async upload(lines: AsyncIterable<OrderLineDto>): Promise<UploadSummaryDto> {
 Every unit of work writes a few small values about itself into its context, under the names of
 the OpenTelemetry semantic conventions, so logs, metrics and traces use the same words:
 
-| Set           | Fields                                                                                                                                          | Written by                                                            |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `callHandler` | `name` (`OrderController.create`); at the end `isOk`, `errorType`, `errorStatus`; `source` (`PUT /users`, `orders.order-created`, `db migrate`) | every handler call; `source` by the transport, `app` by the lifecycle |
-| `appCall`     | `stage` (`bootstrap`, `running`, `draining`...)                                                                                                 | the lifecycle, in its `app` context                                   |
-| `messaging`   | `system`, `destination`, `group`, `messageId`, `attempt`                                                                                        | brokers, pub/sub, NATS and IoT drivers, in an `event` context         |
-| `cliCall`     | `command`, `options` (names only), `isInteractive`, `exitCode`                                                                                  | the command line, in a `cli` context                                  |
+| Set           | Fields                                                                                                                                          | Written by                                                                                          |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `callHandler` | `name` (`OrderController.create`); at the end `isOk`, `errorType`, `errorStatus`; `source` (`PUT /users`, `orders.order-created`, `db migrate`) | every handler call; `source` by the transport, `app` by the lifecycle                               |
+| `appCall`     | `stage` (`bootstrap`, `running`, `draining`...)                                                                                                 | the lifecycle, in its `app` context                                                                 |
+| `messaging`   | `system`, `destination`, `group`, `messageId`, `attempt`                                                                                        | brokers, pub/sub, NATS, queues and IoT drivers, in an `event`, `queue`, `delayed` or `mqtt` context |
+| `cliCall`     | `command`, `options` (names only), `isInteractive`, `exitCode`                                                                                  | the command line, in a `cli` context                                                                |
 
 Each transport adds a set of its own (`http`: method, route, path; `grpc`: service, method, type;
 `cron`: job, run id, attempt...). `callHandler.source` names the call within its kind in one text
 for every kind: the route pattern of `http` with its method unless `GET` (`/users/:id`,
 `PUT /users`), the field of `graphql`, the event of `ws`, the service and method of `grpc`, the
-destination of `event` and `mqtt`, the job of `cron`, the stage of `app`; the command of `cli` when
+destination of `event`, `queue`, `delayed` and `mqtt`, the job of `cron`, the stage of `app`; the command of `cli` when
 the code that opens the context writes it (none does yet). A CQRS command runs in its caller's
 context and keeps the caller's source. The values describe the call this process runs, so none of them
 is propagated to remote calls. A nested unit of work (`asl.fork`: a WebSocket message, a GraphQL
@@ -541,7 +541,8 @@ Transports carry two things of a context to the next service; services never wri
   `propagation.isTrusted(trusted)` (common-t927): the transport's own setting
   (`isBaggageTrusted` of its setup or its config, e.g. `SERVER_IS_BAGGAGE_TRUSTED`) when it has
   one, else whether the call's kind is in `PROPAGATION_TRUSTED_KINDS` (`PropagationConfig`,
-  `;`-separated: `event;grpc`), else not. Otherwise the baggage is held until the call proves to
+  `;`-separated: `event;grpc`; a job of `@leyyo/queue` is `queue`, one of `@leyyo/delayed`
+  `delayed`, apart from a broker's `event`, common-t1891), else not. Otherwise the baggage is held until the call proves to
   come from a service: when `@Authenticate` of `@leyyo/security` verifies a machine token (the one
   `@RequireM2m` accepts) it calls `propagation.trustCaller()`, which reads the held baggage then.
   A user's token or none leaves it out, whatever the network, so an outside caller that reaches an

@@ -382,8 +382,6 @@ See `docs/security-review-2026-11.md`.
   instance (a DTO is made per call): `leyyo generate` records, or the metadata object kept by the
   member decorator and matched to its class when one is queried. Conflicts on one member are found
   since core 2.0.160 when the second decorator is applied.
-- [common-1760][low] Tell a queue job apart from a broker event in the call kind (nvl-t726): a queue worker's call kind is `event`, like Kafka's, so `PROPAGATION_TRUSTED_KINDS` cannot trust one and not the other.
-  - Decided by the user (2026-12-11): `queue` for the jobs of `@leyyo/queue` and `delayed` for those of `@leyyo/delayed`, named by their area like `http`, `grpc`, `cron`, `mqtt`; `event` stays the broker's and pub/sub's. A setting that lists `event` no longer trusts queue jobs; it adds `queue`. Read by entity-mono's `context.ts` (`asl.is('event')` for the destination) too.
 
 ## app
 

@@ -7,6 +7,7 @@ import {
   callLanguage,
   config,
   DeveloperError,
+  messaging,
   defineAslRules,
   baggageBudget,
   propagation,
@@ -218,6 +219,19 @@ describe('trust of inbound baggage', () => {
     assert.equal(localeOf('http'), undefined);
     assert.equal(localeOf('event', false), undefined);
     assert.equal(localeOf('http', true), 'tr');
+  });
+
+  test('[common-t1891] a job of a queue or of delayed jobs has its own kind, trusted apart from a broker event', () => {
+    config.load({ sources: [testTool.source({ PROPAGATION_TRUSTED_KINDS: 'queue' }, 'env')] });
+    assert.equal(localeOf('queue'), 'tr');
+    assert.equal(localeOf('delayed'), undefined);
+    assert.equal(localeOf('event'), undefined);
+    for (const kind of ['queue', 'delayed']) {
+      asl.run(kind, () => {
+        messaging.setAll({ system: kind, destination: 'emails', attempt: 2 });
+        assert.equal(messaging.destination, 'emails');
+      });
+    }
   });
 
   test('[common-t928] fromInbound needs the context of the call', () => {

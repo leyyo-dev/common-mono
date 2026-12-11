@@ -73,31 +73,34 @@ export interface MessagingFields {
   readonly attempt: number;
 }
 
-/** The message of the running `event` or `mqtt` context: `messaging.destination`, `messaging.attempt`. */
+/**
+ * The message of the running `event`, `queue`, `delayed` or `mqtt` context: `messaging.destination`,
+ * `messaging.attempt`.
+ */
 export const messaging: AslRuleSet<MessagingFields> = defineAslRules<MessagingFields>(
   'leyyo.core.Messaging',
   {
     system: {
       type: 'leyyo.core.PlainText',
-      kinds: ['event', 'mqtt'],
+      kinds: ['event', 'queue', 'delayed', 'mqtt'],
       attribute: 'messaging.system',
     },
     destination: {
       type: 'leyyo.core.PlainText',
-      kinds: ['event', 'mqtt'],
+      kinds: ['event', 'queue', 'delayed', 'mqtt'],
       attribute: 'messaging.destination.name',
     },
     group: {
       type: 'leyyo.core.PlainText',
-      kinds: ['event', 'mqtt'],
+      kinds: ['event', 'queue', 'delayed', 'mqtt'],
       attribute: 'messaging.consumer.group.name',
     },
     messageId: {
       type: 'leyyo.core.PlainText',
-      kinds: ['event', 'mqtt'],
+      kinds: ['event', 'queue', 'delayed', 'mqtt'],
       attribute: 'messaging.message.id',
     },
-    attempt: { type: 'leyyo.core.Integer', kinds: ['event', 'mqtt'] },
+    attempt: { type: 'leyyo.core.Integer', kinds: ['event', 'queue', 'delayed', 'mqtt'] },
   },
 );
 

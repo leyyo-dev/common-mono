@@ -51,6 +51,8 @@ export const BUILTIN_CATEGORIES: readonly string[] = Object.freeze([
  * without loading the transport; transport packages add their others with `defineContext`
  * (`grpc-client`). `mqtt` is a message of a device or another outside caller: its writes follow
  * the field rules (`fieldGuard.authorizeWrite`), unlike an `event` of the service's own broker.
+ * `queue` is a job of `@leyyo/queue`, `delayed` one of `@leyyo/delayed`: apart from `event`, so
+ * `PROPAGATION_TRUSTED_KINDS` may trust jobs and not the events of a broker, or the other way.
  */
 export const BUILTIN_CONTEXTS: readonly string[] = Object.freeze([
   'http',
@@ -59,6 +61,8 @@ export const BUILTIN_CONTEXTS: readonly string[] = Object.freeze([
   'grpc',
   'mqtt',
   'event',
+  'queue',
+  'delayed',
   'cron',
   'cli',
   'http-client',
