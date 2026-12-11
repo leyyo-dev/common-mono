@@ -2049,11 +2049,7 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
   queue-278, 2026-12-04): only PostgreSQL, MySQL and SQLite have its statements and DDL.
 - [queue-290][low] Let the outbox relay run in edge ticks (`scheduledRounds`), as `EntityLoopHost`
   does (after queue-278, 2026-12-04): today `QueueHost` starts it as a loop at bootstrap.
-- [queue-291][mid] Create the outbox table at the start, not with the first job (nvl, vs-nestjs
-  2026-12-04): on a database without `leyyo_queue_outbox` the first sign-up races the relay's
-  `CREATE TABLE` (12 of 16 fresh starts failed: 409 `SqlDuplicateError` on `pg_class` / `pg_type`, 500
-  "already exists"), the record not saved. Also give the table a schema step and an env key, so two
-  applications in one database with the connection `main` never relay each other's jobs.
+- [queue-291][mid] Keep two applications in one database from relaying each other's jobs (nvl, vs-nestjs 2026-12-04): the race of the first job with the relay's `CREATE TABLE` is gone since `@leyyo/queue` 2.0.70 (the queue writes through `@leyyo/outbox`, whose table the schema step makes and whose start fails with `leyyo.outbox.missing-table`), but two services with the outbox `default` on the connection `main` share the rows of `leyyo_outbox`, and the table is set only in code (`OutboxSql` `table`). Give it an env key, or keep the application's name in the row and relay only its own.
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
