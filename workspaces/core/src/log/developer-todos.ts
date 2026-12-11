@@ -54,6 +54,12 @@ export interface DeveloperTodos {
    * config; the lifecycle calls it when it starts on a developer machine.
    */
   clear(): void;
+  /**
+   * Starts the file of this run with `problem` when the config could not load: a wrong value of
+   * the environment stops the start before `isOn` can be read, so the caller says whether the
+   * process runs on a developer machine (`IS_LOCAL` from the sources as they are). Never throws.
+   */
+  writeUnloaded(problem: unknown, isLocal: boolean): void;
   /** Forgets what was written and what waits. Only for tests. */
   $testReset(): void;
 }
@@ -104,6 +110,21 @@ class DeveloperTodosImpl implements DeveloperTodos {
     if (this.isOn) {
       this._flush();
     }
+  }
+
+  writeUnloaded(problem: unknown, isLocal: boolean): void {
+    if (!isLocal) {
+      return;
+    }
+    this._written = new WeakSet();
+    this._ids = new Set();
+    try {
+      fs.rmSync(this.path, { force: true });
+    } catch {
+      // The entry below says what could not be written.
+    }
+    this._flush();
+    this._append(problem instanceof DeveloperWarning ? problem : BaseError.cast(problem));
   }
 
   $testReset(): void {

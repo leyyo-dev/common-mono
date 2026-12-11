@@ -113,6 +113,30 @@ describe('the config of a start', () => {
     assert.equal(config.get(AppConfig).region, 'eu');
   });
 
+  test('[common-t1879] a start whose config fails writes the error to .TODO.md on a developer machine only', async () => {
+    const { mkdtempSync, existsSync, readFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const cwd = process.cwd();
+    const dir = mkdtempSync(join(tmpdir(), 'leyyo-start-todo-'));
+    process.chdir(dir);
+    try {
+      config.useSources(testTool.source({ IS_LOCAL: 'true' }, 'env'));
+      await testTool.rejectionOf(testTool.lifecycle([]).start());
+      const text = readFileSync(join(dir, '.TODO.md'), 'utf8');
+      assert.match(text, /ConfigLoadError/);
+      assert.match(text, /SC_APP_REGION/);
+      rmSync(join(dir, '.TODO.md'));
+      config.$testReset();
+      config.useSources(testTool.source({ IS_LOCAL: 'false' }, 'env'));
+      await testTool.rejectionOf(testTool.lifecycle([]).start());
+      assert.equal(existsSync(join(dir, '.TODO.md')), false);
+    } finally {
+      process.chdir(cwd);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('[common-t1767] a start whose config fails names the problems of the class checks too, in one StartCheckError', async () => {
     config.useSources(testTool.source({ DEPLOY_ENV: 'production' }, 'env'));
     vi.spyOn(variants, 'check').mockImplementation(() => {

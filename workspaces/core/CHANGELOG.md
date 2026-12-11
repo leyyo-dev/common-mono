@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.200 (2026-12-11)
+
+core: a start whose config cannot load writes its error to .TODO.md on a developer machine (common-1870)
+
 ## 2.0.199 (2026-12-11)
 
 core: the default view set of an output is found without throwing (an error per handler at start, server-533)

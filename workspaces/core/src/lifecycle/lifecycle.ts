@@ -366,7 +366,16 @@ export class Lifecycle {
         this._config.$leyyo.loadForStart();
       } catch (e) {
         // The checks of the classes need no config: one start names their problems too.
-        throw e instanceof ConfigLoadError ? this._withClassChecks(e) : e;
+        const failed = e instanceof ConfigLoadError ? this._withClassChecks(e) : e;
+        // A wrong value only the developer fixes goes to .TODO.md on a developer machine too,
+        // read from the sources as they are, as the config never loaded (common-1870).
+        if (!isolatedWorkerMode.isActive) {
+          developerTodos.writeUnloaded(
+            failed,
+            this._config.$leyyo.peek(CommonConfig)?.isLocal === true,
+          );
+        }
+        throw failed;
       }
       // The developer's to-dos hold the problems of this run only.
       // An isolated worker never clears the file the main thread writes (`isolated`).

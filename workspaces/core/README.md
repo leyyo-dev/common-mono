@@ -791,7 +791,9 @@ application runs from, through one sink (`developerTodos`, common-1719): the key
 hint, the fix, the params with the sensitive values and the stack. One mistake is one entry per run
 (by its key, place and message), so a call that fails each time writes it once; what is found
 before the config is loaded waits for the start, which deletes the file of the last run first. A
-server writes nothing.
+start whose config cannot load (a wrong value of the environment, `ConfigLoadError`) writes its
+error there too, with `IS_LOCAL` read from the sources as they are (common-t1879). A server writes
+nothing.
 
 Its key (`leyyo.core.handler.invalid-output`) is `error.code`, kept in `$code`; it is the only
 code an error has. Other errors have no `code`: they are told apart by their class, and their
