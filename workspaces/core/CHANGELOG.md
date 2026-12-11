@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.182 (2026-12-11)
+
+core: log rules may give the running call a more verbose level (hasCallRules, callLevelOf); a line pays for it only when call rules exist (log-69)
+
 ## 2.0.181 (2026-12-11)
 
 core: @Skip drops middleware of the levels above; callbacks get the level and target of their use; per may not reach past its level (common-1805)

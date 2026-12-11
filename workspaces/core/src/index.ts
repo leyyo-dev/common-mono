@@ -937,6 +937,7 @@ export {
   type TestContextOptions,
 } from './asl/asl.ts';
 export {
+  $leyyoAslFields,
   $leyyoAslFieldsWhere,
   aslInboundFilter,
   defineAslRules,

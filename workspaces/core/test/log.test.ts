@@ -266,6 +266,55 @@ describe('logger', () => {
     );
   });
 
+  test('[common-t1809] a call level turns on lines a logger has off, only in that call; isEnabled follows it', () => {
+    const lines = logger.$testCapture();
+    config.load({ sources: [testTool.source({ LOG_LEVEL: 'info' }, 'env')] });
+    const VERBOSE = token<boolean>('test.log.Verbose');
+    logger.useRules({
+      levelOf: () => undefined,
+      piiKeys: () => [],
+      hasCallRules: () => true,
+      callLevelOf: (name) =>
+        asl.isActive && asl.find(VERBOSE) === true && name !== 'test.log.Audit'
+          ? 'debug'
+          : undefined,
+    });
+    const log = logger.named('test.log.Call');
+    log.debug('outside a call');
+    asl.run('http', () => {
+      asl.set(VERBOSE, true);
+      assert.equal(log.isEnabled('debug'), true);
+      assert.equal(log.isEnabled('trace'), false);
+      log.debug('in the verbose call');
+      log.trace('too verbose still');
+      logger.named('test.log.Audit').debug('audit left out');
+    });
+    asl.run('http', () => {
+      assert.equal(log.isEnabled('debug'), false);
+      log.debug('in another call');
+    });
+    testMatch.same(
+      lines.map((l) => l.message),
+      ['in the verbose call'],
+    );
+  });
+
+  test('[common-t1810] without call rules a level that is off stays a no-op', () => {
+    const callLevelOf = vi.fn(() => 'trace' as const);
+    logger.useRules({
+      levelOf: () => undefined,
+      piiKeys: () => [],
+      hasCallRules: () => false,
+      callLevelOf,
+    });
+    const lines = logger.$testCapture();
+    asl.run('http', () => {
+      logger.named('test.log.NoCall').debug('never');
+    });
+    assert.equal(callLevelOf.mock.calls.length, 0);
+    assert.equal(lines.length, 0);
+  });
+
   test('[common-t840] the schema maps context values; personal data masked, a throwing mapping noted', () => {
     const lines = logger.$testCapture();
     const tenant = token<string>('test.log.tenant');

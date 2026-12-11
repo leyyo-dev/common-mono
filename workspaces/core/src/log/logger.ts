@@ -50,6 +50,16 @@ export interface LogRules {
   levelOf(name: string): LogLevel | undefined;
   /** More keys masked in every line. */
   piiKeys(): readonly string[];
+  /**
+   * Whether levels per call exist (log-69): only then does a level that is off for a logger ask
+   * `callLevelOf` on its lines; without them a line takes no extra step.
+   */
+  hasCallRules?(): boolean;
+  /**
+   * The level the running call gives a logger name (log-69): more verbose than its own only;
+   * `undefined` outside a call, for a call no rule matches, and for the audit loggers.
+   */
+  callLevelOf?(name: string): LogLevel | undefined;
 }
 
 /** Where a PII key comes from. */
@@ -151,6 +161,8 @@ const NOOP: LineWrite = () => undefined;
 let WRITERS: Readonly<Record<LineLevel, LineWrite>>;
 /** What a switch holds after a change of the rules: it builds the switch, then writes or not. */
 let RESOLVERS: Readonly<Record<LineLevel, LineWrite>>;
+/** What a switch holds for a level that is off while levels per call exist: asks the call. */
+let GATES: Readonly<Record<LineLevel, LineWrite>>;
 
 const LINE_LEVELS: readonly LineLevel[] = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
 
@@ -171,9 +183,10 @@ function invalidate(state: LogState): void {
 /** Builds a switch from the rules in effect. */
 function build(state: LogState, sw: LevelSwitch): void {
   const threshold = state.rules?.levelOf(sw.name) ?? logSettings()?.level ?? 'info';
+  const off = state.rules?.hasCallRules?.() === true ? GATES : undefined;
   const fns = {} as Record<LineLevel, LineWrite>;
   for (const level of LINE_LEVELS) {
-    fns[level] = isLevelOn(level, threshold) ? WRITERS[level] : NOOP;
+    fns[level] = isLevelOn(level, threshold) ? WRITERS[level] : (off?.[level] ?? NOOP);
   }
   sw.fns = fns;
   sw.isBuilt = true;
@@ -280,7 +293,14 @@ export class Logger {
     if (!sw.isBuilt) {
       build(this._state, sw);
     }
-    return sw.fns[level] !== NOOP;
+    const fn = sw.fns[level];
+    return fn === GATES[level] ? this._isOnForCall(level) : fn !== NOOP;
+  }
+
+  /** Whether the running call's level (log-69) turns on a level that is off for this logger. */
+  private _isOnForCall(level: LineLevel): boolean {
+    const callLevel = this._state.rules?.callLevelOf?.(this.name ?? '');
+    return callLevel !== undefined && isLevelOn(level, callLevel);
   }
 
   /** Writes at `trace`: very detailed flow; never on in production. Nothing when it is off. */
@@ -356,6 +376,16 @@ export class Logger {
         level,
         function write(this: Logger, message: string, ...args: unknown[]): void {
           this._line(level, message, args);
+        },
+      ]),
+    ) as Record<LineLevel, LineWrite>;
+    GATES = Object.fromEntries(
+      LINE_LEVELS.map((level): [LineLevel, LineWrite] => [
+        level,
+        function gate(this: Logger, message: string, ...args: unknown[]): void {
+          if (this._isOnForCall(level)) {
+            this._line(level, message, args);
+          }
         },
       ]),
     ) as Record<LineLevel, LineWrite>;
