@@ -214,6 +214,34 @@ describe('where and the class of a decorator', () => {
     assert.equal(developerWhere.classOf(esbuild), undefined);
   });
 
+  test('[common-t1880] without source maps on, where maps a compiled file through the map next to it', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'leyyo-where-')));
+    try {
+      mkdirSync(join(dir, 'dist'));
+      writeFileSync(join(dir, 'dist', 'mapped.js'), '\n\nthrow 1;\n');
+      // Line 3 of the compiled file is line 10 of the source.
+      writeFileSync(
+        join(dir, 'dist', 'mapped.js.map'),
+        JSON.stringify({
+          version: 3,
+          sources: ['../src/mapped.ts'],
+          names: [],
+          mappings: ';;AAST',
+        }),
+      );
+      writeFileSync(join(dir, 'dist', 'plain.js'), '\n');
+      const stackOf = (file: string): string =>
+        ['Error: x', `    at make (${join(dir, 'dist', file)}:3:1)`].join('\n');
+      assert.match(developerWhere.find(stackOf('mapped.js')) ?? '', /src[\\/]mapped\.ts:10$/);
+      assert.match(developerWhere.find(stackOf('plain.js')) ?? '', /dist[\\/]plain\.js:3$/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('[common-t1839] a member is named with its class when the stack names it', () => {
     let place = '';
     class OrderDto {

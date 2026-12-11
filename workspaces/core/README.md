@@ -710,7 +710,9 @@ The block prints each part under the name of its param (`hint`, `fix`), so code 
 writes on top of the file to run decorators (tsc's `__esDecorate`, `__runInitializers`,
 `__decorate`; esbuild's `__decorateElement`): their frames are skipped. With source maps on
 (`node --enable-source-maps`) Node maps the frames itself, so `where` is the line of the `.ts`
-file; without them, the line of the compiled file. A member decorator knows only its member, so
+file; without them, a compiled file with its map next to it (`order.dto.js.map`: `sourceMap` of
+tsc, esbuild's `--sourcemap`) is mapped by `where` itself, read only on the way to a mistake
+(common-t1880), else it is the line of the compiled file. A member decorator knows only its member, so
 `leyyo.core.decorator.conflict`, `leyyo.core.decorator.repeated` and `leyyo.core.dto.no-type`
 name the class from the stack when it holds it (tsc runs member decorators in a static block of
 the class: `OrderDto.total`); under esbuild they name the member alone (common-t1838,

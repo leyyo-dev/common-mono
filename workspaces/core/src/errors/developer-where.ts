@@ -1,4 +1,6 @@
-import { relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { SourceMap } from 'node:module';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** A frame of the stack: `at fn (path:1:2)` or `at path:1:2`. */
@@ -20,6 +22,8 @@ const STATIC_BLOCK = /^(?:.*\s)?([A-Za-z_$][\w$]*)\.<static_initializer>$/;
 export interface FileFrame {
   readonly file: string;
   readonly line: string;
+  /** The column of the frame, 1-based as the stack writes it. */
+  readonly column?: string;
   /** The function of the frame as the stack names it (`OrderDto.<static_initializer>`). */
   readonly fn?: string;
 }
@@ -37,7 +41,13 @@ export function fileFramesOf(stack: string | undefined): FileFrame[] {
       continue;
     }
     const fn = match?.[1];
-    frames.push({ file, line: match?.[3] ?? '', ...(fn === undefined ? {} : { fn }) });
+    const column = match?.[4];
+    frames.push({
+      file,
+      line: match?.[3] ?? '',
+      ...(column === undefined ? {} : { column }),
+      ...(fn === undefined ? {} : { fn }),
+    });
   }
   return frames;
 }
@@ -48,7 +58,9 @@ export function fileFramesOf(stack: string | undefined): FileFrame[] {
  * The decorator helpers a compiler writes into the application's file are skipped, so a mistake in
  * a decorator points at the class, not at the top of the file (common-1718). With source maps on
  * (`--enable-source-maps`, `process.sourceMapsEnabled`) Node maps the frames to the sources itself,
- * so `where` is the line of the `.ts` file; without them it is the line of the compiled file.
+ * so `where` is the line of the `.ts` file; without them a compiled `.js` file with its map next
+ * to it (`order.controller.js.map`, `sourceMap` of tsc, esbuild's `--sourcemap`) is mapped by
+ * `where` itself (common-1871), else it is the line of the compiled file.
  */
 export interface DeveloperWhere {
   /**
@@ -74,13 +86,15 @@ export interface DeveloperWhere {
 
 class DeveloperWhereImpl implements DeveloperWhere {
   private _packageOf: ((file: string) => string | undefined) | undefined;
+  /** The maps of the compiled files read so far; `null` for a file without one. */
+  private readonly _maps = new Map<string, SourceMap | null>();
 
   usePackages(packageOf: (file: string) => string | undefined): void {
     this._packageOf = packageOf;
   }
 
   find(stack: string | undefined): string | undefined {
-    for (const { file, line, fn } of fileFramesOf(stack)) {
+    for (const { file, line, column, fn } of fileFramesOf(stack)) {
       if (fn !== undefined && HELPER.test(fn)) {
         continue;
       }
@@ -89,9 +103,49 @@ class DeveloperWhereImpl implements DeveloperWhere {
       if (name?.startsWith('@leyyo/') === true || /[\\/]node_modules[\\/]/.test(path)) {
         continue;
       }
-      return `${relative(process.cwd(), path)}:${line}`;
+      const mapped = this._mapped(path, Number(line), Number(column ?? '1'));
+      return mapped === undefined
+        ? `${relative(process.cwd(), path)}:${line}`
+        : `${relative(process.cwd(), mapped.file)}:${String(mapped.line)}`;
     }
     return undefined;
+  }
+
+  /**
+   * The source line of a line of a compiled `.js` file, from the map next to it; `undefined`
+   * without one, or when the map names no source there. Only on the way to an error or a warning.
+   */
+  private _mapped(
+    path: string,
+    line: number,
+    column: number,
+  ): { readonly file: string; readonly line: number } | undefined {
+    if (!/\.[cm]?js$/.test(path) || !Number.isInteger(line)) {
+      return undefined;
+    }
+    let map = this._maps.get(path);
+    if (map === undefined) {
+      try {
+        map = new SourceMap(JSON.parse(readFileSync(`${path}.map`, 'utf8')) as never);
+      } catch {
+        map = null;
+      }
+      this._maps.set(path, map);
+    }
+    if (map === null) {
+      return undefined;
+    }
+    const entry = map.findEntry(line - 1, Math.max(0, column - 1)) as {
+      originalSource?: string;
+      originalLine?: number;
+    };
+    if (entry.originalSource === undefined || entry.originalLine === undefined) {
+      return undefined;
+    }
+    const source = entry.originalSource.startsWith('file:')
+      ? fileURLToPath(entry.originalSource)
+      : resolve(dirname(path), entry.originalSource);
+    return { file: source, line: entry.originalLine + 1 };
   }
 
   classOf(stack: string | undefined): string | undefined {

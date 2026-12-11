@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.201 (2026-12-11)
+
+core: where maps a compiled frame through the source map next to it when Node does not (common-1871)
+
 ## 2.0.200 (2026-12-11)
 
 core: a start whose config cannot load writes its error to .TODO.md on a developer machine (common-1870)
