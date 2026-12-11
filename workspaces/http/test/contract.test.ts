@@ -133,6 +133,27 @@ class OrderApi {
 }
 
 describe('contract', () => {
+  test('[common-t1886] a part of the path that is not a whole parameter is no parameter; routesOf names it', () => {
+    @HttpApi('/files')
+    class FileApi {
+      @Get('/:name.ext')
+      byName(): Promise<void> {
+        return contract();
+      }
+      @Get('/range/:from-:to/:kind')
+      range(): Promise<void> {
+        return contract();
+      }
+    }
+    testMatch.same(
+      routesOf(FileApi).map((r) => [r.params, r.partialParams]),
+      [
+        [[], [':name.ext']],
+        [['kind'], [':from-:to']],
+      ],
+    );
+  });
+
   test('[common-t1148] routes carry the base path, method, parameters, status, errors and types', () => {
     const routes = routesOf(OrderApi);
     testMatch.same(

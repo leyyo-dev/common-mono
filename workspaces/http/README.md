@@ -90,6 +90,10 @@ export class OrderApi {
 A route without `@Input` / `@Output` takes its types from the handler's signature that `leyyo gen`
 recorded in `types.json`, read at the first access of its `input` or `output`.
 
+`route.params` names the whole parameters of its path (`:orderId`); a part with a `:` that is not
+one (`:name.ext`, `:from-:to`) is no parameter but listed in `route.partialParams`, since providers
+read it differently: `@leyyo/server` closes such a route and `@Remote` refuses it (common-t1886).
+
 `PageQuery` takes `limit` (1 to 100, 20 by default) and `offset` (0 to 2³¹ − 1) from the query; a
 value outside is corrected into range before it is checked, never refused (`PAGE_LIMITS`; common-t1157, common-t1158). The
 ranges are on the fields, as are those of `HttpPagination` (`limit`, `offset`, `total`: 0 to

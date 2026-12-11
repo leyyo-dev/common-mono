@@ -357,9 +357,6 @@ the settings, what changes while running, and its page on the site (site-1).
 ### Release, more proposals (user, 2026-11-22)
 
 - [common-231][acc] Secure the supply chain of the release (with common-223): `leyyo-build sbom` is built (2026-11-28, CycloneDX into `dist/`); left: run it in every repo's release steps after the last build (with common-1550), npm provenance (publishing from GitHub Actions, with the devops topic), 2FA on the npm account (the user), an OpenSSF Scorecard of the public repositories. (the user, 2026-12-02: acc, needs an npm account)
-- [common-1289][low] Refuse a route path with a partial param (`:name.ext`, `:a-:b`) when
-  `@leyyo/common-http`'s `routesOf` reads it (today it reads `name.ext` as a param name);
-  server-mono already closes such routes at start (2026-11-22).
 - [common-1292][low] Write text log lines instead of JSON on a developer machine (the app of `leyyo
 new` under `npm run dev`), and keep the ".env not found. Continuing without it." line of
   `--env-file-if-exists` out of a newcomer's first run (leyyo-site, getting-started, 2026-11-22).

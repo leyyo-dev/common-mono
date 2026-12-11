@@ -29,6 +29,8 @@ export interface RouteOptions {
 }
 
 const PATH = /^(\/[A-Za-z0-9._~:-]+)*\/?$/;
+/** A path parameter that is a whole part of the path: `:orderId`. */
+const WHOLE_PARAM = /^:[A-Za-z_][A-Za-z0-9_]*$/;
 
 function checkPath(path: string, decorator: string): void {
   if (path !== '' && !PATH.test(path)) {
@@ -361,8 +363,17 @@ export interface HttpRoute {
   readonly method: HttpMethod;
   /** The full path below the context path: the class's base path and the route's path. */
   readonly path: string;
-  /** Names of the path parameters, in order: `/orders/:orderId` → `['orderId']`. */
+  /**
+   * Names of the path parameters, in order: `/orders/:orderId` → `['orderId']`. Only a whole part
+   * of the path of letters, digits and `_` after the `:` is one.
+   */
   readonly params: readonly string[];
+  /**
+   * The parts of the path with a `:` that are not a whole parameter (`:name.ext`, `:from-:to`):
+   * providers read them differently, so the server closes such a route and a remote refuses it
+   * (common-1289). Empty for a sound path.
+   */
+  readonly partialParams: readonly string[];
   /** `@Status`, if given. */
   readonly status: number | undefined;
   /** `@Version`; 1 without it. */
@@ -451,8 +462,9 @@ export function routesOf(cls: AnyClass, basePath = ''): readonly HttpRoute[] {
         path,
         params: path
           .split('/')
-          .filter((s) => s.startsWith(':'))
+          .filter((s) => WHOLE_PARAM.test(s))
           .map((s) => s.slice(1)),
+        partialParams: path.split('/').filter((s) => s.includes(':') && !WHOLE_PARAM.test(s)),
         status: entries.find((x) => x.member === member && x.def.isA(statusDef))?.options as
           number | undefined,
         version:

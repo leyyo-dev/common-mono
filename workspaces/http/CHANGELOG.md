@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.74 (2026-12-11)
+
+common-http: routesOf reads only whole path params and lists partial ones (common-1289)
+
 ## 2.0.73 (2026-12-11)
 
 http: mediaVersion.pick takes version 1 at once for headers without parameters
