@@ -28,6 +28,23 @@ const trade = defineAslRules<TradeCtx>('test.propagation.Ctx', {
 });
 
 describe('propagation', () => {
+  test('[common-t1853] runs the outbound callbacks first, so a field they set goes with the call', async () => {
+    let isOutbound = false;
+    propagation.onOutbound(() => {
+      if (isOutbound && asl.isActive) {
+        trade.set('locale', 'made on demand');
+      }
+    });
+    const headers: Record<string, string> = {};
+    await asl.$test({}, () => {
+      isOutbound = true;
+      propagation.toHeaders(headers);
+      isOutbound = false;
+      return Promise.resolve();
+    });
+    assert.ok(headers['baggage']?.includes('test.propagation.Ctx.locale=%22made%20on%20demand%22'));
+  });
+
   test('[common-t919] writes the propagated fields as baggage, after the entries already there', async () => {
     const headers: Record<string, string> = { Baggage: 'other=1' };
     await asl.$test({}, () => {

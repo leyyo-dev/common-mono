@@ -50,6 +50,13 @@ export interface Propagation {
    */
   toHeaders(headers: Record<string, string>): void;
   /**
+   * Registers a callback that `toHeaders` runs first, in the context of the outgoing call, so a
+   * package can set a propagated field it makes only on demand (the level roll of
+   * `@leyyo/log-levels`) before the fields are written. The last thing a call does before it
+   * leaves; nothing runs for calls that send nothing.
+   */
+  onOutbound(callback: () => void): void;
+  /**
    * Reads the propagated fields found in incoming headers into the inbound layer of the active
    * context, through the checks of their rules (type, kinds) and their inbound filters (the
    * language of the call goes through the language policy); an unknown key or a value that breaks
@@ -96,11 +103,20 @@ export interface Propagation {
 }
 
 class PropagationImpl implements Propagation {
+  private readonly _outbound: (() => void)[] = [];
+
   get header(): string {
     return HEADER;
   }
 
+  onOutbound(callback: () => void): void {
+    this._outbound.push(callback);
+  }
+
   toHeaders(headers: Record<string, string>): void {
+    for (const c of this._outbound) {
+      c();
+    }
     // The trace context (`traceparent`) of the active span, when a tracer is plugged in.
     tracing.inject(headers);
     const existing = Object.entries(headers).find(([k]) => k.toLowerCase() === HEADER);

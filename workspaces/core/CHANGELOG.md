@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.186 (2026-12-11)
+
+core: propagation.onOutbound, a callback before the fields of an outgoing call are written (log-77); docs: stores, todo
+
 ## 2.0.185 (2026-12-11)
 
 core: baggage budget and trust, strict casts, clearer developer errors, secret fields, inject cycles at start

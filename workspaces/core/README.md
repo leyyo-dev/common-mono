@@ -523,7 +523,9 @@ Transports carry two things of a context to the next service; services never wri
   `baggage` header, one entry per field (its FQN, its value as percent-encoded JSON), after the
   entries already there; `propagation.fromHeaders(headers)`, inside the new context, reads the ones
   it knows through the checks of their rules (type, kinds) and skips the rest. The same header
-  serves HTTP and events.
+  serves HTTP and events. `propagation.onOutbound(callback)` runs a callback first in every
+  `toHeaders`, so a package can make a field only when a call leaves (the level roll of
+  `@leyyo/log-levels`, common-t1853).
 - Whom the baggage is taken from is decided in one place (2026-11-20, common-1777): an inbound
   transport calls `propagation.fromInbound(headers, { trusted })`, which reads the caller's trace
   context always (common-t1691) and the baggage right away only from a trusted network,
