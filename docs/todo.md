@@ -501,6 +501,7 @@ See `docs/security-review-2026-11.md`.
   `leyyo.core.type.unknown` (500); the OpenAPI document is served with `"items": {}` and no log
   line. Fail the start with the class, the field and the FQN (and the fix: the import of the
   module), and never serve an empty schema silently.
+  - Open (2026-12-11, for the user; common-1758 is the same check): resolving every type at the start walks each mounted route's input and output and their DTO fields, the cost server-533 cuts (a route's plans are built at its first call on purpose). Options: always at the start (memoized per DTO class, names only, no plans); only on a developer machine or with `LifecycleConfig.shouldWarmUpTypes`; or statically in `leyyo gen` / `leyyo doctor` from the records (no start cost, but a stale FQN in a module `gen` did not see passes). Only the mounted routes, never every DTO: a type of a lazy unit is defined later on purpose.
 - [common-1747][mid] Keep the own fields and the frames of a wrapped error that is not a Leyyo error
   (nvl-t485): the `causes` entry of a `node:net` error is only `{ name, message }`; its `code`,
   `errno`, `syscall`, `address`, `port` and its stack frames are lost from the log line (`BaseError.from`
