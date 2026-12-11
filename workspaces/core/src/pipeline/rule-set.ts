@@ -195,15 +195,32 @@ class RuleSetPool {
     return set;
   }
 
-  /** The explicit default; a single defined set of the kind counts as the default too. */
-  private _defaultOf(kind: RuleSetKind, where: string): RuleSet {
+  /**
+   * The default set of a kind, or `undefined` when there is none: without the error that
+   * `resolve(kind, true)` throws, which costs a stack per handler at start (server-533).
+   */
+  findDefault(kind: RuleSetKind): RuleSet | undefined {
     const explicit = this._defaults.get(kind);
     if (explicit !== undefined) {
       return explicit;
     }
-    const sets = [...this._byFqn.values()].filter((s) => s.kind === kind);
-    if (sets.length === 1 && sets[0] !== undefined) {
-      return sets[0];
+    let found: RuleSet | undefined;
+    for (const set of this._byFqn.values()) {
+      if (set.kind === kind) {
+        if (found !== undefined) {
+          return undefined;
+        }
+        found = set;
+      }
+    }
+    return found;
+  }
+
+  /** The explicit default; a single defined set of the kind counts as the default too. */
+  private _defaultOf(kind: RuleSetKind, where: string): RuleSet {
+    const found = this.findDefault(kind);
+    if (found !== undefined) {
+      return found;
     }
     throw new DeveloperError(
       'leyyo.core.rule-set.no-default',

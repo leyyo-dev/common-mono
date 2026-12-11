@@ -939,11 +939,9 @@ function resolveViewSet(output: IoOptions, where: string): RuleSet | undefined {
   if (output.viewSet !== undefined || output.view !== undefined) {
     return ruleSets.resolve('view', output.viewSet ?? true, where);
   }
-  try {
-    return ruleSets.resolve('view', true, where);
-  } catch {
-    return undefined;
-  }
+  // No error for the usual case of no default: an exception per handler cost its stack (server-533).
+  const found = ruleSets.findDefault('view');
+  return found === undefined ? undefined : ruleSets.resolve('view', found, where);
 }
 
 /** The recorded types that mean "no value": a `void` parameter or return type. */

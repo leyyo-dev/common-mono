@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.199 (2026-12-11)
+
+core: the default view set of an output is found without throwing (an error per handler at start, server-533)
+
 ## 2.0.198 (2026-12-11)
 
 core: the start warns on a developer machine for @Injectable names several classes without an FQN share (no cycle check for them)
