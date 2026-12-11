@@ -378,6 +378,18 @@ describe('versions', () => {
     return undefined;
   };
 
+  test('[common-t1874] headers without parameters pick version 1 at once, when the route has it', () => {
+    assert.equal(pick(undefined), 1);
+    assert.equal(pick('application/json, */*', 'application/json'), 1);
+    assert.equal(pick('*/*', undefined, [1]), 1);
+    // A route without version 1 still refuses a client that names none.
+    assert.ok(
+      refused(() => pick('application/json', undefined, [2])) instanceof UnacceptableVersionError,
+    );
+    // A parameter goes the long way: the version it names wins.
+    assert.equal(pick('application/json; version=2'), 2);
+  });
+
   test('[common-t1163] a route is version 1 without @Version; one method and path may have several', () => {
     @HttpApi('/orders')
     class OrderApi {

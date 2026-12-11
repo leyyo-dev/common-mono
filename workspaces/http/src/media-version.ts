@@ -98,6 +98,15 @@ class MediaVersionImpl implements MediaVersion {
   }
 
   pick(choice: VersionChoice): number {
+    // Headers without parameters name no version and no `q`: version 1, when the route has it
+    // (most requests, without parsing either header; server-532).
+    if (
+      choice.versions.includes(1) &&
+      choice.accept?.includes(';') !== true &&
+      choice.contentType?.includes(';') !== true
+    ) {
+      return 1;
+    }
     const has = (version: string): boolean =>
       VERSION.test(version) && choice.versions.includes(Number(version));
     const params = {
