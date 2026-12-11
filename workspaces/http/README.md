@@ -126,6 +126,11 @@ An event stream route returns an async iterable; each item, checked by `@Output`
 one event. `@EventStream({ id: 'seq', event: 'order-changed', retryMs: 3000, keepAliveMs })`
 takes the event id from a field of each item, names every event, tells clients how long to wait
 before they connect again, and sends a comment after `keepAliveMs` (15 seconds) without an event.
+`source` says what the iterable is: `pull` (the default) makes an event when it is asked for one,
+like an `async function*` that awaits its source, so backpressure holds it and a slow reader gets
+every event; `push` gets its events whether asked or not (a shared ticker, `events.on` of an
+emitter), so the server reads them ahead into a queue counted in bytes and cuts a reader that falls
+too far behind (`eventStreamMaxQueuedBytes` of `@leyyo/server`, server-572).
 A client that connects again sends the last id in `Last-Event-ID`; the input reads it with
 `@Header('Last-Event-ID')`:
 

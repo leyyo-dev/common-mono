@@ -188,6 +188,15 @@ export interface EventStreamOptions {
   readonly retryMs?: number;
   /** A comment line is sent after this long without an event, so proxies keep the answer open. */
   readonly keepAliveMs?: number;
+  /**
+   * What the handler's iterable is (server-572). `pull` (the default): it makes an event when it
+   * is asked for one, like an `async function*` that awaits its source, so backpressure holds it
+   * and a slow reader gets every event. `push`: its events come whether it is asked or not (a
+   * shared ticker, `events.on` of an emitter) and would pile up unseen inside it, so the server
+   * reads them ahead into a queue counted in bytes and cuts a reader more than
+   * `eventStreamMaxQueuedBytes` behind.
+   */
+  readonly source?: 'pull' | 'push';
 }
 
 /** The SSE defaults: a keep-alive every 15 seconds. */
@@ -207,11 +216,12 @@ const eventStreamDef = builtin('leyyo.http.EventStream', () =>
         (options.event !== undefined &&
           (!EVENT.test(options.event) || options.event === 'error')) ||
         options.id?.trim() === '' ||
+        !['pull', 'push', undefined].includes(options.source) ||
         ms.some((v) => !Number.isInteger(v) || v <= 0)
       ) {
         throw new DeveloperError(
           'leyyo.http.invalid-event-stream',
-          '@EventStream takes a field for ids, a dotted kebab-case event name other than error and positive times',
+          '@EventStream takes a field for ids, a dotted kebab-case event name other than error, positive times and a source of pull or push',
           {
             ...options,
             hint: 'The id is a field of each item; the event name is kept for EventSource listeners, error belongs to failures; the times are milliseconds.',

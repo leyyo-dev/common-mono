@@ -224,7 +224,17 @@ describe('contract', () => {
       routesOf(FeedApi).map((r) => r.eventStream),
       [{ id: 'seq', event: 'order-changed', retryMs: 3000 }, undefined],
     );
-    for (const wrong of [{ event: 'error' }, { event: 'Order' }, { id: ' ' }, { retryMs: 0 }]) {
+    assert.equal(
+      testTool.codeOf(() => EventStream({ source: 'push' })),
+      undefined,
+    );
+    for (const wrong of [
+      { event: 'error' },
+      { event: 'Order' },
+      { id: ' ' },
+      { retryMs: 0 },
+      { source: 'both' as never },
+    ]) {
       assert.equal(
         testTool.codeOf(() => EventStream(wrong)),
         'leyyo.http.invalid-event-stream',
