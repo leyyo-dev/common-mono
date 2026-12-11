@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.207 (2026-12-11)
+
+core: each step of a stop is a debug line (common-1495)
+
 ## 2.0.206 (2026-12-11)
 
 core: a typed output that meets a circular value names the cycle (common-1717); todo: restore two lost headings

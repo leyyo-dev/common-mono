@@ -378,9 +378,6 @@ new` under `npm run dev`), and keep the ".env not found. Continuing without it."
 See `docs/security-review-2026-11.md`.
 
 - [common-1459][low] Bound and document the untyped parts of an input: `unknown`, `any` and `object` fields and `allow` extras keep own `__proto__` and `constructor` keys and have no depth or key limits, so application code that does `Object.assign(target, dto.meta)` or a deep merge sets prototypes, and the comment of server-mono's input suite ("the input pipeline drops the keys a type does not declare") does not hold for them; `cast`/`tryCast` default `maxItems`/`maxKeys` to `Infinity` (`workspaces/core/src/types/walk.ts` near 238–239), only `parseInput` applies the `INPUT_*` limits. Apply `maxDepth`/`maxKeys` to those payloads in the walk, and say it in the docs of `unknown` and `allow`.
-- [common-1495][low] Log the steps of a stop at info/debug: consumers leaving, the worker stopping,
-  connections closing; today only "shutting down" and "application stopped" (leyyo-site,
-  /tutorial-production/, 2026-11-27)
 - [common-1496][low] Smaller start and info points: routes answer before "application started" is
   logged (the hub starts after the server listens); the hub's broadcast consumer reads only messages
   after it joined, so a level change sent at start is lost (`HUB_LOGGER_SHOULD_FETCH_ON_START` needs

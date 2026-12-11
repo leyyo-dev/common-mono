@@ -54,6 +54,46 @@ afterEach(() => {
 });
 
 describe('start and stop', () => {
+  test('[common-t1887] each step of a stop is one debug line: the hub, every drain and shutdown hook, the workers, the deferred work', async () => {
+    onTestFinished(() => {
+      logger.$testReset();
+    });
+    const calls: string[] = [];
+    @Injectable()
+    class Consumer {
+      @OnDrain()
+      leave(): void {
+        calls.push('leave');
+      }
+      @OnShutdown()
+      close(): void {
+        calls.push('close');
+      }
+    }
+    config.load({ sources: [testTool.source({ LOG_LEVEL: 'debug' }, 'env')] });
+    const lifecycle = testTool.lifecycle([Consumer]);
+    await lifecycle.start();
+    const lines = logger.$testCapture();
+    await lifecycle.stop();
+    const steps = lines
+      .filter((l) => l.message === 'stop step done')
+      .map((l) => {
+        const step = l.fields?.['step'];
+        return typeof step === 'string'
+          ? step
+          : `${String(l.fields?.['stage'])} ${String(l.fields?.['member'])}`;
+      });
+    testMatch.same(steps, [
+      'hub',
+      'drain leave',
+      'isolated-workers',
+      'background-work',
+      'shutdown close',
+    ]);
+    assert.ok(lines.every((l) => l.message !== 'stop step done' || l.level === 'debug'));
+    testMatch.same(calls, ['leave', 'close']);
+  });
+
   test('[common-t807] runs hooks in dependency order at start and in reverse order at stop', async () => {
     const log: string[] = [];
     @Injectable()

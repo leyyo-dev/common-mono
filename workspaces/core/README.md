@@ -1261,6 +1261,12 @@ of it and `LIFECYCLE_STOP_TIMEOUT_MS` holds. `@leyyo/app-infra` takes the signal
 does a handler of the application registered before the start; the core then stays out. A run of
 `leyyo run` takes no signal.
 
+The stop logs `shutting down` and `application stopped` at info, and each of its steps at debug
+as `stop step done`: the hub, every drain and shutdown hook (`stage`, `target`, `member`,
+`durationMs`: a consumer leaving its group, a worker stopping, a connection closing), the
+isolated workers and the deferred work (`pending` left), so `LOG_LEVEL=debug` shows where a
+slow stop spent its time (common-t1887).
+
 ## Edge runtimes
 
 The core runs on Node.js, and nothing in it ties it to `fs`, `process` or `node:crypto`: what a

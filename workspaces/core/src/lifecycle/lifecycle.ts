@@ -841,11 +841,14 @@ export class Lifecycle {
     // steps: the hub, the hooks, the isolated workers, the deferred work and the log flush.
     const budget = this._budget(totalMs, 4 + this._hookCount(targets, STOP_STAGES));
     await this._within(hub.stop(), budget.next(), 'hub stop timed out');
+    log.debug('stop step done', { step: 'hub' });
     await this._runStage('drain', targets, true, budget);
     // The isolated workers still alive (a call the drain did not wait for) end with the drain:
     // the shutdown hooks close what their calls would use.
     await this._within(isolated.terminateAll(), budget.next(), 'isolated workers not terminated');
+    log.debug('stop step done', { step: 'isolated-workers' });
     await this._settleBackgroundWork(budget.next());
+    log.debug('stop step done', { step: 'background-work', pending: backgroundWork.pending });
     this._detachListeners();
     // The shutdown hooks see their own stage, as the bootstrap and ready hooks see theirs.
     this._moveTo('shutdown');
@@ -1180,6 +1183,15 @@ export class Lifecycle {
             stage: report.stage,
             target: report.target,
             member: report.member,
+          });
+        } else if (isStopping) {
+          // Each step of a stop (a consumer leaving, a worker stopping, a connection closing) is
+          // one line at debug, so a slow or stuck stop shows where it was (common-1495).
+          log.debug('stop step done', {
+            stage: report.stage,
+            target: report.target,
+            member: report.member,
+            durationMs: report.durationMs,
           });
         }
       }
