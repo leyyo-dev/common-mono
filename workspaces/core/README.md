@@ -1242,6 +1242,12 @@ the `ConfigLoadError` is thrown as before. The checks that need instances (a mis
 an `@Inject` accessor, the routes of a server) run after the bootstrap, so they show once the
 config is fixed.
 
+A member decorator that needs a class decorator (`@OnBootstrap()` and the other hooks need
+`@Injectable()`) on a class that has none, inherited neither, fails the start among these checks
+(`leyyo.core.decorator.requires-class`): no class decorator links such a class and nothing
+injects it, so its hook would never run. The error names the member, its class when the stack
+holds it, and the line it was written on (`Warmer.open (src/warmer.ts:12)`) (common-1779).
+
 ## Shutdown signals
 
 Node.js ends a process at once on `SIGTERM` when nothing listens to it, so a consumer would never

@@ -128,6 +128,29 @@ describe('the start check of the handlers types', () => {
     await passing.lifecycle.stop();
   });
 
+  test('[common-t1899] a misspelled format in a field of an output DTO fails the start, naming the format meant', async () => {
+    @Fqn('handlertypestest.LabelDto')
+    class LabelDto {
+      @Field('leyyo.core.PlainTxt')
+      text!: string;
+    }
+    @Controller()
+    class LabelController {
+      @Post()
+      @Output(LabelDto)
+      read(): LabelDto {
+        return Object.assign(new LabelDto(), { text: 'a' });
+      }
+    }
+    const error = await testTool.rejectionOf(setup([LabelController, 'read']).lifecycle.start());
+    assert.ok(error instanceof DeveloperError);
+    assert.equal(error.code, 'leyyo.core.handler.unknown-type');
+    assert.equal(error.params['part'], 'output');
+    assert.equal(error.params['field'], 'LabelDto.text');
+    assert.equal(error.params['type'], 'leyyo.core.PlainTxt');
+    assert.deepEqual(error.params['near'], ['leyyo.core.PlainText']);
+  });
+
   test('[common-t1816] after the start a compiled handler is checked at once, and a unit loaded later fails its load', async () => {
     @Controller()
     class LateController {

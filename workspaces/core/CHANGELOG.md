@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.215 (2026-12-12)
+
+core: a hook in a class with no class decorator fails the start; StartCheckError has a hint and a fix (common-1779)
+
 ## 2.0.214 (2026-12-12)
 
 core: the $leyyo view of a handler context makes no closures per call (server-532)

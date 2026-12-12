@@ -551,6 +551,12 @@ export class Registry {
   private readonly _classes = new Set<AnyClass>();
   private readonly _assigned = new Map<AnyClass, DecoratorEntry[]>();
   /**
+   * Member decorators that need a class decorator (`requiresClass`), applied to a class not yet
+   * linked: `check()` finds those whose class never got one, which nothing would ever query
+   * (common-1779).
+   */
+  private readonly _unlinked: UnlinkedMember[] = [];
+  /**
    * The effective entries of a class, read on every request (the output check, the extra mode):
    * kept until any decorator, assignment or clear rule changes the registry (server-532).
    */
@@ -828,6 +834,71 @@ export class Registry {
     for (const cls of this._classes) {
       this._checkConstraints(cls);
     }
+    this._checkUnlinked();
+  }
+
+  /**
+   * Fails for a member decorator that needs a class decorator on a class that has none, inherited
+   * neither: no class decorator links such a class, so only a query would check it, and nothing
+   * queries it (an `@OnBootstrap()` of a class nothing injects would never run, silently).
+   */
+  private _checkUnlinked(): void {
+    if (this._unlinked.length === 0) {
+      return;
+    }
+    const owners = new Map<object, AnyClass>();
+    for (const cls of this._classes) {
+      const own = this._ownMetadata(cls);
+      if (own !== undefined) {
+        owners.set(own, cls);
+      }
+    }
+    // Each is checked once: a start that fails here ends; the next process decorates anew. Emptied
+    // in place: a registry made with `Object.create` from this one shares the list.
+    const pending = this._unlinked.splice(0);
+    for (const member of pending) {
+      // Its own class is linked: `_checkConstraints` checked it with the others.
+      if (owners.has(member.metadata)) {
+        continue;
+      }
+      // A subclass's metadata inherits from its parent's: the nearest linked ancestor decides.
+      let ancestor: AnyClass | undefined;
+      for (
+        let md = Object.getPrototypeOf(member.metadata) as object | null;
+        md !== null && ancestor === undefined;
+        md = Object.getPrototypeOf(md) as object | null
+      ) {
+        ancestor = owners.get(md);
+      }
+      const required = member.entry.def.requiresClass;
+      if (
+        ancestor !== undefined &&
+        this._effective(ancestor).some(
+          (e) => e.kind === 'class' && required.some((r) => e.def.isA(r)),
+        )
+      ) {
+        continue;
+      }
+      const fqn = member.entry.def.fqn;
+      const names = required.map((r) => `@${r.fqn}`).join(' or ');
+      // The stack names the class under tsc (a static block) and the line of the source.
+      const stack = member.site.stack;
+      const cls = developerWhere.classOf(stack);
+      const line = developerWhere.find(stack);
+      const name = member.entry.member ?? '?';
+      const where = `${cls === undefined ? name : `${cls}.${name}`}${line === undefined ? '' : ` (${line})`}`;
+      throw setupError(
+        'leyyo.core.decorator.requires-class',
+        `@${fqn} can be used only in classes marked with ${names}: ${where} is in a class with no class decorator`,
+        {
+          decorator: fqn,
+          target: where,
+          requires: required.map((r) => r.fqn),
+          hint: `@${fqn} works only inside a class that one of these decorators sets up (requiresClass); without one the class is never linked, so its @${fqn} would never take effect.`,
+          fix: `Mark the class of ${where} with ${names}, or move the member to such a class.`,
+        },
+      );
+    }
   }
 
   /**
@@ -948,6 +1019,9 @@ export class Registry {
     own.push(entry as DecoratorEntry);
     this._version++;
     def.$leyyo.runOnDecorate(options, context);
+    if (context.kind !== 'class' && def.requiresClass.length > 0) {
+      this._unlinked.push({ metadata: md, entry: entry as DecoratorEntry, site: stackHolder() });
+    }
 
     if (context.kind === 'class') {
       if (def.stereotype !== undefined) {
@@ -1421,6 +1495,30 @@ export class Registry {
 
 function memberName(context: Exclude<DecoratorContext, ClassDecoratorContext>): string {
   return typeof context.name === 'symbol' ? context.name.toString() : context.name;
+}
+
+/** A member decorator of `_unlinked`: the metadata of its class, its entry, where it was written. */
+interface UnlinkedMember {
+  readonly metadata: object;
+  readonly entry: DecoratorEntry;
+  /** The stack of the decoration, formatted only on the way to the error. */
+  readonly site: { readonly stack?: string };
+}
+
+/**
+ * A holder of the stack where a member decorator was written, the only hint to a class a member
+ * decorator never sees; V8 formats the text only when `stack` is read.
+ */
+function stackHolder(): { readonly stack?: string } {
+  const limit = Error.stackTraceLimit;
+  Error.stackTraceLimit = 50;
+  const holder: { stack?: string } = {};
+  try {
+    Error.captureStackTrace(holder, stackHolder);
+  } finally {
+    Error.stackTraceLimit = limit;
+  }
+  return holder;
 }
 
 function location(cls: AnyClass, member: string | undefined): string {

@@ -324,11 +324,6 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-1776][low] Find a cycle through a token in `inject()` at the start (after common-1714,
   2026-12-04): `leyyo gen` records only `inject(Class)` and `inject(lazyRef(() => Class))` in
   `injects` of types.json; `inject(TOKEN)` of a token a factory provides is not followed.
-- [common-1779][low] Close the gaps of the start report (nvl-t446, vs-nestjs 2026-12-04):
-  `leyyo.core.decorator.requires-class` still comes alone at the next start though the core README
-  lists it among the gathered checks; `StartCheckError` has no hint or fix of its own; an
-  `@OnBootstrap()` on a class with no class decorator that nothing injects never runs, silently; a
-  misspelled format in `@Field('leyyo.core.PlainTxt')` on an `@Output` DTO starts fine.
 
 ### Edge readiness (user, 2026-11-22)
 

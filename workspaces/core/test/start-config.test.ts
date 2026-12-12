@@ -78,6 +78,9 @@ function fakeHost() {
   return { host, exits, listeners, fire };
 }
 
+/** What the hooks of the classes of common-t1897 and common-t1898 ran on. */
+const warmed: unknown[] = [];
+
 afterEach(() => {
   vi.restoreAllMocks();
   config.$testReset();
@@ -156,6 +159,55 @@ describe('the config of a start', () => {
     config.useSources(testTool.source({ DEPLOY_ENV: 'production' }, 'env'));
     const alone = await testTool.rejectionOf(testTool.lifecycle([]).start());
     assert.ok(alone instanceof ConfigLoadError);
+  });
+
+  test('[common-t1897] a hook in a class with no class decorator fails the start, naming the member and where it was written', async () => {
+    config.useSources(testTool.source({ SC_APP_REGION: 'eu' }, 'env'));
+    class Forgotten {
+      @OnBootstrap()
+      warmUp(): void {
+        warmed.push(this);
+      }
+    }
+    const error = await testTool.rejectionOf(testTool.lifecycle([]).start());
+    assert.equal((error as DeveloperError).code, 'leyyo.core.decorator.requires-class');
+    assert.match(
+      (error as DeveloperError).message,
+      /warmUp \((?:.*\/)?test\/start-config\.test\.ts:\d+\)/,
+    );
+    // A subclass of an injectable class inherits its class decorator: it starts.
+    @Injectable()
+    class Base {}
+    class Child extends Base {
+      @OnBootstrap()
+      warmUp(): void {
+        warmed.push(this);
+      }
+    }
+    config.$testReset();
+    config.useSources(testTool.source({ SC_APP_REGION: 'eu' }, 'env'));
+    const lifecycle = testTool.lifecycle([]);
+    await lifecycle.start();
+    assert.equal(lifecycle.state, 'running');
+    await lifecycle.stop();
+    assert.equal(Forgotten.name + Child.name, 'ForgottenChild');
+  });
+
+  test('[common-t1898] a start whose config fails names a hook in a class with no class decorator too, with the hint of the report', async () => {
+    config.useSources(testTool.source({ DEPLOY_ENV: 'production' }, 'env'));
+    class Forgotten {
+      @OnBootstrap()
+      warmUp(): void {
+        warmed.push(this);
+      }
+    }
+    const error = await testTool.rejectionOf(testTool.lifecycle([]).start());
+    assert.ok(error instanceof StartCheckError);
+    assert.equal(error.items.length, 2);
+    testMatch.same(keysOf(error.items[0]), ['SC_APP_REGION']);
+    assert.equal((error.items[1] as DeveloperError).code, 'leyyo.core.decorator.requires-class');
+    assert.match(String(error.params['hint']), /each item is a problem/);
+    assert.equal(Forgotten.name, 'Forgotten');
   });
 
   test('[common-t1498] a lazy connection joins the pass, also when the config was loaded before the start', async () => {

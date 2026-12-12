@@ -767,7 +767,11 @@ export class Lifecycle {
       return configError;
     }
     const items = [configError, ...found];
-    return StartCheckError.of(items, { count: items.length });
+    return StartCheckError.of(items, {
+      count: items.length,
+      hint: 'One start ran every check it could, so each item is a problem of its own: the config first, then what the checks of the classes found.',
+      fix: 'Fix each item; the next start names those left.',
+    });
   }
 
   /**
