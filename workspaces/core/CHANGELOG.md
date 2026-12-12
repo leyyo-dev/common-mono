@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.224 (2026-12-12)
+
+core: a held union member throws one error per field, so a start names it once
+
 ## 2.0.223 (2026-12-12)
 
 core: a failed lock names a hook problem once and runs the class checks too (nvl-t446)

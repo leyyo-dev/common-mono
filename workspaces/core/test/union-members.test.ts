@@ -33,6 +33,17 @@ describe('members that hold each other', () => {
     assert.ok(error.message.includes('leyyo.core.Email is part of string'));
   });
 
+  test('[common-t1909] every read of a field with a held member throws the same error, so a start names it once', () => {
+    class Price {
+      @Field('number | leyyo.core.Integer')
+      cents!: number;
+    }
+    const first = testTool.errorOf(() => fieldsOf(Price)[0]?.node);
+    const second = testTool.errorOf(() => fieldsOf(Price)[0]?.node);
+    assert.ok(first instanceof DeveloperError);
+    assert.equal(second, first);
+  });
+
   test('[common-t1126] two spellings of one type are a developer error, also inside a list', () => {
     class Tags {
       @Field('Map<string, List<string> | string[]>')

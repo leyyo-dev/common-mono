@@ -1308,12 +1308,28 @@ function buildField(
     return { set, keys: options.keys };
   };
   let node: TypeNode | undefined;
+  // The held member of a union is a mistake of the definition: every read throws the same error,
+  // so the start checks that meet the field (unions, handler types) name it once.
+  let heldError: DeveloperError | undefined;
   // Read once: a wrapper (a field's own discriminator) gives the node an identity of its own.
-  const nodeOf = (): TypeNode =>
-    (node ??= checkHeldMembers(
-      wrapFieldNode(toNode(isLazyRef(type) ? type.get() : type), own, where, marks),
-      where,
-    ));
+  const nodeOf = (): TypeNode => {
+    if (node !== undefined) {
+      return node;
+    }
+    if (heldError !== undefined) {
+      throw heldError;
+    }
+    const wrapped = wrapFieldNode(toNode(isLazyRef(type) ? type.get() : type), own, where, marks);
+    try {
+      node = checkHeldMembers(wrapped, where);
+    } catch (e) {
+      if (e instanceof DeveloperError) {
+        heldError = e;
+      }
+      throw e;
+    }
+    return node;
+  };
   let implied: ImpliedRules | undefined;
   const impliedOf = (): ImpliedRules =>
     (implied ??= impliedRules(nodeOf, fieldValidators, fieldPipes, formatOptions));
