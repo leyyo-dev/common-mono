@@ -3,18 +3,22 @@ import { callScope } from '../handler/scope.ts';
 import { token } from './token.ts';
 
 /**
- * What a class of `@Injectable({ scope: 'call' })` must have: one instance lives for one call (an
- * HTTP request, an event, a job), and the transport ends it with these methods. A typical one opens
- * a resource on first use (a tenant's connection, a unit of work) and closes it here.
+ * What a class of `@Injectable({ scope: 'call' })` may have: one instance lives for one call (an
+ * HTTP request, an event, a job), and the transport ends it with the methods it has. A typical one
+ * opens a resource on first use (a tenant's connection, a unit of work) and closes it here; a class
+ * that only holds the state of one call needs none of them (common-226).
  */
 export interface CallScoped {
   /** The call succeeded; runs before the answer is written. A failure turns the call into an error. */
-  complete(): void | Promise<void>;
+  complete?(): void | Promise<void>;
   /** The call failed with `error`; runs before the error answer is written. */
-  fail(error: BaseError): void | Promise<void>;
+  fail?(error: BaseError): void | Promise<void>;
   /** Always, last: after the answer is sent or the stream ended, even when another one failed. */
-  release(): void | Promise<void>;
+  release?(): void | Promise<void>;
 }
+
+/** The ending methods of `CallScoped`. */
+const ENDINGS = ['complete', 'fail', 'release'] as const;
 
 /** One call-scoped instance with its key. */
 interface CallItem {
@@ -61,11 +65,12 @@ export class CallInstances {
     if (!this._isCallScoped(instance)) {
       throw new DeveloperError(
         'leyyo.core.di.not-call-scoped',
-        `${this._labelOf(key)} has the call scope but no complete(), fail() and release()`,
+        `${this._labelOf(key)} has the call scope but its ${this._broken(instance).join(', ')} is not a method`,
         {
           key: this._labelOf(key),
-          hint: 'The call scope ends each instance with complete() or fail() and then release(), so the class implements CallScoped.',
-          fix: `Let ${this._labelOf(key)} implement CallScoped (complete(), fail(error), release()), or give it another scope.`,
+          broken: this._broken(instance),
+          hint: 'The call scope ends each instance with complete() or fail() and then release() when it has them, so a member of these names is a method.',
+          fix: `Make ${this._broken(instance).join(', ')} of ${this._labelOf(key)} methods (CallScoped), rename them, or give the class another scope.`,
         },
       );
     }
@@ -80,7 +85,7 @@ export class CallInstances {
   async complete(): Promise<void> {
     for (const [index, item] of this._items.entries()) {
       try {
-        await item.instance.complete();
+        await item.instance.complete?.();
       } catch (e) {
         const error = BaseError.cast(e);
         await this.fail(error, index);
@@ -94,7 +99,7 @@ export class CallInstances {
     const failures: unknown[] = [];
     for (const item of this._items.slice(from)) {
       try {
-        await item.instance.fail(error);
+        await item.instance.fail?.(error);
       } catch (e) {
         failures.push(e);
       }
@@ -111,7 +116,7 @@ export class CallInstances {
     const failures: unknown[] = [];
     for (const item of [...this._items].reverse()) {
       try {
-        await item.instance.release();
+        await item.instance.release?.();
       } catch (e) {
         failures.push(e);
       }
@@ -129,14 +134,13 @@ export class CallInstances {
   }
 
   private _isCallScoped(instance: unknown): instance is CallScoped {
-    const value = instance as Partial<Record<keyof CallScoped, unknown>> | null;
-    return (
-      typeof value === 'object' &&
-      value !== null &&
-      typeof value.complete === 'function' &&
-      typeof value.fail === 'function' &&
-      typeof value.release === 'function'
-    );
+    return typeof instance === 'object' && instance !== null && this._broken(instance).length === 0;
+  }
+
+  /** The ending members of `instance` that are there but are no method. */
+  private _broken(instance: unknown): string[] {
+    const value = (instance ?? {}) as Partial<Record<keyof CallScoped, unknown>>;
+    return ENDINGS.filter((name) => value[name] !== undefined && typeof value[name] !== 'function');
   }
 }
 

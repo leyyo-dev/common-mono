@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.219 (2026-12-12)
+
+core: a call-scoped class needs none of the CallScoped methods (common-226)
+
 ## 2.0.218 (2026-12-12)
 
 core: a cycle through a token a factory provides is found at the start from the inject(TOKEN) records (common-1776)

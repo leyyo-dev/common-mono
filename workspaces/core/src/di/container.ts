@@ -5,7 +5,7 @@ import { deprecationMarks } from '../registry/deprecation-marks.ts';
 import { peekFqn } from '../registry/fqn.ts';
 import { resolveForward } from '../registry/forward.ts';
 import { registry, type AnyClass } from '../registry/registry.ts';
-import { activeCallInstances, type CallInstances, type CallScoped } from './call-instances.ts';
+import { activeCallInstances, type CallInstances } from './call-instances.ts';
 import { classSources } from './class-sources.ts';
 import { cycleIn, stronglyConnected } from './graph.ts';
 import {
@@ -27,8 +27,8 @@ export type KeyRef<T = unknown> = InjectionKey<T> | LazyRef<InjectionKey<T>>;
 /**
  * How long an instance lives: `singleton` (one per container, the default), `transient` (a new
  * one for every lookup) or `call` (one per handler call, ended by the transport with the
- * `CallScoped` methods; only a class implementing `CallScoped`). Per-request data that needs no
- * ending lives in the ASL context.
+ * `CallScoped` methods it has; a class with none only holds the state of one call, common-226).
+ * Per-request data that needs no instance lives in the ASL context.
  */
 export type Scope = 'singleton' | 'transient' | 'call';
 
@@ -130,23 +130,12 @@ export const injectableDef = builtin('leyyo.core.Injectable', () =>
 /** The decorator `@Injectable(...)` answers. */
 type InjectableDecorator = ReturnType<typeof injectableDef.decorate>;
 
-/** `@Injectable`, with the call scope only for classes implementing `CallScoped`. */
-export interface InjectableFactory {
-  /**
-   * One instance per handler call, ended by the transport: `complete` or `fail` before the answer,
-   * `release` after it. The class must implement `CallScoped`.
-   */
-  (
-    options: InjectableOptions & { readonly scope: 'call' },
-  ): <C extends abstract new (...args: never[]) => CallScoped>(
-    target: C,
-    context: ClassDecoratorContext<C>,
-  ) => void;
-  /** A singleton (the default) or a transient class. */
-  (
-    options?: InjectableOptions & { readonly scope?: 'singleton' | 'transient' },
-  ): InjectableDecorator;
-}
+/**
+ * `@Injectable`. With the call scope there is one instance per handler call, ended by the transport
+ * with the methods of `CallScoped` it has: `complete` or `fail` before the answer, `release` after
+ * it; a class with none only holds the state of one call (common-226).
+ */
+export type InjectableFactory = (options?: InjectableOptions) => InjectableDecorator;
 
 /** Marks a class as injectable; it is created by the container, lazily unless `eager` is set. */
 export const Injectable: InjectableFactory = injectableDef.factory(

@@ -76,7 +76,7 @@ params, fqn })`, error pool, `reviveError`, `checkRevivable`, i18n (`{{param}}`,
 - **Phase 2a, DI and lifecycle** (`workspaces/core/src/di`, `workspaces/core/src/lifecycle`):
   keys are classes (abstract ones as interfaces) or typed `token<T>(fqn)`, never strings;
   `lazyRef`. `@Injectable({ provide, scope, eager })` (singleton/transient, and `call` since 2026-11-09: one
-  instance per handler call for a `CallScoped` class, ended with `complete`/`fail`/`release`; `callRunner.run` for work outside the handler pipeline),
+  instance per handler call, ended with the `complete`/`fail`/`release` of `CallScoped` it has (a class with none only holds the call's state, common-226); `callRunner.run` for work outside the handler pipeline),
   `@Inject(key) accessor x!: T` (lazy, resolved on first read from the creating container,
   cycles allowed; its key is checked at `container.lock()`: an accessor reached from the created
   instances, the host classes or the policies without a provider fails the start with `leyyo.core.di.no-provider`, 2026-11-20), `inject(key)` in field initializers (eager, cycles fail with the full chain).

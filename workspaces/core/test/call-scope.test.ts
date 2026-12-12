@@ -1,6 +1,7 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
+import { CallInstances } from '../src/di/call-instances.ts';
 import {
   asl,
   BaseError,
@@ -306,11 +307,38 @@ describe('misuse', () => {
     assert.equal(result.error.code, 'leyyo.core.di.call-scope-captured');
   });
 
-  test('[common-t288] only a class implementing CallScoped takes the call scope', () => {
-    // @ts-expect-error -- a call-scoped class needs complete(), fail() and release()
+  test('[common-t1904] a class without the ending methods takes the call scope; a member of their names that is no method is refused', async () => {
     @Injectable({ scope: 'call' })
-    class Plain {}
-    assert.equal(typeof Plain, 'function');
+    class Basket {
+      readonly items: string[] = [];
+    }
+    @Injectable({ scope: 'call' })
+    class Broken {
+      readonly release = 'soon';
+    }
+    const container = new Container({ classes: [Basket, Broken] });
+    // One instance in a call, another in the next; nothing to end.
+    const first = await callRunner.run('cron', () => {
+      const basket = container.get(Basket);
+      basket.items.push('a');
+      assert.equal(container.get(Basket), basket);
+      return basket;
+    });
+    const second = await callRunner.run('cron', () => container.get(Basket));
+    assert.notEqual(first, second);
+    testMatch.same(second.items, []);
+    // Ending such an instance calls nothing and fails nothing.
+    const instances = new CallInstances();
+    instances.add(Basket, new Basket());
+    await instances.complete();
+    testMatch.same(await instances.fail(new BaseError('broke')), []);
+    testMatch.same(await instances.release(), []);
+    const error: unknown = await callRunner
+      .run('cron', () => container.get(Broken))
+      .catch((e: unknown) => e);
+    assert.ok(error instanceof DeveloperError);
+    assert.equal(error.code, 'leyyo.core.di.not-call-scoped');
+    testMatch.same(error.params['broken'], ['release']);
   });
 });
 
