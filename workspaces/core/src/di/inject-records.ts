@@ -6,16 +6,17 @@ import { findByFqn, peekFqn } from '../registry/fqn.ts';
 import { registry, type AnyClass } from '../registry/registry.ts';
 import { classSources } from './class-sources.ts';
 import { injectableDef } from './container.ts';
-import type { InjectionKey } from './token.ts';
+import { Token, type InjectionKey } from './token.ts';
 
 /** The `inject()` reads `leyyo gen` recorded, resolved to the classes of the application. */
 interface InjectReads {
   /**
-   * The classes `cls` reads with `inject()` while it is constructed: an FQN names its class, `#`
-   * and a name the one `@Injectable` class without an FQN of that name. A name two such classes
-   * share names none, and neither has reads then: the record may be of the other one.
+   * The keys `cls` reads with `inject()` while it is constructed: an FQN names its class or its
+   * token (`inject(MAILER)`, common-1776), `#` and a name the one `@Injectable` class without an FQN
+   * of that name. A name two such classes share names none, and neither has reads then: the record
+   * may be of the other one.
    */
-  classesOf(cls: AnyClass): readonly AnyClass[];
+  keysOf(cls: AnyClass): readonly InjectionKey[];
   /** Where `owner` reads `target` (`src/orders.service.ts:7`); `undefined` when not recorded. */
   whereOf(owner: AnyClass, target: InjectionKey): string | undefined;
 }
@@ -59,26 +60,29 @@ class InjectRecordsImpl implements InjectRecords {
     }
     const isShared = (cls: AnyClass): boolean =>
       peekFqn(cls) === undefined && (byName.get(cls.name)?.length ?? 0) > 1;
-    const classOf = (id: string): AnyClass | undefined => {
+    const keyOf = (id: string): InjectionKey | undefined => {
       if (id.startsWith('#')) {
         const found = byName.get(id.slice(1));
         return found?.length === 1 ? found[0] : undefined;
       }
+      // A class, or a token: its factory's dependencies carry the cycle on (common-1776).
       const target = findByFqn(id);
-      return typeof target === 'function' ? (target as AnyClass) : undefined;
+      return typeof target === 'function' || target instanceof Token
+        ? (target as InjectionKey)
+        : undefined;
     };
     return {
-      classesOf: (cls) =>
+      keysOf: (cls) =>
         isShared(cls)
           ? []
           : typeRecords.injectsOf(cls).flatMap((id) => {
-              const target = classOf(id);
-              return target === undefined || isShared(target) ? [] : [target];
+              const target = keyOf(id);
+              return target === undefined || (typeof target === 'function' && isShared(target))
+                ? []
+                : [target];
             }),
       whereOf: (owner, target) =>
-        typeof target === 'function' && injectIdOf(target) !== undefined
-          ? typeRecords.injectSiteOf(owner, target)
-          : undefined,
+        injectIdOf(target) !== undefined ? typeRecords.injectSiteOf(owner, target) : undefined,
     };
   }
 

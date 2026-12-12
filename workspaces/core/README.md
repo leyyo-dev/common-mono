@@ -155,7 +155,9 @@ first use, after both exist. Measured on built ESM processes (nest-vs-leyyo-mono
   instance before its own exists. A cycle of them is `leyyo.core.di.cycle`, with the chain
   (`OrdersService → PaymentsService → OrdersService`) and the fix, and it fails the start before
   anything is made, also for services made on first use (common-1714): `leyyo gen` records the
-  classes each class takes with `inject(Class)` or `inject(lazyRef(() => Class))` in a field
+  classes each class takes with `inject(Class)` or `inject(lazyRef(() => Class))`, and the tokens
+  of `inject(TOKEN)` by their FQN (the factory that provides a token carries the cycle on,
+  common-1776), in a field
   initializer or its constructor (`injects` of `types.json`; an application's file merges those of
   its packages), and the container checks them with the factories and aliases it knows before the
   bootstrap hooks. An `@Injectable()` without `@Fqn` is recorded by its class name (`#OrdersService`)
@@ -167,8 +169,8 @@ first use, after both exist. Measured on built ESM processes (nest-vs-leyyo-mono
   `@Inject` accessor counts, common-t1881), its fix writes the class names the code imports
   and its `where` is the line of the `inject()` (`injectSites`). An application without a
   `types.json` on a developer machine is the warning `leyyo.core.di.records.missing` at the start
-  (common-1778). A call inside a method is not read, and neither is `inject(TOKEN)` (common-1776);
-  those still come at the first resolution, answered as an internal error (nvl-t100). Use
+  (common-1778). A call inside a method is not read, and neither is a token `leyyo gen` cannot
+  trace to its `token(...)` with a literal FQN; those still come at the first resolution, answered as an internal error (nvl-t100). Use
   accessors there.
 - A cycle is often a third class waiting to be written: move what both use into it, and both
   depend on it instead of on each other.

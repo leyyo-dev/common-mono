@@ -317,9 +317,6 @@ the settings, what changes while running, and its page on the site (site-1).
   2026-12-04): the HTTP server and the gRPC server listen there and the health of `@leyyo/app-infra`
   reports started there, but the triggers of leyyo/flow-mono and the consumers of the messaging
   areas still start taking work in `@OnReady`, before the verify hooks and the start checks.
-- [common-1776][low] Find a cycle through a token in `inject()` at the start (after common-1714,
-  2026-12-04): `leyyo gen` records only `inject(Class)` and `inject(lazyRef(() => Class))` in
-  `injects` of types.json; `inject(TOKEN)` of a token a factory provides is not followed.
 
 ### Edge readiness (user, 2026-11-22)
 

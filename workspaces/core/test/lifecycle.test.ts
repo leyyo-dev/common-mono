@@ -975,6 +975,32 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
     assert.equal(lifecycle.state, 'failed');
   });
 
+  test('[common-t1903] a cycle through a token a factory provides, recorded by leyyo gen as inject(TOKEN), fails the start', async () => {
+    const created: string[] = [];
+    const MAILER = token<{ send(): void }>('test.cycle.Mailer');
+    @Fqn('test.cycle.Notifier')
+    @Injectable()
+    class Notifier {
+      constructor() {
+        created.push('notifier');
+      }
+    }
+    // As types.json of leyyo gen records `readonly mailer = inject(MAILER)` in Notifier.
+    vi.spyOn(typeRecords, 'injectsOf').mockImplementation((cls) =>
+      cls === Notifier ? ['test.cycle.Mailer'] : [],
+    );
+    const { container, lifecycle } = setup([Notifier]);
+    // The factory of the token takes Notifier: Notifier -> MAILER -> Notifier.
+    container.provide(MAILER, {
+      useFactory: (notifier: Notifier) => ({ send: () => notifier }),
+      deps: [Notifier],
+    });
+    const error = await testTool.rejectionOf(lifecycle.start());
+    testMatch.like(error, { code: 'leyyo.core.di.cycle' });
+    assert.ok((error as DeveloperError).message.includes('test.cycle.Mailer'));
+    testMatch.same(created, []);
+  });
+
   test('[common-t1864] a cycle of @Injectable() classes without an FQN, recorded by their names, fails the start: named from the class a call reaches it through, the fix in class names, where from the records', async () => {
     @Injectable()
     class CycleNoFqnPayments {}

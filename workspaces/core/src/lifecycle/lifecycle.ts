@@ -440,7 +440,7 @@ export class Lifecycle {
       // (common-1778).
       const reads = injectRecords.read();
       this._container.$leyyo.checkCycles(
-        (cls) => reads.classesOf(cls),
+        (cls) => reads.keysOf(cls),
         (owner, target) => reads.whereOf(owner, target),
       );
       // An async provider that never settles cannot hold the start: it has the time of a hook.

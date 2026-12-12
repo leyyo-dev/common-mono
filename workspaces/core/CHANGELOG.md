@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.218 (2026-12-12)
+
+core: a cycle through a token a factory provides is found at the start from the inject(TOKEN) records (common-1776)
+
 ## 2.0.217 (2026-12-12)
 
 core: the start checks of each step are gathered into one StartCheckError (common-1775); common-1728 narrowed
