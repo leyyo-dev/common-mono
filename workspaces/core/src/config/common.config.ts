@@ -12,6 +12,11 @@ const TimeZone = defineValidator({
   primitive: 'string',
   message: 'Must be an IANA time zone',
   check: (value) => {
+    // The default needs no `Intl`: its first `DateTimeFormat` loads the zone data, about 10 ms of
+    // every start (server-533).
+    if (value === 'UTC') {
+      return undefined;
+    }
     try {
       new Intl.DateTimeFormat('en', { timeZone: String(value) });
       return undefined;

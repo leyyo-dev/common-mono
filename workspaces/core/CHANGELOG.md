@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.225 (2026-12-12)
+
+core: the default TZ is taken without Intl, about 10 ms of every start (server-533)
+
 ## 2.0.224 (2026-12-12)
 
 core: a held union member throws one error per field, so a start names it once

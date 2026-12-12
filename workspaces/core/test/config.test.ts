@@ -1,4 +1,4 @@
-import { beforeEach, describe, test } from 'vitest';
+import { beforeEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import type { ValidationError } from '@leyyo/core';
 import {
@@ -472,6 +472,19 @@ describe('remote sources and common values', () => {
         }),
       ConfigLoadError,
     );
+  });
+
+  test('[common-t1910] the default TZ, UTC, is taken without Intl, whose first DateTimeFormat costs a start about 10 ms', () => {
+    const made = vi.spyOn(Intl, 'DateTimeFormat');
+    onTestFinished(() => {
+      made.mockRestore();
+    });
+    config.load({ sources: [testTool.source(base(), 'env')] });
+    assert.equal(config.get(CommonConfig).tz, 'UTC');
+    assert.equal(made.mock.calls.length, 0);
+    // Another zone is still checked by Intl.
+    config.load({ sources: [testTool.source({ ...base(), TZ: 'Europe/Istanbul' }, 'env')] });
+    assert.notEqual(made.mock.calls.length, 0);
   });
 
   test('[common-t1709] reads the POSIX form of TZ that AWS Lambda sets', () => {
