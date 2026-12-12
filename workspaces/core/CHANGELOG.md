@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.214 (2026-12-12)
+
+core: the $leyyo view of a handler context makes no closures per call (server-532)
+
 ## 2.0.213 (2026-12-12)
 
 core: the output plan compiles generic DTOs and Array/List, so a list answer is walked once (common-1892)

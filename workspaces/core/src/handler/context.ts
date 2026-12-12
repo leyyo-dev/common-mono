@@ -50,19 +50,28 @@ export class HandlerContext implements HandlerCall {
    * @internal
    */
   get $leyyo(): HandlerContextLeyyo {
-    this._view ??= {
-      setInput: (value) => {
-        this._setInput(value);
-      },
-      abort: (reason) => {
-        this._abort(reason);
-      },
-      follow: (source) => {
-        this._follow(source);
-      },
-    };
+    // One object with shared methods, not three arrows per call, which the bundle (esbuild
+    // `keepNames`) would name with a `defineProperty` each (common-1893).
+    this._view ??= new HandlerContext._View(this);
     return this._view;
   }
+
+  /** The `$leyyo` view of a context; inside the class, so it reaches its private members. */
+  private static readonly _View = class implements HandlerContextLeyyo {
+    constructor(private readonly _context: HandlerContext) {}
+
+    setInput(value: unknown): void {
+      this._context._setInput(value);
+    }
+
+    abort(reason: BaseError): void {
+      this._context._abort(reason);
+    }
+
+    follow(source: AbortSignal): void {
+      this._context._follow(source);
+    }
+  };
 
   readonly context: string;
   readonly host: AnyClass;
