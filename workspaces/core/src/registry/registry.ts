@@ -557,6 +557,11 @@ export class Registry {
    */
   private readonly _unlinked: UnlinkedMember[] = [];
   /**
+   * The errors `_checkUnlinked` threw, by the metadata of the class and the member: a class linked
+   * later (the container meets it) fails with the same error, so a start names the problem once.
+   */
+  private readonly _unlinkedErrors = new WeakMap<object, Map<string, DeveloperError>>();
+  /**
    * The effective entries of a class, read on every request (the output check, the extra mode):
    * kept until any decorator, assignment or clear rule changes the registry (server-532).
    */
@@ -908,7 +913,7 @@ export class Registry {
       const line = developerWhere.find(stack);
       const name = member.entry.member ?? '?';
       const where = `${cls === undefined ? name : `${cls}.${name}`}${line === undefined ? '' : ` (${line})`}`;
-      throw setupError(
+      const error = setupError(
         'leyyo.core.decorator.requires-class',
         `@${fqn} can be used only in classes marked with ${names}: ${where} is in a class with no class decorator`,
         {
@@ -919,6 +924,10 @@ export class Registry {
           fix: `Mark the class of ${where} with ${names}, or move the member to such a class.`,
         },
       );
+      const errors = this._unlinkedErrors.get(member.metadata) ?? new Map<string, DeveloperError>();
+      errors.set(`${fqn} ${name}`, error);
+      this._unlinkedErrors.set(member.metadata, errors);
+      throw error;
     }
   }
 
@@ -1421,6 +1430,10 @@ export class Registry {
         (e) => e.kind === 'class' && required.some((r) => e.def.isA(r)),
       );
       if (!satisfied) {
+        const reported = this._unlinkedErrorOf(cls, `${entry.def.fqn} ${entry.member ?? '?'}`);
+        if (reported !== undefined) {
+          throw reported;
+        }
         const where = location(cls, entry.member);
         throw setupError(
           'leyyo.core.decorator.requires-class',
@@ -1437,6 +1450,21 @@ export class Registry {
         );
       }
     }
+  }
+
+  /** The error `_checkUnlinked` threw for a member of `cls` or of a parent of it, if any. */
+  private _unlinkedErrorOf(cls: AnyClass, key: string): DeveloperError | undefined {
+    for (
+      let md: object | null = this._ownMetadata(cls) ?? null;
+      md !== null;
+      md = Object.getPrototypeOf(md) as object | null
+    ) {
+      const error = this._unlinkedErrors.get(md)?.get(key);
+      if (error !== undefined) {
+        return error;
+      }
+    }
+    return undefined;
   }
 
   private _ownMetadata(cls: AnyClass): Metadata | undefined {

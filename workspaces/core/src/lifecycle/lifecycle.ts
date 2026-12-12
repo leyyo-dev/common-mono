@@ -453,8 +453,10 @@ export class Lifecycle {
       await this._runStage('bootstrap', targets, false, Number.POSITIVE_INFINITY);
       this._attachListeners();
       this._moveTo('lock');
-      // Both checks run, so one start names a broken decorator and a missing provider together.
-      this._checkAll([
+      // Both checks run, so one start names a broken decorator and a missing provider together;
+      // when one fails, the start ends here, so the checks that read only the classes run too and
+      // name their problems in the same start, as with a config that failed (common-1721).
+      const locked = this._runAll([
         () => {
           this._registry.lock();
         },
@@ -462,6 +464,9 @@ export class Lifecycle {
           this._container.lock();
         },
       ]);
+      if (locked.length > 0) {
+        this._throwAll([...locked, ...this._runAll(this._classChecks())]);
+      }
       const request = tasks.requested;
       if (request !== undefined) {
         // A run of `leyyo run <task>`: the connections are open; nothing serves.
@@ -761,13 +766,24 @@ export class Lifecycle {
    * @internal
    */
   private _withClassChecks(configError: ConfigLoadError): BaseError {
-    const checks: readonly (() => void)[] = [
+    const found = this._runAll([
       () => {
         catalog.$leyyo.check();
       },
       () => {
         this._registry.check();
       },
+      ...this._classChecks(),
+    ]);
+    return found.length === 0 ? configError : this._report([configError, ...found]);
+  }
+
+  /**
+   * The checks that read only the classes after the registry's (no config, no instance, no mounted
+   * handler), for a start that ends before it reaches them: a failed config or a failed lock.
+   */
+  private _classChecks(): (() => void)[] {
+    return [
       () => {
         metadataKey.check();
       },
@@ -778,8 +794,6 @@ export class Lifecycle {
         checkRecordRules();
       },
     ];
-    const found = this._runAll(checks);
-    return found.length === 0 ? configError : this._report([configError, ...found]);
   }
 
   /**
@@ -788,7 +802,15 @@ export class Lifecycle {
    * @throws {BaseError} The one error, or a `StartCheckError`.
    */
   private _checkAll(checks: readonly (() => void)[]): void {
-    const found = this._runAll(checks);
+    this._throwAll(this._runAll(checks));
+  }
+
+  /**
+   * Throws what checks found: nothing, it returns; one, its error as it is; more, one
+   * `StartCheckError` of all of them.
+   * @throws {BaseError} The one error, or a `StartCheckError`.
+   */
+  private _throwAll(found: readonly unknown[]): void {
     if (found.length === 1) {
       throw found[0];
     }
@@ -797,16 +819,22 @@ export class Lifecycle {
     }
   }
 
-  /** The errors the checks threw, in their order. */
+  /**
+   * The errors the checks threw, in their order, each once: two checks that meet the same problem
+   * (the registry's lock and the container's, through the class it links) throw the same error.
+   */
   private _runAll(checks: readonly (() => void)[]): unknown[] {
-    return checks.flatMap((check) => {
+    const found: unknown[] = [];
+    for (const check of checks) {
       try {
         check();
-        return [];
       } catch (e) {
-        return [e];
+        if (!found.includes(e)) {
+          found.push(e);
+        }
       }
-    });
+    }
+    return found;
   }
 
   /** One error for the problems one start found. */

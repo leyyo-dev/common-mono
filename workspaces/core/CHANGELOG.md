@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.223 (2026-12-12)
+
+core: a failed lock names a hook problem once and runs the class checks too (nvl-t446)
+
 ## 2.0.222 (2026-12-12)
 
 core: HandlerPlan.warm makes what the first call would (server-537)
