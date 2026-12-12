@@ -376,6 +376,18 @@ See `docs/security-review-2026-11.md`.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
+- [common-1892][mid] Cut the short-lived garbage of a request (soak of 2026-12-11, nvl-66,
+  `nest-vs-leyyo-mono` `workspaces/soak/results/soak-2026-12-11.json`, core 2.0.196 / server 2.0.101):
+  heapUsed starts at 59 MiB under load and heapTotal settles near 200 MiB against about 60 MiB of
+  NestJS; RSS grows 208 -> 304 MiB in the first 30 min, then +3.7 MiB/h. The heapUsed floor is flat
+  (22 -> 24 MiB): no leak. A sampling profile of the shop (core 2.0.212) gives per request: a list
+  of 20 about 80 KiB, a read 38, a write 54, a refused write 105, a missing route 28. Left: the
+  answer is walked twice, cast to its DTOs (`shapeOutput`) and made plain again (`serialize`,
+  `PlainWalk`); a present scalar of `T | undefined` is tried in check mode, then cast
+  (`_visitUnion`); a cast DTO field still makes one info object.
+- [common-1893][mid] Bring the latency of a plain request to NestJS's (same soak): p50 / p99 Leyyo
+  1.1 / 3.3 ms, NestJS on Express 0.8 / 1.8 ms, on Fastify 0.6 / 1.3 ms. First suspect: the garbage
+  of common-1892; profile the CPU of one request after it.
 - [common-1728][low] Find the classes whose only decorators are on members (nvl-t169, nvl-t175):
   `registry.classesBy(def)` misses them and `leyyo.core.decorator.repeated` names the method without
   its class, as a member decorator never sees its class. Link the class without an initializer per
@@ -1565,7 +1577,6 @@ The NestJS comparison repository leyyo-dev/nest-vs-leyyo-mono (private until ley
 - [nvl-6][mid] A fourth round of scenarios for the advantages only asserted today (the user, 2026-11-27: mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`): duplicate framework copies (`packageGuard` against two `@nestjs/core`); translated validation messages; the raw body next to the parsed JSON for a webhook signature; config validation reporting every error at once, and config apart from `process.env` in tests; the size of a test's setup (override one provider); `forRoot`/`forRootAsync` against the provider chain; an `APP_GUARD` in a feature module turning global; WS and SSE listener cleanup; a remote error revived as its class across services (Nest: a plain `HttpException` or axios error). Nest as its docs say, real processes, every disproved claim reported. Overlaps nvl-35 (two services, one using the other's SDK).
 - [nvl-7][acc] Turn on the CI of the scenarios (the schedule and push triggers commented out in `.github/workflows/scenarios.yml`) once the leyyo packages are on a registry GitHub Actions can reach (the user, 2026-11-27: mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27, to be set later; from the NestJS comparison, `~/.claude/orgs/leyyo/notes/nestjs-advantages-2026-11-27.md` and `nestjs-complaints-2026-11-26.md`). (the user, 2026-12-02: acc, needs an npm publish)
 - [nvl-822][low] Measure Kafka partitions handled at once (proposed by the vs-nestjs session, 2026-12-03, from the nvl-8 re-run: the rows A22 to A24 of `workspaces/messaging` use one key on one partition, so nothing measures broker-8's partition reader): a failing message that retries on one partition and a good one on another, is the good one handled while the first still retries, and does the order within each partition hold; Nest as documented (`@nestjs/microservices` on kafkajs) plus the usual community row; real processes on `ly-kafka-test`, a new test id.
-- [nvl-66][mid] Measure a soak test: one hour of steady load; does the RSS grow? (proposed by the vs-nestjs session, set to mid by the user's "hepsine mid yaz", 2026-11-27). Nest as documented plus the community row, real processes, the code counted; for each step, what is checked automatically and what silently breaks if forgotten; where Nest has no such feature, the row says so and what it would take; rows where Nest is equal or ahead reported. Results go to leyyo-site and the vs-nestjs session.
 - [nvl-27 nvl-28 nvl-29 nvl-30 ][] Measure turning some logging off while running, through a hook: a fake hook sets `velo.billing` to `warn` and `velo.reports` to `silent`; check that only those loggers change, on every pod (two processes), the others keep their levels, and the change is audited and can be reverted. Nest row: `Logger` levels are global and set at start; is there a per-logger runtime path without custom code? (the user, 2026-11-27, through the vs-nestjs session; mid, the user's "hepsine mid yaz" through the vs-nestjs session, 2026-11-27). Simulate it with a fake hook server or sender in the test, no real config or text server. Where Nest cannot do it, the row says plainly that Nest has no such feature, and states what it would take (the community package if one exists, or roughly how much hand-written code), without building it. Results and code excerpts go to leyyo-site and the vs-nestjs session.
 
 ## orm

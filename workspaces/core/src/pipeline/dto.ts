@@ -4,7 +4,7 @@ import type { AnyClass } from '../registry/registry.ts';
 import { setClassTypeProvider } from '../types/type-registry.ts';
 import { contractNames } from '../types/contract-names.ts';
 import { substituteType, type TypeNode } from '../types/node.ts';
-import { FAILED, type DeferredField, type TypeDef } from '../types/walk.ts';
+import { FAILED, type DeferredField, type FieldInfo, type TypeDef } from '../types/walk.ts';
 import { RuleViolationError } from './rule-violation.error.ts';
 import { logger } from '../log/logger.ts';
 import {
@@ -159,16 +159,27 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
         }
         // Without a field runner (an output, a plain cast) a field is walked by its type alone:
         // no closure and no field info per field (server-534: 300 000 of each for 100 000 DTOs).
+        // One object per field and no closure: a cast field's `defer` is a method of its info
+        // (common-1892).
         const result = isTypeOnly
           ? ctx.visit(raw, fieldNode(field.node, args), field.name)
-          : ctx.fieldOfInput(field.name, () =>
-              ctx.visitField(raw, {
-                owner: cls,
-                name: field.name,
-                node: fieldNode(field.node, args),
-                parent: input,
-                ...(ctx.mode === 'cast' ? { output, defer: deferInto(deferred, field.name) } : {}),
-              }),
+          : ctx.visitInputField(
+              raw,
+              ctx.mode === 'cast'
+                ? new CastField(
+                    cls,
+                    field.name,
+                    fieldNode(field.node, args),
+                    input,
+                    output,
+                    deferred,
+                  )
+                : {
+                    owner: cls,
+                    name: field.name,
+                    node: fieldNode(field.node, args),
+                    parent: input,
+                  },
             );
         if (result === FAILED) {
           hasFailed = true;
@@ -271,17 +282,23 @@ function extraKeys(inputKeys: readonly string[], fields: readonly FieldSpec[]): 
 }
 
 /**
- * The `defer` of a field: puts its work on the list of the object. A function that returns the
- * callback, not an arrow in the object literal, which the bundle (esbuild `keepNames`) would name
- * with a `defineProperty` per field of every object cast (server-532).
+ * The info of a field walked in cast mode; `defer` puts its work on the list of the object. A
+ * method, not an arrow per field, which the bundle (esbuild `keepNames`) would name with a
+ * `defineProperty` per field of every object cast (server-532).
  */
-function deferInto(
-  deferred: { readonly name: string; readonly work: DeferredField }[],
-  name: string,
-): (work: DeferredField) => void {
-  return (work) => {
-    deferred.push({ name, work });
-  };
+class CastField implements FieldInfo {
+  constructor(
+    readonly owner: AnyClass,
+    readonly name: string,
+    readonly node: TypeNode,
+    readonly parent: Readonly<Record<string, unknown>>,
+    readonly output: Readonly<Record<string, unknown>>,
+    private readonly _deferred: { readonly name: string; readonly work: DeferredField }[],
+  ) {}
+
+  defer(work: DeferredField): void {
+    this._deferred.push({ name: this.name, work });
+  }
 }
 
 setClassTypeProvider((cls, name) => (isDto(cls) ? dtoType(cls, name) : undefined));

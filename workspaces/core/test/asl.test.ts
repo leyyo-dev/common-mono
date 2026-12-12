@@ -259,6 +259,25 @@ describe('rule sets', () => {
     });
   });
 
+  test('[common-t1895] a value written again in another call is cast alike; a wrong one after a right one still fails', () => {
+    for (const given of ['5', 5, '5', '7']) {
+      asl.run('http', () => {
+        ctx.set('quota', given as unknown as number);
+        assert.equal(ctx.quota, Number(given));
+      });
+    }
+    asl.run('http', () => {
+      ctx.set('quota', 7);
+      assert.equal(
+        testTool.codeOf(() => {
+          ctx.set('quota', 'many' as unknown as number);
+        }),
+        'leyyo.core.asl.invalid-value',
+      );
+      assert.equal(ctx.quota, 7);
+    });
+  });
+
   test('[common-t241] keeps setOnce fields and kinds', () => {
     asl.run('http', () => {
       ctx.set('tenantId', 't1');

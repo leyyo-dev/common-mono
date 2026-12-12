@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.212 (2026-12-12)
+
+core: an error's public params and message are masked once per answer; a DTO field makes no closures; an asl value cast once (common-1892)
+
 ## 2.0.211 (2026-12-11)
 
 core: queue and delayed call kinds, apart from a broker's event (common-1760)

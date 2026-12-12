@@ -101,6 +101,35 @@ export interface AslRuleSetBase<T> {
 /** A rule set: its methods and a typed getter per field (the value, its default or `undefined`). */
 export type AslRuleSet<T> = AslRuleSetBase<T> & { readonly [K in keyof T]: T[K] | undefined };
 
+/**
+ * The last primitive value of each field and its cast: a call writes the same few values again
+ * and again (its route, its kind, the name of a queue), and a cast is a walk with its own context
+ * (common-1892). A primitive casts to the same value every time; an object, or a cast that makes
+ * one, is cast every time.
+ */
+const lastCasts = new WeakMap<AslField, { readonly raw: unknown; readonly value: unknown }>();
+
+/** `cast(value, field.rule.type)`, kept for the last primitive value of the field. */
+function castOnce(field: AslField, value: unknown): unknown {
+  const isPrimitive = typeof value !== 'object' && typeof value !== 'function';
+  if (isPrimitive) {
+    const last = lastCasts.get(field);
+    if (last !== undefined && Object.is(last.raw, value)) {
+      return last.value;
+    }
+  }
+  const casted = cast(value, field.rule.type);
+  // A cast that makes an object (a date of a text) is made again: callers may change it.
+  if (
+    isPrimitive &&
+    (typeof casted !== 'object' || casted === null) &&
+    typeof casted !== 'function'
+  ) {
+    lastCasts.set(field, { raw: value, value: casted });
+  }
+  return casted;
+}
+
 /** Every rule set of the process. */
 const ruleSets: AslRuleSetBase<unknown>[] = [];
 
@@ -315,7 +344,7 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
     }
     let casted: unknown;
     try {
-      casted = value === undefined ? undefined : cast(value, field.rule.type);
+      casted = value === undefined ? undefined : castOnce(field, value);
     } catch (e) {
       throw DeveloperError.from(e, `${where} got a value that does not fit its type`, {
         $code: 'leyyo.core.asl.invalid-value',

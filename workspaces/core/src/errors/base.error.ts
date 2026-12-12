@@ -299,9 +299,14 @@ export function templateOf(error: Error): string | undefined {
  */
 export function publicMessageOf(error: BaseError): string {
   const template = templateOf(error);
-  return template === undefined
-    ? error.message
-    : formatErrorText(template, publicParamsOf(error.params));
+  if (template === undefined) {
+    return error.message;
+  }
+  const entry = maskedEntryOf(error.params);
+  if (entry.message?.template !== template) {
+    entry.message = { template, text: formatErrorText(template, entry.result) };
+  }
+  return entry.message.text;
 }
 
 /**
@@ -309,6 +314,52 @@ export function publicMessageOf(error: BaseError): string {
  * @internal
  */
 export function publicParamsOf(params: ErrorParams): ErrorParams {
+  return { ...maskedEntryOf(params).result };
+}
+
+/** What `publicParamsOf` and `publicMessageOf` made of one params object. */
+interface MaskedEntry {
+  readonly masker: ((value: unknown) => unknown) | undefined;
+  readonly values: readonly (readonly [string, unknown])[];
+  readonly result: ErrorParams;
+  message?: { readonly template: string; readonly text: string };
+}
+
+/**
+ * One answer reads the public params of an error several times (the message, the JSON, each
+ * localized text), and masking is the costly part of an error answer (common-1892): it runs once
+ * while the params keep their own values and the masker stays the same.
+ */
+const maskedParams = new WeakMap<ErrorParams, MaskedEntry>();
+
+/** The masked params of `params`, made again when a value or the masker changed. */
+function maskedEntryOf(params: ErrorParams): MaskedEntry {
+  const kept = maskedParams.get(params);
+  if (kept !== undefined && kept.masker === publicMasker && isSameShallow(kept.values, params)) {
+    return kept;
+  }
+  const entry: MaskedEntry = {
+    masker: publicMasker,
+    values: Object.entries(params),
+    result: Object.freeze(maskParams(params)),
+  };
+  maskedParams.set(params, entry);
+  return entry;
+}
+
+/** Whether `params` still hold exactly the own entries `values` were taken from. */
+function isSameShallow(
+  values: readonly (readonly [string, unknown])[],
+  params: ErrorParams,
+): boolean {
+  if (Object.keys(params).length !== values.length) {
+    return false;
+  }
+  return values.every(([key, value]) => Object.hasOwn(params, key) && params[key] === value);
+}
+
+/** The params of an error masked, the reserved `$` params as they are. */
+function maskParams(params: ErrorParams): ErrorParams {
   const reserved = Object.fromEntries(
     Object.entries(params).filter(([key]) => key.startsWith('$')),
   );

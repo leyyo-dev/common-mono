@@ -196,6 +196,20 @@ describe('logger', () => {
     );
   });
 
+  test('[common-t1894] the public params and message are made again when a param changes, and a copy changed by its reader changes nothing', () => {
+    const error = new BaseError('User {{email}} not found', { email: 'ada@example.com' });
+    const first = error.toPublicJSON();
+    assert.ok(!JSON.stringify(first).includes('ada@example.com'));
+    (first.params as Record<string, unknown>)['email'] = 'taken@example.com';
+    assert.notEqual(error.toPublicJSON().params['email'], 'taken@example.com');
+    error.params['orderId'] = 7;
+    error.params['email'] = 'bob@example.com';
+    const second = error.toPublicJSON();
+    assert.equal(second.params['orderId'], 7);
+    assert.ok(!JSON.stringify(second).includes('bob@example.com'));
+    assert.equal(second.message, `User ${String(second.params['email'])} not found`);
+  });
+
   test('[common-t1627] the "Suppressed" parts of a MultipleError are masked like its items', () => {
     const lines = logger.$testCapture();
     const customer = Object.assign(new Customer(), {

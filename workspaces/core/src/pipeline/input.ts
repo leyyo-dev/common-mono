@@ -186,11 +186,11 @@ function runField(
   // The condition reads the cast object, never the raw input: a value the caller shaped to fail
   // the condition (`' company '`, `"true"`, an undeclared or server-set key) is not what the
   // handler gets, so it must not decide whether the field is checked (01b-01).
-  const { defer, output } = field;
-  if (defer === undefined || output === undefined) {
+  const { output } = field;
+  if (field.defer === undefined || output === undefined) {
     return finishField(value, spec, field, ctx, validateIf(output ?? {}));
   }
-  defer({
+  field.defer({
     decide: () => validateIf(output),
     finish: (shouldValidate) => finishField(value, spec, field, ctx, shouldValidate),
   });

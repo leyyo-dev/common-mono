@@ -347,18 +347,18 @@ export class WalkContext {
   }
 
   /**
-   * Runs the visit of a top-level field of the input, as JSON unless the field is one of
-   * `WalkOptions.json.except`; deeper fields keep what their top-level field is.
+   * Walks a field of a DTO (`visitField`); a top-level field of the input as JSON unless it is one
+   * of `WalkOptions.json.except`, deeper fields as their top-level field is.
    * @internal
    */
-  fieldOfInput<T>(field: string, run: () => T): T {
+  visitInputField(raw: unknown, field: FieldInfo): Visited {
     if (this._json === undefined || this._path.length > 0) {
-      return run();
+      return this.visitField(raw, field);
     }
     const before = this._jsonField;
-    this._jsonField = !this._json.except.has(field);
+    this._jsonField = !this._json.except.has(field.name);
     try {
-      return run();
+      return this.visitField(raw, field);
     } finally {
       this._jsonField = before;
     }
@@ -439,7 +439,7 @@ export class WalkContext {
   /**
    * Whether the fields of a DTO walked now are walked by their types alone: no field runner (an
    * output, a plain cast) and not the top-level fields of a JSON input, whose JSON flag
-   * `fieldOfInput` sets. `visitField` then equals `visit(raw, field.node, field.name)`.
+   * `visitInputField` sets. `visitField` then equals `visit(raw, field.node, field.name)`.
    * @internal
    */
   get isTypeOnly(): boolean {
