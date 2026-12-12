@@ -1249,7 +1249,8 @@ config is fixed: a bootstrap hook may still provide the key. There the checks of
 gathered the same way (common-1775): the decorators and the providers at the lock, then the
 classes loaded later, `Symbol.metadata`, the unions, the types of the handlers and the type
 records before running; a step whose checks find several problems throws one `StartCheckError`,
-a step that finds one throws it as it is.
+a step that finds one throws it as it is. A unit loaded after the start gets the same checks
+before its classes serve, and one that finds a problem fails the load (common-1525).
 
 A member decorator that needs a class decorator (`@OnBootstrap()` and the other hooks need
 `@Injectable()`) on a class that has none, inherited neither, fails the start among these checks

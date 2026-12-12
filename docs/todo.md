@@ -27,9 +27,9 @@ is in `docs/STATUS.md`.
   - leyyo/cli-mono: `leyyo update` and `leyyo doctor` (`base/src/commands.ts` near 750 and 837).
 - [common-1525][low] Check classes that arrive after the start without a unit (a plain `import()`
   outside the catalog): `catalog.onLoaded` (2026-11-28) sees only unit loads, so the security checks
-  never see them; a registry hook on classes linked after the lock would; also run core's own start
-  checks (`variants.check`, `checkRecordRules`, `metadataKey.check`) on late units, and log a
-  refused load once (the catalog and the area both log it today).
+  never see them; a registry hook on classes linked after the lock would; and log a refused load
+  once (the catalog and the area both log it today). Core's own start checks run on a late unit
+  since core 2.0.220 (common-t1905).
 - [common-1550][low] Add the leyyo-build steps to every repo (2026-11-28, `leyyo-build coverage` and
   `assets --module` are built): `json-summary` in the coverage reporters (`vitest.shared.ts`),
   `leyyo-build coverage` after coverage and the build in prepublish (a monorepo runs coverage once

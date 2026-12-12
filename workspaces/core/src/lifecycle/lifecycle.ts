@@ -1100,10 +1100,28 @@ export class Lifecycle {
    * find them attached.
    */
   private _attachListeners(): void {
-    // The handlers of a unit loaded later get the start's check of their types (common-1746).
+    // A unit loaded later gets the checks of the start before its classes serve (common-1746,
+    // common-1525): the decorators of the classes it linked, `Symbol.metadata`, the unions, the
+    // types of its handlers and the type records, gathered as at the start.
     this._listenerStops.push(
       catalog.onLoaded(({ classes }) => {
-        handlerTypes.checkClasses(classes);
+        this._checkAll([
+          () => {
+            this._registry.check();
+          },
+          () => {
+            metadataKey.check();
+          },
+          () => {
+            variants.check(this._registry);
+          },
+          () => {
+            handlerTypes.checkClasses(classes);
+          },
+          () => {
+            checkRecordRules();
+          },
+        ]);
       }),
     );
     for (const extension of lifecycleExtensions.list()) {

@@ -2,6 +2,11 @@ import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   BaseError,
+  catalog,
+  Container,
+  defineUnit,
+  Lifecycle,
+  registry,
   Config,
   config,
   ConfigLoadError,
@@ -254,6 +259,22 @@ describe('the config of a start', () => {
       late.items.map((i) => (i as DeveloperError).code),
       ['test.start.metadata', 'test.start.union'],
     );
+  });
+
+  test('[common-t1905] a unit loaded after the start gets the checks of the start: a hook in a class with no class decorator fails its load', async () => {
+    config.useSources(testTool.source({ SC_APP_REGION: 'eu' }, 'env'));
+    const container = new Container({ classes: [] });
+    const lifecycle = new Lifecycle({ container, registry });
+    await lifecycle.start();
+    defineUnit('starttest.unit.Late', {
+      entries: { 'starttest.unit.LateEntry': () => import('./fixtures/unit-late-checks.ts') },
+    });
+    const error = await testTool.rejectionOf(
+      catalog.resolve('starttest.unit.LateEntry', { container, lifecycle }),
+    );
+    assert.equal((error as DeveloperError).code, 'leyyo.core.decorator.requires-class');
+    assert.match((error as DeveloperError).message, /warm \(/);
+    await lifecycle.stop();
   });
 
   test('[common-t1498] a lazy connection joins the pass, also when the config was loaded before the start', async () => {
