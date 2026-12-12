@@ -653,6 +653,11 @@ export class Registry {
     this._contexts.add(name);
   }
 
+  /** Whether `name` is a context: built in (`BUILTIN_CONTEXTS`) or added with `defineContext`. */
+  isContext(name: string): boolean {
+    return this._contexts.has(name);
+  }
+
   /**
    * The definition of a decorator function (linked with `def.factory`) or of an FQN.
    * @throws {DeveloperError} `leyyo.core.decorator.unknown` when there is none.

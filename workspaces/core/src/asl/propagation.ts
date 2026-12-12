@@ -77,6 +77,12 @@ export interface Propagation {
    */
   isTrusted(override?: boolean): boolean;
   /**
+   * Warns for each kind of `PROPAGATION_TRUSTED_KINDS` that `isContext` does not know, a typo or a
+   * renamed kind that would trust nothing (common-1900); the lifecycle calls it once the
+   * application runs, when the transports have defined their contexts.
+   */
+  checkKinds(isContext: (kind: string) => boolean): void;
+  /**
    * Reads the headers of an incoming call: the caller's trace context always, the context fields
    * of its `baggage` only from a trusted network (`isTrusted`). Otherwise the baggage is held
    * until the call proves to come from a service (`trustCaller`), and dropped with the call when
@@ -170,6 +176,25 @@ class PropagationImpl implements Propagation {
     );
   }
 
+  checkKinds(isContext: (kind: string) => boolean): void {
+    if (!config.isLoaded) {
+      return;
+    }
+    for (const kind of config.get(PropagationConfig).trustedKinds) {
+      if (!isContext(kind)) {
+        developerWarnings.warn(
+          'leyyo.core.propagation.unknown.kind',
+          `PROPAGATION_TRUSTED_KINDS names ${kind}, a kind no call has`,
+          {
+            kind,
+            hint: 'A kind of the list is the kind of a call (asl.kind): built in (http, grpc, event, queue, delayed, ...) or added by a transport package; a name no call has trusts nothing.',
+            fix: `Correct ${kind} in PROPAGATION_TRUSTED_KINDS, or load the transport that adds it.`,
+          },
+        );
+      }
+    }
+  }
+
   fromInbound(headers: HeaderBag, options: InboundPropagationOptions = {}): void {
     if (asl.kind === undefined) {
       throw noContextError(
@@ -189,7 +214,34 @@ class PropagationImpl implements Propagation {
     const text = this._baggageOf(headers);
     if (text !== undefined) {
       asl.set(HELD_BAGGAGE, text);
+      this._warnJobKind(options.trusted);
     }
+  }
+
+  /**
+   * Warns once when a job of `@leyyo/queue` or `@leyyo/delayed` brings baggage that is held while
+   * `event` is trusted and the job's own kind is not: jobs were `event` calls until core 2.0.211,
+   * so such a list stopped trusting them without a word (common-1900).
+   */
+  private _warnJobKind(override: boolean | undefined): void {
+    const kind = asl.kind;
+    if (override !== undefined || (kind !== 'queue' && kind !== 'delayed') || !config.isLoaded) {
+      return;
+    }
+    const trusted = config.get(PropagationConfig).trustedKinds;
+    if (!trusted.includes('event')) {
+      return;
+    }
+    developerWarnings.warn(
+      'leyyo.core.propagation.job.untrusted',
+      `The baggage of a ${kind} job is held: PROPAGATION_TRUSTED_KINDS trusts event, not ${kind}`,
+      {
+        kind,
+        trusted,
+        hint: `A job of @leyyo/${kind} is a call of its own kind, apart from the events of a broker, so trusting event does not trust it; its context fields (the language, the caller) wait for a machine token.`,
+        fix: `Add ${kind} to PROPAGATION_TRUSTED_KINDS when the producers of its jobs are inside the platform (${[...trusted, kind].join(';')}).`,
+      },
+    );
   }
 
   trustCaller(): void {

@@ -20,6 +20,7 @@ import { registry as globalRegistry, type AnyClass, type Registry } from '../reg
 import { hookDefOf, hooksOf, type HookCall, type HookStage } from './hooks.ts';
 import { callScope, runInScope } from '../handler/scope.ts';
 import { appCall, callHandler } from '../asl/call.ctx.ts';
+import { propagation } from '../asl/propagation.ts';
 import { logger } from '../log/logger.ts';
 import { provider } from '../provider/pool.ts';
 import { fieldGuard, permissionCheck, securityNeeds } from '../auth/auth.ts';
@@ -497,6 +498,8 @@ export class Lifecycle {
         activation.promise,
       );
       this._moveTo('running');
+      // A trusted kind no call has (a typo, a renamed kind), once the transports defined theirs.
+      propagation.checkKinds((kind) => this._registry.isContext(kind));
       if (isolatedWorkerMode.isActive) {
         // An isolated worker runs one call for the main thread: no signals (the main thread ends
         // it), and what the main thread printed and warned is not repeated for every run.

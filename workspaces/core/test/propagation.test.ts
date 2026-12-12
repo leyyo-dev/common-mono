@@ -1,4 +1,4 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
@@ -7,6 +7,8 @@ import {
   callLanguage,
   config,
   DeveloperError,
+  developerWarnings,
+  registry,
   messaging,
   defineAslRules,
   baggageBudget,
@@ -232,6 +234,35 @@ describe('trust of inbound baggage', () => {
         assert.equal(messaging.destination, 'emails');
       });
     }
+  });
+
+  test('[common-t1901] a trusted kind no call has, and a job held while only event is trusted, are warned', () => {
+    const warned = vi.spyOn(developerWarnings, 'warn');
+    const keys = (): string[] => warned.mock.calls.map(([key]) => key);
+    config.load({
+      sources: [testTool.source({ PROPAGATION_TRUSTED_KINDS: 'event;queue-job;grpc' }, 'env')],
+    });
+    propagation.checkKinds((kind) => registry.isContext(kind));
+    testMatch.same(keys(), ['leyyo.core.propagation.unknown.kind']);
+    assert.equal(warned.mock.calls[0]?.[2]?.['kind'], 'queue-job');
+    // A job whose baggage is held while event is trusted; not for an event, nor a trusting transport.
+    warned.mockClear();
+    assert.equal(localeOf('queue'), undefined);
+    assert.equal(localeOf('event'), 'tr');
+    assert.equal(localeOf('delayed', false), undefined);
+    testMatch.same(keys(), ['leyyo.core.propagation.job.untrusted']);
+    const [[, , held]] = warned.mock.calls;
+    assert.match(String(held['fix']), /event;queue-job;grpc;queue/);
+    // Trusted, no warning.
+    warned.mockClear();
+    config.$testReset();
+    config.load({
+      sources: [testTool.source({ PROPAGATION_TRUSTED_KINDS: 'event;queue' }, 'env')],
+    });
+    assert.equal(localeOf('queue'), 'tr');
+    propagation.checkKinds((kind) => registry.isContext(kind));
+    testMatch.same(keys(), []);
+    warned.mockRestore();
   });
 
   test('[common-t928] fromInbound needs the context of the call', () => {

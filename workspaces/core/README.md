@@ -542,7 +542,10 @@ Transports carry two things of a context to the next service; services never wri
   (`isBaggageTrusted` of its setup or its config, e.g. `SERVER_IS_BAGGAGE_TRUSTED`) when it has
   one, else whether the call's kind is in `PROPAGATION_TRUSTED_KINDS` (`PropagationConfig`,
   `;`-separated: `event;grpc`; a job of `@leyyo/queue` is `queue`, one of `@leyyo/delayed`
-  `delayed`, apart from a broker's `event`, common-t1891), else not. Otherwise the baggage is held until the call proves to
+  `delayed`, apart from a broker's `event`, common-t1891; once running, the start warns for a kind
+  of the list no call has, `leyyo.core.propagation.unknown.kind`, and a job whose baggage is held
+  while `event` is trusted and its own kind is not warns once,
+  `leyyo.core.propagation.job.untrusted`, common-t1901), else not. Otherwise the baggage is held until the call proves to
   come from a service: when `@Authenticate` of `@leyyo/security` verifies a machine token (the one
   `@RequireM2m` accepts) it calls `propagation.trustCaller()`, which reads the held baggage then.
   A user's token or none leaves it out, whatever the network, so an outside caller that reaches an

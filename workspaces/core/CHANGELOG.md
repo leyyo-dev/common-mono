@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.216 (2026-12-12)
+
+core: warn for a trusted propagation kind no call has, and for a job held while only event is trusted (common-1900)
+
 ## 2.0.215 (2026-12-12)
 
 core: a hook in a class with no class decorator fails the start; StartCheckError has a hint and a fix (common-1779)
