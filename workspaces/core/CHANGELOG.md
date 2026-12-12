@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.221 (2026-12-12)
+
+core: classesBy reads one index, check skips classes already passed (server-533)
+
 ## 2.0.220 (2026-12-12)
 
 core: a unit loaded after the start gets the start checks (common-1525)

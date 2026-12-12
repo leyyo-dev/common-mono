@@ -34,6 +34,32 @@ afterEach(() => {
 });
 
 describe('decorator conflicts', () => {
+  test('[common-t1906] a class that passed its check is checked again once its decorators change', () => {
+    const { reg, A, Host } = decorators();
+    const other = reg.define({ fqn: 'setup-test.Other', targets: ['class'] });
+    const needsOther = reg.define({
+      fqn: 'setup-test.NeedsOther',
+      targets: ['field'],
+      requiresClass: [other],
+    });
+    @Host()
+    class Plain {
+      @A()
+      x?: string;
+    }
+    reg.link(Plain);
+    reg.check();
+    reg.check();
+    // Assigned from outside: only the check of the class finds the missing class decorator.
+    reg.assign(Plain, needsOther, undefined, { member: 'x', kind: 'field' });
+    assert.equal(
+      testTool.codeOf(() => {
+        reg.check();
+      }),
+      'leyyo.core.decorator.requires-class',
+    );
+  });
+
   test('[common-t1017] two conflicting decorators cannot share a member, also on a plain class; on different members they can', () => {
     const { reg, a, A, B, Host } = decorators();
     a.conflicts(B);

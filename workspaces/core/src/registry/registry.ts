@@ -566,6 +566,22 @@ export class Registry {
   >();
   /** Raised on every change of an entry, an assignment or a clear rule. */
   private _version = 0;
+  /** The state of the registry each class last passed its constraints in (`_checkConstraints`). */
+  private readonly _checked = new WeakMap<AnyClass, string>();
+  /**
+   * The linked classes by every decorator they carry (with the definitions it is an alias of), for
+   * `classesBy`: built in one pass over the classes and kept while neither the entries nor the
+   * linked classes change. The start asks for many decorators (security areas, servers, config),
+   * and each ask read every linked class before (server-534).
+   */
+  private _byDef:
+    | {
+        readonly version: number;
+        readonly classSet: Set<AnyClass>;
+        readonly size: number;
+        readonly index: Map<DecoratorRef, AnyClass[]>;
+      }
+    | undefined;
   private readonly _listeners = new Map<DecoratorRef, Listener[]>();
   private readonly _events: ApplyEvent[] = [];
   private readonly _categories = new Set(BUILTIN_CATEGORIES);
@@ -1196,7 +1212,7 @@ export class Registry {
    */
   classesBy(def: DecoratorLike): readonly AnyClass[] {
     const ref = this._refOf(def);
-    return [...this._classes].filter((cls) => this.decoratorsOf(cls, { def: ref }).length > 0);
+    return [...(this._classIndex().get(ref) ?? [])];
   }
 
   /** Names of members that carry a decorator with the tag. */
@@ -1318,8 +1334,15 @@ export class Registry {
   }
 
   private _checkConstraints(cls: AnyClass): void {
+    // The start checks every class more than once (the lock, before running, a unit loaded
+    // later); a class passed already is checked again only after the registry changed (server-534).
+    const stamp = `${String(this._version)}:${String(this._conflicts.length)}:${String(this._definitions.size)}`;
+    if (this._checked.get(cls) === stamp) {
+      return;
+    }
     this._checkRequirements(cls);
     this._checkConflicts(cls, this._conflicts);
+    this._checked.set(cls, stamp);
   }
 
   private _checkConflicts(
@@ -1443,6 +1466,42 @@ export class Registry {
   }
 
   /** Class chain from the root to the leaf (`Object` excluded). */
+  /** The index of `classesBy`, built again after a change of the entries or the linked classes. */
+  private _classIndex(): Map<DecoratorRef, AnyClass[]> {
+    const cached = this._byDef;
+    if (
+      cached?.version === this._version &&
+      cached.classSet === this._classes &&
+      cached.size === this._classes.size
+    ) {
+      return cached.index;
+    }
+    const index = new Map<DecoratorRef, AnyClass[]>();
+    for (const cls of [...this._classes]) {
+      const refs = new Set<DecoratorRef>();
+      for (const entry of this._effective(cls)) {
+        for (let at: DecoratorRef | undefined = entry.def; at !== undefined; at = at.parent) {
+          refs.add(at);
+        }
+      }
+      for (const ref of refs) {
+        const classes = index.get(ref);
+        if (classes === undefined) {
+          index.set(ref, [cls]);
+        } else {
+          classes.push(cls);
+        }
+      }
+    }
+    this._byDef = {
+      version: this._version,
+      classSet: this._classes,
+      size: this._classes.size,
+      index,
+    };
+    return index;
+  }
+
   private _chain(cls: AnyClass): AnyClass[] {
     const chain: AnyClass[] = [];
     for (
