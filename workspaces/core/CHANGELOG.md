@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.217 (2026-12-12)
+
+core: the start checks of each step are gathered into one StartCheckError (common-1775); common-1728 narrowed
+
 ## 2.0.216 (2026-12-12)
 
 core: warn for a trusted propagation kind no call has, and for a job held while only event is trusted (common-1900)

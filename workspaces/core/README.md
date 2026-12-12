@@ -1243,7 +1243,11 @@ fails once with a `StartCheckError` ("The start found 3 problems") whose items a
 `ConfigLoadError` and each problem, so one run names them all (common-1721); when they find none
 the `ConfigLoadError` is thrown as before. The checks that need instances (a missing provider of
 an `@Inject` accessor, the routes of a server) run after the bootstrap, so they show once the
-config is fixed.
+config is fixed: a bootstrap hook may still provide the key. There the checks of each step are
+gathered the same way (common-1775): the decorators and the providers at the lock, then the
+classes loaded later, `Symbol.metadata`, the unions, the types of the handlers and the type
+records before running; a step whose checks find several problems throws one `StartCheckError`,
+a step that finds one throws it as it is.
 
 A member decorator that needs a class decorator (`@OnBootstrap()` and the other hooks need
 `@Injectable()`) on a class that has none, inherited neither, fails the start among these checks

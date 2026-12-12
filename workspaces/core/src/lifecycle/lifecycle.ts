@@ -453,8 +453,15 @@ export class Lifecycle {
       await this._runStage('bootstrap', targets, false, Number.POSITIVE_INFINITY);
       this._attachListeners();
       this._moveTo('lock');
-      this._registry.lock();
-      this._container.lock();
+      // Both checks run, so one start names a broken decorator and a missing provider together.
+      this._checkAll([
+        () => {
+          this._registry.lock();
+        },
+        () => {
+          this._container.lock();
+        },
+      ]);
       const request = tasks.requested;
       if (request !== undefined) {
         // A run of `leyyo run <task>`: the connections are open; nothing serves.
@@ -474,19 +481,32 @@ export class Lifecycle {
       if (!isolatedWorkerMode.isActive) {
         await this._startHub();
       }
-      // Classes loaded after the lock (ready hooks, deferred loads) are checked before running.
-      this._registry.check();
-      // Symbol.metadata replaced by a library after the classes were decorated splits them.
-      metadataKey.check();
-      // A union whose members cannot be told apart fails the start, not the first call.
-      variants.check(this._registry);
-      // So does a type name of a mounted handler's input or output, or of a DTO field inside them,
-      // that no loaded module defines (common-1746); names only, the plans wait for the first call.
-      // Before the record rules: the records this walk reads are checked with the others.
-      handlerTypes.check(this._container);
-      // So does a tag of a type record whose FQN no loaded module defines (records read by now:
-      // a warm-up, the signatures and the DTO records of the mounted handlers).
-      checkRecordRules();
+      // Every check runs and the start names all they found at once (common-1775).
+      this._checkAll([
+        // Classes loaded after the lock (ready hooks, deferred loads) are checked before running.
+        () => {
+          this._registry.check();
+        },
+        // Symbol.metadata replaced by a library after the classes were decorated splits them.
+        () => {
+          metadataKey.check();
+        },
+        // A union whose members cannot be told apart fails the start, not the first call.
+        () => {
+          variants.check(this._registry);
+        },
+        // So does a type name of a mounted handler's input or output, or of a DTO field inside
+        // them, that no loaded module defines (common-1746); names only, the plans wait for the
+        // first call. Before the record rules: the records this walk reads are checked with them.
+        () => {
+          handlerTypes.check(this._container);
+        },
+        // So does a tag of a type record whose FQN no loaded module defines (records read by
+        // now: a warm-up, the signatures and the DTO records of the mounted handlers).
+        () => {
+          checkRecordRules();
+        },
+      ]);
       finishSetup();
       // Servers open after the checks. Startup succeeds only after every serve hook finishes.
       await this._runStage(
@@ -758,7 +778,28 @@ export class Lifecycle {
         checkRecordRules();
       },
     ];
-    const found = checks.flatMap((check) => {
+    const found = this._runAll(checks);
+    return found.length === 0 ? configError : this._report([configError, ...found]);
+  }
+
+  /**
+   * Runs every check: none found a problem, it returns; one, its error is thrown as it is; more, one
+   * `StartCheckError` of all of them (common-1775).
+   * @throws {BaseError} The one error, or a `StartCheckError`.
+   */
+  private _checkAll(checks: readonly (() => void)[]): void {
+    const found = this._runAll(checks);
+    if (found.length === 1) {
+      throw found[0];
+    }
+    if (found.length > 1) {
+      throw this._report(found);
+    }
+  }
+
+  /** The errors the checks threw, in their order. */
+  private _runAll(checks: readonly (() => void)[]): unknown[] {
+    return checks.flatMap((check) => {
       try {
         check();
         return [];
@@ -766,13 +807,13 @@ export class Lifecycle {
         return [e];
       }
     });
-    if (found.length === 0) {
-      return configError;
-    }
-    const items = [configError, ...found];
+  }
+
+  /** One error for the problems one start found. */
+  private _report(items: readonly unknown[]): StartCheckError {
     return StartCheckError.of(items, {
       count: items.length,
-      hint: 'One start ran every check it could, so each item is a problem of its own: the config first, then what the checks of the classes found.',
+      hint: 'One start ran every check it could, so each item is a problem of its own, in the order the checks ran.',
       fix: 'Fix each item; the next start names those left.',
     });
   }

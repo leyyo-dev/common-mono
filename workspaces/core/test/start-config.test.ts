@@ -10,16 +10,19 @@ import {
   StartCheckError,
   variants,
   Field,
+  Inject,
   Injectable,
   logger,
   OnBootstrap,
   processHost,
   sourceSettings,
   tasks,
+  token,
   type ProcessFatalKind,
   type ProcessHost,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
+import { metadataKey } from '../src/registry/metadata-key.ts';
 
 @Config('start.test.KafkaConfig', { prefix: 'SC_KAFKA', onDemand: true })
 class KafkaConfig {
@@ -208,6 +211,49 @@ describe('the config of a start', () => {
     assert.equal((error.items[1] as DeveloperError).code, 'leyyo.core.decorator.requires-class');
     assert.match(String(error.params['hint']), /each item is a problem/);
     assert.equal(Forgotten.name, 'Forgotten');
+  });
+
+  test('[common-t1902] a broken decorator and a missing provider of one start come in one StartCheckError', async () => {
+    config.useSources(testTool.source({ SC_APP_REGION: 'eu' }, 'env'));
+    const MAILER = token<string>('start.test.Mailer');
+    @Injectable({ eager: true })
+    class Templates {
+      @Inject(MAILER)
+      accessor mailer!: string;
+    }
+    class Forgotten {
+      @OnBootstrap()
+      warmUp(): void {
+        warmed.push(this);
+      }
+    }
+    const error = await testTool.rejectionOf(testTool.lifecycle([Templates]).start());
+    assert.ok(error instanceof StartCheckError);
+    testMatch.same(
+      error.items.map((i) => (i as DeveloperError).code),
+      ['leyyo.core.decorator.requires-class', 'leyyo.core.di.no-provider'],
+    );
+    // One problem alone is thrown as it is.
+    config.$testReset();
+    config.useSources(testTool.source({ SC_APP_REGION: 'eu' }, 'env'));
+    const alone = await testTool.rejectionOf(testTool.lifecycle([Templates]).start());
+    assert.equal((alone as DeveloperError).code, 'leyyo.core.di.no-provider');
+    assert.equal(Forgotten.name, 'Forgotten');
+    // The checks before running are gathered too.
+    config.$testReset();
+    config.useSources(testTool.source({ SC_APP_REGION: 'eu' }, 'env'));
+    vi.spyOn(metadataKey, 'check').mockImplementation(() => {
+      throw new DeveloperError('test.start.metadata', 'Symbol.metadata was replaced');
+    });
+    vi.spyOn(variants, 'check').mockImplementation(() => {
+      throw new DeveloperError('test.start.union', 'a union of DTOs cannot be told apart');
+    });
+    const late = await testTool.rejectionOf(testTool.lifecycle([]).start());
+    assert.ok(late instanceof StartCheckError);
+    testMatch.same(
+      late.items.map((i) => (i as DeveloperError).code),
+      ['test.start.metadata', 'test.start.union'],
+    );
   });
 
   test('[common-t1498] a lazy connection joins the pass, also when the config was loaded before the start', async () => {

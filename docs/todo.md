@@ -317,10 +317,6 @@ the settings, what changes while running, and its page on the site (site-1).
   2026-12-04): the HTTP server and the gRPC server listen there and the health of `@leyyo/app-infra`
   reports started there, but the triggers of leyyo/flow-mono and the consumers of the messaging
   areas still start taking work in `@OnReady`, before the verify hooks and the start checks.
-- [common-1775][low] Take the remaining start checks into the one report of `StartCheckError`
-  (after common-1721, 2026-12-04): with a config error the class checks run too (catalog, registry,
-  metadata keys, variants, record rules), but a missing provider and the route checks need the
-  bootstrap hooks and still fail the start on their own.
 - [common-1776][low] Find a cycle through a token in `inject()` at the start (after common-1714,
   2026-12-04): `leyyo gen` records only `inject(Class)` and `inject(lazyRef(() => Class))` in
   `injects` of types.json; `inject(TOKEN)` of a token a factory provides is not followed.
@@ -382,12 +378,14 @@ See `docs/security-review-2026-11.md`.
 - [common-1893][mid] Bring the latency of a plain request to NestJS's (same soak): p50 / p99 Leyyo
   1.1 / 3.3 ms, NestJS on Express 0.8 / 1.8 ms, on Fastify 0.6 / 1.3 ms. First suspect: the garbage
   of common-1892; profile the CPU of one request after it.
-- [common-1728][low] Find the classes whose only decorators are on members (nvl-t169, nvl-t175):
-  `registry.classesBy(def)` misses them and `leyyo.core.decorator.repeated` names the method without
-  its class, as a member decorator never sees its class. Link the class without an initializer per
-  instance (a DTO is made per call): `leyyo generate` records, or the metadata object kept by the
-  member decorator and matched to its class when one is queried. Conflicts on one member are found
-  since core 2.0.160 when the second decorator is applied.
+- [common-1728][low] Find the classes whose only decorators are on members (nvl-t169, nvl-t175)
+  for the decorators without `requiresClass`: `registry.classesBy(def)` misses them, so a
+  `@Deprecated()` on a member of a plain class is left out of `deprecations.list()` and the variants
+  check skips a DTO whose only decorators are `@Field`/`@Infer`. Since core 2.0.215 a member
+  decorator with `requiresClass` (the hooks, `@OnConfigChange`, `@OnLocalEvent`) on such a class
+  fails the start (common-1779), and `leyyo.core.decorator.repeated` names the class under tsc
+  (common-t1838). The class is known to no code at its definition: the only links are an
+  initializer per instance (a cost per DTO made) or the records of `leyyo generate`.
 
 ## app
 
