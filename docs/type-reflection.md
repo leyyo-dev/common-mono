@@ -198,6 +198,13 @@ export interface CreateOrderDto {
 - An interface's FQN is derived from the scope and the export name (the object catalog's rule,
   `docs/products.md`); its shape is written in `types.json` of its package, also of a `-types`
   package.
+  - An interface names its own namespace with `extends leyyo.Namespace<'velo.Sales'>` of
+    `@leyyo/rule-types`: its FQN is then `velo.Sales.Abc` (the user, 2026-12-12). The marker is a
+    type with a key of its own (`namespaceTag`), so it stands next to `leyyo.Strict`; it is not
+    `@Fqn`, whose string is a full name. The markers of every monorepo stay under the one `leyyo`
+    namespace of `@leyyo/rule-types` (types only, no dependency, nothing in the core), not one
+    namespace per monorepo (`rule.`, `server.`): those names clash with variables
+    (`const server`, TS2440) (the user, 2026-12-12).
 - What a class says with decorators goes to two places:
   - Options that can be written as literals go into the type, as type arguments of the format
     type (`Format<F, O>`), which the scanner reads into the rule's options (typia's way); most
