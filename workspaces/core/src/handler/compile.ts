@@ -135,6 +135,15 @@ export interface HandlerPlan {
    * become an error result. `prepare` lets the transport put its own data into the context.
    */
   invoke(raw: unknown, prepare?: (ctx: HandlerContext) => void): Promise<InvokeResult>;
+  /**
+   * Does now what the first call would do: turns the input and output types read from
+   * `types.json` into type nodes and makes the host instance when it is a singleton (a call-scoped
+   * or transient host is made per call). A transport calls it after it started taking work, so the
+   * first call finds them made (server-537).
+   * @throws {Error} what the first call would throw: a host that cannot be made, a type that does
+   * not resolve.
+   */
+  warm(): void;
 }
 
 type Handler = (input: unknown, ctx: HandlerContext) => unknown;
@@ -468,6 +477,13 @@ export function compileHandler(
     },
     middleware,
     durationLimits: limits,
+    warm() {
+      inputNodeOf();
+      outputNodeOf();
+      if (container.$leyyo.scopeOf(cls) === 'singleton') {
+        container.get(cls);
+      }
+    },
     invoke(raw, prepare) {
       // With a call scope (async local storage), the whole call runs in its own context, or in
       // the open one of its kind with `joinScope`.

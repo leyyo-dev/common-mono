@@ -249,6 +249,8 @@ export interface ContainerLeyyo {
   forget(keys: readonly KeyRef[]): void;
   /** Whether `key` has the call scope, so an `@Inject` accessor never keeps its instance. */
   isCallScoped(key: KeyRef): boolean;
+  /** The scope of `key`, through aliases; a value is a singleton. */
+  scopeOf(key: KeyRef): Scope;
   /**
    * Finds a cycle of what the keys need while they are created, without creating any (common-1714):
    * the deps of the factories and, for each class, the keys `injectsOf` gives (its `inject()`
@@ -331,6 +333,7 @@ export class Container {
       },
       // Through aliases: `@Injectable({ provide, scope: 'call' })` is reached by its abstract key.
       isCallScoped: (key) => this._scopeOf(this._target(key)) === 'call',
+      scopeOf: (key) => this._scopeOf(this._target(key)),
       admit: (classes) => {
         for (const cls of classes) {
           this._admitted.add(resolveForward(cls));

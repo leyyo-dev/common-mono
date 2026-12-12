@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.222 (2026-12-12)
+
+core: HandlerPlan.warm makes what the first call would (server-537)
+
 ## 2.0.221 (2026-12-12)
 
 core: classesBy reads one index, check skips classes already passed (server-533)

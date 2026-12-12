@@ -251,6 +251,10 @@ value or correct the FQN.
   (a lazy controller) is checked at once, and the handlers of a unit loaded after the start are
   checked by a `catalog.onLoaded` listener before any of its classes serves.
 
+A compiled handler turns the recorded types into type nodes and makes its host instance at its
+first call; `plan.warm()` does both now (a singleton host only; a call-scoped or transient host is
+made per call). The HTTP server calls it after `listen` with `SERVER_SHOULD_WARM_UP` (server-537).
+
 ## Leaving middleware out: `@Skip`
 
 The middleware of a handler adds up: the application's (`pipeline.use`), then its class's, then

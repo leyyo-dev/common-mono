@@ -2119,3 +2119,46 @@ describe('the write rules of a handler input', () => {
     testMatch.same(asked, []);
   });
 });
+
+describe('warming a handler (server-537)', () => {
+  test('[common-t1907] warm makes a singleton host once, as the first call would; a call-scoped host is made per call', async () => {
+    let made = 0;
+    @Controller()
+    class Warmed {
+      constructor() {
+        made++;
+      }
+      @Post('/warmed')
+      @RawOutput()
+      warmed(): string {
+        return 'answer';
+      }
+    }
+    const plan = compileHandler(Warmed, 'warmed', {
+      container: new Container({ classes: [Warmed] }),
+    });
+    assert.equal(made, 0);
+    plan.warm();
+    assert.equal(made, 1);
+    testMatch.like(await plan.invoke(undefined), { ok: true, body: 'answer' });
+    assert.equal(made, 1);
+
+    let perCall = 0;
+    @Controller()
+    @Injectable({ scope: 'call' })
+    class PerCall {
+      constructor() {
+        perCall++;
+      }
+      @Post('/per-call')
+      @RawOutput()
+      perCall(): string {
+        return 'answer';
+      }
+    }
+    compileHandler(PerCall, 'perCall', {
+      container: new Container({ classes: [PerCall] }),
+    }).warm();
+    assert.equal(perCall, 0);
+  });
+});
