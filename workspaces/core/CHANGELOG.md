@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.226 (2026-12-12)
+
+core: an output plan resolves each class's steps once per answer, not per item (server-534)
+
 ## 2.0.225 (2026-12-12)
 
 core: the default TZ is taken without Intl, about 10 ms of every start (server-533)

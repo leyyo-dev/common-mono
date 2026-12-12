@@ -177,6 +177,36 @@ describe('compiled output plans', () => {
     assert.equal(PlanPrice.name + PlanPart.name, 'PlanPricePlanPart');
   });
 
+  test('[common-t1911] a list whose items alternate classes answers each with its own fields and secrets', () => {
+    @Fqn('test.plan.Holder')
+    @Dto()
+    class PlanHolder {
+      @Field('string')
+      label!: string;
+      @Field('test.plan.Account')
+      account!: PlanAccount;
+      @Field('test.plan.Price')
+      price!: PlanPrice;
+    }
+    const items = [1, 2, 3].map((i) =>
+      Object.assign(new PlanHolder(), {
+        label: `h${String(i)}`,
+        account: Object.assign(new PlanAccount(), { name: `a${String(i)}`, password: 'secret' }),
+        price: Object.assign(new PlanPrice(), { cents: i, note: null }),
+      }),
+    );
+    const body = planned(items, 'test.plan.Holder[]');
+    testMatch.same(body, generic(items, 'test.plan.Holder[]'));
+    testMatch.same(
+      body,
+      [1, 2, 3].map((i) => ({
+        label: `h${String(i)}`,
+        account: { name: `a${String(i)}` },
+        price: { cents: i, note: null },
+      })),
+    );
+  });
+
   test('[common-t1896] a generic DTO and a List are answered by the plan, as the pipeline answers them', () => {
     const parts = [
       { sku: 'a', flags: [true] },

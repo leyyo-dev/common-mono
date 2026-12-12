@@ -18,6 +18,28 @@ interface PlanRun {
   readonly options: ViewOptions;
   /** The fields of each class this answer leaves out; `null` for a class the plan gives up. */
   readonly hidden: Map<AnyClass, ReadonlySet<string> | null>;
+  /**
+   * The steps of the class the walk met last, resolved for this answer: the items of a list are
+   * mostly of one class, so each item skips the plan and hidden lookups (server-534).
+   */
+  last?: RunClass;
+  /** The resolved steps of every class (or generic use) the answer met; `null` where it gives up. */
+  readonly classes: Map<AnyClass | TypeNode, readonly RunStep[] | null>;
+}
+
+/** The resolved steps of one class (or one use of a generic class) in an answer. */
+interface RunClass {
+  readonly cls: AnyClass;
+  readonly use: TypeNode | undefined;
+  readonly steps: readonly RunStep[];
+}
+
+/** A field's step for one answer: the step to run, whether it is written, whether it has a default. */
+interface RunStep {
+  readonly name: string;
+  readonly run: Step;
+  readonly isWritten: boolean;
+  readonly hasDefault: boolean;
 }
 
 /** One step: the plain form of `value`, or `BAIL`. */
@@ -75,7 +97,7 @@ class OutputPlanImpl implements OutputPlan {
     }
     let result: unknown;
     try {
-      result = step(value, { options, hidden: new Map() }, 0);
+      result = step(value, { options, hidden: new Map(), classes: new Map() }, 0);
     } catch {
       // A developer error of a definition, a pipe that throws: the pipeline throws it again,
       // with the context it gives its errors.
@@ -216,35 +238,79 @@ class OutputPlanImpl implements OutputPlan {
     if (typeof value !== 'object' || value === null || Array.isArray(value) || depth > MAX_DEPTH) {
       return BAIL;
     }
-    const plan = this._planOf(cls, use, bindings);
-    const hidden = plan === null ? null : this._hiddenOf(cls, plan, run);
-    if (plan === null || hidden === null) {
+    const last = run.last;
+    const steps =
+      last?.cls === cls && last.use === use
+        ? last.steps
+        : this._runStepsOf(cls, run, use, bindings);
+    if (steps === null) {
       return BAIL;
     }
     const input = value as Record<string, unknown>;
     const plain: Record<string, unknown> = {};
     let given = 0;
-    for (const { name, step, check } of plan.steps) {
+    for (const { name, run: step, isWritten, hasDefault } of steps) {
       const isOwn = Object.hasOwn(input, name);
       const raw = isOwn ? input[name] : undefined;
       if (isOwn) {
         given++;
       }
-      if (raw === undefined && plan.defaults.has(name)) {
+      if (raw === undefined && hasDefault) {
         return BAIL;
       }
       // A field left out is still cast (and refused) by the pipeline before `transform` drops it.
-      const isHidden = hidden.has(name);
-      const result = (isHidden ? check : step)(raw, run, depth + 1);
+      const result = step(raw, run, depth + 1);
       if (result === BAIL) {
         return BAIL;
       }
-      if (result !== undefined && !isHidden) {
+      if (result !== undefined && isWritten) {
         plain[name] = result;
       }
     }
     // A key that is no field is dropped and logged by the walk.
     return Object.keys(input).length === given ? plain : BAIL;
+  }
+
+  /** The steps of `cls` for this answer, kept as the run's last; `null` when the plan gives up. */
+  private _runStepsOf(
+    cls: AnyClass,
+    run: PlanRun,
+    use?: TypeNode,
+    bindings?: ReadonlyMap<string, TypeNode>,
+  ): readonly RunStep[] | null {
+    const key = use ?? cls;
+    let steps = run.classes.get(key);
+    if (steps === undefined) {
+      steps = this._resolve(cls, run, use, bindings);
+      run.classes.set(key, steps);
+    }
+    if (steps !== null) {
+      run.last = { cls, use, steps };
+    }
+    return steps;
+  }
+
+  /** The steps of `cls` with what this answer leaves out resolved; `null` when the plan gives up. */
+  private _resolve(
+    cls: AnyClass,
+    run: PlanRun,
+    use?: TypeNode,
+    bindings?: ReadonlyMap<string, TypeNode>,
+  ): readonly RunStep[] | null {
+    const plan = this._planOf(cls, use, bindings);
+    const hidden = plan === null ? null : this._hiddenOf(cls, plan, run);
+    if (plan === null || hidden === null) {
+      return null;
+    }
+    return plan.steps.map(({ name, step, check }) => {
+      const isHidden = hidden.has(name);
+      return {
+        name,
+        run: isHidden ? check : step,
+        isWritten: !isHidden,
+        hasDefault: plan.defaults.has(name),
+      };
+    });
   }
 
   /**
