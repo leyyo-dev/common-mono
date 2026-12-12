@@ -316,9 +316,11 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-1774][low] Open the other doors to outside work in `@OnServe` (after common-1759,
   2026-12-04): the HTTP server and the gRPC server listen there and the health of `@leyyo/app-infra`
   reports started there, but these still start taking work in `@OnReady` or `@OnBootstrap`, before
-  the verify hooks and the start checks: the triggers of leyyo/flow-mono, the subscribers of
-  mqtt-mono, the websocket server, the runners of delayed-mono, scheduler-mono and webhook-mono,
-  and the loops of entity-mono. Done: broker, pub/sub, outbox, queue (2.0.75, queue-t318).
+  the verify hooks and the start checks: the triggers of leyyo/flow-mono, the websocket server,
+  the runners of delayed-mono, scheduler-mono and webhook-mono, and the loops of entity-mono.
+  Done: broker, pub/sub, outbox, queue (2.0.75, queue-t318), mqtt (mqtt-t273, mqtt-t274). A
+  connection whose server sends work as soon as it opens (an MQTT persistent session's queue) opens
+  in `@OnServe` too, not only its subscribe.
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -2247,6 +2249,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
   - Re-measured (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): still `@Lazy()` rentals 157 → 201 ms and units 158 → 198 and 166 → 201 ms when bundled; NestJS's lazy row gets slower in none.
   - Also (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono b4b470f, server 2.0.82): bundling takes 40–73 ms off a Leyyo start against 70–104 off NestJS; `dist/` 1.9 against 0.5 MB; the bundle needs `keepNames` (it costs about a third of `cast`, core 2.0.171 took the hot closures out); a missing banner shows only at the start.
   - Unchanged on 2.0.86 (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono 10021fe, core 2.0.175, server 2.0.86): bundling still slows the `@Lazy()` rows on a light first request.
+  - The first billing call explained (2026-12-12, core 2.0.216, server 2.0.105, a copy of `first-minute/leyyo`, plain build): 11.1–15.3 ms against 3.0–4.2 (NestJS), while rentals, coupons and admin are level; a profile puts it in `new Stripe()` of `BillingService`, which Leyyo makes at the first call (an injectable is lazy unless `eager`) and NestJS at bootstrap. With `@Injectable({ eager: true })` on `BillingService` the first call is 3.7–6.2 ms. So the eager row pays the same work at another time. Decide: an option of the server that makes the controllers and what they inject after `listen`, in `setImmediate` chunks (start stays fast, the first call finds them made), or leave it to `eager` and say so in the comparison.
 
 ## site
 
