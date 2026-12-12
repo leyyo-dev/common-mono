@@ -1,6 +1,6 @@
 import { fieldGuard } from '../auth/auth.ts';
 import type { AnyClass } from '../registry/registry.ts';
-import type { TypeNode } from '../types/node.ts';
+import { substituteType, type TypeNode } from '../types/node.ts';
 import { resolveType } from '../types/type-registry.ts';
 import { isSentInResponse, type ViewOptions } from './output.ts';
 import { runPipes } from './input.ts';
@@ -65,6 +65,8 @@ class OutputPlanImpl implements OutputPlan {
   private readonly _nodes = new WeakMap<TypeNode, Step | null>();
   /** The plan of each DTO class; `null` for one it does not compile. */
   private readonly _classes = new WeakMap<AnyClass, ClassPlan | null>();
+  /** The plan of each use of a generic DTO class (`HttpList<BikeDto>`), by its type node. */
+  private readonly _uses = new WeakMap<TypeNode, ClassPlan | null>();
 
   body(value: unknown, node: TypeNode, options: ViewOptions): unknown {
     const step = this._stepOf(node);
@@ -99,10 +101,32 @@ class OutputPlanImpl implements OutputPlan {
   private _compile(node: TypeNode): Step | null {
     switch (node.kind) {
       case 'ref': {
+        const [only] = node.args;
+        if ((node.name === 'Array' || node.name === 'List') && node.args.length === 1 && only) {
+          // A list is an array on the wire (`serialize`); a `List` is one too.
+          const item = this._stepOf(only);
+          return item === null ? null : (value, run, depth) => this._items(item, value, run, depth);
+        }
+        const def = resolveType(node.name);
+        const generic = def.genericClass;
+        if (generic !== undefined) {
+          // A generic DTO (`HttpList<BikeDto>`): its fields with the arguments of this use.
+          const bindings = new Map(generic.bound);
+          generic.params.forEach((param, index) => {
+            const arg = node.args[index];
+            if (arg !== undefined) {
+              bindings.set(param, arg);
+            }
+          });
+          if (generic.params.some((p) => !bindings.has(p))) {
+            return null;
+          }
+          return (value, run, depth) =>
+            this._object(generic.cls, value, run, depth, node, bindings);
+        }
         if (node.args.length > 0) {
           return null;
         }
-        const def = resolveType(node.name);
         const isExact = def.isExact;
         if (isExact !== undefined) {
           return (value) => (isExact(value) ? value : BAIL);
@@ -181,11 +205,18 @@ class OutputPlanImpl implements OutputPlan {
     return plain;
   }
 
-  private _object(cls: AnyClass, value: unknown, run: PlanRun, depth: number): unknown {
+  private _object(
+    cls: AnyClass,
+    value: unknown,
+    run: PlanRun,
+    depth: number,
+    use?: TypeNode,
+    bindings?: ReadonlyMap<string, TypeNode>,
+  ): unknown {
     if (typeof value !== 'object' || value === null || Array.isArray(value) || depth > MAX_DEPTH) {
       return BAIL;
     }
-    const plan = this._planOf(cls);
+    const plan = this._planOf(cls, use, bindings);
     const hidden = plan === null ? null : this._hiddenOf(cls, plan, run);
     if (plan === null || hidden === null) {
       return BAIL;
@@ -216,19 +247,34 @@ class OutputPlanImpl implements OutputPlan {
     return Object.keys(input).length === given ? plain : BAIL;
   }
 
-  /** The plan of `cls`, made again when its fields changed (a registry change). */
-  private _planOf(cls: AnyClass): ClassPlan | null {
+  /**
+   * The plan of `cls`, made again when its fields changed (a registry change); of a generic class
+   * one per use (`use`, the type node with its arguments), its fields bound to them.
+   */
+  private _planOf(
+    cls: AnyClass,
+    use?: TypeNode,
+    bindings?: ReadonlyMap<string, TypeNode>,
+  ): ClassPlan | null {
     const fields = fieldsOf(cls);
-    const known = this._classes.get(cls);
+    const known = use === undefined ? this._classes.get(cls) : this._uses.get(use);
     if (known !== undefined && (known === null || known.fields === fields)) {
       return known;
     }
-    const plan = this._makePlan(cls, fields);
-    this._classes.set(cls, plan);
+    const plan = this._makePlan(cls, fields, bindings);
+    if (use === undefined) {
+      this._classes.set(cls, plan);
+    } else {
+      this._uses.set(use, plan);
+    }
     return plan;
   }
 
-  private _makePlan(cls: AnyClass, fields: readonly FieldSpec[]): ClassPlan | null {
+  private _makePlan(
+    cls: AnyClass,
+    fields: readonly FieldSpec[],
+    bindings?: ReadonlyMap<string, TypeNode>,
+  ): ClassPlan | null {
     // A handler's answer is cast without validators, input pipes or record rules (the output is
     // loose, 01b-02), so only `response` pipes change it: the plan runs those of a scalar field;
     // a pipe of an object or a list leaves the class to the pipeline.
@@ -260,13 +306,14 @@ class OutputPlanImpl implements OutputPlan {
       if (field === undefined || name in Object.prototype) {
         return null;
       }
-      const step = this._stepOf(field.node);
+      const node = bindings === undefined ? field.node : substituteType(field.node, bindings);
+      const step = this._stepOf(node);
       if (step === null) {
         return null;
       }
       steps.push({
         name,
-        step: this._piped(field) ? this._withPipes(cls, field, step) : step,
+        step: this._piped(field) ? this._withPipes(cls, field, node, step) : step,
         check: step,
       });
     }
@@ -308,9 +355,9 @@ class OutputPlanImpl implements OutputPlan {
    * runs them on the cast one (a scalar is the same value in both). A pipe that answers anything
    * but a JSON scalar leaves the body to the pipeline; one that removes the field drops it.
    */
-  private _withPipes(cls: AnyClass, field: FieldSpec, step: Step): Step {
+  private _withPipes(cls: AnyClass, field: FieldSpec, node: TypeNode, step: Step): Step {
     const pipes = field.pipes.get('response') ?? [];
-    const info = { owner: cls, name: field.name, node: field.node };
+    const info = { owner: cls, name: field.name, node };
     return (value, run, depth) => {
       const checked = step(value, run, depth);
       if (checked === BAIL) {

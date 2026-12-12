@@ -98,6 +98,16 @@ export interface TypeDef {
    * @internal
    */
   readonly plainClass?: AnyClass;
+  /**
+   * The DTO class of a generic class type (`HttpList<T>`) and the bindings of its type parameters
+   * for the arguments of a use: compiled output plans write it field by field (common-1892).
+   * @internal
+   */
+  readonly genericClass?: {
+    readonly cls: AnyClass;
+    readonly params: readonly string[];
+    readonly bound: ReadonlyMap<string, TypeNode>;
+  };
 }
 
 /** Called for every value that matched its node; the hook point of validators, pipes and PII. */

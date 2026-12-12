@@ -126,7 +126,9 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
   return {
     name,
     params: params.length,
-    ...(params.length === 0 && bound.size === 0 ? { plainClass: cls } : {}),
+    ...(params.length === 0 && bound.size === 0
+      ? { plainClass: cls }
+      : { genericClass: { cls, params, bound } }),
     apply(value, args, ctx) {
       if (ctx.mode === 'check' && !shape ? !(value instanceof cls) : !isRecord(value)) {
         return ctx.fail(name, value);

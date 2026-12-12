@@ -381,10 +381,10 @@ See `docs/security-review-2026-11.md`.
   heapUsed starts at 59 MiB under load and heapTotal settles near 200 MiB against about 60 MiB of
   NestJS; RSS grows 208 -> 304 MiB in the first 30 min, then +3.7 MiB/h. The heapUsed floor is flat
   (22 -> 24 MiB): no leak. A sampling profile of the shop (core 2.0.212) gives per request: a list
-  of 20 about 80 KiB, a read 38, a write 54, a refused write 105, a missing route 28. Left: the
-  answer is walked twice, cast to its DTOs (`shapeOutput`) and made plain again (`serialize`,
-  `PlainWalk`); a present scalar of `T | undefined` is tried in check mode, then cast
-  (`_visitUnion`); a cast DTO field still makes one info object.
+  of 20 about 53 KiB (core 2.0.213), a read 38, a write 54, a refused write 105, a missing route
+  28. Left: an answer the compiled output plan gives up (a type it does not compile, a value it
+  would convert) is still walked twice, cast to its DTOs and made plain again; a present scalar of
+  `T | undefined` in an input is tried in check mode, then cast (`_visitUnion`).
 - [common-1893][mid] Bring the latency of a plain request to NestJS's (same soak): p50 / p99 Leyyo
   1.1 / 3.3 ms, NestJS on Express 0.8 / 1.8 ms, on Fastify 0.6 / 1.3 ms. First suspect: the garbage
   of common-1892; profile the CPU of one request after it.

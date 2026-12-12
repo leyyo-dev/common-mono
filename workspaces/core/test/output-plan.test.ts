@@ -132,6 +132,17 @@ class PlanPipedNested {
   price!: PlanPrice;
 }
 
+@Fqn('test.plan.Page')
+@Dto({ params: ['T'] })
+class PlanPage<T> {
+  @Field('T[]')
+  items: T[] = [];
+  @Field('number | undefined')
+  total?: number;
+  @Field('List<leyyo.core.PlainText> | undefined')
+  actions?: string[];
+}
+
 /** The body as the generic pipeline makes it. */
 function generic(value: unknown, type: string, options: ViewOptions = {}): unknown {
   return serialize(transformShared(cast(value, type, { side: 'output' }), options));
@@ -164,6 +175,30 @@ describe('compiled output plans', () => {
     assert.notEqual(body[0], parts[0]);
     testMatch.same(body[1], { sku: 'b', flags: [] });
     assert.equal(PlanPrice.name + PlanPart.name, 'PlanPricePlanPart');
+  });
+
+  test('[common-t1896] a generic DTO and a List are answered by the plan, as the pipeline answers them', () => {
+    const parts = [
+      { sku: 'a', flags: [true] },
+      { sku: 'b', price: { cents: 5, note: null }, flags: [] },
+    ];
+    for (const [value, type] of [
+      [{ items: parts, total: 2, actions: ['add'] }, 'test.plan.Page<test.plan.Part>'],
+      [{ items: [], total: undefined }, 'test.plan.Page<test.plan.Part>'],
+      [{ items: ['x', 'y'] }, 'test.plan.Page<string>'],
+      [['a', 'b'], 'List<string>'],
+    ] as const) {
+      const plain = planned(value, type);
+      assert.notEqual(plain, NO_PLAN, type);
+      assert.equal(JSON.stringify(plain), JSON.stringify(generic(value, type)), type);
+    }
+    // An item of the bound type that the plan does not answer leaves the whole body to the pipeline.
+    assert.equal(
+      planned({ items: [{ sku: 'a', flags: [], extra: 1 }] }, 'test.plan.Page<test.plan.Part>'),
+      NO_PLAN,
+    );
+    assert.equal(planned({ items: [] }, 'test.plan.Page'), NO_PLAN);
+    assert.equal(PlanPage.name, 'PlanPage');
   });
 
   test('[common-t1802] the plan leaves to the pipeline what it does not answer as the pipeline would', () => {
