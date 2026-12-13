@@ -597,6 +597,13 @@ export class Registry {
   private readonly _contexts = new Set(BUILTIN_CONTEXTS);
   /** Pairs of decorators that cannot share a target; the second side may be an FQN not defined yet. */
   private readonly _conflicts: (readonly [DecoratorRef, DecoratorRef | string])[] = [];
+  /**
+   * The definitions named on either side of a conflict (a name once it is defined), kept while
+   * neither the conflicts nor the definitions change: most decorators are in no conflict, and the
+   * checks skip them at once (server-533). Both lists only grow, so their sizes date the set.
+   */
+  private _conflictRefsCache:
+    { readonly stamp: string; readonly refs: ReadonlySet<DecoratorRef> } | undefined;
   private _isLocked = false;
   private _view: RegistryLeyyo | undefined;
 
@@ -1316,6 +1323,9 @@ export class Registry {
     entry: DecoratorEntry,
     where: string,
   ): void {
+    if (!this._inConflict(entry.def)) {
+      return;
+    }
     for (const [a, b] of this._conflicts) {
       const other = typeof b === 'string' ? this._definitions.get(b) : b;
       if (other === undefined) {
@@ -1352,6 +1362,30 @@ export class Registry {
     }
   }
 
+  /** Whether the definition, or one it is an alias of, is named in a conflict. */
+  private _inConflict(def: DecoratorRef): boolean {
+    const stamp = `${String(this._conflicts.length)}:${String(this._definitions.size)}`;
+    let cached = this._conflictRefsCache;
+    if (cached?.stamp !== stamp) {
+      const refs = new Set<DecoratorRef>();
+      for (const [a, b] of this._conflicts) {
+        refs.add(a);
+        const other = typeof b === 'string' ? this._definitions.get(b) : b;
+        if (other !== undefined) {
+          refs.add(other);
+        }
+      }
+      cached = { stamp, refs };
+      this._conflictRefsCache = cached;
+    }
+    for (let at: DecoratorRef | undefined = def; at !== undefined; at = at.parent) {
+      if (cached.refs.has(at)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private _checkConstraints(cls: AnyClass): void {
     // The start checks every class more than once (the lock, before running, a unit loaded
     // later); a class passed already is checked again only after the registry changed (server-534).
@@ -1373,6 +1407,9 @@ export class Registry {
     }
     const byTarget = new Map<string, DecoratorEntry[]>();
     for (const entry of this._effective(cls)) {
+      if (!this._inConflict(entry.def)) {
+        continue;
+      }
       const key =
         entry.kind === 'class' ? '' : `${entry.isStatic ? 'static ' : ''}${entry.member ?? ''}`;
       const list = byTarget.get(key) ?? [];

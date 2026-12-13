@@ -100,6 +100,12 @@ describe('decorator conflicts', () => {
     a.conflicts('setup-test.Later');
     testMatch.same(reg.unresolvedConflicts(), ['setup-test.Later']);
     testMatch.same(reg.conflictsOf(a), ['setup-test.Later']);
+    // A decorator applied before the name is defined: the conflict still holds afterwards.
+    class Before {
+      @A()
+      x?: string;
+    }
+    assert.equal(reg.decoratorsOf(Before).length, 1);
     const later = reg.define({ fqn: 'setup-test.Later', targets: ['field'] });
     const alias = later.alias({ fqn: 'setup-test.LaterAlias' });
     const Alias = alias.factory(() => alias.decorate());
@@ -114,6 +120,16 @@ describe('decorator conflicts', () => {
       return reg.decoratorsOf(Both);
     };
     assert.equal(testTool.codeOf(define), 'leyyo.core.decorator.conflict');
+    // The other order: the decorator defined later is applied last.
+    const defineReversed = () => {
+      class BothReversed {
+        @Alias()
+        @A()
+        x?: string;
+      }
+      return reg.decoratorsOf(BothReversed);
+    };
+    assert.equal(testTool.codeOf(defineReversed), 'leyyo.core.decorator.conflict');
   });
 
   test('[common-t1019] a new conflict is checked at once on the classes known so far, assigned ones too', () => {

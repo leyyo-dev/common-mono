@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.229 (2026-12-13)
+
+Skip decorators named in no conflict in the conflict checks (server-533)
+
 ## 2.0.228 (2026-12-13)
 
 Read a member's decorators from an index; skip the chain walk of a linked class (server-533)
