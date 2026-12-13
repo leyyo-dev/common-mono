@@ -2131,11 +2131,11 @@ at startup, also written to `.TODO.md` on a developer machine.
 - [server-512][nth] Add **Akamai Cloud (Linode)** to the platform catalog (server-34; the user,
   2026-12-07): plain servers and Linode Kubernetes Engine, so `@leyyo/server-node` in a container,
   like DigitalOcean.
-- [server-513][np] Add **Fastly Compute** to the platform catalog as unsupported (server-34; the
+- [server-513][low] Add **Fastly Compute** to the platform catalog as unsupported (server-34; the
   user, 2026-12-07): JavaScript runs inside WebAssembly (StarlingMonkey), not Node.js; only WASI
   modules, no `node:` modules and no file system, so neither `@leyyo/core` nor
   `@leyyo/server-fetch` runs there. Look again if server-479 removes the core's `node:` imports.
-- [server-514][np] Add **Akamai EdgeWorkers** and **Akamai Functions** to the platform catalog as
+- [server-514][low] Add **Akamai EdgeWorkers** and **Akamai Functions** to the platform catalog as
   unsupported (server-34; the user, 2026-12-07): EdgeWorkers runs ES modules on Akamai's own engine
   without Node.js (a dependency tree of height 5 at most, only Akamaized hosts and EdgeKV);
   Akamai Functions runs WebAssembly through Spin. Neither has `node:` modules.
