@@ -72,6 +72,12 @@ texts.find('leyyo.entity.error', 'RecordNotFoundError', { params: { entity: 'ord
   `meta.title`. `texts.entries(root)` lists every text of a root, each from the best language of the chain.
   `texts.languageOf(root, key)` names the language of the chain whose text `find` gives (`en` for a
   Turkish caller when only English has it), so a caller can tell a missing translation (common-t1797).
+- `texts.show(root, key)` is for a text that goes to a person (the subject of a mail, a label; the
+  `t` helper of `@leyyo/template`): `find`'s text, else the key itself, and a warning once per text
+  and language of the process when the language asked for has no text of its own (`a text is
+missing in the language of the call`, with `root`, `key`, `language` and `shownIn`;
+  common-t1912), so nothing goes out untranslated without a line in the logs. `find` stays quiet: it
+  is for a text that may be missing (template-85).
 - Importing the package makes it the error text source of leyyo/core (`errorTexts`), unless the
   application set another one: an error class `leyyo.entity.RecordNotFoundError` is written with the
   text `RecordNotFoundError` of the root `leyyo.entity.error`.

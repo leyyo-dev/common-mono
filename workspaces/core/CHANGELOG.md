@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.227 (2026-12-13)
+
+Add callLanguage.prefer, texts.show, HttpRequest.bodyStream and the isUnbounded context field mark
+
 ## 2.0.226 (2026-12-12)
 
 core: an output plan resolves each class's steps once per answer, not per item (server-534)

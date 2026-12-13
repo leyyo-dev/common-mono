@@ -58,6 +58,16 @@ export interface CallLanguage {
    */
   set(language: string): void;
   /**
+   * Sets the language of the running call from a language that comes as data, not from code (the
+   * stored preference of a user in a job, the header of a message): the tag the language policy
+   * accepts for it, else the nearest one (`languagePolicy.negotiate`, which also reads a list
+   * such as `tr-TR,en`), else none, and the call keeps its language. It never throws for the tag:
+   * a job is not tried again and again for a language the service cannot take (i18n-140). Returns
+   * the locale set, `undefined` when none was. `set` stays for code that passes a checked tag.
+   * @throws {DeveloperError} `leyyo.core.asl.no-context` outside a call, when a tag is taken.
+   */
+  prefer(language: string): string | undefined;
+  /**
    * Sets the default language, once at startup, through the language policy like `set`: the tag it
    * accepts is the `locale` outside a call, its language subtag the `default` and `value`
    * (`tr-TR` gives `tr` with the default policy).
@@ -108,6 +118,14 @@ class CallLanguageImpl implements CallLanguage {
       );
     }
     call.setAll({ language: languagePolicy.languageOf(accepted), locale: accepted });
+  }
+
+  prefer(language: string): string | undefined {
+    const accepted = languagePolicy.accept(language) ?? languagePolicy.negotiate(language);
+    if (accepted !== undefined) {
+      call.setAll({ language: languagePolicy.languageOf(accepted), locale: accepted });
+    }
+    return accepted;
   }
 
   setDefault(language: string): void {

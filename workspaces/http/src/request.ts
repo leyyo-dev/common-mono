@@ -27,6 +27,14 @@ export interface HttpRequest {
    */
   readonly rawBody?: Uint8Array;
   /**
+   * The body as it arrives, for a route that takes its body as a stream (`@StreamBody` of
+   * `@leyyo/server`): a body that is no form, no JSON and no text (a tus chunk, a file sent as the
+   * body), so it is never held whole; `body` and `rawBody` are then unset. It runs once, within the
+   * server's `bodyLimitBytes` (past it, `BodyTooLargeError`); a client that goes or a request
+   * that is cut fails it. A part the handler leaves unread is dropped after the answer.
+   */
+  readonly bodyStream?: AsyncIterable<Uint8Array>;
+  /**
    * The client's address as the framework reports it; it follows the framework's trust-proxy
    * setting (the left-most `X-Forwarded-For`, chosen by the client, when that is on). For logs
    * only (`CallRequest.ip` of `@leyyo/core`).

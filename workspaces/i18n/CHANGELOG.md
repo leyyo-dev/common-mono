@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.59 (2026-12-13)
+
+Add callLanguage.prefer, texts.show, HttpRequest.bodyStream and the isUnbounded context field mark
+
 ## 2.0.58 (2026-12-10)
 
 common-i18n: texts.languageOf names the language a text comes from

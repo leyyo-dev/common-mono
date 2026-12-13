@@ -62,6 +62,13 @@ export interface Texts {
    */
   find(root: string, key: string, options?: TextOptions): string | undefined;
   /**
+   * The text of `key` under `root` to show to a person (the subject of a mail, a label, the `t`
+   * helper of `@leyyo/template`): `find`'s text, else the key itself. When the language asked for
+   * has no text of its own, so the key or the text of another language goes out, it warns once per
+   * text and language of the process (template-85). `find` stays for a text that may be missing.
+   */
+  show(root: string, key: string, options?: TextOptions): string;
+  /**
    * The language of the fallback chain whose text `find` gives for `key` under `root` (`tr`, or
    * `en` when only the default language has it); `undefined` when none has it. A caller tells a
    * missing translation from a found one with it (common-i18n's `find` hides the fallback).
@@ -120,6 +127,8 @@ const log = logger.named('leyyo.common-i18n.Texts');
 
 class TextsImpl implements Texts {
   private _files: readonly Layer[] = [];
+  /** The texts `show` warned about, by root, key and language. */
+  private readonly _untranslated = new Set<string>();
   private _remote: readonly Layer[] = [];
   private _ota = new Map<string, Map<string, string>>();
   private _remotes: readonly RemoteTextSource[] = [];
@@ -167,6 +176,38 @@ class TextsImpl implements Texts {
     return text === undefined || options.params === undefined
       ? text
       : formatErrorText(text, options.params);
+  }
+
+  show(root: string, key: string, options: TextOptions = {}): string {
+    const locale = options.language ?? callLanguage.locale;
+    const language = locale.split('-')[0] ?? locale;
+    const found = this.languageOf(root, key, { language: locale });
+    if (found === undefined || (found.split('-')[0] ?? found) !== language) {
+      this._warnMissing(root, key, language, found);
+    }
+    return this.find(root, key, { ...options, language: locale }) ?? key;
+  }
+
+  /** Warns once per text and language that `show` gives the key or another language's text. */
+  private _warnMissing(
+    root: string,
+    key: string,
+    language: string,
+    found: string | undefined,
+  ): void {
+    const seen = `${root}${SEPARATOR}${key}${SEPARATOR}${language}`;
+    if (this._untranslated.has(seen)) {
+      return;
+    }
+    this._untranslated.add(seen);
+    log.warn('a text is missing in the language of the call', {
+      root,
+      key,
+      language,
+      ...(found === undefined ? {} : { shownIn: found }),
+      hint: found === undefined ? 'The key itself is shown.' : `The ${found} text is shown.`,
+      fix: `Add "${key}" under "${root}" to src/assets/i18n/${language}.json (or to the text server).`,
+    });
   }
 
   languageOf(
@@ -244,6 +285,7 @@ class TextsImpl implements Texts {
   }
 
   $testReset(): void {
+    this._untranslated.clear();
     this._files = [];
     this._remote = [];
     this._ota = new Map();

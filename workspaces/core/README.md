@@ -598,7 +598,9 @@ Transports carry two things of a context to the next service; services never wri
   `propagate` (`leyyo.core.asl.propagate-pii`; common-t256). A field marked `secret` (a token, a
   key) is masked like `pii`, also where a log schema reads it clear (`read(key, { isClear: true })`),
   and is refused with `propagate`, `render` or `attribute` (`leyyo.core.asl.secret-leaves`); the
-  levels per call of `@leyyo/log-levels` refuse it as a condition (log-69).
+  levels per call of `@leyyo/log-levels` refuse it as a condition (log-69). A field marked
+  `isUnbounded` (the id of a user, an order or a call) has no small set of values, so it is never a
+  dimension that keys a cache: the variations of `@leyyo/i18n-client` refuse it.
 - The trace context, when a tracer is plugged in (below): `propagation.toHeaders` writes the W3C
   `traceparent` of the active span, `propagation.fromHeaders` keeps the caller's as the parent of
   the call's span.
@@ -683,7 +685,11 @@ context as `leyyo.core.Call.language`, the full tag as `leyyo.core.Call.locale`.
 `languagePolicy` decides which tags a call can carry. `callLanguage.set(tag)` asks it
 (`languagePolicy.accept(tag)`): the accepted tag becomes `callLanguage.locale`, its language subtag
 `callLanguage.value`; a tag the policy refuses is a `DeveloperError`
-(`leyyo.core.language.invalid`). Middlewares pick a caller's tag with
+(`leyyo.core.language.invalid`). A language that comes as data rather than from code (a user's
+stored preference in a job, a message's header) is set with `callLanguage.prefer(tag)`: the
+accepted tag, else the nearest one (`negotiate`), else none, and the call keeps its language; it
+never throws for the tag, so a job is not tried again for a language the service cannot take and
+its mail goes out in the default language (i18n-140, common-t1913). Middlewares pick a caller's tag with
 `languagePolicy.negotiate(acceptLanguage)` (by `q`, then by order). The default policy takes ISO
 639-1 languages only: `tr-TR` gives `tr`, `fil` is refused. A locale package
 (`@leyyo/i18n-locale` of leyyo/i18n-mono) puts its own in place once at startup

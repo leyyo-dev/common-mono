@@ -14,6 +14,7 @@ import {
   Fqn,
   languagePolicy,
   lifecycleExtensions,
+  logger,
   NotFoundError,
   packageAssets,
   packageGuard,
@@ -52,6 +53,31 @@ afterEach(() => {
 });
 
 describe('finding', () => {
+  test("[common-t1912] show gives the key or another language's text and warns once per text and language", () => {
+    const lines = logger.$testCapture();
+    onTestFinished(() => {
+      logger.$testReset();
+    });
+    assert.equal(texts.show('test.shop.OrderStatus', 'open', { language: 'tr' }), 'Açık');
+    assert.equal(texts.show('test.shop.OrderStatus', 'gone', { language: 'tr' }), 'gone');
+    assert.equal(texts.show('test.shop.OrderStatus', 'gone', { language: 'tr-TR' }), 'gone');
+    texts.useFallback((language) => [language, 'en']);
+    assert.equal(texts.show('test.shop.OrderStatus', 'closed', { language: 'tr' }), 'Closed');
+    assert.equal(texts.show('test.shop.OrderStatus', 'closed', { language: 'en' }), 'Closed');
+    testMatch.same(
+      lines
+        .filter((l) => l.message === 'a text is missing in the language of the call')
+        .map((l) => [l.fields?.['key'], l.fields?.['language'], l.fields?.['shownIn']]),
+      [
+        ['gone', 'tr', undefined],
+        ['closed', 'tr', 'en'],
+      ],
+    );
+    // find stays quiet: a text that may be missing.
+    assert.equal(texts.find('test.shop.OrderStatus', 'other', { language: 'tr' }), undefined);
+    assert.equal(lines.filter((l) => l.level === 'warn').length, 2);
+  });
+
   test('[common-t1181] finds a text by root and key in a language, then in its base language', () => {
     testMatch.same(texts.languages, ['en', 'tr']);
     assert.equal(texts.find('test.shop.OrderStatus', 'open', { language: 'en' }), 'Open');

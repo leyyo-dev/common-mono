@@ -1018,7 +1018,9 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 Postponed on 2026-11-01 while designing (see `design.md`).
 
+- [entity-870][mid] Check that a `@Derived` reads only its `from` fields (the user, 2026-12-13: "which fields a derived depends on; parsed or given by the developer, you decide"; decided: given by the developer, proven at run time). Written, not yet checked or committed (a vs-nestjs measurement window): `derivedCheck` of `@leyyo/entity` runs `compute` on a proxy on a developer machine and in tests, `leyyo.entity.derived-undeclared` (entity-t869). Left: take the item's number, check (existing derived tests may read undeclared fields), ship entity.
 - [entity-830][mid] Count a stored rollup whose counted entity is in another service (`@Rollup(..., { when: 'always' })`, built in entity 2.0.89 and 2.0.90 for a counted entity of the same service, with the fill of older records; the user, 2026-12-11): the owner's service hears the counted events but has no repository to aggregate on; it needs a report of the remote (a route of `@leyyo/entity-http` that `RemoteLookupSource` reaches), or the counted service writes the value through a route of the owner.
+  - Decided (the user, 2026-12-13): the counted service carries its relation ids, the owner asks the counted entity's source in `lookupSources` (the same pool as lookups and refs). Written, not yet checked or committed (a vs-nestjs measurement window): `rollupOwners` for every `@Filterable` relation to one record, `repo.rollupsFor` and `POST .../rollups` of `@leyyo/entity-http` (machine token only, the isolation given by the caller), stored and read-time rollups through the pool (entity-t867, entity-t868). Left: check, ship entity and entity-http.
 - [entity-746][acc] Run `recordStoreSuite` of `@leyyo/record-testing` and the feature store suites on it (webhook, lock, caller idempotency and sessions, scheduler, delayed, file-chunked, flow) on Cosmos DB, Firestore and DynamoDB once an account is at hand (`DOCUMENT_COSMOS_*`, the Firestore and DynamoDB keys); memory, PostgreSQL, MySQL, SQL Server, Oracle, MongoDB and Couchbase pass (2026-12-02). Then drop their "not yet run" notes in the READMEs of the record stores. (Was entity-712.)
 - [entity-713][low] Add `entityContext.isolationValues()` to `@leyyo/entity`, the isolation values of the current call (never the identity), and drop the three ~20-line copies of that capture in flow-entity, flow-saga and delayed-entity (`entityJobIsolation`), found 2026-12-02 by common-1594.
 - [entity-654][low] Fill `UnitDimension` (`@leyyo/entity-types`, a placeholder since 2026-11-30, the user): a decorator like `@Exchange` that stores a quantity in every unit of its kind (`{ unit, quantity, values }`, no day of rates: units convert at fixed factors), with the unit lists and their factors (weight, length, volume, ...).
@@ -1158,6 +1160,7 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
   entity 2.0.72 answered most with 409. `requireRevision` covers only the HTTP and GraphQL routes.
   Needs the user's decision: keep last-write-wins and say it loudly, let `requireRevision` cover
   the repository, or retry only a conflict of the repository's own read (not a caller's stale value).
+  - Decided (the user, 2026-12-13): keep last-write-wins for `update` and say it in the README; add `repo.change(id, (current) => changes)`, which works the change out again on each try. Written, not yet checked or committed (a vs-nestjs measurement window): entity-t866. Left: check, ship entity; vs-nestjs to move nvl-t716 to `change`.
 - [entity-795][low] Say in the README that the retry of an unconditional write is bounded (nvl-t719):
   50 writers at once give 1-2 x 409, 100 give 12-16 x 409 `RevisionConflictError` though no
   revision was sent; nothing is lost.
@@ -1174,7 +1177,7 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 - [file-236][mid] Lower the CPU of a chunked upload (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono 10021fe, core 2.0.175, server 2.0.86): 2.6 s / 5.4 s against tus 474 / 923 ms, about 81–84 ms of CPU a chunk against 16; a small request while chunking waits 7–8 ms against 2.
   - Profile of 2026-12-13 (12 chunks of 8 MiB, the large-upload sample): the bytes were hashed three times, the chunk's SHA-256 (the repeat check, about 3 ms a chunk), the part's MD5 (`writePart`, about 12 ms) and the MD5 of the whole object again at the completion (`writeObject`, about 11 ms). Cut (bucket-fs, bucket-t323): the completed object takes S3's multipart etag from the parts' MD5s, so the second MD5 is gone. Left: vs-nestjs to re-measure against tus.
 - [file-233][mid] Measure the graceful stop of a chunk being sent by hand (vs-nestjs large-upload, not in the suite): since 2026-12-11 the drain of `ChunkedUploadHost` runs after the HTTP server's and waits for the chunks being written (`uploadFlow.settle`, file-t239); a SIGTERM 4.8 MiB into a chunk should exit after the server's drain time with `HEAD` answering the bytes that arrived, as a cut does (nvl-t876). Needs `@leyyo/server` with server-t553 (a cut tus body kept) in file-mono's lock; 2.0.47 there has none.
-- [file-234][mid] Keep the bytes of an open chunk across a kill (vs-nestjs, nest-vs-leyyo-mono b4b470f, 2026-12-10): SIGKILL 4.8 MiB into the fourth 8 MiB chunk, and after the restart `HEAD` answers 25165824 (the last whole chunk); tus answers 30198988 (nvl-t984 against nvl-t986). The store side is built (2026-12-11): `appendStream` of `@leyyo/file-chunked-files` writes `<start>.open` as the bytes arrive and the next start keeps them (file-t242). Left: `@leyyo/server` hands the body of an `application/offset+octet-stream` route to it as a stream (a server-mono item; today `readBody` reads it whole), then the upload flow calls `appendStream` when the store has it.
+- [file-234][mid] Keep the bytes of an open chunk across a kill (vs-nestjs, nest-vs-leyyo-mono b4b470f, 2026-12-10): SIGKILL 4.8 MiB into the fourth 8 MiB chunk, and after the restart `HEAD` answers 25165824 (the last whole chunk); tus answers 30198988 (nvl-t984 against nvl-t986). The store side is built (2026-12-11): `appendStream` of `@leyyo/file-chunked-files` writes `<start>.open` as the bytes arrive and the next start keeps them (file-t242). Written 2026-12-13, not yet checked or committed (a vs-nestjs measurement window): `@StreamBody` of `@leyyo/server` hands the body as `HttpRequest.bodyStream`, `@ChunkedUpload` takes it and the flow calls `appendStream` when the store has it (server-t588, server-t589, file-t249). Left: check, ship common-http, server, file-chunked, file-chunked-files; vs-nestjs to re-run nvl-t984.
 
 ### Impala products (user, 2026-12-03)
 
@@ -1391,8 +1394,7 @@ See `common-mono/docs/security-review-2026-11.md`.
 ## i18n
 
 - [i18n-141][mid] Finish the variations from the call's fields (`@leyyo/i18n-client` 2.0.19 reads `variations: { tenant: 'tenant', device: 'client.device' }` from the call, once per call, and fails `configure` on an unknown or `pii` field; the user, 2026-12-11). Left:
-  - A `secret` field can't be a dimension: asl fields have no `secret` flag yet (the same need as log-69).
-  - A field whose values are unbounded (`user.id`) is a developer error: every value would be a variation of its own in the client's cache and on the text server; asl fields have no mark for it yet.
+  - Written 2026-12-13, not yet checked or committed (a vs-nestjs measurement window): `isUnbounded` on asl fields (core), and the variations refuse a `secret` or `isUnbounded` field (i18n-t143). Left: check and ship core and i18n-client.
   - A dimension on a `propagate` field gives the same texts in every service the call passes; on another field only where the call enters, which `leyyo doctor` warns about (with cli-727's flags in the manifest).
 
 - [i18n-2][low] Add plural texts: a text that takes a `count` and has one form per plural category of
@@ -1410,6 +1412,7 @@ See `common-mono/docs/security-review-2026-11.md`.
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [i18n-140][mid] Decide what `callLanguage.set` does with a language the service does not accept, in a worker (nvl-t616): it throws `leyyo.core.language.invalid` and the job is tried four times without a mail; either negotiate it (`languagePolicy.negotiate`, the nearest accepted language) or keep the throw and say in the READMEs of the queue and the template that a worker negotiates first.
+  - Decided (the user, 2026-12-13): a worker negotiates. Written, not yet checked or committed (a vs-nestjs measurement window): `callLanguage.prefer(tag)` of core takes the accepted or nearest tag and never throws for the tag (common-t1913); `set` stays strict for code (a gateway or middleware passes a checked tag); the READMEs of core and template say a worker uses `prefer`. Left: check, ship core; vs-nestjs to switch nvl-t616 to `prefer`.
 
 ## legacy
 
@@ -2497,6 +2500,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [template-83][low] Show a render outside a call in the README (signup-email finding 9): a worker that renders a mail needs `TemplateMustache.create().attach()` and the language of the job, which only a source comment shows.
 - [template-85][mid] Decide whether `texts.find` outside a template (the subject of a mail) warns about a missing text as a template does (vs-nestjs, 2026-12-10): today the warning of template-82 comes once per key and language per process from a template only, so a missing subject goes out as its key without a line in the logs.
+  - Decided (the user, 2026-12-13): warn. Written, not yet checked or committed (a vs-nestjs measurement window): `texts.show` of `@leyyo/common-i18n` gives the key or another language's text and warns once per text and language (common-t1912); the `t` helper of `@leyyo/template` uses it; `find` stays quiet for a text that may be missing. Left: check, ship common-i18n and template.
 
 ## test
 

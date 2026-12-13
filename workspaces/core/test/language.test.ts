@@ -73,6 +73,21 @@ describe('the language of the call', () => {
     });
   });
 
+  test('[common-t1913] prefer takes the accepted or nearest tag of data and never throws for it', () => {
+    asl.$test({}, () => {
+      assert.equal(callLanguage.prefer('x y'), undefined);
+      assert.equal(callLanguage.value, 'en');
+      assert.equal(callLanguage.given, undefined);
+      assert.equal(callLanguage.prefer('tr-TR,en;q=0.8'), 'tr');
+      assert.equal(callLanguage.value, 'tr');
+      // A later tag the policy refuses keeps the language set before.
+      assert.equal(callLanguage.prefer('en-Foo-Bar'), undefined);
+      assert.equal(callLanguage.value, 'tr');
+      assert.equal(callLanguage.prefer('de-AT'), 'de');
+      assert.equal(callLanguage.locale, 'de');
+    });
+  });
+
   test('[common-t797] a locale keeps its language apart under a policy that accepts locales', () => {
     assert.equal(callLanguage.locale, 'en');
     languagePolicy.use(anyLocale);

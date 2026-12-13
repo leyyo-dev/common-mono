@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.75 (2026-12-13)
+
+Add callLanguage.prefer, texts.show, HttpRequest.bodyStream and the isUnbounded context field mark
+
 ## 2.0.74 (2026-12-11)
 
 common-http: routesOf reads only whole path params and lists partial ones (common-1289)

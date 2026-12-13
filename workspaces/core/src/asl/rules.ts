@@ -56,6 +56,13 @@ export interface AslFieldRule {
    * show, such as a tenant's name. Off by default; never with `pii` (the user, 2026-11-10).
    */
   readonly render?: boolean;
+  /**
+   * Its values have no small set (the id of a user, an order or a call): never a dimension that
+   * keys a cache or splits the texts of a service (the variations of `@leyyo/i18n-client` refuse
+   * it), as every value would be an entry of its own in the cache and on the server. Off by
+   * default: the application marks such fields.
+   */
+  readonly isUnbounded?: boolean;
   /** Context kinds it may be set in, e.g. `['event']` for a topic; every kind when left out. */
   readonly kinds?: readonly AslKind[];
   /**
