@@ -60,6 +60,14 @@ const CALLERLESS_CONTEXTS: ReadonlySet<string> = new Set([
   'event-publisher',
 ]);
 /** Options of `compileHandler`. */
+/** Whether the error's class marks a refusal made on purpose (`BaseError.isRefusal`). */
+function isRefusal(error: unknown): boolean {
+  return error instanceof BaseError && (error.constructor as typeof BaseError).isRefusal === true;
+}
+
+/**
+ *
+ */
 export interface CompileOptions {
   /** Where the host instance comes from; the global container by default. */
   readonly container?: Container;
@@ -694,7 +702,17 @@ class HandlerCall {
       // away (no fault of the service) only at debug.
       const fields = { context, target: where, status: ended.status };
       if (ended.status >= 500 && !isStopped && !isCallerGone(ctx.signal)) {
-        log.error('handler failed', ended.error, fields);
+        if (isRefusal(ended.error)) {
+          // A refusal made on purpose (an open circuit): what made it was logged where it
+          // happened, so each call says only which and why, without a stack (server-534).
+          log.warn('handler refused the call', {
+            ...fields,
+            error: kindTool.getPublicName(ended.error),
+            reason: (ended.error as Error).message,
+          });
+        } else {
+          log.error('handler failed', ended.error, fields);
+        }
       } else if (ended !== result && !result.ok) {
         // After the caller left: the line keeps the failure itself (which outgoing call was
         // canceled, its cause and stack) and names the leaving it is recorded as (nvl-t549).

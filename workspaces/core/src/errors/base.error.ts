@@ -148,6 +148,14 @@ export class BaseError extends Error {
    */
   static readonly isShown?: boolean;
 
+  /**
+   * Whether a 5xx of the class is a refusal the service makes on purpose (a circuit that is open):
+   * the call that ends with it is logged at `warn` with the error's name and message, without its
+   * stack, instead of `handler failed` at `error`; what made the service refuse is logged once
+   * where it happened. Set with `@ErrorDef({ isRefusal: true })`; inherited, a subclass overrides it.
+   */
+  static readonly isRefusal?: boolean;
+
   /** Structured data of the error; safe to log. */
   declare params: ErrorParams;
   /** Wrapped errors, nearest first. Non-enumerable. */

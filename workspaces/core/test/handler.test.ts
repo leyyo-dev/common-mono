@@ -6,6 +6,8 @@ import { strict as assert } from 'node:assert';
 import type { List } from '@leyyo/core';
 import {
   callSignal,
+  ErrorDef,
+  ServiceUnavailableError,
   HIDDEN_ERROR_NAME,
   timeLimits,
   asl,
@@ -942,6 +944,51 @@ describe('streams', () => {
       ends.map((r) => `${r.level} ${r.message} ${r.error?.name ?? ''}`),
       ['debug handler refused the call leyyo.core.StreamStoppedError'],
     );
+  });
+
+  test('[common-t1915] a refusal made on purpose is logged at warn without its stack; another 503 stays a failure', async () => {
+    const records = logger.$testCapture();
+    @ErrorDef({ fqn: 'velo.shop.ShopClosedError', isRefusal: true })
+    class ShopClosedError extends ServiceUnavailableError {}
+    class StockGoneError extends ServiceUnavailableError {}
+    @Controller()
+    class Shop {
+      @Post('/closed')
+      @RawOutput()
+      closed(): void {
+        throw new ShopClosedError('the shop is closed');
+      }
+      @Post('/gone')
+      @RawOutput()
+      gone(): void {
+        throw new StockGoneError('the stock service is gone');
+      }
+    }
+    const options = {
+      container: new Container({ classes: [Shop] }),
+      pipeline: new PipelineSettings(),
+    };
+    assert.equal((await compileHandler(Shop, 'closed', options).invoke(undefined)).ok, false);
+    assert.equal((await compileHandler(Shop, 'gone', options).invoke(undefined)).ok, false);
+    const ends = records.filter(
+      (r) => r.message === 'handler failed' || r.message === 'handler refused the call',
+    );
+    testMatch.same(
+      ends.map((r) => [r.level, r.message, r.error === undefined]),
+      [
+        ['warn', 'handler refused the call', true],
+        ['error', 'handler failed', false],
+      ],
+    );
+    testMatch.like(ends[0]?.fields, {
+      status: 503,
+      error: 'velo.shop.ShopClosedError',
+      reason: 'the shop is closed',
+    });
+    // A subclass keeps the mark.
+    class ShopClosedForStockError extends ShopClosedError {}
+    assert.equal(ShopClosedForStockError.isRefusal, true);
+    assert.equal(StockGoneError.isRefusal, undefined);
   });
 
   test('[common-t651] a source that does not stop when the reader stops is left after a second; the stream ends', async () => {

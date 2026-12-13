@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.230 (2026-12-13)
+
+Log a refusal made on purpose (@ErrorDef isRefusal) at warn without its stack (server-534)
+
 ## 2.0.229 (2026-12-13)
 
 Skip decorators named in no conflict in the conflict checks (server-533)

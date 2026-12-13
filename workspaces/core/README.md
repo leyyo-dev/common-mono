@@ -351,6 +351,12 @@ file is `TypeMismatchError#reason` (an error's `$variant` picks the text `<name>
 true })`) with its message in the language of the call, anything else as a bare
 `InternalServerError`.
 
+A call that ends with a 5xx is logged once as `handler failed` at `error`, with the stack. A
+refusal the service makes on purpose is marked with `@ErrorDef({ isRefusal: true })` (an open
+circuit of `@leyyo/util-circuit`): its call is logged as `handler refused the call` at `warn`, with
+the error's name and message and no stack, since what made the service refuse was logged where it
+happened. A subclass keeps the mark.
+
 An error may ask its answer to carry headers, for the transports that write headers (the HTTP
 server of `@leyyo/server`): `WWW-Authenticate` of a 401, `Retry-After` of a 429 or 503.
 `errorHeaders.set(error, headers)` adds them (a header set twice keeps the last value) and answers

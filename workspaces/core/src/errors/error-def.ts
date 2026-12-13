@@ -39,6 +39,11 @@ export interface ErrorDefOptions {
    * `BaseError.isShown`): only for errors whose message and params are meant for the caller.
    */
   readonly isShown?: boolean;
+  /**
+   * A 5xx of the class is a refusal made on purpose (see `BaseError.isRefusal`): its call is logged
+   * at `warn` without the stack.
+   */
+  readonly isRefusal?: boolean;
 }
 
 // The base error classes are defined where @ErrorDef cannot reach them (`base.error.ts` and
@@ -109,6 +114,9 @@ const errorDef: DecoratorDef<ErrorDefOptions> = registry.define<ErrorDefOptions>
       }
       if (options.isShown !== undefined) {
         Object.defineProperty(cls, 'isShown', { value: options.isShown, configurable: true });
+      }
+      if (options.isRefusal !== undefined) {
+        Object.defineProperty(cls, 'isRefusal', { value: options.isRefusal, configurable: true });
       }
       if (options.fqn !== undefined) {
         setFqn(cls, classFqnOf(options.fqn, context.name, '@ErrorDef'));
