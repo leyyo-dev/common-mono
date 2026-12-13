@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.228 (2026-12-13)
+
+Read a member's decorators from an index; skip the chain walk of a linked class (server-533)
+
 ## 2.0.227 (2026-12-13)
 
 Add callLanguage.prefer, texts.show, HttpRequest.bodyStream and the isUnbounded context field mark

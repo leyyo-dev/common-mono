@@ -567,7 +567,11 @@ export class Registry {
    */
   private readonly _effectiveCache = new WeakMap<
     AnyClass,
-    { readonly version: number; readonly entries: readonly DecoratorEntry[] }
+    {
+      readonly version: number;
+      readonly entries: readonly DecoratorEntry[];
+      byMember?: ReadonlyMap<string, readonly DecoratorEntry[]>;
+    }
   >();
   /** Raised on every change of an entry, an assignment or a clear rule. */
   private _version = 0;
@@ -1199,10 +1203,16 @@ export class Registry {
     // Resolved once, before the class is read: a factory is its definition, a wrong value fails.
     const def = filter.def === undefined ? undefined : this._refOf(filter.def);
     const target = resolveForward(cls);
-    if (this._hasAnyEntries(target)) {
+    if (!this._classes.has(target) && this._hasAnyEntries(target)) {
       this.link(target);
     }
-    return this._effective(target).filter((e) => matches(e, filter, def));
+    // A member's entries come from an index kept with the effective entries: a handler's checks
+    // read its member many times while a server mounts its routes (server-533).
+    const entries =
+      filter.member === undefined
+        ? this._effective(target)
+        : (this._effectiveByMember(target).get(filter.member) ?? NO_ENTRIES);
+    return entries.filter((e) => matches(e, filter, def));
   }
 
   /** Whether the class (or the given member) carries the decorator or one of its aliases. */
@@ -1552,6 +1562,30 @@ export class Registry {
     return entries;
   }
 
+  /** The effective entries of the members of the class by member name, kept with `_effective`. */
+  private _effectiveByMember(cls: AnyClass): ReadonlyMap<string, readonly DecoratorEntry[]> {
+    const entries = this._effective(cls);
+    const cached = this._effectiveCache.get(cls);
+    if (cached?.byMember !== undefined) {
+      return cached.byMember;
+    }
+    const byMember = new Map<string, DecoratorEntry[]>();
+    for (const entry of entries) {
+      if (entry.member !== undefined) {
+        const list = byMember.get(entry.member);
+        if (list === undefined) {
+          byMember.set(entry.member, [entry]);
+        } else {
+          list.push(entry);
+        }
+      }
+    }
+    if (cached !== undefined) {
+      cached.byMember = byMember;
+    }
+    return byMember;
+  }
+
   private _effectiveOf(cls: AnyClass): DecoratorEntry[] {
     const chain = this._chain(cls);
     let effective: DecoratorEntry[] = [];
@@ -1617,6 +1651,9 @@ function location(cls: AnyClass, member: string | undefined): string {
   const name = peekFqn(cls) ?? cls.name;
   return member === undefined ? name : `${name}.${member}`;
 }
+
+/** No entries, shared by the reads of a member without any. */
+const NO_ENTRIES: readonly DecoratorEntry[] = [];
 
 function matches(
   entry: DecoratorEntry,

@@ -1050,4 +1050,35 @@ describe('instance rules of a class', () => {
     assert.equal(getFqn(PriceTool), 'velo.shop.PriceTool');
     assert.ok(registry.decoratorsOf(PriceTool).some((d) => d.def.fqn === 'leyyo.core.Fqn'));
   });
+  test('[common-t1914] the decorators of a member follow an assignment after the member was read', () => {
+    const markDef = registry.define<string>({
+      fqn: 'velo.orders.Mark',
+      targets: ['method'],
+      repeat: 'multiple',
+      inherit: 'inherit',
+    });
+    const Mark = markDef.factory((label: string) => markDef.decorate(label));
+    class BaseOrderController {
+      @Mark('base')
+      list(): void {
+        return undefined;
+      }
+    }
+    class OrderController extends BaseOrderController {
+      @Mark('own')
+      one(): void {
+        return undefined;
+      }
+    }
+    const optionsOf = (member: string): unknown[] =>
+      registry.decoratorsOf(OrderController, { member }).map((e) => e.options);
+    testMatch.same(optionsOf('one'), ['own']);
+    testMatch.same(optionsOf('list'), ['base']);
+    testMatch.same(optionsOf('missing'), []);
+    // Read once, then assigned: the next read of the member sees it, on the class and its parent.
+    registry.assign(OrderController, markDef, 'assigned', { member: 'one', kind: 'method' });
+    registry.assign(BaseOrderController, markDef, 'parent', { member: 'list', kind: 'method' });
+    testMatch.same(optionsOf('one'), ['own', 'assigned']);
+    testMatch.same(optionsOf('list'), ['base', 'parent']);
+  });
 });
