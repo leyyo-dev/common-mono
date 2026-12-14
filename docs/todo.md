@@ -383,6 +383,11 @@ See `docs/security-review-2026-11.md`.
   absent fields from the last back, so trailing optional fields leave the instance fast (a DTO of
   five fields 2.02 -> 1.49 µs and 5.0 -> 3.8 KB a cast); the `node:http` answers share their
   listeners and arm the stall timer only with bytes still in the socket (server-t590 to t593).
+  The output plan of a large list (`GET /parts` of slow-client, 2026-12-14): a scalar field
+  skips the date check of `plainOf` and a field met in the order of `Object.keys` skips its
+  `hasOwn`; 100 000 parts 8.6 -> 6.4 ms (`JSON.stringify` of them 8.3). Reading the keys with
+  `for…in` instead of `Object.keys` saves the array an item but was slower (about 10 ms), so the
+  7 MB of keys stay.
   Later the same day: `asl.run` makes the maps of `suggest`, `memo` and `freeze` at their first use
   (2530 -> 2010 bytes a run, common-t1922) and `asl.capture` takes the core's own store (see
   server-532); a request of the memory server 10.8 -> 9.0 KB and 7.5 -> 6.4 µs against core

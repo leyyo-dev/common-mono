@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.236 (2026-12-14)
+
+Output plan of a large list: no date check for scalars, no hasOwn for fields in key order (common-1892)
+
 ## 2.0.235 (2026-12-14)
 
 asl.capture takes the core's own store; asl.carry for the contexts of other libraries (common-1892)

@@ -326,6 +326,12 @@ describe('compiled output plans', () => {
       [{ price: { cents: 1, note: null } }, 'test.plan.PipedNested', {}],
       // A secret or hidden field of a wrong type: the pipeline refuses it before dropping it.
       [{ name: 'n', password: 5 }, 'test.plan.Account', {}],
+      // A field read from the prototype (a polluted one), beside a key that is no field.
+      [
+        Object.assign(Object.create({ sku: 'a' }) as object, { extra: 1, flags: [] }),
+        'test.plan.Part',
+        {},
+      ],
       // Not an object, not a list.
       ['a', 'test.plan.Part', {}],
       [{}, 'boolean[]', {}],

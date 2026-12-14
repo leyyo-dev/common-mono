@@ -166,7 +166,8 @@ class OutputPlanImpl implements OutputPlan {
         const isExact = def.isExact;
         if (isExact !== undefined) {
           // `serialize` writes a date as its ISO text; every other exact value goes as it is.
-          return (value) => (isExact(value) ? plainOf(value) : BAIL);
+          return (value) =>
+            isExact(value) ? (typeof value === 'object' ? plainOf(value) : value) : BAIL;
         }
         const cls = def.plainClass;
         if (cls !== undefined) {
@@ -295,7 +296,9 @@ class OutputPlanImpl implements OutputPlan {
     let index = -1;
     for (const { name, run: step, isWritten, hasDefault } of steps) {
       index++;
-      const isOwn = Object.hasOwn(input, name);
+      // The next key of `Object.keys` is own: `hasOwn` only for a field met out of order or
+      // missing (common-1892: two lookups a field before).
+      const isOwn = keys[given] === name || Object.hasOwn(input, name);
       const raw = isOwn ? input[name] : undefined;
       if (raw === undefined && hasDefault) {
         return BAIL;
