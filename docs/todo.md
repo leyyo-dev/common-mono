@@ -30,7 +30,6 @@ is in `docs/STATUS.md`.
 #### core
 
 - Found by leyyo-site (2026-11-28): the order cannot work with the publish tools as they are: `npm run build` starts with `rimraf dist` and every publish path builds again (`x:prepublish`, `mono-publish.cjs`, `leyyo publish`), so a `dist/leyyo.coverage.json` written before is deleted. Let the publish tools run `leyyo-build coverage` after their build (or `build` run it, skipping without a summary).
-- [common-1665][low] Add `@Lazy()` to gRPC and GraphQL handlers, whose schema is built at start from the classes (common-1475's leftover, 2026-12-02; WebSocket controllers take it since 2026-12-14, kind `ws-controller`).
 
 #### cli
 
@@ -389,13 +388,6 @@ See `docs/security-review-2026-11.md`.
 
 ### From the notes (user, 2026-11-17)
 
-- [app-9][low] **Config and hub answers**: `config-client/src/config-server.ts` near 146 lets a `null`
-  answer through (`body.version` throws a TypeError) and throws a wrong server answer as a
-  `DeveloperError` (a runtime failure, g:err.1.3); `_applyLate` (near 165) applies values without
-  comparing their version with the hub's; `hub/src/logger/logger-area.ts` near 67, 86 and
-  `config/config-area.ts` near 111 mark a version applied before applying it; `errors/error-hub.ts`
-  near 425 takes any number as a version (`hubData.isVersioned`); `events/src/local-events.ts` near
-  76 awaits listeners without a time limit (audit 3, C7, S5-S7, C8).
 
 ### From the SDK list (user, 2026-11-18)
 
@@ -478,9 +470,6 @@ See `docs/security-review-2026-11.md`.
 - [broker-13][low] Refuse a topic with a version segment (`rentals.rental-created.v2`): `nam.9.2`
   says a topic never carries a version, but the check lets extra dotted segments through (it must
   for `.dlq` and `leyyo.*`) (found by the site session, 2026-11-22).
-- [broker-14][low] Load `@leyyo/broker/testing` in a plain Node process: it imports vitest at load
-  through its suite ("Vitest failed to access its internal state"); a separate `/testing/suite`
-  entry or a lazy import (found by the site session, 2026-11-22; entity has the same).
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -569,7 +558,6 @@ See `docs/security-review-2026-11.md`.
 
 ### Impala products (user, 2026-12-03)
 
-- [cache-195][low] Add a delete-if-equal to `@leyyo/cache` (a value check and a delete in one step: a Lua script on Redis, `cas` on memcached) and use it for the release of a claim in the broker's event ledger (outbox-65, 2026-12-11): a release is a plain `delete` today, so a delivery that outran its whole claim frees the claim another delivery took meanwhile.
 - [caller-357][imp] Once impala-rd's gateway is built, let it fill the caller: the gateway writes
   the `Caller` header with `@leyyo/caller-gateway` and the services read it (`CallerFromGateway`);
   the leyyo side is built. Write the gateway side of `/behind-a-gateway/` (site-1). (the user,
@@ -588,7 +576,7 @@ See `docs/security-review-2026-11.md`.
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
-- [caller-200][low] Fall back on `Origin` and `Sec-Fetch-Site` in the CSRF guard when the token is missing, as a second line of defence (`workspaces/csrf/src/csrf-guard.ts`).
+- [caller-392][low] Turn `shouldReadRawIds` of `@leyyo/caller-session-records` off by default, or remove the fallback, once one session TTL has passed after the hashed keys (caller-216, 2026-12-14) are deployed: until then every `set` costs one more read.
 
 ### Security review (common-221, 2026-11-27)
 
@@ -596,8 +584,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 - [caller-213][low] Add a `sessions.signIn(ctx)` to `@leyyo/caller-session` that regenerates the session, or warn when `caller.userId` changes without a `regenerate()` (session fixation); the cookie is `__Host-sid` since 2026-12-14.
 - [caller-215][low] Sign the name with the value of an `s:` cookie (`name=value`), with a verify-old fallback while rotating: `cookie-jar.ts` near 166 signs the value only, so one cookie's signed value is accepted as another cookie (no exploit found today; the `p:` form already binds the name through `forPurpose(name)`).
-- [caller-216][low] Key the session store by the SHA-256 of the session id instead of the id itself (`workspaces/session-records/src/records-session-store.ts`, the table `leyyo_caller_sessions`), so a read-only leak of the database or a backup does not hand over live sessions; look up by the raw id as a fallback for one TTL.
-- [caller-217][low] Keep signed-in sessions when the memory session store is full: it evicts the oldest record (`session/src/store.ts` near 138–147), so an attacker who opens 100,000 anonymous sessions that store something (a cart) signs everyone out; evict anonymous sessions first, or document the limit beside the warning it already logs outside a local run.
 - [caller-218][low] Add an allow-list mode to the origin check (`allowOnly: 'known'`) and make a WebSocket upgrade require a known or local `Origin`: `CallerOriginCheck` refuses only `forbidden` hosts, and an upgrade is a GET (a safe method), so cross-site WebSocket hijacking is not covered.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
@@ -1256,6 +1242,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [graphql-9][low] Add an error filter hook, as the HTTP server has, and keep the items of an
   `isShown` 5xx in the answer (they are dropped today) (found by the site session, 2026-11-22).
 - [graphql-242][low] Take the reason of a deprecated field from `@Deprecated({ use })` of `@leyyo/core` (`deprecationReason: "Use email"`), so the schema builder needs no `@Deprecated` of `@leyyo/doc` (deprecated since doc 2.0.17); then drop the two `eslint-disable` lines of `test/schema-builder.test.ts` (found 2026-12-11).
+- [graphql-250][low] Add the fields of lazy resolvers to `graphqlFederation.sdl()` with its default argument (`resolverClasses()` leaves them out; the runtime's `_service { sdl }` has them), common-1665 leftover (2026-12-14).
 
 ## grpc
 
