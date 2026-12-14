@@ -291,9 +291,6 @@ the settings, what changes while running, and its page on the site (site-1).
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [common-151][low] Export the dependency graph of an application (providers, units, routes, middleware)
-  as JSON and Mermaid from the registry and the container, as nestjs-spelunker and Nest Devtools
-  do.
 
 ### Edge readiness (user, 2026-11-22)
 
