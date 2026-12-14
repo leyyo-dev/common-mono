@@ -1893,9 +1893,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
-- [search-15][low] End a `snippetWords` cut outside a tag of the text: a cut inside `</b>` leaves
-  `&lt;/b` without its `&gt;` (`base/src/highlighter.ts`; safe, as it is escaped, but a broken
-  token) (found by the site session).
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -2400,9 +2397,11 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
-- [timeseries-7][low] Count the rows of `range` after `rangeTool.seriesOf` buckets them, not the raw
-  points `fetch` gave: on Redis, VictoriaMetrics and the memory database (no native aggregation)
-  `maxRows` refuses an aggregated query the README says fits (`base/src/base.ts`) (found by the site
+- [timeseries-7][low] Aggregate `range` in the database on Redis (`TS.RANGE ... ALIGN 0 AGGREGATION <fn>
+  <everyMs>`, the same epoch buckets and functions) and VictoriaMetrics, so `maxRows` counts their
+  buckets as on the other drivers; today they bucket raw points in the process and `maxRows` counts
+  the raw points (README "Large results", corrected 2026-12-14). Counting after bucketing instead
+  was refused: the drivers stop the raw read at `maxRows + 1` to bound memory (found by the site
   session).
 
 ## util
