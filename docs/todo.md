@@ -789,9 +789,6 @@ controller` / `resource` import the controller in `src/main.ts` since 2026-12-03
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
-- [columnar-12][low] Let `insert` of `@leyyo/columnar-duckdb` fill `DATE` and `TIMESTAMP` columns
-  from plain JSON values: `_appendRow` hands an ISO date text to the appender as it is (`input is
-not a DuckDBDateValue`), which ClickHouse takes (found by the site session).
 
 ### Edge readiness (user, 2026-11-22)
 
