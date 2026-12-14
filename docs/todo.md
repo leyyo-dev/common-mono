@@ -571,13 +571,12 @@ See `docs/security-review-2026-11.md`.
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
-- [caller-392][low] Turn `shouldReadRawIds` of `@leyyo/caller-session-records` off by default, or remove the fallback, once one session TTL has passed after the hashed keys (caller-216, 2026-12-14) are deployed: until then every `set` costs one more read.
+- [caller-392][low] Drop the fallbacks for what was stored before 2026-12-14, once the longest session lifetime has passed after the update is deployed: `shouldReadRawIds` of `@leyyo/caller-session-records` (unhashed session keys, caller-216; every `set` costs one more read meanwhile) and `CALLER_COOKIE_SHOULD_READ_UNBOUND_SIGNATURES` of `@leyyo/caller-cookie` (`s:` cookies signed over the value only, caller-215).
 
 ### Security review (common-221, 2026-11-27)
 
 See `common-mono/docs/security-review-2026-11.md`.
 
-- [caller-215][low] Sign the name with the value of an `s:` cookie (`name=value`), with a verify-old fallback while rotating: `cookie-jar.ts` near 166 signs the value only, so one cookie's signed value is accepted as another cookie (no exploit found today; the `p:` form already binds the name through `forPurpose(name)`).
 - [caller-218][low] Add an allow-list mode to the origin check (`allowOnly: 'known'`) and make a WebSocket upgrade require a known or local `Origin`: `CallerOriginCheck` refuses only `forbidden` hosts, and an upgrade is a GET (a safe method), so cross-site WebSocket hijacking is not covered.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
