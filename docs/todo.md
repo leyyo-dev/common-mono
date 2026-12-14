@@ -383,7 +383,12 @@ See `docs/security-review-2026-11.md`.
   absent fields from the last back, so trailing optional fields leave the instance fast (a DTO of
   five fields 2.02 -> 1.49 µs and 5.0 -> 3.8 KB a cast); the `node:http` answers share their
   listeners and arm the stall timer only with bytes still in the socket (server-t590 to t593).
-  Left, by size: `asl.run` (four maps and a set a context, 2.6 KiB with the storage's run), the
+  Later the same day: `asl.run` makes the maps of `suggest`, `memo` and `freeze` at their first use
+  (2530 -> 2010 bytes a run, common-t1922) and `asl.capture` takes the core's own store (see
+  server-532); a request of the memory server 10.8 -> 9.0 KB and 7.5 -> 6.4 µs against core
+  2.0.227. The answer control of `_answerRoute` stays four closures: `cookieJar.wrap` of
+  leyyo/caller-mono and the idempotency middleware spread it (`{ ...control }`), which drops the
+  methods of a class. Left, by size: the
   answer's own head and body (`write`, 3.3 KiB, as Express's 3.0), `_answerRoute` and the call
   set-up in `_handleCall` (about 4 KiB together).
 - [common-1893][mid] Bring the latency of a plain request to NestJS's (same soak): p50 / p99 Leyyo
