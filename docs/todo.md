@@ -1996,7 +1996,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 See `common-mono/docs/security-review-2026-11.md`.
 
 - [security-202][low] Keep `jwksUrl`, `kid` and `status` of `KeySetUnavailableError` out of the public params (`workspaces/jwt/src/remote-key-set.ts` near 103–212): `toPublicJSON` of core sends params to the client, so a 503 tells the internal identity provider's host, path and query and echoes the `kid`; move them to `$sensitive` and leave `reason` public. Checked 2026-12-14: every transport answers a 5xx without `isShown` hidden (`toErrorResult` of core: no params), so these params reach no client; `$sensitive` would also drop them from the log, where operators need the URL. Decide whether to keep the item.
-- [security-221][low] Say why a JWT provider has no key instead of answering 500 `leyyo.core.InternalError` (found by leyyo-site, 2026-12-02): a WebSocket example that set `process.env.SECURITY_JWT_SECRET` after the config was loaded and before `JwtSecurityProvider.create()` got a 500 at its first `auth` and the connection closed; passing `secret` in `.jwt({...})` works. A provider without a secret or key set should stop the start (or its first use) with a developer error naming `SECURITY_JWT_SECRET` and the option, and the docs say that config is read at load, never from `process.env` later.
 
 ## server
 
