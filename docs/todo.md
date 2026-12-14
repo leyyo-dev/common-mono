@@ -494,7 +494,6 @@ See `docs/security-review-2026-11.md`.
 
 ### Later
 
-- [bucket-278][low] Make the gaps of the shared `bucketSuite` apply again: it reads the gap key with `^\[\d+\.([\d.]+)\]`, which never matches titles like `[bucket-t47]`, and SeaweedFS still declares its gap as `'1.3'`; so bucket-t47 fails on ly-seaweedfs although a gap is declared (found 2026-11-27). Key gaps by test id and check the sibling suites (`serverSuite`, the other `*Suite`s) for the same pattern.
 - [bucket-1][acc] **Real servers.** The S3 drivers have run on local MinIO, Garage, SeaweedFS and Ceph
   RGW only (Ceph not since the vendor packages, 2026-11-08), GCS on fake-gcs-server only, Azure on
   Azurite only. Run the suites of `@leyyo/bucket-aws` (`BUCKET_AWS_NAME`, `_REGION`), `-r2`, `-b2`,
@@ -518,14 +517,10 @@ See `docs/security-review-2026-11.md`.
 
 #### From the notes (user, 2026-11-17)
 
-- [bucket-8][low] sftp: `_final` of the writer waits for the remote `'close'` without a time limit
-  (`sftp/src/files.ts` near 137); gridfs never sweeps the chunks of a killed upload (audit 3, L2,
-  L9).
 
 ### Edge readiness (user, 2026-11-22)
 
 - [bucket-23][low] Add a driver over the native R2 binding of Cloudflare Workers (`docs/edge.md`, "After 1.0").
-- [bucket-319][low] Give `putPart` (and the other writes) of `@leyyo/bucket` an abort signal passed to the driver's SDK call: leyyo/file-mono's chunked completion bounds a hung part write by its stall deadline (2026-12-10) but can only leave the write behind, which may still land late.
 
 ## cache
 
