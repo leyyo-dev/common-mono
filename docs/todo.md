@@ -1011,8 +1011,6 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 ### From the notes (user, 2026-11-17)
 
-- [entity-26][low] Cache "not found" in the **lookup cache** (`base/src/relations.ts` near 204 and 295;
-  g:cas.1.1, the user, 2026-11-17); it skips it on purpose today.
 
 ### Docs out of date (user, 2026-11-17)
 
