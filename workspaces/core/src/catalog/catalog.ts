@@ -72,18 +72,41 @@ interface CatalogLeyyo {
    * unlogged, so the load fails with it and its caller logs it once.
    */
   loaded(event: UnitLoadedEvent): Promise<void>;
+  /**
+   * Marks a unit importing its entries until the returned function is called, so a class its
+   * modules define is known to come with a unit (`isImporting`).
+   */
+  beginImport(): () => void;
+  /** Whether a unit is importing its entries now. */
+  readonly isImporting: boolean;
 }
 
 /** Every defined unit, and which unit holds which entry. */
 export class Catalog {
   private _view: CatalogLeyyo | undefined;
+  /** How many units are importing their entries now (`$leyyo.beginImport`). */
+  private _imports = 0;
 
   /**
    * Members only leyyo packages use.
    * @internal
    */
   get $leyyo(): CatalogLeyyo {
+    const imports = (): number => this._imports;
     this._view ??= {
+      beginImport: () => {
+        this._imports++;
+        let isDone = false;
+        return () => {
+          if (!isDone) {
+            isDone = true;
+            this._imports--;
+          }
+        };
+      },
+      get isImporting(): boolean {
+        return imports() > 0;
+      },
       add: (unit) => {
         this._add(unit);
       },

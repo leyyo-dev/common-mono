@@ -181,7 +181,12 @@ export class Unit {
       const deps = await Promise.all((this._spec.deps ?? []).map((dep) => Promise.resolve(dep())));
       await Promise.all(deps.map((dep) => dep._awaitedBy(this, options)));
       const linkedBefore = registry.$leyyo.linked().length;
-      await Promise.all(Object.values(this._spec.entries).map((entry) => entry()));
+      const endImport = catalog.$leyyo.beginImport();
+      try {
+        await Promise.all(Object.values(this._spec.entries).map((entry) => entry()));
+      } finally {
+        endImport();
+      }
       for (const cls of registry.$leyyo.linked().slice(linkedBefore)) {
         this._linked.add(cls);
       }

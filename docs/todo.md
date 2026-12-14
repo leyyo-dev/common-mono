@@ -18,14 +18,6 @@ is in `docs/STATUS.md`.
   - A check or rule reports field-path errors into the same 422, in the body shape of the input pipeline and entity-610.
   - Fetches over arrays (`lines[].productId`) are one fetch, not one per item. Uniqueness stays at the write (common-1391 decision A, sql-282).
 
-- [common-1525][low] Check classes that arrive after the start without a unit (a plain `import()`
-  outside the catalog): `catalog.onLoaded` (2026-11-28) sees only unit loads, so the security checks
-  never see them. Decide first (2026-12-14): a class is linked decorator by decorator while its
-  module evaluates and the checks need the whole module (unions, variants), so either refuse at the
-  link (synchronous, per class) or warn once for a class linked after the lock outside a unit load,
-  which also hits classes made at runtime (DTO factories, test controllers). Core's own start
-  checks run on a late unit since core 2.0.220 (common-t1905); a refused load is logged once, by
-  its caller, since 2026-12-14 (common-t1524).
 - [common-1550][low] Add the leyyo-build steps to every repo (2026-11-28, `leyyo-build coverage` and
   `assets --module` are built): `json-summary` in the coverage reporters (`vitest.shared.ts`),
   `leyyo-build coverage` after coverage and the build in prepublish (a monorepo runs coverage once

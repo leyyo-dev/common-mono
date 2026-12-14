@@ -264,6 +264,13 @@ export interface RegistryLeyyo {
    * after its imports to find the classes they added.
    */
   linked(): readonly AnyClass[];
+  /**
+   * Calls `listener` with every class a class decorator links after `lock()`, when its module is
+   * evaluated: the start never saw it (common-1525). A class linked on its first query (only member
+   * decorators) is not given: it may have been defined before the start.
+   * @returns A function that removes the listener.
+   */
+  onLateLink(listener: (cls: AnyClass) => void): () => void;
 }
 
 /** A decorator definition. `def.decorate(options)` produces the actual decorator. */
@@ -605,6 +612,8 @@ export class Registry {
   private _conflictRefsCache:
     { readonly stamp: string; readonly refs: ReadonlySet<DecoratorRef> } | undefined;
   private _isLocked = false;
+  /** The listeners of `$leyyo.onLateLink`. */
+  private readonly _lateLinkListeners = new Set<(cls: AnyClass) => void>();
   private _view: RegistryLeyyo | undefined;
 
   /**
@@ -616,6 +625,12 @@ export class Registry {
       defineSystem: (spec) => this._defineSystem(spec),
       defineAs: (spec, create) => this._defineAs(spec, create),
       linked: () => [...this._classes],
+      onLateLink: (listener) => {
+        this._lateLinkListeners.add(listener);
+        return () => {
+          this._lateLinkListeners.delete(listener);
+        };
+      },
       adopt: (def) => {
         this._adopt(def);
       },
@@ -1069,7 +1084,13 @@ export class Registry {
         stereotypes.$leyyo.mark(value as AnyClass, def.stereotype);
       }
       const link = (cls: AnyClass): void => {
+        const isLate = this._isLocked && !this._classes.has(resolveForward(cls));
         this.link(cls);
+        if (isLate) {
+          for (const listener of [...this._lateLinkListeners]) {
+            listener(resolveForward(cls));
+          }
+        }
       };
       context.addInitializer(function (this: unknown) {
         link(this as AnyClass);

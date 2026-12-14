@@ -1152,6 +1152,25 @@ export class Lifecycle {
         ]);
       }),
     );
+    // A class defined after the start outside a unit (a plain `import()`) never gets those checks:
+    // a warning, once per class (common-1525); a class made at runtime on purpose suppresses it.
+    this._listenerStops.push(
+      this._registry.$leyyo.onLateLink((cls) => {
+        if (catalog.$leyyo.isImporting) {
+          return;
+        }
+        developerWarnings.warn(
+          'leyyo.core.class.late.linked',
+          `${cls.name} was defined after the start outside a unit; the checks of the start never see it`,
+          {
+            class: cls.name,
+            hint: 'The start checks every class it knows (decorators, unions, handler types, security); a unit loaded later gets the same checks before its classes serve. A class whose module a plain import() evaluates after the start gets none of them.',
+            fix: `Import the module of ${cls.name} before lifecycle.start(), or load it through a unit: defineUnit('app.reports.ReportsUnit', { entries: { 'app.reports.${cls.name}': () => import('./report.ts') } }) and catalog.resolve(...). A class made at runtime on purpose: @Suppress('leyyo.core.class.late.linked', '<why>').`,
+          },
+          { cls },
+        );
+      }),
+    );
     for (const extension of lifecycleExtensions.list()) {
       this._listenerStops.push(extension.attach(this._container));
     }

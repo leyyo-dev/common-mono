@@ -1,8 +1,14 @@
-import { afterEach, beforeEach, describe, test } from 'vitest';
+import { afterEach, beforeEach, describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   catalog,
   DeveloperError,
+  developerWarnings,
+  Field,
+  Fqn,
+  Injectable,
+  registry,
+  Suppress,
   Container,
   container as globalContainer,
   defineUnit,
@@ -416,5 +422,62 @@ describe('checks of the classes a unit loads after the start', () => {
     testMatch.same(passed, ['unit-test.catalog.Refused']);
     testMatch.same(refusedLog, ['bootstrap refused']);
     await lifecycle.stop();
+  });
+});
+
+describe('classes defined after the start outside a unit (common-1525)', () => {
+  test('[common-t1926] warn once; a class a unit imports, one linked on its first query and a suppressed one do not', async () => {
+    const container = new Container({ classes: () => false });
+    const lifecycle = new Lifecycle({ container, registry });
+    onTestFinished(async () => {
+      await lifecycle.stop();
+      registry.$testUnlock();
+      catalog.$testReset();
+      developerWarnings.$testReset();
+      logger.$testReset();
+    });
+    await lifecycle.start();
+    const lines = logger.$testCapture();
+    const warned = (): unknown[] =>
+      lines
+        .filter((l) => l.error?.code === 'leyyo.core.class.late.linked')
+        .map((l) => l.error?.params?.['class']);
+
+    // A plain import() after the start: its module defines the class.
+    const defineLate = (): AnyClass => {
+      @Injectable()
+      class LateService {}
+      return LateService;
+    };
+    defineLate();
+    // The same module evaluated again (a test, a second import) warns no more.
+    defineLate();
+
+    // A unit's import: the start's checks run on it.
+    await defineUnit('unit-test.late.LateUnit', {
+      entries: {
+        'unit-test.late.InUnit': () => {
+          @Fqn('unit-test.late.InUnit')
+          @Injectable()
+          class InUnit {}
+          return Promise.resolve(InUnit);
+        },
+      },
+    }).load({ container, lifecycle });
+
+    // Only member decorators: linked on its first query, maybe defined before the start.
+    class OnlyFields {
+      @Field('string')
+      name = '';
+    }
+    registry.decoratorsOf(OnlyFields);
+
+    // A class made at runtime on purpose.
+    @Suppress('leyyo.core.class.late.linked', 'made at runtime by a factory')
+    @Injectable()
+    class MadeAtRuntime {}
+    assert.ok(registry.$leyyo.linked().includes(MadeAtRuntime));
+
+    testMatch.same(warned(), ['LateService']);
   });
 });

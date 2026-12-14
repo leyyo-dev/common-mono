@@ -1948,9 +1948,9 @@ lifecycleExtensions.add({
 - Only a unit that loads while the application is ready or running is given. One loaded before the
   start (so every unit under `LEYYO_LAZY=off`) is not: the start sees its classes.
 - Listeners run one after the other, in the order they were added, each awaited. The first that
-  throws stops the rest and fails the load: the error is logged at `error` (`a check refused the
-classes of a loaded unit`, with the `unit`) and the load rejects with it, a `DeveloperError` as it
-  is (its key kept), another error wrapped in `UnitLoadError`. Nothing of the unit is created, so a
+  throws stops the rest and fails the load: the load rejects with its error, a `DeveloperError` as it
+  is (its key kept), another error wrapped in `UnitLoadError`, never logged by the load itself: its
+  caller logs it once, where it handles it (log.5.3). Nothing of the unit is created, so a
   class that breaks a rule never serves (fail closed; common-t1524). What the caller makes of the failure is its
   area's: a lazy controller answers that call with the hidden 500, a lazy listener fails that try
   of the message, a lazy job that run.
@@ -1959,7 +1959,11 @@ classes of a loaded unit`, with the `unit`) and the load rejects with it, a `Dev
 - `onLoaded` returns the function that removes the listener; `attach` returns it, so the listener
   ends with the application.
 - A module imported with a plain `import()` after the start, outside the catalog, is not checked:
-  only the loads of a unit are seen.
+  only the loads of a unit are seen. Each class such a module defines with a class decorator is a
+  developer warning, once per class: `leyyo.core.class.late.linked` (common-t1926). A class with
+  only member decorators (a DTO of `@Field`s) is linked on its first query and never warns, as it
+  may have been defined before the start. A class made at runtime on purpose (a factory) silences
+  it with `@Suppress('leyyo.core.class.late.linked', '<why>')`.
 
 ## Isolated workers
 

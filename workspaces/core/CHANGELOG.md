@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.241 (2026-12-14)
+
+Warn once for a class defined after the start outside a unit (common-1525)
+
 ## 2.0.240 (2026-12-14)
 
 Log a refused unit load once, by its caller (common-1525)
