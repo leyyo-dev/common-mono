@@ -22,7 +22,12 @@ import type { HandlerContext } from './context.ts';
  */
 export type MiddlewareKind = 'enricher' | 'check' | 'interceptor';
 
-/** When a check runs: before the input pipeline (`request`) or after it, seeing the DTO (`input`). */
+/**
+ * When a check or an enricher runs: before the input pipeline (`request`, the default: what it
+ * reads depends on the context, the caller or the tenant) or after it, seeing the DTO (`input`:
+ * what it reads depends on the input, ids or a coupon code). At `input` it may report field errors
+ * into the call's `FIELD_ISSUES`, thrown as one 422 after every input check (common-1429).
+ */
 export type CheckStage = 'request' | 'input';
 
 /**
@@ -155,7 +160,7 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
   }
 
   readonly middlewareKind: K;
-  /** Checks only. */
+  /** Checks and enrichers; `undefined` for interceptors. */
   readonly stage: CheckStage | undefined;
   /** Checks only. */
   readonly failure: CheckFailure | undefined;
@@ -393,11 +398,16 @@ function define<O, K extends MiddlewareKind>(
   return def;
 }
 
-/** Defines an enricher: middleware that writes data into the handler context. */
+/**
+ * Defines an enricher: middleware that writes data into the handler context. It runs before the
+ * input pipeline unless `stage` is `input` (common-1429): then after it, before the input checks,
+ * so it fetches by the checked input once (`ctx.input.lines.map((l) => l.productId)` in one call,
+ * not one per line).
+ */
 export function defineEnricher<O = undefined>(
-  spec: MiddlewareSpec<O>,
+  spec: MiddlewareSpec<O> & { readonly stage?: CheckStage },
 ): MiddlewareDef<O, 'enricher'> {
-  return define(spec, 'enricher', {});
+  return define(spec, 'enricher', { stage: spec.stage ?? 'request' });
 }
 
 /**

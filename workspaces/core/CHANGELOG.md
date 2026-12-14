@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.244 (2026-12-14)
+
+Run enrichers at the input stage and join field errors of input checks into one 422 (common-1429)
+
 ## 2.0.243 (2026-12-14)
 
 Export the dependency graph of an application as JSON and Mermaid: appGraph (common-151)

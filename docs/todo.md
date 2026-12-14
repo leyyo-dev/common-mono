@@ -13,10 +13,6 @@ The work of leyyo/common-mono and what belongs to no single repository, by phase
 is in `docs/STATUS.md`.
 
 - [common-1583][low] Load the optional groups of `@leyyo/core` on use, without an API change, if the last 2.7 ms of its bundled import are worth it (measured 2026-11-30 with all of them stubbed out: 30.5 to 27.8 ms; the bundle itself took the import from 63 to 25 ms): the hub runtime (keep a light area registry, packages call `hub.area` at import; load the runtime on `use` / `useTopics` / signing), isolated workers (the stop hook registered on the first `entry`), the catalog and lazy units (on the first `defineUnit` / `@Lazy`), the variants (on the first `@Discriminator`). Each sits behind a synchronous API (decorators, `hub.use`, the input pipeline's variant resolution), so on-use loading needs an `import()` started on the first use and awaited by `lifecycle.start`, and a use after the start would have to fail or wait; decide that before building it. Their `$testReset`s are already registered by their own modules (catalog, source hooks, hub, isolated), so `registry/core-resets.ts` holds none of them in the start.
-- [common-1429][low] Field-path errors for async checks on routes without an entity (the user, 2026-11-26, from the NestJS comparison): entity-610 covers CRUD through the repository hooks; a custom route has only an input-stage `defineCheck`, one error, not a field-path 422 joined with the others.
-  - A `stage` option on enrichers: `request` (the default, before the input pipeline: the fetch depends on context values such as the caller or the tenant) and `input` (after the DTO is checked: the fetch depends on the input, ids or a coupon code).
-  - A check or rule reports field-path errors into the same 422, in the body shape of the input pipeline and entity-610.
-  - Fetches over arrays (`lines[].productId`) are one fetch, not one per item. Uniqueness stays at the write (common-1391 decision A, sql-282).
 
 - [common-1550][low] Add the leyyo-build steps to every repo (2026-11-28, `leyyo-build coverage` and
   `assets --module` are built): `json-summary` in the coverage reporters (`vitest.shared.ts`),

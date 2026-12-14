@@ -524,6 +524,7 @@ export {
 } from './pipeline/input.ts';
 export { RuleViolationError } from './pipeline/rule-violation.error.ts';
 export { ValidationError } from './pipeline/validation.error.ts';
+export { FIELD_ISSUES, FieldIssueList, type FieldIssues } from './pipeline/field-issues.ts';
 export {
   Pii,
   redact,

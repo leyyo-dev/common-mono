@@ -2929,6 +2929,82 @@ database. The direction is one way: entity depends on record, never the other wa
 
 **common-u1786** entity-t385, entity-t700, entity-t801
 
+## Connections open side by side at start (2026-12-14)
+
+**Situation.** A service opens a database, a broker and a cache at start; one after another the
+start takes the sum of their handshakes, though none needs another.
+
+**In NestJS.** `onModuleInit` hooks of one module run one after another, awaited in turn; running
+them together means one provider that opens everything with `Promise.all`.
+
+**What Leyyo offers.** A hook says `concurrent: true`; the concurrent hooks next to each other in
+the dependency order run together when none depends on another (an injection, `after`, `before`),
+and any other hook keeps its place between them. Stops stay one after another.
+
+```ts
+@OnBootstrap({ concurrent: true })
+async open(): Promise<void> {
+  await this.pool.connect();
+}
+```
+
+**What it brings.**
+
+- A start as long as its slowest connection, not the sum of them, by one option per hook.
+- Code that relies on the order without saying it keeps it: only marked hooks move.
+
+**common-u1934** common-t1927, common-t1928
+
+## The graph of an application, for tools and people (2026-12-14)
+
+**Situation.** A developer new to a service, or a review tool, wants to see what injects what,
+which units bring which classes, which middleware sits where and which class serves each route.
+
+**In NestJS.** nestjs-spelunker or the paid Nest Devtools read the module graph.
+
+**What Leyyo offers.** `appGraph.of()` gives the providers, their injections, the units and
+their entries, the middleware and the routes as plain JSON; `appGraph.toMermaid(graph)` draws it.
+A package adds what only it knows with `appGraph.contribute(...)`, as `@leyyo/server` does for
+its routes.
+
+**What it brings.**
+
+- One call, no extra package; the JSON feeds a tool, the Mermaid a README or a review.
+- Lazy controllers show as entries until they load, so the graph never loads them.
+
+**common-u1935** common-t1929, common-t1930, server-t598
+
+## Field errors from a check that reads the database (2026-12-14)
+
+**Situation.** An order's lines must be in stock and its coupon still valid; both are looked up,
+and the client wants every wrong field in one 422, as for a wrong type.
+
+**In NestJS.** An async class-validator constraint runs a query per field and per line, or a
+service throws one `BadRequestException` for the first problem.
+
+**What Leyyo offers.** An enricher of `stage: 'input'` fetches by the checked DTO once (all the
+lines in one call); input checks add field errors to `ctx.get(FIELD_ISSUES)`, and the call ends
+with one `ValidationError` holding all of them, each with its path, in the body of the input
+pipeline. The repositories of `@leyyo/entity` hand the same `FieldIssues` to their write hooks.
+
+```ts
+inStock.setCallback((ctx) => {
+  ctx.input.lines.forEach((line, index) => {
+    if ((ctx.get(STOCK).get(line.sku) ?? 0) < line.quantity) {
+      ctx.get(FIELD_ISSUES).add(`$.lines[${index}].quantity`, new OutOfStockError({ sku: line.sku }));
+    }
+  });
+  return true;
+});
+```
+
+**What it brings.**
+
+- One query per check, not per line; one 422 with every field, as the front end shows it.
+- A wrong type still stops before any fetch, so a check never reads an unchecked input.
+
+**common-u1936** common-t1931, common-t1932, common-t1933
+
 ## At parity with NestJS
 
 Some features of these packages work about as well in Nest, natively or with a well-known package,

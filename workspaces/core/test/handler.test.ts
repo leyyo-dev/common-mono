@@ -61,6 +61,9 @@ import {
   type CallScoped,
   fieldGuard,
   inputWriteMarks,
+  FIELD_ISSUES,
+  FieldIssueList,
+  UnprocessableContentError,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
@@ -95,6 +98,27 @@ class CreateOrderDto {
   @Field('leyyo.core.Integer')
   quantity!: number;
 }
+
+@FqnOfSignature('handlertest.BasketLineDto')
+class BasketLineDto {
+  @Field('leyyo.core.PlainText')
+  code!: string;
+  @Field('leyyo.core.Integer')
+  quantity!: number;
+}
+
+class BasketDto {
+  @Field('List<handlertest.BasketLineDto>')
+  lines!: BasketLineDto[];
+  @Field('leyyo.core.PlainText')
+  coupon!: string;
+}
+
+@ErrorDef({ fqn: 'handler-test.OutOfStockError', message: 'Not enough {{code}} in stock' })
+class OutOfStockError extends UnprocessableContentError {}
+
+@ErrorDef({ fqn: 'handler-test.ExpiredCouponError', message: 'The coupon has expired' })
+class ExpiredCouponError extends UnprocessableContentError {}
 
 class OrderDto {
   @Field('leyyo.core.PlainText')
@@ -598,6 +622,134 @@ describe('middleware', () => {
     testMatch.like(await own.invoke({ user: 'AB', code: 'ab', quantity: 'x' }), {
       status: 422,
     });
+  });
+
+  test('[common-t1931] an input-stage enricher fetches by the DTO once; input checks report field errors as one 422', async () => {
+    const fetched: string[][] = [];
+    const STOCK = token<ReadonlyMap<string, number>>('handler-test.Stock');
+    const stockDef = defineEnricher({
+      fqn: 'handler-test.Stock',
+      contexts: ['http'],
+      stage: 'input',
+    });
+    const Stock = stockDef.factory(() => stockDef.decorate());
+    stockDef.setCallback((ctx) => {
+      const lines = (ctx.input as BasketDto).lines;
+      fetched.push(lines.map((l) => l.code));
+      ctx.set(STOCK, new Map(lines.map((l) => [l.code, l.code === 'GONE' ? 0 : 9])));
+    });
+    const inStockDef = defineCheck({
+      fqn: 'handler-test.InStock',
+      contexts: ['http'],
+      stage: 'input',
+      after: [Stock],
+      failure: ForbiddenError,
+    });
+    const InStock = inStockDef.factory(() => inStockDef.decorate());
+    inStockDef.setCallback((ctx) => {
+      const issues = ctx.get(FIELD_ISSUES);
+      (ctx.input as BasketDto).lines.forEach((line, index) => {
+        if ((ctx.get(STOCK).get(line.code) ?? 0) < line.quantity) {
+          issues.add(
+            `$.lines[${String(index)}].quantity`,
+            new OutOfStockError({ code: line.code }),
+          );
+        }
+      });
+      return true;
+    });
+    const couponDef = defineCheck({
+      fqn: 'handler-test.Coupon',
+      contexts: ['http'],
+      stage: 'input',
+      failure: ForbiddenError,
+    });
+    const Coupon = couponDef.factory(() => couponDef.decorate());
+    couponDef.setCallback((ctx) => {
+      if ((ctx.input as BasketDto).coupon === 'OLD') {
+        ctx.get(FIELD_ISSUES).add('coupon', new ExpiredCouponError());
+      }
+      return true;
+    });
+    @Controller()
+    class BasketController {
+      @Post('/basket')
+      @Input(BasketDto)
+      @Stock()
+      @InStock()
+      @Coupon()
+      @RawOutput()
+      order(): unknown {
+        calls.push('order');
+        return { ok: true };
+      }
+    }
+    const plan = compileHandler(BasketController, 'order', {
+      container: new Container({ classes: [BasketController] }),
+    });
+    calls.length = 0;
+    const lines = [
+      { code: 'PEN', quantity: 2 },
+      { code: 'GONE', quantity: 1 },
+    ];
+    const answer = await plan.invoke({ lines, coupon: 'OLD' });
+    testMatch.like(answer, { ok: false, status: 422 });
+    const error = answer.ok ? undefined : answer.error;
+    assert.equal(error?.name, 'ValidationError');
+    testMatch.same(
+      (error as unknown as { leaves: BaseError[] }).leaves.map((e) => [e.name, e.params['path']]),
+      [
+        ['OutOfStockError', '$.lines[1].quantity'],
+        ['ExpiredCouponError', '$.coupon'],
+      ],
+    );
+    testMatch.same(fetched, [['PEN', 'GONE']]);
+    testMatch.same(calls, []);
+    assert.equal((await plan.invoke({ lines: [lines[0]], coupon: 'NEW' })).ok, true);
+    testMatch.same(calls, ['order']);
+  });
+
+  test('[common-t1932] FieldIssueList takes field names and JSON paths, sees fields below a path and refuses other paths', () => {
+    const issues = new FieldIssueList();
+    assert.ok(issues.isEmpty);
+    issues.add('coupon', new ExpiredCouponError());
+    issues.add('$.lines[0].quantity', new OutOfStockError({ code: 'PEN' }));
+    assert.ok(!issues.isEmpty);
+    assert.ok(issues.has('$.coupon'));
+    assert.ok(issues.has('lines'));
+    assert.ok(!issues.has('$.line'));
+    assert.throws(
+      () => {
+        issues.add('$coupon', new ExpiredCouponError());
+      },
+      testMatch.error({ code: 'leyyo.core.issues.invalid-path' }),
+    );
+    assert.throws(
+      () => {
+        issues.throwIfAny(() => ({ type: 'BasketDto' }));
+      },
+      (e: unknown) =>
+        e instanceof BaseError && e.name === 'ValidationError' && e.params['type'] === 'BasketDto',
+    );
+  });
+
+  test('[common-t1933] a route without input-stage middleware sets no field issues', async () => {
+    const seen: boolean[] = [];
+    @Controller()
+    class PlainController {
+      @Post('/plain')
+      @RawInput()
+      @RawOutput()
+      plain(_input: unknown, ctx: HandlerContext): unknown {
+        seen.push(ctx.find(FIELD_ISSUES) !== undefined);
+        return 1;
+      }
+    }
+    const plan = compileHandler(PlainController, 'plain', {
+      container: new Container({ classes: [PlainController] }),
+    });
+    assert.equal((await plan.invoke(undefined)).ok, true);
+    testMatch.same(seen, [false]);
   });
 
   test('[common-t637] @Timeout ends a slow call with a 504', async () => {

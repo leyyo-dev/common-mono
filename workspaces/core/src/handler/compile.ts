@@ -1,4 +1,6 @@
 import { callHandler } from '../asl/call.ctx.ts';
+import { contractNames } from '../types/contract-names.ts';
+import { FIELD_ISSUES, FieldIssueList } from '../pipeline/field-issues.ts';
 import { callSignal } from '../asl/call-signal.ts';
 import { tracing, type TraceSpan } from '../asl/tracing.ts';
 import { BaseError, DeveloperError } from '../errors/base.error.ts';
@@ -282,9 +284,12 @@ export function compileHandler(
     middleware.filter(
       (m) => m.def.middlewareKind === kind && (stage === undefined || m.def.stage === stage),
     );
-  const enrichers = ofKind('enricher');
-  const requestChecks = ofKind('check', 'request');
+  const enrichers = ofKind('enricher', 'request');
+  const inputEnrichers = ofKind('enricher', 'input');
   const inputChecks = ofKind('check', 'input');
+  // Only a route with input-stage middleware pays for a list of field issues (server-532).
+  const hasInputStage = inputEnrichers.length > 0 || inputChecks.length > 0;
+  const requestChecks = ofKind('check', 'request');
   const interceptors = ofKind('interceptor');
   const callInterceptors = interceptors.filter((m) => m.def.wraps === 'call');
   const handlerInterceptors = interceptors.filter((m) => m.def.wraps !== 'call');
@@ -383,8 +388,19 @@ export function compileHandler(
             ? parseStream(ctx.raw)
             : parseValue(ctx.raw),
       );
-      for (const m of inputChecks) {
-        await m.def.$leyyo.enforce(ctx, m.options, m.use);
+      if (hasInputStage) {
+        const issues = new FieldIssueList();
+        ctx.setLocal(FIELD_ISSUES, issues);
+        for (const m of inputEnrichers) {
+          await m.def.invoke(ctx, m.options, undefined, m.use);
+        }
+        for (const m of inputChecks) {
+          await m.def.$leyyo.enforce(ctx, m.options, m.use);
+        }
+        issues.throwIfAny(() => {
+          const node = inputNodeOf();
+          return node === undefined ? {} : { type: contractNames.textOf(node) };
+        });
       }
       const instance = container.get(cls) as Record<string, unknown>;
       const handler = instance[member] as Handler;
