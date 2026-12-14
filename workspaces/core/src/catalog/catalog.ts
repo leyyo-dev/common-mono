@@ -2,15 +2,12 @@ import type { Container } from '../di/container.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { MultipleError } from '../errors/multiple.error.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
-import { logger } from '../log/logger.ts';
 import { peekFqn } from '../registry/fqn.ts';
 import { registry, type AnyClass } from '../registry/registry.ts';
 import { testResets } from '../registry/test-resets.ts';
 import { lazyDef, lazyMode, type LazyRecord } from './lazy.ts';
 import type { Unit, UnitLoadOptions } from './unit.ts';
 import { isolatedWorkerMode } from '../isolated/worker-mode.ts';
-
-const log = logger.named('leyyo.core.Catalog');
 
 /**
  * A unit that loads while the application is ready or running (`unit.load()`, a `lazyEntry`, a
@@ -71,8 +68,8 @@ interface CatalogLeyyo {
   /**
    * Runs the `onLoaded` listeners for a unit that loads after the start, one after the other in
    * the order they were added; called by `Unit.load` before the unit's providers are resolved and
-   * its hooks run. The first listener that throws stops the rest: its error is logged and thrown
-   * as it is, so the load fails with it.
+   * its hooks run. The first listener that throws stops the rest: its error is thrown as it is,
+   * unlogged, so the load fails with it and its caller logs it once.
    */
   loaded(event: UnitLoadedEvent): Promise<void>;
 }
@@ -224,16 +221,15 @@ export class Catalog {
     this._loadedListeners = [];
   }
 
-  /** Runs the `onLoaded` listeners in order; the first error is logged and thrown as it is. */
+  /**
+   * Runs the `onLoaded` listeners in order; the first error is thrown as it is. It is never logged
+   * here (log.5.3, common-1525): the caller of the load handles it (an answer, a failed try, the
+   * application's own `catch`) and logs it once.
+   */
   private async _loaded(event: UnitLoadedEvent): Promise<void> {
     // A copy: a listener removed (or added) meanwhile does not shift the others.
     for (const listener of [...this._loadedListeners]) {
-      try {
-        await listener(event);
-      } catch (e) {
-        log.error('a check refused the classes of a loaded unit', e, { unit: event.unit.fqn });
-        throw e;
-      }
+      await listener(event);
     }
   }
 

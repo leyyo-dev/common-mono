@@ -367,7 +367,7 @@ describe('checks of the classes a unit loads after the start', () => {
     await lifecycle.stop();
   });
 
-  test('[common-t1524] a listener that throws fails the load with its error, and a retry is checked again', async () => {
+  test('[common-t1524] a listener that throws fails the load with its error, unlogged, and a retry is checked again', async () => {
     const seen: string[][] = [];
     let refuses = true;
     catalog.onLoaded(({ classes }) => {
@@ -385,7 +385,13 @@ describe('checks of the classes a unit loads after the start', () => {
     });
     const { container, lifecycle, options } = setup('Refused', 'RefusedHelper');
     await lifecycle.start();
+    const records = logger.$testCapture();
     const error = await testTool.rejectionOf(catalog.resolve('unit-test.refused.Refused', options));
+    // Not logged by the load: its caller handles the error and logs it once (common-1525).
+    testMatch.same(
+      records.filter((r) => r.level === 'error').map((r) => r.message),
+      [],
+    );
     // Thrown as it is, with its key; the listeners after it did not run.
     assert.equal((error as DeveloperError).code, 'unit-test.checked.refused');
     testMatch.same(passed, []);

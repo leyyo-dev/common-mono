@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.240 (2026-12-14)
+
+Log a refused unit load once, by its caller (common-1525)
+
 ## 2.0.239 (2026-12-14)
 
 Prove end to end what only unit tests covered (common-1392)

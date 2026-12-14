@@ -20,9 +20,12 @@ is in `docs/STATUS.md`.
 
 - [common-1525][low] Check classes that arrive after the start without a unit (a plain `import()`
   outside the catalog): `catalog.onLoaded` (2026-11-28) sees only unit loads, so the security checks
-  never see them; a registry hook on classes linked after the lock would; and log a refused load
-  once (the catalog and the area both log it today). Core's own start checks run on a late unit
-  since core 2.0.220 (common-t1905).
+  never see them. Decide first (2026-12-14): a class is linked decorator by decorator while its
+  module evaluates and the checks need the whole module (unions, variants), so either refuse at the
+  link (synchronous, per class) or warn once for a class linked after the lock outside a unit load,
+  which also hits classes made at runtime (DTO factories, test controllers). Core's own start
+  checks run on a late unit since core 2.0.220 (common-t1905); a refused load is logged once, by
+  its caller, since 2026-12-14 (common-t1524).
 - [common-1550][low] Add the leyyo-build steps to every repo (2026-11-28, `leyyo-build coverage` and
   `assets --module` are built): `json-summary` in the coverage reporters (`vitest.shared.ts`),
   `leyyo-build coverage` after coverage and the build in prepublish (a monorepo runs coverage once
