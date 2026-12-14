@@ -577,7 +577,6 @@ See `docs/security-review-2026-11.md`.
 
 See `common-mono/docs/security-review-2026-11.md`.
 
-- [caller-213][low] Add a `sessions.signIn(ctx)` to `@leyyo/caller-session` that regenerates the session, or warn when `caller.userId` changes without a `regenerate()` (session fixation); the cookie is `__Host-sid` since 2026-12-14.
 - [caller-215][low] Sign the name with the value of an `s:` cookie (`name=value`), with a verify-old fallback while rotating: `cookie-jar.ts` near 166 signs the value only, so one cookie's signed value is accepted as another cookie (no exploit found today; the `p:` form already binds the name through `forPurpose(name)`).
 - [caller-218][low] Add an allow-list mode to the origin check (`allowOnly: 'known'`) and make a WebSocket upgrade require a known or local `Origin`: `CallerOriginCheck` refuses only `forbidden` hosts, and an upgrade is a GET (a safe method), so cross-site WebSocket hijacking is not covered.
 

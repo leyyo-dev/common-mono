@@ -3021,3 +3021,36 @@ and need no story of their own:
 - File uploads with limits (`@Upload`) and Nest's `FileInterceptor`; `@Status` and `@HttpCode`.
 
 **common-u209** common-t625, common-t469, common-t862, common-t705, common-t1003, server-t154
+
+## A sign-in that keeps the session an attacker set (2026-12-14)
+
+**Situation.** A shop keeps the cart in a cookie session from the first visit. An attacker gets a
+session id into the victim's browser (a link of an app that takes the id from the address, a
+shared machine, a sibling subdomain of old). The victim signs in, the application writes the user
+into that session, and the attacker, who knows the id, is now signed in too (session fixation,
+OWASP).
+
+**In NestJS.** express-session has `req.session.regenerate(callback)`; nothing tells the
+developer who forgets it at the sign-in, and the hole shows only in a penetration test.
+
+**What Leyyo offers.** `sessions.signIn(ctx)` gives the session a new id at the sign-in and marks
+it signed in; the old id is gone. A call that ends with `caller.userId` on the anonymous session it
+brought, with its id unchanged, logs the developer warning `leyyo.caller.session.fixation` once,
+with the fix, on the developer's machine and in the tests.
+
+```ts
+@Post('/sign-in')
+@Input(SignInDto)
+async signIn(input: SignInDto, ctx: HandlerContext): Promise<void> {
+  const user = await this.users.check(input);
+  sessions.signIn(ctx);
+  sessions.of(ctx).set('userId', user.id);
+}
+```
+
+**What it brings.**
+
+- The sign-in step named for what it is, not a `regenerate` to remember.
+- A forgotten step is found by the developer, not by an attacker.
+
+**caller-u395** caller-t393, caller-t394
