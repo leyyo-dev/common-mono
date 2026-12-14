@@ -611,13 +611,11 @@ See `docs/security-review-2026-11.md`.
 
 See `common-mono/docs/security-review-2026-11.md`.
 
-- [caller-213][low] Name the session cookie `__Host-sid` when it is `Secure` with no `Domain`, as the CSRF cookie already does (`csrf-guard.ts` near 127): today it is plain `sid` (`session/src/config/session.config.ts` line 10), the cookie parser keeps the first of two cookies with one name and browsers send the longer path first, so a hostile sibling subdomain plants its own signed `sid` with `Path=/specific` and forces the victim into its session (login CSRF). Add a `sessions.signIn(ctx)` that regenerates, or warn when `caller.userId` changes without a `regenerate()`.
-- [caller-214][low] Refuse an unbound CSRF token while a session cookie is present: `_isBound` answers `true` when the call has no `caller.sessionId` (`workspaces/csrf/src/csrf-guard.ts` near 158), which happens when an application uses `@CallerSession` without `@CallerSessionId`, and the CSRF cookie is plain `csrf` when Secure is off or `CALLER_COOKIE_DOMAIN` is set; then the classic double-submit tossing works (a token fetched by the attacker, planted as a cookie from a sibling subdomain, sent in the form). Make `@CallerSession` without `@CallerSessionId` a start error or warning.
+- [caller-213][low] Add a `sessions.signIn(ctx)` to `@leyyo/caller-session` that regenerates the session, or warn when `caller.userId` changes without a `regenerate()` (session fixation); the cookie is `__Host-sid` since 2026-12-14.
 - [caller-215][low] Sign the name with the value of an `s:` cookie (`name=value`), with a verify-old fallback while rotating: `cookie-jar.ts` near 166 signs the value only, so one cookie's signed value is accepted as another cookie (no exploit found today; the `p:` form already binds the name through `forPurpose(name)`).
 - [caller-216][low] Key the session store by the SHA-256 of the session id instead of the id itself (`workspaces/session-records/src/records-session-store.ts`, the table `leyyo_caller_sessions`), so a read-only leak of the database or a backup does not hand over live sessions; look up by the raw id as a fallback for one TTL.
 - [caller-217][low] Keep signed-in sessions when the memory session store is full: it evicts the oldest record (`session/src/store.ts` near 138–147), so an attacker who opens 100,000 anonymous sessions that store something (a cart) signs everyone out; evict anonymous sessions first, or document the limit beside the warning it already logs outside a local run.
 - [caller-218][low] Add an allow-list mode to the origin check (`allowOnly: 'known'`) and make a WebSocket upgrade require a known or local `Origin`: `CallerOriginCheck` refuses only `forbidden` hosts, and an upgrade is a GET (a safe method), so cross-site WebSocket hijacking is not covered.
-- [caller-356][low] Refuse `Set-Cookie` (and `Authorization`) in `CALLER_IDEMPOTENCY_KEPT_HEADERS` of `@leyyo/caller-idempotency` at start: a replayed answer would hand one caller's cookie to another (found by common-1598, 2026-12-03; today in its `limits.md`, `answer-codec.ts:97`, and the JSDoc at `idempotency.config.ts:70` claims it is never kept).
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
@@ -786,7 +784,6 @@ controller` / `resource` import the controller in `src/main.ts` since 2026-12-03
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
-- [cli-722][low] Keep `leyyo generate --dir` inside `src`: `folderOf()` joins the value onto `workspace.src(dir)` without checking the result (`workspaces/base/src/generate/kind.ts`, `workspace.ts`), so `--dir ../../x` writes a new file outside the workspace. Resolve it and refuse a path outside `src` (`leyyo.cli.generate.dir-outside`), on the real path, so a symbolic link does not escape either.
 
 ## cloud
 
