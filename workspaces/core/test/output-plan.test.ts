@@ -6,6 +6,8 @@ import {
   REMOVE,
   defineView,
   defineValidator,
+  defineEnum,
+  defineLiteral,
   Dto,
   Expose,
   Field,
@@ -141,6 +143,49 @@ class PlanPage<T> {
   total?: number;
   @Field('List<leyyo.core.PlainText> | undefined')
   actions?: string[];
+}
+
+const PlanStatusItems = ['active', 'paused', 'closed'] as const;
+defineLiteral(PlanStatusItems, 'test.plan.Status', { alt: { open: 'active' } });
+
+enum PlanLevel {
+  Low = 1,
+  High = 2,
+}
+defineEnum(PlanLevel, 'test.plan.Level');
+
+@Fqn('test.plan.Typed')
+@Dto()
+class PlanTyped {
+  @Field('test.plan.Status')
+  status!: string;
+  @Field('test.plan.Level | undefined')
+  level?: PlanLevel;
+  @Field("'a' | 'b' | 7")
+  mark!: 'a' | 'b' | 7;
+  @Field("'x' | null")
+  only!: 'x' | null;
+  @Field('date')
+  at!: Date;
+  @Field('date | undefined')
+  until?: Date;
+}
+
+const DayOf = definePipe({
+  fqn: 'test.plan.DayOf',
+  mode: 'response',
+  transform: (value) => (value instanceof Date ? value.toISOString().slice(0, 10) : 'no date'),
+});
+
+@Fqn('test.plan.PipedDate')
+@Dto()
+class PlanPipedDate {
+  @Field('date')
+  @DayOf()
+  at!: Date;
+  @Field('test.plan.Status')
+  @Upper()
+  status!: string;
 }
 
 /** The body as the generic pipeline makes it. */
@@ -290,5 +335,47 @@ describe('compiled output plans', () => {
     testMatch.same(generic(value, 'test.plan.Part'), value);
     testMatch.same(planned(value, 'test.plan.Part'), value);
     testMatch.same(generic({ sku: ' a ', flags: [] }, 'test.plan.Part'), { sku: ' a ', flags: [] });
+  });
+
+  test('[common-t1916] literals, enums, literal unions and dates are answered by the plan, as the pipeline answers them', () => {
+    const at = new Date('2026-12-14T08:00:00.000Z');
+    const items = [
+      { status: 'active', level: PlanLevel.High, mark: 'a', only: 'x', at, until: at },
+      { status: 'closed', mark: 7, only: null, at },
+    ];
+    for (const [value, type] of [
+      [items, 'test.plan.Typed[]'],
+      [items[1], 'test.plan.Typed'],
+      ['paused', 'test.plan.Status'],
+      [2, 'test.plan.Level'],
+      [at, 'date'],
+      // A response pipe sees the date as a `Date`, as `transform` gives it.
+      [{ at, status: 'paused' }, 'test.plan.PipedDate'],
+    ] as const) {
+      const plain = planned(value, type);
+      assert.notEqual(plain, NO_PLAN, type);
+      assert.equal(JSON.stringify(plain), JSON.stringify(generic(value, type)), type);
+    }
+    assert.equal(PlanTyped.name + PlanPipedDate.name, 'PlanTypedPlanPipedDate');
+  });
+
+  test('[common-t1917] a value of a literal, an enum or a date the pipeline would convert or refuse is left to it', () => {
+    const at = new Date('2026-12-14T08:00:00.000Z');
+    const base = { status: 'active', mark: 'a', only: 'x', at };
+    for (const value of [
+      // An alternative spelling, another case, a text of a numeric enum value.
+      { ...base, status: 'open' },
+      { ...base, status: 'ACTIVE' },
+      { ...base, level: '2' },
+      // Not a member of the literal union, a member of another type.
+      { ...base, mark: 'c' },
+      { ...base, mark: '7' },
+      // A date as text or as a number, an invalid date.
+      { ...base, at: '2026-12-14T08:00:00.000Z' },
+      { ...base, at: at.getTime() },
+      { ...base, at: new Date(Number.NaN) },
+    ]) {
+      assert.equal(planned(value, 'test.plan.Typed'), NO_PLAN, JSON.stringify(value));
+    }
   });
 });

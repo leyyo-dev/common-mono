@@ -365,6 +365,9 @@ function choiceType<V extends string | number>(
   return {
     name: fqn,
     properties: { 'json-schema': () => ({ enum: values }) },
+    // A value of the list goes out as it is; a key, an alternative or a text of a number is a
+    // conversion, left to the walk.
+    isExact: (value) => values.includes(value as V),
     apply(value: unknown, _args, ctx: WalkContext) {
       // A deprecated value is still taken; an input (a call, a config value) is warned about it.
       const taken = (item: V): V => {

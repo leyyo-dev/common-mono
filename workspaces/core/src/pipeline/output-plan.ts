@@ -7,6 +7,14 @@ import { runPipes } from './input.ts';
 import { fieldsOf, isShape, REMOVE, type FieldSpec } from './rules.ts';
 import { variants } from './variants.ts';
 
+/** The plain form of an exact value, as `serialize` writes it: a date as its ISO text. */
+function plainOf(value: unknown): unknown {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  }
+  return value;
+}
+
 /** What a step gives when the plan cannot answer: the generic pipeline answers instead. */
 const BAIL: unique symbol = Symbol('bail');
 
@@ -151,7 +159,8 @@ class OutputPlanImpl implements OutputPlan {
         }
         const isExact = def.isExact;
         if (isExact !== undefined) {
-          return (value) => (isExact(value) ? value : BAIL);
+          // `serialize` writes a date as its ISO text; every other exact value goes as it is.
+          return (value) => (isExact(value) ? plainOf(value) : BAIL);
         }
         const cls = def.plainClass;
         if (cls !== undefined) {
@@ -168,8 +177,12 @@ class OutputPlanImpl implements OutputPlan {
       }
       case 'union':
         return this._union(node.items);
+      case 'literal': {
+        // A value of a literal type is the literal itself, `===`: `'7'` for `7` is a conversion.
+        const literal = node.value;
+        return (value) => (value === literal ? value : BAIL);
+      }
       case 'intersection':
-      case 'literal':
       case 'tuple':
         return null;
     }
@@ -190,7 +203,16 @@ class OutputPlanImpl implements OutputPlan {
       }
     }
     const [only] = others;
-    const inner = others.length === 1 && only !== undefined ? this._stepOf(only) : null;
+    // A union of literals (`'a' | 'b' | 7`): one of them, `===`; other unions of several members
+    // are the walk's, which tries them in its own order.
+    const values: unknown[] = others.flatMap((i) => (i.kind === 'literal' ? [i.value] : []));
+    const literals = values.length === others.length ? new Set(values) : undefined;
+    const inner =
+      literals !== undefined && others.length > 1
+        ? (value: unknown) => (literals.has(value) ? value : BAIL)
+        : others.length === 1 && only !== undefined
+          ? this._stepOf(only)
+          : null;
     if (inner === null) {
       return null;
     }
@@ -408,9 +430,10 @@ class OutputPlanImpl implements OutputPlan {
             (i.kind === 'ref' && i.name === 'undefined') ||
             this._isScalar(i),
         );
+      case 'literal':
+        return true;
       case 'array':
       case 'intersection':
-      case 'literal':
       case 'tuple':
         return false;
     }
@@ -429,7 +452,10 @@ class OutputPlanImpl implements OutputPlan {
       if (checked === BAIL) {
         return BAIL;
       }
-      const result = runPipes(checked, pipes, 'response', info);
+      // `transform` runs the pipes on the cast value: a date is still a `Date` there.
+      const result = plainOf(
+        runPipes(value instanceof Date ? value : checked, pipes, 'response', info),
+      );
       if (result === REMOVE || result === undefined) {
         return undefined;
       }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.231 (2026-12-14)
+
+Answer literals, enums, unions of literals and dates with the compiled output plan (server-534)
+
 ## 2.0.230 (2026-12-13)
 
 Log a refusal made on purpose (@ErrorDef isRefusal) at warn without its stack (server-534)
