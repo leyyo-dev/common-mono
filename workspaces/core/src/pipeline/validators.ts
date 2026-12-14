@@ -71,7 +71,7 @@ export const ToEmail = definePipe({
  * form comes from `ToEmail`. In GraphQL it is the scalar `Email`, specified by the mailbox of
  * RFC 5321.
  * @see RFC 5321 4.1.2
- * @see GraphQL 3.13.4
+ * @see GraphQL (October 2021) 3.13.4
  */
 export const Email = defineValidator({
   fqn: 'leyyo.core.Email',

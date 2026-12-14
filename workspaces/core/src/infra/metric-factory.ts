@@ -86,7 +86,10 @@ export interface MetricFactory extends MetricBackend {
   $testReset(): void;
 }
 
-/** A metric or label name: snake_case (the leyyo naming of Prometheus metrics). */
+/**
+ * A metric or label name: snake_case (the leyyo naming of Prometheus metrics).
+ * @see Prometheus exposition format
+ */
 const SNAKE_CASE = /^[a-z][a-z0-9_]*$/;
 
 /** The kinds of metrics the factory creates. */

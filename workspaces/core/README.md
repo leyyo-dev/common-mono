@@ -1251,6 +1251,8 @@ servers of Leyyo mount their routes in `@OnReady` (the checks see them) and list
   `stage: 'serve'`): the instances created so far are shut down, a port opened by a serve hook
   before it is closed by its `@OnDrain` / `@OnShutdown`, and the state is `failed`.
 - A unit loaded while the application runs runs its serve hooks right after its verify hooks.
+- The line `application started` is logged after the last serve hook, so a route may answer a
+  call a few milliseconds before it; the start's checks and the hub ran before the port opened.
 
 ## One report for the mistakes of a start
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.237 (2026-12-14)
+
+Tidy docs/standards.md and tag the standards (common-155); note when a route answers before the start line (common-1496); close common-1687 and common-1774
+
 ## 2.0.236 (2026-12-14)
 
 Output plan of a large list: no date check for scalars, no hasOwn for fields in key order (common-1892)

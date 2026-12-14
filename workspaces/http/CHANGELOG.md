@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.76 (2026-12-14)
+
+Tidy docs/standards.md and tag the standards (common-155); note when a route answers before the start line (common-1496); close common-1687 and common-1774
+
 ## 2.0.75 (2026-12-13)
 
 Add callLanguage.prefer, texts.show, HttpRequest.bodyStream and the isUnbounded context field mark

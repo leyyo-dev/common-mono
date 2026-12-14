@@ -152,6 +152,7 @@ export interface Deprecations {
    * @see RFC 9745 3
    * @see RFC 8594 3
    * @see RFC 8288 3
+   * @see RFC 5829
    * @see RFC 9110 5.6.7
    */
   toHeaders(options: DeprecatedOptions): Readonly<Record<string, string>>;

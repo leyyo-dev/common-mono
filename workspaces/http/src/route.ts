@@ -241,6 +241,7 @@ const eventStreamDef = builtin('leyyo.http.EventStream', () =>
  * client sends `Last-Event-ID` when it connects again; the route reads it with
  * `@Header('Last-Event-ID')` on a field of its input. The remote of `@leyyo/http` reads it as an
  * async iterable and connects again with the last id when the connection breaks.
+ * @see HTML Living Standard (Server-Sent Events)
  */
 export const EventStream = eventStreamDef.factory((options: EventStreamOptions = {}) =>
   eventStreamDef.decorate(options),

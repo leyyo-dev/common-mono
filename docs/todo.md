@@ -39,7 +39,6 @@ is in `docs/STATUS.md`.
 
 ### Review 2 (2026-12-01), after the six criticals
 
-- [common-1687][low] Give every connection its `ConnectionDirection` (left from broker-308, 2026-12-02): the ORM drivers of orm-mono share no base class and need their own `static direction` (mixed or outbound per driver); the entity stores of entity-mono and `ConfigServer` of app-mono call `connections.open` without a direction, so they show `mixed`.
 - [common-1597][acc] Run the two sandbox checks of review 2 (2026-12-01, `~/Downloads/Leyyo-Inceleme-Raporu-2*.pdf`; the fixes are in, 2026-12-02, tested against recorded answers): PayTR (16a-20), `curl -i -X POST` with a test store's keys to `odeme/api/get-token`, `odeme/durum-sorgu` and `odeme/iade`, for a success and an error, to read the real `Content-Type`; Mollie (16b-20), a test-mode payment of 10.00 EUR, `GET /v2/payments/{id}` read for `amount`, `amountRemaining` and `amountRefunded`, then a full refund through the driver (leyyo/payment-mono, the "Tests" sections of the paytr and mollie READMEs).
 
 ### Phase 2
@@ -307,19 +306,6 @@ the settings, what changes while running, and its page on the site (site-1).
 - [common-151][low] Export the dependency graph of an application (providers, units, routes, middleware)
   as JSON and Mermaid from the registry and the container, as nestjs-spelunker and Nest Devtools
   do.
-- [common-155][low] Tidy `docs/standards.md` (found by the site session, 2026-11-22): 24 standards
-  have no `@see` in any source (AMQP 0-9-1, MQTT, Prometheus, W3C Baggage, RFC 7519, PCI DSS, ...;
-  the list is in `~/.claude/orgs/leyyo/notes/site-pipes-2026-11-20.md`): add the tag where the code
-  follows them or drop the row; the RFC 9110 row names a package `openapi` that does not exist
-  (likely `doc-openapi`).
-- [common-1774][low] Open the other doors to outside work in `@OnServe` (after common-1759,
-  2026-12-04): the HTTP server and the gRPC server listen there and the health of `@leyyo/app-infra`
-  reports started there, but these still start taking work in `@OnReady` or `@OnBootstrap`, before
-  the verify hooks and the start checks: the triggers of leyyo/flow-mono, the websocket server,
-  the runners of delayed-mono, scheduler-mono and webhook-mono, and the loops of entity-mono.
-  Done: broker, pub/sub, outbox, queue (2.0.75, queue-t318), mqtt (mqtt-t273, mqtt-t274). A
-  connection whose server sends work as soon as it opens (an MQTT persistent session's queue) opens
-  in `@OnServe` too, not only its subscribe.
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -357,12 +343,6 @@ the settings, what changes while running, and its page on the site (site-1).
 ### Security review (common-221, 2026-11-27)
 
 See `docs/security-review-2026-11.md`.
-
-- [common-1496][low] Smaller start and info points: routes answer before "application started" is
-  logged (the hub starts after the server listens); the hub's broadcast consumer reads only messages
-  after it joined, so a level change sent at start is lost (`HUB_LOGGER_SHOULD_FETCH_ON_START` needs
-  someone to answer); `/infra/info` `coreVersion` is the resolved version (leyyo-site,
-  /tutorial-production/, 2026-11-27)
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
@@ -479,7 +459,6 @@ See `docs/security-review-2026-11.md`.
 
 ## broker
 
-
 - [broker-298][low] Read the lag of the consumers at the health check on the other drivers, each in one cheap call (`WireConsumer.lag`; Kafka and memory have it since 2026-11-26): RabbitMQ the `messageCount` of a passive declare of the group's queue, NATS the `num_pending` of the consumer info, SQS `ApproximateNumberOfMessages`, Service Bus the `activeMessageCount` of the subscription; Pub/Sub has none without Cloud Monitoring. The same in leyyo/queue-mono (`WireProcessor.waiting`; BullMQ and memory have it): pg-boss the queue size, SQS its approximate count. Decide whether pubsub-mono and mqtt-mono check their readers too (the shared messaging rules).
 
 - [broker-3][acc] **AWS and Azure against real servers** (2026-11-08): `@leyyo/broker-aws` was last run
@@ -505,7 +484,6 @@ See `docs/security-review-2026-11.md`.
   25 µs over a direct publish, measured by hand).
 
 ### From the notes (user, 2026-11-17)
-
 
 ### From the NestJS comparison (user, 2026-11-22)
 
