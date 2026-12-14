@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.245 (2026-12-14)
+
+Warn when an override takes another input than its contract (common-225)
+
 ## 2.0.244 (2026-12-14)
 
 Run enrichers at the input stage and join field errors of input checks into one 422 (common-1429)

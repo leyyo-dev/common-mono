@@ -1,4 +1,5 @@
 import { callHandler } from '../asl/call.ctx.ts';
+import { developerWarnings } from '../log/developer-warnings.ts';
 import { contractNames } from '../types/contract-names.ts';
 import { FIELD_ISSUES, FieldIssueList } from '../pipeline/field-issues.ts';
 import { callSignal } from '../asl/call-signal.ts';
@@ -230,6 +231,9 @@ export function compileHandler(
     options.typedBySchema === true ||
     endpoints.some((e) => e.def.tags.includes(TYPED_BY_SCHEMA_TAG));
   const isRecordedNoInput = signature?.input !== undefined && NO_VALUE.has(signature.input);
+  if (input === undefined && signature?.input !== undefined) {
+    checkNarrowedInput(cls, member, signature.input, where);
+  }
   if (isMarkedNoInput) {
     checkNoInput(where, {
       isInputTyped: input !== undefined || (signature?.input !== undefined && !isRecordedNoInput),
@@ -1089,6 +1093,33 @@ function checkIo(facts: IoFacts): { readonly isOutputOpen: boolean } {
  * Refuses `@NoInput()` on a handler whose input is given another way.
  * @throws {DeveloperError} `leyyo.core.handler.no-input-conflict`.
  */
+/**
+ * Warns when a class takes another input than the contract it extends (common-225): TypeScript
+ * checks method parameters bivariantly, so `override create(input: NarrowDto)` of an `@HttpApi`
+ * contract taking `OrderDto` compiles, and the input pipeline would then check the narrower type
+ * the contract's clients do not know. The record of the class (`leyyo gen` writes an override's
+ * own) is compared with the nearest parent's.
+ */
+function checkNarrowedInput(cls: AnyClass, member: string, own: string, where: string): void {
+  const parent = Object.getPrototypeOf(cls) as object | null;
+  if (parent === null || parent === Function.prototype) {
+    return;
+  }
+  const contract = typeRecords.signatureOf(parent, member)?.input;
+  if (contract === undefined || contract === own) {
+    return;
+  }
+  developerWarnings.warn(
+    'leyyo.core.handler.input.narrowed',
+    `${where} takes ${own}, the method it overrides takes ${contract}`,
+    {
+      hint: 'TypeScript lets an override take another parameter type; the input pipeline checks the type of the override, so a caller that follows the contract may be refused, or the handler may read fields the contract never sends.',
+      fix: `Take the contract's type: drop the parameter type of the override (it inherits ${contract}), or change the contract. When it is on purpose, @Suppress('leyyo.core.handler.input.narrowed', 'why') on the method.`,
+    },
+    { cls, member },
+  );
+}
+
 function checkNoInput(
   where: string,
   facts: { readonly isInputTyped: boolean; readonly isRawInput: boolean },

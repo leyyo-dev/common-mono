@@ -296,7 +296,6 @@ the settings, what changes while running, and its page on the site (site-1).
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
 - [common-224][acc] Phase 2 (the user, 2026-11-28): run a first-hour test after cli-413: a developer who knows NestJS and not Leyyo writes a small service from the docs alone, without help, the screen recorded; every place they get stuck becomes a docs or default item. (the user, 2026-12-02: phase 2, done at the same time as the acc items)
-- [common-225][low] Let the contract of `@HttpApi` catch a controller that narrows its input: TypeScript checks method parameters bivariantly, so a controller may take a narrower DTO than the API without a compile error (nestia generates from the real signatures); a startup check or a lint rule.
 
 ### AI-assisted development (user, 2026-11-22)
 

@@ -63,6 +63,7 @@ import {
   inputWriteMarks,
   FIELD_ISSUES,
   FieldIssueList,
+  developerWarnings,
   UnprocessableContentError,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -1376,6 +1377,69 @@ describe('signatures from types.json', () => {
     const handler = plan('count', CountController);
     testMatch.like(await handler.invoke({ quantity: '4' }), { ok: true, body: 5 });
     testMatch.like(handler.input, { kind: 'ref', name: 'handlertest.CountLine' });
+  });
+
+  test('[common-t1937] an override that takes another input than its contract is warned about; the same input is not', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'leyyo-signature-'));
+    onTestFinished(() => {
+      packageAssets.$testReset();
+      typeRecords.$testReset();
+      developerWarnings.$testReset();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    mkdirSync(join(dir, 'leyyo'));
+    writeFileSync(
+      join(dir, 'leyyo', 'types.json'),
+      JSON.stringify({
+        version: 1,
+        package: { name: 'app' },
+        types: {
+          'handlertest.Line': { fields: { quantity: { type: 'leyyo.core.Integer' } } },
+          'handlertest.GiftLine': {
+            fields: {
+              quantity: { type: 'leyyo.core.Integer' },
+              note: { type: 'leyyo.core.PlainText' },
+            },
+          },
+        },
+        handlers: {
+          'handler-test.LineApi.add': { input: 'handlertest.Line', output: 'number' },
+          'handler-test.LineApi.keep': { input: 'handlertest.Line', output: 'number' },
+          'handler-test.GiftController.add': { input: 'handlertest.GiftLine', output: 'number' },
+          'handler-test.GiftController.keep': { input: 'handlertest.Line', output: 'number' },
+        },
+      }),
+    );
+    packageAssets.useAppDir(dir);
+    typeRecords.$testReset();
+    developerWarnings.$testReset();
+    @FqnOfSignature('handler-test.LineApi')
+    class LineApi {
+      @Post('/lines')
+      add(input: { quantity: number }): number {
+        return input.quantity;
+      }
+      @Post('/kept')
+      keep(input: { quantity: number }): number {
+        return input.quantity;
+      }
+    }
+    @Controller()
+    @FqnOfSignature('handler-test.GiftController')
+    class GiftController extends LineApi {
+      override add(input: { quantity: number; note: string }): number {
+        return input.note.length;
+      }
+      override keep(input: { quantity: number }): number {
+        return input.quantity;
+      }
+    }
+    const records = logger.$testCapture();
+    plan('add', GiftController);
+    plan('keep', GiftController);
+    const warned = records.filter((r) => r.message === 'developer warning');
+    assert.equal(warned.length, 1);
+    testMatch.like(warned[0]?.error, { code: 'leyyo.core.handler.input.narrowed' });
   });
 
   test('[common-t655] an answer typed by the recorded signature names its return type, not an @Output', async () => {
