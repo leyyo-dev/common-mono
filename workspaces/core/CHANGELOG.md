@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.233 (2026-12-14)
+
+Answer a value that is its own plain form as it is, copying from the first difference (server-534)
+
 ## 2.0.232 (2026-12-14)
 
 Take a present scalar of an optional union without a check walk first (common-1892)

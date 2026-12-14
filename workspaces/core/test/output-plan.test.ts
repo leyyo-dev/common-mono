@@ -215,11 +215,46 @@ describe('compiled output plans', () => {
       assert.notEqual(plain, NO_PLAN, type);
       assert.equal(JSON.stringify(plain), JSON.stringify(generic(value, type)), type);
     }
-    // The plan copies: the handler's objects are never the body.
-    const body = planned(parts, 'test.plan.Part[]') as unknown[];
-    assert.notEqual(body[0], parts[0]);
-    testMatch.same(body[1], { sku: 'b', flags: [] });
     assert.equal(PlanPrice.name + PlanPart.name, 'PlanPricePlanPart');
+  });
+
+  test('[common-t1919] a value that is its own plain form is answered as it is; the copy starts where it differs', () => {
+    const same = [
+      { sku: 'a', price: { cents: 5, note: null }, flags: [true], weight: 2 },
+      { sku: 'b', flags: [] },
+    ];
+    assert.equal(planned(same, 'test.plan.Part[]'), same);
+    const at = new Date('2026-12-14T08:00:00.000Z');
+    for (const [label, other] of [
+      // Keys in another order than the fields: the body keeps the order of the pipeline.
+      ['order', { flags: [], sku: 'c' }],
+      // A class instance: `JSON.stringify` might read more of it than its own keys.
+      ['instance', Object.assign(Object.create({ kept: true }) as object, { sku: 'c', flags: [] })],
+      // A nested value that differs: the copy reaches up to the list.
+      ['nested', { sku: 'c', flags: [], price: { note: 'x', cents: 5 } }],
+    ] as const) {
+      const parts: unknown[] = [same[0], other, same[1]];
+      const body = planned(parts, 'test.plan.Part[]') as unknown[];
+      assert.notEqual(body, NO_PLAN, label);
+      assert.notEqual(body, parts, label);
+      // The items before and after the one that differs are still not copied.
+      assert.equal(body[0], same[0], label);
+      assert.notEqual(body[1], other, label);
+      assert.equal(body[2], same[1], label);
+      assert.equal(JSON.stringify(body), JSON.stringify(generic(parts, 'test.plan.Part[]')), label);
+    }
+    // A field this answer leaves out, a date written as text, a list of another class.
+    const account = { name: 'a', password: 'p' };
+    const hidden = planned(account, 'test.plan.Account');
+    assert.notEqual(hidden, account);
+    testMatch.same(hidden, generic(account, 'test.plan.Account'));
+    const dates = [at];
+    assert.notEqual(planned(dates, 'date[]'), dates);
+    class Listed extends Array<number> {}
+    const listed = Listed.from([1, 2]);
+    const answered = planned(listed, 'number[]');
+    assert.notEqual(answered, listed);
+    assert.equal(Object.getPrototypeOf(answered), Array.prototype);
   });
 
   test('[common-t1911] a list whose items alternate classes answers each with its own fields and secrets', () => {

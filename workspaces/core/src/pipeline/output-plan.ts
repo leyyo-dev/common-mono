@@ -7,6 +7,12 @@ import { runPipes } from './input.ts';
 import { fieldsOf, isShape, REMOVE, type FieldSpec } from './rules.ts';
 import { variants } from './variants.ts';
 
+/** Whether `value` is a plain object: `JSON.stringify` writes its own keys and nothing else. */
+function isPlainObject(value: object): boolean {
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
 /** The plain form of an exact value, as `serialize` writes it: a date as its ISO text. */
 function plainOf(value: unknown): unknown {
   if (value instanceof Date) {
@@ -237,16 +243,27 @@ class OutputPlanImpl implements OutputPlan {
       return BAIL;
     }
     const items = value as unknown[];
-    const plain = new Array<unknown>(items.length);
+    // A list whose items are their own plain form is answered as it is; the copy starts at the
+    // first item that differs (server-534: 100 000 parts copied cost about 8 ms of the loop).
+    let plain: unknown[] | undefined =
+      Object.getPrototypeOf(items) === Array.prototype ? undefined : [];
     for (let index = 0; index < items.length; index++) {
-      const result = item(items[index], run, depth + 1);
+      const raw = items[index];
+      const result = item(raw, run, depth + 1);
       if (result === BAIL) {
         return BAIL;
       }
       // `serialize` writes an item with no plain form as `null`.
-      plain[index] = result ?? null;
+      const written = result ?? null;
+      if (plain === undefined) {
+        if (written === raw) {
+          continue;
+        }
+        plain = items.slice(0, index);
+      }
+      plain[index] = written;
     }
-    return plain;
+    return plain ?? items;
   }
 
   private _object(
@@ -269,14 +286,17 @@ class OutputPlanImpl implements OutputPlan {
       return BAIL;
     }
     const input = value as Record<string, unknown>;
-    const plain: Record<string, unknown> = {};
+    const keys = Object.keys(input);
+    // The plain form, made only once `input` is found not to be its own plain form: a plain
+    // object whose keys are its fields in their order, each going out as it is. Until then
+    // nothing is allocated, and a list of such objects is answered as it is (server-534).
+    let plain: Record<string, unknown> | undefined = isPlainObject(input) ? undefined : {};
     let given = 0;
+    let index = -1;
     for (const { name, run: step, isWritten, hasDefault } of steps) {
+      index++;
       const isOwn = Object.hasOwn(input, name);
       const raw = isOwn ? input[name] : undefined;
-      if (isOwn) {
-        given++;
-      }
       if (raw === undefined && hasDefault) {
         return BAIL;
       }
@@ -285,12 +305,40 @@ class OutputPlanImpl implements OutputPlan {
       if (result === BAIL) {
         return BAIL;
       }
-      if (result !== undefined && isWritten) {
+      if (
+        plain === undefined &&
+        (isOwn ? !isWritten || result !== raw || keys[given] !== name : result !== undefined)
+      ) {
+        plain = this._copyUntil(input, steps, index);
+      }
+      if (isOwn) {
+        given++;
+      }
+      if (plain !== undefined && result !== undefined && isWritten) {
         plain[name] = result;
       }
     }
     // A key that is no field is dropped and logged by the walk.
-    return Object.keys(input).length === given ? plain : BAIL;
+    if (keys.length !== given) {
+      return BAIL;
+    }
+    return plain ?? input;
+  }
+
+  /** The plain form of the fields before `end`, all of which went out as they are. */
+  private _copyUntil(
+    input: Record<string, unknown>,
+    steps: readonly RunStep[],
+    end: number,
+  ): Record<string, unknown> {
+    const plain: Record<string, unknown> = {};
+    for (const { name } of steps.slice(0, end)) {
+      const raw = input[name];
+      if (raw !== undefined && Object.hasOwn(input, name)) {
+        plain[name] = raw;
+      }
+    }
+    return plain;
   }
 
   /** The steps of `cls` for this answer, kept as the run's last; `null` when the plan gives up. */
