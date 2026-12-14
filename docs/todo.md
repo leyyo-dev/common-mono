@@ -789,7 +789,6 @@ controller` / `resource` import the controller in `src/main.ts` since 2026-12-03
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
-- [columnar-11][low] `docs/design.md` puts metrics out of scope; `base/src/metrics.ts` makes them.
 - [columnar-12][low] Let `insert` of `@leyyo/columnar-duckdb` fill `DATE` and `TIMESTAMP` columns
   from plain JSON values: `_appendRow` hands an ISO date text to the appender as it is (`input is
 not a DuckDBDateValue`), which ClickHouse takes (found by the site session).
@@ -1198,13 +1197,6 @@ The decisions are in `docs/design.md`; this file lists what is still to build or
   application to use it. Write it with the first leyyo Angular application (e.g. `portal-ng` of
   the products) or the org's Angular library, whichever comes first.
 
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [graphql-5][low] `docs/design.md` mentions `@defer` / `@stream` only in the gateway-bulk note (they work
-  over HTTP `multipart/mixed` and WebSocket), does not list `@GraphqlSubscription`, and shows
-  `EntityResolver(Bike)` without `@GraphqlResolver(Bike)`.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
@@ -1229,14 +1221,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [grpc-17][low] `_paramsOf` (`base/src/wire/status.ts` near 268) parses a remote `ErrorInfo` with
   `JSON.parse` unguarded; a bad one gives a native `SyntaxError` (audit 3, 1.7).
 
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [grpc-18][low] `docs/design.md` says "Plaintext only"; TLS and mutual TLS exist (`tls` in `.grpc(...)`
-  and the client options, checked by `grpcTlsTool`). It also leaves out the code-first contracts
-  (`@GrpcApi`, `@Rpc`, `ProtoNumbers`), health and reflection, `GrpcMethodOptions.each` and
-  `grpcMetrics`.
 
 ### Services defined once (user, 2026-11-19)
 
@@ -1378,11 +1362,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [llm-12][low] `base/src/host.ts` near 34 opens with `Promise.all`, so a failed start can leave
   connects running (audit 3, 1.8).
 
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [llm-13][low] `workspaces.md` writes `baseURL`; the config field is `baseUrl`.
 
 ### From the SDK list (user, 2026-11-18)
 
@@ -1879,11 +1858,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 
 ### From the notes (user, 2026-11-17)
 
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [scheduler-16][low] `docs/design.md` still says "draft ... no code yet"; every package is built.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
@@ -1919,11 +1893,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
-- [search-14][low] `docs/design.md` is out of date: it says seven drivers (16 exist); facets, highlights,
-  synonyms, analyzers and ranking out of scope (they exist); conditions joined only with AND (`or` /
-  `and` groups exist); out-of-range paging a `DeveloperError` (it is corrected; user mistakes are
-  `SearchRequestError`, 422); skipping the write wait to do (`isWaiting`, `batchSize` exist);
-  metrics out of scope (`search_operations_total` exists).
 - [search-15][low] End a `snippetWords` cut outside a tag of the text: a cut inside `</b>` leaves
   `&lt;/b` without its `&gt;` (`base/src/highlighter.ts`; safe, as it is escaped, but a broken
   token) (found by the site session).
@@ -2431,7 +2400,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
-- [timeseries-6][low] `docs/design.md` never mentions metrics; `base/src/metrics.ts` makes them.
 - [timeseries-7][low] Count the rows of `range` after `rangeTool.seriesOf` buckets them, not the raw
   points `fetch` gave: on Redis, VictoriaMetrics and the memory database (no native aggregation)
   `maxRows` refuses an aggregated query the README says fits (`base/src/base.ts`) (found by the site
@@ -2471,12 +2439,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   needs `allowExtension` in `.native(...)` and `shareOf` never shares a root with `.native(...)`.
   Sharing would need `shareOf` to compare the `.native(...)` options too (`dsr.5.5` allows it).
 
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [vector-10][low] `docs/design.md` puts metrics out of scope (they exist) and its errors table misses
-  `VectorTimeoutError`.
 
 ## webhook
 
@@ -2520,12 +2482,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 - [websocket-11][low] Make the test `websocket-t102` stable; it fails now and then (deep audit, stage 7).
 
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [websocket-12][low] `docs/design.md` writes `pubSubRelay()` once (the export is `pubsubRelay()`) and its
-  package table leaves out `@leyyo/websocket-pubsub`.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
