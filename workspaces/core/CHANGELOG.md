@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.232 (2026-12-14)
+
+Take a present scalar of an optional union without a check walk first (common-1892)
+
 ## 2.0.231 (2026-12-14)
 
 Answer literals, enums, unions of literals and dates with the compiled output plan (server-534)

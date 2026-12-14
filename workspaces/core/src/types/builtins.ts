@@ -190,6 +190,7 @@ function scalar(
   return {
     name,
     isExact: isOutput,
+    isValue: is,
     apply(value, _args, ctx) {
       if (is(value)) {
         return value;

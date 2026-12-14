@@ -93,6 +93,14 @@ export interface TypeDef {
    */
   readonly isExact?: (value: unknown) => boolean;
   /**
+   * Whether `value` is of the type as it is, on either side and in every mode, with nothing to
+   * convert: a check accepts it and a cast gives it back. A union of one present member
+   * (`T | undefined`) takes such a value at once instead of a check in a walk of its own and a cast
+   * after it (common-1892). A type without it is tried.
+   * @internal
+   */
+  readonly isValue?: (value: unknown) => boolean;
+  /**
    * The DTO class of a class type without type parameters: compiled output plans write it field
    * by field.
    * @internal
@@ -774,11 +782,7 @@ export class WalkContext {
   private _visitRef(value: unknown, node: RefNode, original: TypeNode = node): Visited {
     // The defs of the walk by node: 100 000 DTOs of three fields resolve the same three nodes
     // 300 000 times (server-534). One walk sees one registry; a later walk resolves again.
-    let def = this._defs.get(node);
-    if (def === undefined) {
-      def = this._resolve(node.name);
-      this._defs.set(node, def);
-    }
+    const def = this._defOf(node);
     const params = def.params ?? 0;
     if (node.args.length !== params) {
       const type = contractNames.labelOf(refType(node.name));
@@ -800,6 +804,16 @@ export class WalkContext {
       this.remember(value, original, result);
     }
     return result;
+  }
+
+  /** The def of a ref node, once per node and walk. */
+  private _defOf(node: RefNode): TypeDef {
+    let def = this._defs.get(node);
+    if (def === undefined) {
+      def = this._resolve(node.name);
+      this._defs.set(node, def);
+    }
+    return def;
   }
 
   private _visitLiteral(value: unknown, node: LiteralNode): Visited {
@@ -876,6 +890,16 @@ export class WalkContext {
     const [only] = present;
     if (present.length === 1 && only !== undefined && typeof value === 'object' && value !== null) {
       return this.visit(value, only);
+    }
+    // A present scalar of `T | undefined` that is a `T` as it is: the member the trials below would
+    // pick, without a check walk of its own first (common-1892).
+    if (
+      present.length === 1 &&
+      only?.kind === 'ref' &&
+      only.args.length === 0 &&
+      this._defOf(only).isValue?.(value) === true
+    ) {
+      return this.mode === 'check' ? value : this.visit(value, only);
     }
     // A union of object types picks its member by a field or a key (`docs/type-reflection.md`,
     // "Unions"), never by trying each member.

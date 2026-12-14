@@ -22,6 +22,7 @@ import {
   tryCast,
   TypeMismatchError,
   ValidationError,
+  defineLiteral,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { transformShared } from '../src/pipeline/output.ts';
@@ -162,6 +163,43 @@ describe('the problems of one input', () => {
     assert.equal(note.text, undefined);
     assert.equal(note.count, null);
     assert.equal(note.either, 'twelve');
+  });
+
+  test('[common-t1918] a present scalar of an optional union is taken as it is, and converted only when it must be', () => {
+    defineLiteral(['active', 'closed'] as const, 'test.hostile.Status', {
+      alt: { open: 'active' },
+    });
+    class Note {
+      @Field('number | undefined')
+      count?: number;
+      @Field('string | null')
+      label!: string | null;
+      @Field('boolean | undefined')
+      flag?: boolean;
+      @Field('test.hostile.Status | undefined')
+      status?: string;
+    }
+    testMatch.same(
+      parseInput<Note>({ count: 5, label: 'x', flag: false, status: 'closed' }, Note),
+      { count: 5, label: 'x', flag: false, status: 'closed' },
+    );
+    // A value that is not the member as it is still takes the conversions of the trials.
+    testMatch.same(
+      parseInput<Note>({ count: '7', label: 'y', flag: 'true', status: 'open' }, Note),
+      { count: 7, label: 'y', flag: true, status: 'active' },
+    );
+    const error = testTool.errorOf(() => parseInput({ count: 'many', label: 'z' }, Note));
+    assert.ok(error instanceof ValidationError);
+    testMatch.like(error.items, [{ path: '$.count' }]);
+    // A union's trial checks the member as it is: a value the member must convert fails it.
+    class Wrapper {
+      @Field('Array<number | undefined> | leyyo.core.PlainText')
+      item!: (number | undefined)[] | string;
+    }
+    const wrapped = testTool.errorOf(() => parseInput({ item: ['many', 'more'] }, Wrapper));
+    assert.ok(wrapped instanceof ValidationError);
+    testMatch.like(wrapped.items, [{ path: '$.item' }]);
+    assert.equal(wrapped.items.length, 1);
   });
 
   test('[common-t1856] a union no member of which fits reports its own path, not a failed trial', () => {
