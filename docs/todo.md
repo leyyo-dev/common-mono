@@ -1233,7 +1233,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   queries.
 - [graphql-9][low] Add an error filter hook, as the HTTP server has, and keep the items of an
   `isShown` 5xx in the answer (they are dropped today) (found by the site session, 2026-11-22).
-- [graphql-242][low] Take the reason of a deprecated field from `@Deprecated({ use })` of `@leyyo/core` (`deprecationReason: "Use email"`), so the schema builder needs no `@Deprecated` of `@leyyo/doc` (deprecated since doc 2.0.17); then drop the two `eslint-disable` lines of `test/schema-builder.test.ts` (found 2026-12-11).
 
 ## grpc
 
