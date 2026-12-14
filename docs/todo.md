@@ -1995,7 +1995,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 See `common-mono/docs/security-review-2026-11.md`.
 
-- [security-202][low] Keep `jwksUrl`, `kid` and `status` of `KeySetUnavailableError` out of the public params (`workspaces/jwt/src/remote-key-set.ts` near 103–212): `toPublicJSON` of core sends params to the client, so a 503 tells the internal identity provider's host, path and query and echoes the `kid`; move them to `$sensitive` and leave `reason` public. Checked 2026-12-14: every transport answers a 5xx without `isShown` hidden (`toErrorResult` of core: no params), so these params reach no client; `$sensitive` would also drop them from the log, where operators need the URL. Decide whether to keep the item.
 
 ## server
 
