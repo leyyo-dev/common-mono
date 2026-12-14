@@ -28,6 +28,14 @@ export interface HookOptions {
    * so itself, without the other knowing it. A class missing from the container is ignored.
    */
   readonly before?: readonly KeyRef[];
+  /**
+   * Runs at the same time as the concurrent hooks next to it in the stage's order (common-227),
+   * when none of them depends on another: through the container (what one injects, directly or
+   * through other classes) or through `after` / `before`. A hook without it waits for every hook
+   * before it and holds every hook after it, as before. Only the hooks of a start stage
+   * (`bootstrap`, `ready`, `verify`, `serve`); a stop runs one hook after another.
+   */
+  readonly concurrent?: boolean;
 }
 
 /**
@@ -74,6 +82,17 @@ function hookRules(
   return {
     category: 'lifecycle',
     validate(options) {
+      if (options?.concurrent === true && (stage === 'drain' || stage === 'shutdown')) {
+        throw new DeveloperError(
+          'leyyo.core.lifecycle.concurrent-stop',
+          `@${NAMES[stage]} cannot be concurrent: a stop runs one hook after another`,
+          {
+            hook: NAMES[stage],
+            hint: 'A stop shares its time between its hooks one after another (the shutdown budget) and closes what the later hooks still use; only the hooks of a start stage run together.',
+            fix: `Remove concurrent from @${NAMES[stage]}({ ... }).`,
+          },
+        );
+      }
       const timeoutMs = options?.timeoutMs;
       if (
         timeoutMs !== undefined &&

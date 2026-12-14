@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.242 (2026-12-14)
+
+Let start hooks run together with concurrent: true (common-227)
+
 ## 2.0.241 (2026-12-14)
 
 Warn once for a class defined after the start outside a unit (common-1525)

@@ -17,7 +17,7 @@ import { resolveKey } from '../di/token.ts';
 import { resolveForward } from '../registry/forward.ts';
 import { stableTopologicalSort, type OrderConstraint } from '../registry/order.ts';
 import { registry as globalRegistry, type AnyClass, type Registry } from '../registry/registry.ts';
-import { hookDefOf, hooksOf, type HookCall, type HookStage } from './hooks.ts';
+import { hookDefOf, hooksOf, type HookCall, type HookEntry, type HookStage } from './hooks.ts';
 import { callScope, runInScope } from '../handler/scope.ts';
 import { appCall, callHandler } from '../asl/call.ctx.ts';
 import { propagation } from '../asl/propagation.ts';
@@ -1269,7 +1269,15 @@ export class Lifecycle {
         ];
       }),
     );
-    for (const cls of stableTopologicalSort(base, constraints)) {
+    const sorted = stableTopologicalSort(base, constraints);
+    if (
+      !isStopping &&
+      sorted.some((cls) => hooksOf(cls, stage).some((h) => h.options.concurrent))
+    ) {
+      await this._runWaves(stage, sorted, constraints, deadline, isUnit, activationOutcome);
+      return;
+    }
+    for (const cls of sorted) {
       if (stage === 'bootstrap') {
         this._bootstrapped.add(cls);
       }
@@ -1309,6 +1317,112 @@ export class Lifecycle {
         }
       }
     }
+  }
+
+  /**
+   * Runs the hooks of a start stage in waves (common-227): the concurrent hooks next to each other
+   * in the order, none depending on another of its wave, run together; any other hook runs alone
+   * between the waves. A wave waits for all its hooks; a hook that failed fails the start with the
+   * first error in the order, after the others of its wave ended.
+   */
+  private async _runWaves(
+    stage: HookStage,
+    sorted: readonly AnyClass[],
+    constraints: readonly OrderConstraint<AnyClass>[],
+    deadline: number | StopBudget,
+    isUnit: boolean,
+    activationOutcome: Promise<boolean> | undefined,
+  ): Promise<void> {
+    const reach = this._reachOf(constraints);
+    let wave: { readonly cls: AnyClass; readonly hook: HookEntry }[] = [];
+    const flush = async (): Promise<void> => {
+      const running = wave;
+      wave = [];
+      const reports = await Promise.all(
+        running.map(({ cls, hook }) => {
+          if (stage === 'bootstrap') {
+            this._bootstrapped.add(cls);
+          }
+          const timeoutMs = this._startTimeoutOf(hook, deadline);
+          return this._invoke(stage, cls, hook.member, timeoutMs, activationOutcome);
+        }),
+      );
+      for (const report of reports) {
+        this._addReport(report, isUnit);
+      }
+      const failed = reports.find((r) => r.error !== undefined);
+      if (failed?.error !== undefined) {
+        // Thrown to the caller of `start`, which handles (and logs) it.
+        throw failed.error;
+      }
+    };
+    for (const cls of sorted) {
+      for (const hook of hooksOf(cls, stage)) {
+        const isFree =
+          hook.options.concurrent === true &&
+          wave.every((w) => w.cls !== cls && !reach(cls, w.cls) && !reach(w.cls, cls));
+        if (!isFree) {
+          await flush();
+        }
+        wave.push({ cls, hook });
+        if (hook.options.concurrent !== true) {
+          await flush();
+        }
+      }
+    }
+    await flush();
+  }
+
+  /** The time of a hook of a start stage: its own limit, never past the stage's deadline. */
+  private _startTimeoutOf(hook: HookEntry, deadline: number | StopBudget): number {
+    return deadline instanceof StopBudget
+      ? deadline.next(hook.options.timeoutMs)
+      : Math.max(
+          0,
+          Math.min(hook.options.timeoutMs ?? this._hookTimeoutMs, deadline - performance.now()),
+        );
+  }
+
+  /**
+   * Whether a class depends on another, directly or through others: through the container (what
+   * it injects) or through the `after` / `before` of the stage's hooks. Memoized per stage.
+   */
+  private _reachOf(
+    constraints: readonly OrderConstraint<AnyClass>[],
+  ): (from: AnyClass, to: AnyClass) => boolean {
+    const edges = new Map<unknown, Set<unknown>>();
+    const add = (from: unknown, to: unknown): void => {
+      const set = edges.get(from) ?? new Set();
+      set.add(to);
+      edges.set(from, set);
+    };
+    for (const c of constraints) {
+      add(c.after, c.before);
+    }
+    const memo = new Map<unknown, Set<unknown>>();
+    const closure = (from: unknown): Set<unknown> => {
+      const known = memo.get(from);
+      if (known !== undefined) {
+        return known;
+      }
+      const seen = new Set<unknown>();
+      memo.set(from, seen);
+      const queue: unknown[] = [from];
+      for (let key = queue.shift(); key !== undefined; key = queue.shift()) {
+        const next = [
+          ...(edges.get(key) ?? []),
+          ...this._container.$leyyo.dependenciesOf(key as AnyClass),
+        ];
+        for (const dep of next) {
+          if (!seen.has(dep)) {
+            seen.add(dep);
+            queue.push(dep);
+          }
+        }
+      }
+      return seen;
+    };
+    return (from, to) => closure(from).has(to);
   }
 
   /**

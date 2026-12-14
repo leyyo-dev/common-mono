@@ -274,6 +274,11 @@ export interface ContainerLeyyo {
    * (common-1526).
    */
   admit(classes: readonly AnyClass[]): void;
+  /**
+   * The keys `key` depends on directly: the deps of its factory or its alias, and what its
+   * instance read while it was created; `order` follows them.
+   */
+  dependenciesOf(key: KeyRef): readonly InjectionKey[];
 }
 
 /**
@@ -318,6 +323,7 @@ export class Container {
    */
   get $leyyo(): ContainerLeyyo {
     this._view ??= {
+      dependenciesOf: (key) => this._dependencies(this._target(key)),
       provideLate: (key, provider) => {
         this._provideLate(key, provider);
       },

@@ -11,6 +11,7 @@ import {
   Container,
   hub,
   Inject,
+  inject,
   Injectable,
   Lifecycle,
   LifecycleHookError,
@@ -1196,5 +1197,131 @@ describe('verify hooks and deferred work (common-1549, common-230)', () => {
       (await testTool.rejectionOf(failing.lifecycle.start())) instanceof LifecycleHookError,
     );
     testMatch.same(opened, []);
+  });
+});
+
+describe('concurrent hooks (common-227)', () => {
+  test('[common-t1927] concurrent hooks next to each other run together; a plain hook, an injection and after keep them apart', async () => {
+    const steps: string[] = [];
+    const work = async (name: string): Promise<void> => {
+      steps.push(`${name} start`);
+      await testTool.settle(10);
+      steps.push(`${name} end`);
+    };
+    @Injectable()
+    class Alpha {
+      @OnBootstrap({ concurrent: true })
+      async boot(): Promise<void> {
+        await work('alpha');
+      }
+    }
+    @Injectable()
+    class Beta {
+      @OnBootstrap({ concurrent: true })
+      async boot(): Promise<void> {
+        await work('beta');
+      }
+    }
+    @Injectable()
+    class Plain {
+      @OnBootstrap()
+      boot(): void {
+        steps.push('plain');
+      }
+    }
+    @Injectable()
+    class Gamma {
+      @OnBootstrap({ concurrent: true })
+      async boot(): Promise<void> {
+        await work('gamma');
+      }
+    }
+    @Injectable()
+    class Delta {
+      readonly gamma = inject(Gamma);
+      @OnBootstrap({ concurrent: true })
+      async boot(): Promise<void> {
+        await work('delta');
+      }
+    }
+    @Injectable()
+    class Epsilon {
+      @OnBootstrap({ concurrent: true, after: [Gamma] })
+      async boot(): Promise<void> {
+        await work('epsilon');
+      }
+    }
+    @Injectable()
+    class Zeta {
+      @OnBootstrap({ concurrent: true })
+      async boot(): Promise<void> {
+        await work('zeta');
+      }
+    }
+    const { lifecycle } = setup([Alpha, Beta, Plain, Gamma, Delta, Epsilon, Zeta]);
+    await lifecycle.start();
+    onTestFinished(async () => {
+      await lifecycle.stop();
+    });
+    testMatch.same(steps, [
+      'alpha start',
+      'beta start',
+      'alpha end',
+      'beta end',
+      'plain',
+      'gamma start',
+      'gamma end',
+      // Delta injects Gamma and Epsilon runs after it: a new wave, with Zeta beside them.
+      'delta start',
+      'epsilon start',
+      'zeta start',
+      'delta end',
+      'epsilon end',
+      'zeta end',
+    ]);
+  });
+
+  test('[common-t1928] a failed concurrent hook fails the start after its wave ended; a stop hook cannot be concurrent', async () => {
+    const ended: string[] = [];
+    @Injectable()
+    class Failing {
+      @OnBootstrap({ concurrent: true })
+      async boot(): Promise<void> {
+        await testTool.settle(1);
+        throw new TypeError('the broker refused');
+      }
+    }
+    @Injectable()
+    class Slow {
+      @OnBootstrap({ concurrent: true })
+      async boot(): Promise<void> {
+        await testTool.settle(10);
+        ended.push('slow');
+      }
+    }
+    @Injectable()
+    class After {
+      @OnBootstrap()
+      boot(): void {
+        ended.push('after');
+      }
+    }
+    const { lifecycle } = setup([Failing, Slow, After]);
+    const error = await testTool.rejectionOf(lifecycle.start());
+    assert.ok(error instanceof LifecycleHookError);
+    testMatch.same(ended, ['slow']);
+    assert.throws(
+      () => {
+        @Injectable()
+        class Closing {
+          @OnShutdown({ concurrent: true })
+          close(): void {
+            return undefined;
+          }
+        }
+        return Closing;
+      },
+      testMatch.error({ code: 'leyyo.core.lifecycle.concurrent-stop' }),
+    );
   });
 });

@@ -1276,6 +1276,23 @@ A member decorator that needs a class decorator (`@OnBootstrap()` and the other 
 injects it, so its hook would never run. The error names the member, its class when the stack
 holds it, and the line it was written on (`Warmer.open (src/warmer.ts:12)`) (common-1779).
 
+### Concurrent start hooks
+
+The hooks of a stage run one after another, in dependency order (`after` and `before` move them).
+A hook whose work is slow and independent (opening a connection, warming a cache) says
+`concurrent: true`, e.g. `@OnBootstrap({ concurrent: true })`: the concurrent hooks next to each
+other in that order run together, as long as none of them depends on another, through the
+container (what one injects, directly or through other classes) or through `after` / `before`.
+A hook without it waits for every hook before it and holds every hook after it, so code that
+relies on the order without declaring it keeps working (common-227).
+
+- Only the start stages take it (`bootstrap`, `ready`, `verify`, `serve`); a stop runs one hook
+  after another within its shared time, and `@OnDrain` or `@OnShutdown` with `concurrent` fails
+  at the definition (`leyyo.core.lifecycle.concurrent-stop`).
+- Each hook keeps its own time limit. A wave waits for all its hooks; one that failed fails the
+  start with the first error in the order once its wave ended, and no later hook runs
+  (common-t1927, common-t1928).
+
 ## Shutdown signals
 
 Node.js ends a process at once on `SIGTERM` when nothing listens to it, so a consumer would never
