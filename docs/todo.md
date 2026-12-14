@@ -314,7 +314,6 @@ the settings, what changes while running, and its page on the site (site-1).
   - leyyo/legacy-mono and leyyo/scanner-mono open on the first use since 2026-12-02 (`eager`,
     `LEGACY_EAGER`, `SCANNER_EAGER`) but have no `connectionScope`; decide with the edge provider
     whether their drivers take `request` (the user, 2026-11-28: none before it).
-- [common-219][low] Mark every Node.js-only package (a keyword and a line in its README) so the site and `leyyo doctor` can tell (`docs/edge.md`, "Node.js only by nature").
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 

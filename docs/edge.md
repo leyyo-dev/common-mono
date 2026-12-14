@@ -115,8 +115,12 @@ superagent and undici clients; pooled TCP and native drivers (ioredis, redis, me
 couchbase, mssql, oracle, `node:sqlite`, duckdb, cassandra, bigtable, spanner, gRPC-based drivers,
 kafka on librdkafka, bullmq, pg-boss); email-smtp; all of legacy-mono; the MQTT broker (aedes);
 grpc-js and connect-node; llm-ollama; pino; app-otel's `--import` loader; the graceful drain and
-shutdown; the CLIs, editor and test tooling. Each is marked in its package (a keyword and its
-README), so the site and `leyyo doctor` can tell.
+shutdown; the CLIs, editor and test tooling. Each is marked in its package (leyyo rule `key.1.8`,
+2026-12-14): the keyword `node-only` and a README line under the stability line, `Runtime: Node.js
+only (<reason>).`. `leyyo doctor` tells such a package from what it depends on (a library of this
+list, or a leyyo package marked so, as a dependency or a required peer; an optional peer is the
+application's choice) and from its role (a `-sqlite` driver, server-node, legacy, a CLI, a
+`-testing` package), and its `--fix` writes both; 97 packages carried it then.
 
 ## Defects found on the way
 
