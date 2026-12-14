@@ -2601,4 +2601,3 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### Edge readiness (user, 2026-11-22)
 
 - [widecolumn-21][low] Add a driver over the Astra Data API for edge (`docs/edge.md`, "After 1.0").
-- [delayed-78][low] Mount delayed jobs from the application's container (`containerOf(this).classesBy(def)`), not the registry (`delayed-jobs.ts` near 356, `job-catalog.ts` near 91), as common-152 and common-156 did for the other hosts (found 2026-11-28).
