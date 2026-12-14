@@ -387,7 +387,9 @@ See `docs/security-review-2026-11.md`.
   skips the date check of `plainOf` and a field met in the order of `Object.keys` skips its
   `hasOwn`; 100 000 parts 8.6 -> 6.4 ms (`JSON.stringify` of them 8.3). Reading the keys with
   `for…in` instead of `Object.keys` saves the array an item but was slower (about 10 ms), so the
-  7 MB of keys stay.
+  7 MB of keys stay. Writing the JSON from the plan instead of `JSON.stringify` (as
+  fast-json-stringify does) is 3 to 4 times slower on Node 26: 24–34 ms against 8.8 for the same
+  100 000 parts; not built.
   Later the same day: `asl.run` makes the maps of `suggest`, `memo` and `freeze` at their first use
   (2530 -> 2010 bytes a run, common-t1922) and `asl.capture` takes the core's own store (see
   server-532); a request of the memory server 10.8 -> 9.0 KB and 7.5 -> 6.4 µs against core
