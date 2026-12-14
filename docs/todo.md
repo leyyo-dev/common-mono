@@ -1716,7 +1716,6 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
 
 See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocation flag found there is protect-3.
 
-- [protect-50][low] Stop protecting with an expired default key after a grace period: `_default` falls back to the expired candidates (`key-ring.ts` near 377–382) and warns once per key (near 253–263), so while refreshes keep failing new payloads go under a key past its lifetime with no end. Throw `ProtectionKeyNotFoundError` once the default key is expired by more than a set time (`renewBeforeMs`), and warn periodically.
 
 ### Stores (the user, 2026-12-07)
 
