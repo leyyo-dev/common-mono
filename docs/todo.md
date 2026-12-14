@@ -47,12 +47,11 @@ is in `docs/STATUS.md`.
 #### core
 
 - Found by leyyo-site (2026-11-28): the order cannot work with the publish tools as they are: `npm run build` starts with `rimraf dist` and every publish path builds again (`x:prepublish`, `mono-publish.cjs`, `leyyo publish`), so a `dist/leyyo.coverage.json` written before is deleted. Let the publish tools run `leyyo-build coverage` after their build (or `build` run it, skipping without a summary).
-- [cli-652][low] Apply a base class's `@ClearProto` rules when `leyyo gen` reads the inherited `@On...` methods of a lazy class (common-1475's leftover, 2026-12-02): the registry drops the entries they clear, the generated records keep them.
 - [common-1665][low] Add `@Lazy()` to websocket gateways (the same `lazyHost` shape as controllers), then gRPC and GraphQL handlers, whose schema is built at start from the classes (common-1475's leftover, 2026-12-02).
 
 #### cli
 
-- [cli-468][low] Bring the template of `leyyo new <name> --mono` up to the rules (found with leyyo/delayed-mono, 2026-11-25): without `--scope` the packages are named `delayed`, not `@leyyo/delayed`; `leyyo g fqn` writes `defineNamespace('delayed')` instead of `leyyo.delayed`; `knip.json` lacks `ignoreDependencies: ["vitest"]` for a base package with `/testing`; and its hook runs no `leyyo gen --check`, so a library with `@Lazy()` classes is never checked for stale records (common-1475's leftover, 2026-12-02).
+- [cli-468][low] Bring the template of `leyyo new <name> --mono` up to the rules (found with leyyo/delayed-mono, 2026-11-25): without `--scope` the packages are named `delayed`, not `@leyyo/delayed`; `leyyo g fqn` writes `defineNamespace('delayed')` instead of `leyyo.delayed`; and its hook runs no `leyyo gen --check`, so a library with `@Lazy()` classes is never checked for stale records (common-1475's leftover, 2026-12-02). Checked 2026-12-14: the template makes no `/testing` folder and leyyo/delayed-mono keeps its suite in a `testing` workspace, so the `knip` part is gone. Left, each a decision of the user: the default scope and namespace when `--scope` is not given (a project outside the org is not `@leyyo`), and whether the hook (one content for every repo, checked by `leyyo doctor`) or `leyyo guard` runs `leyyo gen --check`.
 - [cli-459][low] See `BucketSftpConfig` (leyyo/bucket-mono `workspaces/sftp/src/config/sftp.config.ts:37`,
   `forkConfig`) as a fork in the manifest's class chain, like the 16 other `forkConfig` sections;
   its base is probably not exported, so the site can't link the forked keys.
@@ -736,10 +735,6 @@ manifest`).
 - [cli-31][low] Let applications write CLI commands on the DI container (a command stereotype with
   typed options from a DTO, run as `node dist/main.js <command>`), as nest-commander does; the
   arguments of `leyyo` itself are parsed by hand (`workspaces/base/src/commands.ts` near 1144).
-- [cli-705][low] Catch a decorator on the wrong target before the start (nvl-37, through the
-  vs-nestjs session 2026-12-03): `@Get` on a class compiles with some TypeScript settings and fails
-  only when the class is decorated. Add the check to `leyyo doctor` and the lint rules of
-  `leyyo new` (route, `@Field`, `@Inject` decorators each on the targets they take).
 
 ### Moved from common (2026-11-22)
 
@@ -1382,9 +1377,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 ## i18n
-
-- [i18n-141][mid] Finish the variations from the call's fields (`@leyyo/i18n-client` 2.0.19 reads `variations: { tenant: 'tenant', device: 'client.device' }` from the call, once per call, and fails `configure` on an unknown or `pii` field; the user, 2026-12-11). Left:
-  - A dimension on a `propagate` field gives the same texts in every service the call passes; on another field only where the call enters, which `leyyo doctor` warns about (with cli-727's flags in the manifest).
 
 - [i18n-2][low] Add plural texts: a text that takes a `count` and has one form per plural category of
   the language (`one`, `other`, and `few`, `many`, `two`, `zero` where the language has them),
