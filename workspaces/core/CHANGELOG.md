@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.238 (2026-12-14)
+
+Name the alias that gave a wrong config value in its error, not the field's key
+
 ## 2.0.237 (2026-12-14)
 
 Tidy docs/standards.md and tag the standards (common-155); note when a route answers before the start line (common-1496); close common-1687 and common-1774

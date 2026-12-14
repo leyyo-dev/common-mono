@@ -100,6 +100,30 @@ describe('sections on demand', () => {
     );
   });
 
+  test('[common-t1924] a wrong value read through an alias names the alias, the key that was set', () => {
+    config.load({
+      sources: [
+        testTool.source(
+          { AT_SQL_PG_HOST: 'db.local', AT_SQL_PG_PASSWORD: 'p', AT_DB_PORT: 'abc' },
+          'env',
+        ),
+      ],
+    });
+    let error: unknown;
+    try {
+      config.get(SqlPgConfig);
+    } catch (e) {
+      error = e;
+    }
+    assert.ok(error instanceof ConfigLoadError);
+    const messages = error.items.map((i) => i.message);
+    assert.ok(
+      messages.some((m) => m.startsWith('AT_DB_PORT:')),
+      messages.join('; '),
+    );
+    assert.ok(!messages.some((m) => m.startsWith('AT_SQL_PG_PORT:')), messages.join('; '));
+  });
+
   test('[common-t307] clear their secrets when they are built', () => {
     const env = testTool.source({ AT_SQL_PG_HOST: 'db.local', AT_SQL_PG_PASSWORD: 'p' }, 'env');
     config.load({ sources: [env] });

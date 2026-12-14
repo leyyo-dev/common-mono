@@ -1277,8 +1277,9 @@ export class ConfigEngine {
       if (plan.path[0] !== undefined && fromPath.has(plan.path[0])) {
         continue;
       }
-      pathKey.set(`$.${plan.path.join('.')}`, plan.key);
       const { found: given, alias, shadowed } = this._lookupPlan(plan);
+      // An error names the key that gave the value: the alias the user set, not the field's key.
+      pathKey.set(`$.${plan.path.join('.')}`, alias ?? plan.key);
       // Two keys that are each other's alias stand in for each other when one is missing; set
       // both, they may differ on purpose (NODE_ENV and DEPLOY_ENV), so that is no warning.
       const isMutual = section.keys.some(
@@ -1311,7 +1312,7 @@ export class ConfigEngine {
       }
       let value: unknown;
       try {
-        value = prepare(given.value, plan.field, plan.key);
+        value = prepare(given.value, plan.field, alias ?? plan.key);
       } catch (e) {
         problems.push(BaseError.cast(e));
         continue;
