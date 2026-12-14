@@ -42,7 +42,7 @@ is in `docs/STATUS.md`.
 #### core
 
 - Found by leyyo-site (2026-11-28): the order cannot work with the publish tools as they are: `npm run build` starts with `rimraf dist` and every publish path builds again (`x:prepublish`, `mono-publish.cjs`, `leyyo publish`), so a `dist/leyyo.coverage.json` written before is deleted. Let the publish tools run `leyyo-build coverage` after their build (or `build` run it, skipping without a summary).
-- [common-1665][low] Add `@Lazy()` to websocket gateways (the same `lazyHost` shape as controllers), then gRPC and GraphQL handlers, whose schema is built at start from the classes (common-1475's leftover, 2026-12-02).
+- [common-1665][low] Add `@Lazy()` to gRPC and GraphQL handlers, whose schema is built at start from the classes (common-1475's leftover, 2026-12-02; WebSocket controllers take it since 2026-12-14, kind `ws-controller`).
 
 #### cli
 
