@@ -802,8 +802,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the notes (user, 2026-11-17)
 
-- [cqrs-2][low] `queue/src/cqrs-queue-worker.ts` near 94 calls `commands.receive(...)` without a
-  `signal`, and nothing warns when a worker has no `authorize` (audit 3, L12, L17).
 
 ## delayed
 
@@ -2406,8 +2404,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the notes (user, 2026-11-17)
 
-- [util-2][low] `enveloper/src/enveloper.ts` near 125 checks `mapped instanceof Promise`, so a non-native
-  thenable slips through; use `_isPromise` (audit 3, S2).
 
 ## vector
 
