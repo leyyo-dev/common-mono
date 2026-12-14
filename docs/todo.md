@@ -289,9 +289,6 @@ the settings, what changes while running, and its page on the site (site-1).
   Telegram, WhatsApp Business); a notification class with its template (leyyo/template-mono), sent
   at once or through a queue.
 
-### From the NestJS comparison (user, 2026-11-22)
-
-
 ### Edge readiness (user, 2026-11-22)
 
 - [common-217][low] Add the small portable helpers to leyyo/core and use them in every repository (`docs/edge.md`, "After 1.0"): a `timerTool` whose `unref` does nothing where timers are numbers, `ReturnType<typeof setTimeout>` instead of `NodeJS.Timeout`, `TextEncoder`/`Uint8Array` helpers instead of `Buffer` inside, a crypto port (WebCrypto on edge), a pure `isIP`, `queueMicrotask` instead of `process.nextTick`, the global `performance`, an own table instead of `STATUS_CODES` of `node:http`, and `exports` conditions that keep the `node:*` imports of core out of edge bundles.
