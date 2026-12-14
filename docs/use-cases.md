@@ -3054,3 +3054,32 @@ async signIn(input: SignInDto, ctx: HandlerContext): Promise<void> {
 - A forgotten step is found by the developer, not by an attacker.
 
 **caller-u395** caller-t393, caller-t394
+
+## A WebSocket opened from another site with the user's cookies (2026-12-14)
+
+**Situation.** A trading app keeps its users signed in with a session cookie and streams orders
+over a WebSocket. A page on another site opens `new WebSocket('wss://app.example/ws')`: the
+browser sends the app's cookies with the upgrade, and the page reads and writes the user's
+socket (cross-site WebSocket hijacking). The upgrade is a GET, so CSRF tokens and checks of the
+methods that change something do not see it.
+
+**In NestJS.** The gateway gets the handshake; checking `Origin` is left to the application
+(`verifyClient` of ws, `allowRequest` or `cors` of Socket.IO), and a gateway without it accepts
+every page.
+
+**What Leyyo offers.** With `@CallerOriginCheck()` on and `CALLER_ORIGIN_SHOULD_REFUSE=true`, a
+WebSocket from a host that is not in `CALLER_ORIGIN_KNOWN` is refused with `UnknownOriginError`
+(403), at the connection and at every message; a client that is no browser sends no `Origin` and
+passes. `CALLER_ORIGIN_SHOULD_ALLOW_ONLY_KNOWN=true` holds every call to the same list.
+
+```text
+CALLER_ORIGIN_KNOWN=*.app.example
+CALLER_ORIGIN_SHOULD_REFUSE=true
+```
+
+**What it brings.**
+
+- The socket hole closed by the same list of hosts as the HTTP calls, without code per gateway.
+- An allow-list for every call when a service has only its own front ends.
+
+**caller-u400** caller-t398, caller-t399

@@ -577,7 +577,6 @@ See `docs/security-review-2026-11.md`.
 
 See `common-mono/docs/security-review-2026-11.md`.
 
-- [caller-218][low] Add an allow-list mode to the origin check (`allowOnly: 'known'`) and make a WebSocket upgrade require a known or local `Origin`: `CallerOriginCheck` refuses only `forbidden` hosts, and an upgrade is a GET (a safe method), so cross-site WebSocket hijacking is not covered.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
