@@ -1,4 +1,5 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test } from 'vitest';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { strict as assert } from 'node:assert';
 import {
   DeveloperError,
@@ -75,6 +76,29 @@ describe('contexts', () => {
     });
   });
 
+  test("[common-t1922] a fork starts with the values the caller suggested and the frozen keys, and never changes the parent's", () => {
+    const region = token<string>('unit-test.asl.Region');
+    asl.run('http', () => {
+      asl.$leyyo.suggest(TENANT, 'from-caller');
+      asl.set(region, 'eu');
+      asl.$leyyo.freeze(region);
+      asl.fork('event', () => {
+        assert.equal(asl.find(TENANT), 'from-caller');
+        assert.equal(asl.$leyyo.isFrozen(region), true);
+        asl.$leyyo.suggest(TENANT, 'inner');
+        asl.set(TENANT, 'local');
+        asl.$leyyo.freeze(TENANT);
+        assert.equal(asl.$leyyo.isFrozen(TENANT), true);
+        asl.fork('event', () => {
+          assert.equal(asl.$leyyo.isFrozen(TENANT), true);
+        });
+      });
+      assert.equal(asl.find(TENANT), 'from-caller');
+      assert.equal(asl.$leyyo.isFrozen(TENANT), false);
+      testMatch.like(asl.snapshot(), { values: { [TENANT.fqn]: 'from-caller' } });
+    });
+  });
+
   test('[common-t235] makes correlation and context ids, and lets both be replaced', () => {
     asl.run('http', () => {
       assert.match(asl.correlationId ?? '', /^[0-9a-f-]{36}$/);
@@ -95,6 +119,31 @@ describe('contexts', () => {
     assert.equal(
       asl.run('event', () => asl.correlationId, { correlationId: 'given' }),
       'given',
+    );
+  });
+
+  test('[common-t1923] capture keeps the context of a library that carries it, and only while it does', () => {
+    const own = new AsyncLocalStorage<string>();
+    const remove = asl.carry({
+      capture: () => own.getStore(),
+      run: (value, work) => (value === undefined ? own.exit(work) : own.run(value, work)),
+    });
+    onTestFinished(remove);
+    const taken = own.run('span-1', () => asl.run('http', () => asl.capture()));
+    assert.equal(
+      own.run('span-2', () => taken(() => own.getStore())),
+      'span-1',
+    );
+    const outside = own.run('span-3', () => asl.capture());
+    assert.deepEqual(
+      asl.run('http', () => outside(() => [own.getStore(), asl.isActive])),
+      ['span-3', false],
+    );
+    remove();
+    const plain = own.run('span-4', () => asl.run('http', () => asl.capture()));
+    assert.equal(
+      own.run('span-5', () => plain(() => own.getStore())),
+      'span-5',
     );
   });
 

@@ -937,6 +937,7 @@ export { PiiMasker, piiMasker } from './pipeline/pii-masker.ts';
 export {
   Asl,
   asl,
+  type AslCarrier,
   type AslKind,
   type ContextId,
   type RunOptions,

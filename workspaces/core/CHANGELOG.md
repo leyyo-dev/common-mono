@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.235 (2026-12-14)
+
+asl.capture takes the core's own store; asl.carry for the contexts of other libraries (common-1892)
+
 ## 2.0.234 (2026-12-14)
 
 Cut the garbage of a request: header reads, union members, small walks, trailing field deletes (common-1892)

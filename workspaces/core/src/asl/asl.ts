@@ -22,9 +22,10 @@ interface Frame {
   /** Values set in this service (`asl.set`, a rule set); they win over `inbound`. */
   readonly values: Map<Token<unknown>, unknown>;
   /** Values suggested by the caller (`propagation.fromHeaders`); read only where no local one is. */
-  readonly inbound: Map<Token<unknown>, unknown>;
-  readonly memo: Map<Token<unknown>, unknown>;
-  readonly frozen: Set<Token<unknown>>;
+  inbound: Map<Token<unknown>, unknown> | undefined;
+  /** `memo`'s values; made at the first one, as `inbound` and `frozen` are (common-1892). */
+  memo: Map<Token<unknown>, unknown> | undefined;
+  frozen: Set<Token<unknown>> | undefined;
   /**
    * The values seen as personal data in this call, shared with the contexts it forks, so they
    * mask its logs only and go with it (`knownPii`); made on the first one.
@@ -36,6 +37,21 @@ interface Frame {
 
 /** The kind of the startup and shutdown context, whose personal data values belong to the process. */
 const PROCESS_KIND = 'app';
+
+/**
+ * The async context of another library that work run through `asl.capture` keeps: an
+ * OpenTelemetry context manager, an application's own `AsyncLocalStorage`. `capture` reads its
+ * value in the active context; `run` runs work with that value later.
+ */
+export interface AslCarrier<V = unknown> {
+  /** The library's value in the active context. */
+  capture(): V;
+  /** Runs `work` with a value `capture` gave. */
+  run<R>(value: V, work: () => R): R;
+}
+
+/** Runs work as it is: what `capture` gives where no context is active and nothing is carried. */
+const RUN_AS_IS = <R>(work: () => R): R => work();
 
 /** Options of `asl.run`. */
 export interface RunOptions {
@@ -118,9 +134,9 @@ export class Asl implements CallScope {
       freeze: (key) => {
         this._freeze(key);
       },
-      isFrozen: (key) => this._storage.getStore()?.frozen.has(key) ?? false,
+      isFrozen: (key) => this._storage.getStore()?.frozen?.has(key) ?? false,
       suggest: (key, value) => {
-        this._frame(`suggest ${key.fqn}`).inbound.set(key, value);
+        (this._frame(`suggest ${key.fqn}`).inbound ??= new Map()).set(key, value);
         this._learn(key, value);
       },
       callPii: (create) => this._callPii(create),
@@ -129,6 +145,8 @@ export class Asl implements CallScope {
   }
 
   private readonly _storage = new AsyncLocalStorage<Frame>();
+  /** The contexts of other libraries that `capture` keeps (`carry`); replaced, never changed. */
+  private _carriers: readonly AslCarrier[] = [];
   private _nextContextId: () => ContextId = nextNumber;
   private _nextCorrelationId: () => string = randomUUID;
   /** Keys whose values are personal data (rule `pii` of `defineAslRules`). */
@@ -209,9 +227,9 @@ export class Asl implements CallScope {
       parentIds: undefined,
       correlationId: options.correlationId ?? this._nextCorrelationId(),
       values: new Map(options.values),
-      inbound: new Map(),
-      memo: new Map(),
-      frozen: new Set(),
+      inbound: undefined,
+      memo: undefined,
+      frozen: undefined,
       pii: { values: undefined },
       waitUntil: options.waitUntil ?? this._storage.getStore()?.waitUntil,
     };
@@ -240,9 +258,9 @@ export class Asl implements CallScope {
       parentIds: Object.freeze([...(parent.parentIds ?? []), parent.contextId]),
       correlationId: parent.correlationId,
       values: new Map(parent.values),
-      inbound: new Map(parent.inbound),
-      memo: new Map(),
-      frozen: new Set(parent.frozen),
+      inbound: parent.inbound === undefined ? undefined : new Map(parent.inbound),
+      memo: undefined,
+      frozen: parent.frozen === undefined ? undefined : new Set(parent.frozen),
       pii: parent.pii,
       waitUntil: parent.waitUntil,
     };
@@ -270,8 +288,36 @@ export class Asl implements CallScope {
    * callback a plain closure that runs through it.
    */
   capture(): <R>(work: () => R) => R {
-    const snapshot = AsyncLocalStorage.snapshot();
-    return (work) => snapshot(work);
+    const frame = this._storage.getStore();
+    const storage = this._storage;
+    const carriers = this._carriers;
+    // The core's own store alone, without `AsyncLocalStorage.snapshot` (an `AsyncResource` a
+    // capture): 0.03 against 0.59 µs and 180 against 610 bytes (common-1892, 2026-12-14). Other
+    // libraries' contexts go along only through `carry`.
+    if (carriers.length === 0) {
+      return frame === undefined ? RUN_AS_IS : (work) => storage.run(frame, work);
+    }
+    const values = carriers.map((c) => c.capture());
+    return <R>(work: () => R): R => {
+      const run = carriers.reduceRight<() => R>(
+        (inner, carrier, index) => () => carrier.run(values[index], inner),
+        work,
+      );
+      return frame === undefined ? storage.exit(run) : storage.run(frame, run);
+    };
+  }
+
+  /**
+   * Makes the work run through `capture` keep the context of another library too (an
+   * OpenTelemetry context manager does it in `@leyyo/app-otel`); the returned function removes
+   * it. The core's own context goes along without it.
+   */
+  carry<V>(carrier: AslCarrier<V>): () => void {
+    const added = carrier as AslCarrier;
+    this._carriers = [...this._carriers, added];
+    return () => {
+      this._carriers = this._carriers.filter((c) => c !== added);
+    };
   }
 
   /** Ties a callback to the active context, for libraries that would lose it (event emitters...). */
@@ -286,7 +332,7 @@ export class Asl implements CallScope {
    */
   set<T>(key: Token<T>, value: T): void {
     const frame = this._frame(`set ${key.fqn}`);
-    if (frame.frozen.has(key)) {
+    if (frame.frozen?.has(key) === true) {
       throw new DeveloperError(
         'leyyo.core.asl.set-once',
         `${key.fqn} can be set only once in a context`,
@@ -350,7 +396,7 @@ export class Asl implements CallScope {
    * @internal
    */
   private _freeze(key: Token<unknown>): void {
-    this._frame(`freeze ${key.fqn}`).frozen.add(key);
+    (this._frame(`freeze ${key.fqn}`).frozen ??= new Set()).add(key);
   }
 
   /**
@@ -362,14 +408,14 @@ export class Asl implements CallScope {
     if (frame === undefined) {
       return undefined;
     }
-    return (frame.values.has(key) ? frame.values.get(key) : frame.inbound.get(key)) as
+    return (frame.values.has(key) ? frame.values.get(key) : frame.inbound?.get(key)) as
       T | undefined;
   }
 
   /** Whether the active context holds the key, set locally or suggested by the caller. */
   has(key: Token<unknown>): boolean {
     const frame = this._storage.getStore();
-    return frame !== undefined && (frame.values.has(key) || frame.inbound.has(key));
+    return frame !== undefined && (frame.values.has(key) || frame.inbound?.has(key) === true);
   }
 
   /**
@@ -378,14 +424,14 @@ export class Asl implements CallScope {
    */
   get<T>(key: Token<T>): T {
     const frame = this._frame(`get ${key.fqn}`);
-    if (!frame.values.has(key) && !frame.inbound.has(key)) {
+    if (!frame.values.has(key) && frame.inbound?.has(key) !== true) {
       throw new DeveloperError('leyyo.core.asl.missing-value', `${key.fqn} is not set`, {
         key: key.fqn,
         hint: 'asl.get(...) needs the value; nothing set it in the active context or in a parent one.',
         fix: `Use asl.find(${key.fqn}) when it may be missing, or set it earlier in the call: asl.set(token, value).`,
       });
     }
-    return (frame.values.has(key) ? frame.values.get(key) : frame.inbound.get(key)) as T;
+    return (frame.values.has(key) ? frame.values.get(key) : frame.inbound?.get(key)) as T;
   }
 
   /**
@@ -396,19 +442,20 @@ export class Asl implements CallScope {
    */
   memo<T>(key: Token<T>, compute: () => T): T {
     const frame = this._frame(`memo ${key.fqn}`);
-    if (!frame.memo.has(key)) {
+    const memo = (frame.memo ??= new Map());
+    if (!memo.has(key)) {
       const value = compute();
-      frame.memo.set(key, value);
+      memo.set(key, value);
       if (value instanceof Promise) {
         value.catch(() => {
           // Only the failed promise is forgotten, never a later one.
-          if (frame.memo.get(key) === value) {
-            frame.memo.delete(key);
+          if (memo.get(key) === value) {
+            memo.delete(key);
           }
         });
       }
     }
-    return frame.memo.get(key) as T;
+    return memo.get(key) as T;
   }
 
   /**
@@ -421,7 +468,7 @@ export class Asl implements CallScope {
     if (frame === undefined) {
       return {};
     }
-    const values = [...frame.inbound, ...frame.values]
+    const values = [...(frame.inbound ?? []), ...frame.values]
       .filter(([k]) => k.snapshot !== 'omit')
       .map(([k, v]): [string, unknown] => [k.fqn, k.snapshot === 'mask' ? '***' : v]);
     return Object.freeze({
