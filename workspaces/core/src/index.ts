@@ -395,6 +395,15 @@ export {
   type UnitLoadedEvent,
   type UnitLoadedListener,
 } from './catalog/catalog.ts';
+export {
+  appGraph,
+  type AppGraph,
+  type AppGraphBuilder,
+  type AppGraphContributor,
+  type AppGraphData,
+  type AppGraphEdge,
+  type AppGraphNode,
+} from './di/app-graph.ts';
 export { lazyEntry, type LazyEntry } from './catalog/lazy-entry.ts';
 export { Lazy, lazyMode, type LazyMode, type LazyRecord } from './catalog/lazy.ts';
 export {

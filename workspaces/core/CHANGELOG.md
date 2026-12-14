@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.243 (2026-12-14)
+
+Export the dependency graph of an application as JSON and Mermaid: appGraph (common-151)
+
 ## 2.0.242 (2026-12-14)
 
 Let start hooks run together with concurrent: true (common-227)

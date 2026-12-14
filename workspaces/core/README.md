@@ -2716,6 +2716,29 @@ valueDisplays.find('com.acme.Country', 'TR'); // { icon: 'flag-tr', bgColor: '#e
 - The fields change nothing of the type: cast, the schema and the texts of the values stay as
   they are.
 
+## The dependency graph: `appGraph`
+
+`appGraph.of(container?)` gives the graph of the application (the global container by default)
+as plain data, `{ nodes, edges }`, for tools and docs, and `appGraph.toMermaid(graph)` draws it as
+a Mermaid `flowchart LR`, as nestjs-spelunker and Nest Devtools do for NestJS (common-151):
+
+```ts
+await lifecycle.start();
+writeFileSync('graph.json', JSON.stringify(appGraph.of()));
+writeFileSync('graph.mmd', appGraph.toMermaid(appGraph.of()));
+```
+
+- Nodes by `kind`: `provider` (every key of the container: what `provide` gave and every
+  `@Injectable` class it sees), `unit`, `entry` (an entry of a unit whose class is not loaded),
+  `middleware` (by its FQN), and what a package contributes (`route`). An `id` is
+  `<kind>:<label>`, the label the FQN of the class or decorator, the token's name or the route.
+- Edges from the node that needs to the node it needs: `injects`, `contains` (a unit and its
+  entries), `uses` (a middleware on a class, with `member` for one on a method).
+- What one injects is known once its instance was created, so read it after the start.
+- A package adds what only it knows with `appGraph.contribute((builder, container) => { ... })`
+  (`builder.node`, `builder.edge`, `builder.keyNode`); it returns the function that removes it
+  (common-t1929, common-t1930).
+
 ## Unions
 
 A union of object types picks its member by a field or by a key, never by trying each member, and

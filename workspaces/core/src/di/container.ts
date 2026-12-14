@@ -279,6 +279,11 @@ export interface ContainerLeyyo {
    * instance read while it was created; `order` follows them.
    */
   dependenciesOf(key: KeyRef): readonly InjectionKey[];
+  /**
+   * The keys this container knows: those given with `provide` and the `@Injectable` classes it
+   * sees, each once, in that order.
+   */
+  keys(): readonly InjectionKey[];
 }
 
 /**
@@ -324,6 +329,9 @@ export class Container {
   get $leyyo(): ContainerLeyyo {
     this._view ??= {
       dependenciesOf: (key) => this._dependencies(this._target(key)),
+      keys: () => [
+        ...new Set<InjectionKey>([...this._providers.keys(), ...this.classesBy(injectableDef)]),
+      ],
       provideLate: (key, provider) => {
         this._provideLate(key, provider);
       },
