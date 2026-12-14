@@ -1174,8 +1174,6 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
 
 ### From the notes (user, 2026-11-17)
 
-- [graphdb-9][low] dgraph parses an answer with `JSON.parse` unguarded (`dgraph/src/dgraph.ts` near 135); a
-  non-JSON 2xx becomes a native `SyntaxError` (defect catalog D5).
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -1881,8 +1879,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 
 ### From the notes (user, 2026-11-17)
 
-- [search-12][low] manticore parses a 2xx answer with `JSON.parse` unguarded (`manticore/src/manticore.ts`
-  near 541) (audit 3, L6; defect catalog D5).
 - [search-13][acc] Test `search-t258` fails on a real Atlas cluster, also at HEAD; fix it and rerun the suite
   on the account (deep audit).
 
