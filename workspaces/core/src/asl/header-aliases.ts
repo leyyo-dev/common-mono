@@ -64,6 +64,11 @@ export interface HeaderAliases {
   $testReset(): void;
 }
 
+/** The value of a header, or the first of a list. */
+function firstOf(raw: string | readonly string[] | undefined): string | undefined {
+  return typeof raw === 'string' ? raw : raw?.[0];
+}
+
 class HeaderAliasesImpl implements HeaderAliases {
   private _names = new Set(OWN_NAMES);
   private _renames = new Map<string, string>();
@@ -123,9 +128,21 @@ class HeaderAliasesImpl implements HeaderAliases {
 
   find(headers: HeaderBag, name: string): string | undefined {
     const plain = name.toLowerCase();
+    // Servers keep incoming names in lower case (`node:http`, Fastify, the edge adapters): the
+    // plain name is one lookup, and a request reads several headers (common-1892).
+    const direct = Object.hasOwn(headers, plain) ? firstOf(headers[plain]) : undefined;
+    if (direct !== undefined) {
+      return direct;
+    }
+    // The `X-` form of any name asked for, so a header renamed in config (`CORRELATION_HEADER`)
+    // is read in its `X-` form too. `for...in` and one `X-` name: no array or text per header.
+    const prefixed = `${X_PREFIX}${plain}`;
     let alias: string | undefined;
-    for (const [key, raw] of Object.entries(headers)) {
-      const value = typeof raw === 'string' ? raw : raw?.[0];
+    for (const key in headers) {
+      if (!Object.hasOwn(headers, key)) {
+        continue;
+      }
+      const value = firstOf(headers[key]);
       if (value === undefined) {
         continue;
       }
@@ -133,12 +150,7 @@ class HeaderAliasesImpl implements HeaderAliases {
       if (lower === plain) {
         return value;
       }
-      // The `X-` form of any name asked for, so a header renamed in config (`CORRELATION_HEADER`)
-      // is read in its `X-` form too.
-      if (
-        alias === undefined &&
-        (this._renames.get(lower) === plain || lower === `${X_PREFIX}${plain}`)
-      ) {
+      if (alias === undefined && (lower === prefixed || this._renames.get(lower) === plain)) {
         alias = value;
       }
     }

@@ -246,8 +246,15 @@ function dtoType(cls: AnyClass, name: string): TypeDef {
         // A field the caller left out, or sent as null where the type takes none, stays absent: a
         // class field declaration (`isElectric?: boolean`) makes an own key of `undefined`, and
         // `{ ...stored, ...input }` would then wipe the stored value (nvl-t201, nvl-t136).
-        for (const field of fields) {
-          if (Object.hasOwn(output, field.name) && output[field.name] === undefined) {
+        // From the last field back: V8 deletes the property added last without turning the
+        // object into a dictionary, so trailing optional fields leave it fast (common-1892).
+        for (let index = fields.length - 1; index >= 0; index--) {
+          const field = fields[index];
+          if (
+            field !== undefined &&
+            Object.hasOwn(output, field.name) &&
+            output[field.name] === undefined
+          ) {
             Reflect.deleteProperty(output, field.name);
           }
         }

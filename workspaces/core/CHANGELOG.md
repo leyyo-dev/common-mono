@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.234 (2026-12-14)
+
+Cut the garbage of a request: header reads, union members, small walks, trailing field deletes (common-1892)
+
 ## 2.0.233 (2026-12-14)
 
 Answer a value that is its own plain form as it is, copying from the first difference (server-534)

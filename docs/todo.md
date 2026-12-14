@@ -374,7 +374,18 @@ See `docs/security-review-2026-11.md`.
   of 20 about 53 KiB (core 2.0.213), a read 38, a write 54, a refused write 105, a missing route 28. Left: an answer the compiled output plan gives up (a type it does not compile, a value it
   would convert) is still walked twice, cast to its DTOs and made plain again. A present scalar of
   `T | undefined` that is a `T` as it is skips the check walk since 2026-12-14 (`isValue`,
-  common-t1918; six such fields 2.75 -> 1.91 µs a cast).
+  common-t1918; six such fields 2.75 -> 1.91 µs a cast). Measured 2026-12-14 on the first-minute app of
+  nest-vs-leyyo-mono (coupons, billing, rentals in turn, a sampling profile that keeps collected
+  objects): 48.9 KiB a request against 25.2 (NestJS); luxon is 6.3 of both, Leyyo's own about 37. Cut the same day: `headerAliases.find` reads the lower-case name at once and scans without
+  an array or a text per header (six reads 2.0 -> 0.9 µs, common-t1920); a union's members are
+  sorted once, not per visit; a small walk resolves its refs without a map of its own; the
+  walk's memory of objects is a `Map` made at the first container (common-t1921); a cast deletes
+  absent fields from the last back, so trailing optional fields leave the instance fast (a DTO of
+  five fields 2.02 -> 1.49 µs and 5.0 -> 3.8 KB a cast); the `node:http` answers share their
+  listeners and arm the stall timer only with bytes still in the socket (server-t590 to t593).
+  Left, by size: `asl.run` (four maps and a set a context, 2.6 KiB with the storage's run), the
+  answer's own head and body (`write`, 3.3 KiB, as Express's 3.0), `_answerRoute` and the call
+  set-up in `_handleCall` (about 4 KiB together).
 - [common-1893][mid] Bring the latency of a plain request to NestJS's (same soak): p50 / p99 Leyyo
   1.1 / 3.3 ms, NestJS on Express 0.8 / 1.8 ms, on Fastify 0.6 / 1.3 ms. First suspect: the garbage
   of common-1892; profile the CPU of one request after it.
@@ -2203,6 +2214,11 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 ### Stores (the user, 2026-12-07)
 
 - [server-562][hot] Find what the first minute adds (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono b4b470f, server 2.0.82): p99 at 60 s 4.00 against 2.95 ms (plain eager) and 4.15 against 3.21 (units, bundled); RSS grows 16–33 MB over the minute against 4–22; the first call of billing on the bundled eager row 3.1 ms median against 1.2.
+  - The RSS part read 2026-12-14 from the preload pass of `first-minute-2026-12-12-226.json`: the
+    heap kept after a full collection grows 1.2 MB over the minute on both sides (Leyyo 45.4 ->
+    46.6, NestJS 47.1 -> 47.9 MB, plain build), so nothing is kept; the larger RSS growth without a
+    forced collection is the garbage of each request waiting for its collection (48.9 against 25.2
+    KiB a request): common-1892.
   - Read 2026-12-11: the periodic work in the first minute is small (the loop watch ticks every 100 ms; `endpoint-memory` refresh; retries only on failures); the candidates are work done at the first call of a route (type expressions of types.json, the output plan, metrics children, lazy units) and the JIT. Needs a profile of the first minute (`--cpu-prof` and heap snapshots at 5 s and 60 s), run only when vs-nestjs is not measuring on the machine.
   - On one vCPU (vs-nestjs, nest-vs-leyyo-mono 09ab8a0, core 2.0.184, server 2.0.92, `--cpus=1`, 512 MB, 2026-12-11): Leyyo wakes faster plain (`@Lazy()` 282–568 against 505–781 ms, ahead in 8 of 8), but the lead is spent within the minute: later requests 17–454 ms more by the medians in all 12 comparisons, time answering at 60 s from a bundle 1,825–1,979 against 1,466–1,676 ms, p99 at 60 s 5.17–5.77 against 4.12–4.57 ms (NestJS ahead in 7 of 12), the first call of billing on the eager row 4.4–17.1 against 1.1–7.7 ms, RSS at 60 s 3–9 MB more. Bundled, NestJS's lazy row gains 170–443 ms and the waking lead is gone. The per-request cost (server-532) shows more on one core.
 - [server-532][hot] Find and cut the fixed cost per request: p50 of a later request 1.47–1.52 ms against 0.99–1.19 ms (first-minute), `GET /parts/top` 0.37–0.40 against 0.20–0.29 ms (slow-client), +137 µs per list route on the first call against +78/+50 (cold-start); cut so far (2026-12-10): the correlation header read the config section on every request (1.7 µs, now 0.1 µs) and `registry.decoratorsOf` rebuilt the effective decorators on every read (now kept until the registry changes, common-t1788); the output check of 100 000 DTOs of six fields (`cast` 360 → 171 ms, `transform` 165 → 94 ms, `serialize` 155 → 82 ms, a bench of core 2.0.171 bundled as published): the bundle's `keepNames` named a closure per field of every object cast (a `defineProperty` each), `extraModeOf` read the registry three times per object, `setOwn` used `defineProperty` for every field, `transform` copied fields it then dropped and looked for `@Secret` per object, `serialize` built a path text per value; the nine `asl.bind` per call became one `asl.capture` (server 2.0.84, about 6 µs and 3.7 KiB a call); left: re-measure, the closures named per call in `compile.ts` (12, `keepNames`), and the context set-up (vs-nestjs, nvl measurements of 2026-12-10, core 2.0.168, server 2.0.78, server-node 2.0.23; the user, 2026-12-10: "geri kalanları da hot yap").

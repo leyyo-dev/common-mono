@@ -144,6 +144,25 @@ describe('views', () => {
     testMatch.same(Object.keys(redact(user) as UserDto), ['name', 'phone', 'note', 'stats']);
   });
 
+  test('[common-t1921] a cast walks an array met twice once: the two fields get the same result', () => {
+    class TripDto {
+      @Field('leyyo.core.PlainText[]')
+      tags!: string[];
+      @Field('leyyo.core.PlainText[]')
+      labels!: string[];
+      @Field('[leyyo.core.PlainText, leyyo.core.PlainText]')
+      from!: [string, string];
+      @Field('[leyyo.core.PlainText, leyyo.core.PlainText]')
+      to!: [string, string];
+    }
+    const tags = ['a', 'b'];
+    const pair = ['Ankara', 'Izmir'];
+    const trip = cast<TripDto>({ tags, labels: tags, from: pair, to: pair }, TripDto);
+    assert.equal(trip.tags, trip.labels);
+    assert.equal(trip.from, trip.to);
+    testMatch.same(trip.from, ['Ankara', 'Izmir']);
+  });
+
   test('[common-t463] rejects keys outside their set and notes unchecked ones', () => {
     class BadView {
       @Field('leyyo.core.PlainText')

@@ -8,6 +8,30 @@ afterEach(async () => {
 });
 
 describe('header aliases', () => {
+  test('[common-t1920] find reads the lower-case name at once, other cases and the X- form by a scan, never a prototype key', () => {
+    assert.equal(
+      headerAliases.find({ 'x-correlation-id': 'x', 'correlation-id': 'plain' }, 'Correlation-Id'),
+      'plain',
+    );
+    assert.equal(
+      headerAliases.find({ 'Correlation-ID': ['first', 'second'] }, 'correlation-id'),
+      'first',
+    );
+    assert.equal(headerAliases.find({ 'X-Correlation-Id': 'x' }, 'correlation-id'), 'x');
+    assert.equal(
+      headerAliases.find(
+        { 'correlation-id': undefined, 'Correlation-Id': 'mixed' },
+        'correlation-id',
+      ),
+      'mixed',
+    );
+    assert.equal(headerAliases.find({}, 'constructor'), undefined);
+    assert.equal(
+      headerAliases.find(Object.create({ inherited: 'no' }) as Record<string, string>, 'inherited'),
+      undefined,
+    );
+  });
+
   test('[common-t1639] reads the X- form of an own header as its plain name; the plain name wins', () => {
     assert.equal(headerAliases.nameOf('X-Idempotency-Key'), 'idempotency-key');
     assert.equal(headerAliases.nameOf('x-correlation-id'), 'correlation-id');

@@ -294,6 +294,13 @@ interface OpaqueStep {
   readonly segment: PathSegment | undefined;
 }
 
+/** A result of the walk for a source object and a node; the next for the same object. */
+interface SeenEntry {
+  readonly node: TypeNode;
+  result: unknown;
+  readonly next: SeenEntry | undefined;
+}
+
 /** State of one walk: mode, current path, collected problems and already visited objects. */
 export class WalkContext {
   /** Whether values are converted or only verified. */
@@ -321,7 +328,10 @@ export class WalkContext {
   /** The value comes from this service: server-set fields are read; see `WalkOptions.trusted`. */
   readonly trusted: boolean;
   private readonly _resolve: TypeResolver;
-  private readonly _defs = new Map<RefNode, TypeDef>();
+  /** The defs of the ref nodes met, made at the first ref (common-1892). */
+  private _defs: Map<RefNode, TypeDef> | undefined;
+  /** The refs resolved before `_defs` is made. */
+  private _refVisits = 0;
   private readonly _visitors: readonly TypeVisitor[];
   private readonly _fieldRunner: FieldRunner | undefined;
   private readonly _path: PathSegment[];
@@ -330,8 +340,12 @@ export class WalkContext {
   /** Inside a `trial`: its problems are dropped, so a failure records one shared marker. */
   private _isTrial = false;
   private _violations: BaseError[] = [];
-  /** Results by source object and node; shared and circular references are walked once. */
-  private readonly _seen: WeakMap<object, Map<TypeNode, unknown>>;
+  /**
+   * Results by source object and node; shared and circular references are walked once. A plain
+   * `Map` made at the first object (the context lives as long as the walk, so it holds nothing
+   * longer) with a short list per object: most objects are walked as one node (common-1892).
+   */
+  private _seen: Map<object, SeenEntry> | undefined;
   /** The depth of the DTO field being walked whose own rules check its formats (`asField`). */
   private _fieldDepth = -1;
 
@@ -353,7 +367,6 @@ export class WalkContext {
     this._fieldRunner = options.fieldRunner;
     this._path = [];
     this._root = rootOf(options.path);
-    this._seen = new WeakMap();
   }
 
   /**
@@ -636,12 +649,15 @@ export class WalkContext {
     if (typeof source !== 'object' || source === null) {
       return;
     }
-    let byNode = this._seen.get(source);
-    if (byNode === undefined) {
-      byNode = new Map();
-      this._seen.set(source, byNode);
+    this._seen ??= new Map();
+    const first = this._seen.get(source);
+    for (let entry = first; entry !== undefined; entry = entry.next) {
+      if (entry.node === node) {
+        entry.result = result;
+        return;
+      }
     }
-    byNode.set(node, result);
+    this._seen.set(source, { node, result, next: first });
   }
 
   /** Tags a container produced by a cast with its logical type (cast mode only). */
@@ -744,8 +760,12 @@ export class WalkContext {
     if (typeof value !== 'object' || value === null) {
       return NOT_SEEN;
     }
-    const byNode = this._seen.get(value);
-    return byNode?.has(node) === true ? byNode.get(node) : NOT_SEEN;
+    for (let entry = this._seen?.get(value); entry !== undefined; entry = entry.next) {
+      if (entry.node === node) {
+        return entry.result;
+      }
+    }
+    return NOT_SEEN;
   }
 
   private _dispatch(value: unknown, node: TypeNode): Visited {
@@ -806,8 +826,17 @@ export class WalkContext {
     return result;
   }
 
-  /** The def of a ref node, once per node and walk. */
+  /**
+   * The def of a ref node, once per node and walk once the walk is large: a small walk resolves
+   * each ref (a few map reads), cheaper than a map of its own (common-1892).
+   */
   private _defOf(node: RefNode): TypeDef {
+    if (this._defs === undefined) {
+      if (++this._refVisits <= REFS_BEFORE_CACHE) {
+        return this._resolve(node.name);
+      }
+      this._defs = new Map();
+    }
     let def = this._defs.get(node);
     if (def === undefined) {
       def = this._resolve(node.name);
@@ -870,19 +899,12 @@ export class WalkContext {
     // An optional object or list (`T | undefined`, `T | null`) that is there is a `T`: walked as
     // one, its problems keep their own paths (`$.order.lines[0].quantity`), not the union's. A
     // scalar keeps the trials below (a lenient `''` may mean `undefined`).
-    const present = items.filter(
-      (i) =>
-        !(i.kind === 'ref' && i.name === 'undefined') &&
-        !(i.kind === 'literal' && i.value === null),
-    );
+    const shape = unionShapeOf(items);
+    const present = shape.present;
     // An absent value of a union that allows it is that member, without trying the others: a
     // failed trial per absent optional field cost about 12 µs a field on every call (server-532).
     if (value === undefined || value === null) {
-      const absent = items.find((i) =>
-        value === undefined
-          ? i.kind === 'ref' && i.name === 'undefined'
-          : i.kind === 'literal' && i.value === null,
-      );
+      const absent = value === undefined ? shape.undefinedMember : shape.nullMember;
       if (absent !== undefined) {
         return this.mode === 'check' ? value : this.visit(value, absent);
       }
@@ -942,6 +964,36 @@ export class WalkContext {
 }
 
 const NOT_SEEN = Symbol('not-seen');
+
+/** The refs a walk resolves one by one before it keeps their defs in a map. */
+const REFS_BEFORE_CACHE = 64;
+
+/** The members of a union read on every visit: made once per union (common-1892). */
+interface UnionShape {
+  /** The members other than `undefined` and `null`. */
+  readonly present: readonly TypeNode[];
+  readonly undefinedMember: TypeNode | undefined;
+  readonly nullMember: TypeNode | undefined;
+}
+
+/** The shapes by the member list of a parsed union; parsed type nodes are kept and shared. */
+const unionShapes = new WeakMap<readonly TypeNode[], UnionShape>();
+
+/** The shape of a union's members, made at its first visit. */
+function unionShapeOf(items: readonly TypeNode[]): UnionShape {
+  let shape = unionShapes.get(items);
+  if (shape === undefined) {
+    const isUndefined = (i: TypeNode): boolean => i.kind === 'ref' && i.name === 'undefined';
+    const isNull = (i: TypeNode): boolean => i.kind === 'literal' && i.value === null;
+    shape = {
+      present: items.filter((i) => !isUndefined(i) && !isNull(i)),
+      undefinedMember: items.find(isUndefined),
+      nullMember: items.find(isNull),
+    };
+    unionShapes.set(items, shape);
+  }
+  return shape;
+}
 
 /** The one problem every failed trial records (`_failTrial`); made on first use. */
 let trialIssue: TypeMismatchError | undefined;
