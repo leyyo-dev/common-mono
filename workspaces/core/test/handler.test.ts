@@ -19,6 +19,7 @@ import {
   StreamStoppedError,
   callHandler,
   ForbiddenError,
+  UnauthorizedError,
   ConflictError,
   HandlerTimeoutError,
   compileHandler,
@@ -1920,6 +1921,54 @@ describe('errors mapped per class and interceptors around the whole call (common
       status: 422,
     });
     testMatch.same(seen, ['ValidationError']);
+  });
+});
+
+describe('interceptors and a refused check (common-1392)', () => {
+  const signedInDef = defineCheck({
+    fqn: 'handler-test.SignedIn',
+    contexts: ['http'],
+    failure: UnauthorizedError,
+  });
+  const SignedIn = signedInDef.factory(() => signedInDef.decorate());
+  signedInDef.setCallback(() => false);
+  const seen: string[] = [];
+  const watch = (fqn: string, wraps: 'handler' | 'call') => {
+    const def = defineInterceptor({ fqn, contexts: ['http'], wraps });
+    def.setCallback(async (_ctx, _options, call) => {
+      try {
+        return await call();
+      } catch (e) {
+        seen.push(`${wraps} ${BaseError.cast(e).name}`);
+        throw e;
+      }
+    });
+    return def.factory(() => def.decorate());
+  };
+  const AroundHandler = watch('handler-test.AroundHandler', 'handler');
+  const AroundCall = watch('handler-test.AroundCall', 'call');
+
+  @Controller()
+  class GuardedController {
+    @Post('/guarded')
+    @AroundHandler()
+    @AroundCall()
+    @SignedIn()
+    @NoInput()
+    @Output('undefined')
+    add(): void {
+      seen.push('handler ran');
+    }
+  }
+
+  test('[common-t1925] a 401 of a check reaches an interceptor of wraps: call, never one of the default wraps: handler', async () => {
+    seen.length = 0;
+    const plan = compileHandler(GuardedController, 'add', {
+      container: new Container({ classes: [GuardedController] }),
+      pipeline: new PipelineSettings(),
+    });
+    testMatch.like(await plan.invoke(undefined), { ok: false, status: 401 });
+    testMatch.same(seen, ['call UnauthorizedError']);
   });
 });
 

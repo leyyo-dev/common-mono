@@ -18,13 +18,6 @@ is in `docs/STATUS.md`.
   - A check or rule reports field-path errors into the same 422, in the body shape of the input pipeline and entity-610.
   - Fetches over arrays (`lines[].productId`) are one fetch, not one per item. Uniqueness stays at the write (common-1391 decision A, sql-282).
 
-- [common-1392][low] Prove end to end what only unit tests cover today (NestJS complaint sweep, 2026-11-26; `~/.claude/orgs/leyyo/notes/nestjs-complaints-2026-11-26.md`):
-  - leyyo/server-mono: `?active=false` through a route is `false` (only `cast`: common-t1098); a field `T | undefined` against `T | null` with `null` sent (common-t1102); a request in flight finishes during the shutdown drain (server-t124 covers the close only).
-  - leyyo/common-mono: a default interceptor (`wraps: 'handler'`) does not see a 401 of a check, `wraps: 'call'` does (common-t672 to t674 cover the 422).
-  - leyyo/broker-mono and leyyo/queue-mono: `@Injectable({ scope: 'call' })` gives one instance per message (`listener.ts` near 240, `worker.ts` near 242); the language of the call travels with a message and a job.
-  - leyyo/websocket-mono: `@Authenticate` right on an `@OnConnect` handler.
-  - leyyo/graphql-mono: a refused operation logs at debug for 4xx and at error for 5xx (`graphql-engine.ts` near 645).
-  - leyyo/cli-mono: `leyyo update` and `leyyo doctor` (`base/src/commands.ts` near 750 and 837).
 - [common-1525][low] Check classes that arrive after the start without a unit (a plain `import()`
   outside the catalog): `catalog.onLoaded` (2026-11-28) sees only unit loads, so the security checks
   never see them; a registry hook on classes linked after the lock would; and log a refused load

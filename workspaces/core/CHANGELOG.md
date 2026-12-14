@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.239 (2026-12-14)
+
+Prove end to end what only unit tests covered (common-1392)
+
 ## 2.0.238 (2026-12-14)
 
 Name the alias that gave a wrong config value in its error, not the field's key
