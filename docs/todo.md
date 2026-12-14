@@ -1105,7 +1105,6 @@ The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
-- [file-175][low] Make the per-caller limit of `@leyyo/file-chunked` atomic: `countActive` and then `create` (`workspaces/chunked/src/upload-flow.ts`, `store.ts`) let concurrent posts of one caller all see a count under the limit (10 by default) and all open an upload. Reserve the slot in the store (a conditional insert or a transaction) and give it back when the multipart start fails.
 
 ### Stores (the user, 2026-12-07)
 
@@ -1387,7 +1386,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [log-66][low] Decide what the request lines say (nvl-t788, nvl-t791): the access line (`SERVER_SHOULD_LOG_ACCESS`, off by default) has the status, the handler's own line has none, and a 422 is logged only at debug (`handler refused the call`); a status on the handler's line, or the access line on by default with `log-ecs`.
-- [log-68][low] Complete `ecs.buildTemplate()` (nvl-t799): it lacks `messaging.destination.partition.id` and `messaging.kafka.offset`, and returns no template name or index pattern.
 
 ## migrate
 
@@ -2432,7 +2430,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
-- [webhook-163][low] Warn when `@VerifyWebhook` runs on its default in-memory id store in a deployment with more than one replica: a signed delivery that reaches two pods runs its handler twice (GitHub and Shopify sign the body without a timestamp). Point to a shared store with an atomic claim (`workspaces/receiver/src/verify-webhook.ts`, `webhook-id-store.ts`; the README says it already, nothing tells the developer at run time).
 
 ### Stores (the user, 2026-12-07)
 
