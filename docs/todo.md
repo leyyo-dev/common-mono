@@ -663,10 +663,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [cli-12][low] An **app template for `leyyo new`** (it makes library monorepos only;
   `assets/templates/` has `mono/`), with the first real leyyo app (`~/.claude/notes/leyyo-cli.md`).
 
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
 ### `leyyo dev` (user, 2026-11-18)
 
 - [cli-22][low] Run several services together with `leyyo dev`: the applications of a monorepo or the
@@ -1011,18 +1007,6 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 ### From the notes (user, 2026-11-17)
 
-
-### Docs out of date (user, 2026-11-17)
-
-Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
-- [entity-29][low] `docs/design.md` section 9 reads trashed records through `repo.trashed(trashId)`, which
-  `base/src/repo.ts` does not have; it also still lists the `restrict` and `detach` cascades, left
-  out by section 4.3.3 (`OnDeleteItems` is `keep`, `mark`, `cascade`).
-- [entity-30][low] `docs/design.md` section 11.1 lists `filter`, `count`, `set` and `unset` as `Repo`
-  methods; the code has `list`, `setInternal`, and `unset` as an option of `update`.
-- [entity-31][low] `docs/design.md` section 15 calls route subsets a later phase; they were built on
-  2026-11-12 (`{ routes }`, `{ except }`). Its examples still write `@Field('text')`.
 
 ### From the card check against NestJS 12.5 (user, 2026-11-20)
 
