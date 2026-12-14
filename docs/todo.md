@@ -395,9 +395,13 @@ See `docs/security-review-2026-11.md`.
   server-532); a request of the memory server 10.8 -> 9.0 KB and 7.5 -> 6.4 µs against core
   2.0.227. The answer control of `_answerRoute` stays four closures: `cookieJar.wrap` of
   leyyo/caller-mono and the idempotency middleware spread it (`{ ...control }`), which drops the
-  methods of a class. Left, by size: the
-  answer's own head and body (`write`, 3.3 KiB, as Express's 3.0), `_answerRoute` and the call
-  set-up in `_handleCall` (about 4 KiB together).
+  methods of a class. Cut then (server, not yet measured): `_handleCall` takes version 1 of a
+  route without `mediaVersion.pick` when neither header has a parameter (its object and arrays),
+  a route keeps its loop-watch name and `undefined` for no deprecation (no text and no
+  `Object.keys` a call), the stream closures of `_answerRoute` are made only for a stream, and the
+  `Content-Language` scan reads no key array. Left, by size: the answer's own head and body
+  (`write`, 3.3 KiB, as Express's 3.0), `_answerRoute` and the call set-up in `_handleCall` (about
+  4 KiB together before these cuts); measure again when the machine is quiet.
 - [common-1893][mid] Bring the latency of a plain request to NestJS's (same soak): p50 / p99 Leyyo
   1.1 / 3.3 ms, NestJS on Express 0.8 / 1.8 ms, on Fastify 0.6 / 1.3 ms. First suspect: the garbage
   of common-1892; profile the CPU of one request after it.
