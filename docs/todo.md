@@ -1127,7 +1127,6 @@ The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11
 The flows of leyyo/flow-mono (2026-11-25): `@leyyo/flow-fsm`, `@leyyo/flow-saga` (moved from
 leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `docs/design.md`.
 
-- [flow-216][low] Let `move()` of the entity machines (`workspaces/entity/src/entity-machines.ts` near 80) return `Stored<D>` like the repository methods (entity 2.0.44), so callers need no cast (found by leyyo-site, 2026-11-26).
 - [flow-263][nth] Wait for the same event several times in one wait (the user, 2026-12-03): a `count` on `SagaWait` (`waitFor: { event, key, count, timeoutMs }`, `workspaces/saga/src/saga.ts`) and on the `Wait` node of the engine (`workspaces/engine/src/logic-nodes.ts`, `_runWait`); the step's result or the node's output is then the list of the data of the signals, in the order they came, and the timeout says how many came. Today it takes a `Foreach` or `While` around a `Wait` in the engine, and one waiting step per event in a saga. Decide first whether two signals with the same data count twice (a sender that retries) or need an id of their own.
 - [flow-264][nth] Match a waiting run by a condition on the signal's data beside its key (the user, 2026-12-03): a `where` on `SagaWait` and on the `Wait` node, in the filter operators of `pag` (data, never a function: the run is kept in a store and another pod may take the signal), checked after the runs are found by the key (`saga-waits.ts` `signal`, `flow-engine.ts` `signal`); a signal that does not match leaves the run waiting. Today the sender checks before it signals, or an `If` node after the `Wait` does, which cannot go back to waiting without a loop.
 
@@ -2336,8 +2335,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the notes (user, 2026-11-17)
 
-- [template-3][low] Read `LEYYO_CLI_REQUEST` through the env of `@leyyo/core`, not `process.env`
-  (`template-cli.ts`, y:env.1.2).
 
 ### Edge readiness (user, 2026-11-22)
 
