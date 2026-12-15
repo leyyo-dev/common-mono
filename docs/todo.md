@@ -555,9 +555,6 @@ See `docs/security-review-2026-11.md`.
 
 ### From the notes (user, 2026-11-17)
 
-- [caller-7][low] Put the **session store** behind a cache-aside layer with a negative cache
-  (`SessionStore` of `session/src/store.ts` near 23, before `recordsSessionStore` of `@leyyo/caller-session-records`; g:cas.1.1, the user, 2026-11-17).
-
 ### From the NestJS comparison (user, 2026-11-22)
 
 ### Edge readiness (user, 2026-11-22)
