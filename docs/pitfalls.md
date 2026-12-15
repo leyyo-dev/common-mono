@@ -70,7 +70,8 @@ to Leyyo.
   committed offsets stay the resume point.
 - **A flow connector may still run after its step timed out.** A remote API can accept a write in
   the moment the connector times out, and the retry sends it again. Pass the step's stable key to
-  the remote side's idempotency where it has one and give the remote call a deadline; the run
+  the remote side's idempotency where it has one and pass the step's `signal` to the remote call
+  (aborted at the step's time limit since flow-268, 2026-12-15); the run
   store's revision check protects only Leyyo's run state (leyyo/flow-mono,
   `engine/src/step-runner.ts`, `docs/design.md`). Measured with a step timeout of 30 ms, two
   retries and a remote call of 60 ms: 3 writes, and the run still failed; with `ctx.stepKey` as the

@@ -949,6 +949,9 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [email-289][low] Keep one `Message-ID` over the retries of a mail (nvl-t613): every try makes a new one, so a receiver that took an earlier try gets the mail twice; derive it from the job's id (or a key the caller gives) and name it in the README.
+  - Looked at 2026-12-15: `@leyyo/email` has no job (the retries are the application's queue's),
+    `message-id` is an own header refused in `headers`, and each of the 20 drivers needs a check
+    whether its API takes a Message-ID of the caller's (SMTP does; several APIs set their own).
 
 ## entity
 
@@ -1122,7 +1125,6 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
-- [flow-268][low] Give connectors an `AbortSignal` that the step's timeout aborts: a connector keeps running after its step timed out and only the retry knows (`workspaces/engine/src/step-runner.ts`), so a remote call has no way to stop. Pass the signal in the connector's call and document the step's key as the remote side's idempotency key (`docs/pitfalls.md` of leyyo/common-mono).
 
 ### Stores (the user, 2026-12-07)
 
