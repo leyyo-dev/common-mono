@@ -823,9 +823,6 @@ application attaches, tied to records; see its `docs/design.md`.
 - [doc-150][low] Give `@leyyo/app-web` the path of the human API page (Swagger UI) for the API
   catalog's `service-doc` and `llms.txt`: put the page path on the served document, or register
   doc-mono's links with app-web when it is present (found with app-152, 2026-11-28).
-- [doc-152][low] Remove `@leyyo/doc`'s own `Deprecated(reason?)` in 3.0 (deprecated since 2.0.17
-  with core's `@Deprecated`, 2026-11-28; it warns `leyyo.core.deprecated.used` on first use).
-
 ### Later
 
 ### From the notes (user, 2026-11-17)
@@ -869,10 +866,6 @@ application attaches, tied to records; see its `docs/design.md`.
 ### Edge readiness (user, 2026-11-22)
 
 - [document-20][low] Add a Firestore driver over REST for edge (`docs/edge.md`, "After 1.0").
-- [document-203][low] Drop `DNS_ONLY_CODES` of `workspaces/mongodb/src/mongodb.ts` once
-  `@leyyo/core` with `ETIMEOUT` and `ESERVFAIL` in its network codes (common-t1300) is published
-  (2026-11-24).
-
 ## email
 
 ### Impala products (user, 2026-12-03)
