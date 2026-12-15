@@ -376,3 +376,54 @@ describe('call attributes, one name for logs and traces', () => {
     testMatch.like(lines[0]?.attributes, { 'http.route': '/ok' });
   });
 });
+
+describe('tracing.run', () => {
+  test('[common-t1940] runs in a span, a child of the caller, active for what it sends; ends it on settle, with the error of a failure', async () => {
+    // Without a tracer it only runs.
+    assert.equal(
+      tracing.run('x', () => 7),
+      7,
+    );
+    const tracer = new FakeTracer();
+    tracing.use(tracer);
+    const headers: Record<string, string> = {};
+    const answer = await asl.$test({}, () => {
+      propagation.fromHeaders({ traceparent: 'from-worker' });
+      return tracing.run('relay leyyo.broker.publish', async () => {
+        await Promise.resolve();
+        propagation.toHeaders(headers);
+        return 'sent';
+      });
+    });
+    assert.equal(answer, 'sent');
+    const [relay] = tracer.spans;
+    testMatch.like(relay, {
+      name: 'relay leyyo.broker.publish',
+      parent: 'remote:from-worker',
+      isEnded: true,
+    });
+    assert.equal(
+      headers['traceparent'],
+      `00-${relay?.ids.traceId ?? ''}-${relay?.ids.spanId ?? ''}-01`,
+    );
+    const failed = await asl
+      .$test({}, () =>
+        tracing.run('fails', () => Promise.reject(new DeveloperError('test.down', 'down'))),
+      )
+      .then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    assert.ok(failed instanceof DeveloperError);
+    testMatch.like(tracer.spans[1], { name: 'fails', isEnded: true });
+    assert.equal(tracer.spans[1]?.error?.message, 'down');
+    assert.throws(() =>
+      asl.$test({}, () =>
+        tracing.run('throws', () => {
+          throw new DeveloperError('test.at-once', 'at once');
+        }),
+      ),
+    );
+    assert.equal(tracer.spans[2]?.error?.message, 'at once');
+  });
+});

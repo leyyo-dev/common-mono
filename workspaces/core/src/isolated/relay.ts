@@ -1,5 +1,6 @@
 import { DeveloperError, type BaseError } from '../errors/base.error.ts';
 import { kindTool } from '../errors/kind.ts';
+import { tracing } from '../asl/tracing.ts';
 import { isolatedCodec, type CarriedContext, type CarriedValue } from './codec.ts';
 import { IsolatedAbortedError } from './isolated-aborted.error.ts';
 import type { FromWorkerMessage, RelayAnswerMessage, RelayCallMessage } from './messages.ts';
@@ -371,8 +372,9 @@ class IsolatedRelayImpl implements IsolatedRelay {
     let result: unknown;
     try {
       const payload = isolatedCodec.decodeValue(message.payload);
+      // In a span of its own, a child of the worker's trace, so what it sends carries it.
       result = isolatedCodec.runInContext(message.context, () =>
-        handler(payload, controller.signal),
+        tracing.run(`relay ${name}`, () => handler(payload, controller.signal)),
       );
     } catch (e) {
       done({ error: e });

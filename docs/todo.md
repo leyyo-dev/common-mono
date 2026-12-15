@@ -714,6 +714,7 @@ manifest`).
 ### From impala IAM (user, 2026-11-25)
 
 - [cli-470][low] Add `leyyo generate` kinds for a security provider (a subclass of a provider of `@leyyo/security-*`, with `@Fqn(FQN)`) and a policy (leyyo-site `/tutorial-security/`, 2026-11-25).
+
 ### Test containers (2026-11-28)
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
@@ -806,6 +807,7 @@ application attaches, tied to records; see its `docs/design.md`.
   it has `"routes": []` for them, and the start shows only a count.
 - [cli-707][low] Record only the interfaces a DTO needs in `leyyo gen` (nvl types): every exported
   interface is recorded today, also those that are no DTO.
+
 ### Stores (the user, 2026-12-07)
 
 ## doc

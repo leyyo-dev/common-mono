@@ -10,6 +10,7 @@ import { logger } from '../log/logger.ts';
 import { findByFqn } from '../registry/fqn.ts';
 import type { AnyClass } from '../registry/registry.ts';
 import { isolatedCodec } from './codec.ts';
+import { tracing } from '../asl/tracing.ts';
 import { IsolatedAbortedError } from './isolated-aborted.error.ts';
 import { IsolatedTimeoutError } from './isolated-timeout.error.ts';
 import { isIsolatedClass, isolated, type IsolatedInvoker } from './isolated.ts';
@@ -97,8 +98,11 @@ class IsolatedWorkerMain {
           },
         );
       }
+      // In a span of its own, a child of the caller's trace, so its relayed calls carry it.
       const result: unknown = await isolatedCodec.runInContext(call.context, (): unknown =>
-        Reflect.apply(method, instance, args),
+        tracing.run(`isolated ${this._data.target.fqn}.${call.method}`, (): unknown =>
+          Reflect.apply(method, instance, args),
+        ),
       );
       isolatedWorkerBridge.send(this._port, {
         type: 'result',

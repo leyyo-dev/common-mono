@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.248 (2026-12-16)
+
+A relayed isolated call runs in a span on both threads, so the worker's trace reaches what the main thread sends (broker-356)
+
 ## 2.0.247 (2026-12-16)
 
 A record's generic parent gives its fields with the type arguments bound (cli-671); todo: cli-720 done

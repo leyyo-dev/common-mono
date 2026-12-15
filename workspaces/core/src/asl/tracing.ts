@@ -1,4 +1,4 @@
-import { DeveloperError, type BaseError } from '../errors/base.error.ts';
+import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { token } from '../di/token.ts';
 import { callScope } from '../handler/scope.ts';
 import { backgroundWork } from '../lifecycle/background-work.ts';
@@ -63,6 +63,13 @@ export interface Tracing {
    * without a tracer or outside a context.
    */
   start(name: string): TraceSpan | undefined;
+  /**
+   * Runs `fn` in a span of its own (`start`), active while it runs, and ends the span when `fn`
+   * returns or its promise settles, with its error when it fails; without a tracer or outside a
+   * context it only runs `fn`. A relayed call of an isolated worker runs so on both threads, so
+   * what it sends carries the caller's trace (`traceparent`).
+   */
+  run<R>(name: string, fn: () => R): R;
   /**
    * Ends a span with the call attributes of the context (`callAttributes`, the names the log lines
    * use), `ctx.kind` and `ctx.correlationId`.
@@ -129,6 +136,34 @@ class TracingImpl implements Tracing {
       this._warn('a span could not be started; the call runs without it', e);
       return undefined;
     }
+  }
+
+  run<R>(name: string, fn: () => R): R {
+    const span = this.start(name);
+    if (span === undefined) {
+      return fn();
+    }
+    let result: R;
+    try {
+      result = span.within(fn);
+    } catch (e) {
+      this.end(span, BaseError.cast(e));
+      throw e;
+    }
+    if (!(result instanceof Promise)) {
+      this.end(span);
+      return result;
+    }
+    return result.then(
+      (value: unknown) => {
+        this.end(span);
+        return value;
+      },
+      (e: unknown) => {
+        this.end(span, BaseError.cast(e));
+        throw e;
+      },
+    ) as R;
   }
 
   end(span: TraceSpan | undefined, error?: BaseError): void {
