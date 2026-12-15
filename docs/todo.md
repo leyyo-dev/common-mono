@@ -36,7 +36,11 @@ is in `docs/STATUS.md`.
 - [cli-468][low] Bring the template of `leyyo new <name> --mono` up to the rules (found with leyyo/delayed-mono, 2026-11-25): without `--scope` the packages are named `delayed`, not `@leyyo/delayed`; `leyyo g fqn` writes `defineNamespace('delayed')` instead of `leyyo.delayed`; and its hook runs no `leyyo gen --check`, so a library with `@Lazy()` classes is never checked for stale records (common-1475's leftover, 2026-12-02). Checked 2026-12-14: the template makes no `/testing` folder and leyyo/delayed-mono keeps its suite in a `testing` workspace, so the `knip` part is gone. Left, each a decision of the user: the default scope and namespace when `--scope` is not given (a project outside the org is not `@leyyo`), and whether the hook (one content for every repo, checked by `leyyo doctor`) or `leyyo guard` runs `leyyo gen --check`.
 - [cli-459][low] See `BucketSftpConfig` (leyyo/bucket-mono `workspaces/sftp/src/config/sftp.config.ts:37`,
   `forkConfig`) as a fork in the manifest's class chain, like the 16 other `forkConfig` sections;
-  its base is probably not exported, so the site can't link the forked keys.
+  its base is probably not exported, so the site can't link the forked keys. Found 2026-12-16:
+  the chain is `BucketSftpConfig` (fork) -> `BucketSftpFields` (not a config) -> `LegacySftpConfig`,
+  and `site/commands/manifest-catalogs.cjs` (near 243) takes only `Object.getPrototypeOf(cls)`;
+  walking the prototypes to the first config it knows names `LegacySftpConfig`. The fix is in the
+  site's script (the leyyo-site session's).
 
 ### Phase 4
 
