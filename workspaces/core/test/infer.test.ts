@@ -200,6 +200,38 @@ describe('@Infer', () => {
       ['id', 'items'],
     );
   });
+  test('[common-t1939] a parent with type arguments gives its fields with the parameters bound (cli-671)', () => {
+    useRecords({
+      'velo.infer.Box': {
+        params: ['T'],
+        fields: { value: { type: 'T' }, values: { type: 'T[] | undefined' } },
+      },
+      'velo.infer.CountBox': {
+        extends: ['velo.infer.Box<number>'],
+        fields: { label: { type: 'string' } },
+      },
+    });
+    @Infer()
+    @Fqn('velo.infer.CountBox')
+    class CountBox {
+      value!: number;
+      values?: number[];
+      label!: string;
+    }
+    testMatch.same(
+      fieldsOf(CountBox).map((f) => f.name),
+      ['value', 'values', 'label'],
+    );
+    testMatch.like(parseInput<CountBox>({ value: 3, values: [1], label: 'a' }, CountBox), {
+      value: 3,
+      values: [1],
+    });
+    assert.throws(() => parseInput({ value: 'x', label: 'a' }, CountBox), ValidationError);
+    assert.throws(
+      () => parseInput({ value: 1, values: ['x'], label: 'a' }, CountBox),
+      ValidationError,
+    );
+  });
 });
 
 describe('format types', () => {

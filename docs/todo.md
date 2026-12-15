@@ -710,6 +710,7 @@ manifest`).
 - [cli-438][low] Add `leyyo mcp`, an MCP server for coding agents: the routes, config keys and manifest of the project, `leyyo doctor` and `leyyo fill` with their findings as JSON, and the search of cli-439.
 - [cli-439][low] Add `leyyo search <words> [--kind driver|validator|pipe|literal|error|config]`: find in the manifests of the published `@leyyo/*` packages (later market's catalog, common-54) what a project can use, with its FQN, package and site page, and `--json` for agents; `leyyo add` installs what it found.
 - [cli-461][low] `leyyo g error` writes the message with its params (`Bike taken: {{bikeId}}, {{rentalId}}`) into both the class and `en.json`; without the i18n package the answer takes the `@ErrorDef` message, so the `en.json` copy is unused there. Decide which one the generator writes.
+
 ### From impala IAM (user, 2026-11-25)
 
 - [cli-470][low] Add `leyyo generate` kinds for a security provider (a subclass of a provider of `@leyyo/security-*`, with `@Fqn(FQN)`) and a policy (leyyo-site `/tutorial-security/`, 2026-11-25).
@@ -807,10 +808,6 @@ application attaches, tied to records; see its `docs/design.md`.
   it has `"routes": []` for them, and the start shows only a count.
 - [cli-707][low] Record only the interfaces a DTO needs in `leyyo gen` (nvl types): every exported
   interface is recorded today, also those that are no DTO.
-- [cli-720][low] Remove or flag the TODO line `leyyo g controller` writes above the class once a
-  route has `@Public()` or another access decorator (nvl-t513, vs-nestjs 2026-12-04): it stays
-  and nothing says it is out of date.
-
 ### Stores (the user, 2026-12-07)
 
 ## doc
@@ -823,6 +820,7 @@ application attaches, tied to records; see its `docs/design.md`.
 - [doc-150][low] Give `@leyyo/app-web` the path of the human API page (Swagger UI) for the API
   catalog's `service-doc` and `llms.txt`: put the page path on the served document, or register
   doc-mono's links with app-web when it is present (found with app-152, 2026-11-28).
+
 ### Later
 
 ### From the notes (user, 2026-11-17)
@@ -866,6 +864,7 @@ application attaches, tied to records; see its `docs/design.md`.
 ### Edge readiness (user, 2026-11-22)
 
 - [document-20][low] Add a Firestore driver over REST for edge (`docs/edge.md`, "After 1.0").
+
 ## email
 
 ### Impala products (user, 2026-12-03)
@@ -1005,6 +1004,7 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 - [entity-633][low] Plan an index for a nested ref path that is `@Filterable`
   (`brand.country.id`), as `entity.schema` does for a relation (`brand.id`) (leyyo-site,
   /tutorial-entities/, 2026-11-27)
+
 ### Security review (common-221, part 2, 2026-12-02)
 
 See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted field to its record id found there is protect-5.
@@ -1152,6 +1152,7 @@ The decisions are in `docs/design.md`; this file lists what is still to build or
 - [graphql-7][low] Add a cost analysis per field (weights, list sizes from `first` / `limit`) next to the
   depth and field-count limits (`workspaces/base/src/graphql-engine.ts` near 636), and persisted
   queries.
+
 ## grpc
 
 ### Later

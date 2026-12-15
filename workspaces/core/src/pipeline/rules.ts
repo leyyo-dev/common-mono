@@ -30,7 +30,7 @@ import type { ExtraMode } from './extra-mode.ts';
 import { classOfNode } from '../types/type-registry.ts';
 import { ruleSets, type RuleSet, type RuleSetKind, type RuleSetRef } from './rule-set.ts';
 import { contractNames } from '../types/contract-names.ts';
-import type { TypeNode } from '../types/node.ts';
+import { formatType, substituteType, type TypeNode } from '../types/node.ts';
 import {
   FAILED,
   type TypeDef,
@@ -861,11 +861,35 @@ function inferredRecordOf(cls: AnyClass): TypeRecord | undefined {
   return typeRecords.get(fqn, cls.name);
 }
 
-/** The fields of a record with those of the records it extends first; a field of its own wins. */
+/**
+ * The fields of a record with those of the records it extends first; a field of its own wins. A
+ * parent with type arguments (`com.x.Page<com.x.Order>`, cli-671) gives its fields with its type
+ * parameters bound to them.
+ */
 function recordFieldsOf(record: TypeRecord, depth = 0): Readonly<Record<string, TypeRecordField>> {
-  const inherited = (record.extends ?? []).flatMap((fqn) => {
-    const parent = depth < 16 ? typeRecords.find(fqn) : undefined;
-    return parent === undefined ? [] : Object.entries(recordFieldsOf(parent, depth + 1));
+  const inherited = (record.extends ?? []).flatMap((entry) => {
+    const node = entry.includes('<') ? parseType(entry) : undefined;
+    const ref = node?.kind === 'ref' ? node : undefined;
+    const parent = depth < 16 ? typeRecords.find(ref?.name ?? entry) : undefined;
+    if (parent === undefined) {
+      return [];
+    }
+    const fields = Object.entries(recordFieldsOf(parent, depth + 1));
+    const bindings = new Map<string, TypeNode>();
+    (parent.params ?? []).forEach((param, index) => {
+      const arg = ref?.args[index];
+      if (arg !== undefined) {
+        bindings.set(param, arg);
+      }
+    });
+    if (bindings.size === 0) {
+      return fields;
+    }
+    return fields.map(([name, field]): [string, TypeRecordField] => {
+      const own = parseType(field.type);
+      const bound = substituteType(own, bindings);
+      return bound === own ? [name, field] : [name, { ...field, type: formatType(bound) }];
+    });
   });
   return { ...Object.fromEntries(inherited), ...(record.fields ?? {}) };
 }

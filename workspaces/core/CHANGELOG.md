@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.247 (2026-12-16)
+
+A record's generic parent gives its fields with the type arguments bound (cli-671); todo: cli-720 done
+
 ## 2.0.246 (2026-12-16)
 
 A value of an optional field is refused with the field's own type, not | undefined (entity-628)
