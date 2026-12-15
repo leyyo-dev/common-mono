@@ -477,8 +477,6 @@ See `docs/security-review-2026-11.md`.
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
-- [broker-431][low] Say in the README of `@leyyo/broker` what happens before the activation: a pushed delivery answers an unacknowledged unavailable outcome so the platform retries, a pull driver defers its first receive on `activationOutcome`, and Kafka replaces a consumer after a retryable start failure in the same group (`docs/pitfalls.md` of leyyo/common-mono has the text).
-
 ### Stores (the user, 2026-12-07)
 
 - [broker-433][low] Decide the inbox of a consumer: drop a second copy of a message by its
@@ -747,7 +745,6 @@ controller` / `resource` import the controller in `src/main.ts` since 2026-12-03
 
 ## columnar
 
-- [columnar-222][low] Bring decision 8 of `docs/design.md` section 11 up to date: it still describes a `.columnar(...)` method and "the driver's own methods", which decision 22 (the `dsr` rule) replaced (found by leyyo-site, 2026-11-27).
 - [columnar-1][nth] **Query labels**: `.columnar({ labels })` for BigQuery labels, Snowflake query tags and
   ClickHouse `log_comment`.
 - [columnar-2][acc] **Real accounts**: the Snowflake, Redshift Data API and Databricks suites have not run
@@ -835,9 +832,6 @@ application attaches, tied to records; see its `docs/design.md`.
 ### Later
 
 ### From the notes (user, 2026-11-17)
-
-- [doc-6][low] Read `LEYYO_CLI_REQUEST` through the env of `@leyyo/core`, not `process.env`
-  (`api-doc-cli.ts`, y:env.1.2).
 
 ### From the validator page (user, 2026-11-20)
 
