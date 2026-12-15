@@ -1167,9 +1167,6 @@ The decisions are in `docs/design.md`; this file lists what is still to build or
 - [graphql-7][low] Add a cost analysis per field (weights, list sizes from `first` / `limit`) next to the
   depth and field-count limits (`workspaces/base/src/graphql-engine.ts` near 636), and persisted
   queries.
-- [graphql-9][low] Add an error filter hook, as the HTTP server has, and keep the items of an
-  `isShown` 5xx in the answer (they are dropped today) (found by the site session, 2026-11-22).
-
 ## grpc
 
 ### Later
