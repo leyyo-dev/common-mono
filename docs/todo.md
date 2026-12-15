@@ -467,6 +467,8 @@ See `docs/security-review-2026-11.md`.
 - [broker-13][low] Refuse a topic with a version segment (`rentals.rental-created.v2`): `nam.9.2`
   says a topic never carries a version, but the check lets extra dotted segments through (it must
   for `.dlq` and `leyyo.*`) (found by the site session, 2026-11-22).
+  - Skipped 2026-12-15: broker's CONTRIBUTING records the decision to warn once, not refuse, so the
+    topics in use keep working; refusing needs the user's word.
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -521,7 +523,6 @@ See `docs/security-review-2026-11.md`.
 
 ## cache
 
-- [cache-153][low] Write leyyo/cache-mono's `docs/design.md`: why cache-aside with negative entries and one read per key (the `cas` rule), the tiers, what `@CacheEvict` reaches across pods, what is out of scope; today its "why" is only in leyyo/entity-mono's design, section 16 (found by leyyo-site, 2026-11-26).
 
 - [cache-2][nth] **More drivers**: the rest of `workspaces.md` (Valkey, an in-process cache, L1/L2).
 - [cache-3][nth] Take **cache-aside revisions from Redis** instead of the pods' clocks, so clock skew
@@ -2335,7 +2336,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [template-83][low] Show a render outside a call in the README (signup-email finding 9): a worker that renders a mail needs `TemplateMustache.create().attach()` and the language of the job, which only a source comment shows.
 
 ## test
 
