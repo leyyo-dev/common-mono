@@ -710,8 +710,6 @@ manifest`).
 - [cli-438][low] Add `leyyo mcp`, an MCP server for coding agents: the routes, config keys and manifest of the project, `leyyo doctor` and `leyyo fill` with their findings as JSON, and the search of cli-439.
 - [cli-439][low] Add `leyyo search <words> [--kind driver|validator|pipe|literal|error|config]`: find in the manifests of the published `@leyyo/*` packages (later market's catalog, common-54) what a project can use, with its FQN, package and site page, and `--json` for agents; `leyyo add` installs what it found.
 - [cli-461][low] `leyyo g error` writes the message with its params (`Bike taken: {{bikeId}}, {{rentalId}}`) into both the class and `en.json`; without the i18n package the answer takes the `@ErrorDef` message, so the `en.json` copy is unused there. Decide which one the generator writes.
-- [cli-464][low] `leyyo.namespace.prefix` of package.json keeps the old value after a given prefix replaces it, and `doctor` does not see it; `g dto` writes `@Fqn(FQN)`, which is the intended short form (the class name is added), not a bug.
-
 ### From impala IAM (user, 2026-11-25)
 
 - [cli-470][low] Add `leyyo generate` kinds for a security provider (a subclass of a provider of `@leyyo/security-*`, with `@Fqn(FQN)`) and a policy (leyyo-site `/tutorial-security/`, 2026-11-25).
