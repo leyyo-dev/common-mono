@@ -1020,9 +1020,6 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 - [entity-633][low] Plan an index for a nested ref path that is `@Filterable`
   (`brand.country.id`), as `entity.schema` does for a relation (`brand.id`) (leyyo-site,
   /tutorial-entities/, 2026-11-27)
-- [entity-634][low] Create the PostgreSQL schema named in `.schema('velo_fleet')` in `entity.schema`
-  when it is missing (leyyo-site, /tutorial-entities/, 2026-11-27)
-
 ### Security review (common-221, part 2, 2026-12-02)
 
 See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted field to its record id found there is protect-5.
