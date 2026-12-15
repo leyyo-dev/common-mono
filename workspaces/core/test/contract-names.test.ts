@@ -326,6 +326,23 @@ describe('names of types in messages', () => {
     assert.equal(item.params['expected'], 'AddressDto');
   });
 
+  test("[common-t1938] a value of an optional field is refused with the field's own type, not `| undefined`", () => {
+    class StationPatchDto {
+      @Field('leyyo.core.Integer')
+      bikes?: number;
+      @Field('number | string | undefined')
+      code?: number | string;
+    }
+    const error = refusal(() => parseInput({ bikes: 'many', code: {} }, StationPatchDto));
+    testMatch.same(
+      error.items.map((i) => i.message),
+      [
+        'Expected leyyo.core.Integer at $.bikes, got string',
+        'Expected number | string at $.code, got object',
+      ],
+    );
+  });
+
   test('[common-t1427] a DTO with an FQN is named by its FQN', () => {
     class InvoicePatchDto {
       @Field('string')

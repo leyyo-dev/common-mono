@@ -2991,7 +2991,9 @@ pipeline. The repositories of `@leyyo/entity` hand the same `FieldIssues` to the
 inStock.setCallback((ctx) => {
   ctx.input.lines.forEach((line, index) => {
     if ((ctx.get(STOCK).get(line.sku) ?? 0) < line.quantity) {
-      ctx.get(FIELD_ISSUES).add(`$.lines[${index}].quantity`, new OutOfStockError({ sku: line.sku }));
+      ctx
+        .get(FIELD_ISSUES)
+        .add(`$.lines[${index}].quantity`, new OutOfStockError({ sku: line.sku }));
     }
   });
   return true;

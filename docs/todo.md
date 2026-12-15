@@ -388,7 +388,6 @@ See `docs/security-review-2026-11.md`.
 
 ### From the notes (user, 2026-11-17)
 
-
 ### From the SDK list (user, 2026-11-18)
 
 - [app-12][low] Add **feature flags on OpenFeature** (the CNCF standard): one `@leyyo/app-flags` contract
@@ -516,13 +515,11 @@ See `docs/security-review-2026-11.md`.
 
 #### From the notes (user, 2026-11-17)
 
-
 ### Edge readiness (user, 2026-11-22)
 
 - [bucket-23][low] Add a driver over the native R2 binding of Cloudflare Workers (`docs/edge.md`, "After 1.0").
 
 ## cache
-
 
 - [cache-2][nth] **More drivers**: the rest of `workspaces.md` (Valkey, an in-process cache, L1/L2).
 - [cache-3][nth] Take **cache-aside revisions from Redis** instead of the pods' clocks, so clock skew
@@ -574,7 +571,6 @@ See `docs/security-review-2026-11.md`.
 ### Security review (common-221, 2026-11-27)
 
 See `common-mono/docs/security-review-2026-11.md`.
-
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
@@ -739,7 +735,6 @@ controller` / `resource` import the controller in `src/main.ts` since 2026-12-03
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
-
 ## cloud
 
 ### Accounts (2026-11-22)
@@ -787,7 +782,6 @@ controller` / `resource` import the controller in `src/main.ts` since 2026-12-03
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
-
 ### Edge readiness (user, 2026-11-22)
 
 - [columnar-24][low] Add `@clickhouse/client-web` and Snowflake SQL REST drivers for edge (`docs/edge.md`, "After 1.0").
@@ -799,7 +793,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ## cqrs
 
 ### From the notes (user, 2026-11-17)
-
 
 ## delayed
 
@@ -959,8 +952,6 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 - [entity-746][acc] Run `recordStoreSuite` of `@leyyo/record-testing` and the feature store suites on it (webhook, lock, caller idempotency and sessions, scheduler, delayed, file-chunked, flow) on Cosmos DB, Firestore and DynamoDB once an account is at hand (`DOCUMENT_COSMOS_*`, the Firestore and DynamoDB keys); memory, PostgreSQL, MySQL, SQL Server, Oracle, MongoDB and Couchbase pass (2026-12-02). Then drop their "not yet run" notes in the READMEs of the record stores. (Was entity-712.)
 - [entity-654][low] Fill `UnitDimension` (`@leyyo/entity-types`, a placeholder since 2026-11-30, the user): a decorator like `@Exchange` that stores a quantity in every unit of its kind (`{ unit, quantity, values }`, no day of rates: units convert at fixed factors), with the unit lists and their factors (weight, length, volume, ...).
-- [entity-628][low] Say a required field is required in the 422 of an insert: a missing required `Integer` field is reported as "Expected leyyo.core.Integer | undefined at $.bikes" (the insert input is checked as a partial type), and the `| undefined` misleads; report the field's own type, or a missing-field error (found by leyyo-site, 2026-11-27).
-
 - [entity-648][low] Decide the edge side of entity-mono's loops and stores (2026-11-28:
   `connectionScope` and `EntityLoop.tick` on `scheduledRounds` are built): under
   `isolateBackgroundWorkHost`, should started loops (outbox relay, trash purge) still run their own
@@ -1000,7 +991,6 @@ Postponed on 2026-11-01 while designing (see `design.md`).
     leyyo/sms-mono, websocket, a database inbox), as Laravel's `notify()`.
 
 ### From the notes (user, 2026-11-17)
-
 
 ### From the card check against NestJS 12.5 (user, 2026-11-20)
 
@@ -1074,7 +1064,6 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
-
 ### Records contract (the user, 2026-12-07)
 
 ## file
@@ -1097,7 +1086,6 @@ The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11
 - [file-2][low] Move the temp-folder storage of uploads (server-375) to share its code with file-1 if both need it, one copy.
 
 ### From the ChatGPT review (taken over 2026-12-07)
-
 
 ### Stores (the user, 2026-12-07)
 
@@ -1123,7 +1111,6 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 - [flow-264][nth] Match a waiting run by a condition on the signal's data beside its key (the user, 2026-12-03): a `where` on `SagaWait` and on the `Wait` node, in the filter operators of `pag` (data, never a function: the run is kept in a store and another pod may take the signal), checked after the runs are found by the key (`saga-waits.ts` `signal`, `flow-engine.ts` `signal`); a signal that does not match leaves the run waiting. Today the sender checks before it signals, or an `If` node after the `Wait` does, which cannot go back to waiting without a loop.
 
 ### From the ChatGPT review (taken over 2026-12-07)
-
 
 ### Stores (the user, 2026-12-07)
 
@@ -1162,7 +1149,6 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
 
 ### From the notes (user, 2026-11-17)
 
-
 ### Edge readiness (user, 2026-11-22)
 
 - [graphdb-22][low] Add a dgraph driver over HTTP (`dgraph-js-http`) for edge (`docs/edge.md`, "After 1.0").
@@ -1179,7 +1165,6 @@ The decisions are in `docs/design.md`; this file lists what is still to build or
   org's Angular library would hold it with the interceptors and the translation layer) and no
   application to use it. Write it with the first leyyo Angular application (e.g. `portal-ng` of
   the products) or the org's Angular library, whichever comes first.
-
 
 ### From the NestJS comparison (user, 2026-11-22)
 
@@ -1203,7 +1188,6 @@ The decisions are in `docs/design.md`; this file lists what is still to build or
   timing (NestJS findings, 2026-11-14).
 - [grpc-17][low] `_paramsOf` (`base/src/wire/status.ts` near 268) parses a remote `ErrorInfo` with
   `JSON.parse` unguarded; a bad one gives a native `SyntaxError` (audit 3, 1.7).
-
 
 ### Services defined once (user, 2026-11-19)
 
@@ -1344,7 +1328,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 - [llm-12][low] `base/src/host.ts` near 34 opens with `Promise.all`, so a failed start can leave
   connects running (audit 3, 1.8).
-
 
 ### From the SDK list (user, 2026-11-18)
 
@@ -1657,7 +1640,6 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
 
 See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocation flag found there is protect-3.
 
-
 ### Stores (the user, 2026-12-07)
 
 ## pubsub
@@ -1840,7 +1822,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 
 ### From the notes (user, 2026-11-17)
 
-
 ### From the NestJS comparison (user, 2026-11-22)
 
 - [scheduler-17][low] Pass a fencing token (the lease's revision) to the job, so a job that writes elsewhere
@@ -1872,7 +1853,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 ### Docs out of date (user, 2026-11-17)
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -1916,7 +1896,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### Security review (common-221, 2026-11-27)
 
 See `common-mono/docs/security-review-2026-11.md`.
-
 
 ## server
 
@@ -2325,11 +2304,9 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the notes (user, 2026-11-17)
 
-
 ### Edge readiness (user, 2026-11-22)
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
-
 
 ## test
 
@@ -2352,7 +2329,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From an outside review of the site (user, 2026-11-24)
 
-
 ## timeseries
 
 - [timeseries-1][nth] **Add TDengine and Apache IoTDB**: here (not in mqtt-mono), in a much later phase
@@ -2373,7 +2349,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [timeseries-7][low] Aggregate `range` in the database on Redis (`TS.RANGE ... ALIGN 0 AGGREGATION <fn>
-  <everyMs>`, the same epoch buckets and functions) and VictoriaMetrics, so `maxRows` counts their
+<everyMs>`, the same epoch buckets and functions) and VictoriaMetrics, so `maxRows` counts their
   buckets as on the other drivers; today they bucket raw points in the process and `maxRows` counts
   the raw points (README "Large results", corrected 2026-12-14). Counting after bucketing instead
   was refused: the drivers stop the raw read at `maxRows + 1` to bound memory (found by the site
@@ -2387,7 +2363,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   (audit of 2026-11-15, section 7).
 
 ### From the notes (user, 2026-11-17)
-
 
 ## vector
 
@@ -2411,14 +2386,12 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   needs `allowExtension` in `.native(...)` and `shareOf` never shares a root with `.native(...)`.
   Sharing would need `shareOf` to compare the `.native(...)` options too (`dsr.5.5` allows it).
 
-
 ## webhook
 
 Webhooks of leyyo/webhook-mono (2026-11-26): sending to URLs that users register, and the signature
 check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ### From the ChatGPT review (taken over 2026-12-07)
-
 
 ### Stores (the user, 2026-12-07)
 
@@ -2452,7 +2425,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 ### From the notes (user, 2026-11-17)
 
 - [websocket-11][low] Make the test `websocket-t102` stable; it fails now and then (deep audit, stage 7).
-
 
 ### From the NestJS comparison (user, 2026-11-22)
 

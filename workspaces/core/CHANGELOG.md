@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.246 (2026-12-16)
+
+A value of an optional field is refused with the field's own type, not | undefined (entity-628)
+
 ## 2.0.245 (2026-12-14)
 
 Warn when an override takes another input than its contract (common-225)

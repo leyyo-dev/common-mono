@@ -959,6 +959,18 @@ export class WalkContext {
         }
       }
     }
+    // A value that is there failed every present member: `undefined` is not what it missed, so the
+    // message names the field's own type (`Expected leyyo.core.Integer`, not
+    // `leyyo.core.Integer | undefined`) (entity-628).
+    const undefinedMember = shape.undefinedMember;
+    if (value !== undefined && undefinedMember !== undefined) {
+      const rest = items.filter((i) => i !== undefinedMember);
+      const [first] = rest;
+      if (rest.length === 1 && first !== undefined) {
+        return this.fail(first, value);
+      }
+      return this.fail({ ...node, items: rest } as TypeNode, value);
+    }
     return this.fail(node, value);
   }
 }
