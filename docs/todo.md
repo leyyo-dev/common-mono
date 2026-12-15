@@ -1078,7 +1078,6 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
-- [entity-799][low] Stop logging the raw ids and the isolation of `repo.across()` at `info` (`workspaces/base/src/repo.ts`): with `ids: 'given'` an id can be personal data (an email, a phone number) and the log masks only the fields it knows. Log the entity, the count, the caller and the isolation scope's names; put the ids at `debug`, or as a keyed digest when a correlation is needed.
 
 ### Records contract (the user, 2026-12-07)
 
