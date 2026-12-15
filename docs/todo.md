@@ -2361,8 +2361,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From an outside review of the site (user, 2026-11-24)
 
-- [test-129][low] Give `@leyyo/test` a waiting helper (`testKit.until(check, { timeoutMs })`) for what arrives later (a message consumed, a job run): the examples of pub/sub, queues and MQTT on the site each write their own loop.
-- [test-157][low] Type the body of `app().call(...)` by the handler's output, so tests need no cast (`result.body as BikeView`) (AI first hour, 2026-12-03, task crud).
 
 ## timeseries
 
