@@ -435,9 +435,6 @@ See `docs/security-review-2026-11.md`.
   not run against Service Bus or its emulator; run it with `BROKER_AZURE_CONNECTION_STRING`. Their
   replay (`isKept`: the SQS queue and the `dead-letters` subscription of `<topic>.dlq`, 2026-11-12)
   has not run on a server either.
-- [broker-347][low] Log the base's retry and stop warnings inside the consumer span (`_inEvent`), so
-  they carry the `traceId` too (found with broker-329, 2026-11-27); the same in queue-mono,
-  pubsub-mono and mqtt-mono.
 - [broker-352][low] Re-check the poll-interval limit of the Kafka driver after its partition reader
   (broker-326, 2026-11-27): `eachMessage` now returns at once, so polling no longer waits for a
   message's tries; what still binds them is a revoke, which waits for the messages in hand within
