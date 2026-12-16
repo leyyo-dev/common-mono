@@ -1242,7 +1242,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [migrate-27][low] Add what a team coming from TypeORM looks for (nvl-t666, nvl-t671): a `leyyo generate` kind for a migration, a list of pending steps and a dry run; a `down` only if the forward-only design is reopened.
 - [migrate-29][low] Warn in every process when the history has steps the code does not (nvl-t675): `An applied step no longer exists` shows only where the migrations run, so a pod of an older image says nothing about a schema ahead of it.
   - Found 2026-12-16: `MigrateTarget` reads the history only inside `locked` (`engine.ts`), and a
     lock at every pod start is too dear; it needs a read of `applied()` without the lock in the
