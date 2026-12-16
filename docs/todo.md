@@ -1865,7 +1865,6 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [server-491][low] Check the content of an upload against `types` (nvl-t807): the declared media type is trusted, so text sent as `image/png` is kept; an opt-in check of the first bytes (magic numbers) for the common types, as NestJS's `FileTypeValidator` does on memory storage.
 
 ### Stores (the user, 2026-12-07)
 
