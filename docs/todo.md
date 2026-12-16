@@ -2399,8 +2399,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### Ids and seeds (user, 2026-11-18)
 
-- [sql-9][low] Read Oracle's `RETURNING ... INTO` (an out bind) into `insertId` of `SqlResult`,
-  which `execute` cannot read today (`insertId` of MySQL and SQLite done 2026-12-16).
 
 ### From the NestJS comparison (user, 2026-11-22)
 
