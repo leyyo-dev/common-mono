@@ -1381,10 +1381,6 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 - [orm-4][low] Join TypeORM, Prisma and Drizzle to `@Transactional` of leyyo/sql-mono: none of their
   packages reads `sqlTransactionScope`, so a method marked `@Transactional` does not cover their
   writes (@nestjs-cls/transactional has adapters for all three).
-- [orm-5][low] Refuse field types that are no type names of the platform: `@Field('text')` and
-  `@Field('integer')` are accepted without a word, read as `unknown` and mapped to JSON by every
-  adapter (`@Field('integer') @PrimaryKey({ generated: 'increment' })` fails on SQLite); fix the 16
-  READMEs that write them (found by the site session).
 ### Edge readiness (user, 2026-11-22)
 
 - [orm-15][low] Support the edge adapters of Drizzle (neon-http, d1, libsql) and Prisma's driver adapters (`docs/edge.md`, "After 1.0").
