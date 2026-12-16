@@ -444,11 +444,12 @@ See `docs/security-review-2026-11.md`.
   the `rebalanceTimeout`. Decide whether `leyyo.broker.kafka.handling-too-long` (`checkHandling`,
   `POLL_INTERVAL_MS`) and the README bullet on `max.poll.interval.ms` should speak of the rebalance
   instead (asked by leyyo-site).
-- [broker-356][low] Test what the docs of the producer relay state from the code (found by
-  leyyo-site, 2026-11-28), in broker, queue, pubsub and mqtt alike: the calls that are not relayed,
-  the order across publishes of one worker, the trace (`traceparent`) reaching the main thread's
-  publish, mqtt `text`/`binary` data crossing as it is; and add a bench for the relay's cost (about
-  25 µs over a direct publish, measured by hand).
+- [broker-356][low] Add a bench for the cost of a relayed publish of an isolated worker in broker,
+  queue, pubsub and mqtt (about 25 µs over a direct publish, measured by hand; the READMEs say
+  30 µs one by one, 13 µs at once). Needs the user's decision first: no repository has a bench yet
+  (where it lives, `vitest bench` or a script, how it runs in `check`). The tests of the relay's
+  claims are done (order, trace, refused calls, mqtt text and binary; core 2.0.248 runs a relayed
+  call in a span on both threads).
 
 ### From the notes (user, 2026-11-17)
 
