@@ -770,8 +770,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
-- [columnar-252][low] Read the `sslmode` of a `connectionString` given in `.native(...)` for the transport report of the cluster mode of `@leyyo/columnar-redshift`, as sql-353 does for postgres: the string wins over `ssl` in pg, so `sslmode=disable` is reported as verified TLS.
-
 ## cqrs
 
 ### From the notes (user, 2026-11-17)
@@ -2192,7 +2190,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
-- [sql-353][low] Read the `sslmode` of a `connectionString` given in `.native(...)` for the transport report of `@leyyo/sql-postgres`: pg's parse of the string wins over `ssl` (`sslmode=disable` turns TLS off, `no-verify` takes any certificate), while `_sslOf` reports what the options say (`workspaces/postgres/src/postgres.ts`), so the policy reads `verified` for a plain connection. Report the string's mode, or refuse a string with `sslmode` next to `ssl`. The same in `@leyyo/columnar-redshift` (columnar-252).
+- [sql-353][low] Read the `sslmode` of a `connectionString` given in `.native(...)` for the transport report of `@leyyo/sql-postgres`: pg's parse of the string wins over `ssl` (`sslmode=disable` turns TLS off, `no-verify` takes any certificate), while `_sslOf` reports what the options say (`workspaces/postgres/src/postgres.ts`), so the policy reads `verified` for a plain connection. Report the string's mode, or refuse a string with `sslmode` next to `ssl`. (`@leyyo/columnar-redshift` drops a string of `pool` instead, since its type leaves it out: columnar-t254.)
 
 ## template
 
