@@ -1348,6 +1348,10 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 - [newsql-7][low] cockroachdb maps `40003` to a plain `SqlUnavailableError`
   (`cockroachdb/src/cockroachdb.ts` near 29); mark it ambiguous, so a caller that retries a 503 does
   not write twice (audit 3, L5).
+  - Waits for leyyo/sql-mono (2026-12-16: another session's changes are open there): the SQL base
+    has no way to mark an error ambiguous (`errorClassOf` returns a class only); give it an
+    `isAmbiguous` param as `DocumentTimeoutError` of leyyo/document-mono has, then set it here and
+    for the ambiguous messages of `@leyyo/newsql-yugabytedb`.
 
 ## nvl
 
