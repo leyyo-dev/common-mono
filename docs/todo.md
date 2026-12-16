@@ -1129,9 +1129,6 @@ The decisions are in `docs/design.md`; this file lists what is still to build or
 
 - [grpc-16][low] Make the Connect test `grpc-t95` (`duration.test.ts`) stable under load; it fails on
   timing (NestJS findings, 2026-11-14).
-- [grpc-17][low] `_paramsOf` (`base/src/wire/status.ts` near 268) parses a remote `ErrorInfo` with
-  `JSON.parse` unguarded; a bad one gives a native `SyntaxError` (audit 3, 1.7).
-
 ### Services defined once (user, 2026-11-19)
 
 - [grpc-20][low] Let `GrpcClient` take a service of `@RemoteService` (`@leyyo/util-remote`, decided
