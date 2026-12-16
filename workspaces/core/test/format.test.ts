@@ -20,6 +20,7 @@ import {
   resolveType,
   toNode,
   ruleOf,
+  type PipeUse,
   type ValidatorSpec,
 } from '@leyyo/core';
 
@@ -70,7 +71,10 @@ describe('defineFormat', () => {
 describe('options of a rule without options', () => {
   test('[common-t619] a validator defined without <O> takes no options', () => {
     expectTypeOf<Parameters<typeof Email>>().toEqualTypeOf<[options?: undefined]>();
-    expectTypeOf<Parameters<typeof ToEmail>>().toEqualTypeOf<[options?: undefined]>();
+    // A pipe takes how its use differs (its mode) after its options.
+    expectTypeOf<Parameters<typeof ToEmail>>().toEqualTypeOf<
+      [options?: undefined, use?: PipeUse]
+    >();
   });
 });
 

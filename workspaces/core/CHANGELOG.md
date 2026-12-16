@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.254 (2026-12-16)
+
+A use of a pipe picks its mode: modes of definePipe, PipeUse (rule-227)
+
 ## 2.0.253 (2026-12-16)
 
 Core: securityDocs, the security the API documents describe (security-6)

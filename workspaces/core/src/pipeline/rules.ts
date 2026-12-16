@@ -215,10 +215,32 @@ export interface ValidatorSpec<O> {
   readonly sameAs?: readonly string[];
 }
 
-/** Specification of a pipe, passed to `definePipe`. */
+/** How one use of a pipe differs from its definition: `@Trim('both', { mode: 'response' })`. */
+export interface PipeUse {
+  /**
+   * The mode this use runs in, one of the pipe's `modes`; its default mode without it. A use in
+   * another mode is a rule of its own, so one field may carry the pipe once per mode.
+   */
+  readonly mode?: PipeMode;
+}
+
+/**
+ * What `definePipe` takes: a pipe of one mode (`mode`), or of the modes a use may pick from
+ * (`modes`, the first is its default).
+ */
+export type PipeInit<O> = Omit<PipeSpec<O>, 'mode' | 'modes'> &
+  (
+    | { readonly mode: PipeMode; readonly modes?: undefined }
+    | { readonly modes: readonly [PipeMode, ...PipeMode[]]; readonly mode?: undefined }
+  );
+
+/** Specification of a pipe, as `definePipe` keeps it. */
 export interface PipeSpec<O> {
   readonly fqn: string;
+  /** The mode of a use that picks none: `mode` of the definition, or the first of its `modes`. */
   readonly mode: PipeMode;
+  /** The modes a use may pick (`PipeUse.mode`), the default first; only `mode` for a pipe of one mode. */
+  readonly modes: readonly PipeMode[];
   /**
    * Returns the changed value, or the value as it is when it does not apply. Idempotent; never
    * throws. `REMOVE` drops the field (only in `response` and `log` modes).
@@ -536,6 +558,8 @@ export const ValidateIf = validateIfDef.factory((fn: ValidateIfFn) => validateIf
 interface ScopedSpec<S> {
   readonly spec: S;
   readonly scope: RuleScope;
+  /** The mode a use of a pipe picked (`PipeUse.mode`); the default of its definition without it. */
+  readonly mode?: PipeMode;
 }
 
 const validators = new Map<DecoratorDef<unknown>, ScopedSpec<ValidatorSpec<unknown>>>();
@@ -554,6 +578,8 @@ export type RuleUse =
       readonly spec: PipeSpec<unknown>;
       readonly options: unknown;
       readonly scope: RuleScope;
+      /** The mode the use runs in: the one it picked, else the default of the pipe. */
+      readonly mode: PipeMode;
     };
 
 /** Every decorator made by a rule factory, with what it applies. */
@@ -584,6 +610,22 @@ export type RuleFactory<O> = RuleDecorator<O> & {
   readonly items: RuleDecorator<O>;
   readonly keys: RuleDecorator<O>;
   readonly values: RuleDecorator<O>;
+};
+
+/**
+ * The decorator factory of a pipe in one scope: its options, then how this use differs
+ * (`@Trim('both', { mode: 'response' })`, `@Lowercase(undefined, { mode: 'response' })`).
+ */
+export type PipeDecorator<O> = ((
+  ...args: undefined extends O ? [options?: O, use?: PipeUse] : [options: O, use?: PipeUse]
+) => UniversalDecorator) &
+  DecoratorFactory<DecoratorDef<O>>;
+
+/** A pipe decorator: `RuleFactory` whose uses may pick their mode. */
+export type PipeFactory<O> = PipeDecorator<O> & {
+  readonly items: PipeDecorator<O>;
+  readonly keys: PipeDecorator<O>;
+  readonly values: PipeDecorator<O>;
 };
 
 interface RuleSpecBase<O> {
@@ -631,44 +673,77 @@ function defineRule<O, S extends RuleSpecBase<O>>(
         );
       }) as unknown as RuleDecorator<O>;
     }
-    const def = builtin(fqn, () =>
-      registry.define<O>({
-        fqn,
-        targets:
-          category === 'validator' && scope === 'self'
-            ? [
-                ...((spec as { readonly targets?: readonly ('field' | 'class')[] }).targets ?? [
-                  'field',
-                ]),
-              ]
-            : ['field'],
-        category,
-        // The category is a tag too, so the rules are found and dropped as a group:
-        // `decoratorsOf(cls, { tags: ['validator'] })`, `@ClearProto({ tags: ['validator'] })`.
-        tags: [category],
-        // Options with a dynamic value are checked when the rule runs, with the value read.
-        ...(spec.validate === undefined
-          ? {}
-          : {
-              validate: (options: O) => {
-                if (!dynamicOptions.has(options)) {
-                  spec.validate?.(options);
-                }
-              },
-            }),
-      }),
-    );
+    const define = (defFqn: string): DecoratorDef<O> =>
+      builtin(defFqn, () =>
+        registry.define<O>({
+          fqn: defFqn,
+          targets:
+            category === 'validator' && scope === 'self'
+              ? [
+                  ...((spec as { readonly targets?: readonly ('field' | 'class')[] }).targets ?? [
+                    'field',
+                  ]),
+                ]
+              : ['field'],
+          category,
+          // The category is a tag too, so the rules are found and dropped as a group:
+          // `decoratorsOf(cls, { tags: ['validator'] })`, `@ClearProto({ tags: ['validator'] })`.
+          tags: [category],
+          // Options with a dynamic value are checked when the rule runs, with the value read.
+          ...(spec.validate === undefined
+            ? {}
+            : {
+                validate: (options: O) => {
+                  if (!dynamicOptions.has(options)) {
+                    spec.validate?.(options);
+                  }
+                },
+              }),
+        }),
+      );
+    const def = define(fqn);
     specs.set(def as DecoratorDef<unknown>, { spec, scope });
     if (scope === 'self') {
       stereotypes.$leyyo.mark(def, category);
     }
+    const pipe = category === 'pipe' ? (spec as unknown as PipeSpec<unknown>) : undefined;
+    /** The definition of a use in a mode of its own: `<fqn>.<mode>`, made at its first use. */
+    const modeDefs = new Map<PipeMode, DecoratorDef<O>>();
+    const defOf = (mode: PipeMode | undefined): DecoratorDef<O> => {
+      if (pipe === undefined || mode === undefined || mode === pipe.mode) {
+        return def;
+      }
+      if (!pipe.modes.includes(mode)) {
+        throw new DeveloperError(
+          'leyyo.core.pipe.mode-not-allowed',
+          `@${spec.fqn} cannot run in the ${mode} mode`,
+          {
+            rule: spec.fqn,
+            mode,
+            modes: pipe.modes,
+            hint: `A pipe names the modes it may run in (modes of definePipe); ${mode} is not one of them, since what it does has no meaning there (a default on the way out, a log mask on input).`,
+            fix: `Use @${spec.fqn} in one of its modes: ${pipe.modes.join(', ')} (${pipe.mode} without a mode), or add '${mode}' to modes of its definePipe when the pipe is your own.`,
+          },
+        );
+      }
+      let own = modeDefs.get(mode);
+      if (own === undefined) {
+        own = define(`${fqn}.${mode}`);
+        modeDefs.set(mode, own);
+        specs.set(own as DecoratorDef<unknown>, { spec, scope, mode });
+      }
+      return own;
+    };
     return def.factory((...args: undefined extends O ? [options?: O] : [options: O]) => {
-      const decorator = def.decorate(...args);
+      const use = (args as unknown as [unknown, PipeUse | undefined])[1];
+      const used = defOf(use?.mode);
+      const decorator = used.decorate(...([args[0]] as unknown as typeof args));
       madeRules.set(decorator, {
         kind: category,
         spec: spec as unknown as ValidatorSpec<unknown> | PipeSpec<unknown>,
-        options: def.resolveOptions(args[0]),
+        options: used.resolveOptions(args[0]),
         scope,
+        ...(pipe === undefined ? {} : { mode: use?.mode ?? pipe.mode }),
       } as RuleUse);
       return decorator;
     });
@@ -715,9 +790,31 @@ function checkScalar(spec: ValidatorSpec<never>): void {
   );
 }
 
-/** Defines a pipe decorator for DTO fields; it runs in the mode of its definition. */
-export function definePipe<O = undefined>(spec: PipeSpec<NoInfer<O>>): RuleFactory<O> {
-  return defineRule<O, PipeSpec<O>>(spec, 'pipe', pipes);
+/**
+ * Defines a pipe decorator for DTO fields. It runs in the mode of its definition (`mode`), or,
+ * with `modes`, in the first of them unless a use picks another: `@Trim('both', { mode:
+ * 'response' })`. A use in another mode is a rule of its own (`<fqn>.<mode>`), so one field may
+ * carry the pipe on input and in the answer.
+ * @throws {DeveloperError} `leyyo.core.pipe.invalid-modes` for `modes` that is empty or names a
+ * mode twice; a use throws `leyyo.core.pipe.mode-not-allowed` for a mode outside them.
+ */
+export function definePipe<O = undefined>(spec: PipeInit<NoInfer<O>>): PipeFactory<O> {
+  const modes: readonly PipeMode[] = spec.modes ?? [spec.mode];
+  const [mode] = modes;
+  if (mode === undefined || new Set(modes).size !== modes.length) {
+    throw new DeveloperError(
+      'leyyo.core.pipe.invalid-modes',
+      `modes of the pipe ${spec.fqn} must name each mode once, at least one`,
+      {
+        rule: spec.fqn,
+        modes,
+        hint: 'modes are the modes a use of the pipe may pick; the first is the mode of a use that picks none.',
+        fix: "Give each mode once, the default first: definePipe({ fqn, modes: ['beforeValidate', 'response'], transform }).",
+      },
+    );
+  }
+  const full = { ...spec, mode, modes } as PipeSpec<O>;
+  return defineRule<O, PipeSpec<O>>(full, 'pipe', pipes) as PipeFactory<O>;
 }
 
 const fieldCache = new WeakMap<AnyClass, readonly FieldSpec[]>();
@@ -1308,10 +1405,8 @@ function buildField(
     }
     const pipe = specOf(pipes, entry);
     if (pipe !== undefined) {
-      fieldPipes.set(pipe.spec.mode, [
-        ...(fieldPipes.get(pipe.spec.mode) ?? []),
-        withOptions(pipe, entry.options),
-      ]);
+      const mode = pipe.mode ?? pipe.spec.mode;
+      fieldPipes.set(mode, [...(fieldPipes.get(mode) ?? []), withOptions(pipe, entry.options)]);
       scopes.add(pipe.scope);
     }
   }
@@ -1391,6 +1486,7 @@ function addFormatDefault(options: unknown, fieldPipes: Map<PipeMode, FieldPipe[
   const spec: PipeSpec<unknown> = {
     fqn: 'leyyo.core.FormatDefault',
     mode: 'beforeCast',
+    modes: ['beforeCast'],
     isDefault: true,
     transform: (given) => (given === undefined ? value : given),
   };

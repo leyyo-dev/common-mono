@@ -1128,3 +1128,73 @@ describe('transitions', () => {
     assert.throws(applied({}), DeveloperError);
   });
 });
+
+describe('the mode of a pipe where it is used (rule-227)', () => {
+  const Shout = definePipe({
+    fqn: 'pipeline-test.Shout',
+    modes: ['beforeValidate', 'response'],
+    transform: (value, _options, ctx) =>
+      typeof value === 'string' ? `${value.toUpperCase()}@${ctx.mode}` : value,
+  });
+  const Zeros = definePipe<number>({
+    fqn: 'pipeline-test.Zeros',
+    modes: ['beforeValidate', 'response'],
+    transform: (value, width) => (typeof value === 'string' ? value.padStart(width, '0') : value),
+  });
+
+  test('[common-t1948] a use runs in the default mode of its pipe, or in the one it picks', () => {
+    class ModeDto {
+      @Field('leyyo.core.PlainText')
+      @Shout()
+      given!: string;
+      @Field('leyyo.core.PlainText')
+      @Shout(undefined, { mode: 'response' })
+      sent!: string;
+      @Field('leyyo.core.PlainText')
+      @Zeros(4, { mode: 'response' })
+      code!: string;
+    }
+    const dto = parseInput<ModeDto>({ given: 'a', sent: 'b', code: '7' }, ModeDto);
+    testMatch.same([dto.given, dto.sent, dto.code], ['A@beforeValidate', 'b', '7']);
+    const out = transform(dto, 'response') as ModeDto;
+    testMatch.same([out.given, out.sent, out.code], ['A@beforeValidate', 'B@response', '0007']);
+    const use = ruleOf(Shout(undefined, { mode: 'response' }));
+    assert.equal(use?.kind === 'pipe' ? use.mode : undefined, 'response');
+    const plain = ruleOf(Shout());
+    assert.equal(plain?.kind === 'pipe' ? plain.mode : undefined, 'beforeValidate');
+  });
+
+  test('[common-t1949] one field carries a pipe once per mode: a use in another mode is a rule of its own', () => {
+    class BothDto {
+      @Field('leyyo.core.PlainText')
+      @Shout()
+      @Shout(undefined, { mode: 'response' })
+      name!: string;
+    }
+    const dto = parseInput<BothDto>({ name: 'a' }, BothDto);
+    assert.equal(dto.name, 'A@beforeValidate');
+    assert.equal((transform(dto, 'response') as BothDto).name, 'A@BEFOREVALIDATE@response');
+  });
+
+  test('[common-t1950] a mode outside the modes of the pipe, and modes that are empty or repeat, are developer errors', () => {
+    assert.equal(
+      testTool.codeOf(() => Shout(undefined, { mode: 'log' })),
+      'leyyo.core.pipe.mode-not-allowed',
+    );
+    // A pipe of one mode allows only that one.
+    assert.equal(
+      testTool.codeOf(() => Trim(undefined, { mode: 'response' })),
+      'leyyo.core.pipe.mode-not-allowed',
+    );
+    assert.equal(
+      testTool.codeOf(() =>
+        definePipe({
+          fqn: 'pipeline-test.Twice',
+          modes: ['response', 'response'],
+          transform: (value) => value,
+        }),
+      ),
+      'leyyo.core.pipe.invalid-modes',
+    );
+  });
+});

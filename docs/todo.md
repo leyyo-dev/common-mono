@@ -1082,7 +1082,6 @@ The decisions are in `docs/design.md`; this file lists what is still to build or
 
 ### Services defined once (user, 2026-11-19)
 
-
 ## history
 
 The open work of leyyo/history-mono; the decisions are in `design.md`.
@@ -1229,7 +1228,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 ## log
 
 ### Edge readiness (user, 2026-11-22)
-
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
@@ -1670,7 +1668,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 ### Stores (the user, 2026-12-07)
@@ -1864,7 +1861,6 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 - [server-452][acc] Prove the peer of the GCP provider once on a deployed function: `_peerOf` takes the right-most `X-Forwarded-For` entry (`workspaces/gcp/src/functions.ts` near 136), which Google's front end appends and a client cannot forge (from Google's docs, not checked live; send a forged header and compare). Write in `gcp/README.md` that the Functions Framework run outside Google (a local run, GKE, a VM) has a fully client-chosen `X-Forwarded-For` and no setting to read the socket, so `peer` is forgeable there; add such a setting, or refuse to start outside Cloud Functions and Cloud Run without one. (the user, 2026-12-02: acc, needs a GCP account)
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
-
 
 ### Stores (the user, 2026-12-07)
 

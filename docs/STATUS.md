@@ -147,7 +147,9 @@ entries, setup })`; entries are listed by FQN (`() => import(...)`), so `catalog
 'strip' | 'reject' })`; `cast(value, DtoClass)` builds a new instance (parameterless
   constructor, field initializers are defaults), `TypeInput` accepts classes (FQN or a synthetic
   name, `classNode`). `defineValidator({ fqn, message, check, runOnEmpty })` and
-  `definePipe({ fqn, mode, transform })` make field decorators (registry groups `validator` /
+  `definePipe({ fqn, mode, transform })` (or `modes: [...]`, the first the default; a use picks
+  another with a second argument, `@Trim('both', { mode: 'response' })`, a rule of its own
+  `<fqn>.<mode>`; rule-227, common-t1948 to common-t1950) make field decorators (registry groups `validator` /
   `pipe`); pipe modes `beforeCast`, `beforeValidate`, `afterValidate`, `response`, `log`.
   `parseInput(value, type)` runs, per field, beforeCast pipes → cast → beforeValidate pipes →
   validators → afterValidate pipes in one walk (`FieldRunner` hook of `WalkContext`) and throws
