@@ -1982,21 +1982,13 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
-- [sql-6][low] `docs/design.md` section 1 puts transactions, streams, batches, metrics and pings out of
-  scope; `SqlBase` has `transaction` (isolation, read-only, deadlock retries), `stream`, `batch`,
-  `ping` and `sqlMetrics`.
 
 ### From the SDK list (user, 2026-11-18)
 
 ### Ids and seeds (user, 2026-11-18)
 
-- [sql-9][low] Give `SqlResult` an `insertId?: number | bigint | string`, filled where the driver
-  tells it: mysql2's `insertId` and `node:sqlite`'s `lastInsertRowid`, today lost by `execute`;
-  PostgreSQL, SQL Server and SQLite 3.35+ already give the id as a row (`RETURNING`,
-  `OUTPUT INSERTED`). Add Oracle's `RETURNING ... INTO` (an out bind), which `execute` cannot read
-  today.
-  - Then name `insertId` in "Ids the database makes" of the README of `@leyyo/sql-migrate`, which
-    reads MySQL's and Oracle's ids back by their natural key today (2026-11-27).
+- [sql-9][low] Read Oracle's `RETURNING ... INTO` (an out bind) into `insertId` of `SqlResult`,
+  which `execute` cannot read today (`insertId` of MySQL and SQLite done 2026-12-16).
 
 ### From the NestJS comparison (user, 2026-11-22)
 
@@ -2012,11 +2004,9 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [sql-314][low] Decide whether the knex and Kysely layers open lazily too: they still open at their
   bootstrap and re-export `knex` / `kysely` from their main entries, because `kx.native` is
   synchronous (broker-308, 2026-11-27).
-- [sql-336][low] Read the ssl settings of a pg `connectionString` given in `.native(...)` into the transport report of `@leyyo/sql-postgres`, or refuse the connection string there: its `sslmode`, `ssl=0` or `sslcert` override leyyo's `ssl` option, so the report could show TLS that pg does not use (found 2026-12-03; nothing in leyyo uses a pg connection string today).
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
-- [sql-353][low] Read the `sslmode` of a `connectionString` given in `.native(...)` for the transport report of `@leyyo/sql-postgres`: pg's parse of the string wins over `ssl` (`sslmode=disable` turns TLS off, `no-verify` takes any certificate), while `_sslOf` reports what the options say (`workspaces/postgres/src/postgres.ts`), so the policy reads `verified` for a plain connection. Report the string's mode, or refuse a string with `sslmode` next to `ssl`. (`@leyyo/columnar-redshift` drops a string of `pool` instead, since its type leaves it out: columnar-t254.)
 
 ## template
 
