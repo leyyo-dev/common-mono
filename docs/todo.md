@@ -21,6 +21,8 @@ is in `docs/STATUS.md`.
   viewers list their files in `leyyo.bundleFiles` (`swagger-ui-dist`, `@asyncapi/react-component`)
   and the fix of `leyyo.doc.viewer.not-installed` names it.
 
+- [common-1972][nth] Open the second line of the packages (the next major, 3.0) once breaking changes are gathered for it: the branch or tag policy of the repositories, the dist-tags on the registry, the support window of the line before it (the support policy page). (Awaited by site-30.)
+
 ### Review 2 (2026-12-01), after the six criticals
 
 - [common-1597][acc] Run the two sandbox checks of review 2 (2026-12-01, `~/Downloads/Leyyo-Inceleme-Raporu-2*.pdf`; the fixes are in, 2026-12-02, tested against recorded answers): PayTR (16a-20), `curl -i -X POST` with a test store's keys to `odeme/api/get-token`, `odeme/durum-sorgu` and `odeme/iade`, for a success and an error, to read the real `Content-Type`; Mollie (16b-20), a test-mode payment of 10.00 EUR, `GET /v2/payments/{id}` read for `amount`, `amountRemaining` and `amountRefunded`, then a full refund through the driver (leyyo/payment-mono, the "Tests" sections of the paytr and mollie READMEs).
@@ -1827,7 +1829,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 - [site-38][imp] Draw the flows of the planned impala servers (config, i18n, error, log and IAM) once those are built (the user approved in the leyyo-site session, 2026-11-27).
   - The impala side is item [8] of `~/projects/impala/docs/todo.md` (the flows of the impala servers on the site; written 2026-12-10).
-- [site-40][low] Show the `eager-request` and `request-inbound` refusals with run examples on the
+- [site-40][ref] (after sql-24, then low) Show the `eager-request` and `request-inbound` refusals with run examples on the
   site once a driver that supports `connectionScope: 'request'` ships (e.g. an HTTP-based SQL or
   Redis driver for edge runtimes): `eager-request` on the sql page, `request-inbound` and an
   accepted push reader on the brokers page; the other connection-scope pages link them. Until then
@@ -1860,7 +1862,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 ### From an outside review of the site (user, 2026-11-24)
 
-- [site-30][low] Add a version selector at the top right (the user, 2026-11-24), once a second line exists: the lines of the platform (`current`, `/v2/...`), Starlight's header overridden with a component of its own (the pages are `.astro` pages, so the `starlight-versions` plugin, which versions `src/content/docs`, does not cover them); on an `o-`, `n-` or `e-` page it leads to the same address in the other line, or says "removed in" / "added in" from `removed.json` and `since` (site-28); older lines point their canonical to the current page. One line per major only (the user, 2026-12-04): a minor or a patch release never opens a line, it overwrites the pages of its major's line, so "a second line" means the next major, and the `since` marks of site-28 tell a minor apart on a page. Older lines keep only the `.md` twins of the reference pages (`e-`, `o-`, `n-`, `c-`; the user, 2026-11-25): one line of them is about 9000 files, and Cloudflare serves at most 20000 per version.
+- [site-30][ref] (after common-1972, then low) Add a version selector at the top right (the user, 2026-11-24), once a second line exists: the lines of the platform (`current`, `/v2/...`), Starlight's header overridden with a component of its own (the pages are `.astro` pages, so the `starlight-versions` plugin, which versions `src/content/docs`, does not cover them); on an `o-`, `n-` or `e-` page it leads to the same address in the other line, or says "removed in" / "added in" from `removed.json` and `since` (site-28); older lines point their canonical to the current page. One line per major only (the user, 2026-12-04): a minor or a patch release never opens a line, it overwrites the pages of its major's line, so "a second line" means the next major, and the `since` marks of site-28 tell a minor apart on a page. Older lines keep only the `.md` twins of the reference pages (`e-`, `o-`, `n-`, `c-`; the user, 2026-11-25): one line of them is about 9000 files, and Cloudflare serves at most 20000 per version.
 
 ### AI-assisted development (user, 2026-11-22)
 
@@ -1870,7 +1872,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 
 - [site-33][low] Record the runs against real servers per repo in `docs/real-runs.json` (the site's `/package-status/` "Last real run" column is built, 2026-11-25): `{ "runs": [ { "package": "@leyyo/graphdb-neptune", "target": "Amazon Neptune 1.4", "kind": "account", "date": "2026-11-25", "result": "pass", "tests": 41 } ] }`, append-only (the site keeps the newest line per package and target); `kind` is `account` (a cloud service or a paid plan), `server` (a real server the team runs), `container` (an image of the Docker catalog) or `emulator`; `result` is `pass` or `fail`, `date` `YYYY-MM-DD`, `tests` optional.
   - A helper in `@leyyo/test` (or the shared suites) appends a line when a suite that needs a real server ran, only when its env keys were set, so a skipped suite writes nothing.
-  - Recorded by hand on 2026-12-16 (`docs/real-runs.json` of document-mono and widecolumn-mono): Couchbase 8.0.3 on `ly-couchbase` (39 tests), Azurite Table (43) and the Bigtable emulator (37). Left of the known runs: the Pub/Sub emulator (`ly-pubsub-emulator`, broker-mono).
+  - Recorded by hand on 2026-12-16 (`docs/real-runs.json` of document-mono, widecolumn-mono and broker-mono): Couchbase 8.0.3 on `ly-couchbase` (39 tests), Azurite Table (43), the Bigtable emulator (37) and the Pub/Sub emulator (`ly-pubsub-emulator`, 14). Left: the helper.
 - [site-12][acc] Let people try Leyyo in the browser (StackBlitz, WebContainers), after checking that they run Node.js 24 (the floor since 2026-11-25). It also needs leyyo 2.x on the public npm registry (registry.npmjs.org has `@leyyo/core` 1.1.3); publishing there is the user's decision. (the user, 2026-12-02: acc, later)
 
 ## sms
@@ -1999,10 +2001,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the SDK list (user, 2026-11-18)
 
-- [sql-8][low] Add the **serverless drivers**: Neon (`@neondatabase/serverless`, Postgres over
-  HTTP / WebSocket), PlanetScale (`@planetscale/database`, MySQL over HTTP) and libSQL / Turso
-  (`@libsql/client`, beside `workspaces/sqlite`).
-
 ### Ids and seeds (user, 2026-11-18)
 
 - [sql-9][low] Give `SqlResult` an `insertId?: number | bigint | string`, filled where the driver
@@ -2021,13 +2019,13 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### Edge readiness (user, 2026-11-22)
 
 - [sql-23][low] Connect on the first call instead of at `@OnBootstrap` where the scope is a request; `connect()` is already idempotent (`base.ts` near 293) (`docs/edge.md`, "After 1.0").
-- [sql-24][low] Add edge drivers: Neon serverless (an optional client factory for `pg.Pool` in `postgres.ts` near 24), PlanetScale, D1, libsql/Turso, TiDB serverless (`docs/edge.md`, "After 1.0").
+- [sql-24][low] Add the serverless and edge drivers: Neon (`@neondatabase/serverless`, Postgres over HTTP / WebSocket; an optional client factory for `pg.Pool` in `postgres.ts` near 24), PlanetScale (`@planetscale/database`, MySQL over HTTP), D1, libSQL / Turso (`@libsql/client`, beside `workspaces/sqlite`) and TiDB serverless (`docs/edge.md`, "After 1.0"; sql-8 merged in, 2026-12-16). (Awaited by site-40.)
 - [sql-313][low] Find why knex `[sql-t123]` (knex on the pool of Oracle) times out on one of its
   pools against `ly-oracle`; it fails without the changes of 2026-11-27.
 - [sql-314][low] Decide whether the knex and Kysely layers open lazily too: they still open at their
-- [sql-336][low] Read the ssl settings of a pg `connectionString` given in `.native(...)` into the transport report of `@leyyo/sql-postgres`, or refuse the connection string there: its `sslmode`, `ssl=0` or `sslcert` override leyyo's `ssl` option, so the report could show TLS that pg does not use (found 2026-12-03; nothing in leyyo uses a pg connection string today).
   bootstrap and re-export `knex` / `kysely` from their main entries, because `kx.native` is
   synchronous (broker-308, 2026-11-27).
+- [sql-336][low] Read the ssl settings of a pg `connectionString` given in `.native(...)` into the transport report of `@leyyo/sql-postgres`, or refuse the connection string there: its `sslmode`, `ssl=0` or `sslcert` override leyyo's `ssl` option, so the report could show TLS that pg does not use (found 2026-12-03; nothing in leyyo uses a pg connection string today).
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
