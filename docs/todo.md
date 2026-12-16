@@ -939,9 +939,6 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 ### From impala IAM (user, 2026-11-25)
 
 - [entity-551][low] Publish an entity store on SQLite (`@leyyo/entity-sqlite`) for tutorials and small services; the rentals tutorial of the site uses plain `@leyyo/sql-sqlite` with migrations for lack of it.
-- [entity-633][low] Plan an index for a nested ref path that is `@Filterable`
-  (`brand.country.id`), as `entity.schema` does for a relation (`brand.id`) (leyyo-site,
-  /tutorial-entities/, 2026-11-27)
 
 ### Security review (common-221, part 2, 2026-12-02)
 
