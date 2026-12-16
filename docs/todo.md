@@ -1689,11 +1689,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [scheduler-317][low] Carry the caller and the language of a call into a run it triggers (nvl-t752, nvl-t754): no run has them (the correlation id goes along since scheduler 2.0.71, 2026-12-16).
-  - Needs the user: the language comes from the call's request (`Accept-Language`), the caller from
-    its credentials; carrying the request into a run carries its `Authorization` too, and a run may
-    outlive the token. Options: only the language (a header picked by name), the verified claims
-    without the token, or nothing (as now).
 
 ### Stores (the user, 2026-12-07)
 
