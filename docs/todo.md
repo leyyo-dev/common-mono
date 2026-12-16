@@ -1753,10 +1753,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [scheduler-317][low] Carry the caller, the language and the correlation id of a call into a run it triggers (nvl-t736, nvl-t752, nvl-t754): `scheduler.trigger(Job)`, the default form, drops the correlation id (documented), and no scheduled run has the caller or the language.
-- [scheduler-326][low] Let `clear(runId)` close a run through the store's `abandon` (after
-  scheduler-316, 2026-12-04): it still reads and `update`s, so a heartbeat that lands between the
-  read and the write is overwritten.
-
 ### Stores (the user, 2026-12-07)
 
 ## search
@@ -2344,8 +2340,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 - [websocket-8][low] `leyyo generate ws-controller` in leyyo/cli-mono (the `ws` kind of its "later" list).
 
 ### From the notes (user, 2026-11-17)
-
-- [websocket-11][low] Make the test `websocket-t102` stable; it fails now and then (deep audit, stage 7).
 
 ### From the NestJS comparison (user, 2026-11-22)
 
