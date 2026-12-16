@@ -460,11 +460,6 @@ See `docs/security-review-2026-11.md`.
 
 ### Open standards (user, 2026-11-22)
 
-- [broker-10][low] Add a **CloudEvents** mode to the broker (CNCF CloudEvents 1.0): the binary and the
-  structured mode on Kafka, AMQP, NATS and MQTT, `ce-type` from the event's FQN, `ce-source` from the
-  service, `ce-id` from the outbox id, `ce-dataschema` with the data version; consumers read both
-  Leyyo's own envelope and CloudEvents. The AsyncAPI documents of leyyo/doc-mono name the
-  binding. The HTTP side (event triggers) is server-36.
 - [broker-11][low] Check payloads against a **schema registry** (Confluent Schema Registry, Apicurio, AWS
   Glue): Avro, Protobuf or JSON Schema, the schema id in the message, the schema registered from
   the event's DTO at startup or by `leyyo-build`, compatibility checked before a deploy.
