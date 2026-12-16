@@ -1486,8 +1486,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [queue-289][low] Run the outbox of `.outbox({ sql })` on Spanner (SQL Server and Oracle done 2026-12-17, leyyo/outbox-mono): its identity columns are bit-reversed, so `seq` keeps no order; order by a commit timestamp or a sequence of its own, and make the table through `updateSchema`.
-- [queue-290][low] Let the outbox relay run in edge ticks (`scheduledRounds`), as `EntityLoopHost`
-  does (after queue-278, 2026-12-04): today `QueueHost` starts it as a loop at bootstrap.
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
@@ -1920,8 +1918,10 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
 - [sms-10][low] Add verification (OTP) through the providers' verify APIs (Twilio Verify, Vonage
   Verify, Infobip 2FA, Sinch Verification) as an area of its own (`sendCode`, `checkCode`), not on
   `SmsBase`: the provider keeps the code, the channel may be voice or e-mail, the errors differ.
-- [sms-11][low] Count the parts with the national language shift tables of 3GPP TS 23.038 (Turkish
-  first) in `smsSegmentTool`, as an option, so the Turkish drivers report what the operators bill.
+- [sms-632][low] Move the national shift tables of `smsSegmentTool` into one sub-entry per language
+  (`@leyyo/sms/shift/turkish`), attached once at start (`smsShiftTables.attach(...)`), when a second
+  language comes (Spanish, Portuguese, the Indian ones); today only the Turkish single shift table
+  exists, in the base (sms-11 done 2026-12-17).
 - [sms-12][low] Add signed requests to `@leyyo/sms-vonage` (`signatureSecret`, `signatureMethod`) for
   accounts that require them, after settling how the string to sign is built (the docs and
   Vonage's SDK differ).
