@@ -1198,6 +1198,14 @@ See `common-mono/docs/security-review-2026-11.md`.
   `durationKind` to the caller when a handler passes them on (nvl-t151): a revived error keeps
   them in `$` params, but a status error of an unknown body is built with them as
   plain params.
+  - Checked 2026-12-16: they do. A 4xx of the class of its status (`NotFoundError` of an unknown
+    body) passed on shows `url`, `method`, `durationMs` and `durationKind` in its public JSON
+    (5xx are hidden by the core). Moving them to `$` params is no fix: the log drops reserved
+    params (`log/value.ts` near 447, `isReservedParam`), so the address would leave the log too,
+    and `logs/suite` `fields.test.ts` near 470 of leyyo/nest-vs-leyyo-mono reads `params.url`. The
+    revived error's `$durationMs` is not logged either, against the comment of `client.ts` near
+    1489. Needs the user: a kind of param the log shows and the public JSON leaves out (in
+    leyyo/core), or a masker of these names at the answer.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
