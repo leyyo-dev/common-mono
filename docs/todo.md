@@ -867,10 +867,6 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [email-289][low] Keep one `Message-ID` over the retries of a mail (nvl-t613): every try makes a new one, so a receiver that took an earlier try gets the mail twice; derive it from the job's id (or a key the caller gives) and name it in the README.
-  - Looked at 2026-12-15: `@leyyo/email` has no job (the retries are the application's queue's),
-    `message-id` is an own header refused in `headers`, and each of the 20 drivers needs a check
-    whether its API takes a Message-ID of the caller's (SMTP does; several APIs set their own).
 
 ## entity
 
