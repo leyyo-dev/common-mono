@@ -162,6 +162,7 @@ export {
   setFqn,
 } from './registry/fqn.ts';
 export { urnTool, type ParsedUrn, type UrnPart, type UrnTool } from './registry/urn-tool.ts';
+export { nameMatcher, type NameMatcher } from './registry/name-matcher.ts';
 export {
   namespaceTool,
   type NamespaceLock,
@@ -998,6 +999,12 @@ export {
   type SystemInfoValues,
 } from './config/system.ts';
 export { handleUncaught, $leyyoUncaughtHandler, type UncaughtOptions } from './log/uncaught.ts';
+export {
+  errorReportHook,
+  type ErrorReportEvent,
+  type ErrorReportHook,
+  type ErrorReportListener,
+} from './log/error-report-hook.ts';
 
 export {
   backgroundWork,

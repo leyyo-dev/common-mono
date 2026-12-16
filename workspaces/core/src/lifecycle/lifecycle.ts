@@ -32,6 +32,7 @@ import { finishSetup } from './setup.ts';
 import { tasks, type TaskRequest } from './tasks.ts';
 import { processHost } from './process-host.ts';
 import { $leyyoExitWhenUncaught } from '../log/uncaught.ts';
+import { errorReportHook } from '../log/error-report-hook.ts';
 import { shutdownSignals } from './shutdown-signals.ts';
 import { lifecycleExtensions } from './extensions.ts';
 import { catalog } from '../catalog/catalog.ts';
@@ -44,6 +45,7 @@ import { checkRecordRules } from '../pipeline/rules.ts';
 import { handlerTypes } from '../handler/handler-types.ts';
 import { variants } from '../pipeline/variants.ts';
 import { metadataKey } from '../registry/metadata-key.ts';
+import { memberOnlyReport } from '../registry/member-only-report.ts';
 import { injectRecords } from '../di/inject-records.ts';
 import { developerTodos } from '../log/developer-todos.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
@@ -559,11 +561,15 @@ export class Lifecycle {
       }
       printOverrides();
       log.debug('stereotypes', { counts: stereotypes.report() });
+      // The member-only classes the manifests name that the start never linked (common-1728).
+      memberOnlyReport.log(this._registry);
       log.info('application started', { durationMs: Math.round(performance.now() - started) });
       this._didStart = true;
       activation.resolve(true);
     } catch (e) {
       activation.resolve(false);
+      // The error reporters get the failed start before the shutdown lets their targets go.
+      errorReportHook.report({ source: 'start', error: e, status: 500 });
       logger.$leyyo.release();
       await this._shutdownCreated();
       this._state = 'failed';

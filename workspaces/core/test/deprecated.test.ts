@@ -134,6 +134,34 @@ describe('@Deprecated', () => {
     assert.equal(deprecations.of(NewLockedError), undefined);
   });
 
+  test('[common-t1956] a member of a plain class is listed once an instance of the class is made', () => {
+    class PlainReport {
+      @Deprecated({ since: '2.7', removeIn: '3.0', use: 'render' })
+      print(): string {
+        return 'old';
+      }
+
+      render(): string {
+        return 'new';
+      }
+    }
+    class NeverMadeReport {
+      @Deprecated({ since: '2.7', removeIn: '3.0' })
+      print(): string {
+        return 'old';
+      }
+    }
+    const listed = (): readonly string[] =>
+      deprecations
+        .list()
+        .map((d) => d.fqn)
+        .filter((fqn) => fqn.endsWith('Report.print'));
+    testMatch.same(listed(), []);
+    assert.equal(new PlainReport().render(), 'new');
+    testMatch.same(listed(), ['PlainReport.print']);
+    assert.equal(NeverMadeReport.name, 'NeverMadeReport');
+  });
+
   test('[common-t1694] the warning of a use is written as deferred work; the use returns before it', async () => {
     @Fqn('deprecated.test.LazyWarned')
     class LazyWarned {

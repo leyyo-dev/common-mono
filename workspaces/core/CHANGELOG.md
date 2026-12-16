@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.256 (2026-12-16)
+
+Add the name matcher, the error-report hook and the member-only class report to core
+
 ## 2.0.255 (2026-12-16)
 
 A handler call that only checks: ctx.$leyyo.validateOnly(), HandlerContext.isValidateOnly (rule-8, common-t1951)

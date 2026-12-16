@@ -266,8 +266,8 @@ export interface RegistryLeyyo {
   linked(): readonly AnyClass[];
   /**
    * Calls `listener` with every class a class decorator links after `lock()`, when its module is
-   * evaluated: the start never saw it (common-1525). A class linked on its first query (only member
-   * decorators) is not given: it may have been defined before the start.
+   * evaluated: the start never saw it (common-1525). A class linked by its first instance or query (only
+   * member decorators) is not given: it may have been defined before the start.
    * @returns A function that removes the listener.
    */
   onLateLink(listener: (cls: AnyClass) => void): () => void;
@@ -612,6 +612,10 @@ export class Registry {
   private _conflictRefsCache:
     { readonly stamp: string; readonly refs: ReadonlySet<DecoratorRef> } | undefined;
   private _isLocked = false;
+  /** The metadata of the classes whose instance members already link them (`_linkOnInit`). */
+  private readonly _instanceInitLinked = new WeakSet<object>();
+  /** The metadata of the classes whose static members already link them (`_linkOnInit`). */
+  private readonly _staticInitLinked = new WeakSet<object>();
   /** The listeners of `$leyyo.onLateLink`. */
   private readonly _lateLinkListeners = new Set<(cls: AnyClass) => void>();
   private _view: RegistryLeyyo | undefined;
@@ -879,7 +883,7 @@ export class Registry {
   /**
    * Checks the constraints (`requiresClass`, conflicts) of every known class. The lifecycle calls
    * it at the lock and again before `running`, for the classes loaded in between. A class with
-   * only member decorators is known from its first query on, and checked then.
+   * only member decorators is known from its first instance (or first query) on, and checked then.
    * @throws {DeveloperError} `leyyo.core.decorator.requires-class`, `leyyo.core.decorator.conflict`.
    */
   check(): void {
@@ -1078,6 +1082,9 @@ export class Registry {
     if (context.kind !== 'class' && def.requiresClass.length > 0) {
       this._unlinked.push({ metadata: md, entry: entry as DecoratorEntry, site: stackHolder() });
     }
+    if (context.kind !== 'class') {
+      this._linkOnInit(md, context);
+    }
 
     if (context.kind === 'class') {
       if (def.stereotype !== undefined) {
@@ -1103,8 +1110,78 @@ export class Registry {
   }
 
   /**
-   * Links a class to the registry (done automatically by class decorators). Classes that carry only
-   * member decorators are linked when first queried. Constraints are checked while linking.
+   * Links the class that declares a member decorator when the member's initializer first runs
+   * (common-1728): a class whose only decorators are on members (a DTO of `@Field`s, a plain class
+   * with a `@Deprecated()` method) has no class decorator to link it at its definition. One
+   * initializer per class and kind: an instance member's runs in every constructor, so after the
+   * first it only reads a flag; a static member's runs once, when the class is defined (skipped
+   * when the class has a class decorator of its own, which links it, so a late class still warns).
+   * A class whose member needs a class decorator it lacks (`requiresClass`) is left unlinked: the
+   * start fails for it with the line of the member (common-1779), never a constructor.
+   */
+  private _linkOnInit(md: DecoratorMetadataObject, context: DecoratorContext): void {
+    if (context.kind === 'class') {
+      return;
+    }
+    const seen = context.static ? this._staticInitLinked : this._instanceInitLinked;
+    if (seen.has(md)) {
+      return;
+    }
+    seen.add(md);
+    const isStatic = context.static;
+    let isDone = false;
+    const linkOwner = (self: unknown): void => {
+      const owner = this._declaringClass(self, md);
+      if (
+        owner !== undefined &&
+        !(isStatic && this._ownEntries(owner).some((e) => e.kind === 'class')) &&
+        !this._hasUnmetRequirement(owner)
+      ) {
+        this.link(owner);
+      }
+      isDone = true;
+    };
+    context.addInitializer(function (this: unknown) {
+      if (!isDone) {
+        linkOwner(this);
+      }
+    });
+  }
+
+  /** The class whose own metadata is `md`: the instance's class or one of its parents (or `self`). */
+  private _declaringClass(self: unknown, md: DecoratorMetadataObject): AnyClass | undefined {
+    for (
+      let c: unknown =
+        typeof self === 'function'
+          ? self
+          : (Object.getPrototypeOf(self) as { constructor?: unknown } | null)?.constructor;
+      typeof c === 'function' && c !== Function.prototype;
+      c = Object.getPrototypeOf(c)
+    ) {
+      if (this._ownMetadata(c as AnyClass) === md) {
+        return c as AnyClass;
+      }
+    }
+    return undefined;
+  }
+
+  /** Whether a member of the class needs a class decorator (`requiresClass`) the class lacks. */
+  private _hasUnmetRequirement(cls: AnyClass): boolean {
+    const effective = this._effective(cls);
+    return effective.some(
+      (entry) =>
+        entry.def.requiresClass.length > 0 &&
+        !effective.some(
+          (e) => e.kind === 'class' && entry.def.requiresClass.some((r) => e.def.isA(r)),
+        ),
+    );
+  }
+
+  /**
+   * Links a class to the registry (done automatically by class decorators). A class that carries
+   * only member decorators is linked when its first instance is made (a static member's: when it
+   * is defined) or when it is first queried; one never made nor queried stays unknown to
+   * `classesBy`. Constraints are checked while linking.
    */
   link(cls: AnyClass): void {
     const target = resolveForward(cls);

@@ -599,6 +599,79 @@ describe('class requirements', () => {
   });
 });
 
+describe('classes with only member decorators', () => {
+  test('[common-t1952] the first instance links the class; never made, it stays unknown', () => {
+    const { reg, Required, Local } = setup();
+    class Payload {
+      @Required.decorate()
+      name = '';
+    }
+    class Command {
+      @Local.decorate()
+      run(): string {
+        return 'ok';
+      }
+    }
+    class NeverMade {
+      @Required.decorate()
+      name = '';
+    }
+    assert.equal(reg.classesBy(Required).length, 0);
+    assert.ok(new Payload() instanceof Payload);
+    assert.ok(new Payload() instanceof Payload);
+    assert.ok(new Command() instanceof Command);
+    testMatch.same(reg.classesBy(Required), [Payload]);
+    testMatch.same(reg.classesBy(Local), [Command]);
+    assert.equal(reg.$leyyo.linked().includes(NeverMade), false);
+  });
+
+  test('[common-t1953] an instance of a subclass links the class that declares the member', () => {
+    const { reg, Required } = setup();
+    class Base {
+      @Required.decorate()
+      name = '';
+    }
+    class Child extends Base {
+      extra = 1;
+    }
+    assert.ok(new Child() instanceof Base);
+    testMatch.same(reg.classesBy(Required), [Base]);
+  });
+
+  test('[common-t1954] a static member links its class when the class is defined', () => {
+    const reg = new Registry();
+    const Exposed = reg.define({ fqn: 'test.Exposed', targets: ['method'] });
+    class Tools {
+      @Exposed.decorate()
+      static run(): string {
+        return 'ok';
+      }
+
+      label = 'tools';
+    }
+    testMatch.same(reg.classesBy(Exposed), [Tools]);
+  });
+
+  test('[common-t1955] a member that requires a class decorator leaves its class unlinked; the check fails for it', () => {
+    const { reg, Get } = setup();
+    class Plain {
+      @Get.decorate('/p')
+      run(): string {
+        return 'ok';
+      }
+    }
+    // A constructor never throws for it: the start fails with the member's line (common-1779).
+    assert.ok(new Plain() instanceof Plain);
+    assert.equal(reg.$leyyo.linked().includes(Plain), false);
+    assert.equal(
+      testTool.codeOf(() => {
+        reg.check();
+      }),
+      'leyyo.core.decorator.requires-class',
+    );
+  });
+});
+
 describe('events', () => {
   test('[common-t970] listeners receive past and future applications, including aliases', () => {
     const reg = new Registry();

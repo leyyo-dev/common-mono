@@ -196,6 +196,16 @@ its parts, with no `urn:` in front (decided 2026-12-11): `urnTool.of('velo.shop.
 milliseconds, a boolean `1` or `0`, a `bigint` its digits. `urnTool.partsOf(urn, fqn)` gives the parts of a URN of a known FQN,
 decoded; `urnTool.parse(urn)` finds the FQN itself, the longest prefix that is a registered FQN.
 
+### Name patterns
+
+Every package that picks by name (the logger levels of `@leyyo/log-levels`, the watched errors of
+`@leyyo/app-hub`, the error reports of `@leyyo/error`) matches with `nameMatcher`: a pattern is a
+name (`velo.shop.Order`), a prefix ending with `.*` (`velo.shop.*`: `velo.shop` itself and every
+name below it, over whole parts, never `velo.shopping`) or `*`. The most specific match decides:
+the name itself, then the longest prefix, then `*`. `nameMatcher.best(items, name, patternOf)`
+picks the item of the most specific pattern, `nameMatcher.isChosen(name, include, exclude)` reads
+an include and an exclude list, an exclusion winning a tie.
+
 ## Handler types
 
 A handler never runs with an input or an output nothing checks (common-t658, common-t659). Its input type is its `@Input`,
@@ -386,6 +396,23 @@ carries `ANSWERS_STEPS_TAG` (`answers-steps`) and returns `undefined` for them: 
 `undefined` result is not checked against the output type, while a value still is, so
 `@Output(PhotoDto)` types the step that has an answer. It opens nothing: a handler with it and no
 known output is refused as usual.
+
+### Reporting errors: `errorReportHook`
+
+The error trackers of a service (`@leyyo/error`, and through it Sentry or an error server) listen
+to `errorReportHook`: `errorReportHook.listen({ name, report(event), flush? })`, any number of
+listeners. The core hands them every error that ends a handler call, wherever it was thrown (an
+enricher, a check, the input pipeline, an interceptor added before or after any other, the
+handler, a failing `complete`), and the fatal ones: an uncaught exception, an unhandled rejection
+(`handleUncaught`, which also waits for the listeners' `flush` beside the log writer's) and a failed
+`lifecycle.start` (before its shutdown hooks let the targets go). An interceptor sees only the errors
+of what it wraps; the hook sees all of them.
+
+An event of a call carries `error`, what was thrown, before the error mappers, and `answered`, the
+error the call was answered with after them (`pipeline.mapError`) and the cast, with the `status`
+the core records (a failure after the caller went away is that leaving's 4xx), the `context` and the
+handler (`target`); it runs in the call's context and trace span. A listener that throws is logged
+once (`an error reporter failed`) and swallowed: reporting never fails a call nor the exit.
 
 ## Stopping a call
 
@@ -1088,6 +1115,10 @@ class MailConfig {
   its `kind` (`DeprecationKind`), and `since`, `removeIn`, `use`, `deprecatedAt`, `sunset` as
   given. It is meant for the manifest (the `deprecations` list of `@leyyo/cli-manifest`), the site
   and `leyyo doctor`.
+- A class with a class decorator (`@Fqn`, `@Injectable`, ...) is listed from its definition on. A
+  class whose only decorators are on members (a plain class with a `@Deprecated()` method) is
+  listed from its first instance on (a static member: from its definition), see "Classes with only
+  member decorators"; one never made is not listed (common-t1956).
 
   | Kind                                              | Object                                      | `fqn`                                                                           |
   | ------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------- |
@@ -1978,7 +2009,8 @@ lifecycleExtensions.add({
 - A module imported with a plain `import()` after the start, outside the catalog, is not checked:
   only the loads of a unit are seen. Each class such a module defines with a class decorator is a
   developer warning, once per class: `leyyo.core.class.late.linked` (common-t1926). A class with
-  only member decorators (a DTO of `@Field`s) is linked on its first query and never warns, as it
+  only member decorators (a DTO of `@Field`s) is linked by its first instance or its first query
+  and never warns, as it
   may have been defined before the start. A class made at runtime on purpose (a factory) silences
   it with `@Suppress('leyyo.core.class.late.linked', '<why>')`.
 
@@ -2765,7 +2797,10 @@ vehicle!: Car | Truck;
   is told apart by `ok` alone; a text `'true'` is no match.
 - Without a common field, each member's required field no other member has tells it.
 - Declarations that differ are a developer error at the start; a value that fits no member or more
-  than one is a validation error at its path.
+  than one is a validation error at its path. The start's check (`variants.check()`) reads the
+  classes the registry knows: a DTO whose only decorators are `@Field`/`@Infer` is known from its
+  first instance on, see "Classes with only member decorators" (common-t1957); one not made by the
+  start is checked when its union is first read.
 - A member another member holds is a developer error: a format with its own primitive
   (`string | Email`, `number | Integer`) or two spellings of one type (`List<T> | T[]`).
 - JSON input never gives the `Set` of `string[] | Set<string>` or the `Map` of
@@ -2774,6 +2809,50 @@ vehicle!: Car | Truck;
   takes the first.
 
 The design is in `docs/type-reflection.md` of leyyo/common-mono, "Unions".
+
+## Classes with only member decorators
+
+A class decorator links its class to the registry when the class is defined, so
+`registry.classesBy(def)` (and every check built on it: `deprecations.list()`, the variants check,
+a `catalog.onLoaded` listener) sees it at once. A class whose only decorators are on members (a DTO
+of `@Field`s, a plain class with a `@Deprecated()` method) has nothing that runs at its definition,
+so it is linked by its members (common-1728):
+
+```ts
+class OrderInput {
+  @Field('string')
+  title = '';
+}
+
+registry.classesBy(Field).includes(OrderInput); // false: never made, never asked about
+new OrderInput();
+registry.classesBy(Field).includes(OrderInput); // true
+```
+
+- An instance member links its class when the first instance is made (a TC39 initializer of the
+  member, run in the constructor). The class is the one that declares the member: an instance of
+  a subclass links the parent that declares it (common-t1952, common-t1953).
+- The cost per instance after the first is one closure call that reads a flag, once per class
+  with such members (not once per member).
+- A static member links its class when the class is defined (common-t1954).
+- A query about the class (`registry.decoratorsOf`, `registry.has`) links it too, as before.
+- A class never made and never asked about stays unknown: `classesBy` and the checks of the start
+  do not see it. A DTO only read with `parseInput` is made by it, so it is known from the first
+  read; give a class a class decorator (`@Fqn`) to have it known from its definition.
+- With `debug` on for `leyyo.core.MemberOnlyReport`, the start writes one `debug` line,
+  `member-only classes not known at start` with `count` and `classes`, for the classes the
+  manifests of `leyyo gen` (`dist/leyyo.manifest.json` of the application and of its packages)
+  name with a member `@Deprecated()` that the start never linked (common-t1958). Without
+  manifests, with `debug` off (then nothing is read) or with every class linked, nothing is
+  written (common-t1959). The start only names them and never links them from the records: the
+  records keep no handle to import such a class (most have no FQN), importing it would run its
+  module at start, and the type records (`types.json`) keep no `@Field`-only DTO, so the variants
+  check could not use them anyway.
+- A member decorator that needs a class decorator (`requiresClass`: the hooks, `@OnConfigChange`,
+  `@OnLocalEvent`) on a class with none never links it, and a constructor never throws for it: the
+  start fails with `leyyo.core.decorator.requires-class` and the line of the member (common-1779,
+  common-t1955). Another constraint broken by a parent (a conflict) fails the first instance, as
+  it failed the first query before.
 
 ## Mapped types: `ReplaceFields`
 

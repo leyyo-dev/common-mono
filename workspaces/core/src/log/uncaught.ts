@@ -1,4 +1,5 @@
 import { processHost } from '../lifecycle/process-host.ts';
+import { errorReportHook } from './error-report-hook.ts';
 import { logger } from './logger.ts';
 
 const log = logger.named('leyyo.core.Process');
@@ -24,8 +25,9 @@ function isInstalled(): boolean {
 }
 
 /**
- * What happens to an uncaught exception or an unhandled rejection: a `fatal` line, the writer
- * flushed (within the time limit), then the process ends.
+ * What happens to an uncaught exception or an unhandled rejection: a `fatal` line, the error
+ * handed to the error reporters (`errorReportHook`), the writer and the reporters flushed (within
+ * the time limit), then the process ends.
  * @internal
  */
 export function $leyyoUncaughtHandler(
@@ -40,15 +42,29 @@ export function $leyyoUncaughtHandler(
     // The process ends whatever the writer does: a line or a flush that throws must not reject
     // this handler, or its rejection would run it again, line after line, and never exit.
     try {
+      const flushTimeoutMs = options.flushTimeoutMs ?? 2000;
       if (typeof error !== 'object' || error === null || !reported.has(error)) {
         log.fatal(kind === 'exception' ? 'uncaught exception' : 'unhandled rejection', error);
+        // The error reporters get it too (common-1961); the hook never throws.
+        errorReportHook.report({
+          source: kind === 'exception' ? 'uncaught-exception' : 'unhandled-rejection',
+          error,
+          status: 500,
+        });
       }
       const timeout = new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, options.flushTimeoutMs ?? 2000);
+        const timer = setTimeout(resolve, flushTimeoutMs);
         // Where timers are objects (Node.js), the wait never keeps the process alive.
         (timer as { unref?: () => void }).unref?.();
       });
-      await Promise.race([Promise.resolve().then(() => logger.flush()), timeout]);
+      // The log writer and the error reporters send what they hold, side by side.
+      await Promise.race([
+        Promise.all([
+          Promise.resolve().then(() => logger.flush()),
+          errorReportHook.flush(flushTimeoutMs),
+        ]),
+        timeout,
+      ]);
     } catch {
       // Nothing is left to report it to.
     } finally {

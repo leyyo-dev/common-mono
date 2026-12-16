@@ -43,6 +43,7 @@ import { pipeline as globalPipeline, type PipelineSettings } from './pipeline.ts
 import { serialize, toErrorResult, type HandlerResult } from './result.ts';
 import { callScope, runInScope } from './scope.ts';
 import { logger, type Logger } from '../log/logger.ts';
+import { errorReportHook } from '../log/error-report-hook.ts';
 import { fieldGuard, GROUPS, PERMISSIONS, ROLES, securityNeeds } from '../auth/auth.ts';
 import { StreamStoppedError } from './stream-stopped.error.ts';
 import { handlerTypes } from './handler-types.ts';
@@ -621,6 +622,8 @@ async function invokeCall(
 class HandlerCall {
   /** The trace span of the call, once started. */
   span: TraceSpan | undefined;
+  /** What the call threw last, before the error mappers: the error the reporters get. */
+  private _thrown: unknown;
 
   constructor(
     private readonly _shared: HandlerShared,
@@ -631,6 +634,7 @@ class HandlerCall {
   /** The answer of a failure, after the error mappers of the pipeline (common-149). */
   failWith(thrown: unknown): HandlerResult {
     const { settings, log, where } = this._shared;
+    this._thrown = thrown;
     return toErrorResult(
       settings.mapErrorOf(thrown, this._ctx, (failure) => {
         log.error('error mapper failed', BaseError.cast(failure), { target: where });
@@ -721,6 +725,25 @@ class HandlerCall {
               errorStatus: ended.status,
             },
       );
+    }
+    if (!result.ok && !ended.ok && !isStopped && errorReportHook.isOn) {
+      // Every error that ends the call, whatever threw it (an enricher, a check, an interceptor,
+      // the handler, a failing `complete`), inside the call's span so a reporter reads its ids.
+      const event = {
+        source: 'call' as const,
+        error: this._thrown ?? result.error,
+        answered: result.error,
+        status: ended.status,
+        context,
+        target: where,
+      };
+      if (span === undefined) {
+        errorReportHook.report(event);
+      } else {
+        span.within(() => {
+          errorReportHook.report(event);
+        });
+      }
     }
     tracing.end(span, ended.ok ? undefined : ended.error);
     const durationMs = ctx.elapsedMs;

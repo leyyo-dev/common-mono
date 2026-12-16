@@ -12,6 +12,8 @@ worked on, so it is tested and committed once per cycle.
 The work of leyyo/common-mono and what belongs to no single repository, by phase. What is done
 is in `docs/STATUS.md`.
 
+- [common-1960][low] Use `nameMatcher` of `@leyyo/core` (built 2026-12-16, unpublished) in leyyo/log-mono and leyyo/app-mono once a core with it is in the registry: apply `_backup/common-1960-name-matcher.patch` of each repo (`git apply`; `_matchRule` of `@leyyo/log-levels`, `errorHub._isWatched` of `@leyyo/app-hub`, where a `prefix.*` then matches the prefix itself too), raise their `@leyyo/core` peer and dev ranges to that version, run `npm run check`. The `@leyyo/error` part is in the patch of common-1961.
+- [common-1961][low] Make `@leyyo/error` (leyyo/error-mono) a listener of `errorReportHook` of `@leyyo/core` (built 2026-12-16, unpublished) once a core with it and `nameMatcher` is in the registry: apply `_backup/common-1960-1961-error-reports.patch` (`patch -p1 -E` at the root; `errorReports` listens while a target is set and flushes on fatal errors, `ErrorReportCapture` removed, `isChosen` on `nameMatcher`, `answeredAs` in `ErrorReport` and the Sentry tag `leyyo.answered_as`, tests error-t26 to error-t28, README and `docs/design.md`), raise the `@leyyo/core` ranges of both workspaces to that version, run `npm run check`.
 - [common-1583][low] Load the optional groups of `@leyyo/core` on use, without an API change, if the last 2.7 ms of its bundled import are worth it (measured 2026-11-30 with all of them stubbed out: 30.5 to 27.8 ms; the bundle itself took the import from 63 to 25 ms): the hub runtime (keep a light area registry, packages call `hub.area` at import; load the runtime on `use` / `useTopics` / signing), isolated workers (the stop hook registered on the first `entry`), the catalog and lazy units (on the first `defineUnit` / `@Lazy`), the variants (on the first `@Discriminator`). Each sits behind a synchronous API (decorators, `hub.use`, the input pipeline's variant resolution), so on-use loading needs an `import()` started on the first use and awaited by `lifecycle.start`, and a use after the start would have to fail or wait; decide that before building it. Their `$testReset`s are already registered by their own modules (catalog, source hooks, hub, isolated), so `registry/core-resets.ts` holds none of them in the start.
 
 - [common-1550][low] Add the leyyo-build steps to every repo (2026-11-28, `leyyo-build coverage` and
@@ -363,16 +365,6 @@ See `docs/security-review-2026-11.md`.
 - [common-1893][mid] Bring the latency of a plain request to NestJS's (same soak): p50 / p99 Leyyo
   1.1 / 3.3 ms, NestJS on Express 0.8 / 1.8 ms, on Fastify 0.6 / 1.3 ms. First suspect: the garbage
   of common-1892; profile the CPU of one request after it.
-- [common-1728][low] Find the classes whose only decorators are on members (nvl-t169, nvl-t175)
-  for the decorators without `requiresClass`: `registry.classesBy(def)` misses them, so a
-  `@Deprecated()` on a member of a plain class is left out of `deprecations.list()` and the variants
-  check skips a DTO whose only decorators are `@Field`/`@Infer`. Since core 2.0.215 a member
-  decorator with `requiresClass` (the hooks, `@OnConfigChange`, `@OnLocalEvent`) on such a class
-  fails the start (common-1779), and `leyyo.core.decorator.repeated` names the class under tsc
-  (common-t1838). The class is known to no code at its definition: the only links are an
-  initializer per instance (a cost per DTO made) or the records of `leyyo generate`.
-  - Needs the user (2026-12-16): which link to take, the per-instance initializer (a cost on every
-    DTO made) or the records of `leyyo generate` (only for projects that run it).
 
 ## app
 
@@ -405,14 +397,6 @@ See `docs/security-review-2026-11.md`.
   Manager, Azure Key Vault and HashiCorp Vault / OpenBao, each a source next to the environment and
   the mounted files (the config server never stores secrets); refresh on rotation, and a secret
   never reaches logs, `configChanges.schema()` or the hub.
-- [app-14][low] Add a **Sentry exporter** for the watched errors (`hubAreas.errors`): a folded error
-  goes to Sentry with its params (PII redacted), the call's context and the release. Datadog, New
-  Relic, Axiom and Honeycomb need no package: they read OTLP from `@leyyo/app-otel`; say so in
-  its README and in `docs/use-cases.md`.
-  - Needs the user (2026-12-16): which errors go to Sentry. The watched errors of `hubAreas.errors`
-    exist only while the central application watches names, so a service without it sends
-    nothing; Sentry's own SDKs send every unhandled error and 5xx. Either the watched errors only,
-    every error answered with 5xx (and developer errors), or both with a filter by name.
 - [app-15][low] Add a **product analytics sink**: events of `@leyyo/app-events` chosen by name sent
   to PostHog, Segment, Mixpanel or Amplitude, with the user from the call and PII left out.
 
@@ -428,8 +412,6 @@ See `docs/security-review-2026-11.md`.
 
 ## broker
 
-- [broker-298][low] Decide whether pubsub-mono and mqtt-mono check their readers at the health check too (the shared messaging rules), as the broker and queue drivers report their lag (`WireConsumer.lag`, `WireProcessor.waiting`; RabbitMQ, NATS, pg-boss checked on servers 2026-12-16; the SQS and Service Bus counts run with their suites on accounts, `readsLag` / `readsWaiting`). Needs the user.
-
 - [broker-3][acc] **AWS and Azure against real servers** (2026-11-08): `@leyyo/broker-aws` was last run
   against LocalStack before the `dsr` migration; `localstack/localstack:latest` now asks for an
   account token (`LOCALSTACK_AUTH_TOKEN`), so `ly-localstack` does not start without `LOCALSTACK_AUTH_TOKEN` in `test-containers/.env` of leyyo/docker-compose. Run its suite with
@@ -437,12 +419,6 @@ See `docs/security-review-2026-11.md`.
   not run against Service Bus or its emulator; run it with `BROKER_AZURE_CONNECTION_STRING`. Their
   replay (`isKept`: the SQS queue and the `dead-letters` subscription of `<topic>.dlq`, 2026-11-12)
   has not run on a server either.
-- [broker-356][low] Add a bench for the cost of a relayed publish of an isolated worker in broker,
-  queue, pubsub and mqtt (about 25 µs over a direct publish, measured by hand; the READMEs say
-  30 µs one by one, 13 µs at once). Needs the user's decision first: no repository has a bench yet
-  (where it lives, `vitest bench` or a script, how it runs in `check`). The tests of the relay's
-  claims are done (order, trace, refused calls, mqtt text and binary; core 2.0.248 runs a relayed
-  call in a span on both threads).
 
 ### From the notes (user, 2026-11-17)
 
@@ -453,11 +429,6 @@ See `docs/security-review-2026-11.md`.
 - [broker-11][low] Check payloads against a **schema registry** (Confluent Schema Registry, Apicurio, AWS
   Glue): Avro, Protobuf or JSON Schema, the schema id in the message, the schema registered from
   the event's DTO at startup or by `leyyo-build`, compatibility checked before a deploy.
-- [broker-13][low] Refuse a topic with a version segment (`rentals.rental-created.v2`): `nam.9.2`
-  says a topic never carries a version, but the check lets extra dotted segments through (it must
-  for `.dlq` and `leyyo.*`) (found by the site session, 2026-11-22).
-  - Skipped 2026-12-15: broker's CONTRIBUTING records the decision to warn once, not refuse, so the
-    topics in use keep working; refusing needs the user's word.
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -676,7 +647,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [cli-437][low] Keep the agent context of an application current: after `leyyo add` and `leyyo update`, list the `dist/llms.md` of the installed `@leyyo/*` packages in `AGENTS.md` (or a file it points to), so an agent reads the docs of the versions installed and of nothing else.
 - [cli-438][low] Add `leyyo mcp`, an MCP server for coding agents: the routes, config keys and manifest of the project, `leyyo doctor` and `leyyo fill` with their findings as JSON, and the search of cli-439.
 - [cli-439][low] Add `leyyo search <words> [--kind driver|validator|pipe|literal|error|config]`: find in the manifests of the published `@leyyo/*` packages (later market's catalog, common-54) what a project can use, with its FQN, package and site page, and `--json` for agents; `leyyo add` installs what it found.
-- [cli-461][low] `leyyo g error` writes the message with its params (`Bike taken: {{bikeId}}, {{rentalId}}`) into both the class and `en.json`; without the i18n package the answer takes the `@ErrorDef` message, so the `en.json` copy is unused there. Decide which one the generator writes.
 
 ### From impala IAM (user, 2026-11-25)
 
@@ -916,13 +886,11 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 ### Open standards (user, 2026-11-22)
 
-- [entity-37][low] Take **JSON Merge Patch** (RFC 7396, `application/merge-patch+json`) and **JSON Patch**
-  (RFC 6902, `application/json-patch+json`) on the PATCH routes of the entity controllers: `null`
-  clears a field, each operation passes the field rules (`@CanUpdate`, `@CanClear`) and the
-  record's checks, and the OpenAPI documents name both media types.
-  Needs the user's decisions first (checked 2026-12-16): `@CanUpdate` and `@CanClear` do not exist
-  in entity-mono, and a JSON Patch body is an array, which the input pipeline of a route (a DTO
-  from an object body and the path) does not take.
+- [entity-37][low] Finish the PATCH routes after JSON Merge Patch (RFC 7396, done 2026-12-16: `Repo.merge`, `application/merge-patch+json`, 415 with `Accept-Patch` for other media types):
+  - A merge-patch input type in `@leyyo/core` (a deep partial with `| null`), so a patch of a nested class with required fields (`{ address: { city } }`) is not refused with 422 by the route before the merge.
+  - A media-types option on `RouteDocOptions` (leyyo/http-mono common-http) and its support in leyyo/doc-mono, so `requestBody` lists `application/merge-patch+json`; today it is in the description and `x-leyyo.patchMediaTypes` only.
+  - `@Remote` clients and the GraphQL `patch` of leyyo/graphql-mono on `Repo.merge`.
+  - JSON Patch (RFC 6902, an array body), last.
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -965,6 +933,21 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 ### From the ChatGPT review (taken over 2026-12-07)
 
 ### Records contract (the user, 2026-12-07)
+
+## error
+
+Error reporting to outside trackers (leyyo/error-mono; the error classes stay in `@leyyo/core`). One driver per tracker, each waiting for an account (the user, 2026-12-16). GlitchTip and self-hosted Sentry take the Sentry protocol, and Datadog, New Relic, Axiom and Honeycomb read OTLP from `@leyyo/app-otel`; they need no driver.
+
+- [error-1][acc] Add Rollbar `@leyyo/error-rollbar` (`rollbar`, the item API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
+- [error-2][acc] Add Bugsnag (SmartBear Insight Hub) `@leyyo/error-bugsnag` (`@bugsnag/js`, the event API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
+- [error-3][acc] Add Honeybadger `@leyyo/error-honeybadger` (`@honeybadger-io/js`, the notice API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
+- [error-4][low] Add Airbrake `@leyyo/error-airbrake` (`@airbrake/node`, the notice API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a local Errbit, which takes the same API and runs from Docker (`errbit/errbit` with MongoDB, the `ly-mongo` container), so no account is needed; add it to the ly-* containers of leyyo/docker-compose.
+- [error-5][acc] Add Raygun `@leyyo/error-raygun` (`raygun`, the crash reporting API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
+- [error-6][acc] Add AppSignal `@leyyo/error-appsignal` (`@appsignal/nodejs`, its error reporting without its own instrumentation) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
+- [error-7][low] Add Elastic APM `@leyyo/error-elastic` (the APM server's intake API for errors; Elastic's OTLP path carries spans, not grouped errors) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a local APM Server and Elasticsearch from their official Docker images, so no account is needed; add them to the ly-* containers of leyyo/docker-compose.
+- [error-8][acc] Add Azure Application Insights `@leyyo/error-azure` (exception telemetry through the Azure Monitor exporter or the ingestion API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
+- [error-9][acc] Add Google Cloud Error Reporting `@leyyo/error-gcp` (`@google-cloud/error-reporting`, or a log entry of the reported-error form) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
+- [error-10][low] Add Exceptionless `@leyyo/error-exceptionless` (`@exceptionless/node`) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a local server: Exceptionless is self-hosted from its Docker image (`exceptionless/exceptionless`), so no account is needed; add it to the ly-* containers of leyyo/docker-compose.
 
 ## file
 
@@ -1139,17 +1122,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 ## i18n
-
-- [i18n-2][low] Add plural texts: a text that takes a `count` and has one form per plural category of
-  the language (`one`, `other`, and `few`, `many`, `two`, `zero` where the language has them),
-  chosen with `Intl.PluralRules` ("1 order" / "3 orders"; Turkish needs one form, Arabic six).
-  Asked on 2026-11-13 while writing the helpers of leyyo/template-mono.
-  - The catalogs, `texts.find` of `@leyyo/common-i18n` and the `t` helper of `@leyyo/template`
-    (`TemplateHelpers`) take it together; the export format of the catalogs carries the forms.
-  - Needs the user (2026-12-16): the form of a plural text in the catalogs, whose values are
-    strings today: ICU MessageFormat inside the string (`{count, plural, one {# order} other {# orders}}`,
-    what translation tools read) or an object of forms per category (`{ one, other }`); impala's
-    text server and the export format follow the choice.
 
 ### From the notes (user, 2026-11-17)
 
@@ -1563,7 +1535,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### Precognition (user, 2026-11-15)
 
-
 ### Format types (user, 2026-11-15)
 
 - [rule-10][low] Add the new format types and their validators (split from rule-9, user, 2026-11-17), in
@@ -1588,7 +1559,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
     `Base64`, `Base64Url`, `JsonText`, `HttpHeaderName`), i18n (`LanguageCode`, `Subdivision`).
 
 ### Standard Schema (user, 2026-11-18)
-
 
 ### From the validator inventory (user, 2026-11-20)
 
@@ -1672,17 +1642,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the notes (user, 2026-11-17)
 
-- [security-3][low] Make **`@LoadPermissions` and `@LoadSubject` enrichers**: they are checks
-  (`defineCheck`, `workspaces/base/src/security.ts`) but write the context
-  (`~/.claude/notes/leyyo-iam.md`, "Open" 2), with the result applied by a replaceable `setApply`
-  (the user, 2026-11-17). Done with security-4 (2026-11-22): `loadPermissions` of the security
-  provider answers a result (`{ permissions, roles, groups, ... }`) that the decorator writes.
-  - Needs the user (2026-12-16): an enricher of the core runs before every check of the call
-    (`compile.ts`, enrichers of the request stage first), so it cannot wait for `@Authenticate` (a
-    check) through `after`, and it has no failure, while `loadPermissions` answering `false` is a
-    403 and `@LoadSubject` refuses a caller without a subject. Either the core orders enrichers and
-    checks of one stage together by `after` (a change of every chain), or the two stay checks and
-    only `setApply` (writing the result) is added.
 - [security-5][low] **Passport** for federated sign-in (strategies by name) and a **claims mapper per
   identity provider** (Keycloak `realm_access` / `resource_access`, Auth0 `permissions` into roles,
   permissions and groups for IAM); layers 3 and 4 of the call-security design
@@ -1719,7 +1678,7 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [server-4][acc] Add `@leyyo/server-yandex`: Serverless Containers
 - [server-5][acc] Add `@leyyo/server-aliyun`: Function Compute, Serverless App Engine
 - [server-6][acc] Add `@leyyo/server-oci`: OCI Functions
-- [server-7][acc] Add `@leyyo/server-cloudflare`: Workers
+- [server-7][low] Add `@leyyo/server-cloudflare`: Workers, tested on a local workerd (the runtime of Workers, already used by `@leyyo/server-fetch`, server-t478), so no account is needed (the user, 2026-12-16)
 - [server-8][acc] Add `@leyyo/server-vercel`: Vercel Functions
 - [server-9][acc] Add `@leyyo/server-netlify`: Netlify Functions
 - [server-10][acc] Add `@leyyo/server-tencent`: Serverless Cloud Function
@@ -1820,8 +1779,7 @@ at startup, also written to `.TODO.md` on a developer machine.
 ### From the NestJS comparison (user, 2026-11-22)
 
 - [server-436][low] Write `Cache-Status` (RFC 9211) where a cached answer is served (the idempotency store, cache-aside answers) (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): caller-idempotency for its replays, cache-mono for cache-aside answers.
-- [server-441][low] Read the call deadline (`Request-Timeout`, core's `callDeadline.fromInbound`) in the WebSocket and broker transports too (gRPC done 2026-12-16, grpc 2.0.54: its deadline and a `request-timeout` of its metadata go into `callDeadline`, and `GrpcClient` honours a deadline of any call); decided 2026-12-02 that reading stays in core and the transports, not in caller-mono.
-  - Needs the user (2026-12-16): WebSocket: the context of `open` (`ws/server.ts` near 838) lives as long as the connection, so a deadline of the upgrade would end every later message; only the `@OnConnect` handlers could take it, and a browser sets no header on the upgrade. Brokers and queues: `Request-Timeout` is the time left when it was written, so read at delivery it grows by the time the message waited (a queued job may wait for hours), and no publisher of leyyo writes it. Options: leave both out; or for messages an absolute deadline (a `deadline` header of a time, written by `toHeaders` of a publish) read at delivery.
+- [server-441][low] Give broker and queue messages an absolute deadline when a use needs it: a `deadline` header holding a time (given per publish as an option, never taken over from the call's `callDeadline` on its own, since a job enqueued by a request is meant to outlive it), read at delivery into `callDeadline`, a message past it not run; `Request-Timeout` is the time left when it was written, so read at delivery it would grow by the time the message waited. gRPC is done (grpc 2.0.54). WebSocket is left out (the user, 2026-12-16): the context of `open` lives as long as the connection, and a browser sets no header on the upgrade.
 - [server-41][low] Close the smaller HTTP gaps against Nest: wildcard and regex path parameters, and URI and
   header versioning next to the media type (`media-version.ts`).
 
@@ -2135,12 +2093,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   base aggregates them (`design.md` 7a). `TS.MRANGE ... AGGREGATION` and `*_over_time` with a step
   could do it there, if large ranges need it; their buckets and windows differ from the epoch
   buckets of `range`, so it needs care.
-- [timeseries-4][low] **Retention and downsampling rules** as setup options (Redis `RETENTION`, Timescale
-  policies), if they are wanted in Leyyo and not in migrations.
-  - Needs the user (2026-12-16): setup options of the connection (applied at start, like the
-    tables of records) or steps of `@leyyo/timeseries-migrate` (versioned, reviewed); the policies
-    differ per database (Redis `RETENTION` per key, Timescale `add_retention_policy`, InfluxDB
-    bucket retention, VictoriaMetrics one flag per server).
 - [timeseries-5][nth] **VictoriaMetrics export**: `/api/v1/export` answers JSON lines with a JSON content
   type, which `HttpClient` cannot parse; raw samples are read with a range selector (`m[30d]`) for
   now.
@@ -2157,9 +2109,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   session).
 
 ## util
-
-- [util-195][low] Let entity-mono seed the reserved UUIDs of `@leyyo/util-uuid` (2.0.10; `@IsUuid` of leyyo/rule-mono takes them since rule-validator 2.0.24, 2026-12-16) and refuse them from a client (the user, 2026-11-27): a create that brings a reserved id from a client is refused, reading one is fine.
-  - Needs the user (2026-12-16): an entity with `ids: 'uuid'` takes no id at all on insert (`_newId` of `workspaces/base/src/repo.ts` answers `UnknownFieldError`), so a project cannot seed `SYSTEM_USER` there today; decide how a seed writes one (an insert option only code can pass, a seed context of leyyo/migrate-mono, or `ids: 'given'` for such entities), and the client refusal follows from it.
 
 ### From the notes (user, 2026-11-17)
 
