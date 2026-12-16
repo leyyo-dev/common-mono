@@ -1004,9 +1004,6 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 
 - [entity-778][low] Write several records in one transaction, and change many records in one write (nvl-t647, nvl-t649): after a failed second write the first stays with its history entry; a discount is a loop of `update`.
 - [entity-779][low] Decide what the history keeps of a changed field without `@InHistory` (nvl-t645): it is named in `fields` with no values, and the created entry leaves it out.
-- [entity-793][low] Fix entity-t416 and entity-t419 on `ly-postgres` and `ly-mongo`, and
-  entity-t635 on `ly-postgres` (found 2026-12-04; they fail without the changes of that day too).
-
 ### From the ChatGPT review (taken over 2026-12-07)
 
 ### Records contract (the user, 2026-12-07)
