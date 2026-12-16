@@ -1306,10 +1306,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 ## migrate
 
-- [migrate-1][low] Register `$testReset` of `createStepBooks` with `testResets` of `@leyyo/core`, as
-  the pools do, so the steps of one test app go with `app.stop()` and a later app may define the
-  same version (`leyyo.migrate.duplicate-version` today) (found by the site session).
-
 ### Edge readiness (user, 2026-11-22)
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)

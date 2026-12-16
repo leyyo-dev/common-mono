@@ -26,7 +26,7 @@
   "llm": 310,
   "lock": 69,
   "log": 81,
-  "migrate": 29,
+  "migrate": 30,
   "mqtt": 278,
   "newsql": 124,
   "nvl": 982,
