@@ -978,6 +978,9 @@ Postponed on 2026-11-01 while designing (see `design.md`).
   (RFC 6902, `application/json-patch+json`) on the PATCH routes of the entity controllers: `null`
   clears a field, each operation passes the field rules (`@CanUpdate`, `@CanClear`) and the
   record's checks, and the OpenAPI documents name both media types.
+  Needs the user's decisions first (checked 2026-12-16): `@CanUpdate` and `@CanClear` do not exist
+  in entity-mono, and a JSON Patch body is an array, which the input pipeline of a route (a DTO
+  from an object body and the path) does not take.
 - [entity-38][low] Load `@leyyo/entity/testing` in a plain Node process: it imports vitest at load
   through its suite; a separate `/testing/suite` entry or a lazy import (found by the site session,
   2026-11-22; broker has the same).
