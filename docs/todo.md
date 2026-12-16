@@ -1478,9 +1478,6 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
   wrap and unwrap the data keys instead of `PROTECT_MASTER_KEYS` (the user, 2026-11-18), one driver
   package each (`@leyyo/protect-aws`, ...), chosen per application; the stored keys keep their
   format with the KMS key in `masterId`. See `design.md` section 8.
-- [protect-2][low] Tell the other pods of a new or revoked key through a broker (`keyRing.onChange` to
-  publish, a broadcast consumer that calls `keyRing.refresh()`), so a revocation reaches every pod
-  at once instead of within `refreshMs`.
 - [protect-3][low] Authenticate the revocation in the store (a MAC of `revokedAt` by the master key), so
   someone who may write the store cannot lift a revocation.
   - Needs the user (2026-12-16): a MAC (or rewrapping with `revokedAt` in the binding of
