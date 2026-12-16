@@ -1715,11 +1715,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 Postponed on 2026-11-06 while designing (see `design.md`).
 
-- [scheduler-272][low] Cover the isolated job paths without a test (found by leyyo-site,
-  2026-11-28): a dry run, a cancel aborting the worker, the termination after one heartbeat,
-  `LEYYO_LAZY=off` running an isolated job on the main thread, and
-  `leyyo.scheduler.isolated-error-lost`.
-
 ### Later
 
 - [scheduler-10][low] **Hooks: `request` of a transport** (2026-11-08, `design.md` sections 7 and 8): the
