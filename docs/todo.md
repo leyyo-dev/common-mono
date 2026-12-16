@@ -1792,9 +1792,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [security-177][low] Add a `@leyyo/security/testing` entry with a test security provider (a fixed
-  subject, permissions and claims per call), so applications and leyyo packages test secured routes
-  without a JWT (security-4 cycle, 2026-11-22).
 - [security-185][low] Let record rules (`@Authorize` with `@Policy`) work on interface DTOs: today they need a record class, so a project with DTOs as interfaces (types.json) writes the rule as SQL by hand (leyyo-site `/tutorial-security/`, 2026-11-25).
 - [security-186][low] Let field rules (`@CanView`, `@DenyView`) reach interface DTOs: a tag of `@leyyo/rule-types` or a rule of `defineShape`, so a field is hidden from a caller who may not see it (leyyo-site `/tutorial-security/`, 2026-11-25).
 
