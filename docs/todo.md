@@ -1773,12 +1773,11 @@ Every check runs once, as the route table is built; nothing is added to a call. 
 stops the application (the developer-problem rule of the global rules): it is a developer warning
 at startup, also written to `.TODO.md` on a developer machine.
 
-- [server-24][low] Warn, the route running as usual: a handler answering an entity instead of a DTO
-  (internal fields may leak), a `GET` answering a plain array instead of `{ items, pagination }`
-  (the `pag` rules), both on the types of the type reflection (common-62); paths
-  against the naming rules (`nam.6`: lowercase kebab-case parts, a plural resource first, no verbs
-  such as `/getUsers`), a prefix written twice (`/api/api/...`), two paths that differ only in
-  case.
+- [server-24][low] Warn, the route running as usual, of a handler answering an entity instead of a
+  DTO (internal fields may leak), on the types of the type reflection (common-62): the server does
+  not know entities, so the check needs a mark core can read (a tag of `@Entity`'s definition).
+  The path and plain-list advice is done (`leyyo.server.route.path.*`, `route.output.list`,
+  server-t601, server-t602; 2026-12-16).
 
 ### From the audit (user, 2026-11-16)
 
