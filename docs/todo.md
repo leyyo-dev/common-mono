@@ -1992,8 +1992,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [sql-11][low] Add the `nested` propagation (a savepoint inside the running transaction) to
-  `@Transactional`; `SqlPropagationItems` has six modes.
 
 ### Edge readiness (user, 2026-11-22)
 
