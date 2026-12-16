@@ -35,6 +35,11 @@ export interface HandlerContextLeyyo {
    * the transport, e.g. a client that closed its connection.
    */
   follow(source: AbortSignal): void;
+  /**
+   * Makes the call one that only checks (`HandlerContext.isValidateOnly`); the transport calls it
+   * in `prepare` of `invoke`.
+   */
+  validateOnly(): void;
 }
 
 /**
@@ -71,6 +76,10 @@ export class HandlerContext implements HandlerCall {
     follow(source: AbortSignal): void {
       this._context._follow(source);
     }
+
+    validateOnly(): void {
+      this._context._isValidateOnly = true;
+    }
   };
 
   readonly context: string;
@@ -84,6 +93,7 @@ export class HandlerContext implements HandlerCall {
   private readonly _locals = new Map<Token<unknown>, unknown>();
   private _input: unknown;
   private _hasInput = false;
+  private _isValidateOnly = false;
   private readonly _controller = new AbortController();
 
   /** Creates the context of a call; `compileHandler` does it. */
@@ -161,6 +171,16 @@ export class HandlerContext implements HandlerCall {
   /** Whether the input pipeline has run. */
   get hasInput(): boolean {
     return this._hasInput;
+  }
+
+  /**
+   * Whether the call only checks (a front end asks while a form is filled, rule-8): the request
+   * checks, the input pipeline and the input checks run as in a real call, then the call ends
+   * without its handler and with no answer. Middleware that keeps something of a call (a stored
+   * answer, a counter of work done) reads it.
+   */
+  get isValidateOnly(): boolean {
+    return this._isValidateOnly;
   }
 
   /**

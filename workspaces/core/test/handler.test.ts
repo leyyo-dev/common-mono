@@ -210,6 +210,23 @@ describe('compiled handlers', () => {
     });
   });
 
+  test('[common-t1951] a call that only checks runs the input pipeline and never the handler', async () => {
+    const only = (ctx: HandlerContext): void => {
+      ctx.$leyyo.validateOnly();
+    };
+    const valid = await plan('create').invoke({ code: 'ab', quantity: '3' }, only);
+    testMatch.like(valid, { ok: true, body: undefined });
+    // The handler of `crash` throws; a call that only checks never reaches it.
+    assert.equal((await plan('crash').invoke(undefined, only)).ok, true);
+    const invalid = await plan('create').invoke({ code: '', quantity: 'x' }, only);
+    assert.equal(invalid.ok, false);
+    assert.equal(invalid.status, 422);
+    testMatch.same(
+      invalid.body.items?.map((item: PublicError) => item.params['path']),
+      ['$.code', '$.quantity'],
+    );
+  });
+
   test('[common-t626] answers invalid input with a 422 that lists every problem', async () => {
     const result = await plan('create').invoke({ code: '', quantity: 'x' });
     assert.equal(result.ok, false);

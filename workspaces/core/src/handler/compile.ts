@@ -143,7 +143,8 @@ export interface HandlerPlan {
   /**
    * Runs one call: enrichers → request checks → input pipeline → input checks → interceptors
    * around the handler → output cast → response pipes → serialization. Never throws: errors
-   * become an error result. `prepare` lets the transport put its own data into the context.
+   * become an error result. A call made to only check (`ctx.$leyyo.validateOnly()` in `prepare`)
+   * ends after the input checks, with no body. `prepare` lets the transport put its own data into the context.
    */
   invoke(raw: unknown, prepare?: (ctx: HandlerContext) => void): Promise<InvokeResult>;
   /**
@@ -406,6 +407,10 @@ export function compileHandler(
           return node === undefined ? {} : { type: contractNames.textOf(node) };
         });
       }
+      if (ctx.isValidateOnly) {
+        // A call that only checks ends here: no host, no interceptor of the handler, no handler.
+        return undefined;
+      }
       const instance = container.get(cls) as Record<string, unknown>;
       const handler = instance[member] as Handler;
       return chain(handlerInterceptors, ctx, () => {
@@ -414,6 +419,9 @@ export function compileHandler(
         return running;
       })();
     })();
+    if (ctx.isValidateOnly) {
+      return { ok: true, body: undefined };
+    }
     if (!io.isOutputOpen && result !== undefined) {
       throw unexpectedOutput(where);
     }

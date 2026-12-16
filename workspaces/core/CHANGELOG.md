@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.255 (2026-12-16)
+
+A handler call that only checks: ctx.$leyyo.validateOnly(), HandlerContext.isValidateOnly (rule-8, common-t1951)
+
 ## 2.0.254 (2026-12-16)
 
 A use of a pipe picks its mode: modes of definePipe, PipeUse (rule-227)

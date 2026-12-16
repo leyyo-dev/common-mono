@@ -680,7 +680,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ### From impala IAM (user, 2026-11-25)
 
-
 ### Test containers (2026-11-28)
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
