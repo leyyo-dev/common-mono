@@ -2341,9 +2341,7 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [websocket-14][low] Add an error filter hook to the WebSocket server, as the HTTP server has
-  (`httpErrorFilters`, `@ErrorFilter`), so an application changes the answer of an error class on
-  every transport (found by the site session, 2026-11-22).
+- [websocket-14][low] Add error filters of a WebSocket controller and handler (`@ErrorFilter` on the class or the `@OnMessage` method, asked before the application's `wsErrorFilters`, which came in leyyo/websocket-mono 2.0.46 on 2026-12-16), as the HTTP server has.
 
 ### Edge readiness (user, 2026-11-22)
 
