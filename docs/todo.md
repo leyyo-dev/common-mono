@@ -1017,7 +1017,6 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [entity-775][low] Compare a `_revision` in the body of a `PUT` instead of dropping it (nvl-t706): a body with `_revision: 1` replaces a record at revision 3 (200), with only the warning of the dropped field.
 - [entity-778][low] Write several records in one transaction, and change many records in one write (nvl-t647, nvl-t649): after a failed second write the first stays with its history entry; a discount is a loop of `update`.
 - [entity-779][low] Decide what the history keeps of a changed field without `@InHistory` (nvl-t645): it is named in `fields` with no values, and the created entry leaves it out.
 - [entity-791][low] Index the trash list (after entity-774, 2026-12-04): `repo.listTrash` filters
