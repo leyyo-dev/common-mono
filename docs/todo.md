@@ -1936,10 +1936,6 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [server-491][low] Check the content of an upload against `types` (nvl-t807): the declared media type is trusted, so text sent as `image/png` is kept; an opt-in check of the first bytes (magic numbers) for the common types, as NestJS's `FileTypeValidator` does on memory storage.
-- [server-500][low] Give `@Upload` a count per field, like Multer's `fields()` `maxCount` (after
-  server-490, 2026-12-04): today only the field, its size and the form's 100 files are checked;
-  it needs `UploadOptions` in `@leyyo/common-http`.
-
 ### Stores (the user, 2026-12-07)
 
 - [server-562][hot] Find what the first minute adds (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono b4b470f, server 2.0.82): p99 at 60 s 4.00 against 2.95 ms (plain eager) and 4.15 against 3.21 (units, bundled); RSS grows 16–33 MB over the minute against 4–22; the first call of billing on the bundled eager row 3.1 ms median against 1.2.
