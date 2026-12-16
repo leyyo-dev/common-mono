@@ -2076,6 +2076,11 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
 
 ## sql
 
+- [sql-384][low] Apply dsr.10.4 to sql-mono (left out of the 2026-12-16 sweep while another session
+  had changes there): the errors about a connection carry `connection` (not `database`), `driver`
+  (`this.tech`) and `op`; `{{database}}` of the messages becomes `{{connection}}`; then the SQL
+  adapters of orm-mono (drizzle, mikroorm, prisma, sequelize, typeorm: `database:` of `mapError`)
+  and the record SQL store follow, with their peer floors raised.
 - [sql-3][np] **Parameter rewriting**: one placeholder style for every database, if it is ever needed;
   today every database keeps its own (`design.md` section 7).
 - [sql-315][low] Build a setup left without `.attach()` in an app without `SqlHost` (found with
