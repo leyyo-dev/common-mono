@@ -1589,17 +1589,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### Standard Schema (user, 2026-11-18)
 
-- [rule-14][low] Add a rule that takes any **Standard Schema** value (`~standard.validate`: Valibot,
-  ArkType, TypeBox, zod) and runs it in the field pipeline like `@leyyo/rule-zod`: its issues
-  become items of the one `ValidationError` with their paths, and the JSON Schema comes from the
-  library when it gives one. The API is not decided; `@leyyo/rule-zod` stays for zod's texts and
-  its one copy.
-  - Needs the user (2026-12-16): the API. Proposed, mirroring `validator` of `@leyyo/rule-zod`: a
-    package `@leyyo/rule-standard` without dependencies (the interface of the spec is copied, as
-    the spec allows) with `standardValidator.parse(schema, input)` (a schema that answers a promise
-    is a developer error there), `parseAsync`, the rule of a violation `leyyo.rule.standard.<vendor>`
-    (`~standard.vendor`) with the issue's path, never its input, and `standardSchemaPart(schema)`
-    from `~standard.jsonSchema.input({ target: 'draft-2020-12' })` when the library has it.
 
 ### From the validator inventory (user, 2026-11-20)
 
