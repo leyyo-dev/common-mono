@@ -1259,8 +1259,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 - [mqtt-2][acc] **Azure** (`@leyyo/mqtt-azure`, when needed): Event Grid's MQTT broker works with the
   MQTT.js driver already; the IoT Hub device SDK (`azure-iot-device-mqtt`) fits devices, not
   services, so it waits for a need.
-- [mqtt-3][low] **Broker over WebSocket**: Aedes listens on TCP only; WebSocket (for browsers and
-  devices behind proxies) through `ws`, on a port of its own or on the `http-server`.
 - [mqtt-4][np] **Broker on MQTT 5**: Aedes speaks MQTT 3.1 and 3.1.1 only; when it supports MQTT 5, the
   in-process tests cover the headers too.
 - [mqtt-5][low] **Broker clustering**: Aedes keeps its subscriptions and retained messages in memory;
