@@ -421,9 +421,6 @@ See `docs/security-review-2026-11.md`.
 
 ### Open standards (user, 2026-11-22)
 
-- [app-19][low] Send the log lines through the **OpenTelemetry logs** bridge (OTLP) next to the ECS,
-  pino and stdout writers of leyyo/log-mono, joined to the span of the call; with app-18, Leyyo
-  exports traces, metrics and logs over OTLP.
 
 ### Edge readiness (user, 2026-11-22)
 
