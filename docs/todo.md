@@ -1184,7 +1184,7 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [http-37][low] Move `nodeBodyOf` out of the client base into a helper the axios, got, superagent and undici providers import, so the base and `http-fetch` carry no `node:stream` (`workspaces/base/src/provider.ts` near 394) (`docs/edge.md`, "After 1.0").
+- [http-37][low] Move `nodeBodyOf` out of the client base into a helper the axios, got, superagent and undici providers import, so the base and `http-fetch` carry no `node:stream` (`workspaces/base/src/provider.ts` near 394) (`docs/edge.md`, "After 1.0"). Do it with the rest of the edge split of the base (2026-12-16): its index also loads `node:dns` and `node:net` (`address-guard.ts`), `node:crypto` (`oidc-token-exchange.ts`) and `node:async_hooks` (`hook-transport.ts`), so a `./node` export of the base taking them all is the step; moving `nodeBodyOf` alone frees nothing.
 
 ### Security review (common-221, part 2, 2026-12-02)
 
