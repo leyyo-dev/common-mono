@@ -2361,7 +2361,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ## widecolumn
 
-- [widecolumn-133][low] Fix `docs/design.md:247` ("the base has no check-and-set"): the base has `putIf` and `deleteIf` (`workspaces/base/src/base.ts:642`) (found by leyyo-site, 2026-11-27).
 - [widecolumn-1][low] **Versions and timestamps**: reading older versions of a cell, writing with a timestamp,
   the number of versions a family keeps (one today, set by `createTable`).
 - [widecolumn-2][low] **TTL**: a time to live per cell or per family (Cassandra `USING TTL`, the GC rules of
