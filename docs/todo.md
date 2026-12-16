@@ -1765,10 +1765,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## security
 
-- [security-217][low] Register the gates of a `@GateHandler` class in a unit loaded after the start:
-  registration runs only at start, so a late `@Gate` naming it fails the load with
-  `leyyo.security.gate.unknown` (fail closed since 2026-11-28, not a feature).
-
 ### From the notes (user, 2026-11-17)
 
 - [security-3][low] Make **`@LoadPermissions` and `@LoadSubject` enrichers**: they are checks
