@@ -1670,9 +1670,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [scheduler-17][low] Pass a fencing token (the lease's revision) to the job, so a job that writes elsewhere
-  can refuse a stale run: the lease is a time lease (`updated_at < now - staleMs`,
-  `workspaces/sql/src/sql-store.ts` near 304), and a long pause can still let two runs overlap.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
