@@ -1136,8 +1136,10 @@ The decisions are in `docs/design.md`; this file lists what is still to build or
   time limit, retry and circuit (one circuit per service, named after its FQN, shared with the
   HTTP clients), and its `remote` name. The definition has only an HTTP `baseUrl` yet: add the
   gRPC target to it.
-- [grpc-21][low] Add an error filter hook, as the HTTP server has, and send the `time` and
-  `services` of an error answer, which gRPC drops today (found by the site session, 2026-11-22).
+- [grpc-21][low] Add an error filter hook, as the HTTP server has (`HttpErrorFilter` of server-mono:
+  the error case with the standard failure, answered by the route's, the service's and the
+  application's filters) (found by the site session, 2026-11-22; `time` and `services` travel
+  since grpc 2.0.52).
 
 ## history
 
