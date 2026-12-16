@@ -777,10 +777,6 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ## doc
 
-- [doc-146][low] Include lazy classes in the AsyncAPI document and the hub's API-doc declaration:
-  lazy listeners, workers, subscribers and socket gateways are missing (`registry.classesBy`),
-  unlike the served OpenAPI document, which loads lazy controllers first (`httpServer.loadLazy`,
-  2026-11-28); needs a `loadLazy()` per area or a shared one in core.
 
 ### Later
 
