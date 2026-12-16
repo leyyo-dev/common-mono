@@ -687,9 +687,6 @@ manifest`).
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [cli-709][low] Let `leyyo doctor` find controllers that no module imports (nvl-t509): `leyyo g
-controller` / `resource` import the controller in `src/main.ts` since 2026-12-03, but one written
-  by hand or moved is still served nowhere while `npm run check` passes and the doctor says healthy.
 - [cli-710][low] Complete and underline the type names of `@Field('…')` in the editor (nvl-t537,
   nvl-t538, nvl-t539) through `@leyyo/cli-ts`: a misspelled `'leyyo.core.Intger'` or
   `'velo.shop.Extras[]'` is neither completed nor marked, and a decorator on a wrong target
