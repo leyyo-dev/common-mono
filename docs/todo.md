@@ -756,7 +756,6 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ## document
 
-- [document-2][nth] **More drivers**: the rest of `workspaces.md`; CouchDB only when a project needs one
   (`docs/design.md` D6).
 - [document-4][acc] **Cosmos DB against an account**: the shared suite of `@leyyo/document-cosmos` passes
   on the Linux emulator (`vnext-preview`, 2026-11-07; now `ly-cosmos`), which is a separate
@@ -933,6 +932,9 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 ### From the ChatGPT review (taken over 2026-12-07)
 
 ### Records contract (the user, 2026-12-07)
+
+- [record-15][low] Run `npm install` in leyyo/record-mono once `@leyyo/document-couchdb` is on Verdaccio, so `package-lock.json` takes `@leyyo/record-couchdb` (written 2026-12-16, its suite passes on `ly-couchdb`; its `node_modules` copy of the driver was put there by hand). Entities do not run on it: their repositories refuse a store without transactions (`leyyo.entity.no-transactions`); see the README of `@leyyo/record-couchdb`.
+- [record-16][np] Add `@leyyo/record-firebird` to leyyo/record-mono on `@leyyo/sql-firebird` (sql-387) once Firebird ships JSON functions (the user, 2026-12-16). Firebird 5 has no JSON type and no JSON functions, so a condition or an index on a property of the stored JSON is not possible; `JSON_VALUE`, `JSON_QUERY`, `JSON_EXISTS` and `JSON_TABLE` are pull requests for Firebird 6 (JSON kept as text), not confirmed released (checked 2026-12-16). With them, the store keeps the `(key, value, cas)` table of the other SQL stores and indexes properties with `COMPUTED BY` indexes. A store on Firebird 5 that scans every query in the process (no property or unique indexes) was weighed and turned down; it waits for Firebird 6 (the user, 2026-12-17).
 
 ## error
 
@@ -1484,8 +1486,7 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [queue-289][low] Run the outbox of `.outbox({ sql })` on SQL Server, Oracle and Spanner (after
-  queue-278, 2026-12-04): only PostgreSQL, MySQL and SQLite have its statements and DDL.
+- [queue-289][low] Run the outbox of `.outbox({ sql })` on Spanner (SQL Server and Oracle done 2026-12-17, leyyo/outbox-mono): its identity columns are bit-reversed, so `seq` keeps no order; order by a commit timestamp or a sequence of its own, and make the table through `updateSchema`.
 - [queue-290][low] Let the outbox relay run in edge ticks (`scheduledRounds`), as `EntityLoopHost`
   does (after queue-278, 2026-12-04): today `QueueHost` starts it as a loop at bootstrap.
 
@@ -1665,13 +1666,9 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ### Workspaces
 
-- [server-1][low] Add `@leyyo/server-koa` (npm `koa`)
-- [server-2][low] Add `@leyyo/server-hono` (npm `hono`)
-- [server-3][low] Add `@leyyo/server-elysia` (npm `elysia`)
 - [server-4][acc] Add `@leyyo/server-yandex`: Serverless Containers
 - [server-5][acc] Add `@leyyo/server-aliyun`: Function Compute, Serverless App Engine
 - [server-6][acc] Add `@leyyo/server-oci`: OCI Functions
-- [server-7][low] Add `@leyyo/server-cloudflare`: Workers, tested on a local workerd (the runtime of Workers, already used by `@leyyo/server-fetch`, server-t478), so no account is needed (the user, 2026-12-16)
 - [server-8][acc] Add `@leyyo/server-vercel`: Vercel Functions
 - [server-9][acc] Add `@leyyo/server-netlify`: Netlify Functions
 - [server-10][acc] Add `@leyyo/server-tencent`: Serverless Cloud Function
@@ -2390,11 +2387,6 @@ regions stands under the first and names the others. Left out: the providers tha
   newsql-107, 2026-11-28): only `SqlHost`'s `sqls.$leyyo.verify()` attaches leftovers, so
   `sqls.list()` is empty there while the `.attach()` form lists the connection; check the other
   data-source areas for the same.
-- [sql-387][low] Add a Firebird driver, `@leyyo/sql-firebird` (the user, 2026-12-16), with the
-  same setup, config (`SQL_FIREBIRD_*`), error mapping (dsr.10.4) and shared suite as the other
-  drivers. Pick the library first: `node-firebird` (pure JavaScript, wire protocol) or
-  `node-firebird-driver-native` (the official client library, needs `fbclient` on the machine);
-  add a `my-firebird` / `ly-firebird` container to the catalogs before running the suite.
 
 ### From the notes (user, 2026-11-17)
 
