@@ -2218,9 +2218,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   base aggregates them (`design.md` 7a). `TS.MRANGE ... AGGREGATION` and `*_over_time` with a step
   could do it there, if large ranges need it; their buckets and windows differ from the epoch
   buckets of `range`, so it needs care.
-- [timeseries-3][low] **Several fields in one range**: `range` reads one field; several at once change
-  the answer (a value per field in each point, or a series per field) and every driver's `fetch`.
-  `fill`, `limit` and `order` are done (timeseries 2026-12-16).
 - [timeseries-4][low] **Retention and downsampling rules** as setup options (Redis `RETENTION`, Timescale
   policies), if they are wanted in Leyyo and not in migrations.
 - [timeseries-5][nth] **VictoriaMetrics export**: `/api/v1/export` answers JSON lines with a JSON content
