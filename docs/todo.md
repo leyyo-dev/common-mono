@@ -805,10 +805,6 @@ application attaches, tied to records; see its `docs/design.md`.
   lazy listeners, workers, subscribers and socket gateways are missing (`registry.classesBy`),
   unlike the served OpenAPI document, which loads lazy controllers first (`httpServer.loadLazy`,
   2026-11-28); needs a `loadLazy()` per area or a shared one in core.
-- [doc-150][low] Give `@leyyo/app-web` the path of the human API page (Swagger UI) for the API
-  catalog's `service-doc` and `llms.txt`: put the page path on the served document, or register
-  doc-mono's links with app-web when it is present (found with app-152, 2026-11-28).
-
 ### Later
 
 ### From the notes (user, 2026-11-17)
