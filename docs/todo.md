@@ -999,7 +999,6 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 
 The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11-26). It builds on `@leyyo/server` (the routes) and `@leyyo/bucket` (where a file ends), and holds the upload rules and the probe too: `@leyyo/bucket-upload` and `@leyyo/bucket-probe` moved here as `@leyyo/file-upload` and `@leyyo/file-probe` (the user, 2026-11-26). bucket-mono keeps the storages only.
 
-- [file-2][low] Move the temp-folder storage of uploads (server-375) to share its code with file-1 if both need it, one copy.
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
