@@ -429,7 +429,7 @@ See `docs/security-review-2026-11.md`.
 
 ## broker
 
-- [broker-298][low] Read the lag of the consumers at the health check on the other drivers, each in one cheap call (`WireConsumer.lag`; Kafka and memory have it since 2026-11-26): RabbitMQ the `messageCount` of a passive declare of the group's queue, NATS the `num_pending` of the consumer info, SQS `ApproximateNumberOfMessages`, Service Bus the `activeMessageCount` of the subscription; Pub/Sub has none without Cloud Monitoring. The same in leyyo/queue-mono (`WireProcessor.waiting`; BullMQ and memory have it): pg-boss the queue size, SQS its approximate count. Decide whether pubsub-mono and mqtt-mono check their readers too (the shared messaging rules).
+- [broker-298][low] Decide whether pubsub-mono and mqtt-mono check their readers at the health check too (the shared messaging rules), as the broker and queue drivers report their lag (`WireConsumer.lag`, `WireProcessor.waiting`; RabbitMQ, NATS, pg-boss checked on servers 2026-12-16; the SQS and Service Bus counts run with their suites on accounts, `readsLag` / `readsWaiting`). Needs the user.
 
 - [broker-3][acc] **AWS and Azure against real servers** (2026-11-08): `@leyyo/broker-aws` was last run
   against LocalStack before the `dsr` migration; `localstack/localstack:latest` now asks for an
