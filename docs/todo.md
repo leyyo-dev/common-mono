@@ -1943,9 +1943,6 @@ at startup, also written to `.TODO.md` on a developer machine.
 - [server-330][low] Read headers and cookies into an interface input too: a tag type that `leyyo
 gen` records marks a field as a header or a cookie (interface inputs take path, query and body
   since server-314, 2026-11-22).
-- [server-331][low] Replace `@Input('unknown')` in the tests that ignore their input with
-  `@NoInput()` now that core 2.0.77 is published (the server-mono cycle typed them to pass on both
-  cores, 2026-11-22).
 - [server-338][low] Align compressed bodies: the GCP Functions Framework decompresses gzip, deflate
   and br bodies before Leyyo sees them, so GCP takes a valid gzip JSON body while the providers on a
   port read the compressed bytes and answer 400 (found with server-329, 2026-11-24).
@@ -2344,8 +2341,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [websocket-13][low] Limit the messages per connection per time window, next to the cap on handlers in
-  flight (`workspaces/base/src/ws/server.ts` near 583).
 - [websocket-14][low] Add an error filter hook to the WebSocket server, as the HTTP server has
   (`httpErrorFilters`, `@ErrorFilter`), so an application changes the answer of an error class on
   every transport (found by the site session, 2026-11-22).
