@@ -2301,6 +2301,12 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
   - Keep the 1008 path for authentication by the first message (`@OnAuthenticate`) and its timeout: a browser cannot set headers and cannot read an upgrade's status, so it learns of a refusal only by a close.
   - A token in the query is still never read (decided 2026-11-15: credentials never travel in a URL).
   - Both adapters (ws, Socket.IO) and their suites.
+  - Looked at 2026-12-16: the credentials are checked by the security middleware of the
+    `@OnConnect` handlers, which run after the upgrade (`_connect`, `ws/server.ts` near 1463) and may
+    use the connection (send, rooms). A 401 needs them to run before `handleUpgrade` (ws) and in
+    `allowRequest` (Socket.IO): either a plan of `@leyyo/core` that runs only its security
+    middleware (`HandlerPlan` has one `invoke` today), or the upgrade held until `_connect` passes
+    with a socket that queues its sends. A core change first; then both adapters.
 
 ### Workspaces
 
