@@ -371,6 +371,8 @@ See `docs/security-review-2026-11.md`.
   fails the start (common-1779), and `leyyo.core.decorator.repeated` names the class under tsc
   (common-t1838). The class is known to no code at its definition: the only links are an
   initializer per instance (a cost per DTO made) or the records of `leyyo generate`.
+  - Needs the user (2026-12-16): which link to take, the per-instance initializer (a cost on every
+    DTO made) or the records of `leyyo generate` (only for projects that run it).
 
 ## app
 
