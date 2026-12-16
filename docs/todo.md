@@ -1895,10 +1895,6 @@ at startup, also written to `.TODO.md` on a developer machine.
   (server-34; Germany; the user, 2026-12-07): Cloud Container Engine (Kubernetes) runs
   `@leyyo/server-node`; it is built on Huawei's stack, so check whether it offers FunctionGraph and
   whether `@leyyo/server-huawei` (server-11) would cover it.
-- [server-36][low] Add a **CloudEvents binding**: `ce-*` headers and the JSON envelope mapped to Leyyo's
-  messages (`id` and the correlation id, `dataschema` and the data version, `source` and `type` and
-  the topic), so event triggers (Eventarc, Event Grid, Knative, and AWS EventBridge, which has no Leyyo driver; left from server-464) run through the handler pipeline of
-  a broker message.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
