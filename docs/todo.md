@@ -798,7 +798,6 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ## doc
 
-- [doc-132][low] Show the key rules of a DTO or an interface (`RequiresAny`, `BanKeysEvery`, ...) in OpenAPI, as field rules are (`x-leyyo-rules`); and give `EntityApi`'s create body as a `$ref` to its derived component (`velo.orders.OrderCreate`) instead of inline, unless inline is meant (found by leyyo-site, 2026-11-26).
 - [doc-146][low] Include lazy classes in the AsyncAPI document and the hub's API-doc declaration:
   lazy listeners, workers, subscribers and socket gateways are missing (`registry.classesBy`),
   unlike the served OpenAPI document, which loads lazy controllers first (`httpServer.loadLazy`,
@@ -812,13 +811,6 @@ application attaches, tied to records; see its `docs/design.md`.
 ### From the notes (user, 2026-11-17)
 
 ### From the validator page (user, 2026-11-20)
-
-- [doc-8][low] Read the class-level rules of a DTO (`classRulesOf` of `@leyyo/core`) in `SchemaBuilder`
-  of `@leyyo/doc`: today it reads the rules of fields only, so `RequiresAny`, `RequiresEvery`,
-  `BanKeysAny` and `BanKeysEvery` on a DTO class never reach the OpenAPI document (their
-  `json-schema` part, e.g. `anyOf: [{ required: ['email'] }, ...]`, belongs on the object's schema).
-  When fixed, the JSON Schema box of the cross-field cards of the site changes (leyyo/site
-  `npm run validators:generate`).
 
 ### From the NestJS comparison, part 2 (user, 2026-11-22)
 
