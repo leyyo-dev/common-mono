@@ -1127,9 +1127,6 @@ The decisions are in `docs/design.md`; this file lists what is still to build or
 
 ### From the notes (user, 2026-11-17)
 
-- [grpc-16][low] Make the Connect test `grpc-t95` (`duration.test.ts`) stable under load; it fails on
-  timing (NestJS findings, 2026-11-14).
-
 ### Services defined once (user, 2026-11-19)
 
 - [grpc-20][low] Let `GrpcClient` take a service of `@RemoteService` (`@leyyo/util-remote`, decided
