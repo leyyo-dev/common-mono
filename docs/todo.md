@@ -1082,11 +1082,6 @@ The decisions are in `docs/design.md`; this file lists what is still to build or
 
 ### Services defined once (user, 2026-11-19)
 
-- [grpc-20][low] Let `GrpcClient` take a service of `@RemoteService` (`@leyyo/util-remote`, decided
-  2026-11-19 with http-14): its address, its token sent as `authorization` metadata, its
-  time limit, retry and circuit (one circuit per service, named after its FQN, shared with the
-  HTTP clients), and its `remote` name. The definition has only an HTTP `baseUrl` yet: add the
-  gRPC target to it.
 
 ## history
 
