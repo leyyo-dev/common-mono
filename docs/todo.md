@@ -582,11 +582,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [cli-2][nth] Port what is left of the legacy `@leyyo/leyyo-cli`: the package.json rule engine
   (`apply`; the rules and their sessions do it now), `init`, `assets` (`copy-assets.cjs`), `minify`
   (terser, javascript-obfuscator) and the changelog writer.
-- [cli-538][low] Add `leyyo hub sign <channel> <json>`: signs a hub message with `hubSigning.sign`
-  of `@leyyo/core` (`HUB_SIGNING_KEY`, or a key file option) and prints it, for an operator who
-  sends a level change by hand (e.g. through the Kafka console producer); the production tutorial
-  uses a `node -e` one-liner until it ships (asked by leyyo-site, 2026-11-28).
-
 ### `leyyo convert nest` (user, 2026-11-08; named `convert` on 2026-11-20)
 
 - [cli-3][low] Run `leyyo convert nest` (`workspaces/base/src/convert/`) on the NestJS projects that
