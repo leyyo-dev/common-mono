@@ -1202,6 +1202,10 @@ See `common-mono/docs/security-review-2026-11.md`.
   Asked on 2026-11-13 while writing the helpers of leyyo/template-mono.
   - The catalogs, `texts.find` of `@leyyo/common-i18n` and the `t` helper of `@leyyo/template`
     (`TemplateHelpers`) take it together; the export format of the catalogs carries the forms.
+  - Needs the user (2026-12-16): the form of a plural text in the catalogs, whose values are
+    strings today: ICU MessageFormat inside the string (`{count, plural, one {# order} other {# orders}}`,
+    what translation tools read) or an object of forms per category (`{ one, other }`); impala's
+    text server and the export format follow the choice.
 
 ### From the notes (user, 2026-11-17)
 
