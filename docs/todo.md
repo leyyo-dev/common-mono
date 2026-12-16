@@ -1599,8 +1599,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
-- [queue-295][low] Let `queues.start()` after a `stop()` that timed out start again: it does nothing today, so a host restarted in the same process keeps its workers stopped. Clear the stop's state when its wait gave up, as `connections.resume()` of leyyo/core does since common-t1783.
-
 ## rule
 
 ### Impala products (user, 2026-12-03)
