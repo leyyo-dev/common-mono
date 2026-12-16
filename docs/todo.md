@@ -409,6 +409,10 @@ See `docs/security-review-2026-11.md`.
   goes to Sentry with its params (PII redacted), the call's context and the release. Datadog, New
   Relic, Axiom and Honeycomb need no package: they read OTLP from `@leyyo/app-otel`; say so in
   its README and in `docs/use-cases.md`.
+  - Needs the user (2026-12-16): which errors go to Sentry. The watched errors of `hubAreas.errors`
+    exist only while the central application watches names, so a service without it sends
+    nothing; Sentry's own SDKs send every unhandled error and 5xx. Either the watched errors only,
+    every error answered with 5xx (and developer errors), or both with a filter by name.
 - [app-15][low] Add a **product analytics sink**: events of `@leyyo/app-events` chosen by name sent
   to PostHog, Segment, Mixpanel or Amplitude, with the user from the call and PII left out.
 
