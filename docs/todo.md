@@ -2244,7 +2244,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 - [websocket-3][low] Socket.IO long polling: needs the HTTP provider to hand on the raw requests of its path
   too.
-- [websocket-8][low] `leyyo generate ws-controller` in leyyo/cli-mono (the `ws` kind of its "later" list).
 
 ### From the notes (user, 2026-11-17)
 
