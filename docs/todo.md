@@ -1301,11 +1301,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 ## mqtt
 
-- [mqtt-281][low] Write MQTT messages as CloudEvents 1.0 like `@leyyo/broker` (`cloudEvents`, broker 2.0.80):
-  the MQTT binding puts the attributes into MQTT 5 user properties without a prefix (binary) or the
-  event into the payload with the content type `application/cloudevents+json` (structured; the
-  only mode on MQTT 3.1.1); subscribers read both. The AsyncAPI option `cloudEvents` of
-  `@leyyo/doc-asyncapi` covers the broker area only so far.
 - [mqtt-1][acc] **AWS IoT against an account**: `@leyyo/mqtt-aws` runs the shared suite against
   Mosquitto (`MQTT_AWS_AUTH=none`); X.509, SigV4 and custom authorizers are tested only by their
   types until an account is at hand. A refused subscription of aws-crt is untested too (Mosquitto
