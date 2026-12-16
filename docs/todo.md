@@ -715,8 +715,6 @@ controller` / `resource` import the controller in `src/main.ts` since 2026-12-03
   `'velo.shop.Extras[]'` is neither completed nor marked, and a decorator on a wrong target
   (`@Post()` on a field) is not underlined; `token<PriceList>(FQN.of(''))` offers the constant's
   name, not the type's.
-- [cli-712][low] Name the full package in the fix of `leyyo.cli.start.which-app` when short names clash (nvl-t679): in nest-vs-leyyo-mono the fix reads `leyyo run -w leyyo`, a short name many workspaces share; `-w @leyyo/nest-vs-leyyo-migration-leyyo` works.
-
 ### From the ChatGPT review (taken over 2026-12-07)
 
 ## cloud
