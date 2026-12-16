@@ -867,9 +867,6 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
   README): every driver moved off its SDK (Tencent, ACS, Alibaba on `@leyyo/http-signers`) and
   every driver on `@leyyo/cloud-*` (SES and Yandex, Azure Graph and ACS with Entra ID, Gmail with
   domain-wide delegation and `subject`) has run only against fakes.
-- [email-22][low] Give the email drivers the `errorReasonOf` hook of payment-mono and sms-mono, so
-  the provider's error code goes as `reason` of the mapped error class (the README does not promise
-  it yet; 2026-11-22).
 
 ### Edge readiness (user, 2026-11-22)
 
