@@ -1746,8 +1746,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 - [scheduler-17][low] Pass a fencing token (the lease's revision) to the job, so a job that writes elsewhere
   can refuse a stale run: the lease is a time lease (`updated_at < now - staleMs`,
   `workspaces/sql/src/sql-store.ts` near 304), and a long pause can still let two runs overlap.
-- [scheduler-312][low] Let a job's result type be an interface: `SchedulerResult` is `Record<string, unknown>`, so an interface without an index signature fails with TS2344 (AI first hour, 2026-12-03, task job).
-
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [scheduler-317][low] Carry the caller, the language and the correlation id of a call into a run it triggers (nvl-t736, nvl-t752, nvl-t754): `scheduler.trigger(Job)`, the default form, drops the correlation id (documented), and no scheduled run has the caller or the language.
