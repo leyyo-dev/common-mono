@@ -1861,9 +1861,6 @@ at startup, also written to `.TODO.md` on a developer machine.
 - [server-330][low] Read headers and cookies into an interface input too: a tag type that `leyyo
 gen` records marks a field as a header or a cookie (interface inputs take path, query and body
   since server-314, 2026-11-22).
-- [server-338][low] Align compressed bodies: the GCP Functions Framework decompresses gzip, deflate
-  and br bodies before Leyyo sees them, so GCP takes a valid gzip JSON body while the providers on a
-  port read the compressed bytes and answer 400 (found with server-329, 2026-11-24).
 
 ### Security review (common-221, part 2, 2026-12-02)
 
