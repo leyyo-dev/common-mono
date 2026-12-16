@@ -1232,8 +1232,10 @@ See `common-mono/docs/security-review-2026-11.md`.
 #### From the notes (user, 2026-11-17)
 
 - [legacy-4][low] ssh: a timed-out exec keeps running on the server (`ssh/src/ssh.ts` near 578 closes the
-  channel, sends no `signal('KILL')`); export a quoting helper (`_quote` is private, near 496)
-  (audit 3, 3.3, 4.3; the host's start is `connections.startAll` since 2026-12-16).
+  channel). Needs the user (2026-12-16): ssh2 sends no `signal('KILL')` once the command's stdin
+  ended (`Channel.signal` checks `writable`), and every exec ends its stdin; the ways are ssh2's
+  private `_client._protocol.signal`, or a pty (`pty: true`, so the server hangs the command up,
+  but stdout and stderr merge). `shellQuote` is exported since legacy-ssh 2.0.21.
 
 #### Flaky tests (user, 2026-11-20)
 
