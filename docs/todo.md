@@ -1253,10 +1253,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 - [llm-9][nth] **More drivers**: DeepSeek, Groq, xAI and Together run through `@leyyo/llm-openai` with
   a `baseUrl` today; own packages if their differences grow. Cohere, Vertex AI's Anthropic models.
-- [llm-287][low] Make `[llm-t225]` (mistral, a server that stalls after its headers times out)
-  stable: it failed once in `leyyo publish` with someOf and passed on retry (found by leyyo-site,
-  2026-11-28).
-
 ### From the notes (user, 2026-11-17)
 
 ### From the SDK list (user, 2026-11-18)
