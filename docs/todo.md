@@ -637,11 +637,10 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ### From the card check against NestJS 12.5 (user, 2026-11-20)
 
-- [cli-30][low] Write the first sentence of an entry's JSDoc into `leyyo.manifest.json` (`doc`) and
-  record the kinds the manifest misses today (services and entities registered without a decorator
-  it reads: 4 services, 2 entities, 1 type on 2026-11-20); both for the stereotypes menu of the
-  site (common-mono `docs/site-home.md`, "The stereotypes menu"; `@leyyo/build`, `leyyo-build
-manifest`).
+- [cli-30][low] Record the kinds `leyyo.manifest.json` misses today (services and entities registered
+  without a decorator it reads: 4 services, 2 entities, 1 type on 2026-11-20), for the stereotypes
+  menu of the site (common-mono `docs/site-home.md`, "The stereotypes menu"; `@leyyo/build`,
+  `leyyo-build manifest`). The `doc` of an entry (the first sentence of its JSDoc) is written.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
