@@ -539,6 +539,11 @@ export {
 } from './pipeline/output.ts';
 export { HandlerContext, type HandlerCall } from './handler/context.ts';
 export {
+  middlewareChains,
+  type MiddlewareChain,
+  type MiddlewareChains,
+} from './handler/middleware-chain.ts';
+export {
   defineEndpoint,
   defineHost,
   hostOf,

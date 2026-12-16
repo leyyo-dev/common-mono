@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.252 (2026-12-16)
+
+Core: middlewareChains for the middleware of outgoing calls (http-8)
+
 ## 2.0.251 (2026-12-16)
 
 Core: lazyRecords.load(kinds) and hub declarations that may be promises (doc-146)

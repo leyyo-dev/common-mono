@@ -760,7 +760,7 @@ class HandlerCall {
 }
 
 /** `call` wrapped by the interceptors, the first one outermost. */
-function chain(
+export function chain(
   interceptors: readonly PlannedMiddleware[],
   ctx: HandlerContext,
   call: () => Promise<unknown>,
@@ -826,7 +826,7 @@ function nearestOnly(planned: readonly PlannedMiddleware[]): PlannedMiddleware[]
 }
 
 /** Middleware of the handler: app ones of its context, then class and method ones, ordered. */
-function planMiddleware(
+export function planMiddleware(
   cls: AnyClass,
   member: string,
   context: string,
