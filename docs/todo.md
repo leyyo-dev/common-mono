@@ -1385,11 +1385,6 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
   `@Field('integer')` are accepted without a word, read as `unknown` and mapped to JSON by every
   adapter (`@Field('integer') @PrimaryKey({ generated: 'increment' })` fails on SQLite); fix the 16
   READMEs that write them (found by the site session).
-- [orm-6][low] Bootstrap the adapter hosts (e.g. `OrmTypeormHost`) after the search engine (`after:
-[SearchHost]`, or `SqlHost` when sharing), so `.search()` does not make its index before the
-  engine is open (`SearchUnavailableError ... (ensure-index)` at start; the tests hide it by
-  connecting the engine first) (found by the site session).
-
 ### Edge readiness (user, 2026-11-22)
 
 - [orm-15][low] Support the edge adapters of Drizzle (neon-http, d1, libsql) and Prisma's driver adapters (`docs/edge.md`, "After 1.0").
