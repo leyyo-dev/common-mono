@@ -1231,7 +1231,7 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 ## newsql
 
-- [newsql-106][low] After `@leyyo/sql` with `SqlDuplicateError.fields` is published (sql-282): set `fields: 'reported'` (CockroachDB, YugabyteDB) or `'declared'` (TiDB, Spanner) in each `sqlSuite` dialect and pass `uniques` to `.uniques(...)`, so sql-t283 runs instead of being skipped; optionally read the table of a Spanner clash ("in table X").
+- [newsql-106][low] Turn on sql-t283 for Spanner: its suite table has no unique index (Spanner has no inline `UNIQUE`; the suite's `create` is one statement), and read the table of a clash ("in table X") into `table`. Run the YugabyteDB suite on a real server once `ly-yugabyte` starts (2026-12-16: `Permission denied: /home/yugabyte/yb_data/conf`); sql-t283 is on there with `fields: 'reported'` (TiDB and CockroachDB pass, 2026-12-16).
 
 - [newsql-1][nth] **More drivers**: OceanBase (MySQL protocol, like TiDB), SingleStore (MySQL protocol),
   YDB (its own SDK) and Aurora DSQL (PostgreSQL protocol, IAM tokens as passwords), when a use
