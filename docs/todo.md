@@ -2211,11 +2211,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   timeseries, columnar, widecolumn, bucket, llm, vector, document, cache, broker, ...), trimming the
   area's own lazy tests to what stays area-specific; add an optional `listen` part for held
   listeners.
-- [test-154][low] Let `testKit.app(...)` run a class that a unit loads lazily (found by leyyo-site,
-  2026-11-27): with a fixed `classes` list the container never sees the class `lazyHost` loads, so a
-  lazy listener or job fails with `leyyo.core.di.no-provider` and the site's example builds its own
-  `Container` by hand; e.g. an option that lets units add their classes.
-
 ### Next
 
 - [test-1][low] Move the repos to the shared Vitest helper for the **`module` condition** (dropped for
