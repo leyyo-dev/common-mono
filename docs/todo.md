@@ -789,8 +789,11 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [cli-706][low] List the routes of a controller on a rule in `dist/leyyo.manifest.json` (nvl-t135):
-  it has `"routes": []` for them, and the start shows only a count.
+- [cli-706][low] Decide whether the start of an application lists its routes (nvl-t135): it
+  shows only a count, where NestJS logs a line per route. The manifest part is done (2026-12-16,
+  cli-manifest 2.0.93: `dist/leyyo.manifest.json` lists the routes of the rules a controller
+  extends); `leyyo list routes` reads them. Needs the user's decision: a line per route at start
+  (noise in production logs) or only on a developer machine.
 - [cli-707][low] Record only the interfaces a DTO needs in `leyyo gen` (nvl types): every exported
   interface is recorded today, also those that are no DTO.
 
