@@ -1569,13 +1569,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### Precognition (user, 2026-11-15)
 
-- [rule-8][low] Run the validators and the pipes of an input without running its handler, like
-  Laravel's Precognition: a front end asks for one field or the whole input while the user fills a
-  form and gets the same errors the real call would give.
-  - The call is the handler's own route with a header (`Precognition: true`, and
-    `Precognition-Validate-Only` for the fields); the server answers 204 or the validation
-    errors and never reaches the handler (leyyo/server-mono).
-  - Checks of the `request` stage (authentication, authorization) still run.
 
 ### Format types (user, 2026-11-15)
 
