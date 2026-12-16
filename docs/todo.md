@@ -1800,7 +1800,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ## server
 
-- [server-410][low] Answer the provider's other errors outside a route inside a call context too, as server-387 did for 404, 405 and the `OPTIONS` 204 (`unmatchedReply`, `_unmatchedInCall`): a refused request target, a body that cannot be read before the route runs, and a CORS preflight; each gets a correlation id in the header and the body, its log line, metrics with `route=""` and the access log. Cost of the context measured 2026-11-27: about +3 µs in memory, +5 µs over `node:http`.
 - [server-395][low] Add what leyyo/file-mono needs of the routes (reported 2026-11-26): a body limit per route (over `bodyLimitBytes`/`uploadLimitBytes`), an optional streamed body handed to the handler unread, a route that answers `OPTIONS` itself (before the 204 with `Allow` of `unmatchedReply`), and a `HEAD` route method in `@leyyo/common-http` (leyyo/http-mono) beside the fall-back to `GET`.
 
 ### Workspaces
