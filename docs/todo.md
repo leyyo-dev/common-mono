@@ -913,9 +913,10 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [entity-36][low] Let a list skip its count and page by cursor: every list runs `find` and `count` in
-  parallel (`workspaces/base/src/repo.ts` near 913), costly on large tables; add an option that
-  answers `more` instead of `total` (`pag.3.2`), and keyset pagination over the sort fields.
+- [entity-36][low] Page a list by cursor: keyset pagination over the sort fields, for deep pages of large
+  tables. The count is optional since 2026-12-16 (`repo.list(request, { shouldCount: false })` answers
+  `more` instead of `total`, entity-t885); what is left beside the cursor is a way for a caller to ask
+  for it over HTTP (the list routes always count).
 
 ### Open standards (user, 2026-11-22)
 
