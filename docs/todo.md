@@ -1317,9 +1317,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
   several pods need `aedes-persistence-redis` and `mqemitter-redis`, on `@leyyo/cache-redis`.
 - [mqtt-6][nth] **A connection inside the broker**: services in the same process as the broker connect
   over TCP today; a driver on the broker's own `publish` / `subscribe` would skip the socket.
-- [mqtt-8][low] **Instances by token**: `@MqttSubscriber({ mqtt })` and `@MqttPublisher({ mqtt })` take
-  a name; a DI token and the instance are the other forms of `prv.6.3`.
-
 ## newsql
 
 - [newsql-106][low] After `@leyyo/sql` with `SqlDuplicateError.fields` is published (sql-282): set `fields: 'reported'` (CockroachDB, YugabyteDB) or `'declared'` (TiDB, Spanner) in each `sqlSuite` dialect and pass `uniques` to `.uniques(...)`, so sql-t283 runs instead of being skipped; optionally read the table of a Spanner clash ("in table X").
