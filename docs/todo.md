@@ -1836,9 +1836,8 @@ at startup, also written to `.TODO.md` on a developer machine.
 - [server-436][low] Write `Cache-Status` (RFC 9211) where a cached answer is served (the idempotency store, cache-aside answers) (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): caller-idempotency for its replays, cache-mono for cache-aside answers.
 - [server-441][low] Read the call deadline (`Request-Timeout`, core's `callDeadline.fromInbound`) in the WebSocket and broker transports too (gRPC done 2026-12-16, grpc 2.0.54: its deadline and a `request-timeout` of its metadata go into `callDeadline`, and `GrpcClient` honours a deadline of any call); decided 2026-12-02 that reading stays in core and the transports, not in caller-mono.
   - Needs the user (2026-12-16): WebSocket: the context of `open` (`ws/server.ts` near 838) lives as long as the connection, so a deadline of the upgrade would end every later message; only the `@OnConnect` handlers could take it, and a browser sets no header on the upgrade. Brokers and queues: `Request-Timeout` is the time left when it was written, so read at delivery it grows by the time the message waited (a queued job may wait for hours), and no publisher of leyyo writes it. Options: leave both out; or for messages an absolute deadline (a `deadline` header of a time, written by `toHeaders` of a publish) read at delivery.
-- [server-41][low] Close the smaller HTTP gaps against Nest: wildcard and regex path parameters, URI and
-  header versioning next to the media type (`media-version.ts`), and a check of an upload's type by its first bytes, not the client's
-  MIME type (`server.ts` near 935).
+- [server-41][low] Close the smaller HTTP gaps against Nest: wildcard and regex path parameters, and URI and
+  header versioning next to the media type (`media-version.ts`).
 
 ### Edge readiness (user, 2026-11-22)
 
