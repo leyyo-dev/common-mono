@@ -1248,13 +1248,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 ### From the notes (user, 2026-11-17)
 
-- [newsql-7][low] cockroachdb maps `40003` to a plain `SqlUnavailableError`
-  (`cockroachdb/src/cockroachdb.ts` near 29); mark it ambiguous, so a caller that retries a 503 does
-  not write twice (audit 3, L5).
-  - Waits for leyyo/sql-mono (2026-12-16: another session's changes are open there): the SQL base
-    has no way to mark an error ambiguous (`errorClassOf` returns a class only); give it an
-    `isAmbiguous` param as `DocumentTimeoutError` of leyyo/document-mono has, then set it here and
-    for the ambiguous messages of `@leyyo/newsql-yugabytedb`.
 
 ## nvl
 
@@ -1943,7 +1936,6 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
   their form.
 - [sms-16][low] Send Plivo's bulk `dst` (up to 1,000 numbers, `<`-joined) in one call once Plivo
   documents that the uuids follow the order of the numbers.
-- [sms-17][low] Add an `encoding` option to `@leyyo/sms-telnyx` (`auto`, `gsm7`, `ucs2`).
 
 ### Accounts (2026-11-21)
 
@@ -1964,8 +1956,6 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
 - [sms-20][acc] Check Mobildev's `EDate` on a real account: the driver sends it as the end of the
   validity (`sendAt` or now, plus `validityMs`), inferred from its name and Mutlucell's `bitis`;
   Mobildev documents it nowhere. (the user, 2026-12-02: acc, needs a Mobildev account)
-- [sms-21][low] Send Infobip's API key (`Authorization: App <key>`) in `@leyyo/sms-infobip` through a
-  `signer` of `HttpClient`, beside Basic (`docs/design.md` decision 11).
 - [sms-22][low] Check BTK's board decision 398/2025 (alphanumeric sender ids of 3 to 11 characters, no
   leading, trailing or double spaces, no letters that imitate digits) from its PDF, and apply what
   it says to the Turkish drivers only (Netgsm, İleti Merkezi, Verimor, Mutlucell, Mobildev), not to
@@ -1973,23 +1963,20 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
 
 ## sql
 
-- [sql-384][low] Apply dsr.10.4 to sql-mono (left out of the 2026-12-16 sweep while another session
-  had changes there): the errors about a connection carry `connection` (not `database`), `driver`
-  (`this.tech`) and `op`; `{{database}}` of the messages becomes `{{connection}}`; then the SQL
-  adapters of orm-mono (drizzle, mikroorm, prisma, sequelize, typeorm: `database:` of `mapError`)
-  follow, with their peer floors raised.
 - [sql-3][np] **Parameter rewriting**: one placeholder style for every database, if it is ever needed;
   today every database keeps its own (`design.md` section 7).
 - [sql-315][low] Build a setup left without `.attach()` in an app without `SqlHost` (found with
   newsql-107, 2026-11-28): only `SqlHost`'s `sqls.$leyyo.verify()` attaches leftovers, so
   `sqls.list()` is empty there while the `.attach()` form lists the connection; check the other
   data-source areas for the same.
+- [sql-387][low] Add a Firebird driver, `@leyyo/sql-firebird` (the user, 2026-12-16), with the
+  same setup, config (`SQL_FIREBIRD_*`), error mapping (dsr.10.4) and shared suite as the other
+  drivers. Pick the library first: `node-firebird` (pure JavaScript, wire protocol) or
+  `node-firebird-driver-native` (the official client library, needs `fbclient` on the machine);
+  add a `my-firebird` / `ly-firebird` container to the catalogs before running the suite.
 
 ### From the notes (user, 2026-11-17)
 
-- [sql-5][low] oracle: `commit` closes the connection unguarded after `connection.commit()`
-  (`oracle/src/oracle.ts` near 339; `run` near 297 too), so a failed close is reported as a failed
-  commit (audit 3, L2).
 
 ### Docs out of date (user, 2026-11-17)
 
