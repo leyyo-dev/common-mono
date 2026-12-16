@@ -2251,10 +2251,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [util-195][low] Let entity-mono seed the reserved UUIDs of `@leyyo/util-uuid` (2.0.10; `@IsUuid` of leyyo/rule-mono takes them since rule-validator 2.0.24, 2026-12-16) and refuse them from a client (the user, 2026-11-27): a create that brings a reserved id from a client is refused, reading one is fine.
   - Needs the user (2026-12-16): an entity with `ids: 'uuid'` takes no id at all on insert (`_newId` of `workspaces/base/src/repo.ts` answers `UnknownFieldError`), so a project cannot seed `SYSTEM_USER` there today; decide how a seed writes one (an insert option only code can pass, a seed context of leyyo/migrate-mono, or `ids: 'given'` for such entities), and the client refusal follows from it.
-- [util-1][low] One **wildcard matcher** (`*`, `?`, `/regex/` of the `matches` operator, g:pag.2.5):
-  document-mono `base/src/query.ts` and entity-mono `base/src/store/query.ts` have one each
-  (audit of 2026-11-15, section 7).
-
 ### From the notes (user, 2026-11-17)
 
 ## vector
