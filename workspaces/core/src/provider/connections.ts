@@ -194,6 +194,13 @@ export interface Connections {
    */
   start(spec: ConnectionSpec): Promise<Connection>;
   /**
+   * Starts connections together (`start` of each), as a host does at bootstrap, and waits for every
+   * one: a start that fails never leaves the others opening after the bootstrap failed (and its
+   * shutdown closed the clients). Then the first error comes out.
+   * @throws {Error} the error of the first start that failed, in the order of `specs`.
+   */
+  startAll(specs: readonly ConnectionSpec[]): Promise<void>;
+  /**
    * Opens a connection now. A required one rethrows the error of its open; an optional one is logged
    * as down and tried again in the background, unless the error is a `DeveloperError` (a mistake
    * of the setup), which always comes out.
@@ -871,6 +878,14 @@ class ConnectionsImpl implements Connections {
       connection.leaveForUse();
     }
     return connection;
+  }
+
+  async startAll(specs: readonly ConnectionSpec[]): Promise<void> {
+    const settled = await Promise.allSettled(specs.map((s) => this.start(s)));
+    const failed = settled.find((s): s is PromiseRejectedResult => s.status === 'rejected');
+    if (failed !== undefined) {
+      throw failed.reason;
+    }
   }
 
   async open(spec: ConnectionSpec): Promise<Connection> {

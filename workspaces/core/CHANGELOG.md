@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.249 (2026-12-16)
+
+connections.startAll: a host's starts all end before the first error (llm-12)
+
 ## 2.0.248 (2026-12-16)
 
 A relayed isolated call runs in a span on both threads, so the worker's trace reaches what the main thread sends (broker-356)

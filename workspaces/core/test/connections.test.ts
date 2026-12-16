@@ -46,6 +46,36 @@ describe('connections', () => {
     assert.equal(connections.find('test-area', 'main')?.isRequired, true);
   });
 
+  test('[common-t1941] startAll waits for every start before the first error comes out (llm-12)', async () => {
+    let isSlowDone = false;
+    const failing = connections.startAll([
+      {
+        area: 'test-area',
+        name: 'broken',
+        isEager: true,
+        open: () => Promise.reject(new DeveloperError('test.broken', 'broken setup')),
+        unavailable: () => new TestUnavailableError(),
+      },
+      {
+        area: 'test-area',
+        name: 'slow',
+        isEager: true,
+        open: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 30));
+          isSlowDone = true;
+        },
+        unavailable: () => new TestUnavailableError(),
+      },
+    ]);
+    await assert.rejects(failing, (e: unknown) => {
+      assert.ok(e instanceof DeveloperError);
+      // The slow one finished first: nothing opens after the failed start.
+      assert.equal(isSlowDone, true);
+      return true;
+    });
+    await connections.startAll([]);
+  });
+
   test('[common-t1811] a required connection that opens at start is tried again before the start fails', async () => {
     vi.useFakeTimers();
     const late = { isDown: true, opens: 0 };

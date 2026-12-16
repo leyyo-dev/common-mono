@@ -2429,6 +2429,9 @@ An HTTP server or a scheduler is no connection: it starts with the lifecycle, no
   eager (`isEager`, the `eager: true` of its setup), its driver is `inbound`, or something inbound
   was mounted on it before (`connections.register(spec)`, then `use('OrderListener', 'inbound')`;
   `hasInbound`). Otherwise it stays idle (`isIdle`) and opens on its first use.
+- `connections.startAll(specs)` is what a host calls at bootstrap: the starts run together and all
+  of them end before the first error comes out, so a failed start never leaves another connection
+  opening after the shutdown closed the clients (common-t1941).
 - `connection.ensureOpen()` is that first use: it does nothing once the connection opened, and
   concurrent first uses wait on one open. An optional connection known to be down fails at once;
   one whose open fails is marked down, tried again in the background, and the error comes out. A

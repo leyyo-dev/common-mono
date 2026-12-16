@@ -581,6 +581,7 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [cli-2][nth] Port what is left of the legacy `@leyyo/leyyo-cli`: the package.json rule engine
   (`apply`; the rules and their sessions do it now), `init`, `assets` (`copy-assets.cjs`), `minify`
   (terser, javascript-obfuscator) and the changelog writer.
+
 ### `leyyo convert nest` (user, 2026-11-08; named `convert` on 2026-11-20)
 
 - [cli-3][low] Run `leyyo convert nest` (`workspaces/base/src/convert/`) on the NestJS projects that
@@ -714,6 +715,7 @@ controller` / `resource` import the controller in `src/main.ts` since 2026-12-03
   `'velo.shop.Extras[]'` is neither completed nor marked, and a decorator on a wrong target
   (`@Post()` on a field) is not underlined; `token<PriceList>(FQN.of(''))` offers the constant's
   name, not the type's.
+
 ### From the ChatGPT review (taken over 2026-12-07)
 
 ## cloud
@@ -804,6 +806,7 @@ application attaches, tied to records; see its `docs/design.md`.
   lazy listeners, workers, subscribers and socket gateways are missing (`registry.classesBy`),
   unlike the served OpenAPI document, which loads lazy controllers first (`httpServer.loadLazy`,
   2026-11-28); needs a `loadLazy()` per area or a shared one in core.
+
 ### Later
 
 ### From the notes (user, 2026-11-17)
@@ -818,6 +821,7 @@ application attaches, tied to records; see its `docs/design.md`.
   `DateWide` of `@leyyo/caller-types`, 2026-12-11): a helper that, on save, writes the amount in the
   `selected` currencies (from a rate source of the service), the units (from the unit lookup) and
   the time in the IANA zones, and drops values sent by a client; today each service fills them.
+
 ## document
 
 - [document-2][nth] **More drivers**: the rest of `workspaces.md`; CouchDB only when a project needs one
@@ -964,6 +968,7 @@ Postponed on 2026-11-01 while designing (see `design.md`).
   Needs the user's decisions first (checked 2026-12-16): `@CanUpdate` and `@CanClear` do not exist
   in entity-mono, and a JSON Patch body is an array, which the input pipeline of a route (a DTO
   from an object body and the path) does not take.
+
 ### Edge readiness (user, 2026-11-22)
 
 - [entity-79][low] Set the edge defaults: a short time to live of the local cache with the shared cache authoritative, as the hub cannot reach every isolate (`entity-cache-clear.ts`) (`docs/edge.md`, "After 1.0").
@@ -1129,6 +1134,7 @@ The decisions are in `docs/design.md`; this file lists what is still to build or
 
 - [grpc-16][low] Make the Connect test `grpc-t95` (`duration.test.ts`) stable under load; it fails on
   timing (NestJS findings, 2026-11-14).
+
 ### Services defined once (user, 2026-11-19)
 
 - [grpc-20][low] Let `GrpcClient` take a service of `@RemoteService` (`@leyyo/util-remote`, decided
