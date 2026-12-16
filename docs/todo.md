@@ -1632,7 +1632,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
     common patterns of developers (`^[a-z]+(-[a-z]+)*$`); the choices are a new dependency
     (`safe-regex2`, a heuristic), RE2 as an optional peer, or moving `linearPattern` to leyyo/core
     with looser limits for patterns of the code.
-- [rule-227][low] Let the developer pick the mode of a pipe where it is used (the user, 2026-12-11; vs-nestjs found `@Lowercase` of `@leyyo/rule-pipe` runs on input only, 2026-12-10): today `definePipe` fixes one `mode` (`Trim`, `Lowercase`: `beforeValidate`), so the same change in an answer needs a second pipe. In `@leyyo/core`, a pipe's definition names the modes it may run in and its default (`modes: ['beforeValidate', 'response']`, default the first); a use picks one with a second argument shared by every pipe, `@Trim('both', { mode: 'response' })`, `@Lowercase(undefined, { mode: 'response' })`, so a pipe's own options keep their type; a mode the definition does not allow is a developer error at the definition (`REMOVE` on input, a log mask in an answer). No `response` twins. Then give the text pipes of `@leyyo/rule-pipe` their modes, and fix the README example that reads as if `@Lowercase` worked on output.
 
 ## scanner
 
