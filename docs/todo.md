@@ -1614,8 +1614,7 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 - [rule-3][low] Add the formats left out: `Folder` (own path code, no library), `Utf8` (buffers),
   `LocaleDate` (free date formats), until a use needs them.
-- [rule-4][low] Add a Turkish citizen number (TCKN) validator: it is not in the validator library;
-  with format-based PII types later.
+- [rule-4][low] Add a branded `Tckn` type to `@leyyo/rule-types` with the format-based PII types (`IsTckn` of `@leyyo/rule-validator` 2.0.25 checks the number since 2026-12-16).
 
 ### Texts
 
