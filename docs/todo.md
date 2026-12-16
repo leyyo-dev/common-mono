@@ -1726,10 +1726,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   identity provider** (Keycloak `realm_access` / `resource_access`, Auth0 `permissions` into roles,
   permissions and groups for IAM); layers 3 and 4 of the call-security design
   (`~/.claude/notes/leyyo-iam.md`).
-- [security-6][low] **`@ApiKey` per route**: where the key is read
-  (`{ in: 'header' | 'query' | 'cookie', name }`), and the same option feeds the OpenAPI security
-  scheme of doc-mono, so it is never passed by hand (`~/.claude/notes/leyyo-iam.md`, the user,
-  2026-11-17).
 - [security-7][low] **`basic` only over TLS**: refuse a Basic request that did not come over TLS, judged by
   the trusted `Forwarded` / `X-Forwarded-Proto` of core (TLS ends at the ingress); on a developer
   machine only a warning (the user, 2026-11-17).
