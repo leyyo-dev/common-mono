@@ -1961,6 +1961,427 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
   it says to the Turkish drivers only (Netgsm, İleti Merkezi, Verimor, Mutlucell, Mobildev), not to
   the base. Found only in search excerpts on 2026-11-22; the PDF on btk.gov.tr did not open.
 
+### Drivers to build: SMS gateways (the user, 2026-12-16)
+
+The catalog of <https://wp-sms-pro.com/gateways/>, by its regions; a gateway listed in several
+regions stands under the first and names the others. Left out: the providers that have a driver
+(Twilio, Plivo, Infobip, Nexmo as Vonage, ClickSend, Sinch, Telnyx, Verimor) and MessageBird
+(sms-4).
+
+#### Global
+
+- [sms-328][driver] Add the Clickatell driver (clickatell.com).
+- [sms-329][driver] Add the Clockwork SMS driver (clockworksms.com).
+- [sms-330][driver] Add the SMS.to driver (sms.to).
+- [sms-331][driver] Add the Global Voice driver (global-voice.net). Also listed under Romania.
+- [sms-332][driver] Add the SMSAPI driver (smsapi.com).
+- [sms-333][driver] Add the WhatsApp Business driver (business.whatsapp.com). WhatsApp, not SMS: decide whether it belongs here.
+- [sms-334][driver] Add the Dsms driver (dsms.in).
+- [sms-335][driver] Add the Esms driver (esms.vn).
+- [sms-336][driver] Add the Isms driver (isms.com.my).
+- [sms-337][driver] Add the Alfa-cell driver (alfa-cell.com).
+- [sms-338][driver] Add the MoceanSMS driver (moceansms.com).
+- [sms-339][driver] Add the MSG91 driver (msg91.com).
+- [sms-340][driver] Add the Msg360 driver (msg360.in).
+- [sms-341][driver] Add the OVHcloud driver (ovh.com).
+- [sms-342][driver] Add the Livesms driver (livesms.eu).
+- [sms-343][driver] Add the Thesmsworld driver (thesmsworld.com).
+- [sms-344][driver] Add the Ozioma driver (ozioma.net).
+- [sms-345][driver] Add the Pswin driver (pswin.com).
+- [sms-346][driver] Add the Ra driver (ra.sa).
+- [sms-347][driver] Add the SMSFactor driver (smsfactor.com).
+- [sms-348][driver] Add the Textmarketer driver (textmarketer.co.uk).
+- [sms-349][driver] Add the Smslive247 driver (smslive247.com).
+- [sms-350][driver] Add the Sendsms247 driver (sendsms247.com).
+- [sms-351][driver] Add the Ssdindia driver (ssdindia.com).
+- [sms-352][driver] Add the Jolis driver (jolis.net).
+- [sms-353][driver] Add the Vsms driver (vsms.club).
+- [sms-354][driver] Add the websms driver (websms.at).
+- [sms-355][driver] Add the Smstrade driver (smstrade.de).
+- [sms-356][driver] Add the Yamamah driver (yamamah.com).
+- [sms-357][driver] Add the Cellsynt driver (cellsynt.net).
+- [sms-358][driver] Add the CM.com driver (cmtelecom.com).
+- [sms-359][driver] Add the Textlocal India driver (textlocal.in). The Indian Textlocal; the UK one is its own item.
+- [sms-360][driver] Add the Ismartsms driver (ismartsms.net).
+- [sms-361][driver] Add the Ooredoo driver (ooredoo-sms.com).
+- [sms-362][driver] Add the Textlocal driver (textlocal.com).
+- [sms-363][driver] Add the Qsms driver (qsms.com.au).
+- [sms-364][driver] Add the Hoiio driver (hoiio.com).
+- [sms-365][driver] Add the Textmagic driver (textmagic.com).
+- [sms-366][driver] Add the SMS Misr driver (smsmisr.com).
+- [sms-367][driver] Add the Smsgateway driver (smsgateway.me).
+- [sms-368][driver] Add the Bandwidth driver (bandwidth.com).
+- [sms-369][driver] Add the 4jawaly driver (4jawaly.net).
+- [sms-370][driver] Add the tyntec driver (tyntec.com).
+- [sms-371][driver] Add the SMSCountry driver (smscountry.com).
+- [sms-372][driver] Add the RouteSMS driver (routesms.com).
+- [sms-373][driver] Add the Skebby driver (skebby.it).
+- [sms-374][driver] Add the Sendhub driver (sendhub.com).
+- [sms-375][driver] Add the Upsidewireless driver (upsidewireless.com).
+- [sms-376][driver] Add the Orange driver (orange.com).
+- [sms-377][driver] Add the Proovl driver (proovl.com).
+- [sms-378][driver] Add the Messente driver (messente.com).
+- [sms-379][driver] Add the Springedge driver (springedge.com).
+- [sms-380][driver] Add the Bulksmsnigeria driver (bulksmsnigeria.com).
+- [sms-381][driver] Add the SMS.ru driver (sms.ru).
+- [sms-382][driver] Add the Kaleyra driver (kaleyra.com).
+- [sms-383][driver] Add the SendPulse driver (sendpulse.com).
+- [sms-384][driver] Add the Mimsms driver (mimsms.com).
+- [sms-385][driver] Add the Tiniyo driver (tiniyo.com).
+- [sms-386][driver] Add the Vatansms driver (vatansms.com).
+- [sms-387][driver] Add the Smsmessenger driver (smsmessenger.co.za).
+- [sms-388][driver] Add the Zipwhip driver (zipwhip.com).
+- [sms-389][driver] Add the Teletopiasms driver (teletopiasms.no).
+- [sms-390][driver] Add the LINK Mobility (Norway) driver (linkmobility.no).
+- [sms-391][driver] Add the Smspoh driver (smspoh.com).
+- [sms-392][driver] Add the Reach Interactive driver (reach-interactive.com). Also listed under United Kingdom.
+- [sms-393][driver] Add the Octopush driver (octopush.com).
+- [sms-394][driver] Add the EXPERTTEXTING driver (experttexting.com).
+- [sms-395][driver] Add the Fortytwo driver (fortytwo.com).
+- [sms-396][driver] Add the Mitto driver (mitto.ch).
+- [sms-397][driver] Add the SMSGlobal driver (smsglobal.com).
+- [sms-398][driver] Add the GatewayAPI driver (gatewayapi.com).
+- [sms-399][driver] Add the Spirius driver (spirius.com).
+- [sms-400][driver] Add the 1s2u driver (1s2u.com).
+- [sms-401][driver] Add the Easysendsms driver (easysendsms.com).
+- [sms-402][driver] Add the Torpedos driver (smsplus.com.br).
+- [sms-403][driver] Add the Smss driver (smss.co).
+- [sms-404][driver] Add the BearSMS driver.
+- [sms-405][driver] Add the Cheapglobalsms driver (cheapglobalsms.com).
+- [sms-406][driver] Add the Instant Alerts driver (instantalerts.co).
+- [sms-407][driver] Add the Mobtexting driver (mobtexting.com).
+- [sms-408][driver] Add the Sms77 (seven.io) driver (sms77.de). Sms77 is now seven.io.
+- [sms-409][driver] Add the Unisender driver (unisender.com).
+- [sms-410][driver] Add the Uwaziimobile driver (uwaziimobile.com).
+- [sms-411][driver] Add the Whatsappmessagesbywaapi driver (whatsappmessagesbywaapi.co). WhatsApp, not SMS: decide whether it belongs here.
+- [sms-412][driver] Add the Dexatel driver (dexatel.com). Also listed under Estonia.
+- [sms-413][driver] Add the Aobox driver (aobox.it).
+- [sms-414][driver] Add the Sendapp SMS driver.
+- [sms-415][driver] Add the Sendapp WhatsApp driver. WhatsApp, not SMS: decide whether it belongs here.
+
+#### Africa
+
+- [sms-416][driver] Add the Jusibe driver (jusibe.com).
+- [sms-417][driver] Add the Montymobile driver (montymobile.com).
+- [sms-418][driver] Add the Ebulksms driver (ebulksms.com).
+- [sms-419][driver] Add the Africa's Talking driver (africastalking.com).
+- [sms-420][driver] Add the Smsnation driver (smsnation.co.rw).
+- [sms-421][driver] Add the Alchemymarketinggm driver (alchemymarketinggm.com).
+
+#### Arabic
+
+- [sms-422][driver] Add the Kwtsms driver (kwtsms.com).
+- [sms-423][driver] Add the Taqnyat driver (taqnyat.sa).
+- [sms-424][driver] Add the Mobishastra driver (mobishastra.com).
+- [sms-425][driver] Add the Brqsms driver (brqsms.com).
+- [sms-426][driver] Add the Msegat driver (msegat.com).
+- [sms-427][driver] Add the Oursms driver (oursms.net).
+- [sms-428][driver] Add the Gateway driver (gateway.sa).
+- [sms-429][driver] Add the Jawalbsms driver (jawalbsms.ws).
+- [sms-430][driver] Add the Resalaty driver (resalaty.com).
+- [sms-431][driver] Add the Unifonic driver (unifonic.com).
+- [sms-432][driver] Add the Asr3sms driver (asr3sms.com).
+- [sms-433][driver] Add the Infodomain driver (infodomain.asia).
+- [sms-434][driver] Add the Mobile driver (mobile.net.sa).
+- [sms-435][driver] Add the Zain driver (zain.im).
+- [sms-436][driver] Add the Malath driver (malath.net.sa).
+- [sms-437][driver] Add the Safa-sms driver (safa-sms.com).
+- [sms-438][driver] Add the Bareedsms driver (bareedsms.com).
+
+#### Australia
+
+- [sms-439][driver] Add the Smsbroadcast driver (smsbroadcast.com.au).
+- [sms-440][driver] Add the Textteam driver (textteam.com.au).
+- [sms-441][driver] Add the MessageMedia driver (messagemedia.com/au).
+- [sms-442][driver] Add the Smscentral driver (smscentral.com.au).
+- [sms-443][driver] Add the Slinteractive driver (slinteractive.com.au).
+- [sms-444][driver] Add the Smssolutionsaustralia driver (smssolutionsaustralia.com.au).
+
+#### Austria
+
+- [sms-445][driver] Add the Sms-gateway driver (sms-gateway.at).
+
+#### Bangladesh
+
+- [sms-446][driver] Add the Dianahost driver (dianahost.com).
+- [sms-447][driver] Add the Bulksmsbd driver (bulksmsbd.com).
+- [sms-448][driver] Add the Btssms driver (btssms.com).
+- [sms-449][driver] Add the Greenweb driver (greenweb.com.bd).
+- [sms-450][driver] Add the Ajuratech driver (smpp.ajuratech.com).
+
+#### Belgium
+
+- [sms-451][driver] Add the SMSBox driver (smsbox.be).
+
+#### Brazil
+
+- [sms-452][driver] Add the Sonoratecnologia driver (sonoratecnologia.com.br).
+
+#### Chile
+
+- [sms-453][driver] Add the Altiria driver (altiria.com). Also listed under Colombia, Mexico, Peru, Spain.
+
+#### Cyprus
+
+- [sms-454][driver] Add the Websms driver (websms.com.cy).
+- [sms-455][driver] Add the Sms.net.gr driver (sms.net.gr). Also listed under Greece.
+
+#### Denmark
+
+- [sms-456][driver] Add the Cpsms driver (cpsms.dk).
+- [sms-457][driver] Add the Suresms driver (suresms.com).
+
+#### France
+
+- [sms-458][driver] Add the Oxemis driver (oxemis.com).
+- [sms-459][driver] Add the Spot-Hit driver (spot-hit.fr).
+
+#### French
+
+- [sms-460][driver] Add the LINK Mobility (France) driver (linkmobility.fr).
+- [sms-461][driver] Add the Primotexto driver (primotexto.com).
+- [sms-462][driver] Add the Mtarget driver.
+
+#### Germany
+
+- [sms-463][driver] Add the Gtx-messaging driver (gtx-messaging.com).
+- [sms-464][driver] Add the Engy driver (engy.solutions).
+
+#### Ghana
+
+- [sms-465][driver] Add the Eazismspro driver (eazismspro.com).
+
+#### Greece
+
+- [sms-466][driver] Add the Liveall driver (liveall.eu).
+
+#### India
+
+- [sms-467][driver] Add the Bulksmsgateway driver (bulksmsgateway.in).
+- [sms-468][driver] Add the Bulksmshyderabad driver (bulksmshyderabad.co.in).
+- [sms-469][driver] Add the Smsbharti driver (smsbharti.com).
+- [sms-470][driver] Add the Tubelightcommunications driver (tubelightcommunications.com).
+- [sms-471][driver] Add the Shreesms driver (shreesms.net).
+- [sms-472][driver] Add the Ozonesmsworld driver (ozonesmsworld.com).
+- [sms-473][driver] Add the SMSGatewayHub driver (smsgatewayhub.com).
+- [sms-474][driver] Add the Smsgatewaycenter driver (smsgatewaycenter.com).
+- [sms-475][driver] Add the Pridesms driver (pridesms.in).
+- [sms-476][driver] Add the Ozonesms driver (ozonesms.com).
+- [sms-477][driver] Add the Msgwow driver (msgwow.com).
+- [sms-478][driver] Add the Tripadasmsbox driver (tripadasmsbox.com).
+- [sms-479][driver] Add the Callifony driver (callifony.com). Also listed under United Arab Emirates.
+
+#### Indonesia
+
+- [sms-480][driver] Add the Espay driver (espay.id).
+
+#### Iran
+
+- [sms-481][driver] Add the Mehrafraz driver (mehrafraz.com/fa).
+- [sms-482][driver] Add the Iransmspanel driver (iransmspanel.ir).
+- [sms-483][driver] Add the Chaparpanel driver (chaparpanel.ir).
+- [sms-484][driver] Add the Markazpayamak driver (markazpayamak.ir).
+- [sms-485][driver] Add the Adpdigital driver (adpdigital.com).
+- [sms-486][driver] Add the Hostiran driver (hostiran.net).
+- [sms-487][driver] Add the Sunwaysms driver (sunwaysms.com).
+- [sms-488][driver] Add the Farapayamak driver (farapayamak.com).
+- [sms-489][driver] Add the Smsde driver (smsde.ir).
+- [sms-490][driver] Add the Payamakde driver (payamakde.ir).
+- [sms-491][driver] Add the Panizsms driver (panizsms.com).
+- [sms-492][driver] Add the Sepehritc driver (sepehritc.com).
+- [sms-493][driver] Add the Payameavval driver (payameavval.com).
+- [sms-494][driver] Add the Smsclick driver (smsclick.ir).
+- [sms-495][driver] Add the Persiansms driver (persiansms.com).
+- [sms-496][driver] Add the Ariaideh driver (ariaideh.com).
+- [sms-497][driver] Add the Modiresms driver (modiresms.com).
+- [sms-498][driver] Add the Sadat24 driver (sadat24.ir).
+- [sms-499][driver] Add the Smscall driver (smscall.ir).
+- [sms-500][driver] Add the Tablighsmsi driver (tablighsmsi.com).
+- [sms-501][driver] Add the Paaz driver (paaz.ir).
+- [sms-502][driver] Add the Textsms driver (textsms.ir).
+- [sms-503][driver] Add the Jahanpayamak driver (jahanpayamak.info).
+- [sms-504][driver] Add the Opilo driver (opilo.com).
+- [sms-505][driver] Add the Barzinsms driver (barzinsms.ir).
+- [sms-506][driver] Add the Smsmart driver (smsmart.ir).
+- [sms-507][driver] Add the Loginpanel driver (loginpanel.ir).
+- [sms-508][driver] Add the Imencms driver (imencms.com).
+- [sms-509][driver] Add the Tcisms driver (tcisms.com).
+- [sms-510][driver] Add the Caffeweb driver (caffeweb.com).
+- [sms-511][driver] Add the NasrPayam driver (nasrpayam.ir).
+- [sms-512][driver] Add the Sms-bartar driver (sms-bartar.com).
+- [sms-513][driver] Add the Fayasms driver (fayasms.ir).
+- [sms-514][driver] Add the Payam-resan driver (payam-resan.com).
+- [sms-515][driver] Add the IPPanel driver (ippanel.com).
+- [sms-516][driver] Add the Payameroz driver (payameroz.ir).
+- [sms-517][driver] Add the Niazpardaz driver (niazpardaz.com). Its old and new APIs are listed apart; cover both or the new one.
+- [sms-518][driver] Add the Hi-sms driver (hi-sms.ir).
+- [sms-519][driver] Add the 051sms driver (051sms.ir).
+- [sms-520][driver] Add the Mediana driver (mediana.ir).
+- [sms-521][driver] Add the Arad-sms driver (arad-sms.ir).
+- [sms-522][driver] Add the Webdade driver (webdade.com).
+- [sms-523][driver] Add the 2345 driver (2345.ir).
+- [sms-524][driver] Add the Aradpayamak driver (aradpayamak.net).
+- [sms-525][driver] Add the Sarabsms driver (sarabsms.ir).
+- [sms-526][driver] Add the Ponishasms driver (ponishasms.ir).
+- [sms-527][driver] Add the Payamakalmas driver (payamakalmas.ir).
+- [sms-528][driver] Add the Sms.ir driver (sms.ir). Its old and new APIs are listed apart; build on the new one.
+- [sms-529][driver] Add the Popaksms driver (popaksms.ir).
+- [sms-530][driver] Add the Novin1sms driver (novin1sms.ir).
+- [sms-531][driver] Add the 500sms driver (500sms.ir).
+- [sms-532][driver] Add the Mat-in driver (smspanel.mat-in.ir).
+- [sms-533][driver] Add the Iranspk driver (iranspk.ir).
+- [sms-534][driver] Add the Freepayamak driver (freepayamak.ir).
+- [sms-535][driver] Add the Itpayamak driver (itpayamak.ir).
+- [sms-536][driver] Add the Irsmsland driver (irsmsland.ir).
+- [sms-537][driver] Add the Avalpayam driver (avalpayam.com).
+- [sms-538][driver] Add the Smstoos driver (smstoos.ir).
+- [sms-539][driver] Add the Smsmaster driver (smsmaster.ir).
+- [sms-540][driver] Add the Ssmss driver (ssmss.ir).
+- [sms-541][driver] Add the Isun driver (isun.company).
+- [sms-542][driver] Add the Idehpayam driver (idehpayam.com).
+- [sms-543][driver] Add the Smsarak driver (smsarak.ir).
+- [sms-544][driver] Add the Novinpayamak driver (novinpayamak.com).
+- [sms-545][driver] Add the Melipayamak driver (melipayamak.ir).
+- [sms-546][driver] Add the Postgah driver (postgah.net).
+- [sms-547][driver] Add the Smsfa driver (smsfa.net).
+- [sms-548][driver] Add the Rayanbit driver (rayanbit.net).
+- [sms-549][driver] Add the Smsmelli driver (smsmelli.com).
+- [sms-550][driver] Add the Smsban driver (smsban.ir).
+- [sms-551][driver] Add the Smsroo driver (smsroo.ir).
+- [sms-552][driver] Add the Navid-soft driver (navid-soft.ir).
+- [sms-553][driver] Add the Afe driver (afe.ir).
+- [sms-554][driver] Add the Smshooshmand driver (smshooshmand.com).
+- [sms-555][driver] Add the Asanak driver (asanak.ir).
+- [sms-556][driver] Add the Payamak-panel driver (payamak-panel.com).
+- [sms-557][driver] Add the Barmanpayamak driver (barmanpayamak.ir).
+- [sms-558][driver] Add the Farazpayam driver (farazpayam.com).
+- [sms-559][driver] Add the 0098sms driver (0098sms.com).
+- [sms-560][driver] Add the Amansoft driver (amansoft.ir).
+- [sms-561][driver] Add the Faraed driver (faraed.com).
+- [sms-562][driver] Add the Spadsms driver (spadsms.ir).
+- [sms-563][driver] Add the Bandarit driver (bandarit.ir).
+- [sms-564][driver] Add the Tgfsms driver (tgfsms.ir).
+- [sms-565][driver] Add the Payamgah driver (payamgah.net).
+- [sms-566][driver] Add the Sabasms driver (sabasms.biz).
+- [sms-567][driver] Add the Chapargah driver (chapargah.ir).
+- [sms-568][driver] Add the Yashil-sms driver (yashil-sms.ir).
+- [sms-569][driver] Add the Isms driver (isms.ir).
+- [sms-570][driver] Add the Wifisms driver (wifisms.ir).
+- [sms-571][driver] Add the Razpayamak driver (razpayamak.com).
+- [sms-572][driver] Add the Bestit driver (bestit.co).
+- [sms-573][driver] Add the Pegah-payamak driver (pegah-payamak.ir).
+- [sms-574][driver] Add the Adspanel driver (adspanel.ir).
+- [sms-575][driver] Add the Mydnspanel driver (mydnspanel.com).
+- [sms-576][driver] Add the Esms24 driver (esms24.ir).
+- [sms-577][driver] Add the Payamakaria driver (payamakaria.ir).
+- [sms-578][driver] Add the Sitralweb driver (sitralweb.com).
+- [sms-579][driver] Add the Tsms driver (tsms.ir).
+- [sms-580][driver] Add the Parsasms driver (parsasms.com).
+- [sms-581][driver] Add the Modiranweb driver (modiranweb.net).
+- [sms-582][driver] Add the Smsline driver (smsline.ir).
+- [sms-583][driver] Add the Iransms driver (iransms.co).
+- [sms-584][driver] Add the Arkapayamak driver (arkapayamak.ir).
+- [sms-585][driver] Add the Smsservice driver (smsservice.ir).
+- [sms-586][driver] Add the Api driver (api.ir).
+- [sms-587][driver] Add the Firstpayamak driver (firstpayamak.ir).
+- [sms-588][driver] Add the Kavenegar driver (kavenegar.com).
+- [sms-589][driver] Add the 18sms driver (18sms.ir).
+- [sms-590][driver] Add the Eshare driver (eshare.com).
+- [sms-591][driver] Add the Abrestan driver (abrestan.com).
+- [sms-592][driver] Add the Sabanovin driver (sabanovin.com).
+- [sms-593][driver] Add the Candoosms driver (candoosms.com).
+- [sms-594][driver] Add the Hiro-sms driver (hiro-sms.com).
+- [sms-595][driver] Add the Onlinepanel driver (onlinepanel.ir).
+- [sms-596][driver] Add the Rayansmspanel driver (rayansmspanel.ir).
+- [sms-597][driver] Add the Farazsms driver (farazsms.com).
+- [sms-598][driver] Add the Raygansms driver (raygansms.com).
+
+#### Italy
+
+- [sms-599][driver] Add the Smshosting driver (smshosting.it).
+- [sms-600][driver] Add the Sms4marketing driver (sms4marketing.it).
+- [sms-601][driver] Add the Comilio driver (comilio.it).
+- [sms-602][driver] Add the Aruba driver (aruba.it).
+
+#### Kenya
+
+- [sms-603][driver] Add the Hostpinnacle driver (hostpinnacle.co.ke).
+
+#### Latvia
+
+- [sms-604][driver] Add the Texti driver (texti.fi).
+
+#### Malaysia
+
+- [sms-605][driver] Add the Onewaysms driver (onewaysms.com).
+
+#### Mexico
+
+- [sms-606][driver] Add the Smsmasivos driver (smsmasivos.com.mx).
+
+#### Pakistan
+
+- [sms-607][driver] Add the Sendpk driver (sendpk.com).
+
+#### Palestine
+
+- [sms-608][driver] Add the Htd driver (htd.ps).
+
+#### Poland
+
+- [sms-609][driver] Add the SMSEagle driver (smseagle.eu).
+
+#### Polish
+
+- [sms-610][driver] Add the SMSAPI (Poland) driver (smsapi.pl).
+
+#### Romania
+
+- [sms-611][driver] Add the Sendsms driver (sendsms.ro).
+- [sms-612][driver] Add the Smschef driver (smschef.com).
+- [sms-613][driver] Add the Nobelsms driver (nobelsms.com).
+
+#### Russia
+
+- [sms-614][driver] Add the Sigmasms driver (sigmasms.ru).
+- [sms-615][driver] Add the TurboSMS driver (turbosms.ua).
+
+#### Slovakia
+
+- [sms-616][driver] Add the Eurosms driver (eurosms.com).
+
+#### Spain
+
+- [sms-617][driver] Add the Afilnet driver (afilnet.com).
+- [sms-618][driver] Add the LabsMobile driver (labsmobile.com).
+- [sms-619][driver] Add the Mensatek driver (mensatek.com).
+
+#### Sri Lanka
+
+- [sms-620][driver] Add the Notify.lk driver (notify.lk).
+
+#### Switzerland
+
+- [sms-621][driver] Add the ASPSMS driver (aspsms.com).
+
+#### Turkey
+
+- [sms-622][driver] Add the Bulutfon driver (bulutfon.com).
+
+#### Ukraine
+
+- [sms-623][driver] Add the SMSC.ua driver (smsc.ua).
+
+#### United Kingdom
+
+- [sms-624][driver] Add the FireText driver (firetext.co.uk).
+- [sms-625][driver] Add the Textplode driver (textplode.com).
+- [sms-626][driver] Add the Textanywhere driver (textanywhere.net).
+
+#### Uzbekistan
+
+- [sms-627][driver] Add the Eskiz driver (eskiz.uz).
+
 ## sql
 
 - [sql-3][np] **Parameter rewriting**: one placeholder style for every database, if it is ever needed;
