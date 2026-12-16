@@ -820,11 +820,6 @@ application attaches, tied to records; see its `docs/design.md`.
   `DateWide` of `@leyyo/caller-types`, 2026-12-11): a helper that, on save, writes the amount in the
   `selected` currencies (from a rate source of the service), the units (from the unit lookup) and
   the time in the IANA zones, and drops values sent by a client; today each service fills them.
-- [doc-173][low] Describe an `@Input` typed by a type expression in the OpenAPI document (nvl-t137,
-  nvl-t134, nvl-t191): `@leyyo/doc-openapi` 2.0.30 leaves out `parameters`, `requestBody` and the
-  422 for `intersectionType(generic('Partial', Dto), toNode(IdDto))`, which the server validates;
-  and writes an import body in place instead of a `$ref`.
-
 ## document
 
 - [document-2][nth] **More drivers**: the rest of `workspaces.md`; CouchDB only when a project needs one
