@@ -1160,6 +1160,9 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
   the gateway; today `HistoryApi` is open.
 - [history-3][low] Add a **retention purge** (`HISTORY_RETENTION_DAYS`) as a scheduled job of
   `@leyyo/scheduler`: the only delete of the table, by `at`.
+  - Needs the user (2026-12-16): the scheduler needs a store of its runs, and the service has only
+    SQL: `SchedulerRecords` on a record store (a new dependency and table), or the memory store with
+    `SCHEDULER_MEMORY_REASON` (the purge is an idempotent delete by `at`, so every pod may run it).
 - [history-4][low] Take **the entities from the hub** instead of `HISTORY_ENTITIES`, subscribing to the
   topics of an entity when it appears.
 
