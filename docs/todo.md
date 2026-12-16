@@ -1718,6 +1718,12 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   (`~/.claude/notes/leyyo-iam.md`, "Open" 2), with the result applied by a replaceable `setApply`
   (the user, 2026-11-17). Done with security-4 (2026-11-22): `loadPermissions` of the security
   provider answers a result (`{ permissions, roles, groups, ... }`) that the decorator writes.
+  - Needs the user (2026-12-16): an enricher of the core runs before every check of the call
+    (`compile.ts`, enrichers of the request stage first), so it cannot wait for `@Authenticate` (a
+    check) through `after`, and it has no failure, while `loadPermissions` answering `false` is a
+    403 and `@LoadSubject` refuses a caller without a subject. Either the core orders enrichers and
+    checks of one stage together by `after` (a change of every chain), or the two stay checks and
+    only `setApply` (writing the result) is added.
 - [security-5][low] **Passport** for federated sign-in (strategies by name) and a **claims mapper per
   identity provider** (Keycloak `realm_access` / `resource_access`, Auth0 `permissions` into roles,
   permissions and groups for IAM); layers 3 and 4 of the call-security design
