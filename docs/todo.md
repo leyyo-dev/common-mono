@@ -1765,6 +1765,13 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 - [server-28][low] Let the GCP functions take the trace through `@leyyo/app-otel` / the core propagation
   instead of parsing `traceparent` themselves (`workspaces/gcp/src/functions.ts`, y:inf).
+  - Looked at 2026-12-16: the provider reads the trace id only to use it as the correlation id of a
+    call that has none (`correlateTraceId`), before a context exists. Core cannot answer that today:
+    `tracing.extract` keeps an opaque parent in the running context and `CallTracer` has no way to
+    name its ids, nothing works without a tracer plugged in, and the W3C propagator of
+    `@leyyo/app-otel` does not read `X-Cloud-Trace-Context`. Needs first: `tracing.idsOf(headers)`
+    in core (with `CallTracer.idsOf`), and a decision whether the correlation by trace id stays
+    without `@leyyo/app-otel` (then the two patterns stay here as the fallback).
 - [server-34][low] Add the **platform catalog**: one list of platforms as data (name, kind, support, the
   package, the variable that shows it, the reason when unsupported), read by the READMEs, the site,
   portal's package catalog and the CLI. `@leyyo/platform` with a subpath per container platform
