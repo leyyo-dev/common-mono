@@ -1782,6 +1782,11 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [security-7][low] **`basic` only over TLS**: refuse a Basic request that did not come over TLS, judged by
   the trusted `Forwarded` / `X-Forwarded-Proto` of core (TLS ends at the ingress); on a developer
   machine only a warning (the user, 2026-11-17).
+  - Looked at 2026-12-16: core has no trusted scheme to judge by. `CallRequest` has `ip` and `peer`
+    only, and no provider says whether its socket is TLS; `@leyyo/caller-ip` walks the forwarded
+    headers of its `trustedProxies` for the address alone. Needs first: an `isTls` (or `scheme`) of
+    the socket on `CallRequest` from every server provider, and the proto of a trusted proxy
+    (`X-Forwarded-Proto`, `Forwarded: proto=`) beside the address in `@leyyo/caller-ip`.
 - [security-8][nth] An **`mtls` scheme** (client certificates), when a partner needs it without a service
   mesh; service-to-service trust stays with the mesh and the tokens (the user, 2026-11-17).
 
