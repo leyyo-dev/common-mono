@@ -1585,8 +1585,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
-- [pubsub-220][low] Say in the README of `@leyyo/pubsub` that the start is an at-most-once gap: a subscriber may be registered before the activation but drops what its callback receives until the start succeeds, and a pushed delivery is counted `dropped` then; a subscriber that must replay uses a durable transport (`docs/pitfalls.md` of leyyo/common-mono).
-
 ## queue
 
 ### From the notes (user, 2026-11-17)
