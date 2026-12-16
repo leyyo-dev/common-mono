@@ -1182,9 +1182,6 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 
 ### From the notes (user, 2026-11-17)
 
-- [http-11][low] got relies on `body.once('error', reject)` (`got/src/got.ts` near 131); give it a
-  permanent listener as superagent has (audit 3, 1.11).
-
 ### Edge readiness (user, 2026-11-22)
 
 - [http-37][low] Move `nodeBodyOf` out of the client base into a helper the axios, got, superagent and undici providers import, so the base and `http-fetch` carry no `node:stream` (`workspaces/base/src/provider.ts` near 394) (`docs/edge.md`, "After 1.0").
