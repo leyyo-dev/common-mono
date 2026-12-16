@@ -1595,9 +1595,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### From the notes (user, 2026-11-17)
 
-- [queue-8][low] bullmq throws a bare `BaseError` (`bullmq/src/bullmq.ts` near 406); give it a class
-  (g:err.1.2).
-
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [queue-277][low] Shorten how long the job of a killed pg-boss worker waits on the defaults (nvl-t612): it waits for `QUEUE_PGBOSS_JOB_TIMEOUT_MS` (15 minutes); the test passes only with `QUEUE_PGBOSS_HEARTBEAT_SECONDS=10`. Turn the heartbeat on by default, or name it in the README.
