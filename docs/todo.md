@@ -2220,6 +2220,10 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   buckets of `range`, so it needs care.
 - [timeseries-4][low] **Retention and downsampling rules** as setup options (Redis `RETENTION`, Timescale
   policies), if they are wanted in Leyyo and not in migrations.
+  - Needs the user (2026-12-16): setup options of the connection (applied at start, like the
+    tables of records) or steps of `@leyyo/timeseries-migrate` (versioned, reviewed); the policies
+    differ per database (Redis `RETENTION` per key, Timescale `add_retention_policy`, InfluxDB
+    bucket retention, VictoriaMetrics one flag per server).
 - [timeseries-5][nth] **VictoriaMetrics export**: `/api/v1/export` answers JSON lines with a JSON content
   type, which `HttpClient` cannot parse; raw samples are read with a range selector (`m[30d]`) for
   now.
