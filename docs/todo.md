@@ -2325,8 +2325,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
   `checkAndPut`, Cassandra lightweight transactions).
 - [widecolumn-5][low] **Streams and pages**: large scans as a stream or page by page; `scan` reads up to
   `limit` rows today.
-- [widecolumn-6][low] **Bulk writes**: many rows in one call (Bigtable `mutateRows`, HBase multi-row cell
-  sets); `put` writes one row.
 - [widecolumn-7][acc] **Real accounts**: Bigtable has run only on the emulator, Azure only on Azurite,
   Cassandra only on ScyllaDB; run their suites once credentials or a cluster exist
   (`WIDECOLUMN_BIGTABLE_PROJECT_ID` and `_INSTANCE_ID` without `_API_ENDPOINT`,
