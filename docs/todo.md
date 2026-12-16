@@ -1238,7 +1238,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 ### Edge readiness (user, 2026-11-22)
 
-- [log-6][low] Add a `ConsoleWriter` provider for runtimes without `process.stdout` (`docs/edge.md`, "After 1.0").
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 

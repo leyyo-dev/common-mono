@@ -99,7 +99,7 @@ Each of these changes a public type or contract; made after 1.0, it would break 
 - Data sources: lazy connect on the first call; single flight per request on edge; edge defaults
   (`onStart: false` for migrations, a short local cache time to live, the shared cache
   authoritative).
-- log-mono: a `ConsoleWriter`; app-otel: an `app-otel-edge` package with a fetch exporter.
+- log-mono: `@leyyo/log-console` (`ConsoleWriterProvider`, built 2026-12-16); app-otel: an `app-otel-edge` package with a fetch exporter.
 - email-mono: a `MimeWriter` for gmail and oracle (nodemailer on Node.js).
 - WebSocket and graphql-ws hosts on Durable Objects (serializable sessions, alarms instead of
   timers); cron and alarm hosts that call `recover()`, `runDue`, `runOnce()`.
