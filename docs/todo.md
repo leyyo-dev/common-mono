@@ -1274,9 +1274,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ### From the notes (user, 2026-11-17)
 
-- [llm-12][low] `base/src/host.ts` near 34 opens with `Promise.all`, so a failed start can leave
-  connects running (audit 3, 1.8).
-
 ### From the SDK list (user, 2026-11-18)
 
 - [llm-15][low] Add **rerank** as a capability (`hasRerank`, `rerank(query, documents)`) with Cohere,
