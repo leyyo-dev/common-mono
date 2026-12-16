@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.253 (2026-12-16)
+
+Core: securityDocs, the security the API documents describe (security-6)
+
 ## 2.0.252 (2026-12-16)
 
 Core: middlewareChains for the middleware of outgoing calls (http-8)

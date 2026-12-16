@@ -631,6 +631,7 @@ export {
   type PermissionHook,
   type PermissionQuery,
 } from './auth/auth.ts';
+export { securityDocs, type SecurityDocSource, type SecurityDocs } from './auth/security-docs.ts';
 export { InputWriteItems, type InputWrite } from './auth/input-write.ts';
 export { CALL_REQUEST, type CallRequest } from './handler/call-request.ts';
 export { Key } from './pipeline/key.ts';

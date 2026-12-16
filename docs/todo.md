@@ -867,7 +867,6 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-
 ## entity
 
 Postponed on 2026-11-01 while designing (see `design.md`).
@@ -1685,7 +1684,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
   `workspaces/sql/src/sql-store.ts` near 304), and a long pause can still let two runs overlap.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
-
 
 ### Stores (the user, 2026-12-07)
 
