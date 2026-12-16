@@ -1008,8 +1008,6 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 - [entity-791][low] Index the trash list (after entity-774, 2026-12-04): `repo.listTrash` filters
   on the isolation and `_trashId` and sorts by `updatedAt`, but `entitySchema` indexes only
   `_trashId`, so a large trash is sorted without an index.
-- [entity-792][low] Retry `trash` and `remove` without a revision on a store's transaction
-  conflict (a Mongo write conflict), like `update` and `replace` since entity-777 (2026-12-04).
 - [entity-793][low] Fix entity-t416 and entity-t419 on `ly-postgres` and `ly-mongo`, and
   entity-t635 on `ly-postgres` (found 2026-12-04; they fail without the changes of that day too).
 
