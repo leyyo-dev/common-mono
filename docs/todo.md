@@ -757,9 +757,6 @@ controller` / `resource` import the controller in `src/main.ts` since 2026-12-03
 
 ### From the notes (user, 2026-11-17)
 
-- [columnar-10][low] databricks: `new DBSQLClient({ logger: silent })` with no `'error'` listener
-  (`databricks/src/databricks.ts` near 164) silences its errors (audit 3, L8).
-
 ### Docs out of date (user, 2026-11-17)
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
