@@ -1853,8 +1853,6 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 - [server-28][low] Let the GCP functions take the trace through `@leyyo/app-otel` / the core propagation
   instead of parsing `traceparent` themselves (`workspaces/gcp/src/functions.ts`, y:inf).
-- [server-29][low] Find why `server-t115` (an unreadable path) hung once; no cause known (deep audit, stage
-  7).
 - [server-34][low] Add the **platform catalog**: one list of platforms as data (name, kind, support, the
   package, the variable that shows it, the reason when unsupported), read by the READMEs, the site,
   portal's package catalog and the CLI. `@leyyo/platform` with a subpath per container platform
