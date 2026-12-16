@@ -468,7 +468,7 @@ caller?)` (403 `FieldAccessDeniedError`, group `security`, only field names);
   - The contract (`@leyyo/http`, also in browsers; ESLint keeps `node:*` and the server out):
     `@HttpApi(path)`; `@Get` / `@Post` / `@Put` / `@Patch` / `@Delete` (aliases of
     `leyyo.http.Route`, endpoints of both `http` and `http-client`); field sources `@Path`,
-    `@Query`, `@Header(name?)`, `@Body`, `@Upload({ maxSizeBytes, types })` (one per field,
+    `@Query`, `@Header(name?)`, `@Body`, `@Upload({ maxSizeBytes, types, maxCount })` (one per field,
     through the conflict table); `@Status`, `@Throws(...errors)`; `contract(input)` as the body
     of contract methods; `HttpFile` (the web's Blob/File shape, type `leyyo.http.HttpFile`, only
     name/type/size in logs); `HttpList<T>` (generic DTO) and `PageQuery` (`limit`/`offset` in

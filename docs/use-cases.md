@@ -2067,7 +2067,7 @@ a header, a session from a cookie and a file upload. The client must write each 
 validated on its own; a client knows none of it.
 
 **What Leyyo offers.** One input DTO per route; each field names its source (`@Path`, `@Query`,
-`@Header(name?)`, `@Cookie(name?)`, `@Body`, `@Upload({ maxSizeBytes, types })`). A field without
+`@Header(name?)`, `@Cookie(name?)`, `@Body`, `@Upload({ maxSizeBytes, types, maxCount })`). A field without
 one is a path parameter when the path names it, else query for `GET` and `DELETE`, else body.
 
 ```ts

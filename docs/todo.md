@@ -1004,6 +1004,7 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 
 - [entity-778][low] Write several records in one transaction, and change many records in one write (nvl-t647, nvl-t649): after a failed second write the first stays with its history entry; a discount is a loop of `update`.
 - [entity-779][low] Decide what the history keeps of a changed field without `@InHistory` (nvl-t645): it is named in `fields` with no values, and the created entry leaves it out.
+
 ### From the ChatGPT review (taken over 2026-12-07)
 
 ### Records contract (the user, 2026-12-07)
@@ -1131,6 +1132,7 @@ The decisions are in `docs/design.md`; this file lists what is still to build or
   time limit, retry and circuit (one circuit per service, named after its FQN, shared with the
   HTTP clients), and its `remote` name. The definition has only an HTTP `baseUrl` yet: add the
   gRPC target to it.
+
 ## history
 
 The open work of leyyo/history-mono; the decisions are in `design.md`.
@@ -1188,8 +1190,7 @@ See `common-mono/docs/security-review-2026-11.md`.
     (5xx are hidden by the core). Moving them to `$` params is no fix: the log drops reserved
     params (`log/value.ts` near 447, `isReservedParam`), so the address would leave the log too,
     and `logs/suite` `fields.test.ts` near 470 of leyyo/nest-vs-leyyo-mono reads `params.url`. The
-    revived error's `$durationMs` is not logged either, against the comment of `client.ts` near
-    1489. Needs the user: a kind of param the log shows and the public JSON leaves out (in
+    revived error's `$durationMs` is not logged either, against the comment of `client.ts` near 1489. Needs the user: a kind of param the log shows and the public JSON leaves out (in
     leyyo/core), or a masker of these names at the answer.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
@@ -1217,6 +1218,7 @@ See `common-mono/docs/security-review-2026-11.md`.
   with code 1), not on OpenLDAP or Active Directory, and StartTLS never on a server; IMAP's
   STARTTLS and XOAUTH2 not on a server; FTP's implicit FTPS not on a server; SOAP only on its
   in-process server.
+
 #### From the notes (user, 2026-11-17)
 
 - [legacy-4][low] ssh: a timed-out exec keeps running on the server (`ssh/src/ssh.ts` near 578 closes the
@@ -1246,6 +1248,7 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 - [llm-9][nth] **More drivers**: DeepSeek, Groq, xAI and Together run through `@leyyo/llm-openai` with
   a `baseUrl` today; own packages if their differences grow. Cohere, Vertex AI's Anthropic models.
+
 ### From the notes (user, 2026-11-17)
 
 ### From the SDK list (user, 2026-11-18)
@@ -1369,6 +1372,7 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 - [orm-4][low] Join TypeORM, Prisma and Drizzle to `@Transactional` of leyyo/sql-mono: none of their
   packages reads `sqlTransactionScope`, so a method marked `@Transactional` does not cover their
   writes (@nestjs-cls/transactional has adapters for all three).
+
 ### Edge readiness (user, 2026-11-22)
 
 - [orm-15][low] Support the edge adapters of Drizzle (neon-http, d1, libsql) and Prisma's driver adapters (`docs/edge.md`, "After 1.0").
@@ -1728,9 +1732,11 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 - [scheduler-17][low] Pass a fencing token (the lease's revision) to the job, so a job that writes elsewhere
   can refuse a stale run: the lease is a time lease (`updated_at < now - staleMs`,
   `workspaces/sql/src/sql-store.ts` near 304), and a long pause can still let two runs overlap.
+
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [scheduler-317][low] Carry the caller, the language and the correlation id of a call into a run it triggers (nvl-t736, nvl-t752, nvl-t754): `scheduler.trigger(Job)`, the default form, drops the correlation id (documented), and no scheduled run has the caller or the language.
+
 ### Stores (the user, 2026-12-07)
 
 ## search

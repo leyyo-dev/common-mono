@@ -17,6 +17,11 @@ export interface UploadOptions {
   readonly maxSizeBytes?: number;
   /** Media types the field takes, e.g. `['image/png', 'image/jpeg']`; others are answered with 422. */
   readonly types?: readonly string[];
+  /**
+   * The most files the field takes, as Multer's `maxCount`; more are answered with 413. Unset: up to
+   * the form's limit of files.
+   */
+  readonly maxCount?: number;
 }
 
 /** Options of a source decorator as stored. */
@@ -91,6 +96,16 @@ const SOURCE_RULES: Pick<DecoratorSpec<SourceOptions>, 'category' | 'tags' | 'va
           fix: 'Give a positive whole number of bytes, e.g. @Upload({ maxSizeBytes: 5 * 1024 * 1024 }), or leave it out for no limit of its own.',
         },
       );
+    }
+    if (
+      options.maxCount !== undefined &&
+      (!Number.isInteger(options.maxCount) || options.maxCount <= 0)
+    ) {
+      throw new DeveloperError('leyyo.http.invalid-upload', '@Upload needs a positive maxCount', {
+        maxCount: options.maxCount,
+        hint: 'maxCount is the most files the field takes; it must be a positive integer.',
+        fix: 'Give a positive whole number, e.g. @Upload({ maxCount: 5 }), or leave it out for the limit of the form.',
+      });
     }
   },
 };

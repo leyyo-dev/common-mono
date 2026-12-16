@@ -205,6 +205,10 @@ describe('contract', () => {
       testTool.codeOf(() => Upload({ maxSizeBytes: 0 })),
       'leyyo.http.invalid-upload',
     );
+    assert.equal(
+      testTool.codeOf(() => Upload({ maxCount: 1.5 })),
+      'leyyo.http.invalid-upload',
+    );
   });
 
   test('[common-t1150] a list sends only the paging it is given; an unpaged list sends an empty pagination', () => {
