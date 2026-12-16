@@ -1670,13 +1670,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### From the validator page (user, 2026-11-20)
 
-- [rule-18][low] Add validators that compare two fields of one object (`confirm` equals `password`,
-  `endedAt` after `startedAt`, `max` at least `min`): none exists today (`compare.ts` compares with
-  constants; the key rules `RequiresAny` / `BanKeys*` look only at which keys are present), so a
-  project writes its own `defineValidator` with `targets: ['field', 'class']`. With their tags in
-  `@leyyo/rule-types` for the interface form, their JSON Schema part, and a card on the site's
-  validator page (card 60 says leyyo has none).
-
 ### Open standards (user, 2026-11-22)
 
 - [rule-19][low] Expose Leyyo's DTOs and rules as **Standard Schema** (`~standard.validate` and the types
