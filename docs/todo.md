@@ -764,12 +764,6 @@ application attaches, tied to records; see its `docs/design.md`.
   cli-manifest 2.0.93: `dist/leyyo.manifest.json` lists the routes of the rules a controller
   extends); `leyyo list routes` reads them. Needs the user's decision: a line per route at start
   (noise in production logs) or only on a developer machine.
-- [cli-707][low] Record only the interfaces a DTO needs in `leyyo gen` (nvl types): every exported
-  interface is recorded today, also those that are no DTO.
-  - Needs the user (2026-12-16): the way exists, `"leyyo": { "gen": { "shapes": [] } }` records only
-    what the handlers and the `@Infer` classes reach (cli-t766, README of `@leyyo/cli-runner`). What
-    is left is the default: every exported interface (today; a `-types` package wants it) or only
-    the reached ones in an application (`x-bare-app`), which would drop records other tools may read.
 
 ### Stores (the user, 2026-12-07)
 
