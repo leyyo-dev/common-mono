@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.250 (2026-12-16)
+
+Core: metricFactory.collect(), the metrics as they are now for an exporter (app-18)
+
 ## 2.0.249 (2026-12-16)
 
 connections.startAll: a host's starts all end before the first error (llm-12)

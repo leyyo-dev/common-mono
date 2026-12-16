@@ -51,7 +51,10 @@ export {
   type MetricFactoryLeyyo,
   type MetricGauge,
   type MetricHistogram,
+  type MetricHistogramSample,
   type MetricLabels,
+  type MetricSample,
+  type MetricSnapshot,
   type MetricSpec,
 } from './infra/metric-factory.ts';
 export { drainNeeds, type DrainBackend, type DrainNeeds } from './infra/drain-needs.ts';

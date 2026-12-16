@@ -7,7 +7,7 @@ import {
   testResets,
   type HealthCheckSpec,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 
 afterEach(async () => {
   await testResets.$testRun();
@@ -137,6 +137,21 @@ describe('metricFactory', () => {
     assert.deepEqual(infra.metrics.get('orders_total')?.calls, [
       { op: 'inc', labels: { channel: 'web' }, value: 2 },
     ]);
+  });
+
+  test('[common-t1942] collect reads the backend: none without one or without collect', async () => {
+    testMatch.same(await metricFactory.collect(), []);
+    const snapshot = [
+      { kind: 'counter' as const, name: 'orders_total', help: 'Orders', samples: [] },
+    ];
+    const noop = { inc: () => undefined, dec: () => undefined, observe: () => undefined };
+    metricFactory.use({
+      createCounter: () => noop,
+      createHistogram: () => noop,
+      createGauge: () => noop,
+      collect: () => Promise.resolve(snapshot),
+    });
+    testMatch.same(await metricFactory.collect(), snapshot);
   });
 
   test('[common-t788] forwards counters, histograms and gauges to the plugged backend', () => {

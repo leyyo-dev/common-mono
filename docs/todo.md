@@ -455,7 +455,6 @@ See `docs/security-review-2026-11.md`.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-
 ### Open standards (user, 2026-11-22)
 
 - [broker-11][low] Check payloads against a **schema registry** (Confluent Schema Registry, Apicurio, AWS
@@ -525,7 +524,6 @@ See `docs/security-review-2026-11.md`.
 ### From the notes (user, 2026-11-17)
 
 ### From the SDK list (user, 2026-11-18)
-
 
 ### From the NestJS comparison (user, 2026-11-22)
 
@@ -1307,6 +1305,7 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
   several pods need `aedes-persistence-redis` and `mqemitter-redis`, on `@leyyo/cache-redis`.
 - [mqtt-6][nth] **A connection inside the broker**: services in the same process as the broker connect
   over TCP today; a driver on the broker's own `publish` / `subscribe` would skip the socket.
+
 ## newsql
 
 - [newsql-106][low] After `@leyyo/sql` with `SqlDuplicateError.fields` is published (sql-282): set `fields: 'reported'` (CockroachDB, YugabyteDB) or `'declared'` (TiDB, Spanner) in each `sqlSuite` dialect and pass `uniques` to `.uniques(...)`, so sql-t283 runs instead of being skipped; optionally read the table of a Spanner clash ("in table X").
@@ -1916,6 +1915,7 @@ gen` records marks a field as a header or a cookie (interface inputs take path, 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [server-491][low] Check the content of an upload against `types` (nvl-t807): the declared media type is trusted, so text sent as `image/png` is kept; an opt-in check of the first bytes (magic numbers) for the common types, as NestJS's `FileTypeValidator` does on memory storage.
+
 ### Stores (the user, 2026-12-07)
 
 - [server-562][hot] Find what the first minute adds (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono b4b470f, server 2.0.82): p99 at 60 s 4.00 against 2.95 ms (plain eager) and 4.15 against 3.21 (units, bundled); RSS grows 16–33 MB over the minute against 4–22; the first call of billing on the bundled eager row 3.1 ms median against 1.2.
@@ -2187,6 +2187,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   timeseries, columnar, widecolumn, bucket, llm, vector, document, cache, broker, ...), trimming the
   area's own lazy tests to what stays area-specific; add an optional `listen` part for held
   listeners.
+
 ### Next
 
 - [test-1][low] Move the repos to the shared Vitest helper for the **`module` condition** (dropped for
@@ -2229,6 +2230,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [util-195][low] Let entity-mono seed the reserved UUIDs of `@leyyo/util-uuid` (2.0.10; `@IsUuid` of leyyo/rule-mono takes them since rule-validator 2.0.24, 2026-12-16) and refuse them from a client (the user, 2026-11-27): a create that brings a reserved id from a client is refused, reading one is fine.
   - Needs the user (2026-12-16): an entity with `ids: 'uuid'` takes no id at all on insert (`_newId` of `workspaces/base/src/repo.ts` answers `UnknownFieldError`), so a project cannot seed `SYSTEM_USER` there today; decide how a seed writes one (an insert option only code can pass, a seed context of leyyo/migrate-mono, or `ids: 'given'` for such entities), and the client refusal follows from it.
+
 ### From the notes (user, 2026-11-17)
 
 ## vector

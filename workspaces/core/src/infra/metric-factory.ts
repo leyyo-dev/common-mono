@@ -33,6 +33,44 @@ export interface MetricGauge {
   dec(labels: MetricLabels, value?: number): void;
 }
 
+/** One series of a metric as it is now: its labels and its value. */
+export interface MetricSample {
+  readonly labels: MetricLabels;
+  /** The value: the running total of a counter, the current value of a gauge. */
+  readonly value: number;
+}
+
+/** One series of a histogram as it is now, cumulative since the start of the process. */
+export interface MetricHistogramSample {
+  readonly labels: MetricLabels;
+  /** The number of values observed. */
+  readonly count: number;
+  /** The sum of the values observed. */
+  readonly sum: number;
+  /** The upper bounds of the buckets, ascending, without `+Inf`. */
+  readonly bounds: readonly number[];
+  /**
+   * The number of values in each bucket on its own (not cumulative): one more than `bounds`, the
+   * last for the values above the last bound.
+   */
+  readonly bucketCounts: readonly number[];
+}
+
+/** A metric as it is now, read from the metrics package (`metricFactory.collect()`). */
+export type MetricSnapshot =
+  | {
+      readonly kind: 'counter' | 'gauge';
+      readonly name: string;
+      readonly help: string;
+      readonly samples: readonly MetricSample[];
+    }
+  | {
+      readonly kind: 'histogram';
+      readonly name: string;
+      readonly help: string;
+      readonly samples: readonly MetricHistogramSample[];
+    };
+
 /**
  * Creates metrics; the shape packages create their metrics with, and the shape of the metrics
  * package plugged into the core (`metrics` of `@leyyo/app-infra`).
@@ -44,6 +82,11 @@ export interface MetricBackend {
   createHistogram(spec: MetricSpec): MetricHistogram;
   /** A gauge, e.g. `websocket_connections`. */
   createGauge(spec: MetricSpec): MetricGauge;
+  /**
+   * Every metric of the backend as it is now, the process metrics included; a backend without it
+   * is read by nobody else.
+   */
+  collect?(): Promise<readonly MetricSnapshot[]>;
 }
 
 /**
@@ -76,6 +119,12 @@ export interface MetricFactory extends MetricBackend {
   readonly $leyyo: MetricFactoryLeyyo;
   /** Whether a metrics package is plugged in. */
   readonly isOn: boolean;
+  /**
+   * Every metric as it is now, read from the metrics package, for an exporter that sends them
+   * elsewhere too (OTLP of `@leyyo/app-otel`); none without a metrics package or when it cannot
+   * be read.
+   */
+  collect(): Promise<readonly MetricSnapshot[]>;
   /**
    * Plugs in the metrics package and creates in it the metrics created so far; a metrics package
    * does it once. The same backend again does nothing.
@@ -166,6 +215,10 @@ class MetricFactoryImpl implements MetricFactory {
 
   createGauge(spec: MetricSpec): MetricGauge {
     return this._create('gauge', spec);
+  }
+
+  async collect(): Promise<readonly MetricSnapshot[]> {
+    return (await this._backend?.collect?.()) ?? [];
   }
 
   use(backend: MetricBackend): void {
