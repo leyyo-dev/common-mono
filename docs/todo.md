@@ -1217,9 +1217,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ### From the notes (user, 2026-11-17)
 
-- [i18n-3][low] `void listening.then((l) => l?.stop())` in `client/src/text-hub.ts` near 303 has no
-  `.catch` (audit 3, 1.10).
-
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 ## legacy
