@@ -1547,8 +1547,7 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### Named properties and scopes
 
-- [rule-1][low] Add, once leyyo/core has them: a pipe's mode chosen at use, as `dir` was
-  (`@Trim({ mode: 'response' })`), if needed; nested scopes (items of items).
+- [rule-1][low] Add nested scopes (items of items) to the rules, once leyyo/core has them.
 
 ### Validators on zod
 
