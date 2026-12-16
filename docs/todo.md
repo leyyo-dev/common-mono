@@ -1544,6 +1544,11 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
   at once instead of within `refreshMs`.
 - [protect-3][low] Authenticate the revocation in the store (a MAC of `revokedAt` by the master key), so
   someone who may write the store cannot lift a revocation.
+  - Needs the user (2026-12-16): a MAC (or rewrapping with `revokedAt` in the binding of
+    `_binding`) catches a removed `revokedAt`, but not a writer who puts back the whole record of
+    before the revocation (the old `wrapped` stays valid under the master key). Against that only a
+    new master key after a revocation (`rewrap`), or a signed list of the revoked ids checked against
+    something the store cannot write, helps. Pick one.
 - [protect-4][nth] Purge keys that are expired and revoked for a set time (`keyRing.purge(before)`),
   with a report of what it would delete first.
 
