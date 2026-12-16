@@ -49,9 +49,10 @@ export interface HubArea {
   readonly name: string;
   /**
    * What goes up as `{name}.declared` at start, with `serviceVersion` (the version of the service)
-   * added; nothing when it gives `undefined`.
+   * added; nothing when it gives `undefined`. It may load what it declares first (the lazy
+   * classes an API document describes) and answer a promise.
    */
-  declare?(): object | undefined;
+  declare?(): object | undefined | Promise<object | undefined>;
   readonly channels?: readonly HubChannel[];
   readonly resync?: HubResync;
   /**
@@ -882,7 +883,12 @@ class HubImpl implements Hub {
         });
       }
     }
-    const declaration = area.declare?.();
+    let declaration: object | undefined;
+    try {
+      declaration = await area.declare?.();
+    } catch (e) {
+      log.warn('a hub declaration could not be built', BaseError.cast(e), { area: area.name });
+    }
     if (declaration !== undefined) {
       try {
         // The version of the service goes with every declaration (`docs/hooks.md`, section 6.5).

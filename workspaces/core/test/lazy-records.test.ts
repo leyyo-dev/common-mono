@@ -320,3 +320,31 @@ describe('the records of lazy classes', () => {
     assert.equal(lazyRecords.find(loose.fqn)?.url, undefined);
   });
 });
+
+describe('loading the lazy classes of kinds', () => {
+  test('[common-t1943] loads every record of the kinds once, leaves isolated ones out and lists a failed one', async () => {
+    const first = recorded();
+    const second = recorded();
+    const isolated = recorded();
+    const broken = recorded();
+    lazyRecords.register(first.record);
+    lazyRecords.register({ ...second.record, kind: 'unit-test-other' });
+    lazyRecords.register({ ...isolated.record, isolated: true, url: 'file:///x.js' });
+    lazyRecords.register({
+      ...broken.record,
+      load: () => Promise.reject(new Error('the file is missing')),
+    });
+    const lines = logger.$testCapture();
+    const result = await lazyRecords.load(['unit-test', 'unit-test-other']);
+    testMatch.same(
+      result.classes.map((c) => c.name),
+      ['Report', 'Report'],
+    );
+    testMatch.same(result.failed, [broken.fqn]);
+    assert.equal(isolated.imports, 0);
+    assert.equal(lines.filter((l) => l.message === 'a lazy class could not be loaded').length, 1);
+    await lazyRecords.load(['unit-test']);
+    assert.equal(first.imports, 1);
+    testMatch.same((await lazyRecords.load(['another-area'])).classes, []);
+  });
+});

@@ -162,6 +162,32 @@ describe('areas on their own', () => {
   });
 });
 
+describe('declarations', () => {
+  test('[common-t1944] a declaration may be a promise; one that fails is logged and the others still go', async () => {
+    config.load({ sources: [testTool.source({})] });
+    const central = testTool.transport();
+    hub.use(central);
+    hub.area({ name: 'test-async', declare: () => Promise.resolve({ loaded: true }) });
+    hub.area({
+      name: 'test-broken',
+      declare: () => Promise.reject(new Error('the lazy classes did not load')),
+    });
+    const lines = logger.$testCapture();
+    await hub.start();
+    testMatch.like(central.sent.find((s) => s.channel === 'test-async.declared')?.data, {
+      loaded: true,
+    });
+    assert.equal(
+      central.sent.some((s) => s.channel === 'test-broken.declared'),
+      false,
+    );
+    assert.equal(
+      lines.filter((l) => l.message === 'a hub declaration could not be built').length,
+      1,
+    );
+  });
+});
+
 describe('shared needs', () => {
   test('[common-t714] a shared need has a consumer of its own and its failures fail the message', async () => {
     const topics = new FakeTopics();

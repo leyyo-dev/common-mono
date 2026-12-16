@@ -412,6 +412,7 @@ export { Lazy, lazyMode, type LazyMode, type LazyRecord } from './catalog/lazy.t
 export {
   lazyRecords,
   type LazyHostData,
+  type LazyLoadResult,
   type LazyHostDecorators,
   type LazyRecordMethod,
   type LazyRecords,

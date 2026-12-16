@@ -418,9 +418,7 @@ See `docs/security-review-2026-11.md`.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-
 ### Open standards (user, 2026-11-22)
-
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -1089,7 +1087,6 @@ The decisions are in `docs/design.md`; this file lists what is still to build or
   the products) or the org's Angular library, whichever comes first.
 
 ### From the NestJS comparison (user, 2026-11-22)
-
 
 ## grpc
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.251 (2026-12-16)
+
+Core: lazyRecords.load(kinds) and hub declarations that may be promises (doc-146)
+
 ## 2.0.250 (2026-12-16)
 
 Core: metricFactory.collect(), the metrics as they are now for an exporter (app-18)

@@ -1,5 +1,6 @@
-import { DeveloperError } from '../errors/base.error.ts';
+import { BaseError, DeveloperError } from '../errors/base.error.ts';
 import { developerWarnings } from '../log/developer-warnings.ts';
+import { logger } from '../log/logger.ts';
 import { isValidFqn } from '../registry/fqn.ts';
 import { registry, type AnyClass, type DecoratorLike } from '../registry/registry.ts';
 import { catalog } from './catalog.ts';
@@ -81,6 +82,14 @@ export interface LazyRecords {
    */
   hostDataOf(cls: AnyClass, decorators: LazyHostDecorators): LazyHostData;
   /**
+   * Loads the classes of every record of the kinds (`['listener', 'worker']`), through the catalog
+   * as their first use does (once; a loaded one is found loaded), for what is built from every
+   * class of an area when it is asked for (the AsyncAPI document): a lazy class exists only once it
+   * is loaded. An isolated record (`@Isolated()`) is left out: the main thread never imports it.
+   * A record whose load fails is logged as a warning and listed in `failed`; nothing is thrown.
+   */
+  load(kinds: readonly string[]): Promise<LazyLoadResult>;
+  /**
    * Keeps the arguments a method decorator was given with the options it stores, for a decorator
    * that turns them into other options (`@OnJob('emails.send', { concurrency: 5 })` stores
    * `{ queue, concurrency }`): `hostDataOf` reads them back, so the record (the arguments as
@@ -95,6 +104,16 @@ export interface LazyRecords {
    */
   keepArgs<O extends object>(options: O, args: readonly unknown[]): O;
 }
+
+/** What `lazyRecords.load` loaded. */
+export interface LazyLoadResult {
+  /** The classes loaded now or before, in the order their records were registered. */
+  readonly classes: readonly AnyClass[];
+  /** The FQNs of the records whose load failed (logged); the next call tries them again. */
+  readonly failed: readonly string[];
+}
+
+const log = logger.named('leyyo.core.LazyRecords');
 
 /** The key that orders the methods of a record: by member, then by the JSON of the arguments. */
 const methodKeyOf = (m: LazyRecordMethod): string => `${m.member}\u0000${JSON.stringify(m.args)}`;
@@ -204,6 +223,27 @@ class LazyRecordsImpl implements LazyRecords {
   keepArgs<O extends object>(options: O, args: readonly unknown[]): O {
     this._args.set(options, [...args]);
     return options;
+  }
+
+  async load(kinds: readonly string[]): Promise<LazyLoadResult> {
+    const records = catalog.$leyyo
+      .records()
+      .filter((r) => kinds.includes(r.kind) && r.isolated !== true);
+    const classes: AnyClass[] = [];
+    const failed: string[] = [];
+    for (const record of records) {
+      try {
+        classes.push(await lazyEntry(record.fqn).load());
+      } catch (e) {
+        log.warn('a lazy class could not be loaded', BaseError.cast(e), {
+          fqn: record.fqn,
+          kind: record.kind,
+          file: record.file,
+        });
+        failed.push(record.fqn);
+      }
+    }
+    return { classes, failed };
   }
 
   /** The arguments of a method decorator from the options it stored (`hostDataOf`). */
