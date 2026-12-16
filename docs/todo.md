@@ -1678,10 +1678,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### From the validator inventory (user, 2026-11-20)
 
-- [rule-16][low] Give `IsTrimmed` a text per side (`validator/src/string.ts` near 225,
-  `validator/src/assets/i18n/en.json` near 33): with its default side `'both'` it says "Must have no
-  white space at the both".
-
 ### From the validator page (user, 2026-11-20)
 
 - [rule-18][low] Add validators that compare two fields of one object (`confirm` equals `password`,
