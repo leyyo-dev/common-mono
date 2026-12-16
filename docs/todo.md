@@ -689,9 +689,6 @@ manifest`).
 
 ### Moved from the common section (2026-11-22)
 
-- [cli-435][low] Let the namespace quick fix of `@leyyo/cli-ts` offer `defineNamespace()` without an
-  argument (derived from the package, common-220) besides an explicit prefix (2026-11-22).
-
 ### From an outside review of the site (user, 2026-11-24)
 
 - [cli-437][low] Keep the agent context of an application current: after `leyyo add` and `leyyo update`, list the `dist/llms.md` of the installed `@leyyo/*` packages in `AGENTS.md` (or a file it points to), so an agent reads the docs of the versions installed and of nothing else.
