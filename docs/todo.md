@@ -438,12 +438,6 @@ See `docs/security-review-2026-11.md`.
   not run against Service Bus or its emulator; run it with `BROKER_AZURE_CONNECTION_STRING`. Their
   replay (`isKept`: the SQS queue and the `dead-letters` subscription of `<topic>.dlq`, 2026-11-12)
   has not run on a server either.
-- [broker-352][low] Re-check the poll-interval limit of the Kafka driver after its partition reader
-  (broker-326, 2026-11-27): `eachMessage` now returns at once, so polling no longer waits for a
-  message's tries; what still binds them is a revoke, which waits for the messages in hand within
-  the `rebalanceTimeout`. Decide whether `leyyo.broker.kafka.handling-too-long` (`checkHandling`,
-  `POLL_INTERVAL_MS`) and the README bullet on `max.poll.interval.ms` should speak of the rebalance
-  instead (asked by leyyo-site).
 - [broker-356][low] Add a bench for the cost of a relayed publish of an isolated worker in broker,
   queue, pubsub and mqtt (about 25 µs over a direct publish, measured by hand; the READMEs say
   30 µs one by one, 13 µs at once). Needs the user's decision first: no repository has a bench yet
