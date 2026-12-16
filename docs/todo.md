@@ -777,7 +777,6 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ## doc
 
-
 ### Later
 
 ### From the notes (user, 2026-11-17)
@@ -998,7 +997,6 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
   (the user, 2026-12-03, through leyyo-site)
 
 The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11-26). It builds on `@leyyo/server` (the routes) and `@leyyo/bucket` (where a file ends), and holds the upload rules and the probe too: `@leyyo/bucket-upload` and `@leyyo/bucket-probe` moved here as `@leyyo/file-upload` and `@leyyo/file-probe` (the user, 2026-11-26). bucket-mono keeps the storages only.
-
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
@@ -2080,7 +2078,7 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
   had changes there): the errors about a connection carry `connection` (not `database`), `driver`
   (`this.tech`) and `op`; `{{database}}` of the messages becomes `{{connection}}`; then the SQL
   adapters of orm-mono (drizzle, mikroorm, prisma, sequelize, typeorm: `database:` of `mapError`)
-  and the record SQL store follow, with their peer floors raised.
+  follow, with their peer floors raised.
 - [sql-3][np] **Parameter rewriting**: one placeholder style for every database, if it is ever needed;
   today every database keeps its own (`design.md` section 7).
 - [sql-315][low] Build a setup left without `.attach()` in an app without `SqlHost` (found with
