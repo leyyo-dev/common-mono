@@ -1110,9 +1110,9 @@ The decisions are in `docs/design.md`; this file lists what is still to build or
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [graphql-7][low] Add a cost analysis per field (weights, list sizes from `first` / `limit`) next to the
-  depth and field-count limits (`workspaces/base/src/graphql-engine.ts` near 636), and persisted
-  queries.
+- [graphql-7][low] Add persisted queries (a hash of the text the client sends instead of the text,
+  as Apollo's automatic persisted queries) next to the limits of `@leyyo/graphql`; the cost of an
+  operation (`GRAPHQL_MAX_COST`, `queryCost`) is done.
 
 ## grpc
 
