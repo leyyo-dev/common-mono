@@ -455,8 +455,6 @@ See `docs/security-review-2026-11.md`.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [broker-9][low] Add a consumer inbox: a dedup table per handler keyed by message id, so handlers need
-  not be idempotent on their own (`base.ts` near 70 asks them to be).
 
 ### Open standards (user, 2026-11-22)
 
