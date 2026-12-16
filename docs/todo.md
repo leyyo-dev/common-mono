@@ -681,7 +681,6 @@ manifest`).
 
 ### From impala IAM (user, 2026-11-25)
 
-- [cli-470][low] Add `leyyo generate` kinds for a security provider (a subclass of a provider of `@leyyo/security-*`, with `@Fqn(FQN)`) and a policy (leyyo-site `/tutorial-security/`, 2026-11-25).
 
 ### Test containers (2026-11-28)
 
