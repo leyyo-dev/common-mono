@@ -538,7 +538,6 @@ See `docs/security-review-2026-11.md`.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [cache-18][low] Keep single flight per request on edge (`workspaces/aside/src/cache-aside.ts` near 166), as a promise of another request may not be awaited there (`docs/edge.md`, "After 1.0").
 - [cache-19][low] Add edge drivers: Upstash Redis REST (`EVAL` keeps `writeIfNewer` atomic), Cloudflare KV and Deno KV (eventual) (`docs/edge.md`, "After 1.0").
 
 ## caller
