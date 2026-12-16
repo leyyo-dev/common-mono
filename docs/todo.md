@@ -979,10 +979,6 @@ Postponed on 2026-11-01 while designing (see `design.md`).
   Needs the user's decisions first (checked 2026-12-16): `@CanUpdate` and `@CanClear` do not exist
   in entity-mono, and a JSON Patch body is an array, which the input pipeline of a route (a DTO
   from an object body and the path) does not take.
-- [entity-38][low] Load `@leyyo/entity/testing` in a plain Node process: it imports vitest at load
-  through its suite; a separate `/testing/suite` entry or a lazy import (found by the site session,
-  2026-11-22; broker has the same).
-
 ### Edge readiness (user, 2026-11-22)
 
 - [entity-79][low] Set the edge defaults: a short time to live of the local cache with the shared cache authoritative, as the hub cannot reach every isolate (`entity-cache-clear.ts`) (`docs/edge.md`, "After 1.0").
