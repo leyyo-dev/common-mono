@@ -418,8 +418,6 @@ See `docs/security-review-2026-11.md`.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [app-18][low] Export metrics through the OpenTelemetry metrics SDK (OTLP) next to Prometheus; `otel`
-  exports traces only.
 
 ### Open standards (user, 2026-11-22)
 
