@@ -2323,8 +2323,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 - [widecolumn-3][low] **Counters and conditional writes**: `increment` (Bigtable `ReadModifyWriteRow`, HBase
   increments, Cassandra counter tables) and check-and-put (Bigtable `CheckAndMutateRow`, HBase
   `checkAndPut`, Cassandra lightweight transactions).
-- [widecolumn-4][low] **Reading many rows by key**: `findMany(table, keys)` in one call where the database has
-  one.
 - [widecolumn-5][low] **Streams and pages**: large scans as a stream or page by page; `scan` reads up to
   `limit` rows today.
 - [widecolumn-6][low] **Bulk writes**: many rows in one call (Bigtable `mutateRows`, HBase multi-row cell
