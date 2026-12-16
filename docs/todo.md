@@ -1182,10 +1182,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [http-322][low] Let the README's idiom pass typescript-eslint (nvl contract):
-  `remote.one({ orderId })` and plain rows where the contract names DTO classes fail
-  `no-unsafe-class-instance-assignment` (22 reports in nest-vs-leyyo-mono). Either the remote types
-  take a plain shape of the DTO, or the README says what to write.
 - [http-323][low] Check whether the other errors of a call carry `url`, `durationMs` and
   `durationKind` to the caller when a handler passes them on (nvl-t151): a revived error keeps
   them in `$` params, but a status error of an unknown body is built with them as
