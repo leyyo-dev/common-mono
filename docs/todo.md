@@ -2341,8 +2341,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [websocket-14][low] Add error filters of a WebSocket controller and handler (`@ErrorFilter` on the class or the `@OnMessage` method, asked before the application's `wsErrorFilters`, which came in leyyo/websocket-mono 2.0.46 on 2026-12-16), as the HTTP server has.
-
 ### Edge readiness (user, 2026-11-22)
 
 - [websocket-31][low] Add a WebSocket host on Durable Objects (serializable sessions, alarms instead of timers, `WsRelay` as forwarding between objects), shared with graphql-ws (`docs/edge.md`, "After 1.0").
