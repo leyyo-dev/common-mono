@@ -224,6 +224,18 @@ describe('contract', () => {
     });
   });
 
+  test('[common-t2009] a list sends the token of its next page (AIP-158), left out on the last page', () => {
+    const json = (list: HttpList<number>): unknown => JSON.parse(JSON.stringify(list));
+    testMatch.same(json(HttpList.of([1], { limit: 1, total: 3, nextPageToken: 'abc' })), {
+      items: [1],
+      pagination: { limit: 1, total: 3, nextPageToken: 'abc' },
+    });
+    testMatch.same(json(HttpList.of([1], { limit: 1, more: false })), {
+      items: [1],
+      pagination: { limit: 1, more: false },
+    });
+  });
+
   test('[common-t1151] the list types have stable names', () => {
     assert.equal(getFqn(HttpList), 'leyyo.http.HttpList');
     assert.equal(getFqn(HttpPagination), 'leyyo.http.HttpPagination');

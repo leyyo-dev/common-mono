@@ -21,16 +21,16 @@ is in `docs/STATUS.md`.
   when the pipeline refuses the array, so a JSON Patch skips the route's input-stage checks,
   enrichers and handler-scope interceptors (entity-37, 2026-12-17).
 
-- [common-2007][low] Finish the core slimming of 2026-11-11 (`prd.3`): split `hub.ts` and do the small
-  items of the core audit (DTO extras, baggage propagation).
+- [common-2007][low] Decide whether the DTO extras (`mapped`, the rule sets) still leave core, the last
+  item of the core slimming of 2026-11-11 (`prd.3`; `hub.ts` split and baggage kept in core on
+  2026-12-18, `docs/core-audit.md`): they have users in cli-mono, doc-mono, entity-mono, rule-mono
+  and the nest-vs-leyyo-mono samples, so moving them changes core's exports and five repos.
 - [common-1550][low] Add the leyyo-build steps to every repo (2026-11-28, `leyyo-build coverage` and
   `assets --module` are built): `json-summary` in the coverage reporters (`vitest.shared.ts`),
   `leyyo-build coverage` after coverage and the build in prepublish (a monorepo runs coverage once
   at the root, then the command per published workspace before `mono-publish.cjs`); doc-mono's
   viewers list their files in `leyyo.bundleFiles` (`swagger-ui-dist`, `@asyncapi/react-component`)
   and the fix of `leyyo.doc.viewer.not-installed` names it.
-
-- [common-1972][nth] Open the second line of the packages (the next major, 3.0) once breaking changes are gathered for it: the branch or tag policy of the repositories, the dist-tags on the registry, the support window of the line before it (the support policy page). (Awaited by site-30.)
 
 #### Review 2 (2026-12-01), after the six criticals
 
@@ -72,54 +72,41 @@ rule-9.
   instead of walking it field by field; fits the lazy design (`docs/type-reflection.md`). Measured
   2026-11-18: `parseInput` of a DTO with 7 fields and a list of 5 items takes 28.5 µs a call, about
   class-validator's; worth it only with a measured need (user, `nth`).
-- [common-66][low] Check Angular forms with the rules of the records of a `-types` package
-  (`formOf<T>()`, a typed `FormGroup`), with browser copies of the format checks; with
-  Precognition (rule-8). Postponed (user, 2026-11-15).
 
 #### Products (user, 2026-11-15)
 
 Applications of Leyyo itself, designed like the impala-rd ones (backend services and Angular UIs)
 but built in leyyo on Leyyo's own packages; each on its own subdomain of the corporate domain (not
 chosen yet, written `{domain}` here). The design, their links and the open questions are in
-`docs/products.md`. The site (`{domain}`, `docs.{domain}`) is site-1 and site-2.
+`docs/products.md`. The site (`{domain}`, `docs.{domain}`) is site-2.
 
 #### From the notes (user, 2026-11-17)
 
 - [common-78][low] Write a benchmark of Leyyo against NestJS (NestJS findings, 2026-11-14).
 - [common-86][low] Clear the `@leyyo` scope on npmjs before the first publish of 2.x (the scope is the
-  user's, 2026-12-18): 36 old `@leyyo/*` 1.x packages (`builder` 3.x, `http` has a 2.0.1) and the
-  unscoped `create-leyyo` 4.1.53. Unpublish each where npm's policy allows (no dependents on the
-  registry, under 300 downloads a week, one maintainer: remove the second maintainer first), the
-  packages nobody depends on first; deprecate the ones npm refuses, pointing at 2.x. A name whose
-  versions are all unpublished takes no new version for 24 hours, and an unpublished version number
-  is never usable again (`http@2.0.1`, `create-leyyo@4.1.53`, `builder@3.x`). Verdaccio keeps no
-  proxy for `@leyyo/*` and `create-leyyo` until 2.x is on npmjs.
+  user's; the second maintainer stays, the user, 2026-12-18): 36 old `@leyyo/*` 1.x packages
+  (`builder` 3.x, `http` has a 2.0.1) and the unscoped `create-leyyo` 4.1.53. npm unpublishes a
+  package older than 72 hours only with one maintainer, so the 36 are deprecated instead
+  (`npm deprecate @leyyo/<name> "Replaced by @leyyo 2.x"`; `core`, `cache`, `entity` and `http`
+  only for `<2`, since 2.x goes on the same names); `create-leyyo` has one maintainer and may be
+  unpublished (then no new version for 24 hours, and `4.1.53` never usable again) or deprecated
+  the same way. Verdaccio keeps no proxy for `@leyyo/*` and `create-leyyo` until 2.x is on npmjs.
+- [common-2010][low] Publish leyyo 2.x to the public npm registry (registry.npmjs.org has `@leyyo/core` 1.1.3
+  today), after the scope is cleared (common-86): the packages of every repository, in dependency
+  order, by the user's hand or on their word (the publish itself stays the user's decision,
+  `npm.1.3`); then give Verdaccio its proxy for `@leyyo/*` and `create-leyyo` back. Postponed by the
+  user on 2026-12-02 ('npm acc ve sonra'); phase 1 since 2026-12-18.
 
 #### Impala products (user, 2026-11-21)
 
 Products built in impala-rd that a leyyo service hooks into. Each is first a to-do of impala-rd
 (written there); once it is built, the leyyo side below starts: the client, the hook channels,
-the settings, what changes while running, and its page on the site (site-1).
+the settings, what changes while running, and its page on the site.
 
 - [common-121][imp] Once zebu-dev's notify-mono (one contract for notifications, chat: Slack, Microsoft
   Teams, Discord, Telegram, WhatsApp Business) and push-mono (FCM, APNs, Web Push, Expo, OneSignal)
   are built, connect leyyo to them beside email-mono and sms-mono; moved to zebu-dev (user,
   2026-12-18).
-- [common-137][imp] Once impala-rd's i18n-mono is built, connect leyyo to it: the texts of every service
-  are managed there (leyyo/i18n-mono is its client), fetched at the first start and over the air
-  (hub changes) where the server sends them; write its site page.
-- [common-138][imp] Once impala-rd's config-mono is built, connect leyyo to it: config and secret values,
-  bundles fetched at the first start and over the air where the server supports it
-  (`@leyyo/app-config-client`, app-4); write its site page.
-- [common-139][imp] Once impala-rd's oidc-mono is built, connect leyyo to it: the OpenID Connect provider
-  whose tokens the security middlewares check; write its site page.
-- [common-140][imp] Once impala-rd's iam-mono is built, connect leyyo to it: roles, permissions and
-  scopes per app (the user's own IAM design, `~/.claude/notes/leyyo-iam.md`); write its site page.
-- [common-141][imp] Once impala-rd's registry-mono is built, connect leyyo to it: the identity card of
-  every project (its manifest, stereotypes, FQNs); write its site page.
-- [common-142][imp] Once impala-rd's resource-mono (new) is built, connect leyyo to it: the data sources
-  of the services managed in one place (SQL, NewSQL, document, search, cache, object storage,
-  brokers and the other areas of leyyo); write its site page.
 - [common-1731][imp] Once impala-rd's log server is built, connect leyyo to it: log levels changed
   remotely (`logger.levels-changed` downstream, every pod; `logger.levels` answered at start;
   `logger.declared` upstream, `docs/hooks.md` 6.5); the leyyo side is built. Write its site page.
@@ -130,7 +117,7 @@ the settings, what changes while running, and its page on the site (site-1).
   built. Write its site page. (the user, 2026-12-03, through leyyo-site)
 - [common-1734][imp] Once impala-rd's schema catalog is built, connect leyyo to it: the PII labels
   of the fields (`@Pii` and the masker of the core) and the records of `leyyo gen`, linked from
-  `/personal-data/`; no hook sends them today (registry-mono of common-141 holds the manifest), so
+  `/personal-data/`; no hook sends them today (the project registry, moved to the zebu platform on 2026-12-18, holds the manifest), so
   ask the user where the leyyo/impala split lies when impala's side exists. Write its site page.
   (the user, 2026-12-03, through leyyo-site)
 - [common-1735][imp] Once impala-rd's launchpad is built, connect leyyo to it: leyyo has no code for
@@ -245,18 +232,11 @@ See `docs/security-review-2026-11.md`.
 
 ### app
 
-#### Config
-
-- [app-4][imp] Build the config server in impala-rd, with how a service and the server prove who they
-  are (postponed by the user on 2026-11-13 to the end, with the other impala-rd work). The leyyo
-  side is built: `@leyyo/app-config-client`, the contract of `@leyyo/app-types`, the hub channels
-  (`docs/design.md`, section 1).
-
 #### From the SDK list (user, 2026-11-18)
 
 - [app-13][low] Add **secret sources** for the secret fields of config: AWS Secrets Manager, GCP Secret
   Manager, Azure Key Vault and HashiCorp Vault / OpenBao, each a source next to the environment and
-  the mounted files (the config server never stores secrets); refresh on rotation, and a secret
+  the mounted files (a config server never stores secrets); refresh on rotation, and a secret
   never reaches logs, `configChanges.schema()` or the hub.
 - [app-15][low] Add a **product analytics sink**: events of `@leyyo/app-events` chosen by name sent
   to PostHog, Segment, Mixpanel or Amplitude, with the user from the call and PII left out.
@@ -312,8 +292,6 @@ See `docs/security-review-2026-11.md`.
 - [bucket-5][nth] **Multipart limits.** A stream upload to S3 uses the 5 MB parts of `Upload`, so an
   object ends at about 50 GB (10 000 parts); Azure uses 8 MB blocks (about 400 GB). A
   `.bucket({ partSizeBytes })` option when an application needs more.
-- [bucket-6][low] **CDN.** Links point at the storage itself; a CDN in front of public objects (signed
-  CDN URLs) is not in the first phase. Left for the end of the leyyo work (the user, 2026-11-13).
 
 ### cache
 
@@ -328,7 +306,7 @@ See `docs/security-review-2026-11.md`.
 
 - [caller-357][imp] Once impala-rd's gateway is built, let it fill the caller: the gateway writes
   the `Caller` header with `@leyyo/caller-gateway` and the services read it (`CallerFromGateway`);
-  the leyyo side is built. Write the gateway side of `/behind-a-gateway/` (site-1). (the user,
+  the leyyo side is built. Write the gateway side of `/behind-a-gateway/`. (the user,
   2026-12-03, through leyyo-site)
 
 #### From the NestJS comparison, part 2 (user, 2026-11-22)
@@ -348,12 +326,6 @@ See `common-mono/docs/security-review-2026-11.md`.
   (`apply`; the rules and their sessions do it now), `init`, `assets` (`copy-assets.cjs`), `minify`
   (terser, javascript-obfuscator) and the changelog writer.
 
-#### `leyyo convert nest` (user, 2026-11-08; named `convert` on 2026-11-20)
-
-- [cli-3][low] Run `leyyo convert nest` (`workspaces/base/src/convert/`) on the NestJS projects that
-  move to impala-rd: every fix done by hand there becomes a rule of the converter (`nest-tables.ts`
-  and its helpers), the counts of `manual` and `unknown` per reason feed its next version.
-
 #### Type reflection (user, 2026-11-15)
 
 - [cli-16][low] Type reflection, step E, what is left (done 2026-11-17: the `leyyo.fill` settings
@@ -364,9 +336,8 @@ See `common-mono/docs/security-review-2026-11.md`.
   `Secret<T>`, a `@Field` repeating the type of an `@Infer` field, a tag written twice, `@Dto()` of
   an `@Infer` class, `@Strict()` with `@Dto({ extra: 'reject' })`): `leyyo doctor` offering a class
   for `@Infer` when its record matches its `@Field`s, and `--fix` removing redundant validators
-  (never pipes); a note on a redundant pipe only when safe; the JSDoc tags in the catalog; the tests
-  of a project generating `types.json` first (a Vitest global setup the templates of `leyyo new`
-  write).
+  (never pipes); a note on a redundant pipe only when safe; the JSDoc tags in the catalog; `test:watch` of the app template
+  generating `types.json` first, as `test` does (`leyyo gen && vitest run`).
 - [cli-17][low] Type reflection, step F, what is left (done 2026-11-17: shapes of other packages found
   by their `types.json` and put into the `packages` map; an application's merged file with the
   records it reaches, `merged: true`; 2026-11-18 the merged file goes next to a bundle with
@@ -394,8 +365,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 - [cli-10][low] Decide the topic-name check (nam.9) per driver: MQTT topics use `/`, Pub/Sub has
   topics and subscriptions (`~/.claude/notes/leyyo-cli.md`, transport kinds).
-- [cli-12][low] An **app template for `leyyo new`** (it makes library monorepos only;
-  `assets/templates/` has `mono/`), with the first real leyyo app (`~/.claude/notes/leyyo-cli.md`).
 
 #### `leyyo dev` (user, 2026-11-18)
 
@@ -418,15 +387,6 @@ See `common-mono/docs/security-review-2026-11.md`.
   typed options from a DTO, run as `node dist/main.js <command>`), as nest-commander does; the
   arguments of `leyyo` itself are parsed by hand (`workspaces/base/src/commands.ts` near 1144).
 
-#### Moved from common (2026-11-22)
-
-- [cli-32][low] Grow `leyyo convert nest` (user, 2026-11-08; the first version built 2026-11-20 in
-  leyyo/cli-mono, named `convert` by the user since `migrate` is for data; the constructs of its
-  list converted 2026-11-22) while the NestJS projects move to impala-rd: run it on them and turn
-  every fix done by hand into a rule (cli-3). (Was common-4.)
-
-#### Release (user, 2026-11-22)
-
 #### AI-assisted development (user, 2026-11-22)
 
 - [cli-417][low] Add `leyyo mcp`, a Model Context Protocol server run by the CLI, so coding agents ask the project instead of guessing: search over the installed packages' `llms.md`, `leyyo explain` (cli-414), the catalog of decorators, stereotypes and FQNs from the registry, `leyyo generate`, and the `DeveloperError`s of the last run with their hint and fix.
@@ -439,7 +399,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### From an outside review of the site (user, 2026-11-24)
 
-- [cli-437][low] Keep the agent context of an application current: after `leyyo add` and `leyyo update`, list the `dist/llms.md` of the installed `@leyyo/*` packages in `AGENTS.md` (or a file it points to), so an agent reads the docs of the versions installed and of nothing else.
 - [cli-438][low] Add `leyyo mcp`, an MCP server for coding agents: the routes, config keys and manifest of the project, `leyyo doctor` and `leyyo fill` with their findings as JSON, and the search of cli-439.
 - [cli-439][low] Add `leyyo search <words> [--kind driver|validator|pipe|literal|error|config]`: find in the manifests of the published `@leyyo/*` packages (later market's catalog, common-54) what a project can use, with its FQN, package and site page, and `--json` for agents; `leyyo add` installs what it found.
 
@@ -614,8 +573,6 @@ Postponed on 2026-11-01 while designing (see `design.md`).
   one chooses (mail of leyyo/email-mono, SMS of leyyo/sms-mono, websocket, a database inbox), as
   Laravel's `notify()`, from an `after*` hook (one that must not be lost through the outbox).
 
-#### From the NestJS comparison (user, 2026-11-22)
-
 #### From impala IAM (user, 2026-11-25)
 
 - [entity-551][low] Publish an entity store on SQLite (`@leyyo/entity-sqlite`) for tutorials and small services; the rentals tutorial of the site uses plain `@leyyo/sql-sqlite` with migrations for lack of it.
@@ -653,6 +610,10 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 #### Records contract (the user, 2026-12-07)
 
 - [record-16][np] Add `@leyyo/record-firebird` to leyyo/record-mono on `@leyyo/sql-firebird` (sql-387) once Firebird ships JSON functions (the user, 2026-12-16). Firebird 5 has no JSON type and no JSON functions, so a condition or an index on a property of the stored JSON is not possible; `JSON_VALUE`, `JSON_QUERY`, `JSON_EXISTS` and `JSON_TABLE` are pull requests for Firebird 6 (JSON kept as text), not confirmed released (checked 2026-12-16). With them, the store keeps the `(key, value, cas)` table of the other SQL stores and indexes properties with `COMPUTED BY` indexes. A store on Firebird 5 that scans every query in the process (no property or unique indexes) was weighed and turned down; it waits for Firebird 6 (the user, 2026-12-17).
+- [entity-943][low] Give the GraphQL lists of `@leyyo/entity-graphql` page tokens (`pageToken` and `count`, as
+  the HTTP lists have since 2026-12-18, `pag.7`, Google AIP-158): today `list`, `filter` and
+  `lookups` strip `nextPageToken`, and the schema shows the field always empty; and `count=false`
+  on reports, which still always answer `total`.
 
 ### error
 
@@ -813,9 +774,6 @@ See `common-mono/docs/security-review-2026-11.md`.
   Mistral and Bedrock, nor for the new Azure OpenAI driver (no keys on the developer machine). Run
   them with the `LLM_{DRIVER}_*` keys of `CONTRIBUTING.md` and fix what the providers answer
   differently.
-- [llm-6][low] **`@leyyo/llm-computer`**: a workspace that drives a computer for the computer calls of
-  `@leyyo/llm-openai` (`openaiComputer`): runs their actions and takes the screenshots (e.g. with
-  Playwright for the `browser` environment), and gives `run` a handler for them.
 
 - [llm-9][nth] **More drivers**: DeepSeek, Groq, xAI and Together run through `@leyyo/llm-openai` with
   a `baseUrl` today; own packages if their differences grow. Cohere, Vertex AI's Anthropic models.
@@ -1021,9 +979,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 #### hook (`workspaces/hook`)
 
-- [playbook-1][low] **Modules of later areas**: entity (the search documents of leyyo/entity-mono, which
-  `deliver` and must not be lost) and i18n, each a module of its own on `hookChannels`. Left for
-  the end of the leyyo work (the user, 2026-11-13).
 - [playbook-3][low] **Persistence**: everything is in memory and one process serves everything. A real
   server keeps the registry and the channels in a store and shares the shared-poll cursors between
   its replicas.
@@ -1037,18 +992,6 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
 #### From the notes (user, 2026-11-17)
 
 - [playbook-5][low] Load **`@leyyo/app-otel`** in the playbook services (y:inf; deep audit, group 10).
-
-#### Moved from common (2026-11-22)
-
-- [playbook-10][low] Document and refactor the example applications of leyyo/playbook-mono (user,
-  2026-11-20: all of it in this phase). With it, the acknowledgement of `shared` polls on its hook
-  server (`docs/hooks.md` section 3; the transport side is in `@leyyo/http` 2.0.16): leases per
-  group, `POST /leyyo/hooks/{channel}/ack`, `HOOK_ACK_LEASE_MS` (30 s), `HOOK_MAX_DELIVERIES` (5).
-  It was built and tested on 2026-11-20 and kept out of the repository; the diff is in
-  `playbook-mono/_backup/hook-ack-2026-11-20.patch` (`git apply` it, then update `@leyyo/http`). (Was common-136.)
-  - Make `leyyo gen -w hook` write every type: it leaves 10 open (`leyyo.cli.gen.open`), as
-    `PageQuery`, `HttpRequest` and `HookPollResponse` have no FQN in their packages and the `void` of
-    `HooksController.send` has no type expression (2026-11-24).
 
 ### protect
 
@@ -1168,11 +1111,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
   yet).
 
 ### search
-
-- [search-1][acc] Run the **Algolia suite**: not run yet; no account here. Run it with
-  `SEARCH_ALGOLIA_APP_ID` and `SEARCH_ALGOLIA_API_KEY`.
-- [search-2][acc] Run the **Azure AI Search suite**: not run yet; no service here and no emulator. Run it
-  with `SEARCH_AZURE_ENDPOINT` and `SEARCH_AZURE_API_KEY`.
 
 #### From the notes (user, 2026-11-17)
 
@@ -1318,8 +1256,6 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 #### Moved from common (2026-11-22)
 
-- [site-38][imp] Draw the flows of the planned impala servers (config, i18n, error, log and IAM) once those are built (the user approved in the leyyo-site session, 2026-11-27).
-  - The impala side is item [8] of `~/projects/impala/docs/todo.md` (the flows of the impala servers on the site; written 2026-12-10).
 - [site-41][acc] Before the launch of 2027-01-01, close what is left of running on serverless
   functions (the user, 2026-11-28): the home page foreword says Leyyo runs "in Kubernetes pods,
   serverless functions, scheduled jobs and isolated workers". It holds for HTTP on Node.js function
@@ -1330,22 +1266,6 @@ at startup, also written to `.TODO.md` on a developer machine.
     waits for an account.
   - A handler for EventBridge events is server-36 (the CloudEvents binding), which needs no
     account (moved out on 2026-12-03, when this item became `acc`).
-- [site-1][imp] Finish the corporate website of Leyyo in leyyo/site (Astro and Starlight, static, on
-  Cloudflare Workers, live since 2026-11-19); every topic page and card of `docs/site-home.md` is
-  built (2026-11-25, site 0.1.69) but card 10 (off on purpose) and card 25 (waits for the text
-  server). What is left waits for something else:
-  - The documents per line of the platform from one source (`leyyo.dev/v3/...`: `minVer` /
-    `maxVer` per page, `<Since>` / `<Until>` blocks; "Versions of the docs" in
-    `docs/site-home.md`), once a second line exists, like site-30; radar's notifications link to
-    its changelog and migration pages, its tutorials open their blueprint in studio.
-  - The security rewrite and IAM on the security page, once the user's design is done
-    (`~/.claude/notes/leyyo-iam.md`).
-  - The gateway's side of `/behind-a-gateway/`, once the gateway of impala-rd exists (common-143).
-  - What it waits for from impala is item [9] of `~/projects/impala/docs/todo.md` (card 25, the security rewrite and IAM, the gateway's side; written 2026-12-10).
-
-#### From an outside review of the site (user, 2026-11-24)
-
-- [site-30][ref] (after common-1972, then low) Add a version selector at the top right (the user, 2026-11-24), once a second line exists: the lines of the platform (`current`, `/v2/...`), Starlight's header overridden with a component of its own (the pages are `.astro` pages, so the `starlight-versions` plugin, which versions `src/content/docs`, does not cover them); on an `o-`, `n-` or `e-` page it leads to the same address in the other line, or says "removed in" / "added in" from `removed.json` and `since` (site-28); older lines point their canonical to the current page. One line per major only (the user, 2026-12-04): a minor or a patch release never opens a line, it overwrites the pages of its major's line, so "a second line" means the next major, and the `since` marks of site-28 tell a minor apart on a page. Older lines keep only the `.md` twins of the reference pages (`e-`, `o-`, `n-`, `c-`; the user, 2026-11-25): one line of them is about 9000 files, and Cloudflare serves at most 20000 per version.
 
 #### AI-assisted development (user, 2026-11-22)
 
@@ -1356,7 +1276,6 @@ at startup, also written to `.TODO.md` on a developer machine.
 - [site-33][low] Record the runs against real servers per repo in `docs/real-runs.json` (the site's `/package-status/` "Last real run" column is built, 2026-11-25): `{ "runs": [ { "package": "@leyyo/graphdb-neptune", "target": "Amazon Neptune 1.4", "kind": "account", "date": "2026-11-25", "result": "pass", "tests": 41 } ] }`, append-only (the site keeps the newest line per package and target); `kind` is `account` (a cloud service or a paid plan), `server` (a real server the team runs), `container` (an image of the Docker catalog) or `emulator`; `result` is `pass` or `fail`, `date` `YYYY-MM-DD`, `tests` optional.
   - A helper in `@leyyo/test` (or the shared suites) appends a line when a suite that needs a real server ran, only when its env keys were set, so a skipped suite writes nothing.
   - Recorded by hand on 2026-12-16 (`docs/real-runs.json` of document-mono, widecolumn-mono and broker-mono): Couchbase 8.0.3 on `ly-couchbase` (39 tests), Azurite Table (43), the Bigtable emulator (37) and the Pub/Sub emulator (`ly-pubsub-emulator`, 14). Left: the helper.
-- [site-12][acc] Let people try Leyyo in the browser (StackBlitz, WebContainers), after checking that they run Node.js 24 (the floor since 2026-11-25). It also needs leyyo 2.x on the public npm registry (registry.npmjs.org has `@leyyo/core` 1.1.3); publishing there is the user's decision. (the user, 2026-12-02: acc, later)
 
 ### sms
 
@@ -1993,6 +1912,26 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ## Phase 2: after the launch (1.0 on npm)
 
+### cli
+
+- [cli-789][low] Report in `leyyo doctor` the value imports of types (an `import` where `import type`
+  would do) and the class imports where an interface exists (`docs/products.md`, "Literals over enums, interfaces over classes").
+- [cli-790][low] Report enums as such in `leyyo doctor` (today it reports only enums and literals without
+  a registration) (`docs/products.md`, "Literals over enums, interfaces over classes").
+- [cli-791][low] Let `leyyo generate` write only literals and interfaces: `leyyo generate enum` still
+  exists (its help already prefers a literal); studio (common-55) writes the same (`docs/products.md`, "Literals over enums, interfaces over classes").
+- [cli-792][low] Mark each object of the catalog `type-only` or `runtime` in the manifest
+  (`docs/products.md`, "Literals over enums, interfaces over classes").
+- [cli-793][low] Ban enums in the ESLint config of `leyyo new` (`consistent-type-imports` is there
+  already) (`docs/products.md`, "Literals over enums, interfaces over classes").
+- [cli-32][low] Grow `leyyo convert nest` (user, 2026-11-08; the first version built 2026-11-20 in
+  leyyo/cli-mono, named `convert` by the user since `migrate` is for data; the constructs of its
+  list converted 2026-11-22) while the NestJS projects move to impala-rd: run it on them and turn
+  every fix done by hand into a rule (cli-3). (Was common-4.)
+- [cli-3][low] Run `leyyo convert nest` (`workspaces/base/src/convert/`) on the NestJS projects that
+  move to impala-rd: every fix done by hand there becomes a rule of the converter (`nest-tables.ts`
+  and its helpers), the counts of `manual` and `unknown` per reason feed its next version.
+
 ### common
 
 #### Products (user, 2026-12-18: phase 2)
@@ -2028,7 +1967,7 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 - [common-55][low] Build studio (`studio.{domain}`, `studio-mono`): build a project by drag and drop
   (a blueprint; not "playbook", which is leyyo/playbook-mono); the blueprint is a manifest that the
   same generator as `leyyo new` / `leyyo generate` turns into code, as a zip or with
-  `leyyo new --from <blueprint-id>`; community plugins of market in its palette. (Awaited by common-1791.)
+  `leyyo new --from <blueprint-id>`; community plugins of market in its palette. (Awaited by common-1791, site-12.)
   - Outside review (2026-11-24): keep the blueprint in the repository (`leyyo.blueprint.json`), edit the code both ways with ts-morph (studio updates only the decorators and fields it owns, the hand-written code stays), group the palette by intent (data and types, validation and pipes, storage and queries, security and privacy), and open the result in a coding agent.
 - [common-1791][ref] (after common-55, then low) Build the UI designer in studio (common-55), when studio comes: drag and drop
   on the UI descriptor of a DTO (`uiOf` of `@leyyo/doc`), saving only an overlay
@@ -2040,27 +1979,18 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 - [common-59][low] Build the object catalog of portal: every enum, literal, decorator, class, error,
   config schema, i18n catalog, bundle and the like as an object with its FQN, per package version;
   `dist/leyyo.catalog.json` written at build from the TypeScript compiler and a dump of the
-  registry; FQNs of non-class objects derived from the scope and the export name, `@fqn` /
-  `@movedFrom` only for renames, the build failing on two objects with one name in a scope; API
+  registry; FQNs of non-class objects derived from the scope and the export name (today each is
+  given by hand, `defineLiteral(..., FQN.of('X'))`), `@fqn` / `@movedFrom` only for renames; API
   differences between versions for radar (`docs/products.md`, "The object catalog"); a class
   and its interface one object with one FQN, paired by the patterns the project chose,
   one or more of `i-prefix`, `like-suffix`, `impl-suffix`, `interface-suffix`, `default-prefix`,
   given in `defineNamespace(..., { pairs: [...] })`, where `@Fqn` takes `Impl` off the class name
   and a `default-prefix` class gives its FQN itself (`@Fqn(FQN.of('Order'))`, the extractor warning
   when it is missing); names off the pattern only warned about (an
-  ESLint `warn`, the extractor, `leyyo doctor`), never an error; they just make no pair.
-  - The `namespace` level (the user, 2026-11-20; see "Stereotypes and cards" in
-    `docs/site-home.md`): the list of namespaces (every FQN prefix, nested) and queries by prefix,
-    the objects classified under their namespace.
-  - The site's `o-` and `n-` pages (built 2026-11-25) read `objects` of
-    `src/data/catalogs.generated.json` of the site (`commands/manifest-catalogs.cjs`), made from
-    today's manifests; a richer catalog only has to reach that file.
-- [common-61][low] Lead the users of Leyyo to literals instead of enums and interfaces instead of classes
-  (types only, erased by `import type`): `type-only` / `runtime` marks in the catalog, interface
-  first in the documents, `leyyo generate` and studio writing only literals and interfaces,
-  `leyyo doctor` reporting enums, value imports of types and class imports where an interface
-  exists, `consistent-type-imports` and no enums in the ESLint config of `leyyo new`
-  (`docs/products.md`, "Literals over enums, interfaces over classes").
+  ESLint `warn`, the extractor, `leyyo doctor`), never an error; they just make no pair. Two
+  objects with one FQN are already reported by `leyyo gen` (`leyyo.core.fqn.duplicated`), and the
+  site's `o-` and `n-` pages (namespaces, queries by prefix) read `objects` of its
+  `catalogs.generated.json`; a richer catalog only has to reach that file.
 
 #### From the notes (user, 2026-11-17)
 
@@ -2086,6 +2016,23 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 - [common-224][acc] Phase 2 (the user, 2026-11-28): run a first-hour test after cli-413: a developer who knows NestJS and not Leyyo writes a small service from the docs alone, without help, the screen recorded; every place they get stuck becomes a docs or default item. (the user, 2026-12-02: phase 2, done at the same time as the acc items)
 
+#### Type reflection (user, 2026-11-15; phase 2, 2026-12-18)
+
+- [common-66][low] Check Angular forms with the rules of the records of a `-types` package
+  (`formOf<T>()`, a typed `FormGroup`), with browser copies of the format checks; with
+  Precognition (rule-8). Postponed (user, 2026-11-15).
+- [common-67][low] Generate the Dart models of the monorepo rules from `types.json` instead of quicktype,
+  with their checks; last of all (user, 2026-11-15).
+- [common-15][low] Add event sourcing: the state of a record built from its stored events, with
+  snapshots.
+
+#### Documentation and adoption, after the platform itself (user, 2026-11-06)
+
+- [common-20][low] Write detailed examples: an example service built on every part (the former
+  "starter").
+- [common-21][low] Write a playbook: how to build, run and operate a Leyyo service, decision by decision.
+- [common-1972][low] Open the second line of the packages (the next major, 3.0) once breaking changes are gathered for it: the branch or tag policy of the repositories, the dist-tags on the registry, the support window of the line before it (the support policy page). (Awaited by site-30.)
+
 ### app
 
 #### Edge readiness (user, 2026-11-22)
@@ -2103,6 +2050,8 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 #### Edge readiness (user, 2026-11-22)
 
 - [bucket-23][low] Add a driver over the native R2 binding of Cloudflare Workers (`docs/edge.md`, "After 1.0").
+- [bucket-6][low] **CDN.** Links point at the storage itself; a CDN in front of public objects (signed
+  CDN URLs) is not in the first phase. Left for the end of the leyyo work (the user, 2026-11-13).
 
 ### cache
 
@@ -2161,17 +2110,51 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 - [http-37][low] Move `nodeBodyOf` out of the client base into a helper the axios, got, superagent and undici providers import, so the base and `http-fetch` carry no `node:stream` (`workspaces/base/src/provider.ts` near 394) (`docs/edge.md`, "After 1.0"). Do it with the rest of the edge split of the base (2026-12-16): its index also loads `node:dns` and `node:net` (`address-guard.ts`), `node:crypto` (`oidc-token-exchange.ts`) and `node:async_hooks` (`hook-transport.ts`), so a `./node` export of the base taking them all is the step; moving `nodeBodyOf` alone frees nothing.
 
+### llm
+
+- [llm-6][low] **`@leyyo/llm-computer`**: a workspace that drives a computer for the computer calls of
+  `@leyyo/llm-openai` (`openaiComputer`): runs their actions and takes the screenshots (e.g. with
+  Playwright for the `browser` environment), and gives `run` a handler for them.
+
 ### orm
 
 #### Edge readiness (user, 2026-11-22)
 
 - [orm-15][low] Support the edge adapters of Drizzle (neon-http, d1, libsql) and Prisma's driver adapters (`docs/edge.md`, "After 1.0").
 
+### playbook
+
+- [playbook-10][low] Document and refactor the example applications of leyyo/playbook-mono (user,
+  2026-11-20: all of it in this phase). With it, the acknowledgement of `shared` polls on its hook
+  server (`docs/hooks.md` section 3; the transport side is in `@leyyo/http` 2.0.16): leases per
+  group, `POST /leyyo/hooks/{channel}/ack`, `HOOK_ACK_LEASE_MS` (30 s), `HOOK_MAX_DELIVERIES` (5).
+  It was built and tested on 2026-11-20 and kept out of the repository; the diff is in
+  `playbook-mono/_backup/hook-ack-2026-11-20.patch` (`git apply` it, then update `@leyyo/http`). (Was common-136.)
+  - Make `leyyo gen -w hook` write every type: it leaves 10 open (`leyyo.cli.gen.open`), as
+    `PageQuery`, `HttpRequest` and `HookPollResponse` have no FQN in their packages and the `void` of
+    `HooksController.send` has no type expression (2026-11-24).
+- [playbook-1][low] **Modules of later areas**: entity (the search documents of leyyo/entity-mono, which
+  `deliver` and must not be lost) and i18n, each a module of its own on `hookChannels`. Left for
+  the end of the leyyo work (the user, 2026-11-13).
+
+### scheduler
+
+- [scheduler-364][low] Write the Kubernetes CronJob yaml of `@leyyo/scheduler-k8s` with `leyyo generate`
+  (leyyo/cli-mono), from the patterns of `jobs` of `K8sCronJobProvider`: `schedule`, `timeZone`,
+  `LEYYO_TASK=scheduler.run-job`, `LEYYO_TASK_ARGS` with the job's FQN, `concurrencyPolicy: Forbid`,
+  `startingDeadlineSeconds`, `backoffLimit`; and give it its place in the Helm chart. The provider
+  and its one-job mode are built (2026-11-13, `docs/design.md` of leyyo/scheduler-mono, section
+  3.3); only the yaml and its place in the chart are left (postponed by the user, 2026-11-06).
+
 ### search
 
 #### Edge readiness (user, 2026-11-22)
 
 - [search-28][low] Add OpenSearch and Elasticsearch over a fetch transport, and Typesense, for edge (`docs/edge.md`, "After 1.0").
+- [search-1][acc] Run the **Algolia suite**: not run yet; no account here. Run it with
+  `SEARCH_ALGOLIA_APP_ID` and `SEARCH_ALGOLIA_API_KEY`.
+- [search-2][acc] Run the **Azure AI Search suite**: not run yet; no service here and no emulator. Run it
+  with `SEARCH_AZURE_ENDPOINT` and `SEARCH_AZURE_API_KEY`.
 
 ### server
 
@@ -2194,6 +2177,18 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
   accepted push reader on the brokers page; the other connection-scope pages link them. Until then
   the site shows only `unsupported-scope` in examples and the two refusals in text. Phase 2 (the
   user, 2026-11-28).
+- [site-50][low] Check the pages of the site for "interface first" (the site's part of cli-789 to cli-793): where
+  an example or a text shows a class or an enum and an interface or a literal would do (a DTO as a
+  type, a contract, a value list), show the interface or the literal first and the class only where
+  it is needed at run time; list the pages that change. The decision is in `docs/products.md`,
+  "Literals over enums, interfaces over classes".
+- [site-30][ref] (after common-1972, then low) Add a version selector at the top right (the user, 2026-11-24), once a second line exists: the lines of the platform (`current`, `/v2/...`), Starlight's header overridden with a component of its own (the pages are `.astro` pages, so the `starlight-versions` plugin, which versions `src/content/docs`, does not cover them); on an `o-`, `n-` or `e-` page it leads to the same address in the other line, or says "removed in" / "added in" from `removed.json` and `since` (site-28); older lines point their canonical to the current page. One line per major only (the user, 2026-12-04): a minor or a patch release never opens a line, it overwrites the pages of its major's line, so "a second line" means the next major, and the `since` marks of site-28 tell a minor apart on a page. Older lines keep only the `.md` twins of the reference pages (`e-`, `o-`, `n-`, `c-`; the user, 2026-11-25): one line of them is about 9000 files, and Cloudflare serves at most 20000 per version.
+  - The documents per line of the framework from one source (`leyyo.dev/v3/...`: `minVer` /
+    `maxVer` per page, `<Since>` / `<Until>` blocks; "Versions of the docs" in `docs/site-home.md`).
+- [site-12][ref] (after common-55, then low) Let people try Leyyo in the browser (StackBlitz,
+  WebContainers), done together with studio (common-55), after checking that they run Node.js 24
+  (the floor since 2026-11-25). It also needs leyyo 2.x on the public npm registry (common-2010).
+  (the user, 2026-12-02; ref to studio, 2026-12-18)
 
 ### sql
 
@@ -2232,11 +2227,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 ### common
 
-#### cqrs and event sourcing
-
-- [common-15][nth] Add event sourcing: the state of a record built from its stored events, with
-  snapshots.
-
 #### Products (user, 2026-11-15)
 
 - [common-57][ref] (after common-53, then low) Add a status page (`status.{domain}`) once radar's API or studio are used from outside:
@@ -2264,17 +2254,11 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
     owns the root, the catalog (common-59) classifies by every namespace below it.
   - The npm scope can be the proof of a root (outside review, 2026-11-24): `@acme` owns `acme.*`, so the trademark question stays with npm; fix how a dash maps (`@velo-bikes` -> `velo-bikes.*` or `velobikes.*`, as `leyyo new --scope` derives it), and give unscoped packages no root.
 
-#### Documentation and adoption, after the platform itself (user, 2026-11-06)
-
-- [common-67][low] Generate the Dart models of the monorepo rules from `types.json` instead of quicktype,
-  with their checks; last of all (user, 2026-11-15).
-- [common-20][low] Write detailed examples: an example service built on every part (the former
-  "starter").
-- [common-21][low] Write a playbook: how to build, run and operate a Leyyo service, decision by decision.
-
 ## Phase 4: last
 
 ### common
+
+#### Products (user, 2026-12-18: phase 4)
 
 - [common-58][low] Decide how paid packages are sold: a public package with a license key checked at
   runtime (no registry needed), or closed distribution through the registry of common-56; and, for paid

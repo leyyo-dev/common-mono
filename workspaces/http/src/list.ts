@@ -41,6 +41,14 @@ export class HttpPagination {
   /** Whether more records follow, for lists that don't count their records. */
   @Field('boolean | undefined')
   more?: boolean;
+  /**
+   * The token of the next page while more records follow; the last page has none. Opaque: the
+   * client sends it back as `pageToken` with the same sort, filters and search (the leyyo rule
+   * `pag.7`).
+   * @see Google AIP-158
+   */
+  @Field('leyyo.core.PlainText | undefined')
+  nextPageToken?: string;
 }
 
 /** The paging of a list answer, as given to `HttpList.of`. */
@@ -49,6 +57,7 @@ export interface HttpPaging {
   readonly offset?: number;
   readonly total?: number;
   readonly more?: boolean;
+  readonly nextPageToken?: string;
 }
 
 /** A list answer: its records in `items`, how the list was cut in `pagination`. */

@@ -21,6 +21,7 @@
   "leyyo.http.HttpPagination": "2.0.0",
   "leyyo.http.HttpPagination.limit": "2.0.0",
   "leyyo.http.HttpPagination.more": "2.0.0",
+  "leyyo.http.HttpPagination.nextPageToken": "2.0.0",
   "leyyo.http.HttpPagination.offset": "2.0.0",
   "leyyo.http.HttpPagination.total": "2.0.0",
   "leyyo.http.PageQuery": "2.0.0",

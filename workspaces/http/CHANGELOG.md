@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.84 (2026-12-18)
+
+Add page tokens of Google AIP-158 to the list types (entity-36); todo phases
+
 ## 2.0.83 (2026-12-18)
 
 Raise the floor of core in common-http; phase 4 in the todo

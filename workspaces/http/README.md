@@ -144,6 +144,18 @@ value outside is corrected into range before it is checked, never refused (`PAGE
 ranges are on the fields, as are those of `HttpPagination` (`limit`, `offset`, `total`: 0 to
 2³¹ − 1), so a schema names them as 32-bit integers (GraphQL `Int`).
 
+`HttpPagination` also has `more` (whether more records follow, for a list that is not counted)
+and `nextPageToken`, the token of the next page as Google's AIP-158 names it: there while more
+records follow, left out on the last page. The token is opaque; the client sends it back as
+`pageToken` in the query, with the same sort, filters and search (the leyyo rule `pag.7`;
+common-t2009). `HttpList.of(items, { limit, total, nextPageToken })` passes it through.
+
+`SystemParamItems` lists the system parameters of the leyyo rule `pag.1`: the names without a dot
+that only Leyyo gives a meaning in the query of a list or a record route (`query`, `limit`,
+`offset`, `sort`, `fields`, `actions`, `pageToken`, `count`, `revision`; common-t1333). A name
+with a dot is a filter; an application never takes a system parameter as a query parameter of its
+own, and the server refuses such a route at start.
+
 `HttpFilterRequest` is the input of `POST .../filter` (`pag.2.2`): the paging in the query, and in
 the body the search (`query`), the conditions (`where`) and the sort (`orderBy`). The conditions
 are joined with AND; an item `{ or: [...] }` is a group whose conditions are joined with OR (two
