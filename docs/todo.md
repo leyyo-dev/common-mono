@@ -1499,11 +1499,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### Open standards (user, 2026-11-22)
 
-- [rule-19][low] Expose Leyyo's DTOs and rules as **Standard Schema** (`~standard.validate` and the types
-  of input and output), the outward side of rule-14: form libraries and typed clients that take a
-  Standard Schema then run the same rules as the server, with the issues' paths and texts of the
-  one `ValidationError`.
-
 ### From the ChatGPT review (taken over 2026-12-07)
 
 ## scanner
@@ -2324,7 +2319,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### Edge readiness (user, 2026-11-22)
 
-- [sql-23][low] Connect on the first call instead of at `@OnBootstrap` where the scope is a request; `connect()` is already idempotent (`base.ts` near 293) (`docs/edge.md`, "After 1.0").
 - [sql-24][low] Add the serverless and edge drivers: Neon (`@neondatabase/serverless`, Postgres over HTTP / WebSocket; an optional client factory for `pg.Pool` in `postgres.ts` near 24), PlanetScale (`@planetscale/database`, MySQL over HTTP), D1, libSQL / Turso (`@libsql/client`, beside `workspaces/sqlite`) and TiDB serverless (`docs/edge.md`, "After 1.0"; sql-8 merged in, 2026-12-16). (Awaited by site-40.)
 - [sql-313][low] Find why knex `[sql-t123]` (knex on the pool of Oracle) times out on one of its
   pools against `ly-oracle`; it fails without the changes of 2026-11-27.
