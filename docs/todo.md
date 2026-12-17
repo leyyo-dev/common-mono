@@ -1483,13 +1483,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### Open
 
-- [rule-6][low] Handle the pipes that are not idempotent. `Multiply` and `Divide`: leyyo/core runs
-  every pipe of a field once per `parseInput`, so they are safe on plain fields; a DTO inside a
-  union may be visited for more than one member, so keep them off fields of such DTOs. No
-  `idempotent` flag for now.
-  - `Escape` and `Unescape` of `@leyyo/rule-format` are not idempotent either, like `Multiply`.
-  - `Substring` and `Extract` may change their own result again (`Substring({ start: 1 })`).
-
 ### Precognition (user, 2026-11-15)
 
 ### Format types (user, 2026-11-15)
