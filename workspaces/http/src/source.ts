@@ -218,12 +218,12 @@ function keyOf(options: SourceOptions, member: string): string {
 }
 
 /** Methods whose fields go to the query by default; the others put them in the body. */
-const QUERY_METHODS: readonly HttpMethod[] = ['GET', 'DELETE'];
+const QUERY_METHODS: readonly HttpMethod[] = ['GET', 'HEAD', 'DELETE', 'OPTIONS'];
 
 /**
  * The source of every field of a route's input, the same for the server (where it reads a field)
  * and the client (where it writes it): the declared one, else a path parameter of the route,
- * else the query for `GET` / `DELETE` and the body for the others.
+ * else the query for `GET`, `HEAD`, `DELETE` and `OPTIONS` and the body for the others.
  * @throws {DeveloperError} `leyyo.http.unknown-path-param` for a `@Path` field the path lacks.
  */
 export function sourcesOf(route: HttpRoute, cls: AnyClass): FieldSource[] {

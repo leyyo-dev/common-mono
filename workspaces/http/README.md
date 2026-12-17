@@ -68,24 +68,25 @@ export class OrderApi {
 }
 ```
 
-| Part                                                             | What it is                                                                         |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `@HttpApi(path)`                                                 | the base path of the contract                                                      |
-| `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`                     | a route below it                                                                   |
-| `@Path`, `@Query`, `@Header(name?)`, `@Body`, `@Upload(options)` | where a field of the input is                                                      |
-| `@Status(code)`                                                  | the success status, when not the default                                           |
-| `@Throws(...errors)`                                             | the errors the route can answer with                                               |
-| `@EventStream(options)`                                          | the route answers server-sent events, one per item of `@Output`                    |
-| `@Version(n)`                                                    | the version of the route; 1 without it                                             |
-| `@RouteDoc(options)`                                             | the summary, description, parameter texts and `x-leyyo` of the route in a document |
-| `contract(input)`                                                | the body of a contract method; the server overrides it, the client never runs it   |
-| `HttpList<T>`, `PageQuery`, `HttpFile`                           | list answers, paging, uploaded files                                               |
-| `routesOf(cls)`, `sourcesOf(route, cls)`                         | the routes of a class, the source of every field                                   |
-| `mediaVersion`                                                   | reads and writes the version of a media type, picks the version of a request       |
-| `virtualCallHeaders`                                             | the header rules of a call run inside another request or connection                |
-| `viaHeader`                                                      | the `Via` hops of a call, kept by the server and sent on by the client             |
-| `HTTP_RESPONSE`, `HttpResponseControl`, `CookieOptions`          | the status, headers and cookies of the running call's answer                       |
-| `HTTP_REQUEST`, `HttpRequest`, `FaasRequest`                     | the request of the running call, as the server sees it                             |
+| Part                                                              | What it is                                                                                     |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `@HttpApi(path)`                                                  | the base path of the contract                                                                  |
+| `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`, `@Head`, `@Options` | a route below it                                                                               |
+| `@BodyLimit(bytes)`                                               | the largest body of the route (or of every route of the class), instead of the server's limits |
+| `@Path`, `@Query`, `@Header(name?)`, `@Body`, `@Upload(options)`  | where a field of the input is                                                                  |
+| `@Status(code)`                                                   | the success status, when not the default                                                       |
+| `@Throws(...errors)`                                              | the errors the route can answer with                                                           |
+| `@EventStream(options)`                                           | the route answers server-sent events, one per item of `@Output`                                |
+| `@Version(n)`                                                     | the version of the route; 1 without it                                                         |
+| `@RouteDoc(options)`                                              | the summary, description, parameter texts and `x-leyyo` of the route in a document             |
+| `contract(input)`                                                 | the body of a contract method; the server overrides it, the client never runs it               |
+| `HttpList<T>`, `PageQuery`, `HttpFile`                            | list answers, paging, uploaded files                                                           |
+| `routesOf(cls)`, `sourcesOf(route, cls)`                          | the routes of a class, the source of every field                                               |
+| `mediaVersion`                                                    | reads and writes the version of a media type, picks the version of a request                   |
+| `virtualCallHeaders`                                              | the header rules of a call run inside another request or connection                            |
+| `viaHeader`                                                       | the `Via` hops of a call, kept by the server and sent on by the client                         |
+| `HTTP_RESPONSE`, `HttpResponseControl`, `CookieOptions`           | the status, headers and cookies of the running call's answer                                   |
+| `HTTP_REQUEST`, `HttpRequest`, `FaasRequest`                      | the request of the running call, as the server sees it                                         |
 
 A route without `@Input` / `@Output` takes its types from the handler's signature that `leyyo gen`
 recorded in `types.json`, read at the first access of its `input` or `output`.
@@ -93,6 +94,19 @@ recorded in `types.json`, read at the first access of its `input` or `output`.
 client alike: a field of an interface input marked `InHeader<T, 'Name'>` or `InCookie<T, 'name'>`
 of `@leyyo/rule-types` goes to that header or cookie (by the field's own name without one), as
 `@Header` and `@Cookie` do on a DTO class.
+
+`@Head(path)` and `@Options(path)` make routes of those methods; their fields go to the query by
+default, as for `@Get` and `@Delete`. A `HEAD` route is answered without a body (RFC 9110 9.3.2)
+and wins over the server's fall-back of `HEAD` to the `GET` route of the path; an `OPTIONS` route
+wins over the server's 204 with `Allow`, while a CORS preflight is still answered by the server
+first (`@leyyo/server`).
+
+`@BodyLimit(bytes)` on a method or a class (the method's wins) is the largest body the route reads,
+in bytes, larger or smaller than the server's `bodyLimitBytes` and `uploadLimitBytes`, which it
+replaces for that route for every kind of body: JSON, text, bytes, a streamed body and the fields
+and files of a form together. It lives in the contract, next to the route, so the server, a remote
+client and an API document read the same number: `route.bodyLimitBytes`. A whole number from 1;
+anything else is refused when the class is decorated (`leyyo.http.invalid-body-limit`).
 
 `route.params` names the whole parameters of its path (`:orderId`); a part with a `:` that is not
 one (`:name.ext`, `:from-:to`) is no parameter but listed in `route.partialParams`, since providers

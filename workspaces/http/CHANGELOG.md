@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.81 (2026-12-17)
+
+@Head, @Options and @BodyLimit routes (server-395); JSON Patch RFCs in the standards
+
 ## 2.0.80 (2026-12-17)
 
 Interface inputs read InHeader and InCookie fields (server-330); todo

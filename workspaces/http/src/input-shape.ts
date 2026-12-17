@@ -40,7 +40,7 @@ export interface InputShapes {
 }
 
 /** Methods whose fields go to the query by default; the others put them in the body. */
-const QUERY_METHODS: readonly HttpMethod[] = ['GET', 'DELETE'];
+const QUERY_METHODS: readonly HttpMethod[] = ['GET', 'HEAD', 'DELETE', 'OPTIONS'];
 
 /** The name of a recorded type without its type arguments: `velo.Page<velo.Order>` → `velo.Page`. */
 const BASE_NAME = /^[^<]+/;

@@ -15,8 +15,13 @@ import {
   type TypeNode,
 } from '@leyyo/core';
 
-/** HTTP methods a route can have. */
-export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+/**
+ * HTTP methods a route can have. A `HEAD` route answers without a body (RFC 9110 9.3.2); without
+ * one the server answers `HEAD` with the `GET` route of the path. An `OPTIONS` route answers
+ * `OPTIONS` itself; without one the server answers 204 with `Allow`.
+ * @see RFC 9110 9.3
+ */
+export type HttpMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS';
 
 /** Contexts the contract serves: the server (`http`) and the client (`http-client`). */
 export const HTTP_CONTEXTS: readonly string[] = Object.freeze(['http', 'http-client']);
@@ -107,6 +112,12 @@ const patchDef = builtin('leyyo.http.Patch', () =>
 const deleteDef = builtin('leyyo.http.Delete', () =>
   routeDef.alias({ fqn: 'leyyo.http.Delete', defaults: { method: 'DELETE' } }),
 );
+const headDef = builtin('leyyo.http.Head', () =>
+  routeDef.alias({ fqn: 'leyyo.http.Head', defaults: { method: 'HEAD' } }),
+);
+const optionsDef = builtin('leyyo.http.Options', () =>
+  routeDef.alias({ fqn: 'leyyo.http.Options', defaults: { method: 'OPTIONS' } }),
+);
 
 /** A `GET` route; its input comes from the path and the query by default. */
 export const Get = getDef.factory((path = '') => getDef.decorate({ method: 'GET', path }));
@@ -120,6 +131,54 @@ export const Patch = patchDef.factory((path = '') => patchDef.decorate({ method:
 export const Delete = deleteDef.factory((path = '') =>
   deleteDef.decorate({ method: 'DELETE', path }),
 );
+/**
+ * A `HEAD` route; its input comes from the path and the query by default. Its answer is sent
+ * without a body, with the headers the handler set (`Content-Length` of a resource, the offset of
+ * an upload). It wins over the server's fall-back of `HEAD` to the `GET` route of the path.
+ * @see RFC 9110 9.3.2
+ */
+export const Head = headDef.factory((path = '') => headDef.decorate({ method: 'HEAD', path }));
+/**
+ * An `OPTIONS` route; its input comes from the path and the query by default. It wins over the
+ * server's 204 with `Allow`; a CORS preflight (`OPTIONS` with `Access-Control-Request-Method`, when
+ * the server has CORS on) is answered by the server before any route, this one included.
+ * @see RFC 9110 9.3.7
+ */
+export const Options = optionsDef.factory((path = '') =>
+  optionsDef.decorate({ method: 'OPTIONS', path }),
+);
+
+const bodyLimitDef = builtin('leyyo.http.BodyLimit', () =>
+  registry.define<number>({
+    fqn: 'leyyo.http.BodyLimit',
+    targets: ['class', 'method'],
+    contexts: HTTP_CONTEXTS,
+    tags: ['http'],
+    validate: (bytes) => {
+      if (!Number.isSafeInteger(bytes) || bytes < 1) {
+        throw new DeveloperError(
+          'leyyo.http.invalid-body-limit',
+          `@BodyLimit takes a whole number of bytes from 1, not ${String(bytes)}`,
+          {
+            bytes,
+            hint: 'A body limit is the largest body the route reads, in bytes; a larger one is answered with 413 before the handler runs.',
+            fix: 'Give the bytes as a whole number, e.g. @BodyLimit(52_428_800) for 50 MiB, or leave it out for the limits of the server.',
+          },
+        );
+      }
+    },
+  }),
+);
+
+/**
+ * The largest body of the routes of a class (on the class) or of one route (on the method; it
+ * wins over the class's), in bytes: it replaces the server's `bodyLimitBytes` and
+ * `uploadLimitBytes` for the route, larger or smaller, for every kind of body (JSON, text, bytes,
+ * a streamed body, the fields and files of a form together). The server reads the body within it
+ * before the handler runs and answers a larger one with 413, as past its own limits.
+ * @throws {DeveloperError} `leyyo.http.invalid-body-limit` for anything but a whole number from 1.
+ */
+export const BodyLimit = bodyLimitDef.factory((bytes: number) => bodyLimitDef.decorate(bytes));
 
 const statusDef = builtin('leyyo.http.Status', () =>
   registry.define<number>({
@@ -419,6 +478,11 @@ export interface HttpRoute {
   readonly eventStream: EventStreamOptions | undefined;
   /** `@RouteDoc`: what the route says of itself in an API document; `undefined` without it. */
   readonly doc: RouteDocOptions | undefined;
+  /**
+   * `@BodyLimit` of the route, else of its class: the largest body it reads, in bytes, instead of
+   * the server's limits; `undefined` without it.
+   */
+  readonly bodyLimitBytes: number | undefined;
 }
 
 /** The class of a type input: the class itself, or the class named by its FQN. */
@@ -468,6 +532,8 @@ export function routesOf(cls: AnyClass, basePath = ''): readonly HttpRoute[] {
       : [],
   );
   const members = [...new Set(routeEntries.map((e) => e.member))];
+  const classLimit = entries.find((e) => e.member === undefined && e.def.isA(bodyLimitDef))
+    ?.options as number | undefined;
   return members
     .flatMap((member) => routeEntries.filter((e) => e.member === member).reverse())
     .map(({ member, options }): HttpRoute => {
@@ -507,6 +573,9 @@ export function routesOf(cls: AnyClass, basePath = ''): readonly HttpRoute[] {
           ?.options as EventStreamOptions | undefined,
         doc: entries.find((x) => x.member === member && x.def.isA(routeDocDef))?.options as
           RouteDocOptions | undefined,
+        bodyLimitBytes:
+          (entries.find((x) => x.member === member && x.def.isA(bodyLimitDef))?.options as
+            number | undefined) ?? classLimit,
       };
     });
 }

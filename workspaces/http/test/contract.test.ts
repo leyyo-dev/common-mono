@@ -20,12 +20,14 @@ import {
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   Body,
+  BodyLimit,
   contract,
   Cookie,
   declaredSourcesOf,
   Delete,
   EventStream,
   Get,
+  Head,
   Header,
   HttpApi,
   HttpList,
@@ -33,6 +35,7 @@ import {
   inputShapes,
   isHttpFile,
   joinPath,
+  Options,
   PAGE_LIMITS,
   PageQuery,
   Patch,
@@ -267,6 +270,87 @@ describe('contract', () => {
         'leyyo.http.invalid-event-stream',
       );
     }
+  });
+
+  test('[common-t1984] @Head and @Options make HEAD and OPTIONS routes whose fields go to the query', () => {
+    class ProbeDto {
+      @Field('string')
+      id!: string;
+      @Field('string')
+      kind!: string;
+    }
+    @HttpApi('/uploads')
+    class UploadApi {
+      @Head('/:id')
+      @Input(ProbeDto)
+      offset(input: ProbeDto): Promise<void> {
+        return contract(input);
+      }
+      @Options()
+      @Input(ProbeDto)
+      discover(input: ProbeDto): Promise<void> {
+        return contract(input);
+      }
+    }
+    const routes = routesOf(UploadApi);
+    testMatch.same(
+      routes.map((r) => `${r.method} ${r.path}`),
+      ['HEAD /uploads/:id', 'OPTIONS /uploads'],
+    );
+    testMatch.same(
+      routes.map((r) => sourcesOf(r, ProbeDto).map((f) => f.source)),
+      [
+        ['path', 'query'],
+        ['query', 'query'],
+      ],
+    );
+    assert.equal(inputShapes.defaultSourceOf('HEAD'), 'query');
+    assert.equal(inputShapes.defaultSourceOf('OPTIONS'), 'query');
+    assert.equal(
+      testTool.codeOf(() => Head('/x y')),
+      'leyyo.http.invalid-path',
+    );
+  });
+
+  test('[common-t1985] @BodyLimit gives a route its body limit; the method wins over the class', () => {
+    @HttpApi('/files')
+    @BodyLimit(1024)
+    class FileApi {
+      @Post()
+      @BodyLimit(52_428_800)
+      upload(): Promise<void> {
+        return contract();
+      }
+      @Patch('/:id')
+      append(): Promise<void> {
+        return contract();
+      }
+    }
+    @HttpApi('/plain')
+    class PlainApi {
+      @Post()
+      create(): Promise<void> {
+        return contract();
+      }
+    }
+    testMatch.same(
+      routesOf(FileApi).map((r) => r.bodyLimitBytes),
+      [52_428_800, 1024],
+    );
+    assert.equal(routesOf(PlainApi)[0]?.bodyLimitBytes, undefined);
+  });
+
+  test('[common-t1986] @BodyLimit refuses anything but a whole number of bytes from 1', () => {
+    for (const wrong of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53]) {
+      assert.equal(
+        testTool.codeOf(() => BodyLimit(wrong)),
+        'leyyo.http.invalid-body-limit',
+      );
+    }
+    assert.equal(
+      testTool.codeOf(() => BodyLimit(1)),
+      undefined,
+    );
   });
 });
 

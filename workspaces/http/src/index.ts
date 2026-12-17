@@ -27,14 +27,17 @@ export {
 } from './list-filter.ts';
 export type { HttpPaging } from './list.ts';
 export {
+  BodyLimit,
   contract,
   Delete,
   EVENT_STREAM_DEFAULTS,
   EventStream,
   Get,
+  Head,
   HTTP_CONTEXTS,
   HttpApi,
   joinPath,
+  Options,
   Patch,
   Post,
   Put,

@@ -12,6 +12,11 @@ worked on, so it is tested and committed once per cycle.
 The work of leyyo/common-mono and what belongs to no single repository, by phase. What is done
 is in `docs/STATUS.md`.
 
+- [common-1987][low] Let a route take a second input type by `Content-Type` (core's input pipeline and
+  `@leyyo/server`), so entity-http's PATCH takes a JSON Patch array beside the merge-patch object;
+  then drop the interceptor `leyyo.entity.http.JsonPatchCall`, which today calls the handler itself
+  when the pipeline refuses the array, so a JSON Patch skips the route's input-stage checks,
+  enrichers and handler-scope interceptors (entity-37, 2026-12-17).
 - [common-1583][low] Load the optional groups of `@leyyo/core` on use, without an API change, if the last 2.7 ms of its bundled import are worth it (measured 2026-11-30 with all of them stubbed out: 30.5 to 27.8 ms; the bundle itself took the import from 63 to 25 ms): the hub runtime (keep a light area registry, packages call `hub.area` at import; load the runtime on `use` / `useTopics` / signing), isolated workers (the stop hook registered on the first `entry`), the catalog and lazy units (on the first `defineUnit` / `@Lazy`), the variants (on the first `@Discriminator`). Each sits behind a synchronous API (decorators, `hub.use`, the input pipeline's variant resolution), so on-use loading needs an `import()` started on the first use and awaited by `lifecycle.start`, and a use after the start would have to fail or wait; decide that before building it. Their `$testReset`s are already registered by their own modules (catalog, source hooks, hub, isolated), so `registry/core-resets.ts` holds none of them in the start.
 
 - [common-1550][low] Add the leyyo-build steps to every repo (2026-11-28, `leyyo-build coverage` and
@@ -44,13 +49,6 @@ is in `docs/STATUS.md`.
 #### cli
 
 - [cli-468][low] Bring the template of `leyyo new <name> --mono` up to the rules (found with leyyo/delayed-mono, 2026-11-25): without `--scope` the packages are named `delayed`, not `@leyyo/delayed`; `leyyo g fqn` writes `defineNamespace('delayed')` instead of `leyyo.delayed`; and its hook runs no `leyyo gen --check`, so a library with `@Lazy()` classes is never checked for stale records (common-1475's leftover, 2026-12-02). Checked 2026-12-14: the template makes no `/testing` folder and leyyo/delayed-mono keeps its suite in a `testing` workspace, so the `knip` part is gone. Left, each a decision of the user: the default scope and namespace when `--scope` is not given (a project outside the org is not `@leyyo`), and whether the hook (one content for every repo, checked by `leyyo doctor`) or `leyyo guard` runs `leyyo gen --check`.
-- [cli-459][low] See `BucketSftpConfig` (leyyo/bucket-mono `workspaces/sftp/src/config/sftp.config.ts:37`,
-  `forkConfig`) as a fork in the manifest's class chain, like the 16 other `forkConfig` sections;
-  its base is probably not exported, so the site can't link the forked keys. Found 2026-12-16:
-  the chain is `BucketSftpConfig` (fork) -> `BucketSftpFields` (not a config) -> `LegacySftpConfig`,
-  and `site/commands/manifest-catalogs.cjs` (near 243) takes only `Object.getPrototypeOf(cls)`;
-  walking the prototypes to the first config it knows names `LegacySftpConfig`. The fix is in the
-  site's script (the leyyo-site session's).
 
 ### Phase 4
 
@@ -859,9 +857,6 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 ### Open standards (user, 2026-11-22)
 
-- [entity-37][low] Finish the PATCH routes after JSON Merge Patch (RFC 7396, done 2026-12-16: `Repo.merge`, `application/merge-patch+json`, 415 with `Accept-Patch` for other media types):
-  - JSON Patch (RFC 6902, an array body), last.
-
 ### Edge readiness (user, 2026-11-22)
 
 - [entity-79][low] Set the edge defaults: a short time to live of the local cache with the shared cache authoritative, as the hub cannot reach every isolate (`entity-cache-clear.ts`) (`docs/edge.md`, "After 1.0").
@@ -923,6 +918,10 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
 
 ## file
 
+- [file-254][low] Use the route options of server-395 (2026-12-17): `@BodyLimit(chunkSizeBytes)` on the
+  chunk routes instead of refusing a chunk size above `server.bodyLimitBytes`
+  (`chunked-upload.ts:199`), and answer tus `OPTIONS` with `@Options()` (the comment of
+  `upload-flow.ts:206` says the server answers it).
 - [file-236][mid] Lower the CPU of a chunked upload (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono 10021fe, core 2.0.175, server 2.0.86): 2.6 s / 5.4 s against tus 474 / 923 ms, about 81–84 ms of CPU a chunk against 16; a small request while chunking waits 7–8 ms against 2.
   - Profile of 2026-12-13 (12 chunks of 8 MiB, the large-upload sample): the bytes were hashed three times, the chunk's SHA-256 (the repeat check, about 3 ms a chunk), the part's MD5 (`writePart`, about 12 ms) and the MD5 of the whole object again at the completion (`writeObject`, about 11 ms). Cut (bucket-fs, bucket-t323): the completed object takes S3's multipart etag from the parts' MD5s, so the second MD5 is gone. Left: vs-nestjs to re-measure against tus.
 - [file-233][mid] Measure the graceful stop of a chunk being sent by hand (vs-nestjs large-upload, not in the suite): since 2026-12-11 the drain of `ChunkedUploadHost` runs after the HTTP server's and waits for the chunks being written (`uploadFlow.settle`, file-t239); a SIGTERM 4.8 MiB into a chunk should exit after the server's drain time with `HEAD` answering the bytes that arrived, as a cut does (nvl-t876). Needs `@leyyo/server` with server-t553 (a cut tus body kept) in file-mono's lock; 2.0.47 there has none.
@@ -1055,6 +1054,8 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 
 ### Later
 
+- [http-333][low] Call contracts with `@Head` and `@Options` routes from the remote client: no body sent,
+  none decoded (common-http's new methods, server-395, 2026-12-17).
 - [http-10][low] Let `HttpClient` carry requests that graphdb-mono's ArcadeDB and Neptune drivers need
   (2026-11-16), so `graphHttp` moves from the `http-client` provider onto `HttpClient`: a request
   signer or an own `Authorization` scheme (Neptune signs with SigV4; htp.5.2 reserves the header
@@ -1561,7 +1562,9 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ## server
 
-- [server-395][low] Add what leyyo/file-mono needs of the routes (reported 2026-11-26): a body limit per route (over `bodyLimitBytes`/`uploadLimitBytes`), an optional streamed body handed to the handler unread, a route that answers `OPTIONS` itself (before the 204 with `Allow` of `unmatchedReply`), and a `HEAD` route method in `@leyyo/common-http` (leyyo/http-mono) beside the fall-back to `GET`.
+- [server-633][low] Keep the `@BodyLimit` of a lazy or isolated controller before its class loads: the
+  limit is not in the lazy record, so until then its routes use the server's limits; write it with
+  `generateLazy` (leyyo/cli-mono) and read it in `_recordDataOf` (server-395, 2026-12-17).
 
 ### Workspaces
 
