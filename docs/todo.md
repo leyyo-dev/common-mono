@@ -1367,12 +1367,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 Same phase as playbook-1; no level yet (the user: "same phase as playbook, not now").
 
-- [playbook-8][low] Add routes that queue the maintenance commands `http.maintenance-on` and
-  `http.maintenance-off` (an operator credential, signed like the others); the channels are only
-  reserved so far (`src/maintenance/maintenance-module.ts`).
-- [playbook-9][low] Sign with a key per area on the server (`HUB_ERRORS_SIGNING_KEY`, `HUB_LOGGER_SIGNING_KEY`,
-  ...) like the services can verify per area; the server signs everything with `HUB_SIGNING_KEY`.
-
 ### From the notes (user, 2026-11-17)
 
 - [playbook-5][low] Load **`@leyyo/app-otel`** in the playbook services (y:inf; deep audit, group 10).
@@ -1429,11 +1423,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 ### Stores (the user, 2026-12-07)
 
 ## pubsub
-
-- [pubsub-186][low] Add push delivery to pubsub-mono as broker-mono has it since 2026-11-28
-  (`docs/edge.md` E10; broker's `listeners.useMode('push')`, `listeners.deliver`, `DeliveryOutcome`,
-  `RetryMode`; queue's `workers.deliver`), following the shared messaging rules; mqtt has no push
-  model.
 
 ### From the notes (user, 2026-11-17)
 
