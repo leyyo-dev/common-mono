@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.79 (2026-12-17)
+
+bodyMediaTypes of RouteDoc (entity-37)
+
 ## 2.0.78 (2026-12-17)
 
 Add plan.authorize, patternSafety, CallRequest.isTls and $internal log params

@@ -264,6 +264,12 @@ export interface RouteDocOptions {
    * itself: camelCase names, JSON values (`{ lookupTree: 'velo.catalog.Category' }`).
    */
   readonly leyyo?: Readonly<Record<string, unknown>>;
+  /**
+   * The media types the body is accepted in, in order of preference, each with the same schema
+   * (`['application/merge-patch+json', 'application/json']` for a PATCH, RFC 7396); without it the
+   * body is `application/json`.
+   */
+  readonly bodyMediaTypes?: readonly string[];
 }
 
 /** Whether a value is a plain object whose values pass `check`. */
@@ -277,6 +283,18 @@ function isRecordOf(value: unknown, check: (v: unknown) => boolean): boolean {
 }
 
 const CAMEL = /^[a-z][A-Za-z0-9]*$/;
+/** A media type without parameters: `type/subtype` of RFC 6838's restricted names. */
+const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/;
+
+/** Whether `value` is a non-empty list of distinct media types in lower case. */
+function isMediaTypeList(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    new Set(value).size === value.length &&
+    value.every((v) => typeof v === 'string' && MEDIA_TYPE.test(v))
+  );
+}
 
 const routeDocDef = builtin('leyyo.http.RouteDoc', () =>
   registry.define<RouteDocOptions>({
@@ -294,11 +312,12 @@ const routeDocDef = builtin('leyyo.http.RouteDoc', () =>
         (options.params !== undefined && !isRecordOf(options.params, isText)) ||
         (options.leyyo !== undefined &&
           (!isRecordOf(options.leyyo, () => true) ||
-            Object.keys(options.leyyo).some((k) => !CAMEL.test(k))))
+            Object.keys(options.leyyo).some((k) => !CAMEL.test(k)))) ||
+        (options.bodyMediaTypes !== undefined && !isMediaTypeList(options.bodyMediaTypes))
       ) {
         throw new DeveloperError(
           'leyyo.http.invalid-route-doc',
-          '@RouteDoc takes texts for the summary, the description and each parameter, and camelCase names for x-leyyo',
+          '@RouteDoc takes texts for the summary, the description and each parameter, camelCase names for x-leyyo and distinct lower-case media types for the body',
           {
             hint: 'A route doc only describes the route in an API document; every text is a non-empty string.',
             fix: "@RouteDoc({ summary: 'One level of the tree', params: { parentId: 'The node whose children are wanted' }, leyyo: { lookupTree: 'velo.catalog.Category' } })",
@@ -315,7 +334,8 @@ const routeDocDef = builtin('leyyo.http.RouteDoc', () =>
  * only; nothing that runs reads it. In an application, `@Summary` and `@Description` of
  * `@leyyo/doc` say the same and win over it.
  * @throws {DeveloperError} `leyyo.http.invalid-route-doc`: an empty text, a parameter text that
- * is no string, or an `x-leyyo` name that is not camelCase.
+ * is no string, an `x-leyyo` name that is not camelCase, or `bodyMediaTypes` that is empty, repeats
+ * a type or holds one that is not `type/subtype` in lower case.
  */
 export const RouteDoc = routeDocDef.factory((options: RouteDocOptions) =>
   routeDocDef.decorate(options),

@@ -873,7 +873,6 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 - [entity-37][low] Finish the PATCH routes after JSON Merge Patch (RFC 7396, done 2026-12-16: `Repo.merge`, `application/merge-patch+json`, 415 with `Accept-Patch` for other media types):
   - A merge-patch input type in `@leyyo/core` (a deep partial with `| null`), so a patch of a nested class with required fields (`{ address: { city } }`) is not refused with 422 by the route before the merge.
-  - A media-types option on `RouteDocOptions` (leyyo/http-mono common-http) and its support in leyyo/doc-mono, so `requestBody` lists `application/merge-patch+json`; today it is in the description and `x-leyyo.patchMediaTypes` only.
   - `@Remote` clients and the GraphQL `patch` of leyyo/graphql-mono on `Repo.merge`.
   - JSON Patch (RFC 6902, an array body), last.
 

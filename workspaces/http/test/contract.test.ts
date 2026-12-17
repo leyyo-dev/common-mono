@@ -35,6 +35,7 @@ import {
   joinPath,
   PAGE_LIMITS,
   PageQuery,
+  Patch,
   Path,
   Post,
   Query,
@@ -771,6 +772,32 @@ describe('route doc and list actions', () => {
       testTool.codeOf(() => RouteDoc({ leyyo: { 'lookup-tree': 'x' } })),
       'leyyo.http.invalid-route-doc',
     );
+  });
+
+  test('[common-t1981] @RouteDoc names the media types of the body in order; an empty, repeated or malformed list is refused', () => {
+    class PatchApi {
+      @Patch('/:id')
+      @RouteDoc({ bodyMediaTypes: ['application/merge-patch+json', 'application/json'] })
+      @Input(PageQuery)
+      change(input: PageQuery): Promise<HttpList<string>> {
+        return contract(input);
+      }
+    }
+    testMatch.same(routesOf(PatchApi)[0]?.doc, {
+      bodyMediaTypes: ['application/merge-patch+json', 'application/json'],
+    });
+    for (const bodyMediaTypes of [
+      [],
+      ['application/json', 'application/json'],
+      ['application/json; charset=utf-8'],
+      ['Application/JSON'],
+      ['json'],
+    ]) {
+      assert.equal(
+        testTool.codeOf(() => RouteDoc({ bodyMediaTypes })),
+        'leyyo.http.invalid-route-doc',
+      );
+    }
   });
 
   test('[common-t1818] a list carries its own actions only when given; its JSON leaves them out otherwise', () => {
