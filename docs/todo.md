@@ -541,7 +541,6 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 Postponed on 2026-11-01 while designing (see `design.md`).
 
 - [entity-746][acc] Run `recordStoreSuite` of `@leyyo/record-testing` and the feature store suites on it (webhook, lock, caller idempotency and sessions, scheduler, delayed, file-chunked, flow) on Cosmos DB, Firestore and DynamoDB once an account is at hand (`DOCUMENT_COSMOS_*`, the Firestore and DynamoDB keys); memory, PostgreSQL, MySQL, SQL Server, Oracle, MongoDB and Couchbase pass (2026-12-02). Then drop their "not yet run" notes in the READMEs of the record stores. (Was entity-712.)
-- [entity-654][low] Fill `UnitDimension` (`@leyyo/entity-types`, a placeholder since 2026-11-30, the user): a decorator like `@Exchange` that stores a quantity in every unit of its kind (`{ unit, quantity, values }`, no day of rates: units convert at fixed factors), with the unit lists and their factors (weight, length, volume, ...).
 - [entity-648][low] Decide the edge side of entity-mono's loops and stores (2026-11-28:
   `connectionScope` and `EntityLoop.tick` on `scheduledRounds` are built): under
   `isolateBackgroundWorkHost`, should started loops (outbox relay, trash purge) still run their own
@@ -610,10 +609,6 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 #### Records contract (the user, 2026-12-07)
 
 - [record-16][np] Add `@leyyo/record-firebird` to leyyo/record-mono on `@leyyo/sql-firebird` (sql-387) once Firebird ships JSON functions (the user, 2026-12-16). Firebird 5 has no JSON type and no JSON functions, so a condition or an index on a property of the stored JSON is not possible; `JSON_VALUE`, `JSON_QUERY`, `JSON_EXISTS` and `JSON_TABLE` are pull requests for Firebird 6 (JSON kept as text), not confirmed released (checked 2026-12-16). With them, the store keeps the `(key, value, cas)` table of the other SQL stores and indexes properties with `COMPUTED BY` indexes. A store on Firebird 5 that scans every query in the process (no property or unique indexes) was weighed and turned down; it waits for Firebird 6 (the user, 2026-12-17).
-- [entity-943][low] Give the GraphQL lists of `@leyyo/entity-graphql` page tokens (`pageToken` and `count`, as
-  the HTTP lists have since 2026-12-18, `pag.7`, Google AIP-158): today `list`, `filter` and
-  `lookups` strip `nextPageToken`, and the schema shows the field always empty; and `count=false`
-  on reports, which still always answer `total`.
 
 ### error
 
@@ -625,7 +620,9 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
 - [error-4][low] Add Airbrake `@leyyo/error-airbrake` (`@airbrake/node`, the notice API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a local Errbit, which takes the same API and runs from Docker (`errbit/errbit` with MongoDB, the `ly-mongo` container), so no account is needed; add it to the ly-* containers of leyyo/docker-compose.
 - [error-5][acc] Add Raygun `@leyyo/error-raygun` (`raygun`, the crash reporting API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-6][acc] Add AppSignal `@leyyo/error-appsignal` (`@appsignal/nodejs`, its error reporting without its own instrumentation) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
-- [error-7][low] Add Elastic APM `@leyyo/error-elastic` (the APM server's intake API for errors; Elastic's OTLP path carries spans, not grouped errors) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a local APM Server and Elasticsearch from their official Docker images, so no account is needed; add them to the ly-* containers of leyyo/docker-compose.
+- [error-7][low] Add the APM Server and Elasticsearch of `@leyyo/error-elastic` (built 2026-12-18,
+  tested against a fake intake server) to the ly-* containers of leyyo/docker-compose, and run the
+  driver against them once.
 - [error-8][acc] Add Azure Application Insights `@leyyo/error-azure` (exception telemetry through the Azure Monitor exporter or the ingestion API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-9][acc] Add Google Cloud Error Reporting `@leyyo/error-gcp` (`@google-cloud/error-reporting`, or a log entry of the reported-error form) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-10][low] Add Exceptionless `@leyyo/error-exceptionless` (`@exceptionless/node`) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a local server: Exceptionless is self-hosted from its Docker image (`exceptionless/exceptionless`), so no account is needed; add it to the ly-* containers of leyyo/docker-compose.
@@ -700,6 +697,10 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     transaction, and `run(query)` as the escape hatch.
   - Edge properties are filterable in every walk (an owner, an expiry), since products scope
     their graphs by them.
+- [graphdb-207][low] Move `graphHttp` of the ArcadeDB and Neptune drivers from the `http-client` provider onto
+  `HttpClient` of `@leyyo/http`, which has what they need since 2026-12-18 (http-10): a `signer`
+  (`awsSigV4Signer` of `@leyyo/http-signers` for Neptune) and `shouldReturnErrorStatus`, so the
+  drivers map the database's own answer (htp.6.2, htp.6.4).
 
 ### grpc
 
@@ -730,13 +731,6 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 ### http
 
 #### Later
-
-- [http-10][low] Let `HttpClient` carry requests that graphdb-mono's ArcadeDB and Neptune drivers need
-  (2026-11-16), so `graphHttp` moves from the `http-client` provider onto `HttpClient`: a request
-  signer or an own `Authorization` scheme (Neptune signs with SigV4; htp.5.2 reserves the header
-  and only `Bearer` and `Basic` are written), and a raw-reply mode that returns an error status
-  with its body instead of an `HttpError` (the drivers map the database's own answer; htp.6.2,
-  htp.6.4).
 
 #### Security review (common-221, part 2, 2026-12-02)
 
@@ -982,16 +976,12 @@ attached like a data source, several by name; queue and entity move onto it, ent
 - [playbook-3][low] **Persistence**: everything is in memory and one process serves everything. A real
   server keeps the registry and the channels in a store and shares the shared-poll cursors between
   its replicas.
-- [playbook-4][low] **Kafka**: the broker side supports NATS and RabbitMQ; Kafka (`@leyyo/broker-kafka`)
-  needs its native module, left out for now.
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
 
 Same phase as playbook-1; no level yet (the user: "same phase as playbook, not now").
 
 #### From the notes (user, 2026-11-17)
-
-- [playbook-5][low] Load **`@leyyo/app-otel`** in the playbook services (y:inf; deep audit, group 10).
 
 ### protect
 
@@ -1022,7 +1012,6 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
 #### From the NestJS comparison, part 2 (user, 2026-11-22)
 
 - [protect-45][low] Let encrypted fields be searched: a blind index (an HMAC of the value under a key of the ring) next to an `@Encrypted` field that is marked searchable, with leyyo/entity-mono.
-- [protect-47][low] Add `@leyyo/protect-sql`: a key store on a SQL pool with its own host ordered after the pool and its migrations and before `ProtectionHost`, as `@leyyo/protect-entity` does for entity stores; today the application writes that host itself (README "A store of your own", 2026-11-25).
 
 #### Security review (common-221, 2026-11-27)
 
@@ -1064,13 +1053,12 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 - [rule-10][low] Add the new format types and their validators (split from rule-9, user, 2026-11-17;
   the dot-part names `DotParts`, `KafkaTopic`, `ConsumerGroup`, `I18nKey`, `RedisKey`, `MetricName`
-  and `QualifiedName` done 2026-12-17), in this order:
-  - the basics (`Natural`, `Decimal<{ scale }>`, `Percent`, `Money` in minor units); safety
-    (`SafePath`: relative, no `..`; `FileName`; `Password<{ minLength, classes }>`; `Otp`); time
-    (`TimeZone`, `IsoDuration`, `YearMonth`, `UnixTimestamp`, `CronExpression`); identifiers
-    (`Ulid`, `Cuid2`, `NanoId`, `Slug`, `Urn`);
+  and `QualifiedName` done 2026-12-17; the basics, safety, time and identifiers done 2026-12-18),
+  in this order:
   - Everything of one country lives in one package of that country, its types, validators and
-    pipes together (user, 2026-11-17): `workspaces/tr` is `@leyyo/rule-tr` (`Tckn`, `Vkn` with their
+    pipes together (user, 2026-11-17; to decide first: whether `IsTckn` and `Tckn` leave
+    rule-validator and rule-types under a new FQN, whether `Tckn` has a canonical pipe, where the
+    generated tags of the package live): `workspaces/tr` is `@leyyo/rule-tr` (`Tckn`, `Vkn` with their
     check digits, `MersisNo`, their canonical pipes; personal data), FQNs `leyyo.rule.tr.*`; its
     types also in the dependency-free subpath `@leyyo/rule-tr/types` for `-types` packages and
     Angular. Another country is another workspace (`rule-de`, ...). Formats shared by countries
@@ -1808,10 +1796,10 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 - [template-1][low] Write the other engines of the `template` area as providers (moved from
   leyyo/common-mono's template-26 on 2026-11-13; `@leyyo/template` and `@leyyo/template-mustache`
-  are built), in this order: `@leyyo/template-nunjucks` (layouts, macros, filters),
-  `@leyyo/template-handlebars` (the `hbs` templates of NestJS projects move as they are),
-  `@leyyo/template-liquid` (templates edited by someone who is not a developer),
-  `@leyyo/template-pug`.
+  are built; Handlebars and Liquid built 2026-12-18): decide `@leyyo/template-nunjucks` (no
+  sandbox; its docs call templates of users unsafe: allow it for templates of developers only, or
+  patch its property lookup) and `@leyyo/template-pug` (its templates run any JavaScript, as EJS and
+  Eta, so dropping it is proposed).
   - No EJS and no Eta (decided 2026-11-10): their templates run any JavaScript; a template gets
     only the data it is given.
   - Each one escapes HTML by default and gives the helpers of `TemplateHelpers` (`t`, `date`,
