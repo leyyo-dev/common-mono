@@ -2386,11 +2386,9 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ## test
 
-- [test-153][low] Run the lazy part of `dataSourceContractSuite` (`lazy: { setup, native, hold }`,
-  test-mono 2026-11-27) in every data-source area that opens on first use (graphdb, search,
-  timeseries, columnar, widecolumn, bucket, llm, vector, document, cache, broker, ...), trimming the
-  area's own lazy tests to what stays area-specific; add an optional `listen` part for held
-  listeners.
+- [test-153][low] Add an optional `listen` part to `dataSourceContractSuite` for listeners held
+  until a connection opens (subscribers of broker, mqtt, pubsub and queue), and move the areas'
+  own held-listener tests onto it (the `lazy` part runs in every area since 2026-12-17).
 
 ### Next
 
