@@ -304,12 +304,11 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
     },
   );
   const byName = new Map(fields.map((f) => [f.name, f]));
-  /** Checks a value against the rules of its field and casts it; writes nothing. */
-  const check = (
-    name: string,
-    value: unknown,
-    isInbound = false,
-  ): { field: AslField; value: unknown } => {
+  /**
+   * Checks a value against the rules of its field and answers it cast; writes nothing. The value
+   * alone, no object a field: `setAll` runs on every call (common-1892).
+   */
+  const fieldOf = (name: string): AslField => {
     const field = byName.get(name);
     if (field === undefined) {
       const unknown = `${fqn}.${name}`;
@@ -319,6 +318,10 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
         fix: `Add ${name} to the schema of defineAslRules('${fqn}', { ... }), or check the field name.`,
       });
     }
+    return field;
+  };
+  const check = (field: AslField, value: unknown, isInbound = false): unknown => {
+    const name = field.name;
     // The field's FQN, made once with its token: a call sets fields on every request.
     const where = field.token.fqn;
     if (asl.kind === undefined) {
@@ -380,7 +383,7 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
         },
       );
     }
-    return { field, value: casted };
+    return casted;
   };
   const write = (field: AslField, value: unknown): void => {
     asl.set(field.token, value);
@@ -393,17 +396,22 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
     tokens: Object.freeze(Object.fromEntries(fields.map((f) => [f.name, f.token]))) as never,
     fields: Object.freeze(fields),
     set(name, value) {
-      const checked = check(name, value);
-      write(checked.field, checked.value);
+      const field = fieldOf(name);
+      write(field, check(field, value));
     },
     setAll(values) {
       // Every value is checked before the first is written, so a wrong one writes nothing.
-      const checked: { field: AslField; value: unknown }[] = [];
-      for (const name in values) {
-        checked.push(check(name, (values as Record<string, unknown>)[name]));
+      const record = values as Record<string, unknown>;
+      const checked: AslField[] = [];
+      const casts: unknown[] = [];
+      for (const name in record) {
+        const field = fieldOf(name);
+        checked.push(field);
+        casts.push(check(field, record[name]));
       }
-      for (const item of checked) {
-        write(item.field, item.value);
+      let index = 0;
+      for (const field of checked) {
+        write(field, casts[index++]);
       }
     },
   };
@@ -427,12 +435,9 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
       propagated.push({
         field,
         suggest: (value) => {
-          const checked = check(field.name, value, true);
+          const checked = check(field, value, true);
           const filter = inboundFilters.get(field.token);
-          const kept =
-            filter === undefined || checked.value === undefined
-              ? checked.value
-              : filter(checked.value);
+          const kept = filter === undefined || checked === undefined ? checked : filter(checked);
           if (kept !== undefined) {
             asl.$leyyo.suggest(field.token, kept);
           }

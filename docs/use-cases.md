@@ -968,8 +968,12 @@ export class UnitOfWork implements CallScoped {
   work runs in a fork of the active context (the caller's identity, roles and tenant stay) with
   instances of its own: one part of a call that goes on later, such as an event of a GraphQL
   subscription (2026-12-02, review 13b-19; common-t1636).
+- A request starts with no context of the code that started the server: a `node:http` or Fastify
+  server listens outside the lifecycle hook that attached it, so no request sees the app's
+  context values, the hook's clock or another library's store, and none copies them into its own
+  context (common-1892, 2026-12-18).
 
-**common-u181** common-t278, common-t279, common-t285, common-t289, graphql-t64, test-t44
+**common-u181** common-t278, common-t279, common-t285, common-t289, graphql-t64, test-t44, server-t638
 
 **common-e1236** common-t280, common-t281, common-t284
 

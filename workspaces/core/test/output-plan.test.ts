@@ -369,6 +369,30 @@ describe('compiled output plans', () => {
     assert.equal(PlanPiped.name, 'PlanPiped');
   });
 
+  test('[common-t2013] the steps kept per view answer each view with its own fields, also for a list of two classes', () => {
+    const viewed = { name: 'n', detail: 'd' };
+    const full: ViewOptions = { view: 'full', viewSet: PlanView };
+    // Alternated, so each answer reads what the one before it kept.
+    for (let round = 0; round < 3; round++) {
+      testMatch.same(planned(viewed, 'test.plan.Viewed', full), { name: 'n', detail: 'd' });
+      testMatch.same(planned(viewed, 'test.plan.Viewed'), { name: 'n' });
+      testMatch.same(planned(viewed, 'test.plan.Viewed', { view: 'short', viewSet: PlanView }), {
+        name: 'n',
+      });
+    }
+    const parts = [
+      { sku: 'a', price: { cents: 5, note: null }, flags: [] },
+      { sku: 'b', flags: [true] },
+      { sku: 'c', price: { cents: 7, note: 'x' }, flags: [] },
+    ];
+    for (let round = 0; round < 2; round++) {
+      assert.equal(
+        JSON.stringify(planned(parts, 'test.plan.Part[]')),
+        JSON.stringify(generic(parts, 'test.plan.Part[]')),
+      );
+    }
+  });
+
   test('[common-t1804] an answer takes a text or a number that breaks PlainText or Integer, as it is', () => {
     const value = { sku: ' ', price: { cents: 2.5, note: null }, flags: [] };
     // The input refuses both; the answer keeps them (01b-02), through the plan and the pipeline.

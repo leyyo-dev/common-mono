@@ -35,6 +35,12 @@ export function linkReplacement(original: object, replacement: object): void {
 
 /** Follows the chain to its end (for A → B → C, A resolves to C) and shortens the path. */
 export function resolveForward<T extends object>(target: T): T {
+  // Most targets are replaced by nothing: no arrays for them, a lookup runs many times a call
+  // (common-1892).
+  const first = replacedBy.get(target);
+  if (first === undefined) {
+    return target;
+  }
   let current: object = target;
   const visited: object[] = [];
   for (let next = replacedBy.get(current); next !== undefined; next = replacedBy.get(current)) {

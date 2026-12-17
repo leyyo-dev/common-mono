@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.261 (2026-12-18)
+
+Split hub.ts; cut the per-request garbage of core (common-2007, common-1892, common-1893)
+
 ## 2.0.260 (2026-12-18)
 
 One data-source pool in core (common-1980, sql-315); @InputFor: an input type per media type (common-1987); the todo in three phases

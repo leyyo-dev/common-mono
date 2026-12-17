@@ -127,6 +127,13 @@ function literalsOf(spec: FieldSpec): readonly VariantValue[] | undefined {
   return values;
 }
 
+/**
+ * How many times the rules changed; the output plan keeps what it resolved per class until they
+ * change (common-1892).
+ * @internal
+ */
+export const variantChanges = { count: 0 };
+
 class VariantsImpl implements Variants {
   /** By member name: the values of each field that name it. */
   private readonly _values = new Map<string, Map<string, Set<VariantValue>>>();
@@ -195,6 +202,7 @@ class VariantsImpl implements Variants {
       this._values.set(name, fields);
     }
     this._resolutions = new WeakMap();
+    variantChanges.count++;
   }
 
   defineKeys(map: Readonly<Record<string, VariantMember>>): void {
@@ -220,6 +228,7 @@ class VariantsImpl implements Variants {
       this._keys.set(name, keys);
     }
     this._resolutions = new WeakMap();
+    variantChanges.count++;
   }
 
   of(type: VariantMember): readonly VariantRule[] {
@@ -262,6 +271,7 @@ class VariantsImpl implements Variants {
       this._keys.delete(name);
     }
     this._resolutions = new WeakMap();
+    variantChanges.count++;
   }
 
   /** Refuses a registration after the lifecycle locked. */

@@ -107,6 +107,18 @@ export class CallInstances {
     return failures;
   }
 
+  /**
+   * Ends a call that created no instance, at once: `true` when it did (later instances are
+   * refused as after `release`), `false` when it has instances to release (common-1892).
+   */
+  endIfEmpty(): boolean {
+    if (this._items.length > 0 && !this._isReleased) {
+      return false;
+    }
+    this._isReleased = true;
+    return true;
+  }
+
   /** Runs `release` of every instance in reverse order, every one; answers the failures. */
   async release(): Promise<unknown[]> {
     if (this._isReleased) {

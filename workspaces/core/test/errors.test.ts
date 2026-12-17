@@ -351,6 +351,22 @@ describe('stack', () => {
     assert.match(stack, /\nCaused by: Error: connect ECONNREFUSED\n/);
   });
 
+  test('[common-t2014] a new error captures its stack once, from where it was made, and leaves the stack limit as it was', () => {
+    const limit = Error.stackTraceLimit;
+    function makeGone(): GoneError {
+      return new GoneError();
+    }
+    const error = makeGone();
+    assert.equal(Error.stackTraceLimit, limit);
+    const stack = error.stack ?? '';
+    assert.match(stack, /^GoneError: Resource is gone\n {4}at /);
+    assert.match(stack, /at makeGone/);
+    assert.doesNotMatch(stack, /at new BaseError|at new GoneError/);
+    const revived = ServiceError.from(new Error('lost'));
+    assert.equal(Error.stackTraceLimit, limit);
+    assert.match(revived.stack ?? '', /^ServiceError: lost\n {4}at /);
+  });
+
   test('[common-t566] the wrap point shows up in the stack, the from frame does not', () => {
     const stack = makeChain().stack ?? '';
     assert.match(stack, /at controllerGet/);

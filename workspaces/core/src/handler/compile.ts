@@ -444,7 +444,11 @@ export function compileHandler(
     // Passed inline, so the bundle does not name a new closure on every call (server-532).
     const result = await chain(callInterceptors, ctx, async (): Promise<unknown> => {
       for (const m of requestChecks) {
-        await m.def.$leyyo.enforce(ctx, m.options, m.use);
+        // A check that answered at once costs no turn (common-1892).
+        const checking = m.def.$leyyo.enforce(ctx, m.options, m.use);
+        if (checking !== undefined) {
+          await checking;
+        }
       }
       const inputType = isNoInput || options.streamInput === true ? undefined : inputTypeOf(ctx);
       ctx.$leyyo.setInput(
@@ -461,7 +465,10 @@ export function compileHandler(
           await m.def.invoke(ctx, m.options, undefined, m.use);
         }
         for (const m of inputChecks) {
-          await m.def.$leyyo.enforce(ctx, m.options, m.use);
+          const checking = m.def.$leyyo.enforce(ctx, m.options, m.use);
+          if (checking !== undefined) {
+            await checking;
+          }
         }
         issues.throwIfAny(() => {
           const node = inputType?.node ?? inputNodeOf();
@@ -474,6 +481,13 @@ export function compileHandler(
       }
       const instance = container.get(cls) as Record<string, unknown>;
       const handler = instance[member] as Handler;
+      if (handlerInterceptors.length === 0) {
+        // Nothing wraps the handler: it starts at once, without the closures, the promise and the
+        // turn of a chain; awaited, not returned, which costs two turns more (common-1892).
+        const started = startHandler(handler, instance, ctx);
+        runs.set(ctx, started);
+        return await started;
+      }
       return chain(handlerInterceptors, ctx, () => {
         const running = Promise.resolve().then(() => handler.call(instance, ctx.input, ctx));
         runs.set(ctx, running);
@@ -674,8 +688,8 @@ async function invokeCall(
   } catch (e) {
     result = call.failWith(e);
   }
-  const deferred = options.deferRelease === true ? { release: call.release.bind(call) } : {};
   if (result.ok && result.stream !== undefined) {
+    const deferred = options.deferRelease === true ? { release: call.release.bind(call) } : {};
     // The call ends with its stream: the outcome, the log and the duration come then, in
     // the call's context, which the stream keeps while the transport reads it.
     const stream = followStream(
@@ -695,12 +709,18 @@ async function invokeCall(
       ...deferred,
     };
   }
-  const ended = await call.settle(result);
-  const outcome = { ...ended, ...call.finish(ended) };
-  if (options.deferRelease !== true) {
+  // A call without call-scoped instances settles and releases at once, without a promise or a
+  // turn each, and its answer is one object (common-1892).
+  const settling = call.settle(result);
+  const ended = settling instanceof Promise ? await settling : settling;
+  const { durationMs, durationKind } = call.finish(ended);
+  if (options.deferRelease === true) {
+    return { ...ended, durationMs, durationKind, release: call.release.bind(call) };
+  }
+  if (!call.releaseIfEmpty()) {
     await call.release();
   }
-  return { ...outcome, ...deferred };
+  return { ...ended, durationMs, durationKind };
 }
 
 /** The steps of one call after its handler ran: settle, log, report and release. */
@@ -728,8 +748,11 @@ class HandlerCall {
     );
   }
 
-  /** `complete` or `fail` of the call-scoped instances; a failing `complete` fails the call. */
-  async settle(ended: HandlerResult): Promise<HandlerResult> {
+  /**
+   * `complete` or `fail` of the call-scoped instances; a failing `complete` fails the call. At
+   * once, without a promise, when the call has none.
+   */
+  settle(ended: HandlerResult): HandlerResult | Promise<HandlerResult> {
     const calls = this._calls;
     if (!ended.ok) {
       this._ctx.$leyyo.abort(ended.error);
@@ -737,6 +760,11 @@ class HandlerCall {
     if (calls === undefined || calls.size === 0) {
       return ended;
     }
+    return this._settleWith(ended, calls);
+  }
+
+  /** `settle` of a call with call-scoped instances. */
+  private async _settleWith(ended: HandlerResult, calls: CallInstances): Promise<HandlerResult> {
     const { log, where, runs } = this._shared;
     if (!ended.ok) {
       // An interceptor (a @Timeout) answered while the handler still runs: its instances
@@ -755,6 +783,11 @@ class HandlerCall {
       log.error('call-scoped fail failed', BaseError.cast(failure), { target: where });
     }
     return ended;
+  }
+
+  /** Ends a call that has no call-scoped instance at once; `false` when `release` must run. */
+  releaseIfEmpty(): boolean {
+    return this._calls?.endIfEmpty() ?? true;
   }
 
   /** `release` of the call-scoped instances, every one; failures are logged. */
@@ -887,6 +920,26 @@ class HandlerCall {
     }
     return { durationMs, durationKind };
   }
+}
+
+/** Starts a handler; a synchronous throw becomes the rejection of its promise. */
+function startHandler(
+  handler: Handler,
+  instance: Record<string, unknown>,
+  ctx: HandlerContext,
+): Promise<unknown> {
+  try {
+    return Promise.resolve(handler.call(instance, ctx.input, ctx));
+  } catch (e) {
+    return rejectWith(e);
+  }
+}
+
+/** A promise rejected with what a handler threw, as it was thrown. */
+function rejectWith(thrown: unknown): Promise<never> {
+  return Promise.resolve().then(() => {
+    throw thrown;
+  });
 }
 
 /** `call` wrapped by the interceptors, the first one outermost. */

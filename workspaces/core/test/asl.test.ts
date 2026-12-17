@@ -175,6 +175,27 @@ describe('contexts', () => {
     );
   });
 
+  test('[common-t2011] outside a context a read or a write still names its key; a run without values runs its work as it is', () => {
+    for (const run of [
+      () => {
+        asl.set(TENANT, 'x');
+      },
+      () => asl.get(TENANT),
+      () => asl.memo(TENANT, () => 'x'),
+    ]) {
+      const error = testTool.errorOf(run);
+      assert.ok(error instanceof DeveloperError);
+      assert.equal(error.params['$code'], 'leyyo.core.asl.no-context');
+      assert.ok(error.message.includes(` ${TENANT.fqn} needs an active context`), error.message);
+    }
+    const answer = asl.run('http', () => {
+      asl.set(TENANT, 'inside');
+      return `${String(asl.kind)}:${String(asl.find(TENANT))}`;
+    });
+    assert.equal(answer, 'http:inside');
+    assert.equal(asl.find(TENANT), undefined);
+  });
+
   test('[common-t236] needs a context to write, binds callbacks, memoizes per context', async () => {
     assert.equal(
       testTool.codeOf(() => {

@@ -164,7 +164,7 @@ Cloudflare Workers (with `nodejs_compat`), Deno and Bun (the user, 2026-11-22): 
   loops and retries wait for `runDue`). `asl.defer` and `CallScope.defer` hand a call's work to
   the `waitUntil` its context was opened with (`RunOptions.waitUntil`, inherited by forks), else
   to the host. The core's loops and fire-and-forget calls moved onto it (`base.error.ts`,
-  `tracing.ts`, `hub.ts`, `endpoint-memory.ts`, `connections.ts`, `drop-report.ts`,
+  `tracing.ts`, `hub-retry.ts`, `endpoint-memory.ts`, `connections.ts`, `drop-report.ts`,
   `package-assets.ts`, `fqn.ts`); `lifecycle.stop()` waits for the pending deferred work before
   the shutdown hooks. The loops and timers of the other repositories followed (common-1549,
   below).

@@ -98,7 +98,8 @@ export class HandlerContext implements HandlerCall {
   readonly raw: unknown;
   /** `performance.now()` when the call started. */
   readonly startedAt: number;
-  private readonly _values = new Map<Token<unknown>, unknown>();
+  /** The values of a call without a call scope; made at the first `set` (common-1892). */
+  private _values: Map<Token<unknown>, unknown> | undefined;
   /** Values kept only in this handler context (`setLocal`). */
   private readonly _locals = new Map<Token<unknown>, unknown>();
   private _input: unknown;
@@ -124,7 +125,7 @@ export class HandlerContext implements HandlerCall {
   set<T>(key: Token<T>, value: T): void {
     const scope = activeScope();
     if (scope === undefined) {
-      this._values.set(key, value);
+      (this._values ??= new Map()).set(key, value);
     } else {
       scope.set(key, value);
     }
@@ -146,7 +147,7 @@ export class HandlerContext implements HandlerCall {
       return this._locals.get(key) as T;
     }
     const scope = activeScope();
-    return scope === undefined ? (this._values.get(key) as T | undefined) : scope.find(key);
+    return scope === undefined ? (this._values?.get(key) as T | undefined) : scope.find(key);
   }
 
   /**
@@ -156,7 +157,8 @@ export class HandlerContext implements HandlerCall {
   get<T>(key: Token<T>): T {
     const scope = activeScope();
     const isSet =
-      this._locals.has(key) || (scope === undefined ? this._values.has(key) : scope.has(key));
+      this._locals.has(key) ||
+      (scope === undefined ? this._values?.has(key) === true : scope.has(key));
     if (!isSet) {
       throw new DeveloperError(
         'leyyo.core.handler.missing-value',

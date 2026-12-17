@@ -5,7 +5,7 @@ import { resolveType } from '../types/type-registry.ts';
 import { isSentInResponse, type ViewOptions } from './output.ts';
 import { runPipes } from './input.ts';
 import { fieldsOf, isShape, REMOVE, type FieldSpec } from './rules.ts';
-import { variants } from './variants.ts';
+import { variantChanges, variants } from './variants.ts';
 
 /** Whether `value` is a plain object: `JSON.stringify` writes its own keys and nothing else. */
 function isPlainObject(value: object): boolean {
@@ -30,15 +30,30 @@ const MAX_DEPTH = 60;
 /** What one answer's steps share: its view options and what each class allows in it. */
 interface PlanRun {
   readonly options: ViewOptions;
-  /** The fields of each class this answer leaves out; `null` for a class the plan gives up. */
-  readonly hidden: Map<AnyClass, ReadonlySet<string> | null>;
+  /**
+   * The fields of each class this answer leaves out; `null` for a class the plan gives up. Made at
+   * the first class that is not kept resolved (common-1892).
+   */
+  hidden: Map<AnyClass, ReadonlySet<string> | null> | undefined;
   /**
    * The steps of the class the walk met last, resolved for this answer: the items of a list are
    * mostly of one class, so each item skips the plan and hidden lookups (server-534).
    */
-  last?: RunClass;
-  /** The resolved steps of every class (or generic use) the answer met; `null` where it gives up. */
-  readonly classes: Map<AnyClass | TypeNode, readonly RunStep[] | null>;
+  last?: RunClass | undefined;
+  /**
+   * The resolved steps of every class (or generic use) the answer met; `null` where it gives up.
+   * Made at the second class: one class is `last` (common-1892).
+   */
+  classes: Map<AnyClass | TypeNode, readonly RunStep[] | null> | undefined;
+}
+
+/**
+ * The steps of a plan resolved per view set and view, kept while no field guard decides per
+ * caller and the variant rules stay as they were (`count`, common-1892).
+ */
+interface ResolvedSteps {
+  readonly count: number;
+  readonly byViewSet: Map<unknown, Map<string | undefined, readonly RunStep[] | null>>;
 }
 
 /** The resolved steps of one class (or one use of a generic class) in an answer. */
@@ -103,6 +118,8 @@ class OutputPlanImpl implements OutputPlan {
   private readonly _classes = new WeakMap<AnyClass, ClassPlan | null>();
   /** The plan of each use of a generic DTO class (`HttpList<BikeDto>`), by its type node. */
   private readonly _uses = new WeakMap<TypeNode, ClassPlan | null>();
+  /** What each plan answers per view, made once instead of once per answer (common-1892). */
+  private readonly _resolved = new WeakMap<ClassPlan, ResolvedSteps>();
 
   body(value: unknown, node: TypeNode, options: ViewOptions): unknown {
     const step = this._stepOf(node);
@@ -111,7 +128,8 @@ class OutputPlanImpl implements OutputPlan {
     }
     let result: unknown;
     try {
-      result = step(value, { options, hidden: new Map(), classes: new Map() }, 0);
+      const run: PlanRun = { options, hidden: undefined, last: undefined, classes: undefined };
+      result = step(value, run, 0);
     } catch {
       // A developer error of a definition, a pipe that throws: the pipeline throws it again,
       // with the context it gives its errors.
@@ -352,10 +370,17 @@ class OutputPlanImpl implements OutputPlan {
     bindings?: ReadonlyMap<string, TypeNode>,
   ): readonly RunStep[] | null {
     const key = use ?? cls;
-    let steps = run.classes.get(key);
+    const last = run.last;
+    let steps = run.classes?.get(key);
     if (steps === undefined) {
       steps = this._resolve(cls, run, use, bindings);
-      run.classes.set(key, steps);
+      if (last !== undefined) {
+        // The class met before is kept with the new one; the first class needs no map.
+        run.classes ??= new Map([[last.use ?? last.cls, last.steps]]);
+        run.classes.set(key, steps);
+      } else if (steps === null) {
+        (run.classes ??= new Map()).set(key, steps);
+      }
     }
     if (steps !== null) {
       run.last = { cls, use, steps };
@@ -371,8 +396,36 @@ class OutputPlanImpl implements OutputPlan {
     bindings?: ReadonlyMap<string, TypeNode>,
   ): readonly RunStep[] | null {
     const plan = this._planOf(cls, use, bindings);
-    const hidden = plan === null ? null : this._hiddenOf(cls, plan, run);
-    if (plan === null || hidden === null) {
+    if (plan === null) {
+      return null;
+    }
+    if (fieldGuard.hasHook) {
+      // What the caller may see decides per answer.
+      return this._stepsFor(cls, plan, run);
+    }
+    const { view, viewSet } = run.options;
+    let resolved = this._resolved.get(plan);
+    if (resolved?.count !== variantChanges.count) {
+      resolved = { count: variantChanges.count, byViewSet: new Map() };
+      this._resolved.set(plan, resolved);
+    }
+    let byView = resolved.byViewSet.get(viewSet);
+    if (byView === undefined) {
+      byView = new Map();
+      resolved.byViewSet.set(viewSet, byView);
+    }
+    let steps = byView.get(view);
+    if (steps === undefined) {
+      steps = this._stepsFor(cls, plan, run);
+      byView.set(view, steps);
+    }
+    return steps;
+  }
+
+  /** The steps of `plan` with what this answer leaves out; `null` when the plan gives up. */
+  private _stepsFor(cls: AnyClass, plan: ClassPlan, run: PlanRun): readonly RunStep[] | null {
+    const hidden = this._hiddenOf(cls, plan, run);
+    if (hidden === null) {
       return null;
     }
     return plan.steps.map(({ name, step, check }) => {
@@ -526,7 +579,7 @@ class OutputPlanImpl implements OutputPlan {
    * field (`variants`), which `serialize` adds. Once per class per answer.
    */
   private _hiddenOf(cls: AnyClass, plan: ClassPlan, run: PlanRun): ReadonlySet<string> | null {
-    let hidden = run.hidden.get(cls);
+    let hidden = run.hidden?.get(cls);
     if (hidden === undefined) {
       if (variants.of(cls).some((r) => 'field' in r)) {
         hidden = null;
@@ -542,7 +595,7 @@ class OutputPlanImpl implements OutputPlan {
         }
         hidden = names;
       }
-      run.hidden.set(cls, hidden);
+      (run.hidden ??= new Map()).set(cls, hidden);
     }
     return hidden;
   }

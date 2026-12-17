@@ -121,6 +121,8 @@ Breaks anything: yes for the symbols exported today (`errorHub`, `localEvents`, 
 
 Recommendation: do it; it is the largest single saving and most of it has no outside user.
 
+Status 2026-12-18 (common-2007): `hub.ts` stays in core (option C of 2026-11-11: moving it would touch the tests of about ten repos), split by concern with the same exports: `hub.ts` (the `Hub` contract and `HubImpl`, which only delegates), `hub-area.ts` (the area types), `hub-area-runner.ts` (channels, resync, declarations, channel retries), `hub-topic-router.ts` (domain topics: needs, subscriptions, the topic types), `hub-signature-gate.ts` (the key check at start and the signature of downstream messages), `hub-call-guard.ts` (`HUB_CALL_TIMEOUT_MS`), `hub-retry.ts` and `hub-slots.ts` (a default and one per area).
+
 ## 2. Config engine: OTA, remote sources, audit (`config/`, 2,710 lines)
 
 Done on 2026-11-11, with the `onChange` model the user decided: changes while running, remote sources, rotation, the audit and the settings servers are in `@leyyo/app-config` of leyyo/app-mono; the core keeps the registration (`onChange`, `@OnConfigChange`, `@Sealed`, `validate`) and `config.$leyyo.useChanges()` / `settings.$leyyo.useChanges()`. `@Settings` and `settings.get` stay in the core (used by entity-mono, i18n-mono, test-mono, cli-mono).
@@ -191,6 +193,8 @@ Breaks: many monos use at least `@Url`/`@Port`; they would add a dependency. The
 
 Recommendation: leave for later; first move only `mapped` and rule sets (few users), keep the validators.
 
+Status 2026-12-18 (common-2007): not moved. `mapped` and the rule sets now have users in `cli-mono`, `doc-mono`, `entity-mono`, `rule-mono` and the `nest-vs-leyyo-mono` samples, so a move breaks five repos (`prd.3.3`); it stays until the user decides it.
+
 ## 7. Tracing, propagation, correlation settings (`asl/`)
 
 What it is: `tracing.ts` (162; the tracer contract that `@leyyo/app-otel` plugs), `propagation.ts` (107; W3C baggage), `correlation.ts` (144; header name settings, `CORRELATION=off`), `call-attributes.ts` (74).
@@ -200,6 +204,8 @@ Who uses it: `tracing` and `baggage` in `http`, `grpc`, `server`, `websocket` an
 `tracing.ts` is already the contract-plus-silent-default shape and stays as it is. `propagation.ts` and the header settings of `correlation.ts` can move to `@leyyo/app-otel`, but transports call them directly, so they would need a hook (`propagate(headers)`) first.
 
 Recommendation: keep `tracing.ts`; move propagation later behind a hook. Low saving, so low priority.
+
+Status 2026-12-18 (common-2007): not moved. `propagation.ts` grew into the trust contract of every inbound transport (`fromInbound`, `isTrusted`, `trustCaller`, `isFromPlatform`; common-1777, common-1900), which the security area and every transport call, and its `traceparent` part already goes through the `tracing` plug. It is core's contract now, as the threshold above says (about 30%), and stays.
 
 ## 8. HTTP-status error catalog (`errors/http.errors.ts`, 391)
 

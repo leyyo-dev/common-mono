@@ -5,6 +5,7 @@ import {
   defineEnricher,
   defineInterceptor,
   ForbiddenError,
+  HandlerContext,
   middlewareChains,
   PipelineSettings,
   token,
@@ -128,5 +129,31 @@ describe('the middleware of an outgoing call', () => {
       testTool.codeOf(() => middlewareChains.compile(WrongRemote, 'get', 'http-client')),
       'leyyo.core.middleware.wrong-context',
     );
+  });
+});
+
+describe('enforcing a check', () => {
+  test('[common-t2012] a check that answers at once is enforced without a promise; an async one through its promise', async () => {
+    const atOnceDef = defineCheck<boolean>({
+      fqn: 'middleware-chain-test.AtOnce',
+      contexts: ['http'],
+      failure: ForbiddenError,
+    });
+    atOnceDef.setCallback((_ctx, isAllowed) => isAllowed);
+    const laterDef = defineCheck<boolean>({
+      fqn: 'middleware-chain-test.Later',
+      contexts: ['http'],
+      failure: ForbiddenError,
+    });
+    laterDef.setCallback((_ctx, isAllowed) => Promise.resolve(isAllowed));
+    const ctx = new HandlerContext({ context: 'http', host: OrderRemote, member: 'x', raw: 1 });
+    assert.equal(atOnceDef.$leyyo.enforce(ctx, true), undefined);
+    assert.ok(
+      testTool.errorOf(() => atOnceDef.$leyyo.enforce(ctx, false)) instanceof ForbiddenError,
+    );
+    const passing = laterDef.$leyyo.enforce(ctx, true);
+    assert.ok(passing instanceof Promise);
+    await passing;
+    await assert.rejects(Promise.resolve(laterDef.$leyyo.enforce(ctx, false)), ForbiddenError);
   });
 });

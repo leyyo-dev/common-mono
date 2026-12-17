@@ -117,7 +117,15 @@ export function createError<T extends BaseError>(
   params?: ErrorParams,
   boundary: StackBoundary = createError,
 ): T {
-  const err = Reflect.construct(Error, [message ?? ctor.defMessage ?? ''], ctor) as T;
+  // Without the native stack, as in the constructor: `initializeError` captures its own.
+  const limit = Error.stackTraceLimit;
+  Error.stackTraceLimit = 0;
+  let err: T;
+  try {
+    err = Reflect.construct(Error, [message ?? ctor.defMessage ?? ''], ctor) as T;
+  } finally {
+    Error.stackTraceLimit = limit;
+  }
   initializeError(err, ctor, params, boundary);
   return err;
 }
@@ -168,7 +176,15 @@ export class BaseError extends Error {
   constructor(params?: ErrorParams);
   constructor(messageOrParams?: string | ErrorParams, params?: ErrorParams) {
     const [message, ownParams] = paramTool.splitArgs(messageOrParams, params);
-    super(message ?? new.target.defMessage ?? '');
+    // The stack is captured once, lazily shaped by `initializeError`; the native one of `Error`
+    // was captured too and thrown away, the dearest part of a new error (common-1892).
+    const limit = Error.stackTraceLimit;
+    Error.stackTraceLimit = 0;
+    try {
+      super(message ?? new.target.defMessage ?? '');
+    } finally {
+      Error.stackTraceLimit = limit;
+    }
     initializeError(this, new.target, ownParams, new.target);
     tellWatcher(this);
   }
@@ -368,19 +384,28 @@ function isSameShallow(
 
 /** The params of an error masked, the reserved `$` params as they are. */
 function maskParams(params: ErrorParams): ErrorParams {
-  const reserved = Object.fromEntries(
-    Object.entries(params).filter(([key]) => key.startsWith('$')),
-  );
-  if (publicMasker === undefined || Object.keys(params).every((key) => key.startsWith('$'))) {
+  const keys = Object.keys(params);
+  if (publicMasker === undefined || keys.every((key) => key.startsWith('$'))) {
     return { ...params };
   }
   // Masked as they are, never spread first: params given as a DTO keep the masks of its class.
   const masked = publicMasker(params);
-  const own =
-    typeof masked === 'object' && masked !== null
-      ? Object.fromEntries(Object.entries(masked).filter(([key]) => !key.startsWith('$')))
-      : {};
-  return { ...own, ...reserved };
+  // In loops, without the entry arrays of `entries`, `filter` and `fromEntries` (common-1892).
+  const result: ErrorParams = {};
+  if (typeof masked === 'object' && masked !== null) {
+    const values = masked as Record<string, unknown>;
+    for (const key of Object.keys(values)) {
+      if (!key.startsWith('$')) {
+        setOwn(result, key, values[key]);
+      }
+    }
+  }
+  for (const key of keys) {
+    if (key.startsWith('$')) {
+      setOwn(result, key, params[key]);
+    }
+  }
+  return result;
 }
 
 /**
@@ -388,9 +413,14 @@ function maskParams(params: ErrorParams): ErrorParams {
  * which belong to the error and stay on the server (history-40, entity-598).
  */
 function wireParamsOf(params: ErrorParams): ErrorParams {
-  return Object.fromEntries(
-    Object.entries(publicParamsOf(params)).filter(([key]) => !key.startsWith('$')),
-  );
+  const masked = maskedEntryOf(params).result;
+  const wire: ErrorParams = {};
+  for (const key of Object.keys(masked)) {
+    if (!key.startsWith('$')) {
+      setOwn(wire, key, masked[key]);
+    }
+  }
+  return wire;
 }
 
 /** Own properties of a wrapped error that are not copied into sensitive. */

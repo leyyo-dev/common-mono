@@ -136,7 +136,7 @@ export class Asl implements CallScope {
       },
       isFrozen: (key) => this._storage.getStore()?.frozen?.has(key) ?? false,
       suggest: (key, value) => {
-        (this._frame(`suggest ${key.fqn}`).inbound ??= new Map()).set(key, value);
+        (this._frame('suggest', key).inbound ??= new Map()).set(key, value);
         this._learn(key, value);
       },
       callPii: (create) => this._callPii(create),
@@ -220,19 +220,23 @@ export class Asl implements CallScope {
   }
 
   /** Runs `fn` in a new context of the kind; it lives as long as `fn` and the work it starts. */
-  run<R>(kind: AslKind, fn: () => R, options: RunOptions = {}): R {
+  run<R>(kind: AslKind, fn: () => R, options?: RunOptions): R {
     const frame: Frame = {
       kind,
       contextId: this._nextContextId(),
       parentIds: undefined,
-      correlationId: options.correlationId ?? this._nextCorrelationId(),
-      values: new Map(options.values),
+      correlationId: options?.correlationId ?? this._nextCorrelationId(),
+      values: new Map(options?.values),
       inbound: undefined,
       memo: undefined,
       frozen: undefined,
       pii: { values: undefined },
-      waitUntil: options.waitUntil ?? this._storage.getStore()?.waitUntil,
+      waitUntil: options?.waitUntil ?? this._storage.getStore()?.waitUntil,
     };
+    if (options?.values === undefined) {
+      // Nothing to learn: no closure and no iterator a run (common-1892).
+      return this._storage.run(frame, fn);
+    }
     return this._storage.run(frame, () => {
       // Learned inside the new context, so its personal data values belong to it.
       for (const [key, value] of frame.values) {
@@ -331,7 +335,7 @@ export class Asl implements CallScope {
    * `leyyo.core.asl.set-once` when the key was frozen with `freeze`.
    */
   set<T>(key: Token<T>, value: T): void {
-    const frame = this._frame(`set ${key.fqn}`);
+    const frame = this._frame('set', key);
     if (frame.frozen?.has(key) === true) {
       throw new DeveloperError(
         'leyyo.core.asl.set-once',
@@ -396,7 +400,7 @@ export class Asl implements CallScope {
    * @internal
    */
   private _freeze(key: Token<unknown>): void {
-    (this._frame(`freeze ${key.fqn}`).frozen ??= new Set()).add(key);
+    (this._frame('freeze', key).frozen ??= new Set()).add(key);
   }
 
   /**
@@ -423,7 +427,7 @@ export class Asl implements CallScope {
    * @throws {DeveloperError} `leyyo.core.asl.no-context`, `leyyo.core.asl.missing-value`.
    */
   get<T>(key: Token<T>): T {
-    const frame = this._frame(`get ${key.fqn}`);
+    const frame = this._frame('get', key);
     if (!frame.values.has(key) && frame.inbound?.has(key) !== true) {
       throw new DeveloperError('leyyo.core.asl.missing-value', `${key.fqn} is not set`, {
         key: key.fqn,
@@ -441,7 +445,7 @@ export class Asl implements CallScope {
    * @throws {DeveloperError} `leyyo.core.asl.no-context` outside a context.
    */
   memo<T>(key: Token<T>, compute: () => T): T {
-    const frame = this._frame(`memo ${key.fqn}`);
+    const frame = this._frame('memo', key);
     const memo = (frame.memo ??= new Map());
     if (!memo.has(key)) {
       const value = compute();
@@ -495,10 +499,11 @@ export class Asl implements CallScope {
     this._nextCorrelationId = randomUUID;
   }
 
-  private _frame(action: string): Frame {
+  private _frame(action: string, key?: Token<unknown>): Frame {
     const frame = this._storage.getStore();
     if (frame === undefined) {
-      throw noContextError(action);
+      // The text only when it is thrown: `set` and `get` run many times a call (common-1892).
+      throw noContextError(key === undefined ? action : `${action} ${key.fqn}`);
     }
     return frame;
   }

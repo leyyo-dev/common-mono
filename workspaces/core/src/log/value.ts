@@ -81,19 +81,41 @@ const CONTACT_KEY_ENDINGS: readonly string[] = Object.freeze([
   'phonenumber',
 ]);
 
+/** A key that ends with a key word of `PII_KEY_ENDINGS`. */
+const SECRET_KEY_KIND = 1;
+/** A key that ends with a key word of `CONTACT_KEY_ENDINGS`. */
+const CONTACT_KEY_KIND = 2;
+/** How many key names `keyKinds` keeps; the keys of a log line are few, but data may bring any. */
+const MAX_KEY_KINDS = 4096;
+/**
+ * The kind of each key name met (`SECRET_KEY_KIND`, `CONTACT_KEY_KIND`, both or `0`): every key of
+ * every log line was lowered, stripped and compared with ten endings, twice (common-1892).
+ */
+const keyKinds = new Map<string, number>();
+
+/** The kind of a key name, kept for the next lines. */
+function keyKindOf(key: string): number {
+  let kind = keyKinds.get(key);
+  if (kind === undefined) {
+    const plain = key.toLowerCase().replace(/[-_]/g, '');
+    kind =
+      (PII_KEY_ENDINGS.some((ending) => plain.endsWith(ending)) ? SECRET_KEY_KIND : 0) |
+      (CONTACT_KEY_ENDINGS.some((ending) => plain.endsWith(ending)) ? CONTACT_KEY_KIND : 0);
+    if (keyKinds.size < MAX_KEY_KINDS) {
+      keyKinds.set(key, kind);
+    }
+  }
+  return kind;
+}
+
 /** Whether a key ends with a key word of `PII_KEY_ENDINGS` or `CONTACT_KEY_ENDINGS` (`apiToken`, `db_password`, `customerEmail`). */
 export function isPiiKeyName(key: string): boolean {
-  const plain = key.toLowerCase().replace(/[-_]/g, '');
-  return (
-    PII_KEY_ENDINGS.some((ending) => plain.endsWith(ending)) ||
-    CONTACT_KEY_ENDINGS.some((ending) => plain.endsWith(ending))
-  );
+  return keyKindOf(key) !== 0;
 }
 
 /** Whether a key ends with a key word of `CONTACT_KEY_ENDINGS`. */
 function isContactKeyName(key: string): boolean {
-  const plain = key.toLowerCase().replace(/[-_]/g, '');
-  return CONTACT_KEY_ENDINGS.some((ending) => plain.endsWith(ending));
+  return (keyKindOf(key) & CONTACT_KEY_KIND) !== 0;
 }
 
 /** A whole value that is an e-mail address: `ann@mail.example`. */
@@ -695,7 +717,12 @@ function toPlain(
   const entries: [unknown, unknown][] =
     value instanceof Map ? [...(value as Map<unknown, unknown>)] : Object.entries(value);
   const out: Record<string, unknown> = {};
-  for (const [rawKey, item] of entries.slice(0, maxKeys)) {
+  // Without a copy of the first `maxKeys` entries (common-1892).
+  let index = 0;
+  for (const [rawKey, item] of entries) {
+    if (index++ === maxKeys) {
+      break;
+    }
     const key = String(rawKey);
     const lower = key.toLowerCase();
     const plain = isContactKeyName(lower)
@@ -703,13 +730,19 @@ function toPlain(
       : options.isPiiKey(lower)
         ? REDACTED
         : toPlain(item, path, depth + 1, options, track);
-    if (plain !== undefined) {
+    if (plain === undefined) {
+      continue;
+    }
+    if (key === '__proto__') {
+      // An own key, never the prototype.
       Object.defineProperty(out, key, {
         value: plain,
         enumerable: true,
         writable: true,
         configurable: true,
       });
+    } else {
+      out[key] = plain;
     }
   }
   if (entries.length > maxKeys) {

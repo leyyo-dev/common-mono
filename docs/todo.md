@@ -226,9 +226,22 @@ See `docs/security-review-2026-11.md`.
   `Content-Language` scan reads no key array. Left, by size: the answer's own head and body
   (`write`, 3.3 KiB, as Express's 3.0), `_answerRoute` and the call set-up in `_handleCall` (about
   4 KiB together before these cuts); measure again when the machine is quiet.
+  - 2026-12-18 (common-t2011 to t2014, server-t638): 18% less allocated per request on every kind
+    (a read 31.4 -> 25.8 KiB; NestJS on Express 18.6), from lazy asl texts and maps, a handler
+    without interceptors started at once, `resolveForward` returning at once, one stack capture per
+    error, cached log key checks, and the server listening in its module's async context (a request
+    no longer inherits the bootstrap hook's stores). Left by size: `_answer` / `_answerRoute`
+    closures and spreads (2.7 KiB), the compiled `run` frames (2 KiB), `parseInput` of a path
+    parameter (1.6 KiB), the asl frame's `values` Map growing 4 -> 8 -> 16 (1.2 KiB; presize it or
+    make it flat).
 - [common-1893][mid] Bring the latency of a plain request to NestJS's (same soak): p50 / p99 Leyyo
   1.1 / 3.3 ms, NestJS on Express 0.8 / 1.8 ms, on Fastify 0.6 / 1.3 ms. First suspect: the garbage
   of common-1892; profile the CPU of one request after it.
+  - 2026-12-18: a read is level with NestJS on Express (p50 0.120 against 0.134 ms; Fastify 0.107),
+    a list +3.5 µs CPU. The gap is in refused calls: a 404 takes 49.6 µs against 22.4; about 10 µs
+    and 9.5 KiB of it is the `info` "handler finished" line of every refused call (log-66; to
+    decide), the rest the stack capture, `paramTool.build` / `flatten`, `toErrorResult` and the
+    masking of the error reply. Next: run the soak (nvl-66) again on the new builds.
 
 ### app
 
@@ -918,25 +931,20 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 - [payment-17][low] `@leyyo/payment-adyen`: allow a manual capture on hosted sessions once Adyen's docs
   confirm it (refused now).
-- [payment-18][low] `@leyyo/payment-checkoutcom`: check Checkout.com's digits of every currency against ISO
-  4217 (ISO is assumed now), its error codes `payment_not_found` and `idempotency_key_reused`, and
-  the refund's `reason` and `metadata`.
-- [payment-19][low] `@leyyo/payment-square`: a partial capture through `UpdatePayment` before `complete`,
-  and the metadata of the order of a payment link (up to 10 entries).
-- [payment-21][low] `@leyyo/payment-mollie`: send `lines` from the items (Klarna, in3, Billie, Riverty,
-  vouchers need them), and drop the classic webhook path once Mollie opens next-gen events of
-  payments to every account.
-- [payment-22][low] `@leyyo/payment-braintree`: `verify` of `bt_signature` / `bt_payload` (HMAC-SHA1 keyed
-  by SHA-1 of the private key, base64 XML that needs a parser), mapping `transaction_settled`,
-  `transaction_settlement_declined` and `transaction_disbursed`; and one connection for several
-  merchant accounts (a map from the currency to `merchantAccountId`).
+- [payment-18][low] `@leyyo/payment-checkoutcom`: check its error codes `payment_not_found` and
+  `idempotency_key_reused` on an account (the digits of each currency and the refund's reason are
+  built, 2026-12-18).
+- [payment-21][low] `@leyyo/payment-mollie`: drop the classic webhook path once Mollie opens next-gen
+  events of payments to every account (`lines` built 2026-12-18).
+- [payment-22][low] `@leyyo/payment-braintree`: one connection for several merchant accounts (a map from
+  the currency to `merchantAccountId`; the config shape is the user's), and the mapping of
+  `transaction_settled`, `transaction_settlement_declined` and `transaction_disbursed` (`verify`
+  built 2026-12-18).
 - [payment-23][acc] `@leyyo/payment-razorpay`: Orders with a `client` action for `checkout.js`, and its S2S
   payment APIs if they open without Razorpay's approval; check three-decimal currencies (KWD, BHD,
   OMR) on a test account. (the user, 2026-12-02: acc, needs a Razorpay test account)
 - [payment-24][low] `@leyyo/payment-mercadopago`: the identification types of each country for
   `nationalId`, and its newer Orders API (`/v1/orders`).
-- [payment-25][low] `@leyyo/payment-paddle`: catalog prices and Paddle customers (`ctm_`), and a pinned
-  `Paddle-Version`.
 - [payment-26][acc] `@leyyo/payment-craftgate`: check on a sandbox account what its login-only docs hide
   (the statuses of errors, the unit of `eventTimestamp`, `payloadId` of each event, `returnBackUrl`,
   the unit of `ttl`, the page language, cancel through the refund API, a partial `paidPrice` on
@@ -961,13 +969,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
   previous platform (`sk_test_<uuid>`, sent without `Bearer`).
 
 #### Drivers (2026-11-22)
-
-- [payment-29][low] `@leyyo/payment-amazonpay`: add `verify` for Amazon Pay's notifications (IPN), which
-  come through Amazon SNS: the signature of the SNS message checked with the certificate of its
-  `SigningCertURL` (a host allow-list of `sns.<region>.amazonaws.com`, the certificate cached),
-  the subscription confirmation answered, then the charge or the refund read with `get`.
-- [payment-30][low] `@leyyo/payment-iyzico`: refund a basket of several items (iyzico's refund v1 per item,
-  by its `paymentTransactionId`), refused now with `reason: several-items`.
 
 ### playbook
 
@@ -1322,7 +1323,6 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
 - [sms-12][low] Add signed requests to `@leyyo/sms-vonage` (`signatureSecret`, `signatureMethod`) for
   accounts that require them, after settling how the string to sign is built (the docs and
   Vonage's SDK differ).
-- [sms-13][low] Map Netgsm's templates (`POST /sms/v3/send/template`) in `@leyyo/sms-netgsm`.
 - [sms-14][low] Send Alibaba Cloud templates to the Chinese mainland from international-site accounts
   through `SendMessageWithTemplate` (Dysmsapi 2018-05-01).
 - [sms-15][low] Let `@leyyo/sms-mutlucell` send to numbers outside Turkey once Mutlucell documents

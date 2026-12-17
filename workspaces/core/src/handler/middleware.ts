@@ -138,8 +138,11 @@ export interface MiddlewareSpec<O> {
  * @internal
  */
 export interface MiddlewareDefLeyyo<O> extends DecoratorDefLeyyo<O> {
-  /** Runs a check and turns `false` into its error. */
-  enforce(ctx: HandlerContext, options: O, use?: MiddlewareUse): Promise<void>;
+  /**
+   * Runs a check and turns `false` into its error. `undefined` when the check answered at once
+   * (a callback that is not async): it passed, or the error was thrown (common-1892).
+   */
+  enforce(ctx: HandlerContext, options: O, use?: MiddlewareUse): Promise<void> | undefined;
 }
 
 /**
@@ -288,11 +291,37 @@ export class MiddlewareDef<O, K extends MiddlewareKind> extends DecoratorDef<O> 
   }
 
   /**
-   * Runs a check and turns `false` into its error.
+   * Runs a check and turns `false` into its error; without a promise when the callback answers
+   * at once, as most do (common-1892: three promises a check before).
    * @internal
    */
-  private async _enforce(ctx: HandlerContext, options: O, use?: MiddlewareUse): Promise<void> {
-    if (!(await this.invoke(ctx, options, undefined, use))) {
+  private _enforce(
+    ctx: HandlerContext,
+    options: O,
+    use?: MiddlewareUse,
+  ): Promise<void> | undefined {
+    const callback = this._binding.callback;
+    if (callback === undefined || this.middlewareKind !== 'check') {
+      return this._enforceLate(ctx, options, use);
+    }
+    const answer = (callback as CheckCallback<O>)(ctx, options, use ?? DIRECT_USE);
+    if (answer instanceof Promise) {
+      return answer.then((isPassed) => {
+        this._pass(isPassed);
+      });
+    }
+    this._pass(answer);
+    return undefined;
+  }
+
+  /** `_enforce` through `invoke`, which refuses a missing callback. */
+  private async _enforceLate(ctx: HandlerContext, options: O, use?: MiddlewareUse): Promise<void> {
+    this._pass(Boolean(await this.invoke(ctx, options, undefined, use)));
+  }
+
+  /** Throws the failure of the check when it did not pass. */
+  private _pass(isPassed: boolean): void {
+    if (!isPassed) {
       // Every check has a failure (`defineCheck` requires it); the fallback only satisfies types.
       const Failure = this.failure ?? ForbiddenError;
       throw new Failure({ middleware: this.fqn });
