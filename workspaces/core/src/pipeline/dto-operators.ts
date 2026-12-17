@@ -11,6 +11,7 @@ import type { TypeDef } from '../types/walk.ts';
 import {
   IntersectionType,
   OmitType,
+  MergePatchType,
   PartialType,
   PickType,
   ReplaceFieldsType,
@@ -33,6 +34,7 @@ const made = new Map<string, DtoClass>();
 /** How each utility type makes its mapped DTO from its arguments. */
 const MAKERS: Readonly<Record<string, (args: readonly TypeNode[]) => DtoClass>> = {
   Partial: (args) => PartialType(dtoOf(first(args), 'Partial')),
+  MergePatch: (args) => MergePatchType(dtoOf(first(args), 'MergePatch')),
   Required: (args) => RequiredType(dtoOf(first(args), 'Required')),
   Pick: (args) => PickType(dtoOf(first(args), 'Pick'), keysOf(second(args), 'Pick') as never[]),
   Omit: (args) => OmitType(dtoOf(first(args), 'Omit'), keysOf(second(args), 'Omit') as never[]),

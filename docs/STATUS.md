@@ -234,7 +234,9 @@ container })` checks everything once (method, endpoint decorator, host, matching
   `@Output(type, { view, viewSet })` are checked at `compileHandler`; a middleware can pick the
   view with `ctx.set(VIEW, ...)`. Mapped types: `PartialType` (every field `T | undefined`,
   `runOnEmpty` validators dropped, no defaults: neither field initializers nor default pipes,
-  `PipeSpec.isDefault`, the `default` of a format; common-1592), `PickType`, `OmitType`, `IntersectionType`
+  `PipeSpec.isDefault`, the `default` of a format; common-1592), `MergePatchType` (the same with
+  `| null` on every field and nested DTOs merge patches of their own, for a JSON Merge Patch, RFC
+  7396; `MergePatch<...>` in a type expression; common-t1982), `PickType`, `OmitType`, `IntersectionType`
   (shared names refused); rules, pipes, `@Pii`, views and groups come along; classes made by
   them carry no decorators, `fieldsOf` / `isDto` see their fields.
 

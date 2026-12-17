@@ -18,9 +18,11 @@ import {
   Expose,
   Field,
   findByFqn,
+  Fqn,
   Groups,
   IntersectionType,
   isDto,
+  MergePatchType,
   OmitType,
   Output,
   parseInput,
@@ -439,6 +441,48 @@ describe('mapped types', () => {
     assert.equal(update.age, undefined);
     assert.throws(() => parseInput({ name: 'ab' }, UpdateUserDto), ValidationError);
     assert.equal((redact(update) as UpdateUserDto).email, '***');
+  });
+
+  test('[common-t1982] MergePatchType takes null on every field and a merge patch of a nested DTO; arrays stay whole', () => {
+    @Fqn('dto.test.MergeAddress')
+    class MergeAddress {
+      @Field('leyyo.core.PlainText')
+      street!: string;
+      @Field('leyyo.core.PlainText')
+      city!: string;
+    }
+    @Fqn('dto.test.MergeShop')
+    class MergeShop {
+      @Field('leyyo.core.PlainText')
+      name!: string;
+      @Field('dto.test.MergeAddress')
+      address!: MergeAddress;
+      @Field('dto.test.MergeAddress[] | undefined')
+      branches?: MergeAddress[];
+    }
+    const Patch = MergePatchType(MergeShop);
+    assert.equal(isDto(Patch), true);
+    // One member of the nested object, without the others it requires.
+    const nested = parseInput<Record<string, unknown>>({ address: { city: 'Lyon' } }, Patch);
+    assert.deepEqual({ ...(nested['address'] as object) }, { city: 'Lyon' });
+    // null clears, also a required field and a member of the nested object.
+    const cleared = parseInput<Record<string, unknown>>(
+      { name: null, address: { street: null } },
+      Patch,
+    );
+    assert.equal(cleared['name'], null);
+    assert.deepEqual({ ...(cleared['address'] as object) }, { street: null });
+    // A missing field stays missing.
+    assert.equal(Object.hasOwn(parseInput<object>({}, Patch), 'name'), false);
+    // An array replaces the stored one whole, so its items are checked as full addresses.
+    assert.throws(() => parseInput({ branches: [{ city: 'Lyon' }] }, Patch), ValidationError);
+    // The same through a type expression.
+    class Holder {
+      @Field('MergePatch<dto.test.MergeShop>')
+      patch!: Partial<MergeShop>;
+    }
+    const held = parseInput<Holder>({ patch: { address: { street: 'Rue 1' } } }, Holder);
+    assert.deepEqual({ ...(held.patch.address as object) }, { street: 'Rue 1' });
   });
 
   test('[common-t1361] a mapped type keeps @Strict and the class rules of its base; PartialType drops the ones that check empty input', () => {

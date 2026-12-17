@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.258 (2026-12-17)
+
+MergePatchType for JSON Merge Patch inputs (entity-37)
+
 ## 2.0.257 (2026-12-17)
 
 Add plan.authorize, patternSafety, CallRequest.isTls and $internal log params

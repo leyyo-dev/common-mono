@@ -517,6 +517,7 @@ export {
 export {
   IntersectionType,
   OmitType,
+  MergePatchType,
   PartialType,
   PickType,
   RequiredType,

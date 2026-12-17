@@ -872,7 +872,6 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 ### Open standards (user, 2026-11-22)
 
 - [entity-37][low] Finish the PATCH routes after JSON Merge Patch (RFC 7396, done 2026-12-16: `Repo.merge`, `application/merge-patch+json`, 415 with `Accept-Patch` for other media types):
-  - A merge-patch input type in `@leyyo/core` (a deep partial with `| null`), so a patch of a nested class with required fields (`{ address: { city } }`) is not refused with 422 by the route before the merge.
   - JSON Patch (RFC 6902, an array body), last.
 
 ### Edge readiness (user, 2026-11-22)

@@ -1,9 +1,11 @@
 import { stereotypes } from '../registry/stereotype.ts';
 import { DeveloperError } from '../errors/base.error.ts';
-import { formatType, refType, unionType, type TypeNode } from '../types/node.ts';
+import { formatType, literalType, refType, unionType, type TypeNode } from '../types/node.ts';
+import { classOfNode } from '../types/type-registry.ts';
 import { derivedNames, type DerivationContext, type DerivedName } from '../types/derived-name.ts';
 import {
   fieldsOf,
+  isDto,
   setMappedBases,
   setMappedFields,
   type FieldPipe,
@@ -171,6 +173,57 @@ export function PartialType<T>(base: DtoClass<T>): DtoClass<Partial<T>> {
     false,
     'partial',
     derivedOf('partial', 'Partial', base),
+  );
+}
+
+/**
+ * The type of a field of a merge patch: a nested DTO named by its FQN becomes `MergePatch<...>`
+ * of it, in a union too; arrays, tuples and every other type stay as they are, since a merge patch
+ * replaces them whole (RFC 7396).
+ */
+function mergePatchNode(node: TypeNode): TypeNode {
+  if (node.kind === 'union') {
+    return unionType(...node.items.map((i) => mergePatchNode(i)));
+  }
+  if (node.kind === 'ref' && node.args.length === 0) {
+    const cls = classOfNode(node);
+    return cls !== undefined && isDto(cls) ? refType('MergePatch', node) : node;
+  }
+  return node;
+}
+
+/**
+ * A DTO for a JSON Merge Patch (RFC 7396) of `base`: every field optional and nullable
+ * (`T | null | undefined`: `null` clears it), and a nested DTO a merge patch of its own, so a patch
+ * of one member of a nested object (`{ address: { city } }`) passes though the nested class
+ * requires others. Arrays and other values keep their type, as a merge patch replaces them whole.
+ * Like `PartialType`, validators that also check empty values (`runOnEmpty`), field initializers
+ * and default pipes are dropped, so a missing field stays missing; whether a `null` may clear a
+ * field is for the code that merges it (`Repo.merge` of `@leyyo/entity`). In a type expression:
+ * `MergePatch<velo.OrderDto>`.
+ * @see RFC 7396
+ */
+export function MergePatchType<T>(base: DtoClass<T>): DtoClass<Partial<T>> {
+  return mapped(
+    `MergePatch${base.name}`,
+    () =>
+      fieldsOf(base).map((f) =>
+        withType(
+          f,
+          () =>
+            unionType(
+              mergePatchNode(withoutNothing(f.node)),
+              literalType(null),
+              refType('undefined'),
+            ),
+          f.validators.filter((v) => v.spec.runOnEmpty !== true),
+          () => withoutDefaults(f.pipes),
+        ),
+      ),
+    [base],
+    false,
+    'partial',
+    derivedOf('merge-patch', 'MergePatch', base),
   );
 }
 
