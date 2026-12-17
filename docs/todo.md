@@ -769,11 +769,6 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ### Mail (user, 2026-11-15)
 
-- [email-1][low] Add mail classes like Laravel's Mailables: a class per mail (`OrderShippedMail`) with
-  its recipients, subject, body from a template of leyyo/template-mono (HTML and text) and its
-  attachments; sent through the provider of the area (`workspaces.md`), or put on a queue
-  (leyyo/queue-mono) and sent later; a preview of the rendered mail in development.
-
 ### Future providers (2026-11-21)
 
 Clouds that send e-mail but have no public HTTP API to send it; SMTP (`@leyyo/email-smtp`) reaches
@@ -1572,8 +1567,7 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [security-185][low] Let record rules (`@Authorize` with `@Policy`) work on interface DTOs: today they need a record class, so a project with DTOs as interfaces (types.json) writes the rule as SQL by hand (leyyo-site `/tutorial-security/`, 2026-11-25).
-- [security-186][low] Let field rules (`@CanView`, `@DenyView`) reach interface DTOs: a tag of `@leyyo/rule-types` or a rule of `defineShape`, so a field is hidden from a caller who may not see it (leyyo-site `/tutorial-security/`, 2026-11-25).
+- [security-262][low] Check at start that every `@Policy('fqn')` names a record (a class with the FQN or a `types.json` record); today a typo shows only at the first check, as a 500 developer error (`policy.missing`, `unknown-record`) (security-185, 2026-12-17).
 
 ### Security review (common-221, 2026-11-27)
 
@@ -2383,12 +2377,13 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
-- [timeseries-7][low] Aggregate `range` in the database on Redis (`TS.RANGE ... ALIGN 0 AGGREGATION <fn>
-<everyMs>`, the same epoch buckets and functions) and VictoriaMetrics, so `maxRows` counts their
-  buckets as on the other drivers; today they bucket raw points in the process and `maxRows` counts
-  the raw points (README "Large results", corrected 2026-12-14). Counting after bucketing instead
-  was refused: the drivers stop the raw read at `maxRows + 1` to bound memory (found by the site
-  session).
+- [timeseries-7][low] Aggregate `range` in the database on VictoriaMetrics, so `maxRows` counts its
+  buckets as on the other drivers (Redis done 2026-12-17); today it buckets raw points in the
+  process and `maxRows` counts the raw points (README "Large results"). A PromQL step looks back
+  (`avg_over_time(x[step])` at `t` covers `(t - step, t]`), so the epoch buckets `[start, start +
+step)` of the other drivers need the step's offset and end-exclusive bounds checked. Counting
+  after bucketing instead was refused: the drivers stop the raw read at `maxRows + 1` to bound
+  memory.
 
 ## util
 
