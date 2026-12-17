@@ -37,10 +37,46 @@ export interface AttachGuard {
    * `leyyo.core.pool.attach-from-package`.
    */
   check(spec: AttachCheck): void;
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  readonly $leyyo: AttachGuardLeyyo;
+}
+
+/**
+ * The members of `AttachGuard` only leyyo packages use: its `$leyyo` view.
+ * @internal
+ */
+export interface AttachGuardLeyyo {
+  /**
+   * Runs `run` with the checks off: a data-source pool attaches the setups left without
+   * `.attach()`, which were checked where they were created (`skipCreator`), also when a read of
+   * another package or an injectable under construction asks the pool first.
+   */
+  leftovers<T>(run: () => T): T;
 }
 
 class AttachGuardImpl implements AttachGuard {
+  private _view: AttachGuardLeyyo | undefined;
+  /** How many `leftovers` runs are open; the checks are off while one is. */
+  private _leftoverDepth = 0;
+
+  /**
+   * Members only leyyo packages use.
+   * @internal
+   */
+  get $leyyo(): AttachGuardLeyyo {
+    this._view ??= {
+      leftovers: (run) => this._leftovers(run),
+    };
+    return this._view;
+  }
+
   check(spec: AttachCheck): void {
+    if (this._leftoverDepth > 0) {
+      return;
+    }
     if (isCreatingInstance()) {
       throw new DeveloperError(
         'leyyo.core.pool.attach-in-construction',
@@ -67,6 +103,16 @@ class AttachGuardImpl implements AttachGuard {
           fix: `Move the attach of the ${spec.kind} "${spec.name}" out of ${caller} into the application's startup code; the package uses it by name.`,
         },
       );
+    }
+  }
+
+  /** Runs `run` with the checks off (`$leyyo.leftovers`). */
+  private _leftovers<T>(run: () => T): T {
+    this._leftoverDepth += 1;
+    try {
+      return run();
+    } finally {
+      this._leftoverDepth -= 1;
     }
   }
 

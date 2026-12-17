@@ -32,9 +32,12 @@ export interface InputShapes {
    * @param route The route, as `routesOf` gives it.
    * @param defaultSource Where a field without a source of its own goes: by default the query for
    * `GET` and `DELETE` and the body for the other methods, as `sourcesOf` does for a class.
-   * @throws {DeveloperError} `leyyo.http.unknown-path-param` for a `@Path` field the path lacks.
+   * @param mediaType The media type of the body, without parameters: the shape of its type when
+   * the route has one for it (`HttpRoute.inputFor`, common-1987), else of the main input type.
+   * @throws {DeveloperError} `leyyo.http.unknown-path-param` for a `@Path` field the path lacks;
+   * `leyyo.http.whole-body-conflict` for a whole-body field beside other body fields.
    */
-  of(route: HttpRoute, defaultSource?: HttpSource): InputShape;
+  of(route: HttpRoute, defaultSource?: HttpSource, mediaType?: string): InputShape;
   /** Where the fields of a route's input go when nothing else says: the query or the body. */
   defaultSourceOf(method: HttpMethod): HttpSource;
 }
@@ -46,12 +49,17 @@ const QUERY_METHODS: readonly HttpMethod[] = ['GET', 'HEAD', 'DELETE', 'OPTIONS'
 const BASE_NAME = /^[^<]+/;
 
 class InputShapesImpl implements InputShapes {
-  of(route: HttpRoute, defaultSource = this.defaultSourceOf(route.method)): InputShape {
-    const cls = route.inputClass;
+  of(
+    route: HttpRoute,
+    defaultSource = this.defaultSourceOf(route.method),
+    mediaType?: string,
+  ): InputShape {
+    const other = mediaType === undefined ? undefined : route.inputFor.get(mediaType);
+    const cls = other === undefined ? route.inputClass : other.inputClass;
     if (cls !== undefined) {
       return { kind: 'fields', sources: sourcesOf(route, cls), name: cls.name };
     }
-    const node = route.input;
+    const node = other === undefined ? route.input : other.input;
     if (node === undefined) {
       return { kind: 'request', sources: [], name: undefined };
     }

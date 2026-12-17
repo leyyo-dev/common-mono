@@ -24,8 +24,18 @@ export interface UploadOptions {
   readonly maxCount?: number;
 }
 
+/** Options of `@Body`. */
+export interface BodyOptions {
+  /**
+   * The field is the whole body, not a member of it (common-1987): a body that is an array (a
+   * JSON Patch), a scalar or an object taken as one value. The other fields of the input then
+   * come from the path, the query, headers or cookies; no other field may be in the body.
+   */
+  readonly whole?: boolean;
+}
+
 /** Options of a source decorator as stored. */
-interface SourceOptions extends UploadOptions {
+interface SourceOptions extends UploadOptions, BodyOptions {
   readonly source: HttpSource;
   /** The header's name for `@Header`, the cookie's for `@Cookie`. */
   readonly name?: string;
@@ -42,6 +52,8 @@ export interface FieldSource extends UploadOptions {
   readonly key: string;
   /** Whether a decorator gave it; otherwise it follows the method (and the path parameters). */
   readonly isExplicit: boolean;
+  /** For `body`: the field is the whole body (`@Body({ whole: true })`), not a member of it. */
+  readonly isWhole?: boolean;
 }
 
 const HEADER = /^[A-Za-z0-9-]+$/;
@@ -175,8 +187,14 @@ export const Header = headerDef.factory((name?: string) =>
 export const Cookie = cookieDef.factory((name?: string) =>
   cookieDef.decorate(name === undefined ? { source: 'cookie' } : { source: 'cookie', name }),
 );
-/** The field is in the body (JSON, or a field of a multipart form). */
-export const Body = bodyDef.factory(() => bodyDef.decorate({ source: 'body' }));
+/**
+ * The field is in the body (JSON, or a field of a multipart form), under its name; with
+ * `{ whole: true }` it is the whole body (an array, a scalar, an object as one value), and no
+ * other field of the input may be in the body.
+ */
+export const Body = bodyDef.factory((options: BodyOptions = {}) =>
+  bodyDef.decorate(options.whole === true ? { source: 'body', whole: true } : { source: 'body' }),
+);
 /**
  * The field is a file of a multipart form, under the field's name; its type is
  * `leyyo.http.HttpFile` (or a list of them).
@@ -192,12 +210,13 @@ export function declaredSourcesOf(cls: AnyClass): ReadonlyMap<string, FieldSourc
     if (entry.member === undefined) {
       continue;
     }
-    const options = entry.options as SourceOptions;
+    const { whole, ...options } = entry.options as SourceOptions;
     out.set(entry.member, {
       ...options,
       field: entry.member,
       key: keyOf(options, entry.member),
       isExplicit: true,
+      ...(whole === true ? { isWhole: true } : {}),
     });
   }
   return out;
@@ -244,13 +263,42 @@ export function sourcesOf(route: HttpRoute, cls: AnyClass): FieldSource[] {
     }
   }
   const fallback: HttpSource = QUERY_METHODS.includes(route.method) ? 'query' : 'body';
-  return fieldsOf(cls).map(
-    (field) =>
+  const sources = fieldsOf(cls).map(
+    (field): FieldSource =>
       declared.get(field.name) ?? {
         field: field.name,
         key: field.name,
         source: route.params.includes(field.name) ? 'path' : fallback,
         isExplicit: false,
       },
+  );
+  checkWholeBody(sources, cls);
+  return sources;
+}
+
+/**
+ * Refuses a whole-body field beside another field of the body: the body cannot be one value and
+ * an object of fields at once.
+ * @throws {DeveloperError} `leyyo.http.whole-body-conflict`.
+ */
+function checkWholeBody(sources: readonly FieldSource[], cls: AnyClass): void {
+  const whole = sources.find((s) => s.isWhole === true);
+  if (whole === undefined) {
+    return;
+  }
+  const others = sources.filter((s) => s.source === 'body' && s !== whole).map((s) => s.field);
+  if (others.length === 0) {
+    return;
+  }
+  throw new DeveloperError(
+    'leyyo.http.whole-body-conflict',
+    `${cls.name}.${whole.field} is the whole body, but ${others.map((f) => `${cls.name}.${f}`).join(', ')} are in the body too`,
+    {
+      target: cls.name,
+      field: whole.field,
+      others,
+      hint: '@Body({ whole: true }) takes the body as one value (an array, a scalar); a field of the body by its name would read a member of that value. A field without a source of its own goes to the body for POST, PUT and PATCH.',
+      fix: `Give ${others.join(', ')} a source outside the body (@Path, @Query, @Header, @Cookie), or drop whole from @Body of ${cls.name}.${whole.field}.`,
+    },
   );
 }

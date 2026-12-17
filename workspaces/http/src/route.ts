@@ -5,12 +5,14 @@ import {
   DeveloperError,
   findByFqn,
   Input,
+  InputFor,
   Output,
   registry,
   stereotypes,
   toNode,
   typeRecords,
   type AnyClass,
+  type InputForOptions,
   type TypeInput,
   type TypeNode,
 } from '@leyyo/core';
@@ -324,9 +326,10 @@ export interface RouteDocOptions {
    */
   readonly leyyo?: Readonly<Record<string, unknown>>;
   /**
-   * The media types the body is accepted in, in order of preference, each with the same schema
-   * (`['application/merge-patch+json', 'application/json']` for a PATCH, RFC 7396); without it the
-   * body is `application/json`.
+   * The media types the body is accepted in with the input type of the route, in order of
+   * preference, each with the same schema (`['application/merge-patch+json', 'application/json']`
+   * for a PATCH, RFC 7396); without it the body is `application/json`. A media type with a type
+   * of its own is `@InputFor` of `@leyyo/core` (`HttpRoute.inputFor`), not listed here.
    */
   readonly bodyMediaTypes?: readonly string[];
 }
@@ -469,6 +472,13 @@ export interface HttpRoute {
    */
   readonly inputClass: AnyClass | undefined;
   /**
+   * The other input types of the route by the media type of the body (`@InputFor` of
+   * `@leyyo/core`, common-1987), in written order: a body in one of them is read with the sources
+   * of its type and checked with it (`inputShapes.of(route, source, mediaType)`). An API document
+   * lists each as a media type of the request body with its own schema. Empty without it.
+   */
+  readonly inputFor: ReadonlyMap<string, HttpRouteInput>;
+  /**
    * The type of the answer; of one event of an event stream. Of `@Output`, else the return type
    * of the method as `leyyo gen` recorded it (`Promise<T>` as `T`), read at the first access.
    */
@@ -483,6 +493,16 @@ export interface HttpRoute {
    * the server's limits; `undefined` without it.
    */
   readonly bodyLimitBytes: number | undefined;
+}
+
+/** An input type of a route for one media type of its body (`@InputFor`). */
+export interface HttpRouteInput {
+  /** The media type, `type/subtype` in lower case. */
+  readonly mediaType: string;
+  /** The type of the input in that media type. */
+  readonly input: TypeNode;
+  /** Its DTO class, whose fields have sources; `undefined` for an array or an interface. */
+  readonly inputClass: AnyClass | undefined;
 }
 
 /** The class of a type input: the class itself, or the class named by its FQN. */
@@ -543,6 +563,7 @@ export function routesOf(cls: AnyClass, basePath = ''): readonly HttpRoute[] {
       const inputNode = once(() => nodeOf(input()));
       const inputClass = once(() => classOf(input()));
       const outputNode = once(() => nodeOf(typeOf(member, Output) ?? signature()?.output));
+      const inputFor = once(() => inputForOf(cls, member));
       return {
         member,
         method: options.method,
@@ -563,6 +584,9 @@ export function routesOf(cls: AnyClass, basePath = ''): readonly HttpRoute[] {
         get inputClass() {
           return inputClass();
         },
+        get inputFor() {
+          return inputFor();
+        },
         get output() {
           return outputNode();
         },
@@ -578,4 +602,23 @@ export function routesOf(cls: AnyClass, basePath = ''): readonly HttpRoute[] {
             number | undefined) ?? classLimit,
       };
     });
+}
+
+const NO_INPUT_FOR: ReadonlyMap<string, HttpRouteInput> = new Map();
+
+/** The `@InputFor` types of a route by media type, in written order. */
+function inputForOf(cls: AnyClass, member: string): ReadonlyMap<string, HttpRouteInput> {
+  const entries = registry.decoratorsOf(cls, { def: registry.get(InputFor), member });
+  if (entries.length === 0) {
+    return NO_INPUT_FOR;
+  }
+  const out = new Map<string, HttpRouteInput>();
+  // TC39 applies the decorators of one member bottom-up.
+  for (const entry of [...entries].reverse()) {
+    const { mediaType, type } = entry.options as InputForOptions;
+    if (!out.has(mediaType)) {
+      out.set(mediaType, { mediaType, input: toNode(type), inputClass: classOf(type) });
+    }
+  }
+  return out;
 }

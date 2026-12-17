@@ -3,6 +3,7 @@ import './guard.ts';
 
 export { isHttpFile, type HttpFile } from './file.ts';
 export { inputShapes, type InputShape, type InputShapes } from './input-shape.ts';
+export { httpMediaType, type HttpMediaType } from './media-type.ts';
 export { mediaVersion, type MediaVersion, type VersionChoice } from './media-version.ts';
 export { UnacceptableVersionError } from './unacceptable-version.error.ts';
 export { UnsupportedVersionError } from './unsupported-version.error.ts';
@@ -50,6 +51,7 @@ export {
   type EventStreamOptions,
   type HttpMethod,
   type HttpRoute,
+  type HttpRouteInput,
   type RouteDocOptions,
   type RouteOptions,
 } from './route.ts';
@@ -62,6 +64,7 @@ export {
   Query,
   sourcesOf,
   Upload,
+  type BodyOptions,
   type FieldSource,
   type HttpSource,
   type UploadOptions,

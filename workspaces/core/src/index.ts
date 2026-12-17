@@ -555,6 +555,7 @@ export {
   defineHost,
   hostOf,
   Input,
+  InputFor,
   NoInput,
   Output,
   RawInput,
@@ -565,6 +566,7 @@ export {
   VIEW,
   type EndpointSpec,
   type HostSpec,
+  type InputForOptions,
   type InputOptions,
   type IoOptions,
   type OutputOptions,
@@ -951,7 +953,23 @@ export {
 } from './provider/pool.ts';
 export { Provider } from './provider/provider.ts';
 export { ProviderSetup, type ProviderFactory } from './provider/setup.ts';
-export { type AttachGuard, attachGuard, type AttachCheck } from './provider/attach-guard.ts';
+export {
+  type AttachGuard,
+  type AttachGuardLeyyo,
+  attachGuard,
+  type AttachCheck,
+} from './provider/attach-guard.ts';
+export {
+  dataSourcePools,
+  DataSourcePoolImpl,
+  type DataSourceClass,
+  type DataSourceItem,
+  type DataSourcePool,
+  type DataSourcePoolErrors,
+  type DataSourcePoolLeyyo,
+  type DataSourcePools,
+  type DataSourcePoolSpec,
+} from './provider/data-source-pool.ts';
 export { networkErrors, type NetworkErrors } from './provider/network-errors.ts';
 export {
   BUILTIN_PII_KEYS,

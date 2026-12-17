@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.82 (2026-12-18)
+
+One data-source pool in core (common-1980, sql-315); @InputFor: an input type per media type (common-1987); the todo in three phases
+
 ## 2.0.81 (2026-12-17)
 
 @Head, @Options and @BodyLimit routes (server-395); JSON Patch RFCs in the standards

@@ -136,6 +136,12 @@ export interface HandlerPlan {
   readonly endpoints: readonly DecoratorEntry[];
   /** The type of the input; of each item of it when compiled with `streamInput`. */
   readonly input: TypeNode | undefined;
+  /**
+   * The other types of the input by media type (`@InputFor`, common-1987): a call whose
+   * `ctx.inputMediaType` is one of them is checked with its type instead of `input`. Empty for a
+   * handler without `@InputFor`.
+   */
+  readonly inputFor: ReadonlyMap<string, TypeNode>;
   readonly output: TypeNode | undefined;
   /** Middleware in running order: enrichers, request checks, input checks, interceptors. */
   readonly middleware: readonly PlannedMiddleware[];
@@ -173,6 +179,12 @@ export interface HandlerPlan {
 
 type Handler = (input: unknown, ctx: HandlerContext) => unknown;
 
+/** A type the input pipeline checks an input with, and its validation groups. */
+interface InputType {
+  readonly node: TypeNode;
+  readonly groups?: readonly string[];
+}
+
 /**
  * Works out everything about an endpoint once, at startup, so that no reflection happens while
  * requests run: its context (from the host class), its endpoint decorators, its input and output
@@ -202,6 +214,7 @@ export function compileHandler(
     endpoints,
     input,
     output,
+    inputsFor,
     isRawInput,
     isNoInput: isMarkedNoInput,
     isRawOutput,
@@ -273,6 +286,9 @@ export function compileHandler(
   // A recorded `void` input means the handler takes none: nothing is passed or checked. A `void`
   // return type is `undefined`: a value it returns fails the call.
   const isNoInput = isMarkedNoInput || isRecordedNoInput;
+  if (inputsFor.size > 0 && (isNoInput || options.streamInput === true)) {
+    checkInputFor(where, isNoInput ? 'a recorded void input' : 'streamInput');
+  }
   const fromRecord = (part: 'input' | 'output'): TypeNode | undefined => {
     const expression = signature?.[part];
     if (expression === undefined) {
@@ -293,6 +309,32 @@ export function compileHandler(
   if (groups !== undefined) {
     ruleSets.resolve('group', input?.groupSet ?? true, where)?.check(groups, where);
   }
+  // The other input types by media type (`@InputFor`, common-1987), each with its own groups.
+  const typesFor = new Map<string, InputType>();
+  for (const [mediaType, given] of inputsFor) {
+    if (given.groups !== undefined) {
+      ruleSets.resolve('group', given.groupSet ?? true, where)?.check(given.groups, where);
+    }
+    typesFor.set(mediaType, {
+      node: toNode(given.type),
+      ...(given.groups === undefined ? {} : { groups: given.groups }),
+    });
+  }
+  const inputFor: ReadonlyMap<string, TypeNode> = new Map(
+    [...typesFor].map(([mediaType, type]) => [mediaType, type.node]),
+  );
+  /** The type the input of a call is checked with: of its media type's `@InputFor`, else the main. */
+  const inputTypeOf = (ctx: HandlerContext): InputType | undefined => {
+    if (typesFor.size > 0) {
+      const mediaType = ctx.inputMediaType;
+      const found = mediaType === undefined ? undefined : typesFor.get(mediaType);
+      if (found !== undefined) {
+        return found;
+      }
+    }
+    const node = inputNodeOf();
+    return node === undefined ? undefined : { node, ...(groups === undefined ? {} : { groups }) };
+  };
   const viewSet = output === undefined ? undefined : resolveViewSet(output, where);
   if (output?.view !== undefined) {
     viewSet?.check([output.view], where);
@@ -314,14 +356,13 @@ export function compileHandler(
   const handlerInterceptors = interceptors.filter((m) => m.def.wraps !== 'call');
 
   /** The input pipeline over one value: the whole input, or an item of a streamed one. */
-  const parseValue = (value: unknown): unknown => {
-    const inputNode = inputNodeOf();
-    if (inputNode === undefined) {
+  const parseValue = (value: unknown, type: InputType | undefined): unknown => {
+    if (type === undefined) {
       return value;
     }
     const json = jsonInput.of(value);
-    const input = parseInput(value, inputNode, {
-      ...(groups === undefined ? {} : { groups }),
+    const input = parseInput(value, type.node, {
+      ...(type.groups === undefined ? {} : { groups: type.groups }),
       ...(json === undefined ? {} : { json }),
     });
     // The write rules of the input's fields, before a hand-written handler can write them
@@ -348,7 +389,12 @@ export function compileHandler(
         },
       );
     }
-    return inputNodeOf() === undefined ? raw : mapItems(raw, parseValue);
+    const node = inputNodeOf();
+    if (node === undefined) {
+      return raw;
+    }
+    const type: InputType = { node, ...(groups === undefined ? {} : { groups }) };
+    return mapItems(raw, (item: unknown): unknown => parseValue(item, type));
   };
 
   /** The running handler of each call, so an interceptor that answered early can wait for it. */
@@ -400,12 +446,13 @@ export function compileHandler(
       for (const m of requestChecks) {
         await m.def.$leyyo.enforce(ctx, m.options, m.use);
       }
+      const inputType = isNoInput || options.streamInput === true ? undefined : inputTypeOf(ctx);
       ctx.$leyyo.setInput(
         isNoInput
           ? undefined
           : options.streamInput === true
             ? parseStream(ctx.raw)
-            : parseValue(ctx.raw),
+            : parseValue(ctx.raw, inputType),
       );
       if (hasInputStage) {
         const issues = new FieldIssueList();
@@ -417,7 +464,7 @@ export function compileHandler(
           await m.def.$leyyo.enforce(ctx, m.options, m.use);
         }
         issues.throwIfAny(() => {
-          const node = inputNodeOf();
+          const node = inputType?.node ?? inputNodeOf();
           return node === undefined ? {} : { type: contractNames.textOf(node) };
         });
       }
@@ -498,6 +545,7 @@ export function compileHandler(
   // the start of the container, not at the first call (common-1746); names only, no plans.
   handlerTypes.note(cls, member, where, container, () => [
     { part: 'input', node: inputNodeOf() },
+    ...[...typesFor.values()].map((t) => ({ part: 'input' as const, node: t.node })),
     { part: 'output', node: outputNodeOf() },
   ]);
   // One logger per handler: it reads the class's name when it writes, so it is made once.
@@ -522,6 +570,7 @@ export function compileHandler(
     get input(): TypeNode | undefined {
       return inputNodeOf();
     },
+    inputFor,
     get output(): TypeNode | undefined {
       return outputNodeOf();
     },
@@ -1198,6 +1247,22 @@ function checkNarrowedInput(cls: AnyClass, member: string, own: string, where: s
       fix: `Take the contract's type: drop the parameter type of the override (it inherits ${contract}), or change the contract. When it is on purpose, @Suppress('leyyo.core.handler.input.narrowed', 'why') on the method.`,
     },
     { cls, member },
+  );
+}
+
+/**
+ * Refuses `@InputFor` on a handler whose input has no single value to check by its media type.
+ * @throws {DeveloperError} `leyyo.core.handler.input-for-conflict`.
+ */
+function checkInputFor(where: string, other: string): never {
+  throw new DeveloperError(
+    'leyyo.core.handler.input-for-conflict',
+    `${where} has @InputFor and ${other}`,
+    {
+      target: where,
+      hint: '@InputFor checks the input of a call with another type by its media type; a handler that takes no input, or a stream checked item by item, has no such input.',
+      fix: `Drop @InputFor from ${where}, or give it an input it reads in one piece (a parameter with a type, not void, and no streamInput).`,
+    },
   );
 }
 

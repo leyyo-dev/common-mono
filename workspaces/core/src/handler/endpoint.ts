@@ -147,6 +147,59 @@ export const Output = outputDef.factory((type: TypeInput, options: OutputOptions
   outputDef.decorate({ ...options, type }),
 );
 
+/** Options of `@InputFor` as stored. */
+export interface InputForOptions extends InputOptions {
+  /** The media type of the input this type checks: `type/subtype` in lower case. */
+  readonly mediaType: string;
+  readonly type: TypeInput;
+}
+
+/** A media type without parameters: `type/subtype` of RFC 6838's restricted names. */
+const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/;
+
+const inputForDef = builtin('leyyo.core.InputFor', () =>
+  registry.define<InputForOptions>({
+    fqn: 'leyyo.core.InputFor',
+    targets: ['method'],
+    repeat: 'multiple',
+    tags: ['io'],
+    validate: (options) => {
+      if (typeof options.mediaType !== 'string' || !MEDIA_TYPE.test(options.mediaType)) {
+        throw new DeveloperError(
+          'leyyo.core.handler.invalid-input-for',
+          `@InputFor takes a media type such as 'application/json-patch+json', not '${options.mediaType}'`,
+          {
+            mediaType: options.mediaType,
+            hint: 'The media type of @InputFor is compared with the media type of the input without its parameters (charset, version), in lower case.',
+            fix: "Write the type and subtype only, in lower case: @InputFor('application/json-patch+json', JsonPatchDto).",
+          },
+        );
+      }
+    },
+  }),
+);
+
+/**
+ * Another type of a handler's input, for the calls whose input comes in `mediaType` (common-1987):
+ * `@Input(MergePatchDto) @InputFor('application/json-patch+json', JsonPatchDto)`. The transport
+ * names the media type of the call's input (`ctx.inputMediaType`: the `Content-Type` of an HTTP
+ * body without its parameters); a call in a media type of an `@InputFor` goes through the whole
+ * input pipeline with its type (cast, validators, groups, the write rules, the input checks and
+ * enrichers, the interceptors), every other call with the main type (`@Input`, or the recorded
+ * one). An array works as such a type (`'velo.PatchOperation[]'`). Repeat it for more media
+ * types, one each. A transport that names no media type always takes the main type.
+ *
+ * The handler tells the types apart by `ctx.inputMediaType` (or by the class of its input). It
+ * cannot be combined with `@RawInput()`, `@NoInput()` or a streamed input.
+ * @throws {DeveloperError} `leyyo.core.handler.invalid-input-for` for a media type that is not
+ * `type/subtype` in lower case; `leyyo.core.handler.repeated-input-for` (when the handler is
+ * compiled) for one media type given twice.
+ */
+export const InputFor = inputForDef.factory(
+  (mediaType: string, type: TypeInput, options: InputOptions = {}) =>
+    inputForDef.decorate({ ...options, mediaType, type }),
+);
+
 const rawInputDef = builtin('leyyo.core.RawInput', () =>
   registry.define({ fqn: 'leyyo.core.RawInput', targets: ['method'], tags: ['io'] }),
 );
@@ -180,6 +233,9 @@ export const NoInput = noInputDef.factory(() => noInputDef.decorate());
  */
 export const RawOutput = rawOutputDef.factory(() => rawOutputDef.decorate());
 
+// An input of another type by media type is still a typed input.
+inputForDef.conflicts(rawInputDef, noInputDef);
+
 /** The host entry of a class, if it has one. */
 export function hostOf(cls: AnyClass): DecoratorEntry | undefined {
   return registry.decoratorsOf(cls).find((e) => e.kind === 'class' && e.def.category === 'host');
@@ -196,6 +252,8 @@ export function endpointOf(
   readonly endpoints: readonly DecoratorEntry[];
   readonly input: IoOptions | undefined;
   readonly output: IoOptions | undefined;
+  /** `@InputFor` of the method, by media type, in written order. */
+  readonly inputsFor: ReadonlyMap<string, InputForOptions>;
   readonly isRawInput: boolean;
   readonly isNoInput: boolean;
   readonly isRawOutput: boolean;
@@ -207,10 +265,47 @@ export function endpointOf(
     endpoints: entries.filter((e) => e.def.category === 'endpoint'),
     input: optionsOf(inputDef),
     output: optionsOf(outputDef),
+    inputsFor: inputsForOf(entries, cls, member),
     isRawInput: entries.some((e) => e.def.isA(rawInputDef)),
     isNoInput: entries.some((e) => e.def.isA(noInputDef)),
     isRawOutput: entries.some((e) => e.def.isA(rawOutputDef)),
   };
+}
+
+const NO_INPUTS_FOR: ReadonlyMap<string, InputForOptions> = new Map();
+
+/**
+ * The `@InputFor` entries of a method by media type, in written order (TC39 applies the
+ * decorators of a member bottom-up).
+ * @throws {DeveloperError} `leyyo.core.handler.repeated-input-for` for a media type given twice.
+ */
+function inputsForOf(
+  entries: readonly DecoratorEntry[],
+  cls: AnyClass,
+  member: string,
+): ReadonlyMap<string, InputForOptions> {
+  const found = entries.filter((e) => e.def.isA(inputForDef));
+  if (found.length === 0) {
+    return NO_INPUTS_FOR;
+  }
+  const out = new Map<string, InputForOptions>();
+  for (const entry of found.reverse()) {
+    const options = entry.options as InputForOptions;
+    if (out.has(options.mediaType)) {
+      throw new DeveloperError(
+        'leyyo.core.handler.repeated-input-for',
+        `${cls.name}.${member} has two @InputFor of ${options.mediaType}`,
+        {
+          target: `${cls.name}.${member}`,
+          mediaType: options.mediaType,
+          hint: 'An input in a media type is checked with one type; two of them leave it open which one.',
+          fix: `Keep one @InputFor('${options.mediaType}', ...) on ${cls.name}.${member}; a type that takes both shapes is a union.`,
+        },
+      );
+    }
+    out.set(options.mediaType, options);
+  }
+  return out;
 }
 
 /**

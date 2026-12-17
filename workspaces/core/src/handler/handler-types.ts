@@ -179,9 +179,12 @@ class HandlerTypesImpl implements HandlerTypes {
     members.add(noted.member);
   }
 
-  /** The types of a handler not compiled yet: its `@Input` / `@Output`, else its record. */
+  /**
+   * The types of a handler not compiled yet: its `@Input` / `@Output`, else its record, and the
+   * types of its `@InputFor`.
+   */
   private _partsOf(cls: AnyClass, member: string): readonly HandlerTypePart[] {
-    const { input, output } = endpointOf(cls, member);
+    const { input, output, inputsFor } = endpointOf(cls, member);
     const signature =
       input !== undefined && output !== undefined
         ? undefined
@@ -193,6 +196,10 @@ class HandlerTypesImpl implements HandlerTypes {
         part: 'input',
         node: input === undefined ? recorded(signature?.input) : toNode(input.type),
       },
+      ...[...inputsFor.values()].map((given) => ({
+        part: 'input' as const,
+        node: toNode(given.type),
+      })),
       {
         part: 'output',
         node: output === undefined ? recorded(signature?.output) : toNode(output.type),

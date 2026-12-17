@@ -243,8 +243,29 @@ proxy); a part both raw and typed is `leyyo.core.handler.raw-and-typed`.
 receive(input: unknown): AckDto { ... }
 ```
 
+A handler may take another input type for the calls whose input comes in a given media type
+(`@InputFor(mediaType, type, options?)`, common-1987): the transport names the media type of the
+call's input (`ctx.$leyyo.setInputMediaType` in `prepare`; the HTTP server gives the
+`Content-Type` of the body without its parameters, in lower case) and the call goes through the
+whole input pipeline with the type of that media type: cast, validators, groups (its own
+`options.groups`), the write rules, the input checks and enrichers and the interceptors. Every other
+call takes the main type (`@Input` or the recorded one). An array is such a type too
+(`'velo.PatchOperation[]'`). The handler reads which one arrived from `ctx.inputMediaType` (or from
+the class of its input); `plan.inputFor` lists the types by media type. A media type that is not
+`type/subtype` in lower case is `leyyo.core.handler.invalid-input-for`, one given twice
+`leyyo.core.handler.repeated-input-for`, `@InputFor` beside `@RawInput()` or `@NoInput()` a
+decorator conflict, and beside a recorded `void` input or `streamInput`
+`leyyo.core.handler.input-for-conflict`.
+
+```ts
+@Patch('/:id')
+@Input(RecordMergeDto)
+@InputFor('application/json-patch+json', RecordJsonPatchDto)
+patch(input: RecordMergeDto | RecordJsonPatchDto, ctx: HandlerContext): Promise<RecordDto> { ... }
+```
+
 The start resolves every type name of a mounted handler (common-1746, common-1758): its input and
-output (`@Input`, `@Output` or the recorded signature) and the fields of the DTOs they name, down
+output (`@Input`, `@InputFor`, `@Output` or the recorded signature) and the fields of the DTOs they name, down
 to the last nested DTO. A name no loaded module defines fails the start with
 `leyyo.core.handler.unknown-type` (`handler`, `part`, `field`, `type`), a short name several types
 share with `leyyo.core.handler.ambiguous-type`, instead of the first call failing with a 500

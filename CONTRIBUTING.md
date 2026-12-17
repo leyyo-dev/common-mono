@@ -75,7 +75,24 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
   63 ms with tsc's output, 25 ms bundled; a fresh `leyyo new` application answers its first request
   after 184 ms, 145 ms bundled. Loading the optional groups (hub runtime, isolated workers, catalog,
   variants, deprecation, messaging hooks) on use would save at most about 2.7 ms more on the bundle
-  (all of them stubbed out), see todo [common-1583].
+  (all of them stubbed out).
+- Re-measured 2026-12-18 (Node 26.12, Apple silicon, a fresh bundle, 25 fresh processes per run,
+  median of `performance.now()` around `import()`): 25.5 ms. A sampled CPU profile (`--cpu-prof`,
+  50 µs, 20 processes) puts 10.5 ms in the bundle's own code at import (registry 3.8, types 1.0,
+  config 0.9, pipeline 0.8, asl 0.7, errors 0.6 ms) and only 0.34 ms in the optional groups; the
+  rest is loading, parsing and linking. The groups are 162 KB of the 1.17 MB loaded (13.8 %);
+  parsing that text alone costs about 1.7 ms (the same import with and without a never-run copy of
+  it). So loading them on use would save about 2 ms, 8 % of the import and about 1.4 % of a
+  first request (145 ms).
+- Decided 2026-12-18 not to load them on use (common-1583 dropped): the package is ES modules only
+  and every group sits behind a synchronous API that runs at import (decorators, `hub.area`,
+  `defineUnit`), so a load on use is either an `import()` (async: an API change, or a use before
+  `lifecycle.start` that must wait and a use after it that must fail) or `require(esm)` through
+  `createRequire` (sync, but Vitest's transform and the `@leyyo/source` condition don't apply to
+  it, an application's bundler doesn't follow it, and a second entry per group adds chunks and
+  stack frames). An application that uses any of them (variants and `@Lazy` in 21 packages,
+  `hub.use` in 10) pays the cost anyway, only later; the saving reaches only the smallest
+  applications.
 
 ## Assets
 

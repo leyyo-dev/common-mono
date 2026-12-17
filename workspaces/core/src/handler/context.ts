@@ -40,6 +40,12 @@ export interface HandlerContextLeyyo {
    * in `prepare` of `invoke`.
    */
   validateOnly(): void;
+  /**
+   * Names the media type of the call's input (`ctx.inputMediaType`), which picks the type of
+   * `@InputFor` the input pipeline checks it with; the transport calls it in `prepare` of
+   * `invoke`, with the type without its parameters, in lower case (`application/json-patch+json`).
+   */
+  setInputMediaType(mediaType: string | undefined): void;
 }
 
 /**
@@ -80,6 +86,10 @@ export class HandlerContext implements HandlerCall {
     validateOnly(): void {
       this._context._isValidateOnly = true;
     }
+
+    setInputMediaType(mediaType: string | undefined): void {
+      this._context._inputMediaType = mediaType;
+    }
   };
 
   readonly context: string;
@@ -94,6 +104,7 @@ export class HandlerContext implements HandlerCall {
   private _input: unknown;
   private _hasInput = false;
   private _isValidateOnly = false;
+  private _inputMediaType: string | undefined;
   private readonly _controller = new AbortController();
 
   /** Creates the context of a call; `compileHandler` does it. */
@@ -166,6 +177,17 @@ export class HandlerContext implements HandlerCall {
    */
   get input(): unknown {
     return this._input;
+  }
+
+  /**
+   * The media type of the call's input as the transport named it, without its parameters, in lower
+   * case: the `Content-Type` of an HTTP body (`application/merge-patch+json`); `undefined` when the
+   * transport names none (no body, a transport without media types). A handler with `@InputFor`
+   * reads it to tell which type its input has: the type of the `@InputFor` of this media type,
+   * else the main input type.
+   */
+  get inputMediaType(): string | undefined {
+    return this._inputMediaType;
   }
 
   /** Whether the input pipeline has run. */

@@ -74,6 +74,7 @@ export class OrderApi {
 | `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete`, `@Head`, `@Options` | a route below it                                                                               |
 | `@BodyLimit(bytes)`                                               | the largest body of the route (or of every route of the class), instead of the server's limits |
 | `@Path`, `@Query`, `@Header(name?)`, `@Body`, `@Upload(options)`  | where a field of the input is                                                                  |
+| `@Body({ whole: true })`                                          | the field is the whole body (an array, a scalar), the other fields come from elsewhere         |
 | `@Status(code)`                                                   | the success status, when not the default                                                       |
 | `@Throws(...errors)`                                              | the errors the route can answer with                                                           |
 | `@EventStream(options)`                                           | the route answers server-sent events, one per item of `@Output`                                |
@@ -83,6 +84,7 @@ export class OrderApi {
 | `HttpList<T>`, `PageQuery`, `HttpFile`                            | list answers, paging, uploaded files                                                           |
 | `routesOf(cls)`, `sourcesOf(route, cls)`                          | the routes of a class, the source of every field                                               |
 | `mediaVersion`                                                    | reads and writes the version of a media type, picks the version of a request                   |
+| `httpMediaType`                                                   | the media type of a `Content-Type` without its parameters, in lower case                       |
 | `virtualCallHeaders`                                              | the header rules of a call run inside another request or connection                            |
 | `viaHeader`                                                       | the `Via` hops of a call, kept by the server and sent on by the client                         |
 | `HTTP_RESPONSE`, `HttpResponseControl`, `CookieOptions`           | the status, headers and cookies of the running call's answer                                   |
@@ -94,6 +96,31 @@ recorded in `types.json`, read at the first access of its `input` or `output`.
 client alike: a field of an interface input marked `InHeader<T, 'Name'>` or `InCookie<T, 'name'>`
 of `@leyyo/rule-types` goes to that header or cookie (by the field's own name without one), as
 `@Header` and `@Cookie` do on a DTO class.
+
+A route with `@InputFor(mediaType, type)` of `@leyyo/core` (common-1987) takes another input type
+for a body in that media type: `route.inputFor` lists them by media type (the type and its DTO
+class), `inputShapes.of(route, source, mediaType)` gives the input shape of that type (the main
+type's for any other media type), and the server reads and checks such a body with it. A JSON
+Patch (RFC 6902) next to a merge patch is a DTO whose operations are the whole body:
+
+```ts
+class RecordJsonPatchDto {
+  @Path() @Field('string') id!: string;
+  @Query() @Field('integer | undefined') revision?: number;
+  @Header('If-Match') @Field('string | undefined') ifMatch?: string;
+  @Body({ whole: true }) @Field('velo.PatchOperation[]') operations!: PatchOperation[];
+}
+
+@Patch('/:id')
+@Input(RecordMergeDto)
+@InputFor('application/json-patch+json', RecordJsonPatchDto)
+patch(input: RecordMergeDto | RecordJsonPatchDto): Promise<RecordDto> { ... }
+```
+
+A whole-body field beside another field of the body (one without a source of its own goes there
+for `POST`, `PUT` and `PATCH`) is `leyyo.http.whole-body-conflict`. An API document lists each
+media type of `route.inputFor` with its own schema; `bodyMediaTypes` of `@RouteDoc` stays the list
+of the media types that share the main type.
 
 `@Head(path)` and `@Options(path)` make routes of those methods; their fields go to the query by
 default, as for `@Get` and `@Delete`. A `HEAD` route is answered without a body (RFC 9110 9.3.2)
