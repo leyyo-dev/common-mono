@@ -615,6 +615,14 @@ describe('input shapes', () => {
     quantity: number;
   }
 
+  /** A list of the carts of an order, with a header and a cookie (server-330). */
+  interface CartInput extends OrderPart {
+    tenant: string;
+    locale: string;
+    cartId: string;
+    status: string;
+  }
+
   class NoteDto {
     @Path()
     @Field('leyyo.core.Integer')
@@ -650,6 +658,11 @@ describe('input shapes', () => {
     raw(input: unknown): Promise<void> {
       return contract(input);
     }
+
+    @Get('/:orderId/carts')
+    carts(input: CartInput): Promise<void> {
+      return contract(input);
+    }
   }
 
   /** Writes the types.json `leyyo gen` would write for `LineApi`, as the application's. */
@@ -673,10 +686,20 @@ describe('input shapes', () => {
             extends: ['shapetest.OrderPart'],
             fields: { quantity: integer },
           },
+          'shapetest.CartInput': {
+            extends: ['shapetest.OrderPart'],
+            fields: {
+              tenant: { type: 'string', source: { from: 'header', name: 'Tenant-Id' } },
+              locale: { type: 'string', source: { from: 'header' } },
+              cartId: { type: 'string', source: { from: 'cookie', name: 'Cart' } },
+              status: { type: 'string' },
+            },
+          },
         },
         handlers: {
           'shape-test.LineApi.create': { input: 'shapetest.LineInput', output: 'void' },
           'shape-test.LineApi.list': { input: 'shapetest.LineInput', output: 'void' },
+          'shape-test.LineApi.carts': { input: 'shapetest.CartInput', output: 'void' },
         },
       }),
     );
@@ -704,6 +727,24 @@ describe('input shapes', () => {
       orderId: 'path:orderId',
       quantity: 'body:quantity',
     });
+  });
+
+  test("[common-t1983] a field of an interface marked InHeader or InCookie is read from its header (lower case) or its cookie (as given), by its name or the field's (server-330)", () => {
+    recordTypes();
+    const carts = routesOf(LineApi)[4];
+    assert.ok(carts !== undefined);
+    const shape = inputShapes.of(carts);
+    testMatch.same(by(shape.sources), {
+      orderId: 'path:orderId',
+      tenant: 'header:tenant-id',
+      locale: 'header:locale',
+      cartId: 'cookie:Cart',
+      status: 'query:status',
+    });
+    testMatch.same(
+      shape.sources.filter((s) => s.isExplicit).map((s) => s.field),
+      ['tenant', 'locale', 'cartId'],
+    );
   });
 
   test('[common-t1322] a class input keeps its declared sources, as sourcesOf gives them', () => {

@@ -89,6 +89,10 @@ export class OrderApi {
 
 A route without `@Input` / `@Output` takes its types from the handler's signature that `leyyo gen`
 recorded in `types.json`, read at the first access of its `input` or `output`.
+`inputShapes.of(route)` gives where each field of its input goes, for the server and the remote
+client alike: a field of an interface input marked `InHeader<T, 'Name'>` or `InCookie<T, 'name'>`
+of `@leyyo/rule-types` goes to that header or cookie (by the field's own name without one), as
+`@Header` and `@Cookie` do on a DTO class.
 
 `route.params` names the whole parameters of its path (`:orderId`); a part with a `:` that is not
 one (`:name.ext`, `:from-:to`) is no parameter but listed in `route.partialParams`, since providers

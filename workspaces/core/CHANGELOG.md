@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.259 (2026-12-17)
+
+Interface inputs read InHeader and InCookie fields (server-330); todo
+
 ## 2.0.258 (2026-12-17)
 
 MergePatchType for JSON Merge Patch inputs (entity-37)

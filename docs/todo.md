@@ -841,17 +841,10 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 ### Lifecycle hooks and notifications (user, 2026-11-15)
 
-- [entity-23][low] Add **lifecycle hooks** of a record, like Laravel's model events and observers:
-  `beforeInsert`, `afterInsert`, `beforeUpdate`, `afterUpdate`, `beforeTrash`, `afterTrash`,
-  `beforeRecover`, `afterRecover`, `beforeRemove`, `afterRemove`, on the entity class or in an
-  observer class.
-  - A `before*` hook runs inside the write (in its transaction where the store has one): it may
-    change the record or refuse the write with an error.
-  - An `after*` hook runs after the write is committed, so it never sees a record that was rolled
-    back; one that must not be lost goes through the outbox, like the record events.
-  - **Notifications** are built on the `after*` hooks: a notification class (`OrderShipped`) sent
-    to its recipients on the channels each one chooses (mail of leyyo/email-mono, SMS of
-    leyyo/sms-mono, websocket, a database inbox), as Laravel's `notify()`.
+- [entity-23][low] Add **notifications** on the record hooks (`RecordHooks`, `@EntityObserver`, done
+  2026-12-17): a notification class (`OrderShipped`) sent to its recipients on the channels each
+  one chooses (mail of leyyo/email-mono, SMS of leyyo/sms-mono, websocket, a database inbox), as
+  Laravel's `notify()`, from an `after*` hook (one that must not be lost through the outbox).
 
 ### From the notes (user, 2026-11-17)
 
@@ -1401,8 +1394,6 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
 - [protect-5][low] Bind an `@Encrypted` field of leyyo/entity-mono to its record id too (a nested purpose),
   so a payload cannot be moved between two records of the same tenant; needs a migration of the
   stored values.
-- [protect-6][low] Encrypt the stored values of a field that becomes `@Encrypted` (a bulk job like
-  `upgradeStored` of `@leyyo/entity`); until then such records fail to read.
 - [protect-7][nth] One-time tokens: a payload that is refused after its first use (a record of used ids
   until their end).
 
@@ -1465,16 +1456,13 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### Format types (user, 2026-11-15)
 
-- [rule-10][low] Add the new format types and their validators (split from rule-9, user, 2026-11-17), in
-  this order:
-  - `DotParts` (kebab-case parts joined by `.`) and the named formats on it, each with its own FQN:
-    `KafkaTopic` (two parts, never `.dlq`), `ConsumerGroup` (two parts), `I18nKey` (three or more);
-    `RedisKey` (parts joined by `:`, three or more, the last one free); `MetricName`
-    (`Cased<'snake'>` and `_total` for counters); `Fqn` with its own validator.
+- [rule-10][low] Add the new format types and their validators (split from rule-9, user, 2026-11-17;
+  the dot-part names `DotParts`, `KafkaTopic`, `ConsumerGroup`, `I18nKey`, `RedisKey`, `MetricName`
+  and `QualifiedName` done 2026-12-17), in this order:
   - the basics (`Natural`, `Decimal<{ scale }>`, `Percent`, `Money` in minor units); safety
     (`SafePath`: relative, no `..`; `FileName`; `Password<{ minLength, classes }>`; `Otp`); time
     (`TimeZone`, `IsoDuration`, `YearMonth`, `UnixTimestamp`, `CronExpression`); identifiers
-    (`Ulid`, `Cuid2`, `NanoId`, `Slug`, `Urn`, `Fqn`);
+    (`Ulid`, `Cuid2`, `NanoId`, `Slug`, `Urn`);
   - Everything of one country lives in one package of that country, its types, validators and
     pipes together (user, 2026-11-17): `workspaces/tr` is `@leyyo/rule-tr` (`Tckn`, `Vkn` with their
     check digits, `MersisNo`, their canonical pipes; personal data), FQNs `leyyo.rule.tr.*`; its
@@ -1567,8 +1555,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [security-262][low] Check at start that every `@Policy('fqn')` names a record (a class with the FQN or a `types.json` record); today a typo shows only at the first check, as a 500 developer error (`policy.missing`, `unknown-record`) (security-185, 2026-12-17).
-
 ### Security review (common-221, 2026-11-27)
 
 See `common-mono/docs/security-review-2026-11.md`.
@@ -1613,13 +1599,14 @@ at startup, also written to `.TODO.md` on a developer machine.
     `@leyyo/app-otel` does not read `X-Cloud-Trace-Context`. Needs first: `tracing.idsOf(headers)`
     in core (with `CallTracer.idsOf`), and a decision whether the correlation by trace id stays
     without `@leyyo/app-otel` (then the two patterns stay here as the fallback).
-- [server-34][low] Add the **platform catalog**: one list of platforms as data (name, kind, support, the
-  package, the variable that shows it, the reason when unsupported), read by the READMEs, the site,
-  portal's package catalog and the CLI. `@leyyo/platform` with a subpath per container platform
-  (`@leyyo/platform/fly`), each only `config.preset` calls for the platform's proxy headers and
-  settings, every platform name in `keywords`; it replaces server-4, server-12-server-14. At start a platform seen
-  by its own variable (`FLY_APP_NAME`) without its preset gives a developer warning; `leyyo doctor`
-  checks the same and `leyyo new --platform fly` writes the preset (leyyo/cli-mono).
+- [server-34][low] Finish the **platform catalog** in the CLI (`@leyyo/platform` with `platformCatalog`,
+  the presets `@leyyo/platform/fly`, `/heroku`, `/railway`, `/render` and the start warning
+  `leyyo.platform.preset.missing` are done, 2026-12-17): `leyyo doctor` runs the same check from
+  `platformCatalog` and reminds of `CALLER_IP_TRUSTED_PROXIES`, `leyyo new --platform fly` writes the
+  preset import (leyyo/cli-mono). Decide with the user: the presets name only the client header,
+  since none of Fly, Heroku, Railway and Render publishes the address range of its proxy, so until
+  a deployment sets `CALLER_IP_TRUSTED_PROXIES` the caller is the proxy; and whether Express,
+  Fastify, Koa, Hono and Elysia import `@leyyo/platform` too (only `@leyyo/server-node` does).
 - [server-505][nth] Add **UpCloud** to the platform catalog (server-34; the user, 2026-12-07): no
   serverless product (no functions, no serverless containers, per a 2026-10 review; upcloud.com
   refused the check), so `@leyyo/server-node` in a container on Cloud Servers or Managed Kubernetes;
@@ -1627,30 +1614,6 @@ at startup, also written to `.TODO.md` on a developer machine.
 - [server-506][nth] Add **OVHcloud** to the platform catalog (server-34; the user, 2026-12-07):
   "Serverless - Functions and Containers" announced for 2026-12 on labs.ovhcloud.com; once it is out,
   check whether it needs a provider of its own or runs `@leyyo/server-node` / `@leyyo/server-fetch`.
-- [server-508][nth] Add **Heroku** to the platform catalog (server-34; the user, 2026-12-07): no
-  functions (Heroku Functions was retired), apps run in dynos that listen on `PORT`, so
-  `@leyyo/server-node` as it is; the preset trusts the router's `X-Forwarded-For` and
-  `X-Forwarded-Proto`, and `DYNO` shows the platform. Scale to zero only on Eco (dyno sleeping).
-- [server-509][nth] Add **Fly.io** to the platform catalog (server-34; the user, 2026-12-07): machines
-  that listen on `internal_port` and may stop when idle, so `@leyyo/server-node`; the preset trusts
-  `Fly-Client-IP` (and `X-Forwarded-For` from Fly's proxy), `FLY_APP_NAME` shows the platform.
-- [server-510][nth] Add **Railway** to the platform catalog (server-34; the user, 2026-12-07): a
-  container on `PORT` that may sleep when idle, so `@leyyo/server-node`; the preset trusts the
-  edge's `X-Forwarded-For`, `RAILWAY_ENVIRONMENT` shows the platform.
-- [server-511][nth] Add **Render** to the platform catalog (server-34; the user, 2026-12-07): a web
-  service on `PORT` (the free plan spins down when idle), so `@leyyo/server-node`; the preset trusts
-  the proxy's `X-Forwarded-For`, `RENDER` shows the platform.
-- [server-512][nth] Add **Akamai Cloud (Linode)** to the platform catalog (server-34; the user,
-  2026-12-07): plain servers and Linode Kubernetes Engine, so `@leyyo/server-node` in a container,
-  like DigitalOcean.
-- [server-513][low] Add **Fastly Compute** to the platform catalog as unsupported (server-34; the
-  user, 2026-12-07): JavaScript runs inside WebAssembly (StarlingMonkey), not Node.js; only WASI
-  modules, no `node:` modules and no file system, so neither `@leyyo/core` nor
-  `@leyyo/server-fetch` runs there. Look again if server-479 removes the core's `node:` imports.
-- [server-514][low] Add **Akamai EdgeWorkers** and **Akamai Functions** to the platform catalog as
-  unsupported (server-34; the user, 2026-12-07): EdgeWorkers runs ES modules on Akamai's own engine
-  without Node.js (a dependency tree of height 5 at most, only Akamaized hosts and EdgeKV);
-  Akamai Functions runs WebAssembly through Spin. Neither has `node:` modules.
 - [server-515][nth] Add `@leyyo/server-naver`: **Naver Cloud** Cloud Functions (Korea; the user,
   2026-12-07): Node.js, Python and Java runtimes, deployable with the Serverless Framework
   (`serverless-navercloud`); check its Node.js version (leyyo needs 24) and its HTTP trigger's
@@ -1692,9 +1655,8 @@ at startup, also written to `.TODO.md` on a developer machine.
   - The platform catalog (server-34) lists **Bun** and **Deno** (and Deno Deploy) as partly
     supported until this is done: `@leyyo/server-fetch` runs through their `node:` modules (the
     user, 2026-12-07).
-- [server-330][low] Read headers and cookies into an interface input too: a tag type that `leyyo
-gen` records marks a field as a header or a cookie (interface inputs take path, query and body
-  since server-314, 2026-11-22).
+    gen` records marks a field as a header or a cookie (interface inputs take path, query and body
+    since server-314, 2026-11-22).
 
 ### Security review (common-221, part 2, 2026-12-02)
 

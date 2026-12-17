@@ -17,6 +17,11 @@ export interface TypeRecordField {
   readonly serverSet?: boolean;
   /** A secret (`Secret<T>`): masked in logs and error params, never sent in answers. */
   readonly secret?: boolean;
+  /**
+   * Where an HTTP input reads the field instead of the query or the body (`InHeader<T, 'Name'>`,
+   * `InCookie<T, 'name'>`): the header or the cookie, by `name` or else by the field's own name.
+   */
+  readonly source?: { readonly from: 'header' | 'cookie'; readonly name?: string };
   /** `Discriminated<field, map>`: the field and the value of each member's FQN. */
   readonly discriminator?: {
     readonly field: string;

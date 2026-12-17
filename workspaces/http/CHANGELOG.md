@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.80 (2026-12-17)
+
+Interface inputs read InHeader and InCookie fields (server-330); todo
+
 ## 2.0.79 (2026-12-17)
 
 bodyMediaTypes of RouteDoc (entity-37)

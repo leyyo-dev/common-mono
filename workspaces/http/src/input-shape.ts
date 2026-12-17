@@ -1,4 +1,4 @@
-import { typeRecords } from '@leyyo/core';
+import { typeRecords, type TypeRecordField } from '@leyyo/core';
 import type { HttpMethod, HttpRoute } from './route.ts';
 import { sourcesOf, type FieldSource, type HttpSource } from './source.ts';
 
@@ -9,7 +9,8 @@ import { sourcesOf, type FieldSource, type HttpSource } from './source.ts';
  *   hands the request over as it is;
  * - `fields`: an object whose fields each have a source (a DTO class, or an interface or type
  *   alias with fields in `types.json`): a `:param` of the path by its name, else the query or the
- *   body by the method, a decorated field of a class from its own source;
+ *   body by the method; a decorated field of a class, or a field of an interface marked
+ *   `InHeader<T>` / `InCookie<T>` (server-330), from its own source;
  * - `value`: a type without recorded fields (`unknown`, a string, a union): the query or the body
  *   as it is, with the path parameters added by name when it is an object.
  */
@@ -26,7 +27,8 @@ export interface InputShapes {
   /**
    * The shape of the input of `route`. The fields of an interface input are read from its record
    * in `types.json` and those of the types it extends; none of them has a decorator, so each goes
-   * to the path when the path names it, else to `defaultSource`.
+   * to the header or the cookie its record names (`InHeader<T>`, `InCookie<T>`), else to the path
+   * when the path names it, else to `defaultSource`.
    * @param route The route, as `routesOf` gives it.
    * @param defaultSource Where a field without a source of its own goes: by default the query for
    * `GET` and `DELETE` and the body for the other methods, as `sourcesOf` does for a class.
@@ -59,12 +61,24 @@ class InputShapesImpl implements InputShapes {
     }
     return {
       kind: 'fields',
-      sources: fields.map((field) => ({
-        field,
-        key: field,
-        source: route.params.includes(field) ? 'path' : defaultSource,
-        isExplicit: false,
-      })),
+      sources: [...fields].map(([field, record]): FieldSource => {
+        const marked = record.source;
+        if (marked !== undefined) {
+          const name = marked.name ?? field;
+          return {
+            field,
+            key: marked.from === 'header' ? name.toLowerCase() : name,
+            source: marked.from,
+            isExplicit: true,
+          };
+        }
+        return {
+          field,
+          key: field,
+          source: route.params.includes(field) ? 'path' : defaultSource,
+          isExplicit: false,
+        };
+      }),
       name: node.name,
     };
   }
@@ -74,23 +88,30 @@ class InputShapesImpl implements InputShapes {
   }
 
   /**
-   * The field names of a recorded type and of the types it extends; `undefined` when the type has
-   * no record or its record has no fields (an alias of a union).
+   * The fields of a recorded type and of the types it extends, by name (a field of the type itself
+   * over an inherited one); `undefined` when the type has no record or its record has no fields
+   * (an alias of a union).
    */
-  private _fieldsOf(fqn: string, seen: Set<string>): string[] | undefined {
+  private _fieldsOf(fqn: string, seen: Set<string>): Map<string, TypeRecordField> | undefined {
     const name = BASE_NAME.exec(fqn)?.[0].trim() ?? fqn;
     if (seen.has(name)) {
-      return [];
+      return new Map();
     }
     seen.add(name);
     const record = typeRecords.find(name);
     if (record === undefined || (record.fields === undefined && record.extends === undefined)) {
       return undefined;
     }
-    const inherited = (record.extends ?? []).flatMap(
-      (parent) => this._fieldsOf(parent, seen) ?? [],
-    );
-    return [...new Set([...inherited, ...Object.keys(record.fields ?? {})])];
+    const out = new Map<string, TypeRecordField>();
+    for (const parent of record.extends ?? []) {
+      for (const [field, value] of this._fieldsOf(parent, seen) ?? []) {
+        out.set(field, value);
+      }
+    }
+    for (const [field, value] of Object.entries(record.fields ?? {})) {
+      out.set(field, value);
+    }
+    return out;
   }
 }
 
