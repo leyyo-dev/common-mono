@@ -1845,10 +1845,6 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
 
 ### The HTTP client (2026-11-21)
 
-- [sms-8][low] Add `client_secret_post` to `oidcClientCredentials` of `@leyyo/http`, so
-  `@leyyo/sms-infobip` can take an OAuth token (`POST /auth/1/oauth2/token` takes the client id and
-  secret in the form body).
-
 ### Features (2026-11-21)
 
 - [sms-290][low] Read the delivery reports of the remaining drivers with `reportsOf` (done 2026-11-26 for
