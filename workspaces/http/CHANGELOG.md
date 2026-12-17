@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.83 (2026-12-18)
+
+Raise the floor of core in common-http; phase 4 in the todo
+
 ## 2.0.82 (2026-12-18)
 
 One data-source pool in core (common-1980, sql-315); @InputFor: an input type per media type (common-1987); the todo in three phases

@@ -4,8 +4,8 @@ The open work of every leyyo project, in one file (the user, 2026-11-22). Each i
 `- [<project>-<n>][<level>]`: the project is its folder without `-mono` (`server` for
 leyyo/server-mono), the number is never changed or reused. A bare `todo [17]` in a project's code
 or docs means that project's item (`server-17` in leyyo/server-mono). The rules are the leyyo `tdo` rules. The
-items are grouped in three phases (the user, 2026-12-18): phase 1 until the launch of 2027-01-01,
-phase 2 after it (1.0 on npm), phase 3 last; inside a phase, one section per project, and a project's `hot`, `mid` and `low` items weighed together when it is
+items are grouped in four phases (the user, 2026-12-18): phase 1 until the launch of 2027-01-01,
+phase 2 after it (1.0 on npm), phase 3 later, phase 4 last; inside a phase, one section per project, and a project's `hot`, `mid` and `low` items weighed together when it is
 worked on, so it is tested and committed once per cycle.
 
 ## Phase 1: until the launch of 2027-01-01
@@ -426,8 +426,6 @@ See `common-mono/docs/security-review-2026-11.md`.
   every fix done by hand into a rule (cli-3). (Was common-4.)
 
 #### Release (user, 2026-11-22)
-
-- [cli-414][low] Add `leyyo explain <target>` (the user, 2026-11-22): what applies to a handler, a class or a field, on one screen, so "where does this behaviour come from?" has an answer. For `leyyo explain OrdersController.create`: its route and transport, the middleware in the order they run (app, class, method; enrichers, checks, interceptors) and where each was declared, the security (schemes, roles, policies, `@Public`), the input and output types with their rules, views, masks and PII fields, the call-scoped dependencies, timeouts, retries, circuits and caches, the errors it may throw (`@Throws`); for a class its stereotype, FQN, scope and dependencies; for a field its rules and pipes. Read from the registry and the container after the lock, as JSON (`--json`) for tools and the editor, and as text.
 
 #### AI-assisted development (user, 2026-11-22)
 
@@ -2009,9 +2007,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
   beta versions for early users, a mirror of npmjs, closed distribution of paid packages. If so,
   write it as a Leyyo service (tokens from `id`, tarballs on leyyo/bucket-mono, publish events to
   radar) instead of a hosted Verdaccio.
-- [common-58][low] Decide how paid packages are sold: a public package with a license key checked at
-  runtime (no registry needed), or closed distribution through the registry of common-56; and, for paid
-  plugins of others in market, whether market takes the payment and issues the license.
 
 #### core
 
@@ -2233,7 +2228,7 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 - [widecolumn-21][low] Add a driver over the Astra Data API for edge (`docs/edge.md`, "After 1.0").
 
-## Phase 3: last
+## Phase 3: later
 
 ### common
 
@@ -2276,3 +2271,11 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 - [common-20][low] Write detailed examples: an example service built on every part (the former
   "starter").
 - [common-21][low] Write a playbook: how to build, run and operate a Leyyo service, decision by decision.
+
+## Phase 4: last
+
+### common
+
+- [common-58][low] Decide how paid packages are sold: a public package with a license key checked at
+  runtime (no registry needed), or closed distribution through the registry of common-56; and, for paid
+  plugins of others in market, whether market takes the payment and issues the license.
