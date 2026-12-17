@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.257 (2026-12-17)
+
+Add plan.authorize, patternSafety, CallRequest.isTls and $internal log params
+
 ## 2.0.256 (2026-12-16)
 
 Add the name matcher, the error-report hook and the member-only class report to core

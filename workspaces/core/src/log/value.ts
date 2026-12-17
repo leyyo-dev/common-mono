@@ -444,7 +444,9 @@ export function toLoggedError(
     setMark(error, { logger, at: new Date(), count: 1 });
   }
   const params =
-    base === undefined ? undefined : toLogFields([base.params], options, track, isReservedParam);
+    base === undefined
+      ? undefined
+      : toLogFields([internalOf(base.params), base.params], options, track, isReservedParam);
   const fields = base === undefined ? safeFieldsOf(error, options, track) : undefined;
   const stack =
     error.stack === undefined
@@ -506,7 +508,7 @@ function causesOf(error: Error, options: LogValueOptions, track: LogValueTrack):
     const group = cause instanceof BaseError ? cause.group : undefined;
     const params =
       cause instanceof BaseError
-        ? toLogFields([cause.params], options, track, isReservedParam)
+        ? toLogFields([internalOf(cause.params), cause.params], options, track, isReservedParam)
         : undefined;
     const fields = cause instanceof BaseError ? undefined : safeFieldsOf(cause, options, track);
     return {
@@ -551,6 +553,18 @@ function safeFieldsOf(
     }
   }
   return Object.keys(picked).length === 0 ? undefined : toLogFields([picked], options, track);
+}
+
+/**
+ * The params of `$internal` (http-323): logged as params of their own, beside the others, while
+ * the public JSON leaves them out like every `$` param, so what only the service's operators should
+ * read (the address of an outgoing call, its duration) never reaches the caller.
+ */
+function internalOf(params: Readonly<Record<string, unknown>>): object {
+  const internal = params['$internal'];
+  return typeof internal === 'object' && internal !== null && !Array.isArray(internal)
+    ? internal
+    : {};
 }
 
 /** Whether a param is reserved (`$status`, `$group`, ...): the error's own, never logged as a param. */

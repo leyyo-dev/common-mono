@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.78 (2026-12-17)
+
+Add plan.authorize, patternSafety, CallRequest.isTls and $internal log params
+
 ## 2.0.77 (2026-12-16)
 
 common-http: @Upload({ maxCount }) (server-500)

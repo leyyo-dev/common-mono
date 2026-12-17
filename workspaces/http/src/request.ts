@@ -46,6 +46,12 @@ export interface HttpRequest {
    * the address its front end saw, as each provider documents. What every trust decision reads.
    */
   readonly peer?: string;
+  /**
+   * Whether the connection to this server is TLS (`CallRequest.isTls` of `@leyyo/core`): the
+   * socket is encrypted on a server; on a function platform what its front end took, as each
+   * provider documents. Absent when the transport cannot tell.
+   */
+  readonly isTls?: boolean;
   /** The invocation of a function platform; only its providers set it (`faasCall`). */
   readonly faas?: FaasRequest;
   /**

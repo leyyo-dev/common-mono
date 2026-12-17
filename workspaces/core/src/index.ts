@@ -58,6 +58,7 @@ export {
   type MetricSpec,
 } from './infra/metric-factory.ts';
 export { drainNeeds, type DrainBackend, type DrainNeeds } from './infra/drain-needs.ts';
+export { patternSafety, type PatternSafety } from './infra/pattern-safety.ts';
 export {
   transportPolicy,
   type TransportConnection,
@@ -638,7 +639,13 @@ export {
 } from './auth/auth.ts';
 export { securityDocs, type SecurityDocSource, type SecurityDocs } from './auth/security-docs.ts';
 export { InputWriteItems, type InputWrite } from './auth/input-write.ts';
-export { CALL_REQUEST, type CallRequest } from './handler/call-request.ts';
+export {
+  CALL_REQUEST,
+  requestTls,
+  type CallRequest,
+  type ProxyTlsResolver,
+  type RequestTls,
+} from './handler/call-request.ts';
 export { Key } from './pipeline/key.ts';
 export { callScope, runInScope, setCallScope, type CallScope } from './handler/scope.ts';
 export {

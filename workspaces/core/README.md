@@ -265,6 +265,12 @@ A compiled handler turns the recorded types into type nodes and makes its host i
 first call; `plan.warm()` does both now (a singleton host only; a call-scoped or transient host is
 made per call). The HTTP server calls it after `listen` with `SERVER_SHOULD_WARM_UP` (server-537).
 
+`plan.authorize(prepare?)` runs only the security of a call: the enrichers of the request stage,
+then the request checks tagged `security`, in a call context of its own, without input,
+interceptors, host or handler. It answers `undefined` when they pass, else the error result. A
+transport that must answer before the call exists uses it: a WebSocket upgrade with credentials is
+refused with 401 and its challenge instead of being accepted and closed (websocket-167).
+
 ## Leaving middleware out: `@Skip`
 
 The middleware of a handler adds up: the application's (`pipeline.use`), then its class's, then
@@ -366,6 +372,12 @@ refusal the service makes on purpose is marked with `@ErrorDef({ isRefusal: true
 circuit of `@leyyo/util-circuit`): its call is logged as `handler refused the call` at `warn`, with
 the error's name and message and no stack, since what made the service refuse was logged where it
 happened. A subclass keeps the mark.
+
+Every call ends with a `handler finished` line with its duration, at the level of its duration
+kind (`debug` when it was quick). A failed call has its `status` on that line, and a call refused
+by a client error (a 404, a 422) is written at `info` at least, so the default level shows why calls
+fail without the access line of the server; the 4xx error itself (`handler refused the call`, with
+its stack) stays at `debug`, as does a call whose caller went away (common-t1973).
 
 An error may ask its answer to carry headers, for the transports that write headers (the HTTP
 server of `@leyyo/server`): `WWW-Authenticate` of a 401, `Retry-After` of a 429 or 503.
@@ -832,6 +844,24 @@ stay in `sensitive` as before, never in `params`, so they never reach an answer,
 the code of the leyyo error (errors are told apart by their class). Only strings and numbers are
 taken. A cause raised inside Node itself (`node:net`) has only `node:` frames, which the stack
 leaves out elsewhere; its "Caused by" section keeps its first three, so the place it failed shows.
+
+#### Params only the log shows
+
+The params under `$internal` (an object) are written by the log as params of the error, beside
+the others, while `toPublicJSON` leaves them out like every reserved `$` param: what only the
+service's operators should read never reaches the caller. The HTTP and gRPC clients put the address
+they called and the call's duration there (`url` or `target`, `durationMs`, `durationKind`), so an
+error a handler passes on never tells its caller where this service called or how long it took
+(http-323, common-t1974):
+
+```ts
+throw new NotFoundError({ orderId, $internal: { url: 'https://orders.internal/orders/7' } });
+// log:    params { orderId: 7, url: 'https://orders.internal/orders/7' }
+// answer: params { orderId: 7 }
+```
+
+A param of the same name outside `$internal` wins in the log. Personal data under `$internal` is
+masked in the log as any param is.
 
 - Every line is escaped on its own, so a message or a fix never forges a line (common-t1692).
 
@@ -3034,6 +3064,29 @@ sets a prototype`), since `Object.assign(target, dto.meta)` or a deep merge of t
 - The strings of a `@Pii` field that is a list, a set, a map or a record (`@Pii() emails:
 string[]`) are learnt as personal data one by one when the input enters, as a text field's value
   is, so a later bare copy (a database error that echoes one) is masked in the log too.
+
+## Patterns of the code: `patternSafety`
+
+A regular expression of the code (a rule's pattern, a field's format) runs on the callers' text in
+the backtracking engine of JavaScript, where some shapes take a time exponential in the text: a
+short input blocks the event loop (ReDoS). `patternSafety.problemOf(pattern)` reads the expression
+and returns, as a sentence, what makes it unsafe, or `undefined` (rule-226, common-t1975 to
+common-t1977):
+
+```ts
+patternSafety.problemOf('^[a-z]+(-[a-z]+)*$'); // undefined
+patternSafety.problemOf('^(a+)+$'); // 'a repeat of it ends in a repeat of the same characters ...'
+```
+
+It refuses nested repeats of the same characters (`(a+)+`, `(\w+\s?)*`), a repeat of something
+that matches nothing (`(a*)*`), repeated alternatives that start alike (`(a|ab)*`) and
+backreferences; a repeat counts when it is unbounded or its count can vary by more than 10.
+Repeats side by side that take the same characters (`^\d+\.?\d*$`) are polynomial and pass: a
+length limit before the pattern bounds them. A Unicode property (`\p{L}`) and a class of the `v`
+flag count as every character, so they refuse rather than pass. The rules `Matches` and `NotMatch`
+of `@leyyo/rule-validator` refuse such a pattern when they are made. The patterns of callers (the
+`matches` filter of the stores) go through the stricter linear subset of `@leyyo/document`
+instead, which also never runs them on the engine of JavaScript.
 
 ## Wire types (`@leyyo/core/wire`)
 

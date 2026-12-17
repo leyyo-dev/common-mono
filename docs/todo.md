@@ -370,13 +370,6 @@ See `docs/security-review-2026-11.md`.
 
 ### Infra
 
-- [app-2][low] Add an option to serve the `/infra` routes on a port of their own (proposed
-  2026-11-10; `management.server.port` of Spring Boot Actuator): the probes of Kubernetes and
-  Prometheus call that port, the Service opens only the main one, so `/infra` cannot be reached
-  from outside whatever stands in front of the service. One port stays the default. Decide
-  whether it belongs here or to `@leyyo/server` of leyyo/server-mono (a second listener of the
-  HTTP server provider).
-
 ### Config
 
 - [app-4][imp] Build the config server in impala-rd, with how a service and the server prove who they
@@ -491,10 +484,6 @@ See `docs/security-review-2026-11.md`.
 
 ### From the NestJS comparison (user, 2026-11-22)
 
-- [cache-7][low] Add a response cache for HTTP routes (Nest's `CacheInterceptor`, `@CacheKey`,
-  `@CacheTTL`), keyed by route, query and the caller's isolation, with `ETag` and
-  `Cache-Control`; `@Cacheable` works on methods only.
-
 ### Edge readiness (user, 2026-11-22)
 
 - [cache-19][low] Add edge drivers: Cloudflare KV and Deno KV (eventual; Upstash Redis REST is `@leyyo/cache-upstash`) (`docs/edge.md`, "After 1.0").
@@ -525,10 +514,6 @@ See `docs/security-review-2026-11.md`.
 See `common-mono/docs/security-review-2026-11.md`.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
-
-- [caller-360][low] Decide whether `@Idempotent` may keep a 5xx (nvl-t566): a 500 after the side effect
-  frees the key, so the retry charges again; the README now names the way around it (an outbox, or
-  work that is idempotent itself); NestJS's chapter has `storeIf`.
 
 ### Stores (the user, 2026-12-07)
 
@@ -756,7 +741,8 @@ application attaches, tied to records; see its `docs/design.md`.
 
 ## document
 
-  (`docs/design.md` D6).
+(`docs/design.md` D6).
+
 - [document-4][acc] **Cosmos DB against an account**: the shared suite of `@leyyo/document-cosmos` passes
   on the Linux emulator (`vnext-preview`, 2026-11-07; now `ly-cosmos`), which is a separate
   implementation on PostgreSQL. Run it once on a real account (`DOCUMENT_COSMOS_ENDPOINT`,
@@ -1073,11 +1059,6 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
   isolation value); until then they are answered as the payloads they came as.
 - [history-2][low] Put **permissions on the routes** with `@leyyo/security`, once the service runs behind
   the gateway; today `HistoryApi` is open.
-- [history-3][low] Add a **retention purge** (`HISTORY_RETENTION_DAYS`) as a scheduled job of
-  `@leyyo/scheduler`: the only delete of the table, by `at`.
-  - Needs the user (2026-12-16): the scheduler needs a store of its runs, and the service has only
-    SQL: `SchedulerRecords` on a record store (a new dependency and table), or the memory store with
-    `SCHEDULER_MEMORY_REASON` (the purge is an idempotent delete by `at`, so every pod may run it).
 - [history-4][low] Take **the entities from the hub** instead of `HISTORY_ENTITIES`, subscribing to the
   topics of an entity when it appears.
 
@@ -1107,18 +1088,6 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 See `common-mono/docs/security-review-2026-11.md`.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
-
-- [http-323][low] Check whether the other errors of a call carry `url`, `durationMs` and
-  `durationKind` to the caller when a handler passes them on (nvl-t151): a revived error keeps
-  them in `$` params, but a status error of an unknown body is built with them as
-  plain params.
-  - Checked 2026-12-16: they do. A 4xx of the class of its status (`NotFoundError` of an unknown
-    body) passed on shows `url`, `method`, `durationMs` and `durationKind` in its public JSON
-    (5xx are hidden by the core). Moving them to `$` params is no fix: the log drops reserved
-    params (`log/value.ts` near 447, `isReservedParam`), so the address would leave the log too,
-    and `logs/suite` `fields.test.ts` near 470 of leyyo/nest-vs-leyyo-mono reads `params.url`. The
-    revived error's `$durationMs` is not logged either, against the comment of `client.ts` near 1489. Needs the user: a kind of param the log shows and the public JSON leaves out (in
-    leyyo/core), or a masker of these names at the answer.
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
@@ -1200,8 +1169,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [log-66][low] Decide what the request lines say (nvl-t788, nvl-t791): the access line (`SERVER_SHOULD_LOG_ACCESS`, off by default) has the status, the handler's own line has none, and a 422 is logged only at debug (`handler refused the call`); a status on the handler's line, or the access line on by default with `log-ecs`.
-
 ## migrate
 
 ### Edge readiness (user, 2026-11-22)
@@ -1248,7 +1215,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
   real instance.
 
 ### From the notes (user, 2026-11-17)
-
 
 ## nvl
 
@@ -1564,13 +1530,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 ### From the ChatGPT review (taken over 2026-12-07)
 
-- [rule-226][low] Bound the patterns of `Matches` / `NotMatch` (`workspaces/validator/src/string.ts`; `options.ts` of the base only checks that a pattern compiles): a developer's pattern with nested quantifiers runs on the caller's text in the backtracking engine and can block the event loop on a short input. Refuse patterns that are not linear-time at definition (a safe subset or a check such as `safe-regex2`), or run them on RE2 where it is installed; say in the README that a `MaxLength` before the pattern helps but is not enough.
-  - Needs the user (2026-12-16): the linear subset there is (`linearPattern` of
-    `@leyyo/document`, made for callers' expressions: at most 16 ways, a width of 100) would refuse
-    common patterns of developers (`^[a-z]+(-[a-z]+)*$`); the choices are a new dependency
-    (`safe-regex2`, a heuristic), RE2 as an optional peer, or moving `linearPattern` to leyyo/core
-    with looser limits for patterns of the code.
-
 ## scanner
 
 ### Later (user, 2026-11-26)
@@ -1637,14 +1596,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   identity provider** (Keycloak `realm_access` / `resource_access`, Auth0 `permissions` into roles,
   permissions and groups for IAM); layers 3 and 4 of the call-security design
   (`~/.claude/notes/leyyo-iam.md`).
-- [security-7][low] **`basic` only over TLS**: refuse a Basic request that did not come over TLS, judged by
-  the trusted `Forwarded` / `X-Forwarded-Proto` of core (TLS ends at the ingress); on a developer
-  machine only a warning (the user, 2026-11-17).
-  - Looked at 2026-12-16: core has no trusted scheme to judge by. `CallRequest` has `ip` and `peer`
-    only, and no provider says whether its socket is TLS; `@leyyo/caller-ip` walks the forwarded
-    headers of its `trustedProxies` for the address alone. Needs first: an `isTls` (or `scheme`) of
-    the socket on `CallRequest` from every server provider, and the proto of a trusted proxy
-    (`X-Forwarded-Proto`, `Forwarded: proto=`) beside the address in `@leyyo/caller-ip`.
 - [security-8][nth] An **`mtls` scheme** (client certificates), when a partner needs it without a service
   mesh; service-to-service trust stays with the mesh and the tokens (the user, 2026-11-17).
 
@@ -2389,19 +2340,15 @@ regions stands under the first and names the others. Left out: the providers tha
 
 ### From the notes (user, 2026-11-17)
 
-
 ### Docs out of date (user, 2026-11-17)
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
-
 
 ### From the SDK list (user, 2026-11-18)
 
 ### Ids and seeds (user, 2026-11-18)
 
-
 ### From the NestJS comparison (user, 2026-11-22)
-
 
 ### Edge readiness (user, 2026-11-22)
 
@@ -2414,7 +2361,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   synchronous (broker-308, 2026-11-27).
 
 ### From the ChatGPT review (taken over 2026-12-07)
-
 
 ## template
 
@@ -2458,11 +2404,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   listeners.
 
 ### Next
-
-- [test-1][low] Move the repos to the shared Vitest helper for the **`module` condition** (dropped for
-  the AWS SDK and the LLM SDKs): `vitestConditions.of(mode, sourceCondition)` of
-  `@leyyo/test/vitest` exists, but no repo's `vitest.shared.ts` uses it yet; the 14 repos still copy
-  it (audit of 2026-11-15, section 7).
 
 ### From an outside review of the site (user, 2026-11-24)
 
@@ -2532,17 +2473,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
   leyyo to it: leyyo/websocket-mono has the sockets, the live events and the pub/sub relay, but no
   inbox and no hook for a managing server, so ask the user where the leyyo/impala split lies when
   impala's side exists. Write its site page. (the user, 2026-12-03, through leyyo-site)
-
-- [websocket-167][low] Refuse an unauthenticated WebSocket upgrade with 401 when the credentials come with the upgrade request (a header or a cookie), instead of accepting it and closing with 1008 (`ws/server.ts` near 1150) (the user, 2026-11-26, from the NestJS comparison).
-  - Keep the 1008 path for authentication by the first message (`@OnAuthenticate`) and its timeout: a browser cannot set headers and cannot read an upgrade's status, so it learns of a refusal only by a close.
-  - A token in the query is still never read (decided 2026-11-15: credentials never travel in a URL).
-  - Both adapters (ws, Socket.IO) and their suites.
-  - Looked at 2026-12-16: the credentials are checked by the security middleware of the
-    `@OnConnect` handlers, which run after the upgrade (`_connect`, `ws/server.ts` near 1463) and may
-    use the connection (send, rooms). A 401 needs them to run before `handleUpgrade` (ws) and in
-    `allowRequest` (Socket.IO): either a plan of `@leyyo/core` that runs only its security
-    middleware (`HandlerPlan` has one `invoke` today), or the upgrade held until `_connect` passes
-    with a socket that queues its sends. A core change first; then both adapters.
 
 ### Workspaces
 

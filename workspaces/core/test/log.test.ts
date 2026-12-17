@@ -180,6 +180,32 @@ describe('logger', () => {
     testMatch.same(lines[1]?.error?.params, { userId: 3 });
   });
 
+  test('[common-t1974] the params under $internal are logged as params, never sent in the public JSON', () => {
+    const lines = logger.$testCapture();
+    try {
+      const error = new BaseError('Not found', {
+        orderId: 7,
+        $internal: { url: 'https://orders.internal/orders/7', durationMs: 12, orderId: 8 },
+      });
+      const wrapper = new BaseError('Lookup failed', { step: 1 });
+      wrapper.$causes.push(error);
+      logger.error('lookup failed', wrapper);
+      logger.error('lookup failed', error);
+      // The param outside `$internal` wins.
+      testMatch.same(lines[1]?.error?.params, {
+        orderId: 7,
+        url: 'https://orders.internal/orders/7',
+        durationMs: 12,
+      });
+      testMatch.like(lines[0]?.error?.causes?.[0], {
+        params: { orderId: 7, url: 'https://orders.internal/orders/7', durationMs: 12 },
+      });
+      testMatch.same(error.toPublicJSON().params, { orderId: 7 });
+    } finally {
+      logger.$testReset();
+    }
+  });
+
   test('[common-t1358] a message filled from a param of personal data is masked in the log, the stack and the JSON', () => {
     const lines = logger.$testCapture();
     const cause = new BaseError('Mail {{email}} bounced', { email: 'ada@example.com' });
@@ -1147,6 +1173,25 @@ describe('what the core logs', () => {
     const durations = lines.filter((l) => l.message === 'handler finished');
     assert.equal(durations.length, 3);
     assert.ok((durations[0]?.durationMs ?? -1) >= 0);
+  });
+
+  test('[common-t1973] the line of a finished call has the status of a failure; a 4xx is at info', async () => {
+    const lines = logger.$testCapture();
+    config.load({ sources: [testTool.source({ LOG_LEVEL: 'info' }, 'env')] });
+    await plan('crash').invoke(undefined);
+    await plan('refuse').invoke(undefined);
+    await plan('ok').invoke(undefined);
+    const durations = lines.filter((l) => l.message === 'handler finished');
+    // At info: the 4xx is there with its status; the quick 5xx line stays at debug, beside the
+    // error line that already has its status.
+    testMatch.same(
+      durations.map((l) => [l.level, l.fields?.['target'], l.fields?.['status']]),
+      [['info', 'LogController.refuse', 404]],
+    );
+    assert.equal(
+      lines.some((l) => l.message === 'handler refused the call'),
+      false,
+    );
   });
 
   test('[common-t861] the lifecycle logs its start, its stop and a failing stop hook', async () => {

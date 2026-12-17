@@ -149,6 +149,18 @@ export interface HandlerPlan {
    */
   invoke(raw: unknown, prepare?: (ctx: HandlerContext) => void): Promise<InvokeResult>;
   /**
+   * Runs only the security of a call, before the transport accepts it (websocket-167): the
+   * enrichers of the request stage, then the request checks tagged `security` (`@Authenticate`,
+   * the permission rules), in a call context of their own; no input, interceptor, host or
+   * handler, and no log line or duration of the handler. A transport that must answer before the
+   * call exists (a WebSocket upgrade, refused with 401 instead of accepted and closed) runs it
+   * first; the call runs them again when it is made. `undefined` when they pass; the error result
+   * otherwise, after the error mappers.
+   */
+  authorize(
+    prepare?: (ctx: HandlerContext) => void,
+  ): Promise<Extract<HandlerResult, { ok: false }> | undefined>;
+  /**
    * Does now what the first call would do: turns the input and output types read from
    * `types.json` into type nodes and makes the host instance when it is a singleton (a call-scoped
    * or transient host is made per call). A transport calls it after it started taking work, so the
@@ -296,6 +308,7 @@ export function compileHandler(
   // Only a route with input-stage middleware pays for a list of field issues (server-532).
   const hasInputStage = inputEnrichers.length > 0 || inputChecks.length > 0;
   const requestChecks = ofKind('check', 'request');
+  const securityChecks = requestChecks.filter((m) => m.def.tags.includes('security'));
   const interceptors = ofKind('interceptor');
   const callInterceptors = interceptors.filter((m) => m.def.wraps === 'call');
   const handlerInterceptors = interceptors.filter((m) => m.def.wraps !== 'call');
@@ -520,6 +533,29 @@ export function compileHandler(
       if (container.$leyyo.scopeOf(cls) === 'singleton') {
         container.get(cls);
       }
+    },
+    authorize(prepare) {
+      return runInScope(context, async () => {
+        const ctx = new HandlerContext({ context, host: cls, member, raw: undefined });
+        try {
+          prepare?.(ctx);
+          for (const m of enrichers) {
+            await m.def.invoke(ctx, m.options, undefined, m.use);
+          }
+          for (const m of securityChecks) {
+            await m.def.$leyyo.enforce(ctx, m.options, m.use);
+          }
+          return undefined;
+        } catch (e) {
+          const result = toErrorResult(
+            settings.mapErrorOf(e, ctx, (failure) => {
+              log.error('error mapper failed', BaseError.cast(failure), { target: where });
+            }),
+            callScope()?.correlationId,
+          );
+          return result.ok ? undefined : result;
+        }
+      });
     },
     invoke(raw, prepare) {
       // With a call scope (async local storage), the whole call runs in its own context, or in
@@ -777,7 +813,21 @@ class HandlerCall {
     }
     const report = { context, target: where, durationMs, kind: durationKind, limits };
     if (settings.onDuration === undefined) {
-      log.duration('handler finished', durationMs, durationKind, { context, target: where });
+      // The status of a failed call is on this line (log-66), and a call refused by a client error
+      // (a 422, a 404) is written at `info` at least, so the default level shows why calls fail
+      // without the access line; a caller who went away stays at the level of its duration.
+      // The call's own failure aborts its signal (settle); only another reason is a leaving.
+      const isRefused =
+        !ended.ok &&
+        ended.status < 500 &&
+        !isStopped &&
+        (ctx.signal.reason === ended.error || !isCallerGone(ctx.signal));
+      log.duration(
+        'handler finished',
+        durationMs,
+        isRefused && durationKind === 'expected' ? 'info' : durationKind,
+        { context, target: where, ...(ended.ok ? {} : { status: ended.status }) },
+      );
     } else {
       // A failing report never fails the call nor skips the release.
       try {
