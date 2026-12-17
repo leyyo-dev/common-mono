@@ -918,10 +918,6 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
 
 ## file
 
-- [file-254][low] Use the route options of server-395 (2026-12-17): `@BodyLimit(chunkSizeBytes)` on the
-  chunk routes instead of refusing a chunk size above `server.bodyLimitBytes`
-  (`chunked-upload.ts:199`), and answer tus `OPTIONS` with `@Options()` (the comment of
-  `upload-flow.ts:206` says the server answers it).
 - [file-236][mid] Lower the CPU of a chunked upload (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono 10021fe, core 2.0.175, server 2.0.86): 2.6 s / 5.4 s against tus 474 / 923 ms, about 81–84 ms of CPU a chunk against 16; a small request while chunking waits 7–8 ms against 2.
   - Profile of 2026-12-13 (12 chunks of 8 MiB, the large-upload sample): the bytes were hashed three times, the chunk's SHA-256 (the repeat check, about 3 ms a chunk), the part's MD5 (`writePart`, about 12 ms) and the MD5 of the whole object again at the completion (`writeObject`, about 11 ms). Cut (bucket-fs, bucket-t323): the completed object takes S3's multipart etag from the parts' MD5s, so the second MD5 is gone. Left: vs-nestjs to re-measure against tus.
 - [file-233][mid] Measure the graceful stop of a chunk being sent by hand (vs-nestjs large-upload, not in the suite): since 2026-12-11 the drain of `ChunkedUploadHost` runs after the HTTP server's and waits for the chunks being written (`uploadFlow.settle`, file-t239); a SIGTERM 4.8 MiB into a chunk should exit after the server's drain time with `HEAD` answering the bytes that arrived, as a cut does (nvl-t876). Needs `@leyyo/server` with server-t553 (a cut tus body kept) in file-mono's lock; 2.0.47 there has none.
@@ -1054,8 +1050,6 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 
 ### Later
 
-- [http-333][low] Call contracts with `@Head` and `@Options` routes from the remote client: no body sent,
-  none decoded (common-http's new methods, server-395, 2026-12-17).
 - [http-10][low] Let `HttpClient` carry requests that graphdb-mono's ArcadeDB and Neptune drivers need
   (2026-11-16), so `graphHttp` moves from the `http-client` provider onto `HttpClient`: a request
   signer or an own `Authorization` scheme (Neptune signs with SigV4; htp.5.2 reserves the header
@@ -1561,10 +1555,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 See `common-mono/docs/security-review-2026-11.md`.
 
 ## server
-
-- [server-633][low] Keep the `@BodyLimit` of a lazy or isolated controller before its class loads: the
-  limit is not in the lazy record, so until then its routes use the server's limits; write it with
-  `generateLazy` (leyyo/cli-mono) and read it in `_recordDataOf` (server-395, 2026-12-17).
 
 ### Workspaces
 
