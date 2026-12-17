@@ -21,6 +21,14 @@ is in `docs/STATUS.md`.
   viewers list their files in `leyyo.bundleFiles` (`swagger-ui-dist`, `@asyncapi/react-component`)
   and the fix of `leyyo.doc.viewer.not-installed` names it.
 
+- [common-1980][low] Move the pool of the data-source areas into `@leyyo/core` (`dataSourcePool`, the
+  setup tracking, `add`, `get`/`find`/`list`, the duplicate-name and not-found errors, `verify` of
+  the setups left without `.attach()`, `$testReset`): 22 areas keep a copy of about 200 lines each
+  (`workspaces/base/src/pool.ts` of broker, bucket, cache, columnar, document, email, graphdb,
+  legacy, llm, mqtt, orm, payment, pubsub, queue, scanner, search, sms, sql, timeseries, vector,
+  widecolumn; sql's `layer.ts` too), proposed 2026-12-17 while looking at sql-315. sql-315 is then
+  one change in the base: reads of the pool attach the setups left over.
+
 - [common-1972][nth] Open the second line of the packages (the next major, 3.0) once breaking changes are gathered for it: the branch or tag policy of the repositories, the dist-tags on the registry, the support window of the line before it (the support policy page). (Awaited by site-30.)
 
 ### Review 2 (2026-12-01), after the six criticals
@@ -561,20 +569,12 @@ See `common-mono/docs/security-review-2026-11.md`.
   the ESLint rules, the JSON schemas and the tasks / run configurations (only tested through a
   tsserver started in a test so far); `typescript.tsserver.nodePath` when the editor's Node is
   older than 26.
-- [cli-26][low] Add `@leyyo/cli-eslint` (its `configs.recommended`) and `@leyyo/cli-ts` to the Leyyo
-  repositories; none loads them yet, only the projects of `leyyo new`. Swap the
-  `// claude-ignore sty.3` marker of scheduler-mono (`workspaces/http/src/api.ts`, `SchedulerApi`)
-  for `// eslint-disable-next-line leyyo/max-endpoints -- ...` once it loads the plugin.
-- [cli-27][low] Clean up what the dry run of the new ESLint rules found (2026-11-18): 49 FQNs typed by
-  hand (`leyyo/prefer-fqn-of`; grpc-mono, playbook-mono), 14 `DeveloperError` keys that are not
-  literals (`leyyo/developer-error-key`; core's err.2.12 exceptions, entity, orm, sql and others),
-  2 warning keys in core and 3 config classes outside `src/config/` (sql-mono
-  `migrate/src/config.ts`, doc-mono `api-doc.config.ts`).
-- [cli-28][low] Rename the FQNs of leyyo/playbook-mono's `orders` from `leyyo.playbook.orders.*` to
-  `velo.orders.*` (y:prd.8.2), and fix the five `leyyo.fqn.name` findings of `@leyyo/cli-ts` in
-  `workspaces/orders/src/orders/orders.api.ts` (`@Fqn('leyyo.playbook.orders.Order')` on
-  `OrderDto` and four like it); update `docs/nestjs-comparison.md` of leyyo/common-mono, which
-  quotes them.
+- [cli-26][low] Add `@leyyo/cli-ts` to the Leyyo repositories (a dev dependency, then `leyyo editor`
+  puts its plugin into `compilerOptions.plugins`); only common-mono, grpc-mono, entity-mono and
+  server-mono install it, and none loads it in a tsconfig yet. `@leyyo/cli-eslint` is loaded by all
+  58 since 2026-12-17's check. scheduler-mono's `// claude-ignore sty.3` marker
+  (`workspaces/http/src/api.ts`, `SchedulerApi`) is the developer's to swap; `leyyo/max-endpoints`
+  does not report the contract today.
 
 ### From the notes (user, 2026-11-17)
 
@@ -1280,9 +1280,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 ### The base (2026-11-21)
 
-- [payment-8][low] Add the URL (or the query) of a notification to `PaymentNotification`, so
-  `@leyyo/payment-mercadopago` checks the `data.id` of the query that Mercado Pago signs, not the
-  one of the body.
 - [payment-9][low] Let a payment of an asynchronous modification have no amount (or a `PaymentModification`
   answer), so `@leyyo/payment-adyen` gets `cancel` (`/cancels`, `/reversals`) and a full refund
   through `/reversals`.
@@ -2322,7 +2319,7 @@ regions stands under the first and names the others. Left out: the providers tha
 
 - [sql-3][np] **Parameter rewriting**: one placeholder style for every database, if it is ever needed;
   today every database keeps its own (`design.md` section 7).
-- [sql-315][low] Build a setup left without `.attach()` in an app without `SqlHost` (found with
+- [sql-315][low] (With common-1980.) Build a setup left without `.attach()` in an app without `SqlHost` (found with
   newsql-107, 2026-11-28): only `SqlHost`'s `sqls.$leyyo.verify()` attaches leftovers, so
   `sqls.list()` is empty there while the `.attach()` form lists the connection; check the other
   data-source areas for the same.
@@ -2385,10 +2382,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 ### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 ## test
-
-- [test-153][low] Add an optional `listen` part to `dataSourceContractSuite` for listeners held
-  until a connection opens (subscribers of broker, mqtt, pubsub and queue), and move the areas'
-  own held-listener tests onto it (the `lazy` part runs in every area since 2026-12-17).
 
 ### Next
 

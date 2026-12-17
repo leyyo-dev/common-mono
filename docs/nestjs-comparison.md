@@ -241,7 +241,7 @@ arrive as separate parameters.
   where to write each field.
 - Type, cast and validation in one walk: `@Field('leyyo.core.Integer') @Min(1) @Max(99)`, with one
   `ValidationError` holding every problem at its path. Nested types are FQNs
-  (`'leyyo.playbook.orders.Address[]'`); there is no `@Type` to forget.
+  (`'velo.orders.Address[]'`); there is no `@Type` to forget.
 - `@Dto({ extra: 'strip' | 'reject' })` decides what happens to unknown input fields.
 - `@Output` is a whitelist on every handler, without a serializer to add: an undeclared field never
   leaves, and a return value that does not match it is a developer error.
@@ -358,7 +358,7 @@ one list. None of them has a name the system knows, nor a text per value.
 
 **Leyyo:** `defineEnum(target, fqn, { alt })` and `defineLiteral(values, fqn, { alt })` register a
 type with an FQN and the `enum` or `literal` stereotype. A field names it like any type
-(`@Field('leyyo.playbook.orders.OrderStatus')`); cast accepts its values, its keys and `alt`
+(`@Field('velo.orders.OrderStatus')`); cast accepts its values, its keys and `alt`
 spellings, case-insensitive; OpenAPI and the remote client take it from there; and each value has
 a text in the language files (one root key per enum or literal FQN), so a front end or an error can
 show it in the caller's language.
