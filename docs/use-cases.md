@@ -7,8 +7,8 @@ section per feature: the situation, what Leyyo offers, and why it is shaped this
 This file holds the core (`@leyyo/core`, `@leyyo/common-http`, `@leyyo/common-i18n`). Every other
 repository keeps its own `docs/use-cases.md`: app, broker, bucket, cache, caller, cli, columnar,
 cqrs, doc, document, entity, graphdb, graphql, grpc, http, i18n, legacy, llm, log, mqtt, newsql,
-orm, playbook, pubsub, queue, rule, scanner, scheduler, search, security, server, sql, template,
-test, text, timeseries, util, vector, websocket and widecolumn (each `leyyo/<name>-mono`).
+orm, outbox, playbook, pubsub, queue, rule, scanner, scheduler, search, security, server, sql,
+template, test, text, timeseries, util, vector, websocket and widecolumn (each `leyyo/<name>-mono`).
 
 ## Company-wide config values in code: `config.preset` (2026-11-17)
 

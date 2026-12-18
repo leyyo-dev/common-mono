@@ -139,7 +139,7 @@ ClickHouse, memory), with the shared suite `recordStoreSuite`.
   the memory store in `/testing`), `@leyyo/record-testing` (the shared suites), the shared adapters
   `@leyyo/record-sql` and `@leyyo/record-document`, and one driver per database
   (`@leyyo/record-postgres`, `-mysql`, `-mssql`, `-oracle`, `-mongodb`, `-couchbase`, `-cosmos`,
-  `-dynamodb`, `-firestore`).
+  `-dynamodb`, `-firestore`, `-sqlite`).
 - **The direction.** `@leyyo/entity` builds on `@leyyo/record`; nothing in record-mono depends on
   entity. A feature's store depends on `@leyyo/record` only, so it no longer pulls `@leyyo/entity`.
 - **Names.** `EntityStore` is `RecordStore`, `entityStores` is `recordStores`, the codes

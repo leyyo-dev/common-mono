@@ -247,10 +247,10 @@ See `docs/security-review-2026-11.md`.
 
 #### From the SDK list (user, 2026-11-18)
 
-- [app-13][low] Add **secret sources** for the secret fields of config: AWS Secrets Manager, GCP Secret
-  Manager, Azure Key Vault and HashiCorp Vault / OpenBao, each a source next to the environment and
-  the mounted files (a config server never stores secrets); refresh on rotation, and a secret
-  never reaches logs, `configChanges.schema()` or the hub.
+- [app-13][low] Run the secret stores against real servers (built 2026-12-18 in `@leyyo/app-config`
+  with `config-aws`, `config-gcp`, `config-azure` and `config-vault`, tested with fake clients): the
+  three clouds once an account is at hand; Vault / OpenBao once the docker catalog has an OpenBao
+  container.
 - [app-15][low] Add a **product analytics sink**: events of `@leyyo/app-events` chosen by name sent
   to PostHog, Segment, Mixpanel or Amplitude, with the user from the call and PII left out.
 
@@ -551,6 +551,9 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 ### entity
 
+- [entity-954][low] Add SQLite as a standing store option of the tests in `workspaces/base/test/stores.ts`
+  (`@leyyo/record-sqlite` as a dev dependency, once it is published; built 2026-12-18 for entity-551).
+
 Postponed on 2026-11-01 while designing (see `design.md`).
 
 - [entity-746][acc] Run `recordStoreSuite` of `@leyyo/record-testing` and the feature store suites on it (webhook, lock, caller idempotency and sessions, scheduler, delayed, file-chunked, flow) on Cosmos DB, Firestore and DynamoDB once an account is at hand (`DOCUMENT_COSMOS_*`, the Firestore and DynamoDB keys); memory, PostgreSQL, MySQL, SQL Server, Oracle, MongoDB and Couchbase pass (2026-12-02). Then drop their "not yet run" notes in the READMEs of the record stores. (Was entity-712.)
@@ -586,8 +589,6 @@ Postponed on 2026-11-01 while designing (see `design.md`).
   Laravel's `notify()`, from an `after*` hook (one that must not be lost through the outbox).
 
 #### From impala IAM (user, 2026-11-25)
-
-- [entity-551][low] Publish an entity store on SQLite (`@leyyo/entity-sqlite`) for tutorials and small services; the rentals tutorial of the site uses plain `@leyyo/sql-sqlite` with migrations for lack of it.
 
 #### Security review (common-221, part 2, 2026-12-02)
 
@@ -708,10 +709,6 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     transaction, and `run(query)` as the escape hatch.
   - Edge properties are filterable in every walk (an owner, an expiry), since products scope
     their graphs by them.
-- [graphdb-207][low] Move `graphHttp` of the ArcadeDB and Neptune drivers from the `http-client` provider onto
-  `HttpClient` of `@leyyo/http`, which has what they need since 2026-12-18 (http-10): a `signer`
-  (`awsSigV4Signer` of `@leyyo/http-signers` for Neptune) and `shouldReturnErrorStatus`, so the
-  drivers map the database's own answer (htp.6.2, htp.6.4).
 
 ### grpc
 
@@ -791,12 +788,9 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### From the NestJS comparison (user, 2026-11-22)
 
-- [llm-16][low] Serve tools as an MCP server (Model Context Protocol): handlers marked as tools, their
-  input schema from the DTO, on the same pipeline and security, as @rekog/mcp-nest does for Nest.
-
 #### Open standards (user, 2026-11-22)
 
-- [llm-17][low] Speak the **Agent2Agent (A2A)** protocol after the MCP server of llm-16: an agent card
+- [llm-17][low] Speak the **Agent2Agent (A2A)** protocol on the MCP server of `@leyyo/llm-mcp` (llm-16, built 2026-12-18): an agent card
   from the service's handlers, tasks on the same pipeline and security, and a client to call
   other agents.
 
@@ -841,9 +835,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
   needs them.
 - [newsql-3][nth] **YugabyteDB smart driver**: `@yugabytedb/pg`, which spreads the connections over the
   nodes; one host per connection today.
-- [newsql-4][low] **Spanner**: the PostgreSQL dialect (`$1` parameters), the emulator without the
-  environment variable (`emulatorHost` in `.sql(...)`), partitioned DML, mutations and stale
-  reads; until then through `native`.
 - [newsql-5][acc] **Real clusters**: the suites ran only against local containers (CockroachDB,
   YugabyteDB, TiDB) and the Spanner emulator; run them on real clusters, the migrations (`migrateCheck`)
   included: CockroachDB's advisory lock across nodes, Spanner's lease row and schema changes on a
@@ -883,9 +874,6 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 Decided by the user, 2026-12-07: an outbox area of its own in leyyo/outbox-mono (not in leyyo/core),
 attached like a data source, several by name; queue and entity move onto it, entity last.
-
-- [outbox-3][mid] Let `@leyyo/outbox-sql` claim with `FOR UPDATE SKIP LOCKED` on PostgreSQL and
-  MySQL 8 instead of one conditional update per message, when a measurement shows the claims cost.
 
 ### payment
 
