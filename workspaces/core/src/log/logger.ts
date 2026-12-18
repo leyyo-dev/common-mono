@@ -339,7 +339,14 @@ export class Logger {
    * `error` at their own level.
    */
   duration(message: string, durationMs: number, kind: DurationKind, fields?: LazyFields): void {
-    this._write(DURATION_LEVELS[kind], message, fields === undefined ? [] : [fields], durationMs);
+    const level = DURATION_LEVELS[kind];
+    // Checked before the list of the fields is made: a call's line is off in most runs.
+    if (this.isEnabled(level)) {
+      emit(
+        this._state,
+        this._safeBuild(level, message, fields === undefined ? [] : [fields], durationMs),
+      );
+    }
   }
 
   /**
@@ -400,18 +407,6 @@ export class Logger {
         },
       ]),
     ) as Record<LineLevel, LineWrite>;
-  }
-
-  private _write(
-    level: LineLevel,
-    message: string,
-    args: readonly unknown[],
-    durationMs?: number,
-  ): void {
-    if (!this.isEnabled(level)) {
-      return;
-    }
-    emit(this._state, this._safeBuild(level, message, args, durationMs));
   }
 
   /**
@@ -739,15 +734,33 @@ function valueSetup(state: LogState): ValueSetup {
   return values;
 }
 
-/** A line of a record: its JSON and text forms are built once, when a provider asks. */
+/**
+ * A line of a record: its JSON and text forms are built once, when a provider asks. A class, so a
+ * line makes no closures (the bundle would name two on every line, server-532).
+ */
+class RecordLine implements LogLine {
+  private _json: Readonly<Record<string, unknown>> | undefined;
+  private _text: string | undefined;
+
+  constructor(
+    readonly record: LogRecord,
+    private readonly _schema: LineSchema,
+  ) {}
+
+  json(): Readonly<Record<string, unknown>> {
+    this._json ??= this._schema.toObject(this.record);
+    return this._json;
+  }
+
+  text(): string {
+    this._text ??= renderText(this.record);
+    return this._text;
+  }
+}
+
+/** A line of a record. */
 function toLine(record: LogRecord, schema: LineSchema): LogLine {
-  let json: Readonly<Record<string, unknown>> | undefined;
-  let text: string | undefined;
-  return {
-    record,
-    json: () => (json ??= schema.toObject(record)),
-    text: () => (text ??= renderText(record)),
-  };
+  return new RecordLine(record, schema);
 }
 
 /** Hands a record to the writer, or keeps it back while the application starts. */

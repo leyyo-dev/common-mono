@@ -10,6 +10,7 @@ import {
   FAILED,
   WalkContext,
   type FieldInfo,
+  type FieldRunner,
   type Visited,
   type WalkOptions,
 } from '../types/walk.ts';
@@ -24,6 +25,7 @@ import {
   ruleOf,
   type FieldPipe,
   type FieldSpec,
+  type FieldValidator,
   type PipeMode,
 } from './rules.ts';
 import { eachScope, mapScope, scopeNodeOf } from './scope.ts';
@@ -42,8 +44,12 @@ export function runPipes(
   mode: PipeMode,
   field: FieldInfo,
 ): unknown {
+  if (list === undefined) {
+    // Most fields have no pipes of a mode: no list and no loop (server-532).
+    return value;
+  }
   let current = value;
-  for (const pipe of list ?? []) {
+  for (const pipe of list) {
     if (current === REMOVE) {
       break;
     }
@@ -83,26 +89,49 @@ export function runPipes(
 }
 
 function specOf(field: FieldInfo): FieldSpec | undefined {
-  return fieldsOf(field.owner).find((f) => f.name === field.name);
+  // A loop, not `find`: no closure per field (server-532).
+  for (const spec of fieldsOf(field.owner)) {
+    if (spec.name === field.name) {
+      return spec;
+    }
+  }
+  return undefined;
 }
 
+/** The walk options of the input settings. */
+type InputDefaults = Pick<WalkOptions, 'extra' | 'maxItems' | 'maxKeys' | 'maxDepth' | 'maxIssues'>;
+
+/** The defaults of InputConfig, until the config is loaded. */
+const PRELOAD_DEFAULTS: InputDefaults = Object.freeze({
+  extra: 'strip',
+  maxItems: 10_000,
+  maxKeys: 1_000,
+  maxDepth: 64,
+  maxIssues: 100,
+});
+
+/** The options of the last loaded input settings, kept while the same section is loaded. */
+let loadedDefaults: { readonly section: InputConfig; readonly options: InputDefaults } | undefined;
+
 /** The application's input settings (`INPUT_*`), once the config is loaded. */
-function inputDefaults(): Pick<
-  WalkOptions,
-  'extra' | 'maxItems' | 'maxKeys' | 'maxDepth' | 'maxIssues'
-> {
+function inputDefaults(): InputDefaults {
   if (!config.isLoaded) {
-    // The defaults of InputConfig, until the config is loaded.
-    return { extra: 'strip', maxItems: 10_000, maxKeys: 1_000, maxDepth: 64, maxIssues: 100 };
+    return PRELOAD_DEFAULTS;
   }
   const input = config.get(InputConfig);
-  return {
-    extra: input.extra,
-    maxItems: input.maxItems,
-    maxKeys: input.maxKeys,
-    maxDepth: input.maxDepth,
-    maxIssues: input.maxIssues,
-  };
+  if (loadedDefaults?.section !== input) {
+    loadedDefaults = {
+      section: input,
+      options: Object.freeze({
+        extra: input.extra,
+        maxItems: input.maxItems,
+        maxKeys: input.maxKeys,
+        maxDepth: input.maxDepth,
+        maxIssues: input.maxIssues,
+      }),
+    };
+  }
+  return loadedDefaults.options;
 }
 
 /**
@@ -173,7 +202,7 @@ function runField(
   }
   const input = runPipes(raw, spec.pipes.get('beforeCast'), 'beforeCast', field);
   // The field's validators check the formats of its own type; a format inside it checks itself.
-  const cast = ctx.at(name, () => ctx.asField(() => ctx.visit(input, field.node)));
+  const cast = ctx.visitAsField(name, input, field.node);
   if (cast === FAILED) {
     return FAILED;
   }
@@ -206,37 +235,39 @@ function finishField(
   ctx: WalkContext,
   shouldValidate: boolean,
 ): Visited {
-  const { name } = field;
   const violationsBefore = ctx.violations.length;
-  const validatorsToRun = shouldValidate ? spec.validators : [];
-  ctx.at(name, () => {
-    for (const validator of validatorsToRun) {
-      const check = (part: unknown): void => {
-        if ((part === undefined || part === null) && validator.spec.runOnEmpty !== true) {
-          return;
-        }
-        const params = validator.spec.check(part, validator.options, ctx);
-        if (params !== undefined) {
-          ctx.violation(RuleViolationError.of(validator.spec, ctx.path, params));
-        }
-      };
-      if (validator.scope === 'self') {
-        check(value);
-      } else {
-        eachScope(value, validator.scope, (part, segment) => {
-          ctx.at(segment, () => {
-            check(part);
+  if (shouldValidate && spec.validators.length > 0) {
+    ctx.at(field.name, () => {
+      for (const validator of spec.validators) {
+        if (validator.scope === 'self') {
+          checkPart(validator, value, ctx);
+        } else {
+          eachScope(value, validator.scope, (part, segment) => {
+            ctx.at(segment, () => {
+              checkPart(validator, part, ctx);
+            });
           });
-        });
+        }
       }
+    });
+    if (ctx.violations.length > violationsBefore) {
+      return FAILED;
     }
-  });
-  if (ctx.violations.length > violationsBefore) {
-    return FAILED;
   }
   const result = runPipes(value, spec.pipes.get('afterValidate'), 'afterValidate', field);
   learnPii(result, spec, field);
   return result;
+}
+
+/** One validator on a value or a part of it; empty values pass unless it runs on them. */
+function checkPart(validator: FieldValidator, part: unknown, ctx: WalkContext): void {
+  if ((part === undefined || part === null) && validator.spec.runOnEmpty !== true) {
+    return;
+  }
+  const params = validator.spec.check(part, validator.options, ctx);
+  if (params !== undefined) {
+    ctx.violation(RuleViolationError.of(validator.spec, ctx.path, params));
+  }
 }
 
 /**
@@ -253,9 +284,11 @@ function learnPii(value: unknown, spec: FieldSpec, field: FieldInfo): void {
   if (typeof value !== 'string' && items?.some((item) => typeof item === 'string') !== true) {
     return;
   }
-  const logPipes = spec.pipes.get('log') ?? [];
+  const logPipes = spec.pipes.get('log');
   const masked =
-    logPipes.length > 0 ? runPipes(value, logPipes, 'log', field) : fieldMasker.own(value, spec);
+    logPipes !== undefined && logPipes.length > 0
+      ? runPipes(value, logPipes, 'log', field)
+      : fieldMasker.own(value, spec);
   if (masked === undefined || masked === value) {
     return;
   }
@@ -353,6 +386,25 @@ export function checkRule(
   return violations;
 }
 
+/** The field runner of an input without validation groups. */
+const UNGROUPED_RUNNER: FieldRunner = (raw, field, walk) => runField(raw, field, walk, undefined);
+
+/** The field runners by the groups list of the input; a handler passes the same list every call. */
+const groupedRunners = new WeakMap<readonly string[], FieldRunner>();
+
+/** The field runner of a parse, made once per groups list, not per call (server-532). */
+function fieldRunnerOf(groups: readonly string[] | undefined): FieldRunner {
+  if (groups === undefined) {
+    return UNGROUPED_RUNNER;
+  }
+  let runner = groupedRunners.get(groups);
+  if (runner === undefined) {
+    runner = (raw, field, walk): Visited => runField(raw, field, walk, groups);
+    groupedRunners.set(groups, runner);
+  }
+  return runner;
+}
+
 /**
  * Takes input into a type through the whole input pipeline: for each DTO field `beforeCast`
  * pipes, cast, `beforeValidate` pipes, validators, `afterValidate` pipes; nested DTOs, lists and
@@ -371,12 +423,13 @@ export function parseInput<T = unknown>(
   const ctx = new WalkContext('cast', resolveType, {
     ...inputDefaults(),
     ...walkOptions,
-    fieldRunner: (raw, field, walk) => runField(raw, field, walk, groups),
+    fieldRunner: fieldRunnerOf(groups),
   });
   const result = ctx.visit(value, node);
-  const problems = [...ctx.issues, ...ctx.violations];
-  if (result === FAILED || problems.length > 0) {
-    throw ValidationError.of(problems, { type: contractNames.textOf(node) });
+  if (result === FAILED || ctx.issues.length > 0 || ctx.violations.length > 0) {
+    throw ValidationError.of([...ctx.issues, ...ctx.violations], {
+      type: contractNames.textOf(node),
+    });
   }
   return result as T;
 }

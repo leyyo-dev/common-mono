@@ -456,6 +456,20 @@ describe('stack', () => {
     err.stack = 'custom';
     assert.equal(err.stack, 'custom');
   });
+
+  test('[common-t2016] every error keeps its own lazy stack: a read or an assignment of one leaves the others alone', () => {
+    const first = new ServiceError('first');
+    const second = new ServiceError('second');
+    second.stack = 'assigned';
+    assert.match(first.stack ?? '', /^ServiceError: first\n/);
+    assert.equal(first.stack, first.stack);
+    assert.equal(second.stack, 'assigned');
+    const third = new ServiceError('third');
+    assert.match(third.stack ?? '', /^ServiceError: third\n/);
+    first.stack = 'changed';
+    assert.equal(first.stack, 'changed');
+    assert.match(third.stack ?? '', /^ServiceError: third\n/);
+  });
 });
 
 describe('toJSON', () => {

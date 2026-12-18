@@ -531,6 +531,31 @@ describe('logger', () => {
     assert.match(written[2] ?? '', /INFO {3}as text$/);
   });
 
+  test('[common-t2017] a writer that reads a line twice gets the same json and text, made once (server-532)', () => {
+    const seen: unknown[] = [];
+    class Twice extends LogWriterProvider<undefined> {
+      readonly formats: readonly LogFormat[] = ['json', 'text'];
+      readonly native = undefined;
+      static create(): LogWriterSetup<Twice> {
+        return new LogWriterSetup(undefined, () => new Twice());
+      }
+      protected constructor() {
+        super('twice', undefined);
+      }
+      protected write(line: LogLine): void {
+        const json = line.json();
+        assert.equal(line.json(), json, 'the same object');
+        const text = line.text();
+        assert.equal(line.text(), text);
+        seen.push(json, text);
+      }
+    }
+    Twice.create().attach();
+    logger.info('read twice', { a: 1 });
+    testMatch.like(seen[0], { message: 'read twice', fields: { a: 1 } });
+    assert.match(String(seen[1]), /read twice/);
+  });
+
   test('[common-t843] an unsupported format fails at start on a server; on a developer machine text is written', () => {
     const lines: string[] = [];
     class JsonOnly extends LogWriterProvider<undefined> {

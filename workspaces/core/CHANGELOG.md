@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.262 (2026-12-18)
+
+core: one call body per handler, no closures per log line, stack or input field, class middleware cache (server-532, server-533, common-1892); todo
+
 ## 2.0.261 (2026-12-18)
 
 Split hub.ts; cut the per-request garbage of core (common-2007, common-1892, common-1893)

@@ -302,6 +302,12 @@ interface SeenEntry {
 }
 
 /** State of one walk: mode, current path, collected problems and already visited objects. */
+/** The visitors of a walk without any; shared, not a new list per walk. */
+const NO_VISITORS: readonly TypeVisitor[] = Object.freeze([]);
+
+/**
+ *
+ */
 export class WalkContext {
   /** Whether values are converted or only verified. */
   readonly mode: WalkMode;
@@ -363,7 +369,7 @@ export class WalkContext {
     this.side = options.side ?? 'input';
     this.trusted = options.trusted === true;
     this._resolve = resolve;
-    this._visitors = options.visitors ?? [];
+    this._visitors = options.visitors ?? NO_VISITORS;
     this._fieldRunner = options.fieldRunner;
     this._path = [];
     this._root = rootOf(options.path);
@@ -454,6 +460,23 @@ export class WalkContext {
       return fn();
     } finally {
       this._fieldDepth = saved;
+    }
+  }
+
+  /**
+   * `at(segment, () => asField(() => visit(raw, node)))` without the two closures: the walk of a
+   * DTO field's own value under its name (server-532).
+   * @internal
+   */
+  visitAsField(segment: PathSegment, raw: unknown, node: TypeNode): Visited {
+    this._path.push(segment);
+    const saved = this._fieldDepth;
+    this._fieldDepth = this._path.length;
+    try {
+      return this.visit(raw, node);
+    } finally {
+      this._fieldDepth = saved;
+      this._path.pop();
     }
   }
 

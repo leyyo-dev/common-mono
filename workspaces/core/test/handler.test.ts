@@ -927,6 +927,61 @@ describe('middleware', () => {
       'handler',
     ]);
   });
+
+  test('[common-t2015] the middleware read of a class is kept per class but read again after the registry changed (server-533)', () => {
+    @Controller()
+    @Trace('class')
+    class KeptController {
+      @Post('/one')
+      @Output('undefined')
+      one(): void {
+        calls.push('one');
+      }
+      @Post('/two')
+      @Output('undefined')
+      @Trace('two')
+      two(): void {
+        calls.push('two');
+      }
+    }
+    testMatch.same(
+      plan('one', KeptController).middleware.map((m) => m.options),
+      ['class'],
+    );
+    testMatch.same(
+      plan('two', KeptController).middleware.map((m) => m.options),
+      ['class', 'two'],
+    );
+    registry.assign(KeptController, traceDef, 'assigned');
+    testMatch.same(
+      plan('one', KeptController).middleware.map((m) => m.options),
+      ['class', 'assigned'],
+    );
+  });
+
+  test('[common-t2018] without call interceptors the handler runs directly: its result and its error reach the caller', async () => {
+    @Controller()
+    class DirectController {
+      @Post('/ok')
+      @Output('leyyo.core.Integer')
+      ok(): number {
+        return 7;
+      }
+      @Post('/fail')
+      @Output('undefined')
+      fail(): void {
+        throw new OutOfStockError('direct');
+      }
+    }
+    const ok = plan('ok', DirectController);
+    assert.equal(ok.middleware.length, 0);
+    testMatch.like(await ok.invoke(undefined), { ok: true, body: 7 });
+    testMatch.like(await plan('fail', DirectController).invoke(undefined), {
+      ok: false,
+      status: 422,
+      body: { name: 'handler-test.OutOfStockError', message: 'direct' },
+    });
+  });
 });
 
 describe('streams', () => {

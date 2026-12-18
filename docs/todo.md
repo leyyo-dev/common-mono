@@ -385,26 +385,27 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### AI-assisted development (user, 2026-11-22)
 
-- [cli-417][low] Add `leyyo mcp`, a Model Context Protocol server run by the CLI, so coding agents ask the project instead of guessing: search over the installed packages' `llms.md`, `leyyo explain` (cli-414), the catalog of decorators, stereotypes and FQNs from the registry, `leyyo generate`, and the `DeveloperError`s of the last run with their hint and fix.
+- [cli-417][low] Add to `leyyo mcp` (built 2026-12-18 with the docs, list, manifest, search, doctor,
+  fill, explain, todos and generate tools) a catalog of decorators, stereotypes and FQNs read from the
+  runtime registry; today it comes from the manifests.
 - [cli-418][low] Publish a Leyyo plugin for Claude Code (skills over the same `llms.md` content and `leyyo mcp`), and look at the other agents' equivalents.
 
 #### Release, more proposals (user, 2026-11-22)
 
-- [cli-419][low] Add `leyyo update`: raise the leyyo packages of a project together to versions that fit each other, and turn the code over breaking changes with codemods on the ts-morph base of `leyyo convert nest` (as `ng update` does).
+- [cli-419][low] Let `leyyo update` (it raises the leyyo packages together and holds back a raise whose
+  peers would not fit, 2026-12-18) run codemods over breaking changes: a map from package versions
+  to codemods, on the ts-morph base of `leyyo convert nest`, once a breaking release has one.
 - [cli-420][low] Add `leyyo new --template`: `crud` (entity, sql, a controller), `events` (outbox, a broker), `serverless` (a function provider), `scheduler`; each runs one use case end to end.
 
 #### From an outside review of the site (user, 2026-11-24)
 
-- [cli-438][low] Add `leyyo mcp`, an MCP server for coding agents: the routes, config keys and manifest of the project, `leyyo doctor` and `leyyo fill` with their findings as JSON, and the search of cli-439.
-- [cli-439][low] Add `leyyo search <words> [--kind driver|validator|pipe|literal|error|config]`: find in the manifests of the published `@leyyo/*` packages (later market's catalog, common-54) what a project can use, with its FQN, package and site page, and `--json` for agents; `leyyo add` installs what it found.
-
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [cli-710][low] Complete and underline the type names of `@Field('…')` in the editor (nvl-t537,
-  nvl-t538, nvl-t539) through `@leyyo/cli-ts`: a misspelled `'leyyo.core.Intger'` or
-  `'velo.shop.Extras[]'` is neither completed nor marked, and a decorator on a wrong target
-  (`@Post()` on a field) is not underlined; `token<PriceList>(FQN.of(''))` offers the constant's
-  name, not the type's.
+- [cli-710][low] Complete and underline the type names of `@Field('…')`, `@Input` and `@Output` in the
+  editor (nvl-t537, nvl-t538) by reusing core's editor entry (`core/src/editor/asl-editor.ts`, the
+  `EDITOR_BUILTIN_TYPES` and the `leyyo.ctx.type` rule), and underline a decorator on a wrong target
+  (nvl-t539, `@Post()` on a field), which needs the decorator targets in core; the `token<T>(FQN.of())`
+  offer is done (cli-t815, 2026-12-18).
 
 ### cloud
 
@@ -534,6 +535,9 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 ### entity
 
+- [entity-970][low] Implement `NotificationChannel` of `@leyyo/entity` (entity-23, 2026-12-18) in email-mono,
+  sms-mono and websocket-mono, so a notification goes out by mail, SMS and socket.
+
 - [entity-962][low] Send the entity list for history-mono's hub area (`history.entities` answered with
   `{ entities }`, `history.entity-appeared` when one appears): `entity.declared` carries no list today
   (history-4, 2026-12-18).
@@ -570,11 +574,6 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 #### Lifecycle hooks and notifications (user, 2026-11-15)
 
-- [entity-23][low] Add **notifications** on the record hooks (`RecordHooks`, `@EntityObserver`, done
-  2026-12-17): a notification class (`OrderShipped`) sent to its recipients on the channels each
-  one chooses (mail of leyyo/email-mono, SMS of leyyo/sms-mono, websocket, a database inbox), as
-  Laravel's `notify()`, from an `after*` hook (one that must not be lost through the outbox).
-
 #### From impala IAM (user, 2026-11-25)
 
 #### Security review (common-221, part 2, 2026-12-02)
@@ -582,8 +581,11 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted field to its record id found there is protect-5.
 
 - [entity-715][low] Finish the purposes of protected values built from parts (the record side is done, 2026-12-02: `entity` > `record` > FQN > field in `workspaces/base/src/encrypted-fields.ts`, old payloads read through a fallback): (1) the history value still has the one text `entity.history.<FQN>.<field>`, which the readers of the events build themselves (documented in the README of `@leyyo/entity` and on the site, used in history-mono's `workspaces/service/test/app.test.ts`); change it to a chain (`entity` > `history` > FQN > field) together with them, with a versioned read; (2) take the fallback read of `entity.<FQN>.<field>` out of `open` once no record holds such a payload: it needs a job that writes every record with `@Encrypted` fields again (any write seals with the chain), and until then the payload of the record of an entity `history.X` and the history value of `X` can still be swapped by someone who may write the store; (3) a reader of history values builds `<name>#sha256=<hex>` for an isolation value whose `<name>=<value>` passes 256 characters, as the writer does since entity-716.
-- [entity-730][low] Run the long regular expression of entity-718 (`/^a*a?a?a?a?b$/` against 200 000 characters) on MSSQL 2025 (`REGEXP_LIKE`), Oracle, Cosmos DB and Couchbase, and map a limit of theirs to `StoreRegexLimitError` as MySQL's is (`isRegexLimit` of the SQL dialect, record-mysql 0.1.2, 2026-12-16).
-- [entity-731][low] Search of a caller with hidden fields (entity-719, `EntityIdSearch.hidden`): (1) `searchIndexHook` searches the fields one by one (`{index}_fields`), so a text whose words stand in two visible fields finds nothing; an engine that can limit a query to fields would keep them together; (2) a hook of the application or a server behind a transport that ignores `hidden` still answers by hidden texts, and the repository cannot see it: let an answerer say that it narrows (a flag on the hook, a field of the answer) and refuse the `query` otherwise; (3) the texts by field are written only while a security package is installed, so installing one later needs `repo.reindex()` per entity: say so at start (a developer warning) or write them always.
+- [entity-731][low] Search of a caller with hidden fields, what is left (part 2 done 2026-12-18: an answer
+  says `isNarrowed`, else refused): (1) a text whose words stand in two visible fields finds nothing,
+  since `searchIndexHook` searches the fields one by one; an engine that limits a query to fields
+  would keep them together (search-mono); (3) decide whether the texts by field are written always or
+  only with a warning.
 
 #### Impala products (user, 2026-12-03)
 
@@ -621,9 +623,6 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
 - [error-4][low] Add Airbrake `@leyyo/error-airbrake` (`@airbrake/node`, the notice API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a local Errbit, which takes the same API and runs from Docker (`errbit/errbit` with MongoDB, the `ly-mongo` container), so no account is needed; add it to the ly-* containers of leyyo/docker-compose.
 - [error-5][acc] Add Raygun `@leyyo/error-raygun` (`raygun`, the crash reporting API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-6][acc] Add AppSignal `@leyyo/error-appsignal` (`@appsignal/nodejs`, its error reporting without its own instrumentation) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
-- [error-7][low] Add the APM Server and Elasticsearch of `@leyyo/error-elastic` (built 2026-12-18,
-  tested against a fake intake server) to the ly-* containers of leyyo/docker-compose, and run the
-  driver against them once.
 - [error-8][acc] Add Azure Application Insights `@leyyo/error-azure` (exception telemetry through the Azure Monitor exporter or the ingestion API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-9][acc] Add Google Cloud Error Reporting `@leyyo/error-gcp` (`@google-cloud/error-reporting`, or a log entry of the reported-error form) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-10][low] Add Exceptionless `@leyyo/error-exceptionless` (`@exceptionless/node`) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a local server: Exceptionless is self-hosted from its Docker image (`exceptionless/exceptionless`), so no account is needed; add it to the ly-* containers of leyyo/docker-compose.
@@ -764,17 +763,12 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### From the SDK list (user, 2026-11-18)
 
-- [llm-15][low] Add **rerank** as a capability (`hasRerank`, `rerank(query, documents)`) with Cohere,
-  Voyage and Jina, and Voyage's embeddings (the presets of the OpenAI-compatible servers are built,
-  2026-12-18).
+- [llm-15][low] Run rerank, the embeddings and the chat of `@leyyo/llm-cohere`, `@leyyo/llm-voyage` and
+  `@leyyo/llm-jina` (built 2026-12-18, tested on fakes) against real accounts.
 
 #### From the NestJS comparison (user, 2026-11-22)
 
 #### Open standards (user, 2026-11-22)
-
-- [llm-17][low] Speak the **Agent2Agent (A2A)** protocol on the MCP server of `@leyyo/llm-mcp` (llm-16, built 2026-12-18): an agent card
-  from the service's handlers, tasks on the same pipeline and security, and a client to call
-  other agents.
 
 ### lock
 
@@ -783,10 +777,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 ### migrate
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
-
-- [migrate-43][low] Add `applied()` (the history read without the lock) and the start check to the migrate
-  targets of search, timeseries, vector, columnar, graphdb and widecolumn; sql and document have them
-  since 2026-12-18 (migrate-29, `migrateRunner.check`).
 
 ### mqtt
 
@@ -969,15 +959,10 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
 
 #### Users
 
-- [protect-5][low] Bind an `@Encrypted` field of leyyo/entity-mono to its record id too (a nested purpose),
-  so a payload cannot be moved between two records of the same tenant; needs a migration of the
-  stored values.
 - [protect-7][nth] One-time tokens: a payload that is refused after its first use (a record of used ids
   until their end).
 
 #### From the NestJS comparison, part 2 (user, 2026-11-22)
-
-- [protect-45][low] Let encrypted fields be searched: a blind index (an HMAC of the value under a key of the ring) next to an `@Encrypted` field that is marked searchable, with leyyo/entity-mono.
 
 #### Security review (common-221, 2026-11-27)
 
@@ -1186,12 +1171,21 @@ at startup, also written to `.TODO.md` on a developer machine.
     KiB a request): common-1892.
   - Read 2026-12-11: the periodic work in the first minute is small (the loop watch ticks every 100 ms; `endpoint-memory` refresh; retries only on failures); the candidates are work done at the first call of a route (type expressions of types.json, the output plan, metrics children, lazy units) and the JIT. Needs a profile of the first minute (`--cpu-prof` and heap snapshots at 5 s and 60 s), run only when vs-nestjs is not measuring on the machine.
   - On one vCPU (vs-nestjs, nest-vs-leyyo-mono 09ab8a0, core 2.0.184, server 2.0.92, `--cpus=1`, 512 MB, 2026-12-11): Leyyo wakes faster plain (`@Lazy()` 282–568 against 505–781 ms, ahead in 8 of 8), but the lead is spent within the minute: later requests 17–454 ms more by the medians in all 12 comparisons, time answering at 60 s from a bundle 1,825–1,979 against 1,466–1,676 ms, p99 at 60 s 5.17–5.77 against 4.12–4.57 ms (NestJS ahead in 7 of 12), the first call of billing on the eager row 4.4–17.1 against 1.1–7.7 ms, RSS at 60 s 3–9 MB more. Bundled, NestJS's lazy row gains 170–443 ms and the waking lead is gone. The per-request cost (server-532) shows more on one core.
+  - 2026-12-18: the first call is about 60–67 µs at 200 routes against about 20 µs later: JIT warm-up
+    and the first-use plans (types.json expressions, the output plan), which `SERVER_SHOULD_WARM_UP`
+    covers in production; left: re-measure the first minute in vs-nestjs with the cuts of server-532.
 - [server-532][hot] Find and cut the fixed cost per request: p50 of a later request 1.47–1.52 ms against 0.99–1.19 ms (first-minute), `GET /parts/top` 0.37–0.40 against 0.20–0.29 ms (slow-client), +137 µs per list route on the first call against +78/+50 (cold-start); cut so far (2026-12-10): the correlation header read the config section on every request (1.7 µs, now 0.1 µs) and `registry.decoratorsOf` rebuilt the effective decorators on every read (now kept until the registry changes, common-t1788); the output check of 100 000 DTOs of six fields (`cast` 360 → 171 ms, `transform` 165 → 94 ms, `serialize` 155 → 82 ms, a bench of core 2.0.171 bundled as published): the bundle's `keepNames` named a closure per field of every object cast (a `defineProperty` each), `extraModeOf` read the registry three times per object, `setOwn` used `defineProperty` for every field, `transform` copied fields it then dropped and looked for `@Secret` per object, `serialize` built a path text per value; the nine `asl.bind` per call became one `asl.capture` (server 2.0.84, about 6 µs and 3.7 KiB a call); left: re-measure, the closures named per call in `compile.ts` (12, `keepNames`), and the context set-up (vs-nestjs, nvl measurements of 2026-12-10, core 2.0.168, server 2.0.78, server-node 2.0.23; the user, 2026-12-10: "geri kalanları da hot yap").
   - Profile of 2026-12-12 (core 2.0.214, server 2.0.105, the soak app, 30 000 keep-alive reads with `--cpu-prof`, 8 connections): about 30 µs of CPU a read, `writev` 4.5 of it, no leyyo function above 0.8 µs self; the `$leyyo` view of `HandlerContext` no longer makes three named closures a call (reads +4%, about 40k -> 42k req/s). Left: a re-measure against NestJS by vs-nestjs on core 2.0.214. `asl.capture` takes the core's own store, no longer `AsyncLocalStorage.snapshot` (2026-12-14, the user asked again after keeping it on 2026-12-13): 0.03 against 0.59 µs and 180 against 610 bytes a call (Node 26); the context of another library goes along through `asl.carry({ capture, run })`, which `@leyyo/app-otel` uses for the OpenTelemetry context (common-t1923, app-t207).
   - Re-measured on 2.0.82 (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): a normal request before the slow clients 0.44–0.51 ms against 0.27–0.32 (Express) and 0.21–0.29 (Fastify); first-minute p50 too noisy that run, repeated on core 2.0.171.
   - On core 2.0.171 (vs-nestjs, core 2.0.171, server 2.0.82, `~/.claude/orgs/leyyo/notes/nvl-scratch/loop171.cjs`, 2026-12-10): `GET /parts/top` on one keep-alive connection p50 0.216 ms against 0.129 (Express) and 0.120 (Fastify), p99 0.681 against 0.222 / 0.260; on a new connection per request 0.43–0.54 ms, unchanged.
   - On 2.0.86 (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono 10021fe, core 2.0.175, server 2.0.86): requests after the first in the first minute p50 higher in all six comparisons by 0.34–0.89 ms (all three runs of the day); slow-client's normal request median 0.28–0.43 against 0.19–0.29 ms; a small request on keep-alive beside `GET /parts` p50 0.19 against 0.12 ms; server 2.0.87 no longer reads a request without a body (`isWithoutBody`); re-measure.
   - Profile of 2026-12-11 (core 2.0.184, server 2.0.92, the slow-client app, 40 000 keep-alive `GET /parts/top` with `--cpu-prof` on a busy machine, so rough; scripts and profiles were in the leyyo-refactor scratchpad): about 43 µs of CPU a request against 23 (NestJS), GC 204 against 37 ms over the run, so allocation is much of it. Cut (2026-12-11, core 2.0.188): an absent value of a union that allows it is that member at once, and a failed trial records one shared marker instead of an error (common-t1855, common-t1856): `parseInput` of a DTO with five absent optional fields and a `null` 93 → 4.2 µs a call. Cut (2026-12-11, core 2.0.191): `HandlerContext` follows a source without the `signal` option of `addEventListener`, which cost 2.4 of the 2.6 µs (common-t1858); the two `AbortController`s cost 0.05 µs together and stay. Cut (2026-12-11, core 2.0.192): a call of a compiled handler makes no named closure (`HandlerCall` methods, `toBody` per handler, the checks passed inline), so the bundle's `keepNames` names none per call; a bare call 4.2 → 2.9 µs. Cut (2026-12-11, server 2.0.99): `_answerRoute` reads what the call left (locale, `Prefer`) in one `inScope` run with module functions, the cookie `Map` only when a cookie is set, five closures fewer. The cuts left, by expected gain: (5) the prepare callback: measured again on 2026-12-11 at about 1.8 µs without the `follow` listener (cut (3)), each step 0.15–0.25 µs and `httpCall.setAll` 0.49 µs (core 2.0.191); left only if a profile still shows it; (6) core output view options: the caller is read only with a field guard since core 2.0.193; the `VIEW` lookup and the spreads are left (small); (8) `new URL`: since server 2.0.95 a plain target is split by hand (`requestTarget.split`, 0.03 against 0.2 µs, server-t582); `requestTarget.check` is left; (9) about 14 async layers a request, three cut in server 2.0.100 (no `await` of a mounted route's load, of the content look without files, or of `replyFinisher.finish` without compression, server-t584); left: no `readBody` without a body, the `_answer` wrapper (1–1.5 µs); (10) per-route work per request (`headersOf` is one loop and `bodyLimitsOf` is kept per route since server 2.0.94): `mediaVersion.pick` (headers without parameters return version 1 at once since common-http 2.0.73, common-t1874), the `loopWatch.enter` label, config reads (`isBaggageTrusted`, the access log), the answer listeners about 0.9 µs (about 2.5 µs together). The first call of a route (server-537) builds the types.json expressions, the output plan, the DTO field plans, the metric children and the controller; they could be built in `setImmediate` chunks after `listen`, behind an option.
+  - Cut 2026-12-18 (core 2.0.262, server 2.0.130): one call body per handler, the handler's per-handler
+    arrows as methods of one `steps` object, no closures per log line, error stack or input field, a
+    route index per method instead of a regex scan, `_answer` in one frame; micro read call 2.05 ->
+    1.7–1.9 µs and 8.5 -> 6.8 KB, soak read 25.9 -> 23.3 KiB a request, list 35.7 -> 31.7. Left: the asl
+    Map growing at the 9th key (+490 B), CALL_INSTANCES, HandlerContext, the invoke chain and the
+    AbortController per call, the `_answerRoute` control closures; re-measure in vs-nestjs.
 - [server-533][hot] Lower the cost of a route at start: start to first answer grows +654 µs per route as built and +434 µs bundled against +255/+124 µs (Express) and +301/+195 µs (Fastify), so the lead at 50 routes is gone at about 200; cut so far (2026-12-10, a profile of `main-200`): the router sorted every route again on each add (now a binary insert, server-t550) and the effective decorators were rebuilt on every read (`classesBy` at start; now kept, common-t1788); cut (2026-12-11, server 2.0.102, core 2.0.199; a vitest bench of 40 controllers and 200 routes, mount 68 → 45 ms): a route problem made a `DeveloperError` with its stack also for a route it did not close (every route without security), and `compileHandler` found the default view set by catching an error per handler; and the route warnings of a mount read one stack for their `where`, not one each (server 2.0.103, 45 → 31 ms); left: re-measure, then the input plans built per route (`compileHandler`, `parseInput`); RSS at first answer at 200 routes 9–11 % above Express (vs-nestjs, nvl measurements of 2026-12-10, core 2.0.168, server 2.0.78, server-node 2.0.23; the user, 2026-12-10: "geri kalanları da hot yap").
   - Re-measured (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): per route 535 / 316 µs (built / bundled) against 237 / 122 (Express) and 344 / 152 (Fastify), was 654 / 434; heap per route 48.7 / 36.7 KB against 23.5 / 17.9; at 200 routes the bundle is now level with Express (184 against 189 ms); the first GET of forty lists 27.7 / 29.0 ms against 15.2 / 15.4 (Express) and 11.4 / 12.0 (Fastify), unchanged by the fixes.
   - Also (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono b4b470f, server 2.0.82): RSS per route 159 / 142 KB against 74 / 83, RSS at 200 routes as built 136 against 127 MB; the first GET of a list costs 0.69–0.91 ms against 0.28–0.53 (the plans of a route made at its first call); the lead at 50 routes (34–100 ms) is used up at 200 by the per-route cost.
@@ -1199,6 +1193,10 @@ at startup, also written to `.TODO.md` on a developer machine.
   - On 2.0.216 (vs-nestjs, 2026-12-12): 397 / 234 µs against 212 / 108 (Express) and 243 / 152 (Fastify). A profile of `main-50` and `main-200` (2026-12-12) splits a route of the build as about half Node.js loading and compiling the 7 files of a resource (NestJS: 6, both ESM), a third running their decorators, the rest mounting; the bundle leaves out the loading, so Leyyo's own part is about the 126 µs the bundles differ by. Cut then (core 2.0.221, server 2.0.106; start of `main-200` about 5–10 ms less, inside the noise of 15 runs): `classesBy` reads one index of all decorators instead of every class per ask, `registry.check` skips a class that passed in the same registry state (common-t1906), the router splits each path once. Cut then (core 2.0.228, common-t1914): a mount of 40 controllers and 200 routes reads `decoratorsOf` 3779 times, about 3 of its 30 ms; a read of a linked class no longer walks its chain, and a member's entries come from an index kept with the effective entries (0.33 -> 0.14 µs a read). Cut then (core 2.0.229, common-t1018): decorating 200 controllers of five routes and their DTOs took 16.2 ms, about a fifth of it in the conflict checks, which went through every conflict pair for every entry; a decorator named in no conflict is now skipped at once (11.4 ms, about 5 µs a route). Re-measured on core 2.0.229 (vs-nestjs, 2026-12-13, 20 starts a row, load 3): 363 / 203 µs a route (built / bundled; 398 / 210 on 2.0.226) against 211 / 118 (Express) and 243 / 154 (Fastify), still about 1.7x Express; the whole start stays ahead of Express (+34% / +19% as built). Left: the rest of the per-route gap, about half of it Node.js loading the files of a resource (see the profile above).
   - On core 2.0.224 / server 2.0.109 (vs-nestjs, 2026-12-12, load 2.1–3.6): 383 / 206 µs a route against 215 / 106 (Express) and 270 / 148 (Fastify), within the ranges of the morning; RSS per route 146 KB against 66 KB as built.
   - Profile of the bundled `main-200` (2026-12-12, core 2.0.224): of 247 ms, Node compiles the 3.1 MB bundle 34 ms; the first decoration loads `CommonConfig`, whose `TZ` check (`Intl.DateTimeFormat`, loading the zone data) took 9.6 ms; mounting 200 routes 15 ms (`compileHandler` 5.9). Cut (core 2.0.225, common-t1910): the default `UTC` is taken without `Intl`.
+  - Cut 2026-12-18 (same release): mount at 1000 routes 40.8 -> 37.3 µs and 12.6 -> 11.3 KB a route,
+    first call 53.6 -> 33.5 µs. Left: the `once()` closures of common-http `routesOf` (about 2.5 KB a
+    route), router add (1.2 KB) and `_addVersion` (1.1 KB); mount CPU is now `compileHandler`,
+    `planMiddleware`, `decoratorsOf` and the route checks.
 
 ### site
 
@@ -1322,37 +1320,26 @@ regions stands under the first and names the others. Left out: the providers tha
 
 ##### Global
 
-- [sms-328][driver] Add the Clickatell driver (clickatell.com).
-- [sms-329][driver] Add the Clockwork SMS driver (clockworksms.com).
-- [sms-330][driver] Add the SMS.to driver (sms.to).
 - [sms-331][driver] Add the Global Voice driver (global-voice.net). Also listed under Romania.
-- [sms-332][driver] Add the SMSAPI driver (smsapi.com).
 - [sms-333][driver] Add the WhatsApp Business driver (business.whatsapp.com). WhatsApp, not SMS: decide whether it belongs here.
 - [sms-334][driver] Add the Dsms driver (dsms.in).
 - [sms-335][driver] Add the Esms driver (esms.vn).
 - [sms-336][driver] Add the Isms driver (isms.com.my).
 - [sms-337][driver] Add the Alfa-cell driver (alfa-cell.com).
-- [sms-338][driver] Add the MoceanSMS driver (moceansms.com).
-- [sms-339][driver] Add the MSG91 driver (msg91.com).
 - [sms-340][driver] Add the Msg360 driver (msg360.in).
-- [sms-341][driver] Add the OVHcloud driver (ovh.com).
 - [sms-342][driver] Add the Livesms driver (livesms.eu).
 - [sms-343][driver] Add the Thesmsworld driver (thesmsworld.com).
 - [sms-344][driver] Add the Ozioma driver (ozioma.net).
 - [sms-345][driver] Add the Pswin driver (pswin.com).
 - [sms-346][driver] Add the Ra driver (ra.sa).
-- [sms-347][driver] Add the SMSFactor driver (smsfactor.com).
 - [sms-348][driver] Add the Textmarketer driver (textmarketer.co.uk).
 - [sms-349][driver] Add the Smslive247 driver (smslive247.com).
 - [sms-350][driver] Add the Sendsms247 driver (sendsms247.com).
 - [sms-351][driver] Add the Ssdindia driver (ssdindia.com).
 - [sms-352][driver] Add the Jolis driver (jolis.net).
 - [sms-353][driver] Add the Vsms driver (vsms.club).
-- [sms-354][driver] Add the websms driver (websms.at).
 - [sms-355][driver] Add the Smstrade driver (smstrade.de).
 - [sms-356][driver] Add the Yamamah driver (yamamah.com).
-- [sms-357][driver] Add the Cellsynt driver (cellsynt.net).
-- [sms-358][driver] Add the CM.com driver (cmtelecom.com).
 - [sms-359][driver] Add the Textlocal India driver (textlocal.in). The Indian Textlocal; the UK one is its own item.
 - [sms-360][driver] Add the Ismartsms driver (ismartsms.net).
 - [sms-361][driver] Add the Ooredoo driver (ooredoo-sms.com).

@@ -34,24 +34,56 @@ export interface StackTool {
   defineLazy(target: Error, boundary: StackBoundary, cause?: Error): void;
 }
 
+/** What the lazy `stack` of an error is built from, and the stack once built or set. */
+interface LazyStack {
+  readonly holder: StackHolder;
+  readonly cause: Error | undefined;
+  stack: string | undefined;
+}
+
+/**
+ * The state of the lazy stacks by error. One getter and one setter serve every error, so an error
+ * makes no closures (the bundle would name two on every error, server-532).
+ */
+const lazyStacks = new WeakMap<object, LazyStack>();
+
+/** The `stack` descriptor of every error with a lazy stack. */
+const LAZY_STACK: PropertyDescriptor = Object.freeze({
+  get(this: Error): string | undefined {
+    const lazy = lazyStacks.get(this);
+    if (lazy === undefined) {
+      return undefined;
+    }
+    lazy.stack ??= stackImpl.build(this, lazy.holder, lazy.cause);
+    return lazy.stack;
+  },
+  set(this: Error, value: string): void {
+    const lazy = lazyStacks.get(this);
+    if (lazy === undefined) {
+      // Another object that inherits the accessor gets a stack of its own.
+      Object.defineProperty(this, 'stack', { value, writable: true, configurable: true });
+      return;
+    }
+    lazy.stack = value;
+  },
+  enumerable: false,
+  configurable: true,
+});
+
 class StackToolImpl implements StackTool {
   defineLazy(target: Error, boundary: StackBoundary, cause?: Error): void {
     // captureStackTrace builds the header line from this object's name and message.
     const holder: StackHolder = { name: target.name, message: target.message };
     Error.captureStackTrace(holder, boundary);
-    let cached: string | undefined;
-    Object.defineProperty(target, 'stack', {
-      get: () => (cached ??= this._build(target, holder, cause)),
-      set: (value: string) => {
-        cached = value;
-      },
-      enumerable: false,
-      configurable: true,
-    });
+    lazyStacks.set(target, { holder, cause, stack: undefined });
+    Object.defineProperty(target, 'stack', LAZY_STACK);
   }
 
-  /** Joins, filters and trims the stack of `target`; called once, the first time it is read. */
-  private _build(target: Error, holder: StackHolder, cause?: Error): string {
+  /**
+   * Joins, filters and trims the stack of `target`; called once, the first time it is read.
+   * @internal
+   */
+  build(target: Error, holder: StackHolder, cause?: Error): string {
     let ownStack = this._replaceHeader(
       this._filterNodeFrames(holder.stack) ?? '',
       this._formatHeader(target.name, target.message),
@@ -245,5 +277,8 @@ class StackToolImpl implements StackTool {
   }
 }
 
+/** The instance itself, for the shared accessor of the lazy stacks. */
+const stackImpl = new StackToolImpl();
+
 /** Shared instance of the stack tool. */
-export const stackTool: StackTool = new StackToolImpl();
+export const stackTool: StackTool = stackImpl;

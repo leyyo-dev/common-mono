@@ -44,7 +44,14 @@ import { serialize, toErrorResult, type HandlerResult } from './result.ts';
 import { callScope, runInScope } from './scope.ts';
 import { logger, type Logger } from '../log/logger.ts';
 import { errorReportHook } from '../log/error-report-hook.ts';
-import { fieldGuard, GROUPS, PERMISSIONS, ROLES, securityNeeds } from '../auth/auth.ts';
+import {
+  fieldGuard,
+  GROUPS,
+  PERMISSIONS,
+  ROLES,
+  securityNeeds,
+  type AccessCaller,
+} from '../auth/auth.ts';
 import { StreamStoppedError } from './stream-stopped.error.ts';
 import { handlerTypes } from './handler-types.ts';
 
@@ -289,22 +296,8 @@ export function compileHandler(
   if (inputsFor.size > 0 && (isNoInput || options.streamInput === true)) {
     checkInputFor(where, isNoInput ? 'a recorded void input' : 'streamInput');
   }
-  const fromRecord = (part: 'input' | 'output'): TypeNode | undefined => {
-    const expression = signature?.[part];
-    if (expression === undefined) {
-      return undefined;
-    }
-    const node = toNode(NO_VALUE.has(expression) ? 'undefined' : expression);
-    // A streamed input is checked item by item: a record of the whole stream (`AsyncIterable<T>`,
-    // as an older `leyyo gen` wrote it) is read as its item `T`.
-    return part === 'input' && options.streamInput === true ? streamItemOf(node) : node;
-  };
   let inputCache: TypeNode | null | undefined = input === undefined ? null : toNode(input.type);
   let outputCache: TypeNode | null | undefined = output === undefined ? null : toNode(output.type);
-  const inputNodeOf = (): TypeNode | undefined =>
-    inputCache === null ? (inputCache = fromRecord('input')) : inputCache;
-  const outputNodeOf = (): TypeNode | undefined =>
-    outputCache === null ? (outputCache = fromRecord('output')) : outputCache;
   const groups = input?.groups;
   if (groups !== undefined) {
     ruleSets.resolve('group', input?.groupSet ?? true, where)?.check(groups, where);
@@ -323,18 +316,6 @@ export function compileHandler(
   const inputFor: ReadonlyMap<string, TypeNode> = new Map(
     [...typesFor].map(([mediaType, type]) => [mediaType, type.node]),
   );
-  /** The type the input of a call is checked with: of its media type's `@InputFor`, else the main. */
-  const inputTypeOf = (ctx: HandlerContext): InputType | undefined => {
-    if (typesFor.size > 0) {
-      const mediaType = ctx.inputMediaType;
-      const found = mediaType === undefined ? undefined : typesFor.get(mediaType);
-      if (found !== undefined) {
-        return found;
-      }
-    }
-    const node = inputNodeOf();
-    return node === undefined ? undefined : { node, ...(groups === undefined ? {} : { groups }) };
-  };
   const viewSet = output === undefined ? undefined : resolveViewSet(output, where);
   if (output?.view !== undefined) {
     viewSet?.check([output.view], where);
@@ -355,94 +336,128 @@ export function compileHandler(
   const callInterceptors = interceptors.filter((m) => m.def.wraps === 'call');
   const handlerInterceptors = interceptors.filter((m) => m.def.wraps !== 'call');
 
-  /** The input pipeline over one value: the whole input, or an item of a streamed one. */
-  const parseValue = (value: unknown, type: InputType | undefined): unknown => {
-    if (type === undefined) {
-      return value;
-    }
-    const json = jsonInput.of(value);
-    const input = parseInput(value, type.node, {
-      ...(type.groups === undefined ? {} : { groups: type.groups }),
-      ...(json === undefined ? {} : { json }),
-    });
-    // The write rules of the input's fields, before a hand-written handler can write them
-    // (common-1726); the store that writes the record checks the precise change again.
-    const write = inputWriteMarks.of(value);
-    if (write !== undefined && typeof input === 'object' && input !== null) {
-      const cls = input.constructor as AnyClass;
-      if (isDto(cls)) {
-        fieldGuard.authorizeInput(cls, input, write);
-      }
-    }
-    return input;
-  };
-  // A streamed input: each item goes through the input pipeline when the handler reads it.
-  const parseStream = (raw: unknown): unknown => {
-    if (!isAsyncIterable(raw)) {
-      throw new DeveloperError(
-        'leyyo.core.handler.not-a-stream',
-        `${where} takes a stream, but its input is not an async iterable`,
-        {
-          target: where,
-          hint: 'A handler compiled with streamInput reads its input item by item; the transport passes the stream of the call (e.g. a gRPC client stream), not a value.',
-          fix: `Pass an async iterable to invoke of ${where}, or compile it without streamInput.`,
-        },
-      );
-    }
-    const node = inputNodeOf();
-    if (node === undefined) {
-      return raw;
-    }
-    const type: InputType = { node, ...(groups === undefined ? {} : { groups }) };
-    return mapItems(raw, (item: unknown): unknown => parseValue(item, type));
-  };
-
   /** The running handler of each call, so an interceptor that answered early can wait for it. */
   const runs = new WeakMap<HandlerContext, Promise<unknown>>();
   // Whether the debug line about the output pipeline was written; once per handler.
   let isPipelineLogged = false;
+  /** The view options of a call in the handler's own view without a field guard; made once. */
+  let ownViewOptions: ViewOptions | undefined;
+
   /**
-   * The body of a value the handler answered: made once per handler, not per call, so the bundle
-   * names no new closure on every call (server-532).
+   * The steps of the handler, made once per handler: methods, not `const` arrows, which the bundle
+   * names one by one (`keepNames`: a property dictionary each, about 2 KB a route; server-533).
    */
-  const toBody = (
-    value: unknown,
-    outputNode: TypeNode | undefined,
-    viewOptions: ViewOptions,
-  ): unknown => {
-    // The compiled plan answers a value it can write as it is; the pipeline answers the rest
-    // and every mismatch (server-534).
-    if (outputNode !== undefined) {
-      const planned = outputPlan.body(value, outputNode, viewOptions);
-      if (planned !== NO_PLAN) {
-        return planned;
+  const steps = {
+    fromRecord(part: 'input' | 'output'): TypeNode | undefined {
+      const expression = signature?.[part];
+      if (expression === undefined) {
+        return undefined;
       }
-      if (!isPipelineLogged) {
-        // Which way a handler's answers go, for a measurement or a profile: the plan is silent.
-        isPipelineLogged = true;
-        logger.named(cls).debug('handler answer took the output pipeline', {
-          key: 'leyyo.core.handler.output-pipeline',
-          handler: where,
-        });
+      const node = toNode(NO_VALUE.has(expression) ? 'undefined' : expression);
+      // A streamed input is checked item by item: a record of the whole stream (`AsyncIterable<T>`,
+      // as an older `leyyo gen` wrote it) is read as its item `T`.
+      return part === 'input' && options.streamInput === true ? streamItemOf(node) : node;
+    },
+    inputNodeOf(): TypeNode | undefined {
+      return inputCache === null ? (inputCache = steps.fromRecord('input')) : inputCache;
+    },
+    outputNodeOf(): TypeNode | undefined {
+      return outputCache === null ? (outputCache = steps.fromRecord('output')) : outputCache;
+    },
+    /** The type the input of a call is checked with: of its media type's `@InputFor`, else the main. */
+    inputTypeOf(ctx: HandlerContext): InputType | undefined {
+      if (typesFor.size > 0) {
+        const mediaType = ctx.inputMediaType;
+        const found = mediaType === undefined ? undefined : typesFor.get(mediaType);
+        if (found !== undefined) {
+          return found;
+        }
       }
-    }
-    return serialize(
-      // serialize copies again, so what nothing changes is not copied here (server-534).
-      transformShared(
-        outputNode === undefined
-          ? value
-          : shapeOutput(value, outputNode, where, output === undefined ? 'signature' : 'decorator'),
-        viewOptions,
-      ),
-    );
-  };
-  const run = async (ctx: HandlerContext): Promise<HandlerResult> => {
-    for (const m of enrichers) {
-      await m.def.invoke(ctx, m.options, undefined, m.use);
-    }
-    // Interceptors that wrap the call see the errors of the checks and of the input pipeline.
-    // Passed inline, so the bundle does not name a new closure on every call (server-532).
-    const result = await chain(callInterceptors, ctx, async (): Promise<unknown> => {
+      const node = steps.inputNodeOf();
+      return node === undefined ? undefined : { node, ...(groups === undefined ? {} : { groups }) };
+    },
+    /** The input pipeline over one value: the whole input, or an item of a streamed one. */
+    parseValue(value: unknown, type: InputType | undefined): unknown {
+      if (type === undefined) {
+        return value;
+      }
+      const json = jsonInput.of(value);
+      const input = parseInput(value, type.node, {
+        ...(type.groups === undefined ? {} : { groups: type.groups }),
+        ...(json === undefined ? {} : { json }),
+      });
+      // The write rules of the input's fields, before a hand-written handler can write them
+      // (common-1726); the store that writes the record checks the precise change again.
+      const write = inputWriteMarks.of(value);
+      if (write !== undefined && typeof input === 'object' && input !== null) {
+        const cls = input.constructor as AnyClass;
+        if (isDto(cls)) {
+          fieldGuard.authorizeInput(cls, input, write);
+        }
+      }
+      return input;
+    },
+    // A streamed input: each item goes through the input pipeline when the handler reads it.
+    parseStream(raw: unknown): unknown {
+      if (!isAsyncIterable(raw)) {
+        throw new DeveloperError(
+          'leyyo.core.handler.not-a-stream',
+          `${where} takes a stream, but its input is not an async iterable`,
+          {
+            target: where,
+            hint: 'A handler compiled with streamInput reads its input item by item; the transport passes the stream of the call (e.g. a gRPC client stream), not a value.',
+            fix: `Pass an async iterable to invoke of ${where}, or compile it without streamInput.`,
+          },
+        );
+      }
+      const node = steps.inputNodeOf();
+      if (node === undefined) {
+        return raw;
+      }
+      const type: InputType = { node, ...(groups === undefined ? {} : { groups }) };
+      return mapItems(raw, (item: unknown): unknown => steps.parseValue(item, type));
+    },
+    /**
+     * The body of a value the handler answered: made once per handler, not per call, so the bundle
+     * names no new closure on every call (server-532).
+     */
+    toBody(value: unknown, outputNode: TypeNode | undefined, viewOptions: ViewOptions): unknown {
+      // The compiled plan answers a value it can write as it is; the pipeline answers the rest
+      // and every mismatch (server-534).
+      if (outputNode !== undefined) {
+        const planned = outputPlan.body(value, outputNode, viewOptions);
+        if (planned !== NO_PLAN) {
+          return planned;
+        }
+        if (!isPipelineLogged) {
+          // Which way a handler's answers go, for a measurement or a profile: the plan is silent.
+          isPipelineLogged = true;
+          logger.named(cls).debug('handler answer took the output pipeline', {
+            key: 'leyyo.core.handler.output-pipeline',
+            handler: where,
+          });
+        }
+      }
+      return serialize(
+        // serialize copies again, so what nothing changes is not copied here (server-534).
+        transformShared(
+          outputNode === undefined
+            ? value
+            : shapeOutput(
+                value,
+                outputNode,
+                where,
+                output === undefined ? 'signature' : 'decorator',
+              ),
+          viewOptions,
+        ),
+      );
+    },
+    /**
+     * The checks, the input pipeline and the handler of a call; made once per handler. Interceptors
+     * that wrap the call see its errors.
+     */
+    async runCall(ctx: HandlerContext): Promise<unknown> {
       for (const m of requestChecks) {
         // A check that answered at once costs no turn (common-1892).
         const checking = m.def.$leyyo.enforce(ctx, m.options, m.use);
@@ -450,13 +465,14 @@ export function compileHandler(
           await checking;
         }
       }
-      const inputType = isNoInput || options.streamInput === true ? undefined : inputTypeOf(ctx);
+      const inputType =
+        isNoInput || options.streamInput === true ? undefined : steps.inputTypeOf(ctx);
       ctx.$leyyo.setInput(
         isNoInput
           ? undefined
           : options.streamInput === true
-            ? parseStream(ctx.raw)
-            : parseValue(ctx.raw, inputType),
+            ? steps.parseStream(ctx.raw)
+            : steps.parseValue(ctx.raw, inputType),
       );
       if (hasInputStage) {
         const issues = new FieldIssueList();
@@ -471,7 +487,7 @@ export function compileHandler(
           }
         }
         issues.throwIfAny(() => {
-          const node = inputType?.node ?? inputNodeOf();
+          const node = inputType?.node ?? steps.inputNodeOf();
           return node === undefined ? {} : { type: contractNames.textOf(node) };
         });
       }
@@ -493,55 +509,62 @@ export function compileHandler(
         runs.set(ctx, running);
         return running;
       })();
-    })();
-    if (ctx.isValidateOnly) {
-      return { ok: true, body: undefined };
-    }
-    if (!io.isOutputOpen && result !== undefined) {
-      throw unexpectedOutput(where);
-    }
-    if (result === undefined && isStepAnswered) {
-      // A step the middleware answered (headers and a status): no body, nothing to shape.
-      return { ok: true, body: undefined };
-    }
-    const view = ctx.find(VIEW) ?? output?.view;
-    if (view !== undefined) {
-      viewSet?.check([view], where);
-    }
-    const viewOptions: ViewOptions = {
-      ...(view === undefined ? {} : { view }),
-      ...(viewSet === undefined ? {} : { viewSet }),
+    },
+    async run(ctx: HandlerContext): Promise<HandlerResult> {
+      for (const m of enrichers) {
+        await m.def.invoke(ctx, m.options, undefined, m.use);
+      }
+      // Without interceptors around the call it runs at once: no closure and no chain a call
+      // (server-532).
+      const result =
+        callInterceptors.length === 0
+          ? await steps.runCall(ctx)
+          : await chain(callInterceptors, ctx, () => steps.runCall(ctx))();
+      if (ctx.isValidateOnly) {
+        return { ok: true, body: undefined };
+      }
+      if (!io.isOutputOpen && result !== undefined) {
+        throw unexpectedOutput(where);
+      }
+      if (result === undefined && isStepAnswered) {
+        // A step the middleware answered (headers and a status): no body, nothing to shape.
+        return { ok: true, body: undefined };
+      }
+      const view = ctx.find(VIEW) ?? output?.view;
+      if (view !== undefined) {
+        viewSet?.check([view], where);
+      }
       // The caller only matters to a field guard (`fieldGuard.viewerOf`): without one it is not
-      // read, three lookups less per call (server-532).
-      ...(fieldGuard.hasHook
-        ? {
-            caller: {
-              permissions: ctx.find(PERMISSIONS),
-              roles: ctx.find(ROLES),
-              groups: ctx.find(GROUPS),
-            },
-          }
-        : {}),
-    };
-    const outputNode = outputNodeOf();
-    // A stream's items go through the pipeline one by one; `@Output` is the type of an item.
-    if (isAsyncIterable(result)) {
-      // The bytes of a handler whose middleware answers its result (a file streamed by
-      // `@Download`) go out as they are: a chunk of a file has no fields to shape, and a large
-      // file would pay the pipeline once per chunk. Other items still take the pipeline.
-      return {
-        ok: true,
-        body: undefined,
-        stream: mapItems(result, (item: unknown): unknown =>
-          isResultAnswered && item instanceof Uint8Array
-            ? item
-            : toBody(item, outputNode, viewOptions),
-        ),
-      };
-    }
-    return { ok: true, body: toBody(result, outputNode, viewOptions) };
+      // read, three lookups less per call, and the options of the handler's own view are made once
+      // (server-532).
+      const viewOptions: ViewOptions = fieldGuard.hasHook
+        ? viewOptionsOf(view, viewSet, {
+            permissions: ctx.find(PERMISSIONS),
+            roles: ctx.find(ROLES),
+            groups: ctx.find(GROUPS),
+          })
+        : view === output?.view
+          ? (ownViewOptions ??= viewOptionsOf(view, viewSet, undefined))
+          : viewOptionsOf(view, viewSet, undefined);
+      const outputNode = steps.outputNodeOf();
+      // A stream's items go through the pipeline one by one; `@Output` is the type of an item.
+      if (isAsyncIterable(result)) {
+        // The bytes of a handler whose middleware answers its result (a file streamed by
+        // `@Download`) go out as they are: a chunk of a file has no fields to shape, and a large
+        // file would pay the pipeline once per chunk. Other items still take the pipeline.
+        return {
+          ok: true,
+          body: undefined,
+          stream: mapItems(result, (item: unknown): unknown =>
+            isResultAnswered && item instanceof Uint8Array
+              ? item
+              : steps.toBody(item, outputNode, viewOptions),
+          ),
+        };
+      }
+      return { ok: true, body: steps.toBody(result, outputNode, viewOptions) };
+    },
   };
-
   // A handler that neither it nor its class opens (`@Public`) is one a security layer would
   // guard: the lifecycle's warning about a missing one waits for it (common-1290). A handler no
   // caller reaches (a job, a cron run, an event of the service's own broker) is none, nor one whose
@@ -558,9 +581,9 @@ export function compileHandler(
   // Every type name of the input and the output (and of the DTO fields inside them) is resolved at
   // the start of the container, not at the first call (common-1746); names only, no plans.
   handlerTypes.note(cls, member, where, container, () => [
-    { part: 'input', node: inputNodeOf() },
+    { part: 'input', node: steps.inputNodeOf() },
     ...[...typesFor.values()].map((t) => ({ part: 'input' as const, node: t.node })),
-    { part: 'output', node: outputNodeOf() },
+    { part: 'output', node: steps.outputNodeOf() },
   ]);
   // One logger per handler: it reads the class's name when it writes, so it is made once.
   const log = logger.named(cls);
@@ -573,8 +596,9 @@ export function compileHandler(
     settings,
     limits,
     log,
-    run,
+    steps,
     runs,
+    okFields: Object.freeze({ context, target: where }),
   };
   return {
     context,
@@ -582,17 +606,17 @@ export function compileHandler(
     member,
     endpoints,
     get input(): TypeNode | undefined {
-      return inputNodeOf();
+      return steps.inputNodeOf();
     },
     inputFor,
     get output(): TypeNode | undefined {
-      return outputNodeOf();
+      return steps.outputNodeOf();
     },
     middleware,
     durationLimits: limits,
     warm() {
-      inputNodeOf();
-      outputNodeOf();
+      steps.inputNodeOf();
+      steps.outputNodeOf();
       if (container.$leyyo.scopeOf(cls) === 'singleton') {
         container.get(cls);
       }
@@ -647,8 +671,11 @@ interface HandlerShared {
   readonly settings: PipelineSettings;
   readonly limits: DurationLimits;
   readonly log: Logger;
-  readonly run: (ctx: HandlerContext) => Promise<HandlerResult>;
+  /** The steps of the handler; `run` makes the result of a call. */
+  readonly steps: { run(ctx: HandlerContext): Promise<HandlerResult> };
   readonly runs: WeakMap<HandlerContext, Promise<unknown>>;
+  /** The log fields of a call that ended well. */
+  readonly okFields: Readonly<Record<string, unknown>>;
 }
 
 /** One call of a compiled handler, in its context. */
@@ -683,8 +710,8 @@ async function invokeCall(
     // After `prepare`, which reads the caller's trace context from the headers.
     call.span = tracing.start(where);
     result = await (call.span === undefined
-      ? shared.run(ctx)
-      : call.span.within(() => shared.run(ctx)));
+      ? shared.steps.run(ctx)
+      : call.span.within(() => shared.steps.run(ctx)));
   } catch (e) {
     result = call.failWith(e);
   }
@@ -834,15 +861,16 @@ class HandlerCall {
         ? toErrorResult(ctx.signal.reason)
         : result;
     if (callScope()?.isActive === true) {
-      callHandler.setAll(
-        ended.ok
-          ? { isOk: true }
-          : {
-              isOk: false,
-              errorType: kindTool.getPublicName(ended.error),
-              errorStatus: ended.status,
-            },
-      );
+      if (ended.ok) {
+        // One field: no object and no lists of `setAll` (server-532).
+        callHandler.set('isOk', true);
+      } else {
+        callHandler.setAll({
+          isOk: false,
+          errorType: kindTool.getPublicName(ended.error),
+          errorStatus: ended.status,
+        });
+      }
     }
     if (!result.ok && !ended.ok && !isStopped && errorReportHook.isOn) {
       // Every error that ends the call, whatever threw it (an enricher, a check, an interceptor,
@@ -893,7 +921,6 @@ class HandlerCall {
         log.debug('handler refused the call', ended.error, fields);
       }
     }
-    const report = { context, target: where, durationMs, kind: durationKind, limits };
     if (settings.onDuration === undefined) {
       // The status of a failed call is on this line (log-66), and a call refused by a client error
       // (a 422, a 404) is written at `info` at least, so the default level shows why calls fail
@@ -908,18 +935,32 @@ class HandlerCall {
         'handler finished',
         durationMs,
         isRefused && durationKind === 'expected' ? 'info' : durationKind,
-        { context, target: where, ...(ended.ok ? {} : { status: ended.status }) },
+        // The fields of a call that ended well are the same every time: made once (server-532).
+        ended.ok ? this._shared.okFields : { context, target: where, status: ended.status },
       );
     } else {
       // A failing report never fails the call nor skips the release.
       try {
-        settings.onDuration(report);
+        settings.onDuration({ context, target: where, durationMs, kind: durationKind, limits });
       } catch (e) {
         log.error('onDuration failed', e, { context, target: where });
       }
     }
     return { durationMs, durationKind };
   }
+}
+
+/** The view options of an answer; only the parts that are set. */
+function viewOptionsOf(
+  view: string | undefined,
+  viewSet: RuleSet | undefined,
+  caller: AccessCaller | undefined,
+): ViewOptions {
+  return {
+    ...(view === undefined ? {} : { view }),
+    ...(viewSet === undefined ? {} : { viewSet }),
+    ...(caller === undefined ? {} : { caller }),
+  };
 }
 
 /** Starts a handler; a synchronous throw becomes the rejection of its promise. */
@@ -1016,9 +1057,8 @@ export function planMiddleware(
   settings: PipelineSettings,
   where: string,
 ): PlannedMiddleware[] {
-  const scoped = registry
-    .decoratorsOf(cls, { category: 'middleware' })
-    .filter((e) => e.member === undefined || e.member === member);
+  const ofClass = classMiddlewareOf(cls);
+  const scoped = ofClass.middleware.filter((e) => e.member === undefined || e.member === member);
   for (const entry of scoped) {
     if (!(entry.def.contexts ?? []).includes(context)) {
       throw new DeveloperError(
@@ -1036,14 +1076,14 @@ export function planMiddleware(
     }
   }
   const fromEntries = (entries: DecoratorEntry[], scope: 'class' | 'method'): PlannedMiddleware[] =>
-    inWrittenOrder(cls, entries).map((e) => ({
+    inWrittenOrder(ofClass, entries).map((e) => ({
       def: e.def.root as unknown as MiddlewareDef<unknown, MiddlewareKind>,
       options: e.options,
       scope,
     }));
   // A decorator tagged `opens-security` (`@Public` of a security package) on the method drops the
   // app's and the class's security middleware; on the class, the app's.
-  const publicAt = registry.decoratorsOf(cls, { tags: ['opens-security'] });
+  const publicAt = ofClass.opens;
   const isPublicMethod = publicAt.some((e) => e.member === member);
   const isPublicClass = publicAt.some((e) => e.member === undefined);
   const keep = (shouldDropSecurity: boolean) => (m: PlannedMiddleware) =>
@@ -1051,8 +1091,7 @@ export function planMiddleware(
   // `@Skip` drops middleware of the levels above, as `@Public` drops security (common-1805).
   const skipsAt = (isMethod: boolean): Set<unknown> =>
     new Set(
-      registry
-        .decoratorsOf(cls, { def: SKIP_DEF })
+      ofClass.skips
         .filter((e) => (isMethod ? e.member === member : e.member === undefined))
         .flatMap((e) => (e.options as SkipOptions).middleware.map((f) => registry.find(f))),
     );
@@ -1122,13 +1161,38 @@ export function planMiddleware(
   return stableTopologicalSort(list, constraints);
 }
 
+/** What `planMiddleware` reads of a class for every handler of it. */
+interface ClassMiddleware {
+  /** `registry.$leyyo.version()` when it was read. */
+  readonly version: number;
+  /** The middleware entries of the class and its members. */
+  readonly middleware: readonly DecoratorEntry[];
+  /** The entries tagged `opens-security` (`@Public`). */
+  readonly opens: readonly DecoratorEntry[];
+  /** The `@Skip` entries. */
+  readonly skips: readonly DecoratorEntry[];
+  /**
+   * The level of each middleware entry in the class chain, the root class 0: the highest that has
+   * it. Only the middleware entries, so a class keeps a small map.
+   */
+  readonly levelOf: ReadonlyMap<DecoratorEntry, number>;
+  /** The number of classes in the chain. */
+  readonly depth: number;
+}
+
+/** The middleware reads of each class, kept while the registry stays (server-533). */
+const classMiddleware = new WeakMap<AnyClass, ClassMiddleware>();
+
 /**
- * Middleware entries in the order they run (common-148): a parent class's before its subclass's,
- * so the parent's wrap the subclass's; on one class the written ones in their written order
- * (TC39 applies the decorators of one target bottom-up, so they are reversed), then the ones
- * `registry.assign` added, in the order they were assigned.
+ * What `planMiddleware` reads of a class: once per class, not once per handler, while the registry
+ * does not change; a controller of five routes read its decorators five times over.
  */
-function inWrittenOrder(cls: AnyClass, entries: readonly DecoratorEntry[]): DecoratorEntry[] {
+function classMiddlewareOf(cls: AnyClass): ClassMiddleware {
+  const version = registry.$leyyo.version();
+  const kept = classMiddleware.get(cls);
+  if (kept?.version === version) {
+    return kept;
+  }
   const chain: AnyClass[] = [];
   for (
     let level: unknown = cls;
@@ -1137,18 +1201,45 @@ function inWrittenOrder(cls: AnyClass, entries: readonly DecoratorEntry[]): Deco
   ) {
     chain.unshift(level as AnyClass);
   }
+  const middleware = registry.decoratorsOf(cls, { category: 'middleware' });
   // An entry belongs to the highest class whose decorators already have it.
   const levelOf = new Map<DecoratorEntry, number>();
-  chain.forEach((level, index) => {
-    for (const entry of registry.decoratorsOf(level)) {
-      if (!levelOf.has(entry)) {
-        levelOf.set(entry, index);
+  if (middleware.length > 0) {
+    const wanted = new Set(middleware);
+    chain.forEach((level, index) => {
+      for (const entry of registry.decoratorsOf(level)) {
+        if (wanted.has(entry) && !levelOf.has(entry)) {
+          levelOf.set(entry, index);
+        }
       }
-    }
-  });
+    });
+  }
+  const read: ClassMiddleware = {
+    version,
+    middleware,
+    opens: registry.decoratorsOf(cls, { tags: ['opens-security'] }),
+    skips: registry.decoratorsOf(cls, { def: SKIP_DEF }),
+    levelOf,
+    depth: chain.length,
+  };
+  classMiddleware.set(cls, read);
+  return read;
+}
+
+/**
+ * Middleware entries in the order they run (common-148): a parent class's before its subclass's,
+ * so the parent's wrap the subclass's; on one class the written ones in their written order
+ * (TC39 applies the decorators of one target bottom-up, so they are reversed), then the ones
+ * `registry.assign` added, in the order they were assigned.
+ */
+function inWrittenOrder(
+  ofClass: ClassMiddleware,
+  entries: readonly DecoratorEntry[],
+): DecoratorEntry[] {
+  const { levelOf, depth } = ofClass;
   const levels = new Map<number, DecoratorEntry[]>();
   for (const entry of entries) {
-    const index = levelOf.get(entry) ?? chain.length - 1;
+    const index = levelOf.get(entry) ?? depth - 1;
     levels.set(index, [...(levels.get(index) ?? []), entry]);
   }
   return [...levels.keys()]

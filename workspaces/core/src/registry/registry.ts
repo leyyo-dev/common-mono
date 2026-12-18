@@ -260,6 +260,11 @@ export interface RegistryLeyyo {
   /** Mark of the `ClosedForAssign` decorator. */
   markClosed(metadata: DecoratorMetadataObject): void;
   /**
+   * The state of the entries: raised on every change of an entry, an assignment or a clear rule,
+   * so what is read from a class's decorators may be kept while it stays (server-533).
+   */
+  version(): number;
+  /**
    * The classes linked so far, in the order they were linked; a unit compares the list before and
    * after its imports to find the classes they added.
    */
@@ -648,6 +653,7 @@ export class Registry {
       markClosed: (metadata) => {
         this._markClosed(metadata);
       },
+      version: () => this._version,
     };
     return this._view;
   }
