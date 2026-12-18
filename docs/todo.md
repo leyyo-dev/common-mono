@@ -247,12 +247,11 @@ See `docs/security-review-2026-11.md`.
 
 #### From the SDK list (user, 2026-11-18)
 
-- [app-13][low] Run the secret stores against real servers (built 2026-12-18 in `@leyyo/app-config`
-  with `config-aws`, `config-gcp`, `config-azure` and `config-vault`, tested with fake clients): the
-  three clouds once an account is at hand; Vault / OpenBao once the docker catalog has an OpenBao
-  container.
-- [app-15][low] Add a **product analytics sink**: events of `@leyyo/app-events` chosen by name sent
-  to PostHog, Segment, Mixpanel or Amplitude, with the user from the call and PII left out.
+- [app-13][low] Run the secret stores and the analytics sinks against real servers (built 2026-12-18:
+  `@leyyo/app-config` with `config-aws`, `config-gcp`, `config-azure`, `config-vault`;
+  `@leyyo/app-analytics` with PostHog, Segment, Mixpanel, Amplitude; tested with fakes): the clouds
+  and the analytics services once an account is at hand; Vault / OpenBao and PostHog once the docker
+  catalog has their containers.
 
 ### broker
 
@@ -341,21 +340,10 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### Type reflection (user, 2026-11-15)
 
-- [cli-16][low] Type reflection, step E, what is left (done 2026-11-17: the `leyyo.fill` settings
-  `ignore` and `replace`, notes on a union of formats, a redundant tag, a format named like a global
-  and a setting that never matched, JSDoc `@deprecated`, `@example` and `@since` in the records,
-  `leyyo gen --watch`; 2026-11-18 the warnings of `leyyo gen` and `leyyo fill` on what is said
-  twice: a validator the format implies, `@ServerSet()` / `@Secret()` on `ServerSet<T>` /
-  `Secret<T>`, a `@Field` repeating the type of an `@Infer` field, a tag written twice, `@Dto()` of
-  an `@Infer` class, `@Strict()` with `@Dto({ extra: 'reject' })`): `leyyo doctor` offering a class
-  for `@Infer` when its record matches its `@Field`s, and `--fix` removing redundant validators
-  (never pipes); a note on a redundant pipe only when safe; the JSDoc tags in the catalog; `test:watch` of the app template
-  generating `types.json` first, as `test` does (`leyyo gen && vitest run`).
-- [cli-17][low] Type reflection, step F, what is left (done 2026-11-17: shapes of other packages found
-  by their `types.json` and put into the `packages` map; an application's merged file with the
-  records it reaches, `merged: true`; 2026-11-18 the merged file goes next to a bundle with
-  `leyyo-build assets`): the types of libraries without records flattened into the record with a
-  note.
+- [cli-16][low] Type reflection, step E, what is left (done 2026-12-18: `leyyo doctor --fix` removes
+  redundant validators, the `@Infer` offer, the safe pipe note, `test:watch` generating first): the
+  JSDoc tags in the catalog (after common-59 builds it), and a note on an explicit canonical pipe of a
+  format (`@ToIban()` on `Iban`), which needs core to give a format's canonical pipe by FQN.
 
 #### Editor support (user, 2026-11-15)
 
@@ -388,11 +376,6 @@ See `common-mono/docs/security-review-2026-11.md`.
   `docs/design.md`).
 
 #### From the card check against NestJS 12.5 (user, 2026-11-20)
-
-- [cli-30][low] Record the kinds `leyyo.manifest.json` misses today (services and entities registered
-  without a decorator it reads: 4 services, 2 entities, 1 type on 2026-11-20), for the stereotypes
-  menu of the site (common-mono `docs/site-home.md`, "The stereotypes menu"; `@leyyo/build`,
-  `leyyo-build manifest`). The `doc` of an entry (the first sentence of its JSDoc) is written.
 
 #### From the NestJS comparison (user, 2026-11-22)
 
@@ -550,6 +533,10 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
   domain-wide delegation and `subject`) has run only against fakes.
 
 ### entity
+
+- [entity-962][low] Send the entity list for history-mono's hub area (`history.entities` answered with
+  `{ entities }`, `history.entity-appeared` when one appears): `entity.declared` carries no list today
+  (history-4, 2026-12-18).
 
 - [entity-954][low] Add SQLite as a standing store option of the tests in `workspaces/base/test/stores.ts`
   (`@leyyo/record-sqlite` as a dev dependency, once it is published; built 2026-12-18 for entity-551).
@@ -724,17 +711,12 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 
 #### Later (design section 6)
 
-- [history-1][low] Show **protected values** in clear to callers with a permission, through a key ring of
-  `@leyyo/protect` (the purpose `entity.history.<FQN>.<field>` and one nested purpose per
-  isolation value); until then they are answered as the payloads they came as.
-- [history-2][low] Put **permissions on the routes** with `@leyyo/security`, once the service runs behind
-  the gateway; today `HistoryApi` is open.
-- [history-4][low] Take **the entities from the hub** instead of `HISTORY_ENTITIES`, subscribing to the
-  topics of an entity when it appears.
-
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [history-44][low] Offer the history store and reader as packages (history finding 1): only `@leyyo/history-contracts` and `-types` are on the registry, `@leyyo/history-service` is a private application that needs a broker; on PostgreSQL alone the handler, the table and the route are written by hand.
+  - Since 2026-12-18 (history-2) the service needs a security provider to start, and history-1 a
+    key ring of `@leyyo/protect`; decide with the boundaries how a deployment and a developer
+    machine (`leyyo start`) attach them (today only code before `lifecycle.start()` can).
 
 ### http
 
@@ -802,11 +784,9 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [migrate-29][low] Warn in every process when the history has steps the code does not (nvl-t675): `An applied step no longer exists` shows only where the migrations run, so a pod of an older image says nothing about a schema ahead of it.
-  - Found 2026-12-16: `MigrateTarget` reads the history only inside `locked` (`engine.ts`), and a
-    lock at every pod start is too dear; it needs a read of `applied()` without the lock in the
-    contract and in each area's target (leyyo/sql-mono, which another session has open, and
-    leyyo/document-mono), then a check at bootstrap where the migrations do not run.
+- [migrate-43][low] Add `applied()` (the history read without the lock) and the start check to the migrate
+  targets of search, timeseries, vector, columnar, graphdb and widecolumn; sql and document have them
+  since 2026-12-18 (migrate-29, `migrateRunner.check`).
 
 ### mqtt
 
@@ -825,10 +805,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
   over TCP today; a driver on the broker's own `publish` / `subscribe` would skip the socket.
 
 ### newsql
-
-- [newsql-106][low] Run the YugabyteDB suite on a real server once `ly-yugabyte` starts (2026-12-18
-  still: `PermissionError /home/yugabyte/yb_data/conf`, to fix in leyyo/docker-compose); sql-t283 is
-  on there with `fields: 'reported'` (Spanner, TiDB and CockroachDB pass).
 
 - [newsql-1][nth] **More drivers**: OceanBase (MySQL protocol, like TiDB), SingleStore (MySQL protocol),
   YDB (its own SDK) and Aurora DSQL (PostgreSQL protocol, IAM tokens as passwords), when a use
@@ -1011,8 +987,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [queue-289][low] Run the outbox of `.outbox({ sql })` on Spanner (SQL Server and Oracle done 2026-12-17, leyyo/outbox-mono): its identity columns are bit-reversed, so `seq` keeps no order; order by a commit timestamp or a sequence of its own, and make the table through `updateSchema`.
-
 ### rule
 
 #### Impala products (user, 2026-12-03)
@@ -1103,10 +1077,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 #### From the notes (user, 2026-11-17)
 
-- [security-5][low] **Passport** for federated sign-in (strategies by name) and a **claims mapper per
-  identity provider** (Keycloak `realm_access` / `resource_access`, Auth0 `permissions` into roles,
-  permissions and groups for IAM); layers 3 and 4 of the call-security design
-  (`~/.claude/notes/leyyo-iam.md`).
 - [security-8][nth] An **`mtls` scheme** (client certificates), when a partner needs it without a service
   mesh; service-to-service trust stays with the mesh and the tokens (the user, 2026-11-17).
 
