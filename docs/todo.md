@@ -389,7 +389,10 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [cli-419][low] Let `leyyo update` (it raises the leyyo packages together and holds back a raise whose
   peers would not fit, 2026-12-18) run codemods over breaking changes: a map from package versions
   to codemods, on the ts-morph base of `leyyo convert nest`, once a breaking release has one.
-- [cli-420][low] Add `leyyo new --template`: `crud` (entity, sql, a controller), `events` (outbox, a broker), `serverless` (a function provider), `scheduler`; each runs one use case end to end.
+- [cli-420][low] Add the `events` template to `leyyo new --template` (`crud`, `scheduler` and `serverless`
+  are built, 2026-12-19). Decide first how it runs at once: the memory broker is a test helper that
+  `main.ts` never imports, so it needs either an exception to that rule or a broker in a container
+  (NATS) for `npm run dev`.
 
 #### From an outside review of the site (user, 2026-11-24)
 
@@ -1058,6 +1061,11 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 See `common-mono/docs/security-review-2026-11.md`.
 
 ### server
+
+- [server-644][low] Let the function providers (`@leyyo/server-aws`, gcp, azure, fetch) set the app's assets
+  folder from the entry module: core finds `types.json` next to `process.argv[1]`, which on Lambda is
+  the runtime's script, so a built handler answers 500 `leyyo.core.handler.untyped-output` unless it
+  calls `packageAssets.useAppDir(...)` itself (found by cli-t829, 2026-12-19).
 
 #### Workspaces
 
