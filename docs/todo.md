@@ -688,8 +688,6 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
   in `@leyyo/graphdb-neptune` on top of the Gremlin driver.
 - [graphdb-4][nth] **Neptune over Bolt**: openCypher over Bolt with a SigV4 auth token, if HTTPS is ever
   too slow; it would make the Neptune driver depend on `@leyyo/graphdb-neo4j`.
-- [graphdb-5][low] **Dgraph writes in `execute`**: an upsert block run and committed by `execute`; today
-  mutations go through `native` (`design.md` section 11). Then `transaction` with `newTxn()`.
 - [graphdb-6][low] **Streams**: large answers as a stream (Neo4j `session.run` as a stream, ArangoDB
   batches, Gremlin `client.stream`).
 - [graphdb-7][nth] **More databases**: JanusGraph and Cosmos DB need nothing of their own (Gremlin);
@@ -788,8 +786,8 @@ See `common-mono/docs/security-review-2026-11.md`.
 #### From the SDK list (user, 2026-11-18)
 
 - [llm-15][low] Add **rerank** as a capability (`hasRerank`, `rerank(query, documents)`) with Cohere,
-  Voyage and Jina, and Voyage's embeddings; named presets for the OpenAI-compatible servers of llm-9
-  (`baseUrl` and defaults by name: Groq, Together, OpenRouter, DeepSeek, xAI).
+  Voyage and Jina, and Voyage's embeddings (the presets of the OpenAI-compatible servers are built,
+  2026-12-18).
 
 #### From the NestJS comparison (user, 2026-11-22)
 
@@ -834,7 +832,9 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 ### newsql
 
-- [newsql-106][low] Turn on sql-t283 for Spanner: its suite table has no unique index (Spanner has no inline `UNIQUE`; the suite's `create` is one statement), and read the table of a clash ("in table X") into `table`. Run the YugabyteDB suite on a real server once `ly-yugabyte` starts (2026-12-16: `Permission denied: /home/yugabyte/yb_data/conf`); sql-t283 is on there with `fields: 'reported'` (TiDB and CockroachDB pass, 2026-12-16).
+- [newsql-106][low] Run the YugabyteDB suite on a real server once `ly-yugabyte` starts (2026-12-18
+  still: `PermissionError /home/yugabyte/yb_data/conf`, to fix in leyyo/docker-compose); sql-t283 is
+  on there with `fields: 'reported'` (Spanner, TiDB and CockroachDB pass).
 
 - [newsql-1][nth] **More drivers**: OceanBase (MySQL protocol, like TiDB), SingleStore (MySQL protocol),
   YDB (its own SDK) and Aurora DSQL (PostgreSQL protocol, IAM tokens as passwords), when a use
@@ -865,8 +865,9 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 #### `@leyyo/orm-mikroorm`
 
-- [orm-1][low] **SQL Server metrics** (its pool is MikroORM's own) and **Oracle** (MikroORM's Oracle
-  connection sets the session schema itself).
+- [orm-1][low] **Oracle** in `@leyyo/orm-mikroorm` (MikroORM's Oracle connection sets the session
+  schema itself), once `@mikro-orm/oracledb` leaves 7.3.0-dev (outside `~7.2.8`); SQL Server metrics
+  are built, 2026-12-18.
 
 #### `@leyyo/orm-drizzle`
 
@@ -1786,8 +1787,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 #### Edge readiness (user, 2026-11-22)
 
-- [sql-313][low] Find why knex `[sql-t123]` (knex on the pool of Oracle) times out on one of its
-  pools against `ly-oracle`; it fails without the changes of 2026-11-27.
 - [sql-314][low] Decide whether the knex and Kysely layers open lazily too: they still open at their
   bootstrap and re-export `knex` / `kysely` from their main entries, because `kx.native` is
   synchronous (broker-308, 2026-11-27).
@@ -1822,13 +1821,9 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
-- [timeseries-7][low] Aggregate `range` in the database on VictoriaMetrics, so `maxRows` counts its
-  buckets as on the other drivers (Redis done 2026-12-17); today it buckets raw points in the
-  process and `maxRows` counts the raw points (README "Large results"). A PromQL step looks back
-  (`avg_over_time(x[step])` at `t` covers `(t - step, t]`), so the epoch buckets `[start, start +
-step)` of the other drivers need the step's offset and end-exclusive bounds checked. Counting
-  after bucketing instead was refused: the drivers stop the raw read at `maxRows + 1` to bound
-  memory.
+step)`of the other drivers need the step's offset and end-exclusive bounds checked. Counting
+  after bucketing instead was refused: the drivers stop the raw read at`maxRows + 1` to bound
+memory.
 
 ### vector
 
@@ -1884,9 +1879,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
   the number of versions a family keeps (one today, set by `createTable`).
 - [widecolumn-2][low] **TTL**: a time to live per cell or per family (Cassandra `USING TTL`, the GC rules of
   Bigtable, `TTL` of an HBase family); Azure Table Storage has none.
-- [widecolumn-3][low] **Counters and conditional writes**: `increment` (Bigtable `ReadModifyWriteRow`, HBase
-  increments, Cassandra counter tables) and check-and-put (Bigtable `CheckAndMutateRow`, HBase
-  `checkAndPut`, Cassandra lightweight transactions).
 - [widecolumn-7][acc] **Real accounts**: Bigtable has run only on the emulator, Azure only on Azurite,
   Cassandra only on ScyllaDB; run their suites once credentials or a cluster exist
   (`WIDECOLUMN_BIGTABLE_PROJECT_ID` and `_INSTANCE_ID` without `_API_ENDPOINT`,
