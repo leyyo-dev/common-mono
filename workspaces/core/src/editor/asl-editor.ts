@@ -36,6 +36,20 @@ export const EDITOR_BUILTIN_TYPES: readonly string[] = Object.freeze([
 
 /** The rule of the diagnostic: a type name of a context field that no package defines. */
 const RULE_TYPE = 'leyyo.ctx.type';
+/** The rule of the diagnostic: a type name of `@Field`, `@Input`, `@Output` or `@InputFor`. */
+const RULE_IO_TYPE = 'leyyo.type.name';
+
+/**
+ * The decorators of `@leyyo/core` that take a type expression, by name, with the index of the
+ * argument that holds it: `@Field('…')`, `@Input('…')`, `@Output('…')`,
+ * `@InputFor('application/json-patch+json', '…')`.
+ */
+const TYPE_DECORATORS: ReadonlyMap<string, number> = new Map([
+  ['Field', 0],
+  ['Input', 0],
+  ['Output', 0],
+  ['InputFor', 1],
+]);
 
 /** A name in a type expression: `leyyo.core.PlainText` of `List<leyyo.core.PlainText>`. */
 const NAME = /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*/g;
@@ -43,21 +57,29 @@ const NAME = /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*/g;
 /** The words of a type expression that are values, not types. */
 const KEYWORDS = new Set(['true', 'false', 'null']);
 
-/** A string of a `defineAslRules` schema that holds a type expression. */
+/**
+ * A string that holds a type expression: of a `defineAslRules` schema, or the type of a decorator
+ * of `TYPE_DECORATORS`.
+ */
 interface TypeSite {
   readonly literal: ts.StringLiteralLike;
-  /** The FQN of the rule set. */
-  readonly ruleSet: string | undefined;
-  readonly field: string;
+  /** Where it is, for the message: `tenantId of FQN.of('OrderCtx')`, `@Field of Order.total`. */
+  readonly where: string;
+  /** The rule of its diagnostic. */
+  readonly rule: string;
 }
 
 /**
- * The context features of `@leyyo/core` (`defineAslRules`):
- * - completions of the type names in a schema, `tenantId: 'leyyo.core.|'` and
- *   `{ type: '…' }`: the built-in types, the types of the dependencies (their manifests) and
- *   those the package defines;
- * - `leyyo.ctx.type`: a type name nobody defines; `set` would fail at run time with
- *   `leyyo.core.asl.invalid-value` only when the field is first written.
+ * The type names of `@leyyo/core` in strings: the schemas of `defineAslRules` and the types of
+ * `@Field('…')`, `@Input('…')`, `@Output('…')` and `@InputFor(mediaType, '…')` imported from
+ * `@leyyo/core` (cli-710):
+ * - completions of the type names, `tenantId: 'leyyo.core.|'`, `{ type: '…' }`,
+ *   `@Field('leyyo.core.|')`: the built-in types, the types of the dependencies (their manifests)
+ *   and those the package defines;
+ * - `leyyo.ctx.type`: a type name of a schema nobody defines; `set` would fail at run time with
+ *   `leyyo.core.asl.invalid-value` only when the field is first written;
+ * - `leyyo.type.name`: a type name of a decorator nobody defines; the type registry would refuse
+ *   it only when the class is first used.
  *
  * The field names are left to TypeScript: `AslSchema<T>` already completes and checks the fields
  * of `T` in the schema, and `ctx.set('…')`, `ctx.tokens.x` take only the fields of `T`.
@@ -125,9 +147,9 @@ class AslEditorImpl implements EditorEntry {
           found.push({
             start: start + match.index,
             length: name.length,
-            rule: RULE_TYPE,
+            rule: site.rule,
             severity: 'warning',
-            message: `${site.field} of ${site.ruleSet ?? 'defineAslRules'}: ${message}`,
+            message: `${site.where}: ${message}`,
           });
         }
       }
@@ -179,13 +201,14 @@ class AslEditorImpl implements EditorEntry {
     };
   }
 
-  /** The type strings of the `defineAslRules` schemas of a file. */
+  /** The type strings of a file: of `defineAslRules` schemas and of the type decorators. */
   private _sitesOf(ts: TypeScript, sourceFile: ts.SourceFile): readonly TypeSite[] {
     const cached = this._sites.get(sourceFile);
     if (cached !== undefined) {
       return cached;
     }
     const sites: TypeSite[] = [];
+    const decorators = this._typeDecoratorsOf(ts, sourceFile);
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node) && editorSyntax.calleeName(ts, node) === 'defineAslRules') {
         const [fqn, schema] = node.arguments;
@@ -200,8 +223,20 @@ class AslEditorImpl implements EditorEntry {
               ? editorSyntax.property(ts, p.initializer, 'type')
               : p.initializer;
             if (value !== undefined && ts.isStringLiteralLike(value)) {
-              sites.push({ literal: value, ruleSet, field });
+              sites.push({
+                literal: value,
+                where: `${field} of ${ruleSet ?? 'defineAslRules'}`,
+                rule: RULE_TYPE,
+              });
             }
+          }
+        }
+      }
+      if (decorators.size > 0 && ts.canHaveDecorators(node)) {
+        for (const d of ts.getDecorators(node) ?? []) {
+          const site = this._decoratorSite(ts, sourceFile, node, d, decorators);
+          if (site !== undefined) {
+            sites.push(site);
           }
         }
       }
@@ -210,6 +245,46 @@ class AslEditorImpl implements EditorEntry {
     visit(sourceFile);
     this._sites.set(sourceFile, sites);
     return sites;
+  }
+
+  /** The type string of a decorator of `TYPE_DECORATORS`; `undefined` for any other. */
+  private _decoratorSite(
+    ts: TypeScript,
+    sourceFile: ts.SourceFile,
+    node: ts.Node,
+    d: ts.Decorator,
+    decorators: ReadonlyMap<string, string>,
+  ): TypeSite | undefined {
+    const call = d.expression;
+    if (!ts.isCallExpression(call) || !ts.isIdentifier(call.expression)) {
+      return undefined;
+    }
+    const name = decorators.get(call.expression.text);
+    const index = name === undefined ? undefined : TYPE_DECORATORS.get(name);
+    const value = index === undefined ? undefined : call.arguments[index];
+    if (value === undefined || !ts.isStringLiteralLike(value)) {
+      return undefined;
+    }
+    return {
+      literal: value,
+      where: `@${name ?? ''} of ${editorSyntax.memberOf(ts, sourceFile, node)}`,
+      rule: RULE_IO_TYPE,
+    };
+  }
+
+  /**
+   * The decorators of `TYPE_DECORATORS` a file imports from `@leyyo/core`, by their local name
+   * (`import { Field as F }` is `F` → `Field`); a decorator of another library with the same name
+   * is never read.
+   */
+  private _typeDecoratorsOf(ts: TypeScript, sourceFile: ts.SourceFile): Map<string, string> {
+    const found = new Map<string, string>();
+    for (const [local, imported] of editorSyntax.importsOf(ts, sourceFile)) {
+      if (imported.module === '@leyyo/core' && TYPE_DECORATORS.has(imported.name)) {
+        found.set(local, imported.name);
+      }
+    }
+    return found;
   }
 }
 

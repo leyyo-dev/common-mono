@@ -3089,3 +3089,50 @@ CALLER_ORIGIN_SHOULD_REFUSE=true
 - An allow-list for every call when a service has only its own front ends.
 
 **caller-u400** caller-t398, caller-t399
+
+## A JSON Patch beside a merge patch on one route: `@InputFor` (2026-12-18)
+
+**Situation.** `PATCH /bikes/:id` takes a JSON Merge Patch (an object) and a JSON Patch (an array of
+operations), told apart by `Content-Type` (RFC 5789). One input type cannot be both, so the route
+of `@leyyo/entity-http` took the array past its input pipeline with an interceptor that called the
+handler itself: the input checks, the enrichers and the interceptors of the route never saw a
+JSON Patch.
+
+**What Leyyo offers.** `@Input(MergePatchDto) @InputFor('application/json-patch+json', JsonPatchDto)`:
+the server picks the type by the media type of the body, and the call goes through the whole input
+pipeline with it. `JsonPatchDto` reads the id from the path, `?revision` and `If-Match` as every
+write does, and the whole body with `@Body({ whole: true })`. The interceptor is gone
+(entity-t971).
+
+**Why this way.** A second type per media type keeps every rule of the route in force for both
+bodies, and an API document lists each media type with its own schema; a union type would accept
+an array in a merge patch and an object in a JSON Patch.
+
+## A handler that answers its entity (2026-12-18)
+
+**Situation.** `return this.repo.get(id)` sends the stored record: a password hash, a tenant, a
+flag of the back office, and every field added to the entity later, unnoticed.
+
+**What Leyyo offers.** `@leyyo/server` warns at mount (`leyyo.server.route.output.entity`,
+server-t643) of a route whose answer type is an entity or holds one (`HttpList<Bike>`); the route
+runs as usual. The core knows no entities: a class decorator that marks one carries `ENTITY_TAG`
+of `@leyyo/core`, which the server reads.
+
+**Why this way.** A warning, not a refusal: a small internal service may answer its records on
+purpose (`@Suppress('leyyo.server.route.output.entity', reason)`). The tag keeps the server free of
+a dependency on `@leyyo/entity`.
+
+## Type names and decorator targets checked while typing (2026-12-18)
+
+**Situation.** `@Field('leyyo.core.PlainTxt')` and `@Output('velo.orders.OrderVeiw')` compile; the
+type registry refuses them only when the class is first used. `@Post()` on a field compiles too,
+since Leyyo's decorators are typed for every target, and fails only when the class is defined.
+NestJS underlines a decorator on a wrong target through its types.
+
+**What Leyyo offers.** The editor entry of `@leyyo/core` (loaded by `@leyyo/cli-ts`) completes and
+checks the type names of `@Field`, `@Input`, `@Output` and `@InputFor` like those of
+`defineAslRules` (`leyyo.type.name`, common-t2020, common-t2021), and underlines a decorator of an
+installed package on a target its manifest does not name (`leyyo.decorator.target`, common-t2022).
+
+**Why this way.** The targets are already in every package's `leyyo.manifest.json`; the editor
+reads them without loading the package, so the check works for every area, not only the core.

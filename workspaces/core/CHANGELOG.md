@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.263 (2026-12-19)
+
+core: ENTITY_TAG, editor checks of type names and decorator targets (cli-710, server-24); common-http routes without closures (server-533); todo
+
 ## 2.0.262 (2026-12-18)
 
 core: one call body per handler, no closures per log line, stack or input field, class middleware cache (server-532, server-533, common-1892); todo

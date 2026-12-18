@@ -515,12 +515,6 @@ function classOf(type: TypeInput | undefined): AnyClass | undefined {
   return typeof target === 'function' ? (target as AnyClass) : undefined;
 }
 
-/** A function that calls `read` once, at its first call, and gives its result from then on. */
-function once<T>(read: () => T): () => T {
-  let state: { readonly value: T } | undefined;
-  return () => (state ??= { value: read() }).value;
-}
-
 /** Joins path parts: `('/orders', '/:id')` → `/orders/:id`, empty parts left out, `/` alone kept. */
 export function joinPath(...parts: readonly string[]): string {
   const joined = parts
@@ -539,12 +533,6 @@ export function joinPath(...parts: readonly string[]): string {
 export function routesOf(cls: AnyClass, basePath = ''): readonly HttpRoute[] {
   const entries = registry.decoratorsOf(cls);
   const base = (entries.find((e) => e.def.isA(apiDef))?.options as string | undefined) ?? basePath;
-  const typeOf = (member: string, io: typeof Input | typeof Output): TypeInput | undefined => {
-    const [entry] = registry.decoratorsOf(cls, { def: registry.get(io), member });
-    return (entry?.options as { readonly type: TypeInput } | undefined)?.type;
-  };
-  const nodeOf = (type: TypeInput | undefined): TypeNode | undefined =>
-    type === undefined ? undefined : toNode(type);
   // TC39 applies the decorators of one member bottom-up; members come in written order.
   const routeEntries = entries.flatMap((e) =>
     e.member !== undefined && e.def.isA(routeDef)
@@ -558,38 +546,12 @@ export function routesOf(cls: AnyClass, basePath = ''): readonly HttpRoute[] {
     .flatMap((member) => routeEntries.filter((e) => e.member === member).reverse())
     .map(({ member, options }): HttpRoute => {
       const path = joinPath(base, options.path);
-      const signature = once(() => typeRecords.signatureOf(cls, member));
-      const input = once(() => typeOf(member, Input) ?? signature()?.input);
-      const inputNode = once(() => nodeOf(input()));
-      const inputClass = once(() => classOf(input()));
-      const outputNode = once(() => nodeOf(typeOf(member, Output) ?? signature()?.output));
-      const inputFor = once(() => inputForOf(cls, member));
-      return {
-        member,
-        method: options.method,
-        path,
-        params: path
-          .split('/')
-          .filter((s) => WHOLE_PARAM.test(s))
-          .map((s) => s.slice(1)),
-        partialParams: path.split('/').filter((s) => s.includes(':') && !WHOLE_PARAM.test(s)),
+      return new HttpRouteImpl(cls, member, options.method, path, {
         status: entries.find((x) => x.member === member && x.def.isA(statusDef))?.options as
           number | undefined,
         version:
           (entries.find((x) => x.member === member && x.def.isA(versionDef))?.options as
             number | undefined) ?? 1,
-        get input() {
-          return inputNode();
-        },
-        get inputClass() {
-          return inputClass();
-        },
-        get inputFor() {
-          return inputFor();
-        },
-        get output() {
-          return outputNode();
-        },
         throws: entries
           .filter((x) => x.member === member && x.def.isA(throwsDef))
           .flatMap((x) => x.options as readonly ErrorClass[]),
@@ -600,8 +562,109 @@ export function routesOf(cls: AnyClass, basePath = ''): readonly HttpRoute[] {
         bodyLimitBytes:
           (entries.find((x) => x.member === member && x.def.isA(bodyLimitDef))?.options as
             number | undefined) ?? classLimit,
-      };
+      });
     });
+}
+
+/** The parts of a route `routesOf` reads at once, from the decorators it already has. */
+type RouteDecorated = Pick<
+  HttpRoute,
+  'status' | 'version' | 'throws' | 'eventStream' | 'doc' | 'bodyLimitBytes'
+>;
+
+/** Marks a lazy field of `HttpRouteImpl` that was not read yet (`undefined` is a value). */
+const UNREAD: unique symbol = Symbol('unread');
+
+/**
+ * A route of `routesOf`. Its types are read at their first access (`types.json` only then) and
+ * kept in fields of the instance; the getters live on the prototype, so a route holds no closures
+ * of its own (server-533: six `once()` closures and their states cost about 2.5 KB a route).
+ */
+class HttpRouteImpl implements HttpRoute {
+  readonly params: readonly string[];
+  readonly partialParams: readonly string[];
+  readonly status: number | undefined;
+  readonly version: number;
+  readonly throws: readonly ErrorClass[];
+  readonly eventStream: EventStreamOptions | undefined;
+  readonly doc: RouteDocOptions | undefined;
+  readonly bodyLimitBytes: number | undefined;
+  private _signature: ReturnType<typeof typeRecords.signatureOf> | typeof UNREAD = UNREAD;
+  private _inputType: TypeInput | undefined | typeof UNREAD = UNREAD;
+  private _input: TypeNode | undefined | typeof UNREAD = UNREAD;
+  private _inputClass: AnyClass | undefined | typeof UNREAD = UNREAD;
+  private _output: TypeNode | undefined | typeof UNREAD = UNREAD;
+  private _inputFor: ReadonlyMap<string, HttpRouteInput> | undefined;
+
+  constructor(
+    private readonly _cls: AnyClass,
+    readonly member: string,
+    readonly method: HttpMethod,
+    readonly path: string,
+    decorated: RouteDecorated,
+  ) {
+    const parts = path.split('/');
+    this.params = parts.filter((s) => WHOLE_PARAM.test(s)).map((s) => s.slice(1));
+    this.partialParams = parts.filter((s) => s.includes(':') && !WHOLE_PARAM.test(s));
+    this.status = decorated.status;
+    this.version = decorated.version;
+    this.throws = decorated.throws;
+    this.eventStream = decorated.eventStream;
+    this.doc = decorated.doc;
+    this.bodyLimitBytes = decorated.bodyLimitBytes;
+  }
+
+  get input(): TypeNode | undefined {
+    if (this._input === UNREAD) {
+      const type = this._inputTypeOf();
+      this._input = type === undefined ? undefined : toNode(type);
+    }
+    return this._input;
+  }
+
+  get inputClass(): AnyClass | undefined {
+    if (this._inputClass === UNREAD) {
+      this._inputClass = classOf(this._inputTypeOf());
+    }
+    return this._inputClass;
+  }
+
+  get inputFor(): ReadonlyMap<string, HttpRouteInput> {
+    return (this._inputFor ??= inputForOf(this._cls, this.member));
+  }
+
+  get output(): TypeNode | undefined {
+    if (this._output === UNREAD) {
+      const type = this._typeOf(Output) ?? this._signatureOf()?.output;
+      this._output = type === undefined ? undefined : toNode(type);
+    }
+    return this._output;
+  }
+
+  /** The input type as written: of `@Input`, else of the recorded signature. */
+  private _inputTypeOf(): TypeInput | undefined {
+    if (this._inputType === UNREAD) {
+      this._inputType = this._typeOf(Input) ?? this._signatureOf()?.input;
+    }
+    return this._inputType;
+  }
+
+  /** The signature of the handler in `types.json`, read once. */
+  private _signatureOf(): ReturnType<typeof typeRecords.signatureOf> {
+    if (this._signature === UNREAD) {
+      this._signature = typeRecords.signatureOf(this._cls, this.member);
+    }
+    return this._signature;
+  }
+
+  /** The type of `@Input` or `@Output` of the member. */
+  private _typeOf(io: typeof Input | typeof Output): TypeInput | undefined {
+    const [entry] = registry.decoratorsOf(this._cls, {
+      def: registry.get(io),
+      member: this.member,
+    });
+    return (entry?.options as { readonly type: TypeInput } | undefined)?.type;
+  }
 }
 
 const NO_INPUT_FOR: ReadonlyMap<string, HttpRouteInput> = new Map();

@@ -4,7 +4,10 @@ import { editorSyntax } from './syntax.ts';
 
 /** What the files of a package define, as far as the editor entries of `@leyyo/core` need it. */
 export interface Definitions {
-  /** The FQNs of the types it defines: enums, literals, validators, formats, types, DTOs. */
+  /**
+   * The FQNs of the types it defines: enums, literals, validators, formats, types, DTOs, the
+   * classes of `@Fqn`, `@Entity` and `setFqn`.
+   */
   readonly types: readonly string[];
   /** The prefixes of its config sections (`@Config(fqn, { prefix })`, `forkConfig`). */
   readonly prefixes: readonly string[];
@@ -84,6 +87,9 @@ class EditorDefinitionsImpl implements EditorDefinitions {
               prefix,
             ),
           );
+        } else if (name === 'setFqn') {
+          // `setFqn(OrderView, 'velo.orders.OrderView')`: a class named in code (cli-710).
+          add(types, editorSyntax.fqnOf(ts, node.arguments[1], prefix));
         } else if (name === 'forkConfig') {
           add(
             prefixes,
@@ -92,7 +98,9 @@ class EditorDefinitionsImpl implements EditorDefinitions {
         }
       } else if (ts.isClassDeclaration(node) && node.name !== undefined) {
         const config = editorSyntax.decorator(ts, node, 'Config');
-        const fqn = editorSyntax.decorator(ts, node, 'Fqn');
+        // `@Entity('velo.orders.Order')` of `@leyyo/entity` names the class like `@Fqn` (cli-710).
+        const fqn =
+          editorSyntax.decorator(ts, node, 'Fqn') ?? editorSyntax.decorator(ts, node, 'Entity');
         if (config !== undefined) {
           add(
             prefixes,

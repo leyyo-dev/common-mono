@@ -85,6 +85,103 @@ describe('ctx: defineAslRules', () => {
   });
 });
 
+describe('types: @Field, @Input, @Output and @InputFor', () => {
+  const dto = [
+    "import { Field as F, Fqn, Input, InputFor, Output, setFqn } from '@leyyo/core';",
+    "import { Field } from 'other-orm';",
+    "import { FQN } from './fqn.ts';",
+    "@Fqn(FQN.of('OrderLine'))",
+    'export class OrderLine {',
+    "  @F('leyyo.core.PlainText') sku!: string;",
+    "  @F('velo.catalog.FrameSise') size!: number;",
+    "  @Field('velo.orders.Anything') loose!: string;",
+    '}',
+    'export class OrderView {}',
+    "setFqn(OrderView, 'velo.orders.OrderView');",
+    'export class OrderController {',
+    "  @Input('velo.orders.OrderLine[]')",
+    "  @InputFor('application/json-patch+json', 'velo.orders.OrderLne[]')",
+    "  @Output('velo.orders.OrderView | text')",
+    '  patch(): void {}',
+    '}',
+    '',
+  ].join('\n');
+  const files = { 'package.json': PACKAGE, ...CATALOG, 'src/order.dto.ts': dto };
+
+  test('[common-t2020] completes the type names of the type decorators of @leyyo/core', () => {
+    const project = editorProject(files);
+    const at = project.at('src/order.dto.ts', "'leyyo.core.PlainText'", 6);
+    const names = project.completions(editor, 'src/order.dto.ts', at);
+    assert.ok(names.includes('leyyo.core.PlainText'));
+    assert.ok(names.includes('velo.orders.OrderLine'));
+    assert.ok(names.includes('velo.orders.OrderView'));
+    assert.ok(names.includes('velo.catalog.FrameSize'));
+    // The second argument of @InputFor, not its media type.
+    const media = project.at('src/order.dto.ts', "'application/json-patch+json'", 3);
+    assert.deepEqual(project.completions(editor, 'src/order.dto.ts', media), []);
+    // A decorator of the same name from another library is no site.
+    const other = project.at('src/order.dto.ts', "'velo.orders.Anything'", 3);
+    assert.deepEqual(project.completions(editor, 'src/order.dto.ts', other), []);
+  });
+
+  test('[common-t2021] warns on a type name of a type decorator nobody defines', () => {
+    const project = editorProject(files);
+    assert.deepEqual(project.diagnostics(editor, 'src/order.dto.ts'), [
+      "leyyo.type.name: @Field of OrderLine.size: the type 'velo.catalog.FrameSise' is not defined in velo.catalog",
+      "leyyo.type.name: @InputFor of OrderController.patch: the type 'velo.orders.OrderLne' is not defined in velo.orders",
+      "leyyo.type.name: @Output of OrderController.patch: 'text' is not a built-in type",
+    ]);
+  });
+});
+
+describe('decorators: targets from the manifests', () => {
+  const HTTP = {
+    'node_modules/@leyyo/common-http/package.json': JSON.stringify({ name: '@leyyo/common-http' }),
+    'node_modules/@leyyo/common-http/dist/leyyo.manifest.json': JSON.stringify({
+      version: 1,
+      entries: [
+        { kind: 'decorator', name: 'Post', fqn: 'leyyo.http.Post', targets: ['method'] },
+        { kind: 'decorator', name: 'Body', fqn: 'leyyo.http.Body', targets: ['field', 'accessor'] },
+        { kind: 'decorator', name: 'Loose', fqn: 'leyyo.http.Loose' },
+      ],
+    }),
+  };
+  const controller = [
+    "import { Body, Loose, Post as P } from '@leyyo/common-http';",
+    "import { Post } from './own.ts';",
+    'export class OrderController {',
+    '  @P() name!: string;',
+    '  @Body() accessor note = "";',
+    '  @Body() get total(): number { return 1; }',
+    '  @Loose() other!: string;',
+    '  @Post() own!: string;',
+    '  @P() create(): void {}',
+    '}',
+    '@Body()',
+    'export class Wrong {}',
+    '',
+  ].join('\n');
+  const files = {
+    'package.json': JSON.stringify({
+      name: '@velo/orders',
+      dependencies: { '@leyyo/core': '^2.0.0', '@leyyo/common-http': '^2.0.0' },
+    }),
+    ...HTTP,
+    'src/order.controller.ts': controller,
+    'src/own.ts':
+      'export const Post = (): ((v: unknown, c: unknown) => void) => () => undefined;\n',
+  };
+
+  test('[common-t2022] underlines a decorator of a package on a target its manifest does not name', () => {
+    const project = editorProject(files);
+    assert.deepEqual(project.diagnostics(editor, 'src/order.controller.ts'), [
+      'leyyo.decorator.target: @Post of @leyyo/common-http goes on a method, not on a field (OrderController.name)',
+      'leyyo.decorator.target: @Body of @leyyo/common-http goes on a field or an accessor, not on a getter (OrderController.total)',
+      'leyyo.decorator.target: @Body of @leyyo/common-http goes on a field or an accessor, not on a class (Wrong)',
+    ]);
+  });
+});
+
 describe('env: @Config against the env files', () => {
   const dbConfig = [
     "import { Alias, Config, ConfigKey, Field, Secret } from '@leyyo/core';",

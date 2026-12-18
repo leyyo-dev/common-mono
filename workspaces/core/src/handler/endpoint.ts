@@ -72,6 +72,16 @@ export const ANSWERS_RESULT_TAG = 'answers-result';
 export const ANSWERS_STEPS_TAG = 'answers-steps';
 
 /**
+ * The tag of a class decorator that marks a stored entity (`@Entity` of leyyo/entity-mono puts it
+ * on its definition, server-24). The core knows no entities; the tag lets a transport that does
+ * not depend on the entity package tell an entity from a DTO: the HTTP server of
+ * leyyo/server-mono warns of a handler that answers an entity (`leyyo.server.route.output.entity`),
+ * since every field of the record would go out, internal ones too. Read it with
+ * `registry.decoratorsOf(cls, { tags: [ENTITY_TAG] })`.
+ */
+export const ENTITY_TAG = 'entity';
+
+/**
  * Defines a host decorator: a class that holds endpoints of one context. Host classes are
  * injectable without `@Injectable`.
  */

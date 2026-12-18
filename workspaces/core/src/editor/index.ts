@@ -7,6 +7,7 @@ import type {
   EditorSpan,
 } from './protocol.ts';
 import { aslEditor } from './asl-editor.ts';
+import { decoratorEditor } from './decorator-editor.ts';
 import { envEditor } from './env-editor.ts';
 
 // The editor entry of @leyyo/core, loaded by @leyyo/cli-ts inside tsserver through
@@ -14,11 +15,13 @@ import { envEditor } from './env-editor.ts';
 // polyfill, no config sources): only node:fs, node:path and the readers in this folder.
 
 /** The entries of `@leyyo/core`, asked one after the other. */
-const PARTS: readonly EditorEntry[] = [aslEditor, envEditor];
+const PARTS: readonly EditorEntry[] = [aslEditor, decoratorEditor, envEditor];
 
 /**
- * The editor features of `@leyyo/core` for `@leyyo/cli-ts`: the context fields of
- * `defineAslRules` (`leyyo.ctx.*`) and the config sections of `@Config` against the env files
+ * The editor features of `@leyyo/core` for `@leyyo/cli-ts`: the type names of the
+ * `defineAslRules` schemas (`leyyo.ctx.type`) and of `@Field`, `@Input`, `@Output` and `@InputFor`
+ * (`leyyo.type.name`), the decorators of the installed packages on a wrong target
+ * (`leyyo.decorator.target`), and the config sections of `@Config` against the env files
  * (`leyyo.env.*`).
  */
 export const editor: EditorEntry = {
@@ -42,7 +45,7 @@ export { EDITOR_ENV_FILES } from './env-editor.ts';
 export { editorDefinitions, type Definitions, type EditorDefinitions } from './definitions.ts';
 export { editorFiles, type EditorFiles } from './files.ts';
 export { editorManifests, type EditorManifests, type ManifestEntry } from './manifests.ts';
-export { editorSyntax, type EditorSyntax } from './syntax.ts';
+export { editorSyntax, type EditorSyntax, type ImportedName } from './syntax.ts';
 
 export type {
   EditorCompletion,

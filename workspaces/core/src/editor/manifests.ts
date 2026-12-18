@@ -10,10 +10,12 @@ export interface ManifestEntry {
   readonly prefix?: string;
   /** The fields of a config section, with their environment keys. */
   readonly fields?: readonly { readonly name: string; readonly env?: string }[];
+  /** The targets of a decorator (`class`, `method`, `field`, ...), as its definition names them. */
+  readonly targets?: readonly string[];
 }
 
 /** The kinds of manifest entries that name a type usable in a type expression. */
-const TYPE_KINDS = new Set(['validator', 'literal', 'enum', 'type', 'dto']);
+const TYPE_KINDS = new Set(['validator', 'literal', 'enum', 'type', 'dto', 'entity']);
 
 /**
  * The manifests (`dist/leyyo.manifest.json`) of the installed dependencies of a package: what
@@ -24,15 +26,28 @@ export interface EditorManifests {
   entries(dir: string, json: Readonly<Record<string, unknown>>): readonly ManifestEntry[];
   /** The FQNs of the types the dependencies define (validators, literals, enums, DTOs). */
   types(dir: string, json: Readonly<Record<string, unknown>>): ReadonlySet<string>;
+  /**
+   * The entries of the manifest of the package `name` as Node finds it from `dir`; empty when it
+   * is not installed or has no manifest.
+   */
+  ofPackage(dir: string, name: string): readonly ManifestEntry[];
 }
 
 class EditorManifestsImpl implements EditorManifests {
   entries(dir: string, json: Readonly<Record<string, unknown>>): readonly ManifestEntry[] {
-    return editorFiles.dependencies(dir, json).flatMap((d) => {
-      const manifest = editorFiles.json(path.join(d, 'dist', 'leyyo.manifest.json'));
-      const entries = (manifest as { entries?: unknown } | undefined)?.entries;
-      return Array.isArray(entries) ? (entries as ManifestEntry[]) : [];
-    });
+    return editorFiles.dependencies(dir, json).flatMap((d) => this._entriesAt(d));
+  }
+
+  ofPackage(dir: string, name: string): readonly ManifestEntry[] {
+    const found = editorFiles.installed(dir, name);
+    return found === undefined ? [] : this._entriesAt(found);
+  }
+
+  /** The entries of the manifest of the package in folder `dir`. */
+  private _entriesAt(dir: string): readonly ManifestEntry[] {
+    const manifest = editorFiles.json(path.join(dir, 'dist', 'leyyo.manifest.json'));
+    const entries = (manifest as { entries?: unknown } | undefined)?.entries;
+    return Array.isArray(entries) ? (entries as ManifestEntry[]) : [];
   }
 
   types(dir: string, json: Readonly<Record<string, unknown>>): ReadonlySet<string> {

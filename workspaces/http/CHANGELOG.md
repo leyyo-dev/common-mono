@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.85 (2026-12-19)
+
+core: ENTITY_TAG, editor checks of type names and decorator targets (cli-710, server-24); common-http routes without closures (server-533); todo
+
 ## 2.0.84 (2026-12-18)
 
 Add page tokens of Google AIP-158 to the list types (entity-36); todo phases

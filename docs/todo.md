@@ -15,12 +15,6 @@ worked on, so it is tested and committed once per cycle.
 The work of leyyo/common-mono and what belongs to no single repository, by phase. What is done
 is in `docs/STATUS.md`.
 
-- [common-1987][low] Let a route take a second input type by `Content-Type` (core's input pipeline and
-  `@leyyo/server`), so entity-http's PATCH takes a JSON Patch array beside the merge-patch object;
-  then drop the interceptor `leyyo.entity.http.JsonPatchCall`, which today calls the handler itself
-  when the pipeline refuses the array, so a JSON Patch skips the route's input-stage checks,
-  enrichers and handler-scope interceptors (entity-37, 2026-12-17).
-
 - [common-2007][low] Decide whether the DTO extras (`mapped`, the rule sets) still leave core, the last
   item of the core slimming of 2026-11-11 (`prd.3`; `hub.ts` split and baggage kept in core on
   2026-12-18, `docs/core-audit.md`): they have users in cli-mono, doc-mono, entity-mono, rule-mono
@@ -401,12 +395,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [cli-710][low] Complete and underline the type names of `@Field('…')`, `@Input` and `@Output` in the
-  editor (nvl-t537, nvl-t538) by reusing core's editor entry (`core/src/editor/asl-editor.ts`, the
-  `EDITOR_BUILTIN_TYPES` and the `leyyo.ctx.type` rule), and underline a decorator on a wrong target
-  (nvl-t539, `@Post()` on a field), which needs the decorator targets in core; the `token<T>(FQN.of())`
-  offer is done (cli-t815, 2026-12-18).
-
 ### cloud
 
 #### Accounts (2026-11-22)
@@ -535,8 +523,8 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 ### entity
 
-- [entity-970][low] Implement `NotificationChannel` of `@leyyo/entity` (entity-23, 2026-12-18) in email-mono,
-  sms-mono and websocket-mono, so a notification goes out by mail, SMS and socket.
+- [entity-970][low] Implement `NotificationChannel` of `@leyyo/entity` (entity-23) in sms-mono, so a
+  notification goes out by SMS (the mail and socket channels are done, 2026-12-18).
 
 - [entity-962][low] Send the entity list for history-mono's hub area (`history.entities` answered with
   `{ entities }`, `history.entity-appeared` when one appears): `entity.declared` carries no list today
@@ -1090,12 +1078,6 @@ Every check runs once, as the route table is built; nothing is added to a call. 
 stops the application (the developer-problem rule of the global rules): it is a developer warning
 at startup, also written to `.TODO.md` on a developer machine.
 
-- [server-24][low] Warn, the route running as usual, of a handler answering an entity instead of a
-  DTO (internal fields may leak), on the types of the type reflection (common-62): the server does
-  not know entities, so the check needs a mark core can read (a tag of `@Entity`'s definition).
-  The path and plain-list advice is done (`leyyo.server.route.path.*`, `route.output.list`,
-  server-t601, server-t602; 2026-12-16).
-
 #### From the audit (user, 2026-11-16)
 
 - [server-28][low] Let the GCP functions take the trace through `@leyyo/app-otel` / the core propagation
@@ -1156,6 +1138,10 @@ at startup, also written to `.TODO.md` on a developer machine.
 - [server-441][low] Give broker and queue messages an absolute deadline when a use needs it: a `deadline` header holding a time (given per publish as an option, never taken over from the call's `callDeadline` on its own, since a job enqueued by a request is meant to outlive it), read at delivery into `callDeadline`, a message past it not run; `Request-Timeout` is the time left when it was written, so read at delivery it would grow by the time the message waited. gRPC is done (grpc 2.0.54). WebSocket is left out (the user, 2026-12-16): the context of `open` lives as long as the connection, and a browser sets no header on the upgrade.
 - [server-41][low] Close the smaller HTTP gaps against Nest: wildcard and regex path parameters, and URI and
   header versioning next to the media type (`media-version.ts`).
+  - Decide first (2026-12-18): the syntax of wildcard and regex parameters (`*`, `*name` or
+    `{*path}`; `:id(\d+)`), translated alike by every provider and a new node of the route index; the
+    URI prefix (`/v{n}`), the header (`Api-Version`) and the order against the media-type version.
+    Proposed: Nest-like defaults, media type first, then header, then URI, each on in the settings.
 
 #### Security review (common-221, part 2, 2026-12-02)
 
@@ -1197,6 +1183,8 @@ at startup, also written to `.TODO.md` on a developer machine.
     first call 53.6 -> 33.5 µs. Left: the `once()` closures of common-http `routesOf` (about 2.5 KB a
     route), router add (1.2 KB) and `_addVersion` (1.1 KB); mount CPU is now `compileHandler`,
     `planMiddleware`, `decoratorsOf` and the route checks.
+  - Cut 2026-12-19: `routesOf` of common-http builds route instances with prototype getters, no
+    `once()` closures a route (common-t2019); not measured yet.
 
 ### site
 

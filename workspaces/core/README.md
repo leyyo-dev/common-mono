@@ -429,6 +429,11 @@ carries `ANSWERS_STEPS_TAG` (`answers-steps`) and returns `undefined` for them: 
 `undefined` result is not checked against the output type, while a value still is, so
 `@Output(PhotoDto)` types the step that has an answer. It opens nothing: a handler with it and no
 known output is refused as usual.
+A class decorator that marks a stored entity (`@Entity` of `@leyyo/entity`) carries
+`ENTITY_TAG` (`entity`, in `tags` of `registry.define`). The core knows no entities; a transport
+reads the tag to tell an entity from a DTO: the HTTP server of `@leyyo/server` warns of a handler
+whose output type is an entity (`leyyo.server.route.output.entity`), since every field of the
+record, internal ones too, would go out.
 
 ### Reporting errors: `errorReportHook`
 
@@ -3128,12 +3133,15 @@ The module loads nothing of the core (no registry, no polyfill, no config source
 program the editor holds, the env files and the manifests (`dist/leyyo.manifest.json`) of the
 dependencies, each file again only when it changed.
 
-| What                | Where                                                                                                                                                                                                                                                                             |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| completion          | the type of a field in `defineAslRules(fqn, { shopId: '…', size: { type: '…' } })`: the built-in types, the types the package defines (`defineLiteral`, `defineEnum`, `defineValidator`, `@Fqn` DTOs) and those of its dependencies; inside `List<…>` only the name at the cursor |
-| `leyyo.ctx.type`    | a type of a field nobody defines: a bare lower-case name that is no built-in (`'text'`, `'integer'`, now `leyyo.core.PlainText`, `leyyo.core.Integer`), or a dotted name below a namespace the editor knows all of (the package's prefix, a dependency's manifest)                |
-| completion          | `prefix` of `@Config(fqn, { prefix: '…' })` and `forkConfig`: the prefix of the class name (`OrdersDbConfig` → `ORDERS_DB`), then the prefixes of the keys of `.env` / `.env.example` no section claims                                                                           |
-| `leyyo.env.missing` | a required field of a `@Config` section (no initializer, not `?`, no `\| undefined`) whose key, `@Alias` keys and `fallback` key are in neither `.env` nor `.env.example` of the package; fix: add `KEY=` to `.env.example` (`.env` when it is the only one)                      |
+| What                     | Where                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| completion               | the type of a field in `defineAslRules(fqn, { shopId: '…', size: { type: '…' } })`: the built-in types, the types the package defines (`defineLiteral`, `defineEnum`, `defineValidator`, `@Fqn` DTOs) and those of its dependencies; inside `List<…>` only the name at the cursor                                                                      |
+| `leyyo.ctx.type`         | a type of a field nobody defines: a bare lower-case name that is no built-in (`'text'`, `'integer'`, now `leyyo.core.PlainText`, `leyyo.core.Integer`), or a dotted name below a namespace the editor knows all of (the package's prefix, a dependency's manifest)                                                                                     |
+| completion               | the type of `@Field('…')`, `@Input('…')`, `@Output('…')` and `@InputFor(mediaType, '…')` imported from `@leyyo/core`, the same names as above (and the classes of `@Entity` and `setFqn`); a decorator of the same name from another library is left alone                                                                                             |
+| `leyyo.type.name`        | a type of those decorators nobody defines, by the rule of `leyyo.ctx.type`; the type registry would refuse it only when the class is first used                                                                                                                                                                                                        |
+| `leyyo.decorator.target` | a decorator imported from a package, on a target its manifest does not name (`@Post()` on a field, `@Body()` on a class): the decorators of Leyyo are typed for every target, so TypeScript takes them, and the registry refuses them only when the class is defined. A relative import and a decorator without targets in its manifest are left alone |
+| completion               | `prefix` of `@Config(fqn, { prefix: '…' })` and `forkConfig`: the prefix of the class name (`OrdersDbConfig` → `ORDERS_DB`), then the prefixes of the keys of `.env` / `.env.example` no section claims                                                                                                                                                |
+| `leyyo.env.missing`      | a required field of a `@Config` section (no initializer, not `?`, no `\| undefined`) whose key, `@Alias` keys and `fallback` key are in neither `.env` nor `.env.example` of the package; fix: add `KEY=` to `.env.example` (`.env` when it is the only one)                                                                                           |
 
 - The field names of a schema and of `ctx.set('…')` are left to TypeScript: `AslSchema<T>` already
   completes and checks them.

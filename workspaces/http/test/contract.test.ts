@@ -158,6 +158,22 @@ describe('contract', () => {
     );
   });
 
+  test('[common-t2019] a route of routesOf holds no getters of its own and reads its types once, at their first access', () => {
+    const [route] = routesOf(OrderApi);
+    assert.ok(route !== undefined);
+    // Its lazy fields are getters of its prototype, not closures made per route (server-533).
+    const own = Object.getOwnPropertyNames(route).filter(
+      (name) => Object.getOwnPropertyDescriptor(route, name)?.get !== undefined,
+    );
+    testMatch.same(own, []);
+    const input = route.input;
+    assert.ok(input !== undefined);
+    assert.equal(route.input, input);
+    assert.equal(route.inputClass, route.inputClass);
+    assert.equal(route.output, route.output);
+    assert.equal(route.inputFor, route.inputFor);
+  });
+
   test('[common-t1148] routes carry the base path, method, parameters, status, errors and types', () => {
     const routes = routesOf(OrderApi);
     testMatch.same(

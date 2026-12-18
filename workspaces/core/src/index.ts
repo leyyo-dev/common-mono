@@ -563,6 +563,7 @@ export {
   TYPED_BY_SCHEMA_TAG,
   ANSWERS_RESULT_TAG,
   ANSWERS_STEPS_TAG,
+  ENTITY_TAG,
   VIEW,
   type EndpointSpec,
   type HostSpec,

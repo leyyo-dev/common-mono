@@ -35,6 +35,23 @@ export interface EditorSyntax {
   ): string | undefined;
   /** Whether two spans touch or overlap (a fix is asked at the cursor, a zero-length span). */
   overlaps(a: EditorSpan, b: EditorSpan): boolean;
+  /**
+   * The named imports of a file by their local name, with the module and the exported name:
+   * `import { Post as P } from '@leyyo/common-http'` is `P` → `{ module: '@leyyo/common-http',
+   * name: 'Post' }`. Type-only imports are left out.
+   */
+  importsOf(ts: TypeScript, sourceFile: ts.SourceFile): ReadonlyMap<string, ImportedName>;
+  /**
+   * The name of a class or a member of it, for messages: `Order` for a class, `Order.total` for a
+   * member, `(anonymous)` for a class without a name.
+   */
+  memberOf(ts: TypeScript, sourceFile: ts.SourceFile, node: ts.Node): string;
+}
+
+/** A name a file imports: its module and the name the module exports it by. */
+export interface ImportedName {
+  readonly module: string;
+  readonly name: string;
 }
 
 class EditorSyntaxImpl implements EditorSyntax {
@@ -139,6 +156,64 @@ class EditorSyntaxImpl implements EditorSyntax {
   overlaps(a: EditorSpan, b: EditorSpan): boolean {
     return a.start <= b.start + b.length && b.start <= a.start + a.length;
   }
+
+  importsOf(ts: TypeScript, sourceFile: ts.SourceFile): ReadonlyMap<string, ImportedName> {
+    const cached = this._imports.get(sourceFile);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const found = new Map<string, ImportedName>();
+    for (const statement of sourceFile.statements) {
+      if (
+        !ts.isImportDeclaration(statement) ||
+        !ts.isStringLiteral(statement.moduleSpecifier) ||
+        this._isTypeOnly(ts, statement.importClause)
+      ) {
+        continue;
+      }
+      const module = statement.moduleSpecifier.text;
+      const bindings = statement.importClause?.namedBindings;
+      if (bindings === undefined || !ts.isNamedImports(bindings)) {
+        continue;
+      }
+      for (const element of bindings.elements) {
+        if (!element.isTypeOnly) {
+          found.set(element.name.text, {
+            module,
+            name: (element.propertyName ?? element.name).text,
+          });
+        }
+      }
+    }
+    this._imports.set(sourceFile, found);
+    return found;
+  }
+
+  memberOf(ts: TypeScript, sourceFile: ts.SourceFile, node: ts.Node): string {
+    const classOf = (n: ts.Node): string =>
+      (ts.isClassDeclaration(n) || ts.isClassExpression(n)) && n.name !== undefined
+        ? n.name.text
+        : '(anonymous)';
+    if (ts.isClassDeclaration(node) || ts.isClassExpression(node)) {
+      return classOf(node);
+    }
+    const name = (node as { readonly name?: ts.Node }).name;
+    const member = name === undefined ? '(anonymous)' : name.getText(sourceFile);
+    return `${classOf(node.parent)}.${member}`;
+  }
+
+  /**
+   * Whether an import clause is `import type`: `phaseModifier` since TypeScript 6, `isTypeOnly`
+   * before; the editor runs on the project's TypeScript, which may be either.
+   */
+  private _isTypeOnly(ts: TypeScript, clause: ts.ImportClause | undefined): boolean {
+    const read = clause as
+      { readonly phaseModifier?: ts.SyntaxKind; readonly isTypeOnly?: boolean } | undefined;
+    return read?.phaseModifier === ts.SyntaxKind.TypeKeyword || read?.isTypeOnly === true;
+  }
+
+  /** The imports of each file version. */
+  private readonly _imports = new WeakMap<ts.SourceFile, ReadonlyMap<string, ImportedName>>();
 }
 
 /** The AST readers of the editor entries. */
