@@ -836,7 +836,7 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 - [orm-4][low] Join the ORMs left to `@Transactional` of leyyo/sql-mono (built 2026-12-19: Drizzle on SQLite
   runs on the transaction's one connection, a nested `native.transaction` is a savepoint). Drizzle on
-  postgres and mysql and Prisma on postgres wait for sql-418 (the transaction's native client).
+  postgres and mysql and Prisma on postgres can use `db.activeNative()` now (sql 2.0.49, 2026-12-20; `OrmDrizzle.native` caches one instance on the pool, so the instance is built or chosen per call).
   TypeORM and Prisma's own-pool types (mysql, mssql, sqlite) cannot truly join: decide whether they
   stay documented as not covered (proposed) or get a participant hook that opens their own
   transaction, not atomic with the leyyo connection. Until then code on SQLite joins and the same code
@@ -1161,10 +1161,14 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 - [server-436][low] Write `Cache-Status` (RFC 9211) where a cached answer is served (the idempotency store, cache-aside answers) (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): caller-idempotency for its replays, cache-mono for cache-aside answers.
 - [server-441][low] Give broker and queue messages an absolute deadline when a use needs it: a `deadline` header holding a time (given per publish as an option, never taken over from the call's `callDeadline` on its own, since a job enqueued by a request is meant to outlive it), read at delivery into `callDeadline`, a message past it not run; `Request-Timeout` is the time left when it was written, so read at delivery it would grow by the time the message waited. gRPC is done (grpc 2.0.54). WebSocket is left out (the user, 2026-12-16): the context of `open` lives as long as the connection, and a browser sets no header on the upgrade.
-  - Built 2026-12-19 in core: `callDeadline.toMessage(headers, at)` and `fromMessage(headers)`, header
-    `Deadline` in ISO 8601 UTC. Left: the `deadline` publish option and the read at delivery in
-    broker-mono, queue-mono, pubsub-mono, mqtt-mono (outbox, delayed and scheduler to check); what a
-    late message does (drop or dead-letter) is each transport's.
+  - Built 2026-12-19: core (`callDeadline.toMessage` / `fromMessage`, header `Deadline` in ISO 8601 UTC) and
+    the `deadline` option of queue 2.0.90, mqtt 2.0.76, pubsub 2.0.72 and broker 2.0.87. Left: check
+    outbox, delayed and scheduler carry it; the AWS and Azure broker suites and QStash were not run.
+  - Needs the user: one rule for a late message? Today queue ends it `failed`
+    (`QueueJobExpiredError`, own counter), mqtt acknowledges and drops (result `expired`), pubsub
+    drops (`dropped` and an own counter), broker dead-letters it untried (`BrokerDeadlinePassedError`;
+    a replay leaves late letters in the DLQ). And whether mqtt sets the MQTT 5 Message Expiry Interval
+    from the deadline.
 - [server-41][low] Close the smaller HTTP gaps against Nest: wildcard and regex path parameters, and URI and
   header versioning next to the media type (`media-version.ts`).
   - Decide first (2026-12-18): the syntax of wildcard and regex parameters (`*`, `*name` or
@@ -1704,10 +1708,8 @@ regions stands under the first and names the others. Left out: the providers tha
 
 ### sql
 
-- [sql-418][low] Expose the native client of the open transaction through an sdk surface of `@leyyo/sql`
-  (e.g. `db.activeNative()`; today a transaction only gives `execute` / `stream` / `batch`), so Drizzle
-  on postgres and mysql and Prisma on postgres can join `@Transactional` (orm-4), and the Kysely and
-  knex layers and MikroORM's shared types too (orm agent, 2026-12-19).
+- [sql-423][low] Let the knex and Kysely layers join `@Transactional` through `db.activeNative()` (sql-418,
+  built 2026-12-20): inside an open transaction their statements run on its client.
 
 - [sql-3][np] **Parameter rewriting**: one placeholder style for every database, if it is ever needed;
   today every database keeps its own (`design.md` section 7).
@@ -1721,6 +1723,9 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 - [sql-314][low] Decide whether the knex and Kysely layers open lazily too: they still open at their
   bootstrap and re-export `knex` / `kysely` from their main entries, because `kx.native` is
   synchronous (broker-308, 2026-11-27).
+  - Proposed 2026-12-20: move the `knex` / `kysely` re-exports to a `/sdk` entry (yes), keep the layer
+    resolving at bootstrap (`kx.native` is a synchronous getter; a lazy open needs an async accessor
+    or a proxy over the library).
 
 ### template
 
