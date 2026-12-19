@@ -870,23 +870,25 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 #### The base (2026-11-21)
 
-- [payment-9][low] Let a payment of an asynchronous modification have no amount (or a `PaymentModification`
-  answer), so `@leyyo/payment-adyen` gets `cancel` (`/cancels`, `/reversals`) and a full refund
-  through `/reversals`.
-
 #### Later phases (2026-11-21)
 
 - [payment-12][low] Add subscriptions and billing (the scope of Laravel Cashier): Stripe Billing, Paddle
   Billing, Mollie subscriptions, and the billing services Chargebee, Recurly, Zuora, Maxio,
   Lago, Orb and Polar (plans, trials, coupons, invoices, dunning), as an area of its own.
 - [payment-13][low] Add payouts (Stripe payouts, PayPal Payouts, Adyen transfers, Razorpay X).
+  - Needs the user (2026-12-19): is a payout "pay a third party" (PayPal Payouts, Razorpay X) or
+    "settle my balance" (Stripe payouts)? Proposed: third parties only, in a package of its own.
 - [payment-14][low] Add marketplaces and split payments (Stripe Connect, Adyen for Platforms, PayPal
   partner payments, Mangopay, Craftgate and iyzico sub-merchants).
-- [payment-15][low] Add disputes and chargebacks: their notification events in `PaymentEvent`, and reading
-  and answering a dispute.
-- [payment-16][low] Add saved cards and customers (Stripe customers and PaymentMethods, PayPal vault,
-  Braintree vault, Craftgate card storage `POST /payment/v1/cards`, Mollie mandates), then `create`
-  for PayPal with `vault_id`.
+- [payment-15][low] Add disputes to the drivers left: Mollie (its `chargeback.*` / `dispute.*` events are in
+  beta, on request), Mercado Pago, iyzico, Craftgate, PayTR, Amazon Pay, WeChat Pay, and reading and
+  answering for Adyen (its Disputes API is another service and key) (built 2026-12-19, payment 0.1.39:
+  `getDispute`, `answerDispute`, dispute events; Stripe, Checkout.com, Square, Braintree, PayPal,
+  Razorpay, Adyen events, Paddle events; all against fakes only).
+- [payment-16][low] Add saved customers and methods to the drivers left: Adyen, Checkout.com, Mercado Pago,
+  iyzico, and Craftgate (its card API takes the card number, which design decision 4 rules out) (built
+  2026-12-19, payment 0.1.39: `saveCustomer`, `saveMethod`, `listMethods`, `customerId` on `create`;
+  Stripe, Square, Braintree, PayPal methods only, Mollie customers only).
 
 #### Drivers (2026-11-21)
 
@@ -897,10 +899,15 @@ attached like a data source, several by name; queue and entity move onto it, ent
   built, 2026-12-18).
 - [payment-21][low] `@leyyo/payment-mollie`: drop the classic webhook path once Mollie opens next-gen
   events of payments to every account (`lines` built 2026-12-18).
+  - Note 2026-12-19: Mollie's page lists the `payment.*` events as supported on all accounts but still
+    recommends classic webhooks for payments; look at a live Dashboard before dropping the path.
 - [payment-22][low] `@leyyo/payment-braintree`: one connection for several merchant accounts (a map from
   the currency to `merchantAccountId`; the config shape is the user's), and the mapping of
   `transaction_settled`, `transaction_settlement_declined` and `transaction_disbursed` (`verify`
   built 2026-12-18).
+  - Needs the user (2026-12-19): the config shape; the event mapping is built. Proposed:
+    `merchantAccounts: { EUR: 'id', USD: 'id' }`, env `PAYMENT_BRAINTREE_MERCHANT_ACCOUNTS=EUR:id,USD:id`,
+    `currency` + `merchantAccountId` stay the default pair, a currency outside the map is refused.
 - [payment-23][acc] `@leyyo/payment-razorpay`: Orders with a `client` action for `checkout.js`, and its S2S
   payment APIs if they open without Razorpay's approval; check three-decimal currencies (KWD, BHD,
   OMR) on a test account. (the user, 2026-12-02: acc, needs a Razorpay test account)
