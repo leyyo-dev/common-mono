@@ -338,10 +338,13 @@ See `common-mono/docs/security-review-2026-11.md`.
 #### Type reflection (user, 2026-11-15)
 
 - [cli-16][low] Type reflection, step E, what is left: the JSDoc tags in the catalog (after common-59
-  builds it). The note on an explicit canonical pipe of a format (`@ToIban()` on `Iban`) is built
-  (2026-12-19, cli-manifest 2.0.102: `canonical` of a `defineValidator` spec is a `cover` relation);
-  it shows for a package's formats once that package is rebuilt with the new `@leyyo/build`
-  (common-mono's `Email`, rule-mono's `IsIban`, `IsUuid`, `IsPhoneNumber`, `IsIsoDate`).
+  builds it), and the canonical pipe note for core's own formats (`Email` / `ToEmail`): it is built
+  (2026-12-19, cli-manifest 2.0.102: `canonical` of a `defineValidator` spec is a `cover` relation)
+  and rule-mono is rebuilt with it (lock on cli-manifest 2.0.102; `@leyyo/rule-validator` carries
+  the four relations from its next publish), but common-mono still builds with `@leyyo/build` 2.0.55
+  / cli-manifest 2.0.76: `npm update @leyyo/build @leyyo/cli-eslint` stops with ERESOLVE there
+  (cli-eslint's peer on `@leyyo/core` against the workspace's own core), so its manifests also lack
+  `modes`.
 
 #### Editor support (user, 2026-11-15)
 
