@@ -22,6 +22,7 @@ import {
   Groups,
   IntersectionType,
   isDto,
+  knownFqns,
   MergePatchType,
   OmitType,
   Output,
@@ -93,6 +94,12 @@ describe('rule sets', () => {
     assert.equal(UserView.has('admin'), true);
     assert.equal(UserView.isDefault, true);
     assert.equal(ReportView.isDefault, false);
+  });
+
+  test('[common-t2023] the known FQNs hold every named target', () => {
+    const fqns = new Set(knownFqns());
+    assert.ok(fqns.has('dto.test.UserView'));
+    assert.ok(!fqns.has('dto.test.Missing'));
   });
 
   test('[common-t460] refuses a second default, a duplicate, empty or dotted keys', () => {

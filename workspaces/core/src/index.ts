@@ -158,6 +158,7 @@ export {
   findByFqn,
   getFqn,
   isValidFqn,
+  knownFqns,
   nameOf,
   Namespace,
   setFqn,

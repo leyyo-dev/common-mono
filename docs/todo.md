@@ -328,16 +328,20 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [cli-1][low] Generate the hand-written units (`defineUnit`) of `@leyyo/build` from the manifest too
   (user, 2026-11-06); a `@Lazy()` class already gets its unit from `leyyo gen`'s
   `leyyo.lazy.gen.ts` (common-1475, 2026-11-27).
+  - Needs the user (2026-12-19): nothing says which classes form a unit. Proposed:
+    `@Lazy({ unit: 'RentalsUnit' })` groups classes and `leyyo gen` writes one `defineUnit` per name
+    into `leyyo.lazy.gen.ts`; without the option nothing changes.
 - [cli-2][nth] Port what is left of the legacy `@leyyo/leyyo-cli`: the package.json rule engine
   (`apply`; the rules and their sessions do it now), `init`, `assets` (`copy-assets.cjs`), `minify`
   (terser, javascript-obfuscator) and the changelog writer.
 
 #### Type reflection (user, 2026-11-15)
 
-- [cli-16][low] Type reflection, step E, what is left (done 2026-12-18: `leyyo doctor --fix` removes
-  redundant validators, the `@Infer` offer, the safe pipe note, `test:watch` generating first): the
-  JSDoc tags in the catalog (after common-59 builds it), and a note on an explicit canonical pipe of a
-  format (`@ToIban()` on `Iban`), which needs core to give a format's canonical pipe by FQN.
+- [cli-16][low] Type reflection, step E, what is left: the JSDoc tags in the catalog (after common-59
+  builds it). The note on an explicit canonical pipe of a format (`@ToIban()` on `Iban`) is built
+  (2026-12-19, cli-manifest 2.0.102: `canonical` of a `defineValidator` spec is a `cover` relation);
+  it shows for a package's formats once that package is rebuilt with the new `@leyyo/build`
+  (common-mono's `Email`, rule-mono's `IsIban`, `IsUuid`, `IsPhoneNumber`, `IsIsoDate`).
 
 #### Editor support (user, 2026-11-15)
 
@@ -376,19 +380,22 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [cli-31][low] Let applications write CLI commands on the DI container (a command stereotype with
   typed options from a DTO, run as `node dist/main.js <command>`), as nest-commander does; the
   arguments of `leyyo` itself are parsed by hand (`workspaces/base/src/commands.ts` near 1144).
+  - Needs the user (2026-12-19): core's `tasks` reads its request only from `LEYYO_TASK`, so this
+    needs a core change. Does the command stereotype live in `@leyyo/core` beside `tasks`, or in a
+    new `@leyyo/cli-command`? Proposed: in core, `@Command({ name, description, options: Dto })`
+    resolved from the container and registered as a task, argv cast through the DTO; cli-mono then
+    adds `leyyo g command` and the manifest listing.
 
 #### AI-assisted development (user, 2026-11-22)
 
-- [cli-417][low] Add to `leyyo mcp` (built 2026-12-18 with the docs, list, manifest, search, doctor,
-  fill, explain, todos and generate tools) a catalog of decorators, stereotypes and FQNs read from the
-  runtime registry; today it comes from the manifests.
 - [cli-418][low] Publish a Leyyo plugin for Claude Code (skills over the same `llms.md` content and `leyyo mcp`), and look at the other agents' equivalents.
 
 #### Release, more proposals (user, 2026-11-22)
 
-- [cli-419][low] Let `leyyo update` (it raises the leyyo packages together and holds back a raise whose
-  peers would not fit, 2026-12-18) run codemods over breaking changes: a map from package versions
-  to codemods, on the ts-morph base of `leyyo convert nest`, once a breaking release has one.
+- [cli-419][low] Add the first release codemod to the `codemods` registry of `@leyyo/cli`
+  (`workspaces/base/src/local/codemods.ts`) with the first breaking release: `leyyo update` runs the
+  codemods whose release its raises cross (built 2026-12-19, cli 2.0.148, `--no-codemods` skips);
+  the registry holds only `formats`, without a release.
 - [cli-420][low] Add the `events` template to `leyyo new --template` (`crud`, `scheduler` and `serverless`
   are built, 2026-12-19). Decide first how it runs at once: the memory broker is a test helper that
   `main.ts` never imports, so it needs either an exception to that rule or a broker in a container
@@ -975,35 +982,31 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 
 #### Validators on zod
 
-- [rule-2][low] Add more of zod's formats (CIDR, MAC, ISO durations, JWT, ...) when a use needs them.
-
 #### Formats on the validator library
-
-- [rule-3][low] Add the formats left out: `Folder` (own path code, no library), `Utf8` (buffers),
-  `LocaleDate` (free date formats), until a use needs them.
 
 #### Texts
 
 - [rule-5][low] Add the texts in other languages.
+  - Needs the user (2026-12-19): which languages, and who checks the translations? Every workspace
+    has only `en.json` (txt.1.1). Proposed: `tr.json` first, with a test that each language file has
+    the keys of `en.json`.
 
 #### Format types (user, 2026-11-15)
 
-- [rule-10][low] Add the new format types and their validators (split from rule-9, user, 2026-11-17;
-  the dot-part names `DotParts`, `KafkaTopic`, `ConsumerGroup`, `I18nKey`, `RedisKey`, `MetricName`
-  and `QualifiedName` done 2026-12-17; the basics, safety, time and identifiers done 2026-12-18),
-  in this order:
-  - Everything of one country lives in one package of that country, its types, validators and
-    pipes together (user, 2026-11-17; to decide first: whether `IsTckn` and `Tckn` leave
-    rule-validator and rule-types under a new FQN, whether `Tckn` has a canonical pipe, where the
-    generated tags of the package live): `workspaces/tr` is `@leyyo/rule-tr` (`Tckn`, `Vkn` with their
-    check digits, `MersisNo`, their canonical pipes; personal data), FQNs `leyyo.rule.tr.*`; its
-    types also in the dependency-free subpath `@leyyo/rule-tr/types` for `-types` packages and
-    Angular. Another country is another workspace (`rule-de`, ...). Formats shared by countries
-    stay generic with a country option (`PostalCode<{ country }>`, `VatNumber`, `PhoneNumber`,
-    `Iban<{ countries }>`).
-  - then as needed: commerce (`Gtin` / `Ean13` / `Upc`, `Isbn`, `Isin`, `Lei`, `VatNumber`,
-    `PostalCode<{ country }>`, `CardExpiry`; no CVV), network (`IpCidr`, `Hostname`, `Jwt`,
-    `Base64`, `Base64Url`, `JsonText`, `HttpHeaderName`), i18n (`LanguageCode`, `Subdivision`).
+- [rule-10][low] Add the country packages of the format types (split from rule-9, user, 2026-11-17; the
+  generic formats are all built: dot-part names 2026-12-17, basics, safety, time and identifiers
+  2026-12-18, commerce, network and i18n 2026-12-19): everything of one country lives in one package
+  of that country, its types, validators and pipes together. `workspaces/tr` is `@leyyo/rule-tr`
+  (`Tckn`, `Vkn` with their check digits, `MersisNo`; personal data), FQNs `leyyo.rule.tr.*`; its
+  types also in the dependency-free subpath `@leyyo/rule-tr/types` for `-types` packages and
+  Angular. Another country is another workspace (`rule-de`, ...). Formats shared by countries stay
+  generic with a country option (`PostalCode<{ country }>`, `VatNumber`, `PhoneNumber`,
+  `Iban<{ countries }>`).
+  - Needs the user (2026-12-19), with the proposals: (1) do `IsTckn` / `Tckn` leave rule-validator and
+    rule-types under a new FQN? Proposed: yes, straight to `leyyo.rule.tr.IsTckn`, no alias (leyyo is
+    unpublished). (2) Does `Tckn` have a canonical pipe? Proposed: no, eleven digits have one form;
+    `Vkn` alike; `MersisNo` only if a spaced or dashed form is taken. (3) Where do the generated tags
+    live? Proposed: in `@leyyo/rule-tr/types`, written by the same `rule-types.cjs` per workspace.
 
 ### scanner
 

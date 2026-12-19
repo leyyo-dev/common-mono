@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.264 (2026-12-19)
+
+core: knownFqns exported (cli-417); todo: rule-2, rule-3, cli-417 done, rule-10, cli-16, cli-419 trimmed
+
 ## 2.0.263 (2026-12-19)
 
 core: ENTITY_TAG, editor checks of type names and decorator targets (cli-710, server-24); common-http routes without closures (server-533); todo
