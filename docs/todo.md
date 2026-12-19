@@ -828,19 +828,19 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 #### `@leyyo/orm-mikroorm`
 
-- [orm-1][low] **Oracle** in `@leyyo/orm-mikroorm` (MikroORM's Oracle connection sets the session
-  schema itself), once `@mikro-orm/oracledb` leaves 7.3.0-dev (outside `~7.2.8`); SQL Server metrics
-  are built, 2026-12-18.
-
 #### `@leyyo/orm-drizzle`
 
 - [orm-2][np] **SQL Server and Oracle** when Drizzle has drivers for them.
 
 #### From the NestJS comparison (user, 2026-11-22)
 
-- [orm-4][low] Join TypeORM, Prisma and Drizzle to `@Transactional` of leyyo/sql-mono: none of their
-  packages reads `sqlTransactionScope`, so a method marked `@Transactional` does not cover their
-  writes (@nestjs-cls/transactional has adapters for all three).
+- [orm-4][low] Join the ORMs left to `@Transactional` of leyyo/sql-mono (built 2026-12-19: Drizzle on SQLite
+  runs on the transaction's one connection, a nested `native.transaction` is a savepoint). Drizzle on
+  postgres and mysql and Prisma on postgres wait for sql-418 (the transaction's native client).
+  TypeORM and Prisma's own-pool types (mysql, mssql, sqlite) cannot truly join: decide whether they
+  stay documented as not covered (proposed) or get a participant hook that opens their own
+  transaction, not atomic with the leyyo connection. Until then code on SQLite joins and the same code
+  on Postgres does not (in the README).
 
 ### outbox
 
@@ -1703,6 +1703,11 @@ regions stands under the first and names the others. Left out: the providers tha
 - [sms-627][driver] Add the Eskiz driver (eskiz.uz).
 
 ### sql
+
+- [sql-418][low] Expose the native client of the open transaction through an sdk surface of `@leyyo/sql`
+  (e.g. `db.activeNative()`; today a transaction only gives `execute` / `stream` / `batch`), so Drizzle
+  on postgres and mysql and Prisma on postgres can join `@Transactional` (orm-4), and the Kysely and
+  knex layers and MikroORM's shared types too (orm agent, 2026-12-19).
 
 - [sql-3][np] **Parameter rewriting**: one placeholder style for every database, if it is ever needed;
   today every database keeps its own (`design.md` section 7).
