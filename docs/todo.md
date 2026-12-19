@@ -1111,7 +1111,7 @@ at startup, also written to `.TODO.md` on a developer machine.
     in core (with `CallTracer.idsOf`), and a decision whether the correlation by trace id stays
     without `@leyyo/app-otel` (then the two patterns stay here as the fallback).
   - Built 2026-12-19: `tracing.idsOf(headers)` with the optional `CallTracer.idsOf` in core, and the
-    GCP provider asks it first (server-t653). Left: `@leyyo/app-otel` implements `idsOf`; decide
+    GCP provider asks it first (server-t653). `@leyyo/app-otel` implements `idsOf` with the global propagator (2026-12-19). Left: decide
     whether the W3C `traceparent` parse moves into core as the no-tracer fallback (proposed) or
     correlation by trace id needs app-otel.
 - [server-34][low] Finish the **platform catalog** in the CLI (`@leyyo/platform` with `platformCatalog`,
