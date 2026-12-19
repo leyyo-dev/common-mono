@@ -533,22 +533,30 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 ### entity
 
-- [entity-962][low] Send the entity list for history-mono's hub area (`history.entities` answered with
-  `{ entities }`, `history.entity-appeared` when one appears): `entity.declared` carries no list today
-  (history-4, 2026-12-18).
 
-- [entity-954][low] Add SQLite as a standing store option of the tests in `workspaces/base/test/stores.ts`
-  (`@leyyo/record-sqlite` as a dev dependency, once it is published; built 2026-12-18 for entity-551).
 
 Postponed on 2026-11-01 while designing (see `design.md`).
 
 - [entity-746][acc] Run `recordStoreSuite` of `@leyyo/record-testing` and the feature store suites on it (webhook, lock, caller idempotency and sessions, scheduler, delayed, file-chunked, flow) on Cosmos DB, Firestore and DynamoDB once an account is at hand (`DOCUMENT_COSMOS_*`, the Firestore and DynamoDB keys); memory, PostgreSQL, MySQL, SQL Server, Oracle, MongoDB and Couchbase pass (2026-12-02). Then drop their "not yet run" notes in the READMEs of the record stores. (Was entity-712.)
+- [common-2024][low] Check `settings.$testSet` before the first `settings.get` of a section: the first
+  read seems to load over the value set (found 2026-12-19 writing the tests of `@leyyo/entity-trash`,
+  which read their sections in `beforeEach` to get around it); fix it in `@leyyo/core` with a test.
+- [entity-987][low] Confirm the shape of `@leyyo/entity-trash` 0.1.0 (experimental, built 2026-12-19
+  without a written design beyond "a workspace of its own"): `EntityTrash` is an `EntityLoop` beside
+  the worker, whose own purge stays on by default (`purgesTrash`); search tombstones are purged after
+  `SearchTombstoneSettings.retentionDays`, default 7; the order of search writes is a lock per record
+  (`searchWriteTurn()` of `@leyyo/entity-trash/lock`, `waitMs` 10 s, `leaseMs` 30 s), not external
+  versioning (2 of the 18 engines have it).
+  - Needs the user: the defaults (7 days, both purges on) and the lock over versioning.
 - [entity-648][low] Decide the edge side of entity-mono's loops and stores (2026-11-28:
   `connectionScope` and `EntityLoop.tick` on `scheduledRounds` are built): under
   `isolateBackgroundWorkHost`, should started loops (outbox relay, trash purge) still run their own
   loop (waits due at `runDue`) or only through `tick`; should `tick` be required on `EntityLoop`;
   which entity adapters run `request` (with common-218) and whether `RecordStoreHost` opens a
   request-scoped store per request (with sql-23).
+  - Proposed (2026-12-19): under `isolateBackgroundWorkHost` started loops run only through `tick`;
+    `tick` becomes required on `EntityLoop` (`EntityTrash` of `@leyyo/entity-trash` has it); the
+    adapter and request-scoped store questions wait for common-218 and sql-23.
 
 #### Later
 
@@ -557,15 +565,6 @@ Postponed on 2026-11-01 while designing (see `design.md`).
   tests of `workspaces/base` on `DOCUMENT_COSMOS_ENDPOINT` with both on, and a way to move the
   documents of an existing store to the keys that start with the isolation. (the user, 2026-12-02: acc, needs a Cosmos DB account)
 - [entity-12][nth] Add **storage per tenant**: a collection or scope per isolation value.
-- [entity-24][low] Build a **trash component** under entity (a workspace of its own; decided
-  2026-11-16) and give it the search tombstones and the order of search writes:
-  - Tombstones: `searchIndexHook` writes `{index}_tombstone` on every removal and never cleans
-    it; purge those older than the longest redelivery window, on their own age (not the trash
-    retention), also for entities without a trash.
-  - Order of writes: two processes writing the same record at once can still land out of order
-    in search (`docs/search.md` section 4); `@leyyo/search` has no conditional write, so this
-    needs external versioning per engine (OpenSearch/Elasticsearch `version_type=external`) or a
-    lock per record.
 
 #### Lifecycle hooks and notifications (user, 2026-11-15)
 
@@ -575,12 +574,22 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted field to its record id found there is protect-5.
 
-- [entity-715][low] Finish the purposes of protected values built from parts (the record side is done, 2026-12-02: `entity` > `record` > FQN > field in `workspaces/base/src/encrypted-fields.ts`, old payloads read through a fallback): (1) the history value still has the one text `entity.history.<FQN>.<field>`, which the readers of the events build themselves (documented in the README of `@leyyo/entity` and on the site, used in history-mono's `workspaces/service/test/app.test.ts`); change it to a chain (`entity` > `history` > FQN > field) together with them, with a versioned read; (2) take the fallback read of `entity.<FQN>.<field>` out of `open` once no record holds such a payload: it needs a job that writes every record with `@Encrypted` fields again (any write seals with the chain), and until then the payload of the record of an entity `history.X` and the history value of `X` can still be swapped by someone who may write the store; (3) a reader of history values builds `<name>#sha256=<hex>` for an isolation value whose `<name>=<value>` passes 256 characters, as the writer does since entity-716.
-- [entity-731][low] Search of a caller with hidden fields, what is left (part 2 done 2026-12-18: an answer
-  says `isNarrowed`, else refused): (1) a text whose words stand in two visible fields finds nothing,
-  since `searchIndexHook` searches the fields one by one; an engine that limits a query to fields
-  would keep them together (search-mono); (3) decide whether the texts by field are written always or
-  only with a warning.
+- [entity-715][low] Take the fallback read of `entity.<FQN>.<field>` out of `open` and `reseal`
+  (`workspaces/base/src/encrypted-fields.ts`) once no record holds such a payload (written before
+  2026-12-02; `encryptStored` / `reseal` rebinds them). The history value is a chain since
+  2026-12-19 (`entity` > `history` > FQN > field, entity 2.0.123; history-mono's `HistoryReveal`
+  reads the old one text as a fallback), so a swap is only possible with history values written
+  before that day.
+  - Needs the user (2026-12-19): remove both fallbacks outright? Proposed: yes, leyyo is unpublished
+    and only development data predates the change.
+- [entity-731][low] Decide whether the texts by field of a search (`{index}_fields`) are written
+  always or only with a warning: today only while a security package is installed
+  (`fieldGuard.hasHook`). The rest is built (2026-12-19, entity 2.0.123: a multi-word text of a
+  caller with hidden fields is searched word by word, at most 8 words, candidates from the first
+  1000 documents of the rarest word; a field-limited query in `@leyyo/search` would do it in one
+  search).
+  - Needs the user (2026-12-19). Proposed: keep it, and log one developer warning when a narrowed
+    search meets an entity whose records have `parts: 0`, pointing to `repo.reindex()`.
 
 #### Impala products (user, 2026-12-03)
 
@@ -602,7 +611,11 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [entity-778][low] Write several records in one transaction, and change many records in one write (nvl-t647, nvl-t649): after a failed second write the first stays with its history entry; a discount is a loop of `update`.
+  - Needs the user (2026-12-19), new API. Proposed: `repositories.transaction(async (tx) => ...)`
+    over one store, and `repo.updateMany(filter, patch)` as a bulk job with one event per record.
 - [entity-779][low] Decide what the history keeps of a changed field without `@InHistory` (nvl-t645): it is named in `fields` with no values, and the created entry leaves it out.
+  - Proposed (2026-12-19): keep naming it in `fields` without values (it says "changed" without
+    leaking) and leave `record-created` as it is.
 
 #### Records contract (the user, 2026-12-07)
 

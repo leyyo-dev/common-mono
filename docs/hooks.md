@@ -593,8 +593,9 @@ The views of an entity's list (`@EntityView` of leyyo/entity-mono, `Prefer: view
 entity-765) are managed centrally too: a product shows the views a service declares and overrides
 or adds them per entity, the later layer winning (the class, the settings, the hub).
 
-- `entity.declared` up, with `views`: `{ [entity FQN]: { [name]: { fields, orderBy? } } }`, the
-  views of `@EntityView` as written.
+- `entity.declared` up, with `entities`, the sorted FQNs of the service's entities, and `views`:
+  `{ [entity FQN]: { [name]: { fields, orderBy? } } }`, the views of `@EntityView` as written
+  (left out when there are none).
 - `entity.views` at start: the request `{ service }`, the answer `{ views: { [entity]: { [name]:
 spec } } }`, the whole state of the hub's views (it replaces them).
 - `entity.views-changed` down (`broadcast`, every pod): `{ entity, views: { [name]: spec | null }
