@@ -1103,6 +1103,10 @@ at startup, also written to `.TODO.md` on a developer machine.
     `@leyyo/app-otel` does not read `X-Cloud-Trace-Context`. Needs first: `tracing.idsOf(headers)`
     in core (with `CallTracer.idsOf`), and a decision whether the correlation by trace id stays
     without `@leyyo/app-otel` (then the two patterns stay here as the fallback).
+  - Built 2026-12-19: `tracing.idsOf(headers)` with the optional `CallTracer.idsOf` in core, and the
+    GCP provider asks it first (server-t653). Left: `@leyyo/app-otel` implements `idsOf`; decide
+    whether the W3C `traceparent` parse moves into core as the no-tracer fallback (proposed) or
+    correlation by trace id needs app-otel.
 - [server-34][low] Finish the **platform catalog** in the CLI (`@leyyo/platform` with `platformCatalog`,
   the presets `@leyyo/platform/fly`, `/heroku`, `/railway`, `/render` and the start warning
   `leyyo.platform.preset.missing` are done, 2026-12-17): `leyyo doctor` runs the same check from
@@ -1150,6 +1154,10 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 - [server-436][low] Write `Cache-Status` (RFC 9211) where a cached answer is served (the idempotency store, cache-aside answers) (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): caller-idempotency for its replays, cache-mono for cache-aside answers.
 - [server-441][low] Give broker and queue messages an absolute deadline when a use needs it: a `deadline` header holding a time (given per publish as an option, never taken over from the call's `callDeadline` on its own, since a job enqueued by a request is meant to outlive it), read at delivery into `callDeadline`, a message past it not run; `Request-Timeout` is the time left when it was written, so read at delivery it would grow by the time the message waited. gRPC is done (grpc 2.0.54). WebSocket is left out (the user, 2026-12-16): the context of `open` lives as long as the connection, and a browser sets no header on the upgrade.
+  - Built 2026-12-19 in core: `callDeadline.toMessage(headers, at)` and `fromMessage(headers)`, header
+    `Deadline` in ISO 8601 UTC. Left: the `deadline` publish option and the read at delivery in
+    broker-mono, queue-mono, pubsub-mono, mqtt-mono (outbox, delayed and scheduler to check); what a
+    late message does (drop or dead-letter) is each transport's.
 - [server-41][low] Close the smaller HTTP gaps against Nest: wildcard and regex path parameters, and URI and
   header versioning next to the media type (`media-version.ts`).
   - Decide first (2026-12-18): the syntax of wildcard and regex parameters (`*`, `*name` or

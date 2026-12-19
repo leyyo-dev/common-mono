@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.266 (2026-12-19)
+
+core: tracing.idsOf, message deadlines (server-28, server-441); todo
+
 ## 2.0.265 (2026-12-19)
 
 core: settings.$testSet loads first, so the first read keeps the value (common-2024)

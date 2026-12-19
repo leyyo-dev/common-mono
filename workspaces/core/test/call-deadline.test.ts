@@ -1,6 +1,13 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { asl, CallDeadlineError, callDeadline, GatewayTimeoutError, testResets } from '@leyyo/core';
+import {
+  asl,
+  CallDeadlineError,
+  callDeadline,
+  DeveloperError,
+  GatewayTimeoutError,
+  testResets,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
 afterEach(async () => {
@@ -63,6 +70,70 @@ describe('call deadline', () => {
     asl.$test({}, () => {
       callDeadline.set(0);
       assert.equal(callDeadline.signal?.aborted, true);
+    });
+  });
+
+  test('[common-t2028] a message carries its deadline as a time, given per publish', () => {
+    assert.equal(callDeadline.messageHeader, 'Deadline');
+    const at = Date.UTC(2026, 11, 19, 10, 15, 0, 250);
+    const headers: Record<string, string> = { deadline: 'old' };
+    callDeadline.toMessage(headers, at);
+    testMatch.same(headers, { Deadline: '2026-12-19T10:15:00.250Z' });
+    callDeadline.toMessage(headers, new Date(at + 1000));
+    testMatch.same(headers, { Deadline: '2026-12-19T10:15:01.250Z' });
+    // Never the deadline of the publishing call, and never its time left.
+    asl.$test({}, () => {
+      callDeadline.set(500);
+      const own: Record<string, string> = {};
+      callDeadline.toMessage(own, at);
+      testMatch.same(own, { Deadline: '2026-12-19T10:15:00.250Z' });
+    });
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, 9e15, new Date('soon')]) {
+      assert.throws(
+        () => {
+          callDeadline.toMessage({}, bad);
+        },
+        (e: unknown) =>
+          e instanceof DeveloperError && e.code === 'leyyo.core.call-deadline.invalid-time',
+        String(bad),
+      );
+    }
+  });
+
+  test('[common-t2029] a delivered message sets the deadline of its call; past it, no time is left', () => {
+    const soon = new Date(Date.now() + 2000).toISOString();
+    const outside = callDeadline.fromMessage({ deadline: soon });
+    assert.ok(outside !== undefined && outside > 1900 && outside <= 2000, String(outside));
+    asl.$test({}, () => {
+      const left = callDeadline.fromMessage({ 'X-Deadline': soon });
+      assert.ok(left !== undefined && left > 1900 && left <= 2000, String(left));
+      const remaining = callDeadline.remainingMs ?? 0;
+      assert.ok(remaining > 1900 && remaining <= 2000, String(remaining));
+      // A later time never lengthens it.
+      callDeadline.fromMessage({ Deadline: new Date(Date.now() + 60_000).toISOString() });
+      assert.ok((callDeadline.remainingMs ?? 0) <= 2000);
+    });
+    asl.$test({}, () => {
+      // The message waited past its deadline: the transport does not run it.
+      assert.equal(callDeadline.fromMessage({ deadline: '2020-01-01T00:00:00Z' }), 0);
+      assert.equal(callDeadline.remainingMs, 0);
+      assert.equal(callDeadline.signal?.aborted, true);
+    });
+    asl.$test({}, () => {
+      for (const bad of [
+        '',
+        'soon',
+        '1766139300',
+        '2026-12-19',
+        '2026-12-19T10:15:00+03:00',
+        '2026-13-40T10:15:00Z',
+      ]) {
+        assert.equal(callDeadline.fromMessage({ deadline: bad }), undefined, bad);
+      }
+      assert.equal(callDeadline.fromMessage({}), undefined);
+      // The time left of a request is not a message's deadline.
+      assert.equal(callDeadline.fromMessage({ 'request-timeout': '2' }), undefined);
+      assert.equal(callDeadline.remainingMs, undefined);
     });
   });
 });

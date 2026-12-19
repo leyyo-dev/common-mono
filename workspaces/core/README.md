@@ -686,6 +686,16 @@ Transports carry two things of a context to the next service; services never wri
   timeout and a value already there. The HTTP server of leyyo/server-mono reads it into the call
   and its `ctx.signal`, the client of leyyo/http-mono sends it; the gRPC, WebSocket and broker
   transports do not carry it yet.
+- The deadline of a message (common-t2028, common-t2029): an event of a broker or a job of a queue
+  waits for a time nobody knows when it is written, so a time left read at delivery would grow by
+  the wait. A message carries a time instead, the `Deadline` header, ISO 8601 in UTC
+  (`2026-12-19T10:15:00.250Z`). `callDeadline.toMessage(headers, at)` writes it from the time the
+  publisher gives for that message (a `Date` or epoch milliseconds; anything else is
+  `leyyo.core.call-deadline.invalid-time`), never from the deadline of the call that publishes: a
+  job enqueued by a request is meant to outlive it. `callDeadline.fromMessage(headers)` reads it at
+  delivery into the deadline of the call (and its `signal`) and answers the milliseconds left: `0`
+  is a message past its deadline, which the transport does not run; `undefined` a message without
+  one. A transport offers it as an option of its publish; none does yet.
 - The signal of a call (`callSignal`, http-324): a handler puts its `ctx.signal` (aborted on a
   `@Timeout` 504 or a caller that went away) into its context, so `callSignal.signal` reads it
   anywhere the call runs, also in work the handler starts. An outgoing call given no `signal` of
@@ -745,6 +755,13 @@ line stays masked (common-t1798).
 Log lines written in a span carry its `traceId` and `spanId` in their context. A transport that
 runs a unit of work without `compileHandler` (a GraphQL operation) starts and ends its span with
 `tracing.start(name)` and `tracing.end(span, error)`.
+
+`tracing.idsOf(headers)` names the trace id and the span id that incoming headers carry, as the
+tracer reads them (`CallTracer.idsOf`, with its own propagators), without a context: a transport
+that correlates a call by its trace id asks before the call has one (the Cloud Run functions
+provider of leyyo/server-mono). It answers `undefined` without a tracer, with a tracer that does
+not implement `idsOf`, for headers without a trace, and for a tracer that throws on them, which is
+logged once (common-t2026, common-t2027).
 
 ## The language of a call
 

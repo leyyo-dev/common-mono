@@ -83,6 +83,18 @@ class FakeTracer implements CallTracer {
   activeIds(): TraceIds | undefined {
     return this._active.getStore()?.ids;
   }
+
+  idsOf(headers: HeaderBag): TraceIds | undefined {
+    const value = headers['traceparent'];
+    if (typeof value !== 'string') {
+      return undefined;
+    }
+    const [, traceId, spanId] = value.split('-');
+    if (traceId === undefined || spanId === undefined) {
+      throw new TypeError('a malformed traceparent');
+    }
+    return { traceId, spanId };
+  }
 }
 
 const hostDef = defineHost({ fqn: 'tracing-test.Controller', context: 'http' });
@@ -425,5 +437,33 @@ describe('tracing.run', () => {
       ),
     );
     assert.equal(tracer.spans[2]?.error?.message, 'at once');
+  });
+});
+
+describe('tracing.idsOf', () => {
+  const traceId = '0af7651916cd43dd8448eb211c80319c';
+  const headers = { traceparent: `00-${traceId}-b7ad6b7169203331-01` };
+
+  test('[common-t2026] names the ids of the trace in incoming headers, outside a context too', () => {
+    assert.equal(tracing.idsOf(headers), undefined);
+    tracing.use(new FakeTracer());
+    testMatch.same(tracing.idsOf(headers), { traceId, spanId: 'b7ad6b7169203331' });
+    assert.equal(tracing.idsOf({ 'x-other': '1' }), undefined);
+  });
+
+  test('[common-t2027] a tracer without idsOf, or one that throws, answers no ids', () => {
+    const fake = new FakeTracer();
+    const plain: CallTracer = {
+      start: (name, kind, parent) => fake.start(name, kind, parent),
+      inject: () => undefined,
+      extract: () => undefined,
+      activeIds: () => undefined,
+    };
+    tracing.use(plain);
+    assert.equal(tracing.idsOf(headers), undefined);
+    tracing.$testReset();
+    tracing.use(fake);
+    assert.equal(tracing.idsOf({ traceparent: 'broken' }), undefined);
+    testMatch.same(tracing.idsOf(headers)?.traceId, traceId);
   });
 });

@@ -1558,12 +1558,15 @@ propagation.toHeaders(headers); // baggage: velo.Tenant.id=..., traceparent: 00-
 - Personal data never travels: `pii` and `propagate` cannot stand on one field.
 - Logs and spans use the same OpenTelemetry names, so a log line and its trace join in Kibana or
   any OTel backend.
+- A transport that needs the trace id before a call has a context (a function platform that
+  correlates a call by it) asks `tracing.idsOf(headers)`, read with the tracer's propagators, so
+  no transport parses `traceparent` itself.
 
 **Why it is shaped this way.** Inbound baggage is not trusted blindly: a value that fails its rule
 is skipped, an inbound value never freezes a `setOnce` field (the first local set does), and the
 language from the baggage goes through the language policy.
 
-**common-u188** common-t382, common-t919, common-t920, common-t929, common-t1081, common-t1089, broker-t127, app-t139
+**common-u188** common-t382, common-t919, common-t920, common-t929, common-t1081, common-t1089, broker-t127, app-t139, common-t2026, common-t2027
 
 **common-e1249** common-t383, common-t922, common-t926
 
@@ -3010,6 +3013,45 @@ inStock.setCallback((ctx) => {
 - A wrong type still stops before any fetch, so a check never reads an unchecked input.
 
 **common-u1936** common-t1931, common-t1932, common-t1933
+
+## A message that is not worth running late
+
+**Situation.** A service publishes "send the one-time code" or "refresh the price of this cart": an
+hour later, after a broker outage or behind a backlog, running it is useless or harmful. A request
+says how long its caller waits (`Request-Timeout`), but a message waits in a broker or a queue for
+a time nobody knows when it is written.
+
+**In NestJS.** Nothing: a handler compares a timestamp of its own payload by hand, or the broker's
+own time to live is set per driver (a RabbitMQ `expiration`, an SQS retention), each with its own
+unit and meaning.
+
+**What Leyyo offers.** A message carries a time, not a time left: the `Deadline` header, ISO 8601
+in UTC. The publisher gives it for that message; the deadline of the call that publishes is never
+taken over, since a job enqueued by a request is meant to outlive it. At delivery the transport
+reads it into the deadline of the call, so `callDeadline.signal` and the outgoing calls'
+`Request-Timeout` follow it, and a message past it is not run.
+
+```ts
+const headers: Record<string, string> = {};
+callDeadline.toMessage(headers, new Date(Date.now() + 60_000)); // Deadline: 2026-12-19T10:15:00.250Z
+
+// at delivery, in the transport
+if (callDeadline.fromMessage(message.headers) === 0) {
+  return; // past its deadline: not run
+}
+```
+
+**What it brings.**
+
+- One header and one meaning for every broker and queue, next to the driver's own time to live.
+- The handler of a message stops with its deadline like the handler of a request: one signal.
+
+**Why it is shaped this way.** `Request-Timeout` is the time left when it was written; read at
+delivery it would grow by the time the message waited, so a message needs a point in time, and
+both sides need clocks that agree within the precision they care about. The core gives the header,
+its writing and its reading; the publish option belongs to each transport.
+
+**common-u2030** common-t2028, common-t2029
 
 ## At parity with NestJS
 

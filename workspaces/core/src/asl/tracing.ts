@@ -41,6 +41,12 @@ export interface CallTracer {
   extract(headers: HeaderBag): unknown;
   /** The ids of the active span, if any. */
   activeIds(): TraceIds | undefined;
+  /**
+   * The ids of the trace context that incoming headers carry, read with the tracer's own
+   * propagators (so whatever format `extract` reads, this names); `undefined` when they carry
+   * none. Optional: a tracer that cannot name the ids of a remote context leaves it out.
+   */
+  idsOf?(headers: HeaderBag): TraceIds | undefined;
 }
 
 /**
@@ -88,6 +94,14 @@ export interface Tracing {
   inject(headers: Record<string, string>): void;
   /** The ids of the active span, for the log lines. */
   activeIds(): TraceIds | undefined;
+  /**
+   * The ids of the trace context that incoming headers carry, as the tracer reads them
+   * (`CallTracer.idsOf`). It needs no context, so a transport can ask before a call has one (a
+   * function platform that correlates a call by its trace id). `undefined` without a tracer, with
+   * a tracer that cannot name them, and when the headers carry no trace; a tracer that throws (a
+   * malformed `traceparent`) is logged once and answers `undefined`.
+   */
+  idsOf(headers: HeaderBag): TraceIds | undefined;
   /** Only for tests: unplugs the tracer. */
   $testReset(): void;
 }
@@ -218,6 +232,16 @@ class TracingImpl implements Tracing {
 
   activeIds(): TraceIds | undefined {
     return this._tracer?.activeIds();
+  }
+
+  idsOf(headers: HeaderBag): TraceIds | undefined {
+    // What a caller sent never fails the call that asks for its ids.
+    try {
+      return this._tracer?.idsOf?.(headers);
+    } catch (e) {
+      this._warn('the trace ids of a call could not be read', e);
+      return undefined;
+    }
   }
 
   $testReset(): void {
