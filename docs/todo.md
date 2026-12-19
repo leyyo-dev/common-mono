@@ -533,8 +533,6 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 ### entity
 
-
-
 Postponed on 2026-11-01 while designing (see `design.md`).
 
 - [entity-746][acc] Run `recordStoreSuite` of `@leyyo/record-testing` and the feature store suites on it (webhook, lock, caller idempotency and sessions, scheduler, delayed, file-chunked, flow) on Cosmos DB, Firestore and DynamoDB once an account is at hand (`DOCUMENT_COSMOS_*`, the Firestore and DynamoDB keys); memory, PostgreSQL, MySQL, SQL Server, Oracle, MongoDB and Couchbase pass (2026-12-02). Then drop their "not yet run" notes in the READMEs of the record stores. (Was entity-712.)
