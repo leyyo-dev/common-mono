@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.265 (2026-12-19)
+
+core: settings.$testSet loads first, so the first read keeps the value (common-2024)
+
 ## 2.0.264 (2026-12-19)
 
 core: knownFqns exported (cli-417); todo: rule-2, rule-3, cli-417 done, rule-10, cli-16, cli-419 trimmed

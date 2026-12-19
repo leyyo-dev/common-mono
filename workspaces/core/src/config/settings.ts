@@ -234,8 +234,14 @@ export class SettingsEngine {
       : this._changes.add(cls, undefined, a);
   }
 
-  /** Sets a section's values in a test, bypassing the layers and rules. Only for tests. */
+  /**
+   * Sets a section's values in a test, bypassing the layers and rules. Only for tests. It loads
+   * the files first when nothing has, so the first `get` does not load over the values set.
+   */
   $testSet<T>(cls: ConfigClass<T>, values: Partial<T>): void {
+    if (!this._isLoaded) {
+      this.load();
+    }
     const instance = Object.assign(new cls() as object, values);
     this._instances.set(resolveForward(cls as AnyClass), Object.freeze(instance));
   }

@@ -101,6 +101,11 @@ describe('layers', () => {
       'settings test.settings.WorkerSetings matches no @Settings class',
     ]);
   });
+  test('[common-t2025] a value set in a test before the first read stays', () => {
+    assert.equal(settings.isLoaded, false);
+    settings.$testSet(WorkerSettings, { batchSize: 7 });
+    assert.equal(settings.get(WorkerSettings).batchSize, 7);
+  });
 });
 
 describe('changes', () => {
