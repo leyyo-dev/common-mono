@@ -526,9 +526,6 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 
 ### entity
 
-- [entity-970][low] Implement `NotificationChannel` of `@leyyo/entity` (entity-23) in sms-mono, so a
-  notification goes out by SMS (the mail and socket channels are done, 2026-12-18).
-
 - [entity-962][low] Send the entity list for history-mono's hub area (`history.entities` answered with
   `{ entities }`, `history.entity-appeared` when one appears): `entity.declared` carries no list today
   (history-4, 2026-12-18).
@@ -1062,11 +1059,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ### server
 
-- [server-644][low] Let the function providers (`@leyyo/server-aws`, gcp, azure, fetch) set the app's assets
-  folder from the entry module: core finds `types.json` next to `process.argv[1]`, which on Lambda is
-  the runtime's script, so a built handler answers 500 `leyyo.core.handler.untyped-output` unless it
-  calls `packageAssets.useAppDir(...)` itself (found by cli-t829, 2026-12-19).
-
 #### Workspaces
 
 - [server-4][acc] Add `@leyyo/server-yandex`: Serverless Containers
@@ -1221,6 +1213,11 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 ### sms
 
+- [sms-986][low] Make the root `npm run check` of sms-mono pass on the default Node heap: typed ESLint over
+  about 60 workspaces runs out of memory in the lint step (2026-12-19; it passes with
+  `NODE_OPTIONS=--max-old-space-size=12288`). Decide: a larger heap in the `lint` scripts, or lint per
+  workspace.
+
 #### Impala products (user, 2026-12-03)
 
 - [sms-326][imp] Once impala-rd's messages server is built, connect the SMS to it: leyyo/sms-mono
@@ -1316,81 +1313,40 @@ regions stands under the first and names the others. Left out: the providers tha
 
 ##### Global
 
-- [sms-331][driver] Add the Global Voice driver (global-voice.net). Also listed under Romania.
 - [sms-333][driver] Add the WhatsApp Business driver (business.whatsapp.com). WhatsApp, not SMS: decide whether it belongs here.
-- [sms-334][driver] Add the Dsms driver (dsms.in).
-- [sms-335][driver] Add the Esms driver (esms.vn).
 - [sms-336][driver] Add the Isms driver (isms.com.my).
-- [sms-337][driver] Add the Alfa-cell driver (alfa-cell.com).
-- [sms-340][driver] Add the Msg360 driver (msg360.in).
-- [sms-342][driver] Add the Livesms driver (livesms.eu).
-- [sms-343][driver] Add the Thesmsworld driver (thesmsworld.com).
-- [sms-344][driver] Add the Ozioma driver (ozioma.net).
-- [sms-345][driver] Add the Pswin driver (pswin.com).
-- [sms-346][driver] Add the Ra driver (ra.sa).
 - [sms-348][driver] Add the Textmarketer driver (textmarketer.co.uk).
 - [sms-349][driver] Add the Smslive247 driver (smslive247.com).
-- [sms-350][driver] Add the Sendsms247 driver (sendsms247.com).
 - [sms-351][driver] Add the Ssdindia driver (ssdindia.com).
-- [sms-352][driver] Add the Jolis driver (jolis.net).
-- [sms-353][driver] Add the Vsms driver (vsms.club).
-- [sms-355][driver] Add the Smstrade driver (smstrade.de).
-- [sms-356][driver] Add the Yamamah driver (yamamah.com).
-- [sms-359][driver] Add the Textlocal India driver (textlocal.in). The Indian Textlocal; the UK one is its own item.
+  - Note: did not answer on 2026-12-18; check again.
 - [sms-360][driver] Add the Ismartsms driver (ismartsms.net).
-- [sms-361][driver] Add the Ooredoo driver (ooredoo-sms.com).
-- [sms-362][driver] Add the Textlocal driver (textlocal.com).
-- [sms-363][driver] Add the Qsms driver (qsms.com.au).
-- [sms-364][driver] Add the Hoiio driver (hoiio.com).
-- [sms-365][driver] Add the Textmagic driver (textmagic.com).
 - [sms-366][driver] Add the SMS Misr driver (smsmisr.com).
-- [sms-367][driver] Add the Smsgateway driver (smsgateway.me).
-- [sms-368][driver] Add the Bandwidth driver (bandwidth.com).
 - [sms-369][driver] Add the 4jawaly driver (4jawaly.net).
-- [sms-370][driver] Add the tyntec driver (tyntec.com).
 - [sms-371][driver] Add the SMSCountry driver (smscountry.com).
+  - Note: its docs need a real browser (2026-12-18).
 - [sms-372][driver] Add the RouteSMS driver (routesms.com).
-- [sms-373][driver] Add the Skebby driver (skebby.it).
 - [sms-374][driver] Add the Sendhub driver (sendhub.com).
-- [sms-375][driver] Add the Upsidewireless driver (upsidewireless.com).
 - [sms-376][driver] Add the Orange driver (orange.com).
-- [sms-377][driver] Add the Proovl driver (proovl.com).
-- [sms-378][driver] Add the Messente driver (messente.com).
 - [sms-379][driver] Add the Springedge driver (springedge.com).
-- [sms-380][driver] Add the Bulksmsnigeria driver (bulksmsnigeria.com).
-- [sms-381][driver] Add the SMS.ru driver (sms.ru).
-- [sms-382][driver] Add the Kaleyra driver (kaleyra.com).
 - [sms-383][driver] Add the SendPulse driver (sendpulse.com).
-- [sms-384][driver] Add the Mimsms driver (mimsms.com).
 - [sms-385][driver] Add the Tiniyo driver (tiniyo.com).
+  - Note: did not answer on 2026-12-18; check again.
 - [sms-386][driver] Add the Vatansms driver (vatansms.com).
 - [sms-387][driver] Add the Smsmessenger driver (smsmessenger.co.za).
-- [sms-388][driver] Add the Zipwhip driver (zipwhip.com).
 - [sms-389][driver] Add the Teletopiasms driver (teletopiasms.no).
 - [sms-390][driver] Add the LINK Mobility (Norway) driver (linkmobility.no).
+  - Note: its docs render only with JavaScript and ids come from its support (2026-12-18).
 - [sms-391][driver] Add the Smspoh driver (smspoh.com).
 - [sms-392][driver] Add the Reach Interactive driver (reach-interactive.com). Also listed under United Kingdom.
-- [sms-393][driver] Add the Octopush driver (octopush.com).
 - [sms-394][driver] Add the EXPERTTEXTING driver (experttexting.com).
 - [sms-395][driver] Add the Fortytwo driver (fortytwo.com).
-- [sms-396][driver] Add the Mitto driver (mitto.ch).
-- [sms-397][driver] Add the SMSGlobal driver (smsglobal.com).
-- [sms-398][driver] Add the GatewayAPI driver (gatewayapi.com).
-- [sms-399][driver] Add the Spirius driver (spirius.com).
 - [sms-400][driver] Add the 1s2u driver (1s2u.com).
 - [sms-401][driver] Add the Easysendsms driver (easysendsms.com).
-- [sms-402][driver] Add the Torpedos driver (smsplus.com.br).
-- [sms-403][driver] Add the Smss driver (smss.co).
-- [sms-404][driver] Add the BearSMS driver.
 - [sms-405][driver] Add the Cheapglobalsms driver (cheapglobalsms.com).
-- [sms-406][driver] Add the Instant Alerts driver (instantalerts.co).
 - [sms-407][driver] Add the Mobtexting driver (mobtexting.com).
-- [sms-408][driver] Add the Sms77 (seven.io) driver (sms77.de). Sms77 is now seven.io.
 - [sms-409][driver] Add the Unisender driver (unisender.com).
 - [sms-410][driver] Add the Uwaziimobile driver (uwaziimobile.com).
 - [sms-411][driver] Add the Whatsappmessagesbywaapi driver (whatsappmessagesbywaapi.co). WhatsApp, not SMS: decide whether it belongs here.
-- [sms-412][driver] Add the Dexatel driver (dexatel.com). Also listed under Estonia.
-- [sms-413][driver] Add the Aobox driver (aobox.it).
 - [sms-414][driver] Add the Sendapp SMS driver.
 - [sms-415][driver] Add the Sendapp WhatsApp driver. WhatsApp, not SMS: decide whether it belongs here.
 
