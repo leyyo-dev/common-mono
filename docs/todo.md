@@ -1167,14 +1167,6 @@ at startup, also written to `.TODO.md` on a developer machine.
     drops (`dropped` and an own counter), broker dead-letters it untried (`BrokerDeadlinePassedError`;
     a replay leaves late letters in the DLQ). And whether mqtt sets the MQTT 5 Message Expiry Interval
     from the deadline.
-- [server-41][low] Decide whether a version may also travel in the URI (`/v{n}`) or a header (`Api-Version`), next
-  to the media type (`media-version.ts`); Nest offers both.
-  - Needs the user (2026-12-23): it reverses the decision of 2026-11-06 in `workspaces/http/README.md`
-    ("The version travels in the media types, never in the path or a header of its own"). The costs: a
-    URI prefix makes each version a route of its own (today the versions of a path are one route, with
-    406 and 415 for a version nobody has), the place of `/v{n}` against the context path, `Vary` for a
-    header, and the remote client, which must send the same form. Keep the decision, or open it?
-  - Wildcard and pattern path parameters (`*path`, `:id(\d+)`) are done (2026-12-23).
 
 #### Security review (common-221, part 2, 2026-12-02)
 
