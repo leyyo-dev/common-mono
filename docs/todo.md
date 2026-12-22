@@ -1683,13 +1683,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 #### Edge readiness (user, 2026-11-22)
 
-- [sql-314][low] Decide whether the knex and Kysely layers open lazily too: they still open at their
-  bootstrap and re-export `knex` / `kysely` from their main entries, because `kx.native` is
-  synchronous (broker-308, 2026-11-27).
-  - Proposed 2026-12-20: move the `knex` / `kysely` re-exports to a `/sdk` entry (yes), keep the layer
-    resolving at bootstrap (`kx.native` is a synchronous getter; a lazy open needs an async accessor
-    or a proxy over the library).
-
 ### template
 
 - [template-1][low] Write the other engines of the `template` area as providers (moved from
