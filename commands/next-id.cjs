@@ -65,6 +65,8 @@ function take(project, count, kind) {
   });
 }
 
+const SAMPLE_PROJECTS = new Set(['velo']);
+
 function walk(dir, test, out) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (e.name === 'node_modules' || e.name === 'dist' || e.name.startsWith('.') || e.name === '_backup') continue;
@@ -83,6 +85,8 @@ function check() {
   const problems = [];
   const at = (file, text, index) => `${path.relative(LEYYO, file)}:${text.slice(0, index).split('\n').length}`;
   const add = (project, kind, n, where) => {
+    // The sample application of nest-vs-leyyo-mono numbers its own tests, the same on both sides.
+    if (SAMPLE_PROJECTS.has(project)) return;
     const id = `${project}-${kind}${n}`;
     if (n > (ids[project] ?? 0)) problems.push(`${where}: ${id} is above the counter of ${project} (${ids[project] ?? 0})`);
     const key = `${project}-${n}`;
@@ -109,8 +113,17 @@ function check() {
   for (const file of walk(LEYYO, (n) => n.endsWith('.ts'), []).filter(isTestSource)) {
     const text = fs.readFileSync(file, 'utf8');
     for (const m of text.matchAll(/[(,]\s*['"`]\[([a-z0-9]+)-t(\d+)\] /g)) {
+      // A title quoted in a comment (`[bucket-t47] ...`) is an example, not a test.
+      if (/^\s*(\*|\/\/|\/\*)/.test(text.slice(text.lastIndexOf('\n', m.index) + 1, m.index))) continue;
       add(m[1], 't', +m[2], at(file, text, m.index));
       tests.add(`${m[1]}-t${m[2]}`);
+    }
+    // A shared suite that takes the id of its one test: `entrySuite({ id: 'server-t645', ... })`.
+    if (file.endsWith('.test.ts')) {
+      for (const m of text.matchAll(/^\s*id:\s*['"]([a-z0-9]+)-t(\d+)['"]/gm)) {
+        add(m[1], 't', +m[2], at(file, text, m.index));
+        tests.add(`${m[1]}-t${m[2]}`);
+      }
     }
   }
   for (const [id, where] of named) if (!tests.has(id)) problems.push(`${where}: ${id} names no test`);
