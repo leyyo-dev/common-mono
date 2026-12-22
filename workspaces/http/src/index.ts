@@ -55,6 +55,7 @@ export {
   type RouteDocOptions,
   type RouteOptions,
 } from './route.ts';
+export { routePath, type RoutePath, type RoutePathPart } from './route-path.ts';
 export {
   Body,
   declaredSourcesOf,

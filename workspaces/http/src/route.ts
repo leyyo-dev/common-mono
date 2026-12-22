@@ -1,3 +1,4 @@
+import { routePath } from './route-path.ts';
 import type { BaseError } from '@leyyo/core';
 import {
   builtin,
@@ -35,20 +36,18 @@ export interface RouteOptions {
   readonly path: string;
 }
 
-const PATH = /^(\/[A-Za-z0-9._~:-]+)*\/?$/;
-/** A path parameter that is a whole part of the path: `:orderId`. */
-const WHOLE_PARAM = /^:[A-Za-z_][A-Za-z0-9_]*$/;
-
 function checkPath(path: string, decorator: string): void {
-  if (path !== '' && !PATH.test(path)) {
+  const problem = routePath.problemOf(path);
+  if (problem !== undefined) {
     throw new DeveloperError(
       'leyyo.http.invalid-path',
-      `@${decorator} needs a path such as '/orders/:orderId', not '${path}'`,
+      `@${decorator} needs a path such as '/orders/:orderId', not '${path}': ${problem}`,
       {
         decorator,
         path,
-        hint: 'A route path is slash-separated segments of URL-safe characters, parameters written as :name.',
-        fix: `Write the path from a slash, no spaces, query or braces: @${decorator}('/orders/:orderId'), or @${decorator}() for the base path.`,
+        problem,
+        hint: 'A route path is slash-separated parts of URL-safe characters: a fixed text, a parameter (:name, or :name(pattern) for the values it takes), or as its last part a wildcard for the rest of the path (*name).',
+        fix: `Write the path from a slash, no spaces, query or braces: @${decorator}('/orders/:orderId'), @${decorator}('/orders/:orderId(\\d+)'), @${decorator}('/files/*path'), or @${decorator}() for the base path.`,
       },
     );
   }
@@ -448,7 +447,8 @@ export interface HttpRoute {
   readonly path: string;
   /**
    * Names of the path parameters, in order: `/orders/:orderId` → `['orderId']`. Only a whole part
-   * of the path of letters, digits and `_` after the `:` is one.
+   * of the path of letters, digits and `_` after the `:` is one, with or without a pattern
+   * (`:orderId(\\d+)`); a wildcard as the last part (`*path`, the rest of the path) is one too.
    */
   readonly params: readonly string[];
   /**
@@ -603,9 +603,11 @@ class HttpRouteImpl implements HttpRoute {
     readonly path: string,
     decorated: RouteDecorated,
   ) {
-    const parts = path.split('/');
-    this.params = parts.filter((s) => WHOLE_PARAM.test(s)).map((s) => s.slice(1));
-    this.partialParams = parts.filter((s) => s.includes(':') && !WHOLE_PARAM.test(s));
+    const parts = routePath.parse(path);
+    this.params = parts.flatMap((i) =>
+      i.kind === 'param' || i.kind === 'wildcard' ? [i.name] : [],
+    );
+    this.partialParams = parts.flatMap((i) => (i.kind === 'partial' ? [i.text] : []));
     this.status = decorated.status;
     this.version = decorated.version;
     this.throws = decorated.throws;

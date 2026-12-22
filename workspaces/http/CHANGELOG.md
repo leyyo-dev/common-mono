@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.86 (2026-12-23)
+
+common-http: route paths take a parameter with a pattern (:id(\d+)) and a last wildcard (*path); routePath reads them (server-41)
+
 ## 2.0.85 (2026-12-19)
 
 core: ENTITY_TAG, editor checks of type names and decorator targets (cli-710, server-24); common-http routes without closures (server-533); todo

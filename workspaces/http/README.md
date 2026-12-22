@@ -139,6 +139,21 @@ anything else is refused when the class is decorated (`leyyo.http.invalid-body-l
 one (`:name.ext`, `:from-:to`) is no parameter but listed in `route.partialParams`, since providers
 read it differently: `@leyyo/server` closes such a route and `@Remote` refuses it (common-t1886).
 
+A path has three kinds of parameters, read by `routePath` (`parse`, `problemOf`, `plain`,
+`patternOf`), the one place that knows the syntax, for servers, clients and documents:
+
+| Part             | Takes                                                         | Value                              |
+| ---------------- | ------------------------------------------------------------- | ---------------------------------- |
+| `:orderId`       | one part of the path, any value                               | the decoded part                   |
+| `:orderId(\\d+)` | one part, only a value the pattern matches as a whole         | the decoded part                   |
+| `*path`          | the rest of the path, one part or more; only as the last part | the decoded parts, joined with `/` |
+
+A pattern has no slash, space or group and no backreference, is at most 100 characters and must
+compile; it is checked when the route is declared (`leyyo.http.invalid-path`, with the problem in
+its params), since it runs on what a client sends. A route with a pattern comes before the one
+without it on the same place, so `/orders/:orderId(\\d+)` and `/orders/:slug` can live side by side
+(common-t2031 to common-t2034).
+
 `PageQuery` takes `limit` (1 to 100, 20 by default) and `offset` (0 to 2³¹ − 1) from the query; a
 value outside is corrected into range before it is checked, never refused (`PAGE_LIMITS`; common-t1157, common-t1158). The
 ranges are on the fields, as are those of `HttpPagination` (`limit`, `offset`, `total`: 0 to
