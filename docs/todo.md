@@ -834,13 +834,12 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 #### From the NestJS comparison (user, 2026-11-22)
 
-- [orm-4][low] Join the ORMs left to `@Transactional` of leyyo/sql-mono (built 2026-12-19: Drizzle on SQLite
-  runs on the transaction's one connection, a nested `native.transaction` is a savepoint). Drizzle on
-  postgres and mysql and Prisma on postgres can use `db.activeNative()` now (sql 2.0.49, 2026-12-20; `OrmDrizzle.native` caches one instance on the pool, so the instance is built or chosen per call).
-  TypeORM and Prisma's own-pool types (mysql, mssql, sqlite) cannot truly join: decide whether they
-  stay documented as not covered (proposed) or get a participant hook that opens their own
-  transaction, not atomic with the leyyo connection. Until then code on SQLite joins and the same code
-  on Postgres does not (in the README).
+- [orm-4][low] Join the ORMs left to `@Transactional` of leyyo/sql-mono. Drizzle joins on SQLite, PostgreSQL
+  and MySQL (orm-drizzle 2.0.28, 2026-12-23: `ormJoin.routed` of `@leyyo/orm` routes the pool to
+  `db.activeNative()`). Left: Prisma on its shared pg pool, with the same `ormJoin`.
+  - Needs the user: TypeORM and Prisma's own-pool types (mysql, mssql, sqlite) cannot truly join: stay
+    documented as not covered (proposed), or get a participant hook that opens their own transaction,
+    not atomic with the leyyo connection.
 
 ### outbox
 
@@ -1247,9 +1246,11 @@ at startup, also written to `.TODO.md` on a developer machine.
 ### sms
 
 - [sms-986][low] Make the root `npm run check` of sms-mono pass on the default Node heap: typed ESLint over
-  about 60 workspaces runs out of memory in the lint step (2026-12-19; it passes with
-  `NODE_OPTIONS=--max-old-space-size=12288`). Decide: a larger heap in the `lint` scripts, or lint per
-  workspace.
+  the workspaces runs out of memory in the lint step. Measured 2026-12-20 (Node 26, 46 workspaces): the
+  root lint peaks at 6.4 GB and passes from a heap of 6144 MB in about 28 s; lint per workspace needs
+  no heap setting (0.6 GB each) and takes 66 s one after another.
+  - Needs the user: a heap of 8192 in the `lint` scripts (proposed, the smaller change), or lint per
+    workspace.
 
 #### Impala products (user, 2026-12-03)
 
@@ -1263,51 +1264,16 @@ at startup, also written to `.TODO.md` on a developer machine.
 - [sms-2][np] Add a Google Cloud driver once Google offers a general SMS send service. Today: none;
   Identity Platform / Firebase `accounts.sendVerificationCode` sends only sign-in codes whose text
   cannot be set. Checked 2026-11-21.
-- [sms-3][low] Add a Yandex Cloud driver for Cloud Notification Service SMS (GA in Q2 2026): its
-  SNS-compatible `Publish` at `https://notifications.yandexcloud.net/` (`PhoneNumber` in E.164,
-  Russian numbers only, `MessageAttributes` `AWS.SNS.SMS.SenderID` and `AWS.SNS.SMS.SMSType`),
-  with an IAM token as Bearer (`tokenProvider`, refreshed) or static keys with SigV4 through
-  `@aws-sdk/client-sns` and its endpoint; a sandbox sends only to verified numbers, an own sender
-  takes 2 to 4 weeks to register. Checked 2026-11-21.
-- [sms-4][low] Add a Bird driver (`@leyyo/sms-bird`) on the Bird platform
-  (`https://{us1|eu1}.platform.bird.com/v1/sms/messages` or `/v1/sms/batches`, `Authorization:
-Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer), not on the
-  legacy MessageBird API (`rest.messagebird.com/messages`, `Authorization: AccessKey <key>` only,
-  which `HttpClient` cannot send; `messagebird` npm 4.0.1 unmaintained since 2023-01). Checked
+  Bearer bk_...`through`tokenProvider`; `id`and`segments.count` in the answer), not on the
+legacy MessageBird API (`rest.messagebird.com/messages`, `Authorization: AccessKey <key>`only,
+which`HttpClient`cannot send;`messagebird` npm 4.0.1 unmaintained since 2023-01). Checked
   2026-11-21.
-- [sms-5][low] Add the SMS channel of the Sinch Conversation API: Sinch put its standalone SMS REST
-  API (the driver's) on end of sale on 2026-04-15; new projects are pointed to the Conversation
-  API.
 
 #### Features (2026-11-21)
 
-- [sms-290][low] Read the delivery reports of the remaining drivers with `reportsOf` (done 2026-11-26 for
-  Twilio, Plivo, Telnyx, Vonage, Infobip, Sinch, Alibaba, Huawei, İleti Merkezi, Verimor), each from
-  its provider's docs, which could not be read then:
-  - ClickSend: its developer docs answered 404 and the help center has no delivery receipt page.
-  - Azure Communication Services: the event (`Microsoft.Communication.SMSDeliveryReportReceived`,
-    `deliveryStatus` `Delivered` / `Failed`) is known; the Event Grid validation handshake
-    (`SubscriptionValidationEvent`, `validationCode`) needs an answer `report` cannot give.
-  - AWS End User Messaging: the events reach a webhook only through SNS; check its signature
-    (SignatureVersion 2, the certificate's host, the string to sign) from the SNS pages.
-  - Tencent: the page of the status callback was not found.
-  - Netgsm: its docs page shows no report push.
-  - Mutlucell: its API page failed TLS verification.
-  - Mobildev: its domain did not resolve.
-  - Vonage's signed receipts (`sig`): check them with sms-12. Telnyx: check whether the portal key
-    is the 32 bytes or an SPKI (the driver takes both).
-- [sms-10][low] Add verification (OTP) through the providers' verify APIs (Twilio Verify, Vonage
-  Verify, Infobip 2FA, Sinch Verification) as an area of its own (`sendCode`, `checkCode`), not on
-  `SmsBase`: the provider keeps the code, the channel may be voice or e-mail, the errors differ.
-- [sms-632][low] Move the national shift tables of `smsSegmentTool` into one sub-entry per language
-  (`@leyyo/sms/shift/turkish`), attached once at start (`smsShiftTables.attach(...)`), when a second
-  language comes (Spanish, Portuguese, the Indian ones); today only the Turkish single shift table
-  exists, in the base (sms-11 done 2026-12-17).
-- [sms-12][low] Add signed requests to `@leyyo/sms-vonage` (`signatureSecret`, `signatureMethod`) for
-  accounts that require them, after settling how the string to sign is built (the docs and
-  Vonage's SDK differ).
-- [sms-14][low] Send Alibaba Cloud templates to the Chinese mainland from international-site accounts
-  through `SendMessageWithTemplate` (Dysmsapi 2018-05-01).
+- [sms-290][low] Read the delivery reports of Mutlucell, Mobildev and Yandex with `reportsOf` once each has a
+  posted report: Mutlucell and Mobildev document only a report query, Yandex Cloud Notification Service
+  only logs to Cloud Logging (checked 2026-12-20; every other driver reads its reports).
 - [sms-15][low] Let `@leyyo/sms-mutlucell` send to numbers outside Turkey once Mutlucell documents
   their form.
 - [sms-16][low] Send Plivo's bulk `dst` (up to 1,000 numbers, `<`-joined) in one call once Plivo
@@ -1325,6 +1291,15 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
 
 #### Drivers (2026-11-22)
 
+- [sms-1106][low] Finish the edges of the verification area of sms-mono (`@leyyo/sms/verify`, built
+  2026-12-20): pass the `op` to `errorClassOf(e)` (Twilio and Sinch work around it inside `start`); make
+  `SmsAlibabaTemplateApi` a marked literal; name verification in the `description` and `keywords` of
+  twilio, vonage and infobip; check that the `@leyyo/http` floor of sms-sinch has the `signer` hook.
+- [sms-1107][low] Confirm the shape of the verification area: `/verify` entries in the driver packages
+  instead of new packages, the area key `smsverify` (no dash, for the metric names), a wrong code as an
+  answer (`pending`, `failed`, `expired`) and never an error.
+  - Needs the user: built so on 2026-12-20; say if packages of their own or another key are wanted.
+
 - [sms-19][low] Move `@leyyo/sms-mobildev` to Mobildev's JSON API (`/v1/transactional/send`, an API
   key and an HMAC-SHA256 signature in `X-Signature`, a `signer` of `HttpClient`) once Mobildev
   settles its request and answer (its document shows both XML and JSON examples and placeholder
@@ -1332,10 +1307,6 @@ Bearer bk_...` through `tokenProvider`; `id` and `segments.count` in the answer)
 - [sms-20][acc] Check Mobildev's `EDate` on a real account: the driver sends it as the end of the
   validity (`sendAt` or now, plus `validityMs`), inferred from its name and Mutlucell's `bitis`;
   Mobildev documents it nowhere. (the user, 2026-12-02: acc, needs a Mobildev account)
-- [sms-22][low] Check BTK's board decision 398/2025 (alphanumeric sender ids of 3 to 11 characters, no
-  leading, trailing or double spaces, no letters that imitate digits) from its PDF, and apply what
-  it says to the Turkish drivers only (Netgsm, İleti Merkezi, Verimor, Mutlucell, Mobildev), not to
-  the base. Found only in search excerpts on 2026-11-22; the PDF on btk.gov.tr did not open.
 
 #### Drivers to build: SMS gateways (the user, 2026-12-16)
 
