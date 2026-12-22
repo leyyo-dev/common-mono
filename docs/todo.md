@@ -1152,10 +1152,16 @@ at startup, also written to `.TODO.md` on a developer machine.
 #### From the NestJS comparison (user, 2026-11-22)
 
 - [server-436][low] Write `Cache-Status` (RFC 9211) where a cached answer is served (the idempotency store, cache-aside answers) (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): caller-idempotency for its replays, cache-mono for cache-aside answers.
+  - Needs the user (2026-12-23): both are written already: the replays of caller-idempotency
+    (`idempotency.ts`) and the answers of caller-cache (`response-cache.ts`, with `Age` and `ETag`);
+    what is left is what the user wanted to add.
 - [server-441][low] Give broker and queue messages an absolute deadline when a use needs it: a `deadline` header holding a time (given per publish as an option, never taken over from the call's `callDeadline` on its own, since a job enqueued by a request is meant to outlive it), read at delivery into `callDeadline`, a message past it not run; `Request-Timeout` is the time left when it was written, so read at delivery it would grow by the time the message waited. gRPC is done (grpc 2.0.54). WebSocket is left out (the user, 2026-12-16): the context of `open` lives as long as the connection, and a browser sets no header on the upgrade.
   - Built 2026-12-19: core (`callDeadline.toMessage` / `fromMessage`, header `Deadline` in ISO 8601 UTC) and
-    the `deadline` option of queue 2.0.90, mqtt 2.0.76, pubsub 2.0.72 and broker 2.0.87. Left: check
-    outbox, delayed and scheduler carry it; the AWS and Azure broker suites and QStash were not run.
+    the `deadline` option of queue 2.0.90, mqtt 2.0.76, pubsub 2.0.72 and broker 2.0.87; 2026-12-23:
+    `publish` and `enqueue` of outbox 2.0.11 keep it and hand it on. Delayed jobs and scheduler
+    commands need none: a delayed job is stored, not in transit, and skips itself
+    (`findSkipReason`); a scheduler command comes through a transport's consume, with that
+    transport's deadline. Left: the AWS and Azure broker suites and QStash were not run.
   - Needs the user: one rule for a late message? Today queue ends it `failed`
     (`QueueJobExpiredError`, own counter), mqtt acknowledges and drops (result `expired`), pubsub
     drops (`dropped` and an own counter), broker dead-letters it untried (`BrokerDeadlinePassedError`;
@@ -1284,10 +1290,6 @@ which`HttpClient`cannot send;`messagebird` npm 4.0.1 unmaintained since 2023-01)
 
 #### Drivers (2026-11-22)
 
-- [sms-1106][low] Finish the edges of the verification area of sms-mono (`@leyyo/sms/verify`, built
-  2026-12-20): pass the `op` to `errorClassOf(e)` (Twilio and Sinch work around it inside `start`); make
-  `SmsAlibabaTemplateApi` a marked literal; name verification in the `description` and `keywords` of
-  twilio, vonage and infobip; check that the `@leyyo/http` floor of sms-sinch has the `signer` hook.
 - [sms-1107][low] Confirm the shape of the verification area: `/verify` entries in the driver packages
   instead of new packages, the area key `smsverify` (no dash, for the metric names), a wrong code as an
   answer (`pending`, `failed`, `expired`) and never an error.
