@@ -834,12 +834,6 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 #### From the NestJS comparison (user, 2026-11-22)
 
-- [orm-242][low] Let MikroORM join `@Transactional` of leyyo/sql-mono on the pool it shares (`postgres`,
-  `mysql`, `sqlite`): its statements take a connection of their own today, so a row written through
-  it survives a rolled-back transaction of the connection (tried on PostgreSQL, 2026-12-23). Drizzle
-  and Prisma on PostgreSQL join through `ormJoin`; the own-pool ORMs (TypeORM, Sequelize, Prisma on
-  mysql, mssql, sqlite) stay documented as not covered (the user, 2026-12-23).
-
 ### outbox
 
 Decided by the user, 2026-12-07: an outbox area of its own in leyyo/outbox-mono (not in leyyo/core),
