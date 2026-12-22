@@ -4,11 +4,11 @@ The open work of every leyyo project, in one file (the user, 2026-11-22). Each i
 `- [<project>-<n>][<level>]`: the project is its folder without `-mono` (`server` for
 leyyo/server-mono), the number is never changed or reused. A bare `todo [17]` in a project's code
 or docs means that project's item (`server-17` in leyyo/server-mono). The rules are the leyyo `tdo` rules. The
-items are grouped in four phases (the user, 2026-12-18): phase 1 until the launch of 2027-01-01,
+items are grouped in four phases (the user, 2026-12-18): phase 1 until the launch of 2027-02-01 (moved from 2027-01-01 by the user, 2026-12-23),
 phase 2 after it (1.0 on npm), phase 3 later, phase 4 last; inside a phase, one section per project, and a project's `hot`, `mid` and `low` items weighed together when it is
 worked on, so it is tested and committed once per cycle.
 
-## Phase 1: until the launch of 2027-01-01
+## Phase 1: until the launch of 2027-02-01
 
 ### common
 
@@ -1221,7 +1221,7 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 #### Moved from common (2026-11-22)
 
-- [site-41][acc] Before the launch of 2027-01-01, close what is left of running on serverless
+- [site-41][acc] Before the launch of 2027-02-01, close what is left of running on serverless
   functions (the user, 2026-11-28): the home page foreword says Leyyo runs "in Kubernetes pods,
   serverless functions, scheduled jobs and isolated workers". It holds for HTTP on Node.js function
   platforms: `@leyyo/server-aws`, `-azure` and `-gcp` pass their 229 tests, and the site has
