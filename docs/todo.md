@@ -834,9 +834,8 @@ The order and the decisions are in leyyo/common-mono's `docs/orm-adapters.md` (2
 
 #### From the NestJS comparison (user, 2026-11-22)
 
-- [orm-4][low] Join the ORMs left to `@Transactional` of leyyo/sql-mono. Drizzle joins on SQLite, PostgreSQL
-  and MySQL (orm-drizzle 2.0.28, 2026-12-23: `ormJoin.routed` of `@leyyo/orm` routes the pool to
-  `db.activeNative()`). Left: Prisma on its shared pg pool, with the same `ormJoin`.
+- [orm-4][low] Decide what the ORMs that cannot join `@Transactional` of leyyo/sql-mono do (Drizzle joins on
+  SQLite, PostgreSQL and MySQL, Prisma on PostgreSQL, since 2026-12-23).
   - Needs the user: TypeORM and Prisma's own-pool types (mysql, mssql, sqlite) cannot truly join: stay
     documented as not covered (proposed), or get a participant hook that opens their own transaction,
     not atomic with the leyyo connection.
@@ -1679,8 +1678,10 @@ regions stands under the first and names the others. Left out: the providers tha
 
 ### sql
 
-- [sql-423][low] Let the knex and Kysely layers join `@Transactional` through `db.activeNative()` (sql-418,
-  built 2026-12-20): inside an open transaction their statements run on its client.
+- [sql-423][low] Let the knex of `mssql` and `oracle` join `@Transactional` (`heldOf` of its type entry;
+  postgres, mysql and sqlite join since sql-knex 2.0.29, Kysely's three types since sql-kysely 2.0.30,
+  2026-12-23): knex runs on the tedious connection under the mssql `Transaction` and on an oracledb
+  connection it patched itself at acquire, so `db.activeNative()` cannot be handed over as it is.
 
 - [sql-3][np] **Parameter rewriting**: one placeholder style for every database, if it is ever needed;
   today every database keeps its own (`design.md` section 7).
