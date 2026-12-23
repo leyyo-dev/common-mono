@@ -522,15 +522,12 @@ Postponed on 2026-11-01 while designing (see `design.md`).
 
 - [entity-746][acc] Run `recordStoreSuite` of `@leyyo/record-testing` and the feature store suites on it (webhook, lock, caller idempotency and sessions, scheduler, delayed, file-chunked, flow) on Cosmos DB, Firestore and DynamoDB once an account is at hand (`DOCUMENT_COSMOS_*`, the Firestore and DynamoDB keys); memory, PostgreSQL, MySQL, SQL Server, Oracle, MongoDB and Couchbase pass (2026-12-02). Then drop their "not yet run" notes in the READMEs of the record stores. (Was entity-712.)
 
-- [entity-648][low] Decide the edge side of entity-mono's loops and stores (2026-11-28:
-  `connectionScope` and `EntityLoop.tick` on `scheduledRounds` are built): under
-  `isolateBackgroundWorkHost`, should started loops (outbox relay, trash purge) still run their own
-  loop (waits due at `runDue`) or only through `tick`; should `tick` be required on `EntityLoop`;
-  which entity adapters run `request` (with common-218) and whether `RecordStoreHost` opens a
-  request-scoped store per request (with sql-23).
-  - Decided by proposal (2026-12-23): under `isolateBackgroundWorkHost` started loops run only through `tick`;
-    `tick` becomes required on `EntityLoop` (`EntityTrash` of `@leyyo/entity-trash` has it); the
-    adapter and request-scoped store questions wait for common-218 and sql-23.
+- [entity-648][low] Finish the edge side of entity-mono's loops and stores (built 2026-12-23, by
+  proposal: on `isolateBackgroundWorkHost` started loops run only through `tick`, which every
+  `EntityLoop` has): which entity adapters run `request` (with common-218), whether `RecordStoreHost`
+  opens a request-scoped store per request (with sql-23), the relay loop of `@leyyo/outbox`
+  (`OutboxHost`, outbox-mono) under the isolate host, and `EntityWorker`'s `encryptsStored`, which
+  still starts as a job that is not awaited and may be frozen midway on an edge host.
 
 #### Later
 
