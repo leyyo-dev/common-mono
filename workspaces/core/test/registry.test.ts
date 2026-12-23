@@ -991,7 +991,7 @@ describe('a namespace derived from the package name (common-220)', () => {
     assert.equal(defineNamespace('velo.sales').prefix, 'velo.sales');
   });
 
-  test('[common-t986] a derived namespace that left the lock of the manifest is a developer warning', () => {
+  test('[common-t986] a derived namespace that left the lock of the summary is a developer warning', () => {
     const root = mkdtempSync(join(tmpdir(), 'leyyo-namespace-'));
     onTestFinished(() => {
       rmSync(root, { recursive: true, force: true });
@@ -999,8 +999,12 @@ describe('a namespace derived from the package name (common-220)', () => {
     mkdirSync(join(root, 'dist'));
     writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@acme/sales-api' }));
     writeFileSync(
-      join(root, 'dist', 'leyyo.manifest.json'),
-      JSON.stringify({ namespace: { prefix: 'acme.sales', derivedFrom: '@acme/sales' } }),
+      join(root, 'dist', 'leyyo.summary.json'),
+      JSON.stringify({
+        version: 1,
+        package: { name: '@acme/sales', version: '1.0.0' },
+        namespace: { prefix: 'acme.sales', derivedFrom: '@acme/sales' },
+      }),
     );
     testMatch.same(namespaceTool.packageOf(join(root, 'src', 'namespace.ts')), {
       name: '@acme/sales-api',
@@ -1013,10 +1017,10 @@ describe('a namespace derived from the package name (common-220)', () => {
     assert.equal(warning?.key, 'leyyo.core.namespace.changed');
     testMatch.like(warning.params, { locked: 'acme.sales', derived: 'acme.salesapi' });
     assert.equal(namespaceTool.check('@acme/sales', 'acme.sales', lock), undefined);
-    // An older manifest keeps only its fqnPrefix, which is the lock then.
+    // A prefix written explicitly has no `derivedFrom`.
     writeFileSync(
-      join(root, 'dist', 'leyyo.manifest.json'),
-      JSON.stringify({ fqnPrefix: 'acme.sales' }),
+      join(root, 'dist', 'leyyo.summary.json'),
+      JSON.stringify({ version: 1, namespace: { prefix: 'acme.sales' } }),
     );
     testMatch.same(namespaceTool.lockOf(root), { prefix: 'acme.sales' });
   });

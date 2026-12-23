@@ -3262,3 +3262,24 @@ read and nothing is logged, whatever the log level. The automatic call and its `
 removed, not kept beside the new way. Decided by the user on 2026-12-23; the names
 (`memberOnlyReport.log()` kept, `deprecations.log()` new) and the `info` level are a proposal of the
 session that works the todo.
+
+## A start that reads 160 bytes of its build, not the catalog (2026-12-23)
+
+**Situation.** A service starts in a pod. Two things of its build matter then: the namespace its
+FQNs were built with (a renamed package must not change them silently) and its project group (the
+image has no monorepo to read it from). Both stood in `dist/leyyo.manifest.json`, the catalog of
+the whole package: 139 KB for `@leyyo/core`, read and parsed for two keys.
+
+**What Leyyo offers.** The build writes `dist/leyyo.summary.json` beside the manifest: `version`,
+`package` (`name`, `version`), `namespace` (`prefix`, `derivedFrom`) and `project`.
+`namespaceTool.lockOf` and `readProject` read only that file (common-t2088, common-t2089).
+
+**Why this shape.** A start should do nothing a developer did not ask for (see "Start reports
+only when the application asks"): the manifest's details are for a developer who asks
+(`memberOnlyReport.log()`, the editor), the summary is for the running service. There is no
+fallback to the manifest and no branch for an older manifest's `fqnPrefix`: a package without a
+summary behaves as one without a manifest did, no lock and no project from the build
+(common-t2090), and a broken summary counts as none (common-t2091), as a broken manifest did. The
+gain is small and measured, not guessed: about 13 µs against about 300 µs a read
+(`workspaces/core/bench/summary.bench.ts`; Apple M3 Max, Node.js 26.12.1, 2026-12-23). Decided by
+the user on 2026-12-23.

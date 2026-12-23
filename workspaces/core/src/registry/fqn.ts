@@ -223,7 +223,8 @@ export class Namespace {
  * Defines the namespace of a project (an FQN prefix; not TypeScript's `namespace`); see
  * `Namespace`. A given prefix always wins. Without one (common-220) it is derived from the name of
  * the package whose file calls it (`@acme/sales-api` → `acme.salesapi`, `namespaceTool.derive`),
- * and checked against the lock of the package's manifest: a derived value that left it is the
+ * and checked against the lock of the package's build (`dist/leyyo.summary.json`): a derived value
+ * that left it is the
  * developer warning `leyyo.core.namespace.changed`.
  * @throws {DeveloperError} `leyyo.core.fqn.invalid`, `leyyo.core.fqn.underivable`,
  * `leyyo.core.fqn.no-package`.

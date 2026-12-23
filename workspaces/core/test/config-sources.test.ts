@@ -109,7 +109,7 @@ describe('system values', () => {
     assert.equal(systemInfo.coreVersion, pkg.version);
   });
 
-  test('[common-t339] the project group: leyyo.project, else the monorepo, else the manifest', () => {
+  test("[common-t339] the project group: leyyo.project, else the monorepo, else the build's summary", () => {
     const root = mkdtempSync(join(tmpdir(), 'leyyo-project-'));
     const write = (file: string, json: unknown): void => {
       mkdirSync(dirname(join(root, file)), { recursive: true });
@@ -120,7 +120,7 @@ describe('system values', () => {
       write('gateway-mono/ws/service/package.json', { name: '@x/gateway-service' });
       write('gateway-mono/ws/manager/package.json', { name: '@x/m', leyyo: { project: 'ops' } });
       write('image/package.json', { name: '@x/gateway-service' });
-      write('image/dist/leyyo.manifest.json', { project: 'gateway' });
+      write('image/dist/leyyo.summary.json', { version: 1, project: 'gateway' });
       write('plain/package.json', { name: '@x/plain' });
       write('other/package.json', { name: '@x/other', workspaces: ['a'] });
       write('other/a/package.json', { name: '@x/a' });

@@ -44,14 +44,14 @@ export interface SystemInfo {
   readonly startedAt: Date;
 }
 
-/** The fields of a package.json (and of the manifest) that the system reads. */
+/** The fields of a package.json (and of the build's summary) that the system reads. */
 interface PackageJson {
   name?: string;
   version?: string;
   description?: string;
   workspaces?: unknown;
   leyyo?: { project?: unknown };
-  /** In `dist/leyyo.manifest.json`. */
+  /** In `dist/leyyo.summary.json`. */
   project?: unknown;
 }
 
@@ -114,15 +114,16 @@ function monorepoProjectOf(dir: string): string | undefined {
  * The project group of the package in `dir`, the first that is given:
  * 1. `leyyo.project` of its package.json, for a package outside a monorepo or another group;
  * 2. the monorepo it is built in: `gateway` for a package of `gateway-mono`;
- * 3. `project` of its `dist/leyyo.manifest.json`, written by the build (`@leyyo/build`), since a
- *    running image has no monorepo.
+ * 3. `project` of its `dist/leyyo.summary.json`, written by the build (`@leyyo/build`) beside the
+ *    manifest, since a running image has no monorepo. The manifest itself is never read at the
+ *    start (decided 2026-12-23).
  */
 export function readProject(dir: string): string | undefined {
   const json = readJson(join(dir, 'package.json'));
   return (
     textOf(json?.leyyo?.project) ??
     monorepoProjectOf(dir) ??
-    textOf(readJson(join(dir, 'dist', 'leyyo.manifest.json'))?.project)
+    textOf(readJson(join(dir, 'dist', 'leyyo.summary.json'))?.project)
   );
 }
 

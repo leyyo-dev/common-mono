@@ -132,6 +132,7 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
   source file: under `dist` the spy sits on a copy nothing runs. Deferred work of a test
   (`backgroundWork.defer`) is settled in its `afterEach` (`await backgroundWork.settle()`), so a
   late log line never lands in the next test (fixed 2026-12-23).
+- Benches (the leyyo `tst.3` rule) are `bench/*.bench.ts` of the workspace that owns the measured code, run with `npm run bench` (`vitest bench --run`) after `npm run build`, never in `check`; their names carry no id. A number a README states names its bench, the machine, the Node.js version and the date.
 - Test runs are quiet: console output, where log lines go without a writer, shows only for failing tests. A test of a writer gives it a target of its own.
 
 ## Before committing
@@ -288,3 +289,23 @@ at its version in `HEAD` or moves the version of a package that did not change.
   `workspaces/core/test/attach-watch.test.ts`): the brief of that work reserved one run of ids
   (sql-t457 … sql-t462) for its tests in every repository it touched, as the flow ids of a saga
   test before.
+
+## Notes on what the start reads of a build (2026-12-23)
+
+- Decided by the user on 2026-12-23: a running service reads only `dist/leyyo.summary.json` at the
+  start (`version`, `package`, `namespace`, `project`; written by `leyyo-build manifest` of
+  `@leyyo/build` 2.0.68 and later, beside the manifest). The details of `dist/leyyo.manifest.json`
+  are read only when a developer asks: `memberOnlyReport.log()` / `unlinked()` (its `deprecations`)
+  and the editor checks (`src/editor/manifests.ts`, the `entries` of the dependencies, inside the
+  TypeScript language service). New code of the start, the registry or the config never opens the
+  manifest; a key it needs is asked of the summary (leyyo/cli-mono, `@leyyo/cli-manifest`).
+- The two readers: `namespaceTool.lockOf` (`namespace.prefix`, `namespace.derivedFrom`) and
+  `readProject` (`project`, its third source). The core keeps its own minimal shape of the file and
+  does not depend on `@leyyo/cli-manifest`.
+- No fallback: not to the manifest, not to an older manifest's `fqnPrefix`. A package without a
+  summary behaves as one without a manifest did. A summary that cannot be read or parsed gives no
+  lock and no project, without an error or a log line, as the manifest's read did; the build checks
+  the file again.
+- Measured by `workspaces/core/bench/summary.bench.ts` (Apple M3 Max, Node.js 26.12.1, 2026-12-23,
+  on core's own files): about 13 µs for the summary (163 B) against about 300 µs for the manifest
+  (139 KB) a read.

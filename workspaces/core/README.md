@@ -181,11 +181,38 @@ first use, after both exist. Measured on built ESM processes (nest-vs-leyyo-mono
 prefix always wins (common-t985). Without one (`defineNamespace()`) the prefix is derived from the name of the
 package whose file calls it: the scope and the name without `@` and dashes
 (`@acme/sales-api` → `acme.salesapi`, `sales-api` → `salesapi`; `namespaceTool.derive`). FQNs are
-lasting ids, so a derived namespace is locked in the manifest of the package
-(`dist/leyyo.manifest.json`, `namespace: { prefix, derivedFrom }`; an older manifest's
-`fqnPrefix` counts too): when the derivation leaves it (the package was renamed), the start logs
-the developer warning `leyyo.core.namespace.changed`, and the build fails until the new namespace
-is confirmed or the old prefix is written.
+lasting ids, so a derived namespace is locked by the build of the package
+(`dist/leyyo.summary.json`, `namespace: { prefix, derivedFrom }`): when the derivation leaves it
+(the package was renamed), the start logs the developer warning `leyyo.core.namespace.changed`,
+and the build fails until the new namespace is confirmed or the old prefix is written.
+
+### What the start reads of a build
+
+`leyyo-build manifest` (`@leyyo/build`) writes two files into `dist/`: `leyyo.manifest.json`, the
+whole catalog of the package (entries, deprecations, relations), and `leyyo.summary.json`, the few
+keys a running service needs:
+
+```json
+{
+  "version": 1,
+  "package": { "name": "@acme/orders", "version": "1.2.3" },
+  "namespace": { "prefix": "acme.orders", "derivedFrom": "@acme/orders" },
+  "project": "shop"
+}
+```
+
+A running service reads only the summary at the start: the namespace lock (`namespaceTool.lockOf`)
+and the project group (`readProject`, below). The manifest's details are read only when a
+developer asks for them (`memberOnlyReport.log()`, the editor checks of `@leyyo/core/editor`), never
+by the start (decided 2026-12-23). `namespace` and `project` are absent when the build has none.
+A package without a summary (never built, or built by a `@leyyo/build` older than 2.0.68) has no
+lock and no project from the build, also when it has a manifest: build it again. A summary that
+cannot be read or parsed counts as none; the build checks it again.
+
+One read of the summary of `@leyyo/core` (163 B) takes about 13 µs, against about 300 µs for the
+read and parse of its manifest (139 KB) that it replaces: a few tenths of a millisecond a start,
+once per package with a derived namespace (`bench/summary.bench.ts`, `npm run bench` after
+`npm run build`; Apple M3 Max, Node.js 26.12.1, 2026-12-23, files in the system's cache).
 
 ### URNs
 
@@ -722,8 +749,9 @@ it (`gateway` for `gateway-service` and `gateway-manager`), so code names permis
 as `this:<action>` and the security package reads them as `<project>:<action>`.
 `readProject(dir)` takes the first that is given: `"leyyo": { "project": "gateway" }` in the
 package.json (a package outside a monorepo, or one of another group), the monorepo it is built in
-(`{name}` of `{name}-mono`), or `project` of `dist/leyyo.manifest.json`, which the build
-(`@leyyo/build`) writes, since a running image has no monorepo.
+(`{name}` of `{name}-mono`), or `project` of `dist/leyyo.summary.json`, which the build
+(`@leyyo/build`) writes beside the manifest, since a running image has no monorepo (see "What the
+start reads of a build").
 
 ## Traces
 

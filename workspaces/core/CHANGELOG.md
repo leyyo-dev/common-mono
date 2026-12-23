@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.274 (2026-12-23)
+
+the start reads only dist/leyyo.summary.json (namespace lock, project); no fallback to the manifest
+
 ## 2.0.273 (2026-12-23)
 
 the member-only report and deprecations.log() run only when the application calls them; nothing at the start

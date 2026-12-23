@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/core",
-  "version": "2.0.273",
+  "version": "2.0.274",
   "description": "Leyyo core for Node.js: decorator registry, type system, DI, lifecycle, handler pipeline, async local storage, config, logging",
   "keywords": [
     "leyyo",
@@ -71,6 +71,7 @@
     "test:fix": "vitest run --update",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "bench": "vitest bench --run",
     "check": "npm run x:type && npm run lint && npm run format && npm run test",
     "fix": "npm run format:fix && npm run lint:fix",
     "clean": "rimraf dist",

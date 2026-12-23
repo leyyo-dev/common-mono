@@ -6,10 +6,10 @@ import { DeveloperWarning } from '../errors/developer-warning.ts';
 import { fileFramesOf } from '../errors/developer-where.ts';
 
 /**
- * The namespace a package's manifest keeps (`dist/leyyo.manifest.json`, field `namespace`), so a
+ * The namespace a package's build keeps (`dist/leyyo.summary.json`, field `namespace`), so a
  * derived namespace never changes silently: FQNs are lasting ids (errors revived across services,
- * text keys, stored values). `leyyo gen` and the build write it; an older manifest has only its
- * `fqnPrefix`, which counts as the lock.
+ * text keys, stored values). `leyyo-build manifest` writes the summary beside the manifest; a
+ * running service reads only the summary at the start, never the manifest (decided 2026-12-23).
  */
 export interface NamespaceLock {
   /** The prefix the package uses, e.g. `acme.salesapi`. */
@@ -27,7 +27,7 @@ export interface PackageOfFile {
 /**
  * The derived namespaces of packages (common-220): `defineNamespace()` without a prefix takes the
  * one derived from the name of the package that calls it, checked against the lock of its
- * manifest. The CLI (`leyyo new`, `leyyo gen`, the build) uses the same rule.
+ * build (`dist/leyyo.summary.json`). The CLI (`leyyo new`, `leyyo gen`, the build) uses the same rule.
  */
 export interface NamespaceTool {
   /**
@@ -38,7 +38,7 @@ export interface NamespaceTool {
   derive(packageName: string): string;
   /** The package of a file: the nearest package.json with a name above it, or `undefined`. */
   packageOf(file: string): PackageOfFile | undefined;
-  /** The lock in the manifest of the package at `root`, or `undefined` without one. */
+  /** The lock in the summary of the package at `root` (`dist/leyyo.summary.json`), or `undefined` without one. */
   lockOf(root: string): NamespaceLock | undefined;
   /**
    * The warning for a derived prefix that differs from the lock (`leyyo.core.namespace.changed`),
@@ -125,23 +125,22 @@ class NamespaceToolImpl implements NamespaceTool {
   }
 
   lockOf(root: string): NamespaceLock | undefined {
-    const file = join(root, 'dist', 'leyyo.manifest.json');
+    const file = join(root, 'dist', 'leyyo.summary.json');
     if (!existsSync(file)) {
       return undefined;
     }
     try {
-      const manifest = JSON.parse(readFileSync(file, 'utf8')) as {
+      const summary = JSON.parse(readFileSync(file, 'utf8')) as {
         namespace?: { prefix?: unknown; derivedFrom?: unknown };
-        fqnPrefix?: unknown;
-      };
-      const prefix = manifest.namespace?.prefix ?? manifest.fqnPrefix;
+      } | null;
+      const prefix = summary?.namespace?.prefix;
       if (typeof prefix !== 'string') {
         return undefined;
       }
-      const derivedFrom = manifest.namespace?.derivedFrom;
+      const derivedFrom = summary?.namespace?.derivedFrom;
       return typeof derivedFrom === 'string' ? { prefix, derivedFrom } : { prefix };
     } catch {
-      // A manifest being written or broken locks nothing; the build checks it again.
+      // A summary being written or broken locks nothing; the build checks it again.
       return undefined;
     }
   }
