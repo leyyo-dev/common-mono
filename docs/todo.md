@@ -968,9 +968,16 @@ attached like a data source, several by name; queue and entity move onto it, ent
     ascending one.
   - SQL Server and Oracle: the descending plans (`record-t87`), `record-t90` and `record-t92` were
     not run on a server; the statements are the same code.
-  - The stores on `@leyyo/document` still end a descending order with the key ascending
-    (Firestore's own sort excepted): take the rule in document-mono, then make `record-t61` strict
-    again.
+  - The stores on `@leyyo/document`: the key runs with the last order term there too
+    (document-mono, 2026-12-24, by proposal; design section 13). Left: raise the floors in
+    record-mono and make `record-t61` strict; Couchbase, Cosmos DB and CouchDB were not run for it
+    (Cosmos: a container with a composite index `(path DESC, k ASC)` needs `(path ASC, k ASC)`
+    instead); DynamoDB orders nothing in the table.
+  - To decide: `ensureIndex` of MongoDB and Couchbase makes no index that ends with the key (`_id`,
+    `META().id`), so an ordered page on a declared index still sorts in both directions (with
+    `{..., _id: 1}` a descending page is `IXSCAN backward`, 60 keys read instead of 400, no
+    `SORT`): whether `ensureIndex` adds the key, and what happens to an existing index of that
+    name.
   - Strings sort by their first 250 characters (MySQL, SQL Server) or 1000 bytes (Oracle). Oracle
     picks an index only with histograms on its hidden columns, and its drift check does not compare
     paths.
