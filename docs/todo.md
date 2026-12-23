@@ -541,12 +541,6 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
 - [error-1][acc] Add Rollbar `@leyyo/error-rollbar` (`rollbar`, the item API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-2][acc] Add Bugsnag (SmartBear Insight Hub) `@leyyo/error-bugsnag` (`@bugsnag/js`, the event API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-3][acc] Add Honeybadger `@leyyo/error-honeybadger` (`@honeybadger-io/js`, the notice API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
-- [error-56][low] Run `@leyyo/error-airbrake` and `@leyyo/error-exceptionless` (built 2026-12-23, tried on
-  a fake HTTP server only) against real servers: add `ly-errbit` (`errbit/errbit`, on `ly-mongo`,
-  host port 38087) and `ly-exceptionless` (`exceptionless/exceptionless`, amd64, host port 35200) to
-  leyyo/docker-compose, then run the live tests error-t46 and error-t53. Not checked yet: that Errbit
-  takes the key as a Bearer header, and the read-back calls of both tests, which were written from
-  memory.
 
 - [error-5][acc] Add Raygun `@leyyo/error-raygun` (`raygun`, the crash reporting API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-6][acc] Add AppSignal `@leyyo/error-appsignal` (`@appsignal/nodejs`, its error reporting without its own instrumentation) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
@@ -888,12 +882,12 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
 
 #### Keys
 
-- [protect-115][low] Run the master-key drivers against real services (`@leyyo/protect-aws`, `-gcp`, `-azure`,
-  `-vault`, built 2026-12-23 and tried only on fakes that encode what the driver assumes of each
-  service): add `ly-vault` (or OpenBao) to leyyo/docker-compose and `kms` to the `SERVICES` of
-  `ly-localstack`, then give `protect-vault` and `protect-aws` real-server tests; Cloud KMS and Key
-  Vault need accounts. Also: KMS-sized `masterId` and `wrapped` values through `@leyyo/protect-sql`
-  and `@leyyo/protect-entity` on real databases, and the CRC32C fields of Cloud KMS.
+- [protect-115][acc] Run the remaining KMS drivers of protect-mono against real services (Vault is
+  done on `ly-vault`, 2026-12-23, and it showed a defect the fakes hid): `@leyyo/protect-aws` on
+  LocalStack KMS (encryption context, wrong context refused, key by ARN) once `ly-localstack`
+  starts again: it stops with "License activation failed" and needs `LOCALSTACK_AUTH_TOKEN` in
+  `test-containers/.env` of leyyo/docker-compose, then a recreate (`kms` is in its `SERVICES`
+  since 2026-12-23); `@leyyo/protect-gcp` and `@leyyo/protect-azure` on accounts.
 
 - [protect-4][nth] Purge keys that are expired and revoked for a set time (`keyRing.purge(before)`),
   with a report of what it would delete first.
