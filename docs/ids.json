@@ -30,7 +30,7 @@
   "migrate": 43,
   "mqtt": 374,
   "newsql": 154,
-  "nvl": 993,
+  "nvl": 996,
   "orm": 246,
   "outbox": 112,
   "payment": 491,
