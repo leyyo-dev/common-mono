@@ -581,6 +581,17 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
     1–2 ms. The time is 4.6–4.8 times tus (was 5.5–5.8), the CPU 4.3 times (was 5.2), RSS equal or
     under. Left: about 47 ms of CPU per chunk above tus.
 
+  - 2026-12-23, profiled in file-mono (`workspaces/chunked-files/bench/upload.bench.ts`; core
+    2.0.276, server 2.0.141, bucket-fs 2.0.32, 24 chunks of 8 MiB, loaded machine): 62 ms of CPU a
+    chunk, a small request waits 7 ms. Cut in file-mono: parts read straight into their buffer
+    (`ChunkStore.read`) and a write per batch in `appendStream`: 54 ms (-14 %), wait unchanged.
+    Left, in `@leyyo/bucket-fs` (measured on a patched copy; being built): hash a part off the
+    event loop in `writePart` (wait 7.0 -> 1.2 ms, 50 -> 44 ms); copy the parts in pieces of 1 MiB
+    in `completeParts` (completion of 192 MiB 380 -> 225 ms); `putPart` promises not to keep the
+    bytes, then `partCutter` reuses its buffer (-6.5 %, -50 MiB of RSS). Both bucket changes: 40 ms
+    and a wait of 1.1-1.5 ms. What stays is structural: every byte is written twice (part, then
+    object) against tus's one appended file, and the major GCs of the buffers.
+
 #### Impala products (user, 2026-12-03)
 
 - Measured with the sample's store (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): tus is about five times faster (1000 MB in 942 ms against 5.3 s; per 8 MiB chunk about 44 ms and 80 ms of CPU against 8 ms and 16 ms) and 117–129 MiB lower at the peak; find where the time of a chunk goes (copies, the checksum, the store's writes).
@@ -684,8 +695,11 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     the notifications inbox in `@leyyo/entity`, `configChanges.audit`, the config client and its
     test server, the i18n publisher, the error tracker drivers and analytics sinks as optional
     hook fillers, the scheduler's run history.
-  - Doctor of the cli (cli-925, built): it does not see `CALLER_IP_TRUSTED_PROXIES` given in a
-    config file or preset, nor a `@leyyo/caller-ip` loaded only through another package.
+  - Doctor of the cli (built 2026-12-23: config files, presets and packages loaded through
+    another package are read without running the project): a config-file value given by section
+    path is "not seen statically"; mapping it needs the section path and the `@ConfigKey` name of
+    config fields in the manifest of `@leyyo/cli-build`. Run only on generated projects with
+    hand-made `node_modules`.
   - Not tested: a late hub with the real socket libraries and lazy controllers; a late hook that
     is only a connection's own; a declared writer evicted from a bounded cache; the endpoint
     sources on real brokers.
@@ -925,9 +939,15 @@ attached like a data source, several by name; queue and entity move onto it, ent
   - The migrate hosts of columnar, graphdb, timeseries, vector and widecolumn only warn: they have
     one pass and no late pass as sql, document and search have, so a source attached between the
     migrate and the seed pass gets its seeds unmigrated.
-  - Still silent for a store attached late: outbox, lock, protect-sql,
-    delayed, the file hooks and the flow engine host. A layer attached before its source in a
-    later hook keeps a connection of its own.
+  - Still silent for a store attached late: the file hooks. Opened as it is attached since
+    2026-12-23 (fakes and memory stores only): lock (`LockHost.startLate`), protect-sql
+    (`SqlKeyStoreHost.prepareLate`), delayed (a `main` attached after a start that found nothing),
+    the flow engine's run store (`FlowEngineHost.openLate`); outbox did so already and now makes
+    the table of a late outbox where the schema on start says so. Left: delayed states no drain
+    budget (`drainNeeds`) for a runner started late and starts none for the memory `main` a first
+    use makes after the start; a flow call in the same turn as the late attach of its run store
+    does not wait for the opening; protect-entity was not looked at. None of the five keeps a
+    connection of its own for a layer attached before its source.
   - entity-mono's schema host makes a late pass at ready and verify and warns
     `leyyo.entity.schema.late-source` for what comes while the application runs (built 2026-12-23,
     on SQLite only); in a schema task a late store still stops `applyEarly`; not verified with the
