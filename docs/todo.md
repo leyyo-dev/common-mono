@@ -794,15 +794,36 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 - [payment-14][low] Add marketplaces and split payments (Stripe Connect, Adyen for Platforms, PayPal
   partner payments, Mangopay, Craftgate and iyzico sub-merchants).
-- [payment-15][low] Add disputes to the drivers left: Mollie (its `chargeback.*` / `dispute.*` events are in
-  beta, on request), Mercado Pago, iyzico, Craftgate, PayTR, Amazon Pay, WeChat Pay, and reading and
-  answering for Adyen (its Disputes API is another service and key) (built 2026-12-19, payment 0.1.39:
-  `getDispute`, `answerDispute`, dispute events; Stripe, Checkout.com, Square, Braintree, PayPal,
-  Razorpay, Adyen events, Paddle events; all against fakes only).
-- [payment-16][low] Add saved customers and methods to the drivers left: Adyen, Checkout.com, Mercado Pago,
-  iyzico, and Craftgate (its card API takes the card number, which design decision 4 rules out) (built
-  2026-12-19, payment 0.1.39: `saveCustomer`, `saveMethod`, `listMethods`, `customerId` on `create`;
-  Stripe, Square, Braintree, PayPal methods only, Mollie customers only).
+- [payment-15][low] Disputes, what is left after 2026-12-23 (read and answer: Stripe, Checkout.com, Square,
+  Braintree, PayPal, Razorpay, Amazon Pay; events: Adyen, Paddle, Mercado Pago; all against fakes
+  only). Each point needs an account or a provider's change:
+  - Mollie: its Disputes API and the `chargeback.*` / `dispute.*` events once they leave the private
+    beta (on request today).
+  - Mercado Pago: `get-dispute` once an account shows what `coverage_applied` and
+    `documentation_status` are while a chargeback is open and after it is decided (its guide and its
+    reference disagree); answering is files only.
+  - Adyen: accept and defend through its Disputes API (another host, documents under a defense
+    reason code, no read of a dispute; its live address is not in its docs).
+  - Amazon Pay: check on a sandbox account that an accept takes `resolution: BuyerWon` and a text of
+    the evidence type `Other`, and whether the `ObjectId` of a `CHARGEBACK` notification is the
+    dispute's id (then add the dispute event).
+  - iyzico, PayTR: no dispute API or notification in their docs. Craftgate: its docs need a login.
+    WeChat Pay: consumer complaints are no disputes; nothing to build.
+
+- [payment-16][low] Saved customers and methods, what is left after 2026-12-23 (built: Stripe, Square,
+  Braintree, PayPal methods, Mollie customers, Checkout.com, Adyen methods under the merchant's own
+  shopper id, Mercado Pago customers and cards; all against fakes only):
+  - iyzico: listing and deleting stored cards and paying with `cardUserKey` / `cardToken`, once
+    iyzico documents saving a card through its Checkout Form (on request today; its card storage
+    call takes the card number, design decision 4).
+  - Craftgate: nothing while its card API takes the card number (decision 4).
+  - Adyen: read the `recurring.token.created` webhook in `verify`, so a card stored with a payment
+    (`storePaymentMethod`) is known without `native`.
+  - Checkout.com: the fields of a merchant-initiated payment (`payment_type`, `merchant_initiated`,
+    `previous_payment_id`) for a saved instrument.
+  - To check on accounts: Checkout.com's `customer_email_already_exists`; the error answers of
+    Adyen's `/storedPaymentMethods`; Mercado Pago's `DELETE /v1/customers/{id}` (in its SDK, not in
+    its reference) and the body of its customers errors (code 101).
 
 #### Drivers (2026-11-21)
 
@@ -819,8 +840,14 @@ attached like a data source, several by name; queue and entity move onto it, ent
 - [payment-23][acc] `@leyyo/payment-razorpay`: Orders with a `client` action for `checkout.js`, and its S2S
   payment APIs if they open without Razorpay's approval; check three-decimal currencies (KWD, BHD,
   OMR) on a test account. (the user, 2026-12-02: acc, needs a Razorpay test account)
-- [payment-24][low] `@leyyo/payment-mercadopago`: the identification types of each country for
-  `nationalId`, and its newer Orders API (`/v1/orders`).
+- [payment-24][low] `@leyyo/payment-mercadopago`: its newer Orders API (`/v1/orders`: `create` with
+  `transactions.payments`, Checkout Pro as an order with `checkout_url`, `capture`, `cancel`,
+  `refund`, the `order` webhook, `errors[{ code, message }]`), as a second API of the driver beside
+  the Payments API, which Mercado Pago calls legacy but keeps running. Its docs disagree in places
+  (what `reimbursed` means, `canceled` or `canceled_transaction`), so the status table needs a test
+  account. (The identification type of `nationalId` is built, 2026-12-23: the option
+  `identificationType`.)
+
 - [payment-26][acc] `@leyyo/payment-craftgate`: check on a sandbox account what its login-only docs hide
   (the statuses of errors, the unit of `eventTimestamp`, `payloadId` of each event, `returnBackUrl`,
   the unit of `ttl`, the page language, cancel through the refund API, a partial `paidPrice` on
