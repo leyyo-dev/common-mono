@@ -714,8 +714,18 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
   services, so it waits for a need.
 - [mqtt-4][np] **Broker on MQTT 5**: Aedes speaks MQTT 3.1 and 3.1.1 only; when it supports MQTT 5, the
   in-process tests cover the headers too.
-- [mqtt-5][low] **Broker clustering**: Aedes keeps its subscriptions and retained messages in memory;
-  several pods need `aedes-persistence-redis` and `mqemitter-redis`, on `@leyyo/cache-redis`.
+- [mqtt-324][low] Finish the clustered embedded broker (`@leyyo/mqtt-aedes-redis`, built 2026-12-23 on
+  `@leyyo/cache-ioredis`, tried on one Redis): a health check for its three Redis connections (a
+  loss is only logged), a run on Redis Cluster and Sentinel (refused today,
+  `leyyo.mqtt.aedes-redis.topology`), and a test of what fails while Redis is away. Retained
+  messages, sessions and wills live only in Redis; whether Leyyo offers a durable persistence of
+  its own is the user's to decide.
+
+- [cache-207][low] Map the error of `CacheIoredis.connect()` on an unreachable server: it rejects with
+  ioredis's raw `Connection is closed.`, while a command gives `CacheUnavailableError` (found
+  2026-12-23, cache-ioredis 2.0.28); check `CacheRedis.connect()` and the other drivers in the same
+  round.
+
 - [mqtt-6][nth] **A connection inside the broker**: services in the same process as the broker connect
   over TCP today; a driver on the broker's own `publish` / `subscribe` would skip the socket.
 
