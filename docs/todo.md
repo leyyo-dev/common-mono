@@ -724,9 +724,7 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     manifests of older builds stay "not seen statically" until their next publish). To decide:
     whether `CallerIpConfig` (caller-mono), `PropagationConfig` and `LogConfig` (core) get a
     `path` and `@ConfigKey`; without them no file fills `CALLER_IP_TRUSTED_PROXIES`,
-    `PROPAGATION_MAX_BYTES` or `LOG_LEVELS_CALL` by section path. Left: `dependencyManifests` of
-    `@leyyo/cli-manifest` throws on a manifest that is no JSON, and doctor fails with it; doctor's
-    run time (about 11 s on cli-mono) is not `staticProject`'s (about 1 %): measure where it goes.
+    `PROPAGATION_MAX_BYTES` or `LOG_LEVELS_CALL` by section path.
   - Not tested: a late hub with the real socket libraries and lazy controllers; a late hook that
     is only a connection's own; a declared writer evicted from a bounded cache; the endpoint
     sources on real brokers.
