@@ -328,9 +328,8 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [cli-1][low] Generate the hand-written units (`defineUnit`) of `@leyyo/build` from the manifest too
   (user, 2026-11-06); a `@Lazy()` class already gets its unit from `leyyo gen`'s
   `leyyo.lazy.gen.ts` (common-1475, 2026-11-27).
-  - Needs the user (2026-12-19): nothing says which classes form a unit. Proposed:
-    `@Lazy({ unit: 'RentalsUnit' })` groups classes and `leyyo gen` writes one `defineUnit` per name
-    into `leyyo.lazy.gen.ts`; without the option nothing changes.
+  - Decided (the user, 2026-12-23): `@Lazy({ unit: 'RentalsUnit' })` groups classes and `leyyo gen` writes one `defineUnit` per name into `leyyo.lazy.gen.ts`; without the option nothing changes.
+
 - [cli-2][nth] Port what is left of the legacy `@leyyo/leyyo-cli`: the package.json rule engine
   (`apply`; the rules and their sessions do it now), `init`, `assets` (`copy-assets.cjs`), `minify`
   (terser, javascript-obfuscator) and the changelog writer.
@@ -377,11 +376,7 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [cli-31][low] Let applications write CLI commands on the DI container (a command stereotype with
   typed options from a DTO, run as `node dist/main.js <command>`), as nest-commander does; the
   arguments of `leyyo` itself are parsed by hand (`workspaces/base/src/commands.ts` near 1144).
-  - Needs the user (2026-12-19): core's `tasks` reads its request only from `LEYYO_TASK`, so this
-    needs a core change. Does the command stereotype live in `@leyyo/core` beside `tasks`, or in a
-    new `@leyyo/cli-command`? Proposed: in core, `@Command({ name, description, options: Dto })`
-    resolved from the container and registered as a task, argv cast through the DTO; cli-mono then
-    adds `leyyo g command` and the manifest listing.
+  - Decided (the user, 2026-12-23): in core, `@Command({ name, description, options: Dto })` resolved from the container and registered as a task, argv cast through the DTO; cli-mono then adds `leyyo g command` and the manifest listing.
 
 #### AI-assisted development (user, 2026-11-22)
 
@@ -460,8 +455,9 @@ application attaches, tied to records; see its `docs/design.md`.
 - [cli-706][low] Decide whether the start of an application lists its routes (nvl-t135): it
   shows only a count, where NestJS logs a line per route. The manifest part is done (2026-12-16,
   cli-manifest 2.0.93: `dist/leyyo.manifest.json` lists the routes of the rules a controller
-  extends); `leyyo list routes` reads them. Needs the user's decision: a line per route at start
+  extends); `leyyo list routes` reads them. The choice was: a line per route at start
   (noise in production logs) or only on a developer machine.
+  - Decided (the user, 2026-12-23): a line per route only on a developer machine; elsewhere the count.
 
 ### doc
 
@@ -533,13 +529,7 @@ those with an SMTP host. Each becomes a driver once its cloud publishes a send A
 Postponed on 2026-11-01 while designing (see `design.md`).
 
 - [entity-746][acc] Run `recordStoreSuite` of `@leyyo/record-testing` and the feature store suites on it (webhook, lock, caller idempotency and sessions, scheduler, delayed, file-chunked, flow) on Cosmos DB, Firestore and DynamoDB once an account is at hand (`DOCUMENT_COSMOS_*`, the Firestore and DynamoDB keys); memory, PostgreSQL, MySQL, SQL Server, Oracle, MongoDB and Couchbase pass (2026-12-02). Then drop their "not yet run" notes in the READMEs of the record stores. (Was entity-712.)
-- [entity-987][low] Confirm the shape of `@leyyo/entity-trash` 0.1.0 (experimental, built 2026-12-19
-  without a written design beyond "a workspace of its own"): `EntityTrash` is an `EntityLoop` beside
-  the worker, whose own purge stays on by default (`purgesTrash`); search tombstones are purged after
-  `SearchTombstoneSettings.retentionDays`, default 7; the order of search writes is a lock per record
-  (`searchWriteTurn()` of `@leyyo/entity-trash/lock`, `waitMs` 10 s, `leaseMs` 30 s), not external
-  versioning (2 of the 18 engines have it).
-  - Needs the user: the defaults (7 days, both purges on) and the lock over versioning.
+
 - [entity-648][low] Decide the edge side of entity-mono's loops and stores (2026-11-28:
   `connectionScope` and `EntityLoop.tick` on `scheduledRounds` are built): under
   `isolateBackgroundWorkHost`, should started loops (outbox relay, trash purge) still run their own
@@ -572,16 +562,15 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
   2026-12-19 (`entity` > `history` > FQN > field, entity 2.0.123; history-mono's `HistoryReveal`
   reads the old one text as a fallback), so a swap is only possible with history values written
   before that day.
-  - Needs the user (2026-12-19): remove both fallbacks outright? Proposed: yes, leyyo is unpublished
-    and only development data predates the change.
+  - Decided (the user, 2026-12-23): remove both fallbacks outright; leyyo is unpublished and only development data predates the change.
+
 - [entity-731][low] Decide whether the texts by field of a search (`{index}_fields`) are written
   always or only with a warning: today only while a security package is installed
   (`fieldGuard.hasHook`). The rest is built (2026-12-19, entity 2.0.123: a multi-word text of a
   caller with hidden fields is searched word by word, at most 8 words, candidates from the first
   1000 documents of the rarest word; a field-limited query in `@leyyo/search` would do it in one
   search).
-  - Needs the user (2026-12-19). Proposed: keep it, and log one developer warning when a narrowed
-    search meets an entity whose records have `parts: 0`, pointing to `repo.reindex()`.
+  - Decided (the user, 2026-12-23): keep it as it is, and log one developer warning when a narrowed search meets an entity whose records have `parts: 0`, pointing to `repo.reindex()`.
 
 #### Impala products (user, 2026-12-03)
 
@@ -603,8 +592,8 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 - [entity-778][low] Write several records in one transaction, and change many records in one write (nvl-t647, nvl-t649): after a failed second write the first stays with its history entry; a discount is a loop of `update`.
-  - Needs the user (2026-12-19), new API. Proposed: `repositories.transaction(async (tx) => ...)`
-    over one store, and `repo.updateMany(filter, patch)` as a bulk job with one event per record.
+  - Decided (the user, 2026-12-23): `repositories.transaction(async (tx) => ...)` over one store, and `repo.updateMany(filter, patch)` as a bulk job with one event per record.
+
 - [entity-779][low] Decide what the history keeps of a changed field without `@InHistory` (nvl-t645): it is named in `fields` with no values, and the created entry leaves it out.
   - Proposed (2026-12-19): keep naming it in `fields` without values (it says "changed" without
     leaking) and leave `record-created` as it is.
@@ -739,10 +728,11 @@ See `common-mono/docs/security-review-2026-11.md`.
 ##### From the notes (user, 2026-11-17)
 
 - [legacy-4][low] ssh: a timed-out exec keeps running on the server (`ssh/src/ssh.ts` near 578 closes the
-  channel). Needs the user (2026-12-16): ssh2 sends no `signal('KILL')` once the command's stdin
+  channel). Found 2026-12-16: ssh2 sends no `signal('KILL')` once the command's stdin
   ended (`Channel.signal` checks `writable`), and every exec ends its stdin; the ways are ssh2's
   private `_client._protocol.signal`, or a pty (`pty: true`, so the server hangs the command up,
   but stdout and stderr merge). `shellQuote` is exported since legacy-ssh 2.0.21.
+  - Decided (the user, 2026-12-23): ssh2's private `_client._protocol.signal`.
 
 ### llm
 
@@ -862,8 +852,8 @@ attached like a data source, several by name; queue and entity move onto it, ent
   Billing, Mollie subscriptions, and the billing services Chargebee, Recurly, Zuora, Maxio,
   Lago, Orb and Polar (plans, trials, coupons, invoices, dunning), as an area of its own.
 - [payment-13][low] Add payouts (Stripe payouts, PayPal Payouts, Adyen transfers, Razorpay X).
-  - Needs the user (2026-12-19): is a payout "pay a third party" (PayPal Payouts, Razorpay X) or
-    "settle my balance" (Stripe payouts)? Proposed: third parties only, in a package of its own.
+  - Decided (the user, 2026-12-23): third parties only (PayPal Payouts, Razorpay X), in a package of its own; settling the own balance (Stripe payouts) is left out.
+
 - [payment-14][low] Add marketplaces and split payments (Stripe Connect, Adyen for Platforms, PayPal
   partner payments, Mangopay, Craftgate and iyzico sub-merchants).
 - [payment-15][low] Add disputes to the drivers left: Mollie (its `chargeback.*` / `dispute.*` events are in
@@ -891,9 +881,8 @@ attached like a data source, several by name; queue and entity move onto it, ent
   the currency to `merchantAccountId`; the config shape is the user's), and the mapping of
   `transaction_settled`, `transaction_settlement_declined` and `transaction_disbursed` (`verify`
   built 2026-12-18).
-  - Needs the user (2026-12-19): the config shape; the event mapping is built. Proposed:
-    `merchantAccounts: { EUR: 'id', USD: 'id' }`, env `PAYMENT_BRAINTREE_MERCHANT_ACCOUNTS=EUR:id,USD:id`,
-    `currency` + `merchantAccountId` stay the default pair, a currency outside the map is refused.
+  - Decided (the user, 2026-12-23): `merchantAccounts: { EUR: 'id', USD: 'id' }`, env `PAYMENT_BRAINTREE_MERCHANT_ACCOUNTS=EUR:id,USD:id`, `currency` + `merchantAccountId` stay the default pair, a currency outside the map is refused.
+
 - [payment-23][acc] `@leyyo/payment-razorpay`: Orders with a `client` action for `checkout.js`, and its S2S
   payment APIs if they open without Razorpay's approval; check three-decimal currencies (KWD, BHD,
   OMR) on a test account. (the user, 2026-12-02: acc, needs a Razorpay test account)
@@ -948,11 +937,8 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
   format with the KMS key in `masterId`. See `design.md` section 8.
 - [protect-3][low] Authenticate the revocation in the store (a MAC of `revokedAt` by the master key), so
   someone who may write the store cannot lift a revocation.
-  - Needs the user (2026-12-16): a MAC (or rewrapping with `revokedAt` in the binding of
-    `_binding`) catches a removed `revokedAt`, but not a writer who puts back the whole record of
-    before the revocation (the old `wrapped` stays valid under the master key). Against that only a
-    new master key after a revocation (`rewrap`), or a signed list of the revoked ids checked against
-    something the store cannot write, helps. Pick one.
+  - Decided (the user, 2026-12-23): a writer of the store must not be able to lift a revocation, also not by putting the old record back; the MAC alone is not enough.
+
 - [protect-4][nth] Purge keys that are expired and revoked for a set time (`keyRing.purge(before)`),
   with a report of what it would delete first.
 
@@ -991,9 +977,7 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
 #### Texts
 
 - [rule-5][low] Add the texts in other languages.
-  - Needs the user (2026-12-19): which languages, and who checks the translations? Every workspace
-    has only `en.json` (txt.1.1). Proposed: `tr.json` first, with a test that each language file has
-    the keys of `en.json`.
+  - Decided (the user, 2026-12-23): English first; other languages wait. Nothing to build until a language is named.
 
 #### Format types (user, 2026-11-15)
 
@@ -1006,11 +990,7 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
   Angular. Another country is another workspace (`rule-de`, ...). Formats shared by countries stay
   generic with a country option (`PostalCode<{ country }>`, `VatNumber`, `PhoneNumber`,
   `Iban<{ countries }>`).
-  - Needs the user (2026-12-19), with the proposals: (1) do `IsTckn` / `Tckn` leave rule-validator and
-    rule-types under a new FQN? Proposed: yes, straight to `leyyo.rule.tr.IsTckn`, no alias (leyyo is
-    unpublished). (2) Does `Tckn` have a canonical pipe? Proposed: no, eleven digits have one form;
-    `Vkn` alike; `MersisNo` only if a spaced or dashed form is taken. (3) Where do the generated tags
-    live? Proposed: in `@leyyo/rule-tr/types`, written by the same `rule-types.cjs` per workspace.
+  - Decided (the user, 2026-12-23): (1) `IsTckn` / `Tckn` leave rule-validator and rule-types, straight to `leyyo.rule.tr.*`, no alias; (2) no canonical pipe for `Tckn` and `Vkn`, `MersisNo` only if a spaced or dashed form is taken; (3) the generated tags live in `@leyyo/rule-tr/types`, written by the same `rule-types.cjs` per workspace.
 
 ### scanner
 
@@ -1145,10 +1125,6 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 #### From the NestJS comparison (user, 2026-11-22)
 
-- [server-436][low] Write `Cache-Status` (RFC 9211) where a cached answer is served (the idempotency store, cache-aside answers) (the user, 2026-12-02: low; ask the user while developing, the user has things to add). Where (the user, 2026-12-02): caller-idempotency for its replays, cache-mono for cache-aside answers.
-  - Needs the user (2026-12-23): both are written already: the replays of caller-idempotency
-    (`idempotency.ts`) and the answers of caller-cache (`response-cache.ts`, with `Age` and `ETag`);
-    what is left is what the user wanted to add.
 - [server-441][low] Give broker and queue messages an absolute deadline when a use needs it: a `deadline` header holding a time (given per publish as an option, never taken over from the call's `callDeadline` on its own, since a job enqueued by a request is meant to outlive it), read at delivery into `callDeadline`, a message past it not run; `Request-Timeout` is the time left when it was written, so read at delivery it would grow by the time the message waited. gRPC is done (grpc 2.0.54). WebSocket is left out (the user, 2026-12-16): the context of `open` lives as long as the connection, and a browser sets no header on the upgrade.
   - Built 2026-12-19: core (`callDeadline.toMessage` / `fromMessage`, header `Deadline` in ISO 8601 UTC) and
     the `deadline` option of queue 2.0.90, mqtt 2.0.76, pubsub 2.0.72 and broker 2.0.87; 2026-12-23:
@@ -1161,6 +1137,10 @@ at startup, also written to `.TODO.md` on a developer machine.
     drops (`dropped` and an own counter), broker dead-letters it untried (`BrokerDeadlinePassedError`;
     a replay leaves late letters in the DLQ). And whether mqtt sets the MQTT 5 Message Expiry Interval
     from the deadline.
+    Proposed (2026-12-23): one rule, a late message is not run, not retried and not dead-lettered; it
+    is acknowledged, logged once and counted as `expired` (queue keeps `failed` with
+    `QueueJobExpiredError` as the final state of the job). Only broker changes. And mqtt sets the
+    Message Expiry Interval on MQTT 5, so the broker drops it itself.
 
 #### Security review (common-221, part 2, 2026-12-02)
 
@@ -1236,8 +1216,7 @@ at startup, also written to `.TODO.md` on a developer machine.
   the workspaces runs out of memory in the lint step. Measured 2026-12-20 (Node 26, 46 workspaces): the
   root lint peaks at 6.4 GB and passes from a heap of 6144 MB in about 28 s; lint per workspace needs
   no heap setting (0.6 GB each) and takes 66 s one after another.
-  - Needs the user: a heap of 8192 in the `lint` scripts (proposed, the smaller change), or lint per
-    workspace.
+  - Decided (the user, 2026-12-23): a heap of 8192 in the `lint` scripts.
 
 #### Impala products (user, 2026-12-03)
 
@@ -1277,11 +1256,6 @@ which`HttpClient`cannot send;`messagebird` npm 4.0.1 unmaintained since 2023-01)
   leyyo/http-mono needs that form as an option; `docs/design.md` decision 15).
 
 #### Drivers (2026-11-22)
-
-- [sms-1107][low] Confirm the shape of the verification area: `/verify` entries in the driver packages
-  instead of new packages, the area key `smsverify` (no dash, for the metric names), a wrong code as an
-  answer (`pending`, `failed`, `expired`) and never an error.
-  - Needs the user: built so on 2026-12-20; say if packages of their own or another key are wanted.
 
 - [sms-19][low] Move `@leyyo/sms-mobildev` to Mobildev's JSON API (`/v1/transactional/send`, an API
   key and an HMAC-SHA256 signature in `X-Signature`, a `signer` of `HttpClient`) once Mobildev
