@@ -1019,14 +1019,16 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 #### From the audit (user, 2026-11-16)
 
-- [server-34][low] Finish the **platform catalog** in the CLI (`@leyyo/platform` with `platformCatalog`,
-  the presets `@leyyo/platform/fly`, `/heroku`, `/railway`, `/render` and the start warning
-  `leyyo.platform.preset.missing` are done, 2026-12-17): `leyyo doctor` runs the same check from
-  `platformCatalog` and reminds of `CALLER_IP_TRUSTED_PROXIES`, `leyyo new --platform fly` writes the
-  preset import (leyyo/cli-mono). Decide with the user: the presets name only the client header,
-  since none of Fly, Heroku, Railway and Render publishes the address range of its proxy, so until
-  a deployment sets `CALLER_IP_TRUSTED_PROXIES` the caller is the proxy; and whether Express,
-  Fastify, Koa, Hono and Elysia import `@leyyo/platform` too (only `@leyyo/server-node` does).
+- [server-34][low] Decide the two open points of the **platform catalog** (`@leyyo/platform`, its
+  presets, the start warning, `leyyo doctor`'s check and `leyyo new --platform` are built,
+  2026-12-23): the presets name only the client header, since none of Fly, Heroku, Railway and
+  Render publishes the address range of its proxy, so until a deployment sets
+  `CALLER_IP_TRUSTED_PROXIES` the caller is the proxy; and whether Express, Fastify, Koa, Hono and
+  Elysia import `@leyyo/platform` too (only `@leyyo/server-node` does, so the start warning runs
+  only there). Beside them: the header a preset names is read only by `@leyyo/caller-ip`, which no
+  template installs, and `PlatformEntry` could carry the deployment file names the CLI keeps in a
+  table of its own today.
+
 - [server-505][nth] Add **UpCloud** to the platform catalog (server-34; the user, 2026-12-07): no
   serverless product (no functions, no serverless containers, per a 2026-10 review; upcloud.com
   refused the check), so `@leyyo/server-node` in a container on Cloud Servers or Managed Kubernetes;
