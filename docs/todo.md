@@ -1616,9 +1616,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
 
 #### Later
 
-- [websocket-3][low] Socket.IO long polling: needs the HTTP provider to hand on the raw requests of its path
-  too.
-
 ### widecolumn
 
 - [widecolumn-1][low] **Versions and timestamps**: reading older versions of a cell, writing with a timestamp,
