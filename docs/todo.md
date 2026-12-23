@@ -597,9 +597,16 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
     upload): 35-39 ms of CPU per 8 MiB chunk in file-mono's bench (62 at the start), a small
     request waits about 2 ms (7 before), RSS 283-310 MiB (355-384). What stays is structural, not
     a cut: with a folder store and a folder bucket every byte is written three times (chunk file,
-    part file, object), tus once. Left: vs-nestjs measures against tus again (tus 14 ms); decide
-    whether a path without the chunk store in between (a chunk straight to the bucket) is worth a
-    design.
+    part file, object), tus once.
+
+  - 2026-12-24, measured by the comparison (core 2.0.277, file-chunked 0.2.30, file-chunked-files
+    0.1.9, bucket-fs 2.0.34; load 3-4, three runs): Leyyo 1.1 / 2.3 s for 500 MB / 1 GB with
+    1.7 / 3.7 s of CPU (about 28-31 ms per 8 MiB chunk), RSS 261 / 325 MiB, a small request waits
+    1 ms; tus 387 / 769 ms, CPU 791 ms / 1.6 s (about 13 ms per chunk), RSS 368 / 412 MiB, 2 ms.
+    Wait and memory are ahead of tus; the time is about 3.0 times tus (was 4.6-4.8), the CPU
+    about 2.2 times (was 4.3).
+  - To decide: whether a path without the chunk store in between (a chunk straight to the bucket)
+    is worth a design; it is the only large cut left.
 
 #### Impala products (user, 2026-12-03)
 
