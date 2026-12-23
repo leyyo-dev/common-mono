@@ -651,11 +651,6 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
   - Compare the migrated table with the schema step's on PostgreSQL too (history-t79 compares on
     SQLite), and answer a table of an older shape with a developer error when `SCHEMA_ON_START` is
     on.
-- [entity-1014][low] Hand the event id to an in-process `OutboxHandler` of the entity outbox relay
-  (`handle(topic, data)` gets none; the broker path carries `event-id`), so `HistoryRecorder` of
-  `@leyyo/history-store` takes it instead of the key of the event's fields: today a record removed
-  and created again under the same id with repeating revisions keeps only the first such event
-  (found 2026-12-23).
 
 ### http
 
