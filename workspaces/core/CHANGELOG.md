@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.276 (2026-12-23)
+
+a refused call is quiet on the defaults again; the frame is read once per context write, invoke takes an after, the attach guard reads call sites (server-532, server-533)
+
 ## 2.0.275 (2026-12-23)
 
 a blank reason option no longer hides the reason of the variable; a memory store is checked however it was attached (prd.12)

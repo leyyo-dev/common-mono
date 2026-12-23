@@ -2,7 +2,7 @@ import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { asl, systemInfo, testResets } from '@leyyo/core';
 import { testMatch } from '@leyyo/core/testing';
-import { viaHeader, virtualCallHeaders } from '@leyyo/common-http';
+import { httpPrefer, viaHeader, virtualCallHeaders } from '@leyyo/common-http';
 
 afterEach(async () => {
   await testResets.$testRun();
@@ -54,5 +54,29 @@ describe('Via header', () => {
     const outside: Record<string, string> = {};
     viaHeader.toHeaders(outside);
     testMatch.same(outside, { Via: own });
+  });
+  test('[common-t2101] Via and Prefer are read from names of any case and from lists; nothing outside a call', () => {
+    asl.run('http', () => {
+      viaHeader.fromInbound({ viA: ['1.0 fred', '1.1 gw'], vib: '1.1 no', accept: 'a' });
+      testMatch.same(viaHeader.hops, [
+        { protocol: '1.0', by: 'fred' },
+        { protocol: '1.1', by: 'gw' },
+      ]);
+      httpPrefer.fromInbound({ PREFER: 'respond-async', prefer: ['return=minimal'], prefes: 'x' });
+      assert.equal(httpPrefer.has('respond-async'), true);
+      assert.equal(httpPrefer.valueOf('return'), 'minimal');
+    });
+    asl.run('http', () => {
+      // A name without a value is skipped; the next spelling is read.
+      viaHeader.fromInbound({ Via: undefined, via: '1.1 gw' });
+      testMatch.same(viaHeader.hops, [{ protocol: '1.1', by: 'gw' }]);
+      httpPrefer.fromInbound({ Prefer: undefined, accept: 'a' });
+      assert.equal(httpPrefer.has('return'), false);
+    });
+    // Outside a call nothing is kept and nothing is thrown.
+    viaHeader.fromInbound({ via: '1.1 gw' });
+    httpPrefer.fromInbound({ prefer: 'return=minimal' });
+    testMatch.same(viaHeader.hops, []);
+    assert.equal(httpPrefer.has('return'), false);
   });
 });

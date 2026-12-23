@@ -2043,6 +2043,60 @@ describe('stopping a call (common-146)', () => {
     assert.ok(line.includes('"recordedAs":"leyyo.core.ConflictError"'), line);
   });
 
+  test('[common-t2096] a call whose caller went away writes no finished line at info on the defaults', async () => {
+    const records = logger.$testCapture();
+    config.load({
+      sources: [
+        {
+          name: 'env',
+          keys: () => ['LOG_LEVEL'],
+          get: (key) => (key === 'LOG_LEVEL' ? 'info' : undefined),
+        },
+      ],
+    });
+    @Controller()
+    class LeftController {
+      @Post('/rethrows')
+      @RawInput()
+      @Output('undefined')
+      rethrows(_input: undefined, ctx: HandlerContext): Promise<void> {
+        // The handler passes the leaving on as it is: the reason of its signal.
+        return new Promise((_resolve, reject) => {
+          ctx.signal.addEventListener('abort', () => {
+            reject(ctx.signal.reason as BaseError);
+          });
+        });
+      }
+
+      @Post('/fails')
+      @RawInput()
+      @Output('undefined')
+      fails(_input: undefined, ctx: HandlerContext): Promise<void> {
+        // An outgoing call canceled with the caller: an error without a status.
+        return new Promise((_resolve, reject) => {
+          ctx.signal.addEventListener('abort', () => {
+            reject(new BaseError('the outgoing call was canceled'));
+          });
+        });
+      }
+    }
+    // The transport aborts the call when the client went away (a 400, as `ClientGoneError` is).
+    const leave = (ctx: HandlerContext): void => {
+      setTimeout(() => {
+        ctx.$leyyo.abort(new BaseError('client gone', { $status: 400 }));
+      }, 1);
+    };
+    testMatch.like(await plan('rethrows', LeftController).invoke(undefined, leave), {
+      ok: false,
+      status: 400,
+    });
+    testMatch.like(await plan('fails', LeftController).invoke(undefined, leave), {
+      ok: false,
+      status: 500,
+    });
+    testMatch.same(records, []);
+  });
+
   test('[common-t670] after a timeout the call-scoped instances are released only once the handler ended', async () => {
     const events: string[] = [];
     @Injectable({ scope: 'call' })

@@ -146,8 +146,13 @@ export class HandlerContext implements HandlerCall {
     if (this._locals.has(key)) {
       return this._locals.get(key) as T;
     }
+    // The values of the context itself exist only after a `set` without a call scope: with none,
+    // the scope answers in one read, active or not (server-532).
+    if (this._values === undefined) {
+      return callScope()?.find(key);
+    }
     const scope = activeScope();
-    return scope === undefined ? (this._values?.get(key) as T | undefined) : scope.find(key);
+    return scope === undefined ? (this._values.get(key) as T | undefined) : scope.find(key);
   }
 
   /**

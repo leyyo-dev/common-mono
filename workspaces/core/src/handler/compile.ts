@@ -159,8 +159,17 @@ export interface HandlerPlan {
    * around the handler → output cast → response pipes → serialization. Never throws: errors
    * become an error result. A call made to only check (`ctx.$leyyo.validateOnly()` in `prepare`)
    * ends after the input checks, with no body. `prepare` lets the transport put its own data into the context.
+   * `after` lets it read what the call left in its context (a language a middleware set, a
+   * preference it applied): it runs once in the call's context when the call ended, after its
+   * outcome is written and before `invoke` answers (of a streamed answer: before the stream is
+   * read), so the transport need not enter the context again for it. What it throws is logged,
+   * never thrown.
    */
-  invoke(raw: unknown, prepare?: (ctx: HandlerContext) => void): Promise<InvokeResult>;
+  invoke(
+    raw: unknown,
+    prepare?: (ctx: HandlerContext) => void,
+    after?: (ctx: HandlerContext) => void,
+  ): Promise<InvokeResult>;
   /**
    * Runs only the security of a call, before the transport accepts it (websocket-167): the
    * enrichers of the request stage, then the request checks tagged `security` (`@Authenticate`,
@@ -644,15 +653,15 @@ export function compileHandler(
         }
       });
     },
-    invoke(raw, prepare) {
+    invoke(raw, prepare, after) {
       // With a call scope (async local storage), the whole call runs in its own context, or in
       // the open one of its kind with `joinScope`.
       const scope = callScope();
       const isJoining =
         options.joinScope === true && scope?.isActive === true && scope.kind === context;
       return isJoining
-        ? invokeCall(shared, raw, prepare, true)
-        : runInScope(context, () => invokeCall(shared, raw, prepare, false));
+        ? invokeCall(shared, raw, prepare, after, true)
+        : runInScope(context, () => invokeCall(shared, raw, prepare, after, false));
     },
   };
 }
@@ -683,6 +692,7 @@ async function invokeCall(
   shared: HandlerShared,
   raw: unknown,
   prepare: ((ctx: HandlerContext) => void) | undefined,
+  after: ((ctx: HandlerContext) => void) | undefined,
   isJoining: boolean,
 ): Promise<InvokeResult> {
   const { context, cls, member, where, options, log } = shared;
@@ -691,11 +701,12 @@ async function invokeCall(
   // A call owns the call-scoped instances of its context unless the context has them already:
   // a transport that opened the context itself (a message, an operation) and joins it here
   // gets them per call; the resolvers of one GraphQL operation share the operation's.
+  const isScoped = scope?.isActive === true;
   const calls =
-    scope?.isActive === true && (!isJoining || scope.find(CALL_INSTANCES) === undefined)
+    isScoped && (!isJoining || scope.find(CALL_INSTANCES) === undefined)
       ? new CallInstances()
       : undefined;
-  if (scope?.isActive === true) {
+  if (isScoped) {
     callHandler.set('name', where);
     // An outgoing call given no signal stops with this call (http-324).
     callSignal.set(ctx.signal);
@@ -728,6 +739,9 @@ async function invokeCall(
       },
       (error, isStopped) => call.endStream(error, isStopped),
     );
+    if (after !== undefined) {
+      call.after(after);
+    }
     return {
       ...result,
       stream,
@@ -741,6 +755,9 @@ async function invokeCall(
   const settling = call.settle(result);
   const ended = settling instanceof Promise ? await settling : settling;
   const { durationMs, durationKind } = call.finish(ended);
+  if (after !== undefined) {
+    call.after(after);
+  }
   if (options.deferRelease === true) {
     return { ...ended, durationMs, durationKind, release: call.release.bind(call) };
   }
@@ -810,6 +827,16 @@ class HandlerCall {
       log.error('call-scoped fail failed', BaseError.cast(failure), { target: where });
     }
     return ended;
+  }
+
+  /** The transport's read of what the call left (`after` of `invoke`), still in its context. */
+  after(read: (ctx: HandlerContext) => void): void {
+    try {
+      read(this._ctx);
+    } catch (e) {
+      const { log, where } = this._shared;
+      log.error('after of the call failed', BaseError.cast(e), { target: where });
+    }
   }
 
   /** Ends a call that has no call-scoped instance at once; `false` when `release` must run. */
@@ -922,19 +949,14 @@ class HandlerCall {
       }
     }
     if (settings.onDuration === undefined) {
-      // The status of a failed call is on this line (log-66), and a call refused by a client error
-      // (a 422, a 404) is written at `info` at least, so the default level shows why calls fail
-      // without the access line; a caller who went away stays at the level of its duration.
-      // The call's own failure aborts its signal (settle); only another reason is a leaving.
-      const isRefused =
-        !ended.ok &&
-        ended.status < 500 &&
-        !isStopped &&
-        (ctx.signal.reason === ended.error || !isCallerGone(ctx.signal));
+      // The status of a failed call is on this line (log-66). The line has the level of its
+      // duration kind, also for a call refused by a client error (a 422, a 404): its error is the
+      // debug line above, and the access line of a server shows refused calls (the user,
+      // 2026-12-23).
       log.duration(
         'handler finished',
         durationMs,
-        isRefused && durationKind === 'expected' ? 'info' : durationKind,
+        durationKind,
         // The fields of a call that ended well are the same every time: made once (server-532).
         ended.ok ? this._shared.okFields : { context, target: where, status: ended.status },
       );
@@ -1074,6 +1096,15 @@ export function planMiddleware(
         },
       );
     }
+  }
+  if (
+    scoped.length === 0 &&
+    ofClass.skips.length === 0 &&
+    !settings.middleware.some((m) => (m.def.contexts ?? []).includes(context))
+  ) {
+    // Nothing to plan, order or skip: most handlers of an application without middleware of its
+    // own, and no closures and lists for them (server-533).
+    return [];
   }
   const fromEntries = (entries: DecoratorEntry[], scope: 'class' | 'method'): PlannedMiddleware[] =>
     inWrittenOrder(ofClass, entries).map((e) => ({

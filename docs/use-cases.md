@@ -3283,3 +3283,41 @@ summary behaves as one without a manifest did, no lock and no project from the b
 gain is small and measured, not guessed: about 13 µs against about 300 µs a read
 (`workspaces/core/bench/summary.bench.ts`; Apple M3 Max, Node.js 26.12.1, 2026-12-23). Decided by
 the user on 2026-12-23.
+
+## A refused call is quiet on the defaults (2026-12-23)
+
+**Situation.** A public service answers many 404 and 422: a crawler asks for paths that do not
+exist, a form is sent half filled. Its log runs at `info`. Since 2026-12-17 every such call wrote
+its `handler finished` line at `info`, so the log filled with the callers' mistakes, and so did a
+call whose client went away before the answer.
+
+**What Leyyo offers.** A call refused by a client error writes nothing at `info`: its duration line
+has the level of its duration kind like any other call (`debug` when it was quick) and still
+carries the `status`, and the error itself stays the `debug` line `handler refused the call`. A 5xx
+still writes `handler failed` at `error` (common-t2095), and a call whose caller left writes no
+line at `info` either, also when the handler rethrows the reason of its signal (common-t2096). A
+team that wants refused calls in its log turns on the access line of the server, which carries the
+status of every answer.
+
+**Why this shape.** A refusal is the caller's mistake, not an event of the service; the line also
+cost most of a refused call (21 µs against 6 µs a 404 in `workspaces/core/bench/request.bench.ts`;
+Apple M3 Max, Node.js 26.12.1, 2026-12-23). Decided by the user on 2026-12-23, back to the
+behaviour before 2026-12-17.
+
+## What a call left, read without entering it again (2026-12-23)
+
+**Situation.** A transport answers a call and needs what the call left in its context: the language
+a middleware set, for `Content-Language`; a preference the handler applied. `invoke` has answered
+by then, so the transport is outside the call's context and had to enter it again
+(`asl.capture()` and a run in it) for a few reads.
+
+**What Leyyo offers.** `plan.invoke(raw, prepare, after)`: `after(ctx)` runs in the call's context
+once the call ended, after its outcome is written and before `invoke` answers; what it throws is
+logged, never thrown (common-t2099).
+
+**Why this shape.** The call is still in its context when it ends, so the read costs nothing
+there; entering a context again is a switch of the async storage each way (5.57 against 5.26 µs a
+call in `workspaces/core/bench/request.bench.ts`; Apple M3 Max, Node.js 26.12.1, 2026-12-23). A
+capture whose keys are read from outside was the other way; it would need a reader per rule set
+(the language, the preferences), where `after` reuses the getters as they are. A proposal of the
+session that works the todo (server-532), not decided by the user.

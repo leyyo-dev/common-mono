@@ -3,7 +3,7 @@ import { cast, toNode, type TypeInput } from '../types/cast.ts';
 import { DeveloperError } from '../errors/base.error.ts';
 import { isValidFqn, setFqn } from '../registry/fqn.ts';
 import { token, type Token } from '../di/token.ts';
-import { asl, type AslKind } from './asl.ts';
+import { asl, type AslFrame, type AslKind } from './asl.ts';
 import { noContextError } from './no-context.ts';
 import { baggageLimitCheck } from './baggage-limits.ts';
 
@@ -320,28 +320,39 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
     }
     return field;
   };
-  const check = (field: AslField, value: unknown, isInbound = false): unknown => {
+  // The `$leyyo` view of the storage, made once: a call sets fields on every request.
+  const storage = asl.$leyyo;
+  /**
+   * `frame` is the active context, read once by the caller for all its fields (`storage.active()`):
+   * a transport writes several fields a call, and every read of the storage costs (server-532).
+   */
+  /** The active context a field is set in. */
+  const frameOf = (field: AslField, frame: AslFrame | undefined): AslFrame => {
+    if (frame === undefined) {
+      throw noContextError(`set ${field.token.fqn}`);
+    }
+    return frame;
+  };
+  const check = (field: AslField, value: unknown, frame: AslFrame, isInbound = false): unknown => {
     const name = field.name;
     // The field's FQN, made once with its token: a call sets fields on every request.
     const where = field.token.fqn;
-    if (asl.kind === undefined) {
-      throw noContextError(`set ${where}`);
-    }
+    const kind = frame.kind;
     const kinds = field.rule.kinds;
-    if (kinds !== undefined && !kinds.includes(asl.kind)) {
+    if (kinds !== undefined && !kinds.includes(kind)) {
       throw new DeveloperError(
         'leyyo.core.asl.wrong-kind',
-        `${where} can be set only in ${kinds.join(', ')} contexts, not in ${asl.kind}`,
+        `${where} can be set only in ${kinds.join(', ')} contexts, not in ${kind}`,
         {
           key: where,
-          kind: asl.kind,
+          kind,
           kinds,
           hint: 'The rule of the field lists the kinds of context it belongs to (its kinds); other contexts must not write it.',
-          fix: `Set ${where} only in ${kinds.join(', ')} contexts, or add '${asl.kind}' to the kinds of ${name} in defineAslRules('${fqn}', { ... }).`,
+          fix: `Set ${where} only in ${kinds.join(', ')} contexts, or add '${kind}' to the kinds of ${name} in defineAslRules('${fqn}', { ... }).`,
         },
       );
     }
-    if (!isInbound && asl.$leyyo.isFrozen(field.token)) {
+    if (!isInbound && storage.isFrozenIn(frame, field.token)) {
       throw new DeveloperError(
         'leyyo.core.asl.set-once',
         `${field.token.fqn} can be set only once in a context`,
@@ -385,40 +396,41 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
     }
     return casted;
   };
-  const write = (field: AslField, value: unknown): void => {
-    asl.set(field.token, value);
-    if (field.rule.setOnce === true) {
-      asl.$leyyo.freeze(field.token);
-    }
-  };
   const set: AslRuleSetBase<T> = {
     fqn,
     tokens: Object.freeze(Object.fromEntries(fields.map((f) => [f.name, f.token]))) as never,
     fields: Object.freeze(fields),
     set(name, value) {
       const field = fieldOf(name);
-      write(field, check(field, value));
+      const frame = frameOf(field, storage.active());
+      storage.writeIn(frame, field.token, check(field, value, frame), field.rule.setOnce === true);
     },
     setAll(values) {
       // Every value is checked before the first is written, so a wrong one writes nothing.
       const record = values as Record<string, unknown>;
+      const active = storage.active();
       const checked: AslField[] = [];
       const casts: unknown[] = [];
       for (const name in record) {
         const field = fieldOf(name);
         checked.push(field);
-        casts.push(check(field, record[name]));
+        casts.push(check(field, record[name], frameOf(field, active)));
       }
       let index = 0;
       for (const field of checked) {
-        write(field, casts[index++]);
+        storage.writeIn(
+          frameOf(field, active),
+          field.token,
+          casts[index++],
+          field.rule.setOnce === true,
+        );
       }
     },
   };
   for (const field of fields) {
     Object.defineProperty(set, field.name, {
       enumerable: true,
-      get: () => (asl.has(field.token) ? asl.find(field.token) : field.rule.default),
+      get: () => storage.valueOr(field.token, field.rule.default),
     });
   }
   setFqn(set, fqn);
@@ -435,7 +447,7 @@ export function defineAslRules<T>(fqn: string, schema: AslSchema<T>): AslRuleSet
       propagated.push({
         field,
         suggest: (value) => {
-          const checked = check(field, value, true);
+          const checked = check(field, value, frameOf(field, storage.active()), true);
           const filter = inboundFilters.get(field.token);
           const kept = filter === undefined || checked === undefined ? checked : filter(checked);
           if (kept !== undefined) {

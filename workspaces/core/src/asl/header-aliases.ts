@@ -135,23 +135,35 @@ class HeaderAliasesImpl implements HeaderAliases {
       return direct;
     }
     // The `X-` form of any name asked for, so a header renamed in config (`CORRELATION_HEADER`)
-    // is read in its `X-` form too. `for...in` and one `X-` name: no array or text per header.
-    const prefixed = `${X_PREFIX}${plain}`;
+    // is read in its `X-` form too. `for...in` and no text per header: a name can only be the plain
+    // one, its `X-` form or a rename by its length, so the other names are never lowered, and a
+    // value is read only of a name that fits (server-532).
+    const plainLength = plain.length;
+    const prefixedLength = plainLength + X_PREFIX.length;
+    const renames = this._renames.size === 0 ? undefined : this._renames;
     let alias: string | undefined;
     for (const key in headers) {
-      if (!Object.hasOwn(headers, key)) {
+      const length = key.length;
+      if (length !== plainLength && length !== prefixedLength && renames === undefined) {
         continue;
       }
-      const value = firstOf(headers[key]);
-      if (value === undefined) {
+      if (!Object.hasOwn(headers, key)) {
         continue;
       }
       const lower = key.toLowerCase();
       if (lower === plain) {
-        return value;
+        const value = firstOf(headers[key]);
+        if (value !== undefined) {
+          return value;
+        }
+        continue;
       }
-      if (alias === undefined && (lower === prefixed || this._renames.get(lower) === plain)) {
-        alias = value;
+      if (
+        alias === undefined &&
+        ((length === prefixedLength && lower.startsWith(X_PREFIX) && lower.endsWith(plain)) ||
+          renames?.get(lower) === plain)
+      ) {
+        alias = firstOf(headers[key]);
       }
     }
     return alias;

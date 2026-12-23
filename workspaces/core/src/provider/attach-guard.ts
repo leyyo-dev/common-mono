@@ -2,6 +2,14 @@ import { DeveloperError } from '../errors/base.error.ts';
 import { isCreatingInstance } from '../di/container.ts';
 import { packageGuard } from '../registry/package-guard.ts';
 import { fileFramesOf } from '../errors/developer-where.ts';
+// The namespace, not the name: a runtime whose `node:util` has no `getCallSites` still loads the
+// core, and the guard reads the stack text there.
+import * as nodeUtil from 'node:util';
+
+/** A frame in a file, as `fileFramesOf` takes them: a path or a `file:` URL, never `node:`. */
+const IN_FILE = /^(file:|\/|[A-Za-z]:\\)/;
+/** The most frames `util.getCallSites` gives. */
+const MAX_CALL_SITES = 200;
 
 /** What an attach is about: its kind, its name and the package whose setup attaches it. */
 export interface AttachCheck {
@@ -126,10 +134,8 @@ class AttachGuardImpl implements AttachGuard {
   private _callerPackage(owner: string, skipCreator: boolean): string | undefined {
     // The packages of the creating chain met so far, in the order of the stack.
     const creators: string[] = [];
-    const holder: { stack?: string } = {};
     // The frames of the core (this guard included) and of the pool are skipped below.
-    Error.captureStackTrace(holder);
-    for (const { file } of fileFramesOf(holder.stack)) {
+    for (const file of this._callerFiles()) {
       const name = packageGuard.packageOf(file);
       if (name === undefined) {
         return undefined;
@@ -146,6 +152,36 @@ class AttachGuardImpl implements AttachGuard {
       return name;
     }
     return undefined;
+  }
+
+  /**
+   * The files of the frames that called, top first, as many as a stack would hold
+   * (`Error.stackTraceLimit`). Structured call sites (`util.getCallSites`, Node.js 22.9) where the
+   * runtime has them: the text of a stack is formatted frame by frame, and with source maps on
+   * (`--enable-source-maps`, a loader that keeps them) every frame is mapped through the source map
+   * of its file, 17 to 30 ms for one setup at start (server-533). The call sites are the compiled
+   * files; a package is found by the folder of either.
+   */
+  private _callerFiles(): string[] {
+    const limit = Error.stackTraceLimit;
+    const getCallSites = (nodeUtil as Partial<Pick<typeof nodeUtil, 'getCallSites'>>).getCallSites;
+    if (typeof getCallSites !== 'function' || !Number.isFinite(limit)) {
+      const holder: { stack?: string } = {};
+      Error.captureStackTrace(holder);
+      return fileFramesOf(holder.stack).map((f) => f.file);
+    }
+    const files: string[] = [];
+    if (limit < 1) {
+      return files;
+    }
+    const sites = getCallSites(Math.min(Math.floor(limit), MAX_CALL_SITES), { sourceMap: false });
+    for (const site of sites) {
+      const file = site.scriptName;
+      if (file !== '' && IN_FILE.test(file)) {
+        files.push(file);
+      }
+    }
+    return files;
   }
 
   /** Whether the frames of `name` belong to the creating chain met so far (`_callerPackage`). */

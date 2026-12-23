@@ -1169,6 +1169,11 @@ class LogController {
     throw new BaseError('Not here', { $status: 404 });
   }
 
+  @Get('/invalid')
+  invalid(): never {
+    throw new BaseError('Not valid', { $status: 422 });
+  }
+
   @Get('/ok')
   ok(): string {
     return 'fine';
@@ -1200,22 +1205,32 @@ describe('what the core logs', () => {
     assert.ok((durations[0]?.durationMs ?? -1) >= 0);
   });
 
-  test('[common-t1973] the line of a finished call has the status of a failure; a 4xx is at info', async () => {
+  test('[common-t1973] the line of a finished call has the status of a failure', async () => {
     const lines = logger.$testCapture();
-    config.load({ sources: [testTool.source({ LOG_LEVEL: 'info' }, 'env')] });
+    config.load({ sources: [testTool.source({ LOG_LEVEL: 'debug' }, 'env')] });
     await plan('crash').invoke(undefined);
     await plan('refuse').invoke(undefined);
-    await plan('ok').invoke(undefined);
     const durations = lines.filter((l) => l.message === 'handler finished');
-    // At info: the 4xx is there with its status; the quick 5xx line stays at debug, beside the
-    // error line that already has its status.
+    // Every line at the level of its duration kind (quick calls: debug), a failure with its status.
     testMatch.same(
       durations.map((l) => [l.level, l.fields?.['target'], l.fields?.['status']]),
-      [['info', 'LogController.refuse', 404]],
+      [
+        ['debug', 'LogController.crash', 500],
+        ['debug', 'LogController.refuse', 404],
+      ],
     );
-    assert.equal(
-      lines.some((l) => l.message === 'handler refused the call'),
-      false,
+  });
+
+  test('[common-t2095] on the defaults a 404 or a 422 writes nothing at info; a 5xx still writes its error line', async () => {
+    const lines = logger.$testCapture();
+    config.load({ sources: [testTool.source({ LOG_LEVEL: 'info' }, 'env')] });
+    await plan('refuse').invoke(undefined);
+    await plan('invalid').invoke(undefined);
+    testMatch.same(lines, []);
+    await plan('crash').invoke(undefined);
+    testMatch.same(
+      lines.map((l) => [l.level, l.message, l.fields?.['status']]),
+      [['error', 'handler failed', 500]],
     );
   });
 

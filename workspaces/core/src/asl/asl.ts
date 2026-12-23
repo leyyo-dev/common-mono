@@ -75,6 +75,15 @@ export interface TestContextOptions extends RunOptions {
   readonly kind?: AslKind;
 }
 
+/**
+ * The active context as one read gave it (`AslLeyyo.active`): a rule set checks and writes a field
+ * with it, without reading the storage again for every question.
+ * @internal
+ */
+export interface AslFrame {
+  readonly kind: AslKind;
+}
+
 let counter = 0;
 const nextNumber = (): number => {
   counter = counter >= Number.MAX_SAFE_INTEGER ? 1 : counter + 1;
@@ -107,6 +116,20 @@ export interface AslLeyyo {
    * `undefined` outside a context and in the startup's `app` context.
    */
   callPii(create: boolean): PiiValues | undefined;
+  /** The active context, read once; `undefined` outside a context. */
+  active(): AslFrame | undefined;
+  /** Whether a key of the context `active` gave is frozen. */
+  isFrozenIn(frame: AslFrame, key: Token<unknown>): boolean;
+  /**
+   * `set` in the context `active` gave, then `freeze` when asked.
+   * @throws {DeveloperError} `leyyo.core.asl.set-once` when the key was frozen.
+   */
+  writeIn(frame: AslFrame, key: Token<unknown>, value: unknown, freeze: boolean): void;
+  /**
+   * The value of a key in the active context, or `fallback` when the context does not hold the
+   * key (or none is active): `has` and `find` in one read.
+   */
+  valueOr(key: Token<unknown>, fallback: unknown): unknown;
 }
 
 /**
@@ -140,6 +163,24 @@ export class Asl implements CallScope {
         this._learn(key, value);
       },
       callPii: (create) => this._callPii(create),
+      active: () => this._storage.getStore(),
+      isFrozenIn: (frame, key) => (frame as Frame).frozen?.has(key) ?? false,
+      writeIn: (frame, key, value, freeze) => {
+        this._write(frame as Frame, key, value);
+        if (freeze) {
+          ((frame as Frame).frozen ??= new Set()).add(key);
+        }
+      },
+      valueOr: (key, fallback) => {
+        const frame = this._storage.getStore();
+        if (frame === undefined) {
+          return fallback;
+        }
+        if (frame.values.has(key)) {
+          return frame.values.get(key);
+        }
+        return frame.inbound?.has(key) === true ? frame.inbound.get(key) : fallback;
+      },
     };
     return this._view;
   }
@@ -335,7 +376,11 @@ export class Asl implements CallScope {
    * `leyyo.core.asl.set-once` when the key was frozen with `freeze`.
    */
   set<T>(key: Token<T>, value: T): void {
-    const frame = this._frame('set', key);
+    this._write(this._frame('set', key), key, value);
+  }
+
+  /** `set` in a frame already read. */
+  private _write(frame: Frame, key: Token<unknown>, value: unknown): void {
     if (frame.frozen?.has(key) === true) {
       throw new DeveloperError(
         'leyyo.core.asl.set-once',

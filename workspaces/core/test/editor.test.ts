@@ -71,6 +71,31 @@ describe('ctx: defineAslRules', () => {
     assert.deepEqual(project.completions(editor, 'src/order.ctx.ts', outside), []);
   });
 
+  test('[common-t2097] a built-in type a dependency also lists is completed once', () => {
+    // The manifest of the core lists its own types, which are the built-ins of the list.
+    const project = editorProject({
+      ...files,
+      'node_modules/@leyyo/core/package.json': JSON.stringify({ name: '@leyyo/core' }),
+      'node_modules/@leyyo/core/dist/leyyo.manifest.json': JSON.stringify({
+        version: 1,
+        entries: [
+          { kind: 'validator', name: 'PlainText', fqn: 'leyyo.core.PlainText' },
+          { kind: 'validator', name: 'Integer', fqn: 'leyyo.core.Integer' },
+          { kind: 'validator', name: 'Other', fqn: 'leyyo.core.OtherOfTheCore' },
+        ],
+      }),
+    });
+    const at = project.at('src/order.ctx.ts', "'velo.orders.OrderChanel'", 6);
+    const names = project.completions(editor, 'src/order.ctx.ts', at);
+    assert.ok(names.includes('leyyo.core.OtherOfTheCore'));
+    assert.deepEqual(
+      names.filter((n, index) => names.indexOf(n) !== index),
+      [],
+    );
+    assert.equal(names.filter((n) => n === 'leyyo.core.PlainText').length, 1);
+    assert.equal(names.filter((n) => n === 'leyyo.core.Integer').length, 1);
+  });
+
   test('[common-t480] warns on a type nobody defines below a known namespace', () => {
     const project = editorProject(files);
     assert.deepEqual(project.diagnostics(editor, 'src/order.ctx.ts'), [

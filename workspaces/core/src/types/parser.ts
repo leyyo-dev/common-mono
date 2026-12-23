@@ -382,6 +382,12 @@ function describe(token: Token): string {
 
 const cache = new Map<string, TypeNode>();
 const CACHE_LIMIT = 1000;
+/**
+ * The field expressions without options, as `cache` keeps the plain ones: a `@Field` is parsed as
+ * its class is defined and again when the fields of the class are built, and the same few
+ * expressions (`leyyo.core.PlainText`) are on most fields (server-533).
+ */
+const fieldCache = new Map<string, FieldTypeExpression>();
 
 /**
  * Parses a type expression into a tree, e.g. `Map<Language, Record<string, number>>`.
@@ -414,5 +420,19 @@ export function parseType(expression: string): TypeNode {
  * @internal
  */
 export function parseFieldType(expression: string): FieldTypeExpression {
-  return new Parser(expression).parseField();
+  const cached = fieldCache.get(expression);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const parsed = new Parser(expression).parseField();
+  if (parsed.options !== undefined) {
+    // The options are an object of the caller's: parsed again each time.
+    return parsed;
+  }
+  const kept = Object.freeze(parsed);
+  if (fieldCache.size >= CACHE_LIMIT) {
+    fieldCache.clear();
+  }
+  fieldCache.set(expression, kept);
+  return kept;
 }

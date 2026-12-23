@@ -52,6 +52,9 @@ export interface HttpPrefer {
   readonly applied: string | undefined;
 }
 
+/** The length of the header name, `prefer`. */
+const PREFER_LENGTH = 6;
+
 class HttpPreferImpl implements HttpPrefer {
   readonly header = 'Prefer';
   readonly appliedHeader = 'Preference-Applied';
@@ -78,16 +81,19 @@ class HttpPreferImpl implements HttpPrefer {
   }
 
   fromInbound(headers: HeaderBag): void {
-    if (!asl.isActive) {
-      return;
-    }
-    const values: string[] = [];
-    for (const [key, raw] of Object.entries(headers)) {
-      if (key.toLowerCase() === 'prefer' && raw !== undefined) {
-        values.push(...[raw].flat());
+    // Every call comes here and few carry a `Prefer`: the names are told by their length first,
+    // no list is made without one, and the context is asked only then (server-532).
+    let values: string[] | undefined;
+    for (const key in headers) {
+      if (key.length !== PREFER_LENGTH || key.toLowerCase() !== 'prefer') {
+        continue;
+      }
+      const raw = Object.hasOwn(headers, key) ? headers[key] : undefined;
+      if (raw !== undefined) {
+        (values ??= []).push(...[raw].flat());
       }
     }
-    if (values.length > 0) {
+    if (values !== undefined && values.length > 0 && asl.isActive) {
       asl.set(STATE, { given: this.parse(values.join(',')), applied: new Map() });
     }
   }

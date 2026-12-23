@@ -165,10 +165,11 @@ class PropagationImpl implements Propagation {
   }
 
   isTrusted(override?: boolean): boolean {
-    if (override !== undefined) {
-      return override;
-    }
-    const kind = asl.kind;
+    return override ?? this._isTrustedKind(asl.kind);
+  }
+
+  /** Whether calls of the kind are trusted by `PROPAGATION_TRUSTED_KINDS`. */
+  private _isTrustedKind(kind: string | undefined): boolean {
     return (
       kind !== undefined &&
       config.isLoaded &&
@@ -196,14 +197,17 @@ class PropagationImpl implements Propagation {
   }
 
   fromInbound(headers: HeaderBag, options: InboundPropagationOptions = {}): void {
-    if (asl.kind === undefined) {
+    // The context is read once for its kind and the write: every call comes here (server-532).
+    const storage = asl.$leyyo;
+    const frame = storage.active();
+    if (frame === undefined) {
       throw noContextError(
         'propagation.fromInbound',
         "Start the call's context first, then read the headers in it: asl.run(kind, () => { propagation.fromInbound(headers); ... }).",
       );
     }
-    const isTrusted = this.isTrusted(options.trusted);
-    asl.set(FROM_PLATFORM, isTrusted);
+    const isTrusted = options.trusted ?? this._isTrustedKind(frame.kind);
+    storage.writeIn(frame, FROM_PLATFORM, isTrusted, false);
     if (isTrusted) {
       this.fromHeaders(headers);
       return;

@@ -111,13 +111,15 @@ class AslEditorImpl implements EditorEntry {
     }
     const replacement = { start: start + from, length: to - from };
     const known = this._known(context);
+    // A built-in the manifest of the core lists too is completed once, as a built-in.
+    const builtins = new Set(EDITOR_BUILTIN_TYPES);
     return [
       ...EDITOR_BUILTIN_TYPES.map((name) => ({ name, detail: 'a built-in type', replacement })),
       ...[...known.own]
         .sort()
         .map((name) => ({ name, detail: 'a type of this package', replacement })),
       ...[...known.others]
-        .filter((n) => !known.own.has(n))
+        .filter((n) => !known.own.has(n) && !builtins.has(n))
         .sort()
         .map((name) => ({ name, detail: 'a type of a dependency', replacement })),
     ];

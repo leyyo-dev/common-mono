@@ -313,6 +313,13 @@ A compiled handler turns the recorded types into type nodes and makes its host i
 first call; `plan.warm()` does both now (a singleton host only; a call-scoped or transient host is
 made per call). The HTTP server calls it after `listen` with `SERVER_SHOULD_WARM_UP` (server-537).
 
+`plan.invoke(raw, prepare?, after?)` runs one call. `prepare(ctx)` runs in the call's context before
+anything else, for what the transport knows of the call (its headers, its request); `after(ctx)`
+runs in it once the call ended, after its outcome is written and before `invoke` answers (of a
+streamed answer: before the stream is read), for what the call left there (a language a middleware
+set, a preference it applied): the transport reads it without entering the context a second time.
+What `after` throws is logged (`after of the call failed`), never thrown (common-t2099).
+
 `plan.authorize(prepare?)` runs only the security of a call: the enrichers of the request stage,
 then the request checks tagged `security`, in a call context of its own, without input,
 interceptors, host or handler. It answers `undefined` when they pass, else the error result. A
@@ -422,10 +429,12 @@ the error's name and message and no stack, since what made the service refuse wa
 happened. A subclass keeps the mark.
 
 Every call ends with a `handler finished` line with its duration, at the level of its duration
-kind (`debug` when it was quick). A failed call has its `status` on that line, and a call refused
-by a client error (a 404, a 422) is written at `info` at least, so the default level shows why calls
-fail without the access line of the server; the 4xx error itself (`handler refused the call`, with
-its stack) stays at `debug`, as does a call whose caller went away (common-t1973).
+kind (`debug` when it was quick), whatever its outcome. A failed call has its `status` on that
+line. A call refused by a client error (a 404, a 422) writes nothing at `info` on the defaults
+(since 2026-12-23; from 2026-12-17 its line was raised to `info`): its duration line stays at the
+level of its duration kind and the 4xx error itself (`handler refused the call`, with its stack) at
+`debug`, as does a call whose caller went away. Turn on the access line of the server to see
+refused calls: it carries the status (common-t1973, common-t2095).
 
 An error may ask its answer to carry headers, for the transports that write headers (the HTTP
 server of `@leyyo/server`): `WWW-Authenticate` of a 401, `Retry-After` of a 429 or 503.

@@ -314,3 +314,74 @@ at its version in `HEAD` or moves the version of a package that did not change.
 - Measured by `workspaces/core/bench/summary.bench.ts` (Apple M3 Max, Node.js 26.12.1, 2026-12-23,
   on core's own files): about 13 µs for the summary (163 B) against about 300 µs for the manifest
   (139 KB) a read.
+
+## Notes on what a call and a start cost in the core (2026-12-23)
+
+Decided by the session that worked the todo (server-532, server-533, server-562), not by the user,
+except where a line names the user.
+
+- Measured by `workspaces/core/bench/request.bench.ts` and `start.bench.ts` and
+  `workspaces/http/bench/inbound.bench.ts` (`npm run bench` in the workspace; Apple M3 Max, Node.js
+  26.12.1, 2026-12-23, the source as Vitest transforms it, three runs before and three after, back
+  to back at a load average of 3.5 to 4.8; the machine was shared, so every number is an upper
+  bound). The benches write the call context as `@leyyo/server` does in `prepare`; nothing here was
+  measured through the server.
+
+  | Row                                                        | before  | after   |
+  | ---------------------------------------------------------- | ------- | ------- |
+  | a call (a DTO of one field in, six fields out)             | 6.79 µs | 5.57 µs |
+  | the same call, what it left read through `after`           |         | 5.26 µs |
+  | a refused call (a 404 thrown in `prepare`)                 | 21.4 µs | 4.56 µs |
+  | `setAll` of three fields and `set` of one, in a call       | 1.16 µs | 0.59 µs |
+  | `headerAliases.find` of an absent header among six         | 0.21 µs | 0.10 µs |
+  | `viaHeader` and `httpPrefer` `fromInbound`, neither header | 0.97 µs | 0.47 µs |
+  | decorate 20 hosts of five handlers and their DTOs          | 497 µs  | 341 µs  |
+  | decorate and `compileHandler`                              | 1198 µs | 869 µs  |
+  | decorate, `compileHandler` and `warm`                      | 1321 µs | 980 µs  |
+  | `create()` of a provider                                   | 28.8 µs | 7.3 µs  |
+
+- **One read of the storage per write.** A call read `AsyncLocalStorage.getStore()` 38 times in the
+  bench's call (43 through the server), 21 of them for four writes of rule sets: `check` asked
+  `asl.kind` and `isFrozen` per field and `asl.set` asked again. A rule set now reads the context
+  once per `set` and once per `setAll` (`asl.$leyyo.active()`, then `isFrozenIn` and `writeIn` on
+  what it gave), a field's getter once (`valueOr`, not `has` then `find`), and `callSignal.set`,
+  `propagation.fromInbound` and `HandlerContext.find` once each: 16 reads a call
+  (common-t2098). New code that checks and then writes the context takes the frame once the same
+  way; `asl.isActive` followed by `asl.set` is two reads.
+- **`after` of `invoke`.** The server entered the call's context a second time (`asl.capture()` and
+  a run in it) only to read what the call left. `invoke(raw, prepare, after)` runs `after` in the
+  context the call still has, for nothing (common-t2099). `@leyyo/server` has to pass its read as
+  `after` to gain it; until then nothing changes for it.
+- **Header names are told by their length first.** `headerAliases.find`, `viaHeader.fromInbound` and
+  `httpPrefer.fromInbound` lowered every name of every request to compare it; a name of another
+  length is skipped as it is, and no list of entries is made (common-t2100, common-t2101). The two
+  of `@leyyo/common-http` ask the context only when the header is there.
+- **A refused call writes no line at `info`** (the user, 2026-12-23; see the README of the core):
+  most of the 21 µs of a 404 was that line.
+- **At start.** A `@Field` expression without options is parsed once and kept
+  (`parseFieldType`, as `parseType` keeps the plain ones; it was parsed when the class was defined
+  and again when its fields were built, common-t2103); a handler without middleware of its context
+  plans nothing (`planMiddleware` returns before its lists and closures, common-t2102); `endpointOf`
+  reads a member's decorators in one pass.
+- **The attach guard reads call sites, not the text of a stack** (`util.getCallSites`, Node.js
+  22.9; `node:util` is imported as a namespace, so a runtime without the function loads the core
+  and the guard reads the stack text there, as it does when `Error.stackTraceLimit` is not a
+  number a call-site read takes; common-t2104). With source maps on, the text of a stack maps every
+  frame through the source map of its file: a provider's `create()` cost 142 µs on the built core
+  under `--enable-source-maps` and 24 µs now (by hand, 100 setups in a fresh process, not a bench).
+  The call sites are the compiled files, never mapped back: a package is found by the folder of
+  either, but in a bundle with source maps the guard no longer tells the packages inside the bundle
+  apart, as it never did in a bundle without them.
+- Looked at and left:
+  - `performance.now()`: two a call (28 ns each, about 1 % of a call), both read by every call:
+    `HandlerContext.startedAt` is a public field and `durationMs` is in every result, the
+    duration line and `onDuration`.
+  - `randomUUID` of the correlation id: 30 ns a call on Node.js 26 (its entropy is cached), 0.5 %
+    of a call, and about 0.5 ms at its first call. Left as it is: the id stays a random UUID, and
+    nothing was tried in its place.
+  - The config section of the first `@Injectable` (`classSources` peeks `IS_LOCAL` of
+    `CommonConfig` before the config loads, about 3.3 ms): the same first run of the section's
+    build that `config.load()` pays otherwise. First decoration and load together took 5.5 to 5.8
+    ms in either order (by hand, eight fresh processes), so moving it gains nothing.
+  - The rest of a route's start (about 6.7 µs to decorate and 8.6 µs to compile on the built core,
+    from 8.6 and 11.3) is spread: no function above 1.5 µs a route.

@@ -12,6 +12,7 @@ export interface ViaHop {
 
 /** The header name. */
 const HEADER = 'Via';
+const HEADER_LENGTH = HEADER.length;
 /** The most hops kept of an incoming header: the last ones, the nearest to this service. */
 const MAX_HOPS = 32;
 /** One hop: a protocol, a host or pseudonym, and an optional comment. */
@@ -89,18 +90,24 @@ class ViaHeaderImpl implements ViaHeader {
   }
 
   fromInbound(headers: HeaderBag): void {
-    if (!asl.isActive) {
-      return;
-    }
+    // Every call comes here and few carry a `Via`: the names are told by their length first, no
+    // list of entries is made, and the context is asked only when there are hops (server-532).
     let value: string | undefined;
-    for (const [key, raw] of Object.entries(headers)) {
-      if (key.toLowerCase() === 'via' && raw !== undefined) {
+    for (const key in headers) {
+      if (key.length !== HEADER_LENGTH || key.toLowerCase() !== 'via') {
+        continue;
+      }
+      const raw = Object.hasOwn(headers, key) ? headers[key] : undefined;
+      if (raw !== undefined) {
         value = typeof raw === 'string' ? raw : raw.join(', ');
         break;
       }
     }
+    if (value === undefined) {
+      return;
+    }
     const hops = this.parse(value);
-    if (hops.length > 0) {
+    if (hops.length > 0 && asl.isActive) {
       asl.set(HOPS, hops.slice(-MAX_HOPS));
     }
   }

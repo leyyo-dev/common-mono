@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.87 (2026-12-23)
+
+a refused call is quiet on the defaults again; the frame is read once per context write, invoke takes an after, the attach guard reads call sites (server-532, server-533)
+
 ## 2.0.86 (2026-12-23)
 
 common-http: route paths take a parameter with a pattern (:id(\d+)) and a last wildcard (*path); routePath reads them (server-41)

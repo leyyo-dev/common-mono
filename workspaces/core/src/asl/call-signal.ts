@@ -19,12 +19,15 @@ export interface CallSignal {
 
 class CallSignalImpl implements CallSignal {
   get signal(): AbortSignal | undefined {
-    return asl.isActive ? asl.find(SIGNAL) : undefined;
+    return asl.find(SIGNAL);
   }
 
   set(signal: AbortSignal): void {
-    if (asl.isActive) {
-      asl.set(SIGNAL, signal);
+    // One read of the storage: every handler call writes its signal (server-532).
+    const storage = asl.$leyyo;
+    const frame = storage.active();
+    if (frame !== undefined) {
+      storage.writeIn(frame, SIGNAL, signal, false);
     }
   }
 }

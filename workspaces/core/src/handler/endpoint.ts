@@ -269,16 +269,41 @@ export function endpointOf(
   readonly isRawOutput: boolean;
 } {
   const entries = registry.decoratorsOf(cls, { member });
-  const optionsOf = (def: DecoratorDef<IoOptions>): IoOptions | undefined =>
-    entries.find((e) => e.def.isA(def))?.options as IoOptions | undefined;
+  // One pass over the member's entries, without a closure per question: every handler of a
+  // start comes here (server-533). The first `@Input` and `@Output` count, as `find` gave them.
+  const endpoints: DecoratorEntry[] = [];
+  let input: IoOptions | undefined;
+  let output: IoOptions | undefined;
+  let hasInput = false;
+  let hasOutput = false;
+  let isRawInput = false;
+  let isNoInput = false;
+  let isRawOutput = false;
+  for (const entry of entries) {
+    const def = entry.def;
+    if (def.category === 'endpoint') {
+      endpoints.push(entry);
+    }
+    if (!hasInput && def.isA(inputDef)) {
+      hasInput = true;
+      input = entry.options as IoOptions | undefined;
+    }
+    if (!hasOutput && def.isA(outputDef)) {
+      hasOutput = true;
+      output = entry.options as IoOptions | undefined;
+    }
+    isRawInput ||= def.isA(rawInputDef);
+    isNoInput ||= def.isA(noInputDef);
+    isRawOutput ||= def.isA(rawOutputDef);
+  }
   return {
-    endpoints: entries.filter((e) => e.def.category === 'endpoint'),
-    input: optionsOf(inputDef),
-    output: optionsOf(outputDef),
+    endpoints,
+    input,
+    output,
     inputsFor: inputsForOf(entries, cls, member),
-    isRawInput: entries.some((e) => e.def.isA(rawInputDef)),
-    isNoInput: entries.some((e) => e.def.isA(noInputDef)),
-    isRawOutput: entries.some((e) => e.def.isA(rawOutputDef)),
+    isRawInput,
+    isNoInput,
+    isRawOutput,
   };
 }
 
