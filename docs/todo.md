@@ -325,6 +325,9 @@ See `common-mono/docs/security-review-2026-11.md`.
 
 ### cli
 
+- [cli-861][low] Check that `leyyo gen` reads the format aliases and tags of a country package
+  (`@leyyo/rule-tr/types`, built 2026-12-23 with rule-10), not only those of `@leyyo/rule-types`; make
+  it read them when it does not.
 - [cli-1][low] Generate the hand-written units (`defineUnit`) of `@leyyo/build` from the manifest too
   (user, 2026-11-06); a `@Lazy()` class already gets its unit from `leyyo gen`'s
   `leyyo.lazy.gen.ts` (common-1475, 2026-11-27).
@@ -963,17 +966,6 @@ See `common-mono/docs/security-review-2026-11.md`. The unauthenticated revocatio
   - Decided (the user, 2026-12-23): English first; other languages wait. Nothing to build until a language is named.
 
 #### Format types (user, 2026-11-15)
-
-- [rule-10][low] Add the country packages of the format types (split from rule-9, user, 2026-11-17; the
-  generic formats are all built: dot-part names 2026-12-17, basics, safety, time and identifiers
-  2026-12-18, commerce, network and i18n 2026-12-19): everything of one country lives in one package
-  of that country, its types, validators and pipes together. `workspaces/tr` is `@leyyo/rule-tr`
-  (`Tckn`, `Vkn` with their check digits, `MersisNo`; personal data), FQNs `leyyo.rule.tr.*`; its
-  types also in the dependency-free subpath `@leyyo/rule-tr/types` for `-types` packages and
-  Angular. Another country is another workspace (`rule-de`, ...). Formats shared by countries stay
-  generic with a country option (`PostalCode<{ country }>`, `VatNumber`, `PhoneNumber`,
-  `Iban<{ countries }>`).
-  - Decided (the user, 2026-12-23): (1) `IsTckn` / `Tckn` leave rule-validator and rule-types, straight to `leyyo.rule.tr.*`, no alias; (2) no canonical pipe for `Tckn` and `Vkn`, `MersisNo` only if a spaced or dashed form is taken; (3) the generated tags live in `@leyyo/rule-tr/types`, written by the same `rule-types.cjs` per workspace.
 
 ### scanner
 
