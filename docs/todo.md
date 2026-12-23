@@ -745,9 +745,10 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 - [mqtt-6][nth] **A connection inside the broker**: services in the same process as the broker connect
   over TCP today; a driver on the broker's own `publish` / `subscribe` would skip the socket.
 
-- [mqtt-352][low] Unit tests of mqtt-mono read the machine's keys: with `MQTT_AWS_PORT` / `MQTT_AWS_AUTH`
-  set, `mqtt-t45`, `t46`, `t48` (`aws/test/setup.test.ts`) fail with "would leave the machine in
-  plain text" (first recording run, 2026-12-23).
+- [mqtt-358][low] Real-server tests of `@leyyo/mqtt-aedes-redis` are flaky under machine load
+  (2026-12-23): `mqtt-t326` waits a fixed 1 s (`vi.waitFor`) and failed in several runs; `mqtt-t317`
+  and `mqtt-t328` each failed once at load around 50. Find whether t326 loses the message or only
+  gets it late, and wait on the event instead of a fixed time.
 
 ### newsql
 
@@ -904,12 +905,8 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 - [record-39][low] Open what is attached after a host's bootstrap hook in the remaining places (built
   2026-12-23 for the record, SQL, cache, document, search, broker, pub/sub, queue and MQTT client
-  hosts, the embedded MQTT broker and the provider areas `ws`, `grpc-server` (a late one joins), `api-doc` and `http-server` (a late one is refused by name), the Kysely and knex layers and the migrate hosts of sql, document and search: the pool tells the host of a late attach, the host registers it with `connections` and
+  hosts, the embedded MQTT broker and the provider areas `ws`, `grpc-server` (a late one joins), `api-doc` and `http-server` (a late one is refused by name), the Kysely and knex layers and the migrate hosts of sql, document and search; the ten data source hosts share `createAttachWatch` of `@leyyo/core` 2.0.269: the pool tells the host of a late attach, the host registers it with `connections` and
   its health check, `connectLate` fails the start on a failing open, the shutdown closes it):
-  - Move the last three copies to `createAttachWatch` of `@leyyo/core` 2.0.269 (sql, cache,
-    document, search, record, pub/sub and queue use it since 2026-12-23): mqtt-mono (client host and embedded broker; broker-mono is done), with the fix pub/sub and queue got: a leftover
-    source that `_assertAttached` attaches at the end of the start is awaited and fails the start.
-    The provider areas (`ws`, `grpc-server`, `api-doc`, `http-server`) keep their own small watch.
   - playbook-mono's hook server drops its own connect (it needs a static `import '@leyyo/sql'`).
   - A source attached while the application runs gets no migrations and no seeds, silently (the
     application calls `migrate` itself): log a warning, which needs the base attach-watch to take
