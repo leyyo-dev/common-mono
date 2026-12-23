@@ -415,10 +415,6 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [columnar-9][nth] **ClickHouse `affected`**: the summary of a command has `written_rows`; mutations
   (`ALTER ... UPDATE`) run in the background and tell nothing.
 
-- [columnar-257][low] `@leyyo/columnar-clickhouse` on ClickHouse 25.8: a timed-out statement is
-  `ColumnarUnavailableError` instead of `ColumnarTimeoutError` (`columnar-t93`) (first recording
-  run, 2026-12-23).
-
 #### Docs out of date (user, 2026-11-17)
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
@@ -744,11 +740,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
   YugabyteDB, TiDB) and the Spanner emulator; run them on real clusters, the migrations (`migrateCheck`)
   included: CockroachDB's advisory lock across nodes, Spanner's lease row and schema changes on a
   real instance.
-
-- [newsql-148][low] `@leyyo/newsql-cockroachdb` through knex on a real CockroachDB: `newsql-t145` fails
-  with `"1" is not 1` (a count or integer comes back as a string), and that `knex` describe has no
-  `vitestKit.useRealRun`, so the package's line says `pass` although the run failed (first
-  recording run, 2026-12-23).
 
 ### nvl
 
@@ -1583,10 +1574,6 @@ regions stands under the first and names the others. Left out: the providers tha
 
 - [sql-3][np] **Parameter rewriting**: one placeholder style for every database, if it is ever needed;
   today every database keeps its own (`design.md` section 7).
-
-- [sql-450][low] `@leyyo/sql-migrate` on Firebird 5: `sql-t407` fails on the real server with
-  `SqlDeadlockError` ("pod-a stopped the statement for a deadlock") (first recording run,
-  2026-12-23, `docs/real-runs.json` of sql-mono says `fail`).
 
 #### Docs out of date (user, 2026-11-17)
 
