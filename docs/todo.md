@@ -356,12 +356,6 @@ See `common-mono/docs/security-review-2026-11.md`.
   the ESLint rules, the JSON schemas and the tasks / run configurations (only tested through a
   tsserver started in a test so far); `typescript.tsserver.nodePath` when the editor's Node is
   older than 26.
-- [cli-26][low] Add `@leyyo/cli-ts` to the Leyyo repositories (a dev dependency, then `leyyo editor`
-  puts its plugin into `compilerOptions.plugins`); only common-mono, grpc-mono, entity-mono and
-  server-mono install it, and none loads it in a tsconfig yet. `@leyyo/cli-eslint` is loaded by all
-  58 since 2026-12-17's check. scheduler-mono's `// claude-ignore sty.3` marker
-  (`workspaces/http/src/api.ts`, `SchedulerApi`) is the developer's to swap; `leyyo/max-endpoints`
-  does not report the contract today.
 
 #### From the notes (user, 2026-11-17)
 
