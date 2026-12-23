@@ -883,14 +883,16 @@ attached like a data source, several by name; queue and entity move onto it, ent
 #### hook (`workspaces/hook`)
 
 - [record-39][low] Open what is attached after a host's bootstrap hook in the remaining places (built
-  for the record, SQL, cache, document and search hosts, 2026-12-23: the pool tells the host of a
-  late attach, the host registers it with `connections` and its health check, `connectLate` fails
-  the start on a failing open, the shutdown closes it): the broker host of broker-mono (its
-  listeners and producers of a late broker are prepared only in that hook too), the virtual layers
-  of sql-mono (a Kysely or knex instance attached after its host resolved fails with
-  `not-resolved`) and the migrate hosts of document and search (a late source gets no migrations
-  in that start). Then a helper in `@leyyo/core`'s data source pools so the hosts share it, and
-  playbook-mono's hook server drops its own connect (it needs a static `import '@leyyo/sql'`).
+  for the record, SQL, cache, document, search and broker hosts, 2026-12-23: the pool tells the
+  host of a late attach, the host registers it with `connections` and its health check,
+  `connectLate` fails the start on a failing open, the shutdown closes it): the hosts of
+  pubsub-mono, queue-mono and mqtt-mono (they prepare subscribers, workers and publishers only in
+  the bootstrap hook, like the broker host did), the virtual layers of sql-mono (a Kysely or knex
+  instance attached after its host resolved fails with `not-resolved`) and the migrate hosts of
+  document and search (a late source gets no migrations in that start). Then a helper in
+  `@leyyo/core`'s data source pools so the hosts share it, and playbook-mono's hook server drops
+  its own connect (it needs a static `import '@leyyo/sql'`). Known limit of the broker host: a
+  broker attached while the application runs gets no `@Listener` or `@Producer` classes.
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
 
