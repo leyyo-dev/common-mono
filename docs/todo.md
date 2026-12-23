@@ -921,15 +921,17 @@ attached like a data source, several by name; queue and entity move onto it, ent
     Weigh a `after` (order values, key) on `RecordQuery`. On PostgreSQL an index whose field list
     changed is not reported by `leyyo.record.changed.index` (seen with file-mono's `expiry`).
     file-mono's `_linksOf` still pages by offset without an order.
-  - document-mono: group pages of `aggregate` have no tie-break on Couchbase and MongoDB; Firestore
-    Enterprise edition has no implicit `__name__` order, so the driver should append it.
+  - Groups: `storeMatcher.group` (the memory record store) has no tie-break and the SQL
+    `readGroups` adds the group keys for a window only, while document-mono does it for every
+    ordered or windowed group read since 2026-12-23: make the record stores the same. Firestore: a
+    native `find` with a window and no `orderBy` is sent without an order (Enterprise edition
+    promises none); the index consequence of the written-out order was seen on the emulator only.
   - Not reviewed: the offset loops over entities in entity-mono (`repo.ts`, `record-acls.ts`) and
     protect-mono (`entity-key-store.ts`). flow-mono's range of `@leyyo/entity` starts at 2.0.106,
     below `pageToken` and `shouldCount` of `Repo.list` (2.0.127): raise it and use them.
-  - `MemoryRecordStore` breaks ties by key on every ordered find, also without a window, while
-    the README promises it for a window only: make the two agree (the SQL stores without a window
-    were not checked). Nine consumers were re-run on the real servers with the new stores
-    (2026-12-23): no new failure; no long string or big number is in a unique index there.
+  - The key ends every ordered find since 2026-12-23 (by proposal). Its cost: a descending find
+    without a window now sorts on MySQL (was a backward index read) and sorts ties on SQLite; SQL
+    Server and Oracle were not measured. Reverting to "a window only" is one line in `readQuery`.
   - Not run: Oracle and Cosmos DB.
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
