@@ -353,7 +353,9 @@ const skipDef = builtin('leyyo.core.Skip', () =>
  * (common-1805): on a handler the app's and the class's uses, on a class the app's. A use of its
  * own then sets its value: `@Skip(Timeout) @Timeout(60_000)` for a report. Decided when the chain
  * is planned, never while a call runs. Middleware tagged `security` cannot be skipped
- * (`leyyo.core.middleware.skip-security`, when the chain is planned); only `@Public` opens a route.
+ * (`leyyo.core.middleware.skip-security`, when the chain is planned); only `@Public` opens a route,
+ * and it drops the rules that ask for a caller, never one tagged `secures-itself` (a signature of
+ * the sender), which stays on the route whatever level it was put on.
  */
 export const Skip = skipDef.factory((...middleware: DecoratorFactory<unknown>[]) =>
   skipDef.decorate({ middleware }),

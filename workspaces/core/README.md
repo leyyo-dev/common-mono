@@ -347,6 +347,26 @@ class ReportController {
 - It is decided when the chain is planned, never while a call runs.
 - Middleware tagged `security` cannot be skipped (`leyyo.core.middleware.skip-security`); only
   `@Public` opens a route.
+- `@Public` (a decorator tagged `opens-security`) drops the rules that ask for a caller
+  (authentication, authorization: tagged `security`) of the levels above it. It never drops a rule
+  that is also tagged `secures-itself`, one that checks the sender of a call by itself (`@Signed`
+  of `@leyyo/server`, `@VerifyWebhook` of `@leyyo/webhook-receiver`): `@Public()` says that no
+  user is needed, not that anyone may call. So `@Signed()` on a controller stays on a method
+  marked `@Public()`, and one given to the whole application stays on every route. Nothing takes
+  such a rule off a route below where it was put: a route that must be open to all belongs in a
+  class without it, or the rule goes on each route that needs it instead of on the class
+  (common-t2105 to t2110).
+
+  ```ts
+  @Controller('/surveys')
+  @Signed() // checked on every route of the class
+  class SurveyController {
+    @Get('/answer')
+    @Public() // no user is asked for; the signature still is
+    answer(): string { ... }
+  }
+  ```
+
 - A callback gets where its use was put as its last argument, `{ level, target: { cls, member } }`
   (`MiddlewareUse`, `level` is `app`, `class` or `method`), so a counter keys by it. The level is
   only the default of an option that says the behaviour (`per`), and a use cannot reach wider than
@@ -374,7 +394,8 @@ class ReportController {
 
 - With `scope: 'nearest'` a subclass's use replaces its parent's (`inherit: 'override'` unless the
   definition gives another).
-- Security keeps adding up: only `@Public` drops it, and there is no application-wide `@Public`.
+- Security keeps adding up: only `@Public` drops it (the rules that ask for a caller, never one
+  tagged `secures-itself`), and there is no application-wide `@Public`.
   Security for the whole application with `@Public()` on the open routes is the usual default.
 
 ## Middleware for the whole application

@@ -2364,7 +2364,7 @@ listed the same way.
 
 **common-d1281** common-t406, common-t407, common-t412
 
-**common-d1388** common-t1379, common-t1380 — Middleware that checks the caller by itself (a webhook signature) tagged only `security`: `leyyo.core.security.none` still comes; tag it `secures-itself` too.
+**common-d1388** common-t1379, common-t1380 — Middleware that checks the caller by itself (a webhook signature) tagged only `security`: `leyyo.core.security.none` still comes; tag it `secures-itself` too. common-t2105 to common-t2110 — `@Signed()` (or a webhook's signature rule) on a controller and `@Public()` on one of its methods: the method keeps the signature check and asks for no user; before 2026-12-24 it was open to anyone.
 
 ## Deprecating an API with versions, days and a replacement (2026-11-28)
 

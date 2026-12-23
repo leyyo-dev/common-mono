@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.277 (2026-12-24)
+
+an opener never drops a rule that secures its route by itself: @Public on a method keeps the class's @Signed
+
 ## 2.0.276 (2026-12-23)
 
 a refused call is quiet on the defaults again; the frame is read once per context write, invoke takes an after, the attach guard reads call sites (server-532, server-533)

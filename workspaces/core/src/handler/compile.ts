@@ -1113,12 +1113,17 @@ export function planMiddleware(
       scope,
     }));
   // A decorator tagged `opens-security` (`@Public` of a security package) on the method drops the
-  // app's and the class's security middleware; on the class, the app's.
+  // app's and the class's security middleware; on the class, the app's. It drops the rules that
+  // ask for a caller, never one tagged `secures-itself` (a signature of the sender, `@Signed`,
+  // `@VerifyWebhook`): "no user is needed" is not "anyone may call", so such a rule stays on the
+  // route whatever level it was put on (common-t2105). Decided here, when the chain is planned.
   const publicAt = ofClass.opens;
   const isPublicMethod = publicAt.some((e) => e.member === member);
   const isPublicClass = publicAt.some((e) => e.member === undefined);
   const keep = (shouldDropSecurity: boolean) => (m: PlannedMiddleware) =>
-    !shouldDropSecurity || !m.def.tags.includes('security');
+    !shouldDropSecurity ||
+    !m.def.tags.includes('security') ||
+    m.def.tags.includes('secures-itself');
   // `@Skip` drops middleware of the levels above, as `@Public` drops security (common-1805).
   const skipsAt = (isMethod: boolean): Set<unknown> =>
     new Set(
@@ -1136,8 +1141,12 @@ export function planMiddleware(
         {
           middleware: skipped.fqn,
           target: where,
-          hint: '@Skip leaves middleware of the levels above out of a chain; security is opened only on purpose, by @Public, so a route never loses it by a skip.',
-          fix: `Remove @${skipped.fqn} from the @Skip of ${where}, or mark the route @Public() when it is meant to be open.`,
+          hint: skipped.tags.includes('secures-itself')
+            ? `@Skip leaves middleware of the levels above out of a chain, never security. @${skipped.fqn} checks the sender of a call by itself, so nothing takes it off a route below where it was put, not @Public either.`
+            : '@Skip leaves middleware of the levels above out of a chain; security is opened only on purpose, by @Public, so a route never loses it by a skip.',
+          fix: skipped.tags.includes('secures-itself')
+            ? `Remove @${skipped.fqn} from the @Skip of ${where}. For a route without it, move the route to another class that does not carry @${skipped.fqn}, or put @${skipped.fqn} on each route that needs it instead of on the class.`
+            : `Remove @${skipped.fqn} from the @Skip of ${where}, or mark the route @Public() when it is meant to be open.`,
         },
       );
     }

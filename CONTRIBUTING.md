@@ -385,3 +385,41 @@ except where a line names the user.
     ms in either order (by hand, eight fresh processes), so moving it gains nothing.
   - The rest of a route's start (about 6.7 µs to decorate and 8.6 µs to compile on the built core,
     from 8.6 and 11.3) is spread: no function above 1.5 µs a route.
+
+## Notes on an opener and a rule that secures its route by itself (2026-12-24)
+
+Decided by proposal, by the session that works the todo, not by the user yet; it can be reversed
+in one place (`keep` of `planMiddleware`, `workspaces/core/src/handler/compile.ts`).
+
+- **The hazard.** A decorator tagged `opens-security` (`@Public` of `@leyyo/security`) dropped
+  every middleware tagged `security` of the levels above it. A rule tagged `secures-itself`
+  (`@Signed` of `@leyyo/server`, `@VerifyWebhook`, `@PaymentWebhook`, `@SmsReports`) is tagged
+  `security` too, so `@Signed()` on a controller with `@Public()` on a method left that method
+  without its signature check: open to anyone, with no error and no warning.
+- **The rule.** An opener drops the rules that ask for a caller (tagged `security` only) of the
+  levels above it, and never a rule tagged `secures-itself`: such a rule stays on the route
+  whatever level it was put on (application, class or method). `@Public()` means "no user is
+  needed", not "anyone may call"; a signature of the sender is not a check of a user.
+- **Why not a start error instead.** The other choice was `DeveloperError` for "an opener drops a
+  self-securing rule of a level above". It was not taken: the documented form under an
+  `@Authenticate` of the whole application is `@Signed()` on the class with `@Public()` beside it
+  or on its methods, and an error would refuse the method form although its only sensible reading
+  (the signature is still checked, no user is asked for) is the safe one. Keeping the rule needs
+  one condition in the plan and fails closed; an error would add a key, and a developer who
+  silences it by moving `@Signed` to each method ends where the kept rule already is.
+- **No way to take such a rule off below its level.** `@Skip` is refused for every middleware
+  tagged `security` (`leyyo.core.middleware.skip-security`), a self-securing one included, and
+  nothing new was added. Its `hint` and `fix` for a self-securing rule no longer name `@Public`
+  (it would not help): the route moves to a class without the rule, or the rule goes on each route
+  that needs it.
+- **The count of routes a security layer would guard** (`securityNeeds`,
+  `leyyo.core.security.none`) is unchanged: a route was already none when it or its class is
+  opened or when its chain has a self-securing rule; now the chain of an opened method of a
+  signed class has that rule too (common-t2109).
+- **Cost.** Decided when the chain is planned (one more read of a rule's tags, only for a handler
+  under an opener); nothing per call.
+- Tests: `workspaces/core/test/opener-self-securing.test.ts` (common-t2105 to t2110).
+- What reads it elsewhere and has to follow: leyyo/server-mono (its design section "`@Signed`
+  secures its route by itself" and server-t710 state that a method's `@Public()` drops the class's
+  `@Signed`), and the READMEs of `@leyyo/security`, `@leyyo/webhook-receiver` and the payment and
+  SMS webhook rules where `@Public` beside a self-securing rule is described.
