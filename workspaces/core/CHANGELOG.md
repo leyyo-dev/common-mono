@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.268 (2026-12-23)
+
+the embedded MQTT broker attached after the host's bootstrap listens, is checked and closed; core pins onAttach of a provider area (record-39)
+
 ## 2.0.267 (2026-12-23)
 
 core: @Command runs a class as a command of the application (node dist/main.js <command>), @Lazy({ unit }) groups lazy classes into one unit (cli-31, cli-1)

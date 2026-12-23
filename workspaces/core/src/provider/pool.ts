@@ -33,7 +33,17 @@ export interface ProviderAreaSpec<P extends Provider> {
   readonly multiple?: boolean;
   /** Areas that must have a provider too when this one has one, e.g. `ws` needs `http-server`. */
   readonly requires?: readonly string[];
-  /** Called once a provider passed the checks, e.g. to put it to work. */
+  /**
+   * Tells the package that defines the area of every attach to it, e.g. to put the provider to
+   * work or to tell the area's host of one attached after its bootstrap hook. Called once per
+   * attach, after the checks passed and the provider is in the pool (`provider.find` gives it),
+   * for `.attach()` of a setup and for a setup left without it (`provider.verify()`); never for
+   * an attach that was refused. What it throws reaches the caller of `attach()`; the provider
+   * stays in the pool, as an instance does in a data-source pool whose `onAdd` threw, so the
+   * shutdown of its host still closes what the hook started. It is part of the definition: nothing
+   * adds or removes it later, a test reset (`$testClear`, `$testReset`) keeps it, and the pool
+   * replaces and detaches no provider, so there is nothing else to tell.
+   */
   readonly onAttach?: (provider: P) => void;
 }
 
@@ -103,7 +113,8 @@ export class ProviderPool {
       );
     }
     const known = this._areas.get(spec.area);
-    // A second copy of the same package defines its areas again, with classes of the same name.
+    // A second copy of the same package defines its areas again, with classes of the same name;
+    // its definition replaces the first whole, `onAttach` included, as its class does.
     if (known !== undefined && known.base.name !== spec.base.name) {
       throw new DeveloperError(
         'leyyo.core.provider.duplicate-area',

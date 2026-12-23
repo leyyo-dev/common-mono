@@ -4,6 +4,7 @@ import { testMatch } from '@leyyo/core/testing';
 import {
   BUILTIN_PROVIDER_AREAS,
   Container,
+  DeveloperError,
   fork,
   Injectable,
   logger,
@@ -99,6 +100,41 @@ provider.defineArea<TestQueueProvider>({
   requires: ['test-cache'],
 });
 
+/** What the area `test-watch` was told of, and what its hook does next. */
+const watched: string[] = [];
+const watch: { fail: boolean } = { fail: false };
+
+abstract class TestWatchProvider extends Provider<undefined> {
+  readonly area = 'test-watch';
+}
+
+class FakeWatchProvider extends TestWatchProvider {
+  readonly native = undefined;
+
+  static create(name?: string): ProviderSetup<FakeWatchProvider> {
+    return new ProviderSetup(name, (_o, n) => new FakeWatchProvider(n));
+  }
+
+  protected constructor(name?: string) {
+    super('fake', name);
+  }
+}
+
+provider.defineArea<TestWatchProvider>({
+  area: 'test-watch',
+  base: TestWatchProvider,
+  multiple: true,
+  onAttach: (attached) => {
+    // In the pool already when the area is told.
+    watched.push(
+      `${attached.name}:${String(provider.find(TestWatchProvider, attached.name) === attached)}`,
+    );
+    if (watch.fail) {
+      throw new DeveloperError('test.watch.refused', 'The area refuses the provider');
+    }
+  },
+});
+
 function clearTestAreas(): void {
   provider.$testClear('test-cache');
   provider.$testClear('test-queue');
@@ -186,6 +222,80 @@ describe('provider pool', () => {
       BUILTIN_PROVIDER_AREAS,
       testMatch.someOf(['http-server', 'http-client', 'grpc-server', 'grpc-client']),
     );
+  });
+});
+
+describe('an area is told of every attach', () => {
+  afterEach(() => {
+    provider.$testClear('test-watch');
+    watched.length = 0;
+    watch.fail = false;
+  });
+
+  test('[common-t2055] onAttach of an area is called once per attach, with the provider already in the pool, also for a setup left without attach()', () => {
+    const first = FakeWatchProvider.create('first').attach();
+    testMatch.same(watched, ['first:true']);
+    FakeWatchProvider.create('left');
+    testMatch.same(watched, ['first:true']);
+    provider.verify();
+    testMatch.same(watched, ['first:true', 'left:true']);
+    // Reading the pool tells nobody again.
+    assert.equal(provider.get(TestWatchProvider, 'first'), first);
+    provider.verify();
+    testMatch.same(watched, ['first:true', 'left:true']);
+  });
+
+  test('[common-t2056] a refused attach is not told; other areas are not told of it', () => {
+    FakeWatchProvider.create('one').attach();
+    assert.throws(
+      () => FakeWatchProvider.create('one').attach(),
+      testMatch.error({ code: 'leyyo.core.provider.duplicate-name' }),
+    );
+    clearTestAreas();
+    MemoryCacheProvider.create('other-area').attach();
+    testMatch.same(watched, ['one:true']);
+    clearTestAreas();
+  });
+
+  test('[common-t2057] what onAttach throws fails the attach; the provider stays in the pool and its setup is used', () => {
+    watch.fail = true;
+    const setup = FakeWatchProvider.create('refused');
+    assert.throws(() => setup.attach(), testMatch.error({ code: 'test.watch.refused' }));
+    testMatch.same(watched, ['refused:true']);
+    assert.equal(provider.find(TestWatchProvider, 'refused')?.name, 'refused');
+    assert.throws(() => setup.attach(), testMatch.error({ code: 'leyyo.core.provider.attached' }));
+    // A setup left without attach() fails the start the same way.
+    FakeWatchProvider.create('left-refused');
+    assert.throws(
+      () => {
+        provider.verify();
+      },
+      testMatch.error({ code: 'test.watch.refused' }),
+    );
+  });
+
+  test('[common-t2058] a test reset empties the area and keeps its hook; only a definition sets it', () => {
+    FakeWatchProvider.create('again').attach();
+    provider.$testClear('test-watch');
+    FakeWatchProvider.create('again').attach();
+    provider.$testReset();
+    FakeWatchProvider.create('again').attach();
+    testMatch.same(watched, ['again:true', 'again:true', 'again:true']);
+    // Another class cannot take the area over, with or without a hook of its own.
+    assert.throws(
+      () => {
+        provider.defineArea<TestQueueProvider>({
+          area: 'test-watch',
+          base: TestQueueProvider,
+          onAttach: () => {
+            watched.push('taken-over');
+          },
+        });
+      },
+      testMatch.error({ code: 'leyyo.core.provider.duplicate-area' }),
+    );
+    FakeWatchProvider.create('after').attach();
+    testMatch.same(watched.slice(3), ['after:true']);
   });
 });
 
