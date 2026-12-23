@@ -855,9 +855,13 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 #### hook (`workspaces/hook`)
 
-- [playbook-3][low] **Persistence**: everything is in memory and one process serves everything. A real
-  server keeps the registry and the channels in a store and shares the shared-poll cursors between
-  its replicas.
+- [playbook-159][low] Make the event-driven registries of the hook server exact across replicas (the stores are
+  built, 2026-12-23: channels and poll cursors are atomic on records; one replica and its restart
+  are correct): scheduler pods, services and runs, connections and declared loggers are written
+  last-write-wins from a copy up to `HOOK_STORE_REFRESH_MS` old; change each entity in the store per
+  event (`modify`). Also: error counts and alert windows are per replica, the start with
+  `HOOK_STORE_DRIVER=postgres` and the refresh loop of `HookStoreHost` have no end-to-end test, and
+  a replica that dies while dropping a relay channel leaves item records nobody removes.
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
 
