@@ -509,9 +509,8 @@ Postponed on 2026-11-01 while designing (see `design.md`).
   and resumes by keyset, 2026-12-23):
   - To decide for the relay of `@leyyo/outbox` on an isolate (tick-only since 2026-12-23): whether
     a write hands one round to `backgroundWork.defer` (sent right after the commit, a claim per
-    writing call) instead of waiting for the next tick, and whether a memory outbox is refused
-    there (its messages are lost when the isolate ends before a tick). Not run: a tick-only relay
-    on a real store or a real edge runtime.
+    writing call) instead of waiting for the next tick. Not run: a tick-only relay on a real
+    store or a real edge runtime. (A memory outbox there runs by its reason, `prd.12`.)
   - To decide: which `@leyyo/record-<database>` drivers run `connectionScope: 'request'`
     (`PooledRecordStore.connectionScopes`, with common-218), and whether `RecordStoreHost` of
     `@leyyo/record` opens a request-scoped store per request or only the driver's connection does.
