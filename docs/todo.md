@@ -684,11 +684,19 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     collection is the developer error `leyyo.entity.outbox.no-collection` (checked on the
     collection, not on the relay of the process; no lazy ensure, no silent skip). Open: on a store
     that makes collections by itself such events are still written without any relay.
-  - A store's own abort (`SqlDeadlockError`, `DocumentConflictError`) is tried again by the
-    conflict loop, also with a revision (built 2026-12-23, by proposal; a real deadlock on
-    PostgreSQL and MySQL). Left: `insert` and the worker's bulk jobs are not tried again (to
-    decide); a `StoreAbortedError` of `@leyyo/record` would replace the check by class name
-    (record-mono); not run on SQL Server, Oracle, Couchbase, Cosmos.
+  - A store's own abort is `StoreAbortedError` of `@leyyo/record` (mapped from `SqlDeadlockError`
+    and `DocumentConflictError` in the SQL and document bases) and is tried again by the conflict
+    loop, also with a revision; `insert` (the id made once, `beforeInsert` on every try,
+    `afterInsert` once, events rolled back with the stopped try) and each record of the worker's
+    bulk jobs too, never inside `repositories.transaction` (built 2026-12-23/24; a real deadlock on
+    PostgreSQL and MySQL for update and insert). To confirm (by proposal): the retries of `insert`
+    and of the bulk jobs. Left: no abort was provoked on SQL Server, Oracle, Couchbase, Cosmos DB,
+    Firestore, DynamoDB or CouchDB; MongoDB's server write conflict (code 112) that outlives the
+    driver's `withTransaction` is unmapped (`@leyyo/document-mongodb` would map it to
+    `DocumentConflictError`).
+  - entity-mono on DynamoDB Local: four graphql tests fail with a duplicate `graphql` realm (t439,
+    t444, t452, t842; also without the abort work) and `upgrade.test.ts` times out; find whether
+    the lock update to `@leyyo/record` 0.1.19 brought it.
   - Couchbase: a lookup right after a write reads "not found" (relations tests, worker t646) and
     `stores.ts` races `CREATE PRIMARY INDEX`; Oracle: entity-t720 returns no rows. Not run: Cosmos
     DB, CouchDB (no opener in `stores.ts`), ClickHouse (entity-t431).
