@@ -882,7 +882,7 @@ Same phase as playbook-1; no level yet (the user: "same phase as playbook, not n
 
 #### Keys
 
-- [protect-115][acc] Run the remaining KMS drivers of protect-mono against real services (Vault is
+- [protect-115][low] Run the remaining KMS drivers of protect-mono against real services (Vault is
   done on `ly-vault`, 2026-12-23, and it showed a defect the fakes hid): `@leyyo/protect-aws` on
   LocalStack KMS (encryption context, wrong context refused, key by ARN) once `ly-localstack`
   starts again: it stops with "License activation failed" and needs `LOCALSTACK_AUTH_TOKEN` in
