@@ -455,11 +455,6 @@ application attaches, tied to records; see its `docs/design.md`.
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [doc-222][low] Fill the `values` of the `-wide` widgets on the backend (`MoneyWide`, `UnitWide`,
-  `DateWide` of `@leyyo/caller-types`, 2026-12-11): a helper that, on save, writes the amount in the
-  `selected` currencies (from a rate source of the service), the units (from the unit lookup) and
-  the time in the IANA zones, and drops values sent by a client; today each service fills them.
-
 ### document
 
 (`docs/design.md` D6).
