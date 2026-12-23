@@ -3,6 +3,7 @@ import type { HookSet } from '../hook/hook-set.ts';
 import type { HookAddOptions, HookTransport } from '../hook/hook-transport.ts';
 import { testResets } from '../registry/test-resets.ts';
 import { attachGuard } from './attach-guard.ts';
+import { createAttachWatch, type AttachWatch } from './attach-watch.ts';
 
 /** The name of an instance created without one (`dsr.4.4`). */
 const DEFAULT_NAME = 'main';
@@ -120,6 +121,12 @@ export interface DataSourcePoolLeyyo<D extends DataSourceItem> {
    * shutdown, which must not build what was never started.
    */
   attached(): D[];
+  /**
+   * The watch of the pool: told of every instance once it is in the pool, after `onAdd`. The
+   * area's host watches from its bootstrap hook to its shutdown, so one attached later joins the
+   * lifecycle too, and keeps the opens it begins there until the start waited for them.
+   */
+  readonly watch: AttachWatch<D>;
 }
 
 /**
@@ -135,6 +142,7 @@ export class DataSourcePoolImpl<
   private readonly _items = new Map<string, D>();
   private readonly _pending = new Set<object>();
   private _view: DataSourcePoolLeyyo<D> | undefined;
+  private readonly _watch: AttachWatch<D> = createAttachWatch<D>();
   /** Whether the leftovers are being attached; a read inside an attach does not start again. */
   private _isAttaching = false;
 
@@ -168,6 +176,7 @@ export class DataSourcePoolImpl<
         this._attachLeftovers();
       },
       attached: () => [...this._items.values()],
+      watch: this._watch,
     };
     return this._view;
   }
@@ -214,6 +223,7 @@ export class DataSourcePoolImpl<
     this._items.clear();
     this._pending.clear();
     this._isAttaching = false;
+    this._watch.$testReset();
     this._spec.hooks?.$testReset();
   }
 
@@ -228,6 +238,7 @@ export class DataSourcePoolImpl<
     }
     this._items.set(item.name, item);
     this._spec.onAdd?.(item);
+    this._watch.added(item);
   }
 
   /**

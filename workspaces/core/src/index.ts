@@ -989,6 +989,7 @@ export {
   type DataSourcePools,
   type DataSourcePoolSpec,
 } from './provider/data-source-pool.ts';
+export { createAttachWatch, type AttachWatch } from './provider/attach-watch.ts';
 export { networkErrors, type NetworkErrors } from './provider/network-errors.ts';
 export {
   BUILTIN_PII_KEYS,

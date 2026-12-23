@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.269 (2026-12-23)
+
+core: createAttachWatch, one watch for what is attached late; every data source pool owns one (record-39)
+
 ## 2.0.268 (2026-12-23)
 
 the embedded MQTT broker attached after the host's bootstrap listens, is checked and closed; core pins onAttach of a provider area (record-39)

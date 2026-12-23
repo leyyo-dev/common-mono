@@ -3220,3 +3220,23 @@ what is checked. A command is a task, so it runs with the bootstrap stage only (
 no consumer takes messages) and `leyyo run` reaches it as well.
 
 **common-u2048** common-t2038, common-t2039, common-t2040, common-t2041, common-t2042, common-t2043, common-t2044, common-t2045, common-t2046
+
+## One watch for what is attached late (2026-12-23)
+
+**Situation.** A connection, a server or a document may be attached after the host of its area
+took its list: in a bootstrap hook that runs later, or while the application runs. Each area wrote
+the same small object to tell its host, and each host that opens a late one wrote the same list of
+promises and the same loop that fails the start on a failed open. Fourteen copies in a day; a fix
+in one (an unhandled rejection, a listener left by an earlier test) had to be made in all.
+
+**What Leyyo offers.** `createAttachWatch<T>()` of `@leyyo/core`, and one inside every data-source
+pool (`pool.$leyyo.watch`). The area calls `added`; a host watches from its start to its stop,
+hands the work a late attach begins to `late(work, report)` and waits for it with `settle()` in a
+later hook of the start. A host that cannot serve a late one throws from its listener, and the
+`attach()` fails where it was written.
+
+**Why this shape.** Only the part that was the same everywhere is shared: who is told, what the
+start still waits for, what is still running. What "joining" means differs per area (open, mount,
+listen, refuse) and stays in the host, with its own error texts. Several listeners are allowed so
+a second package can warn beside the host; a listener that throws refuses for everyone after it.
+Decided by proposal of the session that works the todo, not by the user yet.

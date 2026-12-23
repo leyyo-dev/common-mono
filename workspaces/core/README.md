@@ -2862,6 +2862,75 @@ provider.defineArea<MqttBrokerProvider>({
 - The hook runs inside the application's `attach()`, after the attach guard: what it does (a
   health check, a listen) is the package's own work, never an attach.
 
+The object between the area and its host is the same everywhere, so the core makes it:
+`createAttachWatch<T>(resetKey?)` gives a new watch per call, and every data-source pool has one of
+its own (`pool.$leyyo.watch`, told after `onAdd`, put back by the pool's `$testReset`). Both are
+for the packages that define an area, not for applications.
+
+```ts
+// The area: one watch, told from onAttach (a data-source pool needs neither line).
+export const grpcServerAttachWatch = createAttachWatch<GrpcServerProvider>(
+  'leyyo.grpc.server-attach-watch', // registered in testResets
+);
+provider.defineArea<GrpcServerProvider>({
+  area: 'grpc-server',
+  base: GrpcServerProvider,
+  onAttach: (server) => {
+    grpcServerAttachWatch.added(server);
+  },
+});
+
+// The host of a pool: a late connection joins, and the start waits for its open.
+@OnBootstrap()
+async connect(): Promise<void> {
+  const list = sqls.list();
+  watch.begin(); // sqls.$leyyo.watch
+  watch.watch(this._startLate);
+  // ... opens the list
+}
+
+@OnReady()
+@OnVerify()
+async connectLate(call?: HookCall): Promise<void> {
+  await watch.settle(call?.stage !== 'ready'); // throws the error of a failed late open
+}
+
+private readonly _startLate = (database: SqlBase): void => {
+  // ... registers it, then:
+  watch.late(this._open(database), (e) => {
+    log.error('A SQL connection attached after the start failed', e, { connection: database.name });
+  });
+};
+
+@OnShutdown()
+async close(): Promise<void> {
+  watch.unwatch();
+  // ... closes the connections
+}
+```
+
+| Member                  | What it does                                                                                                                                                                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `watch(listener)`       | Adds who is told from now on. Several may watch (a host per document format, a package that only warns); the same function twice counts once, so a host keeps its listener in a field.                                                                 |
+| `unwatch(listener?)`    | Ends the watch of that listener; without one, every watch, and the late work is forgotten (the one host of an area, at its stop).                                                                                                                      |
+| `added(item)`           | Tells the listeners in the order they began to watch. What one throws is thrown on to the caller of `attach()` and the listeners after it are not told: a host that cannot serve a late one refuses it this way, with its own error.                   |
+| `begin()`               | A start begins: `late` collects from here.                                                                                                                                                                                                             |
+| `late(work, report)`    | Takes the promise a late attach began. During the start it is kept for `settle`; after it (or with no start begun) its error goes to `report`, where the host logs it. Never an unhandled rejection.                                                   |
+| `settle(isLast = true)` | Waits for the collected work, and for what is collected meanwhile; throws the first failure of a round as it is, which fails the start. `isLast` ends the start, failed or not; a host that waits at `ready` and at `verify` gives `false` at `ready`. |
+| `isStarting`            | Whether a start began and has not ended, for a host whose late one only mounts in the attach and starts in a later hook of the start.                                                                                                                  |
+| `pending()`             | The late work that has not ended, resolved when all of it ended, failed or not; `undefined` without any. For what must not run beside it (a client that needs the late listen, a close in the middle of it).                                           |
+| `$testReset()`          | Ends every watch and the start, forgets the late work. Only for tests; `testResets` calls it for a watch made with a reset key.                                                                                                                        |
+
+- The watch decides nothing about a late one. Registering it with `connections`, its health check,
+  what "eager" means, the error of a refusal (its key, `hint` and `fix`) and the log line of a
+  failure after the start stay in the host.
+- A host that works in passes needs no watch: the migrate hosts of the SQL, document and search
+  areas diff the pool's list instead. Each pass of the start (at bootstrap, again at verify) takes
+  `list()` without the sources that already had their migrations and seeds, so one attached in
+  between gets them at the next pass. One attached while the application runs gets none (the
+  application calls `migrate` itself); a warning for it would be a second listener of the pool's
+  watch.
+
 ## Config values given in code
 
 The config reads its keys from the environment and the files. A setting a company always gives

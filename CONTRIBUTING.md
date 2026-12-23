@@ -230,3 +230,32 @@ at its version in `HEAD` or moves the version of a package that did not change.
   exact hosts or a leading `*.` on whole labels; no regular expressions or IP ranges, so a pattern
   can never match more than its domain. The reason is checked when a matching connection is
   checked (at its attach or start), not at the load: the load does not know the environment yet.
+
+## Notes on the attach watch (2026-12-23)
+
+- Decided by proposal, by the session that works the todo (record-39), not by the user yet.
+- On 2026-12-23 nine data-source hosts and five provider areas each got a copy of the same small
+  object: `watch`, `unwatch`, `added`, a reset in `testResets`; the hosts that open a late one also
+  each kept a list of promises, a "still starting" flag and the same loop in `connectLate`. The
+  core now has one: `createAttachWatch<T>(resetKey?)` (`workspaces/core/src/provider/attach-watch.ts`),
+  a new instance per call like `createTestStage`, and every `DataSourcePoolImpl` owns one
+  (`pool.$leyyo.watch`), told after `onAdd` and reset with the pool.
+- What moved into the core is only what was identical in every copy: the listeners, the collected
+  late work with its start flag (`begin`, `late`, `settle`, `isStarting`) and the work still running
+  (`pending`, which the embedded MQTT broker had alone). What a host does with a late one stays in
+  the host: `connections`, health checks, the errors of a refusal with their keys, the log line
+  after the start.
+- Several listeners, the same function once: the single-listener copies replaced their listener on
+  a second `watch`; a host keeps its listener in a field (`private readonly _startLate = ...`), so a
+  second start of the same host still counts once, and a second package may watch beside it (the
+  warning of the migrate hosts, the second sub-item of record-39).
+- `late` takes the host's `report` instead of returning whether it collected: the branch "during
+  the start keep it, after it log it" was the same eleven lines in every host.
+- `settle(isLast)` ends the start in a `finally`, as the copies did. The four messaging hosts
+  (broker, pub/sub, queue, MQTT) check their named connections (`_assertAttached`) between the loop and the end of the start; that
+  check reads the pool, which may attach a leftover. They call `settle(false)`, the check, then
+  `settle()`, so such a late one is waited for too (in the copies it was collected and never read).
+- Not adopted anywhere yet: the other repositories resolve the core from the registry, so they move
+  in a later round, each deleting its `attach-watch.ts`.
+- The migrate hosts keep their diff of the pool's list (README, "An area is told of every
+  attach"): they work in passes of the start, not when something is attached.
