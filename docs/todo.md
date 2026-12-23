@@ -929,6 +929,10 @@ attached like a data source, several by name; queue and entity move onto it, ent
     existing two-field index of that name does was never checked.
   - Not reviewed: the offset loops over entities (entity-mono `repo.ts` and `record-acls.ts`,
     protect-mono `entity-key-store.ts`, flow-mono `entity-task-store.ts` and `saga-waits.ts`).
+  - `MemoryRecordStore` breaks ties by key on every ordered find, also without a window, while
+    the README promises it for a window only: make the two agree (the SQL stores without a window
+    were not checked). Nine consumers were re-run on the real servers with the new stores
+    (2026-12-23): no new failure; no long string or big number is in a unique index there.
   - Not run: Oracle and Cosmos DB.
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
