@@ -46,7 +46,11 @@ import {
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { dynamicOptions } from '../src/pipeline/dynamic.ts';
-import { transformShared } from '../src/pipeline/output.ts';
+
+// Internal modules of the sources: the bundled dist/ (`npm run test:dist`) does not export them, and
+// a copy of them loaded beside the bundle defines the core's decorators a second time. So they are
+// loaded only in the tests of the sources, never by a static import.
+const IS_DIST = process.env['LEYYO_TEST_MODE'] === 'dist';
 
 defineType({
   name: 'pipelinetest.Email',
@@ -888,8 +892,7 @@ describe('dynamic options', () => {
     assert.equal(reads, 3);
   });
 
-  // An internal module of the sources; the bundled dist/ (`npm run test:dist`) does not export it.
-  test.skipIf(process.env['LEYYO_TEST_MODE'] === 'dist')(
+  test.skipIf(IS_DIST)(
     '[common-t914] options that refer to themselves end the walk instead of overflowing the stack',
     () => {
       const plain: Record<string, unknown> = { min: 1 };
@@ -1046,59 +1049,67 @@ describe('the shared response form', () => {
     row!: SharedRow;
   }
 
-  test('[common-t1793] transformShared shares what nothing changes, copies the rest and falls back to the copy on a circle', () => {
-    const rows = cast<SharedRow[]>(
-      [
-        { id: 1, tags: ['a'] },
-        { id: 2, tags: [] },
-      ],
-      'test.shared.Row[]',
-    );
-    // Nothing to change: the very same list and rows.
-    assert.equal(transformShared(rows), rows);
-    const account = cast<SharedAccount>(
-      { name: 'n', password: 'p', row: { id: 3, tags: ['b'] } },
-      SharedAccount,
-    );
-    const list = [rows[0], account];
-    const out = transformShared(list) as unknown[];
-    // A changed item copies its list and itself, never the input; unchanged parts are shared.
-    assert.notEqual(out, list);
-    assert.equal(out[0], rows[0]);
-    const sent = out[1] as Record<string, unknown>;
-    assert.notEqual(sent, account);
-    assert.ok(sent instanceof SharedAccount);
-    testMatch.same(Object.keys(sent), ['name', 'row']);
-    assert.equal(sent.row, account.row);
-    assert.equal(account.password, 'p');
-    testMatch.same(out, transform(list, 'response'));
-    // A circle: the full copy of transform, which keeps it.
-    const loop: Record<string, unknown> = { id: 1 };
-    loop['self'] = loop;
-    const copied = transformShared(loop) as Record<string, unknown>;
-    assert.notEqual(copied, loop);
-    assert.equal(copied['self'], copied);
-  });
+  test.skipIf(IS_DIST)(
+    '[common-t1793] transformShared shares what nothing changes, copies the rest and falls back to the copy on a circle',
+    async () => {
+      const { transformShared } = await import('../src/pipeline/output.ts');
+      const rows = cast<SharedRow[]>(
+        [
+          { id: 1, tags: ['a'] },
+          { id: 2, tags: [] },
+        ],
+        'test.shared.Row[]',
+      );
+      // Nothing to change: the very same list and rows.
+      assert.equal(transformShared(rows), rows);
+      const account = cast<SharedAccount>(
+        { name: 'n', password: 'p', row: { id: 3, tags: ['b'] } },
+        SharedAccount,
+      );
+      const list = [rows[0], account];
+      const out = transformShared(list) as unknown[];
+      // A changed item copies its list and itself, never the input; unchanged parts are shared.
+      assert.notEqual(out, list);
+      assert.equal(out[0], rows[0]);
+      const sent = out[1] as Record<string, unknown>;
+      assert.notEqual(sent, account);
+      assert.ok(sent instanceof SharedAccount);
+      testMatch.same(Object.keys(sent), ['name', 'row']);
+      assert.equal(sent.row, account.row);
+      assert.equal(account.password, 'p');
+      testMatch.same(out, transform(list, 'response'));
+      // A circle: the full copy of transform, which keeps it.
+      const loop: Record<string, unknown> = { id: 1 };
+      loop['self'] = loop;
+      const copied = transformShared(loop) as Record<string, unknown>;
+      assert.notEqual(copied, loop);
+      assert.equal(copied['self'], copied);
+    },
+  );
 
-  test('[common-t1800] transformShared walks a shared part once and copies a changed one once', () => {
-    // A chain of diamonds: each level holds the next one twice; walked again at each meeting it
-    // would take 2^40 steps.
-    let level: Record<string, unknown> = { id: 0 };
-    for (let index = 1; index <= 40; index++) {
-      level = { left: level, right: level };
-    }
-    const started = performance.now();
-    assert.equal(transformShared(level), level);
-    assert.ok(performance.now() - started < 1000);
-    // A secret row met twice is copied once, so both places hold the same copy.
-    const account = cast<SharedAccount>(
-      { name: 'n', password: 'p', row: { id: 3, tags: [] } },
-      SharedAccount,
-    );
-    const twice = transformShared([account, account]) as unknown[];
-    assert.notEqual(twice[0], account);
-    assert.equal(twice[0], twice[1]);
-  });
+  test.skipIf(IS_DIST)(
+    '[common-t1800] transformShared walks a shared part once and copies a changed one once',
+    async () => {
+      const { transformShared } = await import('../src/pipeline/output.ts');
+      // A chain of diamonds: each level holds the next one twice; walked again at each meeting it
+      // would take 2^40 steps.
+      let level: Record<string, unknown> = { id: 0 };
+      for (let index = 1; index <= 40; index++) {
+        level = { left: level, right: level };
+      }
+      const started = performance.now();
+      assert.equal(transformShared(level), level);
+      assert.ok(performance.now() - started < 1000);
+      // A secret row met twice is copied once, so both places hold the same copy.
+      const account = cast<SharedAccount>(
+        { name: 'n', password: 'p', row: { id: 3, tags: [] } },
+        SharedAccount,
+      );
+      const twice = transformShared([account, account]) as unknown[];
+      assert.notEqual(twice[0], account);
+      assert.equal(twice[0], twice[1]);
+    },
+  );
 });
 
 describe('transitions', () => {

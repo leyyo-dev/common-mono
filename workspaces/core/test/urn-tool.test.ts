@@ -1,7 +1,7 @@
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { DeveloperError, setFqn, urnTool } from '../src/index.ts';
-import { testMatch } from '../src/testing/index.ts';
+import { DeveloperError, setFqn, urnTool } from '@leyyo/core';
+import { testMatch } from '@leyyo/core/testing';
 
 describe('urnTool', () => {
   test('[common-t1814] a URN is the FQN joined with colons and its parts, a colon inside a part is encoded, and it reads back', () => {

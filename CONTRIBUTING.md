@@ -123,6 +123,15 @@ Workspaces refer to each other with `"*"`. The developer tools (bump, commit, pu
   work like Angular's TestBed).
 - Vitest transforms `.ts` files with esbuild (`vitest.config.ts`); Vite's default transformer does not handle TC39 decorators.
 - `npm run test:dist` tests the built `dist/` output (after `npm run build`); `LEYYO_TEST_MODE` is `dist` then (`source` otherwise), for the few tests that start a worker or read a module the build does not export.
+  A test of an internal module (`../src/...`) is a test of the sources only: it is skipped under
+  `dist` (`test.skipIf` / `describe.skipIf`) and loads the module with `await import(...)` inside
+  the test or a `beforeAll`, never with a static import: a module that reaches the registry would
+  load a second copy of the core beside the bundle and fail the whole file (`Decorator
+"leyyo.core.ErrorDef" is already defined`). What the package exports is imported by its name
+  (`@leyyo/core`), never from `../src/index.ts`, and an internal is never spied on through its
+  source file: under `dist` the spy sits on a copy nothing runs. Deferred work of a test
+  (`backgroundWork.defer`) is settled in its `afterEach` (`await backgroundWork.settle()`), so a
+  late log line never lands in the next test (fixed 2026-12-23).
 - Test runs are quiet: console output, where log lines go without a writer, shows only for failing tests. A test of a writer gives it a target of its own.
 
 ## Before committing

@@ -1,6 +1,6 @@
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { nameMatcher } from '../src/index.ts';
+import { nameMatcher } from '@leyyo/core';
 
 describe('nameMatcher', () => {
   test('[common-t1965] a name matches itself, a prefix.* itself and what is below it over whole parts, * everything', () => {

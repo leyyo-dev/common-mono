@@ -1,4 +1,4 @@
-import { afterEach, describe, test, vi } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   BaseError,
@@ -27,7 +27,6 @@ import {
   type ProcessHost,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { metadataKey } from '../src/registry/metadata-key.ts';
 
 @Config('start.test.KafkaConfig', { prefix: 'SC_KAFKA', onDemand: true })
 class KafkaConfig {
@@ -247,9 +246,14 @@ describe('the config of a start', () => {
     // The checks before running are gathered too.
     config.$testReset();
     config.useSources(testTool.source({ SC_APP_REGION: 'eu' }, 'env'));
-    vi.spyOn(metadataKey, 'check').mockImplementation(() => {
-      throw new DeveloperError('test.start.metadata', 'Symbol.metadata was replaced');
+    // The symbol is replaced for real: the check is internal, and a spy on the sources' copy of it
+    // is not the one the bundled dist/ runs.
+    const holder = Symbol as { metadata?: symbol | undefined };
+    const kept = holder.metadata;
+    onTestFinished(() => {
+      holder.metadata = kept;
     });
+    holder.metadata = Symbol('another library');
     vi.spyOn(variants, 'check').mockImplementation(() => {
       throw new DeveloperError('test.start.union', 'a union of DTOs cannot be told apart');
     });
@@ -257,7 +261,7 @@ describe('the config of a start', () => {
     assert.ok(late instanceof StartCheckError);
     testMatch.same(
       late.items.map((i) => (i as DeveloperError).code),
-      ['test.start.metadata', 'test.start.union'],
+      ['leyyo.core.decorator.metadata-replaced', 'test.start.union'],
     );
   });
 

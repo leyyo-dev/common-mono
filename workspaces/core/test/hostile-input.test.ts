@@ -25,7 +25,11 @@ import {
   defineLiteral,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { transformShared } from '../src/pipeline/output.ts';
+
+// Internal modules of the sources: the bundled dist/ (`npm run test:dist`) does not export them, and
+// a copy of them loaded beside the bundle defines the core's decorators a second time. So they are
+// loaded only in the tests of the sources, never by a static import.
+const IS_DIST = process.env['LEYYO_TEST_MODE'] === 'dist';
 
 afterEach(() => {
   logger.$testReset();
@@ -474,13 +478,18 @@ describe('casts and 422 messages', () => {
     }
   });
 
-  test('[common-t1843] the response copy stops at 256 levels instead of overflowing the stack', () => {
+  test('[common-t1843] the response copy stops at 256 levels instead of overflowing the stack', async () => {
     class Echo {
       @Field('unknown')
       meta: unknown;
     }
     const echo = Object.assign(new Echo(), { meta: nested(4_000, (inner) => [inner], 'leaf') });
-    for (const copy of [transform(echo, 'response'), transformShared(echo)]) {
+    const copies = [transform(echo, 'response')];
+    if (!IS_DIST) {
+      const { transformShared } = await import('../src/pipeline/output.ts');
+      copies.push(transformShared(echo));
+    }
+    for (const copy of copies) {
       let level: unknown = (copy as Echo).meta;
       let depth = 1;
       while (Array.isArray(level)) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.272 (2026-12-23)
+
+tests: the suite passes against the bundle again (test:dist)
+
 ## 2.0.271 (2026-12-23)
 
 endpoint memory keeps nothing without a consumer; a late consumer reads the areas again or is told (prd.11)

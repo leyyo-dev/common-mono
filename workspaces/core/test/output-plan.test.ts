@@ -1,4 +1,4 @@
-import { describe, test } from 'vitest';
+import { beforeAll, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   cast,
@@ -17,8 +17,17 @@ import {
   toNode,
 } from '@leyyo/core';
 import { testMatch } from '@leyyo/core/testing';
-import { NO_PLAN, outputPlan } from '../src/pipeline/output-plan.ts';
-import { transformShared, type ViewOptions } from '../src/pipeline/output.ts';
+import type * as PlanModule from '../src/pipeline/output-plan.ts';
+import type * as OutputModule from '../src/pipeline/output.ts';
+
+type ViewOptions = OutputModule.ViewOptions;
+
+// Internal modules of the sources: the bundled dist/ (`npm run test:dist`) does not export them, and
+// a copy of them loaded beside the bundle defines the core's decorators a second time. So they are
+// loaded only in the tests of the sources, never by a static import.
+const IS_DIST = process.env['LEYYO_TEST_MODE'] === 'dist';
+let plan: typeof PlanModule;
+let output: typeof OutputModule;
 
 @Fqn('test.plan.Price')
 @Dto()
@@ -190,15 +199,20 @@ class PlanPipedDate {
 
 /** The body as the generic pipeline makes it. */
 function generic(value: unknown, type: string, options: ViewOptions = {}): unknown {
-  return serialize(transformShared(cast(value, type, { side: 'output' }), options));
+  return serialize(output.transformShared(cast(value, type, { side: 'output' }), options));
 }
 
 /** The body as the plan makes it. */
 function planned(value: unknown, type: string, options: ViewOptions = {}): unknown {
-  return outputPlan.body(value, toNode(type), options);
+  return plan.outputPlan.body(value, toNode(type), options);
 }
 
-describe('compiled output plans', () => {
+describe.skipIf(IS_DIST)('compiled output plans', () => {
+  beforeAll(async () => {
+    plan = await import('../src/pipeline/output-plan.ts');
+    output = await import('../src/pipeline/output.ts');
+  });
+
   test('[common-t1801] a value the plan answers gives the body of the pipeline, key order included', () => {
     const parts = [
       { sku: 'a', price: { cents: 5, note: null }, flags: [true], weight: 2 },
@@ -212,7 +226,7 @@ describe('compiled output plans', () => {
       ['text', 'string'],
     ] as const) {
       const plain = planned(value, type);
-      assert.notEqual(plain, NO_PLAN, type);
+      assert.notEqual(plain, plan.NO_PLAN, type);
       assert.equal(JSON.stringify(plain), JSON.stringify(generic(value, type)), type);
     }
     assert.equal(PlanPrice.name + PlanPart.name, 'PlanPricePlanPart');
@@ -235,7 +249,7 @@ describe('compiled output plans', () => {
     ] as const) {
       const parts: unknown[] = [same[0], other, same[1]];
       const body = planned(parts, 'test.plan.Part[]') as unknown[];
-      assert.notEqual(body, NO_PLAN, label);
+      assert.notEqual(body, plan.NO_PLAN, label);
       assert.notEqual(body, parts, label);
       // The items before and after the one that differs are still not copied.
       assert.equal(body[0], same[0], label);
@@ -299,15 +313,15 @@ describe('compiled output plans', () => {
       [['a', 'b'], 'List<string>'],
     ] as const) {
       const plain = planned(value, type);
-      assert.notEqual(plain, NO_PLAN, type);
+      assert.notEqual(plain, plan.NO_PLAN, type);
       assert.equal(JSON.stringify(plain), JSON.stringify(generic(value, type)), type);
     }
     // An item of the bound type that the plan does not answer leaves the whole body to the pipeline.
     assert.equal(
       planned({ items: [{ sku: 'a', flags: [], extra: 1 }] }, 'test.plan.Page<test.plan.Part>'),
-      NO_PLAN,
+      plan.NO_PLAN,
     );
-    assert.equal(planned({ items: [] }, 'test.plan.Page'), NO_PLAN);
+    assert.equal(planned({ items: [] }, 'test.plan.Page'), plan.NO_PLAN);
     assert.equal(PlanPage.name, 'PlanPage');
   });
 
@@ -336,10 +350,10 @@ describe('compiled output plans', () => {
       ['a', 'test.plan.Part', {}],
       [{}, 'boolean[]', {}],
     ] as readonly (readonly [unknown, string, ViewOptions])[]) {
-      assert.equal(planned(value, type, options), NO_PLAN, JSON.stringify(value));
+      assert.equal(planned(value, type, options), plan.NO_PLAN, JSON.stringify(value));
     }
     // A type it does not compile.
-    assert.equal(planned(new Map([['a', 1]]), 'Map<string, number>'), NO_PLAN);
+    assert.equal(planned(new Map([['a', 1]]), 'Map<string, number>'), plan.NO_PLAN);
     assert.equal(
       PlanDefaulted.name +
         PlanAccount.name +
@@ -361,7 +375,7 @@ describe('compiled output plans', () => {
       [{ name: 'n', detail: 'd' }, 'test.plan.Viewed', {}],
     ] as readonly (readonly [unknown, string, ViewOptions])[]) {
       const plain = planned(value, type, options);
-      assert.notEqual(plain, NO_PLAN, type);
+      assert.notEqual(plain, plan.NO_PLAN, type);
       assert.equal(JSON.stringify(plain), JSON.stringify(generic(value, type, options)), type);
     }
     testMatch.same(planned({ code: 'abc', internal: 'x' }, 'test.plan.Piped'), { code: 'ABC' });
@@ -418,7 +432,7 @@ describe('compiled output plans', () => {
       [{ at, status: 'paused' }, 'test.plan.PipedDate'],
     ] as const) {
       const plain = planned(value, type);
-      assert.notEqual(plain, NO_PLAN, type);
+      assert.notEqual(plain, plan.NO_PLAN, type);
       assert.equal(JSON.stringify(plain), JSON.stringify(generic(value, type)), type);
     }
     assert.equal(PlanTyped.name + PlanPipedDate.name, 'PlanTypedPlanPipedDate');
@@ -440,7 +454,7 @@ describe('compiled output plans', () => {
       { ...base, at: at.getTime() },
       { ...base, at: new Date(Number.NaN) },
     ]) {
-      assert.equal(planned(value, 'test.plan.Typed'), NO_PLAN, JSON.stringify(value));
+      assert.equal(planned(value, 'test.plan.Typed'), plan.NO_PLAN, JSON.stringify(value));
     }
   });
 });

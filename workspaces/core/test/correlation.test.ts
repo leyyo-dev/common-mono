@@ -1,9 +1,19 @@
 import { afterEach, describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { asl, config, ConfigLoadError, correlation, DeveloperError, logger } from '@leyyo/core';
+import {
+  asl,
+  backgroundWork,
+  config,
+  ConfigLoadError,
+  correlation,
+  DeveloperError,
+  logger,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 
-afterEach(() => {
+afterEach(async () => {
+  // A refused id is logged by deferred work: it ends with its test, or its line lands in the next.
+  await backgroundWork.settle();
   correlation.$testReset();
   config.$testReset();
 });
