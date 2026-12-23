@@ -1143,20 +1143,17 @@ at startup, also written to `.TODO.md` on a developer machine.
 #### Release, more proposals (user, 2026-11-22)
 
 - [site-33][low] Record the runs against real servers, what is left (`vitestKit.useRealRun` of
-  `@leyyo/test` is in 381 gated suites of 35 repos since 2026-12-23; it writes
+  `@leyyo/test` is in about 420 gated suites of 38 repos since 2026-12-23; it writes
   `docs/real-runs.json` when `LEYYO_REAL_RUNS=1`):
-  - One recording run per repo against the catalog's containers (none was made; only
-    document-mono, widecolumn-mono, broker-mono and server-mono have a file).
-  - Suites gated without a `describe` record nothing: the loop with `continue` around
-    `lockStoreSuite` (lock-mono, Redis) and `signedLinkStoreSuite` (server-mono `link-sql`, seven
-    SQL servers), and the one `test.skipIf` over four SQL servers of `@leyyo/protect-sql`; each
-    needs a `describe` per server. About 100 single `test.skipIf` tests are outside the helper.
-  - Targets to correct: payment targets do not say sandbox or test mode; `llm-openai` with a base
-    URL is always named Ollama and `@leyyo/bucket-s3` always MinIO; the local stand-ins of
-    Redshift, MongoDB Atlas and Cosmos DB are `emulator` also when the keys point at an account;
-    images on `latest` carry no version (the catalog pins none).
-  - The repos not adopted: broker-mono, entity-mono, history-mono, cli-mono (other work was in
-    progress there on 2026-12-23).
+  - One recording run per repo against the catalog's containers (the data repos are being run,
+    2026-12-23; the messaging, provider and file repos are left).
+  - entity-mono's base tests through `test/stores.ts` (`openStores`) have no gate: they run on the
+    memory store or on the first server whose keys are set, so a run on Couchbase or PostgreSQL
+    records nothing; it needs a call per file with the target of the chosen opener.
+  - About 100 single `test.skipIf` tests are outside the helper (48 in search-mono).
+  - Targets still loose: the local stand-ins of Redshift, MongoDB Atlas and Cosmos DB are
+    `emulator` also when the keys point at an account; images on `latest` carry no version (the
+    catalog pins none); Mercado Pago's test cannot tell a test user's token from a real one.
 
 ### sms
 
