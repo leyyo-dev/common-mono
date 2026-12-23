@@ -335,13 +335,7 @@ See `common-mono/docs/security-review-2026-11.md`.
 #### Type reflection (user, 2026-11-15)
 
 - [cli-16][low] Type reflection, step E, what is left: the JSDoc tags in the catalog (after common-59
-  builds it), and the canonical pipe note for core's own formats (`Email` / `ToEmail`): it is built
-  (2026-12-19, cli-manifest 2.0.102: `canonical` of a `defineValidator` spec is a `cover` relation)
-  and rule-mono is rebuilt with it (lock on cli-manifest 2.0.102; `@leyyo/rule-validator` carries
-  the four relations from its next publish), but common-mono still builds with `@leyyo/build` 2.0.55
-  / cli-manifest 2.0.76: `npm update @leyyo/build @leyyo/cli-eslint` stops with ERESOLVE there
-  (cli-eslint's peer on `@leyyo/core` against the workspace's own core), so its manifests also lack
-  `modes`.
+  builds it).
 
 #### Editor support (user, 2026-11-15)
 
@@ -359,13 +353,18 @@ See `common-mono/docs/security-review-2026-11.md`.
 #### `leyyo dev` (user, 2026-11-18)
 
 - [cli-22][low] `leyyo dev` with several services, what is left (built 2026-12-23: the monorepo case,
-  the start order by the calls with a wait on the port, `--restart`, `--no-wait`,
-  `OTEL_SERVICE_NAME` per service, the remotes outside the run named with their env key): a run
-  on playbook-mono (its applications each need a `dev` script); one run with real containers and a
-  real terminal Ctrl-C (proven on fake processes and injected signals only); addresses the runner
-  finds itself for services of another repository (needs a decision on a registry); `https`
-  addresses once a server has a dev TLS setting; an interactive restart key (needs stdin). Known
-  weakness: a port already held by something else counts as ready at once.
+  the order with a wait on the port, `--restart`, `--no-wait`, `OTEL_SERVICE_NAME`, the remotes
+  outside the run, a port held before the start named as `portHeld`, a real SIGINT proven on real
+  processes (cli-t960), the `.env.example` named when two services share a port):
+  - Run it for real once on playbook-mono, with its containers and a Ctrl-C typed in a terminal
+    (its two applications need a `.env` each: without them the dry run refuses on 8040, with them
+    it plans 7250 and 7251).
+  - To decide: where the addresses of services of another repository come from (a registry).
+  - Hand out `https` addresses once a server has a dev TLS setting (server-mono has none).
+  - To decide: an interactive restart key (it needs stdin in raw mode, which changes how Ctrl-C
+    arrives).
+  - Known weakness: a server that listens before its connections are up counts as ready too early
+    (needs a health path in the manifest).
 
 #### From the card check against NestJS 12.5 (user, 2026-11-20)
 
