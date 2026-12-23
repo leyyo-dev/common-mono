@@ -234,11 +234,6 @@ See `docs/security-review-2026-11.md`.
   `config-gcp`, `config-azure`; `@leyyo/app-analytics` with PostHog, Segment, Mixpanel, Amplitude
   (PostHog's self-host is a stack too heavy for the catalog). OpenBao should run the Vault suite
   unchanged; not run.
-- [app-275][low] Decide two points of the secret stores (found by the Vault run and the rewritten cloud
-  fakes, 2026-12-23): whether a `#field` that is a number (`port: 5432`, as AWS RDS secrets have)
-  is taken as text instead of `SecretFormatError`; and whether `GoogleSecretStore` gets a
-  `timeoutMs` option, since google-gax retries an unreachable service for 60 s by default and holds
-  the start that long (only the application's own `clientConfig` bounds it today).
 
 ### broker
 
@@ -252,16 +247,22 @@ See `docs/security-review-2026-11.md`.
 
 #### Open standards (user, 2026-11-22)
 
-- [broker-11][low] Schema registry, second round (`@leyyo/broker-schema-registry` does JSON Schema over
-  the Confluent REST API with the id in the `schema-id` header, 2026-12-23, by proposal): the
-  Confluent wire format (magic byte and a 4-byte id) as an option of the Kafka driver so Confluent
-  serializers and deserializers interoperate, which needs a binary `WireMessage.value`; Avro and
-  Protobuf from the DTOs (a mapping and the same binary payload); AWS Glue Schema Registry (its own
-  API); registration and the compatibility check by `leyyo-build` at build time; schema references
-  and normalization so a renamed nested DTO is still compared; a health check and metrics of the
-  registry; refusing an id that does not belong to the topic's subject; validating a raw
-  `broker.publish` payload against the declared DTO; a run against Confluent's own registry and
-  against a registry with authentication (verified on Apicurio 3.4 without authentication only).
+- [broker-11][low] Schema registry, third round (`@leyyo/broker-schema-registry`; second round built
+  2026-12-23, design 29, by proposal: foreign ids refused, payloads checked before they are sent,
+  the health check `broker-schema-registry-<name>` and the `broker_schema_registry_*` metrics,
+  schemas without class names, `normalize=true`, the Confluent wire format as
+  `shouldFrameSchemaId` of the Kafka driver): Avro and Protobuf from the DTOs (a mapping, and a
+  binary `WireMessage.value`, which the JSON wire format did not need); AWS Glue Schema Registry
+  (its own API); registration and the compatibility check by `leyyo-build` at build time; a run
+  against Confluent's own registry (`normalize=true`, `/schemas/ids/{id}/subjects`,
+  `/schemas/types`) and with Confluent's own JSON Schema serializer and deserializer against
+  `shouldFrameSchemaId` (verified with the documented bytes on Apache Kafka 4.1 and Apicurio 3.4.1
+  only); a registry with authentication (fake only). To decide: whether the health check turns
+  critical while a declared event has no kept id and the registry is down (built as never
+  critical); whether a `@Publish` payload skips the second check on publish (needs a flag on
+  `BrokerCheckedPayload` of the base). Housekeeping: `leyyo.since.json` of both packages and the
+  generated lists of the Kafka README for `shouldFrameSchemaId`; the producers section of the
+  `@leyyo/broker` README says `Unbranded<Dto>` of `@leyyo/rule-types` (cli-884).
 
 #### Stores (the user, 2026-12-07)
 
@@ -720,14 +721,12 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
   services, so it waits for a need.
 - [mqtt-4][np] **Broker on MQTT 5**: Aedes speaks MQTT 3.1 and 3.1.1 only; when it supports MQTT 5, the
   in-process tests cover the headers too.
-- [mqtt-324][low] Decide for the clustered embedded broker (`@leyyo/mqtt-aedes-redis`; its health check
-  and its outage behaviour are built and tested, 2026-12-23): whether Leyyo offers a durable
-  persistence of its own beside Redis; whether a broker that lost Redis makes the pod not ready
-  (today the check is non-critical: `DEGRADED`); and Sentinel, which is allowed but was never run
-  (the catalog of leyyo/docker-compose has no Sentinel entry: add one and test, or refuse it until
-  then). Redis Cluster stays refused: retained messages for a wildcard filter are not found, since
-  the persistence scans each primary with a client the key prefix does not reach.
-
+- [mqtt-324][low] Run the clustered embedded broker (`@leyyo/mqtt-aedes-redis`) on Redis Sentinel and
+  lift its refusal (`leyyo.mqtt.aedes-redis.topology`, `topology: 'sentinel'`; refused until run,
+  the user, 2026-12-23): add a Sentinel entry to the catalog of leyyo/docker-compose, run the
+  outage tests (mqtt-t325 … mqtt-t329, mqtt-t359, mqtt-t369) over a failover, then allow it. Redis
+  Cluster stays refused: retained messages for a wildcard filter are not found, since the
+  persistence scans each primary with a client the key prefix does not reach.
 - [mqtt-6][nth] **A connection inside the broker**: services in the same process as the broker connect
   over TCP today; a driver on the broker's own `publish` / `subscribe` would skip the socket.
 
