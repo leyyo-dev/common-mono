@@ -240,6 +240,11 @@ at its version in `HEAD` or moves the version of a package that did not change.
   exact hosts or a leading `*.` on whole labels; no regular expressions or IP ranges, so a pattern
   can never match more than its domain. The reason is checked when a matching connection is
   checked (at its attach or start), not at the load: the load does not know the environment yet.
+- The reason of a connection is the first one that is not blank: its own `insecure.reason`, then
+  the trusted network's (2026-12-23, `prd.12.2`). A blank own reason on a trusted host used to hide
+  `TRANSPORT_TRUSTED_REASON` and refuse the connection (`leyyo.core.transport.no-reason`); now it
+  counts as no option, in the reason, the listing (`trustedHost`) and the wording of the error. Off
+  the trusted network a blank own reason is what it was: an exception without a reason.
 
 ## Notes on the attach watch (2026-12-23)
 

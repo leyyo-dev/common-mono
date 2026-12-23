@@ -2794,7 +2794,9 @@ transportPolicy.check({
   is an exact host or a leading `*.` matched on whole labels: `*.svc` matches `orders.prod.svc`,
   never `evilsvc.com` or `svc`; no other wildcard, no regular expression, no IP range (a pattern
   of another form refuses the `TRANSPORT` section at the load; common-t1678). The connection's own `insecure`
-  wins over it. Empty by default, so nothing is trusted unless the deployment says so. In
+  wins over it when it states a reason; a blank one (`insecure: { reason: '' }`, an empty
+  `<PREFIX>_INSECURE_REASON`) counts as none there, so the trusted reason is used and the
+  connection is listed with its `trustedHost` (common-t2093, common-t2094). Empty by default, so nothing is trusted unless the deployment says so. In
   Kubernetes behind a service mesh doing mTLS:
 
   ```yaml

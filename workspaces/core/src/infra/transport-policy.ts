@@ -16,7 +16,8 @@ import { TransportTlsItems, type TransportTls } from './transport-tls.ts';
 export interface TransportInsecure {
   /**
    * Why the connection needs no verified TLS: `'mTLS by the Istio sidecar'`. Required in
-   * `staging` and `production`; a blank one is taken in `development` and `test` only. An
+   * `staging` and `production`; a blank one is taken in `development` and `test` only, and never
+   * hides the reason of the trusted network (`TRANSPORT_TRUSTED_REASON`) for a host it names. An
    * exception whose reason is `undefined` is no exception (an unset config field).
    */
   readonly reason?: string | undefined;
@@ -82,7 +83,8 @@ export interface TransportException {
  *   connection has an exception, `insecure: { reason }`, or its host is in the trusted network of
  *   the deployment (`TransportConfig`: `TRANSPORT_TRUSTED_HOSTS` with `TRANSPORT_TRUSTED_REASON`,
  *   e.g. `*.svc.cluster.local` behind a service mesh doing mTLS), which counts as an exception with
- *   that reason. The connection's own `insecure` wins. In `development` and `test` the exception
+ *   that reason. The connection's own `insecure` wins when it states a reason; a blank one counts
+ *   as none, so the trusted network decides for its hosts. In `development` and `test` the exception
  *   is accepted, with a warning once; in `staging` and `production` (an unstated environment is
  *   `production`, `deployment.environment`) a blank reason is refused. Every accepted exception is
  *   listed by `exceptions()` and in the health output (the non-critical check
@@ -144,12 +146,11 @@ class TransportPolicyImpl implements TransportPolicy {
     const name = connection.name ?? 'main';
     const shown = this._shown(connection.address);
     const setting = connection.setting ?? `the options of ${connection.kind}`;
-    const trusted =
-      connection.insecure?.reason === undefined
-        ? this._trustedOf(this.hostOf(connection.address))
-        : undefined;
-    const reason =
-      connection.insecure?.reason ?? (trusted === undefined ? undefined : trusted.reason);
+    // A blank option states nothing: it never hides the reason of the trusted network.
+    const own = connection.insecure?.reason;
+    const isOwnStated = own !== undefined && own.trim() !== '';
+    const trusted = isOwnStated ? undefined : this._trustedOf(this.hostOf(connection.address));
+    const reason = trusted === undefined ? own : trusted.reason;
     if (reason === undefined) {
       throw new DeveloperError(
         'leyyo.core.transport.refused',

@@ -298,4 +298,64 @@ describe('transportPolicy: the trusted network', () => {
       testMatch.error({ code: 'leyyo.core.transport.refused' }),
     );
   });
+
+  test('[common-t2093] a blank reason of the connection never hides the reason of the trusted network', () => {
+    environmentOf('production', MESH);
+    const warn = vi.spyOn(developerWarnings, 'warn');
+    for (const [name, reason] of [
+      ['empty', ''],
+      ['blanks', '  '],
+    ] as const) {
+      const connection = { ...plain, name, address: 'a.svc', insecure: { reason } };
+      assert.equal(transportPolicy.check(connection), 'exception');
+    }
+    testMatch.same(
+      transportPolicy.exceptions().map((e) => [e.name, e.reason, e.trustedHost]),
+      [
+        ['empty', MESH.TRANSPORT_TRUSTED_REASON, '*.svc'],
+        ['blanks', MESH.TRANSPORT_TRUSTED_REASON, '*.svc'],
+      ],
+    );
+    // The trusted network let them through: its warning, once for the pattern.
+    testMatch.same(
+      warn.mock.calls.map((c) => c[0]),
+      ['leyyo.core.transport.trusted'],
+    );
+  });
+
+  test('[common-t2094] a blank reason of the connection counts as no option: the trusted network words the refusal, and off it the exception stays its own', () => {
+    environmentOf('production', { TRANSPORT_TRUSTED_HOSTS: '*.svc' });
+    const blank = { ...plain, insecure: { reason: ' ' } };
+    assert.throws(
+      () => transportPolicy.check({ ...blank, address: 'a.svc' }),
+      (e: unknown) => {
+        testMatch.error({
+          code: 'leyyo.core.transport.no-reason',
+          params: { trustedHost: '*.svc' },
+        })(e);
+        assert.match(JSON.stringify(e), /TRANSPORT_TRUSTED_REASON=/);
+        return true;
+      },
+    );
+    // Off the trusted network a blank reason is still the connection's own exception.
+    assert.throws(
+      () => transportPolicy.check(blank),
+      (e: unknown) => {
+        testMatch.error({ code: 'leyyo.core.transport.no-reason' })(e);
+        assert.doesNotMatch(JSON.stringify(e), /trustedHost/);
+        return true;
+      },
+    );
+    config.$testReset();
+    environmentOf('development', { TRANSPORT_TRUSTED_HOSTS: '*.svc' });
+    assert.equal(transportPolicy.check({ ...blank, address: 'a.svc' }), 'exception');
+    assert.equal(transportPolicy.check(blank), 'exception');
+    testMatch.same(
+      transportPolicy.exceptions().map((e) => [e.address, e.reason, e.trustedHost]),
+      [
+        ['a.svc', undefined, '*.svc'],
+        ['db.internal:5432', undefined, undefined],
+      ],
+    );
+  });
 });

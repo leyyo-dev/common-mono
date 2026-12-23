@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.275 (2026-12-23)
+
+a blank reason option no longer hides the reason of the variable; a memory store is checked however it was attached (prd.12)
+
 ## 2.0.274 (2026-12-23)
 
 the start reads only dist/leyyo.summary.json (namespace lock, project); no fallback to the manifest
