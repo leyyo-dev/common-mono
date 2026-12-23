@@ -883,16 +883,20 @@ attached like a data source, several by name; queue and entity move onto it, ent
 #### hook (`workspaces/hook`)
 
 - [record-39][low] Open what is attached after a host's bootstrap hook in the remaining places (built
-  for the record, SQL, cache, document, search and broker hosts, 2026-12-23: the pool tells the
-  host of a late attach, the host registers it with `connections` and its health check,
-  `connectLate` fails the start on a failing open, the shutdown closes it): the hosts of
-  pubsub-mono, queue-mono and mqtt-mono (they prepare subscribers, workers and publishers only in
-  the bootstrap hook, like the broker host did), the virtual layers of sql-mono (a Kysely or knex
-  instance attached after its host resolved fails with `not-resolved`) and the migrate hosts of
-  document and search (a late source gets no migrations in that start). Then a helper in
-  `@leyyo/core`'s data source pools so the hosts share it, and playbook-mono's hook server drops
-  its own connect (it needs a static `import '@leyyo/sql'`). Known limit of the broker host: a
-  broker attached while the application runs gets no `@Listener` or `@Producer` classes.
+  2026-12-23 for the record, SQL, cache, document, search, broker, pub/sub, queue and MQTT client
+  hosts: the pool tells the host of a late attach, the host registers it with `connections` and
+  its health check, `connectLate` fails the start on a failing open, the shutdown closes it):
+  - The embedded MQTT broker (`MqttBrokerHost`): a broker provider attached late never listens and
+    gets no health check. It is a provider of core's provider pool, which has no attach hook
+    (overriding `attach()` is refused with `leyyo.core.pool.attach-from-package`); it needs an
+    `onAttach` on `provider.defineArea` in `@leyyo/core`.
+  - The virtual layers of sql-mono (a Kysely or knex instance attached after its host resolved
+    fails with `not-resolved`) and the migrate hosts of document and search (a late source gets no
+    migrations in that start).
+  - A helper in `@leyyo/core`'s data source pools so the nine hosts share the watch, and
+    playbook-mono's hook server drops its own connect (it needs a static `import '@leyyo/sql'`).
+  - Known limit, kept on purpose: a source attached while the application runs gets no decorated
+    classes (`@Listener`, `@Producer`, subscribers, workers).
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
 
