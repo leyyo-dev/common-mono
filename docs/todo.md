@@ -887,20 +887,19 @@ attached like a data source, several by name; queue and entity move onto it, ent
 #### hook (`workspaces/hook`)
 
 - [record-39][low] Open what is attached after a host's bootstrap hook in the remaining places (built
-  2026-12-23 for the record, SQL, cache, document, search, broker, pub/sub, queue and MQTT client
-  hosts, the embedded MQTT broker and the provider areas `ws`, `grpc-server` (a late one joins), `api-doc` and `http-server` (a late one is refused by name), the Kysely and knex layers and the migrate hosts of sql, document and search; the ten data source hosts share `createAttachWatch` of `@leyyo/core` 2.0.269: the pool tells the host of a late attach, the host registers it with `connections` and
-  its health check, `connectLate` fails the start on a failing open, the shutdown closes it):
-  - The SQL, document and search migrate hosts warn once for a source attached after the start
-    (`leyyo.<area>.migrate.late-source`, 2026-12-23, core 2.0.270 `observe`). The same silence is
-    left in the migrate hosts of columnar, graphdb, timeseries, vector and widecolumn (one
-    bootstrap pass, no late pass) and in the base hosts without a watch (bucket, columnar, email,
-    graphdb, legacy, llm, payment, scanner, sms, timeseries, vector, widecolumn: a late source is
-    never opened or health-checked, and its first operation throws); also entity-mono's schema
-    host, outbox, lock, protect-sql, delayed, file hooks and the flow engine host for a store
-    attached late. A layer attached before its source in a later hook keeps a connection of its own.
+  2026-12-23 for every data source host: the ten of the first round and bucket, columnar, email,
+  graphdb, legacy, llm, payment, scanner, sms, timeseries, vector and widecolumn, all on
+  `createAttachWatch` of `@leyyo/core`; the provider areas, the Kysely and knex layers and the
+  migrate hosts warn `leyyo.<area>.migrate.late-source`):
+  - The migrate hosts of columnar, graphdb, timeseries, vector and widecolumn only warn: they have
+    one pass and no late pass as sql, document and search have, so a source attached between the
+    migrate and the seed pass gets its seeds unmigrated.
+  - Still silent for a store attached late: entity-mono's schema host, outbox, lock, protect-sql,
+    delayed, the file hooks and the flow engine host. A layer attached before its source in a
+    later hook keeps a connection of its own.
+  - The twelve hosts of the second round ran on fake and memory drivers only.
   - Known limit, kept on purpose: a source attached while the application runs gets no decorated
     classes (`@Listener`, `@Producer`, subscribers, workers).
-
 - [record-60][low] Follow-ups of the paging work (built 2026-12-23: the record key ends every ordered
   find; one writer for a path's keys, so declared indexes serve condition and ascending order;
   keyset pages by `after` with `storeMatcher.position`; index drift by field list; group order):
