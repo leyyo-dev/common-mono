@@ -301,10 +301,6 @@ See `docs/security-review-2026-11.md`.
   object ends at about 50 GB (10 000 parts); Azure uses 8 MB blocks (about 400 GB). A
   `.bucket({ partSizeBytes })` option when an application needs more.
 
-- [bucket-330][low] `@leyyo/bucket-ceph` on the Ceph Object Gateway: aborting a multipart upload that is
-  gone is `BucketStorageError` instead of `BucketObjectNotFoundError` (`bucket-t300`) (first
-  recording run, 2026-12-23).
-
 ### cache
 
 - [cache-2][nth] **More drivers**: the rest of `workspaces.md` (Valkey, an in-process cache, L1/L2).
@@ -589,10 +585,6 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
   (the user, 2026-12-03, through leyyo-site)
 
 The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11-26). It builds on `@leyyo/server` (the routes) and `@leyyo/bucket` (where a file ends), and holds the upload rules and the probe too: `@leyyo/bucket-upload` and `@leyyo/bucket-probe` moved here as `@leyyo/file-upload` and `@leyyo/file-probe` (the user, 2026-11-26). bucket-mono keeps the storages only.
-
-- [file-259][low] `@leyyo/file-chunked-records` on SQL Server 2025: `file-t208` fails, `expired` returns
-  one of the two expected ids (`store-suite.ts:121`); it passes on the other five servers (first
-  recording run, 2026-12-23).
 
 ### flow
 
@@ -930,6 +922,16 @@ attached like a data source, several by name; queue and entity move onto it, ent
     its own.
   - Known limit, kept on purpose: a source attached while the application runs gets no decorated
     classes (`@Listener`, `@Producer`, subscribers, workers).
+
+- [record-60][low] Paged `find` without a unique order skips and repeats records (found on SQL Server
+  2025 by file-259, 2026-12-23: `OFFSET … FETCH` pages are stable only when the `ORDER BY` is
+  unique): `readQuery` of `record-mono/workspaces/sql/src/sql-store.ts` builds the order from
+  `orderBy` alone, while `claimDue` already appends the key. Append the key as the last order term
+  of every ordered `find`, in every record store, and state it in `RecordCollection.find`; then
+  check the stores that page with `orderBy` and `offset`: the records stores of webhook-mono,
+  scheduler-mono, flow-mono, delayed-mono and playbook-mono's hook stores. Also: file-mono's
+  `expiry` index gained a field (`state, expiresAtMs, id`) without a migration; what an existing
+  two-field index of that name does is not checked.
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
 
