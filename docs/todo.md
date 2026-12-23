@@ -871,13 +871,12 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 #### hook (`workspaces/hook`)
 
-- [playbook-159][low] Make the event-driven registries of the hook server exact across replicas (the stores are
-  built, 2026-12-23: channels and poll cursors are atomic on records; one replica and its restart
-  are correct): scheduler pods, services and runs, connections and declared loggers are written
-  last-write-wins from a copy up to `HOOK_STORE_REFRESH_MS` old; change each entity in the store per
-  event (`modify`). Also: error counts and alert windows are per replica, the start with
-  `HOOK_STORE_DRIVER=postgres` and the refresh loop of `HookStoreHost` have no end-to-end test, and
-  a replica that dies while dropping a relay channel leaves item records nobody removes.
+- [record-39][low] Open a record store (and a database) that an application attaches inside a bootstrap hook:
+  `RecordStoreHost.connect` is a bootstrap hook too and does not open a store attached there, and
+  the host is not exported, so `before:` cannot name it (found 2026-12-23 by the hook server of
+  playbook-mono, whose `HookAppSetup` connects its own store since then). Either the hosts open what
+  is attached during bootstrap, or the hosts are exported so a hook can run before them; check the
+  sibling hosts (sql, cache, broker) in the same round.
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
 
