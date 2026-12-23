@@ -451,10 +451,6 @@ application attaches, tied to records; see its `docs/design.md`.
   `DOCUMENT_COSMOS_KEY`): the ETag on a batch delete, the read checks by patch (`docs/design.md`
   section 3) and `BETWEEN` in parentheses were seen only there.
 
-- [document-312][low] Cosmos DB emulator: a second insert of a key is `DocumentStoreError` instead of
-  `DocumentExistsError` (`document-t22`), and `@leyyo/record-cosmos` inherits it (`entity-t84`
-  expects `StoreExistsError`) (first recording run, 2026-12-23).
-
 ### email
 
 #### Impala products (user, 2026-12-03)
@@ -907,10 +903,6 @@ attached like a data source, several by name; queue and entity move onto it, ent
   - Known limit, kept on purpose: a source attached while the application runs gets no decorated
     classes (`@Listener`, `@Producer`, subscribers, workers).
 
-- [record-53][low] `@leyyo/record` on Couchbase 8.0.3: `entity-t806` of `servers.test.ts` fails with
-  `RecordConflictError` ("Record a in leyyo_suite_tx_view is not at the revision the write was
-  based on") (first recording run, 2026-12-23).
-
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
 
 Same phase as playbook-1; no level yet (the user: "same phase as playbook, not now").
@@ -1006,11 +998,6 @@ Postponed on 2026-11-06 while designing (see `design.md`).
 
 - [search-13][acc] Test `search-t258` fails on a real Atlas cluster, also at HEAD; fix it and rerun the suite
   on the account (deep audit).
-
-- [search-430][low] Real-server failures of search-mono (first recording run, 2026-12-23):
-  `@leyyo/search-couchbase` on Couchbase 8.0.3 cannot create its index (`search-t65`, `t66`, `t96`,
-  `t102`, `t183`: `SearchQueryError` on `ensure-index`, cause `invalid_argument (3)`), and
-  `@leyyo/search-redis` on Redis 8 finds nothing with a typo (`search-t104`).
 
 #### Docs out of date (user, 2026-11-17)
 
@@ -1621,9 +1608,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   type, which `HttpClient` cannot parse; raw samples are read with a range selector (`m[30d]`) for
   now.
 
-- [timeseries-216][low] `@leyyo/timeseries-victoria` on VictoriaMetrics: the range reads return nothing
-  (`timeseries-t26`, `t27`, `t28`, `t186`: "length 0 is not 2") (first recording run, 2026-12-23).
-
 #### Docs out of date (user, 2026-11-17)
 
 Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
@@ -1689,9 +1673,6 @@ check of received ones; see its `docs/design.md`. Nothing is open (2026-11-26).
   statuses and texts HBase gives for an unknown family and an empty scan are what the fake
   assumes, not yet seen.
 - [widecolumn-9][nth] **Alibaba Cloud Tablestore**: `@leyyo/widecolumn-aliyun` when a project needs it.
-
-- [widecolumn-188][low] `@leyyo/widecolumn-hbase` on a real HBase: `widecolumn-t46` fails with "length 3 is
-  not 2" (first recording run, 2026-12-23; the driver was verified on its fake REST server only).
 
 ## Phase 2: after the launch (1.0 on npm)
 
