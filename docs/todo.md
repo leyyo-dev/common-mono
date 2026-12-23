@@ -263,6 +263,11 @@ See `docs/security-review-2026-11.md`.
   `broker.publish` payload against the declared DTO; a run against Confluent's own registry and
   against a registry with authentication (verified on Apicurio 3.4 without authentication only).
 
+- [broker-543][low] Real-server failures of broker-mono (first recording run, 2026-12-23): `broker-t245`
+  hard-codes RabbitMQ's management port 15672 (the catalog maps it to 45672, `ECONNREFUSED`); on
+  Redpanda v26.2.7 `broker-t428` fails with `KafkaJSDeleteGroupsError` (it passes on Apache Kafka
+  4.1.0).
+
 #### Stores (the user, 2026-12-07)
 
 ### bucket
@@ -294,6 +299,10 @@ See `docs/security-review-2026-11.md`.
 - [bucket-5][nth] **Multipart limits.** A stream upload to S3 uses the 5 MB parts of `Upload`, so an
   object ends at about 50 GB (10 000 parts); Azure uses 8 MB blocks (about 400 GB). A
   `.bucket({ partSizeBytes })` option when an application needs more.
+
+- [bucket-330][low] `@leyyo/bucket-ceph` on the Ceph Object Gateway: aborting a multipart upload that is
+  gone is `BucketStorageError` instead of `BucketObjectNotFoundError` (`bucket-t300`) (first
+  recording run, 2026-12-23).
 
 ### cache
 
@@ -537,6 +546,9 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
   the leyyo/impala split lies when impala's side exists. Write its site page. (the user, 2026-12-03,
   through leyyo-site)
 
+- [entity-1021][low] `@leyyo/entity-clickhouse` on ClickHouse 25.8: `entity-t432` fails with `1 !== 0`
+  (`clickhouse.test.ts:286`) (first recording run, 2026-12-23).
+
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
 #### Records contract (the user, 2026-12-07)
@@ -556,6 +568,10 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
 - [error-8][acc] Add Azure Application Insights `@leyyo/error-azure` (exception telemetry through the Azure Monitor exporter or the ingestion API) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 - [error-9][acc] Add Google Cloud Error Reporting `@leyyo/error-gcp` (`@google-cloud/error-reporting`, or a log entry of the reported-error form) as a driver of leyyo/error-mono (`ErrorReportTarget`, beside `@leyyo/error-sentry`), tried against a real account.
 
+- [error-68][low] `@leyyo/error-exceptionless` on the catalog's Exceptionless: `error-t53` never sees the
+  reported event within 30 s, also after a warm-up (first recording run, 2026-12-23; the
+  catalog's `ERROR_EXCEPTIONLESS_API_KEY` may be stale, not verified).
+
 ### file
 
 - [file-236][mid] Lower the CPU of a chunked upload (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono 10021fe, core 2.0.175, server 2.0.86): 2.6 s / 5.4 s against tus 474 / 923 ms, about 81–84 ms of CPU a chunk against 16; a small request while chunking waits 7–8 ms against 2.
@@ -572,6 +588,10 @@ Error reporting to outside trackers (leyyo/error-mono; the error classes stay in
   (the user, 2026-12-03, through leyyo-site)
 
 The flows of files over HTTP: a new monorepo, leyyo/file-mono (the user, 2026-11-26). It builds on `@leyyo/server` (the routes) and `@leyyo/bucket` (where a file ends), and holds the upload rules and the probe too: `@leyyo/bucket-upload` and `@leyyo/bucket-probe` moved here as `@leyyo/file-upload` and `@leyyo/file-probe` (the user, 2026-11-26). bucket-mono keeps the storages only.
+
+- [file-259][low] `@leyyo/file-chunked-records` on SQL Server 2025: `file-t208` fails, `expired` returns
+  one of the two expected ids (`store-suite.ts:121`); it passes on the other five servers (first
+  recording run, 2026-12-23).
 
 ### flow
 
@@ -593,6 +613,11 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 
 - [flow-263][nth] Wait for the same event several times in one wait (the user, 2026-12-03): a `count` on `SagaWait` (`waitFor: { event, key, count, timeoutMs }`, `workspaces/saga/src/saga.ts`) and on the `Wait` node of the engine (`workspaces/engine/src/logic-nodes.ts`, `_runWait`); the step's result or the node's output is then the list of the data of the signals, in the order they came, and the timeout says how many came. Today it takes a `Foreach` or `While` around a `Wait` in the engine, and one waiting step per event in a saga. Decide first whether two signals with the same data count twice (a sender that retries) or need an id of their own.
 - [flow-264][nth] Match a waiting run by a condition on the signal's data beside its key (the user, 2026-12-03): a `where` on `SagaWait` and on the `Wait` node, in the filter operators of `pag` (data, never a function: the run is kept in a store and another pod may take the signal), checked after the runs are found by the key (`saga-waits.ts` `signal`, `flow-engine.ts` `signal`); a signal that does not match leaves the run waiting. Today the sender checks before it signals, or an `If` node after the `Wait` does, which cannot go back to waiting without a loop.
+
+- [flow-286][low] Two containers of the catalog (leyyo/docker-compose), found by the recording runs of
+  2026-12-23: `ly-temporal` never starts ("unable to create SQLite admin DB: unable to open
+  database file" on its fresh volume), so `saga-temporal` stays unrun; and `ly-mssql` crashes at
+  start (exit 139) while `ly-redpanda` runs.
 
 ### graphdb
 
@@ -695,6 +720,9 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [llm-15][acc] Run rerank, the embeddings and the chat of `@leyyo/llm-cohere`, `@leyyo/llm-voyage` and
   `@leyyo/llm-jina` (built 2026-12-18, tested on fakes) against real accounts.
 
+- [llm-363][low] Unit tests of llm-mono read the machine's keys: with the OpenAI keys set, `llm-t244` and
+  `llm-t313` (`openai/test/openai.test.ts`) fail on `baseUrl` (first recording run, 2026-12-23).
+
 #### From the NestJS comparison (user, 2026-11-22)
 
 #### Open standards (user, 2026-11-22)
@@ -728,6 +756,10 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
 
 - [mqtt-6][nth] **A connection inside the broker**: services in the same process as the broker connect
   over TCP today; a driver on the broker's own `publish` / `subscribe` would skip the socket.
+
+- [mqtt-352][low] Unit tests of mqtt-mono read the machine's keys: with `MQTT_AWS_PORT` / `MQTT_AWS_AUTH`
+  set, `mqtt-t45`, `t46`, `t48` (`aws/test/setup.test.ts`) fail with "would leave the machine in
+  plain text" (first recording run, 2026-12-23).
 
 ### newsql
 
@@ -1147,8 +1179,8 @@ at startup, also written to `.TODO.md` on a developer machine.
 - [site-33][low] Record the runs against real servers, what is left (`vitestKit.useRealRun` of
   `@leyyo/test` is in about 420 gated suites of 38 repos since 2026-12-23; it writes
   `docs/real-runs.json` when `LEYYO_REAL_RUNS=1`):
-  - One recording run per repo against the catalog's containers (the data repos are being run,
-    2026-12-23; the messaging, provider and file repos are left).
+  - Recording runs are done in 35 repos against the catalog's containers (2026-12-23); the suites
+    that need LocalStack, a Service Bus emulator, Temporal or an account are unrun.
   - entity-mono's base tests through `test/stores.ts` (`openStores`) have no gate: they run on the
     memory store or on the first server whose keys are set, so a run on Couchbase or PostgreSQL
     records nothing; it needs a call per file with the target of the chosen opener.
