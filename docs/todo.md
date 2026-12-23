@@ -1212,12 +1212,6 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 ### sms
 
-- [sms-986][low] Make the root `npm run check` of sms-mono pass on the default Node heap: typed ESLint over
-  the workspaces runs out of memory in the lint step. Measured 2026-12-20 (Node 26, 46 workspaces): the
-  root lint peaks at 6.4 GB and passes from a heap of 6144 MB in about 28 s; lint per workspace needs
-  no heap setting (0.6 GB each) and takes 66 s one after another.
-  - Decided (the user, 2026-12-23): a heap of 8192 in the `lint` scripts.
-
 #### Impala products (user, 2026-12-03)
 
 - [sms-326][imp] Once impala-rd's messages server is built, connect the SMS to it: leyyo/sms-mono
