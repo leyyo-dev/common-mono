@@ -243,3 +243,10 @@ For each move, follow `prd.3.4`: add the contract and hook to core, let the pack
 - Line counts are from `wc -l` of non-test source; the logger's 450 and the config's 1,300 to 1,800 are estimates from the symbols, not measured splits.
 - "Users" is by symbol grep in source. Dynamic or string-name use (for example hub area names) would not show.
 - I did not run the tests or the build; nothing was changed.
+
+## The DTO extras stay in core (2026-12-23)
+
+Decided by proposal (common-2007, the last item of the slimming of 2026-11-11): `mapped` and the rule
+sets stay in `@leyyo/core`. They have users in cli-mono, doc-mono, entity-mono, rule-mono and the
+comparison samples; moving them would change core's exports and five repos for no smaller start-up
+or install.

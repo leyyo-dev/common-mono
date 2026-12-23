@@ -15,10 +15,6 @@ worked on, so it is tested and committed once per cycle.
 The work of leyyo/common-mono and what belongs to no single repository, by phase. What is done
 is in `docs/STATUS.md`.
 
-- [common-2007][low] Decide whether the DTO extras (`mapped`, the rule sets) still leave core, the last
-  item of the core slimming of 2026-11-11 (`prd.3`; `hub.ts` split and baggage kept in core on
-  2026-12-18, `docs/core-audit.md`): they have users in cli-mono, doc-mono, entity-mono, rule-mono
-  and the nest-vs-leyyo-mono samples, so moving them changes core's exports and five repos.
 - [common-1550][low] Add the leyyo-build steps to every repo (2026-11-28, `leyyo-build coverage` and
   `assets --module` are built): `json-summary` in the coverage reporters (`vitest.shared.ts`),
   `leyyo-build coverage` after coverage and the build in prepublish (a monorepo runs coverage once
@@ -532,7 +528,7 @@ Postponed on 2026-11-01 while designing (see `design.md`).
   loop (waits due at `runDue`) or only through `tick`; should `tick` be required on `EntityLoop`;
   which entity adapters run `request` (with common-218) and whether `RecordStoreHost` opens a
   request-scoped store per request (with sql-23).
-  - Proposed (2026-12-19): under `isolateBackgroundWorkHost` started loops run only through `tick`;
+  - Decided by proposal (2026-12-23): under `isolateBackgroundWorkHost` started loops run only through `tick`;
     `tick` becomes required on `EntityLoop` (`EntityTrash` of `@leyyo/entity-trash` has it); the
     adapter and request-scoped store questions wait for common-218 and sql-23.
 
@@ -570,10 +566,6 @@ See `common-mono/docs/security-review-2026-11.md`. The binding of an encrypted f
   through leyyo-site)
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
-
-- [entity-779][low] Decide what the history keeps of a changed field without `@InHistory` (nvl-t645): it is named in `fields` with no values, and the created entry leaves it out.
-  - Proposed (2026-12-19): keep naming it in `fields` without values (it says "changed" without
-    leaking) and leave `record-created` as it is.
 
 #### Records contract (the user, 2026-12-07)
 
