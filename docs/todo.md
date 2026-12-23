@@ -897,11 +897,8 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 - [record-39][low] Open what is attached after a host's bootstrap hook in the remaining places (built
   2026-12-23 for the record, SQL, cache, document, search, broker, pub/sub, queue and MQTT client
-  hosts and the embedded MQTT broker: the pool tells the host of a late attach, the host registers it with `connections` and
+  hosts, the embedded MQTT broker and the provider areas `ws`, `grpc-server` (a late one joins), `api-doc` and `http-server` (a late one is refused by name): the pool tells the host of a late attach, the host registers it with `connections` and
   its health check, `connectLate` fails the start on a failing open, the shutdown closes it):
-  - The other provider areas whose host starts its providers at bootstrap (`http-server`, `ws`,
-    `grpc-server`, `api-doc`): check each for the same trap and use `onAttach` of the area, as the
-    embedded MQTT broker does since 2026-12-23 (not inspected yet).
   - The virtual layers of sql-mono (a Kysely or knex instance attached after its host resolved
     fails with `not-resolved`) and the migrate hosts of document and search (a late source gets no
     migrations in that start).
