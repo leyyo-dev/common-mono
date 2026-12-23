@@ -1065,23 +1065,6 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 #### From the NestJS comparison (user, 2026-11-22)
 
-- [server-441][low] Give broker and queue messages an absolute deadline when a use needs it: a `deadline` header holding a time (given per publish as an option, never taken over from the call's `callDeadline` on its own, since a job enqueued by a request is meant to outlive it), read at delivery into `callDeadline`, a message past it not run; `Request-Timeout` is the time left when it was written, so read at delivery it would grow by the time the message waited. gRPC is done (grpc 2.0.54). WebSocket is left out (the user, 2026-12-16): the context of `open` lives as long as the connection, and a browser sets no header on the upgrade.
-  - Built 2026-12-19: core (`callDeadline.toMessage` / `fromMessage`, header `Deadline` in ISO 8601 UTC) and
-    the `deadline` option of queue 2.0.90, mqtt 2.0.76, pubsub 2.0.72 and broker 2.0.87; 2026-12-23:
-    `publish` and `enqueue` of outbox 2.0.11 keep it and hand it on. Delayed jobs and scheduler
-    commands need none: a delayed job is stored, not in transit, and skips itself
-    (`findSkipReason`); a scheduler command comes through a transport's consume, with that
-    transport's deadline. Left: the AWS and Azure broker suites and QStash were not run.
-  - Decided by proposal (2026-12-23, the user: go on with the proposal): the rule below. It was asked as: one rule for a late message? Today queue ends it `failed`
-    (`QueueJobExpiredError`, own counter), mqtt acknowledges and drops (result `expired`), pubsub
-    drops (`dropped` and an own counter), broker dead-letters it untried (`BrokerDeadlinePassedError`;
-    a replay leaves late letters in the DLQ). And whether mqtt sets the MQTT 5 Message Expiry Interval
-    from the deadline.
-    Proposed (2026-12-23): one rule, a late message is not run, not retried and not dead-lettered; it
-    is acknowledged, logged once and counted as `expired` (queue keeps `failed` with
-    `QueueJobExpiredError` as the final state of the job). Only broker changes. And mqtt sets the
-    Message Expiry Interval on MQTT 5, so the broker drops it itself.
-
 #### Security review (common-221, part 2, 2026-12-02)
 
 - [server-452][acc] Prove the peer of the GCP provider once on a deployed function: `_peerOf` takes the right-most `X-Forwarded-For` entry (`workspaces/gcp/src/functions.ts` near 136), which Google's front end appends and a client cannot forge (from Google's docs, not checked live; send a forged header and compare). Write in `gcp/README.md` that the Functions Framework run outside Google (a local run, GKE, a VM) has a fully client-chosen `X-Forwarded-For` and no setting to read the socket, so `peer` is forgeable there; add such a setting, or refuse to start outside Cloud Functions and Cloud Run without one. (the user, 2026-12-02: acc, needs a GCP account)
