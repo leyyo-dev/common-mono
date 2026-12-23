@@ -45,7 +45,7 @@
   "scanner": 128,
   "scheduler": 377,
   "search": 436,
-  "security": 285,
+  "security": 289,
   "server": 707,
   "site": 50,
   "sms": 1110,
@@ -56,7 +56,7 @@
   "timeseries": 225,
   "util": 207,
   "vector": 253,
-  "webhook": 179,
+  "webhook": 182,
   "websocket": 239,
   "widecolumn": 197
 }
