@@ -642,14 +642,24 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [entity-1051][low] Take recovery and the trash list out of entity-mono (the user, 2026-12-23, rule
-  `prd.11.5`: "completely"): `repo.recover`, `listTrash`, `findTrashId`, the `<fqn>:trash`
-  permission and `TrashDeniedError`, the HTTP routes `GET /trash` and `POST /:id/recover`,
-  `TrashItem` of entity-types, `record-recovered` with its worker jobs and the `beforeRecover` /
-  `afterRecover` hooks. Soft delete stays: marking, the read filters and indexes, `purgeTrash` and
-  its loops, mark and cascade. By proposal, to confirm: `record-trashed` and `record-removed`
-  carry the record's values for a reader that asks for them (`hasValues`), so a product can keep
-  what was deleted; the `trashes` collection stays only as far as `purgeTrash` pages by it; the wait before the purge is short by default (the user, 2026-12-23: "1-5 minutes, it need not be long"; 5 minutes by proposal) and stays a setting.
+- [common-2070][low] Follow-ups of "without a hook, nothing happens" in the entity layer (built
+  2026-12-23: lifecycle events only for a reader, recovery and the trash list removed, purge after
+  5 minutes):
+  - A reader in another service (a cascade owner, a stored rollup, a live room, a delayed job) is
+    invisible to the writing process: today the writing service declares
+    `entities.hook({ lifecycle }, { models })`. To decide: the reading service announces its need
+    over the hub instead.
+  - An event only a call brings (`events:` of a write, `ctx.notify`) fails on a SQL store without
+    a relay, on the missing outbox table: a clear developer error or a lazy ensure.
+  - `change()` gives up with `RevisionConflictError` under 20 concurrent writers on SQL Server and
+    Firestore although `conflictRetries` is 50 (entity-t866; older than this work).
+  - Couchbase: a lookup right after a write reads "not found" (relations tests, worker t646) and
+    `stores.ts` races `CREATE PRIMARY INDEX`; Oracle: entity-t720 returns no rows. Not run: Cosmos
+    DB, CouchDB (no opener in `stores.ts`), ClickHouse (entity-t431).
+  - entity-t721 measures time and failed once under load during a publish.
+  - To confirm (by proposal): an outbox relay alone declares no reader; delete events carry only
+    the `@InHistory` fields for a reader with `hasValues`; the purge round runs every minute;
+    `leyyo.entity.no-transactions` is still raised for a store without transactions.
 
 - [history-44][low] history-mono leaves leyyo (the user, 2026-12-23, rule `prd.11`): the history
   service, its store and its reader are the product's. A copy of the repository was handed over
