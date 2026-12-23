@@ -651,12 +651,21 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     the `@InHistory` fields for a reader with `hasValues`; the purge round runs every minute;
     `leyyo.entity.no-transactions` is still raised for a store without transactions.
 
-- [common-2069][low] Make every feature that a hook or a hub manages fully without effect when none is
-  defined (the user, 2026-12-23, rule `prd.11`): history (today every entity write puts its
-  lifecycle events in the outbox, with the `@InHistory` fields), trash and soft delete (built into
-  the repository, with `purgeTrash`), error management, remote log management and the other hub
-  channels. Start with a list per repository of what is written, loaded, computed or logged
-  without a hook.
+- [common-2069][low] "Without a hook, nothing happens" (rule `prd.11`), what is left (built
+  2026-12-23: entity lifecycle events only for a reader, no recovery and no trash list, core's
+  endpoint memory keeps nothing without a consumer and a late one reads the areas again through
+  `registerSource`, registered by server, http, grpc, websocket, broker, queue, pubsub, mqtt):
+  - To decide with the user: the reference hook server of playbook-mono (stay, shrink or leave),
+    the notifications inbox in `@leyyo/entity`, `configChanges.audit`, the config client and its
+    test server, the i18n publisher, the error tracker drivers and analytics sinks as optional
+    hook fillers, the scheduler's run history.
+  - Doctor of the cli (cli-925, built): it does not see `CALLER_IP_TRUSTED_PROXIES` given in a
+    config file or preset, nor a `@leyyo/caller-ip` loaded only through another package.
+  - Not tested: a late hub with the real socket libraries and lazy controllers; a late hook that
+    is only a connection's own; a declared writer evicted from a bounded cache; the endpoint
+    sources on real brokers.
+  - `npm run test:dist` of common-mono fails five files also on the untouched sources
+    (`Decorator "leyyo.core.ErrorDef" is already defined`, common-t1837, common-t1902).
 
 ### http
 
@@ -1051,12 +1060,6 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 #### From the audit (user, 2026-11-16)
 
-- [cli-925][low] Read the deployment files of a platform from `PlatformEntry.deployFiles` of
-  `@leyyo/platform` (server-34, 2026-12-23) instead of `DEPLOY_FILES` of
-  `local/platform-presets.ts`, and let `leyyo doctor` name `leyyo.platform.proxy.untrusted` and
-  `leyyo.platform.preset.unread`; `@leyyo/platform` is a peer of `@leyyo/server` now, not of
-  `@leyyo/server-node`. No template installs `@leyyo/caller-ip`, the only reader of a preset's
-  header.
 - [server-505][nth] Add **UpCloud** to the platform catalog (server-34; the user, 2026-12-07): no
   serverless product (no functions, no serverless containers, per a 2026-10 review; upcloud.com
   refused the check), so `@leyyo/server-node` in a container on Cloud Servers or Managed Kubernetes;
