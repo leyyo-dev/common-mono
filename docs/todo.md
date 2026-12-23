@@ -642,8 +642,10 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
     over the hub instead.
   - An event only a call brings (`events:` of a write, `ctx.notify`) fails on a SQL store without
     a relay, on the missing outbox table: a clear developer error or a lazy ensure.
-  - `change()` gives up with `RevisionConflictError` under 20 concurrent writers on SQL Server and
-    Firestore although `conflictRetries` is 50 (entity-t866; older than this work).
+  - Other repos that install `@leyyo/core` below 2.0.265 and call `settings.$testSet` after a
+    `$testReset` test with the default silently (the cause of entity-t866 giving up: 5 tries, not
+    the 50 it set; fixed there 2026-12-23): not checked. Untested in entity: a store's own
+    transaction abort (Firestore `ABORTED`, SQL Server 1205) reaching the retry loop.
   - Couchbase: a lookup right after a write reads "not found" (relations tests, worker t646) and
     `stores.ts` races `CREATE PRIMARY INDEX`; Oracle: entity-t720 returns no rows. Not run: Cosmos
     DB, CouchDB (no opener in `stores.ts`), ClickHouse (entity-t431).
