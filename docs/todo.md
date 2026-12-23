@@ -220,7 +220,7 @@ See `docs/security-review-2026-11.md`.
   - 2026-12-18: a read is level with NestJS on Express (p50 0.120 against 0.134 ms; Fastify 0.107),
     a list +3.5 µs CPU. The gap is in refused calls: a 404 takes 49.6 µs against 22.4; about 10 µs
     and 9.5 KiB of it is the `info` "handler finished" line of every refused call (log-66; the
-    user decided on 2026-12-23: back to `debug`, being built), the rest the stack capture, `paramTool.build` / `flatten`, `toErrorResult` and the
+    user decided on 2026-12-23: back to `debug`, core 2.0.276: a refused call 21.4 -> 4.56 µs in core's bench), the rest the stack capture, `paramTool.build` / `flatten`, `toErrorResult` and the
     masking of the error reply. Next: run the soak (nvl-66) again on the new builds.
 - [common-2084][mid] Run `npm run build && npm run test:dist` in graphql-mono and fix what is red:
   the only repository of the sweep of 2026-12-23 not checked (it had uncommitted changes of the
@@ -1139,6 +1139,9 @@ at startup, also written to `.TODO.md` on a developer machine.
     first `@Injectable` read (about 5 ms at import) and the first `randomUUID` (0.5 ms). The p99
     and RSS growth of the list above were not reproduced here; rerun the comparison (nvl) on the
     new builds before closing this.
+  - 2026-12-23, core: the config section at the first `@Injectable` is not a cost of its own (the
+    first decoration plus `config.load()` take 5.5–5.8 ms in either order: the same first run);
+    nothing cut.
 - [server-532][hot] Find and cut the fixed cost per request: p50 of a later request 1.47–1.52 ms against 0.99–1.19 ms (first-minute), `GET /parts/top` 0.37–0.40 against 0.20–0.29 ms (slow-client), +137 µs per list route on the first call against +78/+50 (cold-start); cut so far (2026-12-10): the correlation header read the config section on every request (1.7 µs, now 0.1 µs) and `registry.decoratorsOf` rebuilt the effective decorators on every read (now kept until the registry changes, common-t1788); the output check of 100 000 DTOs of six fields (`cast` 360 → 171 ms, `transform` 165 → 94 ms, `serialize` 155 → 82 ms, a bench of core 2.0.171 bundled as published): the bundle's `keepNames` named a closure per field of every object cast (a `defineProperty` each), `extraModeOf` read the registry three times per object, `setOwn` used `defineProperty` for every field, `transform` copied fields it then dropped and looked for `@Secret` per object, `serialize` built a path text per value; the nine `asl.bind` per call became one `asl.capture` (server 2.0.84, about 6 µs and 3.7 KiB a call); left: re-measure, the closures named per call in `compile.ts` (12, `keepNames`), and the context set-up (vs-nestjs, nvl measurements of 2026-12-10, core 2.0.168, server 2.0.78, server-node 2.0.23; the user, 2026-12-10: "geri kalanları da hot yap").
   - Profile of 2026-12-12 (core 2.0.214, server 2.0.105, the soak app, 30 000 keep-alive reads with `--cpu-prof`, 8 connections): about 30 µs of CPU a read, `writev` 4.5 of it, no leyyo function above 0.8 µs self; the `$leyyo` view of `HandlerContext` no longer makes three named closures a call (reads +4%, about 40k -> 42k req/s). Left: a re-measure against NestJS by vs-nestjs on core 2.0.214. `asl.capture` takes the core's own store, no longer `AsyncLocalStorage.snapshot` (2026-12-14, the user asked again after keeping it on 2026-12-13): 0.03 against 0.59 µs and 180 against 610 bytes a call (Node 26); the context of another library goes along through `asl.carry({ capture, run })`, which `@leyyo/app-otel` uses for the OpenTelemetry context (common-t1923, app-t207).
   - Re-measured on 2.0.82 (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): a normal request before the slow clients 0.44–0.51 ms against 0.27–0.32 (Express) and 0.21–0.29 (Fastify); first-minute p50 too noisy that run, repeated on core 2.0.171.
@@ -1162,6 +1165,15 @@ at startup, also written to `.TODO.md` on a developer machine.
     only when read, the correlation id's `randomUUID` (1.5 %), the header scans of
     `viaHeader.fromInbound` / `httpPrefer.fromInbound` in common-http (about 1 %). Not measured
     in the comparison repository.
+  - 2026-12-23, core 2.0.276 (core's own bench `workspaces/core/bench/request.bench.ts`, source
+    through Vitest, 3 stash pairs at load 3.5–4.8): a call 6.79 -> 5.57 µs (-18 %), 5.26 µs when
+    the server reads through the new `after` of `invoke` (the server side is being built);
+    `getStore` 38 -> 16 a call; a refused call 21.4 -> 4.56 µs (its `info` line is gone, the
+    user's decision of 2026-12-23). Stopped under 2 %: `performance.now` (two a call, public
+    fields), `randomUUID` (30 ns, kept for the id's guarantees). Left: `finish` reads the context
+    twice, `scope.set(CALL_INSTANCES)` and `callHandler.set('name')` are separate reads; the rest
+    is Node's (`als.run`, `performance.now`). Not measured through the server or the comparison
+    repository: rerun the soak (nvl-66) on core 2.0.276 and the server version that follows.
 - [server-533][hot] Lower the cost of a route at start: start to first answer grows +654 µs per route as built and +434 µs bundled against +255/+124 µs (Express) and +301/+195 µs (Fastify), so the lead at 50 routes is gone at about 200; cut so far (2026-12-10, a profile of `main-200`): the router sorted every route again on each add (now a binary insert, server-t550) and the effective decorators were rebuilt on every read (`classesBy` at start; now kept, common-t1788); cut (2026-12-11, server 2.0.102, core 2.0.199; a vitest bench of 40 controllers and 200 routes, mount 68 → 45 ms): a route problem made a `DeveloperError` with its stack also for a route it did not close (every route without security), and `compileHandler` found the default view set by catching an error per handler; and the route warnings of a mount read one stack for their `where`, not one each (server 2.0.103, 45 → 31 ms); left: re-measure, then the input plans built per route (`compileHandler`, `parseInput`); RSS at first answer at 200 routes 9–11 % above Express (vs-nestjs, nvl measurements of 2026-12-10, core 2.0.168, server 2.0.78, server-node 2.0.23; the user, 2026-12-10: "geri kalanları da hot yap").
   - Re-measured (vs-nestjs, server 2.0.82, core 2.0.170, file-chunked 0.2.14, 2026-12-10): per route 535 / 316 µs (built / bundled) against 237 / 122 (Express) and 344 / 152 (Fastify), was 654 / 434; heap per route 48.7 / 36.7 KB against 23.5 / 17.9; at 200 routes the bundle is now level with Express (184 against 189 ms); the first GET of forty lists 27.7 / 29.0 ms against 15.2 / 15.4 (Express) and 11.4 / 12.0 (Fastify), unchanged by the fixes.
   - Also (vs-nestjs list of 2026-12-10, nest-vs-leyyo-mono b4b470f, server 2.0.82): RSS per route 159 / 142 KB against 74 / 83, RSS at 200 routes as built 136 against 127 MB; the first GET of a list costs 0.69–0.91 ms against 0.28–0.53 (the plans of a route made at its first call); the lead at 50 routes (34–100 ms) is used up at 200 by the per-route cost.
@@ -1183,6 +1195,13 @@ at startup, also written to `.TODO.md` on a developer machine.
     µs to decorate a route; and `ProviderSetup._callerPackage`, which reads an `Error` stack at
     every provider `create()`: 0.33 ms in a plain process, 17–30 ms at start under
     `--enable-source-maps` or tsx (replace it with `util.getCallSites()`).
+  - 2026-12-23, core 2.0.276: decorating 100 handlers of 20 hosts 497 -> 341 µs (-31 %), with
+    `compileHandler` 1198 -> 869 µs (-27 %); on the built core 8.4–8.8 -> 6.6–7.0 µs to decorate a
+    route and 11.1–11.7 -> 8.4–9.6 µs to compile it (by hand, 1000 routes). The attach guard reads
+    call sites (`util.getCallSites`), not an `Error` stack: a provider `create()` 142 -> 23–25 µs
+    under `--enable-source-maps`, 26 -> 8 µs plain. What is left is flat in the profile (no
+    function above 1.5 µs a route). Rerun the start comparison (nvl) on the new builds before
+    closing this.
 
 ### site
 
