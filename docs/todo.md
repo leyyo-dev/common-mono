@@ -165,7 +165,7 @@ the settings, what changes while running, and its page on the site.
   unmarked. A value that never changes is a constant in code, one changed while running is a
   `@Settings` value; a value of the pod (`HOSTNAME`, a StatefulSet ordinal) comes from Kubernetes,
   not the values. Secret or ConfigMap comes from `@Secret` already (the user, 2026-11-25).
-- [cli-879][low] Decide what `Unbranded` of `@leyyo/http` strips (built 2026-12-23: a remote declared
+- [cli-884][low] Decide what `Unbranded` of `@leyyo/http` strips (built 2026-12-23: a remote declared
   with `remoteContract.of(XApi)` takes plain values, and `leyyo g remote` writes it): today every
   brand of a primitive, a project's own ids (`UserId`) included; a variant that strips only
   `Format` brands would live in `@leyyo/rule-types`. Payloads of `Producer` and `Publisher` have
