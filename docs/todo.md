@@ -609,8 +609,7 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
   in `@leyyo/graphdb-neptune` on top of the Gremlin driver.
 - [graphdb-4][nth] **Neptune over Bolt**: openCypher over Bolt with a SigV4 auth token, if HTTPS is ever
   too slow; it would make the Neptune driver depend on `@leyyo/graphdb-neo4j`.
-- [graphdb-6][low] **Streams**: large answers as a stream (Neo4j `session.run` as a stream, ArangoDB
-  batches, Gremlin `client.stream`).
+
 - [graphdb-7][nth] **More databases**: JanusGraph and Cosmos DB need nothing of their own (Gremlin);
   TigerGraph, NebulaGraph or FalkorDB as drivers of their own when a project needs them.
 - [graphdb-8][nth] **An entity layer for graphs** (the user, 2026-11-11): a model of nodes and edges with
