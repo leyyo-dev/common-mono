@@ -765,8 +765,7 @@ isPattern?, reason?, details?, kind, at }`. One record per target; the central a
     area is read again if its base gave a source:
     `messagingHookTool.registerSource(hooks, () => endpoints)`; its readers and writers are
     declared then. An area without a source is named in the developer warning
-    `leyyo.core.hub.endpoints.early`. Without a hook ever attached nothing is read or logged. No
-    base registers a source yet.
+    `leyyo.core.hub.endpoints.early`. Without a hook ever attached nothing is read or logged. The broker, queue, pub/sub and MQTT bases register one (2026-12-23).
   - Decided by proposal, by the session that works the todo, not by the user yet (as in
     section 9): the areas' own registries instead of a memory in the core, a flag per area.
 
@@ -893,7 +892,7 @@ reports them through the transport of the hub's area `calls` (or the default):
     it keeps anyway are declared then, once. An area and role without a source is named in one
     developer warning, `leyyo.core.hub.endpoints.early` (fix: attach the hub before the routes
     are mounted and the clients are made). Without a transport ever attached nothing is read and
-    nothing is logged. No package registers a source yet.
+    nothing is logged. The server, the HTTP client, gRPC (server and client), WebSocket, and the broker, queue, pub/sub and MQTT bases register one (2026-12-23).
   - The weekly timer exists only while an endpoint is remembered. It ends when the hub stops
     (`HubArea.halt`, new: the hub calls it at `stop` for an area with a transport) and runs again
     when the hub starts; a refresh that finds no transport any more forgets the endpoints and ends
