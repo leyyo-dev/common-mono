@@ -955,21 +955,29 @@ attached like a data source, several by name; queue and entity move onto it, ent
   - The twelve hosts of the second round ran on fake and memory drivers only.
   - Known limit, kept on purpose: a source attached while the application runs gets no decorated
     classes (`@Listener`, `@Producer`, subscribers, workers).
-- [record-60][low] Follow-ups of the paging work (built 2026-12-23: the record key ends every ordered
-  find; one writer for a path's keys, so declared indexes serve condition and ascending order;
-  keyset pages by `after` with `storeMatcher.position`; index drift by field list; group order):
-  - A descending page still sorts on MySQL, SQL Server, Oracle and SQLite, and on PostgreSQL a
-    descending keyset page has no seek bound. Strings sort by their first 250 characters (MySQL,
-    SQL Server) or 1000 bytes (Oracle). Oracle picks an index only with histograms on its hidden
-    columns, and its drift check does not compare paths.
-  - The key on every ordered find (by proposal) costs a sort on a descending find without a window
-    on MySQL and sorts ties on SQLite; reverting to "a window only" is one line in `readQuery`.
+- [record-60][low] Follow-ups of the paging work, what is left (built 2026-12-23, by proposal: the
+  key runs with the last order term on the SQL stores and the memory store, so a descending page
+  reads the index backward without a sort on PostgreSQL, MySQL and SQLite; a descending keyset page
+  has its bound, read in two statements; a store that ignores `after` is refused,
+  `leyyo.record.store.ignored-after`; MySQL remembers a read whose sort failed, per shape):
+  - To confirm (by proposal): in a descending order, records with equal order values now come
+    greater key first (smaller first before), so a descending read is the exact reverse of the
+    ascending one.
+  - SQL Server and Oracle: the descending plans (`record-t87`), `record-t90` and `record-t92` were
+    not run on a server; the statements are the same code.
+  - The stores on `@leyyo/document` still end a descending order with the key ascending
+    (Firestore's own sort excepted): take the rule in document-mono, then make `record-t61` strict
+    again.
+  - Strings sort by their first 250 characters (MySQL, SQL Server) or 1000 bytes (Oracle). Oracle
+    picks an index only with histograms on its hidden columns, and its drift check does not compare
+    paths.
+  - An order of several fields in mixed directions sorts on every SQL store (no index gives it).
   - Firestore: a native `find` with a window and no `orderBy` is sent without an order; the index
     consequence of the written-out order was seen on the emulator only.
-  - MySQL (by proposal, 2026-12-23): an ordered find that fails with error 1038 is resent in two
-    steps; on a new table without statistics every page pays the failed try. Not measured: a
-    raised `sort_buffer_size`, concurrent claimers with big rows.
-  - A `StoreCollection` written outside the repo that ignores `after` is not refused.
+  - MySQL: not measured: a raised `sort_buffer_size`, concurrent claimers with big rows; the 64/64
+    bounds of `DeferredReads` are a proposal.
+  - The ignored-`after` check does not see a store that ignores `after` in a loop that removes the
+    record of the place each round, nor a `select` without the order paths.
   - Not run on a server: Cosmos DB.
 
 #### With the modules of later areas, at the end of the leyyo work (user, 2026-11-20)
