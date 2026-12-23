@@ -600,11 +600,6 @@ leyyo/saga-mono), `@leyyo/flow-entity` and the planned flow engine; see its `doc
 - [flow-263][nth] Wait for the same event several times in one wait (the user, 2026-12-03): a `count` on `SagaWait` (`waitFor: { event, key, count, timeoutMs }`, `workspaces/saga/src/saga.ts`) and on the `Wait` node of the engine (`workspaces/engine/src/logic-nodes.ts`, `_runWait`); the step's result or the node's output is then the list of the data of the signals, in the order they came, and the timeout says how many came. Today it takes a `Foreach` or `While` around a `Wait` in the engine, and one waiting step per event in a saga. Decide first whether two signals with the same data count twice (a sender that retries) or need an id of their own.
 - [flow-264][nth] Match a waiting run by a condition on the signal's data beside its key (the user, 2026-12-03): a `where` on `SagaWait` and on the `Wait` node, in the filter operators of `pag` (data, never a function: the run is kept in a store and another pod may take the signal), checked after the runs are found by the key (`saga-waits.ts` `signal`, `flow-engine.ts` `signal`); a signal that does not match leaves the run waiting. Today the sender checks before it signals, or an `If` node after the `Wait` does, which cannot go back to waiting without a loop.
 
-- [flow-286][low] Two containers of the catalog (leyyo/docker-compose), found by the recording runs of
-  2026-12-23: `ly-temporal` never starts ("unable to create SQLite admin DB: unable to open
-  database file" on its fresh volume), so `saga-temporal` stays unrun; and `ly-mssql` crashes at
-  start (exit 139) while `ly-redpanda` runs.
-
 ### graphdb
 
 - [graphdb-1][acc] **Neptune on a real cluster** (postponed by the user, 2026-11-07):
@@ -651,17 +646,14 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [history-44][low] Decide with the boundaries how a deployment and a developer machine (`leyyo start`)
-  attach the IAM's security provider and the writers' key ring of `@leyyo/protect` to the history
-  service; today only code before `lifecycle.start()` can. The store and the reader are packages
-  since 2026-12-23 (`@leyyo/history-store`, `@leyyo/history-reader`, 0.1.0 experimental, design
-  section 7), and both requirements stop the start with a named error.
-  - Verify `HistoryRecorder` as a handler of a running entity outbox relay (needs `@leyyo/outbox`
-    and a record store as dev dependencies of history-mono); so far `handle(topic, data)` is called
-    directly.
-  - Compare the migrated table with the schema step's on PostgreSQL too (history-t79 compares on
-    SQLite), and answer a table of an older shape with a developer error when `SCHEMA_ON_START` is
-    on.
+- [history-44][low] The history service is not leyyo's (the user, 2026-12-23): its back end and front
+  end, so its store, its reader and their management, belong to the product; leyyo only publishes
+  a change when a history hook is defined, and without one there is no history. The same holds for
+  the trash (soft delete). So how a deployment attaches a security provider and a key ring to the
+  history service is no leyyo question any more. Open, waits for the user: what happens to
+  `@leyyo/history-store`, `@leyyo/history-reader` and the service of history-mono (0.1.0
+  experimental), and what "a hook is defined" turns off in entity-mono (today every write puts its
+  lifecycle events in the outbox, and the trash is built into the repository).
 
 ### http
 
