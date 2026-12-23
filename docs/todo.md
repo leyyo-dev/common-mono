@@ -721,11 +721,6 @@ A new monorepo, leyyo/lock-mono (the user, 2026-12-02): one lease and fence for 
   messages, sessions and wills live only in Redis; whether Leyyo offers a durable persistence of
   its own is the user's to decide.
 
-- [cache-207][low] Map the error of `CacheIoredis.connect()` on an unreachable server: it rejects with
-  ioredis's raw `Connection is closed.`, while a command gives `CacheUnavailableError` (found
-  2026-12-23, cache-ioredis 2.0.28); check `CacheRedis.connect()` and the other drivers in the same
-  round.
-
 - [mqtt-6][nth] **A connection inside the broker**: services in the same process as the broker connect
   over TCP today; a driver on the broker's own `publish` / `subscribe` would skip the socket.
 
