@@ -258,12 +258,6 @@ See `docs/security-review-2026-11.md`.
 
 #### Stores (the user, 2026-12-07)
 
-- [broker-503][low] Give the inbox of a consumer a records backend and a shared suite (the contract
-  `BrokerEventLedger` and `brokerEventLedgers.attach` are built, 2026-12-23, with memory and cache
-  ledgers): a package on `@leyyo/record` (`BrokerInboxRecords`), which needs an atomic
-  insert-if-absent with expiry and a delete-if-equal from the records contract, and a ledger suite
-  in `@leyyo/broker-testing` that every backend runs.
-
 ### bucket
 
 #### Impala products (user, 2026-12-03)
