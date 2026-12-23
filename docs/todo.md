@@ -646,14 +646,18 @@ The open work of leyyo/history-mono; the decisions are in `design.md`.
 
 #### From the nvl measurements (vs-nestjs session, 2026-12-03)
 
-- [history-44][low] The history service is not leyyo's (the user, 2026-12-23): its back end and front
-  end, so its store, its reader and their management, belong to the product; leyyo only publishes
-  a change when a history hook is defined, and without one there is no history. The same holds for
-  the trash (soft delete). So how a deployment attaches a security provider and a key ring to the
-  history service is no leyyo question any more. Open, waits for the user: what happens to
-  `@leyyo/history-store`, `@leyyo/history-reader` and the service of history-mono (0.1.0
-  experimental), and what "a hook is defined" turns off in entity-mono (today every write puts its
-  lifecycle events in the outbox, and the trash is built into the repository).
+- [history-44][low] history-mono leaves leyyo (the user, 2026-12-23, rule `prd.11`): the history
+  service, its store and its reader are the product's. A copy of the repository was handed over
+  on 2026-12-23. Left, waits for the user's word: deleting leyyo's history-mono (the folder, the
+  GitHub repository, its packages on the local registry) and every mention of it in leyyo (the
+  site, entity-761, samples, the use cases).
+
+- [common-2069][low] Make every feature that a hook or a hub manages fully without effect when none is
+  defined (the user, 2026-12-23, rule `prd.11`): history (today every entity write puts its
+  lifecycle events in the outbox, with the `@InHistory` fields), trash and soft delete (built into
+  the repository, with `purgeTrash`), error management, remote log management and the other hub
+  channels. Start with a list per repository of what is written, loaded, computed or logged
+  without a hook.
 
 ### http
 
@@ -1064,16 +1068,12 @@ at startup, also written to `.TODO.md` on a developer machine.
 
 #### From the audit (user, 2026-11-16)
 
-- [server-34][low] Decide the two open points of the **platform catalog** (`@leyyo/platform`, its
-  presets, the start warning, `leyyo doctor`'s check and `leyyo new --platform` are built,
-  2026-12-23): the presets name only the client header, since none of Fly, Heroku, Railway and
-  Render publishes the address range of its proxy, so until a deployment sets
-  `CALLER_IP_TRUSTED_PROXIES` the caller is the proxy; and whether Express, Fastify, Koa, Hono and
-  Elysia import `@leyyo/platform` too (only `@leyyo/server-node` does, so the start warning runs
-  only there). Beside them: the header a preset names is read only by `@leyyo/caller-ip`, which no
-  template installs, and `PlatformEntry` could carry the deployment file names the CLI keeps in a
-  table of its own today.
-
+- [cli-925][low] Read the deployment files of a platform from `PlatformEntry.deployFiles` of
+  `@leyyo/platform` (server-34, 2026-12-23) instead of `DEPLOY_FILES` of
+  `local/platform-presets.ts`, and let `leyyo doctor` name `leyyo.platform.proxy.untrusted` and
+  `leyyo.platform.preset.unread`; `@leyyo/platform` is a peer of `@leyyo/server` now, not of
+  `@leyyo/server-node`. No template installs `@leyyo/caller-ip`, the only reader of a preset's
+  header.
 - [server-505][nth] Add **UpCloud** to the platform catalog (server-34; the user, 2026-12-07): no
   serverless product (no functions, no serverless containers, per a 2026-10 review; upcloud.com
   refused the check), so `@leyyo/server-node` in a container on Cloud Servers or Managed Kubernetes;
