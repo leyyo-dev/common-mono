@@ -884,13 +884,14 @@ attached like a data source, several by name; queue and entity move onto it, ent
 
 - [record-39][low] Open what is attached after a host's bootstrap hook in the remaining places (built
   2026-12-23 for the record, SQL, cache, document, search, broker, pub/sub, queue and MQTT client
-  hosts, the embedded MQTT broker and the provider areas `ws`, `grpc-server` (a late one joins), `api-doc` and `http-server` (a late one is refused by name): the pool tells the host of a late attach, the host registers it with `connections` and
+  hosts, the embedded MQTT broker and the provider areas `ws`, `grpc-server` (a late one joins), `api-doc` and `http-server` (a late one is refused by name), the Kysely and knex layers and the migrate hosts of sql, document and search: the pool tells the host of a late attach, the host registers it with `connections` and
   its health check, `connectLate` fails the start on a failing open, the shutdown closes it):
-  - The virtual layers of sql-mono (a Kysely or knex instance attached after its host resolved
-    fails with `not-resolved`) and the migrate hosts of document and search (a late source gets no
-    migrations in that start).
   - A helper in `@leyyo/core`'s data source pools so the nine hosts share the watch, and
     playbook-mono's hook server drops its own connect (it needs a static `import '@leyyo/sql'`).
+  - A source attached while the application runs gets no migrations and no seeds, silently (the
+    application calls `migrate` itself): log a warning, which needs the base attach-watch to take
+    a second listener. A layer attached before its source in a later hook keeps a connection of
+    its own.
   - Known limit, kept on purpose: a source attached while the application runs gets no decorated
     classes (`@Listener`, `@Producer`, subscribers, workers).
 
