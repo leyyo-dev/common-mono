@@ -647,7 +647,6 @@ maxDepth, where })`, `hasPath(from, to, { types, maxDepth })`, `ancestors` / `de
   - Couchbase: a lookup right after a write reads "not found" (relations tests, worker t646) and
     `stores.ts` races `CREATE PRIMARY INDEX`; Oracle: entity-t720 returns no rows. Not run: Cosmos
     DB, CouchDB (no opener in `stores.ts`), ClickHouse (entity-t431).
-  - entity-t721 measures time and failed once under load during a publish.
   - To confirm (by proposal): an outbox relay alone declares no reader; delete events carry only
     the `@InHistory` fields for a reader with `hasValues`; the purge round runs every minute;
     `leyyo.entity.no-transactions` is still raised for a store without transactions.
