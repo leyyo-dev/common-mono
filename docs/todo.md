@@ -172,7 +172,7 @@ the settings, what changes while running, and its page on the site.
   unmarked. A value that never changes is a constant in code, one changed while running is a
   `@Settings` value; a value of the pod (`HOSTNAME`, a StatefulSet ordinal) comes from Kubernetes,
   not the values. Secret or ConfigMap comes from `@Secret` already (the user, 2026-11-25).
-- [common-1338][low] Decide how a branded type of a shared interface (`Email`) is passed by a client of the remote: today a plain string needs a cast (`as Email`) (leyyo-site tutorial, 2026-11-25).
+- [common-1338][low] Decide how a branded type of a shared interface (`Email`) is passed by a client of the remote: today a plain string needs a cast (`as Email`) (leyyo-site tutorial, 2026-11-25). Decided by proposal (2026-12-23): the input side of a remote takes the type without its brands (the server validates what arrives), the output side keeps them. Being built.
 
 #### Security review (common-221, 2026-11-27)
 
@@ -263,7 +263,7 @@ See `docs/security-review-2026-11.md`.
 
 - [broker-433][low] Decide the inbox of a consumer: drop a second copy of a message by its
   `event-id` with a store of its own (`BrokerInboxRecords`, `docs/stores.md`) or through
-  `@Idempotent` of `@leyyo/caller-idempotency`, which reads a key from the data today.
+  `@Idempotent` of `@leyyo/caller-idempotency`, which reads a key from the data today. Decided by proposal (2026-12-23): a store of the broker's own, keyed by group and `event-id` (the key is in the envelope, a consumer must not need caller-mono); `@Idempotent` is not used. Being built.
 
 ### bucket
 
@@ -358,7 +358,7 @@ See `common-mono/docs/security-review-2026-11.md`.
 #### From the notes (user, 2026-11-17)
 
 - [cli-10][low] Decide the topic-name check (nam.9) per driver: MQTT topics use `/`, Pub/Sub has
-  topics and subscriptions (`~/.claude/notes/leyyo-cli.md`, transport kinds).
+  topics and subscriptions (`~/.claude/notes/leyyo-cli.md`, transport kinds). Decided by proposal (2026-12-23): the check validates the logical name, the same for every transport; the driver owns the wire form (MQTT levels with `/`, a Pub/Sub subscription named like a consumer group). Being built.
 
 #### `leyyo dev` (user, 2026-11-18)
 
@@ -385,7 +385,7 @@ See `common-mono/docs/security-review-2026-11.md`.
 - [cli-420][low] Add the `events` template to `leyyo new --template` (`crud`, `scheduler` and `serverless`
   are built, 2026-12-19). Decide first how it runs at once: the memory broker is a test helper that
   `main.ts` never imports, so it needs either an exception to that rule or a broker in a container
-  (NATS) for `npm run dev`.
+  (NATS) for `npm run dev`. Decided by proposal (2026-12-23): the memory broker stays out of `main.ts`; the template runs on the catalog's NATS container and says so when it is not running. Being built.
 
 #### From an outside review of the site (user, 2026-11-24)
 
