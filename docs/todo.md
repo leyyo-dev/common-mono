@@ -1528,18 +1528,6 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
 
 ### template
 
-- [template-1][low] Write the other engines of the `template` area as providers (moved from
-  leyyo/common-mono's template-26 on 2026-11-13; `@leyyo/template` and `@leyyo/template-mustache`
-  are built; Handlebars and Liquid built 2026-12-18): decide `@leyyo/template-nunjucks` (no
-  sandbox; its docs call templates of users unsafe: allow it for templates of developers only, or
-  patch its property lookup) and `@leyyo/template-pug` (its templates run any JavaScript, as EJS and
-  Eta, so dropping it is proposed).
-  - No EJS and no Eta (decided 2026-11-10): their templates run any JavaScript; a template gets
-    only the data it is given.
-  - Each one escapes HTML by default and gives the helpers of `TemplateHelpers` (`t`, `date`,
-    `number`, `config`, `context`, `app`, `user`) and the added ones (`helpers.extras`, such as
-    `source` of `@leyyo/template-sources`) in its own syntax.
-
 ### timeseries
 
 - [timeseries-1][nth] **Add TDengine and Apache IoTDB**: here (not in mqtt-mono), in a much later phase
