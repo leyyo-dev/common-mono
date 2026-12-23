@@ -222,6 +222,17 @@ See `docs/security-review-2026-11.md`.
     and 9.5 KiB of it is the `info` "handler finished" line of every refused call (log-66; to
     decide), the rest the stack capture, `paramTool.build` / `flatten`, `toErrorResult` and the
     masking of the error reply. Next: run the soak (nvl-66) again on the new builds.
+- [common-2084][mid] Run `npm run build && npm run test:dist` in every repository that has the
+  script (54 of them) and fix what is red, before its next publish. Since `@leyyo/cli-runner`
+  2.0.102 (2026-12-23) `leyyo publish` runs `test:dist` after the build and publishes nothing when
+  it fails; it ran nowhere before, so a repository may be red unnoticed.
+  - Green so far: common-mono, cli-mono, server-mono, entity-mono (published with the step).
+  - The usual cause is a test that imports an internal source module beside the built package (two
+    copies: `Decorator … is already defined`, or a spy or a read on the copy the package never
+    uses). Such a test is `test.skipIf(IS_DIST)` and loads the module with `await import(...)`
+    (`CONTRIBUTING.md` of common-mono and server-mono); a repository without `LEYYO_TEST_MODE` in
+    its `vitest.shared.ts` gets it first.
+  - Level by proposal (2026-12-23).
 
 ### app
 
